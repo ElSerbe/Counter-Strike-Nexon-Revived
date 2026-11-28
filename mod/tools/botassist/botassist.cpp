@@ -4884,6 +4884,11 @@ static AddBotFn g_AddBot;
 static const int MODE_ZOMBIE_GIANT = 30; // Zombie Giant: see HookZombieGiant
 static void MarkZgPlayers();
 static int g_consoleBotAdd = 0; // inside "bot_add" / "bot_add_t" / "bot_add_ct" typed in the console
+// Inside a player's "DSBot" command (HookedClientCommand). Hide-Out's (modes 41, 48, 55) V menu, Set route > Call bot,
+// sends "DSBot Add <route 1-3> <zombie>"; mp.dll's handler (0x10746760) asks the bot manager for a bot, CCSBotManager
+// vfunc 0x8 (0x11306ac0) = BotAddCommand(0, 0), and when it gets none it stops without a word (0x1074686d). The room's
+// AI players are 0 there, so this quota refused every one: no zombie ever came (issue #27). The player asked for it.
+static int g_playerBotCall = 0;
 
 static int RoomBotQuota(int team, const char* which)
 {
@@ -4892,6 +4897,11 @@ static int RoomBotQuota(int team, const char* which)
     if (g_consoleBotAdd)
     {
         Log("console bot_add (%s, team %d): added past the room's AI players", which, team);
+        return team;
+    }
+    if (g_playerBotCall)
+    {
+        Log("a player called a bot (Hide-Out's Call bot, %s, team %d): added past the room's AI players", which, team);
         return team;
     }
     if (PtnCreatingPartner())
@@ -7772,14 +7782,23 @@ static bool OnPlayerCommand(void* player)
     return false;
 }
 
+// "DSBot": Hide-Out's Call bot / Remove bot (see g_playerBotCall)
+static bool IsPlayerBotCall()
+{
+    const char* cmd = g_CmdArgv(0);
+    return cmd && !_stricmp(cmd, "dsbot");
+}
+
 static void HookedClientCommand(void* player)
 {
+    bool botCall = false;
     __try
     {
         if (cfg.enabled && player && g_edictToVars >= 0 && IsHuman(player))
         {
             if (OnPlayerCommand(player))
                 return; // botassist's own menu took it
+            botCall = IsPlayerBotCall();
         }
         else if (cfg.enabled && player && g_edictToVars >= 0 && (F<int>(Vars(player), EV_FLAGS) & FL_FAKECLIENT))
         {
@@ -7790,7 +7809,21 @@ static void HookedClientCommand(void* player)
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
-    g_ClientCommandTrampoline(player);
+    if (!botCall)
+    {
+        g_ClientCommandTrampoline(player);
+        return;
+    }
+    // the bot the game adds now was asked for by the player (RoomBotQuota lets it in)
+    g_playerBotCall++;
+    __try
+    {
+        g_ClientCommandTrampoline(player);
+    }
+    __finally
+    {
+        g_playerBotCall--;
+    }
 }
 
 // ---------------------------------------------------------------- installation
