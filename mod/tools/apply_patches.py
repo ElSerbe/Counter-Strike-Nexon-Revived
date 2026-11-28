@@ -50,6 +50,11 @@ EXTRA_FILES += [
     (f, "botassist_tables/resource/allstar/" + f.name, True)
     for f in sorted((MOD / "tools" / "botassist" / "tables" / "resource" / "allstar").glob("*.csv"))
 ]
+# Zombie Evolution's tables (gen_zombie_evolution.py), dedicated-server files the game lacks
+EXTRA_FILES += [
+    (f, "botassist_tables/resource/zombi5/" + f.name, True)
+    for f in sorted((MOD / "tools" / "botassist" / "tables" / "resource" / "zombi5").glob("*.csv"))
+]
 # the Family Achievements window's offline targets (gen_family_achievements.py); botassist opens it instead of the game's
 EXTRA_FILES += [
     (f, "botassist_tables/resource/clan/" + f.name, True)
