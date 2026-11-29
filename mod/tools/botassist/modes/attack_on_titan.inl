@@ -26,12 +26,11 @@
 //     the model of entry -1 is junk, hw.dll+0x740f1b). Entries 97 and 98 repeat 21 and 22 (stamper_zombi_host/origin:
 //     the search stops at the first), so nothing reaches them: they become littlegiant and armorgiant, with the hull of
 //     the big bosses (zbs_bossL_big02, entry 18) and the titans' models and death sounds from the lost content.
-//   - The giant knife (AotPrecache + AotKnife): the mode's blade (v_/p_giantknife.mdl in the lost content) has no weapon
-//     left in mp.dll or client.dll, but its view model has the standard knife's animations in the standard order (idle,
-//     slash1, slash2, draw, stab, stab_miss, midslash1-3). Its models are precached when at_attack loads (from the map
-//     precache hook of grenade_fixes.inl); each life every human gets the standard knife (bought with the game's buy
-//     command), which shows them while held (pev viewmodel 0xcc and weaponmodel 0xd0, set again whenever the game puts
-//     its own back), its stab off. Never set on a map they weren't precached for (an unprecached model stops the server).
+//   - The Snap Blade (AotPatchSnapRow, AotPrecache, AotKnife): item 596 of CSNZ_Server, in the free knife row 23 of
+//     mp.dll's and client.dll's knife tables (the standard knife's code, whose animations are in the Snap Blade's order),
+//     with the lost content's v_/p_giantknife.mdl. On at_attack every human buys it each life (the game's buy command), its
+//     stab off. If the row can't be written, the standard knife wears its models (pev viewmodel 0xcc, weaponmodel 0xd0).
+//     Never set on a map they weren't precached for (an unprecached model stops the server).
 //   - The rounds and waves (gen_lost_content.py's fixed tables, built into Data/lostcso.nar by the launcher): "roundTime 0"
 //     made a one-minute round, the only one (two tests ended 114 s after spawning, before any titan); the waves' rows
 //     had a gap at 80-90 s. Now a 20-minute round with no gap; the Armored Titan's death ends it.
@@ -149,30 +148,109 @@ static const char kAotPlayerKnife[] = "models/p_giantknife.mdl";
 static std::string g_aotKnifeMap; // the map the giant knife's models were precached for
 
 // from the map precache hook (grenade_fixes.inl), every map: the giant knife's models when the map is at_attack
+// The Snap Blade as an item of its own (user, 2026-11-29). The original (item 596 "giantknife", InGameID 4032) is gone:
+// its knife number has no row left in mp.dll's or client.dll's knife table. Knife index 23 (InGameID 4022, no item in
+// today's tables) is a free row: the standard knife's view model, no world model, type "knife", and no knife helper of
+// its own registered in mp.dll (0x11096b30 is never called with 0x17), so it plays as the standard knife, whose
+// animations are in the Snap Blade's order. botassist writes the Snap Blade's models into that row of both tables
+// (mp.dll 0x11c81610, client.dll 0x1bc8e5c from its base; rows of 7 pointers: view, world, women's view, women's world,
+// type, 2 floats), and CSNZ_Server's Item.csv has item 596 giantknife with InGameID 4022 (owned by every account,
+// ServerConfig AlwaysOwnedItems; texts in GameTexts.json). The rows are written only once the models are in the files
+// (Data/lostcso.nar mounted): the world precache (0x11468760) registers every row's models at each map, and the map
+// precache hook (AotPrecache) precaches them again, so no map deploys an unprecached model.
+static const DWORD MP_KNIFE_TABLE = 0x11c81610, CL_KNIFE_ROW_SNAP_RVA = 0x1bc8e5c;
+static const int KNIFE_ROW_SIZE = 0x1c, KNIFE_ROW_SNAP = 23;
+static const int AOT_SNAP_BLADE = 596;     // CSNZ_Server Item.csv giantknife (InGameID 4022, knife row 23)
+static const int AOT_STANDARD_KNIFE = 161; // Item.csv defaultKnife: the stand-in when the row couldn't be written
+static bool g_snapRowMp = false, g_snapRowClient = false;
+
+// one table's row 23 -> the Snap Blade (true when it is, now or already)
+static bool AotWriteSnapRow(const char** row, const char* which)
+{
+    auto str = [](const char* s) -> const char* { return s && Readable(s, 1) ? s : nullptr; };
+    if (!Readable(row, KNIFE_ROW_SIZE))
+        return false;
+    if (row[0] == kAotViewKnife)
+        return true;
+    const char *v = str(row[0]), *pm = str(row[1]), *vw = str(row[2]), *pw = str(row[3]), *type = str(row[4]);
+    if (!v || !pm || !vw || !pw || !type || strcmp(v, "models/v_knife.mdl") || *pm || strcmp(vw, "models/v_knife_w.mdl") ||
+        *pw || strcmp(type, "knife"))
+    {
+        Log("Snap Blade: %s's knife row %d isn't the expected free row: the Snap Blade stays a costume on the standard knife",
+            which, KNIFE_ROW_SNAP);
+        return false;
+    }
+    DWORD old;
+    if (!VirtualProtect(row, KNIFE_ROW_SIZE, PAGE_READWRITE, &old))
+        return false;
+    row[0] = row[2] = kAotViewKnife;
+    row[1] = row[3] = kAotPlayerKnife;
+    VirtualProtect(row, KNIFE_ROW_SIZE, old, &old);
+    Log("Snap Blade: %s's knife row %d (item %d, InGameID 4022) now has the Snap Blade's models", which, KNIFE_ROW_SNAP,
+        AOT_SNAP_BLADE);
+    return true;
+}
+
+static bool AotSnapFiles()
+{
+    return GameFileExists(kAotViewKnife) && GameFileExists(kAotPlayerKnife);
+}
+
+// mp.dll's row: when mp.dll loads (before the first map's precache) and again from the map precache hook
+static void AotPatchSnapRow(DWORD delta)
+{
+    if (g_snapRowMp)
+        return;
+    if (!AotSnapFiles())
+    {
+        static bool told = false;
+        if (!told)
+            Log("Snap Blade: its models aren't in the files yet (Data/lostcso.nar): knife row %d left as it is", KNIFE_ROW_SNAP);
+        told = true;
+        return;
+    }
+    g_snapRowMp = AotWriteSnapRow((const char**)(MP_KNIFE_TABLE + delta + KNIFE_ROW_SNAP * KNIFE_ROW_SIZE), "mp.dll");
+}
+
+// client.dll's row (its own weapon code reads it), after mp.dll's
+static void AotPatchSnapRowClient(HMODULE client)
+{
+    if (g_snapRowClient || !g_snapRowMp || !client)
+        return;
+    g_snapRowClient = AotWriteSnapRow((const char**)((BYTE*)client + CL_KNIFE_ROW_SNAP_RVA), "client.dll");
+}
+
+// from the map precache hook (grenade_fixes.inl), every map
 static void AotPrecache(PrecacheFn model)
 {
     g_aotKnifeMap.clear();
+    AotPatchSnapRow(g_mpDelta);
+    bool files = AotSnapFiles();
+    if (files && g_snapRowMp)
+    {
+        model(kAotViewKnife); // the Snap Blade can be anyone's knife on any map
+        model(kAotPlayerKnife);
+    }
     const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     if (!map || _stricmp(map, "at_attack"))
         return;
-    if (!GameFileExists(kAotViewKnife) || !GameFileExists(kAotPlayerKnife))
+    if (!files)
     {
-        Log("Attack on Titan: the giant knife's models aren't in the files (Data/lostcso.nar): the knife keeps its own");
+        Log("Attack on Titan: the Snap Blade's models aren't in the files (Data/lostcso.nar): the knife keeps its own");
         return;
     }
     model(kAotViewKnife);
     model(kAotPlayerKnife);
     g_aotKnifeMap = map;
-    Log("Attack on Titan: the giant knife's models precached");
+    Log("Attack on Titan: the Snap Blade's models precached (%s)",
+        g_snapRowMp ? "item 596, knife row 23" : "as a costume on the standard knife");
 }
 
-// The Snap Blade (the giant knife), every human's melee weapon on at_attack. There's no weapon of it left to give, so:
-// each life the player gets the standard knife (item AOT_STANDARD_KNIFE, bought through the game's own buy command when
-// the melee weapon in hand is another one: its view model isn't models/v_knife.mdl), whose animations are in the Snap
-// Blade's order, and the knife shows the Snap Blade's models. A melee weapon with other animations (the Frostblade in
-// the second test) played them on the wrong buttons. Its stab is off (the wiki: no secondary in Attack on Titan, the
-// right mouse button is the gear's): the knife's next secondary attack (weapon +0x13c, gun_fixes.inl) kept ahead.
-static const int AOT_STANDARD_KNIFE = 161; // Item.csv defaultKnife (InGameID 4000)
+// Every human's melee weapon on at_attack is the Snap Blade: each life botassist buys it with the game's own buy command
+// (item_596; the standard knife dressed as it when the row couldn't be written), once after spawning and again while the
+// melee weapon in hand turns out to be another one (the Frostblade in the second test played its animations on the wrong
+// buttons). Its stab is off (the wiki: no secondary in Attack on Titan, the right mouse button is the gear's): the knife's
+// next secondary attack (weapon +0x13c, gun_fixes.inl) kept ahead.
 static const int AOT_KNIFE_BUYS = 3;
 static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, float now)
 {
@@ -181,22 +259,24 @@ static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, fl
     const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     if (!map || _stricmp(map, g_aotKnifeMap.c_str()))
         return;
+    bool item = g_snapRowMp;
+    const char* want = item ? kAotViewKnife : "models/v_knife.mdl";
     const char* view = String(F<int>(v, AOT_EV_VIEWMODEL));
-    if (view && view != kAotViewKnife && *view)
+    if (view && *view && (item || view != kAotViewKnife))
         h.ownView = view;
     bool melee = AotHoldsMelee(p);
     const char* name = String(F<int>(v, EV_NETNAME));
-    // once on spawning (in the buy zone), again while the melee weapon in hand turns out to be another knife
-    bool other = melee && !h.ownView.empty() && _stricmp(h.ownView.c_str(), "models/v_knife.mdl");
+    bool other = melee && !h.ownView.empty() && _stricmp(h.ownView.c_str(), want);
     if ((h.buys == 0 || other) && h.buys < AOT_KNIFE_BUYS && now >= h.buyAt)
     {
         h.buys++;
         h.buyAt = now + 1.5f;
         static int reports = 0;
         if (reports++ < 40)
-            Log("Attack on Titan: '%s' (melee weapon %s): the standard knife bought for the Snap Blade (try %d)", name,
-                h.ownView.empty() ? "not seen yet" : h.ownView.c_str(), h.buys);
-        BuyAs(e, AOT_STANDARD_KNIFE);
+            Log("Attack on Titan: '%s' (melee weapon %s): %s bought (try %d)", name,
+                h.ownView.empty() ? "not seen yet" : h.ownView.c_str(),
+                item ? "the Snap Blade (item 596)" : "the standard knife", h.buys);
+        BuyAs(e, item ? AOT_SNAP_BLADE : AOT_STANDARD_KNIFE);
         return; // the new knife's deploy sets its own models: seen next frame
     }
     if (!melee)
@@ -204,15 +284,15 @@ static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, fl
     unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
     if (w && Readable(w + WPN_NEXT_SECONDARY, 4) && *(float*)(w + WPN_NEXT_SECONDARY) < 0.5f)
         *(float*)(w + WPN_NEXT_SECONDARY) = 0.5f; // no stab
-    if (view == kAotViewKnife)
-        return;
+    if (item || (view && !strcmp(view, kAotViewKnife)))
+        return; // the item shows its own models
     const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
     F<int>(v, AOT_EV_VIEWMODEL) = (int)(kAotViewKnife - base);
     F<int>(v, EV_WEAPONMODEL) = (int)(kAotPlayerKnife - base);
     static int reports = 0;
     if (reports++ < 20)
-        Log("Attack on Titan: '%s' holds the Snap Blade (the knife's own: %s%s)", name, view ? view : "-",
-            h.buys >= AOT_KNIFE_BUYS && _stricmp(h.ownView.c_str(), "models/v_knife.mdl") ? ", the standard knife couldn't be bought" : "");
+        Log("Attack on Titan: '%s' holds the Snap Blade costume (the knife's own: %s%s)", name, view ? view : "-",
+            h.buys >= AOT_KNIFE_BUYS && _stricmp(h.ownView.c_str(), want) ? ", the standard knife couldn't be bought" : "");
 }
 
 // is that eye at the nape: close, and behind or above the head rather than in front of the face

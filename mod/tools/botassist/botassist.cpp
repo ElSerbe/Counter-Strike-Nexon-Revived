@@ -3496,6 +3496,7 @@ static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
+static void AotPatchSnapRow(DWORD delta);     // modes/attack_on_titan.inl (the Snap Blade, knife row 23)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
 static void InstallBeastBotClass(DWORD delta);
@@ -5698,6 +5699,7 @@ static void HookBotManager(DWORD delta)
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
     AotPatchAppearances(delta);
+    AotPatchSnapRow(delta);
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
     for (DWORD vt : MP_ZBBOTMGR_VTABLES)
@@ -8901,6 +8903,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
         }
+        AotPatchSnapRowClient(client); // (modes/attack_on_titan.inl: after mp.dll's row, once)
         HMODULE ui = GetModuleHandleA("GameUI.dll");
         if (ui && uiHooked == ui && cfg.enabled)
             HookShopPage(); // (its vtable may be set after GameUI loads: tried until it's hooked)

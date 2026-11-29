@@ -1542,7 +1542,15 @@ on at_attack its models are precached and every human's melee weapon shows them 
 weaponmodel 0xd0). Each life every human first gets the standard knife (item 161, through the game's buy command
 item_161): other melee weapons have other animations (the Frostblade played them on the wrong buttons). Its stab is off
 (weapon +0x13c kept ahead), as the wiki says: the right mouse button is the gear's. The Snap Blade item itself (596,
-InGameID 4032) is gone: that knife number is the Oz set's in today's mp.dll.
+InGameID 4032) is gone: its knife row was taken out of today's tables.
+
+The Snap Blade item (AotPatchSnapRow): knife row 23 (InGameID 4022) is free in both knife tables (mp.dll 0x11c81610,
+client.dll RVA 0x1bc8e5c; rows of 7: view, world, women's view, women's world, type, 2 floats): the standard knife's view
+model, no world model, no item uses it and mp.dll registers no knife helper for it, so it plays as the standard knife.
+botassist writes the Snap Blade's models into that row (only when they're in the files), CSNZ_Server's Item.csv has item
+596 giantknife with InGameID 4022 (AlwaysOwnedItems, ItemNames.json, GameTexts.json CSO_Item_Name_giantknife), and on
+at_attack botassist buys item_596 for every human each life. Nothing existing is replaced. The standard knife item 161
+dressed as it is the fallback when the row isn't the expected one.
 
 The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive. The original 
 table ends the zombies' rows at 80 s and starts the titans' at 90, so the first test ended before any titan. 

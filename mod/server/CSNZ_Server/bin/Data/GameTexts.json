@@ -6,6 +6,8 @@
 	"CSO_Item_Name_PntCoupon1": "100 Point Coupon",
 	"CSO_Item_Desc_PntCoupon1": "Click the [Use] button to exchange it for 100 Points.",
 	"CSO_BS_InfoText": "*Collect one item a day before midnight. Missed days are lost; every day collected counts toward the bonuses below.",
+	"CSO_Item_Name_giantknife": "Snap Blade",
+	"CSO_Item_Desc_giantknife": "A pair of blades of a strong, flexible metal, made to cut a titan's nape. In Attack on Titan every survivor fights with them, the 3D Maneuver Gear on the right mouse button.",
 	"CSO_at_attack": "Attack on Titan",
 	"CSO_MapInfo_at_attack": "[Attack on Titan]\nBackground: The Wall\nSize: Small\nDifficulty: Hard\n\nHold out against the zombies, then bring the titans down with the 3D Maneuver Gear.",
 	"CSO_Loading_Story_at_attack": "Survey Corps, the wall has been breached. Zombies come first; then the titans walk in.\n\nGuns are useless against a titan: only a blade in the nape brings one down. Hold the RIGHT mouse button with your knife out to fire the 3D Maneuver Gear's hook, fly behind the titan's neck and slash it. The hook burns gas, which comes back while you don't use it.",
