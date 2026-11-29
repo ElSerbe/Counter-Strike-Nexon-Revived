@@ -2443,8 +2443,10 @@ struct ShRaidGroup
     void* caller = nullptr;
     std::set<void*> members;
     int day = -1;
-    bool out = false, arrived = false, regrouping = false;
-    float formedAt = 0, waitUntil = 0, outAt = 0, pushUntil = 0, regroupSince = 0;
+    bool out = false, arrived = false, regrouping = false, pushing = false;
+    // (pushUntil: till the push's end once there; before that, till the end of the way there, 150 s: the shelters of
+    // zsh_deadcity_pvp are 5700 u apart, and the push's time went on the walk, nobody got there, 2026-11-29)
+    float formedAt = 0, waitUntil = 0, outAt = 0, pushUntil = 0, pushLen = 0, regroupSince = 0;
     V3 regroupAt{};
 };
 static ShRaidGroup g_shRaidGroup[4];
@@ -2565,47 +2567,79 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
                 bold += 0.5f * mp.patience + 0.5f * mp.aggression;
             }
             bold /= (float)g.members.size();
-            g.pushUntil = now + 60.0f + 120.0f * bold;
+            g.pushLen = 60.0f + 120.0f * bold;
+            g.pushUntil = now + 150.0f; // (the way there; the push's own time from the arrival)
             bool together = g.members.size() > 1;
             for (void* m : g.members)
             {
                 if (PsStats* s = PsStatsOf(m))
                     (together ? s->raidsTogether : s->raidsAlone)++;
-                PsWhy(m, together ? "sets out to raid with %s (push up to %.0f s)" : "sets out to raid alone%s (push up to %.0f s)",
-                      together ? ShRaidNames(g, m).c_str() : "", g.pushUntil - now);
+                PsWhy(m, together ? "sets out to raid with %s (push %.0f s once there)" : "sets out to raid alone%s (push %.0f s once there)",
+                      together ? ShRaidNames(g, m).c_str() : "", g.pushLen);
             }
-            Log("Shelter: team %d's raid sets out: %s (%d of them at the shelter; push up to %.0f s)", team, ShRaidNames(g).c_str(),
-                gathered, g.pushUntil - now);
+            Log("Shelter: team %d's raid sets out: %s (%d of them at the shelter; push %.0f s once there)", team, ShRaidNames(g).c_str(),
+                gathered, g.pushLen);
         }
         else
             return SH_RALLY;
     }
 
-    // out: the push, and the regroup when it thins out
-    if (enemyShelter && g.members.size() >= 2)
+    // out: the way there, the push, and the regroup when it thins out (on the way or at the push): fewer than 2 of them
+    // still going (alive, not fallen back, raiding), those still going wait at a point (900 u short of their shelter
+    // once there, else where the one farthest on is) until a second one is there, then go on
+    if (enemyShelter)
     {
         V3 target = Center(enemyShelter);
-        int atPush = 0;
+        int atPush = 0, going = 0;
+        V3 front = home;
+        float frontD = 1e9f;
         for (void* m : g.members)
         {
             auto it = g_shBots.find(m);
-            atPush += it != g_shBots.end() && Alive(m) && !it->second.fellBack && it->second.task == SH_RAID &&
-                      Len2D(Origin(m) - target) < 1400.0f;
+            if (it == g_shBots.end() || !Alive(m) || it->second.fellBack || it->second.task != SH_RAID)
+                continue;
+            going++;
+            float d = Len2D(Origin(m) - target);
+            atPush += d < 1400.0f;
+            if (d < frontD)
+            {
+                frontD = d;
+                front = Origin(m);
+            }
         }
-        if (atPush >= 2)
+        int need = g.members.size() >= 2 ? 2 : 1;
+        if (!g.arrived && atPush >= need)
+        {
             g.arrived = true;
-        if (!g.regrouping && g.arrived && atPush < 2)
+            if (!g.pushing)
+            {
+                g.pushing = true;
+                g.pushUntil = now + g.pushLen;
+                for (void* m : g.members)
+                    PsWhy(m, "reached their shelter: the push, %.0f s", g.pushLen);
+                Log("Shelter: team %d's raid reached the other shelter (%d there, %.0f s after setting out): push %.0f s", team,
+                    atPush, now - g.outAt, g.pushLen);
+            }
+        }
+        if (g.members.size() >= 2 && !g.regrouping && going < 2 && now - g.outAt > 10.0f)
         {
             g.regrouping = true;
             g.regroupSince = now;
-            V3 back = home - target;
-            back.z = 0;
-            float d = Len2D(back);
-            g.regroupAt = d > 1.0f ? target + back * ((std::min)(900.0f, d * 0.5f) / d) : home;
+            if (g.pushing)
+            {
+                V3 back = home - target;
+                back.z = 0;
+                float d = Len2D(back);
+                g.regroupAt = d > 1.0f ? target + back * ((std::min)(900.0f, d * 0.5f) / d) : home;
+            }
+            else
+                g.regroupAt = frontD < 1e9f ? front : home;
             g.regroupAt = PtnNavPoint(g.regroupAt, 300.0f);
             for (void* m : g.members)
-                PsWhy(m, "regroups %.0f u short of their shelter: fewer than 2 left at the push", Len2D(g.regroupAt - target));
-            Log("Shelter: team %d's raid regroups at %.0f %.0f (%d left at the push)", team, g.regroupAt.x, g.regroupAt.y, atPush);
+                PsWhy(m, "regroups at %.0f %.0f (%s): fewer than 2 still going", g.regroupAt.x, g.regroupAt.y,
+                      g.pushing ? "short of their shelter" : "on the way");
+            Log("Shelter: team %d's raid regroups at %.0f %.0f, %s (%d still going)", team, g.regroupAt.x, g.regroupAt.y,
+                g.pushing ? "short of the other shelter" : "on the way", going);
         }
         else if (g.regrouping)
         {
@@ -2623,8 +2657,8 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
                 g.regrouping = false;
                 g.arrived = false;
                 for (void* m : g.members)
-                    PsWhy(m, "regrouped: back in");
-                Log("Shelter: team %d's raid regrouped (%d), back in", team, there);
+                    PsWhy(m, "regrouped: on again");
+                Log("Shelter: team %d's raid regrouped (%d), on again", team, there);
             }
             else if (now - g.regroupSince > 25.0f + 50.0f * patience)
             {
