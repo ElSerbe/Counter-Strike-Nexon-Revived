@@ -260,7 +260,8 @@ struct ShBot
     bool fellBack = false;
     float raidLeftUntil = 0; // a raid group it left (called off): none called or joined until then
     float raidBigUntil = 0;  // its raid held up by a big zombie (ShKeepAway) till then: stays in its group
-    int raidLeg = -1;        // the point of its team's raid lane it walks to (ShRaidLaneGoal)
+    int raidLeg = -1;        // the point of its team's raid lane it walks to (ShRaidLaneGoal), and when last asked
+    float raidLegAt = -100;
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
     void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
     float helpAt = -100;
@@ -2762,6 +2763,12 @@ static bool ShRaidLaneGoal(void* bot, ShBot& b, V3 home, V3 me, V3 target, V3& g
     // (not back to a point behind it: the next one is the one closer to the shelter than it is now)
     while (next < n && Len2D(lane->pts[next] - target) > Len2D(me - target) + 150.0f)
         next++;
+    // (one way: never back to an earlier point on the same raid; between points 3 and 4 Viktor and Greta were sent back
+    // and forth, 2026-11-29; a raid after a pause of 10 s starts from where it is)
+    float now = Now();
+    if (b.raidLeg >= 0 && now - b.raidLegAt < 10.0f && now >= b.raidLegAt && next < b.raidLeg)
+        next = b.raidLeg;
+    b.raidLegAt = now;
     if (next >= n)
         return false;
     if (next != b.raidLeg)
