@@ -3481,6 +3481,13 @@ static unsigned char* ItemHandle(unsigned char* h)
 
 // the CSO match object ([0x121d3ec4]: +0x27c started, +0x27d over, +0x214 ...)
 static const DWORD MP_CSO_RULES = 0x121d3ec4;
+static bool CsoMatchOver()
+{
+    if (!g_mpDelta)
+        return false;
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    return cso && Readable(cso, 0x280) && cso[0x27d] != 0;
+}
 
 // CBasePlayer::PlayerDeathThink (0x114c3cb0, thiscall player): what the game runs each frame for a dead player
 // (respawn when the rules allow it); the modes whose bots got stuck dead call it themselves
@@ -6715,7 +6722,7 @@ static void HookedStartFrame()
         PtnWatch();
         BeastWatch();
         ShelterWatch();
-        PsFrame(ShelterActive()); // the personalities' match summary at its end (personality.inl)
+        PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         ItemWatch();
         AsWatch();
         HsWatch();

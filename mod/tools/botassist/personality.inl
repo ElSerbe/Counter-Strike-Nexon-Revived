@@ -265,21 +265,34 @@ static void PsSummary(bool toConsole, const char* why)
     }
 }
 
-// every frame: a match of a mode that reads the personalities (active), and the end of one (the summary)
-static void PsFrame(bool active)
+// every frame: a match of a mode that reads the personalities (active), whether the game says it's over (the CSO match
+// object's flag), and the summary once at its end: when it's over (back in the lobby the frames stop, so the summary
+// never came when it waited for the mode to end, 2026-11-29), else at the next map or when the mode ends
+static void PsFrame(bool active, bool over)
 {
-    static bool was = false;
+    static bool was = false, done = false;
     if (active && (!was || g_psMatchLevel != g_nav.level))
     {
-        if (was)
+        if (was && !done)
             PsSummary(false, "the map changed");
         g_psStats.clear();
         g_psMatchStart = Now();
         g_psMatchMap = g_nav.map;
         g_psMatchLevel = g_nav.level;
+        done = false;
     }
-    else if (!active && was)
+    // (not a flag left from before the match: some modes read the same object's bytes another way, so only after a minute
+    // of bots doing things)
+    else if (active && over && !done && !g_psStats.empty() && Now() - g_psMatchStart > 60.0f)
+    {
         PsSummary(false, "the match ended");
+        done = true;
+    }
+    else if (!active && was && !done)
+    {
+        PsSummary(false, "the mode ended");
+        done = true;
+    }
     if (active && g_psMatchMap.empty())
         g_psMatchMap = g_nav.map; // (the mesh loads after the match starts: the summary's map was empty, 2026-11-29)
     was = active;
