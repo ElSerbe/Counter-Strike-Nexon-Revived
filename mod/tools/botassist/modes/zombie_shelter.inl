@@ -259,6 +259,7 @@ struct ShBot
     bool fellBack = false;
     float raidReadyAt = -100, raidWaitSince = 0;
     int raidHow = 0; // 0 not raiding, 1 alone, 2 with a teammate
+    void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
 };
 static std::map<void*, int> g_shBanCount; // resources a bot couldn't reach: how often (each time banned longer)
 static std::map<void*, bool> g_shReachable; // resources: whether a bot can stand where its axe reaches them (by level)
@@ -728,7 +729,7 @@ enum ShSayKey
 {
     SAY_FULL, SAY_HURT, SAY_SANITY, SAY_NIGHT, SAY_GATHER, SAY_BUILD, SAY_UPGRADE, SAY_REPAIR, SAY_BUY, SAY_BOSS, SAY_RAID,
     SAY_DEPOSIT, SAY_STORAGE_FULL, SAY_NO_GUN, SAY_DEFEND, SAY_REST, SAY_FIGHT, SAY_BREAK, SAY_HUNT, SAY_HEAL, SAY_NO_MEDIC,
-    SAY_GUN, SAY_REBUILD, SAY_CRAFT, SAY_PICK, SAY_WAIT
+    SAY_GUN, SAY_REBUILD, SAY_CRAFT, SAY_PICK, SAY_WAIT, SAY_HELP
 };
 static float g_shLastSay = -100;
 
@@ -2463,6 +2464,52 @@ static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
     return go;
 }
 
+// A teammate under attack: players of its team within range whose health went down in the last 4 s, with a zombie or
+// one of the other team's players within 500 units of them (the closest): that one, else null. The closest such
+// teammate; its name in who. (Health seen going down: by any bot that looks, kept per player.)
+struct ShMateHp
+{
+    float hp = -1, hurtAt = -100;
+};
+static std::map<void*, ShMateHp> g_shMateHp;
+static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now, void*& mate)
+{
+    void* best = nullptr;
+    float bestD = 1e9f;
+    mate = nullptr;
+    ForEntitiesNear(me, range, [&](void* e) {
+        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) != team)
+            return;
+        float hp = F<float>(Vars(e), EV_HEALTH);
+        ShMateHp& m = g_shMateHp[e];
+        if (m.hp >= 0 && hp < m.hp - 0.5f)
+            m.hurtAt = now;
+        m.hp = hp;
+        float d = Len(Origin(e) - me);
+        if (now - m.hurtAt > 4.0f || now < m.hurtAt || d >= bestD)
+            return;
+        void* foe = nullptr;
+        float fd = 500.0f;
+        ForEntitiesNear(Origin(e), 500.0f, [&](void* f) {
+            bool zombie = IsLivingMonster(f) && F<float>(Vars(f), EV_HEALTH) < 20000.0f;
+            bool enemy = (F<int>(Vars(f), EV_FLAGS) & FL_CLIENT) && Alive(f) && TeamOf(f) != team && TeamOf(f) > 0;
+            float dd = Len(Origin(f) - Origin(e));
+            if ((zombie || enemy) && dd < fd)
+            {
+                fd = dd;
+                foe = f;
+            }
+        });
+        if (foe)
+        {
+            bestD = d;
+            best = foe;
+            mate = e;
+        }
+    });
+    return best;
+}
+
 static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3 me, float now)
 {
     V3 home;
@@ -2926,6 +2973,28 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             }
         }
     }
+    // a teammate under attack nearby, by day: a team player (teamwork 0.55 and up, personality.inl) leaves what it gathers,
+    // hunts or holds and goes after what hurts it, from farther the more it cares (900..1500 u, its roaming range); its
+    // way checked like any other below (ShRouteSafe): never into a nest's reach
+    void* mate = nullptr;
+    void* foe = !night && !hurt && ps.teamwork >= 0.55f &&
+                        (task == SH_GATHER || task == SH_DEFEND || task == SH_HUNT || task == SH_BREAK)
+                    ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate)
+                    : nullptr;
+    if (foe)
+    {
+        if (mate != b.helpMate)
+        {
+            if (g_aiDebug)
+                AiLog("Shelter: '%s' goes to help '%s' (%.0f u away; teamwork %.2f): after the %s", ShBotName(bot).c_str(),
+                      ShBotName(mate).c_str(), Len(Origin(mate) - me), ps.teamwork,
+                      (F<int>(Vars(foe), EV_FLAGS) & FL_CLIENT) ? ShFmt("player '%s'", ShBotName(foe).c_str()) : ClassName(foe));
+            ShSay(bot, b, SAY_HELP, 45.0f, "Hang on %s, coming to help!", ShBotName(mate).c_str());
+        }
+        task = SH_HUNT;
+        object = foe;
+    }
+    b.helpMate = foe ? mate : nullptr;
     // a new target: its way checked for the nests first (ShRouteSafe); not safe, it's left out and the bot decides again
     // in a moment, holding the shelter meanwhile
     if ((task != b.task || object != b.object) && !ShRouteSafe(bot, b, (int)task, object, me, now))
@@ -2974,6 +3043,8 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                                                                    "A barricade in the way, breaking it with my axe.");
             break;
         case SH_HUNT:
+            if (b.helpMate)
+                break; // (helping a teammate: said above)
             ShSay(bot, b, SAY_HUNT, 90.0f, "Nothing left to gather nearby. Hunting zombies around the shelter (%d$).", money);
             break;
         case SH_DEFEND:

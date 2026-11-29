@@ -113,7 +113,7 @@ static const Personality& PersonalityOf(void* bot)
 // -1..1: how far it leans to pushing on (+) or holding back (-)
 static float PsBold(const Personality& p)
 {
-    float v = (p.aggression - p.caution) * 1.4f;
+    float v = (p.aggression - p.caution) * 2.0f;
     return v < -1.0f ? -1.0f : v > 1.0f ? 1.0f : v;
 }
 
