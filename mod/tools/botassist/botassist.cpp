@@ -860,7 +860,17 @@ static bool HeldStill(void* e)
 // after the last report (a door NAV_BLOCK_KEEP_DOOR: they open), and no longer once what was in the way is gone (broken
 // breakables are left not solid, a func_wall_toggle turns off, a freed edict gets another class).
 static const float NAV_BLOCK_COST = 20000.0f, NAV_BLOCK_KEEP = 90.0f, NAV_BLOCK_KEEP_DOOR = 20.0f;
+// something that never moves or breaks (a func_wall, a func_breakable that takes no damage: zsh_deadcity_pvp's containers,
+// health 50, takedamage 0): kept for the rest of the map. After 90 s each one was open again and the next bot walked into
+// the same container (issue #76: *174, *179, *181, *184, *186). Still opened when it's gone (NavBlockPrune).
+static const float NAV_BLOCK_KEEP_STATIC = 36000.0f;
 static std::vector<BlockedLink> g_navBlocked;
+// the links that cross something that never moves or breaks, all at once (NavBlockFixed): the mesh ran a row of parallel
+// links through zsh_deadcity_pvp's containers (the game's mesh was made without them), and blocked one by one the bots
+// walked along *186 trying the next one for minutes. Kept for the map, apart from g_navBlocked (64 at most).
+static std::set<std::pair<int, int>> g_navFixed;
+static std::vector<char> g_navFixedFrom; // per nav area: a link from here is in g_navFixed
+static std::set<void*> g_navFixedDone;
 static std::vector<char> g_navBlockFrom; // per nav area: a blocked link starts here
 static int g_navBlockLevel = -1;
 static int g_navBlockReports = 0;
@@ -873,6 +883,106 @@ static void NavBlockStart()
     g_navBlocked.clear();
     g_navBlockFrom.clear();
     g_navBlockReports = 0;
+    g_navFixed.clear();
+    g_navFixedFrom.clear();
+    g_navFixedDone.clear();
+}
+
+// does the flat segment a-b pass through the box lo-hi (x, y)?
+static bool SegmentCrossesBox2D(V3 a, V3 b, V3 lo, V3 hi)
+{
+    float t0 = 0.0f, t1 = 1.0f;
+    float d[2] = { b.x - a.x, b.y - a.y }, s[2] = { a.x, a.y }, l[2] = { lo.x, lo.y }, h[2] = { hi.x, hi.y };
+    for (int k = 0; k < 2; k++)
+    {
+        if (fabsf(d[k]) < 1e-4f)
+        {
+            if (s[k] < l[k] || s[k] > h[k])
+                return false;
+            continue;
+        }
+        float u0 = (l[k] - s[k]) / d[k], u1 = (h[k] - s[k]) / d[k];
+        if (u0 > u1)
+            std::swap(u0, u1);
+        t0 = u0 > t0 ? u0 : t0;
+        t1 = u1 < t1 ? u1 : t1;
+        if (t0 > t1)
+            return false;
+    }
+    return true;
+}
+
+// something solid that never moves or breaks: a func_wall, or a func_breakable that takes no damage (zsh_deadcity_pvp's
+// containers). Doors, func_wall_toggle and anything breakable are not.
+static bool NavFixedThing(void* ent)
+{
+    const char* cls = ent ? ClassName(ent) : nullptr;
+    if (!cls || (strcmp(cls, "func_wall") && strcmp(cls, "func_breakable")))
+        return false;
+    unsigned char* v = Vars(ent);
+    if (!F<int>(v, EV_SOLID))
+        return false;
+    return !strcmp(cls, "func_wall") || F<float>(v, EV_TAKEDAMAGE) == 0.0f;
+}
+
+// every link of the mesh whose way between the two areas' middles crosses ent's box (16 u wider: a body), both ends
+// below its top (a link onto it, a ramp or a floor made of it, stays) and not passing under it, is blocked for the rest
+// of the map. report: one line for it (the map-load scan reports them all in one).
+static int NavBlockFixed(void* ent, bool report = true)
+{
+    if (!g_navFixedDone.insert(ent).second)
+        return 0;
+    unsigned char* v = Vars(ent);
+    V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+    lo.x -= 16.0f, lo.y -= 16.0f, hi.x += 16.0f, hi.y += 16.0f;
+    if (g_navFixedFrom.size() != g_nav.areas.size())
+        g_navFixedFrom.assign(g_nav.areas.size(), 0);
+    int added = 0;
+    for (size_t i = 0; i < g_nav.areas.size(); i++)
+        for (int dir = 0; dir < 4; dir++)
+            for (int j : g_nav.areas[i].adj[dir])
+            {
+                if (j < 0 || j >= (int)g_nav.areas.size())
+                    continue;
+                V3 a = g_nav.areas[i].center, b = g_nav.areas[j].center;
+                float zLow = a.z < b.z ? a.z : b.z, zHigh = a.z > b.z ? a.z : b.z;
+                // (under it: head below its bottom; onto it: an end within a step (18) of its top or above)
+                if (zHigh + 72.0f < lo.z || zHigh + 18.0f >= hi.z)
+                    continue;
+                if (!SegmentCrossesBox2D(a, b, lo, hi))
+                    continue;
+                if (g_navFixed.insert({ (int)i, j }).second)
+                    added++;
+                g_navFixedFrom[i] = 1;
+            }
+    const char* model = String(F<int>(v, 0xc8));
+    if (report && added && g_navBlockReports++ < 100)
+        Log("blocked: %s %s never moves or breaks: %d links through it closed for the rest of the map", ClassName(ent),
+            model ? model : "", added);
+    return added;
+}
+
+// at the start of each map (and match): everything that never moves or breaks closes the links through it before any
+// bot walks into it. The game's meshes were made without some of them (zsh_deadcity_pvp's containers: 126 stuck reports
+// in 5 minutes while the bots learned them one bump at a time, issue #76). Wherever botassist walks the bots (the zombie and
+// co-op modes, and orders in every mode); in bomb defusal and hostage rescue the game's own bot code walks them with its
+// own mesh, which this doesn't touch.
+static int g_navFixedScanLevel = -1;
+static void NavFixedScan()
+{
+    if (!g_nav.ok || g_nav.areas.empty() || g_navFixedScanLevel == g_nav.level)
+        return;
+    g_navFixedScanLevel = g_nav.level;
+    int things = 0, links = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!NavFixedThing(e))
+            return;
+        int n = NavBlockFixed(e, false);
+        things += n > 0;
+        links += n;
+    });
+    Log("navigation (%s): %d things that never move or break stand across the mesh: %d links through them closed for the map",
+        g_nav.map.c_str(), things, links);
 }
 
 static bool NavBlockDoor(const char* cls)
@@ -887,18 +997,24 @@ static void NavBlockNote(int from, int to, void* ent, float now)
     if (from < 0 || to < 0 || from == to || !ent || from >= (int)g_nav.areas.size() || to >= (int)g_nav.areas.size())
         return;
     const char* cls = ClassName(ent);
-    float keep = NavBlockDoor(cls) ? NAV_BLOCK_KEEP_DOOR : NAV_BLOCK_KEEP;
+    bool fixedThing = NavFixedThing(ent);
+    float keep = NavBlockDoor(cls) ? NAV_BLOCK_KEEP_DOOR : fixedThing ? NAV_BLOCK_KEEP_STATIC : NAV_BLOCK_KEEP;
     bool was = LinkBlocked(g_navBlocked, from, to, now);
     NoteBlockedLink(g_navBlocked, from, to, now, keep, ent, F<int>(Vars(ent), EV_CLASSNAME));
     if (g_navBlockFrom.size() != g_nav.areas.size())
         g_navBlockFrom.assign(g_nav.areas.size(), 0);
     g_navBlockFrom[from] = 1;
-    if (!was && LinkBlocked(g_navBlocked, from, to, now) && g_navBlockReports++ < 100)
+    if (keep >= NAV_BLOCK_KEEP_STATIC && LinkBlocked(g_navBlocked, from, to, now))
+        NavBlockFixed(ent);
+    if (!was && LinkBlocked(g_navBlocked, from, to, now) && keep < NAV_BLOCK_KEEP_STATIC && g_navBlockReports++ < 100)
     {
         V3 at = g_nav.areas[from].center;
         const char* model = String(F<int>(Vars(ent), 0xc8));
-        Log("blocked: link %d->%d at (%.0f %.0f %.0f): %s %s in the way, every bot goes around for %.0f s", from, to, at.x,
-            at.y, at.z, cls ? cls : "?", model ? model : "", keep);
+        if (keep >= NAV_BLOCK_KEEP_STATIC)
+            ; // (NavBlockFixed below says it)
+        else
+            Log("blocked: link %d->%d at (%.0f %.0f %.0f): %s %s in the way, every bot goes around for %.0f s", from, to, at.x,
+                at.y, at.z, cls ? cls : "?", model ? model : "", keep);
     }
 }
 
@@ -906,6 +1022,7 @@ static void NavBlockNote(int from, int to, void* ent, float now)
 static void NavBlockPrune(float now)
 {
     NavBlockStart();
+    NavFixedScan();
     if (g_navBlocked.empty())
         return;
     bool changed = false;
@@ -933,6 +1050,8 @@ static void NavBlockPrune(float now)
 
 static float NavBlockCost(int from, int to, float now)
 {
+    if (from >= 0 && from < (int)g_navFixedFrom.size() && g_navFixedFrom[from] && g_navFixed.count({ from, to }))
+        return NAV_BLOCK_COST;
     if (from < 0 || from >= (int)g_navBlockFrom.size() || !g_navBlockFrom[from])
         return 0.0f;
     return LinkBlocked(g_navBlocked, from, to, now) ? NAV_BLOCK_COST : 0.0f;
@@ -1390,6 +1509,38 @@ static bool FindPath(V3 from, V3 to, std::vector<V3>& out, bool partial = false)
     g_perfPaths++;
     return ok;
 }
+// Before a bot sets out for something: the way it would walk (FindPath, with the mode's route costs) checked every 48 u for
+// danger (the mode says what: Zombie Shelter, a zombie nest turret's reach). True with the first such point: the mode
+// picks something else instead of walking up to the danger, backing off and walking back (issue #76: bots stood at the
+// nests for minutes on their way to a buy zone or the other team's shelter). The first `skip` units are left out (it may
+// stand in it now: getting out is the mode's other job). No way at all is not this check's business: false.
+template <class Fn> static bool RouteDanger(V3 from, V3 to, Fn danger, V3& where, float skip = 150.0f)
+{
+    std::vector<V3> path;
+    if (!FindPath(from, to, path, false) || path.empty())
+        return false;
+    path.push_back(to);
+    V3 prev = from;
+    float walked = 0.0f;
+    for (const V3& p : path)
+    {
+        float l = Len(p - prev);
+        int steps = l > 48.0f ? (int)(l / 48.0f) : 1;
+        for (int k = 1; k <= steps; k++)
+        {
+            V3 q = prev + (p - prev) * ((float)k / steps);
+            if (walked + l * k / steps >= skip && danger(q))
+            {
+                where = q;
+                return true;
+            }
+        }
+        walked += l;
+        prev = p;
+    }
+    return false;
+}
+
 static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
 {
     out.clear();
@@ -1604,6 +1755,8 @@ struct BotState
     V3 navAnchor{};              // where it was when the clock started: leaving this circle is progress
     float navAnchorAt = 0, navLastCall = -100;
     int navStuck = 0;            // times in a row it stayed in the circle
+    void* navHit = nullptr;      // what its body ran into the last time it was stuck (no player in the way), and when
+    float navHitAt = -100;
     std::vector<V3> navCrumbs;   // places it came through: the way back is known to work
     std::vector<NavAvoid> navAvoid;
     V3 navBackTo{};
@@ -2100,6 +2253,11 @@ static void NavProgress(void* bot, BotState& st, V3 pos, V3 goal, float now)
         got = BodyFraction(bot, pos, V3{ wp.x, wp.y, pos.z }, tr);
         if (got < 0.99f && tr.pHit && ahead >= 0 && here >= 0 && ahead != here)
             NavBlockNote(here, ahead, tr.pHit, now);
+        if (got < 0.99f && tr.pHit)
+        {
+            st.navHit = tr.pHit; // (Zombie Shelter breaks the barricade or the enemy building it ran into)
+            st.navHitAt = now;
+        }
     }
     g_stuckCounts[blocker ? 0 : got >= 0.99f || !tr.pHit ? 2 : 1]++;
     if (HeldStill(bot))
@@ -5658,6 +5816,8 @@ static void GuardZbSkillThinks(DWORD delta)
 static void InstallFrameHook(DWORD delta);
 static void ScFrame();                   // modes/soccer.inl: the hands only in mode 16
 static void InstallScHooks(DWORD delta); // modes/soccer.inl: bots count as their team's players in mode 16
+static void InstallShContribution(DWORD delta); // modes/zombie_shelter_combat.inl: enemy buildings without the contribution check
+static void CmdShDay(); // modes/zombie_shelter_combat.inl: sh_day <n>, a test command (sv_cheats 1)
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
 #include "mp_fixes.inl"
@@ -5696,6 +5856,7 @@ static void HookBotManager(DWORD delta)
     InstallFrameHook(delta);
     InstallZtHooks(delta);
     InstallScHooks(delta);
+    InstallShContribution(delta);
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
     AotPatchAppearances(delta);
@@ -6153,7 +6314,8 @@ static void InstallConsoleCommands()
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
             { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
-            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive } }; // (cw_*: custom_weapons.inl)
+            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
+            { "sh_day", CmdShDay } };
         const int count = sizeof(ai) / sizeof(ai[0]);
         bool have[count] = {};
         int m = 0;

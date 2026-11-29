@@ -243,8 +243,16 @@ struct ShBot
     // the danger it backs off from (a zombie nest's turrets, a boss), and until when
     float backOffUntil = 0;
     V3 backOffFrom{};
+    // backing off again and again on the way to the same thing (its task pulls it back in each time): counted, and
+    // the third time in 40 s it gives that thing up for a while (ShKeepAway)
+    int backOffCount = 0, backOffTask = -1, backOffNests = 0; // (backOffNests: of them, from a nest turret)
+    float backOffFirst = 0;
+    void* backOffFor = nullptr;
     // Wrecking Team: planting its C4 at the barricade it breaks, since when
     bool c4Planting = false;
+    void* shotBuilding = nullptr; // Team Match: the other team's building it shot last (logged once each)
+    // the way to a target checked for the nests before it sets out (ShRouteSafe): by target, until when the answer holds
+    std::map<void*, float> routeChecked;
     float c4Since = 0;
 };
 static std::map<void*, int> g_shBanCount; // resources a bot couldn't reach: how often (each time banned longer)
@@ -2205,6 +2213,28 @@ static V3 ShRoamPoint(unsigned char* rules, void* bot, V3 home)
     return g_shRoam[rand() % g_shRoam.size()];
 }
 
+// what a bot breaks when it stands stuck against it: the map's barricades (zbsbreak, IsObjective) and, on the Team Match
+// maps, the breakable containers (func_breakable that takes damage: *183 and *186 of zsh_deadcity_pvp were among the
+// things bots stood stuck against most, and no bot ever broke one, issue #76). Each kind is logged once a map.
+static bool ShBreakable(void* e)
+{
+    if (!e)
+        return false;
+    if (IsObjective(e))
+        return true;
+    const char* cls = ClassName(e);
+    if (!cls || strcmp(cls, "func_breakable"))
+        return false;
+    unsigned char* v = Vars(e);
+    float hp = F<float>(v, EV_HEALTH);
+    bool ok = hp > 0.0f && hp <= 20000.0f && F<float>(v, EV_TAKEDAMAGE) != 0.0f;
+    static std::set<std::pair<int, void*>> seen;
+    if (seen.insert({ g_nav.level, e }).second && seen.size() < 100)
+        Log("Shelter: a func_breakable %s at %.0f %.0f %.0f: health %.0f, takedamage %.0f: %s", String(F<int>(v, 0xc8)) ? String(F<int>(v, 0xc8)) : "",
+            Center(e).x, Center(e).y, Center(e).z, hp, F<float>(v, EV_TAKEDAMAGE), ok ? "bots break it when it's in their way" : "left alone");
+    return ok;
+}
+
 // a barricade the players break (zbsbreak, IsObjective) within `radius` (to its box, flat) of `at`, with nav floor next to
 // it, that this bot hasn't given up on: the closest
 static void* ShBarricadeNear(void* bot, V3 at, float radius, float now)
@@ -2241,6 +2271,9 @@ static void* ShPrey(void* bot, ShBot& b, V3 home, V3 me)
     float best = 1e9f;
     ForEntitiesNear(home, 1500.0f, [&](void* e) {
         if (!IsLivingMonster(e) || F<float>(Vars(e), EV_HEALTH) >= 20000.0f)
+            return;
+        auto u = b.useless.find(e); // (one whose way crosses a nest: ShRouteSafe)
+        if (u != b.useless.end() && Now() < u->second)
             return;
         float d = Len(Origin(e) - me);
         if (d < best)
@@ -2331,6 +2364,58 @@ static void* ShHealPlace(unsigned char* rules, void* bot, ShBot& b, V3 home, V3 
         }
     }
     return nullptr;
+}
+
+// Before it sets out for a target (gathering, buying, raiding, hunting, a barricade far off): its way there must not
+// cross a zombie nest turret's reach (RouteDanger). The paths already go around the nests when there is another way; when
+// there isn't, the way runs through one and the bot walked up to it, backed off, walked back... (issue #76). Now the
+// target is left: a buy zone for the rest of the map (from where this bot lives the way stays the same), the rest for
+// 3 minutes. Checked once per target every 30 s (a path each).
+// a target whose way crosses a nest, by team: until when, and where the bot that found it stood. A teammate starting
+// within 800 u takes the answer without a path of its own (the whole team checked the same piles behind the same nest,
+// six a second, 2026-11-29)
+struct ShRouteBad
+{
+    float until;
+    V3 from;
+};
+static std::map<std::pair<int, void*>, ShRouteBad> g_shRouteBad;
+static int g_shRouteBadLevel = -1;
+
+static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, float now)
+{
+    if (!object || (task != SH_GATHER && task != SH_BUY && task != SH_RAID && task != SH_HUNT && task != SH_BREAK))
+        return true;
+    auto c = b.routeChecked.find(object);
+    if (c != b.routeChecked.end() && now < c->second && now > c->second - 60.0f)
+        return true;
+    int team = TeamOf(bot);
+    if (g_shRouteBadLevel != g_nav.level)
+        g_shRouteBadLevel = g_nav.level, g_shRouteBad.clear();
+    auto shared = g_shRouteBad.find({ team, object });
+    if (shared != g_shRouteBad.end() && now < shared->second.until && now > shared->second.until - 200.0f &&
+        Len(shared->second.from - me) < 800.0f)
+    {
+        b.useless[object] = now + (task == SH_BUY ? 36000.0f : 180.0f);
+        return false;
+    }
+    const std::vector<float>* saved = g_navRouteCost;
+    g_navRouteCost = ShNestRouteCost(team);
+    V3 at{};
+    bool danger = RouteDanger(me, Center(object), [&](V3 p) { return ShNestNear(p, SH_NEST_REACH, team) != nullptr; }, at);
+    g_navRouteCost = saved;
+    if (!danger)
+    {
+        b.routeChecked[object] = now + 30.0f;
+        return true;
+    }
+    b.useless[object] = now + (task == SH_BUY ? 36000.0f : 180.0f);
+    g_shRouteBad[{ team, object }] = { now + 180.0f, me };
+    static int reports = 0;
+    if (reports++ < 60)
+        Log("Shelter: '%s' won't go to the %s (task %d): its way there crosses a zombie nest's reach at %.0f %.0f; %s",
+            ShBotName(bot).c_str(), ClassName(object), task, at.x, at.y, task == SH_BUY ? "left for the rest of the map" : "left for 3 min");
+    return false;
 }
 
 static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3 me, float now)
@@ -2525,7 +2610,12 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         task = SH_BOSS;
     else if (sane < SH_SANITY_HOME || full || (left >= 0 && left < SH_NIGHT_NEAR && order != SHO_GATHER))
         task = atHome ? (sane < 0.85f ? SH_REST : SH_DEFEND) : SH_HOME;
-    else if (order == SHO_FREE && enemyShelter && role == SHR_FIGHTER && hasGun && ShDay(rules) >= 3)
+    // (not while it has given the raid up: backing off from the nests on the way, ShKeepAway; it gave up and started again
+    // the same raid every 10 s, Viktor, 2026-11-29)
+    // (a gun it holds now: hasGun only says it wasn't seen without one, and back from the dead with the axe Freya set out
+    // for the other team's shelter, 2026-11-29)
+    else if (order == SHO_FREE && enemyShelter && role == SHR_FIGHTER && hasGun && b.gunOwned && ShDay(rules) >= 3 &&
+             !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]))
         task = SH_RAID;
     else if (order == SHO_FREE && damaged && (role == SHR_BUILDER || damagedDist < 600.0f))
         task = SH_REPAIR;
@@ -2553,7 +2643,20 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         ForEntitiesNear(me, 16384.0f, [&](void* e) {
             const char* cls = ClassName(e);
             float d = Len(Center(e) - me);
-            if (cls && !strcmp(cls, "shelter_team_buyzone") && d < best)
+            // (not one in a zombie nest's reach: the bots walked to it, backed off from the nest's turrets, walked back
+            // to it and stood around the nest, issue #76)
+            if (!cls || strcmp(cls, "shelter_team_buyzone"))
+                return;
+            void* nest = ShNestNear(Center(e), 1500.0f, team);
+            float nestD = nest ? Len(Center(nest) - Center(e)) : -1.0f;
+            static std::set<std::pair<int, void*>> seen; // (where the buy zones are and how far the nearest nest turret is: once a map)
+            if (seen.insert({ g_nav.level, e }).second && seen.size() < 200)
+                Log("Shelter: a buy zone at %.0f %.0f %.0f, the nearest zombie turret %.0f u away%s", Center(e).x, Center(e).y,
+                    Center(e).z, nestD, nest && nestD < SH_NEST_REACH + 100.0f ? " (left out)" : "");
+            auto u = b.useless.find(e);
+            if (u != b.useless.end() && now < u->second)
+                return;
+            if (d < best && !(nest && nestD < SH_NEST_REACH + 100.0f))
             {
                 best = d;
                 zone = e;
@@ -2561,7 +2664,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         });
         if (!zone)
         {
-            b.boughtDay = ShDay(rules); // no buy zone on this map
+            b.boughtDay = ShDay(rules); // no buy zone on this map (or all of them in a nest's reach, or given up)
             task = SH_GATHER;
         }
         object = zone;
@@ -2574,7 +2677,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         float since = b.objectSince > b.breakProgressAt ? b.objectSince : b.breakProgressAt;
         auto u = b.task == SH_BREAK && b.object ? b.useless.find(b.object) : b.useless.end();
         bool usable = u == b.useless.end() || now >= u->second;
-        if (b.task == SH_BREAK && b.object && IsObjective(b.object) && usable && now - since < 25.0f)
+        if (b.task == SH_BREAK && b.object && ShBreakable(b.object) && usable && now - since < 25.0f)
         {
             task = SH_BREAK;
             object = b.object;
@@ -2583,6 +2686,25 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         {
             task = SH_BREAK;
             object = bar;
+        }
+    }
+    // a barricade its body ran into while it walked anywhere (a raid, home, to buy): it stood stuck against it, the
+    // barricades being broken only while it gathered (issue #76). Broken first (a C4 with Wrecking Team), then on its way.
+    // (kept while it keeps going down: 25 s without progress and it's given up, as above)
+    bool breakingHit = b.task == SH_BREAK && b.object && b.object == st.navHit &&
+                       now - (b.objectSince > b.breakProgressAt ? b.objectSince : b.breakProgressAt) < 25.0f;
+    if (!night && task != SH_HEAL && task != SH_BREAK && (now - st.navHitAt < 4.0f || breakingHit) && st.navHit &&
+        ShBreakable(st.navHit) && Len2D(ShClosest(me, st.navHit) - me) < 200.0f)
+    {
+        auto u = b.useless.find(st.navHit);
+        if (u == b.useless.end() || now >= u->second)
+        {
+            static int reports = 0;
+            if (!breakingHit && reports++ < 30)
+                Log("Shelter: '%s' ran into a barricade on its way (a %s, task %d): breaks it first", ShBotName(bot).c_str(),
+                    ClassName(st.navHit), (int)task);
+            task = SH_BREAK;
+            object = st.navHit;
         }
     }
     if (task == SH_GATHER && b.task == SH_GATHER && b.object && ShResourceUp(b.object))
@@ -2749,6 +2871,14 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                     task = SH_DEFEND;
             }
         }
+    }
+    // a new target: its way checked for the nests first (ShRouteSafe); not safe, it's left out and the bot decides again
+    // in a moment, holding the shelter meanwhile
+    if ((task != b.task || object != b.object) && !ShRouteSafe(bot, b, (int)task, object, me, now))
+    {
+        task = SH_DEFEND;
+        object = nullptr;
+        b.next = now + 0.3f;
     }
     if (task != b.task)
     {
@@ -3237,7 +3367,7 @@ static void* ShelterTarget(void* bot, V3 eye, void* best)
                 best = nullptr;
         }
         // breaking one: its gun shoots that one (the axe goes up to it instead: ShelterLook/ShelterSwing)
-        if (b.task == SH_BREAK && b.object && IsObjective(b.object) && (!best || !IsLivingMonster(best)))
+        if (b.task == SH_BREAK && b.object && ShBreakable(b.object) && (!best || !IsLivingMonster(best)))
         {
             bool gun = ShGunBeatsAxeRaw(bot);
             best = gun && Len(ShClosest(eye, b.object) - eye) < 700.0f && CanSee(bot, eye, b.object) ? b.object : nullptr;
@@ -3281,6 +3411,45 @@ static void* ShelterTargetTeams(void* bot, V3 eye, void* best)
     if (enemy && (!best || enemyDist < bestDist * 0.6f))
         return enemy;
     auto it = g_shBots.find(bot);
+    // the other team's buildings (issue #76: only its shelter was ever shot; its turrets shot the raiders, who never
+    // fired back). With a gun and a real line to it: a turret within 1000 always (it shoots), any other building within
+    // 700 while it raids, and the one its body ran into (a wall or gate in its way). A monster near it comes first.
+    if ((!best || !IsLivingMonster(best) || bestDist > 500.0f) && it != g_shBots.end() && ShGunBeatsAxeRaw(bot) &&
+        Now() >= it->second.noGunUntil)
+    {
+        ShBot& b = it->second;
+        BotState* st = FindBotState(bot);
+        void* hitBy = st && Now() - st->navHitAt < 4.0f ? st->navHit : nullptr;
+        void* building = nullptr;
+        float buildingScore = 1e9f;
+        ForEntitiesNear(eye, 1000.0f, [&](void* e) {
+            if (!ShBuildingAny(e) || ShTeamOfEntity(e) == team || ShTeamOfEntity(e) <= 0)
+                return;
+            const char* cls = ClassName(e);
+            bool turret = cls && strstr(cls, "turret");
+            float d = Len(ShClosest(eye, e) - eye);
+            if (!turret && e != hitBy && (b.task != SH_RAID || d > 700.0f))
+                return;
+            float score = d - (turret ? 400.0f : 0.0f) - (e == hitBy ? 800.0f : 0.0f);
+            if (score >= buildingScore)
+                return;
+            TraceResult tr;
+            Trace(eye, Center(e), bot, 0, tr);
+            if (tr.pHit != e && (tr.flFraction < 1.0f || tr.fStartSolid))
+                return;
+            buildingScore = score;
+            building = e;
+        });
+        if (building)
+        {
+            static int reports = 0;
+            if (b.shotBuilding != building && reports++ < 40)
+                Log("Shelter: '%s' shoots the other team's %s %.0f u away", ShBotName(bot).c_str(), ClassName(building),
+                    Len(Center(building) - eye));
+            b.shotBuilding = building;
+            return building;
+        }
+    }
     if (!best && it != g_shBots.end() && it->second.task == SH_RAID && it->second.object)
     {
         void* sh = it->second.object;
