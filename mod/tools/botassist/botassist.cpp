@@ -6300,6 +6300,7 @@ static void CommandFile()
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
+#include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 
 // ---------------------------------------------------------------- the frame hook (every mode)
@@ -6384,6 +6385,7 @@ static void HookedStartFrame()
         NavToolsFrame();
         ZgFrame();
         WbFrame();
+        SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
@@ -7641,6 +7643,19 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     // bots run with pev->fixangle set, so the engine ignores the command's view angles and keeps
                     // pev->v_angle (what the stock AI chose): that is where the bot looks and shoots. Write ours there,
                     // like CBot::ExecuteCommand does with its own (model angles: pitch / -3)
+                    float* va = (float*)(v + EV_VANGLE);
+                    float* ang = (float*)(v + EV_ANGLES);
+                    va[0] = aim[0];
+                    va[1] = aim[1];
+                    va[2] = 0;
+                    ang[0] = aim[0] / -3.0f;
+                    ang[1] = aim[1];
+                    ang[2] = 0;
+                }
+                if (monsters && AotDriveBot(fakeclient, st, aim, fwd, side, buttons))
+                {
+                    // Attack on Titan: the titans' napes (modes/attack_on_titan.inl), over the scenario's driving
+                    st.driven = true;
                     float* va = (float*)(v + EV_VANGLE);
                     float* ang = (float*)(v + EV_ANGLES);
                     va[0] = aim[0];

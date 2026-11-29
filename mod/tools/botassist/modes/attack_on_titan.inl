@@ -1,0 +1,363 @@
+// botassist: Attack on Titan (Zombie Scenario, mode 15, on map at_attack). Included by botassist.cpp at this point (one
+// translation unit: it uses the shared helpers defined before it). Only runs on that map: AotActive().
+//
+// The mode (https://cso.fandom.com/wiki/Attack_On_Titan, Taiwan/China/Japan 2014): a Zombie Scenario map where zombies
+// come for the first minutes, then titans (littlegiant, 8500-16000 health) and an Armored Titan (armorgiant, models/
+// monster/giant.mdl, 500000 health). Titans only fall to a blade in the nape, reached with the 3D Maneuver Gear (right
+// mouse button: a grappling hook that burns gas). The map, its tables and the titans' models are the lost content
+// (lost_content.inl: Data/lostcso.nar); the game's scenario rules still run the waves and the titans (maps/ZBS_*_at_attack).
+// What the client did for the gear and the giant knife is gone from this client, so botassist does it on the server:
+//   - Damage (AotDamage, from weapon_balance.inl's TakeDamage hook on the scenario's monsters): a titan takes a human's hit
+//     only from a melee weapon in hand, with the attacker's eye within AOT_NAPE_RANGE of the nape (behind the head, near
+//     the top of the body) and not in front of it: then AOT_NAPE_MULT times (at least AOT_NAPE_MIN). Anything else does
+//     nothing to a titan; the Armored Titan takes AOT_ARMOR_GUN of other hits (the wiki: guns do a little to it).
+//   - The gear (AotFrame, every server frame): a living human holding a melee weapon who holds the right mouse button
+//     shoots the hook where the view points (up to AOT_HOOK_RANGE); while it is held the hook pulls at AOT_PULL units/s
+//     (the velocity is set each frame, as Opposing Force's grapple did), burning AOT_GAS_USE gas a second. A hook in a
+//     titan follows it. Let go, out of gas or the titan dead: released. Gas comes back by itself, faster on the ground.
+//     A rope (TE_BEAMPOINTS) shows the line; the gauge is a centre text for each human player.
+//   - Bots (AotDriveBot, from the bot hook after the scenario's driving): with a titan around and no zombie close, a bot
+//     takes its knife, hooks to a point behind the titan's nape, and slashes when it gets there. Low on gas it backs off
+//     on foot until the gauge is up again. Zombies are left to the scenario's driving (it shoots them).
+// The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
+// Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
+static const float AOT_NAPE_RANGE = 110.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
+static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f;
+static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 20.0f, AOT_GAS_AIR = 10.0f,
+                   AOT_GAS_GROUND = 30.0f, AOT_GAS_MIN = 8.0f;
+static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_SLASH = 95.0f, AOT_BOT_GAS_BACK = 18.0f,
+                   AOT_BOT_GAS_GO = 65.0f;
+static const int AOT_EV_BUTTON = 0x1a4, AOT_IN_ATTACK2 = 0x800, AOT_EV_MODEL = 0xc8, AOT_KNIFE_SLOT = 0xfb8 + 16 * 3;
+
+struct AotHook
+{
+    bool on = false, botHold = false;
+    void* anchorEnt = nullptr; // a titan the hook is in (it follows it), else the world
+    V3 anchor = { 0, 0, 0 };   // world point, or offset from anchorEnt's origin
+    float gas = 100.0f, lastFrame = 0, ropeAt = 0, hudAt = 0;
+    bool wasHeld = false;
+};
+static AotHook g_aot[65];
+
+static bool AotActive()
+{
+    if (GameMode() != 15 || !g_pGlobals || !*g_pGlobals)
+        return false;
+    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    return map && !_stricmp(map, "at_attack");
+}
+
+// 0 not a titan, 1 a titan, 2 the Armored Titan
+static int AotTitanKind(unsigned char* pev)
+{
+    if (!pev || !Readable(pev + AOT_EV_MODEL, 4) || !(*(int*)(pev + EV_FLAGS) & FL_MONSTER))
+        return 0;
+    const char* model = String(*(int*)(pev + AOT_EV_MODEL));
+    if (!model)
+        return 0;
+    if (strstr(model, "littlegiant"))
+        return 1;
+    return strstr(model, "monster/giant") ? 2 : 0;
+}
+
+static V3 AotNape(unsigned char* pev, V3* forwardOut = nullptr)
+{
+    V3 lo = Vec((float*)(pev + EV_ABSMIN)), hi = Vec((float*)(pev + EV_ABSMAX));
+    float yaw = ((float*)(pev + EV_ANGLES))[1];
+    V3 fw = { cosf(yaw / RAD), sinf(yaw / RAD), 0 };
+    if (forwardOut)
+        *forwardOut = fw;
+    float radius = (std::max)(hi.x - lo.x, hi.y - lo.y) * 0.5f;
+    V3 mid = (lo + hi) * 0.5f;
+    return V3{ mid.x - fw.x * radius * AOT_NAPE_BACK, mid.y - fw.y * radius * AOT_NAPE_BACK, hi.z - (hi.z - lo.z) * AOT_NAPE_DOWN };
+}
+
+static bool AotHoldsMelee(unsigned char* player)
+{
+    if (!player || !Readable(player + AOT_KNIFE_SLOT + 8, 4))
+        return false;
+    unsigned char* held = ItemHandle(player + PLAYER_ACTIVE_ITEM);
+    return held && held == ItemHandle(player + AOT_KNIFE_SLOT);
+}
+
+// is that eye at the nape: close, and behind or above the head rather than in front of the face
+static bool AotAtNape(unsigned char* titanPev, V3 eye)
+{
+    V3 fw;
+    V3 nape = AotNape(titanPev, &fw);
+    V3 to = eye - nape;
+    if (Len(to) > AOT_NAPE_RANGE)
+        return false;
+    return to.x * fw.x + to.y * fw.y < 25.0f || to.z > 30.0f;
+}
+
+static float AotDamage(void* self, void* inflictor, void* attacker, float damage)
+{
+    if (damage <= 0 || !AotActive() || !attacker || !Readable(attacker, EV_CONTAINING_ENTITY + 4))
+        return damage;
+    unsigned char* victim = (unsigned char*)self;
+    unsigned char* vpev = Readable(victim + 8, 4) ? *(unsigned char**)(victim + 8) : nullptr;
+    int kind = AotTitanKind(vpev);
+    if (!kind)
+        return damage;
+    void* aed = *(void**)((unsigned char*)attacker + EV_CONTAINING_ENTITY);
+    unsigned char* ap = aed ? (unsigned char*)PrivateOf(aed) : nullptr;
+    if (!ap || !(F<int>(Vars(aed), EV_FLAGS) & FL_CLIENT) || !Readable(ap, 0x2170))
+        return damage; // a titan's roar hurting another titan, a map hazard...: the game's
+    bool grenade = false;
+    if (inflictor && inflictor != attacker && Readable(inflictor, 4))
+    {
+        const char* icls = String(*(int*)inflictor);
+        grenade = icls && strstr(icls, "grenade");
+    }
+    if (!grenade && AotHoldsMelee(ap) && AotAtNape(vpev, Eye(aed)))
+    {
+        float hit = (std::max)(damage * AOT_NAPE_MULT, AOT_NAPE_MIN);
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("Attack on Titan: '%s' cuts a %s's nape: %.0f damage (health %.0f)", String(F<int>(Vars(aed), EV_NETNAME)),
+                kind == 2 ? "Armored Titan" : "titan", hit, *(float*)(vpev + EV_HEALTH));
+        return hit;
+    }
+    return kind == 2 ? damage * AOT_ARMOR_GUN : 0.0f;
+}
+
+static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage)
+{
+    __try
+    {
+        return AotDamage(self, inflictor, attacker, damage);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return damage;
+    }
+}
+
+static V3 AotAnchorPoint(AotHook& h)
+{
+    if (h.anchorEnt)
+        return Origin(h.anchorEnt) + h.anchor;
+    return h.anchor;
+}
+
+static void AotRelease(AotHook& h)
+{
+    h.on = false;
+    h.botHold = false;
+    h.anchorEnt = nullptr;
+}
+
+// the hook shot from an eye along a view: true when it caught something
+static bool AotShoot(void* player, AotHook& h, V3 eye, float yaw, float pitch)
+{
+    V3 dir = { cosf(yaw / RAD) * cosf(pitch / RAD), sinf(yaw / RAD) * cosf(pitch / RAD), -sinf(pitch / RAD) };
+    TraceResult tr;
+    Trace(eye, eye + dir * AOT_HOOK_RANGE, player, 0, tr);
+    if (tr.flFraction >= 1.0f || tr.fStartSolid)
+        return false;
+    V3 end = Vec(tr.vecEndPos);
+    h.anchorEnt = nullptr;
+    h.anchor = end;
+    if (tr.pHit && AotTitanKind(Vars(tr.pHit)) && Alive(tr.pHit))
+    {
+        h.anchorEnt = tr.pHit;
+        h.anchor = end - Origin(tr.pHit);
+    }
+    h.on = true;
+    return true;
+}
+
+// one player's gear this frame (players and bots alike)
+static void AotGear(void* e, int idx, float now)
+{
+    AotHook& h = g_aot[idx];
+    float dt = h.lastFrame > 0 && now > h.lastFrame ? (std::min)(now - h.lastFrame, 0.1f) : 0.0f;
+    h.lastFrame = now;
+    unsigned char* v = Vars(e);
+    unsigned char* p = (unsigned char*)PrivateOf(e);
+    bool alive = Alive(e) && p && Readable(p, 0x2170) && !p[0x2166];
+    bool fake = (F<int>(v, EV_FLAGS) & FL_FAKECLIENT) != 0;
+    bool held = alive && (fake ? h.botHold : (F<int>(v, AOT_EV_BUTTON) & AOT_IN_ATTACK2) && AotHoldsMelee(p));
+    if (!alive)
+    {
+        AotRelease(h);
+        h.gas = 100.0f;
+        h.wasHeld = false;
+        return;
+    }
+    if (held && !h.on && !h.wasHeld && !fake && h.gas >= AOT_GAS_MIN)
+    {
+        float* va = (float*)(v + EV_VANGLE);
+        AotShoot(e, h, Eye(e), va[1], va[0]);
+    }
+    h.wasHeld = held;
+    if (h.on && (!held || h.gas <= 0 || (h.anchorEnt && !Alive(h.anchorEnt))))
+        AotRelease(h);
+    bool ground = (F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0;
+    if (h.on)
+    {
+        V3 me = Origin(e), at = AotAnchorPoint(h);
+        V3 to = at - me;
+        float d = Len(to);
+        if (d > AOT_HOOK_RANGE + 400.0f)
+            AotRelease(h);
+        else
+        {
+            V3* vel = (V3*)(v + EV_VELOCITY);
+            if (d > AOT_HANG)
+                *vel = to * (AOT_PULL / d);
+            else
+                *vel = to * 4.0f; // hanging at the hook: held there
+            F<int>(v, EV_FLAGS) &= ~0x200; // off the floor, so the engine doesn't stop the pull with friction
+            h.gas = (std::max)(0.0f, h.gas - AOT_GAS_USE * dt);
+            if (now >= h.ropeAt)
+            {
+                h.ropeAt = now + 0.1f;
+                Beam(me + V3{ 0, 0, 10 }, at, 200, 200, 210, 2);
+            }
+        }
+    }
+    else
+        h.gas = (std::min)(100.0f, h.gas + (ground ? AOT_GAS_GROUND : AOT_GAS_AIR) * dt);
+    if (!fake && (h.on || h.gas < 99.5f) && now >= h.hudAt)
+    {
+        h.hudAt = now + 0.25f;
+        char bar[64];
+        int n = (int)(h.gas / 10.0f + 0.5f);
+        snprintf(bar, sizeof(bar), "GAS [%.*s%.*s] %d%%", n, "||||||||||", 10 - n, "..........", (int)h.gas);
+        ShPrintAs(e, 4 /* HUD_PRINTCENTER */, bar);
+    }
+}
+
+static void AotFrame()
+{
+    static bool was = false;
+    bool active = AotActive();
+    if (active != was)
+    {
+        was = active;
+        for (auto& h : g_aot)
+            h = AotHook();
+        if (active)
+            Log("Attack on Titan: at_attack in Zombie Scenario: titans only take a blade in the nape, the 3D Maneuver Gear is on "
+                "(right mouse button with a melee weapon)");
+    }
+    if (!active)
+        return;
+    float now = Now();
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = g_pGlobals && *g_pGlobals ? *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS) : 32;
+    for (int i = 1; i <= maxClients && i < 65; i++)
+    {
+        void* e = entOf ? entOf(i) : nullptr;
+        if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+        {
+            g_aot[i] = AotHook();
+            continue;
+        }
+        AotGear(e, i, now);
+    }
+}
+
+static void SafeAotFrame()
+{
+    __try
+    {
+        AotFrame();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("Attack on Titan: exception 0x%08lX in the frame (ignored)", GetExceptionCode());
+    }
+}
+
+// a bot's titan job: true when it drives the bot this frame (aim: pitch, yaw)
+static bool AotDriveBot(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
+{
+    if (!AotActive())
+        return false;
+    int idx = g_IndexOfEdict ? g_IndexOfEdict(bot) : 0;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (idx < 1 || idx > 64 || !p || !Readable(p, 0x2170) || p[0x2166] || !Alive(bot))
+        return false;
+    AotHook& h = g_aot[idx];
+    V3 me = Origin(bot), eye = Eye(bot);
+    void* titan = nullptr;
+    float best = AOT_BOT_RANGE;
+    bool zombieClose = false;
+    ForEntitiesNear(me, AOT_BOT_RANGE, [&](void* e) {
+        unsigned char* v = Vars(e);
+        if (!(F<int>(v, EV_FLAGS) & FL_MONSTER) || !Alive(e))
+            return;
+        float d = Len(Origin(e) - me);
+        if (!AotTitanKind(v))
+        {
+            if (d < AOT_BOT_ZOMBIE_NEAR)
+                zombieClose = true;
+            return;
+        }
+        if (d < best)
+        {
+            best = d;
+            titan = e;
+        }
+    });
+    if (!titan || zombieClose)
+    {
+        if (h.botHold)
+            AotRelease(h);
+        return false;
+    }
+    float now = Now();
+    static std::map<void*, float> knifeAt;
+    if (!AotHoldsMelee(p) && now >= knifeAt[bot])
+    {
+        knifeAt[bot] = now + 1.0f;
+        FakeCommand(bot, "slot3");
+    }
+    V3 fw;
+    V3 nape = AotNape(Vars(titan), &fw);
+    V3 perch = nape - fw * 45.0f + V3{ 0, 0, 12 }; // behind the neck, a little above
+    float dNape = Len(nape - eye);
+    if (dNape < AOT_BOT_SLASH && AotHoldsMelee(p))
+    {
+        // there: keep hanging behind the neck and slash it
+        h.botHold = true;
+        if (!h.on || h.anchorEnt != titan)
+        {
+            h.on = true;
+            h.anchorEnt = titan;
+        }
+        h.anchor = perch - Origin(titan);
+        aim[1] = YawOf(nape - eye);
+        aim[0] = PitchOf(nape - eye);
+        buttons |= IN_ATTACK;
+        fwd = side = 0;
+        return true;
+    }
+    if (h.gas < AOT_BOT_GAS_BACK || (!h.on && h.gas < AOT_BOT_GAS_GO))
+    {
+        // out of gas: away from the titan on foot until the gauge is up again
+        AotRelease(h);
+        V3 away = me - Origin(titan);
+        aim[1] = YawOf(away);
+        aim[0] = 0;
+        fwd = 250.0f;
+        side = 0;
+        if (Len2D(away) > 900.0f)
+            fwd = 0;
+        return true;
+    }
+    // on the way: the hook in the titan, aimed at the perch behind its neck
+    h.botHold = true;
+    h.on = true;
+    h.anchorEnt = titan;
+    h.anchor = perch - Origin(titan);
+    aim[1] = YawOf(nape - eye);
+    aim[0] = PitchOf(nape - eye);
+    fwd = side = 0;
+    return true;
+}

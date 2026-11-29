@@ -321,6 +321,7 @@ static float SafeWbDamage(void* self, void* inflictor, void* attacker, float dam
 
 static void SafeGdmOnDamage(void* victim, void* attacker, float damage); // modes/gun_deathmatch.inl: hits per weapon
 static float SafeSfOnDamage(void* victimPriv, void* attackerPev, float damage); // scifi_weapons.inl: shields, moves
+static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage); // modes/attack_on_titan.inl: napes
 
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
@@ -329,7 +330,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // can't happen: only hooked vtables get here
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);
-    return it->second(self, edx, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage), bits, extra);
+    damage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
+    return it->second(self, edx, inflictor, attacker, damage, bits, extra);
 }
 
 static void WbHookVtable(void* entityPrivate)

@@ -1486,3 +1486,47 @@ freely" with nothing in sight now walks to the nearest living monster within 600
 missile (scenario_orders.inl HuntGoal: one look at the monsters every 2 s for all the bots, each bot's goal kept 2 s);
 before, the bots stood still until a monster came near. A bot strafing while it shoots no longer counts as stuck (it
 jumped all the time): the stuck jump is only for a bot on its way somewhere.
+
+## Lost content (lost_content.inl): Data/lostcso.nar
+
+Nexon's file system reads no loose files (a file in `<game>/cstrike/` isn't found: checked with nartool), only .nar
+archives. The lost content (Attack on Titan's files, https://archive.org/details/lost-cso-content) comes as a zip the
+launcher downloads when it patches the game (`launcher/LostContent.cs`); it checks the MD5 and writes
+`<game>/Data/lostcso.nar`: "NAR\0", the version, the zip's files in `mod/tools/data/lostcso/lostcso.json`'s order, then
+`lostcso_dir.bin`, the archive's directory made once by `mod/tools/gen_lost_content.py` (names, sizes and CRC-32s, XOR +
+bzip2 like the game's: no game file is in the repository). botassist mounts it from the first file opened through its
+file system hook: AddNar (vtable +0xe0) with the virtual folder `/lostcso/`, then `<game>/lostcso` as a GAME search path
+(+0x10, the same slot hw.dll's AddGameDirectories calls), after the game's folders. nartool's `NAR_EXTRA=<nar>|lostcso`
+mounts it the same way outside the game. botassist.log: "lost content: ...".
+
+## Bazooka Battle (mode 21; modes/bazooka.inl)
+
+mp.dll still makes CSOGameRulesBazooka (vtable 0x119602e4, parent CSOGameRulesTDM) for mode 21: the rules factory's jump
+table at 0x11413af8 sends case 21 to 0x1141311b. Its own functions (slots 1, 12, 47, 50, 57, 64, 69, 70, 97, 98, 106,
+108, 110, 131) don't test IsBot (vfunc 0x21c); the ones that do are TDM's, shared with modes that work with bots.
+GameModeList.csv had no row for 21 (CSNZ_Server's has one, a fun mode copied from Soccer's) and no map was marked:
+GameUI's mode -> MapList column table (0x109753c8) gives mode 21 column 62, map_FunMode (31 Fight Yard and 34 Sudden
+Death too), with Fun_Subtype (63) 21; bk_blackout (id 111) is marked. Its .nav is another map's: `nav/bk_blackout.navtxt`.
+The bots: Gun Deathmatch's targets and routes, aim at the feet leading the target by BZ_ROCKET_SPEED (a guess), one
+press per BZ_FIRE_EVERY, no shot within BZ_SELF_RANGE, back off under BZ_BACK_OFF, strafe, jump while aimed at. Room
+weapons stay out (UpdateBuying, OnBotCommand).
+
+## Cube (zs_cube, Zombie Scenario)
+
+The map and its tables are still in the game (maps/zs_cube.bsp, ZBS_/SP/WAVE/ZT/UP/POS_zs_cube), not in MapList.csv
+(CSNZ_Server's has it now, id 79, `#CSO_river_kr` = "Competition: Cube"). Its ZBS table says gametype 6, the 2012
+two-team version (Red against Blue, each surviving zombies); today's rules (CSOGameRulesZombieScenarioVer2, vtable
+0x117a86e4, factory case 15 -> 0x10862b50) read the table at 0x1136b2a0 and skip that cell (cell 1,0 goes to a local):
+row 1 is the round time (+0x280). So Cube plays as a co-op survival map. Its .nav is another map's: `nav/zs_cube.navtxt`.
+
+## Attack on Titan (at_attack, Zombie Scenario; modes/attack_on_titan.inl)
+
+The map comes from the lost content; MapList.csv id 80 (`#CSO_at_attack`), its texts in CSNZ_Server's GameTexts.json
+(the map's name and info, the wave messages 1171-1183 the client doesn't have). The scenario rules run its waves:
+zombies, then titans (littlegiant) and the Armored Titan (armorgiant, models/monster/giant.mdl). The client code of the
+3D Maneuver Gear and the giant knife is gone, so botassist does it on the server: titans only take a melee hit with the
+attacker's eye at the nape (AotDamage, from weapon_balance.inl's TakeDamage hook), and the gear (AotFrame): right mouse
+button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns gas; a rope beam, a centre-text gauge.
+Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
+behind the nape, slash; low on gas, back off on foot. The numbers are guesses. `nav/at_attack.navtxt` replaces the
+map's .nav (another map's).
