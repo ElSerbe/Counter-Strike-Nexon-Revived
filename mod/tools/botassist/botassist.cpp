@@ -2858,6 +2858,7 @@ static Skill CurrentSkill(int botSkill = -1)
     return { 360.0f + d * 90.0f, 0.5f - d * 0.05f, 1.6f - d * 0.18f, 6.0f - d * 0.7f, 0.45f - d * 0.04f,
              1.5f - d * 0.17f, 0.55f + d * 0.06f, 0.35f + d * 0.1f };
 }
+#include "personality.inl" // the bots' personalities: six traits from each bot's name (Zombie Shelter reads them)
 
 // automatic weapons (SMGs, rifles, machine guns: miniguns need to spin up) keep the trigger held;
 // pistols and shotguns are tapped. A held weapon that never kicks is semi-automatic: tapped from then on.
@@ -3069,10 +3070,12 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
                    Len2D(Origin(leader) - pos) > cfg.leash * 0.75f;
     if (leashed && moving)
         danger = nullptr; // too far behind: catch up first, shoot while walking
+    // (Zombie Shelter: its personality: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
+    float flee = ShelterActive() ? cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot))) : cfg.fleeDistance;
     if (danger)
     {
         float d = Len2D(Center(danger) - pos);
-        if (d < cfg.fleeDistance && !HsFlying(danger) && !ShelterStandGround(bot))
+        if (d < flee && !HsFlying(danger) && !ShelterStandGround(bot))
         {
             float away = YawOf(pos - Center(danger));
             // back off towards the leader's side rather than straight away from them
@@ -3097,7 +3100,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
             moving = true;
         }
     }
-    if (moving && !(danger && !HsFlying(danger) && Len2D(Center(danger) - pos) < cfg.fleeDistance && !ShelterStandGround(bot)))
+    if (moving && !(danger && !HsFlying(danger) && Len2D(Center(danger) - pos) < flee && !ShelterStandGround(bot)))
     {
         moveYaw = WalkYaw(bot, pos, moveYaw, 40.0f); // walk around obstacles
         // a low ledge or a crate ahead: over it, crouching in the air to clear it
@@ -3173,6 +3176,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     // skill: aim error that drifts, reaction time before the first shot, turn speed
     MatchBot* rb = RoomBotOf(bot, st);
     Skill skill = CurrentSkill(rb ? rb->skill : -1);
+    if (ShelterActive())
+        PsAim(bot, skill); // its personality: aim and reaction (personality.inl)
     if (now >= st.nextErr)
     {
         st.errYaw = ((rand() % 2001) / 1000.0f - 1.0f) * skill.error;
@@ -6294,7 +6299,7 @@ static void InstallConsoleCommands()
     {
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
-            { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "sh_day", CmdShDay } };
         bool have[5] = {};
         int m = 0;

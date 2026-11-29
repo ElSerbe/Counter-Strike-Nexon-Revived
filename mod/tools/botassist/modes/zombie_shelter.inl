@@ -254,6 +254,11 @@ struct ShBot
     // the way to a target checked for the nests before it sets out (ShRouteSafe): by target, until when the answer holds
     std::map<void*, float> routeChecked;
     float c4Since = 0;
+    // its personality's choices (personality.inl), for the log: below its line to fall back; a raid it's ready for, since
+    // when it waits for a teammate, and how it set out
+    bool fellBack = false;
+    float raidReadyAt = -100, raidWaitSince = 0;
+    int raidHow = 0; // 0 not raiding, 1 alone, 2 with a teammate
 };
 static std::map<void*, int> g_shBanCount; // resources a bot couldn't reach: how often (each time banned longer)
 static std::map<void*, bool> g_shReachable; // resources: whether a bot can stand where its axe reaches them (by level)
@@ -2262,14 +2267,14 @@ static void* ShBarricadeNear(void* bot, V3 at, float radius, float now)
 
 // a zombie to hunt by day: the one it hunts while it lives and stays near the shelter, else the closest living monster
 // (not a boss: 20000+ health) within 1500 of the shelter
-static void* ShPrey(void* bot, ShBot& b, V3 home, V3 me)
+static void* ShPrey(void* bot, ShBot& b, V3 home, V3 me, float roam = 1.0f)
 {
-    if (b.task == SH_HUNT && b.object && IsLivingMonster(b.object) && Len2D(Origin(b.object) - home) < 2000.0f &&
+    if (b.task == SH_HUNT && b.object && IsLivingMonster(b.object) && Len2D(Origin(b.object) - home) < 2000.0f * roam &&
         Now() - b.objectSince < 40.0f)
         return b.object;
     void* found = nullptr;
     float best = 1e9f;
-    ForEntitiesNear(home, 1500.0f, [&](void* e) {
+    ForEntitiesNear(home, 1500.0f * roam, [&](void* e) {
         if (!IsLivingMonster(e) || F<float>(Vars(e), EV_HEALTH) >= 20000.0f)
             return;
         auto u = b.useless.find(e); // (one whose way crosses a nest: ShRouteSafe)
@@ -2418,6 +2423,46 @@ static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, floa
     return false;
 }
 
+// Team Match: a raid it's ready for (a fighter with a gun, from day 3): does it go now? Its personality says: a lone wolf
+// goes alone; a team player waits for a teammate who raids or is ready to (two waiting ones go together), as long as
+// its patience lasts (30 s to 2 min), then goes alone. Already on its way, it carries on.
+static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
+{
+    const Personality& ps = PersonalityOf(bot);
+    b.raidReadyAt = now;
+    if (b.task == SH_RAID)
+        return true;
+    std::string mate;
+    for (auto& kv : g_shBots)
+        if (kv.first != bot && TeamOf(kv.first) == team && Alive(kv.first) &&
+            (kv.second.task == SH_RAID || now - kv.second.raidReadyAt < 2.0f))
+        {
+            mate = ShBotName(kv.first);
+            break;
+        }
+    // teamwork 0.38 and up waits for one; aggression shortens the wait a little
+    float wait = ps.teamwork < 0.38f ? 0.0f : (30.0f + 90.0f * ps.patience) * (1.2f - 0.4f * ps.aggression);
+    if (!b.raidWaitSince || now < b.raidWaitSince || now - b.raidWaitSince > wait + 30.0f)
+        b.raidWaitSince = now;
+    bool go = !mate.empty() || now - b.raidWaitSince >= wait;
+    if (g_aiDebug)
+    {
+        if (go)
+            AiLog("Shelter: '%s' sets out to raid %s (teamwork %.2f, patience %.2f%s)", ShBotName(bot).c_str(),
+                  !mate.empty() ? ShFmt("with '%s'", mate.c_str()) : wait > 0 ? "alone: waited long enough" : "alone: a lone wolf",
+                  ps.teamwork, ps.patience, wait > 0 && mate.empty() ? ShFmt(", %.0f s", now - b.raidWaitSince) : "");
+        else if (now - b.raidWaitSince < SH_THINK * 1.5f)
+            AiLog("Shelter: '%s' is ready to raid and waits for a teammate (up to %.0f s; teamwork %.2f, patience %.2f)",
+                  ShBotName(bot).c_str(), wait, ps.teamwork, ps.patience);
+    }
+    if (go)
+    {
+        b.raidHow = mate.empty() ? 1 : 2;
+        b.raidWaitSince = 0;
+    }
+    return go;
+}
+
 static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3 me, float now)
 {
     V3 home;
@@ -2474,8 +2519,16 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     float maxHp = F<float>(Vars(bot), EV_MAX_HEALTH), hp = F<float>(Vars(bot), EV_HEALTH);
     float hpFrac = maxHp > 0.0f ? hp / maxHp : 1.0f;
     // (with a miniboss or the boss around, at 65%: they died fighting it instead of going to heal, 2026-11-29)
-    bool bigNear = hpFrac < 0.65f && ShBigNear(me, 1500.0f) != nullptr;
-    bool hurt = hpFrac < (night ? 0.35f : 0.5f) || bigNear || (b.task == SH_HEAL && hpFrac < 0.9f);
+    // its personality (personality.inl) moves the line: a careful bot goes at up to 70% by day, a hothead holds on to 30%
+    const Personality& ps = PersonalityOf(bot);
+    float bold = PsBold(ps), fall = 1.0f - 0.4f * bold, roam = 1.0f + 0.3f * bold;
+    float line = (night ? 0.35f : 0.5f) * fall;
+    bool bigNear = hpFrac < (std::min)(0.85f, 0.65f * fall) && ShBigNear(me, 1500.0f) != nullptr;
+    bool hurt = hpFrac < line || bigNear || (b.task == SH_HEAL && hpFrac < 0.9f);
+    if (hurt && !b.fellBack && g_aiDebug)
+        AiLog("Shelter: '%s' falls back at %.0f%% health (its line %.0f%%%s; aggression %.2f, caution %.2f)", ShBotName(bot).c_str(),
+              hpFrac * 100.0f, line * 100.0f, bigNear ? ", a big zombie near" : "", ps.aggression, ps.caution);
+    b.fellBack = hurt;
     V3 healAt{};
     float healRange = 0;
     void* healPlace = hurt ? ShHealPlace(rules, bot, b, home, me, now, healAt, healRange) : nullptr;
@@ -2614,8 +2667,9 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // the same raid every 10 s, Viktor, 2026-11-29)
     // (a gun it holds now: hasGun only says it wasn't seen without one, and back from the dead with the axe Freya set out
     // for the other team's shelter, 2026-11-29)
+    // (alone or with a teammate: its personality, ShRaidGo; waiting, it gets on with the rest below)
     else if (order == SHO_FREE && enemyShelter && role == SHR_FIGHTER && hasGun && b.gunOwned && ShDay(rules) >= 3 &&
-             !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]))
+             !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]) && ShRaidGo(bot, b, team, now))
         task = SH_RAID;
     else if (order == SHO_FREE && damaged && (role == SHR_BUILDER || damagedDist < 600.0f))
         task = SH_REPAIR;
@@ -2782,7 +2836,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             {
                 float best = 1e9f, bestCrowded = 1e9f;
                 void* crowded = nullptr;
-                ForEntitiesNear(home, pass ? 16384.0f : SH_GATHER_RANGE, [&](void* e) {
+                ForEntitiesNear(home, pass ? 16384.0f : SH_GATHER_RANGE * roam, [&](void* e) {
                     if (!ShResourceUp(e))
                         return;
                     why[0] += !pass;
@@ -2854,7 +2908,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                 // nothing to gather: by day something useful instead of standing in the shelter: a barricade near the
                 // shelter, the zombies around it (money for a gun), home if what it carries fits in the storage
                 void* bar = !night && (left < 0 || left > SH_NIGHT_NEAR) ? ShBarricadeNear(bot, home, 1500.0f, now) : nullptr;
-                void* prey = !night && (left < 0 || left > SH_NIGHT_NEAR) && !hurt ? ShPrey(bot, b, home, me) : nullptr;
+                void* prey = !night && (left < 0 || left > SH_NIGHT_NEAR) && !hurt ? ShPrey(bot, b, home, me, roam) : nullptr;
                 if (carries && canDeposit && !atHome)
                     task = SH_HOME;
                 else if (bar)
@@ -3036,8 +3090,18 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     default: // rest, defend: somewhere in the shelter, another spot now and then
         if (now >= b.roamAt || Len2D(b.roam - home) > SH_HOME_RADIUS || st.navStuck >= 2)
         {
-            b.roamAt = now + 6.0f + Rnd() * 8.0f;
+            // its personality (personality.inl): a patient bot stays on a spot longer; of a few spots, a hothead takes the
+            // one farthest out (at the shelter's edge, where the zombies come from), a careful one the closest in
+            const Personality& ps = PersonalityOf(bot);
+            float bold = PsBold(ps);
+            b.roamAt = now + 3.0f + 9.0f * ps.patience + Rnd() * 6.0f;
             b.roam = ShRoamPoint(rules, bot, home);
+            for (int i = 0; i < 3 && fabsf(bold) > 0.15f; i++)
+            {
+                V3 p = ShRoamPoint(rules, bot, home);
+                if ((Len2D(p - home) - Len2D(b.roam - home)) * bold > 0.0f)
+                    b.roam = p;
+            }
             st.navStuck = 0;
         }
         b.goal = b.roam;
