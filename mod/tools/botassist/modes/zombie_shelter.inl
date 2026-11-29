@@ -2431,7 +2431,7 @@ static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, floa
 // under a minute; neither team's shelter fell in 48 minutes). One raid group per team:
 // - called by a fighter ready to raid (a gun in hand, day 3 on); a lone wolf (teamwork under 0.38) sets out at once;
 // - joined by teammates with a gun who aren't the team's builder, aren't hurt, and whose personality wants it (teamwork,
-//   aggression, less caution); a lone wolf doesn't join. Up to half the team's bots (at least 2);
+//   aggression, less caution); a lone wolf doesn't join. Up to all the team's bots but its builder (at least 2);
 // - gathered at the shelter (SH_RALLY) until enough are there (2, 3 with a caller of teamwork 0.7+) or the caller's patience
 //   runs out (30 s..2 min); then all set out together;
 // - the push on the other team's shelter lasts by its members' patience and aggression (1..3 min). A member who falls
@@ -2526,10 +2526,12 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
     bool member = g.members.count(bot) != 0;
     bool lone = ps.teamwork < 0.38f;
     // joining: a gun (the caller checked it), not the team's builder, not hurt, its personality willing, room left
+    // (every bot of the team but its builder: 4 players a team, so half was always a pair, and a pair didn't beat the
+    // turrets and a builder repairing; who goes is left to their personalities, 2026-11-29)
     int teamBots = 0;
     for (auto& kv : g_shBots)
         teamBots += TeamOf(kv.first) == team;
-    int cap = (std::max)(2, teamBots / 2);
+    int cap = (std::max)(2, teamBots - 1);
     bool canJoin = !member && !lone && role != SHR_BUILDER && !hurt && now >= b.raidLeftUntil && ShRaidWill(ps) >= 0.42f &&
                    (int)g.members.size() < cap;
 
