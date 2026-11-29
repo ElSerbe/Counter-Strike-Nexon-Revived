@@ -164,6 +164,9 @@ enum ShOrder
 };
 static const char* const g_shOrderNames[] = { "free", "gather", "defend", "repair", "build" };
 static ShOrder g_shOrder[4] = {}; // by team
+// the shelter's next step (zombie_shelter_goals.inl): a bot with the skill the builder lacks for it, and that skill
+static void* g_shGoalHelper[4];
+static int g_shWantSkill[4] = { -1, -1, -1, -1 };
 
 enum ShRole
 {
@@ -697,7 +700,7 @@ enum ShSayKey
 {
     SAY_FULL, SAY_HURT, SAY_SANITY, SAY_NIGHT, SAY_GATHER, SAY_BUILD, SAY_UPGRADE, SAY_REPAIR, SAY_BUY, SAY_BOSS, SAY_RAID,
     SAY_DEPOSIT, SAY_STORAGE_FULL, SAY_NO_GUN, SAY_DEFEND, SAY_REST, SAY_FIGHT, SAY_BREAK, SAY_HUNT, SAY_HEAL, SAY_NO_MEDIC,
-    SAY_GUN, SAY_REBUILD, SAY_CRAFT
+    SAY_GUN, SAY_REBUILD, SAY_CRAFT, SAY_PICK, SAY_WAIT
 };
 static float g_shLastSay = -100;
 
@@ -1189,6 +1192,19 @@ static void ShSpendSkill(void* bot, BotState& st)
     {
         ShSkillLog(bot, 18, "nobody in the team had it: the Workroom needs it");
         return;
+    }
+    // the builder: the skill the shelter's next step (or a player's pick) waits for, through the skill it depends on
+    int team = TeamOf(bot);
+    int want = team >= 0 && team < 4 ? g_shWantSkill[team] : -1;
+    if (!plan.manual && want >= 0 && want < 33 && ShJobOf(bot, st) == SHR_BUILDER && ShSkillLevel(bot, want) <= 0)
+    {
+        for (int guard = 0; guard < 4 && kSkills[want].parent >= 0 && ShSkillLevel(bot, kSkills[want].parent) <= 0; guard++)
+            want = kSkills[want].parent;
+        if (!ShSkillBlock(bot, want) && ShLearn(bot, want))
+        {
+            ShSkillLog(bot, want, "the builder: the next building needs it");
+            return;
+        }
     }
     // the builder: Rookie, Intermediate and Advanced Engineer first (the Workroom, the Communication Tower and the Concrete
     // Refinery, which the shelter's tiers 2, 3 and 4 need)
@@ -1716,9 +1732,12 @@ static bool ShPlanUpgrade(unsigned char* rules, void* bot, V3 home, float now, i
     return true;
 }
 
-// The builder's next build: the shelter's next tier, else a fixed spot (worktable, generators, communication tower, posts,
+#include "zombie_shelter_goals.inl"
+
+// The builder's next build (goalOnly: only the next step, for a bot that has the skill the builder lacks): the player's pick
+// or the shelter's next tier, else a fixed spot (worktable, generators, communication tower, posts,
 // refinery), else turrets around the shelter (more with each tier), a storage when the storage is full, a recovery bed.
-static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShPlan& plan)
+static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShPlan& plan, bool goalOnly = false)
 {
     int team = TeamOf(bot);
     int tier = ShShelterTier(rules, ShShelterOf(bot));
@@ -1732,42 +1751,37 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
     // (Intermediate Engineer) -> tier 3 -> the Concrete Refinery (Advanced Engineer) -> tier 4. Its next step's cost is kept
     // in the storage (g_shReserve); the rest waits for what's above it. It hadn't upgraded the shelter: turrets and
     // rebuilds took everything first.
+    // The next step is the player's pick (Build next) through what it needs, else the shelter's next level through what it
+    // needs (zombie_shelter_goals.inl). The game's own tier-up check comes first: an unfinished shelter or needed building is
+    // finished by hand (ShFindDamaged takes it as work); the tier-up had been sent again and again and refused.
     g_shReserve = ShReserve{};
     const ShBuildRow* goal = nullptr;
-    if (tier < 4)
+    ShPick* pick = nullptr;
+    int goalRow = ShGoalRow(rules, bot, team, tier, byRow, byClass, pick);
+    if (goalRow >= 0)
     {
-        const ShBuildRow* up = ShRow(SH_UPGRADES[tier - 1]);
-        goal = up && up->needs >= 0 && byRow[up->needs] == 0 ? ShRow(up->needs) : up;
-        if (goal)
-            g_shReserve = ShReserve{ goal->wood, goal->iron, goal->power };
-        if (goal == up && up && ShCanAfford(rules, bot, team, *up) && !ShBanned(up->id, 0, now))
+        goal = ShRow(goalRow);
+        g_shReserve = ShReserve{ goal->wood, goal->iron, goal->power };
+        std::string why;
+        ShWhy code = ShPlanRow(rules, bot, home, now, goalRow, tier, byRow, byClass, plan, pick, why);
+        if (code == SHW_OK)
         {
-            // the game's own check first: an unfinished shelter or needed building is finished by hand first (ShFindDamaged
-            // takes it as work); the tier-up was sent again and again and refused
-            int why = ShUpgradeCheck(rules, bot, up->id);
-            if (why == SH_UPGRADE_UNFINISHED || why == SH_UPGRADE_NEEDS || why == SH_UPGRADE_SKILL)
-            {
-                static float nextLog = 0;
-                if (now >= nextLog || now < nextLog - 120.0f)
-                {
-                    nextLog = now + 60.0f;
-                    Log("Shelter: the tier-up (row %d) waits: %s", up->id,
-                        why == SH_UPGRADE_UNFINISHED ? "the shelter isn't finished (hit it with the axe)"
-                        : why == SH_UPGRADE_NEEDS    ? ShFmt("its row %d building isn't finished yet", up->needs)
-                                                     : "a skill is missing");
-                }
-            }
-            else
-            {
-                plan = ShPlan{ 3, up->id, -1, home };
-                return true;
-            }
+            if (team >= 0 && team < 4 && !goalOnly)
+                g_shGoalHelper[team] = nullptr, g_shWantSkill[team] = -1;
+            return true;
         }
+        if (!goalOnly)
+            ShGoalWaits(rules, bot, team, goalRow, code, why, pick != nullptr);
+        // (storage room and power for it come below: a storage when it can't hold the cost, the generators' spots first)
+        if (code == SHW_DONE)
+            goal = nullptr;
     }
+    if (goalOnly)
+        return false;
     static int goalReports = 0;
     if (goal && goalReports++ % 40 == 0)
         Log("Shelter: the shelter's next step: row %d (%s), %d wood %d iron %d power; storage %d/%d wood %d/%d iron, free power %d",
-            goal->id, goal->cls ? goal->cls : "tier up", goal->wood, goal->iron, goal->power, ShStorage(rules, team, 0),
+            goal->id, ShRowName(goal->id), goal->wood, goal->iron, goal->power, ShStorage(rules, team, 0),
             ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1), ShPowerFree(rules, team));
     // room for it: a storage when the storage can't hold its cost (the tiers cost 40, 70 and 125)
     bool full = ShStorage(rules, team, 0) >= ShStorageMax(rules, team, 0) || ShStorage(rules, team, 1) >= ShStorageMax(rules, team, 1);
@@ -1955,6 +1969,10 @@ static void ShCheckBuild(unsigned char* rules, void* bot, ShBot& b, float now)
             return;
         }
     }
+    if (!ok)
+        ShPickRefused(TeamOf(bot), b.plan.building);
+    else
+        ShPickBuilt(TeamOf(bot), b.plan.building);
     if (!ok && b.plan.blueprint >= 0)
         g_shBuildBan[(1000LL + b.plan.blueprint) * 1000LL] = now + 60.0f; // (ShBanned(1000 + i, 0))
     if (!ok)
@@ -2302,13 +2320,16 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     void* boss = nullptr;
     void* enemyShelter = ShEnemyShelter(rules, bot);
     bool wantBuild = (order == SHO_BUILD || (order == SHO_FREE && role == SHR_BUILDER)) && !night;
+    // (a bot with the skill the builder lacks for the next step builds that one: zombie_shelter_goals.inl)
+    bool goalOnly = !wantBuild && !night && order == SHO_FREE && team >= 0 && team < 4 && g_shGoalHelper[team] == bot;
+    wantBuild |= goalOnly;
     // (another bot with Electric Engineering rebuilds too)
     bool rebuilder = !wantBuild && order == SHO_FREE && !night && ShSkillLevel(bot, 22) > 0;
     // (an unfinished building of the team comes first: a new one isn't planned while one is being built)
     if ((wantBuild || rebuilder) && b.plan.kind == 0 && now >= b.nextPlan && !(damaged && ShUnfinished(damaged)))
     {
         b.nextPlan = now + 3.0f;
-        if (wantBuild ? ShPlanBuild(rules, bot, home, now, b.plan) : ShPlanRebuild(rules, bot, home, now, b.plan))
+        if (wantBuild ? ShPlanBuild(rules, bot, home, now, b.plan, goalOnly) : ShPlanRebuild(rules, bot, home, now, b.plan))
         {
             b.planSince = now;
             static int reports = 0;
@@ -3233,6 +3254,8 @@ enum ShMenuPage
     SHM_PLAN,  // a bot's plan: the skills it will learn, in order
     SHM_ENTRY, // one step of the plan: earlier, later, first, remove
     SHM_PRINTS, // the blueprints: what to build where the player aims
+    SHM_PICK,   // Build next: the categories (zombie_shelter_goals.inl)
+    SHM_PICK_ROWS, // Build next: a category's buildings
 };
 struct ShMenu
 {
@@ -3241,6 +3264,7 @@ struct ShMenu
     void* bot = nullptr;
     int cat = 0, sub = 0;
     int planSub = 0, entry = 0;
+    int pickCat = 0;
 };
 static std::map<void*, ShMenu> g_shMenus; // by player
 
@@ -3334,8 +3358,8 @@ static void ShShowPage(void* player)
     if (m.page == SHM_ORDERS)
     {
         add("Shelter orders for the bots\n\n1. Gather resources\n2. Defend the shelter\n3. Repair buildings\n4. Build\n5. Follow me\n"
-            "6. Free: each does its job\n7. Bots' skills\n8. Blueprints: what to build where\n\n0. Close");
-        keys |= 0xff;
+            "6. Free: each does its job\n7. Bots' skills\n8. Blueprints: what to build where\n9. Build next: any building\n\n0. Close");
+        keys |= 0x1ff;
     }
     else if (m.page == SHM_BOTS)
     {
@@ -3429,6 +3453,8 @@ static void ShShowPage(void* player)
         add("8. Remove the one closest to where you aim\n9. Remove all of this map\n0. Back");
         keys |= 0x1ff;
     }
+    else if (m.page == SHM_PICK || m.page == SHM_PICK_ROWS)
+        add("%s", ShPickMenuText(player, m.page == SHM_PICK ? -1 : m.pickCat, keys).c_str());
     else if (m.page == SHM_PLAN)
     {
         void* bot = m.bot;
@@ -3605,6 +3631,28 @@ static void ShMenuKey(void* player, int key)
             ShOpenMenu(player, SHM_BOTS);
         else if (key == 8)
             ShOpenMenu(player, SHM_PRINTS);
+        else if (key == 9)
+            ShOpenMenu(player, SHM_PICK);
+        break;
+    case SHM_PICK:
+        if (key >= 1 && key <= 8)
+        {
+            m.pickCat = key - 1;
+            ShOpenMenu(player, SHM_PICK_ROWS);
+        }
+        else if (key == 9)
+        {
+            ShPickCancel(player);
+            ShOpenMenu(player, SHM_PICK);
+        }
+        else if (key == 0)
+            ShOpenMenu(player, SHM_ORDERS);
+        break;
+    case SHM_PICK_ROWS:
+        if (key >= 1 && key <= 6)
+            ShPickRow(player, m.pickCat, key);
+        else if (key == 0)
+            ShOpenMenu(player, SHM_PICK);
         break;
     case SHM_BOTS:
         if (key >= 1 && key <= (int)m.bots.size())
@@ -3820,6 +3868,8 @@ static bool ShelterPlayerCommand(void* player, const std::string& c)
             ShOpenMenu(player, SHM_ORDERS);
         else if (t == "blueprints" || t == "blueprint" || t == "plans")
             ShOpenMenu(player, SHM_PRINTS);
+        else if (t == "buildnext" || t == "build next" || t == "next")
+            ShOpenMenu(player, SHM_PICK);
         else if (t == "skills" || t == "skill")
         {
             ShPrintSkills(player);
