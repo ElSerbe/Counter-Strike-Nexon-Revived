@@ -1034,6 +1034,15 @@ static void UpdateHurtZones()
         if (InHurtZone(a.center, 0.0f))
             g_navHurt[i] = 1, inside++;
     }
+    // nearly the whole mesh inside: a box that can't be a hazard where people walk (fun_checkmate in Bazooka Battle,
+    // 2026-11-29: 408 of 408 areas, no bot moved). Paths ignore the zones then
+    if (inside > 50 && inside * 10 > (int)g_nav.areas.size() * 9)
+    {
+        Log("hurt zones (%s): %d of %d nav areas inside them: taken for a box that isn't a hazard, paths ignore it",
+            g_nav.map.c_str(), inside, (int)g_nav.areas.size());
+        g_navHurt.assign(g_nav.areas.size(), 0);
+        inside = 0;
+    }
     static int reports = 0, reportLevel = -1;
     if (reportLevel != g_nav.level)
         reportLevel = g_nav.level, reports = 0;
@@ -6386,6 +6395,7 @@ static void HookedStartFrame()
         ZgFrame();
         WbFrame();
         SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
+        BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
@@ -8905,6 +8915,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookModeDialog();
             InstallZsrMonsterRates();
             FixRiftTooltip(ui);
+            BzMapColumn(ui); // modes/bazooka.inl: mode 21's map list
         }
         HMODULE mp = GetModuleHandleA("mp.dll");
         if (mp && mp != hooked)

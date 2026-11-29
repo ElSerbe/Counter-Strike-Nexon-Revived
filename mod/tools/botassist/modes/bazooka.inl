@@ -4,8 +4,10 @@
 //
 // The mode (https://cso.fandom.com/wiki/Bazooka_Battle, the game's texts CSO_MaploadingTip_BK): rounds of annihilation,
 // everybody gets a Bazooka (70 rockets) and a knife, runs 15% faster with 200 health; most objects of the map break. The
-// map is bk_blackout (MapList id 111: map_FunMode 111, Fun_Subtype 21; GameUI's mode -> MapList column table 0x109753c8
-// gives mode 21 column 62, map_FunMode). The mode had no row in GameModeList.csv: CSNZ_Server's has one now.
+// map is bk_blackout (MapList id 111). GameUI's mode -> MapList column table (0x109753c8) gives mode 21 column 62,
+// map_FunMode, which every fun map has: the first test (2026-11-29) got fun_checkmate, Item Battle's map. BzMapColumn
+// points mode 21 at column 69 instead (map_BattleRush: mode 25, which has no row), where only bk_blackout is marked.
+// The mode had no row in GameModeList.csv: CSNZ_Server's has one now.
 //
 // The game has no AI for the bazooka (bots are stock CCSBots, which shoot it like a rifle at the body, and a rocket that
 // misses by a hair does nothing), so botassist drives them:
@@ -16,8 +18,84 @@
 //   - Moving: away from an enemy that is too close, strafing at fighting range, a jump now and then while an enemy looks
 //     at it (the wiki's tip: a rocket aimed at the feet misses a jumping player).
 //   - Weapons: botassist's room weapons stay out of this mode (UpdateBuying, OnBotCommand): the bazooka is the mode.
+//     The rules' spawn equipment (slot 0x188, 0x114253a0: knife, then "bazooka" through the buy code 0x113f21a0 and
+//     50 at4rocket) left everyone without it in the first test, so BzFrame gives weapon_bazooka with GiveNamedItem and
+//     the rockets with GiveAmmo (player vfunc 0x80, as that function does) to anyone alive without one.
 static const float BZ_ROCKET_SPEED = 1400.0f, BZ_FIRE_EVERY = 1.25f, BZ_SELF_RANGE = 190.0f, BZ_FAR = 1800.0f;
 static const float BZ_BACK_OFF = 320.0f, BZ_JUMP_EVERY = 1.6f, BZ_REACT = 0.35f;
+
+static const DWORD GAMEUI_MODE_MAP_COLUMNS = 0x109753c8;
+static const int BZ_MAP_COLUMN = 69, BZ_GIVE_AMMO_VFUNC = 0x80;
+
+// GameUI's map list for mode 21: column 69 (only bk_blackout) instead of 62 (every fun map)
+static void BzMapColumn(HMODULE ui)
+{
+    int* entry = (int*)(GAMEUI_MODE_MAP_COLUMNS - 0x10000000 + (DWORD)ui) + MODE_BAZOOKA;
+    if (!Readable(entry, 4) || (*entry != 62 && *entry != BZ_MAP_COLUMN))
+    {
+        Log("Bazooka Battle: GameUI's map column table isn't the expected one: its map list left as it is");
+        return;
+    }
+    DWORD old;
+    if (VirtualProtect(entry, 4, PAGE_READWRITE, &old))
+    {
+        *entry = BZ_MAP_COLUMN;
+        VirtualProtect(entry, 4, old, &old);
+        Log("Bazooka Battle: the create-room map list of mode 21 reads MapList column %d (bk_blackout)", BZ_MAP_COLUMN);
+    }
+}
+
+static bool BzGive(void* player)
+{
+    __try
+    {
+        ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(player, nullptr, "weapon_bazooka", 1);
+        typedef int(__thiscall * GiveAmmoFn)(void*, int, const char*, int);
+        ((GiveAmmoFn)(*(void***)player)[BZ_GIVE_AMMO_VFUNC / 4])(player, 70, "at4rocket", 70);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+// everyone alive gets the bazooka (and its rockets) if they have none
+static void BzFrame()
+{
+    if (GameMode() != MODE_BAZOOKA || !g_pGlobals || !*g_pGlobals)
+        return;
+    static float nextAt = 0;
+    float now = Now();
+    if (now < nextAt - 5.0f)
+        nextAt = 0; // a new map
+    if (now < nextAt)
+        return;
+    nextAt = now + 0.5f;
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    for (int i = 1; i <= maxClients && i < 65 && entOf; i++)
+    {
+        void* e = entOf(i);
+        if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
+            continue;
+        std::string primary = SlotClass(e, 1);
+        if (primary.find("bazooka") != std::string::npos)
+            continue;
+        void* pl = PrivateOf(e);
+        if (!pl || !Readable(pl, 0x2170))
+            continue;
+        if (!primary.empty())
+            CallDropSlot(pl, 1);
+        bool ok = BzGive(pl);
+        if (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT)
+            FakeCommand(e, "slot1");
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("Bazooka Battle: '%s' had %s: weapon_bazooka given%s", String(F<int>(Vars(e), EV_NETNAME)),
+                primary.empty() ? "no primary" : primary.c_str(), ok ? "" : " (FAILED: exception)");
+    }
+}
 
 struct BzBot
 {
