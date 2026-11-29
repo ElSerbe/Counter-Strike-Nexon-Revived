@@ -102,7 +102,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..1e5cecf 100644
+index e96eb5f..2b41726 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -355,6 +355,18 @@ struct RewardItem
@@ -124,15 +124,18 @@ index e96eb5f..1e5cecf 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +454,7 @@ struct DefaultUser
+@@ -442,6 +454,10 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
 +	std::vector<int> alwaysOwnedItems; // offline build: every account owns these, permanently (given at login when missing)
++	// offline build: items taken out of the game again (ServerConfig DefaultUser.RetiredItems {"id": replacement}): removed
++	// from every inventory at login, and a loadout slot holding one gets the replacement (0: empty)
++	std::vector<std::pair<int, int>> retiredItems;
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -1441,6 +1454,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1457,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -203,7 +206,7 @@ index e96eb5f..1e5cecf 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1797,7 @@ struct RandomWeapon
+@@ -1720,6 +1800,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -3770,7 +3773,7 @@ index 24d1ccc..c51929e 100644
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..57e0c95 100644
+index ad8d88a..caa6237 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,11 @@
@@ -3917,7 +3920,7 @@ index ad8d88a..57e0c95 100644
  
  	return true;
  }
-@@ -2859,6 +2889,42 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2889,66 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -3927,6 +3930,30 @@ index ad8d88a..57e0c95 100644
 +	// Countable ones (Retry, Round Retry) are topped up to ALWAYS_OWNED_COUNT and never used up (CHostManager::
 +	// OnUseInGameItem); a timed copy of a periodic one (a Damage Display bought for 7 days) is replaced by the permanent
 +	// one, which is then the active copy.
++	// items taken out of the game again (ServerConfig DefaultUser.RetiredItems): the Snap Blade of 2026-11-29 (item 596,
++	// given to every account for one test; its knife row turned out to be Beast mode's Yeti claws) and the like
++	for (auto& retired : g_pServerConfig->defUser.retiredItems)
++	{
++		vector<CUserInventoryItem> owned;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), retired.first, owned);
++		for (auto& item : owned)
++			RemoveItem(user->GetID(), NULL, item);
++		vector<vector<CUserLoadout>> loadouts;
++		int slots = 0;
++		if (g_UserDatabase.GetLoadouts(user->GetID(), loadouts))
++			for (int group = 0; group < (int)loadouts.size(); group++)
++				for (int loadout = 0; loadout < (int)loadouts[group].size(); loadout++)
++					for (int slot = 0; slot < (int)loadouts[group][loadout].items.size(); slot++)
++						if (loadouts[group][loadout].items[slot] == retired.first)
++						{
++							g_UserDatabase.UpdateLoadout(user->GetID(), group, loadout, slot, retired.second);
++							slots++;
++						}
++		if (!owned.empty() || slots)
++			Logger().Info("Retired item %d for %s: %d removed from the inventory, %d loadout slots now %d\n", retired.first,
++				user->GetUsername().c_str(), (int)owned.size(), slots, retired.second);
++	}
++
 +	const int ALWAYS_OWNED_COUNT = 99;
 +	for (int itemID : g_pServerConfig->defUser.alwaysOwnedItems)
 +	{
@@ -3960,7 +3987,7 @@ index ad8d88a..57e0c95 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2940,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2964,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -15408,7 +15435,7 @@ index 69a1cd9..8700ec3 100644
  	std::string voxel_id;
  	std::string voxel_resource_id;
 diff --git a/src/serverconfig.cpp b/src/serverconfig.cpp
-index d2a28c1..b64d49f 100644
+index d2a28c1..77b560e 100644
 --- a/src/serverconfig.cpp
 +++ b/src/serverconfig.cpp
 @@ -53,7 +53,7 @@ const char* defaultServerConfig = R"(
@@ -15429,11 +15456,15 @@ index d2a28c1..b64d49f 100644
  			"StartDate": 0,
  			"EndDate": 0
  		}
-@@ -1108,6 +1108,7 @@ bool CServerConfig::Load()
+@@ -1108,6 +1108,11 @@ bool CServerConfig::Load()
  			defUser.mileagePoints = jDefUser.value("MileagePoints", 0);
  			defUser.defaultItems = jDefUser.value("DefaultItems", defUser.defaultItems);
  			defUser.pseudoDefaultItems = jDefUser.value("PseudoDefaultItems", defUser.pseudoDefaultItems);
 +			defUser.alwaysOwnedItems = jDefUser.value("AlwaysOwnedItems", defUser.alwaysOwnedItems);
++			defUser.retiredItems.clear();
++			if (jDefUser.contains("RetiredItems") && jDefUser["RetiredItems"].is_object())
++				for (auto& retired : jDefUser["RetiredItems"].items())
++					defUser.retiredItems.push_back({ atoi(retired.key().c_str()), retired.value().get<int>() });
  
  			if (jDefUser.contains("Loadouts"))
  			{

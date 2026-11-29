@@ -1544,17 +1544,10 @@ item_161): other melee weapons have other animations (the Frostblade played them
 (weapon +0x13c kept ahead), as the wiki says: the right mouse button is the gear's. The Snap Blade item itself (596,
 InGameID 4032) is gone: its knife row was taken out of today's tables.
 
-The Snap Blade item (AotPatchSnapRow): knife row 23 (InGameID 4022) is free in both knife tables (mp.dll 0x11c81610,
-client.dll RVA 0x1bc8e5c; rows of 7: view, world, women's view, women's world, type, 2 floats): the standard knife's view
-model, no world model, no item uses it and mp.dll registers no knife helper for it, so it plays as the standard knife.
-botassist writes the Snap Blade's models into that row (only when they're in the files), CSNZ_Server's Item.csv has item
-596 giantknife with InGameID 4022 (AlwaysOwnedItems, ItemNames.json, GameTexts.json CSO_Item_Name_giantknife), and on
-at_attack botassist buys item_596 for every human each life. Nothing existing is replaced. The standard knife item 161
-dressed as it is the fallback when the row isn't the expected one.
-
-Third test: buying item_596 gave row 0 (the knife row is player +0x2194, filled from the loadout the client sends; nothing
-turns InGameID 4022 into 23). So on at_attack botassist sets +0x2194 = 23 for every living human, tells the client like
-the game's knife deploys do (message 0x121d2988: byte 0x14, byte the row) and takes the knife out once per life.
+The Snap Blade item that was tried (knife row 23, InGameID 4022, item 596): that row is Beast mode's Yeti claws, so
+it was taken back out (botassist doesn't touch the knife tables; CSNZ_Server's ServerConfig "RetiredItems": {"596": 161}
+removes the item from every inventory at login and puts the standard knife in any loadout slot that held it). A weapon of
+its own waits for a custom weapons package; until then the Snap Blade is the costume on the standard knife above.
 
 The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
 0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood
