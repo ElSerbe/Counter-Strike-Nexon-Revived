@@ -3483,6 +3483,7 @@ static const int MODE_BEAST = 27; // Beast: see modes/beast.inl
 static bool BeastIsBeast(void* bot);
 static const int MODE_ITEM = 19; // Item Battle: see modes/item_battle.inl
 static bool ItemHasSpecial(void* bot);
+static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
@@ -3554,6 +3555,8 @@ static void UpdateBuying(void* bot, BotState& st)
         return; // Item Battle: a Power AT4CS or Ripper from a box stays
     if (GameMode() == MODE_ALLSTAR)
         return; // All Star: each character has its own weapons
+    if (GameMode() == MODE_BAZOOKA)
+        return; // Bazooka Battle: the mode gives the bazooka
     MatchBot* rb = RoomBotOf(bot, st);
     bool scenario = CoopMode();
     // room AI players buy their own loadout in every mode: chosen weapons, else random ones from their filter, else
@@ -4444,7 +4447,7 @@ static bool OnBotCommand(void* bot)
         // internal-buy flag set, and only those stay)
         if (GameMode() == MODE_SS)
             return false;
-        if (BeastIsBeast(bot) || ItemHasSpecial(bot))
+        if (BeastIsBeast(bot) || ItemHasSpecial(bot) || GameMode() == MODE_BAZOOKA)
             return true;
         if (GameMode() == MODE_GDM)
         {
@@ -6283,6 +6286,7 @@ static void CommandFile()
 #include "modes/beast.inl"
 
 #include "modes/item_battle.inl"
+#include "modes/bazooka.inl"
 
 #include "modes/all_star.inl"
 
@@ -7556,11 +7560,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM))
+                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
-                    if (GameMode() == MODE_BEAST ? DriveBeast(fakeclient, st, y, p, f, sd, bt) : DriveItem(fakeclient, st, y, p, f, sd, bt))
+                    if (GameMode() == MODE_BEAST  ? DriveBeast(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_ITEM ? DriveItem(fakeclient, st, y, p, f, sd, bt)
+                                                  : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
                         aim[1] = y;
