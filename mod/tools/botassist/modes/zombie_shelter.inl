@@ -2483,7 +2483,8 @@ struct ShMateHp
     float hp = -1, hurtAt = -100;
 };
 static std::map<void*, ShMateHp> g_shMateHp;
-static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now, void*& mate, void* prefer = nullptr)
+static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now, void*& mate, void* prefer = nullptr,
+                             const std::map<void*, float>* skip = nullptr)
 {
     void* best = nullptr;
     float bestD = 1e9f;
@@ -2505,6 +2506,11 @@ static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now,
             bool zombie = IsLivingMonster(f) && F<float>(Vars(f), EV_HEALTH) < 20000.0f;
             bool enemy = (F<int>(Vars(f), EV_FLAGS) & FL_CLIENT) && Alive(f) && TeamOf(f) != team && TeamOf(f) > 0;
             float dd = Len(Origin(f) - Origin(e));
+            // (not one whose way crosses a nest: ShRouteSafe left it out, and the bot asked again every think, Viktor,
+            // 2026-11-29)
+            auto u = skip ? skip->find(f) : std::map<void*, float>::const_iterator();
+            if (skip && u != skip->end() && now < u->second)
+                return;
             if ((zombie || enemy) && dd < fd)
             {
                 fd = dd;
@@ -2994,7 +3000,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     void* mate = nullptr;
     void* foe = !night && !hurt && ps.teamwork >= 0.55f &&
                         (task == SH_GATHER || task == SH_DEFEND || task == SH_HUNT || task == SH_BREAK)
-                    ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate, b.helpLast)
+                    ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate, b.helpLast, &b.useless)
                     : nullptr;
     if (foe)
     {
