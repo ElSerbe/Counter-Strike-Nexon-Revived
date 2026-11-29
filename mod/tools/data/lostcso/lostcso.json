@@ -47,8 +47,9 @@
   },
   {
    "name": "maps/zbs_at_attack.cso",
-   "size": 312,
-   "crc": "82bf9f37"
+   "size": 320,
+   "crc": "5ebbd170",
+   "mod": true
   },
   {
    "name": "maps/zbs_evt_at_attack.cso",

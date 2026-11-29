@@ -14,11 +14,12 @@ file of the list from the zip in that order, then lostcso_dir.bin. Names, sizes 
 
 Fixed tables (FIXES below): files of the zip that today's game reads differently are rewritten by this script into
 mod/tools/data/lostcso/override/ (the launcher takes them from there instead of the zip: "mod": true in lostcso.json).
-  - maps/zbs_wave_at_attack.cso (the waves): today's scenario rules end the round as soon as no wave row is running and
-    no monster is alive. The zombies' rows end at second 80 and the first titans' row starts at 90, so the first test
-    (2026-11-29) was over before any titan came. The rows now meet with no gap (zombies to 85, titans 80-220, 215-450,
-    445 onwards) and the last titans' row never ends (end time 0, as Nightmare's rows): the round ends when the Armored
-    Titan (clearpoint 100) dies, or when every human is dead.
+  - maps/zbs_at_attack.cso (the rounds): "roundTime,0". Today's rules make that a one-minute round (mp_roundtime from
+    it, 0x1136b2a0): two tests (2026-11-29) ended 114 s after spawning, before the first titans (80-90 s), and with the
+    only round the match. Now AT_ATTACK_ROUND_TIME seconds; the Armored Titan's death (clearpoint 100) ends it sooner.
+  - maps/zbs_wave_at_attack.cso (the waves): the zombies' rows end at second 80 and the first titans' row starts at 90.
+    If no wave row runs and no monster is alive the round may end, so the rows now meet with no gap (zombies to 85,
+    titans 80-220, 215-450, 445 onwards) and the last titans' row never ends (end time 0, as Nightmare's rows).
 
 resource/item.csv stays out (the game's own, with the two extra rows the server needs, is the server's business).
 Usage: python mod/tools/gen_lost_content.py <Lost_CSO_Content.zip> [--nar <out.nar>]   (--nar also builds the archive
@@ -71,7 +72,25 @@ def fix_wave_at_attack(body):
     return csodec.encrypt("\r\n".join(",".join(r) for r in rows).encode("latin1"))
 
 
-FIXES = {"maps/zbs_wave_at_attack.cso": fix_wave_at_attack}
+AT_ATTACK_ROUND_TIME = 1200  # seconds
+
+
+def fix_rounds_at_attack(body):
+    """a round time instead of 0 (see FIXES)"""
+    text = csodec.decrypt(body).rstrip(b"\0").decode("latin1")
+    lines = text.split("\r\n")
+    for i, line in enumerate(lines):
+        cells = line.split(",")
+        if cells[0] == "roundTime":
+            if cells[1] != "0":
+                sys.exit("zbs_at_attack: roundTime is %s, expected 0 (not the expected table)" % cells[1])
+            cells[1] = str(AT_ATTACK_ROUND_TIME)
+            lines[i] = ",".join(cells)
+            return csodec.encrypt("\r\n".join(lines).encode("latin1"))
+    sys.exit("zbs_at_attack: no roundTime row")
+
+
+FIXES = {"maps/zbs_at_attack.cso": fix_rounds_at_attack, "maps/zbs_wave_at_attack.cso": fix_wave_at_attack}
 
 
 def build(zip_path):

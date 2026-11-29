@@ -1539,10 +1539,16 @@ map's .nav (another map's).
 The giant knife (AotPrecache from the map precache hook in grenade_fixes.inl, AotKnife each frame): no weapon of it 
 is left in mp.dll or client.dll, but v_giantknife.mdl has the standard knife's animations in the standard order, so 
 on at_attack its models are precached and every human's melee weapon shows them while held (pev viewmodel 0xcc, 
-weaponmodel 0xd0): the knife's attacks with the giant knife's looks.
+weaponmodel 0xd0). Each life every human first gets the standard knife (item 161, through the game's buy command
+item_161): other melee weapons have other animations (the Frostblade played them on the wrong buttons). Its stab is off
+(weapon +0x13c kept ahead), as the wiki says: the right mouse button is the gear's. The Snap Blade item itself (596,
+InGameID 4032) is gone: that knife number is the Oz set's in today's mp.dll.
 
 The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive. The original 
 table ends the zombies' rows at 80 s and starts the titans' at 90, so the first test ended before any titan. 
 gen_lost_content.py writes a fixed maps/zbs_wave_at_attack.cso to mod/tools/data/lostcso/override (rows that meet, the 
 last one endless); the launcher puts it in Data/lostcso.nar instead of the zip's and rebuilds an archive whose 
 directory isn't the mod's. The Armored Titan (clearpoint 100) ends the round when it dies.
+
+The rounds: the main table's "roundTime,0" made a one-minute round (mp_roundtime from it; two tests ended 114 s
+after spawning, the match over with its only round). The fixed maps/zbs_at_attack.cso says 1200 seconds.
