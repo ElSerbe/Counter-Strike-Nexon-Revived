@@ -6584,8 +6584,39 @@ static void InstallFrameHook(DWORD delta)
 // ---------------------------------------------------------------- bots' radio: no "Get in position and wait for my go"
 // CBasePlayer::Radio 0x114c7700 (thiscall: message id "%!MRAD_...", text "#...", pitch, show icon; ret 0x10). The game's bots
 // send "%!MRAD_GETINPOS" (0x113f40c7, 0x113f67ff) again and again in every mode: a bot's is dropped, a player's goes through.
+// The rest of a bot's radio is spaced out: the same message from the same bot once in 20 s, from its team once in 5 s
+// (one bot said "Enemy spotted" over and over, in every mode, until players muted the bots; issue #76's test, 2026-11-29).
+static const float RADIO_BOT_GAP = 20.0f, RADIO_TEAM_GAP = 5.0f;
 typedef void(__fastcall* RadioFn)(void* player, void* edx, const char* id, const char* text, int pitch, int icon);
 static RadioFn g_RadioTramp;
+
+// a bot's radio message said again too soon (RADIO_BOT_GAP by it, RADIO_TEAM_GAP by its team): dropped
+static bool BotRadioTooSoon(void* player, const char* id)
+{
+    unsigned char* pev = Readable((unsigned char*)player + 8, 4) ? *(unsigned char**)((unsigned char*)player + 8) : nullptr;
+    if (!cfg.enabled || !id || !pev || !Readable(pev + EV_FLAGS, 4) || !(*(int*)(pev + EV_FLAGS) & FL_FAKECLIENT))
+        return false;
+    static std::map<std::pair<void*, std::string>, float> byBot;
+    static std::map<std::pair<int, std::string>, float> byTeam;
+    static int level = -1, dropped = 0;
+    if (level != g_nav.level)
+        level = g_nav.level, byBot.clear(), byTeam.clear();
+    float now = Now();
+    int team = Readable((unsigned char*)player + PLAYER_TEAM, 4) ? *(int*)((unsigned char*)player + PLAYER_TEAM) : 0;
+    auto b = byBot.find({ player, id });
+    auto t = byTeam.find({ team, id });
+    bool botSoon = b != byBot.end() && now >= b->second && now - b->second < RADIO_BOT_GAP;
+    bool teamSoon = t != byTeam.end() && now >= t->second && now - t->second < RADIO_TEAM_GAP;
+    if (botSoon || teamSoon)
+    {
+        if (dropped++ < 5)
+            Log("radio: a bot's %s dropped (said %s)", id, botSoon ? "by it less than 20 s ago" : "by its team less than 5 s ago");
+        return true;
+    }
+    byBot[{ player, id }] = now;
+    byTeam[{ team, id }] = now;
+    return false;
+}
 
 static void __fastcall HookedRadio(void* player, void* edx, const char* id, const char* text, int pitch, int icon)
 {
@@ -6602,6 +6633,8 @@ static void __fastcall HookedRadio(void* player, void* edx, const char* id, cons
                 return;
             }
         }
+        if (BotRadioTooSoon(player, id))
+            return;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -6617,7 +6650,7 @@ static void InstallRadioFilter(DWORD delta)
     static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }; // push ebp; mov ebp, esp; push -1; push imm32
     if (Readable(fn, 10) && !memcmp(fn, code, sizeof(code)))
         g_RadioTramp = (RadioFn)DetourCdecl(fn, 10, (void*)HookedRadio);
-    Log("bots' radio filter: %s", g_RadioTramp ? "on (no \"Get in position\")" : "NOT hooked (unexpected code)");
+    Log("bots' radio filter: %s", g_RadioTramp ? "on (no \"Get in position\"; the rest once in 20 s per bot, 5 s per team)" : "NOT hooked (unexpected code)");
 }
 
 // ---------------------------------------------------------------- orders in the other modes
