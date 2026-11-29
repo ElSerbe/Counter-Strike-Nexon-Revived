@@ -2492,12 +2492,26 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
     const Personality& ps = PersonalityOf(bot);
     if (g.caller || !g.members.empty())
     {
-        // its members: still bots of this team (a dead one stays: it comes back to the push)
+        // its members: still bots of this team (a dead one stays: it comes back to the push); one whose way there crosses a
+        // nest's reach (ShRouteSafe left the shelter out for it) leaves: it stayed in, gathering at home, and the group
+        // regrouped and went on again every second, Viktor, 2026-11-29
         for (auto it = g.members.begin(); it != g.members.end();)
-            if (!g_shBots.count(*it) || TeamOf(*it) != team)
+        {
+            auto sb = g_shBots.find(*it);
+            auto u = sb != g_shBots.end() && enemyShelter ? sb->second.useless.find(enemyShelter) : std::map<void*, float>::iterator();
+            bool noWay = sb != g_shBots.end() && enemyShelter && u != sb->second.useless.end() && now < u->second;
+            if (sb == g_shBots.end() || TeamOf(*it) != team || noWay)
+            {
+                if (noWay)
+                {
+                    PsWhy(*it, "leaves the raid: its way to their shelter crosses a zombie nest's reach");
+                    Log("Shelter: '%s' leaves team %d's raid: its way crosses a nest", ShBotName(*it).c_str(), team);
+                }
                 it = g.members.erase(it);
+            }
             else
                 ++it;
+        }
         if (night || day != g.day)
             ShRaidEnd(g, team, night ? "night" : "a new day");
         else if (g.members.empty())
@@ -2648,7 +2662,8 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
             for (void* m : g.members)
             {
                 auto it = g_shBots.find(m);
-                there += it != g_shBots.end() && Alive(m) && !it->second.fellBack && Len2D(Origin(m) - g.regroupAt) < 450.0f;
+                there += it != g_shBots.end() && Alive(m) && !it->second.fellBack && it->second.task == SH_RAID &&
+                         Len2D(Origin(m) - g.regroupAt) < 450.0f;
                 patience += PersonalityOf(m).patience;
             }
             patience /= (float)g.members.size();
