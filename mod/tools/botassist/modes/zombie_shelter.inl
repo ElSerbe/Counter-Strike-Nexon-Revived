@@ -2623,6 +2623,18 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
                 front = Origin(m);
             }
         }
+        // (the first one there starts the push, the others catching up: one of them got to the other shelter and hit it,
+        // but the push waited for two and the raid ran out of time on the way, 2026-11-29)
+        if (!g.pushing && atPush >= 1)
+        {
+            g.arrived = atPush >= 2;
+            g.pushing = true;
+            g.pushUntil = now + g.pushLen;
+            for (void* m : g.members)
+                PsWhy(m, "reached their shelter: the push, %.0f s", g.pushLen);
+            Log("Shelter: team %d's raid reached the other shelter (%d there, %.0f s after setting out): push %.0f s", team,
+                atPush, now - g.outAt, g.pushLen);
+        }
         int need = g.members.size() >= 2 ? 2 : 1;
         if (!g.arrived && atPush >= need)
         {
