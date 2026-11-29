@@ -6310,16 +6310,19 @@ static void InstallConsoleCommands()
         static const struct { const char* name; void (*fn)(); } ai[] = {
             { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "sh_day", CmdShDay } };
-        bool have[5] = {};
+        // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
+        const int count = (int)(sizeof(ai) / sizeof(*ai));
+        bool have[32] = {};
+        static_assert(sizeof(ai) / sizeof(*ai) <= 32, "have[] too small");
         int m = 0;
         for (CmdFunction* c = *(CmdFunction**)(g_hwLo + HW_CMD_LIST); c && m < 4096; c = c->next, m++)
         {
             if (!Readable(c, sizeof(*c)) || !Readable(c->name, 1))
                 break;
-            for (int i = 0; i < 5; i++)
+            for (int i = 0; i < count; i++)
                 have[i] |= !_stricmp(c->name, ai[i].name);
         }
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < count; i++)
             if (!have[i])
                 add2(ai[i].name, ai[i].fn);
     }
