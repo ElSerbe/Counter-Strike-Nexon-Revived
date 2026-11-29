@@ -97,7 +97,8 @@
   }
 
   // ---------------------------------------------------------------- list
-  function isCoop() { return room && COOP_MODES.includes(room.mode); }
+  // (the server says: Zombie Shelter's Team Match maps, *_pvp, have two teams; the list is for an older server)
+  function isCoop() { return !!room && (typeof room.coop === "boolean" ? room.coop : COOP_MODES.includes(room.mode)); }
   function bot(id) { return room && room.bots.find(b => b.id === id); }
   function presetName(id) { const p = presets.find(x => x.id === id); return p ? p.name : ""; }
 
