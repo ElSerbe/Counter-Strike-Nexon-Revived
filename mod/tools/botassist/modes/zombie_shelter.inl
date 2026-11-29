@@ -471,9 +471,11 @@ static bool ShHome(unsigned char* rules, void* bot, V3& home)
 // the shelter's tier (1..4), from its building row
 static int ShShelterTier(unsigned char* rules, int shelter)
 {
+    // +0x100 is the tier itself (the game's 0x1088b750, read by its tier-up check 0x10838390), not a row: read as a row's
+    // pointer it always gave 1, and a finished level 2 waited for "Shelter Lv2" forever (2026-11-29, the user). It counts
+    // from the moment the upgrade is taken; the new level is finished with the axe (ShUnfinished: +0x104)
     unsigned char* e = ShShelterEntity(rules, shelter);
-    unsigned char* row = e ? *(unsigned char**)(e + SH_SHELTER_ROW) : nullptr;
-    int tier = row && Readable(row, 8) ? *(int*)(row + 4) : 1;
+    int tier = e && Readable(e + SH_SHELTER_ROW, 4) ? *(int*)(e + SH_SHELTER_ROW) : 1;
     return tier >= 1 && tier <= 4 ? tier : 1;
 }
 
@@ -570,6 +572,8 @@ struct ShDanger
     std::vector<V3> turrets, monsters;
 };
 
+static bool ShNestTurret(void* e, int team); // zombie_shelter_combat.inl
+
 static ShDanger ShDangers(int team)
 {
     ShDanger d;
@@ -579,9 +583,9 @@ static ShDanger ShDangers(int team)
             return;
         if (IsLivingMonster(e))
             d.monsters.push_back(Center(e));
-        else if (strstr(cls, "turret") && !strstr(cls, "missile") && !strstr(cls, "ammo") && ShTeamOfEntity(e) != team &&
-                 F<float>(Vars(e), EV_HEALTH) > 0.0f)
-            d.turrets.push_back(Center(e));
+        else if (ShNestTurret(e, team) || (!strncmp(cls, "shelter_team_", 13) && strstr(cls, "turret") && ShTeamOfEntity(e) != team &&
+                                           F<float>(Vars(e), EV_HEALTH) > 0.0f))
+            d.turrets.push_back(Center(e)); // (the zombie nests' turrets; in Team Match the other team's)
     });
     return d;
 }
@@ -1484,10 +1488,16 @@ static bool g_shBlueprintsLoaded = false;
 
 static int ShFamilyOf(int row)
 {
+    // (a family's list ends at -1; the zeros after it are padding, not row 0: a campfire blueprint had the bots build an
+    // observation post, 2026-11-29)
     for (int f = 0; f < SHF_COUNT; f++)
         for (int r : kFamilyRows[f])
+        {
+            if (r < 0)
+                break;
             if (r == row)
                 return f;
+        }
     return -1;
 }
 
@@ -1722,7 +1732,9 @@ static int ShBestOfFamily(unsigned char* rules, void* bot, int family, int tier,
     int team = TeamOf(bot);
     for (int id : kFamilyRows[family])
     {
-        const ShBuildRow* r = id >= 0 ? ShRow(id) : nullptr;
+        if (id < 0)
+            break; // (the padding after the list)
+        const ShBuildRow* r = ShRow(id);
         if (r && ShRowAllowed(bot, *r, tier, byRow) && (!afford || ShCanAfford(rules, bot, team, *r, true)))
             return id;
     }
@@ -2584,6 +2596,18 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         {
             b.useless[b.object] = now + 240.0f;
             b.gatherNear = 0;
+            // a second bot that gets nothing from it: nobody goes to it for 5 minutes (they went one after another, again
+            // and again, 2026-11-29)
+            static std::map<void*, std::set<void*>> nothingBy;
+            auto& who = nothingBy[b.object];
+            who.insert(bot);
+            if (who.size() >= 2)
+            {
+                for (auto& kv : g_shBots)
+                    kv.second.useless[b.object] = now + 300.0f;
+                who.clear();
+                Log("Shelter: two bots got nothing from a %s: nobody goes to it for 5 min", ClassName(b.object));
+            }
             static int reports = 0;
             if (reports++ < 40)
                 Log("Shelter: '%s' hit a %s for 7 s and got nothing: leaves it alone (Advanced Harvest Mastery %d)",
@@ -2790,6 +2814,11 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     {
     case SH_GATHER:
     {
+        if (ShRayAimed(b))
+        {
+            b.goal = ShHitGoal(bot, b, me, b.arrive); // (scrap: to where the axe touches it)
+            break;
+        }
         V3 c = ShClosest(me, object);
         b.goal = V3{ c.x, c.y, me.z };
         b.arrive = 28.0f;
@@ -3261,7 +3290,7 @@ static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitc
     V3 at = V3{ c.x * 0.7f + mid.x * 0.3f, c.y * 0.7f + mid.y * 0.3f, c.z };
     // a building: where a ray from the eye touches it (zombie_shelter_combat.inl; the shelter's frame is mostly air)
     V3 touch;
-    if ((b.task == SH_REPAIR || b.task == SH_DEMOLISH) && ShHitPoint(bot, b, eye, touch) == 1)
+    if (ShRayAimed(b) && ShHitPoint(bot, b, eye, touch) == 1)
         at = touch;
     yaw = YawOf(at - eye);
     pitch = PitchOf(at - eye);
@@ -3286,7 +3315,7 @@ static int ShelterSwing(void* bot, BotState& st, float yaw, float pitch)
     V3 eye = Eye(bot);
     V3 c = ShClosest(eye, b.object);
     V3 touch;
-    if ((b.task == SH_REPAIR || b.task == SH_DEMOLISH) && ShHitPoint(bot, b, eye, touch) == 1)
+    if (ShRayAimed(b) && ShHitPoint(bot, b, eye, touch) == 1)
         c = touch;
     if (Len(c - eye) > SH_REACH)
         return 0;
@@ -3905,7 +3934,10 @@ static void ShMenuKey(void* player, int key)
     }
     case SHM_PRINTS_ROWS:
     {
-        int row = key >= 1 && key <= 6 ? kPickCats[4 + m.printCat][key - 1] : -1;
+        int row = -1;
+        for (int i = 0; i < 6 && kPickCats[4 + m.printCat][i] >= 0; i++)
+            if (i == key - 1)
+                row = kPickCats[4 + m.printCat][i]; // (only the listed ones: the zeros after -1 are padding)
         if (key == 0)
         {
             ShOpenMenu(player, SHM_PRINTS);

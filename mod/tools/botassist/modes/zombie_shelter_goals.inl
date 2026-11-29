@@ -381,7 +381,9 @@ static void ShPickRow(void* player, int cat, int key)
     int team = TeamOf(player);
     if (cat < 0 || cat >= 8 || key < 1 || key > 6 || team < 0 || team >= 4)
         return;
-    int row = kPickCats[cat][key - 1];
+    int row = -1;
+    for (int i = 0; i < key && kPickCats[cat][i] >= 0; i++)
+        row = i == key - 1 ? kPickCats[cat][i] : -1; // (the zeros after a list's -1 are padding, not row 0)
     const ShBuildRow* r = row >= 0 ? ShRow(row) : nullptr;
     if (!r)
         return;

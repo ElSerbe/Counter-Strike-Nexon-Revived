@@ -20,6 +20,18 @@ static bool ShRayTouches(void* bot, V3 eye, V3 dir, float len, void* obj, V3& at
     return true;
 }
 
+// what the rays aim at: the buildings it repairs, finishes or takes down, and the map's scrap (cars, ATMs, walls:
+// shelter_team_mineral; "hit it for 7 s and got nothing" was its hit count not moving: the axe hit air, 2026-11-29)
+static bool ShRayAimed(ShBot& b)
+{
+    if (!b.object)
+        return false;
+    if (b.task == SH_REPAIR || b.task == SH_DEMOLISH)
+        return true;
+    const char* cls = b.task == SH_GATHER ? ClassName(b.object) : nullptr;
+    return cls && !strcmp(cls, "shelter_team_mineral");
+}
+
 // 0 nothing touched, 1 a point in reach (out), 2 a point farther (out: walk there)
 static int ShHitPoint(void* bot, ShBot& b, V3 eye, V3& out)
 {
@@ -176,12 +188,37 @@ static void ShOpenGates(void* bot, ShBot& b, V3 me, float now)
 // - near the boss, a bot below 65% health goes to heal (ShDecide's hurt check).
 static const float SH_NEST_REACH = 650.0f, SH_NEST_AVOID = 750.0f, SH_BIG_HP = 3000.0f, SH_BIG_KEEP = 420.0f;
 
+// The map has none of its own: the game spawns them (zombie_shelter_turret, CZombieShelterTurret, 0xc90 bytes; also
+// shelter_turret, scenario_turret). The first try asked for health, a solid body and another team (m_iTeam +0x6c) and
+// found none on zsh_hellride_pve ("0 zombie turrets", 2026-11-29): now any turret that isn't the teams' own buildings,
+// not dead and not hidden; each kind is logged once per map with its values (ShNestReport) to check what they carry.
+static void ShNestReport(void* e)
+{
+    static std::set<std::string> seen;
+    static int level = -1;
+    if (level != g_nav.level)
+        level = g_nav.level, seen.clear();
+    const char* cls = ClassName(e);
+    if (!cls || !seen.insert(cls).second || seen.size() > 12)
+        return;
+    unsigned char* v = Vars(e);
+    Log("Shelter: a %s at %.0f %.0f %.0f: health %.0f, takedamage %.0f, deadflag %d, solid %d, effects 0x%x, team %d, model %s", cls,
+        Center(e).x, Center(e).y, Center(e).z, F<float>(v, EV_HEALTH), F<float>(v, EV_TAKEDAMAGE), F<int>(v, EV_DEADFLAG),
+        F<int>(v, EV_SOLID), F<int>(v, EV_EFFECTS), ShTeamOfEntity(e), String(F<int>(v, 0xc8)) ? String(F<int>(v, 0xc8)) : "");
+}
+
 static bool ShNestTurret(void* e, int team)
 {
     const char* cls = ClassName(e);
-    if (!cls || !strstr(cls, "turret") || strstr(cls, "missile") || strstr(cls, "ammo") || !strncmp(cls, "shelter_team_", 13))
+    if (!cls || !strstr(cls, "turret") || strstr(cls, "missile") || strstr(cls, "ammo") || strstr(cls, "_point") ||
+        strstr(cls, "manager") || strstr(cls, "btn") || strstr(cls, "spawn") || !strncmp(cls, "shelter_team_", 13) ||
+        !strncmp(cls, "weapon_", 7) || !strncmp(cls, "sfturret", 8))
         return false;
-    return ShTeamOfEntity(e) != team && F<float>(Vars(e), EV_HEALTH) > 0.0f && F<int>(Vars(e), EV_SOLID) != 0;
+    ShNestReport(e);
+    unsigned char* v = Vars(e);
+    if (F<int>(v, EV_DEADFLAG) != 0 || (F<int>(v, EV_EFFECTS) & 0x80 /* EF_NODRAW */))
+        return false;
+    return F<float>(v, EV_HEALTH) > 0.0f || F<float>(v, EV_TAKEDAMAGE) > 0.0f;
 }
 
 static void* ShNestNear(V3 at, float range, int team)
@@ -299,7 +336,7 @@ static bool ShKeepAway(void* bot, ShBot& b, V3 pos, V3& goal, float& arrive)
     if (void* nest = ShNestNear(pos, SH_NEST_REACH, team))
     {
         from = Center(nest);
-        want = SH_NEST_REACH + 150.0f - Len(from - pos);
+        want = SH_NEST_REACH + 60.0f - Len(from - pos); // (just out of reach: its gun still hits it from there)
     }
     else if (void* big = ShBigNear(pos, SH_BIG_KEEP))
     {
@@ -341,11 +378,22 @@ static void* ShNestTarget(void* bot, ShBot& b, V3 eye, void* best)
     if (best && ShBigMonster(best) && now < b.noGunUntil)
         best = nullptr;
     bool gun = now >= b.noGunUntil && ShGunBeatsAxeRaw(bot);
-    if (!gun || (best && IsLivingMonster(best) && Len(Center(best) - eye) < 400.0f))
+    // (a zombie on top of it comes first; the nest's elite doesn't: they fought it between its two turrets and died)
+    if (!gun || (best && IsLivingMonster(best) && !ShBigMonster(best) && Len(Center(best) - eye) < 400.0f))
         return best;
-    void* nest = ShNestNear(eye, 1000.0f, TeamOf(bot));
-    if (nest && CanSee(bot, eye, nest))
-        return nest;
+    // the turret is shot only with a real line to it (the trace touches it: they shot at one through a wall) and from
+    // where a gun hits it (850)
+    void* nest = ShNestNear(eye, 850.0f, TeamOf(bot));
+    if (nest)
+    {
+        TraceResult tr;
+        Trace(eye, Center(nest), bot, 0, tr);
+        if (tr.pHit == nest || (tr.flFraction >= 1.0f && !tr.fStartSolid))
+            return nest;
+    }
+    // a turret it can't hit from here: not the elite next to it either (it backs off instead: ShKeepAway)
+    if (best && ShBigMonster(best) && ShNestNear(Center(best), 900.0f, TeamOf(bot)))
+        return nullptr;
     return best;
 }
 
