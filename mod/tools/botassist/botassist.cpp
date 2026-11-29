@@ -6538,6 +6538,181 @@ static void PerfReport()
     next = now + 30.0;
 }
 
+// ---------------------------------------------------------------- the game's own mesh: the same links closed
+// In bomb defusal, hostage rescue and the zombie modes' zombie side the game's own bot code walks the bots, with its own
+// copy of the same maps/<map>.nav. mp.dll keeps it as TheNavAreaList (0x121836d0, MSVC std::list<CNavArea*>: {head
+// node, size}, nodes {next, prev, value}), each CNavArea (0x218 bytes, made at 0x1132bc50) with its id at +0x4, its
+// middle at +0x20 and its links to the next areas as four std::list<NavConnect> at +0x1c8 (N, E, S, W, {head, size}
+// each, a node's value the next CNavArea* after the load: LoadNavigationMap 0x1132b7d0, CNavArea::Load 0x1132a5d0).
+// The links NavFixedScan closed (through something that never moves or breaks) are taken out of those lists too, so
+// the game's own bots walk around the containers as well. Only when the game's areas are botassist's (same count, ids
+// and middles), and never a link whose loss would cut a part of the mesh off (botassist's graph without them checked
+// first). The nodes taken out are left allocated (a few KB a map: freeing them would need mp.dll's own allocator).
+static const DWORD MP_NAV_AREA_LIST = 0x121836d0;
+static const int NAVAREA_ID = 0x4, NAVAREA_CENTER = 0x20, NAVAREA_CONNECT = 0x1c8;
+struct MsNode
+{
+    MsNode* next;
+    MsNode* prev;
+    void* value;
+};
+struct MsList
+{
+    MsNode* head;
+    unsigned size;
+};
+
+// the game's areas into ids[]/areas[]/mids[] (at most cap): their count, -1 when unreadable or more than cap
+static int GameNavAreas(unsigned* ids, unsigned char** areas, V3* mids, int cap)
+{
+    __try
+    {
+        MsList* list = (MsList*)(MP_NAV_AREA_LIST + g_mpDelta);
+        if (!Readable(list, sizeof(MsList)) || !list->head || list->size == 0 || (int)list->size > cap)
+            return -1;
+        int n = 0;
+        for (MsNode* node = list->head->next; node && node != list->head && n < cap; node = node->next)
+        {
+            unsigned char* a = (unsigned char*)node->value;
+            if (!Readable(a, 0x218))
+                return -1;
+            ids[n] = *(unsigned*)(a + NAVAREA_ID);
+            areas[n] = a;
+            float* c = (float*)(a + NAVAREA_CENTER);
+            mids[n] = V3{ c[0], c[1], c[2] };
+            n++;
+        }
+        return n == (int)list->size ? n : -1;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return -1;
+    }
+}
+
+// takes the link from -> to out of from's lists: true when found
+static bool GameNavUnlink(unsigned char* from, unsigned char* to)
+{
+    __try
+    {
+        for (int dir = 0; dir < 4; dir++)
+        {
+            MsList* list = (MsList*)(from + NAVAREA_CONNECT + dir * 8);
+            if (!list->head)
+                continue;
+            unsigned steps = 0;
+            for (MsNode* node = list->head->next; node && node != list->head && steps <= list->size; node = node->next, steps++)
+                if (node->value == to)
+                {
+                    node->prev->next = node->next;
+                    node->next->prev = node->prev;
+                    list->size--;
+                    return true;
+                }
+        }
+        return false;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static int g_gameNavLevel = -1;
+static void* g_gameNavHead = nullptr;
+static unsigned g_gameNavSize = 0;
+static float g_gameNavNext = 0;
+
+static int UfFind(std::vector<int>& p, int x)
+{
+    while (p[x] != x)
+        x = p[x] = p[p[x]];
+    return x;
+}
+
+static std::string ShFmtMid(V3 m)
+{
+    char b[96];
+    snprintf(b, sizeof(b), "at %.0f %.0f %.0f in the game's", m.x, m.y, m.z);
+    return b;
+}
+
+// every second: once per load of the game's mesh (a new map, a new match), after botassist's own scan
+static void GameNavFrame()
+{
+    float now = Now();
+    if (!g_mpDelta || !g_nav.ok || g_nav.areas.empty() || (now < g_gameNavNext && now > g_gameNavNext - 2.0f))
+        return;
+    g_gameNavNext = now + 1.0f;
+    MsList* list = (MsList*)(MP_NAV_AREA_LIST + g_mpDelta);
+    if (!Readable(list, sizeof(MsList)) || !list->head || list->size == 0)
+        return;
+    if (g_gameNavLevel == g_nav.level && g_gameNavHead == list->head)
+        return; // (done for this load of the game's mesh)
+    NavBlockStart();
+    NavFixedScan();
+    if (g_navFixedScanLevel != g_nav.level)
+        return;
+    g_gameNavLevel = g_nav.level;
+    g_gameNavHead = list->head;
+    int base = (int)g_navBaseAreas;
+    std::vector<unsigned> ids(base + 1);
+    std::vector<unsigned char*> areas(base + 1);
+    std::vector<V3> mids(base + 1);
+    int n = GameNavAreas(ids.data(), areas.data(), mids.data(), base + 1);
+    // the same mesh? (botassist may walk its own generated mesh on some maps: then the ids mean other areas)
+    std::map<unsigned, int> gameById;
+    for (int i = 0; i < n; i++)
+        gameById[ids[i]] = i;
+    // (the middles flat: the game's z is its box's middle, botassist's the floor under it)
+    bool same = n == base;
+    int bad = -1;
+    for (int i = 0; same && i < base; i++)
+    {
+        auto g = gameById.find(g_nav.areas[i].id);
+        same = g != gameById.end() && Len2D(mids[g->second] - g_nav.areas[i].center) < 2.0f;
+        if (!same)
+            bad = i;
+    }
+    if (!same)
+    {
+        if (bad >= 0)
+        {
+            auto g = gameById.find(g_nav.areas[bad].id);
+            V3 b = g_nav.areas[bad].center;
+            Log("game's mesh (%s): area id %u at %.0f %.0f %.0f in botassist's, %s", g_nav.map.c_str(), g_nav.areas[bad].id, b.x, b.y, b.z,
+                g == gameById.end() ? "no such id in the game's" : ShFmtMid(mids[g->second]).c_str());
+        }
+        Log("game's mesh (%s): %d areas, botassist's %d: not the same mesh, the game's bots keep all their links", g_nav.map.c_str(), n, base);
+        return;
+    }
+    // botassist's mesh without the closed links: a closed link between two parts nothing else joins is kept
+    std::vector<int> parent(base);
+    for (int i = 0; i < base; i++)
+        parent[i] = i;
+    for (int i = 0; i < base; i++)
+        for (int dir = 0; dir < 4; dir++)
+            for (int j : g_nav.areas[i].adj[dir])
+                if (j >= 0 && j < base && !g_navFixed.count({ i, j }))
+                    parent[UfFind(parent, i)] = UfFind(parent, j);
+    int removed = 0, kept = 0;
+    for (const auto& l : g_navFixed)
+    {
+        if (l.first >= base || l.second >= base)
+            continue;
+        if (UfFind(parent, l.first) != UfFind(parent, l.second))
+        {
+            kept++;
+            continue;
+        }
+        unsigned char* from = areas[gameById[g_nav.areas[l.first].id]];
+        unsigned char* to = areas[gameById[g_nav.areas[l.second].id]];
+        removed += GameNavUnlink(from, to) ? 1 : 0;
+    }
+    Log("game's mesh (%s): %d links through things that never move or break taken out for the game's own bots (%d kept: "
+        "the only way between two parts)", g_nav.map.c_str(), removed, kept);
+}
+
 static void HookedStartFrame()
 {
     g_StartFrameTramp();
@@ -6563,6 +6738,7 @@ static void HookedStartFrame()
         ZtFrame();
         ScFrame();
         NavToolsFrame();
+        GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
         ZgFrame();
         WbFrame();
         SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
