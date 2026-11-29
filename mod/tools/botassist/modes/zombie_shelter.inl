@@ -149,9 +149,10 @@ enum ShTask
     SH_HUNT,    // nothing to gather by day: after the zombies around the shelter (money for a gun)
     SH_HEAL,    // hurt: at a place that heals (an Emergency Medical Facility, a campfire, the shelter from tier 3)
     SH_DEMOLISH, // Electric Engineering: taking down its team's building (heavy axe hits) to build it again for less power
+    SH_RALLY,   // Team Match: at the shelter with its raid group, until they set out together (ShRaidRole)
 };
 static const char* const g_shTaskNames[] = { "none", "gather", "home", "rest", "repair", "buy", "boss", "defend", "build", "raid",
-                                             "break", "hunt", "heal", "demolish" };
+                                             "break", "hunt", "heal", "demolish", "rally" };
 
 // what a player told the team's bots (the orders menu, the chat)
 enum ShOrder
@@ -257,10 +258,8 @@ struct ShBot
     // its personality's choices (personality.inl), for the log: below its line to fall back; a raid it's ready for, since
     // when it waits for a teammate, and how it set out
     bool fellBack = false;
-    float raidReadyAt = -100, raidWaitSince = 0;
-    int raidHow = 0; // 0 not raiding, 1 alone, 2 with a teammate
+    float raidLeftUntil = 0; // a raid group it left (called off): none called or joined until then
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
-    float raidResumeUntil = 0; // a raid it set out on just before its new life was noticed: kept (ShRaidGo)
     void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
     float helpAt = -100;
 };
@@ -732,7 +731,7 @@ enum ShSayKey
 {
     SAY_FULL, SAY_HURT, SAY_SANITY, SAY_NIGHT, SAY_GATHER, SAY_BUILD, SAY_UPGRADE, SAY_REPAIR, SAY_BUY, SAY_BOSS, SAY_RAID,
     SAY_DEPOSIT, SAY_STORAGE_FULL, SAY_NO_GUN, SAY_DEFEND, SAY_REST, SAY_FIGHT, SAY_BREAK, SAY_HUNT, SAY_HEAL, SAY_NO_MEDIC,
-    SAY_GUN, SAY_REBUILD, SAY_CRAFT, SAY_PICK, SAY_WAIT, SAY_HELP
+    SAY_GUN, SAY_REBUILD, SAY_CRAFT, SAY_PICK, SAY_WAIT, SAY_HELP, SAY_RALLY
 };
 static float g_shLastSay = -100;
 
@@ -2427,52 +2426,227 @@ static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, floa
     return false;
 }
 
-// Team Match: a raid it's ready for (a fighter with a gun, from day 3): does it go now? Its personality says: a lone wolf
-// goes alone; a team player waits for a teammate who raids or is ready to (two waiting ones go together), as long as
-// its patience lasts (30 s to 2 min), then goes alone. Already on its way, it carries on.
-static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
+// Team Match raids in groups (the first playtest, 2026-11-29: only fighters raided, one at a time, each alone and back in
+// under a minute; neither team's shelter fell in 48 minutes). One raid group per team:
+// - called by a fighter ready to raid (a gun in hand, day 3 on); a lone wolf (teamwork under 0.38) sets out at once;
+// - joined by teammates with a gun who aren't the team's builder, aren't hurt, and whose personality wants it (teamwork,
+//   aggression, less caution); a lone wolf doesn't join. Up to half the team's bots (at least 2);
+// - gathered at the shelter (SH_RALLY) until enough are there (2, 3 with a caller of teamwork 0.7+) or the caller's patience
+//   runs out (30 s..2 min); then all set out together;
+// - the push on the other team's shelter lasts by its members' patience and aggression (1..3 min). A member who falls
+//   back (hurt, dead) comes back to it; when fewer than 2 are left at it, those still out regroup at a point on the way
+//   (900 u short of the shelter) until another comes, then go in again; nobody comes back in time (25..75 s): it's off;
+// - over at night, at the end of its time, or with nobody left. The nests' reach still goes first: a member whose way
+//   crosses one leaves the raid for 3 min (ShRouteSafe) and the group carries on without it.
+struct ShRaidGroup
 {
+    void* caller = nullptr;
+    std::set<void*> members;
+    int day = -1;
+    bool out = false, arrived = false, regrouping = false;
+    float formedAt = 0, waitUntil = 0, outAt = 0, pushUntil = 0, regroupSince = 0;
+    V3 regroupAt{};
+};
+static ShRaidGroup g_shRaidGroup[4];
+static float g_shRaidNext[4] = {}; // after a raid: the next one is called from then (90 s: not one push after another)
+
+static void ShRaidEnd(ShRaidGroup& g, int team, const char* why)
+{
+    if (g.caller || !g.members.empty())
+        Log("Shelter: team %d's raid is over (%s; %d in it, out %.0f s)", team, why, (int)g.members.size(),
+            g.out ? Now() - g.outAt : 0.0f);
+    for (void* m : g.members)
+        if (g_personality.count(m))
+            PsWhy(m, "leaves the raid: %s", why);
+    g = ShRaidGroup();
+    if (team >= 0 && team < 4)
+        g_shRaidNext[team] = Now() + 90.0f;
+}
+
+static std::string ShRaidNames(const ShRaidGroup& g, void* but = nullptr)
+{
+    std::string s;
+    for (void* m : g.members)
+        if (m != but)
+            s += (s.empty() ? "'" : ", '") + ShBotName(m) + "'";
+    return s.empty() ? "nobody" : s;
+}
+
+// would it go on a raid now (a teammate's or its own)?
+static float ShRaidWill(const Personality& ps)
+{
+    return 0.5f * ps.teamwork + 0.3f * ps.aggression + 0.2f * (1.0f - ps.caution);
+}
+
+// what the raid wants of this bot now: SH_RAID (out), SH_RALLY (gathering at the shelter) or SH_NONE (not in one, or
+// not now: it gets on with the rest). Only called when nothing that can't wait comes first (healing, night, its build,
+// the boss) and it has a gun, the day is 3 or later and the other team's shelter isn't left out for it.
+static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, V3 me, V3 home, void* enemyShelter, bool night,
+                         int day, float now)
+{
+    if (team < 0 || team >= 4)
+        return SH_NONE;
+    ShRaidGroup& g = g_shRaidGroup[team];
     const Personality& ps = PersonalityOf(bot);
-    b.raidReadyAt = now;
-    if (b.task == SH_RAID)
-        return true;
-    if (now < b.raidResumeUntil)
+    if (g.caller || !g.members.empty())
     {
-        b.raidResumeUntil = 0;
-        return true;
+        // its members: still bots of this team (a dead one stays: it comes back to the push)
+        for (auto it = g.members.begin(); it != g.members.end();)
+            if (!g_shBots.count(*it) || TeamOf(*it) != team)
+                it = g.members.erase(it);
+            else
+                ++it;
+        if (night || day != g.day)
+            ShRaidEnd(g, team, night ? "night" : "a new day");
+        else if (g.members.empty())
+            ShRaidEnd(g, team, "nobody left in it");
+        else if (g.out && now > g.pushUntil)
+            ShRaidEnd(g, team, "its time is up");
+        else if (!g.members.count(g.caller))
+            g.caller = *g.members.begin();
     }
-    std::string mate;
+    bool member = g.members.count(bot) != 0;
+    bool lone = ps.teamwork < 0.38f;
+    // joining: a gun (the caller checked it), not the team's builder, not hurt, its personality willing, room left
+    int teamBots = 0;
     for (auto& kv : g_shBots)
-        if (kv.first != bot && TeamOf(kv.first) == team && Alive(kv.first) &&
-            (kv.second.task == SH_RAID || now - kv.second.raidReadyAt < 2.0f))
+        teamBots += TeamOf(kv.first) == team;
+    int cap = (std::max)(2, teamBots / 2);
+    bool canJoin = !member && !lone && role != SHR_BUILDER && !hurt && now >= b.raidLeftUntil && ShRaidWill(ps) >= 0.42f &&
+                   (int)g.members.size() < cap;
+
+    if (!g.caller)
+    {
+        if (role != SHR_FIGHTER || hurt || now < b.raidLeftUntil || (now < g_shRaidNext[team] && now > g_shRaidNext[team] - 200.0f))
+            return SH_NONE;
+        g = ShRaidGroup();
+        g.caller = bot;
+        g.members.insert(bot);
+        g.day = day;
+        g.formedAt = now;
+        float wait = (30.0f + 90.0f * ps.patience) * (1.2f - 0.4f * ps.aggression);
+        g.waitUntil = now + (lone ? 0.0f : wait);
+        if (lone)
+            PsWhy(bot, "calls a raid and sets out at once: a lone wolf (teamwork %.2f)", ps.teamwork);
+        else
+            PsWhy(bot, "calls a raid: gathering at the shelter, up to %.0f s (teamwork %.2f, patience %.2f)", wait, ps.teamwork,
+                  ps.patience);
+        Log("Shelter: '%s' calls a raid for team %d (%s)", ShBotName(bot).c_str(), team, lone ? "a lone wolf: out at once" : "gathering");
+        member = true;
+    }
+    else if (canJoin && (!g.out || Len2D(me - home) < 1500.0f)) // (a late one joins a push from home, not from afar)
+    {
+        g.members.insert(bot);
+        member = true;
+        PsWhy(bot, "joins '%s''s raid%s (teamwork %.2f, aggression %.2f, caution %.2f)", ShBotName(g.caller).c_str(),
+              g.out ? " already out" : "", ps.teamwork, ps.aggression, ps.caution);
+    }
+    if (!member)
+        return SH_NONE;
+    if (hurt)
+        return SH_NONE; // (falls back, still in the group: back to it once it's better; the others regroup meanwhile)
+
+    if (!g.out)
+    {
+        // set out: enough of them at the shelter, or the wait is over (with anyone, the caller alone after 20 s more)
+        int gathered = 0;
+        for (void* m : g.members)
+            gathered += Alive(m) && Len2D(Origin(m) - home) < SH_HOME_RADIUS * 2.0f;
+        const Personality& cp = PersonalityOf(g.caller);
+        int want = (std::min)((int)g.members.size() > 1 ? (int)g.members.size() : 2, cp.teamwork >= 0.7f ? 3 : 2);
+        if (gathered >= want || (now >= g.waitUntil && (gathered >= 2 || now >= g.waitUntil + 20.0f || g.members.size() == 1)))
         {
-            mate = ShBotName(kv.first);
-            break;
+            g.out = true;
+            g.outAt = now;
+            float bold = 0;
+            for (void* m : g.members)
+            {
+                const Personality& mp = PersonalityOf(m);
+                bold += 0.5f * mp.patience + 0.5f * mp.aggression;
+            }
+            bold /= (float)g.members.size();
+            g.pushUntil = now + 60.0f + 120.0f * bold;
+            bool together = g.members.size() > 1;
+            for (void* m : g.members)
+            {
+                if (PsStats* s = PsStatsOf(m))
+                    (together ? s->raidsTogether : s->raidsAlone)++;
+                PsWhy(m, together ? "sets out to raid with %s (push up to %.0f s)" : "sets out to raid alone%s (push up to %.0f s)",
+                      together ? ShRaidNames(g, m).c_str() : "", g.pushUntil - now);
+            }
+            Log("Shelter: team %d's raid sets out: %s (%d of them at the shelter; push up to %.0f s)", team, ShRaidNames(g).c_str(),
+                gathered, g.pushUntil - now);
         }
-    // teamwork 0.38 and up waits for one; aggression shortens the wait a little
-    float wait = ps.teamwork < 0.38f ? 0.0f : (30.0f + 90.0f * ps.patience) * (1.2f - 0.4f * ps.aggression);
-    bool fresh = false; // (the wait starts now: said once)
-    if (!b.raidWaitSince || now < b.raidWaitSince || now - b.raidWaitSince > wait + 30.0f)
-    {
-        b.raidWaitSince = now;
-        fresh = true;
+        else
+            return SH_RALLY;
     }
-    bool go = !mate.empty() || now - b.raidWaitSince >= wait;
-    if (go)
-        PsWhy(bot, "sets out to raid %s (teamwork %.2f, patience %.2f%s)",
-              !mate.empty() ? ShFmt("with '%s'", mate.c_str()) : wait > 0 ? "alone: waited long enough" : "alone: a lone wolf",
-              ps.teamwork, ps.patience, wait > 0 && mate.empty() ? ShFmt(", %.0f s", now - b.raidWaitSince) : "");
-    else if (fresh)
-        PsWhy(bot, "is ready to raid and waits for a teammate (up to %.0f s; teamwork %.2f, patience %.2f)", wait, ps.teamwork,
-              ps.patience);
-    if (go)
+
+    // out: the push, and the regroup when it thins out
+    if (enemyShelter && g.members.size() >= 2)
     {
-        b.raidHow = mate.empty() ? 1 : 2;
-        b.raidWaitSince = 0;
-        if (PsStats* s = PsStatsOf(bot))
-            (mate.empty() ? s->raidsAlone : s->raidsTogether)++;
+        V3 target = Center(enemyShelter);
+        int atPush = 0;
+        for (void* m : g.members)
+        {
+            auto it = g_shBots.find(m);
+            atPush += it != g_shBots.end() && Alive(m) && !it->second.fellBack && it->second.task == SH_RAID &&
+                      Len2D(Origin(m) - target) < 1400.0f;
+        }
+        if (atPush >= 2)
+            g.arrived = true;
+        if (!g.regrouping && g.arrived && atPush < 2)
+        {
+            g.regrouping = true;
+            g.regroupSince = now;
+            V3 back = home - target;
+            back.z = 0;
+            float d = Len2D(back);
+            g.regroupAt = d > 1.0f ? target + back * ((std::min)(900.0f, d * 0.5f) / d) : home;
+            g.regroupAt = PtnNavPoint(g.regroupAt, 300.0f);
+            for (void* m : g.members)
+                PsWhy(m, "regroups %.0f u short of their shelter: fewer than 2 left at the push", Len2D(g.regroupAt - target));
+            Log("Shelter: team %d's raid regroups at %.0f %.0f (%d left at the push)", team, g.regroupAt.x, g.regroupAt.y, atPush);
+        }
+        else if (g.regrouping)
+        {
+            int there = 0;
+            float patience = 0;
+            for (void* m : g.members)
+            {
+                auto it = g_shBots.find(m);
+                there += it != g_shBots.end() && Alive(m) && !it->second.fellBack && Len2D(Origin(m) - g.regroupAt) < 450.0f;
+                patience += PersonalityOf(m).patience;
+            }
+            patience /= (float)g.members.size();
+            if (there >= 2)
+            {
+                g.regrouping = false;
+                g.arrived = false;
+                for (void* m : g.members)
+                    PsWhy(m, "regrouped: back in");
+                Log("Shelter: team %d's raid regrouped (%d), back in", team, there);
+            }
+            else if (now - g.regroupSince > 25.0f + 50.0f * patience)
+            {
+                ShRaidEnd(g, team, "nobody came back to regroup");
+                b.raidLeftUntil = now + 30.0f;
+                return SH_NONE;
+            }
+        }
     }
-    return go;
+    return SH_RAID;
+}
+
+// a member regrouping goes to the group's point instead of the shelter (ShDecide's goals)
+static bool ShRaidRegroupGoal(void* bot, int team, V3& goal)
+{
+    if (team < 0 || team >= 4)
+        return false;
+    ShRaidGroup& g = g_shRaidGroup[team];
+    if (!g.out || !g.regrouping || !g.members.count(bot))
+        return false;
+    goal = g.regroupAt;
+    return true;
 }
 
 // A teammate under attack: players of its team within range whose health went down in the last 4 s, with a zombie or
@@ -2645,6 +2819,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     void* object = nullptr;
     void* boss = nullptr;
     void* enemyShelter = ShEnemyShelter(rules, bot);
+    ShTask raidRole = SH_NONE;
     bool wantBuild = (order == SHO_BUILD || (order == SHO_FREE && role == SHR_BUILDER)) && !night;
     // (a bot with the skill the builder lacks for the next step builds that one: zombie_shelter_goals.inl)
     bool goalOnly = !wantBuild && !night && order == SHO_FREE && team >= 0 && team < 4 && g_shGoalHelper[team] == bot;
@@ -2735,10 +2910,12 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // the same raid every 10 s, Viktor, 2026-11-29)
     // (a gun it holds now: hasGun only says it wasn't seen without one, and back from the dead with the axe Freya set out
     // for the other team's shelter, 2026-11-29)
-    // (alone or with a teammate: its personality, ShRaidGo; waiting, it gets on with the rest below)
-    else if (order == SHO_FREE && enemyShelter && role == SHR_FIGHTER && hasGun && b.gunOwned && ShDay(rules) >= 3 &&
-             !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]) && ShRaidGo(bot, b, team, now))
-        task = SH_RAID;
+    // (in a group: ShRaidRole calls it, takes in who joins and says when they set out; not in one, or not now, it gets on
+    // with the rest below)
+    else if (order == SHO_FREE && enemyShelter && hasGun && b.gunOwned && ShDay(rules) >= 3 &&
+             !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]) &&
+             (raidRole = ShRaidRole(bot, b, team, role, hurt, me, home, enemyShelter, night, ShDay(rules), now)) != SH_NONE)
+        task = raidRole;
     else if (order == SHO_FREE && damaged && (role == SHR_BUILDER || damagedDist < 600.0f))
         task = SH_REPAIR;
     else if (order == SHO_FREE)
@@ -3063,6 +3240,12 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         case SH_RAID:
             ShSay(bot, b, SAY_RAID, 90.0f, "Going to hit the enemy shelter!");
             break;
+        case SH_RALLY:
+            if (team >= 0 && team < 4 && g_shRaidGroup[team].caller == bot)
+                ShSay(bot, b, SAY_RALLY, 90.0f, "Raid on the enemy shelter! Meet me at our shelter.");
+            else
+                ShSay(bot, b, SAY_RALLY, 90.0f, "Coming along on the raid, on my way to the shelter.");
+            break;
         case SH_BREAK:
             ShSay(bot, b, SAY_BREAK, 60.0f, ShGunBeatsAxeRaw(bot) ? "A barricade, shooting it down." :
                                                                    "A barricade in the way, breaking it with my axe.");
@@ -3132,6 +3315,8 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     case SH_RAID:
         b.goal = Center(object);
         b.arrive = 500.0f;
+        if (ShRaidRegroupGoal(bot, team, b.goal)) // (its group regroups on the way: ShRaidRole)
+            b.arrive = 150.0f;
         break;
     case SH_DEMOLISH:
     {
@@ -3297,6 +3482,11 @@ static void ShelterBotThink(void* bot, BotState& st)
         g_shRebuildBan.clear();
         g_shDemolishing.clear();
         g_shDemolishFails = 0;
+        for (int t = 0; t < 4; t++)
+        {
+            g_shRaidGroup[t] = ShRaidGroup();
+            g_shRaidNext[t] = 0;
+        }
 
         for (auto& o : g_shOrder)
             o = SHO_FREE;
@@ -3305,9 +3495,6 @@ static void ShelterBotThink(void* bot, BotState& st)
     // (the scenario modes' buying at each spawn stays: it gets a pistol there; primaries only sell at the buy zones)
     if (st.newLife)
     {
-        // (a raid it chose on its first think back, before the new life was noticed a few seconds later: kept, not a
-        // second wait; Viktor and Freya "set out" and waited again 3-5 s later, 2026-11-29)
-        b.raidResumeUntil = b.task == SH_RAID && Now() - b.objectSince < 10.0f ? Now() + 10.0f : 0.0f;
         b.task = SH_NONE;
         b.object = nullptr;
         b.noGunUntil = 0;
