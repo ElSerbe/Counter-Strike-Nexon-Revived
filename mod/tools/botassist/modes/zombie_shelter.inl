@@ -2446,20 +2446,19 @@ static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
     if (!b.raidWaitSince || now < b.raidWaitSince || now - b.raidWaitSince > wait + 30.0f)
         b.raidWaitSince = now;
     bool go = !mate.empty() || now - b.raidWaitSince >= wait;
-    if (g_aiDebug)
-    {
-        if (go)
-            AiLog("Shelter: '%s' sets out to raid %s (teamwork %.2f, patience %.2f%s)", ShBotName(bot).c_str(),
-                  !mate.empty() ? ShFmt("with '%s'", mate.c_str()) : wait > 0 ? "alone: waited long enough" : "alone: a lone wolf",
-                  ps.teamwork, ps.patience, wait > 0 && mate.empty() ? ShFmt(", %.0f s", now - b.raidWaitSince) : "");
-        else if (now - b.raidWaitSince < SH_THINK * 1.5f)
-            AiLog("Shelter: '%s' is ready to raid and waits for a teammate (up to %.0f s; teamwork %.2f, patience %.2f)",
-                  ShBotName(bot).c_str(), wait, ps.teamwork, ps.patience);
-    }
+    if (go)
+        PsWhy(bot, "sets out to raid %s (teamwork %.2f, patience %.2f%s)",
+              !mate.empty() ? ShFmt("with '%s'", mate.c_str()) : wait > 0 ? "alone: waited long enough" : "alone: a lone wolf",
+              ps.teamwork, ps.patience, wait > 0 && mate.empty() ? ShFmt(", %.0f s", now - b.raidWaitSince) : "");
+    else if (now - b.raidWaitSince < SH_THINK * 1.5f)
+        PsWhy(bot, "is ready to raid and waits for a teammate (up to %.0f s; teamwork %.2f, patience %.2f)", wait, ps.teamwork,
+              ps.patience);
     if (go)
     {
         b.raidHow = mate.empty() ? 1 : 2;
         b.raidWaitSince = 0;
+        if (PsStats* s = PsStatsOf(bot))
+            (mate.empty() ? s->raidsAlone : s->raidsTogether)++;
     }
     return go;
 }
@@ -2572,9 +2571,13 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     float line = (night ? 0.35f : 0.5f) * fall;
     bool bigNear = hpFrac < (std::min)(0.85f, 0.65f * fall) && ShBigNear(me, 1500.0f) != nullptr;
     bool hurt = hpFrac < line || bigNear || (b.task == SH_HEAL && hpFrac < 0.9f);
-    if (hurt && !b.fellBack && g_aiDebug)
-        AiLog("Shelter: '%s' falls back at %.0f%% health (its line %.0f%%%s; aggression %.2f, caution %.2f)", ShBotName(bot).c_str(),
-              hpFrac * 100.0f, line * 100.0f, bigNear ? ", a big zombie near" : "", ps.aggression, ps.caution);
+    if (hurt && !b.fellBack)
+    {
+        PsWhy(bot, "falls back at %.0f%% health (its line %.0f%%%s; aggression %.2f, caution %.2f)", hpFrac * 100.0f, line * 100.0f,
+              bigNear ? ", a big zombie near" : "", ps.aggression, ps.caution);
+        if (PsStats* s = PsStatsOf(bot))
+            s->fallBacks++;
+    }
     b.fellBack = hurt;
     V3 healAt{};
     float healRange = 0;
@@ -2985,10 +2988,10 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     {
         if (mate != b.helpMate)
         {
-            if (g_aiDebug)
-                AiLog("Shelter: '%s' goes to help '%s' (%.0f u away; teamwork %.2f): after the %s", ShBotName(bot).c_str(),
-                      ShBotName(mate).c_str(), Len(Origin(mate) - me), ps.teamwork,
-                      (F<int>(Vars(foe), EV_FLAGS) & FL_CLIENT) ? ShFmt("player '%s'", ShBotName(foe).c_str()) : ClassName(foe));
+            PsWhy(bot, "goes to help '%s' (%.0f u away; teamwork %.2f): after the %s", ShBotName(mate).c_str(), Len(Origin(mate) - me),
+                  ps.teamwork, (F<int>(Vars(foe), EV_FLAGS) & FL_CLIENT) ? ShFmt("player '%s'", ShBotName(foe).c_str()) : ClassName(foe));
+            if (PsStats* s = PsStatsOf(bot))
+                s->helps++;
             ShSay(bot, b, SAY_HELP, 45.0f, "Hang on %s, coming to help!", ShBotName(mate).c_str());
         }
         task = SH_HUNT;
@@ -3074,6 +3077,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     }
     b.task = task;
     b.object = object;
+    PsDoing(bot, b.helpMate ? "help" : task >= 0 && task < (int)(sizeof(g_shTaskNames) / sizeof(*g_shTaskNames)) ? g_shTaskNames[task] : "?");
 
     // where to go
     b.hasGoal = true;

@@ -2,6 +2,9 @@
 // "Viktor") plays the same way every match, and two bots of the same room don't. A bot renamed (the room's AI players
 // are named after they join) gets the traits of its new name. Logged once a bot with ai_debug on (botassist_ai.log),
 // and the console's ai_personalities prints them.
+// Helpers for testing (console): ai_personality <name|all> <preset | trait value | reset> sets a bot's traits by hand
+// (kept for the session, by name); ai_why [name] says what each bot does now and the last choice its personality made;
+// at the end of each match a summary per bot goes to botassist.log (ai_summary prints the one so far).
 // - aggression: pushes on, falls back late, roams far, raids sooner alone;
 // - caution: the other way (falls back early, stays near its shelter, backs off from what comes close sooner);
 // - patience: waits longer for its team before a raid, stays on one spot longer when it holds;
@@ -17,8 +20,24 @@ struct Personality
     std::string name;     // the name it was made from
     bool logged = false;  // written to botassist_ai.log
     float seen = -100;    // last asked for (ai_personalities lists the bots of now)
+    std::string why;      // the last choice its personality made (PsWhy), and when
+    float whyAt = -100;
 };
-static std::map<void*, Personality> g_personality; // by bot edict
+static std::map<void*, Personality> g_personality;      // by bot edict
+static std::map<std::string, Personality> g_psOverride; // ai_personality: traits set by hand, by name (lower case)
+
+// what each bot did in this match, by name (the summary at its end)
+struct PsStats
+{
+    std::map<std::string, float> time; // seconds per task
+    std::string doing;
+    float doingAt = -1;
+    int fallBacks = 0, helps = 0, raidsAlone = 0, raidsTogether = 0, aimed = 0, onTarget = 0;
+};
+static std::map<std::string, PsStats> g_psStats;
+static float g_psMatchStart = -1;
+static std::string g_psMatchMap;
+static int g_psMatchLevel = -1;
 
 // a trait from the name's hash: the mean of two draws (most bots middling, a few at the ends)
 static float PsDraw(unsigned& h)
@@ -78,9 +97,16 @@ static void PsLog(void* bot, Personality& p)
           p.name.c_str(), p.aggression, p.caution, p.patience, p.teamwork, p.aim, p.reaction, PsKind(p).c_str());
 }
 
-static const Personality& PersonalityOf(void* bot)
+static std::string PsLower(std::string s)
 {
-    static const Personality none;
+    for (auto& c : s)
+        c = (char)tolower((unsigned char)c);
+    return s;
+}
+
+static Personality& PersonalityOf(void* bot)
+{
+    static Personality none;
     if (!bot)
         return none;
     const char* n = String(F<int>(Vars(bot), EV_NETNAME));
@@ -104,6 +130,12 @@ static const Personality& PersonalityOf(void* bot)
         p.teamwork = PsDraw(h);
         p.aim = PsDraw(h);
         p.reaction = PsDraw(h);
+        auto o = g_psOverride.find(PsLower(name));
+        if (o != g_psOverride.end())
+        {
+            p.aggression = o->second.aggression, p.caution = o->second.caution, p.patience = o->second.patience;
+            p.teamwork = o->second.teamwork, p.aim = o->second.aim, p.reaction = o->second.reaction;
+        }
     }
     p.seen = Now();
     PsLog(bot, p);
@@ -132,14 +164,247 @@ static void PsAim(void* bot, Skill& s)
     s.burst *= 1.3f - 0.6f * p.patience;
 }
 
+static PsStats* PsStatsOf(void* bot)
+{
+    Personality& p = PersonalityOf(bot);
+    return p.name.empty() ? nullptr : &g_psStats[p.name];
+}
+
+static std::string PsFmt(const char* fmt, ...)
+{
+    char line[600];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(line, sizeof(line), fmt, a);
+    va_end(a);
+    return line;
+}
+
+// the last choice its personality made: for ai_why, and botassist_ai.log with ai_debug on
+static void PsWhy(void* bot, const char* fmt, ...)
+{
+    char line[400];
+    va_list a;
+    va_start(a, fmt);
+    vsnprintf(line, sizeof(line), fmt, a);
+    va_end(a);
+    Personality& p = PersonalityOf(bot);
+    p.why = line;
+    p.whyAt = Now();
+    AiLog("Shelter: '%s' %s", p.name.c_str(), line);
+}
+
+// what it does now (the mode's task name), each think: the time goes to what it did since the last call
+static void PsDoing(void* bot, const char* what)
+{
+    PsStats* s = PsStatsOf(bot);
+    if (!s)
+        return;
+    float now = Now();
+    if (s->doingAt >= 0 && now > s->doingAt && !s->doing.empty())
+        s->time[s->doing] += (std::min)(now - s->doingAt, 2.0f);
+    s->doing = what;
+    s->doingAt = now;
+}
+
+// the aim's frames: aimed at its target, and of them the line of fire on it
+static void PsAimed(void* bot, bool on)
+{
+    if (PsStats* s = PsStatsOf(bot))
+    {
+        s->aimed++;
+        s->onTarget += on;
+    }
+}
+
+static std::string PsSince(float at)
+{
+    float d = Now() - at;
+    return d < 0 || at < 0 ? std::string() : d < 90 ? PsFmt("%.0f s ago", d) : PsFmt("%.0f min ago", d / 60.0f);
+}
+
+// one line per bot: its kind, the time per task (most first), falls back, helps, raids, its aim
+static void PsSummary(bool toConsole, const char* why)
+{
+    if (g_psStats.empty())
+    {
+        if (toConsole)
+            Con("ai_summary: no bot did anything yet in this match\n");
+        return;
+    }
+    float minutes = g_psMatchStart >= 0 && Now() > g_psMatchStart ? (Now() - g_psMatchStart) / 60.0f : 0;
+    Log("bots' match summary (%s, %s, %.0f min):", g_psMatchMap.c_str(), why, minutes);
+    if (toConsole)
+        Con("bots' match summary (%s, %.0f min so far; also in botassist.log):\n", g_psMatchMap.c_str(), minutes);
+    for (auto& kv : g_psStats)
+    {
+        const PsStats& s = kv.second;
+        float total = 0;
+        std::vector<std::pair<float, std::string>> by;
+        for (auto& t : s.time)
+        {
+            total += t.second;
+            by.push_back({ t.second, t.first });
+        }
+        std::sort(by.begin(), by.end(), [](const std::pair<float, std::string>& a, const std::pair<float, std::string>& b) {
+            return a.first > b.first;
+        });
+        std::string tasks;
+        for (size_t i = 0; i < by.size() && i < 4; i++)
+            tasks += PsFmt("%s%s %.0f%%", i ? ", " : "", by[i].second.c_str(), total > 0 ? by[i].first * 100.0f / total : 0.0f);
+        std::string kind = "?";
+        for (auto& pk : g_personality)
+            if (pk.second.name == kv.first)
+                kind = PsKind(pk.second);
+        std::string line = PsFmt("  %-10s [%s] %s; fell back %d, helped %d, raids %d alone / %d together, on target %.0f%% of %d aimed frames",
+                                 kv.first.c_str(), kind.c_str(), tasks.empty() ? "-" : tasks.c_str(), s.fallBacks, s.helps, s.raidsAlone,
+                                 s.raidsTogether, s.aimed ? s.onTarget * 100.0f / s.aimed : 0.0f, s.aimed);
+        Log("%s", line.c_str());
+        if (toConsole)
+            Con("%s\n", line.c_str());
+    }
+}
+
+// every frame: a match of a mode that reads the personalities (active), and the end of one (the summary)
+static void PsFrame(bool active)
+{
+    static bool was = false;
+    if (active && (!was || g_psMatchLevel != g_nav.level))
+    {
+        if (was)
+            PsSummary(false, "the map changed");
+        g_psStats.clear();
+        g_psMatchStart = Now();
+        g_psMatchMap = g_nav.map;
+        g_psMatchLevel = g_nav.level;
+    }
+    else if (!active && was)
+        PsSummary(false, "the match ended");
+    was = active;
+}
+
+static bool PsCurrent(const Personality& p)
+{
+    float now = Now();
+    return !p.name.empty() && now - p.seen <= 10.0f && now >= p.seen;
+}
+
+// ai_why [name]: what each bot does now and the last choice its personality made
+static void CmdAiWhy()
+{
+    const char* a = g_CmdArgv(1);
+    std::string want = a ? PsLower(a) : "";
+    int n = 0;
+    for (auto& kv : g_personality)
+    {
+        const Personality& p = kv.second;
+        if (!PsCurrent(p) || (!want.empty() && PsLower(p.name).compare(0, want.size(), want)))
+            continue;
+        auto st = g_psStats.find(p.name);
+        std::string doing = st != g_psStats.end() && !st->second.doing.empty() ? st->second.doing : "-";
+        std::string last = p.why.empty() ? "" : " | last choice: " + p.why + " (" + PsSince(p.whyAt) + ")";
+        Con("%-10s [%s] %s%s\n", p.name.c_str(), PsKind(p).c_str(), doing.c_str(), last.c_str());
+        n++;
+    }
+    if (!n)
+        Con(want.empty() ? "ai_why: no bot has thought yet in this match\n" : "ai_why: no bot called that now\n");
+}
+
+static void CmdAiSummary()
+{
+    PsSummary(true, "asked for");
+}
+
+// ai_personality <name|all> <preset | trait value | reset>
+static void CmdAiPersonality()
+{
+    const char* a1 = g_CmdArgv(1);
+    const char* a2 = g_CmdArgv(2);
+    const char* a3 = g_CmdArgv(3);
+    if (!a1 || !*a1 || !a2 || !*a2)
+    {
+        Con("ai_personality <name|all> <preset|reset>  or  ai_personality <name|all> <trait> <0..1>\n"
+            "  presets: hothead, careful, teamplayer, lonewolf, patient, restless, sharp, shaky\n"
+            "  traits: aggression, caution, patience, teamwork, aim, reaction (ai_personalities lists the bots)\n");
+        return;
+    }
+    std::string who = PsLower(a1), what = PsLower(a2);
+    std::vector<Personality*> bots;
+    for (auto& kv : g_personality)
+        if (PsCurrent(kv.second) && (who == "all" || !PsLower(kv.second.name).compare(0, who.size(), who)))
+            bots.push_back(&kv.second);
+    if (bots.empty())
+    {
+        Con("ai_personality: no bot called '%s' now\n", a1);
+        return;
+    }
+    for (Personality* p : bots)
+    {
+        std::string key = PsLower(p->name);
+        if (what == "reset")
+        {
+            g_psOverride.erase(key);
+            p->name.clear(); // made again from its name at its next think
+            Con("%s: back to its own traits\n", key.c_str());
+            continue;
+        }
+        Personality o = *p;
+        auto it = g_psOverride.find(key);
+        if (it != g_psOverride.end())
+            o = it->second;
+        float* trait = what == "aggression" ? &o.aggression
+                     : what == "caution"    ? &o.caution
+                     : what == "patience"   ? &o.patience
+                     : what == "teamwork"   ? &o.teamwork
+                     : what == "aim"        ? &o.aim
+                     : what == "reaction"   ? &o.reaction
+                                            : nullptr;
+        if (trait)
+        {
+            if (!a3 || !*a3)
+            {
+                Con("ai_personality: a value from 0 to 1 after %s\n", a2);
+                return;
+            }
+            *trait = PsClamp((float)atof(a3));
+        }
+        else if (what == "hothead")
+            o.aggression = 0.95f, o.caution = 0.05f;
+        else if (what == "careful")
+            o.aggression = 0.05f, o.caution = 0.95f;
+        else if (what == "teamplayer")
+            o.teamwork = 0.95f;
+        else if (what == "lonewolf")
+            o.teamwork = 0.05f;
+        else if (what == "patient")
+            o.patience = 0.95f;
+        else if (what == "restless")
+            o.patience = 0.05f;
+        else if (what == "sharp")
+            o.aim = 0.95f, o.reaction = 0.95f;
+        else if (what == "shaky")
+            o.aim = 0.05f, o.reaction = 0.05f;
+        else
+        {
+            Con("ai_personality: no preset or trait '%s' (ai_personality alone lists them)\n", a2);
+            return;
+        }
+        g_psOverride[key] = o;
+        p->aggression = o.aggression, p->caution = o.caution, p->patience = o.patience;
+        p->teamwork = o.teamwork, p->aim = o.aim, p->reaction = o.reaction;
+        Con("%s: aggression %.2f, caution %.2f, patience %.2f, teamwork %.2f, aim %.2f, reaction %.2f (%s)\n", p->name.c_str(),
+            p->aggression, p->caution, p->patience, p->teamwork, p->aim, p->reaction, PsKind(*p).c_str());
+        Log("ai_personality: %s set by hand (%s)", p->name.c_str(), PsKind(*p).c_str());
+    }
+}
+
 static void CmdAiPersonalities()
 {
     int n = 0;
     for (auto& kv : g_personality)
     {
         const Personality& p = kv.second;
-        float now = Now();
-        if (p.name.empty() || now - p.seen > 10.0f || now < p.seen)
+        if (!PsCurrent(p))
             continue;
         Con("%-16s aggression %.2f  caution %.2f  patience %.2f  teamwork %.2f  aim %.2f  reaction %.2f  (%s)\n", p.name.c_str(),
             p.aggression, p.caution, p.patience, p.teamwork, p.aim, p.reaction, PsKind(p).c_str());

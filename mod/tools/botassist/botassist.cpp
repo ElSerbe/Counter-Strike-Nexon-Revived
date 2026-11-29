@@ -3234,6 +3234,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
                    HsClearShotAt(st.target, tr, aimDist + 96.0f, aimDist);
         st.shots++;
         st.hits += onTarget;
+        if (ShelterActive())
+            PsAimed(bot, onTarget); // (the match summary's aim, personality.inl)
     }
     // long range: bursts with short pauses to let the recoil settle
     float targetDist = st.target ? Len(AimPoint(st.target) - eye) : 0;
@@ -6299,7 +6301,7 @@ static void InstallConsoleCommands()
     {
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
-            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "sh_day", CmdShDay } };
         bool have[5] = {};
         int m = 0;
@@ -6713,6 +6715,7 @@ static void HookedStartFrame()
         PtnWatch();
         BeastWatch();
         ShelterWatch();
+        PsFrame(ShelterActive()); // the personalities' match summary at its end (personality.inl)
         ItemWatch();
         AsWatch();
         HsWatch();
