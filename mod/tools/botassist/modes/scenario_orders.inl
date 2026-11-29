@@ -308,6 +308,7 @@ static bool CoopUnstick(void* bot, BotState& st, V3 pos)
     st.navStuck = 0;
     st.navAnchor = to;
     st.navCrumbs.clear();
+    AiEvent(bot, st, "unstuck", pos, "stuck ~20 s: put at (%.0f %.0f %.0f), %.0f units away", to.x, to.y, to.z, best);
     static int reports = 0;
     if (reports++ < 40)
         Log("unstuck: bot %d '%s' stuck at (%.0f %.0f %.0f) for ~20 s: put at (%.0f %.0f %.0f), %.0f units away", st.slot,

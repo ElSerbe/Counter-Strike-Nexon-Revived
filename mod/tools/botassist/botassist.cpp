@@ -1927,6 +1927,7 @@ static bool CoopUnstick(void* bot, BotState& st, V3 pos); // scenario_orders.inl
 static bool HuntGoal(void* bot, BotState& st, V3 pos, V3& goal); // scenario_orders.inl
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
+#include "ai_debug.inl" // the console's ai_debug: what each bot tries (ladders, jumps, stuck, idle) in botassist_ai.log; cfg files
 
 // Every mode that walks a path goes through here, so this is where a bot that isn't getting anywhere is noticed. Moving doesn't count
 // as getting anywhere: it has to leave a circle in time (a bot rubbing a corner or bouncing off it moves all the time). Then the area it
@@ -2121,6 +2122,20 @@ static void NavProgress(void* bot, BotState& st, V3 pos, V3 goal, float now)
             (F<int>(Vars(blocker), EV_FLAGS) & FL_FAKECLIENT) ? "bot" : "player", String(F<int>(Vars(blocker), EV_NETNAME)),
             way == WAY_GO_AROUND ? "standing still: goes around" : way == WAY_STEP_ASIDE ? "steps aside"
                                                                          : "keeps going (the other one steps aside)");
+    if (g_aiDebug)
+    {
+        char what[200];
+        const char* model = !blocker && tr.pHit ? String(F<int>(Vars(tr.pHit), 0xc8)) : nullptr;
+        if (blocker)
+            snprintf(what, sizeof(what), "%s '%s' in the way", (F<int>(Vars(blocker), EV_FLAGS) & FL_FAKECLIENT) ? "bot" : "player",
+                     String(F<int>(Vars(blocker), EV_NETNAME)));
+        else
+            snprintf(what, sizeof(what), "%s %s", got >= 0.99f || !tr.pHit ? "nothing in the way of its body" : ClassName(tr.pHit),
+                     got >= 0.99f || !model ? "" : model);
+        AiStuck(bot, st, pos, goal, wp, what);
+    }
+    if (blocker)
+        ;
     else if (reports++ < 300)
     {
         const char* model = tr.pHit ? String(F<int>(Vars(tr.pHit), 0xc8)) : nullptr;
@@ -6114,6 +6129,24 @@ static void InstallConsoleCommands()
     }
     NavAddCommands();
     BotControlCommands();
+    if (auto add2 = (AddServerCommandFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_ADDSERVERCOMMAND])
+    {
+        // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
+        static const struct { const char* name; void (*fn)(); } ai[] = {
+            { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg } };
+        bool have[4] = {};
+        int m = 0;
+        for (CmdFunction* c = *(CmdFunction**)(g_hwLo + HW_CMD_LIST); c && m < 4096; c = c->next, m++)
+        {
+            if (!Readable(c, sizeof(*c)) || !Readable(c->name, 1))
+                break;
+            for (int i = 0; i < 4; i++)
+                have[i] |= !_stricmp(c->name, ai[i].name);
+        }
+        for (int i = 0; i < 4; i++)
+            if (!have[i])
+                add2(ai[i].name, ai[i].fn);
+    }
     if (patched)
         Log("console: %d commands set up (god, noclip, notarget, fly, kill, give, bot_add*)", patched);
 }
@@ -6734,6 +6767,7 @@ static void NavJump(BotState& st, unsigned short& buttons, float now, const char
     buttons |= IN_JUMP;
     st.jumpAt = now;
     st.gapJumpAt = now;
+    AiJump(st.edict, st, why, pos); // (ai_debug: how it went)
     static int reports = 0, reportLevel = -1;
     if (reportLevel != g_nav.level)
         reportLevel = g_nav.level, reports = 0;
@@ -7094,6 +7128,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             side = 0;
             buttons &= ~(IN_JUMP | IN_DUCK);
             st.duckUntil = 0;
+            if (!st.climbing)
+                AiLadderStart(bot, st, -1, up, pos, wp);
             st.climbing = true;
             return;
         }
@@ -7158,7 +7194,10 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         if (reportLevel != g_nav.level)
             reportLevel = g_nav.level, reports = 0;
         if (!st.climbing)
+        {
             g_ladderCounts[0]++;
+            AiLadderStart(bot, st, flag - 1, up, pos, wp);
+        }
         if (!st.climbing && reports++ < 60)
             Log("bot %d takes a ladder %s at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", st.slot, up ? "up" : "down", pos.x, pos.y, pos.z,
                 wp.x, wp.y, wp.z);
@@ -7615,6 +7654,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     PerfMark(3, perfPart);
     if (dbg)
         __try { NavTraverse(fakeclient, *dbg, aim, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && g_aiDebug)
+        __try { AiTick(fakeclient, *dbg); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(4, perfPart);
     if (dbg && Now() < dbg->duckUntil && dbg->duckUntil - Now() < 1.0f)
         buttons |= IN_DUCK;
@@ -8800,6 +8841,7 @@ static DWORD WINAPI Watcher(LPVOID)
             else if (GetTickCount() - uiSince > 15000)
             {
                 ApplyDisplay();
+                CfgRun("autoexec.cfg", true); // (ai_debug.inl: Bin\autoexec.cfg, the player's commands)
                 displayDone = true;
             }
         }
@@ -8843,6 +8885,20 @@ static DWORD WINAPI Watcher(LPVOID)
             hooked = NULL;
         if (mp && mp == hooked)
         {
+            // Bin\mapstart.cfg each time a map's navigation is loaded (ai_debug.inl), a few seconds in
+            static int cfgLevel = -1;
+            static DWORD cfgSince = 0;
+            if (g_nav.level != cfgLevel && !g_nav.map.empty())
+            {
+                if (!cfgSince)
+                    cfgSince = GetTickCount();
+                else if (GetTickCount() - cfgSince > 3000)
+                {
+                    cfgLevel = g_nav.level;
+                    cfgSince = 0;
+                    CfgRun("mapstart.cfg", true);
+                }
+            }
             CheckClock();
             FixBuyMenuPrices(); // gun_fixes.inl: the buy menu shows the new prices
         }
