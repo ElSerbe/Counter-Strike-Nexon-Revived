@@ -260,6 +260,7 @@ struct ShBot
     bool fellBack = false;
     float raidLeftUntil = 0; // a raid group it left (called off): none called or joined until then
     float raidBigUntil = 0;  // its raid held up by a big zombie (ShKeepAway) till then: stays in its group
+    int raidLeg = -1;        // the point of its team's raid lane it walks to (ShRaidLaneGoal)
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
     void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
     float helpAt = -100;
@@ -2391,9 +2392,14 @@ struct ShRouteBad
 static std::map<std::pair<int, void*>, ShRouteBad> g_shRouteBad;
 static int g_shRouteBadLevel = -1;
 
+static bool ShRaidHasLane(void* bot); // (below: a raid lane of the map for its team)
 static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, float now)
 {
     if (!object || (task != SH_GATHER && task != SH_BUY && task != SH_RAID && task != SH_HUNT && task != SH_BREAK))
+        return true;
+    // (a raid by its team's lane: the lane was laid at least 1880 u from every nest turret, and the straight way's check
+    // turned Viktor and Freya away from a raid the lane takes safely; ShKeepAway still backs off on the way)
+    if (task == SH_RAID && ShRaidHasLane(bot))
         return true;
     auto c = b.routeChecked.find(object);
     if (c != b.routeChecked.end() && now < c->second && now > c->second - 60.0f)
@@ -2700,6 +2706,73 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
         }
     }
     return SH_RAID;
+}
+
+// Raid lanes of zsh_deadcity_pvp (the only Team Match map): the shelters are 5700 u apart in opposite corners, and the
+// way the paths took, through the gap at -90 -1600 and the open middle (both teams' spawns, the zombies, the big ones),
+// was where every raid of the playtests stopped or died, the two teams' raids meeting there too (2026-11-29). Each team
+// goes its own way round instead, worked out on the map's mesh (shortest way at least 800 u from every nest turret,
+// around the middle, the second away from the first): the south-west shelter's team up the west side and across the
+// north (7580 u), the north-east shelter's team down the east side (8230 u). The raider walks to the lane's points in
+// turn (the next one ahead of where it is) and then to the shelter.
+struct ShLane
+{
+    V3 from;              // the home shelter of the team that takes it
+    std::vector<V3> pts;  // its points, from there towards the other shelter
+};
+static const std::vector<ShLane>& ShLanes()
+{
+    static std::vector<ShLane> none, deadcity = {
+        { V3{ -1142, -2649, 66 }, { V3{ -988, -1762, 0 }, V3{ -1388, -1388, 0 }, V3{ -1425, -538, 0 }, V3{ -1375, 375, 0 },
+                                    V3{ -888, 700, 0 }, V3{ -412, 1388, 0 }, V3{ 350, 1362, 0 }, V3{ 875, 1700, 0 } } },
+        { V3{ 1172, 2500, 66 }, { V3{ 1500, 1988, 0 }, V3{ 1538, 1500, 0 }, V3{ 1250, 700, 0 }, V3{ 1138, -50, 0 },
+                                  V3{ 1100, -775, 0 }, V3{ 575, -950, 0 }, V3{ 350, -1612, 0 }, V3{ -150, -2062, 0 },
+                                  V3{ -425, -2738, 0 } } },
+    };
+    return _stricmp(g_nav.map.c_str(), "zsh_deadcity_pvp") ? none : deadcity;
+}
+
+// its next point on its team's lane (home: where its shelter is): false when there's no lane or it's past the last one
+static bool ShRaidHasLane(void* bot)
+{
+    unsigned char* rules = ShRules();
+    V3 home;
+    if (!rules || !ShHome(rules, bot, home))
+        return false;
+    for (const ShLane& l : ShLanes())
+        if (Len2D(l.from - home) < 600.0f)
+            return true;
+    return false;
+}
+
+static bool ShRaidLaneGoal(void* bot, ShBot& b, V3 home, V3 me, V3 target, V3& goal)
+{
+    const ShLane* lane = nullptr;
+    for (const ShLane& l : ShLanes())
+        if (Len2D(l.from - home) < 600.0f)
+            lane = &l;
+    if (!lane || lane->pts.empty())
+        return false;
+    // where it is on the lane: the point after the closest one, unless it's already closer to the shelter than that
+    int n = (int)lane->pts.size(), best = 0;
+    for (int i = 1; i < n; i++)
+        if (Len2D(lane->pts[i] - me) < Len2D(lane->pts[best] - me))
+            best = i;
+    int next = Len2D(lane->pts[best] - me) < 250.0f ? best + 1 : best;
+    // (not back to a point behind it: the next one is the one closer to the shelter than it is now)
+    while (next < n && Len2D(lane->pts[next] - target) > Len2D(me - target) + 150.0f)
+        next++;
+    if (next >= n)
+        return false;
+    if (next != b.raidLeg)
+    {
+        b.raidLeg = next;
+        static int reports = 0;
+        if (reports++ < 60)
+            Log("Shelter: '%s' raids by its lane: point %d of %d at %.0f %.0f", ShBotName(bot).c_str(), next + 1, n, lane->pts[next].x, lane->pts[next].y);
+    }
+    goal = lane->pts[next];
+    return true;
 }
 
 // a member regrouping goes to the group's point instead of the shelter (ShDecide's goals)
@@ -3382,6 +3455,11 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         b.arrive = 500.0f;
         if (ShRaidRegroupGoal(bot, team, b.goal)) // (its group regroups on the way: ShRaidRole)
             b.arrive = 150.0f;
+        else if (ShRaidLaneGoal(bot, b, home, me, Center(object), b.goal)) // (its team's way round: zsh_deadcity_pvp)
+        {
+            b.goal = PtnNavPoint(b.goal, 200.0f);
+            b.arrive = 120.0f;
+        }
         break;
     case SH_DEMOLISH:
     {
