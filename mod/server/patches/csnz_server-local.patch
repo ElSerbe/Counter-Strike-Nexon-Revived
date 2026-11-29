@@ -3773,7 +3773,7 @@ index 24d1ccc..c51929e 100644
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..caa6237 100644
+index ad8d88a..0f6e4c4 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,11 @@
@@ -3920,7 +3920,7 @@ index ad8d88a..caa6237 100644
  
  	return true;
  }
-@@ -2859,6 +2889,66 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2889,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -3931,13 +3931,22 @@ index ad8d88a..caa6237 100644
 +	// OnUseInGameItem); a timed copy of a periodic one (a Damage Display bought for 7 days) is replaced by the permanent
 +	// one, which is then the active copy.
 +	// items taken out of the game again (ServerConfig DefaultUser.RetiredItems): the Snap Blade of 2026-11-29 (item 596,
-+	// given to every account for one test; its knife row turned out to be Beast mode's Yeti claws) and the like
++	// given to every account for one test; its knife row turned out to be Beast mode's Yeti claws) and the like.
++	// A retired item has no row in Item.csv any more, so it isn't removed through RemoveItem (its Item.csv lookups throw
++	// for a missing row: every login of an account that had it stopped the server, 2026-11-29): its inventory slot is
++	// emptied directly. Nothing here may stop a login.
 +	for (auto& retired : g_pServerConfig->defUser.retiredItems)
++	try
 +	{
 +		vector<CUserInventoryItem> owned;
 +		g_UserDatabase.GetInventoryItemsByID(user->GetID(), retired.first, owned);
 +		for (auto& item : owned)
-+			RemoveItem(user->GetID(), NULL, item);
++		{
++			if (item.m_nSlot <= 0)
++				continue;
++			item.Reset();
++			g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_ALL);
++		}
 +		vector<vector<CUserLoadout>> loadouts;
 +		int slots = 0;
 +		if (g_UserDatabase.GetLoadouts(user->GetID(), loadouts))
@@ -3952,6 +3961,10 @@ index ad8d88a..caa6237 100644
 +		if (!owned.empty() || slots)
 +			Logger().Info("Retired item %d for %s: %d removed from the inventory, %d loadout slots now %d\n", retired.first,
 +				user->GetUsername().c_str(), (int)owned.size(), slots, retired.second);
++	}
++	catch (const std::exception& e)
++	{
++		Logger().Warn("Retired item %d for %s: failed (%s), left as it is\n", retired.first, user->GetUsername().c_str(), e.what());
 +	}
 +
 +	const int ALWAYS_OWNED_COUNT = 99;
@@ -3987,7 +4000,7 @@ index ad8d88a..caa6237 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2964,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2977,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
