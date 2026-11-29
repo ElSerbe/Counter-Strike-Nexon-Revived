@@ -260,6 +260,8 @@ struct ShBot
     float raidReadyAt = -100, raidWaitSince = 0;
     int raidHow = 0; // 0 not raiding, 1 alone, 2 with a teammate
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
+    void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
+    float helpAt = -100;
 };
 static std::map<void*, int> g_shBanCount; // resources a bot couldn't reach: how often (each time banned longer)
 static std::map<void*, bool> g_shReachable; // resources: whether a bot can stand where its axe reaches them (by level)
@@ -2443,14 +2445,18 @@ static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
         }
     // teamwork 0.38 and up waits for one; aggression shortens the wait a little
     float wait = ps.teamwork < 0.38f ? 0.0f : (30.0f + 90.0f * ps.patience) * (1.2f - 0.4f * ps.aggression);
+    bool fresh = false; // (the wait starts now: said once)
     if (!b.raidWaitSince || now < b.raidWaitSince || now - b.raidWaitSince > wait + 30.0f)
+    {
         b.raidWaitSince = now;
+        fresh = true;
+    }
     bool go = !mate.empty() || now - b.raidWaitSince >= wait;
     if (go)
         PsWhy(bot, "sets out to raid %s (teamwork %.2f, patience %.2f%s)",
               !mate.empty() ? ShFmt("with '%s'", mate.c_str()) : wait > 0 ? "alone: waited long enough" : "alone: a lone wolf",
               ps.teamwork, ps.patience, wait > 0 && mate.empty() ? ShFmt(", %.0f s", now - b.raidWaitSince) : "");
-    else if (now - b.raidWaitSince < SH_THINK * 1.5f)
+    else if (fresh)
         PsWhy(bot, "is ready to raid and waits for a teammate (up to %.0f s; teamwork %.2f, patience %.2f)", wait, ps.teamwork,
               ps.patience);
     if (go)
@@ -2471,7 +2477,7 @@ struct ShMateHp
     float hp = -1, hurtAt = -100;
 };
 static std::map<void*, ShMateHp> g_shMateHp;
-static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now, void*& mate)
+static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now, void*& mate, void* prefer = nullptr)
 {
     void* best = nullptr;
     float bestD = 1e9f;
@@ -2484,7 +2490,7 @@ static void* ShMateInTrouble(void* bot, int team, V3 me, float range, float now,
         if (m.hp >= 0 && hp < m.hp - 0.5f)
             m.hurtAt = now;
         m.hp = hp;
-        float d = Len(Origin(e) - me);
+        float d = Len(Origin(e) - me) - (e == prefer ? 600.0f : 0.0f); // (the one it helps already: kept)
         if (now - m.hurtAt > 4.0f || now < m.hurtAt || d >= bestD)
             return;
         void* foe = nullptr;
@@ -2982,12 +2988,15 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     void* mate = nullptr;
     void* foe = !night && !hurt && ps.teamwork >= 0.55f &&
                         (task == SH_GATHER || task == SH_DEFEND || task == SH_HUNT || task == SH_BREAK)
-                    ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate)
+                    ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate, b.helpLast)
                     : nullptr;
     if (foe)
     {
-        if (mate != b.helpMate)
+        // (said and counted once per help: the teammate's health stops going down for a moment between hits, and the
+        // same help was logged 4 times in 4 s, 2026-11-29)
+        if (mate != b.helpLast || now - b.helpAt > 15.0f)
         {
+            b.helpLast = mate;
             PsWhy(bot, "goes to help '%s' (%.0f u away; teamwork %.2f): after the %s", ShBotName(mate).c_str(), Len(Origin(mate) - me),
                   ps.teamwork, (F<int>(Vars(foe), EV_FLAGS) & FL_CLIENT) ? ShFmt("player '%s'", ShBotName(foe).c_str()) : ClassName(foe));
             if (PsStats* s = PsStatsOf(bot))
@@ -2996,6 +3005,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         }
         task = SH_HUNT;
         object = foe;
+        b.helpAt = now;
     }
     b.helpMate = foe ? mate : nullptr;
     // a new target: its way checked for the nests first (ShRouteSafe); not safe, it's left out and the bot decides again
