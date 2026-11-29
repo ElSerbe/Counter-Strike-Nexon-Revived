@@ -2069,6 +2069,18 @@ static void NavProgress(void* bot, BotState& st, V3 pos, V3 goal, float now)
     }
     bool aroundIt = !blocker || way == WAY_GO_AROUND; // (a wall, or someone standing there)
     int ahead = aroundIt ? AreaAt(wp) : -1, here = AreaAt(pos);
+    // the point ahead can lie in the area it stands in (a big area the map's gate cuts through: zsh_hellride_pve, 95 stuck
+    // reports against the world at one gate, 2026-11-29, and nothing marked): the next area of its path is the one ahead
+    if (aroundIt && here >= 0 && (ahead < 0 || ahead == here))
+        for (size_t i = st.pathIndex + 1; i < st.path.size() && i <= st.pathIndex + 4; i++)
+        {
+            int a = AreaAt(st.path[i]);
+            if (a >= 0 && a != here)
+            {
+                ahead = a;
+                break;
+            }
+        }
     // what its body runs into on its way (no player in the way): a wall or door the mesh links through marks that link for
     // every bot (NavBlockNote)
     TraceResult tr = {};

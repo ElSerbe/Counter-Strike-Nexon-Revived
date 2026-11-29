@@ -235,6 +235,17 @@ struct ShBot
     int crafted = 0;
     int craftTries[9] = {};
     float nextCraft = 0, pistolAt = -100;
+    // where its axe touches what it hits (ShHitPoint, zombie_shelter_combat.inl): found by tracing, kept a moment
+    void* hitObj = nullptr;
+    V3 hitPt{};
+    float hitUntil = 0;
+    int hitState = 0; // 0 nothing touched, 1 in reach, 2 farther (walk there)
+    // the danger it backs off from (a zombie nest's turrets, a boss), and until when
+    float backOffUntil = 0;
+    V3 backOffFrom{};
+    // Wrecking Team: planting its C4 at the barricade it breaks, since when
+    bool c4Planting = false;
+    float c4Since = 0;
 };
 static std::map<void*, int> g_shBanCount; // resources a bot couldn't reach: how often (each time banned longer)
 static std::map<void*, bool> g_shReachable; // resources: whether a bot can stand where its axe reaches them (by level)
@@ -905,6 +916,20 @@ static void ShOpenCrafts()
 // Free skills: the three crafts for everyone (the user's rule), and for the bots Beginner Harvest Mastery (9: more
 // resources per hit) and Advanced Harvest Mastery (10: the map's scrap, shelter_team_mineral, gives nothing without it):
 // they hit every car and ATM they pass anyway (the user's rule, 2026-11-19). Their own points go to their job's skills.
+// 2026-11-29 (the user: the bots did little damage with the rifles they buy, which need the weapon skills): every bot gets
+// the whole weapon tree (0 -> 1 -> 2, all three levels: SMGs, rifles, machine guns and their damage), both harvest skills
+// at the top, Strong Patience (the "endurance" skill), Power Shoot ("stats up": health, armor, damage, ammo) and Battlefield
+// Repair 1 (its armor mends itself); the team's builder also the three engineers at the top (the Workroom, the
+// Communication Tower, the Concrete Refinery and their tiers' buildings). Free, a level at a time, the parent first.
+struct ShGrant
+{
+    int id, level;
+};
+static const ShGrant kBotGrants[] = { { 9, 3 }, { 10, 3 }, { 0, 3 }, { 1, 3 }, { 2, 3 }, { 16, 1 }, { 30, 1 }, { 24, 1 } };
+static const ShGrant kBuilderGrants[] = { { 18, 3 }, { 19, 3 }, { 20, 3 } };
+static void* ShTeamBuilder(int team);
+static const char* ShSkillBlock(void* bot, int id);
+
 static void ShGrantCrafts(float now)
 {
     static float next = 0;
@@ -917,27 +942,36 @@ static void ShGrantCrafts(float now)
         unsigned char* p = (unsigned char*)PrivateOf(e);
         if (!p || !Readable(p + SHP_SKILL_POINTS, 2))
             return;
-        std::vector<int> grants;
+        std::vector<ShGrant> grants;
         if (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT)
-            grants = { 9, 10 };
-        if (g_shCraftsOpen)
-            grants.insert(grants.end(), { 27, 28, 29 });
-        for (int id : grants)
         {
-            if (ShSkillLevel(e, id) > 0)
+            grants.assign(std::begin(kBotGrants), std::end(kBotGrants));
+            if (ShTeamBuilder(TeamOf(e)) == e)
+                grants.insert(grants.end(), std::begin(kBuilderGrants), std::end(kBuilderGrants));
+        }
+        if (g_shCraftsOpen)
+            grants.insert(grants.end(), { { 27, 1 }, { 28, 1 }, { 29, 1 } });
+        for (auto& g : grants)
+        {
+            int id = g.id;
+            if (ShSkillLevel(e, id) >= g.level || ShSkillLevel(e, id) >= kSkills[id].maxLv || ShSkillBlock(e, id))
                 continue;
             short& points = *(short*)(p + SHP_SKILL_POINTS);
             short before = points;
+            int lvBefore = ShSkillLevel(e, id);
             points = before + 1;
             char a[4];
             snprintf(a, sizeof(a), "%d", id);
             ShelterCommand(e, "zsht_RequestSkillup", a);
-            bool ok = ShSkillLevel(e, id) > 0;
+            bool ok = ShSkillLevel(e, id) > lvBefore;
             if (!ok)
                 points = before;
             static int reports = 0;
-            if (reports++ < 60)
-                Log("Shelter: '%s' gets %s free%s (skill points %d)", String(F<int>(Vars(e), EV_NETNAME)), kSkills[id].name, ok ? "" : ": REFUSED", points);
+            if (reports++ < 120)
+                Log("Shelter: '%s' gets %s free%s (now %d/%d, skill points %d)", String(F<int>(Vars(e), EV_NETNAME)), kSkills[id].name,
+                    ok ? "" : ": REFUSED", ShSkillLevel(e, id), kSkills[id].maxLv, points);
+            if (!ok)
+                break; // (the rest next second)
         }
     });
 }
@@ -1085,8 +1119,8 @@ static void ShPlanAdd(void* bot, ShSkillPlan& p, int id)
 // long outside); the builder then Rookie Engineer (the worktable) and the cheaper blueprints, gatherers Advanced Harvest
 // Mastery (cars and scrap) and speed, fighters the weapon masteries (SMGs and shotguns need the first) and HP.
 // (the three craft skills come free: ShGrantCrafts)
-static const int kAutoBuilder[] = { 18, 19, 20, 21, 22, 21, 9, 16, 22, 24, 21, 26, 22, 18, 19, 20, 24, 18, 19, 20, 24, 23, 9, 13, 5, 9, 32 };
-static const int kAutoGatherer[] = { 9, 10, 9, 16, 9, 13, 10, 15, 10, 13, 5, 15, 11, 15, 13, 11, 12, 14, 11, 14, 14, 31, 5, 5 };
+static const int kAutoBuilder[] = { 18, 19, 20, 25, 21, 22, 21, 9, 16, 22, 24, 21, 26, 22, 18, 19, 20, 24, 18, 19, 20, 24, 23, 9, 13, 5, 9 };
+static const int kAutoGatherer[] = { 9, 10, 9, 16, 9, 13, 10, 15, 10, 13, 5, 15, 11, 15, 13, 11, 12, 14, 11, 14, 14, 5, 5 };
 static const int kAutoFighter[] = { 9, 0, 5, 16, 0, 13, 1, 5, 6, 4, 0, 1, 3, 5, 6, 13, 1, 7, 3, 2, 6, 7, 3, 2, 2, 30, 13 };
 
 static void ShSkillLog(void* bot, int id, const char* how)
@@ -1424,19 +1458,25 @@ enum ShFamily
     SHF_MEDIC,
     SHF_STORAGE,
     SHF_ALARM,
+    SHF_CAMP,
     SHF_COUNT
 };
-static const char* const g_shFamilyNames[] = { "Turret", "Wall", "Gate", "Trap", "Medical facility", "Storage", "Alarm" };
+static const char* const g_shFamilyNames[] = { "Turret", "Wall", "Gate", "Trap", "Medical facility", "Storage", "Alarm", "Campfire" };
 // each family's rows, the best first (the builder builds the best one the shelter's tier and its skills allow, and replaces
-// an older one when a better one opens up)
+// an older one when a better one opens up). The turrets: gun tower (tier 1), flame (2), gatling (3), laser and electric (4).
+// The mortar isn't one of them: it shoots far and can't hold a zombie next to it, so it goes in the middle of the shelter,
+// behind the others (ShPlanBuild; the user, 2026-11-29)
 static const int kFamilyRows[SHF_COUNT][6] = {
-    { 32, 31, 28, 14, 13, 12 }, { 5, 4, 3, -1 }, { 7, 6, -1 }, { 11, 9, 27, 10, -1 }, { 22, -1 }, { 18, -1 }, { 8, -1 },
+    { 32, 31, 14, 13, 12, -1 }, { 5, 4, 3, -1 }, { 7, 6, -1 }, { 11, 9, 27, 10, -1 }, { 22, -1 }, { 18, -1 }, { 8, -1 }, { 23, -1 },
 };
+// a blueprint: a family (the best of it gets built), or since 2026-11-29 one building (row; the mortar has no family): it
+// is built when the builder can, until then the best of its family. The menu had only the 7 families (the user: "only 3")
 struct ShBlueprint
 {
     int family;
     V3 at;
     float yaw;
+    int row = -1;
 };
 static std::vector<ShBlueprint> g_shBlueprints;
 static std::string g_shBlueprintsMap;
@@ -1464,11 +1504,14 @@ static void ShBlueprintsLoad()
     if (!f)
         return;
     char line[256], map[96];
-    ShBlueprint bp{};
     while (fgets(line, sizeof(line), f))
-        if (line[0] != '#' && sscanf(line, "%95s %d %f %f %f %f", map, &bp.family, &bp.at.x, &bp.at.y, &bp.at.z, &bp.yaw) == 6 &&
-            g_nav.map == map && bp.family >= 0 && bp.family < SHF_COUNT)
+    {
+        ShBlueprint bp{};
+        bp.row = -1;
+        if (line[0] != '#' && sscanf(line, "%95s %d %f %f %f %f %d", map, &bp.family, &bp.at.x, &bp.at.y, &bp.at.z, &bp.yaw, &bp.row) >= 6 &&
+            g_nav.map == map && bp.family >= -1 && bp.family < SHF_COUNT && (bp.family >= 0 || ShRow(bp.row)))
             g_shBlueprints.push_back(bp);
+    }
     fclose(f);
     Log("Shelter: %d blueprints for %s", (int)g_shBlueprints.size(), g_nav.map.c_str());
 }
@@ -1490,11 +1533,11 @@ static void ShBlueprintsSave()
     FILE* f = fopen(path, "w");
     if (!f)
         return;
-    fprintf(f, "# Zombie Shelter blueprints (the orders menu, 8): map, what (0 turret 1 wall 2 gate 3 trap 4 medical 5 storage 6 alarm), x y z, angle\n");
+    fprintf(f, "# Zombie Shelter blueprints (the orders menu, 8): map, family (0 turret 1 wall 2 gate 3 trap 4 medical 5 storage 6 alarm 7 campfire, -1 none), x y z, angle, building row (-1: the best of the family)\n");
     for (auto& l : keep)
         fputs(l.c_str(), f);
     for (auto& bp : g_shBlueprints)
-        fprintf(f, "%s %d %.0f %.0f %.0f %.0f\n", g_nav.map.c_str(), bp.family, bp.at.x, bp.at.y, bp.at.z, bp.yaw);
+        fprintf(f, "%s %d %.0f %.0f %.0f %.0f %d\n", g_nav.map.c_str(), bp.family, bp.at.x, bp.at.y, bp.at.z, bp.yaw, bp.row);
     fclose(f);
 }
 
@@ -1624,6 +1667,11 @@ static bool ShPlanRebuild(unsigned char* rules, void* bot, V3 home, float now, S
     if (left >= 0 && left < 60.0f)
         return false;
     int team = TeamOf(bot);
+    // only with a storage nearly full: a rebuild costs 70% of the building again, and the resources go to the shelter's next
+    // step and the defences first (the user, 2026-11-29)
+    for (int t = 0; t < 2; t++)
+        if (ShStorage(rules, team, t) < ShStorageMax(rules, team, t) * 9 / 10)
+            return false;
     float factor = ShElectricFactor(bot);
     void* best = nullptr;
     int bestSave = 1, bestRow = -1, bestPower = 0; // (2 power saved at least: each rebuild costs 70% of its resources)
@@ -1844,10 +1892,21 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
         bool there = false;
         ForEntitiesNear(bp.at, 100.0f, [&](void* e) {
             unsigned char* q = ShBuilding(e, team) ? (unsigned char*)PrivateOf(e) : nullptr;
-            if (q && Readable(q + SH_BUILDING_ROW, 4) && ShFamilyOf(*(int*)(q + SH_BUILDING_ROW)) == bp.family)
+            if (!q || !Readable(q + SH_BUILDING_ROW, 4))
+                return;
+            int have = *(int*)(q + SH_BUILDING_ROW);
+            if (bp.family >= 0 ? ShFamilyOf(have) == bp.family : have == bp.row)
                 there = true;
         });
-        int id = there ? -1 : ShBestOfFamily(rules, bot, bp.family, tier, byRow, true);
+        int id = -1;
+        if (!there && bp.row >= 0)
+        {
+            const ShBuildRow* want = ShRow(bp.row);
+            if (want && ShRowAllowed(bot, *want, tier, byRow) && ShCanAfford(rules, bot, team, *want, true))
+                id = bp.row;
+        }
+        if (!there && id < 0 && bp.family >= 0)
+            id = ShBestOfFamily(rules, bot, bp.family, tier, byRow, true);
         if (id < 0)
             continue;
         plan = ShPlan{ 2, id, -1, bp.at };
@@ -1867,8 +1926,8 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
     bool turretPrints = false;
     for (auto& bp : g_shBlueprints)
         turretPrints |= bp.family == SHF_TURRET;
-    int turrets = byClass["shelter_team_turret"] + byClass["shelter_team_flame_turret"] + byClass["shelter_team_mortar_turret"] +
-                  byClass["shelter_team_laser_turret"] + byClass["shelter_team_electronic_turret"];
+    int turrets = byClass["shelter_team_turret"] + byClass["shelter_team_flame_turret"] + byClass["shelter_team_laser_turret"] +
+                  byClass["shelter_team_electronic_turret"];
     if (!turretPrints && turrets < 2 * tier)
     {
         int id = ShBestOfFamily(rules, bot, SHF_TURRET, tier, byRow, turrets >= 2);
@@ -1877,6 +1936,19 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
         if (r && (turrets >= 2 || ShCanAfford(rules, bot, team, *r)) && !ShBanned(id, 0, now) && ShFreeSpot(home, at))
         {
             plan = ShPlan{ 2, id, -1, at };
+            plan.countBefore = byClass[r->cls];
+            return true;
+        }
+    }
+    // mortars (tier 3 and the refinery): two, near the shelter's middle, where the zombies reach last
+    if (byClass["shelter_team_mortar_turret"] < 2 && turrets >= 2)
+    {
+        const ShBuildRow* r = ShRow(28);
+        V3 at;
+        if (r && ShRowAllowed(bot, *r, tier, byRow) && ShCanAfford(rules, bot, team, *r, true) && !ShBanned(28, 0, now) &&
+            (ShFreeSpot(home, at, &home) || ShFreeSpot(home, at)))
+        {
+            plan = ShPlan{ 2, 28, -1, at };
             plan.countBefore = byClass[r->cls];
             return true;
         }
@@ -1919,7 +1991,11 @@ static void ShSendBuild(unsigned char* rules, void* bot, ShBot& b, float now)
         snprintf(x, sizeof(x), "%.0f", b.plan.at.x);
         snprintf(y, sizeof(y), "%.0f", b.plan.at.y);
         snprintf(z, sizeof(z), "%.0f", b.plan.at.z);
-        ShelterCommand(bot, "zsht_BuildConfirm", id, x, y, z, ShFmt("%d", b.plan.yaw >= 0 ? (int)b.plan.yaw : rand() % 4 * 90));
+        // the angle is a quarter turn count: the game builds at angle x 90 (0x10837ab0: imul 0x5a). Degrees went out: a
+        // turret built at 90 stood at 8100, its head's turn (v_angle - angles, a bone controller) far out of range, and it
+        // never turned though its bullets went to the zombies (2026-11-29, the user)
+        int quarter = b.plan.yaw >= 0 ? ((int)floorf(b.plan.yaw / 90.0f + 0.5f) % 4 + 4) % 4 : rand() % 4;
+        ShelterCommand(bot, "zsht_BuildConfirm", id, x, y, z, ShFmt("%d", quarter));
         Log("Shelter: '%s' builds row %d (%s) at %s %s %s", name, r->id, r->cls, x, y, z);
     }
     b.sent = true;
@@ -1935,7 +2011,14 @@ static void ShCheckBuild(unsigned char* rules, void* bot, ShBot& b, float now)
     bool ok = false;
     void* placed = nullptr;
     if (b.plan.kind == 3)
-        ok = ShShelterTier(rules, ShShelterOf(bot)) >= (r ? r->tier : 9);
+    {
+        // the tier counts once the new level is finished: until then the game shows it as a shelter to finish with the axe
+        // (it was logged "refused" while the game had taken it: max health 1250 -> 2100, 2026-11-29)
+        void* shelter = ShEdictOf(ShShelterEntity(rules, ShShelterOf(bot)));
+        ok = ShShelterTier(rules, ShShelterOf(bot)) >= (r ? r->tier : 9) || (shelter && ShUnfinished(shelter));
+        if (ok && shelter && ShUnfinished(shelter))
+            placed = shelter;
+    }
     else if (b.plan.kind == 1)
     {
         void* now_ = nullptr;
@@ -1949,6 +2032,19 @@ static void ShCheckBuild(unsigned char* rules, void* bot, ShBot& b, float now)
         std::map<std::string, int> byClass;
         ShTeamBuildings(TeamOf(bot), byRow, byClass);
         ok = byClass[r->cls] > b.plan.countBefore;
+        // the new one starts unfinished (an unfinished turret doesn't turn): the builder works on it right away
+        if (ok)
+        {
+            float best = 200.0f;
+            ForEntitiesNear(b.plan.at, 200.0f, [&](void* e) {
+                const char* cls = ClassName(e);
+                if (cls && !strcmp(cls, r->cls) && ShUnfinished(e) && Len2D(Origin(e) - b.plan.at) < best)
+                {
+                    best = Len2D(Origin(e) - b.plan.at);
+                    placed = e;
+                }
+            });
+        }
     }
     static int reports = 0;
     if (reports++ < 120)
@@ -1982,7 +2078,7 @@ static void ShCheckBuild(unsigned char* rules, void* bot, ShBot& b, float now)
     b.nextPlan = now + (ok ? 2.0f : 4.0f);
     if (placed)
     {
-        b.task = SH_REPAIR; // a fixed-spot building starts unfinished: work on it
+        b.task = SH_REPAIR; // a new building starts unfinished: work on it
         b.object = placed;
     }
 }
@@ -2030,6 +2126,8 @@ static void* ShFindDamaged(int team, V3 from, V3 me, float range, float below, f
     });
     return damaged;
 }
+
+#include "zombie_shelter_combat.inl"
 
 // what the bot does now; sets b.task, b.object and where to go
 // a place to stand in the shelter: the navigation areas 90 to 230 units from its centre, at its height, outside the
@@ -2270,7 +2368,9 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // the bots stood in it hurt, doing nothing); with none it keeps working away from the fights and asks for one
     float maxHp = F<float>(Vars(bot), EV_MAX_HEALTH), hp = F<float>(Vars(bot), EV_HEALTH);
     float hpFrac = maxHp > 0.0f ? hp / maxHp : 1.0f;
-    bool hurt = hpFrac < (night ? 0.35f : 0.5f) || (b.task == SH_HEAL && hpFrac < 0.9f);
+    // (with a miniboss or the boss around, at 65%: they died fighting it instead of going to heal, 2026-11-29)
+    bool bigNear = hpFrac < 0.65f && ShBigNear(me, 1500.0f) != nullptr;
+    bool hurt = hpFrac < (night ? 0.35f : 0.5f) || bigNear || (b.task == SH_HEAL && hpFrac < 0.9f);
     V3 healAt{};
     float healRange = 0;
     void* healPlace = hurt ? ShHealPlace(rules, bot, b, home, me, now, healAt, healRange) : nullptr;
@@ -2400,8 +2500,8 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         task = SH_BUILD;
     else if (order == SHO_BUILD)
         task = damaged ? SH_REPAIR : (carries && full ? SH_HOME : SH_GATHER); // nothing to build yet: what it needs
-    else if (order == SHO_FREE && hasGun && (boss = ShFindBoss(home)) != nullptr && sane > SH_SANITY_BOSS &&
-             F<float>(Vars(bot), EV_HEALTH) > 40.0f && role != SHR_GATHERER)
+    else if (order == SHO_FREE && hasGun && ShGunBeatsAxeRaw(bot) && (boss = ShFindBoss(home)) != nullptr && sane > SH_SANITY_BOSS &&
+             hpFrac > 0.65f && role != SHR_GATHERER)
         task = SH_BOSS;
     else if (sane < SH_SANITY_HOME || full || (left >= 0 && left < SH_NIGHT_NEAR && order != SHO_GATHER))
         task = atHome ? (sane < 0.85f ? SH_REST : SH_DEFEND) : SH_HOME;
@@ -2689,20 +2789,23 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     switch (task)
     {
     case SH_GATHER:
-    case SH_REPAIR:
     {
         V3 c = ShClosest(me, object);
         b.goal = V3{ c.x, c.y, me.z };
         b.arrive = 28.0f;
         break;
     }
+    case SH_REPAIR:
+        b.goal = ShHitGoal(bot, b, me, b.arrive); // (zombie_shelter_combat.inl: out of its box, to where the axe touches it)
+        break;
     case SH_BUY:
         b.goal = Center(object);
         b.arrive = 24.0f;
         break;
     case SH_BOSS:
+        // in sight from afar: its gun reaches, its claws don't (ShKeepAway backs off inside 420)
         b.goal = Origin(object);
-        b.arrive = 350.0f;
+        b.arrive = 650.0f;
         break;
     case SH_RAID:
         b.goal = Center(object);
@@ -2720,7 +2823,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         // right up to it for the axe; a gun shoots it from where it sees it
         V3 c = ShClosest(me, object);
         b.goal = V3{ c.x, c.y, me.z };
-        b.arrive = ShGunBeatsAxeRaw(bot) ? 250.0f : 20.0f;
+        b.arrive = ShWantsC4(bot, b) ? 40.0f : ShGunBeatsAxeRaw(bot) ? 250.0f : 20.0f; // (the C4 is planted right at it)
         break;
     }
     case SH_HUNT:
@@ -2927,7 +3030,8 @@ static void ShelterBotThink(void* bot, BotState& st)
             Log("Shelter: '%s' weapons: primary '%s' (clip %d, reserve %d), pistol '%s' (clip %d, reserve %d): fights with %s",
                 ShBotName(bot).c_str(), SlotClass(bot, 1).c_str(), c1, r1, SlotClass(bot, 2).c_str(), c2, r2, gun ? gun : "the axe");
         }
-        if (now >= b.switchAt)
+        // (Wrecking Team: the C4 at a barricade first, zombie_shelter_combat.inl)
+        if (!ShC4Think(bot, b, me, now) && now >= b.switchAt)
         {
             if (hitting && !melee)
             {
@@ -2998,20 +3102,35 @@ static void ShelterBotThink(void* bot, BotState& st)
 static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove)
 {
     if (!ShRules())
+    {
+        if (g_navRouteCost == &g_shNestCost)
+            g_navRouteCost = nullptr; // (another mode now: its paths don't go around this map's nests)
         return false;
+    }
     auto it = g_shBots.find(bot);
     if (it == g_shBots.end() || !it->second.hasGoal)
         return false;
     ShBot& b = it->second;
     goal = b.goal;
     arrive = b.arrive;
-    // the axe in hand and a zombie close by: right up to it, the axe only reaches that far; once it goes for one it
-    // finishes it (ShelterTarget keeps it the target) unless it dies, gets 500 away or 8 s pass
     float now = Now();
-    if (b.fight && (!IsLivingMonster(b.fight) || Len(Center(b.fight) - pos) > 500.0f || now > b.fightUntil || !ShMeleeHeld(bot)))
+    // the paths go around the zombie nests; its team's gates open in front of it (zombie_shelter_combat.inl)
+    g_navRouteCost = ShNestRouteCost(TeamOf(bot));
+    ShOpenGates(bot, b, pos, now);
+    // out of a nest turret's reach, away from a miniboss or the boss
+    if (ShKeepAway(bot, b, pos, goal, arrive))
+    {
+        wantMove = true;
+        return true;
+    }
+    // the axe in hand and a zombie close by: right up to it, the axe only reaches that far; once it goes for one it
+    // finishes it (ShelterTarget keeps it the target) unless it dies, gets 500 away or 8 s pass; not a big one, and not
+    // while it goes to heal or home
+    if (b.fight && (!IsLivingMonster(b.fight) || Len(Center(b.fight) - pos) > 500.0f || now > b.fightUntil || !ShMeleeHeld(bot) ||
+                    ShBigMonster(b.fight) || b.task == SH_HEAL || b.task == SH_HOME))
         b.fight = nullptr;
     // (only without a gun to draw: with one it shoots instead of running up to the zombie with the axe)
-    if (!b.fight && st.target && ShMeleeHeld(bot) && now < b.noGunUntil && IsLivingMonster(st.target) &&
+    if (!b.fight && st.target && ShMeleeHeld(bot) && now < b.noGunUntil && IsLivingMonster(st.target) && !ShBigMonster(st.target) &&
         Len(Center(st.target) - pos) < SH_MELEE_CHASE && b.task != SH_BUILD && b.task != SH_HOME && b.task != SH_HEAL)
     {
         b.fight = st.target;
@@ -3085,6 +3204,8 @@ static void* ShelterTarget(void* bot, V3 eye, void* best)
             if (d > 1200.0f || (now < b.noGunUntil && d > SH_MELEE_CHASE) || (hitting && d > 250.0f))
                 best = nullptr;
         }
+        // a nest's turret with a gun; never a big monster with the axe (zombie_shelter_combat.inl)
+        best = ShNestTarget(bot, b, eye, best);
     }
     return ShelterTargetTeams(bot, eye, best);
 }
@@ -3138,6 +3259,10 @@ static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitc
     V3 c = ShClosest(eye, b.object);
     V3 mid = Center(b.object);
     V3 at = V3{ c.x * 0.7f + mid.x * 0.3f, c.y * 0.7f + mid.y * 0.3f, c.z };
+    // a building: where a ray from the eye touches it (zombie_shelter_combat.inl; the shelter's frame is mostly air)
+    V3 touch;
+    if ((b.task == SH_REPAIR || b.task == SH_DEMOLISH) && ShHitPoint(bot, b, eye, touch) == 1)
+        at = touch;
     yaw = YawOf(at - eye);
     pitch = PitchOf(at - eye);
     return true;
@@ -3153,11 +3278,16 @@ static int ShelterSwing(void* bot, BotState& st, float yaw, float pitch)
     if (it == g_shBots.end())
         return 0;
     ShBot& b = it->second;
+    if (int c4 = ShC4Button(bot, b))
+        return c4;
     if ((b.task != SH_GATHER && b.task != SH_REPAIR && b.task != SH_BREAK && b.task != SH_DEMOLISH) || !b.object ||
         !ShMeleeHeld(bot))
         return 0;
     V3 eye = Eye(bot);
     V3 c = ShClosest(eye, b.object);
+    V3 touch;
+    if ((b.task == SH_REPAIR || b.task == SH_DEMOLISH) && ShHitPoint(bot, b, eye, touch) == 1)
+        c = touch;
     if (Len(c - eye) > SH_REACH)
         return 0;
     float wantYaw = YawOf(c - eye), wantPitch = PitchOf(c - eye);
@@ -3256,6 +3386,7 @@ enum ShMenuPage
     SHM_PRINTS, // the blueprints: what to build where the player aims
     SHM_PICK,   // Build next: the categories (zombie_shelter_goals.inl)
     SHM_PICK_ROWS, // Build next: a category's buildings
+    SHM_PRINTS_ROWS, // the blueprints: a category's buildings
 };
 struct ShMenu
 {
@@ -3264,7 +3395,7 @@ struct ShMenu
     void* bot = nullptr;
     int cat = 0, sub = 0;
     int planSub = 0, entry = 0;
-    int pickCat = 0;
+    int pickCat = 0, printCat = 0;
 };
 static std::map<void*, ShMenu> g_shMenus; // by player
 
@@ -3445,13 +3576,33 @@ static void ShShowPage(void* player)
         ShBlueprintsLoad();
         int n[SHF_COUNT] = {};
         for (auto& bp : g_shBlueprints)
-            n[bp.family]++;
-        add("Blueprints (%d on this map): aim at the ground where it goes and pick what. The builder builds the best one it can there.\n\n",
-            (int)g_shBlueprints.size());
-        for (int f = 0; f < SHF_COUNT; f++)
-            add("%d. %s%s\n", f + 1, g_shFamilyNames[f], n[f] ? ShFmt(" (%d)", n[f]) : "");
-        add("8. Remove the one closest to where you aim\n9. Remove all of this map\n0. Back");
-        keys |= 0x1ff;
+            if (bp.family >= 0)
+                n[bp.family]++;
+        (void)n;
+        add("Blueprints (%d on this map): aim at the ground where it goes, then pick what\n\n", (int)g_shBlueprints.size());
+        for (int c = 0; c < 4; c++)
+            add("%d. %s\n", c + 1, kPickCatNames[4 + c]);
+        add("\n8. Remove the one closest to where you aim\n9. Remove all of this map\n0. Back");
+        keys |= 0xf | 1 << 7 | 1 << 8;
+    }
+    else if (m.page == SHM_PRINTS_ROWS)
+    {
+        ShBlueprintsLoad();
+        add("Blueprint: %s\nAim at the ground where it goes, then pick (the builder builds the best of its kind it can until then)\n\n",
+            kPickCatNames[4 + m.printCat]);
+        for (int i = 0; i < 6; i++)
+        {
+            int row = kPickCats[4 + m.printCat][i];
+            const ShBuildRow* r = row >= 0 ? ShRow(row) : nullptr;
+            if (!r)
+                break;
+            int have = 0;
+            for (auto& bp : g_shBlueprints)
+                have += bp.row == row;
+            add("%d. %s (%d/%d/%d)%s\n", i + 1, ShRowName(row), r->wood, r->iron, r->power, have ? ShFmt(" - %d placed", have) : "");
+            keys |= 1 << i;
+        }
+        add("\n0. Back");
     }
     else if (m.page == SHM_PICK || m.page == SHM_PICK_ROWS)
         add("%s", ShPickMenuText(player, m.page == SHM_PICK ? -1 : m.pickCat, keys).c_str());
@@ -3603,7 +3754,7 @@ static void ShMenuKey(void* player, int key)
         key = 0;
     // a dead player's blueprints went where the spectator camera looked (16 in a row in a report): the blueprint page
     // does nothing until they're back
-    if (page == SHM_PRINTS && !Alive(player))
+    if ((page == SHM_PRINTS || page == SHM_PRINTS_ROWS) && !Alive(player))
     {
         ShPrint(player, "Blueprints: when you're alive again");
         return;
@@ -3714,13 +3865,11 @@ static void ShMenuKey(void* player, int key)
         V3 at;
         float yaw;
         ShAimPoint(player, at, yaw);
-        if (key >= 1 && key <= SHF_COUNT)
+        if (key >= 1 && key <= 4)
         {
-            g_shBlueprints.push_back(ShBlueprint{ key - 1, at, yaw });
-            ShBlueprintsSave();
-            ShPrint(player, ShFmt("Blueprint: %s here (%d blueprints)", g_shFamilyNames[key - 1], (int)g_shBlueprints.size()));
-            Log("Shelter: a player puts a %s blueprint at %.0f %.0f %.0f (angle %.0f) on %s", g_shFamilyNames[key - 1], at.x, at.y, at.z, yaw,
-                g_nav.map.c_str());
+            m.printCat = key - 1;
+            ShOpenMenu(player, SHM_PRINTS_ROWS);
+            break;
         }
         else if (key == 8)
         {
@@ -3734,7 +3883,8 @@ static void ShMenuKey(void* player, int key)
                 }
             if (best >= 0)
             {
-                ShPrint(player, ShFmt("Blueprint removed: %s", g_shFamilyNames[g_shBlueprints[best].family]));
+                const ShBlueprint& gone = g_shBlueprints[best];
+                ShPrint(player, ShFmt("Blueprint removed: %s", gone.row >= 0 ? ShRowName(gone.row) : g_shFamilyNames[gone.family]));
                 g_shBlueprints.erase(g_shBlueprints.begin() + best);
                 ShBlueprintsSave();
             }
@@ -3751,6 +3901,31 @@ static void ShMenuKey(void* player, int key)
             ShOpenMenu(player, SHM_ORDERS);
         else
             ShOpenMenu(player, SHM_PRINTS);
+        break;
+    }
+    case SHM_PRINTS_ROWS:
+    {
+        int row = key >= 1 && key <= 6 ? kPickCats[4 + m.printCat][key - 1] : -1;
+        if (key == 0)
+        {
+            ShOpenMenu(player, SHM_PRINTS);
+            break;
+        }
+        if (row >= 0 && ShRow(row))
+        {
+            ShBlueprintsLoad();
+            V3 at;
+            float yaw;
+            ShAimPoint(player, at, yaw);
+            ShBlueprint bp{ ShFamilyOf(row), at, yaw };
+            bp.row = row;
+            g_shBlueprints.push_back(bp);
+            ShBlueprintsSave();
+            ShPrint(player, ShFmt("Blueprint: %s here (%d blueprints)", ShRowName(row), (int)g_shBlueprints.size()));
+            Log("Shelter: a player puts a %s blueprint (row %d) at %.0f %.0f %.0f (angle %.0f) on %s", ShRowName(row), row, at.x, at.y, at.z,
+                yaw, g_nav.map.c_str());
+        }
+        ShOpenMenu(player, SHM_PRINTS_ROWS);
         break;
     }
     case SHM_PLAN:

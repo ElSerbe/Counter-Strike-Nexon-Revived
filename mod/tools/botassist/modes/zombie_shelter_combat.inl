@@ -1,0 +1,427 @@
+// Zombie Shelter (mode 28): where the axe touches a building, the team's gates, the zombie nests and the bosses.
+// Included from zombie_shelter.inl (it uses ShBot, ShClosest, ShInBox and the rules' helpers).
+
+// ---------------------------------------------------------------- where the axe touches it
+// The box's closest point was aimed at (70% of it, 30% of the middle). The shelter's next level is a frame of beams with
+// open sides: that point was air, and a bot that had climbed onto the frame stood inside the box and looked at its middle,
+// air too. The shelter's level 2 was never finished, the tier stayed 1 and the Communication Tower never came (2026-11-29,
+// the user's picture and log). Now rays go out from the eye, the likely points first and then a fan around, and the first
+// one that touches the thing (the trace's hit is it, not started inside something) is where it looks and swings. Kept
+// 0.5 s. Nothing in reach: the same points up to 400 away, and the bot walks to the one found.
+static const float SH_HIT_KEEP = 0.5f, SH_HIT_FAR = 400.0f;
+
+static bool ShRayTouches(void* bot, V3 eye, V3 dir, float len, void* obj, V3& at)
+{
+    TraceResult tr;
+    Trace(eye, eye + dir * len, bot, 0, tr);
+    if (tr.flFraction >= 1.0f || tr.fStartSolid || tr.fAllSolid || tr.pHit != obj)
+        return false;
+    at = Vec(tr.vecEndPos);
+    return true;
+}
+
+// 0 nothing touched, 1 a point in reach (out), 2 a point farther (out: walk there)
+static int ShHitPoint(void* bot, ShBot& b, V3 eye, V3& out)
+{
+    float now = Now();
+    if (b.hitObj == b.object && now < b.hitUntil && now >= b.hitUntil - SH_HIT_KEEP * 2)
+    {
+        out = b.hitPt;
+        return b.hitState;
+    }
+    b.hitObj = b.object;
+    b.hitUntil = now + SH_HIT_KEEP;
+    b.hitState = 0;
+    if (!b.object)
+        return 0;
+    V3 c = ShClosest(eye, b.object), mid = Center(b.object);
+    std::vector<V3> dirs;
+    auto towards = [&](V3 p) {
+        V3 d = p - eye;
+        float l = Len(d);
+        if (l > 1.0f)
+            dirs.push_back(d * (1.0f / l));
+    };
+    towards(V3{ c.x * 0.7f + mid.x * 0.3f, c.y * 0.7f + mid.y * 0.3f, c.z });
+    towards(c);
+    towards(V3{ mid.x, mid.y, eye.z });
+    towards(mid);
+    size_t pointDirs = dirs.size();
+    // the fan: around the way to its middle (inside its box, the way it looks), nearest first
+    float base = Len2D(mid - eye) > 8.0f ? YawOf(mid - eye) : F<float>(Vars(bot), EV_VANGLE + 4);
+    static const float yaws[] = { 0, 25, -25, 50, -50, 75, -75, 100, -100, 130, -130, 160, -160, 180 };
+    static const float ups[] = { -15, 10, -40, 35 };
+    for (float y : yaws)
+        for (float u : ups)
+        {
+            float yr = (base + y) / RAD, ur = u / RAD;
+            dirs.push_back(V3{ cosf(yr) * cosf(ur), sinf(yr) * cosf(ur), sinf(ur) });
+        }
+    for (auto& d : dirs)
+        if (ShRayTouches(bot, eye, d, SH_REACH - 2.0f, b.object, out))
+        {
+            b.hitPt = out;
+            b.hitState = 1;
+            return 1;
+        }
+    for (size_t i = 0; i < pointDirs; i++)
+        if (ShRayTouches(bot, eye, dirs[i], SH_HIT_FAR, b.object, out))
+        {
+            b.hitPt = out;
+            b.hitState = 2;
+            return 2;
+        }
+    return 0;
+}
+
+// a building it works on with the axe (repair, finish, take down): where it walks. Standing inside its box (on the frame),
+// out of it on the nearest side; a point the rays touched farther away, there; else the box's closest point as before.
+static V3 ShHitGoal(void* bot, ShBot& b, V3 me, float& arrive)
+{
+    unsigned char* v = Vars(b.object);
+    V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+    arrive = 28.0f;
+    bool inside = me.x > lo.x && me.x < hi.x && me.y > lo.y && me.y < hi.y && me.z > lo.z - 40.0f && me.z < hi.z + 72.0f;
+    if (inside && (hi.x - lo.x) > 40.0f && (hi.y - lo.y) > 40.0f)
+    {
+        float dx0 = me.x - lo.x, dx1 = hi.x - me.x, dy0 = me.y - lo.y, dy1 = hi.y - me.y;
+        float m = dx0 < dx1 ? dx0 : dx1;
+        m = m < dy0 ? m : dy0;
+        m = m < dy1 ? m : dy1;
+        V3 out = me;
+        if (m == dx0)
+            out.x = lo.x - 40.0f;
+        else if (m == dx1)
+            out.x = hi.x + 40.0f;
+        else if (m == dy0)
+            out.y = lo.y - 40.0f;
+        else
+            out.y = hi.y + 40.0f;
+        arrive = 16.0f;
+        return out;
+    }
+    V3 at;
+    if (ShHitPoint(bot, b, Eye(bot), at) == 2)
+        return V3{ at.x, at.y, me.z };
+    V3 c = ShClosest(me, b.object);
+    return V3{ c.x, c.y, me.z };
+}
+
+// ---------------------------------------------------------------- the team's gates
+// A gate of the team (shelter_team_door) opens when a player of its team uses it (UseGate 0x108969e0: finished, not being
+// moved, the user a player of its team, closed: it opens, GateThink closes it later). The bots never pressed use and stood
+// at a gate. A bot that walks within 90 units of a closed gate of its team, with where it goes beyond it, opens it the same
+// way (the game's Use, thiscall gate, activator, caller, use type, value).
+static const DWORD MP_SHT_USE_GATE = 0x108969e0;
+
+static bool ShUseGate(void* gate, void* user)
+{
+    __try
+    {
+        typedef void(__fastcall * UseFn)(void* self, void* edx, void* activator, void* caller, int useType, float value);
+        ((UseFn)(MP_SHT_USE_GATE + g_mpDelta))(gate, nullptr, user, user, 1, 1.0f);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void ShOpenGates(void* bot, ShBot& b, V3 me, float now)
+{
+    static std::map<void*, float> tried; // by gate: not again before then
+    if (!b.hasGoal || Len2D(b.goal - me) < 60.0f)
+        return;
+    int team = TeamOf(bot);
+    V3 way = b.goal - me;
+    way.z = 0;
+    float wl = Len2D(way);
+    ForEntitiesNear(me, 120.0f, [&](void* e) {
+        const char* cls = ClassName(e);
+        if (!cls || strcmp(cls, "shelter_team_door") || ShTeamOfEntity(e) != team)
+            return;
+        auto t = tried.find(e);
+        if (t != tried.end() && now < t->second && now > t->second - 5.0f)
+            return;
+        V3 to = Center(e) - me;
+        to.z = 0;
+        float d = Len2D(ShClosest(me, e) - me);
+        if (d > 90.0f || Len2D(to) > wl + 40.0f)
+            return;
+        // ahead of it (within 70 degrees of its way)
+        if (Len2D(to) > 1.0f && (to.x * way.x + to.y * way.y) / (Len2D(to) * wl) < 0.34f)
+            return;
+        unsigned char* gate = (unsigned char*)PrivateOf(e);
+        void* user = PrivateOf(bot);
+        if (!gate || !user)
+            return;
+        tried[e] = now + 3.0f;
+        if (!ShUseGate(gate, user))
+            return;
+        static int reports = 0;
+        if (reports++ < 20)
+            Log("Shelter: '%s' opens its team's gate at %.0f %.0f", ShBotName(bot).c_str(), Center(e).x, Center(e).y);
+    });
+}
+
+// ---------------------------------------------------------------- zombie nests, minibosses and the boss
+// A nest: two zombie turrets (zombie_shelter_turret) and a miniboss that shoot anyone who comes near; up close it is
+// deadly. The bots walked right in (and fought the miniboss with the axe), and on a boss day they all died hitting the
+// boss with the axe instead of going to heal (2026-11-29, the user). Now:
+// - paths cost far more through the areas within 750 of a nest turret (any other way first);
+// - a bot within 650 of one backs off out of its reach; with a gun it shoots the turret from there (ShNestTarget);
+// - a big monster (a miniboss or the boss: 3000+ health) is never fought with the axe, and a bot within 420 of one backs
+//   off (it shoots it from there with a gun);
+// - near the boss, a bot below 65% health goes to heal (ShDecide's hurt check).
+static const float SH_NEST_REACH = 650.0f, SH_NEST_AVOID = 750.0f, SH_BIG_HP = 3000.0f, SH_BIG_KEEP = 420.0f;
+
+static bool ShNestTurret(void* e, int team)
+{
+    const char* cls = ClassName(e);
+    if (!cls || !strstr(cls, "turret") || strstr(cls, "missile") || strstr(cls, "ammo") || !strncmp(cls, "shelter_team_", 13))
+        return false;
+    return ShTeamOfEntity(e) != team && F<float>(Vars(e), EV_HEALTH) > 0.0f && F<int>(Vars(e), EV_SOLID) != 0;
+}
+
+static void* ShNestNear(V3 at, float range, int team)
+{
+    void* best = nullptr;
+    float bestD = range;
+    ForEntitiesNear(at, range, [&](void* e) {
+        if (!ShNestTurret(e, team))
+            return;
+        float d = Len(Center(e) - at);
+        if (d < bestD)
+        {
+            bestD = d;
+            best = e;
+        }
+    });
+    return best;
+}
+
+static bool ShBigMonster(void* e)
+{
+    if (!e || !IsLivingMonster(e))
+        return false;
+    // the minibosses and bosses wear the zbs_boss models (zbs_bossS_jun00, zbs_bossL_big00 in the logs); the night's zombies
+    // grow stronger with the days, so health alone could make the bots run from all of them
+    unsigned char* v = Vars(e);
+    float hp = F<float>(v, EV_MAX_HEALTH) > F<float>(v, EV_HEALTH) ? F<float>(v, EV_MAX_HEALTH) : F<float>(v, EV_HEALTH);
+    const char* model = String(F<int>(v, 0xc8));
+    return (hp >= SH_BIG_HP && model && strstr(model, "boss")) || hp >= 15000.0f;
+}
+
+static void* ShBigNear(V3 at, float range)
+{
+    void* best = nullptr;
+    float bestD = range;
+    ForEntitiesNear(at, range, [&](void* e) {
+        if (!ShBigMonster(e))
+            return;
+        float d = Len(Center(e) - at);
+        if (d < bestD)
+        {
+            bestD = d;
+            best = e;
+        }
+    });
+    return best;
+}
+
+// the paths' extra cost per navigation area (botassist.cpp's g_navRouteCost), every 2 s
+static std::vector<float> g_shNestCost;
+static float g_shNestCostAt = -100;
+static int g_shNestCostLevel = -1, g_shNestCount = -1;
+
+static const std::vector<float>* ShNestRouteCost(int team)
+{
+    float now = Now();
+    if (g_shNestCostLevel == g_nav.level && now >= g_shNestCostAt && now < g_shNestCostAt + 2.0f)
+        return g_shNestCost.empty() ? nullptr : &g_shNestCost;
+    g_shNestCostAt = now;
+    g_shNestCostLevel = g_nav.level;
+    std::vector<V3> nests;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (ShNestTurret(e, team))
+            nests.push_back(Center(e));
+    });
+    if ((int)nests.size() != g_shNestCount)
+    {
+        static int reports = 0;
+        if (reports++ < 20)
+            Log("Shelter: %d zombie turrets on the map: the paths go around them (%.0f u)", (int)nests.size(), SH_NEST_AVOID);
+        g_shNestCount = (int)nests.size();
+    }
+    g_shNestCost.clear();
+    if (nests.empty())
+        return nullptr;
+    g_shNestCost.assign(g_nav.areas.size(), 0.0f);
+    for (size_t i = 0; i < g_nav.areas.size(); i++)
+        for (auto& n : nests)
+            if (Len(g_nav.areas[i].center - n) < SH_NEST_AVOID)
+            {
+                g_shNestCost[i] = 4000.0f;
+                break;
+            }
+    return &g_shNestCost;
+}
+
+// a point `dist` away from `from`, on the navigation mesh, the straight way first then turning
+static bool ShAwayPoint(V3 me, V3 from, float dist, V3& out)
+{
+    V3 away = me - from;
+    away.z = 0;
+    float l = Len2D(away);
+    float base = l > 1.0f ? YawOf(away) : Rnd() * 360.0f;
+    static const float turns[] = { 0, 35, -35, 70, -70, 110, -110 };
+    for (float t : turns)
+    {
+        V3 p = me + YawDir(base + t) * dist;
+        p.z = me.z;
+        if (AreaAt(p) >= 0 || AreaAt(p + V3{ 0, 0, 40 }) >= 0)
+        {
+            out = p;
+            return true;
+        }
+    }
+    return false;
+}
+
+// ShelterGoal: out of a nest's reach and away from a big monster (true: goal set)
+static bool ShKeepAway(void* bot, ShBot& b, V3 pos, V3& goal, float& arrive)
+{
+    float now = Now();
+    int team = TeamOf(bot);
+    V3 from{};
+    float want = 0;
+    if (void* nest = ShNestNear(pos, SH_NEST_REACH, team))
+    {
+        from = Center(nest);
+        want = SH_NEST_REACH + 150.0f - Len(from - pos);
+    }
+    else if (void* big = ShBigNear(pos, SH_BIG_KEEP))
+    {
+        from = Center(big);
+        want = SH_BIG_KEEP + 200.0f - Len(from - pos);
+    }
+    else if (now < b.backOffUntil && Len2D(b.backOffFrom - pos) > 60.0f)
+    {
+        // (out of reach now: on to the point it chose, not back in at once)
+        goal = b.backOffFrom;
+        arrive = 60.0f;
+        return true;
+    }
+    else
+        return false;
+    V3 p;
+    if (!ShAwayPoint(pos, from, want > 150.0f ? want : 150.0f, p))
+        return false;
+    if (now >= b.backOffUntil)
+    {
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("Shelter: '%s' backs off from a %s %.0f u away", ShBotName(bot).c_str(), ShNestNear(pos, SH_NEST_REACH, team) ?
+                "zombie turret" : "big zombie", Len(from - pos));
+    }
+    b.backOffUntil = now + 1.5f;
+    b.backOffFrom = p;
+    b.fight = nullptr;
+    goal = p;
+    arrive = 50.0f;
+    return true;
+}
+
+// ShelterTarget: with a gun, a nest turret it sees within 1000 is shot (from out of its reach: ShKeepAway); the axe never
+// goes for a big monster
+static void* ShNestTarget(void* bot, ShBot& b, V3 eye, void* best)
+{
+    float now = Now();
+    if (best && ShBigMonster(best) && now < b.noGunUntil)
+        best = nullptr;
+    bool gun = now >= b.noGunUntil && ShGunBeatsAxeRaw(bot);
+    if (!gun || (best && IsLivingMonster(best) && Len(Center(best) - eye) < 400.0f))
+        return best;
+    void* nest = ShNestNear(eye, 1000.0f, TeamOf(bot));
+    if (nest && CanSee(bot, eye, nest))
+        return nest;
+    return best;
+}
+
+// ---------------------------------------------------------------- Wrecking Team: C4 on the barricades
+// Wrecking Team (skill 25) lets its player use the C4 against objects: the ordinary weapon_c4 (slot 5); planted in this
+// mode (CC4's plant, 0x10ff8500 -> 0x10ff8e40) it becomes a shelter C4 (CGrenade::ShelterTeamC4Think 0x1148a6c0) that
+// breaks the map's barricades (zbsbreak), the ones that close the shortcuts. A bot with the skill and a C4, sent to break
+// a barricade (SH_BREAK), walks up to it, draws the C4, holds attack until it's planted (the slot is empty), then backs
+// off 450 units (ShKeepAway).
+static bool ShHasC4(void* bot)
+{
+    const char* c = SlotClassRaw(bot, 5);
+    return c && !strcmp(c, "weapon_c4");
+}
+
+static bool ShC4InHand(void* bot)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p + PLAYER_ITEMS + 16 * 5, 8) || !Readable(p + SHP_ACTIVE_ITEM, 4))
+        return false;
+    void* inHand = *(void**)(p + SHP_ACTIVE_ITEM);
+    return inHand && inHand == *(void**)(p + PLAYER_ITEMS + 16 * 5 + 4) && ShHasC4(bot);
+}
+
+// it goes to break this barricade with its C4 (the goal comes right up to it)
+static bool ShWantsC4(void* bot, ShBot& b)
+{
+    return b.task == SH_BREAK && b.object && ShSkillLevel(bot, 25) > 0 && ShHasC4(bot);
+}
+
+// the weapon handling's turn (ShelterBotThink): true while it plants (no other weapon is drawn)
+static bool ShC4Think(void* bot, ShBot& b, V3 me, float now)
+{
+    if (b.c4Planting && !ShHasC4(bot))
+    {
+        // planted (the C4 left its slot): away from it
+        b.c4Planting = false;
+        V3 away;
+        if (b.object && ShAwayPoint(me, Center(b.object), 450.0f, away))
+        {
+            b.backOffFrom = away;
+            b.backOffUntil = now + 6.0f;
+        }
+        b.useless[b.object] = now + 20.0f; // (not back at it before it goes off)
+        static int reports = 0;
+        if (reports++ < 20)
+            Log("Shelter: '%s' planted its C4 at a %s (Wrecking Team), backs off", ShBotName(bot).c_str(), b.object ? ClassName(b.object) : "?");
+        ShSay(bot, b, SAY_BREAK, 30.0f, "C4 planted on the barricade! Get back!");
+        return false;
+    }
+    if (!ShWantsC4(bot, b) || Len2D(ShClosest(me, b.object) - me) > 80.0f)
+    {
+        b.c4Planting = false;
+        return false;
+    }
+    if (!b.c4Planting)
+        b.c4Since = now;
+    b.c4Planting = true;
+    if (now - b.c4Since > 15.0f)
+    {
+        // the game didn't take it here (not on the ground, or not a place for it): the axe and guns again for a while
+        b.c4Planting = false;
+        b.useless[b.object] = now + 60.0f;
+        Log("Shelter: '%s' couldn't plant its C4 at a %s in 15 s", ShBotName(bot).c_str(), ClassName(b.object));
+        return false;
+    }
+    if (!ShC4InHand(bot) && now >= b.switchAt)
+    {
+        FakeCommand(bot, "weapon_c4");
+        b.switchAt = now + 1.0f;
+    }
+    return true;
+}
+
+// ShelterSwing's first look: holding the C4 next to its barricade, attack stays down until it's planted
+static int ShC4Button(void* bot, ShBot& b)
+{
+    return b.c4Planting && ShC4InHand(bot) ? IN_ATTACK : 0;
+}
