@@ -12,6 +12,14 @@ mod/tools/data/lostcso/ - lostcso.json (the zip's MD5, the files in archive orde
 as it goes into the archive: compressed and encrypted, with its trailer). The launcher writes "NAR\\0" + version, each
 file of the list from the zip in that order, then lostcso_dir.bin. Names, sizes and checksums only: no game file.
 
+Fixed tables (FIXES below): files of the zip that today's game reads differently are rewritten by this script into
+mod/tools/data/lostcso/override/ (the launcher takes them from there instead of the zip: "mod": true in lostcso.json).
+  - maps/zbs_wave_at_attack.cso (the waves): today's scenario rules end the round as soon as no wave row is running and
+    no monster is alive. The zombies' rows end at second 80 and the first titans' row starts at 90, so the first test
+    (2026-11-29) was over before any titan came. The rows now meet with no gap (zombies to 85, titans 80-220, 215-450,
+    445 onwards) and the last titans' row never ends (end time 0, as Nightmare's rows): the round ends when the Armored
+    Titan (clearpoint 100) dies, or when every human is dead.
+
 resource/item.csv stays out (the game's own, with the two extra rows the server needs, is the server's business).
 Usage: python mod/tools/gen_lost_content.py <Lost_CSO_Content.zip> [--nar <out.nar>]   (--nar also builds the archive
 the launcher would, to test it with nartool: NAR_EXTRA="<out.nar>|lostcso")
@@ -27,6 +35,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import csodec  # noqa: E402
 import nar_index  # noqa: E402
 
 OUT = os.path.join(HERE, "data", "lostcso")
@@ -34,6 +43,35 @@ ZIP_MD5 = "3e834af40e34ae65e7eb7e087e0dd277"
 LEAVE_OUT = {"resource/item.csv"}
 PREFIX = "/lostcso/"
 STAMP = 0x6ADDAB54  # the timestamp the original archive gives its files
+
+
+def fix_wave_at_attack(body):
+    """the waves' rows with no time gap between them (see FIXES)"""
+    text = csodec.decrypt(body).rstrip(b"\0").decode("latin1")
+    rows = [r.split(",") for r in text.replace("\r\n", "\n").split("\n")]
+    changed = 0
+    for r in rows[1:]:
+        if len(r) < 7 or r[1] == "9999":
+            continue
+        zombie, start, end = r[5], r[2], r[3]
+        new = None
+        if zombie in ("1", "3", "112") and end == "80":
+            new = (start, "85")
+        elif zombie == "500" and (start, end) == ("90", "205"):
+            new = ("80", "220")
+        elif zombie == "501" and (start, end) == ("220", "440"):
+            new = ("215", "450")
+        elif zombie == "502" and (start, end) == ("450", "999999"):
+            new = ("445", "0")
+        if new:
+            r[2], r[3] = new
+            changed += 1
+    if changed != 27:
+        sys.exit("zbs_wave_at_attack: %d rows changed, expected 27 (not the expected table)" % changed)
+    return csodec.encrypt("\r\n".join(",".join(r) for r in rows).encode("latin1"))
+
+
+FIXES = {"maps/zbs_wave_at_attack.cso": fix_wave_at_attack}
 
 
 def build(zip_path):
@@ -49,7 +87,15 @@ def build(zip_path):
         if info.is_dir() or name in LEAVE_OUT:
             continue
         body = z.read(info)
-        files.append({"name": name, "size": len(body), "crc": "%08x" % zlib.crc32(body)})
+        entry = {"name": name, "size": len(body), "crc": "%08x" % zlib.crc32(body)}
+        if name in FIXES:
+            body = FIXES[name](body)
+            fixed = os.path.join(OUT, "override", *name.split("/"))
+            os.makedirs(os.path.dirname(fixed), exist_ok=True)
+            with open(fixed, "wb") as f:
+                f.write(body)
+            entry = {"name": name, "size": len(body), "crc": "%08x" % zlib.crc32(body), "mod": True}
+        files.append(entry)
         bodies.append(body)
         nb = (PREFIX + name).encode("latin1")
         entries += struct.pack("<H", len(nb)) + nb + struct.pack("<6I", 0, off, len(body), len(body), STAMP,

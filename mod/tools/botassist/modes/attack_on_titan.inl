@@ -26,6 +26,15 @@
 //     the model of entry -1 is junk, hw.dll+0x740f1b). Entries 97 and 98 repeat 21 and 22 (stamper_zombi_host/origin:
 //     the search stops at the first), so nothing reaches them: they become littlegiant and armorgiant, with the hull of
 //     the big bosses (zbs_bossL_big02, entry 18) and the titans' models and death sounds from the lost content.
+//   - The giant knife (AotPrecache + AotKnife): the mode's blade (v_/p_giantknife.mdl in the lost content) has no weapon
+//     left in mp.dll or client.dll, but its view model has the standard knife's animations in the standard order (idle,
+//     slash1, slash2, draw, stab, stab_miss, midslash1-3). Its models are precached when at_attack loads (from the map
+//     precache hook of grenade_fixes.inl) and every human's melee weapon shows them while held (pev viewmodel 0xcc and
+//     weaponmodel 0xd0, set again whenever the game puts its own back): the knife's own attacks with the giant knife's
+//     looks. Never set on a map they weren't precached for (an unprecached model stops the server).
+//   - The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive; the zombies'
+//     rows ended at 80 s and the titans' started at 90, so the first test was over before any titan. The fixed table
+//     (gen_lost_content.py, built into Data/lostcso.nar by the launcher) leaves no gap; the Armored Titan's death ends it.
 // The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
 // Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
 static const float AOT_NAPE_RANGE = 110.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
@@ -128,6 +137,48 @@ static bool AotHoldsMelee(unsigned char* player)
         return false;
     unsigned char* held = ItemHandle(player + PLAYER_ACTIVE_ITEM);
     return held && held == ItemHandle(player + AOT_KNIFE_SLOT);
+}
+
+static const int AOT_EV_VIEWMODEL = 0xcc;
+static const char kAotViewKnife[] = "models/v_giantknife.mdl";
+static const char kAotPlayerKnife[] = "models/p_giantknife.mdl";
+static std::string g_aotKnifeMap; // the map the giant knife's models were precached for
+
+// from the map precache hook (grenade_fixes.inl), every map: the giant knife's models when the map is at_attack
+static void AotPrecache(PrecacheFn model)
+{
+    g_aotKnifeMap.clear();
+    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (!map || _stricmp(map, "at_attack"))
+        return;
+    if (!GameFileExists(kAotViewKnife) || !GameFileExists(kAotPlayerKnife))
+    {
+        Log("Attack on Titan: the giant knife's models aren't in the files (Data/lostcso.nar): the knife keeps its own");
+        return;
+    }
+    model(kAotViewKnife);
+    model(kAotPlayerKnife);
+    g_aotKnifeMap = map;
+    Log("Attack on Titan: the giant knife's models precached");
+}
+
+// a human holding the melee weapon sees and shows the giant knife
+static void AotKnife(unsigned char* v, unsigned char* p)
+{
+    if (g_aotKnifeMap.empty() || !AotHoldsMelee(p))
+        return;
+    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (!map || _stricmp(map, g_aotKnifeMap.c_str()))
+        return;
+    const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
+    const char* view = String(F<int>(v, AOT_EV_VIEWMODEL));
+    if (view == kAotViewKnife)
+        return;
+    F<int>(v, AOT_EV_VIEWMODEL) = (int)(kAotViewKnife - base);
+    F<int>(v, EV_WEAPONMODEL) = (int)(kAotPlayerKnife - base);
+    static int reports = 0;
+    if (reports++ < 10)
+        Log("Attack on Titan: '%s' holds the giant knife (was %s)", String(F<int>(v, EV_NETNAME)), view ? view : "-");
 }
 
 // is that eye at the nape: close, and behind or above the head rather than in front of the face
@@ -242,6 +293,7 @@ static void AotGear(void* e, int idx, float now)
         AotShoot(e, h, Eye(e), va[1], va[0]);
     }
     h.wasHeld = held;
+    AotKnife(v, p);
     if (h.on && (!held || h.gas <= 0 || (h.anchorEnt && !Alive(h.anchorEnt))))
         AotRelease(h);
     bool ground = (F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0;

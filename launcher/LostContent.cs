@@ -14,7 +14,9 @@ namespace CsnzLauncher
     // (kept in mod\backup\lostcso), checks its MD5 and builds <game>\Data\lostcso.nar, the archive botassist mounts as
     // /lostcso/ (Nexon's file system reads no loose files). The archive's directory comes with the mod
     // (mod\tools\data\lostcso\lostcso_dir.bin, made by gen_lost_content.py: names, sizes and checksums only): the launcher
-    // writes "NAR\0", the version, the zip's files in lostcso.json's order, then that directory.
+    // writes "NAR\0", the version, the zip's files in lostcso.json's order, then that directory. A file marked "mod" comes from
+    // mod\tools\data\lostcso\override instead of the zip: a table today's game reads differently, fixed by gen_lost_content.py
+    // (Attack on Titan's waves). An archive whose directory isn't the mod's (an older mod's) is made again.
     public static class LostContent
     {
         class Manifest
@@ -26,10 +28,40 @@ namespace CsnzLauncher
         {
             public string name = "";
             public long size = 0;
+            public bool mod = false; // from mod\tools\data\lostcso\override, not the zip
         }
 
         static string DataDir => Path.Combine(Paths.Mod, "tools", "data", "lostcso");
         static string CacheDir => Path.Combine(Paths.Mod, "backup", "lostcso");
+        static string OverrideDir => Path.Combine(DataDir, "override");
+
+        // the archive is this mod's: its size, and its directory (names, sizes and checksums) at the end
+        static bool UpToDate(string nar, long size, byte[] dir)
+        {
+            try
+            {
+                if (!File.Exists(nar) || new FileInfo(nar).Length != size)
+                    return false;
+                var tail = new byte[dir.Length];
+                using (var f = File.OpenRead(nar))
+                {
+                    f.Seek(-dir.Length, SeekOrigin.End);
+                    int got = 0;
+                    while (got < tail.Length)
+                    {
+                        int n = f.Read(tail, got, tail.Length - got);
+                        if (n <= 0)
+                            return false;
+                        got += n;
+                    }
+                }
+                for (int i = 0; i < dir.Length; i++)
+                    if (tail[i] != dir[i])
+                        return false;
+                return true;
+            }
+            catch { return false; }
+        }
 
         static Manifest Load()
         {
@@ -69,7 +101,7 @@ namespace CsnzLauncher
                     return;
                 var dir = File.ReadAllBytes(dirFile);
                 var nar = NarPath(game);
-                if (File.Exists(nar) && new FileInfo(nar).Length == ExpectedSize(m, dir))
+                if (UpToDate(nar, ExpectedSize(m, dir), dir))
                     return;
                 Directory.CreateDirectory(CacheDir);
                 var zip = Path.Combine(CacheDir, m.zip);
@@ -99,6 +131,14 @@ namespace CsnzLauncher
                     to.Write(new byte[] { (byte)'N', (byte)'A', (byte)'R', 0, 0, 0, 0, 1 }, 0, 8);
                     foreach (var e in m.files)
                     {
+                        if (e.mod)
+                        {
+                            var body = File.ReadAllBytes(Path.Combine(OverrideDir, e.name.Replace('/', Path.DirectorySeparatorChar)));
+                            if (body.Length != e.size)
+                                throw new Exception(e.name + " (the mod's) isn't the expected size");
+                            to.Write(body, 0, body.Length);
+                            continue;
+                        }
                         var entry = archive.GetEntry(e.name) ?? throw new Exception("the zip has no " + e.name);
                         if (entry.Length != e.size)
                             throw new Exception(e.name + " isn't the expected size");

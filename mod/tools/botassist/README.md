@@ -1511,6 +1511,11 @@ The bots: Gun Deathmatch's targets and routes, aim at the feet leading the targe
 press per BZ_FIRE_EVERY, no shot within BZ_SELF_RANGE, back off under BZ_BACK_OFF, strafe, jump while aimed at. Room
 weapons stay out (UpdateBuying, OnBotCommand).
 
+Maps: bazooka.inl moves mode 21 to column 69 (map_BattleRush, which no mode uses) and CSNZ_Server checks the same 
+column (roomsettings.cpp IsMapValid). Marked there: bk_blackout and the fun modes' arenas (user, 2026-11-29): de_dust2, 
+fun_checkmate (Item Battle), ma_metalgate, ma_quasar (Metal Arena), DM_port, zm_requiem, sm_blizzard (Beast), zt_outcity, 
+zt_greesia (Hide and Seek), sc_cage, sc_soccer01 (Soccer). Left out: the Challenge courses (jump/run), obstacle courses.
+
 ## Cube (zs_cube, Zombie Scenario)
 
 The map and its tables are still in the game (maps/zs_cube.bsp, ZBS_/SP/WAVE/ZT/UP/POS_zs_cube), not in MapList.csv
@@ -1530,3 +1535,14 @@ button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns
 Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
 behind the nape, slash; low on gas, back off on foot. The numbers are guesses. `nav/at_attack.navtxt` replaces the
 map's .nav (another map's).
+
+The giant knife (AotPrecache from the map precache hook in grenade_fixes.inl, AotKnife each frame): no weapon of it 
+is left in mp.dll or client.dll, but v_giantknife.mdl has the standard knife's animations in the standard order, so 
+on at_attack its models are precached and every human's melee weapon shows them while held (pev viewmodel 0xcc, 
+weaponmodel 0xd0): the knife's attacks with the giant knife's looks.
+
+The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive. The original 
+table ends the zombies' rows at 80 s and starts the titans' at 90, so the first test ended before any titan. 
+gen_lost_content.py writes a fixed maps/zbs_wave_at_attack.cso to mod/tools/data/lostcso/override (rows that meet, the 
+last one endless); the launcher puts it in Data/lostcso.nar instead of the zip's and rebuilds an archive whose 
+directory isn't the mod's. The Armored Titan (clearpoint 100) ends the round when it dies.

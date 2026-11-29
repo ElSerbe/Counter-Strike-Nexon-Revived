@@ -77,8 +77,9 @@
   },
   {
    "name": "maps/zbs_wave_at_attack.cso",
-   "size": 968,
-   "crc": "2dcfd882"
+   "size": 960,
+   "crc": "6eff1e02",
+   "mod": true
   },
   {
    "name": "maps/zbs_zt_at_attack.cso",
