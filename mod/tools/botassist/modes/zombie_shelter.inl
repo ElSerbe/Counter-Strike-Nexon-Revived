@@ -260,6 +260,7 @@ struct ShBot
     float raidReadyAt = -100, raidWaitSince = 0;
     int raidHow = 0; // 0 not raiding, 1 alone, 2 with a teammate
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
+    float raidResumeUntil = 0; // a raid it set out on just before its new life was noticed: kept (ShRaidGo)
     void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
     float helpAt = -100;
 };
@@ -2435,6 +2436,11 @@ static bool ShRaidGo(void* bot, ShBot& b, int team, float now)
     b.raidReadyAt = now;
     if (b.task == SH_RAID)
         return true;
+    if (now < b.raidResumeUntil)
+    {
+        b.raidResumeUntil = 0;
+        return true;
+    }
     std::string mate;
     for (auto& kv : g_shBots)
         if (kv.first != bot && TeamOf(kv.first) == team && Alive(kv.first) &&
@@ -3293,6 +3299,9 @@ static void ShelterBotThink(void* bot, BotState& st)
     // (the scenario modes' buying at each spawn stays: it gets a pistol there; primaries only sell at the buy zones)
     if (st.newLife)
     {
+        // (a raid it chose on its first think back, before the new life was noticed a few seconds later: kept, not a
+        // second wait; Viktor and Freya "set out" and waited again 3-5 s later, 2026-11-29)
+        b.raidResumeUntil = b.task == SH_RAID && Now() - b.objectSince < 10.0f ? Now() + 10.0f : 0.0f;
         b.task = SH_NONE;
         b.object = nullptr;
         b.noGunUntil = 0;
