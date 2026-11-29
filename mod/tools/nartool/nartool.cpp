@@ -250,6 +250,20 @@ int main(int argc, char** argv)
 		std::string dir = root + "/" + p;
 		Guard("AddSearchPath(pack)", [&] { fs->AddSearchPath(dir.c_str(), "GAME"); });
 	}
+	// NAR_EXTRA=<file.nar>|<name> mounts one more archive the way botassist mounts the lost content's
+	// (Data/lostcso.nar, virtual folder /lostcso/): AddNar, then the folder as a GAME search path
+	if (const char* extra = getenv("NAR_EXTRA"))
+	{
+		std::string e = extra;
+		size_t bar = e.find('|');
+		if (bar != std::string::npos)
+		{
+			std::string nar = e.substr(0, bar), name = e.substr(bar + 1);
+			std::string vdir = "/" + name + "/", dir = root + "/" + name;
+			Guard("AddNar(extra)", [&] { ((Str2Fn)vt[0xe0 / 4])(fs, nar.c_str(), vdir.c_str()); });
+			Guard("AddSearchPath(extra)", [&] { fs->AddSearchPath(dir.c_str(), "GAME"); });
+		}
+	}
 
 	if (serve)
 		return Serve(fs);

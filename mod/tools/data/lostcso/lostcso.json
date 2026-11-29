@@ -1,0 +1,319 @@
+{
+ "zip": "Lost_CSO_Content.zip",
+ "url": "https://archive.org/download/lost-cso-content/Lost_CSO_Content.zip",
+ "md5": "3e834af40e34ae65e7eb7e087e0dd277",
+ "nar": "lostcso.nar",
+ "folder": "lostcso",
+ "files": [
+  {
+   "name": "events/maneuvergear.sc",
+   "size": 9,
+   "crc": "9e8f27fa"
+  },
+  {
+   "name": "gfx/maps/at_attack_cso.tga",
+   "size": 142594,
+   "crc": "5f8f0431"
+  },
+  {
+   "name": "gfx/vgui/basket/cash.tga",
+   "size": 44472,
+   "crc": "0fdb42f7"
+  },
+  {
+   "name": "gfx/vgui/basket/cosmaneuvers.tga",
+   "size": 76158,
+   "crc": "d2b339ef"
+  },
+  {
+   "name": "gfx/vgui/basket/giantknife.tga",
+   "size": 76158,
+   "crc": "8029dbf5"
+  },
+  {
+   "name": "maps/at_attack.bsp",
+   "size": 1333412,
+   "crc": "c358f2a1"
+  },
+  {
+   "name": "maps/at_attack.nav",
+   "size": 5831,
+   "crc": "1b3a5edb"
+  },
+  {
+   "name": "maps/at_attack_detail.txt",
+   "size": 3162,
+   "crc": "16fa108c"
+  },
+  {
+   "name": "maps/zbs_at_attack.cso",
+   "size": 312,
+   "crc": "82bf9f37"
+  },
+  {
+   "name": "maps/zbs_evt_at_attack.cso",
+   "size": 120,
+   "crc": "ce75b25d"
+  },
+  {
+   "name": "maps/zbs_map_trg_at_attack.cso",
+   "size": 72,
+   "crc": "a17e12fd"
+  },
+  {
+   "name": "maps/zbs_sk_at_attack.cso",
+   "size": 840,
+   "crc": "1986d7f8"
+  },
+  {
+   "name": "maps/zbs_sp_at_attack.cso",
+   "size": 4416,
+   "crc": "52bcb7fe"
+  },
+  {
+   "name": "maps/zbs_trg_at_attack.cso",
+   "size": 112,
+   "crc": "1113a279"
+  },
+  {
+   "name": "maps/zbs_wave_at_attack.cso",
+   "size": 968,
+   "crc": "2dcfd882"
+  },
+  {
+   "name": "maps/zbs_zt_at_attack.cso",
+   "size": 736,
+   "crc": "9f356d81"
+  },
+  {
+   "name": "models/costume/cosmaneuvers_pelvis.mdl",
+   "size": 191244,
+   "crc": "962dc4b0"
+  },
+  {
+   "name": "models/monster/giant.mdl",
+   "size": 633476,
+   "crc": "939df5e6"
+  },
+  {
+   "name": "models/monster/littlegiant.mdl",
+   "size": 384908,
+   "crc": "b23aea91"
+  },
+  {
+   "name": "models/p_giantknife.mdl",
+   "size": 87772,
+   "crc": "1da8ce40"
+  },
+  {
+   "name": "models/v_giantknife.mdl",
+   "size": 493480,
+   "crc": "a7964fde"
+  },
+  {
+   "name": "resource/attackontitan/gasbg.tga",
+   "size": 139310,
+   "crc": "8c310c12"
+  },
+  {
+   "name": "resource/attackontitan/gasgauge.tga",
+   "size": 10098,
+   "crc": "f7ed7a49"
+  },
+  {
+   "name": "resource/attackontitan/gasleft.tga",
+   "size": 41922,
+   "crc": "56dfc629"
+  },
+  {
+   "name": "resource/attackontitan/gaspoint.tga",
+   "size": 418,
+   "crc": "c5013686"
+  },
+  {
+   "name": "resource/helperhud/bosshp_bg_left_armorgiant.tga",
+   "size": 56834,
+   "crc": "e54694a1"
+  },
+  {
+   "name": "resource/maploading/scen/loadingbg_at_attack.tga",
+   "size": 759826,
+   "crc": "efd2ebe7"
+  },
+  {
+   "name": "sound/giant_sounds/gas.wav",
+   "size": 38354,
+   "crc": "28cadba2"
+  },
+  {
+   "name": "sound/giant_sounds/wire_shoot.wav",
+   "size": 18428,
+   "crc": "32a727f2"
+  },
+  {
+   "name": "sound/vox/zombi_comeback.wav",
+   "size": 52534,
+   "crc": "84402ead"
+  },
+  {
+   "name": "sound/vox/zombi_coming_1.wav",
+   "size": 121856,
+   "crc": "da603fc6"
+  },
+  {
+   "name": "sound/vox/zombi_coming_2.wav",
+   "size": 121856,
+   "crc": "da603fc6"
+  },
+  {
+   "name": "sound/weapons/giantknife_draw.wav",
+   "size": 18774,
+   "crc": "e8acd273"
+  },
+  {
+   "name": "sound/weapons/giantknife_midslash1.wav",
+   "size": 12640,
+   "crc": "166fb56a"
+  },
+  {
+   "name": "sound/weapons/giantknife_midslash2.wav",
+   "size": 20400,
+   "crc": "d06d8f4a"
+  },
+  {
+   "name": "sound/weapons/giantknife_miss.wav",
+   "size": 15762,
+   "crc": "31abd91f"
+  },
+  {
+   "name": "sound/weapons/giantknife_stab.wav",
+   "size": 18602,
+   "crc": "757c68b4"
+  },
+  {
+   "name": "sound/zombi/giant/attack1.wav",
+   "size": 25936,
+   "crc": "e04dc336"
+  },
+  {
+   "name": "sound/zombi/giant/attack2.wav",
+   "size": 31958,
+   "crc": "99e8b9b5"
+  },
+  {
+   "name": "sound/zombi/giant/attack_combo1.wav",
+   "size": 25936,
+   "crc": "e04dc336"
+  },
+  {
+   "name": "sound/zombi/giant/attack_combo2.wav",
+   "size": 21738,
+   "crc": "e496774e"
+  },
+  {
+   "name": "sound/zombi/giant/attack_ground.wav",
+   "size": 65374,
+   "crc": "de22ae6a"
+  },
+  {
+   "name": "sound/zombi/giant/attack_jump.wav",
+   "size": 67686,
+   "crc": "f3fa1cb5"
+  },
+  {
+   "name": "sound/zombi/giant/die.wav",
+   "size": 72074,
+   "crc": "886cbdbf"
+  },
+  {
+   "name": "sound/zombi/giant/giant_walk1.wav",
+   "size": 47014,
+   "crc": "6b9a2c5a"
+  },
+  {
+   "name": "sound/zombi/giant/roar.wav",
+   "size": 48704,
+   "crc": "2390fdf4"
+  },
+  {
+   "name": "sound/zombi/littlegiant/attack1.wav",
+   "size": 71334,
+   "crc": "43155fbd"
+  },
+  {
+   "name": "sound/zombi/littlegiant/attack2.wav",
+   "size": 23556,
+   "crc": "3b6c06d3"
+  },
+  {
+   "name": "sound/zombi/littlegiant/attack3.wav",
+   "size": 39228,
+   "crc": "2ac7ebd2"
+  },
+  {
+   "name": "sound/zombi/littlegiant/die.wav",
+   "size": 84336,
+   "crc": "5927f8eb"
+  },
+  {
+   "name": "sound/zombi/littlegiant/walk1.wav",
+   "size": 19440,
+   "crc": "57ea2f00"
+  },
+  {
+   "name": "sound/zombi/littlegiant/walk2.wav",
+   "size": 20854,
+   "crc": "27b2a4b7"
+  },
+  {
+   "name": "sprites/ef_leapstrikegun_explo_h.spr",
+   "size": 985000,
+   "crc": "fa308243"
+  },
+  {
+   "name": "sprites/ef_leapstrikegunex_explo_h.spr",
+   "size": 985000,
+   "crc": "4c02cee9"
+  },
+  {
+   "name": "sprites/giantknife1_1.spr",
+   "size": 721926,
+   "crc": "68ebe865"
+  },
+  {
+   "name": "sprites/giantknife1_2.spr",
+   "size": 721926,
+   "crc": "373faf6d"
+  },
+  {
+   "name": "sprites/giantknife2_1.spr",
+   "size": 721926,
+   "crc": "9657f60a"
+  },
+  {
+   "name": "sprites/giantknife2_2.spr",
+   "size": 721926,
+   "crc": "c301a71a"
+  },
+  {
+   "name": "sprites/giantknife3_1.spr",
+   "size": 721926,
+   "crc": "59a6cb17"
+  },
+  {
+   "name": "sprites/giantknife3_2.spr",
+   "size": 721926,
+   "crc": "5fa4232e"
+  },
+  {
+   "name": "sprites/giantknife_hud.spr",
+   "size": 66366,
+   "crc": "29bf0bd8"
+  },
+  {
+   "name": "sprites/knife_giantknife.txt",
+   "size": 39,
+   "crc": "2812920a"
+  }
+ ]
+}

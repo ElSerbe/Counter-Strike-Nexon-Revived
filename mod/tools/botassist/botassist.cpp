@@ -5647,6 +5647,7 @@ static void InstallScHooks(DWORD delta); // modes/soccer.inl: bots count as thei
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
 #include "mp_fixes.inl"
+#include "lost_content.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
 #include "crash_watch.inl"
