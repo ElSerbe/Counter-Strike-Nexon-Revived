@@ -259,6 +259,7 @@ struct ShBot
     // when it waits for a teammate, and how it set out
     bool fellBack = false;
     float raidLeftUntil = 0; // a raid group it left (called off): none called or joined until then
+    float raidBigUntil = 0;  // its raid held up by a big zombie (ShKeepAway) till then: stays in its group
     void* helpMate = nullptr; // the teammate it goes to help (ShMateInTrouble), else null
     void* helpLast = nullptr; // the last one it said it helps, and when it last helped (one line per help, not per think)
     float helpAt = -100;
@@ -2499,7 +2500,8 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
         {
             auto sb = g_shBots.find(*it);
             auto u = sb != g_shBots.end() && enemyShelter ? sb->second.useless.find(enemyShelter) : std::map<void*, float>::iterator();
-            bool noWay = sb != g_shBots.end() && enemyShelter && u != sb->second.useless.end() && now < u->second;
+            bool noWay = sb != g_shBots.end() && enemyShelter && u != sb->second.useless.end() && now < u->second &&
+                         now >= sb->second.raidBigUntil; // (a big zombie in the way: it waits, still in the group)
             if (sb == g_shBots.end() || TeamOf(*it) != team || noWay)
             {
                 if (noWay)
