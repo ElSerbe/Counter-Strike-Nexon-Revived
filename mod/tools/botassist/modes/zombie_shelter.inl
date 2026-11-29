@@ -2434,6 +2434,25 @@ static bool ShRouteSafe(void* bot, ShBot& b, int task, void* object, V3 me, floa
     return false;
 }
 
+// the point itself on the mesh (its floor, the body's height above it): not an area's middle (PtnNavPoint gave the
+// middle of the open middle's one big area, -38 62, for lane and regroup points nowhere near it, 2026-11-29); off the
+// mesh, the closest point of the closest area
+static V3 ShOnNav(V3 p, float zHint)
+{
+    V3 q{ p.x, p.y, zHint };
+    int a = AreaAt(q);
+    if (a < 0)
+        return p;
+    const NavArea& ar = g_nav.areas[a];
+    float x = (std::min)((std::max)(p.x, ar.lo[0] + 8.0f), ar.hi[0] - 8.0f);
+    float y = (std::min)((std::max)(p.y, ar.lo[1] + 8.0f), ar.hi[1] - 8.0f);
+    if (ar.hi[0] - ar.lo[0] < 16.0f)
+        x = (ar.lo[0] + ar.hi[0]) * 0.5f;
+    if (ar.hi[1] - ar.lo[1] < 16.0f)
+        y = (ar.lo[1] + ar.hi[1]) * 0.5f;
+    return V3{ x, y, AreaZ(ar, x, y) + 36.0f };
+}
+
 // Team Match raids in groups (the first playtest, 2026-11-29: only fighters raided, one at a time, each alone and back in
 // under a minute; neither team's shelter fell in 48 minutes). One raid group per team:
 // - called by a fighter ready to raid (a gun in hand, day 3 on); a lone wolf (teamwork under 0.38) sets out at once;
@@ -2671,7 +2690,7 @@ static ShTask ShRaidRole(void* bot, ShBot& b, int team, ShRole role, bool hurt, 
             }
             else
                 g.regroupAt = frontD < 1e9f ? front : home;
-            g.regroupAt = PtnNavPoint(g.regroupAt, 300.0f);
+            g.regroupAt = ShOnNav(g.regroupAt, g.pushing ? target.z : (frontD < 1e9f ? front.z : home.z));
             for (void* m : g.members)
                 PsWhy(m, "regroups at %.0f %.0f (%s): fewer than 2 still going", g.regroupAt.x, g.regroupAt.y,
                       g.pushing ? "short of their shelter" : "on the way");
@@ -3464,7 +3483,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             b.arrive = 150.0f;
         else if (ShRaidLaneGoal(bot, b, home, me, Center(object), b.goal)) // (its team's way round: zsh_deadcity_pvp)
         {
-            b.goal = PtnNavPoint(b.goal, 200.0f);
+            b.goal = ShOnNav(b.goal, me.z);
             b.arrive = 120.0f;
         }
         break;
