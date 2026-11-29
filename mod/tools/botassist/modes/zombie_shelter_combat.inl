@@ -282,29 +282,43 @@ static const std::vector<float>* ShNestRouteCost(int team)
         return g_shNestCost.empty() ? nullptr : &g_shNestCost;
     g_shNestCostAt = now;
     g_shNestCostLevel = g_nav.level;
-    std::vector<V3> nests;
+    std::vector<V3> nests, bigs;
     ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
         if (ShNestTurret(e, team))
             nests.push_back(Center(e));
+        else if (ShBigMonster(e))
+            bigs.push_back(Center(e)); // (a miniboss or the boss: the bots backed off from one again and again on their way home, issue #76)
     });
     if ((int)nests.size() != g_shNestCount)
     {
         static int reports = 0;
         if (reports++ < 20)
+        {
             Log("Shelter: %d zombie turrets on the map: the paths go around them (%.0f u)", (int)nests.size(), SH_NEST_AVOID);
+            for (size_t i = 0; i < nests.size() && i < 16; i++)
+                Log("Shelter:   zombie turret at %.0f %.0f %.0f", nests[i].x, nests[i].y, nests[i].z);
+        }
         g_shNestCount = (int)nests.size();
     }
     g_shNestCost.clear();
-    if (nests.empty())
+    if (nests.empty() && bigs.empty())
         return nullptr;
     g_shNestCost.assign(g_nav.areas.size(), 0.0f);
     for (size_t i = 0; i < g_nav.areas.size(); i++)
+    {
         for (auto& n : nests)
             if (Len(g_nav.areas[i].center - n) < SH_NEST_AVOID)
             {
                 g_shNestCost[i] = 4000.0f;
                 break;
             }
+        for (auto& m : bigs)
+            if (g_shNestCost[i] == 0.0f && Len(g_nav.areas[i].center - m) < SH_BIG_KEEP + 200.0f)
+            {
+                g_shNestCost[i] = 4000.0f;
+                break;
+            }
+    }
     return &g_shNestCost;
 }
 
@@ -336,8 +350,10 @@ static bool ShKeepAway(void* bot, ShBot& b, V3 pos, V3& goal, float& arrive)
     int team = TeamOf(bot);
     V3 from{};
     float want = 0;
+    bool byNest = false;
     if (void* nest = ShNestNear(pos, SH_NEST_REACH, team))
     {
+        byNest = true;
         from = Center(nest);
         want = SH_NEST_REACH + 60.0f - Len(from - pos); // (just out of reach: its gun still hits it from there)
     }
@@ -360,6 +376,45 @@ static bool ShKeepAway(void* bot, ShBot& b, V3 pos, V3& goal, float& arrive)
         return false;
     if (now >= b.backOffUntil)
     {
+        // a new back-off: the third in 40 s on the way to the same thing and that thing is given up for 3 minutes (Freya
+        // walked to a black market past a nest and backed off every 2-3 s for minutes, issue #76's "stuck around the
+        // nests with buy zone"). Not home, healing or defending: those it can't give up (the paths go around instead).
+        if (b.backOffFor != b.object || b.backOffTask != (int)b.task || now - b.backOffFirst > 40.0f)
+        {
+            b.backOffFor = b.object;
+            b.backOffTask = (int)b.task;
+            b.backOffFirst = now;
+            b.backOffCount = 0;
+            b.backOffNests = 0;
+        }
+        if (byNest)
+            b.backOffNests++;
+        if (++b.backOffCount >= 3 && b.object && b.task != SH_HOME && b.task != SH_HEAL && b.task != SH_DEFEND && b.task != SH_REST)
+        {
+            b.useless[b.object] = now + 180.0f;
+            if (b.task == SH_BUY)
+            {
+                if (unsigned char* rules = ShRules())
+                    b.boughtDay = ShDay(rules);
+                // a nest turret each time: its way there from where it lives crosses a nest, and it gave up on the same
+                // one each day and walked back in the next (Kenji, issue #76): this bot leaves that buy zone for the rest
+                // of the map. Only this bot: whether the way crosses a nest depends on where it comes from (marked for all,
+                // the second buy zone went too and nobody could buy, 2026-11-29); a big zombie walks away (3 min only).
+                if (b.backOffNests >= 3)
+                {
+                    b.useless[b.object] = now + 36000.0f;
+                    Log("Shelter: '%s' leaves the buy zone at %.0f %.0f for the rest of the map (a zombie nest on its way there)",
+                        ShBotName(bot).c_str(), Center(b.object).x, Center(b.object).y);
+                }
+            }
+            b.next = 0; // (decides again now)
+            b.backOffCount = 0;
+            b.backOffNests = 0;
+            static int givenUp = 0;
+            if (givenUp++ < 40)
+                Log("Shelter: '%s' backed off 3 times in 40 s on its way to a %s (task %d): leaves it for 3 min", ShBotName(bot).c_str(),
+                    ClassName(b.object), (int)b.task);
+        }
         static int reports = 0;
         if (reports++ < 40)
             Log("Shelter: '%s' backs off from a %s %.0f u away", ShBotName(bot).c_str(), ShNestNear(pos, SH_NEST_REACH, team) ?
@@ -475,4 +530,108 @@ static bool ShC4Think(void* bot, ShBot& b, V3 me, float now)
 static int ShC4Button(void* bot, ShBot& b)
 {
     return b.c4Planting && ShC4InHand(bot) ? IN_ATTACK : 0;
+}
+
+// ---------------------------------------------------------------- contribution: only for the team's own buildings
+// The buildings' TakeDamage (0x10894e40, shared by the turrets, walls, gates, traps... of both teams) asks the rules
+// (0x10838150) whether the attacking player has contributed enough: contribution (rules +0x1966 + index*2, the tab's
+// score) at least (day - 1) x 150 (setting 0x11e5921c); not enough and the hit does nothing ("lack of contribution").
+// The check stops a player who did nothing from taking the team's base apart, but it is asked for the other team's
+// buildings too: in Team Match a player with a low score couldn't break an enemy turret, and neither could the bots
+// (issue #76). The call (0x1089546d, this = the rules, the attacker on the stack, the building in ebx) goes through
+// ShContribStub: a building of another team is hit without the check, the team's own still asks the game.
+static const DWORD MP_SHT_CONTRIB_SITE = 0x1089546d, MP_SHT_CONTRIB_CHECK = 0x10838150;
+static DWORD g_shContribCheck;
+
+static int __cdecl ShContribExempt(unsigned char* building, unsigned char* player)
+{
+    __try
+    {
+        if (!building || !player || !Readable(building + PLAYER_TEAM, 4) || !Readable(player + PLAYER_TEAM, 4))
+            return 0;
+        int bt = *(int*)(building + PLAYER_TEAM), pt = *(int*)(player + PLAYER_TEAM);
+        return bt != pt && pt > 0 ? 1 : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
+static __declspec(naked) void ShContribStub()
+{
+    __asm {
+        mov eax, [esp + 4]  // the attacker
+        push ecx            // the rules (the game's check is a thiscall)
+        push eax
+        push ebx            // the building
+        call ShContribExempt
+        add esp, 8
+        pop ecx
+        test eax, eax
+        jz ask
+        mov al, 1
+        ret 4
+    ask:
+        jmp dword ptr [g_shContribCheck] // its own return goes back to TakeDamage
+    }
+}
+
+static void InstallShContribution(DWORD delta)
+{
+    unsigned char* site = (unsigned char*)(MP_SHT_CONTRIB_SITE + delta);
+    if (!Readable(site, 5) || site[0] != 0xe8)
+        return;
+    DWORD target = (DWORD)(site + 5 + *(int*)(site + 1));
+    if (target == (DWORD)ShContribStub)
+        return;
+    if (target != MP_SHT_CONTRIB_CHECK + delta)
+    {
+        Log("Zombie Shelter: the buildings' damage has unexpected code: the contribution check stays on enemy buildings");
+        return;
+    }
+    g_shContribCheck = target;
+    DWORD old;
+    VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    *(int*)(site + 1) = (int)((unsigned char*)ShContribStub - (site + 5));
+    VirtualProtect(site, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 5);
+    Log("Zombie Shelter: the other team's buildings take hits without the contribution check (the team's own still ask it)");
+}
+
+// ---------------------------------------------------------------- sh_day: a test command
+// "sh_day <n>" (sv_cheats 1) puts the match on the morning of day n: the phase counter (rules +0x214, day n = phases
+// 2n-1 and 2n) becomes 2n-1. Only the counter: what the game does at each dawn (skill points, the night's end) doesn't
+// happen for the skipped days. For testing what depends on the day: the contribution check ((day - 1) x 150), the
+// raids (day 3)... Without an argument it prints the day.
+static void CmdShDay()
+{
+    unsigned char* rules = ShRules();
+    if (!rules)
+    {
+        Con("sh_day: not in a Zombie Shelter match\n");
+        return;
+    }
+    const char* a = g_CmdArgv(1);
+    if (!a || !*a)
+    {
+        Con("sh_day: day %d (phase %d, %s). sh_day <n> (sv_cheats 1) goes to the morning of day n\n", ShDay(rules),
+            *(int*)(rules + SH_PHASE), ShNight(rules) ? "night" : "day");
+        return;
+    }
+    if (!g_CVarGetFloat || g_CVarGetFloat("sv_cheats") == 0.0f)
+    {
+        Con("sh_day: needs sv_cheats 1\n");
+        return;
+    }
+    int day = atoi(a);
+    if (day < 1 || day > 99)
+    {
+        Con("sh_day: a day from 1 to 99\n");
+        return;
+    }
+    int before = ShDay(rules);
+    *(int*)(rules + SH_PHASE) = 2 * day - 1;
+    Con("sh_day: day %d -> %d (contribution needed to hit a building now: %d)\n", before, ShDay(rules), (day - 1) * 150);
+    Log("Zombie Shelter: sh_day %d (was day %d; test command)", day, before);
 }
