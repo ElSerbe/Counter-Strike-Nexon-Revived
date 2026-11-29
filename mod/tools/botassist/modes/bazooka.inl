@@ -21,6 +21,8 @@
 //     The rules' spawn equipment (slot 0x188, 0x114253a0: knife, then "bazooka" through the buy code 0x113f21a0 and
 //     50 at4rocket) left everyone without it in the first test, so BzFrame gives weapon_bazooka with GiveNamedItem and
 //     the rockets with GiveAmmo (player vfunc 0x80, as that function does) to anyone alive without one.
+//     Second test: the bots had it but the stock AI kept the knife out (it doesn't know the weapon), so DriveBazooka
+//     takes the bazooka out (weapon_bazooka) whenever the hand holds something else, and tops its rockets up.
 static const float BZ_ROCKET_SPEED = 1400.0f, BZ_FIRE_EVERY = 1.25f, BZ_SELF_RANGE = 190.0f, BZ_FAR = 1800.0f;
 static const float BZ_BACK_OFF = 320.0f, BZ_JUMP_EVERY = 1.6f, BZ_REACT = 0.35f;
 
@@ -97,9 +99,23 @@ static void BzFrame()
     }
 }
 
+// rockets up to 70 (GiveAmmo caps it)
+static void BzAmmo(void* player)
+{
+    __try
+    {
+        typedef int(__thiscall * GiveAmmoFn)(void*, int, const char*, int);
+        ((GiveAmmoFn)(*(void***)player)[BZ_GIVE_AMMO_VFUNC / 4])(player, 10, "at4rocket", 70);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
 struct BzBot
 {
-    float lastAlive = 0, fireAt = 0, seenSince = 0, jumpAt = 0, missYaw = 0, missPitch = 0, missAt = 0;
+    float lastAlive = 0, fireAt = 0, seenSince = 0, jumpAt = 0, missYaw = 0, missPitch = 0, missAt = 0, switchAt = 0, ammoAt = 0;
+    int switches = 0;
     void* seenTarget = nullptr;
 };
 static std::map<void*, BzBot> g_bzBots;
@@ -142,6 +158,29 @@ static bool DriveBazooka(void* bot, BotState& st, float& yaw, float& pitch, floa
         b.seenTarget = nullptr;
     }
     b.lastAlive = now;
+    // the bazooka in hand, rockets in it (the stock AI takes the knife out)
+    {
+        unsigned char* it = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+        unsigned char* ipev = it && Readable(it + 8, 4) ? *(unsigned char**)(it + 8) : nullptr;
+        const char* held = ipev && Readable(ipev, 4) ? String(*(int*)ipev) : nullptr;
+        if ((!held || !strstr(held, "bazooka")) && now >= b.switchAt && SlotClass(bot, 1).find("bazooka") != std::string::npos)
+        {
+            b.switchAt = now + 0.6f;
+            FakeCommand(bot, "weapon_bazooka");
+            if (b.switches++ % 20 == 0)
+            {
+                static int reports = 0;
+                if (reports++ < 30)
+                    Log("Bazooka Battle: '%s' held %s: the bazooka taken out (%d times)", String(F<int>(Vars(bot), EV_NETNAME)),
+                        held ? held : "nothing", b.switches);
+            }
+        }
+        if (now >= b.ammoAt)
+        {
+            b.ammoAt = now + 5.0f;
+            BzAmmo(p);
+        }
+    }
     if (now >= z.retargetAt || !z.target)
     {
         z.retargetAt = now + GDM_RETARGET;

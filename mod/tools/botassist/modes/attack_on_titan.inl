@@ -19,6 +19,13 @@
 //   - Bots (AotDriveBot, from the bot hook after the scenario's driving): with a titan around and no zombie close, a bot
 //     takes its knife, hooks to a point behind the titan's nape, and slashes when it gets there. Low on gas it backs off
 //     on foot until the gauge is up again. Zombies are left to the scenario's driving (it shoots them).
+//   - The titans' looks (AotPatchAppearances, when mp.dll loads): the scenario's monsters take their model, hull and death
+//     sound from a fixed table of mp.dll (0x11d170e8, 139 entries of 0x3c bytes: name, model, hull min/max, 3 floats, a
+//     float, death sound, 2 ints, the last 1 for big ones; CZombiBaseData vfunc 0x24 finds a name, 0x28 gives the model).
+//     "littlegiant" and "armorgiant" are no longer in it: the first test crashed while precaching (vfunc 0x24 returns -1,
+//     the model of entry -1 is junk, hw.dll+0x740f1b). Entries 97 and 98 repeat 21 and 22 (stamper_zombi_host/origin:
+//     the search stops at the first), so nothing reaches them: they become littlegiant and armorgiant, with the hull of
+//     the big bosses (zbs_bossL_big02, entry 18) and the titans' models and death sounds from the lost content.
 // The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
 // Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
 static const float AOT_NAPE_RANGE = 110.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
@@ -28,6 +35,49 @@ static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f
 static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_SLASH = 95.0f, AOT_BOT_GAS_BACK = 18.0f,
                    AOT_BOT_GAS_GO = 65.0f;
 static const int AOT_EV_BUTTON = 0x1a4, AOT_IN_ATTACK2 = 0x800, AOT_EV_MODEL = 0xc8, AOT_KNIFE_SLOT = 0xfb8 + 16 * 3;
+
+static const DWORD MP_ZOMBIE_LOOKS = 0x11d170e8;
+static const int AOT_LOOK_SIZE = 0x3c, AOT_LOOK_BIG = 18, AOT_LOOK_LITTLE = 97, AOT_LOOK_ARMOR = 98;
+
+static void AotPatchAppearances(DWORD delta)
+{
+    unsigned char* table = (unsigned char*)(MP_ZOMBIE_LOOKS + delta);
+    unsigned char* little = table + AOT_LOOK_LITTLE * AOT_LOOK_SIZE;
+    unsigned char* armor = table + AOT_LOOK_ARMOR * AOT_LOOK_SIZE;
+    unsigned char* big = table + AOT_LOOK_BIG * AOT_LOOK_SIZE;
+    auto name = [](unsigned char* e) -> const char* {
+        const char* n = Readable(e, 4) ? *(const char**)e : nullptr;
+        return n && Readable(n, 4) ? n : "";
+    };
+    if (!strcmp(name(little), "littlegiant") && !strcmp(name(armor), "armorgiant"))
+        return; // done already (mp.dll loaded again)
+    if (strcmp(name(little), "stamper_zombi_host") || strcmp(name(armor), "stamper_zombi_origin") ||
+        strcmp(name(big), "zbs_bossL_big02") || strcmp(name(table + 21 * AOT_LOOK_SIZE), "stamper_zombi_host"))
+    {
+        Log("Attack on Titan: mp.dll's monster table isn't the expected one: titans not added (at_attack would crash)");
+        return;
+    }
+    static const char* kLittle = "littlegiant";
+    static const char* kArmor = "armorgiant";
+    static const char* kLittleModel = "models/monster/littlegiant.mdl";
+    static const char* kArmorModel = "models/monster/giant.mdl";
+    static const char* kLittleDie = "zombi/littlegiant/die.wav";
+    static const char* kArmorDie = "zombi/giant/die.wav";
+    DWORD old;
+    if (!VirtualProtect(little, AOT_LOOK_SIZE * 2, PAGE_READWRITE, &old))
+        return;
+    memcpy(little, big, AOT_LOOK_SIZE);
+    memcpy(armor, big, AOT_LOOK_SIZE);
+    ((const char**)little)[0] = kLittle;
+    ((const char**)little)[1] = kLittleModel;
+    ((const char**)little)[12] = kLittleDie;
+    ((const char**)armor)[0] = kArmor;
+    ((const char**)armor)[1] = kArmorModel;
+    ((const char**)armor)[12] = kArmorDie;
+    VirtualProtect(little, AOT_LOOK_SIZE * 2, old, &old);
+    Log("Attack on Titan: littlegiant and armorgiant added to mp.dll's monster table (entries %d and %d)", AOT_LOOK_LITTLE,
+        AOT_LOOK_ARMOR);
+}
 
 struct AotHook
 {

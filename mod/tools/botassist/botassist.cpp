@@ -3495,6 +3495,7 @@ static bool ItemHasSpecial(void* bot);
 static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
+static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
 static void InstallBeastBotClass(DWORD delta);
@@ -5696,6 +5697,7 @@ static void HookBotManager(DWORD delta)
     InstallScHooks(delta);
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
+    AotPatchAppearances(delta);
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
     for (DWORD vt : MP_ZBBOTMGR_VTABLES)
