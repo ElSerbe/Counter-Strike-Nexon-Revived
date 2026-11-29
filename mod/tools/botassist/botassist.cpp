@@ -6295,6 +6295,7 @@ static void CommandFile()
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
+#include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 
 // ---------------------------------------------------------------- the frame hook (every mode)
 // The end of mp.dll's StartFrame (DLL function 0x113f8a80) runs botassist's per-frame work: the console, the command
@@ -7808,6 +7809,20 @@ static bool OnPlayerCommand(void* player)
             GiveOrder(ORDER_HOLD, player);
         else if (t == "free" || t == "go" || t == "takepoint")
             GiveOrder(ORDER_INDEPENDENT, player);
+        else
+        {
+            // the whole line (argv past the last one is "": say "/additem 5 1" or say /additem 5 1)
+            std::string all = a ? a : "";
+            for (int i = 2; i < 16; i++)
+            {
+                const char* more = g_CmdArgv(i);
+                if (!more || !*more)
+                    break;
+                all += std::string(" ") + more;
+            }
+            if (ChatCommandInMatch(player, all.c_str()))
+                return true; // the server's command: done, not said
+        }
         return false;
     }
     int pick = -1;

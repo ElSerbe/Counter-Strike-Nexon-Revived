@@ -1932,7 +1932,7 @@ index 35561e8..6ddab53 100644
  	rooms.erase(
  		remove_if(
 diff --git a/src/manager/channelmanager.h b/src/manager/channelmanager.h
-index ab4039d..cc14e51 100644
+index ab4039d..e534aae 100644
 --- a/src/manager/channelmanager.h
 +++ b/src/manager/channelmanager.h
 @@ -18,6 +18,8 @@ public:
@@ -1944,7 +1944,7 @@ index ab4039d..cc14e51 100644
  	bool OnRoomListPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnLobbyMessage(CReceivePacket* msg, IExtendedSocket* socket, IUser* user);
  	bool OnWhisperMessage(CReceivePacket* msg, IUser* user);
-@@ -27,6 +29,9 @@ public:
+@@ -27,13 +29,18 @@ public:
  
  	class CChannelServer* GetServerByIndex(int index);
  	void JoinChannel(IUser* user, int channelServerID, int channelID, bool transfer);
@@ -1954,7 +1954,17 @@ index ab4039d..cc14e51 100644
  	void EndAllGames();
  
  	std::vector<CChannelServer*> channelServers;
-@@ -49,6 +54,7 @@ private:
+ 
+-private:
++	// offline build: public, the room's chat and botassist's /api/chatcommand (a match's chat) use it too
+ 	bool OnCommandHandler(IExtendedSocket* socket, IUser* user, const std::string& message);
+ 
++private:
++
+ 	bool OnNewRoomRequest(CReceivePacket* msg, IUser* user);
+ 	bool OnJoinRoomRequest(CReceivePacket* msg, IUser* user);
+ 	bool OnLeaveRoomRequest(IUser* user);
+@@ -49,6 +56,7 @@ private:
  	bool OnRoomKickClanRequest(CReceivePacket* msg, IUser* user);
  	bool OnRoomNoticeClanRequest(CReceivePacket* msg, IUser* user);
  	bool OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user);
@@ -2981,10 +2991,10 @@ index 0000000..39fc076
 +}
 diff --git a/src/manager/guestprofile.cpp b/src/manager/guestprofile.cpp
 new file mode 100644
-index 0000000..76b3ed3
+index 0000000..5496ca7
 --- /dev/null
 +++ b/src/manager/guestprofile.cpp
-@@ -0,0 +1,673 @@
+@@ -0,0 +1,679 @@
 +// offline build: a player's profile on another PC's server and back (see guestprofile.h)
 +#include "guestprofile.h"
 +#include "transfer.h"
@@ -3178,6 +3188,12 @@ index 0000000..76b3ed3
 +			character.lowFlag = UFLAG_LOW_CLAN;
 +			if (g_UserDatabase.GetCharacter(userID, character) > 0)
 +				SetColumn(profile, "UserCharacter", "clanID", character.clanID);
++			// and their game master rights: the host's server took them away for its copy (above), and that copy
++			// coming back cut this PC's chat commands (/help, /addpoints...) for good (reports 2026-11-27..29)
++			CUserCharacterExtended extended = {};
++			extended.flag = EXT_UFLAG_GAMEMASTER;
++			if (g_UserDatabase.GetCharacterExtended(userID, extended) > 0)
++				SetColumn(profile, "UserCharacterExtended", "gameMaster", extended.gameMaster ? 1 : 0);
 +		}
 +		if (!g_UserDatabase.ImportUserData(userID, json({ { "tables", profile["tables"] } }).dump(), asGuest, !asGuest))
 +			return false;
@@ -5988,7 +6004,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..d9d8b06 100644
+index 0defb02..bc625e3 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,4 +1,7 @@
@@ -5999,7 +6015,24 @@ index 0defb02..d9d8b06 100644
  #include "serverinstance.h"
  #include "channelmanager.h"
  
-@@ -372,7 +375,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -313,8 +316,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+ 	socket->Send(msg);
+ }
+ 
++std::vector<std::string>* g_ChatNoticeCapture = NULL;
++IExtendedSocket* g_ChatNoticeCaptureSocket = NULL;
++
+ void CPacketManager::SendUMsgNoticeMessageInChat(IExtendedSocket* socket, const string& text)
+ {
++	if (g_ChatNoticeCapture && socket == g_ChatNoticeCaptureSocket)
++	{
++		g_ChatNoticeCapture->push_back(text);
++		return;
++	}
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
+ 	msg->BuildHeader();
+ 	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
+@@ -372,7 +383,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -6008,7 +6041,7 @@ index 0defb02..d9d8b06 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -568,6 +571,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +579,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6030,7 +6063,7 @@ index 0defb02..d9d8b06 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -892,7 +910,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +918,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6039,7 +6072,7 @@ index 0defb02..d9d8b06 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +952,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +960,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -6072,7 +6105,7 @@ index 0defb02..d9d8b06 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1625,7 +1662,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1670,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6081,7 +6114,7 @@ index 0defb02..d9d8b06 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1856,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1864,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6165,7 +6198,7 @@ index 0defb02..d9d8b06 100644
  
  	socket->Send(msg);
  }
-@@ -2036,6 +2093,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2101,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -6178,7 +6211,7 @@ index 0defb02..d9d8b06 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2245,12 +2308,17 @@ void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoo
+@@ -2245,12 +2316,17 @@ void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoo
  
  	msg->WriteUInt16(2);
  	msg->WriteUInt16(1);
@@ -6197,7 +6230,7 @@ index 0defb02..d9d8b06 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2800,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2808,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -6206,7 +6239,7 @@ index 0defb02..d9d8b06 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3002,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3010,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -6215,7 +6248,7 @@ index 0defb02..d9d8b06 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3040,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3048,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -6224,7 +6257,7 @@ index 0defb02..d9d8b06 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3112,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3120,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -6287,7 +6320,7 @@ index 0defb02..d9d8b06 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3237,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3245,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -6316,7 +6349,7 @@ index 0defb02..d9d8b06 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3282,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3290,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -6329,7 +6362,7 @@ index 0defb02..d9d8b06 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3309,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3317,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -6351,7 +6384,7 @@ index 0defb02..d9d8b06 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3782,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3790,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -6377,7 +6410,7 @@ index 0defb02..d9d8b06 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3827,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +3835,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -6386,7 +6419,7 @@ index 0defb02..d9d8b06 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,7 +6237,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6245,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -6431,9 +6464,9 @@ index 0defb02..d9d8b06 100644
 +	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
 +	msg->WriteUInt16(1);
 +	msg->WriteUInt32(honorPoints);
-+
-+	socket->Send(msg);
-+}
+ 
+ 	socket->Send(msg);
+ }
  
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
@@ -6466,10 +6499,13 @@ index 0defb02..d9d8b06 100644
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
- 	socket->Send(msg);
- }
- 
-@@ -6186,9 +6426,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
++	socket->Send(msg);
++}
++
+ void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
+@@ -6186,9 +6434,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -6485,7 +6521,7 @@ index 0defb02..d9d8b06 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..6df8ba2 100644
+index b9ca2f3..859f83c 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
 @@ -66,6 +66,7 @@ public:
@@ -6551,6 +6587,19 @@ index b9ca2f3..6df8ba2 100644
  
  	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
  
+@@ -345,4 +351,9 @@ private:
+ 	CBinMetadata* m_pUnk64;
+ };
+ 
+-extern CPacketManager g_PacketManager;
+\ No newline at end of file
++extern CPacketManager g_PacketManager;
++
++// offline build: while set, the chat notices for this socket are kept here instead of sent (botassist's chat
++// commands typed in a match: /api/chatcommand shows them in the game's chat)
++extern std::vector<std::string>* g_ChatNoticeCapture;
++extern IExtendedSocket* g_ChatNoticeCaptureSocket;
+\ No newline at end of file
 diff --git a/src/manager/questmanager.cpp b/src/manager/questmanager.cpp
 index 223166a..9b3a5a0 100644
 --- a/src/manager/questmanager.cpp
@@ -10352,7 +10401,7 @@ index 0e1d7d2..b204040 100644
  
  	// clan related
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..d2c9eb9 100644
+index b426874..268a36f 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
 @@ -1,3 +1,9 @@
@@ -10963,12 +11012,12 @@ index b426874..d2c9eb9 100644
 +	{
 +		const char* text = OBFUSCATE("Welcome to Counter-Strike Nexon: Revived!\n\nThe local server is CSNZ_Server, made by Jusic, Hardee, NekoMeow, Smilex_Gamer and xRiseless (based on Ochii's CSO2 server). Thank you for making it!\nOffline port and rework by ItsYuri: bot AI, game modes, items, shop, missions, gameplay, new features and quality of life.\n\nDiscord: https://discord.gg/fjxubwyhYv");
 +		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, text);
-+
-+		if (!g_pServerConfig->welcomeMessage.empty())
-+			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
  
 -	if (!g_pServerConfig->welcomeMessage.empty())
 -		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
++		if (!g_pServerConfig->welcomeMessage.empty())
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
++
 +		// offline build: the day's login reward (Data/DailyLogin.json), shown after the welcome box
 +		g_MissionManager.OnLogin(user); // Login Supplies: the calendar, and a chat line when today's is ready
 +		SupplyBoxes::Check(user);       // decoder supply boxes' daily decoders, Red Envelopes (supplyboxes.h)
@@ -11040,15 +11089,40 @@ index b426874..d2c9eb9 100644
  }
  
  void CUserManager::SendNoticeMessageToAll(const string& msg)
-@@ -1049,6 +1601,7 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1003,6 +1555,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
+ 		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(u->GetExtendedSocket(), msg);
+ }
+ 
++// offline build: this PC's own accounts (not the steam_<id> guests of online rooms) are game masters when the
++// server's DefaultUser says so: the chat commands (/help, /addpoints...) need it. A trip to an online room took it
++// away from the account for good until v1.1.58 (GuestProfiles: the host's copy, without it, came back); this gives
++// it back to the accounts that lost it.
++static void RestoreGameMaster(int userID, const string& userName)
++{
++	if (!g_pServerConfig->defUser.gameMaster || userName.rfind("steam_", 0) == 0)
++		return;
++	CUserCharacterExtended extended = {};
++	extended.flag = EXT_UFLAG_GAMEMASTER;
++	if (g_UserDatabase.GetCharacterExtended(userID, extended) <= 0 || extended.gameMaster)
++		return;
++	extended.gameMaster = true;
++	g_UserDatabase.UpdateCharacterExtended(userID, extended);
++	Logger().Info("User '%s': game master rights given back (the chat commands)\n", userName.c_str());
++}
++
+ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, const string& password)
+ {
+ 	UserBan ban = {};
+@@ -1049,6 +1618,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  	}
  
  	Logger().Info(OBFUSCATE("User logged in (IP: %s, UID: %d, Username: %s)\n"), newUser->GetNetworkConfig().m_szExternalIpAddress.c_str(), userID, userName.c_str());
 +	GuestProfiles::OnLocalLogin(userID); // offline build: back from another PC's server
++	RestoreGameMaster(userID, userName);
  
  	// Update last login time, last IP and last HWID
  	CUserData data = newUser->GetUser(UDATA_FLAG_FIRSTLOGONTIME);
-@@ -1080,8 +1633,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1080,8 +1651,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		g_ItemManager.OnUserLogin(newUser);
  		g_ClanManager.OnUserLogin(newUser);
  		g_QuestManager.OnUserLogin(newUser);
@@ -11059,7 +11133,7 @@ index b426874..d2c9eb9 100644
  	}
  
  	return LOGIN_OK;
-@@ -1197,6 +1752,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
+@@ -1197,6 +1770,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
  
  bool CUserManager::RemoveUserInternal(IUser* user)
  {
@@ -11069,7 +11143,7 @@ index b426874..d2c9eb9 100644
  	m_Users.erase(remove(begin(m_Users), end(m_Users), user), end(m_Users));
  
  	CleanUpUser(user);
-@@ -1285,7 +1843,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -1285,7 +1861,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
  
  	IUser* user = GetUserBySocket(socket);
  	if (user == NULL)
@@ -11279,10 +11353,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..f6623aa
+index 0000000..8308f5b
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1297 @@
+@@ -0,0 +1,1327 @@
 +#include "supplyboxes.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
@@ -11574,6 +11648,36 @@ index 0000000..f6623aa
 +				va("sv_cheats is on: this match's medals will be cut by %d%%.", m_Medals.cheatPenalty));
 +		}
 +		result = { { "ok", true }, { "match", match != NULL }, { "penalty", m_Medals.cheatPenalty } };
++	}
++	else if (req.method == "POST" && req.path == "/api/chatcommand")
++	{
++		// botassist.asi: a chat command ("/addpoints 1000") the player typed in a match; the game's chat there is the
++		// match's own and never reached this server, so the lobby's commands did nothing in a match. {"text":"..."}:
++		// runs it like the lobby's chat does and answers {"handled":bool,"lines":[...]}, the notices it gave, which
++		// botassist shows in the game's chat
++		json body = json::parse(req.body, nullptr, false);
++		string text = body.is_object() ? body.value("text", string()) : string();
++		bool handled = false;
++		vector<string> lines;
++		if (user && !text.empty() && text[0] == '/' && text.size() < 512)
++		{
++			g_ChatNoticeCapture = &lines;
++			g_ChatNoticeCaptureSocket = user->GetExtendedSocket();
++			try
++			{
++				handled = g_ChannelManager.OnCommandHandler(user->GetExtendedSocket(), user, text);
++			}
++			catch (...)
++			{
++				g_ChatNoticeCapture = NULL;
++				g_ChatNoticeCaptureSocket = NULL;
++				throw;
++			}
++			g_ChatNoticeCapture = NULL;
++			g_ChatNoticeCaptureSocket = NULL;
++			Logger().Info("User '%s' typed '%s' in a match: %s\n", user->GetLogName(), text.c_str(), handled ? "a command" : "not a command");
++		}
++		result = { { "handled", handled }, { "lines", lines } };
 +	}
 +	else if (req.method == "POST" && req.path == "/api/tutorial")
 +	{
@@ -14387,7 +14491,7 @@ index 68a4dc7..1259b90 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..c815657 100644
+index 616959e..46033a3 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,4 +1,5 @@
@@ -14803,7 +14907,25 @@ index 616959e..c815657 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -1052,6 +1417,8 @@ void CRoom::HostStartGame()
+@@ -703,11 +1068,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+ 		else if (!message.find("/help"))
+ 		{
+ 			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Available commands: /help, /changegm, /changemap, /changebotscount, /changemaxplayers");
++			g_ChannelManager.OnCommandHandler(user->GetExtendedSocket(), user, "/help"); // and the lobby's, below
+ 
+ 			return;
+ 		}
+ 	}
+ 
++	// offline build: the lobby's commands (/addpoints, /additem, /redeem...) work in the room's chat too; there they
++	// went out as plain chat, "the commands don't work" (reports 2026-11-27..29)
++	if (!message.empty() && message[0] == '/' && g_ChannelManager.OnCommandHandler(user->GetExtendedSocket(), user, message))
++		return;
++
+ 	for (auto userDest : m_Users)
+ 	{
+ 		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
+@@ -1052,6 +1423,8 @@ void CRoom::HostStartGame()
  		return;
  	}
  
@@ -14812,7 +14934,7 @@ index 616959e..c815657 100644
  	SendStartMatch(m_pHostUser);
  
  	OnGameStart();
-@@ -1092,10 +1459,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1465,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -14829,7 +14951,7 @@ index 616959e..c815657 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1223,7 +1596,7 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,7 +1602,7 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
