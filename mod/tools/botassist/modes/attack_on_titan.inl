@@ -40,7 +40,7 @@ static const float AOT_NAPE_RANGE = 110.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN 
 static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f;
 static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 20.0f, AOT_GAS_AIR = 10.0f,
                    AOT_GAS_GROUND = 30.0f, AOT_GAS_MIN = 8.0f;
-static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_SLASH = 95.0f, AOT_BOT_GAS_BACK = 18.0f,
+static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_GAS_BACK = 18.0f,
                    AOT_BOT_GAS_GO = 65.0f;
 static const int AOT_EV_BUTTON = 0x1a4, AOT_IN_ATTACK2 = 0x800, AOT_EV_MODEL = 0xc8, AOT_KNIFE_SLOT = 0xfb8 + 16 * 3;
 
@@ -82,9 +82,77 @@ static void AotPatchAppearances(DWORD delta)
     ((const char**)armor)[0] = kArmor;
     ((const char**)armor)[1] = kArmorModel;
     ((const char**)armor)[12] = kArmorDie;
+    // the hull from the models' own boxes (their idle and walk animations): the feet at the hull's bottom. The big boss's
+    // hull (-32..160) left the little titan, whose feet are at height 0 of its model, 32 units in the air (third test).
+    float* lh = (float*)(little + 8);
+    float* ah = (float*)(armor + 8);
+    const float littleHull[6] = { -64, -64, -1, 64, 64, 250 }, armorHull[6] = { -80, -80, -49, 80, 80, 420 };
+    memcpy(lh, littleHull, sizeof(littleHull));
+    memcpy(ah, armorHull, sizeof(armorHull));
+    lh[8] = 240.0f; // (the big boss's 160: a height near the top, as the zombies' 30)
+    ah[8] = 400.0f;
     VirtualProtect(little, AOT_LOOK_SIZE * 2, old, &old);
     Log("Attack on Titan: littlegiant and armorgiant added to mp.dll's monster table (entries %d and %d)", AOT_LOOK_LITTLE,
         AOT_LOOK_ARMOR);
+}
+
+// The titans' animations. Today's scenario monsters look their animations up by name (0x113cc530 caches zbs_idle1,
+// zbs_walk, zbs_run, zbs_attack1_run, death1..., through 0x113d6170 -> 0x113d8490, cdecl (studiohdr, name), -1 when the
+// model has none); the titans' models are older and name them idle, walk, attack1-3, die (the Armored Titan's skills,
+// zbs_sk_at_attack, already use its own names). Not found, they stood in their first pose, and stayed up when they died
+// (third test). The lookup is hooked: for a model whose name has "littlegiant" or "monster/giant" and a name it hasn't,
+// the titan's own name is tried.
+static const DWORD MP_LOOKUP_SEQUENCE = 0x113d8490;
+typedef int(__cdecl* LookupSeqFn)(void* studio, const char* label);
+static LookupSeqFn g_lookupSeq;
+
+static const char* AotTitanSequence(const char* label, bool armored)
+{
+    if (!label)
+        return nullptr;
+    if (!_stricmp(label, "zbs_idle1") || !_stricmp(label, "zbs_idle") || !_stricmp(label, "turnL") || !_stricmp(label, "turnR"))
+        return "idle";
+    if (!_strnicmp(label, "zbs_walk", 8) || !_strnicmp(label, "zbs_run", 7) || !_stricmp(label, "zbs_attack_walk") ||
+        !_strnicmp(label, "zbs_skill1_", 11) || !_stricmp(label, "zbs_climb") || !_stricmp(label, "zbs_skill_dash"))
+        return "walk";
+    if (!_strnicmp(label, "zbs_attack1", 11))
+        return "attack1";
+    if (!_strnicmp(label, "zbs_attack2", 11))
+        return "attack2";
+    if (!_strnicmp(label, "zbs_attack3", 11))
+        return armored ? "attack_combo" : "attack3";
+    if (!_strnicmp(label, "death", 5) || !_stricmp(label, "gutshot"))
+        return "die";
+    return nullptr;
+}
+
+static int __cdecl HookedLookupSequence(void* studio, const char* label)
+{
+    int seq = g_lookupSeq(studio, label);
+    if (seq != -1 || !studio || !Readable((char*)studio + 8, 64))
+        return seq;
+    const char* model = (const char*)studio + 8; // studiohdr_t name
+    bool little = strstr(model, "littlegiant") != nullptr, armored = !little && strstr(model, "monster/giant") != nullptr;
+    if (!little && !armored)
+        return seq;
+    const char* own = AotTitanSequence(label, armored);
+    if (!own)
+        return seq;
+    seq = g_lookupSeq(studio, own);
+    static int reports = 0;
+    if (reports++ < 30)
+        Log("Attack on Titan: %s has no '%s': its '%s' (%d) instead", little ? "a titan" : "the Armored Titan", label, own, seq);
+    return seq;
+}
+
+static void AotHookAnimations()
+{
+    if (g_lookupSeq)
+        return;
+    const unsigned char pre[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x40 }; // push ebp; mov ebp, esp; sub esp, 0x40
+    g_lookupSeq = (LookupSeqFn)DetourChecked(MP_LOOKUP_SEQUENCE, pre, sizeof(pre), (void*)HookedLookupSequence,
+                                             "Attack on Titan animations");
+    Log("Attack on Titan: the titans' animations %s", g_lookupSeq ? "found by their own names" : "left as they are");
 }
 
 struct AotHook
@@ -252,6 +320,25 @@ static void AotPrecache(PrecacheFn model)
 // buttons). Its stab is off (the wiki: no secondary in Attack on Titan, the right mouse button is the gear's): the knife's
 // next secondary attack (weapon +0x13c, gun_fixes.inl) kept ahead.
 static const int AOT_KNIFE_BUYS = 3;
+// The knife row a player's melee weapon is: player +0x2194 (0x110971a0 reads it for a human; the deploy, 0x110af060 for
+// a knife with no helper, takes its models from that row). The game fills it from the loadout the client sends
+// (0x114bc290); item 596 came out as row 0, the standard knife (third test: "looks like a normal knife"), since nothing
+// turns InGameID 4022 into row 23. So on at_attack botassist sets row 23 itself for every living human and tells that
+// player's client, as the game's knife deploys do (message 0x121d2988: byte 0x14, byte the row), then takes the knife out
+// once per life (the Snap Blade is what one spawns with in this mode).
+static const int PLAYER_KNIFE_ROW = 0x2194;
+static const DWORD MP_MSG_KNIFE = 0x121d2988;
+static void AotTellKnifeRow(void* e, int row)
+{
+    int msg = *(int*)(MP_MSG_KNIFE + g_mpDelta);
+    if (msg <= 0 || !g_MessageBegin || !g_WriteByte || !g_MessageEnd)
+        return;
+    g_MessageBegin(1 /* MSG_ONE */, msg, nullptr, e);
+    g_WriteByte(0x14);
+    g_WriteByte(row);
+    g_MessageEnd();
+}
+
 static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, float now)
 {
     if (g_aotKnifeMap.empty())
@@ -259,40 +346,54 @@ static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, fl
     const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     if (!map || _stricmp(map, g_aotKnifeMap.c_str()))
         return;
-    bool item = g_snapRowMp;
-    const char* want = item ? kAotViewKnife : "models/v_knife.mdl";
-    const char* view = String(F<int>(v, AOT_EV_VIEWMODEL));
-    if (view && *view && (item || view != kAotViewKnife))
-        h.ownView = view;
-    bool melee = AotHoldsMelee(p);
     const char* name = String(F<int>(v, EV_NETNAME));
-    bool other = melee && !h.ownView.empty() && _stricmp(h.ownView.c_str(), want);
-    if ((h.buys == 0 || other) && h.buys < AOT_KNIFE_BUYS && now >= h.buyAt)
+    bool melee = AotHoldsMelee(p);
+    const char* view = String(F<int>(v, AOT_EV_VIEWMODEL));
+    const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
+    if (g_snapRowMp && Readable(p + PLAYER_KNIFE_ROW, 4))
     {
+        int& row = *(int*)(p + PLAYER_KNIFE_ROW);
+        if (row != KNIFE_ROW_SNAP)
+        {
+            static int reports = 0;
+            if (reports++ < 40)
+                Log("Attack on Titan: '%s' gets the Snap Blade (knife row %d -> %d)", name, row, KNIFE_ROW_SNAP);
+            row = KNIFE_ROW_SNAP;
+            AotTellKnifeRow(e, KNIFE_ROW_SNAP);
+        }
+        if (now >= h.buyAt && h.buys == 0)
+        {
+            h.buys = 1; // once per life: the Snap Blade in hand
+            if (!melee)
+                FakeCommand(e, "weapon_knife");
+        }
+    }
+    else if ((h.buys == 0 || (melee && !h.ownView.empty() && _stricmp(h.ownView.c_str(), "models/v_knife.mdl"))) &&
+             h.buys < AOT_KNIFE_BUYS && now >= h.buyAt)
+    {
+        // the row couldn't be written: the standard knife (the Snap Blade's animation order), wearing its models below
         h.buys++;
         h.buyAt = now + 1.5f;
-        static int reports = 0;
-        if (reports++ < 40)
-            Log("Attack on Titan: '%s' (melee weapon %s): %s bought (try %d)", name,
-                h.ownView.empty() ? "not seen yet" : h.ownView.c_str(),
-                item ? "the Snap Blade (item 596)" : "the standard knife", h.buys);
-        BuyAs(e, item ? AOT_SNAP_BLADE : AOT_STANDARD_KNIFE);
-        return; // the new knife's deploy sets its own models: seen next frame
+        Log("Attack on Titan: '%s' (melee weapon %s): the standard knife bought (try %d)", name,
+            h.ownView.empty() ? "not seen yet" : h.ownView.c_str(), h.buys);
+        BuyAs(e, AOT_STANDARD_KNIFE);
+        return;
     }
+    if (view && *view && view != kAotViewKnife && strcmp(view, kAotViewKnife))
+        h.ownView = view;
     if (!melee)
         return;
     unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
     if (w && Readable(w + WPN_NEXT_SECONDARY, 4) && *(float*)(w + WPN_NEXT_SECONDARY) < 0.5f)
         *(float*)(w + WPN_NEXT_SECONDARY) = 0.5f; // no stab
-    if (item || (view && !strcmp(view, kAotViewKnife)))
-        return; // the item shows its own models
-    const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
+    if (view && !strcmp(view, kAotViewKnife))
+        return;
+    // a knife deployed before its row changed, or the stand-in: the Snap Blade's models on it
     F<int>(v, AOT_EV_VIEWMODEL) = (int)(kAotViewKnife - base);
     F<int>(v, EV_WEAPONMODEL) = (int)(kAotPlayerKnife - base);
     static int reports = 0;
     if (reports++ < 20)
-        Log("Attack on Titan: '%s' holds the Snap Blade costume (the knife's own: %s%s)", name, view ? view : "-",
-            h.buys >= AOT_KNIFE_BUYS && _stricmp(h.ownView.c_str(), want) ? ", the standard knife couldn't be bought" : "");
+        Log("Attack on Titan: '%s' holds the Snap Blade (its models put on %s)", name, view ? view : "-");
 }
 
 // is that eye at the nape: close, and behind or above the head rather than in front of the face
@@ -539,14 +640,21 @@ static bool AotDriveBot(void* bot, BotState& st, float* aim, float& fwd, float& 
     static std::map<void*, float> knifeAt;
     if (!AotHoldsMelee(p) && now >= knifeAt[bot])
     {
-        knifeAt[bot] = now + 1.0f;
-        FakeCommand(bot, "slot3");
+        // "slot3" left them with their guns (third test); the weapon's name works, as Bazooka Battle's weapon_bazooka
+        knifeAt[bot] = now + 0.5f;
+        FakeCommand(bot, "weapon_knife");
+        static int reports = 0;
+        if (reports++ < 20)
+            Log("Attack on Titan: '%s' takes the Snap Blade out for a titan", String(F<int>(Vars(bot), EV_NETNAME)));
     }
     V3 fw;
-    V3 nape = AotNape(Vars(titan), &fw);
-    V3 perch = nape - fw * 45.0f + V3{ 0, 0, 12 }; // behind the neck, a little above
-    float dNape = Len(nape - eye);
-    if (dNape < AOT_BOT_SLASH && AotHoldsMelee(p))
+    unsigned char* tv = Vars(titan);
+    V3 nape = AotNape(tv, &fw);
+    // the perch: on top of the titan's box, just behind the neck. A point behind the neck is inside the box (the hull
+    // covers the whole body), so the bots flew face first into the titan and stuck there (third test).
+    float top = ((float*)(tv + EV_ABSMAX))[2];
+    V3 perch = { nape.x - fw.x * 20.0f, nape.y - fw.y * 20.0f, top + 40.0f };
+    if (AotHoldsMelee(p) && AotAtNape(tv, eye))
     {
         // there: keep hanging behind the neck and slash it
         h.botHold = true;

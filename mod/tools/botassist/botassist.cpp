@@ -3497,6 +3497,7 @@ static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotPatchSnapRow(DWORD delta);     // modes/attack_on_titan.inl (the Snap Blade, knife row 23)
+static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
 static void InstallBeastBotClass(DWORD delta);
@@ -5700,6 +5701,7 @@ static void HookBotManager(DWORD delta)
     InstallAllStarTables(delta);
     AotPatchAppearances(delta);
     AotPatchSnapRow(delta);
+    AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
     for (DWORD vt : MP_ZBBOTMGR_VTABLES)

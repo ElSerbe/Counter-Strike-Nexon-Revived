@@ -1552,6 +1552,17 @@ botassist writes the Snap Blade's models into that row (only when they're in the
 at_attack botassist buys item_596 for every human each life. Nothing existing is replaced. The standard knife item 161
 dressed as it is the fallback when the row isn't the expected one.
 
+Third test: buying item_596 gave row 0 (the knife row is player +0x2194, filled from the loadout the client sends; nothing
+turns InGameID 4022 into 23). So on at_attack botassist sets +0x2194 = 23 for every living human, tells the client like
+the game's knife deploys do (message 0x121d2988: byte 0x14, byte the row) and takes the knife out once per life.
+
+The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
+0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood
+in one pose and didn't fall when they died: the lookup is hooked to try the titan's own name (AotTitanSequence). Their
+hulls come from the models' boxes now (little titan -64,-64,-1..64,64,250; Armored Titan -80,-80,-49..80,80,420): the
+big boss's hull left the little titan 32 units in the air. Bots take the knife out with weapon_knife (slot3 did
+nothing) and hook to a perch on top of the titan's box behind the neck (a point behind the neck is inside the box).
+
 The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive. The original 
 table ends the zombies' rows at 80 s and starts the titans' at 90, so the first test ended before any titan. 
 gen_lost_content.py writes a fixed maps/zbs_wave_at_attack.cso to mod/tools/data/lostcso/override (rows that meet, the 
