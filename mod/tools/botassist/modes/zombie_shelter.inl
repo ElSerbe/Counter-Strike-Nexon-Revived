@@ -929,7 +929,8 @@ struct ShGrant
 {
     int id, level;
 };
-static const ShGrant kBotGrants[] = { { 9, 3 }, { 10, 3 }, { 0, 3 }, { 1, 3 }, { 2, 3 }, { 16, 1 }, { 30, 1 }, { 24, 1 } };
+// (+ 2026-11-29: DEX Enhancement 3, faster on the map, and Loot 3, the "scavenger" skill: zombies drop resources)
+static const ShGrant kBotGrants[] = { { 9, 3 }, { 10, 3 }, { 0, 3 }, { 1, 3 }, { 2, 3 }, { 16, 1 }, { 30, 1 }, { 24, 1 }, { 13, 3 }, { 11, 3 } };
 static const ShGrant kBuilderGrants[] = { { 18, 3 }, { 19, 3 }, { 20, 3 } };
 static void* ShTeamBuilder(int team);
 static const char* ShSkillBlock(void* bot, int id);
@@ -1844,7 +1845,10 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
             goal->id, ShRowName(goal->id), goal->wood, goal->iron, goal->power, ShStorage(rules, team, 0),
             ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1), ShPowerFree(rules, team));
     // room for it: a storage when the storage can't hold its cost (the tiers cost 40, 70 and 125)
-    bool full = ShStorage(rules, team, 0) >= ShStorageMax(rules, team, 0) || ShStorage(rules, team, 1) >= ShStorageMax(rules, team, 1);
+    // The shelter's next step comes first (the user, 2026-11-29): its cost stays in the storage (g_shReserve) and nothing
+    // else spends it. A storage only when the step's cost doesn't fit, or when both wood and iron are full: wood at 100/100
+    // with no iron was taken for "the storage is full" and a storage was built again and again with the iron the step needed.
+    bool full = ShStorage(rules, team, 0) >= ShStorageMax(rules, team, 0) && ShStorage(rules, team, 1) >= ShStorageMax(rules, team, 1);
     bool tooSmall = goal && goal->global && (ShStorageMax(rules, team, 0) < goal->wood || ShStorageMax(rules, team, 1) < goal->iron);
     std::vector<int> first;
     if ((tooSmall && byClass["shelter_team_warehouse"] < 6) || (full && byClass["shelter_team_warehouse"] < 3))
@@ -1872,7 +1876,8 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
                     if (r.spot != type || r.id == 0 || (have && r.tier <= have->tier) || !ShRowAllowed(bot, r, tier, byRow) ||
                         ShBanned(r.id, s.id, now) || (best && r.tier >= best->tier))
                         continue;
-                    bool essential = (goal && r.id == goal->id) || type == 6;
+                    // (a generator only while power is short for the next step: four went up at once with its iron)
+                    bool essential = (goal && r.id == goal->id) || (type == 6 && ShPowerFree(rules, team) < (goal ? goal->power : 0) + 10);
                     if ((pass == 0) != essential)
                         continue;
                     if (ShCanAfford(rules, bot, team, r, !essential))
@@ -1889,7 +1894,10 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
     {
         const ShBuildRow* r = ShRow(id);
         V3 at;
-        if (!r || !ShRowAllowed(bot, *r, tier, byRow) || !ShCanAfford(rules, bot, team, *r) || ShBanned(id, 0, now) || !ShFreeSpot(home, at))
+        // (a storage the step needs uses the reserve; the medical facility only what's above it)
+        bool reserved = !(id == 18 && tooSmall);
+        if (!r || !ShRowAllowed(bot, *r, tier, byRow) || !ShCanAfford(rules, bot, team, *r, reserved) || ShBanned(id, 0, now) ||
+            !ShFreeSpot(home, at))
             continue;
         plan = ShPlan{ 2, id, -1, at };
         plan.countBefore = byClass[r->cls];
@@ -1945,7 +1953,7 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
         int id = ShBestOfFamily(rules, bot, SHF_TURRET, tier, byRow, turrets >= 2);
         const ShBuildRow* r = id >= 0 ? ShRow(id) : nullptr;
         V3 at;
-        if (r && (turrets >= 2 || ShCanAfford(rules, bot, team, *r)) && !ShBanned(id, 0, now) && ShFreeSpot(home, at))
+        if (r && ShCanAfford(rules, bot, team, *r, true) && !ShBanned(id, 0, now) && ShFreeSpot(home, at))
         {
             plan = ShPlan{ 2, id, -1, at };
             plan.countBefore = byClass[r->cls];
@@ -2370,7 +2378,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                 ShSay(bot, b, SAY_DEPOSIT, 25.0f, "Dropped off %d wood and %d iron. Storage: wood %d/%d, iron %d/%d.", put0, put1,
                       ShStorage(rules, team, 0), ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1));
         }
-        else
+        else if (!room[0] && !room[1])
             ShSay(bot, b, SAY_STORAGE_FULL, 90.0f, "The storage is full (wood %d/%d, iron %d/%d). We need another storage!",
                   ShStorage(rules, team, 0), ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1));
     }
@@ -2647,6 +2655,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             // strict look finds nothing (all taken, near a turret, banned), a second one over the whole map takes what
             // it can, rather than the bot standing in the shelter
             int why[8] = {}; // up, unreachable/skill/useless, taken, carrying full, turret, banned, storage full, found
+            bool lacks[2] = { ShStorage(rules, team, 0) < g_shReserve.wood, ShStorage(rules, team, 1) < g_shReserve.iron };
             for (int pass = 0; pass < 2 && !object; pass++)
             {
                 float best = 1e9f, bestCrowded = 1e9f;
@@ -2687,8 +2696,11 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                     if (t >= 0 && !room[t])
                     {
                         why[6] += !pass;
-                        d += 1500.0f;
+                        d += 4000.0f;
                     }
+                    // (the shelter's next step short of iron and not of wood: iron first, and the other way round)
+                    else if (t >= 0 && lacks[1 - t] && !lacks[t])
+                        d += 900.0f;
                     if (pass && (turret || (ban != g_shBanned.end() && now < ban->second)))
                         d += 3000.0f;
                     bool crowd = turret || ShDangerous(danger, Center(e), hasGun);
@@ -2944,6 +2956,11 @@ static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 m
         int wood = *(int*)(row + 4), iron = *(int*)(row + 8);
         if (wood < 0 || wood > 300 || iron < 0 || iron > 300)
             return;
+        // the shelter's next step keeps its cost in the storage: a craft uses what it carries and what's above that (the
+        // pistol, when it has no gun, goes ahead)
+        int spareW = ShStorage(rules, team, 0) - g_shReserve.wood, spareI = ShStorage(rules, team, 1) - g_shReserve.iron;
+        if (n != 2 && (ShCarried(rules, bot, 0) + (spareW > 0 ? spareW : 0) < wood || ShCarried(rules, bot, 1) + (spareI > 0 ? spareI : 0) < iron))
+            continue;
         if (ShCarried(rules, bot, 0) < wood || ShCarried(rules, bot, 1) < iron)
             ShWithdraw(rules, bot, wood, iron);
         bool prs = (b.crafted & (1 << 8)) != 0;

@@ -210,9 +210,12 @@ static void ShNestReport(void* e)
 static bool ShNestTurret(void* e, int team)
 {
     const char* cls = ClassName(e);
+    // (the nests' towers are shelter_team_gasturret, zb_gastower.mdl, 1000 health, team 0: the debug log of the third
+    // test; the teams' own turrets share the prefix, so the others of it are left out)
     if (!cls || !strstr(cls, "turret") || strstr(cls, "missile") || strstr(cls, "ammo") || strstr(cls, "_point") ||
-        strstr(cls, "manager") || strstr(cls, "btn") || strstr(cls, "spawn") || !strncmp(cls, "shelter_team_", 13) ||
-        !strncmp(cls, "weapon_", 7) || !strncmp(cls, "sfturret", 8))
+        strstr(cls, "manager") || strstr(cls, "btn") || strstr(cls, "spawn") ||
+        (!strncmp(cls, "shelter_team_", 13) && strcmp(cls, "shelter_team_gasturret")) || !strncmp(cls, "weapon_", 7) ||
+        !strncmp(cls, "sfturret", 8))
         return false;
     ShNestReport(e);
     unsigned char* v = Vars(e);
