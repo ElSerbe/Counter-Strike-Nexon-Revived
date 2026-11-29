@@ -1,0 +1,61 @@
+# Custom weapons (mods)
+
+botassist (`custom_weapons.inl`) plays weapons that are defined only by data. Each mod is a folder with a `mod.json`:
+
+- `<game>\Bin\botassist_mods\<mod>\mod.json`: the mods that ship with CSNZ Revived (this folder, copied by the patcher).
+- `<game>\Mods\<mod>\mod.json`: your own. A weapon with the same `id` as an earlier one replaces it.
+
+The files are read again at every map, so you can edit a weapon and load a map to try it. In a match, type in the console:
+
+- `cw_list`: every custom weapon, and whether it's on this map.
+- `cw_give <id>`: the weapon in your knife's place until you die.
+
+## How it works
+
+The game can only hold weapons of its own classes. A custom weapon rides on one of them, its **carrier**. For now that's the knife (melee slot). Nothing of the game is taken over: no item number and no weapon row change. The carrier is the plain standard knife, bought for that player. The knife's own attacks are held back, and botassist plays the custom weapon on the server: its models, its animations (by name), its sounds, its hits and its damage.
+
+## Format
+
+```json
+{
+  "name": "My mod",
+  "weapons": [
+    {
+      "id": "myblade",                       // unique, lower case
+      "name": "My Blade",
+      "carrier": "knife",                    // only "knife" for now
+      "carrierItem": 161,                    // the item bought to carry it (161 = the standard knife)
+      "carrierView": ["models/v_knife.mdl", "models/v_knife_w.mdl"],  // the carrier's own view models; another knife in hand is replaced
+      "maps": ["at_attack", "zm_*"],         // optional: only these maps (a trailing * matches the start); none = every map
+      "viewModel": "models/v_myblade.mdl",   // first person
+      "playerModel": "models/p_myblade.mdl", // third person (optional)
+      "idle": "idle",                        // animation names in the view model, or numbers
+      "draw": "draw",
+      "drawTime": 0.8,                       // seconds before the first attack
+      "drawSounds": [],                      // optional (a draw sound is often an event in the model already)
+      "primary": {                           // left mouse button
+        "type": "melee",                     // only "melee" for now
+        "damage": 80,
+        "range": 90,                         // units from the eye
+        "rate": 0.5,                         // seconds between attacks
+        "hitDelay": 0.1,                     // seconds from the swing to the hit
+        "spread": 8,                         // degrees around the aim also checked (more forgiving)
+        "animations": ["slash1", "slash2"],  // taken in turns
+        "sounds": {
+          "swing": [],                       // on every swing
+          "miss": ["weapons/myblade_miss.wav"],
+          "hit": ["weapons/myblade_hit1.wav", "weapons/myblade_hit2.wav"],  // one at random
+          "hitWall": ["weapons/knife_hitwall1.wav"]
+        }
+      },
+      "secondary": null                      // right mouse button: the same fields, or null for none
+    }
+  ]
+}
+```
+
+Sound names are relative to `sound/`. A weapon whose models aren't in the game's files is left out of that map, and a missing sound is left silent; both are written to `Bin\botassist.log`.
+
+## Files
+
+Today the models and sounds must already be in the game's files: the game's own, or the lost content (`Data\lostcso.nar`). The game reads no loose files, only `.nar` archives. Packing a mod's own files into a `.nar` that loads with it is the next step, and so are guns (hitscan and projectiles), shop items and scripts.

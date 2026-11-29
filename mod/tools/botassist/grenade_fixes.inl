@@ -31,7 +31,7 @@ typedef void* (*CreateNamedFn)(int name, int flag);
 typedef int (*PrecacheFn)(const char* name);
 static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound);
 static void SgPrecache(PrecacheFn model, PrecacheFn sound); // studio_guns.inl
-static void AotPrecache(PrecacheFn model);                    // modes/attack_on_titan.inl
+static void CwPrecache(PrecacheFn model, PrecacheFn sound); // custom_weapons.inl
 static GrenadeThrowFn g_grenadeThrow;
 static ThisFn g_heGrenadePrecache, g_detonateVxl;
 
@@ -92,7 +92,7 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         model("models/ef_beamgunle_wingman.mdl"); // the Giga Break LE's
         SfLsgPrecache(model, sound); // the Gravity Repulsor's effects (scifi_weapons.inl)
         SgPrecache(model, sound);    // the Studio guns' objects and blocks (studio_guns.inl)
-        AotPrecache(model);          // the giant knife on at_attack (modes/attack_on_titan.inl)
+        CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
         g_drumsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)

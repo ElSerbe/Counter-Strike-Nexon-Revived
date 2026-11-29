@@ -6118,6 +6118,8 @@ static void BotControlCommands()
         Log("console: bot_stop, bot_resume, bot_team and bot_scramble set up");
 }
 
+static void CmdCwList(); // custom_weapons.inl
+static void CmdCwGive();
 static void InstallConsoleCommands()
 {
     static const struct { const char* name; void (*fn)(); } cheats[] = {
@@ -6150,17 +6152,19 @@ static void InstallConsoleCommands()
     {
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
-            { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg } };
-        bool have[4] = {};
+            { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive } }; // (cw_*: custom_weapons.inl)
+        const int count = sizeof(ai) / sizeof(ai[0]);
+        bool have[count] = {};
         int m = 0;
         for (CmdFunction* c = *(CmdFunction**)(g_hwLo + HW_CMD_LIST); c && m < 4096; c = c->next, m++)
         {
             if (!Readable(c, sizeof(*c)) || !Readable(c->name, 1))
                 break;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < count; i++)
                 have[i] |= !_stricmp(c->name, ai[i].name);
         }
-        for (int i = 0; i < 4; i++)
+        for (int i = 0; i < count; i++)
             if (!have[i])
                 add2(ai[i].name, ai[i].fn);
     }
@@ -6313,6 +6317,7 @@ static void CommandFile()
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
+#include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 
@@ -6399,6 +6404,7 @@ static void HookedStartFrame()
         ZgFrame();
         WbFrame();
         SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
+        SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
         KnifeFixFrame();
         GrenadeFixFrame();

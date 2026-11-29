@@ -26,15 +26,15 @@
 //     the model of entry -1 is junk, hw.dll+0x740f1b). Entries 97 and 98 repeat 21 and 22 (stamper_zombi_host/origin:
 //     the search stops at the first), so nothing reaches them: they become littlegiant and armorgiant, with the hull of
 //     the big bosses (zbs_bossL_big02, entry 18) and the titans' models and death sounds from the lost content.
-//   - The Snap Blade (AotPrecache, AotKnife): the lost content's v_/p_giantknife.mdl as a costume on the standard knife
-//     (bought each life), its stab off. Never set on a map they weren't precached for (an unprecached model stops the
-//     server).
+//   - The Snap Blade (AotKnife): a custom weapon (custom_weapons.inl, mods/attack_on_titan/mod.json) given to every
+//     human each life and put in hand: the lost content's v_/p_giantknife.mdl, slashes played by botassist (left
+//     button), no stab.
 //   - The rounds and waves (gen_lost_content.py's fixed tables, built into Data/lostcso.nar by the launcher): "roundTime 0"
 //     made a one-minute round, the only one (two tests ended 114 s after spawning, before any titan); the waves' rows
 //     had a gap at 80-90 s. Now a 20-minute round with no gap; the Armored Titan's death ends it.
 // The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
 // Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
-static const float AOT_NAPE_RANGE = 110.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
+static const float AOT_NAPE_RANGE = 140.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
 static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f;
 static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 20.0f, AOT_GAS_AIR = 10.0f,
                    AOT_GAS_GROUND = 30.0f, AOT_GAS_MIN = 8.0f;
@@ -160,8 +160,7 @@ struct AotHook
     V3 anchor = { 0, 0, 0 };   // world point, or offset from anchorEnt's origin
     float gas = 100.0f, lastFrame = 0, ropeAt = 0, hudAt = 0;
     bool wasHeld = false;
-    std::string ownView; // the melee weapon's own view model, as the game last set it (before the Snap Blade's)
-    int buys = 0;        // standard knife buys this life
+    bool given = false; // the Snap Blade, this life
     float buyAt = 0;
     bool wasAlive = false;
 };
@@ -208,83 +207,24 @@ static bool AotHoldsMelee(unsigned char* player)
     return held && held == ItemHandle(player + AOT_KNIFE_SLOT);
 }
 
-static const int AOT_EV_VIEWMODEL = 0xcc;
-static const char kAotViewKnife[] = "models/v_giantknife.mdl";
-static const char kAotPlayerKnife[] = "models/p_giantknife.mdl";
-static std::string g_aotKnifeMap; // the map the giant knife's models were precached for
+// The Snap Blade is every human's weapon on at_attack, the one they spawn with: a custom weapon (custom_weapons.inl)
+// from the mod shipped in Bin/botassist_mods/attack_on_titan/mod.json, with the lost content's models and sounds. It
+// rides on the standard knife without taking anything over (knife row 23, which looked free, is Beast mode's Yeti
+// claws: the user, 2026-11-29); botassist plays its slashes, animations and sounds on the server, and it has no stab
+// (the wiki: no secondary attack in Attack on Titan, the right mouse button is the gear's).
+static const char kAotBlade[] = "snapblade";
 
-// from the map precache hook (grenade_fixes.inl), every map: the giant knife's models when the map is at_attack
-// The Snap Blade (the giant knife) is every human's melee weapon on at_attack, as a costume on the standard knife: there's
-// no weapon of it left (item 596 "giantknife", InGameID 4032, has no knife row in today's mp.dll or client.dll). Knife row
-// 23, which looked free (InGameID 4022, no item, the standard knife's view model and no world model), is Beast mode's Yeti
-// claws (user, 2026-11-29, after a test that wrote the Snap Blade's models into it): rows aren't taken over any more. A
-// weapon of its own waits for the custom weapons package. Each life botassist buys the standard knife (item 161, through
-// the game's own buy command; its animations are in the Snap Blade's order), once after spawning and again while the
-// melee weapon in hand turns out to be another one (the Frostblade played its animations on the wrong buttons), and the
-// knife shows the Snap Blade's models (pev viewmodel 0xcc, weaponmodel 0xd0, set again whenever the game puts its own back).
-// Its stab is off (the wiki: no secondary in Attack on Titan, the right mouse button is the gear's): the knife's next
-// secondary attack (weapon +0x13c, gun_fixes.inl) kept ahead.
-static const int AOT_STANDARD_KNIFE = 161; // Item.csv defaultKnife (InGameID 4000)
-static const int AOT_KNIFE_BUYS = 3;
-
-// from the map precache hook (grenade_fixes.inl), every map: the Snap Blade's models when the map is at_attack
-static void AotPrecache(PrecacheFn model)
+static void AotKnife(void* e, AotHook& h, float now)
 {
-    g_aotKnifeMap.clear();
-    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
-    if (!map || _stricmp(map, "at_attack"))
+    if (h.given || now < h.buyAt)
         return;
-    if (!GameFileExists(kAotViewKnife) || !GameFileExists(kAotPlayerKnife))
-    {
-        Log("Attack on Titan: the Snap Blade's models aren't in the files (Data/lostcso.nar): the knife keeps its own");
+    h.given = true;
+    if (CwGive(e, kAotBlade, true))
         return;
-    }
-    model(kAotViewKnife);
-    model(kAotPlayerKnife);
-    g_aotKnifeMap = map;
-    Log("Attack on Titan: the Snap Blade's models precached");
-}
-
-static void AotKnife(void* e, unsigned char* v, unsigned char* p, AotHook& h, float now)
-{
-    if (g_aotKnifeMap.empty())
-        return;
-    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
-    if (!map || _stricmp(map, g_aotKnifeMap.c_str()))
-        return;
-    const char* name = String(F<int>(v, EV_NETNAME));
-    const char* view = String(F<int>(v, AOT_EV_VIEWMODEL));
-    if (view && *view && strcmp(view, kAotViewKnife))
-        h.ownView = view;
-    bool melee = AotHoldsMelee(p);
-    bool other = melee && !h.ownView.empty() && _stricmp(h.ownView.c_str(), "models/v_knife.mdl");
-    if ((h.buys == 0 || other) && h.buys < AOT_KNIFE_BUYS && now >= h.buyAt)
-    {
-        h.buys++;
-        h.buyAt = now + 1.5f;
-        static int reports = 0;
-        if (reports++ < 40)
-            Log("Attack on Titan: '%s' (melee weapon %s): the standard knife bought for the Snap Blade (try %d)", name,
-                h.ownView.empty() ? "not seen yet" : h.ownView.c_str(), h.buys);
-        BuyAs(e, AOT_STANDARD_KNIFE);
-        if (h.buys == 1)
-            FakeCommand(e, "weapon_knife"); // the Snap Blade is what one spawns with in this mode
-        return; // the new knife's deploy sets its own models: seen next frame
-    }
-    if (!melee)
-        return;
-    unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
-    if (w && Readable(w + WPN_NEXT_SECONDARY, 4) && *(float*)(w + WPN_NEXT_SECONDARY) < 0.5f)
-        *(float*)(w + WPN_NEXT_SECONDARY) = 0.5f; // no stab
-    if (view && !strcmp(view, kAotViewKnife))
-        return;
-    const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
-    F<int>(v, AOT_EV_VIEWMODEL) = (int)(kAotViewKnife - base);
-    F<int>(v, EV_WEAPONMODEL) = (int)(kAotPlayerKnife - base);
     static int reports = 0;
-    if (reports++ < 20)
-        Log("Attack on Titan: '%s' holds the Snap Blade (the knife's own: %s%s)", name, view ? view : "-",
-            h.buys >= AOT_KNIFE_BUYS && other ? ", the standard knife couldn't be bought" : "");
+    if (reports++ < 3)
+        Log("Attack on Titan: the Snap Blade isn't ready on this map (its mod.json, or the lost content's files, are "
+            "missing): the knife stays the knife");
 }
 
 // is that eye at the nape: close, and behind or above the head rather than in front of the face
@@ -391,8 +331,7 @@ static void AotGear(void* e, int idx, float now)
         AotRelease(h);
         h.gas = 100.0f;
         h.wasHeld = false;
-        h.buys = 0; // the next life gets the knife again
-        h.ownView.clear();
+        h.given = false; // the next life gets the Snap Blade again
         h.wasAlive = false;
         return;
     }
@@ -407,7 +346,7 @@ static void AotGear(void* e, int idx, float now)
         h.wasAlive = true;
         h.buyAt = now + 1.0f; // the knife a second after spawning
     }
-    AotKnife(e, v, p, h, now);
+    AotKnife(e, h, now);
     if (h.on && (!held || h.gas <= 0 || (h.anchorEnt && !Alive(h.anchorEnt))))
         AotRelease(h);
     bool ground = (F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0;

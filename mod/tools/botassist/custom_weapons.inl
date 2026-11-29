@@ -1,0 +1,965 @@
+// ---------------------------------------------------------------- custom weapons (mods)
+// Weapons of our own, defined by data (a mod's mod.json), played entirely by botassist on the server. The game can only
+// hold weapons of the classes it has, so each custom weapon rides on one of them, its "carrier" (phase 1: the knife,
+// weapon_knife in the melee slot). Nothing of the game is taken over: no item number, no knife row, no class changes
+// for anyone else; the carrier is the plain standard knife, bought for that player (item 161), and botassist knows
+// which players' knives are custom ones. While the carrier is in hand:
+//   - its own attacks and idle are held back (next primary +0x134, next secondary +0x13c, weapon idle +0x144, all
+//     relative to WeaponTimeBase 0x10657cf0 = 0: the knife helper's PrimaryAttack 0x110af2c0 and WeaponIdle 0x110af1e0
+//     set them, and the client's prediction of the knife gets the same numbers), so neither the server nor the client
+//     plays the knife's moves;
+//   - it wears the custom weapon's models (pev viewmodel 0xcc, weaponmodel 0xd0);
+//   - botassist reads the player's buttons (pev +0x1a4) and plays the weapon: the animations by their names in the
+//     view model (read from the .mdl through the game's file system; numbers work too), sent with the game's
+//     SendWeaponAnim (0x1152d030, skiplocal 0: knife_fixes.inl), the player's attack animation (vfunc 0x22c, 5), the
+//     sounds (EmitSound 0x114fe930), the hit (lines from the eye; CBaseEntity::TakeDamage, vtable +0x44, so the game's
+//     rules, weapon_balance.inl and the modes' damage rules all see it), blood or sparks.
+// Mods: <game>\Bin\botassist_mods\<mod>\mod.json (the ones shipped with the mod) and <game>\Mods\<mod>\mod.json (the
+// player's own), read again at each map (a later mod's weapon with the same id replaces an earlier one). The format is
+// in mods/README.md. A weapon is only used on a map its files were precached for (an unprecached model stops the
+// server): its "maps" list, or every map; a weapon whose files the game doesn't have is left out.
+// Phase 1 (2026-11-29): melee weapons on the knife; the Snap Blade (mods/attack_on_titan) is the first, every human's
+// weapon in Attack on Titan (modes/attack_on_titan.inl). Console: cw_list, cw_give <id> (for testing in any mode).
+// Untested in game.
+static const int CW_WPN_NEXT_PRIMARY = 0x134, CW_WPN_NEXT_SECONDARY = 0x13c, CW_WPN_IDLE = 0x144;
+static const int CW_EV_VIEWMODEL = 0xcc, CW_EV_BUTTON = 0x1a4, CW_IN_ATTACK2 = 0x800, CW_KNIFE_SLOT = 0xfb8 + 16 * 3;
+static const int CW_DMG_SLASH = 4, CW_BUYS = 3, CW_DRAW_TRIES = 4;
+
+// ---- a small JSON reader (objects, arrays, strings, numbers, true/false/null)
+struct Jv
+{
+    enum Type { NUL, BOOL, NUM, STR, ARR, OBJ } t = NUL;
+    double n = 0;
+    bool b = false;
+    std::string s;
+    std::vector<Jv> a;
+    std::vector<std::pair<std::string, Jv>> o;
+    const Jv* get(const char* k) const
+    {
+        if (t != OBJ)
+            return nullptr;
+        for (auto& kv : o)
+            if (kv.first == k)
+                return &kv.second;
+        return nullptr;
+    }
+    double num(const char* k, double def) const
+    {
+        const Jv* v = get(k);
+        return v && v->t == NUM ? v->n : def;
+    }
+    std::string str(const char* k, const char* def = "") const
+    {
+        const Jv* v = get(k);
+        return v && v->t == STR ? v->s : def;
+    }
+};
+
+static void JvSpace(const char*& p, const char* e)
+{
+    while (p < e)
+    {
+        if (*p == ' ' || *p == '\t' || *p == '\r' || *p == '\n')
+            p++;
+        else if (p + 1 < e && p[0] == '/' && p[1] == '/') // comments, for people writing mods by hand
+            while (p < e && *p != '\n')
+                p++;
+        else
+            break;
+    }
+}
+
+static bool JvString(const char*& p, const char* e, std::string& out)
+{
+    if (p >= e || *p != '"')
+        return false;
+    p++;
+    while (p < e && *p != '"')
+    {
+        char c = *p++;
+        if (c != '\\')
+        {
+            out += c;
+            continue;
+        }
+        if (p >= e)
+            return false;
+        c = *p++;
+        switch (c)
+        {
+        case 'n': out += '\n'; break;
+        case 't': out += '\t'; break;
+        case 'r': out += '\r'; break;
+        case 'b': out += '\b'; break;
+        case 'f': out += '\f'; break;
+        case 'u':
+        {
+            if (e - p < 4)
+                return false;
+            unsigned cp = (unsigned)strtoul(std::string(p, 4).c_str(), nullptr, 16);
+            p += 4;
+            if (cp < 0x80)
+                out += (char)cp;
+            else if (cp < 0x800)
+                out += (char)(0xc0 | (cp >> 6)), out += (char)(0x80 | (cp & 0x3f));
+            else
+                out += (char)(0xe0 | (cp >> 12)), out += (char)(0x80 | ((cp >> 6) & 0x3f)), out += (char)(0x80 | (cp & 0x3f));
+            break;
+        }
+        default: out += c; break; // \" \\ \/
+        }
+    }
+    if (p >= e)
+        return false;
+    p++;
+    return true;
+}
+
+static bool JvParse(const char*& p, const char* e, Jv& v, int depth)
+{
+    JvSpace(p, e);
+    if (p >= e || depth > 32)
+        return false;
+    if (*p == '{')
+    {
+        v.t = Jv::OBJ;
+        p++;
+        JvSpace(p, e);
+        if (p < e && *p == '}')
+            return ++p, true;
+        for (;;)
+        {
+            std::string k;
+            JvSpace(p, e);
+            if (!JvString(p, e, k))
+                return false;
+            JvSpace(p, e);
+            if (p >= e || *p++ != ':')
+                return false;
+            v.o.emplace_back(k, Jv());
+            if (!JvParse(p, e, v.o.back().second, depth + 1))
+                return false;
+            JvSpace(p, e);
+            if (p < e && *p == ',')
+            {
+                p++;
+                JvSpace(p, e);
+                if (p < e && *p == '}') // a trailing comma
+                    return ++p, true;
+                continue;
+            }
+            return p < e && *p++ == '}';
+        }
+    }
+    if (*p == '[')
+    {
+        v.t = Jv::ARR;
+        p++;
+        JvSpace(p, e);
+        if (p < e && *p == ']')
+            return ++p, true;
+        for (;;)
+        {
+            v.a.emplace_back();
+            if (!JvParse(p, e, v.a.back(), depth + 1))
+                return false;
+            JvSpace(p, e);
+            if (p < e && *p == ',')
+            {
+                p++;
+                JvSpace(p, e);
+                if (p < e && *p == ']')
+                    return ++p, true;
+                continue;
+            }
+            return p < e && *p++ == ']';
+        }
+    }
+    if (*p == '"')
+    {
+        v.t = Jv::STR;
+        return JvString(p, e, v.s);
+    }
+    if (e - p >= 4 && !strncmp(p, "true", 4))
+        return v.t = Jv::BOOL, v.b = true, p += 4, true;
+    if (e - p >= 5 && !strncmp(p, "false", 5))
+        return v.t = Jv::BOOL, v.b = false, p += 5, true;
+    if (e - p >= 4 && !strncmp(p, "null", 4))
+        return v.t = Jv::NUL, p += 4, true;
+    char* end = nullptr;
+    std::string num(p, (std::min)((size_t)(e - p), (size_t)64));
+    v.n = strtod(num.c_str(), &end);
+    if (end == num.c_str())
+        return false;
+    v.t = Jv::NUM;
+    p += end - num.c_str();
+    return true;
+}
+
+// ---- definitions
+struct CwAttack
+{
+    bool on = false;
+    float damage = 0, range = 0, rate = 0.5f, hitDelay = 0, spread = 0;
+    std::vector<std::string> animNames; // names or numbers, as written
+    std::vector<int> anims;             // resolved for this map
+    std::vector<std::string> swing, miss, hit, hitWall;
+};
+
+struct CwDef
+{
+    std::string id, name, mod, carrier = "knife";
+    int carrierItem = 0;
+    std::vector<std::string> carrierViews; // the carrier's own view models ("models/v_knife.mdl"); empty: any
+    std::vector<std::string> maps;         // empty: every map
+    std::string viewModel, playerModel;
+    std::string idleName, drawName;
+    int idle = -1, draw = -1;
+    float drawTime = 0.75f;
+    std::vector<std::string> drawSounds;
+    CwAttack primary, secondary;
+    std::vector<float> seqTime; // seconds of each view model sequence
+    std::vector<bool> seqLoop;
+    std::vector<std::string> seqName;
+    bool ready = false; // precached for this map
+};
+static std::vector<CwDef> g_cwDefs;
+static std::string g_cwMap; // the map the weapons were made ready for
+
+// The engine keeps the pointers it's given (precached names, pev viewmodel/weaponmodel as offsets from the string
+// base): every file name handed to it comes from here, never freed nor moved.
+static const char* CwIntern(const std::string& name)
+{
+    static std::set<std::string> pool;
+    return pool.insert(name).first->c_str();
+}
+
+static std::vector<std::string> CwStrings(const Jv* v)
+{
+    std::vector<std::string> out;
+    if (!v)
+        return out;
+    if (v->t == Jv::STR)
+        out.push_back(v->s);
+    else if (v->t == Jv::NUM)
+        out.push_back(std::to_string((int)v->n));
+    else if (v->t == Jv::ARR)
+        for (auto& x : v->a)
+            if (x.t == Jv::STR)
+                out.push_back(x.s);
+            else if (x.t == Jv::NUM)
+                out.push_back(std::to_string((int)x.n));
+    return out;
+}
+
+static void CwReadAttack(const Jv* j, CwAttack& a)
+{
+    if (!j || j->t != Jv::OBJ)
+        return;
+    std::string type = j->str("type", "melee");
+    if (_stricmp(type.c_str(), "melee"))
+    {
+        Log("custom weapons: attack type '%s' isn't supported yet (melee only): that attack is off", type.c_str());
+        return;
+    }
+    a.on = true;
+    a.damage = (float)j->num("damage", 50);
+    a.range = (float)j->num("range", 80);
+    a.rate = (std::max)(0.05f, (float)j->num("rate", 0.5));
+    a.hitDelay = (std::max)(0.0f, (float)j->num("hitDelay", 0));
+    a.spread = (std::max)(0.0f, (std::min)(45.0f, (float)j->num("spread", 0)));
+    a.animNames = CwStrings(j->get("animations"));
+    if (const Jv* s = j->get("sounds"))
+    {
+        a.swing = CwStrings(s->get("swing"));
+        a.miss = CwStrings(s->get("miss"));
+        a.hit = CwStrings(s->get("hit"));
+        a.hitWall = CwStrings(s->get("hitWall"));
+    }
+}
+
+static void CwLoadFile(const std::string& path, const std::string& modName)
+{
+    FILE* f = fopen(path.c_str(), "rb");
+    if (!f)
+        return;
+    std::string text;
+    char buf[4096];
+    size_t got;
+    while ((got = fread(buf, 1, sizeof(buf), f)) > 0 && text.size() < (1u << 20))
+        text.append(buf, got);
+    fclose(f);
+    if (text.size() >= 3 && (unsigned char)text[0] == 0xef && (unsigned char)text[1] == 0xbb && (unsigned char)text[2] == 0xbf)
+        text.erase(0, 3);
+    Jv root;
+    const char* p = text.c_str();
+    if (!JvParse(p, text.c_str() + text.size(), root, 0) || root.t != Jv::OBJ)
+    {
+        Log("custom weapons: %s isn't valid JSON (near byte %d): left out", path.c_str(), (int)(p - text.c_str()));
+        return;
+    }
+    std::string mod = root.str("name", modName.c_str());
+    const Jv* weapons = root.get("weapons");
+    if (!weapons || weapons->t != Jv::ARR)
+        return;
+    for (auto& w : weapons->a)
+    {
+        if (w.t != Jv::OBJ)
+            continue;
+        CwDef d;
+        d.id = w.str("id");
+        for (auto& ch : d.id)
+            ch = (char)tolower((unsigned char)ch);
+        d.name = w.str("name", d.id.c_str());
+        d.mod = mod;
+        d.carrier = w.str("carrier", "knife");
+        d.carrierItem = (int)w.num("carrierItem", 0);
+        d.carrierViews = CwStrings(w.get("carrierView"));
+        d.maps = CwStrings(w.get("maps"));
+        d.viewModel = w.str("viewModel");
+        d.playerModel = w.str("playerModel");
+        std::vector<std::string> idle = CwStrings(w.get("idle")), draw = CwStrings(w.get("draw"));
+        d.idleName = idle.empty() ? "" : idle[0];
+        d.drawName = draw.empty() ? "" : draw[0];
+        d.drawTime = (float)w.num("drawTime", 0.75);
+        d.drawSounds = CwStrings(w.get("drawSounds"));
+        CwReadAttack(w.get("primary"), d.primary);
+        CwReadAttack(w.get("secondary"), d.secondary);
+        if (d.id.empty() || d.viewModel.empty())
+        {
+            Log("custom weapons: a weapon of %s has no id or viewModel: left out", path.c_str());
+            continue;
+        }
+        if (_stricmp(d.carrier.c_str(), "knife"))
+        {
+            Log("custom weapons: '%s' (%s): carrier '%s' isn't supported yet (knife only): left out", d.id.c_str(),
+                mod.c_str(), d.carrier.c_str());
+            continue;
+        }
+        bool replaced = false;
+        for (auto& old : g_cwDefs)
+            if (old.id == d.id)
+            {
+                Log("custom weapons: '%s' of %s replaces the one of %s", d.id.c_str(), mod.c_str(), old.mod.c_str());
+                old = d;
+                replaced = true;
+            }
+        if (!replaced)
+            g_cwDefs.push_back(d);
+    }
+}
+
+static void CwLoadFolder(const std::string& dir)
+{
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA((dir + "\\*").c_str(), &fd);
+    if (h == INVALID_HANDLE_VALUE)
+        return;
+    std::vector<std::string> names;
+    do
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.')
+            names.push_back(fd.cFileName);
+    while (FindNextFileA(h, &fd));
+    FindClose(h);
+    std::sort(names.begin(), names.end());
+    for (auto& n : names)
+        CwLoadFile(dir + "\\" + n + "\\mod.json", n);
+}
+
+static void CwLoadAll()
+{
+    g_cwDefs.clear();
+    std::string bin = g_dir; // ...\Bin\ (with the slash)
+    while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
+        bin.pop_back();
+    CwLoadFolder(bin + "\\botassist_mods");
+    size_t cut = bin.find_last_of("\\/");
+    if (cut != std::string::npos)
+        CwLoadFolder(bin.substr(0, cut) + "\\Mods");
+}
+
+// ---- the view model's sequences, through the game's file system (the files are in .nar archives)
+static int CwReadInto(void* fs, void* h, char* buf, int size)
+{
+    __try
+    {
+        void** vt = *(void***)fs;
+        int got = size > 0 ? ((FsReadFn)vt[0x5c / 4])(fs, nullptr, buf, size, h) : 0;
+        ((FsCloseFn)vt[0x34 / 4])(fs, nullptr, h);
+        return got;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return -1;
+    }
+}
+
+static unsigned CwFileSize(void* fs, void* h)
+{
+    __try
+    {
+        return ((FsSizeFn)(*(void***)fs)[0x44 / 4])(fs, nullptr, h);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
+static bool GameFileRead(const char* name, std::string& out)
+{
+    out.clear();
+    if (!g_fsSelf || !g_fsOpen)
+        return false;
+    void* h = HookedFsOpenForward(g_fsSelf, name);
+    if (!h)
+        return false;
+    unsigned size = CwFileSize(g_fsSelf, h);
+    if (!size || size > (64u << 20))
+    {
+        CwReadInto(g_fsSelf, h, nullptr, 0);
+        return false;
+    }
+    out.resize(size);
+    int got = CwReadInto(g_fsSelf, h, &out[0], (int)size);
+    if (got != (int)size)
+    {
+        out.clear();
+        return false;
+    }
+    return true;
+}
+
+static void CwReadSequences(CwDef& d)
+{
+    d.seqTime.clear();
+    d.seqLoop.clear();
+    d.seqName.clear();
+    std::string m;
+    if (!GameFileRead(d.viewModel.c_str(), m) || m.size() < 180 || memcmp(m.data(), "IDST", 4))
+    {
+        Log("custom weapons: '%s': %s couldn't be read (animations only by number)", d.id.c_str(), d.viewModel.c_str());
+        return;
+    }
+    int count = *(const int*)(m.data() + 164), index = *(const int*)(m.data() + 168);
+    if (count <= 0 || count > 512 || index < 0 || (size_t)index + (size_t)count * 176 > m.size())
+        return;
+    for (int i = 0; i < count; i++)
+    {
+        const char* s = m.data() + index + i * 176;
+        char label[33] = {};
+        memcpy(label, s, 32);
+        float fps = *(const float*)(s + 32);
+        int flags = *(const int*)(s + 36), frames = *(const int*)(s + 56);
+        d.seqName.push_back(label);
+        d.seqTime.push_back(fps > 0 && frames > 1 ? (frames - 1) / fps : 0.1f);
+        d.seqLoop.push_back((flags & 1) != 0); // STUDIO_LOOPING
+    }
+}
+
+static int CwSequence(const CwDef& d, const std::string& name)
+{
+    if (name.empty())
+        return -1;
+    bool digits = true;
+    for (char c : name)
+        digits &= c >= '0' && c <= '9';
+    if (digits)
+        return atoi(name.c_str());
+    for (size_t i = 0; i < d.seqName.size(); i++)
+        if (!_stricmp(d.seqName[i].c_str(), name.c_str()))
+            return (int)i;
+    Log("custom weapons: '%s': %s has no animation '%s'", d.id.c_str(), d.viewModel.c_str(), name.c_str());
+    return -1;
+}
+
+static float CwSeqTime(const CwDef& d, int seq, float def)
+{
+    return seq >= 0 && seq < (int)d.seqTime.size() ? d.seqTime[seq] : def;
+}
+
+static bool CwMapMatches(const CwDef& d, const char* map)
+{
+    if (d.maps.empty())
+        return true;
+    for (auto& m : d.maps)
+    {
+        size_t n = m.size();
+        if (n && m[n - 1] == '*' ? !_strnicmp(map, m.c_str(), n - 1) : !_stricmp(map, m.c_str()))
+            return true;
+    }
+    return false;
+}
+
+static bool CwSoundsThere(const std::vector<std::string>& list, std::vector<std::string>& missing)
+{
+    for (auto& s : list)
+        if (!GameFileExists(("sound/" + s).c_str()))
+            missing.push_back(s);
+    return missing.empty();
+}
+
+static std::vector<std::string> CwDefSounds(const CwDef& d)
+{
+    std::vector<std::string> sounds = d.drawSounds;
+    for (const CwAttack* a : { &d.primary, &d.secondary })
+        for (auto* l : { &a->swing, &a->miss, &a->hit, &a->hitWall })
+            sounds.insert(sounds.end(), l->begin(), l->end());
+    return sounds;
+}
+
+// from the map precache hook (grenade_fixes.inl), every map: the mods read again, the weapons of this map precached
+static void CwPrecache(PrecacheFn model, PrecacheFn sound)
+{
+    const char* map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (map && !g_cwMap.empty() && !_stricmp(map, g_cwMap.c_str()))
+    {
+        // the precache again on the same map (a grenade spawned later): the same names, nothing new (a new name after
+        // the map's start stops the server)
+        for (auto& d : g_cwDefs)
+            if (d.ready)
+            {
+                model(CwIntern(d.viewModel));
+                if (!d.playerModel.empty())
+                    model(CwIntern(d.playerModel));
+                for (auto& snd : CwDefSounds(d))
+                    sound(CwIntern(snd));
+            }
+        return;
+    }
+    g_cwMap = map ? map : "";
+    CwLoadAll();
+    int ready = 0;
+    for (auto& d : g_cwDefs)
+    {
+        d.ready = false;
+        if (!map || !CwMapMatches(d, map))
+            continue;
+        if (!GameFileExists(d.viewModel.c_str()) || (!d.playerModel.empty() && !GameFileExists(d.playerModel.c_str())))
+        {
+            Log("custom weapons: '%s' (%s): its models aren't in the game's files: not on this map", d.id.c_str(), d.mod.c_str());
+            continue;
+        }
+        std::vector<std::string> sounds = CwDefSounds(d);
+        std::vector<std::string> missing;
+        CwSoundsThere(sounds, missing);
+        for (auto& s : missing)
+        {
+            Log("custom weapons: '%s': sound/%s isn't in the game's files (left silent)", d.id.c_str(), s.c_str());
+            for (CwAttack* a : { &d.primary, &d.secondary })
+                for (auto* l : { &a->swing, &a->miss, &a->hit, &a->hitWall })
+                    l->erase(std::remove(l->begin(), l->end(), s), l->end());
+            d.drawSounds.erase(std::remove(d.drawSounds.begin(), d.drawSounds.end(), s), d.drawSounds.end());
+        }
+        model(CwIntern(d.viewModel));
+        if (!d.playerModel.empty())
+            model(CwIntern(d.playerModel));
+        for (auto& s : sounds)
+            if (std::find(missing.begin(), missing.end(), s) == missing.end())
+                sound(CwIntern(s));
+        CwReadSequences(d);
+        d.idle = CwSequence(d, d.idleName);
+        d.draw = CwSequence(d, d.drawName);
+        for (CwAttack* a : { &d.primary, &d.secondary })
+        {
+            a->anims.clear();
+            for (auto& n : a->animNames)
+            {
+                int seq = CwSequence(d, n);
+                if (seq >= 0)
+                    a->anims.push_back(seq);
+            }
+        }
+        d.ready = true;
+        ready++;
+        Log("custom weapons: '%s' (%s, %s) ready: %d animations in %s (idle %d, draw %d, attacks %d/%d)", d.id.c_str(),
+            d.name.c_str(), d.mod.c_str(), (int)d.seqName.size(), d.viewModel.c_str(), d.idle, d.draw,
+            (int)d.primary.anims.size(), (int)d.secondary.anims.size());
+    }
+    if (!g_cwDefs.empty())
+        Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
+}
+
+static int CwFind(const char* id)
+{
+    for (size_t i = 0; i < g_cwDefs.size(); i++)
+        if (!_stricmp(g_cwDefs[i].id.c_str(), id))
+            return (int)i;
+    return -1;
+}
+
+// ---- players
+struct CwPlayer
+{
+    int def = -1;
+    int buys = 0, drawTries = 0;
+    float buyAt = 0, drawAt = 0;
+    bool drawWanted = false;
+    void* weapon = nullptr; // the carrier in hand, dressed
+    std::string ownView;    // the carrier's own view model, as the game last set it
+    float nextAttack = 0, idleAt = 0, hitAt = 0;
+    int combo = 0;
+    CwAttack* pending = nullptr; // a swing whose hit comes at hitAt
+};
+static CwPlayer g_cw[65];
+
+static int CwIndex(void* e)
+{
+    int i = g_IndexOfEdict ? g_IndexOfEdict(e) : 0;
+    return i >= 1 && i <= 64 ? i : 0;
+}
+
+static bool CwMapIsCurrent()
+{
+    const char* map = g_pGlobals && *g_pGlobals ? String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)) : nullptr;
+    return map && !_stricmp(map, g_cwMap.c_str());
+}
+
+// the custom weapon <id> for that player, carried by its knife; draw: put it in hand. False when it isn't on this map.
+static bool CwGive(void* e, const char* id, bool draw)
+{
+    int i = CwIndex(e), d = CwFind(id);
+    if (!i || d < 0 || !g_cwDefs[d].ready || !CwMapIsCurrent())
+        return false;
+    CwPlayer& s = g_cw[i];
+    s = CwPlayer();
+    s.def = d;
+    s.buyAt = Now();
+    s.drawWanted = draw;
+    static int reports = 0;
+    if (reports++ < 60)
+        Log("custom weapons: '%s' gets the %s (%s)", String(F<int>(Vars(e), EV_NETNAME)), g_cwDefs[d].name.c_str(), id);
+    return true;
+}
+
+static bool CwHas(void* e, const char* id)
+{
+    int i = CwIndex(e);
+    return i && g_cw[i].def >= 0 && !_stricmp(g_cwDefs[g_cw[i].def].id.c_str(), id);
+}
+
+static void CwSound(void* e, const std::vector<std::string>& list)
+{
+    if (list.empty())
+        return;
+    SfSound(e, CwIntern(list[rand() % list.size()]));
+}
+
+static void CwSendAnim(void* weapon, int anim)
+{
+    if (anim < 0)
+        return;
+    __try
+    {
+        if (g_sendWeaponAnim)
+            g_sendWeaponAnim(weapon, nullptr, anim, 0);
+        else
+            ((SendWeaponAnimFn)(MP_SEND_WEAPON_ANIM + g_mpDelta))(weapon, nullptr, anim, 0);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void CwPlayerAnim(unsigned char* p)
+{
+    __try
+    {
+        ((SgSetAnimFn)(*(void***)p)[PL_VT_SETANIMATION])(p, nullptr, 5); // PLAYER_ATTACK1
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void CwEffect(int type, V3 at, V3 dir)
+{
+    if (!g_MessageBegin || !g_WriteCoord)
+        return;
+    g_MessageBegin(0 /* MSG_BROADCAST */, 23 /* SVC_TEMPENTITY */, nullptr, nullptr);
+    g_WriteByte(type);
+    g_WriteCoord(at.x);
+    g_WriteCoord(at.y);
+    g_WriteCoord(at.z);
+    if (type == 101) // TE_BLOODSTREAM: direction, colour, speed
+    {
+        g_WriteCoord(dir.x);
+        g_WriteCoord(dir.y);
+        g_WriteCoord(dir.z);
+        g_WriteByte(70);
+        g_WriteByte(120);
+    }
+    g_MessageEnd();
+}
+
+static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
+{
+    __try
+    {
+        TakeDamageFn fn = (TakeDamageFn)(*(void***)victim)[0x44 / 4];
+        fn(victim, nullptr, attackerPev, attackerPev, damage, CW_DMG_SLASH, 0);
+        return 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return GetExceptionCode();
+    }
+}
+
+// the swing's hit: lines from the eye along the view (and around it, within the spread), the first thing that can take
+// damage gets it; else the wall
+static void CwHit(void* e, const CwDef& d, const CwAttack& a)
+{
+    unsigned char* v = Vars(e);
+    float* va = (float*)(v + EV_VANGLE);
+    V3 eye = Eye(e);
+    float offs[5][2] = { { 0, 0 }, { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
+    TraceResult wall = {};
+    bool hitWall = false;
+    for (auto& o : offs)
+    {
+        if ((o[0] || o[1]) && a.spread <= 0)
+            break;
+        float pitch = va[0] + o[0] * a.spread * 0.5f, yaw = va[1] + o[1] * a.spread;
+        V3 dir = { cosf(yaw / RAD) * cosf(pitch / RAD), sinf(yaw / RAD) * cosf(pitch / RAD), -sinf(pitch / RAD) };
+        TraceResult tr;
+        Trace(eye, eye + dir * a.range, e, 0, tr);
+        if (tr.flFraction >= 1.0f && !tr.fStartSolid)
+            continue;
+        void* hit = tr.pHit;
+        if (hit && hit != e && F<float>(Vars(hit), EV_TAKEDAMAGE) != 0.0f && PrivateOf(hit))
+        {
+            V3 at = Vec(tr.vecEndPos);
+            DWORD code = CwTakeDamage(PrivateOf(hit), v, a.damage);
+            CwSound(e, a.hit);
+            if (F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER))
+                CwEffect(101, at, dir * -1.0f);
+            static int reports = 0;
+            if (reports++ < 40 || code)
+                Log("custom weapons: '%s' hits %s with the %s (%.0f damage)%s", String(F<int>(v, EV_NETNAME)),
+                    String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), a.damage, code ? " - TakeDamage faulted" : "");
+            return;
+        }
+        if (!hitWall && (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f))
+        {
+            wall = tr;
+            hitWall = true;
+        }
+    }
+    if (hitWall)
+    {
+        CwSound(e, a.hitWall.empty() ? a.miss : a.hitWall);
+        CwEffect(9 /* TE_SPARKS */, Vec(wall.vecEndPos), V3{ 0, 0, 0 });
+    }
+    else
+        CwSound(e, a.miss);
+}
+
+static bool CwHoldsKnife(unsigned char* p)
+{
+    if (!p || !Readable(p + CW_KNIFE_SLOT + 8, 4))
+        return false;
+    unsigned char* held = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+    return held && held == ItemHandle(p + CW_KNIFE_SLOT);
+}
+
+static void CwPlayerFrame(void* e, CwPlayer& s, float now)
+{
+    unsigned char* v = Vars(e);
+    unsigned char* p = (unsigned char*)PrivateOf(e);
+    if (!Alive(e) || !p || !Readable(p, 0x2170) || p[0x2166] || s.def < 0 || s.def >= (int)g_cwDefs.size() ||
+        !g_cwDefs[s.def].ready)
+    {
+        s = CwPlayer(); // dead, a zombie, or the weapon is gone: the mode gives it again
+        return;
+    }
+    CwDef& d = g_cwDefs[s.def];
+    const char* name = String(F<int>(v, EV_NETNAME));
+    bool knife = CwHoldsKnife(p);
+    const char* view = String(F<int>(v, CW_EV_VIEWMODEL));
+    bool dressed = view && !_stricmp(view, d.viewModel.c_str());
+    if (knife && view && *view && !dressed)
+        s.ownView = view;
+    bool foreign = false;
+    if (knife && !s.ownView.empty() && !d.carrierViews.empty())
+    {
+        foreign = true;
+        for (auto& cv : d.carrierViews)
+            foreign &= _stricmp(cv.c_str(), s.ownView.c_str()) != 0;
+    }
+    // the carrier: the standard knife, bought once, and again while the knife turns out to be another one (a special
+    // knife plays its own moves on the client)
+    if (d.carrierItem > 0 && (s.buys == 0 || foreign) && s.buys < CW_BUYS && now >= s.buyAt)
+    {
+        s.buys++;
+        s.buyAt = now + 1.5f;
+        s.drawAt = now + 0.2f;
+        s.weapon = nullptr;
+        static int reports = 0;
+        if (reports++ < 60)
+            Log("custom weapons: '%s': item %d bought to carry the %s (try %d, knife in hand: %s)", name, d.carrierItem,
+                d.name.c_str(), s.buys, s.ownView.empty() ? "not seen yet" : s.ownView.c_str());
+        BuyAs(e, d.carrierItem);
+        s.ownView.clear(); // what the new knife shows is seen when it's in hand
+        return;            // the new knife's deploy sets its own models: seen next frame
+    }
+    if (!knife)
+    {
+        s.weapon = nullptr;
+        s.pending = nullptr;
+        if (s.drawWanted && now >= s.drawAt && s.drawTries < CW_DRAW_TRIES)
+        {
+            s.drawTries++;
+            s.drawAt = now + 0.6f;
+            FakeCommand(e, "weapon_knife");
+        }
+        return;
+    }
+    s.drawWanted = false;
+    unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+    if (!w)
+        return;
+    // the carrier's own moves held back (server and client prediction alike)
+    for (int ofs : { CW_WPN_NEXT_PRIMARY, CW_WPN_NEXT_SECONDARY, CW_WPN_IDLE })
+        if (Readable(w + ofs, 4) && *(float*)(w + ofs) < 1.0f)
+            *(float*)(w + ofs) = 1.0f;
+    if (!dressed || s.weapon != w)
+    {
+        // drawn (or the game put the knife's own models back): our models, our draw
+        const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
+        F<int>(v, CW_EV_VIEWMODEL) = (int)(CwIntern(d.viewModel) - base);
+        if (!d.playerModel.empty())
+            F<int>(v, EV_WEAPONMODEL) = (int)(CwIntern(d.playerModel) - base);
+        s.weapon = w;
+        s.pending = nullptr;
+        s.combo = 0;
+        CwSendAnim(w, d.draw);
+        CwSound(e, d.drawSounds);
+        s.nextAttack = now + d.drawTime;
+        s.idleAt = now + (std::max)(d.drawTime, CwSeqTime(d, d.draw, d.drawTime));
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("custom weapons: '%s' draws the %s (the knife's own: %s)", name, d.name.c_str(), view ? view : "-");
+        return;
+    }
+    if (s.pending && now >= s.hitAt)
+    {
+        CwAttack* a = s.pending;
+        s.pending = nullptr;
+        CwHit(e, d, *a);
+    }
+    int buttons = F<int>(v, CW_EV_BUTTON);
+    CwAttack* a = nullptr;
+    if (!s.pending && now >= s.nextAttack)
+    {
+        if ((buttons & IN_ATTACK) && d.primary.on)
+            a = &d.primary;
+        else if ((buttons & CW_IN_ATTACK2) && d.secondary.on)
+            a = &d.secondary;
+    }
+    if (a)
+    {
+        int anim = a->anims.empty() ? -1 : a->anims[s.combo % a->anims.size()];
+        s.combo++;
+        CwSendAnim(w, anim);
+        CwPlayerAnim(p);
+        CwSound(e, a->swing);
+        s.nextAttack = now + a->rate;
+        s.idleAt = now + (std::max)(a->rate, CwSeqTime(d, anim, a->rate));
+        if (a->hitDelay > 0)
+        {
+            s.pending = a;
+            s.hitAt = now + a->hitDelay;
+        }
+        else
+            CwHit(e, d, *a);
+        return;
+    }
+    if (d.idle >= 0 && now >= s.idleAt && !s.pending)
+    {
+        CwSendAnim(w, d.idle);
+        bool loop = d.idle < (int)d.seqLoop.size() && d.seqLoop[d.idle];
+        s.idleAt = now + (loop ? 1e5f : (std::max)(2.0f, CwSeqTime(d, d.idle, 5.0f)));
+    }
+}
+
+static void CwFrame()
+{
+    if (!g_pGlobals || !*g_pGlobals)
+        return;
+    static std::string lastMap;
+    bool current = CwMapIsCurrent();
+    if (!current || lastMap != g_cwMap)
+    {
+        lastMap = current ? g_cwMap : "";
+        for (auto& s : g_cw)
+            s = CwPlayer();
+        if (!current)
+            return;
+    }
+    float now = Now();
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    for (int i = 1; i <= maxClients && i < 65; i++)
+    {
+        if (g_cw[i].def < 0)
+            continue;
+        void* e = entOf ? entOf(i) : nullptr;
+        if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+        {
+            g_cw[i] = CwPlayer();
+            continue;
+        }
+        CwPlayerFrame(e, g_cw[i], now);
+    }
+}
+
+static void SafeCwFrame()
+{
+    __try
+    {
+        CwFrame();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("custom weapons: exception 0x%08lX in the frame (ignored)", GetExceptionCode());
+    }
+}
+
+// ---- console
+static void CmdCwList()
+{
+    if (g_cwDefs.empty())
+    {
+        Con("custom weapons: none (Bin\\botassist_mods\\<mod>\\mod.json, Mods\\<mod>\\mod.json; read at each map)\n");
+        return;
+    }
+    for (auto& d : g_cwDefs)
+        Con("  %-16s %-24s %-20s %s\n", d.id.c_str(), d.name.c_str(), d.mod.c_str(),
+            d.ready ? "on this map" : "not on this map (its maps list, or files missing)");
+}
+
+static void CmdCwGive()
+{
+    const char* id = g_CmdArgv(1);
+    if (!id || !*id)
+    {
+        Con("cw_give <id>: a custom weapon in your knife's place (cw_list shows them)\n");
+        return;
+    }
+    void* you = YourEdict();
+    if (!you)
+    {
+        Con("cw_give: you aren't in a match\n");
+        return;
+    }
+    int d = CwFind(id);
+    if (d < 0)
+        Con("cw_give: no custom weapon '%s' (cw_list)\n", id);
+    else if (!g_cwDefs[d].ready)
+        Con("cw_give: '%s' isn't on this map (its maps list, or its files are missing)\n", id);
+    else if (CwGive(you, id, true))
+        Con("cw_give: the %s is yours until you die\n", g_cwDefs[d].name.c_str());
+}

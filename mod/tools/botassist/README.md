@@ -1533,21 +1533,20 @@ zombies, then titans (littlegiant) and the Armored Titan (armorgiant, models/mon
 attacker's eye at the nape (AotDamage, from weapon_balance.inl's TakeDamage hook), and the gear (AotFrame): right mouse
 button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns gas; a rope beam, a centre-text gauge.
 Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
-behind the nape, slash; low on gas, back off on foot. The numbers are guesses. `nav/at_attack.navtxt` replaces the
+behind the nape, slash; low on gas, back off on foot. The nape counts within 140 units of the eye (110 was out of reach
+from on top of the Armored Titan). The numbers are guesses. `nav/at_attack.navtxt` replaces the
 map's .nav (another map's).
 
-The giant knife (AotPrecache from the map precache hook in grenade_fixes.inl, AotKnife each frame): no weapon of it 
-is left in mp.dll or client.dll, but v_giantknife.mdl has the standard knife's animations in the standard order, so 
-on at_attack its models are precached and every human's melee weapon shows them while held (pev viewmodel 0xcc, 
-weaponmodel 0xd0). Each life every human first gets the standard knife (item 161, through the game's buy command
-item_161): other melee weapons have other animations (the Frostblade played them on the wrong buttons). Its stab is off
-(weapon +0x13c kept ahead), as the wiki says: the right mouse button is the gear's. The Snap Blade item itself (596,
-InGameID 4032) is gone: its knife row was taken out of today's tables.
+The Snap Blade (AotKnife): a custom weapon (custom_weapons.inl, see "Custom weapons" below) defined in
+mods/attack_on_titan/mod.json, given to every human each life (a second after spawning) and put in hand. Its models and
+sounds are the lost content's (v_/p_giantknife.mdl, weapons/giantknife_*.wav); botassist plays its slashes (left
+button, midslash1-3 in turns), with no stab: the right mouse button is the gear's. Before it, the knife wore the giant
+knife's models as a costume and the client played the knife's own animations, on the wrong buttons with other knives.
 
 The Snap Blade item that was tried (knife row 23, InGameID 4022, item 596): that row is Beast mode's Yeti claws, so
 it was taken back out (botassist doesn't touch the knife tables; CSNZ_Server's ServerConfig "RetiredItems": {"596": 161}
-removes the item from every inventory at login and puts the standard knife in any loadout slot that held it). A weapon of
-its own waits for a custom weapons package; until then the Snap Blade is the costume on the standard knife above.
+removes the item from every inventory at login and puts the standard knife in any loadout slot that held it). No item
+number, knife row or weapon class is ever taken over for a custom weapon.
 
 The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
 0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood
@@ -1564,3 +1563,27 @@ directory isn't the mod's. The Armored Titan (clearpoint 100) ends the round whe
 
 The rounds: the main table's "roundTime,0" made a one-minute round (mp_roundtime from it; two tests ended 114 s
 after spawning, the match over with its only round). The fixed maps/zbs_at_attack.cso says 1200 seconds.
+
+## Custom weapons (custom_weapons.inl, mods/)
+
+Weapons of our own, defined only by data: a mod's mod.json (format in [mods/README.md](mods/README.md)), from
+Bin/botassist_mods/<mod>/ (shipped, copied by the patcher) and <game>/Mods/<mod>/ (the player's), read again at each
+map. The game can only hold its own weapon classes, so a custom weapon rides on a carrier: phase 1 has the knife only.
+The carrier is the standard knife (item 161 bought for that player; bought again while another knife shows, up to 3
+times); nothing of the game is taken over. While it's in hand, botassist:
+- holds its own moves back: next primary +0x134, next secondary +0x13c and weapon idle +0x144 kept at 1 s or more
+  (relative times: WeaponTimeBase 0x10657cf0 returns 0; the knife helper's PrimaryAttack 0x110af2c0 and WeaponIdle
+  0x110af1e0 set them), so neither the server nor the client's prediction plays the knife;
+- puts the custom models on (pev viewmodel 0xcc, weaponmodel 0xd0) and plays the draw;
+- reads the buttons (pev +0x1a4) and plays the attacks: the animation through SendWeaponAnim (0x1152d030, skiplocal 0),
+  the player's attack animation (vfunc 0x22c, 5), sounds (EmitSound 0x114fe930), lines from the eye (and around it,
+  "spread") after "hitDelay", CBaseEntity::TakeDamage (vtable +0x44, DMG_SLASH) on the first thing that takes damage, so
+  the game's rules, the weapon balance and the modes' rules (Attack on Titan's napes) apply; blood or sparks;
+- plays the idle again when an action ends.
+Animation names are looked up in the view model's sequences (read through the game's file system: the .mdl in the
+.nar). The engine keeps the pointers it's given (precached names, viewmodel/weaponmodel string offsets), so every name
+comes from a pool that's never freed (CwIntern), and nothing new is precached after a map's start (a grenade's late
+precache only repeats the same names). A weapon is only on a map whose precache had its files ("maps" in its
+definition, or every map). Console: cw_list, cw_give <id>. Next phases: guns (hitscan, projectiles, ammo on the HUD),
+a mod's own files in a .nar mounted with it, shop items, scripts. Untested in game.
+

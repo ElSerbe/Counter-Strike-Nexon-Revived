@@ -1,0 +1,34 @@
+{
+  "name": "Attack on Titan",
+  "description": "The Snap Blade, every human's weapon on at_attack. Its models and sounds are the lost content's (Data/lostcso.nar).",
+  "weapons": [
+    {
+      "id": "snapblade",
+      "name": "Snap Blade",
+      "carrier": "knife",
+      "carrierItem": 161,
+      "carrierView": ["models/v_knife.mdl", "models/v_knife_w.mdl"],
+      "maps": ["at_attack"],
+      "viewModel": "models/v_giantknife.mdl",
+      "playerModel": "models/p_giantknife.mdl",
+      "idle": "idle",
+      "draw": "draw",
+      "drawTime": 0.9,
+      "primary": {
+        "type": "melee",
+        "damage": 250,
+        "range": 130,
+        "rate": 0.55,
+        "hitDelay": 0.12,
+        "spread": 10,
+        "animations": ["midslash1", "midslash2", "midslash3"],
+        "sounds": {
+          "miss": ["weapons/giantknife_miss.wav"],
+          "hit": ["weapons/giantknife_midslash1.wav", "weapons/giantknife_midslash2.wav"],
+          "hitWall": ["weapons/knife_hitwall1.wav"]
+        }
+      },
+      "secondary": null
+    }
+  ]
+}
