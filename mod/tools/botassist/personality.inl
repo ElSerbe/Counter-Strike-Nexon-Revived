@@ -280,6 +280,8 @@ static void PsFrame(bool active)
     }
     else if (!active && was)
         PsSummary(false, "the match ended");
+    if (active && g_psMatchMap.empty())
+        g_psMatchMap = g_nav.map; // (the mesh loads after the match starts: the summary's map was empty, 2026-11-29)
     was = active;
 }
 
