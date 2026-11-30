@@ -205,6 +205,7 @@ struct CwMove
     int anim = -1;        // resolved for this map
     float duration = 0.5f, damage = -1;
     std::vector<float> hits;
+    std::vector<std::string> sound; // played as the move starts (its whoosh peaks at the cut), when given
 };
 
 // An attack: its moves taken in turns ("moves"; or "animations" with one "rate" and "hitDelay" for all), and other
@@ -228,6 +229,7 @@ struct CwDef
     int idle = -1, draw = -1;
     float drawTime = 0.75f;
     std::vector<std::string> drawSounds;
+    std::vector<std::string> extraSounds; // precached for the mode's own use ("sounds": the gear's in Attack on Titan)
     std::string hudFile;   // a HUD sprite list (sprites/knife_<name>.txt: "sprite x y w h"), for the weapon's icon
     std::string hudSprite; // read from it at precache: the sprite's name, its rectangle
     int hudRect[4] = { 0, 0, 0, 0 }; // left, right, top, bottom (the client's wrect_t)
@@ -279,6 +281,7 @@ static void CwReadMoves(const Jv* list, std::vector<CwMove>& out)
         m.animName = anim.empty() ? "" : anim[0];
         m.duration = (std::max)(0.05f, (float)j.num("duration", 0.5));
         m.damage = (float)j.num("damage", -1);
+        m.sound = CwStrings(j.get("sound"));
         const Jv* hits = j.get("hits");
         if (hits && hits->t == Jv::ARR)
             for (auto& h : hits->a)
@@ -377,6 +380,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         d.drawName = draw.empty() ? "" : draw[0];
         d.drawTime = (float)w.num("drawTime", 0.75);
         d.drawSounds = CwStrings(w.get("drawSounds"));
+        d.extraSounds = CwStrings(w.get("sounds"));
         d.hudFile = w.str("hud");
         CwReadAttack(w.get("primary"), d.primary);
         CwReadAttack(w.get("secondary"), d.secondary);
@@ -557,9 +561,17 @@ static bool CwSoundsThere(const std::vector<std::string>& list, std::vector<std:
 static std::vector<std::string> CwDefSounds(const CwDef& d)
 {
     std::vector<std::string> sounds = d.drawSounds;
+    sounds.insert(sounds.end(), d.extraSounds.begin(), d.extraSounds.end());
     for (const CwAttack* a : { &d.primary, &d.secondary })
+    {
         for (auto* l : { &a->swing, &a->miss, &a->hit, &a->hitWall })
             sounds.insert(sounds.end(), l->begin(), l->end());
+        for (auto* moves : { &a->moves, &a->fastMoves })
+            for (auto& m : *moves)
+                sounds.insert(sounds.end(), m.sound.begin(), m.sound.end());
+    }
+    std::sort(sounds.begin(), sounds.end());
+    sounds.erase(std::unique(sounds.begin(), sounds.end()), sounds.end());
     return sounds;
 }
 
@@ -629,9 +641,15 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         {
             Log("custom weapons: '%s': sound/%s isn't in the game's files (left silent)", d.id.c_str(), s.c_str());
             for (CwAttack* a : { &d.primary, &d.secondary })
+            {
                 for (auto* l : { &a->swing, &a->miss, &a->hit, &a->hitWall })
                     l->erase(std::remove(l->begin(), l->end(), s), l->end());
+                for (auto* moves : { &a->moves, &a->fastMoves })
+                    for (auto& m : *moves)
+                        m.sound.erase(std::remove(m.sound.begin(), m.sound.end(), s), m.sound.end());
+            }
             d.drawSounds.erase(std::remove(d.drawSounds.begin(), d.drawSounds.end(), s), d.drawSounds.end());
+            d.extraSounds.erase(std::remove(d.extraSounds.begin(), d.extraSounds.end(), s), d.extraSounds.end());
         }
         model(CwIntern(d.viewModel));
         if (!d.playerModel.empty())
@@ -717,6 +735,18 @@ static bool CwHas(void* e, const char* id)
 {
     int i = CwIndex(e);
     return i && g_cw[i].def >= 0 && !_stricmp(g_cwDefs[g_cw[i].def].id.c_str(), id);
+}
+
+// a sound a mode plays itself, from a weapon's "sounds": its name when that weapon is ready on this map and the sound is
+// in the game's files (precached with the weapon), else null
+static const char* CwModeSound(const char* weaponId, const char* sample)
+{
+    for (auto& d : g_cwDefs)
+        if (d.ready && d.id == weaponId)
+            for (auto& snd : d.extraSounds)
+                if (!_stricmp(snd.c_str(), sample))
+                    return CwIntern(snd);
+    return nullptr;
 }
 
 static void CwSound(void* e, const std::vector<std::string>& list)
@@ -941,7 +971,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         }
         CwSendAnim(w, m.anim);
         CwPlayerAnim(p);
-        CwSound(e, a->swing);
+        CwSound(e, m.sound.empty() ? a->swing : m.sound);
         s.nextAttack = now + m.duration;
         s.idleAt = now + (std::max)(m.duration, CwSeqTime(d, m.anim, m.duration));
         s.hitDamage = m.damage >= 0 ? m.damage : a->damage;

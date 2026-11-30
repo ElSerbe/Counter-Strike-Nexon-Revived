@@ -7,15 +7,19 @@
 // mouse button: a grappling hook that burns gas). The map, its tables and the titans' models are the lost content
 // (lost_content.inl: Data/lostcso.nar); the game's scenario rules still run the waves and the titans (maps/ZBS_*_at_attack).
 // What the client did for the gear and the giant knife is gone from this client, so botassist does it on the server:
-//   - Damage (AotDamage, from weapon_balance.inl's TakeDamage hook on the scenario's monsters): a titan takes a human's hit
-//     only from a melee weapon in hand, with the attacker's eye within AOT_NAPE_RANGE of the nape (behind the head, near
-//     the top of the body) and not in front of it: then AOT_NAPE_MULT times (at least AOT_NAPE_MIN). Anything else does
-//     nothing to a titan; the Armored Titan takes AOT_ARMOR_GUN of other hits (the wiki: guns do a little to it).
+//   - Damage (AotDamage, from weapon_balance.inl's TakeDamage hook on the scenario's monsters). A cut in the nape: a
+//     melee weapon in hand, the attacker's eye within AOT_NAPE_RANGE of the nape (behind the head, near the top of the
+//     body) and not in front of it. It kills a titan (2014's videos: "Normal Titan can be easily killed by being slashed
+//     in its nape") and takes AOT_ARMOR_CUT of the Armored Titan's health. Anything else does AOT_LITTLE_GUN of its
+//     damage to a titan ("normal weaponries will do chip damage") and nothing to the Armored Titan (the user, who
+//     played it: the boss can't be hurt with weapons, the normal titans can).
 //   - The gear (AotFrame, every server frame): a living human holding a melee weapon who holds the right mouse button
 //     shoots the hook where the view points (up to AOT_HOOK_RANGE); while it is held the hook pulls at AOT_PULL units/s
-//     (the velocity is set each frame, as Opposing Force's grapple did), burning AOT_GAS_USE gas a second. A hook in a
-//     titan follows it. Let go, out of gas or the titan dead: released. Gas comes back by itself, faster on the ground.
-//     A rope (TE_BEAMPOINTS) shows the line; the gauge is a centre text for each human player.
+//     (the velocity is set each frame, as Opposing Force's grapple did), burning AOT_GAS_USE gas a second (2014's video:
+//     95, 88, 81, 74 a second apart). A hook in a titan follows it. Let go, out of gas or the titan dead: released. Gas
+//     comes back by itself, faster on the ground. Two ropes (TE_BEAMPOINTS), one from each hand, meet at the hook, as the
+//     videos show; the hook's shot and the gas sound (giant_sounds/wire_shoot.wav, gas.wav: the lost content's, precached
+//     with the Snap Blade). The gauge is a centre text for each human player.
 //   - Bots (AotDriveBot, from the bot hook after the scenario's driving): with a titan around and no zombie close, a bot
 //     takes its knife, hooks to a point behind the titan's nape, and slashes when it gets there. Low on gas it backs off
 //     on foot until the gauge is up again. Zombies are left to the scenario's driving (it shoots them).
@@ -34,9 +38,9 @@
 //     had a gap at 80-90 s. Now a 20-minute round with no gap; the Armored Titan's death ends it.
 // The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
 // Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
-static const float AOT_NAPE_RANGE = 140.0f, AOT_NAPE_MULT = 25.0f, AOT_NAPE_MIN = 1500.0f, AOT_ARMOR_GUN = 1.0f;
+static const float AOT_NAPE_RANGE = 140.0f, AOT_ARMOR_CUT = 0.01f, AOT_LITTLE_GUN = 0.15f;
 static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f;
-static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 20.0f, AOT_GAS_AIR = 10.0f,
+static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 7.0f, AOT_GAS_AIR = 10.0f,
                    AOT_GAS_GROUND = 30.0f, AOT_GAS_MIN = 8.0f;
 static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_GAS_BACK = 18.0f,
                    AOT_BOT_GAS_GO = 65.0f;
@@ -161,7 +165,8 @@ struct AotHook
     void* anchorEnt = nullptr; // a titan the hook is in (it follows it), else the world
     V3 anchor = { 0, 0, 0 };   // world point, or offset from anchorEnt's origin
     float gas = 100.0f, lastFrame = 0, ropeAt = 0, hudAt = 0;
-    bool wasHeld = false;
+    bool wasHeld = false, wasOn = false;
+    float gasSoundAt = 0;
     bool given = false; // the Snap Blade, this life
     float buyAt = 0;
     bool wasAlive = false;
@@ -261,14 +266,15 @@ static float AotDamage(void* self, void* inflictor, void* attacker, float damage
     }
     if (!grenade && AotHoldsMelee(ap) && AotAtNape(vpev, Eye(aed)))
     {
-        float hit = (std::max)(damage * AOT_NAPE_MULT, AOT_NAPE_MIN);
+        float maxHealth = (std::max)(1.0f, *(float*)(vpev + 0x1dc /* max_health */));
+        float hit = kind == 1 ? (std::max)(maxHealth, *(float*)(vpev + EV_HEALTH)) + 1.0f : maxHealth * AOT_ARMOR_CUT;
         static int reports = 0;
         if (reports++ < 40)
             Log("Attack on Titan: '%s' cuts a %s's nape: %.0f damage (health %.0f)", String(F<int>(Vars(aed), EV_NETNAME)),
                 kind == 2 ? "Armored Titan" : "titan", hit, *(float*)(vpev + EV_HEALTH));
         return hit;
     }
-    return kind == 2 ? damage * AOT_ARMOR_GUN : 0.0f;
+    return kind == 1 ? damage * AOT_LITTLE_GUN : 0.0f;
 }
 
 static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage)
@@ -288,6 +294,20 @@ static V3 AotAnchorPoint(AotHook& h)
     if (h.anchorEnt)
         return Origin(h.anchorEnt) + h.anchor;
     return h.anchor;
+}
+
+static void AotSound(void* e, const char* sample, int channel)
+{
+    const char* snd = CwModeSound(kAotBlade, sample);
+    if (!snd)
+        return;
+    __try
+    {
+        ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, channel, snd, 1.0f, 0.8f, 0, 100);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
 }
 
 static void AotRelease(AotHook& h)
@@ -351,6 +371,12 @@ static void AotGear(void* e, int idx, float now)
     AotKnife(e, h, now);
     if (h.on && (!held || h.gas <= 0 || (h.anchorEnt && !Alive(h.anchorEnt))))
         AotRelease(h);
+    if (h.on && !h.wasOn)
+    {
+        AotSound(e, "giant_sounds/wire_shoot.wav", 3 /* CHAN_ITEM */);
+        h.gasSoundAt = now + 0.15f;
+    }
+    h.wasOn = h.on;
     bool ground = (F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0;
     if (h.on)
     {
@@ -368,10 +394,19 @@ static void AotGear(void* e, int idx, float now)
                 *vel = to * 4.0f; // hanging at the hook: held there
             F<int>(v, EV_FLAGS) &= ~0x200; // off the floor, so the engine doesn't stop the pull with friction
             h.gas = (std::max)(0.0f, h.gas - AOT_GAS_USE * dt);
+            if (d > AOT_HANG && now >= h.gasSoundAt)
+            {
+                h.gasSoundAt = now + 1.5f;
+                AotSound(e, "giant_sounds/gas.wav", 4 /* CHAN_BODY */);
+            }
             if (now >= h.ropeAt)
             {
+                // a rope from each hand (the gear's two hooks), meeting at the hook
                 h.ropeAt = now + 0.1f;
-                Beam(me + V3{ 0, 0, 10 }, at, 200, 200, 210, 2);
+                float yaw = ((float*)(v + EV_VANGLE))[1] / RAD;
+                V3 right = { sinf(yaw), -cosf(yaw), 0 };
+                Beam(me + right * 14.0f + V3{ 0, 0, 6 }, at, 200, 200, 210, 2);
+                Beam(me - right * 14.0f + V3{ 0, 0, 6 }, at, 200, 200, 210, 2);
             }
         }
     }

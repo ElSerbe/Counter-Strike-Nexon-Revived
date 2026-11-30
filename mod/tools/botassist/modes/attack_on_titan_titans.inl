@@ -13,17 +13,27 @@
 // botassist detours CMonster::IdleThink: a living titan on at_attack thinks here instead (the game keeps its health,
 // damage, death and the round's clear points); anything else goes to the game's.
 //   - Normal titans: chase the nearest living human at 205 u/s, turning TT_LITTLE_TURN degrees a second (in place
-//     when the target is off to the side), the walk played at 205/480 of its speed. Within reach and in front: one of
+//     when the target is off to the side), the walk played at the speed it really goes (its feet: ~480 u/s at 1). Within reach and in front: one of
 //     attack1-3 (3.3/3.1/2.4 s; the hit at frames 18/25/29), the zt table's damage (90, 120, 150 by titan: 8500,
 //     12000, 16000 health) to every human in the arc, pushed away.
 //   - The Armored Titan: 10 s standing on arrival (the skill table's "appearance"), then its skills: attack1/attack2/
 //     attack_combo in reach (10 m) and in front, the ground smash (all around, 13 m, the target at least 5 m away),
 //     the jump attack to reach a target far away (it leaps at it), the roar (14 m all around, every 100 s, which also
 //     hurts the other titans, as the wiki says). Meters are 39.37 units. Turning TT_ARMOR_TURN degrees a second.
+// Moving: the way the game moves its own monsters (CZombiImprov's position update, 0x113cf800, called from the brain's
+// upkeep every think): pev velocity x/y set each think towards the goal (the zt table's speed, pev maxspeed), the engine's
+// MOVETYPE_STEP physics does the rest (steps, slopes, walls, gravity, its friction). The engine's WalkMove (enginefuncs
+// slot 29) refused every step (fourth test: "WalkMove 0, moved 0.0": it wants FL_ONGROUND, which a MOVETYPE_STEP monster
+// with velocity loses); the titans barely moved.
+// Animations and sounds: the titans' sounds are events of their models (5005: the client plays them at a frame, e.g. the
+// walk's footstep at frame 3). Switching between walking and standing every think restarted the walk at frame 0 again and
+// again: the footstep sounded over and over (fourth test). A walk or a stand now lasts at least TT_DWELL, and the walk's
+// speed changes only by steps, from the frame it is at.
 // Untested in game: the turning speeds and the pushes are guesses; the rest is from the tables and the models.
 static const DWORD MP_MONSTER_IDLETHINK = 0x1135c940;
 static const int TT_EV_SEQUENCE = 0x138, TT_EV_FRAME = 0x140, TT_EV_ANIMTIME = 0x144, TT_EV_FRAMERATE = 0x148,
-                 TT_EV_NEXTTHINK = 0x114, TT_EV_MAXHEALTH = 0x1dc, TT_MONSTER_SEQ = 0x1324, TT_ENG_WALKMOVE = 29;
+                 TT_EV_NEXTTHINK = 0x114, TT_EV_MAXHEALTH = 0x1dc, TT_MONSTER_SEQ = 0x1324;
+static const float TT_DWELL = 0.6f, TT_FRICTION_MAKEUP = 1.07f; // (the engine's friction between thinks takes ~6%)
 static const float TT_METER = 39.37f, TT_SPEED = 205.0f, TT_LITTLE_TURN = 75.0f, TT_ARMOR_TURN = 50.0f;
 static const float TT_LITTLE_WALK = 480.0f, TT_ARMOR_WALK = 275.0f; // the walks' own speeds at framerate 1
 static const float TT_LITTLE_REACH = 210.0f, TT_LITTLE_ARC = 60.0f;  // centre to victim; half angle
@@ -75,13 +85,16 @@ struct TitanState
     float hitDamage = 0, hitReach = 0, hitArc = 0, hitHeight = 0, kickSide = 0, kickUp = 0;
     bool hitTitans = false;
     float cool[TS_COUNT] = {};
-    float leapUntil = 0, leapSpeed = 0;
+    float leapAt = 0, leapSpeed = 0; // the jump attack's take-off
+    int loco = 0;                    // 0 standing, 1 walking (turning on the spot is walking too)
+    float locoSince = 0;
+    V3 lastPos = { 0, 0, 0 };
+    float speed = 0; // measured on the ground, smoothed
 };
 static std::unordered_map<void*, TitanState> g_titans;
 static std::string g_titansMap;
 
 typedef void(__fastcall* MonsterThinkFn)(void* self, void* edx);
-typedef int (*WalkMoveFn)(void* edict, float yaw, float dist, int mode);
 static MonsterThinkFn g_monsterIdleThink;
 
 // The client draws a monster's frame from pev frame (0-256 over the sequence's frames), animtime and framerate:
@@ -92,7 +105,7 @@ static void TitanSequence(unsigned char* monster, unsigned char* pev, TitanState
     if (t.seq == seq && !restart)
     {
         float old = F<float>(pev, TT_EV_FRAMERATE);
-        if (fabsf(old - rate) > 0.01f)
+        if (fabsf(old - rate) > 0.08f) // (small changes would only move the frame the client draws back and forth)
         {
             if (frames > 1)
             {
@@ -240,21 +253,39 @@ static bool TitanThink(void* self)
             Log("Attack on Titan: %s's %s lands: %d struck (%.0f damage)", little ? "a titan" : "the Armored Titan",
                 little ? "attack" : (t.skill >= 0 ? kArmorSkills[t.skill].name : "?"), struck, t.hitDamage);
     }
-    auto walkMove = (WalkMoveFn)((void**)(MP_ENGFUNCS + g_mpDelta))[TT_ENG_WALKMOVE];
+    float* vel = (float*)(pev + EV_VELOCITY);
+    bool ground = (F<int>(pev, EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0;
+    if (dt > 0 && ground)
+    {
+        float moved = Len2D(at - t.lastPos) / dt;
+        t.speed += (moved - t.speed) * (std::min)(1.0f, dt * 4.0f);
+    }
+    t.lastPos = at;
     if (now < t.busyUntil)
     {
-        if (now < t.leapUntil && walkMove && t.target)
+        if (t.leapAt > 0 && now >= t.leapAt)
         {
-            // the jump attack carries it at its target
-            float yaw = YawOf(Origin(t.target) - at);
-            angles[1] = yaw;
-            walkMove(edict, yaw, t.leapSpeed * dt, 0);
+            // the jump attack's take-off: a leap at its target, landing on the hit (1.2 s later; the engine's gravity)
+            t.leapAt = 0;
+            if (t.target)
+            {
+                float yaw = YawOf(Origin(t.target) - at);
+                angles[1] = yaw;
+                vel[0] = cosf(yaw / RAD) * t.leapSpeed;
+                vel[1] = sinf(yaw / RAD) * t.leapSpeed;
+                vel[2] = 0.5f * 800.0f * 1.2f;
+                F<int>(pev, EV_FLAGS) &= ~0x200;
+            }
         }
+        else if (ground && t.leapAt <= 0)
+            vel[0] = vel[1] = 0; // standing while it strikes
         return true;
     }
     t.skill = -1;
     if (now < t.introUntil)
     {
+        if (ground)
+            vel[0] = vel[1] = 0;
         TitanSequence(monster, pev, t, little ? TL_IDLE : TA_IDLE, 1.0f, now);
         return true;
     }
@@ -265,6 +296,8 @@ static bool TitanThink(void* self)
     }
     if (!t.target)
     {
+        if (ground)
+            vel[0] = vel[1] = 0;
         TitanSequence(monster, pev, t, little ? TL_IDLE : TA_IDLE, 1.0f, now);
         return true;
     }
@@ -344,7 +377,7 @@ static bool TitanThink(void* self)
                 t.cool[pick] = now + k.cooltime;
                 t.hitDamage = k.damage;
                 t.hitReach = k.distM * TT_METER;
-                t.hitArc = k.degree > 0 ? k.degree * 0.5f : 0.0f;
+                t.hitArc = k.degree > 0 && k.degree < 180 ? k.degree * 0.5f : 0.0f; // (the landing: all around it)
                 t.hitHeight = k.heightM * TT_METER;
                 t.kickSide = k.kickSide;
                 t.kickUp = k.kickUp;
@@ -356,8 +389,8 @@ static bool TitanThink(void* self)
                 if (pick == TS_JUMP)
                 {
                     // airborne from 0.4 s to the landing (1.6 s): it covers the distance to its target, short of it
-                    t.leapUntil = now + 1.6f;
-                    t.leapSpeed = (std::max)(0.0f, dist - 6.0f * TT_METER) / 1.2f;
+                    t.leapAt = now + 0.4f;
+                    t.leapSpeed = (std::min)(1600.0f, (std::max)(0.0f, dist - 4.0f * TT_METER) / 1.2f);
                 }
                 static int reports = 0;
                 if (reports++ < 40)
@@ -366,31 +399,44 @@ static bool TitanThink(void* self)
             }
         }
     }
-    // turn towards the target, walk when facing it
+    // turn towards the target, walk when facing it. Walking or standing lasts at least TT_DWELL (see above).
     if (fabsf(diff) <= turn)
         angles[1] = want;
     else
         angles[1] = AngleDiff(angles[1] + (diff > 0 ? turn : -turn), 0.0f);
     float reach = little ? TT_LITTLE_REACH * 0.8f : kArmorSkills[TS_ATTACK1].distM * TT_METER * 0.7f;
     float natural = little ? TT_LITTLE_WALK : TT_ARMOR_WALK;
-    if (dist > reach && fabsf(diff) < 35.0f && walkMove)
+    bool distant = dist > reach, facing = fabsf(diff) < 35.0f, turning = fabsf(diff) >= 2.0f;
+    int wantLoco = distant || turning ? 1 : 0;
+    if (wantLoco != t.loco && now - t.locoSince >= TT_DWELL)
     {
-        float step = TT_SPEED * dt;
-        V3 before = Origin(edict);
-        int moved = walkMove(edict, angles[1], step, 0);
-        if (!moved)
-            moved = walkMove(edict, angles[1] + 40.0f, step, 0) || walkMove(edict, angles[1] - 40.0f, step, 0);
+        t.loco = wantLoco;
+        t.locoSince = now;
+    }
+    if (t.loco && distant && facing)
+    {
+        // on: the velocity the engine moves it with until the next think
+        float yaw = angles[1] / RAD;
+        vel[0] = cosf(yaw) * TT_SPEED * TT_FRICTION_MAKEUP;
+        vel[1] = sinf(yaw) * TT_SPEED * TT_FRICTION_MAKEUP;
+    }
+    else if (ground)
+        vel[0] = vel[1] = 0;
+    if (t.loco)
+    {
+        // the walk at the speed it really goes (a wall slows it), by steps; slowly when it only turns
+        float rate = distant && facing ? t.speed / natural : 0.0f;
+        rate = (std::max)(0.3f, (std::min)(1.2f, rate));
+        rate = floorf(rate * 10.0f + 0.5f) / 10.0f;
+        TitanSequence(monster, pev, t, little ? TL_WALK : TA_WALK, rate, now, false, little ? 29 : 59);
         static int reports = 0;
-        if (reports < 6 && step > 0 && now > t.introUntil + 1.0f)
+        if (reports < 6 && distant && facing && now - t.locoSince > 2.0f)
         {
             reports++;
-            Log("Attack on Titan: %s walks %.1f units (WalkMove %d, moved %.1f)", little ? "a titan" : "the Armored Titan",
-                step, moved, Len(Origin(edict) - before));
+            Log("Attack on Titan: %s walks at %.0f units/s (the walk played at %.1f)", little ? "a titan" : "the Armored Titan",
+                t.speed, rate);
         }
-        TitanSequence(monster, pev, t, little ? TL_WALK : TA_WALK, TT_SPEED / natural, now, false, little ? 29 : 59);
     }
-    else if (fabsf(diff) >= 2.0f)
-        TitanSequence(monster, pev, t, little ? TL_WALK : TA_WALK, 0.3f, now, false, little ? 29 : 59); // turning on the spot
     else
         TitanSequence(monster, pev, t, little ? TL_IDLE : TA_IDLE, 1.0f, now);
     return true;

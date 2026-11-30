@@ -1529,9 +1529,16 @@ row 1 is the round time (+0x280). So Cube plays as a co-op survival map. Its .na
 The map comes from the lost content; MapList.csv id 80 (`#CSO_at_attack`), its texts in CSNZ_Server's GameTexts.json
 (the map's name and info, the wave messages 1171-1183 the client doesn't have). The scenario rules run its waves:
 zombies, then titans (littlegiant) and the Armored Titan (armorgiant, models/monster/giant.mdl). The client code of the
-3D Maneuver Gear and the giant knife is gone, so botassist does it on the server: titans only take a melee hit with the
-attacker's eye at the nape (AotDamage, from weapon_balance.inl's TakeDamage hook), and the gear (AotFrame): right mouse
-button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns gas; a rope beam, a centre-text gauge.
+3D Maneuver Gear and the giant knife is gone (client.dll still registers the "maneuvergear" event, to an empty
+function), so botassist does it on the server. Damage (AotDamage, from weapon_balance.inl's TakeDamage hook): a melee
+hit with the attacker's eye at the nape kills a titan and takes 1% of the Armored Titan's health; any other hit does 15%
+of its damage to a titan and nothing to the Armored Titan (2014's videos: "Normal Titan can be easily killed by being
+slashed in its nape", "normal weaponries will do chip damage"; the user: the boss can't be hurt with weapons). The gear
+(AotFrame): right mouse button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns 7 gas a second
+(the video's gauge: 95, 88, 81, 74); two rope beams, one from each hand, meet at the hook (the videos); the lost
+content's giant_sounds/wire_shoot.wav on the shot and gas.wav while pulling (precached with the Snap Blade, its mod.json
+"sounds"); a centre-text gauge. The original gauge's pictures are in the lost content (resource/attackontitan/gasbg,
+gasgauge, gasleft, gaspoint .tga: a dial with the number and a blue bar, bottom centre), not drawn yet.
 Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
 behind the nape, slash; low on gas, back off on foot. The nape counts within 140 units of the eye (110 was out of reach
 from on top of the Armored Titan). The numbers are guesses. `nav/at_attack.navtxt` replaces the
@@ -1557,13 +1564,21 @@ guesses), walk at 205/480 and 205/275 of the walk's speed; normal titans use att
 sound frames (0.6/0.83/0.97 s) and the zt table's damage (90/120/150); the Armored Titan stands 10 s on arrival
 and uses its zbs_sk skills (attack1, attack2, combo, jump attack at a far target, ground smash all around, roar every
 100 s that also hurts the titans), with the table's delays, damage, angles, reach (meters x 39.37) and pushes.
-Movement: the engine's WalkMove (engine functions slot 29; slot 28 DropToFloor, 30 SetOrigin). The game keeps the
-titans' health, death and the round's clear points.
+Movement: as the game moves its monsters (CZombiImprov's position update 0x113cf800, from the brain's upkeep, vtable
+slot 0xf4 of CMonsterImprov-derived brains: CZombiImprov 0x117cae60): pev velocity x/y set every think, the engine's
+MOVETYPE_STEP physics moves it. The engine's WalkMove (slot 29) refused every step in the fourth test (it wants
+FL_ONGROUND). The jump attack takes off at 0.4 s with a velocity that lands it on the hit, 1.2 s later. The walk is
+played at the speed the titan really goes, by steps, and walking or standing lasts at least 0.6 s: the titans' sounds
+are events of their models (5005, played by the client at a frame: client.dll's studio event switch), and switching
+walk/stand every think restarted the walk at frame 0, its footstep over and over. The game keeps the titans' health,
+death and the round's clear points.
 
 The Snap Blade's moves (measured from the blades' bones in v_giantknife.mdl): midslash1 cuts at 0.17-0.33 s,
 midslash2 peaks at 0.5 s, midslash3 is a double spinning cut (0.55 and 0.75 s), stab strikes at 0.5-0.6 s;
 slash1/slash2 don't move (unused poses). mod.json: midslash1/midslash2 in turns (0.42/0.5 s, cuts at 0.22/0.4),
-midslash3 while going 350 u/s or faster (the gear), 60 damage a cut (1500 at a nape: the wiki's most to bosses).
+midslash3 while going 350 u/s or faster (the gear), 60 damage a cut. Each move's sound starts with it (its "sound":
+giantknife_midslash1/2.wav, the spin giantknife_miss.wav; their whoosh peaks ~0.2 s in, at the cut); a hit on flesh
+adds giantknife_stab.wav. Before, the swing played nothing and the hit sound came at the cut, 0.2 s late.
 
 The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
 0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood

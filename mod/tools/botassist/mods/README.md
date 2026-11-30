@@ -34,6 +34,7 @@ The game can only hold weapons of its own classes. A custom weapon rides on one 
       "draw": "draw",
       "drawTime": 0.8,                       // seconds before the first attack
       "drawSounds": [],                      // optional (a draw sound is often an event in the model already)
+      "sounds": [],                          // optional: more sounds to precache, for a mode's own use
       "primary": {                           // left mouse button
         "type": "melee",                     // only "melee" for now
         "damage": 80,                        // each cut
@@ -41,8 +42,8 @@ The game can only hold weapons of its own classes. A custom weapon rides on one 
         "spread": 8,                         // degrees around the aim also checked (more forgiving)
         "moves": [                           // taken in turns
           { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
-          { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100 }
-        ],
+          { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100, "sound": "weapons/myblade_slash2.wav" }
+        ],                                   // "sound": played as that move starts (instead of "swing")
         "fast": {                            // optional: other moves while you go at least this fast (units/s)
           "speed": 350,
           "moves": [ { "animation": "spin", "duration": 0.85, "hits": [0.5, 0.7] } ]
