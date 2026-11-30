@@ -6096,10 +6096,11 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..3bffca1 100644
+index 0defb02..9343a18 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,8 @@
++#include <map>
 +#include <set>
  #include "packetmanager.h"
 +#include "usermanager.h"
@@ -6107,7 +6108,7 @@ index 0defb02..3bffca1 100644
  #include "serverinstance.h"
  #include "channelmanager.h"
  
-@@ -313,8 +316,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+@@ -313,8 +317,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
  	socket->Send(msg);
  }
  
@@ -6124,7 +6125,7 @@ index 0defb02..3bffca1 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
-@@ -372,7 +383,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -372,7 +384,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -6133,7 +6134,7 @@ index 0defb02..3bffca1 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -568,6 +579,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +580,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6155,7 +6156,7 @@ index 0defb02..3bffca1 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -892,7 +918,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +919,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6164,7 +6165,7 @@ index 0defb02..3bffca1 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +960,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +961,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -6197,7 +6198,7 @@ index 0defb02..3bffca1 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1625,7 +1670,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1671,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6206,7 +6207,7 @@ index 0defb02..3bffca1 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1864,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1865,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6290,7 +6291,7 @@ index 0defb02..3bffca1 100644
  
  	socket->Send(msg);
  }
-@@ -2036,6 +2101,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2102,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -6303,15 +6304,32 @@ index 0defb02..3bffca1 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2233,24 +2304,65 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2303,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+ 	}
+ }
  
++static map<int, RoomListFilter> g_SocketRoomFilters;
++
  void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoom*>& rooms)
  {
-+	SendRoomListFull(socket, rooms, RoomListFilter());
++	RoomListFilter filter;
++	if (socket)
++	{
++		auto it = g_SocketRoomFilters.find(socket->GetID());
++		if (it != g_SocketRoomFilters.end())
++			filter = it->second;
++	}
++	SendRoomListFull(socket, rooms, filter);
 +}
 +
 +void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoom*>& rooms, const RoomListFilter& filter)
 +{
++	if (socket)
++	{
++		if (g_SocketRoomFilters.size() > 256)
++			g_SocketRoomFilters.clear();
++		g_SocketRoomFilters[socket->GetID()] = filter;
++	}
 +	vector<IRoom*> filteredRooms;
 +	filteredRooms.reserve(rooms.size());
 +	for (auto room : rooms)
@@ -6376,7 +6394,7 @@ index 0defb02..3bffca1 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2844,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2860,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -6385,7 +6403,7 @@ index 0defb02..3bffca1 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3046,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3062,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -6394,7 +6412,7 @@ index 0defb02..3bffca1 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3084,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3100,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -6403,7 +6421,7 @@ index 0defb02..3bffca1 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3156,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3172,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -6466,7 +6484,7 @@ index 0defb02..3bffca1 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3281,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3297,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -6495,7 +6513,7 @@ index 0defb02..3bffca1 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3326,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3342,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -6508,7 +6526,7 @@ index 0defb02..3bffca1 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3353,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3369,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -6530,7 +6548,7 @@ index 0defb02..3bffca1 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3826,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3842,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -6556,7 +6574,7 @@ index 0defb02..3bffca1 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3871,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +3887,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -6565,7 +6583,7 @@ index 0defb02..3bffca1 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,7 +6281,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6297,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -6610,9 +6628,9 @@ index 0defb02..3bffca1 100644
 +	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
 +	msg->WriteUInt16(1);
 +	msg->WriteUInt32(honorPoints);
-+
-+	socket->Send(msg);
-+}
+ 
+ 	socket->Send(msg);
+ }
  
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
@@ -6645,10 +6663,13 @@ index 0defb02..3bffca1 100644
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
- 	socket->Send(msg);
- }
- 
-@@ -6186,9 +6470,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
++	socket->Send(msg);
++}
++
+ void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
+@@ -6186,9 +6486,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
