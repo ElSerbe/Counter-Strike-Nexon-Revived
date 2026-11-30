@@ -69,6 +69,13 @@ build errors, to be playtested together. What each logs (botassist.log minute su
 ai_debug) and records (ai_record: plan names, supp/conf/tilt/stress columns) is in its commit message. Not measured yet:
 fill in the numbers here after the batch test, then fix what the data shows.
 
+### Performance with 32 bots (cs_estate_child, 2026-11-29)
+
+botassist's time in the bot move hook, a fight minute: 600-680 ms a second at first (every enemy traced every command,
+against every entity) → 193-276 with a field of view and the full look at most 12 times a second → 13-31 with lines of
+sight traced against the world only and far unnoticed enemies looked at 4 times a second (58f1119). The minute summary's
+`time (ms a second)` line splits the mixed control: look 8.2, rest 6.3, trade and grenade watch 0.1 each.
+
 ## Phases (in order)
 
 1. **Hearing and searching.** Bots hear footsteps (running, not walking/crouching), gunfire (by weapon loudness, with
