@@ -5819,6 +5819,8 @@ static void ScFrame();                   // modes/soccer.inl: the hands only in 
 static void InstallScHooks(DWORD delta); // modes/soccer.inl: bots count as their team's players in mode 16
 static void InstallShContribution(DWORD delta); // modes/zombie_shelter_combat.inl: enemy buildings without the contribution check
 static void CmdShDay(); // modes/zombie_shelter_combat.inl: sh_day <n>, a test command (sv_cheats 1)
+static void CmdAiShow(); // pvp_mixed.inl: ai_show / ai_look, the bots' perception on screen
+static void CmdAiLook();
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
 #include "mp_fixes.inl"
@@ -6309,7 +6311,7 @@ static void InstallConsoleCommands()
     {
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
-            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "sh_day", CmdShDay } };
         // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
         const int count = (int)(sizeof(ai) / sizeof(*ai));
