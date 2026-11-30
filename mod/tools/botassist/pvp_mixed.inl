@@ -149,11 +149,19 @@ struct PvpMood
     float hp = -1, hitAt = -100;
     bool strafing = false;      // its fight steps: strafing in the last command
     float counterUntil = 0, counterYaw = 0; // stopping: a step the other way till then (counter-strafe)
+    // phase 2: suppression 0..1 (shots coming its way, hits), and cover: reloading or badly hurt in a fight, it goes to
+    // a spot out of the enemy's sight till then
+    float supp = 0;
+    bool suppressed = false;    // (over 0.5: counted once each time)
+    float coverUntil = 0;
+    V3 coverPt{};
+    bool hasCover = false, inCover = false, reloading = false;
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
 static int g_pvpPlans[PLAN_KINDS] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0, g_pvpHeldStock = 0;
 static int g_pvpHeardSteps = 0, g_pvpHeardShots = 0, g_pvpCallouts = 0;
+static int g_pvpSuppressions = 0, g_pvpFlinches = 0, g_pvpReloads = 0, g_pvpReloadsCovered = 0, g_pvpHurtCovers = 0;
 
 static void PvpReport(float now)
 {
@@ -172,6 +180,10 @@ static void PvpReport(float now)
     g_pvpHeardSteps = g_pvpHeardShots = g_pvpCallouts = 0;
     for (int k = PLAN_INVESTIGATE; k < PLAN_KINDS; k++)
         g_pvpPlans[k] = 0;
+    if (g_pvpNextReport > 0 && (g_pvpSuppressions || g_pvpReloads || g_pvpHurtCovers))
+        Log("pvp mixed control: %d suppressed, %d flinches; %d reloads in a fight, %d of them in cover; %d fell back to cover hurt",
+            g_pvpSuppressions, g_pvpFlinches, g_pvpReloads, g_pvpReloadsCovered, g_pvpHurtCovers);
+    g_pvpSuppressions = g_pvpFlinches = g_pvpReloads = g_pvpReloadsCovered = g_pvpHurtCovers = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -450,6 +462,47 @@ static float PvpSearchYaw(const PvpPlan& plan, float now)
     return plan.searchYaw + offs[i];
 }
 
+// ---------------------------------------------------------------- suppression and cover (phase 2)
+// SAIN's idea: bullets passing near suppress (aim worse, a flinch, ducking). Here: an enemy in sight firing with its view
+// within 5 degrees of the bot (shots coming its way) raises its suppression (less for aggressive ones and at higher
+// difficulty), a hit raises it by 0.3 and flinches its aim; it fades 0.4 a second. Suppression widens its aim error (up
+// to x2.2) and spread (up to x2); a careful bot suppressed over 0.6 backs off between bursts and ducks while firing.
+// Cover: an empty clip in a fight (or the game's AI reloading) and, for bots that aren't aggressive, under 35 health in a
+// fight: it walks to the nearest mesh spot within 450 u that the enemy can't see (not closer to it), reloads or waits
+// there (2.5 s), then fights on. Counted: reloads in a fight and how many were done in cover.
+static int PvpClip(void* bot)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p + PLAYER_ACTIVE_ITEM, 4))
+        return -1;
+    unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+    if (!w || !Readable(w + 0x160, 4))
+        return -1;
+    return *(int*)(w + 0x160);
+}
+
+static bool PvpCoverPoint(void* bot, V3 me, V3 threat, V3& out)
+{
+    if (g_nav.areas.empty())
+        return false;
+    float best = 1e9f, threatD = Len(me - threat);
+    for (const NavArea& a : g_nav.areas)
+    {
+        V3 c = a.center + V3{ 0, 0, 36 };
+        float d = Len2D(c - me);
+        if (d < 60.0f || d > 450.0f || fabsf(c.z - me.z) > 100.0f || d >= best)
+            continue;
+        if (Len(c - threat) < threatD - 100.0f)
+            continue; // (not towards it)
+        TraceResult tr;
+        if (Trace(threat, c + V3{ 0, 0, 10 }, bot, 1, tr) || tr.flFraction > 0.95f)
+            continue; // (it sees there)
+        best = d;
+        out = c;
+    }
+    return best < 1e9f;
+}
+
 // where its legs take it for its plan: false when they stay the game's (or still)
 static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personality& ps, int team, V3 me, float now,
                         float& moveYaw, bool& still, bool& duck)
@@ -686,6 +739,14 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             }
             s.lastSeen = now;
             s.lastPos = at;
+            if (s.spotted && PvpEnemyFiring(e))
+            {
+                V3 ef = Forward(F<float>(Vars(e), EV_VANGLE), F<float>(Vars(e), EV_VANGLE + 4));
+                V3 toMe = Center(bot) - Eye(e);
+                float l = Len(toMe);
+                if (l > 1.0f && (ef.x * toMe.x + ef.y * toMe.y + ef.z * toMe.z) / l > 0.996f) // (within 5 degrees)
+                    g_pvpMood[bot].supp += dt * 1.2f * (1.0f - 0.4f * ps.aggression) * (1.3f - 0.08f * tier);
+            }
             if (s.spotted)
             {
                 if (dist < targetScore)
@@ -738,8 +799,26 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     {
         float hp = F<float>(v, EV_HEALTH);
         if (mood.hp >= 0 && hp < mood.hp - 0.5f)
+        {
             mood.hitAt = now;
+            mood.supp += 0.3f * (1.3f - 0.08f * tier);
+            float k = 2.0f + 3.0f * (mood.supp > 1.0f ? 1.0f : mood.supp);
+            st.flickYaw += ((rand() % 2001) / 1000.0f - 1.0f) * k; // (a flinch)
+            st.flickPitch -= k * 0.5f;
+            g_pvpFlinches++;
+        }
         mood.hp = hp;
+        mood.supp -= dt * 0.4f;
+        mood.supp = mood.supp < 0 ? 0 : mood.supp > 1.0f ? 1.0f : mood.supp;
+        if (mood.supp > 0.5f && !mood.suppressed)
+        {
+            mood.suppressed = true;
+            g_pvpSuppressions++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' is suppressed (%.2f)", AiName(bot).c_str(), mood.supp);
+        }
+        else if (mood.supp < 0.25f)
+            mood.suppressed = false;
     }
     PvpPlan& plan = g_pvpPlan[bot];
     if (target && plan.kind)
@@ -799,6 +878,9 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     MatchBot* rb = RoomBotOf(bot, st);
     Skill skill = CurrentSkill(rb ? rb->skill : -1);
     PsAim(bot, skill);
+    skill.error *= 1.0f + 1.2f * mood.supp;
+    skill.flick *= 1.0f + 1.2f * mood.supp;
+    skill.spread *= 1.0f + 1.0f * mood.supp;
     void* fireAt = nullptr;
     if (target)
     {
@@ -934,7 +1016,49 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     bool ownMove = false, still = false, duck = false;
     float myYaw = moveYaw;
     V3 me = Origin(bot);
+    // cover: an empty clip (or the game's AI reloading) or, not aggressive, badly hurt: to a spot the enemy can't see
     if (target)
+    {
+        int clip = PvpClip(bot);
+        bool needReload = clip == 0 || reload;
+        bool hurtBad = F<float>(v, EV_HEALTH) < 35.0f && ps.aggression < 0.6f;
+        if ((needReload || hurtBad) && now >= mood.coverUntil)
+        {
+            mood.hasCover = PvpCoverPoint(bot, me, Eye(target), mood.coverPt);
+            mood.coverUntil = now + 2.5f;
+            mood.reloading = needReload;
+            mood.inCover = false;
+            if (needReload)
+                g_pvpReloads++;
+            else
+                g_pvpHurtCovers++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' %s: %s", AiName(bot).c_str(), needReload ? "reloads" : "is hurt",
+                      mood.hasCover ? "to cover" : "no cover near, in the open");
+        }
+    }
+    if (now < mood.coverUntil && mood.hasCover && (target || memory))
+    {
+        ownMove = true;
+        bool there = Len2D(me - mood.coverPt) < 40.0f;
+        if (there && !mood.inCover)
+        {
+            mood.inCover = true;
+            if (mood.reloading)
+                g_pvpReloadsCovered++;
+        }
+        V3 wp;
+        if (!there && NextWaypoint(bot, st, me, mood.coverPt, 40.0f, wp))
+            myYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
+        else
+            still = true;
+        if (mood.reloading)
+        {
+            buttons &= ~IN_ATTACK;
+            buttons |= IN_RELOAD;
+        }
+    }
+    else if (target)
     {
         ownMove = true;
         // shooting: from the end of its reaction through the burst while it's been on target (a tapped weapon fires two
@@ -952,8 +1076,10 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 myYaw = mood.counterYaw;
             else
                 still = true;
-            duck = Len(AimPoint(target) - eye) > 800.0f && ps.caution > 0.55f;
+            duck = (Len(AimPoint(target) - eye) > 800.0f && ps.caution > 0.55f) || (mood.supp > 0.6f && ps.caution > 0.55f);
         }
+        else if (mood.supp > 0.6f && ps.caution > 0.55f)
+            myYaw = ClearYaw(bot, me, YawOf(me - Origin(target)), 64.0f); // (suppressed and careful: backs off)
         else if (tier < 1)
             still = true; // (Easy: it stands and trades)
         else
