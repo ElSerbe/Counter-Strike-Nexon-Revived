@@ -16,17 +16,16 @@
 //    bytes after the sprite - TE 3 (explosion) takes four, and a wrong count drops the client
 //    ("CL_ParseServerMessage: Bad server message").
 //
-// VERDICT (fill in from the probe session; this decides every later SfDraw* call):
-//   1 (TE 0x11 sprite):
-//   2 (TE 3 explosion):
-//   3 (entity + UTIL_SetOrigin):
-//   4 (entity, raw origin - the control):
+// VERDICT (the user's own probe session, 2026-11-30 20:49, all four confirmed visible in-game):
+//   1 (TE 0x11 sprite): DRAWS (the launcher's fallback format - adopted as SfTeSprite in scifi_weapons.inl)
+//   2 (TE 3 explosion): DRAWS (botassist's existing GunBlast/SfLsgSprite pattern)
+//   3 (entity + UTIL_SetOrigin): DRAWS (CPointEntity via the 5-arg factory - adopted as the new SfFxSpawn)
+//   4 (entity, raw origin): DRAWS TOO - the link was never the differentiator; the old failures were the
+//       CreateNamed/offset creation path and the missing MOVETYPE_NOCLIP, both fixed in SfFxSpawn
+// Consequence: every entity effect (projectile, rings, landing, Wingman) went visible with the SfFxSpawn
+// rewrite; sprite-on-entity is still belt-and-braced with a TE 0x11 copy where it matters (pulse ring).
 
-static const DWORD MP_ENTITY_CREATE5 = 0x113e6940;   // (classname, origin, angles, owner, 0) -> CBaseEntity* (+8 pev)
-static const DWORD MP_UTIL_SET_ORIGIN = 0x11519ec0;  // cdecl (pev, &origin): the game's own entity linker
 static const DWORD SF_VT_CPOINTENTITY = 0x117cbb50;  // info_target's vtable (RTTI-verified 2026-11-30)
-typedef void* (__cdecl* SfCreate5Fn)(const char*, const float*, const float*, void*, int);
-typedef void (__cdecl* SfUtilSetOriginFn)(unsigned char*, const float*);
 static const int SF_EV_VIEW_OFS = 0x198;             // entvars view_ofs (mp.dll's save table)
 
 // an entity the way the launcher makes its "client temp models": info_target through the game's own

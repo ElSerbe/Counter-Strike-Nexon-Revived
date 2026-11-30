@@ -240,7 +240,12 @@ static int g_lsgSprite[2][4] = {};
 static const int SF_EV_AIMENT = 0x1b8, SF_EV_VANGLE_OFS = 0x74, SF_MOVETYPE_FOLLOW = 12, LSG_EV_MOVETYPE = 0x118,
                  LSG_MOVETYPE_NOCLIP = 8;
 static bool g_lsgRing[2] = {}; // the flat ring (ef_leapstrikegun_explo_h.spr, made by model_aliases.inl) precached
+static int g_lsgRingIdx[2] = {}; // its precache index, for the TE 0x11 view-parallel copy
 static const char* kLsgRing[2] = { "sprites/ef_leapstrikegun_explo_h.spr", "sprites/ef_leapstrikegunex_explo_h.spr" };
+static const DWORD MP_ENTITY_CREATE5 = 0x113e6940;  // info_target factory (cdecl: classname, origin, angles, owner, 0 -> CBaseEntity*, +8 = pev)
+static const DWORD MP_UTIL_SET_ORIGIN = 0x11519ec0; // cdecl (pev, &origin): the game's own entity linker
+typedef void* (__cdecl* SfCreate5Fn)(const char*, const float*, const float*, void*, int);
+typedef void (__cdecl* SfUtilSetOriginFn)(unsigned char*, const float*);
 static std::string g_lsgFxMap; // the map they were precached for
 static const int SF_EV_SEQUENCE = 0x138, SF_EV_FRAME = 0x140, SF_EV_ANIMTIME = 0x144, SF_EV_FRAMERATE = 0x148;
 static const int SF_EV_SCALE = 0x154, SF_EV_RENDERMODE = 0x160, SF_EV_RENDERAMT = 0x164; // (mp.dll's entvars save table)
@@ -268,7 +273,7 @@ static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound)
         }
     for (int g = 0; g < 2; g++) // only when the file could be made: a missing model stops the map
         if ((g_lsgRing[g] = GameFileExists(kLsgRing[g])))
-            model(kLsgRing[g]);
+            g_lsgRingIdx[g] = model(kLsgRing[g]);
     model("models/ef_leapstrikegunex_landing.mdl");
     sound("weapons/leapstrikegun-1_exp.wav");
     sound("weapons/leapstrikegun-1.wav"); // the shot (the user, 2026-11-21: "no sound when shooting")
@@ -313,6 +318,8 @@ struct SfFx
     float start = 0, fps = 0; // a sprite: its frame follows the clock (sprites don't play by themselves)
     int frames = 0;
     bool loop = false;
+    float scale0 = 0, scale1 = 0, scaleTime = 0; // a growing ring: scale0 -> scale1 over scaleTime s (from its start)
+    int spin = 0;                                // degrees a second around the vertical (the Abyss's pulse ring)
 };
 static std::vector<SfFx> g_sfFx;
 
@@ -320,27 +327,46 @@ static void SfFxSpawn(V3 at, const char* model, const char* sound, float life)
 {
     if (!SfLsgFxReady())
         return;
+    // 2026-11-30, sf_effect_test: entities made the CSOLatam launcher's way draw in this client (all four
+    // probe channels passed, the user's own session): info_target through the game's own 5-arg factory
+    // 0x113e6940, MOVETYPE_NOCLIP, SOLID_NOT, and the game's UTIL_SetOrigin. The old recipe (CreateNamed
+    // with a string-table offset + a raw EV_ORIGIN write, no movetype, never linked) was the "log sehat,
+    // layar kosong" bug: every entity effect (projectile, ring, landing, Wingman) was real but invisible
+    // (the user, 2026-11-30 18:12: no radius effect when shooting).
     static const char kClass[] = "info_target";
-    const char* base = *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE);
-    void* edict = ((CreateNamedFn)(MP_CREATE_NAMED + g_mpDelta))((int)(kClass - base), 0);
-    void* priv = edict ? PrivateOf(edict) : nullptr;
-    if (!priv)
-        return;
-    unsigned char* v = Vars(edict);
-    float* o = (float*)(v + EV_ORIGIN);
-    o[0] = at.x, o[1] = at.y, o[2] = at.z;
-    if (model)
+    float zero[3] = { 0, 0, 0 };
+    float o[3] = { at.x, at.y, at.z };
+    __try
     {
-        (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, model);
-        F<int>(v, EV_SOLID_OFS) = 0;
-        F<int>(v, SF_EV_SEQUENCE) = 0;
-        F<float>(v, SF_EV_FRAME) = 0;
-        F<float>(v, SF_EV_ANIMTIME) = Now();
-        F<float>(v, SF_EV_FRAMERATE) = 1.0f;
+        void* obj = ((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))(kClass, o, zero, nullptr, 0);
+        unsigned char* pev = obj && Readable((unsigned char*)obj, 12) ? *(unsigned char**)((unsigned char*)obj + 8) : nullptr;
+        void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        void* priv = edict ? PrivateOf(edict) : nullptr;
+        if (!priv)
+            return;
+        if (model)
+        {
+            (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, model);
+            F<int>(pev, SF_EV_SEQUENCE) = 0;
+            F<float>(pev, SF_EV_FRAME) = 0;
+            F<float>(pev, SF_EV_ANIMTIME) = Now();
+            F<float>(pev, SF_EV_FRAMERATE) = 1.0f;
+        }
+        F<int>(pev, LSG_EV_MOVETYPE) = LSG_MOVETYPE_NOCLIP;
+        F<int>(pev, EV_SOLID_OFS) = 0;
+        ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(pev, o); // the game's own link into the world
+        if (sound)
+            SfSound(edict, sound);
+        g_sfFx.push_back({ edict, priv, Now() + life, g_nav.level });
+        static int logged = 0;
+        if (logged++ < 10)
+            Log("sf fx: spawned %s%s at (%.0f %.0f %.0f) for %.2f s", model ? model : "(sound)",
+                sound && model ? " + sound" : "", o[0], o[1], o[2], life);
     }
-    if (sound)
-        SfSound(edict, sound);
-    g_sfFx.push_back({ edict, priv, Now() + life, g_nav.level });
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("sf fx: spawn exception 0x%08lX", GetExceptionCode());
+    }
 }
 
 // the round's flat ring where it lands: the oriented sprite on an entity lying flat (pitch 90), additive
@@ -362,6 +388,57 @@ static void SfLsgRing(bool ex, V3 at, float scale)
     f.start = Now();
     f.fps = 30.0f;
     f.frames = 15;
+}
+
+// the launcher's sprite temp entity (type 0x11, its pulse-ring fallback): a view-parallel sprite at a
+// point, sent to one player. Exactly two bytes after the sprite - TE 3 (the explosion) takes four, and a
+// wrong count drops the client ("CL_ParseServerMessage: Bad server message", 2026-11-20).
+static void SfTeSprite(int spriteIndex, void* playerEdict, const float* at)
+{
+    if (!spriteIndex || !playerEdict || !g_MessageBegin || !g_WriteByte || !g_WriteShort || !g_WriteCoord || !g_MessageEnd)
+        return;
+    g_MessageBegin(1 /* MSG_ONE, the launcher's own choice */, 23 /* SVC_TEMPENTITY */, nullptr, playerEdict);
+    g_WriteByte(0x11);
+    g_WriteCoord(at[0]);
+    g_WriteCoord(at[1]);
+    g_WriteCoord(at[2]);
+    g_WriteShort(spriteIndex);
+    g_WriteByte(10);   // scale, tenths
+    g_WriteByte(0xff); // alpha
+    g_MessageEnd();
+}
+
+// the pulse ring around the shooter (the launcher's trace, 2026-11-27: "pulse ring sprites/ef_leapstrikegunex_explo_h.spr
+// (flat, oriented sprite) expanding from the shooter to 260 u in 0.08 s, shown 0.80 s, following him, seen by everybody";
+// "Abyss pulse ring spinning at 360 degrees a second"). 260 u of a 256-px sprite = scale 1.0, from 0.25. The entity
+// (now the launcher's recipe) carries the flat, following, spinning ring; the TE 0x11 copy is the launcher's own
+// belt-and-braces fallback, so the ring shows even if a sprite on an entity would not.
+static void SfLsgPulseRing(void* player, bool ex)
+{
+    if (!g_lsgRing[ex ? 1 : 0] || !SfLsgFxReady())
+        return;
+    size_t before = g_sfFx.size();
+    V3 eye = Eye(player);
+    SfFxSpawn(eye, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
+    if (g_sfFx.size() != before)
+    {
+        SfFx& f = g_sfFx.back();
+        unsigned char* v = Vars(f.edict);
+        F<int>(v, LSG_EV_MOVETYPE) = SF_MOVETYPE_FOLLOW; // follows the shooter
+        F<void*>(v, SF_EV_AIMENT) = *(void**)(Vars(player) + EV_CONTAINING_ENTITY);
+        float* ang = (float*)(v + EV_ANGLES);
+        ang[0] = 90.0f, ang[1] = 0, ang[2] = 0; // flat
+        F<int>(v, SF_EV_RENDERMODE) = 5;
+        F<float>(v, SF_EV_RENDERAMT) = 230.0f;
+        F<float>(v, SF_EV_FRAMERATE) = 0;
+        f.start = Now();
+        f.scale0 = 0.25f;
+        f.scale1 = 1.0f;    // 260 u
+        f.scaleTime = 0.08f;
+        f.spin = ex ? 360 : 0;
+    }
+    float at[3] = { eye.x, eye.y, eye.z };
+    SfTeSprite(g_lsgRingIdx[ex ? 1 : 0], *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
 }
 
 // the round itself: the projectile sprite flying from the gun to where the shot lands
@@ -430,6 +507,14 @@ static void SfFxFrame(float now)
                 F<float>(Vars(f.edict), SF_EV_FRAME) =
                     f.loop ? fmodf((now - f.start) * f.fps, (float)f.frames)
                            : (std::min)((float)(f.frames - 1), (now - f.start) * f.fps);
+            if (f.scaleTime > 0) // the pulse ring grows from scale0 to scale1 in scaleTime s
+                F<float>(Vars(f.edict), SF_EV_SCALE) =
+                    f.scale0 + (f.scale1 - f.scale0) * (std::min)(1.0f, (now - f.start) / f.scaleTime);
+            if (f.spin) // the Abyss ring spins around the vertical
+            {
+                float* ang = (float*)(Vars(f.edict) + EV_ANGLES);
+                ang[1] = fmodf(f.spin * (now - f.start), 360.0f);
+            }
             i++;
             continue;
         }
@@ -474,6 +559,7 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
     SfLsgSprite(ex, LSG_FX_HIT, at, 6, 30);
     SfLsgSprite(ex, LSG_FX_SHOOT, at, 4, 40);
     SfLsgRing(ex, at, 0.8f);
+    SfLsgPulseRing(player, ex); // the ring around the shooter: 260 u in 0.08 s, 0.80 s, following, the Abyss's spins
     SfFxSpawn(at, nullptr, ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
 }
 
