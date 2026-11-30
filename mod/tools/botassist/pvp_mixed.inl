@@ -241,6 +241,9 @@ static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths =
 static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpThrowsByBots = 0, g_pvpEvades = 0, g_pvpTurnAways = 0;
 static int g_pvpRoles[PLAN_KINDS] = {};
 static int g_pvpBlinded = 0;
+// where its time goes (ms a second in the minute's report): the trade watch, the grenade watch, the look, the rest
+static double g_pvpT[4] = {};
+static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest" };
 
 static void PvpReport(float now)
 {
@@ -285,6 +288,11 @@ static void PvpReport(float now)
             g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
     for (int& r : g_pvpRoles)
         r = 0;
+    if (g_pvpNextReport > 0)
+        Log("pvp mixed control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0], g_pvpT[0] * 1000.0 / 60.0,
+            g_pvpTNames[1], g_pvpT[1] * 1000.0 / 60.0, g_pvpTNames[2], g_pvpT[2] * 1000.0 / 60.0, g_pvpTNames[3], g_pvpT[3] * 1000.0 / 60.0);
+    for (double& t : g_pvpT)
+        t = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -1106,9 +1114,15 @@ static void PvpLook(void* you);
 static bool PvpMixed(void* bot, BotState& st, unsigned char* v, float* aim, float& fwd, float& side, unsigned short& buttons,
                      unsigned char msec)
 {
+    double t0 = PerfNow();
     PvpTradeWatch(Now());
+    double t1 = PerfNow();
     PvpNadeWatch(Now());
+    double t2 = PerfNow();
     bool ours = PvpMixedCore(bot, st, v, aim, fwd, side, buttons, msec);
+    g_pvpT[0] += t1 - t0;
+    g_pvpT[1] += t2 - t1;
+    g_pvpT[3] += PerfNow() - t2; // (the look's time is taken out of it below)
     if (g_aiShow || g_aiLook)
     {
         static std::map<void*, float> nextDraw;
@@ -1165,6 +1179,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         unnoticed = look.scanUnnoticed;
         noticing = look.scanNoticing;
     }
+    double lookStart = PerfNow();
     if (doScan)
     {
         sdt = sdt < 0 || sdt > 0.25f ? dt : sdt;
@@ -1297,6 +1312,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         look.scanTarget = target;
         look.scanUnnoticed = unnoticed;
         look.scanNoticing = noticing;
+    }
+    {
+        double lt = PerfNow() - lookStart;
+        g_pvpT[2] += lt;
+        g_pvpT[3] -= lt;
     }
     // remembered, out of sight: the latest one
     const PvpSeen* memory = nullptr;
