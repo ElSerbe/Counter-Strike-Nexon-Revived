@@ -339,6 +339,200 @@ static int LoadingStall(DWORD eip, const DWORD* stack, DWORD words)
     return kind;
 }
 
+static bool CaptureWindowThread(HWND window, CONTEXT& c, DWORD* stackCopy, DWORD capWords, DWORD& words)
+{
+    words = 0;
+    if (!window)
+        return false;
+    DWORD tid = GetWindowThreadProcessId(window, nullptr);
+    HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
+    if (!th)
+        return false;
+    // the thread is stopped only while its registers and stack are copied: it may hold the heap's or the CRT's
+    // locks, so nothing here allocates or logs until it runs again
+    c = {};
+    c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+    bool got = false;
+    if (SuspendThread(th) != (DWORD)-1)
+    {
+        got = GetThreadContext(th, &c) != 0;
+        if (got)
+        {
+            MEMORY_BASIC_INFORMATION mbi;
+            if (VirtualQuery((void*)c.Esp, &mbi, sizeof(mbi)) && mbi.State == MEM_COMMIT)
+            {
+                DWORD avail = ((DWORD)mbi.BaseAddress + mbi.RegionSize - c.Esp) / 4;
+                words = avail < capWords ? avail : capWords;
+                memcpy(stackCopy, (void*)c.Esp, words * 4);
+            }
+        }
+        ResumeThread(th);
+    }
+    CloseHandle(th);
+    return got;
+}
+
+struct WatchdogNoticeArgs
+{
+    char title[128];
+    char text[512];
+};
+
+static DWORD WINAPI WatchdogNoticeThread(LPVOID param)
+{
+    WatchdogNoticeArgs* a = (WatchdogNoticeArgs*)param;
+    MessageBoxA(NULL, a->text, a->title, MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+    HeapFree(GetProcessHeap(), 0, a);
+    return 0;
+}
+
+static void ShowWatchdogNotice(const char* title, const char* text, bool terminateAfter)
+{
+    if (terminateAfter)
+    {
+        MessageBoxA(NULL, text, title, MB_OK | MB_ICONERROR | MB_SETFOREGROUND | MB_TOPMOST);
+        TerminateProcess(GetCurrentProcess(), 1);
+        return;
+    }
+    WatchdogNoticeArgs* a = (WatchdogNoticeArgs*)HeapAlloc(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(WatchdogNoticeArgs));
+    if (!a)
+        return;
+    lstrcpynA(a->title, title, sizeof(a->title));
+    lstrcpynA(a->text, text, sizeof(a->text));
+    HANDLE th = CreateThread(NULL, 0, WatchdogNoticeThread, a, 0, NULL);
+    if (th)
+        CloseHandle(th);
+    else
+        HeapFree(GetProcessHeap(), 0, a);
+}
+
+static DWORD FindProcessPid(const char* exeName)
+{
+    HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snap == INVALID_HANDLE_VALUE)
+        return 0;
+    PROCESSENTRY32 pe = {};
+    pe.dwSize = sizeof(pe);
+    DWORD pid = 0;
+    if (Process32First(snap, &pe))
+    {
+        do
+        {
+            if (lstrcmpiA(pe.szExeFile, exeName) == 0)
+            {
+                pid = pe.th32ProcessID;
+                break;
+            }
+        } while (Process32Next(snap, &pe));
+    }
+    CloseHandle(snap);
+    return pid;
+}
+
+static void RecordWatchdogStack(HWND window, const char* what, const char* dumpWhy)
+{
+    static DWORD stackCopy[2048];
+    CONTEXT c = {};
+    DWORD words = 0;
+    if (CaptureWindowThread(window, c, stackCopy, 2048, words) && words)
+        CrashDescribe(what, 0, c.Eip, 0, &c, stackCopy);
+    if (dumpWhy)
+        CrashDump(nullptr, dumpWhy);
+}
+
+static void CheckSteamAndBridgeWatchdog(HWND window)
+{
+    HMODULE api = GetModuleHandleA("steam_api.dll");
+    if (api)
+    {
+        static bool steamWasUp = false, steamLostLogged = false;
+        typedef int(__cdecl * PipeFn)();
+        typedef bool(__cdecl * RunningFn)();
+        PipeFn pipe = (PipeFn)GetProcAddress(api, "SteamAPI_GetHSteamPipe");
+        RunningFn running = (RunningFn)GetProcAddress(api, "SteamAPI_IsSteamRunning");
+        if (!steamWasUp)
+        {
+            if (pipe && pipe() && (!running || running()))
+                steamWasUp = true;
+        }
+        else if (!steamLostLogged && running && !running())
+        {
+            steamLostLogged = true;
+            SYSTEMTIME t;
+            GetLocalTime(&t);
+            char line[256];
+            wnsprintfA(line, sizeof(line),
+                       "[%04d-%02d-%02d %02d:%02d:%02d] STEAM LOST: Steam exited or restarted while the game was "
+                       "running (SteamAPI_IsSteamRunning=0)\r\n",
+                       t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
+            CrashWrite(line);
+            Log("STEAM LOST: Steam exited or restarted while the game was running");
+            g_crashDumps = 0; // fatal disconnect always gets its dump
+            RecordWatchdogStack(window, "STEAM LOST: Steam exited or restarted; game thread at", "steam-lost");
+            ShowWatchdogNotice("Counter-Strike Nexon: Revived - Steam Disconnected",
+                               "Steam was closed or restarted while the game was running.\n\n"
+                               "The game cannot continue without Steam and will close now instead of freezing.\n\n"
+                               "Details and stack trace were saved to Bin\\botassist_crash.log.",
+                               true);
+            return;
+        }
+    }
+
+    static DWORD bridgePid = 0, nextBridgeCheck = 0;
+    static bool bridgeDownLogged = false;
+    DWORD now = GetTickCount();
+    if (now < nextBridgeCheck)
+        return;
+    nextBridgeCheck = now + 2000;
+    DWORD curPid = FindProcessPid("CSNZ-SteamBridge.exe");
+    if (curPid != 0 && bridgePid == 0)
+    {
+        bridgePid = curPid;
+        bridgeDownLogged = false;
+    }
+    else if (bridgePid != 0 && curPid == 0 && !bridgeDownLogged)
+    {
+        bridgeDownLogged = true;
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        char line[256];
+        wnsprintfA(line, sizeof(line),
+                   "[%04d-%02d-%02d %02d:%02d:%02d] STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe (PID %lu) stopped while "
+                   "the game was running\r\n",
+                   t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, bridgePid);
+        CrashWrite(line);
+        Log("STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe (PID %lu) stopped while the game was running", bridgePid);
+        RecordWatchdogStack(window, "STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe stopped; game thread at",
+                            "steambridge-down");
+        ShowWatchdogNotice("Counter-Strike Nexon: Revived - SteamBridge Stopped",
+                           "CSNZ-SteamBridge.exe stopped while the game was running.\n\n"
+                           "Online Steam/lobby rooms may freeze or stop updating.\n"
+                           "Details and stack trace were saved to Bin\\botassist_crash.log.",
+                           false);
+    }
+    else if (bridgePid != 0 && curPid != 0 && curPid != bridgePid)
+    {
+        DWORD oldPid = bridgePid;
+        bridgePid = curPid;
+        bridgeDownLogged = false;
+        SYSTEMTIME t;
+        GetLocalTime(&t);
+        char line[256];
+        wnsprintfA(line, sizeof(line),
+                   "[%04d-%02d-%02d %02d:%02d:%02d] STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted during play "
+                   "(PID %lu -> %lu)\r\n",
+                   t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, oldPid, curPid);
+        CrashWrite(line);
+        Log("STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted during play (PID %lu -> %lu)", oldPid, curPid);
+        RecordWatchdogStack(window, "STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted; game thread at", nullptr);
+        ShowWatchdogNotice("Counter-Strike Nexon: Revived - SteamBridge Restarted",
+                           "CSNZ-SteamBridge.exe was restarted while the game was running.\n\n"
+                           "Online Steam/lobby rooms may be disrupted.\n"
+                           "Details were saved to Bin\\botassist_crash.log.",
+                           false);
+    }
+}
+
 // called every half second by the Watcher thread
 static void CrashWatchTick()
 {
@@ -359,6 +553,7 @@ static void CrashWatchTick()
         EnumWindows(FindGameWindow, (LPARAM)&window);
         nextFind = now + 5000;
     }
+    CheckSteamAndBridgeWatchdog(window);
     if (!window)
         return;
     DWORD_PTR result;
@@ -399,34 +594,10 @@ static void CrashWatchTick()
     if (stallSamples >= 3 || now - stallSince < at[stallSamples])
         return;
     stallSamples++;
-    DWORD tid = GetWindowThreadProcessId(window, nullptr);
-    HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
-    if (!th)
-        return;
-    // the thread is stopped only while its registers and stack are copied: it may hold the heap's or the CRT's
-    // locks, so nothing here allocates or logs until it runs again
     static DWORD stackCopy[2048];
     CONTEXT c = {};
-    c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
     DWORD words = 0;
-    bool got = false;
-    if (SuspendThread(th) != (DWORD)-1)
-    {
-        got = GetThreadContext(th, &c) != 0;
-        if (got)
-        {
-            MEMORY_BASIC_INFORMATION mbi;
-            if (VirtualQuery((void*)c.Esp, &mbi, sizeof(mbi)) && mbi.State == MEM_COMMIT)
-            {
-                DWORD avail = ((DWORD)mbi.BaseAddress + mbi.RegionSize - c.Esp) / 4;
-                words = avail < 2048 ? avail : 2048;
-                memcpy(stackCopy, (void*)c.Esp, words * 4);
-            }
-        }
-        ResumeThread(th);
-    }
-    CloseHandle(th);
-    if (!got)
+    if (!CaptureWindowThread(window, c, stackCopy, 2048, words))
         return;
     // a load stays quiet until the last sample (40 s): a load that long, or a stall that was something else, is a hang
     int load = LoadingStall(c.Eip, stackCopy, words);

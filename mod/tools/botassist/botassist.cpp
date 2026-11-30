@@ -18,6 +18,7 @@
 // Settings: botassist.ini next to it (see LoadSettings), log: botassist.log. Notes: README.md.
 #include <windows.h>
 #include <shlwapi.h>
+#include <tlhelp32.h>
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
