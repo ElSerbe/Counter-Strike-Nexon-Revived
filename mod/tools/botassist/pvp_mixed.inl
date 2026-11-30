@@ -278,6 +278,24 @@ static void PvpReport(float now)
             g_pvpSpotCallouts, g_pvpTrades, g_pvpKills, g_pvpDeaths, n ? conf / n : 0.0f, n ? tilt / n : 0.0f);
     }
     g_pvpSpotCallouts = g_pvpTrades = g_pvpKills = g_pvpDeaths = 0;
+    if (g_pvpNextReport > 0)
+    {
+        // (no grenade thrown in the batch test: do the game's bots carry any? slot 4, the living bots now)
+        int alive = 0, he = 0, flash = 0, smoke = 0;
+        for (auto& kv : g_pvpMood)
+        {
+            if (!Alive(kv.first) || now - kv.second.lastCmd > 2.0f)
+                continue;
+            alive++;
+            std::string g = SlotClass(kv.first, 4);
+            he += g.find("hegrenade") != std::string::npos;
+            flash += g.find("flashbang") != std::string::npos;
+            smoke += g.find("smokegrenade") != std::string::npos;
+        }
+        if (alive)
+            Log("pvp mixed control: %d living bots, grenade in hand slot: %d HE, %d flash, %d smoke (first item only)", alive, he,
+                flash, smoke);
+    }
     if (g_pvpNextReport > 0 && (g_pvpThrowsHe || g_pvpThrowsFlash || g_pvpThrowsSmoke || g_pvpEvades || g_pvpTurnAways))
         Log("pvp mixed control: grenades thrown: %d HE, %d flash, %d smoke (%d by bots); %d ran from an HE, %d turned from a flash",
             g_pvpThrowsHe, g_pvpThrowsFlash, g_pvpThrowsSmoke, g_pvpThrowsByBots, g_pvpEvades, g_pvpTurnAways);
