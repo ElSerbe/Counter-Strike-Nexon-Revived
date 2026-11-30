@@ -17,6 +17,7 @@ namespace SteamBridge
         [DllImport(Dll, CallingConvention = C)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool SteamAPI_Init();
         [DllImport(Dll, CallingConvention = C)] public static extern void SteamAPI_Shutdown();
         [DllImport(Dll, CallingConvention = C)] public static extern void SteamAPI_RunCallbacks();
+        [DllImport(Dll, CallingConvention = C)] [return: MarshalAs(UnmanagedType.I1)] public static extern bool SteamAPI_IsSteamRunning();
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamClient();
         [DllImport(Dll, CallingConvention = C)] public static extern int SteamAPI_GetHSteamUser();
         [DllImport(Dll, CallingConvention = C)] public static extern int SteamAPI_GetHSteamPipe();
@@ -127,9 +128,10 @@ namespace SteamBridge
         public IntPtr Matchmaking, Networking, Utils, User, Friends;
         public ulong MySteamID;
         public string MyName;
+        public volatile bool ShutdownRequested;
 
         public const int LobbyPublic = 2, SendReliable = 2, ComparisonEqual = 0, DistanceWorldwide = 3;
-        public const int CbLobbyEnter = 504, CbLobbyMatchList = 510, CbLobbyCreated = 513;
+        public const int CbLobbyEnter = 504, CbLobbyMatchList = 510, CbLobbyCreated = 513, CbSteamShutdown = 704;
         // P2PSessionRequest_t { CSteamID remote } and P2PSessionConnectFail_t { CSteamID remote; uint8 error } (pack 8)
         public const int CbP2PSessionRequest = 1202, CbP2PSessionConnectFail = 1203;
 
@@ -211,8 +213,11 @@ namespace SteamBridge
             s.MySteamID = Native.SteamAPI_ISteamUser_GetSteamID(s.User);
             s.MyName = FromUtf8(Native.SteamAPI_ISteamFriends_GetPersonaName(s.Friends));
             Native.SteamAPI_ISteamNetworking_AllowP2PPacketRelay(s.Networking, true);
+            SteamCallback.Register(CbSteamShutdown, 1, _ => s.ShutdownRequested = true, log);
             return s;
         }
+
+        public bool IsAlive() => !ShutdownRequested && Native.SteamAPI_IsSteamRunning() && Native.SteamAPI_GetHSteamPipe() != 0;
 
         // a finished call result, or null while it's still running; failed results throw
         public byte[] CallResult(ulong call, int callbackId, int size)

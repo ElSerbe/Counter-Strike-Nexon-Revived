@@ -53,7 +53,7 @@ namespace SteamBridge
             ServerPort += n; FirstTunnelPort += n; LastTunnelPort += n; JoinerUdpBase += n; HostUdpBase += n; HomeServerPort += n;
         }
 
-        readonly Steam steam;  // null without Steam (the online lobby only)
+        volatile Steam steam;  // null without Steam (the online lobby only, or after Steam exited)
         readonly CloudNet cloud; // null without the online lobby
         readonly ulong MyID;   // the Steam ID, or the online lobby id without Steam
         string MyName;
@@ -490,7 +490,7 @@ namespace SteamBridge
         {
             DateTime nextList = DateTime.MinValue, nextHello = DateTime.MinValue;
             int cloudSeen = -1;
-            if (steam != null)
+            if (steam != null && steam.IsAlive())
                 lock (Steam.Lock)
                 {
                     RegisterCallbacks();
@@ -507,8 +507,32 @@ namespace SteamBridge
             while (keepRunning())
             {
                 var now = DateTime.UtcNow;
+                bool stopBridge = false;
                 lock (Steam.Lock)
                 {
+                    if (steam != null && !steam.IsAlive())
+                    {
+                        log("STEAM SHUTDOWN: Steam exited or restarted while the bridge was running (SteamAPI_IsSteamRunning=" +
+                            Native.SteamAPI_IsSteamRunning() + ", pipe=" + Native.SteamAPI_GetHSteamPipe() + ").");
+                        steam = null;
+                        myLobby = 0;
+                        pendingCreate = 0;
+                        pendingList = 0;
+                        foreach (var id in hosts.Where(kv => !kv.Value.Cloud).Select(kv => kv.Key).ToList())
+                        {
+                            try { hosts[id].Listener?.Stop(); } catch { }
+                            CloseUdp(hosts[id].Udp);
+                            hosts.Remove(id);
+                        }
+                        WriteRemoteRooms();
+                        if (cloud == null)
+                        {
+                            log("Steam is gone and the online lobby is off: stopping the bridge.");
+                            stopBridge = true;
+                        }
+                        else
+                            log("Dropped Steam cleanly; continuing on the online lobby only.");
+                    }
                     if (steam != null)
                     {
                         Native.SteamAPI_RunCallbacks();
@@ -558,6 +582,8 @@ namespace SteamBridge
                                 Handle(m.Item1, m.Item2);
                         }
                 }
+                if (stopBridge)
+                    break;
                 ReadLoopback();
                 Thread.Sleep(cloud != null ? 5 : 15);
             }
@@ -1764,11 +1790,13 @@ namespace SteamBridge
                 cloud.Send(peer, msg, msg.Length > UnreliableMax);
                 return;
             }
-            if (steam == null)
-                return;
             lock (Steam.Lock)
+            {
+                if (steam == null)
+                    return;
                 Native.SteamAPI_ISteamNetworking_SendP2PPacket(steam.Networking, peer, msg, (uint)msg.Length,
                     msg.Length <= UnreliableMax ? 0 : Steam.SendReliable, 1);
+            }
         }
         readonly ConcurrentQueue<Tuple<ulong, byte[]>> udpLoop = new ConcurrentQueue<Tuple<ulong, byte[]>>();
 
@@ -1897,14 +1925,16 @@ namespace SteamBridge
             }
             foreach (var r in remotes.Values)
                 CloseUdp(r.Udp);
-            if (steam != null)
-                lock (Steam.Lock)
+            lock (Steam.Lock)
+            {
+                if (steam != null && steam.IsAlive())
                 {
                     if (myLobby != 0)
                         Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, myLobby);
                     foreach (var h in hosts.Values.Where(h => h.Joined && !h.Cloud))
                         Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, h.Lobby);
                 }
+            }
             foreach (var f in new[] { "RemoteRooms.json", "SteamIdentity.json", "StudioNet.json" })
                 try { File.Delete(Path.Combine(dataDir, f)); } catch { }
         }
@@ -1996,7 +2026,7 @@ namespace SteamBridge
                 Log("Bridge error: " + ex);
             }
             try { File.Delete(stopFile); } catch { }
-            if (steam != null)
+            if (steam != null && steam.IsAlive())
                 lock (Steam.Lock)
                     Native.SteamAPI_Shutdown();
             Log("Bridge stopped.");
