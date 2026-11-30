@@ -110,6 +110,8 @@ struct PvpPlan
 struct PvpMood
 {
     float hp = -1, hitAt = -100;
+    bool strafing = false;      // its fight steps: strafing in the last command
+    float counterUntil = 0, counterYaw = 0; // stopping: a step the other way till then (counter-strafe)
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
@@ -631,9 +633,21 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     if (target)
     {
         ownMove = true;
-        if (firing)
+        // shooting: from the end of its reaction through the burst while it's been on target (a tapped weapon fires two
+        // commands of three: the third isn't a step; the strafe between taps made 39% of the shots moving, 2026-11-29)
+        bool shooting = firing || (!pausing && now - st.targetSince >= skill.reaction && now - st.lastOnTarget < 0.4f);
+        if (shooting)
         {
-            still = true;
+            if (mood.strafing)
+            {
+                mood.counterUntil = now + 0.08f; // (a step the other way stops it dead)
+                mood.counterYaw = st.yaw - 90.0f * st.strafeSide;
+            }
+            mood.strafing = false;
+            if (now < mood.counterUntil)
+                myYaw = mood.counterYaw;
+            else
+                still = true;
             duck = Len(AimPoint(target) - eye) > 800.0f && ps.caution > 0.55f;
         }
         else
@@ -644,6 +658,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 st.nextStrafe = now + 0.4f + (rand() % 50) / 100.0f;
             }
             myYaw = ClearYaw(bot, me, st.yaw + 90.0f * st.strafeSide, 64.0f);
+            mood.strafing = true;
         }
     }
     else if (planOn)
