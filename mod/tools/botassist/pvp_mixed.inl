@@ -56,6 +56,36 @@ static bool PvpMode()
     return m >= 0 && m <= 7 && !CoopMode();
 }
 static bool PvpFfa();
+
+// every player (FL_CLIENT) within radius of center: the player slots only (1..maxClients, listed once a frame), not the
+// engine's search through every entity of the map (~2000 on cs_estate_child: with 32 bots the mixed control's look,
+// team counts and callouts walked them 400+ times a second, 185 ms a second, 2026-11-29)
+static std::vector<void*> g_pvpPlayers;
+static float g_pvpPlayersAt = -1;
+template <class Fn> static void PvpForPlayers(V3 center, float radius, Fn fn)
+{
+    float now = Now();
+    if (now != g_pvpPlayersAt)
+    {
+        g_pvpPlayersAt = now;
+        g_pvpPlayers.clear();
+        auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+        int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+        for (int i = 1; i <= maxClients && i <= 64; i++)
+        {
+            void* e = entOf(i);
+            if (e && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+                g_pvpPlayers.push_back(e);
+        }
+    }
+    float r2 = radius * radius;
+    for (void* e : g_pvpPlayers)
+    {
+        V3 d = Origin(e) - center;
+        if (d.x * d.x + d.y * d.y + d.z * d.z <= r2)
+            fn(e);
+    }
+}
 // an enemy of the bot (of team "team"): the other team, or in deathmatch anyone else
 static bool PvpIsEnemy(void* bot, void* e, int team)
 {
@@ -344,7 +374,7 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     float hp = F<float>(Vars(bot), EV_HEALTH);
     bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f && hp < 70.0f; // (a healthy one hit hits back)
     int mates = 0;
-    ForEntitiesNear(me, 800.0f, [&](void* e) {
+    PvpForPlayers(me, 800.0f, [&](void* e) {
         if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && !PvpFfa() && TeamOf(e) == team)
             mates++;
     });
@@ -518,7 +548,7 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpMood& mood, const Personali
                 site = i;
         float mine = Len(ps_.sites[site] - me);
         bool first = true, bolder = false;
-        ForEntitiesNear(me, 900.0f, [&](void* m) {
+        PvpForPlayers(me, 900.0f, [&](void* m) {
             if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != 1)
                 return;
             if (Len(ps_.sites[site] - Origin(m)) < mine)
@@ -570,7 +600,7 @@ static std::map<void*, PvpNade> g_pvpNades;
 static float g_pvpNadesAt = -100;
 static void PvpNadeWatch(float now)
 {
-    if (now - g_pvpNadesAt < 0.1f && now >= g_pvpNadesAt)
+    if (now - g_pvpNadesAt < 0.2f && now >= g_pvpNadesAt) // (the whole map's entities: 5 times a second)
         return;
     g_pvpNadesAt = now;
     std::map<void*, PvpNade> seen;
@@ -600,7 +630,7 @@ static void PvpNadeWatch(float now)
             continue;
         V3 at = kv.second.at;
         int blinded = 0;
-        ForEntitiesNear(at, 1500.0f, [&](void* b) {
+        PvpForPlayers(at, 1500.0f, [&](void* b) {
             if (!(F<int>(Vars(b), EV_FLAGS) & FL_FAKECLIENT) || !Alive(b))
                 return;
             V3 eye = Eye(b);
@@ -664,7 +694,7 @@ static void PvpTradeWatch(float now)
         return;
     next = now + 0.25f;
     std::vector<void*> died;
-    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+    PvpForPlayers(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
         if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
             return;
         bool alive = Alive(e);
@@ -688,7 +718,7 @@ static void PvpTradeWatch(float now)
         if (!killer)
         {
             float best = 2000.0f;
-            ForEntitiesNear(at, 2000.0f, [&](void* e) {
+            PvpForPlayers(at, 2000.0f, [&](void* e) {
                 if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) == team || TeamOf(e) <= 0)
                     return;
                 TraceResult tr;
@@ -700,7 +730,7 @@ static void PvpTradeWatch(float now)
         if (!killer)
             continue;
         int sent = 0;
-        ForEntitiesNear(at, 1000.0f, [&](void* m) {
+        PvpForPlayers(at, 1000.0f, [&](void* m) {
             if (m == victim || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
                 return;
             if (PersonalityOf(m).teamwork < 0.5f || F<float>(Vars(m), EV_HEALTH) < 40.0f)
@@ -833,7 +863,7 @@ static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, cons
     if (ps.teamwork >= 0.6f && !s.heardFromMate && !PvpFfa())
     {
         int told = 0;
-        ForEntitiesNear(me, 1200.0f, [&](void* m) {
+        PvpForPlayers(me, 1200.0f, [&](void* m) {
             if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
                 return;
             PvpSeen& ms = g_pvpSeen[m][enemy];
@@ -1139,7 +1169,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     {
         sdt = sdt < 0 || sdt > 0.25f ? dt : sdt;
         look.lastScanAt = now;
-    ForEntitiesNear(eye, 4000.0f, [&](void* e) {
+    PvpForPlayers(eye, 4000.0f, [&](void* e) {
         if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
         if (!PvpIsEnemy(bot, e, team))
@@ -1189,7 +1219,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                         s.calledAt = now;
                         int told = 0;
                         V3 where = at;
-                        ForEntitiesNear(eye, 1500.0f, [&](void* m) {
+                        PvpForPlayers(eye, 1500.0f, [&](void* m) {
                             if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
                                 return;
                             PvpSeen& ms = g_pvpSeen[m][e];
@@ -1339,7 +1369,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     {
         mood.matesAt = now;
         mood.mates = 0;
-        ForEntitiesNear(eye, 800.0f, [&](void* m) {
+        PvpForPlayers(eye, 800.0f, [&](void* m) {
             if (m != bot && (F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) && Alive(m) && !PvpFfa() && TeamOf(m) == team)
                 mood.mates++;
         });
