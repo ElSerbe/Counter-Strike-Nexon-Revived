@@ -219,7 +219,8 @@ def main():
         for r0, r1 in zip(rs, rs[1:]):
             if r1["t"] - r0["t"] < 1.0 and math.dist((r0["x"], r0["y"]), (r1["x"], r1["y"])) < 400 and r1["hp"] > 0:
                 p.line(r0["x"], r0["y"], r1["x"], r1["y"], col)
-        st = stats.setdefault(name, {"time": [0.0] * 6, "spots": [], "shots": 0, "team": rs[0]["team"], "player": rs[0]["player"]})
+        st = stats.setdefault(name, {"time": [0.0] * 6, "spots": [], "shots": 0, "team": rs[0]["team"], "player": rs[0]["player"],
+                                     "plans": {}, "still_shots": 0, "moving_shots": 0})
         noticing_since = {}
         prev = None
         for r in rs:
@@ -228,6 +229,12 @@ def main():
             if r["firing"]:
                 st["shots"] += 1
                 p.disc(r["x"], r["y"], 2, (255, 60, 60))
+                if prev and 0 < r["t"] - prev["t"] < 0.6:
+                    moved = math.dist((r["x"], r["y"]), (prev["x"], prev["y"])) / (r["t"] - prev["t"])
+                    st["still_shots" if moved < 60 else "moving_shots"] += 1
+            plan = r.get("plan") or ""
+            if plan and (not prev or (prev.get("plan") or "") != plan):
+                st["plans"][plan] = st["plans"].get(plan, 0) + 1
             if r["state"] == 1 and (not prev or prev["state"] != 1):
                 noticing_since["?"] = r["t"]
             if r["state"] in (2, 3) and (not prev or prev["state"] not in (2, 3)):
@@ -277,8 +284,9 @@ def main():
             parts = ", ".join("%s %.0f%%" % (STATE_NAMES[i], 100 * v / total) for i, v in enumerate(st["time"]) if v > 0)
             spots = [s for s in st["spots"] if s[1] is not None]
             sp = ("%d spots, %.2f s on average" % (len(spots), sum(s[1] for s in spots) / len(spots))) if spots else "%d spots" % len(st["spots"])
-            f.write("%-10s %s team %d: %s; %s; %d firing samples\n" % (name, "player" if st["player"] else "bot", st["team"], parts, sp,
-                                                                     st["shots"]))
+            plans = ", ".join("%s %d" % kv for kv in sorted(st["plans"].items())) or "none"
+            f.write("%-10s %s team %d: %s; %s; %d firing samples (%d standing, %d moving); lost sight: %s\n" % (
+                name, "player" if st["player"] else "bot", st["team"], parts, sp, st["shots"], st["still_shots"], st["moving_shots"], plans))
     print("wrote", os.path.join(a.out, "paths.png"), "and", frames, "frames, summary.txt")
 
 

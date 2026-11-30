@@ -58,7 +58,7 @@ static void CmdAiRecord()
         Con("ai_record: can't write %s\n", path);
         return;
     }
-    fprintf(g_aiRecFile, "t,name,team,player,x,y,z,yaw,pitch,hp,state,about,aware,firing,mode\n");
+    fprintf(g_aiRecFile, "t,name,team,player,x,y,z,yaw,pitch,hp,state,about,aware,firing,mode,plan\n");
     g_aiRecName = name;
     g_aiRecRows = 0;
     g_aiRecDemo = arg == "demo";
@@ -73,14 +73,14 @@ static void CmdAiRecord()
     Log("ai_record: started %s%s", name, g_aiRecDemo ? " (and a demo)" : "");
 }
 
-static void AiRecRow(void* e, int state, void* about, float aware, bool firing)
+static void AiRecRow(void* e, int state, void* about, float aware, bool firing, int plan = 0)
 {
     unsigned char* v = Vars(e);
     V3 o = Origin(e);
     std::string about_ = about ? AiName(about) : "";
-    fprintf(g_aiRecFile, "%.2f,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%s,%.2f,%d,%d\n", Now(), AiName(e).c_str(), TeamOf(e),
+    fprintf(g_aiRecFile, "%.2f,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%s,%.2f,%d,%d,%s\n", Now(), AiName(e).c_str(), TeamOf(e),
             IsHuman(e) ? 1 : 0, o.x, o.y, o.z, F<float>(v, EV_VANGLE + 4), F<float>(v, EV_VANGLE), F<float>(v, EV_HEALTH), state,
-            about_.c_str(), aware, firing ? 1 : 0, GameMode());
+            about_.c_str(), aware, firing ? 1 : 0, GameMode(), plan > 0 && plan < 6 ? g_pvpPlanNames[plan] : "");
     g_aiRecRows++;
 }
 
@@ -95,7 +95,7 @@ static void AiRecordBot(void* bot, BotState& st, unsigned short buttons)
     if (now < n && now > n - 2.0f)
         return;
     n = now + 0.25f;
-    int state = 0;
+    int state = 0, plan = 0;
     void* about = nullptr;
     float aware = 0;
     auto pv = g_pvpView.find(bot);
@@ -103,6 +103,7 @@ static void AiRecordBot(void* bot, BotState& st, unsigned short buttons)
     {
         state = pv->second.state;
         about = pv->second.about;
+        plan = pv->second.plan;
         auto sb = g_pvpSeen.find(bot);
         if (about && sb != g_pvpSeen.end())
         {
@@ -116,7 +117,7 @@ static void AiRecordBot(void* bot, BotState& st, unsigned short buttons)
         state = 5;
         about = st.target;
     }
-    AiRecRow(bot, state, about, aware, (buttons & IN_ATTACK) != 0);
+    AiRecRow(bot, state, about, aware, (buttons & IN_ATTACK) != 0, plan);
     static float nextPlayers = 0;
     if (now >= nextPlayers || now < nextPlayers - 2.0f)
     {

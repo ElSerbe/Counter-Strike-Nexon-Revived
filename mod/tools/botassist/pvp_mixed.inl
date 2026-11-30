@@ -29,6 +29,7 @@ struct PvpView
     void* about = nullptr;
     float until = 0;      // remembering: till then
     float at = -100;      // when this was last set
+    int plan = 0;         // remembering: what it does about it (PvpPlanKind)
 };
 static std::map<void*, PvpView> g_pvpView;
 static int g_aiShow = 0, g_aiLook = 0;
@@ -87,19 +88,231 @@ static float PvpSpotTime(void* bot, void* enemy, float dist, const Personality& 
     return t * (1.3f - 0.6f * ps.reaction);
 }
 
+enum PvpPlanKind
+{
+    PLAN_NONE,
+    PLAN_HOLD,
+    PLAN_WAIT,
+    PLAN_FOLLOW,
+    PLAN_PUSH,
+    PLAN_FLANK
+};
+static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank" };
+struct PvpPlan
+{
+    int kind = PLAN_NONE;
+    void* enemy = nullptr;
+    void* follow = nullptr;
+    V3 spot{}, via{};
+    bool viaDone = true;
+    float since = 0, until = 0, prefireLeft = 0;
+};
+struct PvpMood
+{
+    float hp = -1, hitAt = -100;
+};
+static std::map<void*, PvpPlan> g_pvpPlan;
+static std::map<void*, PvpMood> g_pvpMood;
+static int g_pvpPlans[6] = {}, g_pvpPrefires = 0;
+
 static void PvpReport(float now)
 {
     if (now < g_pvpNextReport && now > g_pvpNextReport - 120.0f)
         return;
     if (g_pvpNextReport > 0 && (g_pvpSpots || g_pvpTakeovers))
         Log("pvp mixed control: %d enemies spotted (%.2f s on average, %d in the dark), %d takeovers of the aim; players' light "
-            "levels %d..%d", g_pvpSpots, g_pvpSpots ? g_pvpSpotSum / g_pvpSpots : 0.0f, g_pvpDark, g_pvpTakeovers,
-            g_pvpLightMax < 0 ? -1 : g_pvpLightMin, g_pvpLightMax);
+            "levels %d..%d; lost sight: %d hold, %d wait, %d follow, %d push (%d pre-fired), %d flank", g_pvpSpots,
+            g_pvpSpots ? g_pvpSpotSum / g_pvpSpots : 0.0f, g_pvpDark, g_pvpTakeovers, g_pvpLightMax < 0 ? -1 : g_pvpLightMin,
+            g_pvpLightMax, g_pvpPlans[PLAN_HOLD], g_pvpPlans[PLAN_WAIT], g_pvpPlans[PLAN_FOLLOW], g_pvpPlans[PLAN_PUSH], g_pvpPrefires,
+            g_pvpPlans[PLAN_FLANK]);
+    for (int& k : g_pvpPlans)
+        k = 0;
+    g_pvpPrefires = 0;
     g_pvpSpots = g_pvpTakeovers = g_pvpDark = 0;
     g_pvpSpotSum = 0;
     g_pvpLightMin = 999;
     g_pvpLightMax = -1;
     g_pvpNextReport = now + 60.0f;
+}
+
+
+// ---------------------------------------------------------------- acting on memory (and moving like a player in a fight)
+// When a bot loses sight of an enemy it had spotted (within 1.5 s), it picks what to do by its personality and its mood
+// (hurt: under 40 health; shaken: hit in the last 3 s; outnumbered: more enemies it knows of near than teammates near it):
+// - hold: careful bots and shaken or hurt ones stay put with the angle held (crouched when careful);
+// - flank: patient lone wolves walk round to the last-seen spot by another way (a point 400-900 u to its side, on the mesh,
+//   reached by a path not much longer than the straight one), then to the spot;
+// - wait / follow: team players hold until a teammate near pushes or flanks the same spot, then follow 120 u behind;
+// - push: bold bots walk to the spot pre-aimed, the most aggressive pre-firing it for a moment when the peek was fresh.
+// The plan ends when the enemy shows (the fight takes over), at the spot, or in 2.5..12 s; once the bomb is planted no
+// plan moves a bot (the defuse comes first), and its legs go back to the game's AI after it. In a fight: its feet stop
+// while it fires (and it fires in bursts beyond 600 u, crouched when careful past 800 u), it strafes between bursts and
+// while it reacts.
+
+static void PvpPlanEnd(void* bot, PvpPlan& plan, const char* why)
+{
+    if (plan.kind && g_aiDebug)
+        AiLog("pvp: '%s' ends its %s (%s, %.1f s)", AiName(bot).c_str(), g_pvpPlanNames[plan.kind], why, Now() - plan.since);
+    plan = PvpPlan();
+}
+
+// a point to come at the spot from another side, or false
+static bool PvpFlankPoint(V3 me, V3 spot, V3& out)
+{
+    if (g_nav.areas.empty())
+        return false;
+    V3 toMe = me - spot;
+    toMe.z = 0;
+    float dMe = Len2D(toMe);
+    if (dMe < 1.0f)
+        return false;
+    struct Cand
+    {
+        float score;
+        V3 p;
+    };
+    std::vector<Cand> c;
+    for (int i = 0; i < 60; i++)
+    {
+        const NavArea& a = g_nav.areas[rand() % g_nav.areas.size()];
+        V3 p = a.center;
+        V3 d = p - spot;
+        d.z = 0;
+        float r = Len2D(d);
+        if (r < 400.0f || r > 900.0f || fabsf(p.z - spot.z) > 150.0f)
+            continue;
+        float cosA = (d.x * toMe.x + d.y * toMe.y) / (r * dMe);
+        if (cosA > 0.35f) // (not from about where it is now: 70 degrees or more round)
+            continue;
+        c.push_back({ Len2D(p - me), p });
+    }
+    std::sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.score < b.score; });
+    for (size_t i = 0; i < c.size() && i < 4; i++)
+    {
+        std::vector<V3> path;
+        if (!FindPath(me, c[i].p, path) || path.size() < 2)
+            continue;
+        float len = 0;
+        for (size_t k = 1; k < path.size(); k++)
+            len += Len(path[k] - path[k - 1]);
+        if (len <= 2.5f * dMe + 800.0f)
+        {
+            out = c[i].p + V3{ 0, 0, 36 };
+            return true;
+        }
+    }
+    return false;
+}
+
+static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& mem, const Personality& ps, const PvpMood& mood,
+                         int team, V3 me, int known, float now)
+{
+    float hp = F<float>(Vars(bot), EV_HEALTH);
+    bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f;
+    int mates = 0;
+    ForEntitiesNear(me, 800.0f, [&](void* e) {
+        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == team)
+            mates++;
+    });
+    bool outnumbered = known > mates + 1;
+    bool planted = !g_meBombs.empty();
+    plan = PvpPlan();
+    plan.enemy = enemy;
+    plan.spot = mem.lastPos;
+    plan.since = now;
+    int kind;
+    if (hurt || shaken || planted)
+        kind = PLAN_HOLD;
+    else if (ps.teamwork < 0.38f && ps.patience >= 0.55f)
+        kind = PLAN_FLANK;
+    else if (ps.teamwork >= 0.6f)
+        kind = PLAN_WAIT;
+    else if ((ps.aggression >= 0.6f || PsBold(ps) >= 0.15f) && !outnumbered)
+        kind = PLAN_PUSH;
+    else
+        kind = PLAN_HOLD;
+    if (kind == PLAN_FLANK && !PvpFlankPoint(me, plan.spot, plan.via))
+        kind = ps.aggression >= 0.5f ? PLAN_PUSH : PLAN_HOLD;
+    plan.viaDone = kind != PLAN_FLANK;
+    plan.kind = kind;
+    float len = kind == PLAN_PUSH ? 4.0f + 4.0f * ps.aggression : kind == PLAN_FLANK ? 6.0f + 6.0f * ps.patience
+              : kind == PLAN_WAIT ? 2.0f + 5.0f * ps.teamwork : 2.5f + 4.0f * ps.patience;
+    plan.until = now + (len > 12.0f ? 12.0f : len);
+    plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f ? 0.35f : 0.0f;
+    g_pvpPlans[kind]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' lost sight of '%s': %s (%.0f u away; aggression %.2f, caution %.2f, teamwork %.2f, patience %.2f%s%s%s%s)",
+              AiName(bot).c_str(), AiName(enemy).c_str(), g_pvpPlanNames[kind], Len(plan.spot - me), ps.aggression, ps.caution,
+              ps.teamwork, ps.patience, hurt ? ", hurt" : "", shaken ? ", shaken" : "", outnumbered ? ", outnumbered" : "",
+              planted ? ", bomb planted" : "");
+}
+
+// where its legs take it for its plan: false when they stay the game's (or still)
+static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personality& ps, int team, V3 me, float now,
+                        float& moveYaw, bool& still, bool& duck)
+{
+    still = false;
+    duck = false;
+    if (!g_meBombs.empty())
+        return false; // (the bomb is down: the game's AI goes for it)
+    if (plan.kind == PLAN_WAIT)
+    {
+        // a teammate near that pushes or flanks the same spot: after it
+        for (auto& kv : g_pvpPlan)
+            if (kv.first != bot && (kv.second.kind == PLAN_PUSH || kv.second.kind == PLAN_FLANK) && Alive(kv.first) &&
+                TeamOf(kv.first) == team && Len(Origin(kv.first) - me) < 900.0f && Len(kv.second.spot - plan.spot) < 600.0f)
+            {
+                plan.kind = PLAN_FOLLOW;
+                plan.follow = kv.first;
+                g_pvpPlans[PLAN_FOLLOW]++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' follows '%s' in", AiName(bot).c_str(), AiName(kv.first).c_str());
+                break;
+            }
+    }
+    if (plan.kind == PLAN_FOLLOW)
+    {
+        auto f = g_pvpPlan.find(plan.follow);
+        if (!plan.follow || !Alive(plan.follow) || f == g_pvpPlan.end() || (f->second.kind != PLAN_PUSH && f->second.kind != PLAN_FLANK))
+            plan.kind = PLAN_HOLD;
+    }
+    if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT)
+    {
+        still = true;
+        duck = ps.caution > 0.45f;
+        return true;
+    }
+    V3 goal = plan.spot;
+    float arrive = 90.0f;
+    if (plan.kind == PLAN_FOLLOW)
+    {
+        V3 lead = Origin(plan.follow);
+        V3 back = me - lead;
+        back.z = 0;
+        float d = Len2D(back);
+        goal = d > 1.0f ? lead + back * (120.0f / d) : lead;
+        arrive = 60.0f;
+    }
+    else if (plan.kind == PLAN_FLANK && !plan.viaDone)
+    {
+        goal = plan.via;
+        arrive = 120.0f;
+        if (Len2D(me - plan.via) < arrive)
+            plan.viaDone = true;
+    }
+    V3 wp;
+    if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+    {
+        if (plan.kind == PLAN_PUSH || (plan.kind == PLAN_FLANK && plan.viaDone))
+        {
+            PvpPlanEnd(bot, plan, "at the spot, nobody there");
+            return false;
+        }
+        still = true;
+        return true;
+    }
+    moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
+    return true;
 }
 
 // each command of a bot in mode 0: true when botassist set the aim and the buttons
@@ -233,9 +446,35 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             if (kv.second.spotted && now - kv.second.lastSeen > 0.05f && (!memory || kv.second.lastSeen > memory->lastSeen) &&
                 Alive(kv.first))
                 memory = &kv.second;
+    void* memEnemy = nullptr;
+    if (memory)
+        for (auto& kv : seen)
+            if (&kv.second == memory)
+                memEnemy = kv.first;
+    int known = 0;
+    for (auto& kv : seen)
+        known += kv.second.spotted && Alive(kv.first);
+    PvpMood& mood = g_pvpMood[bot];
+    {
+        float hp = F<float>(v, EV_HEALTH);
+        if (mood.hp >= 0 && hp < mood.hp - 0.5f)
+            mood.hitAt = now;
+        mood.hp = hp;
+    }
+    PvpPlan& plan = g_pvpPlan[bot];
+    if (target && plan.kind)
+        PvpPlanEnd(bot, plan, "the enemy showed");
+    else if (!target && memEnemy && now - memory->lastSeen < 1.5f && (plan.kind == PLAN_NONE || plan.enemy != memEnemy))
+        PvpPlanStart(bot, plan, memEnemy, *memory, ps, mood, team, eye, known, now);
+    if (plan.kind && (now > plan.until || !Alive(plan.enemy)))
+        PvpPlanEnd(bot, plan, now > plan.until ? "its time" : "the enemy is dead");
+    bool planOn = plan.kind != PLAN_NONE;
+    if (!planOn && !st.path.empty() && !target)
+        st.path.clear(); // (its legs are the game's again: no old path for NavTraverse)
+
     PvpView& view = g_pvpView[bot];
     view.at = now;
-    if (!target && !unnoticed && !memory)
+    if (!target && !unnoticed && !memory && !planOn)
     {
         if (was)
             st.aimInit = false; // (the game's view again; ours starts from it next time)
@@ -270,6 +509,12 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     else if (memory)
     {
         V3 d = memory->lastPos - eye;
+        lookYaw = YawOf(d);
+        lookPitch = PitchOf(d);
+    }
+    else if (planOn)
+    {
+        V3 d = plan.spot - eye;
         lookYaw = YawOf(d);
         lookPitch = PitchOf(d);
     }
@@ -313,7 +558,18 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     bool reload = (buttons & IN_RELOAD) != 0;
     buttons &= ~(IN_ATTACK | IN_RELOAD);
     bool firing = false;
-    if (fireAt && now - st.targetSince >= skill.reaction)
+    // (beyond 600 u: bursts with short pauses, the recoil settling; it strafes in the pauses, below)
+    bool pausing = false;
+    if (fireAt && Len(AimPoint(fireAt) - eye) > 600.0f)
+    {
+        if (now >= st.burstPause && now >= st.burstEnd)
+        {
+            st.burstEnd = now + skill.burst * (0.7f + (rand() % 60) / 100.0f);
+            st.burstPause = st.burstEnd + 0.25f + (rand() % 25) / 100.0f;
+        }
+        pausing = now >= st.burstEnd && now < st.burstPause;
+    }
+    if (fireAt && !pausing && now - st.targetSince >= skill.reaction)
     {
         float dist = Len(AimPoint(fireAt) - eye);
         float cone = HitCone(fireAt, dist);
@@ -345,12 +601,63 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         st.shotYaw *= 0.8f;
         st.shotPitch *= 0.8f;
     }
+    // pushing a fresh peek: the most aggressive pre-fire the spot a moment (once a plan)
+    if (!firing && planOn && plan.kind == PLAN_PUSH && plan.prefireLeft > 0 && memory && now - memory->lastSeen < 1.2f &&
+        Len(plan.spot - eye) < 700.0f && fabsf(AngleDiff(lookYaw, st.yaw)) < 4.0f)
+    {
+        TraceResult tr;
+        if (Trace(eye, plan.spot, bot, 0, tr) || tr.flFraction > 0.95f)
+        {
+            if (plan.prefireLeft >= 0.35f)
+            {
+                g_pvpPrefires++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' pre-fires where '%s' was", AiName(bot).c_str(), AiName(plan.enemy).c_str());
+            }
+            buttons |= IN_ATTACK;
+            firing = true;
+            plan.prefireLeft -= dt;
+        }
+    }
     st.wasFiring = firing;
     if (!firing && reload)
         buttons |= IN_RELOAD; // (the game's AI reloads when it wants, between our shots)
 
-    // its move, the game's AI's, on the ground for our view
-    if (speed > 1.0f)
+    // its move: in a fight its own (feet still while it fires, strafing between bursts and while it reacts, crouched
+    // spraying far when careful); with a plan the plan's; else the game's AI's, turned to our view
+    bool ownMove = false, still = false, duck = false;
+    float myYaw = moveYaw;
+    V3 me = Origin(bot);
+    if (target)
+    {
+        ownMove = true;
+        if (firing)
+        {
+            still = true;
+            duck = Len(AimPoint(target) - eye) > 800.0f && ps.caution > 0.55f;
+        }
+        else
+        {
+            if (now >= st.nextStrafe)
+            {
+                st.strafeSide = -st.strafeSide;
+                st.nextStrafe = now + 0.4f + (rand() % 50) / 100.0f;
+            }
+            myYaw = ClearYaw(bot, me, st.yaw + 90.0f * st.strafeSide, 64.0f);
+        }
+    }
+    else if (planOn)
+        ownMove = PvpPlanMove(bot, st, plan, ps, team, me, now, myYaw, still, duck);
+    if (ownMove)
+    {
+        float spd = still ? 0.0f : 250.0f;
+        float rel = (myYaw - aim[1]) / RAD;
+        fwd = cosf(rel) * spd;
+        side = -sinf(rel) * spd;
+        if (duck)
+            buttons |= IN_DUCK;
+    }
+    else if (speed > 1.0f)
     {
         float rel = (moveYaw - aim[1]) / RAD;
         fwd = cosf(rel) * speed;
@@ -372,19 +679,18 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         view.state = now - st.targetSince >= skill.reaction ? 3 : 2;
         view.about = target;
     }
-    else if (memory)
+    else if (memory || planOn)
     {
         view.state = 4;
-        for (auto& kv : seen)
-            if (&kv.second == memory)
-                view.about = kv.first;
-        view.until = memory->lastSeen + 2.5f + 4.0f * ps.patience;
+        view.about = memory ? memEnemy : plan.enemy;
+        view.until = planOn ? plan.until : memory->lastSeen + 2.5f + 4.0f * ps.patience;
     }
     else
     {
         view.state = 1;
         view.about = noticing;
     }
+    view.plan = planOn ? plan.kind : 0;
     return true;
 }
 
@@ -505,7 +811,8 @@ static void PvpLook(void* you)
     int n = snprintf(text, sizeof(text), "%s [%s]\n%s\nnoticed you: %.0f%% (needs %.2f s)  reaction %.2f s", AiName(best).c_str(),
                      PsKind(ps).c_str(), what, aware * 100.0f, spot, sk.reaction);
     if (v.state == 4 && n > 0 && n < (int)sizeof(text))
-        snprintf(text + n, sizeof(text) - n, "\nmemory left %.1f s", v.until - now > 0 ? v.until - now : 0.0f);
+        snprintf(text + n, sizeof(text) - n, "\n%s%s, %.1f s left", v.plan ? "its plan: " : "memory", v.plan ? g_pvpPlanNames[v.plan] : "",
+                 v.until - now > 0 ? v.until - now : 0.0f);
     ShPrintAs(you, 4 /* HUD_PRINTCENTER */, text);
 }
 
