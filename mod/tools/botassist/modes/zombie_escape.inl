@@ -84,6 +84,8 @@ struct ZeBot
     int task = 0;     // 0 route, 1 button, 2 barrier, 3 hold at a door, 4 follow, 5 exit
     int stuck = 0;
     float stuckAt = 0, holdUntil = 0, jumpAt = -100, dodgeUntil = 0, dodgeYaw = 0, nextLog = 0;
+    V3 holdAt{};          // where it came to the door it holds, and the way to it (phase 6: careful ones hang back)
+    float holdYaw = 0;
     float barrierSince = 0;   // held at a barrier since (0: not at one)
     const void* toldButton = nullptr;
     const void* toldPress = nullptr;
@@ -1005,7 +1007,18 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     // holding at a closed door (the defence countdowns open them): back to it, the stock AI shoots what comes
     if (!zombie && now < z.holdUntil)
     {
-        fwd = side = 0;
+        // (by personality, AI_ROADMAP.md phase 6: careful bots hang back 220 u from the door, middling ones 90, the bold
+        // hold the front)
+        const Personality& ps = PersonalityOf(bot);
+        float back = ps.caution > 0.55f ? 220.0f : PsBold(ps) > 0.3f ? 0.0f : 90.0f;
+        if (back > 0 && Len2D(me - z.holdAt) < back)
+        {
+            float rel = (WalkYaw(bot, me, z.holdYaw + 180.0f, 40.0f) - viewYaw) / RAD;
+            fwd = cosf(rel) * 180.0f;
+            side = -sinf(rel) * 180.0f;
+        }
+        else
+            fwd = side = 0;
         st.lastProgress = now;
         z.task = 3;
         return true;
@@ -1049,6 +1062,8 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         if (!zombie && ZeDoorAhead(bot, me, wayYaw))
         {
             z.holdUntil = now + 4.0f; // a door that hasn't opened yet: wait, then try again
+            z.holdAt = me;
+            z.holdYaw = wayYaw;
             z.stuck = 0;
         }
         else if ((bodyFlags & 0x4000 /* FL_DUCKING */) || now < st.duckUntil)

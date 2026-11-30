@@ -143,9 +143,14 @@ enum PvpPlanKind
     PLAN_INVESTIGATE, // heard: walks to the sound pre-aimed
     PLAN_LISTEN,      // heard: turns to it and holds (escalates to investigating unless careful or hurt)
     PLAN_SEARCH,      // the spot reached with nobody, or the memory run out: checks the angles round it a moment
+    PLAN_ANCHOR,      // phase 6, bomb defusal, no enemy known yet: a careful CT holding its site
+    PLAN_INFO,        // an aggressive CT out towards the T side for information, then to its site
+    PLAN_TO_SITE,     // the other CTs walking to the site they were given
+    PLAN_LET_LEAD,    // a careful T letting a bolder one take the entry
     PLAN_KINDS
 };
-static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search" };
+static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search",
+                                              "anchor", "info", "to site", "let lead" };
 struct PvpPlan
 {
     int kind = PLAN_NONE;
@@ -181,6 +186,11 @@ struct PvpMood
     int mates = 0;
     // phase 4: away from an HE till then (that way), turned from a flash till then (that way)
     float evadeUntil = 0, evadeYaw = 0, flashUntil = 0, flashYaw = 0;
+    // phase 6: the round it's in (since a spawn: a jump of 400 u in one command), its site and role in it
+    V3 lastPos{};
+    float roundStart = -100;
+    int site = -1, role = 0;  // role: a PvpPlanKind of phase 6, or 0
+    bool roleLogged = false;
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
@@ -189,6 +199,7 @@ static int g_pvpHeardSteps = 0, g_pvpHeardShots = 0, g_pvpCallouts = 0;
 static int g_pvpSuppressions = 0, g_pvpFlinches = 0, g_pvpReloads = 0, g_pvpReloadsCovered = 0, g_pvpHurtCovers = 0;
 static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths = 0;
 static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpThrowsByBots = 0, g_pvpEvades = 0, g_pvpTurnAways = 0;
+static int g_pvpRoles[PLAN_KINDS] = {};
 
 static void PvpReport(float now)
 {
@@ -226,6 +237,11 @@ static void PvpReport(float now)
         Log("pvp mixed control: grenades thrown: %d HE, %d flash, %d smoke (%d by bots); %d ran from an HE, %d turned from a flash",
             g_pvpThrowsHe, g_pvpThrowsFlash, g_pvpThrowsSmoke, g_pvpThrowsByBots, g_pvpEvades, g_pvpTurnAways);
     g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = 0;
+    if (g_pvpNextReport > 0 && (g_pvpRoles[PLAN_ANCHOR] || g_pvpRoles[PLAN_INFO] || g_pvpRoles[PLAN_TO_SITE] || g_pvpRoles[PLAN_LET_LEAD]))
+        Log("pvp mixed control: round roles: %d CT anchors, %d CT info pushes, %d CTs to their site, %d careful Ts letting a bolder one lead",
+            g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
+    for (int& r : g_pvpRoles)
+        r = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -360,6 +376,159 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
               AiName(bot).c_str(), AiName(enemy).c_str(), g_pvpPlanNames[kind], Len(plan.spot - me), ps.aggression, ps.caution,
               ps.teamwork, ps.patience, hurt ? ", hurt" : "", shaken ? ", shaken" : "", outnumbered ? ", outnumbered" : "",
               planted ? ", bomb planted" : "");
+}
+
+// ---------------------------------------------------------------- mode strategy by personality (phase 6)
+// Bomb defusal (mode 0 or 3 with bomb targets), no enemy known yet, the bomb not down, the round young:
+// - CTs split between the sites: each is given the site the fewest CTs were given this round (the nearest on a tie);
+//   careful ones (caution 0.55+) anchor it (walk there, hold till 30..40 s of the round), aggressive ones (aggression
+//   0.6+) push out towards the T spawn for information the first 15 s, then go to their site; the rest walk to their site
+//   and the game's AI has them after;
+// - Ts: in the first 45 s, a careful T (caution 0.55+) that would be first to the nearest site slows to 40% while a bolder
+//   T (aggression 0.1 higher) is within 900 u: the bold lead the entries.
+// Only its legs: the view and the trigger stay as they are (the game's AI looks; botassist takes over when an enemy is
+// known, which ends the role).
+struct PvpSites
+{
+    int level = -1;
+    std::vector<V3> sites;
+    V3 tSpawn{}, ctSpawn{};
+    bool ok = false;
+};
+static PvpSites g_pvpSites;
+static std::map<void*, std::pair<float, int>> g_pvpSiteOf; // CT -> (its round's start, site index)
+static const PvpSites& PvpSitesNow()
+{
+    if (g_pvpSites.level == g_nav.level)
+        return g_pvpSites;
+    g_pvpSites = PvpSites();
+    g_pvpSites.level = g_nav.level;
+    V3 t{}, ct{};
+    int nt = 0, nct = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        const char* cls = ClassName(e);
+        if (!cls)
+            return;
+        if (!strcmp(cls, "func_bomb_target"))
+        {
+            V3 lo = Vec((float*)(Vars(e) + EV_ABSMIN)), hi = Vec((float*)(Vars(e) + EV_ABSMAX));
+            g_pvpSites.sites.push_back((lo + hi) * 0.5f);
+        }
+        else if (!strcmp(cls, "info_bomb_target"))
+            g_pvpSites.sites.push_back(Origin(e));
+        else if (!strcmp(cls, "info_player_deathmatch"))
+            t = t + Origin(e), nt++;
+        else if (!strcmp(cls, "info_player_start"))
+            ct = ct + Origin(e), nct++;
+    });
+    if (nt)
+        g_pvpSites.tSpawn = t * (1.0f / nt);
+    if (nct)
+        g_pvpSites.ctSpawn = ct * (1.0f / nct);
+    g_pvpSites.ok = !g_pvpSites.sites.empty() && nt && nct;
+    Log("pvp mixed control: %s: %d bomb sites%s", g_nav.map.c_str(), (int)g_pvpSites.sites.size(),
+        g_pvpSites.ok ? ", spawns found: round roles on" : ": no round roles");
+    return g_pvpSites;
+}
+
+// its legs for its round role (no enemy known): true when it set fwd/side; role into view.plan
+static bool PvpRoundRole(void* bot, BotState& st, PvpMood& mood, const Personality& ps, int team, V3 me, float now, float viewYaw,
+                         float& fwd, float& side, int& role)
+{
+    role = 0;
+    if (!PvpMode() || PvpFfa() || !g_meBombs.empty())
+        return false;
+    const PvpSites& ps_ = PvpSitesNow();
+    if (!ps_.ok)
+        return false;
+    float age = now - mood.roundStart;
+    if (team == 2)
+    {
+        auto& so = g_pvpSiteOf[bot];
+        if (so.first != mood.roundStart)
+        {
+            std::vector<int> count(ps_.sites.size(), 0);
+            for (auto& kv : g_pvpSiteOf)
+                if (kv.first != bot && Alive(kv.first) && kv.second.second >= 0 && kv.second.second < (int)count.size() &&
+                    fabsf(kv.second.first - mood.roundStart) < 5.0f)
+                    count[kv.second.second]++;
+            int best = 0;
+            for (int i = 1; i < (int)count.size(); i++)
+                if (count[i] < count[best] || (count[i] == count[best] && Len(ps_.sites[i] - me) < Len(ps_.sites[best] - me)))
+                    best = i;
+            so = { mood.roundStart, best };
+            mood.roleLogged = false;
+        }
+        int site = so.second;
+        int kind = ps.caution > 0.55f ? PLAN_ANCHOR : ps.aggression > 0.6f ? PLAN_INFO : PLAN_TO_SITE;
+        float until = kind == PLAN_ANCHOR ? 30.0f + 10.0f * ps.patience : 30.0f;
+        if (age > until)
+            return false;
+        V3 goal = ps_.sites[site];
+        if (kind == PLAN_INFO && age < 15.0f)
+        {
+            V3 mid{};
+            for (const V3& v : ps_.sites)
+                mid = mid + v;
+            mid = mid * (1.0f / ps_.sites.size());
+            goal = mid + (ps_.tSpawn - mid) * 0.4f; // (out towards the T side)
+        }
+        if (!mood.roleLogged)
+        {
+            mood.roleLogged = true;
+            g_pvpRoles[kind]++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' (CT) round role: %s, site %d of %d (caution %.2f, aggression %.2f)", AiName(bot).c_str(),
+                      g_pvpPlanNames[kind], site + 1, (int)ps_.sites.size(), ps.caution, ps.aggression);
+        }
+        role = kind;
+        V3 wp;
+        float arrive = kind == PLAN_ANCHOR ? 120.0f : 150.0f;
+        if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+        {
+            if (kind == PLAN_TO_SITE)
+                return false; // (there: the game's AI has it)
+            fwd = side = 0; // (an anchor holds; an info push at its point waits for its 15 s)
+            return true;
+        }
+        float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+        fwd = cosf(rel) * 250.0f;
+        side = -sinf(rel) * 250.0f;
+        return true;
+    }
+    if (team == 1 && age < 45.0f && ps.caution > 0.55f && (fwd != 0 || side != 0))
+    {
+        // the nearest site, and whether it would be the first T to it with a bolder one near
+        int site = 0;
+        for (int i = 1; i < (int)ps_.sites.size(); i++)
+            if (Len(ps_.sites[i] - me) < Len(ps_.sites[site] - me))
+                site = i;
+        float mine = Len(ps_.sites[site] - me);
+        bool first = true, bolder = false;
+        ForEntitiesNear(me, 900.0f, [&](void* m) {
+            if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != 1)
+                return;
+            if (Len(ps_.sites[site] - Origin(m)) < mine)
+                first = false;
+            if ((F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) && PersonalityOf(m).aggression > ps.aggression + 0.1f)
+                bolder = true;
+        });
+        if (first && bolder)
+        {
+            role = PLAN_LET_LEAD;
+            if (!mood.roleLogged)
+            {
+                mood.roleLogged = true;
+                g_pvpRoles[PLAN_LET_LEAD]++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' (T) lets a bolder teammate lead the entry (caution %.2f)", AiName(bot).c_str(), ps.caution);
+            }
+            fwd *= 0.4f;
+            side *= 0.4f;
+            return true;
+        }
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- grenades (phase 4)
@@ -1034,6 +1203,13 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 AiLog("pvp: '%s' died: tilt %.2f", AiName(bot).c_str(), mood.tilt);
         }
         mood.lastCmd = now;
+        V3 here = Origin(bot);
+        if (mood.roundStart < 0 || Len(here - mood.lastPos) > 400.0f)
+        {
+            mood.roundStart = now;
+            mood.roleLogged = false;
+        }
+        mood.lastPos = here;
         if (mood.lastFireTarget && !Alive(mood.lastFireTarget) && now - mood.lastFiredAt < 1.0f)
         {
             mood.confidence = (std::min)(1.0f, mood.confidence + 0.15f);
@@ -1116,6 +1292,9 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             st.aimInit = false; // (the game's view again; ours starts from it next time)
         view.state = 0;
         view.about = nullptr;
+        int role = 0;
+        PvpRoundRole(bot, st, mood, ps, team, Origin(bot), now, aim[1], fwd, side, role);
+        view.plan = role;
         return false;
     }
 

@@ -62,7 +62,7 @@ def analyze(fn):
     quick = [s for s in broke if s[1] - s[0] <= 5.0]
     out = []
     out.append('%s: %.0f s' % (fn, rows[-1]['t'] - rows[0]['t']))
-    for p in ('hold', 'wait', 'listen', 'push', 'follow', 'flank', 'investigate', 'search'):
+    for p in ('hold', 'wait', 'listen', 'push', 'follow', 'flank', 'investigate', 'search', 'anchor', 'info', 'to site', 'let lead'):
         if p in time:
             v = sorted(moving[p]); out.append('  %-6s %5.1f s, moving %3.0f%% of it (median %3.0f u/s)' % (
                 p, time[p], 100 * sum(1 for x in v if x > 60) / len(v), v[len(v) // 2]))
