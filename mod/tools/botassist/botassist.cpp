@@ -501,6 +501,14 @@ static struct
     bool ok = false;
     int level = 0; // counts map loads: a new match on the same map is a new level too
 } g_nav;
+// the mesh's hiding spots (CS:CZ .nav: where a player can hide; flags 1 in cover, 2 a good sniper spot, 4 an ideal one),
+// on the floor: pvp_mixed.inl's bots check them like corners (phase 7 of AI_ROADMAP.md)
+struct NavHideSpot
+{
+    V3 pos;
+    unsigned char flags;
+};
+static std::vector<NavHideSpot> g_navSpots;
 
 struct Reader
 {
@@ -579,6 +587,7 @@ static void LoadNav()
     }
     g_nav.map = map;
     g_nav.areas.clear();
+    g_navSpots.clear();
     g_nav.ok = false;
     PoiLoad(map);
     std::string path = "maps/" + map + ".nav";
@@ -628,7 +637,16 @@ static void LoadNav()
                 ids[d].push_back(r.get<unsigned>());
         }
         unsigned char spots = r.get<unsigned char>();
-        r.skip(spots * 17u);                      // hiding spots: id, position, flags
+        for (unsigned k = 0; k < spots && !r.bad; k++) // hiding spots: id, position, flags
+        {
+            r.get<unsigned>();
+            NavHideSpot hs;
+            hs.pos.x = r.get<float>();
+            hs.pos.y = r.get<float>();
+            hs.pos.z = r.get<float>();
+            hs.flags = r.get<unsigned char>();
+            g_navSpots.push_back(hs);
+        }
         unsigned char approaches = r.get<unsigned char>();
         r.skip(approaches * 14u);                 // approach areas
         unsigned encounters = r.get<unsigned>();
@@ -650,6 +668,7 @@ static void LoadNav()
     {
         Log("%s: couldn't read the navigation mesh (%u areas, stopped at area %u)", path.c_str(), count, (unsigned)g_nav.areas.size());
         g_nav.areas.clear();
+        g_navSpots.clear();
         return;
     }
     std::unordered_map<unsigned, int> index;

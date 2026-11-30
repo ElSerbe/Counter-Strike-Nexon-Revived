@@ -124,6 +124,11 @@ second with 32 bots; the minute's `time (ms a second)` line must stay near that.
    (within ~1200 u, in front of it), clearing each one it has looked at. No traces beyond the look's. Done when: a
    recording shows bots' view turning to corners on the move (count spots checked per minute), with no rise in the
    look's time.
+   *Built 2026-11-30, waiting for the playtest*: the .nav's hiding spots read with the mesh (de_vertigo: 371);
+   `PvpCorner` in pvp_mixed.inl, only while the game's AI moves the bot and nobody is known. Logs: `N hiding spots on
+   <map> for checking corners` at map load; each minute `corners: N glances, N cleared by walking past, N not in sight
+   when chosen, N left to a teammate`; the `time` line has a `corners` part; ai_debug logs each glance; ai_record's
+   plan column shows `check corner`.
 8. **Death spots.** A per-match list of where players died and where the killer stood. Bots near one slow down and
    pre-aim the killer's spot, bold ones flash it, careful ones prefer another way (a path cost, like the blocked links).
    Updated on deaths only. Done when: the log shows death spots used (pre-aims, flashes, ways changed).

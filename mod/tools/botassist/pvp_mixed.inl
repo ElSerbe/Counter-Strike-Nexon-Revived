@@ -178,10 +178,11 @@ enum PvpPlanKind
     PLAN_INFO,        // an aggressive CT out towards the T side for information, then to its site
     PLAN_TO_SITE,     // the other CTs walking to the site they were given
     PLAN_LET_LEAD,    // a careful T letting a bolder one take the entry
+    PLAN_CORNER,      // phase 7: on the move, nobody known, a glance at a hiding spot (a corner) it hasn't cleared
     PLAN_KINDS
 };
 static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search",
-                                              "anchor", "info", "to site", "let lead" };
+                                              "anchor", "info", "to site", "let lead", "check corner" };
 struct PvpPlan
 {
     int kind = PLAN_NONE;
@@ -227,6 +228,11 @@ struct PvpMood
     int nadeKind = 0, nadeStage = 0;
     float nadeStageAt = 0, nadePitch = 0, nadeYaw = 0, nextThrow = 0, suppliedRound = -100;
     bool supplyBought = false;
+    // phase 7, corners: the hiding spot it glances at (-1 none) till when, from when, the next look for one, the spots it
+    // cleared this round (and the round they're for)
+    int cornerSpot = -1;
+    float cornerUntil = 0, cornerFrom = 0, nextCorner = 0, cornerRound = -100, cornerYaw = 0;
+    std::set<int> cleared;
     float lastScanAt = -100;
     void* scanTarget = nullptr;
     void* scanNoticing = nullptr;
@@ -250,8 +256,9 @@ static int g_pvpRoles[PLAN_KINDS] = {};
 static int g_pvpBlinded = 0;
 static int g_pvpNadeTries = 0, g_pvpNadeThrown = 0, g_pvpNadeAborts = 0, g_pvpNadeNoArc = 0, g_pvpNadeBought = 0, g_pvpNadeGiven = 0;
 // where its time goes (ms a second in the minute's report): the trade watch, the grenade watch, the look, the rest
-static double g_pvpT[4] = {};
-static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest" };
+static double g_pvpT[5] = {};
+static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest", "corners" };
+static int g_cornerGlances = 0, g_cornerBlocked = 0, g_cornerPassed = 0, g_cornerTeamSkips = 0;
 
 static bool PvpCarries(void* bot, const char* what);
 static void PvpReport(float now)
@@ -319,8 +326,14 @@ static void PvpReport(float now)
     for (int& r : g_pvpRoles)
         r = 0;
     if (g_pvpNextReport > 0)
-        Log("pvp mixed control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0], g_pvpT[0] * 1000.0 / 60.0,
-            g_pvpTNames[1], g_pvpT[1] * 1000.0 / 60.0, g_pvpTNames[2], g_pvpT[2] * 1000.0 / 60.0, g_pvpTNames[3], g_pvpT[3] * 1000.0 / 60.0);
+        Log("pvp mixed control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0],
+            g_pvpT[0] * 1000.0 / 60.0, g_pvpTNames[1], g_pvpT[1] * 1000.0 / 60.0, g_pvpTNames[2], g_pvpT[2] * 1000.0 / 60.0,
+            g_pvpTNames[3], g_pvpT[3] * 1000.0 / 60.0, g_pvpTNames[4], g_pvpT[4] * 1000.0 / 60.0);
+    if (g_pvpNextReport > 0 && (g_cornerGlances || g_cornerPassed))
+        Log("pvp mixed control: corners: %d glances at hiding spots, %d spots cleared by walking past, %d not in sight when "
+            "chosen, %d left to a teammate who just cleared them (%u hiding spots on the map)",
+            g_cornerGlances, g_cornerPassed, g_cornerBlocked, g_cornerTeamSkips, (unsigned)g_navSpots.size());
+    g_cornerGlances = g_cornerPassed = g_cornerBlocked = g_cornerTeamSkips = 0;
     for (double& t : g_pvpT)
         t = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
@@ -953,6 +966,138 @@ static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, 
     st.driven = true;
     st.pvpControl = true;
     return true;
+}
+
+// ---------------------------------------------------------------- checking corners (phase 7, 2026-11-30)
+// The .nav's hiding spots (g_navSpots, read with the mesh) in 512 u cells, once per map. A bot the game's AI moves, with
+// nobody seen, heard or remembered, looks for a corner every so often (careful bots more often, Easy less often and not
+// every time): the nearest hiding spot 150..1200 u away within 75 degrees of where it walks, on about its floor, not
+// cleared by it this round nor by a teammate in the last 8 s, in sight (one trace, at the choice). It turns its view
+// there for a moment (its legs keep the game's course: the move is turned with the view), then the spot is cleared for it
+// and its team. Spots it passes within 150 u are cleared too. Nothing runs every frame but the glance itself.
+static std::unordered_map<long long, std::vector<int>> g_cornerGrid;
+static int g_cornerLevel = -1;
+static std::vector<float> g_cornerTeam[4]; // per team: when each spot was last cleared
+static long long CornerCell(int cx, int cy)
+{
+    return ((long long)cx << 32) ^ (unsigned)cy;
+}
+static void CornerGridBuild()
+{
+    if (g_cornerLevel == g_nav.level)
+        return;
+    g_cornerLevel = g_nav.level;
+    g_cornerGrid.clear();
+    for (auto& t : g_cornerTeam)
+        t.assign(g_navSpots.size(), -100.0f);
+    for (size_t i = 0; i < g_navSpots.size(); i++)
+        g_cornerGrid[CornerCell((int)floorf(g_navSpots[i].pos.x / 512.0f), (int)floorf(g_navSpots[i].pos.y / 512.0f))].push_back((int)i);
+    Log("pvp mixed control: %u hiding spots on %s for checking corners", (unsigned)g_navSpots.size(), g_nav.map.c_str());
+}
+
+// a glance now? true with the view to take (yaw, pitch)
+static bool PvpCorner(void* bot, PvpMood& md, const Personality& ps, int team, V3 eye, float moveYaw, bool moving, float viewYaw,
+                      float now, int tier, float dt, float& yaw, float& pitch)
+{
+    if (g_navSpots.empty())
+        return false;
+    CornerGridBuild();
+    if (md.cornerRound != md.roundStart)
+    {
+        md.cornerRound = md.roundStart;
+        md.cleared.clear();
+        md.cornerSpot = -1;
+    }
+    std::vector<float>& tc = g_cornerTeam[team >= 0 && team < 4 ? team : 0];
+    if (tc.size() != g_navSpots.size())
+        return false;
+    if (md.cornerSpot >= 0 && md.cornerSpot < (int)g_navSpots.size())
+    {
+        if (now < md.cornerUntil && now >= md.cornerFrom)
+        {
+            V3 at = g_navSpots[md.cornerSpot].pos + V3{ 0, 0, 36 };
+            // turned at 300 (Easy) .. 580 (Elite) degrees a second
+            float rate = (300.0f + 40.0f * tier) * dt, d = AngleDiff(YawOf(at - eye), md.cornerYaw);
+            md.cornerYaw += d > rate ? rate : d < -rate ? -rate : d;
+            yaw = md.cornerYaw;
+            pitch = PitchOf(at - eye) * 0.7f;
+            return true;
+        }
+        md.cleared.insert(md.cornerSpot);
+        tc[md.cornerSpot] = now;
+        md.cornerSpot = -1;
+        return false;
+    }
+    md.cornerSpot = -1;
+    if (!moving || (now < md.nextCorner && now > md.nextCorner - 30.0f))
+        return false;
+    // the next look for one: 1.4 s (careless, Easy) .. 0.5 s (careful, Elite); Easy skips some
+    md.nextCorner = now + (1.2f - 0.6f * ps.caution) * (1.4f - 0.08f * tier) + (rand() % 30) / 100.0f;
+    if (rand() % 100 >= 45 + 8 * tier)
+        return false;
+    int cx = (int)floorf(eye.x / 512.0f), cy = (int)floorf(eye.y / 512.0f);
+    int best[2] = { -1, -1 };
+    float bestScore[2] = { 1e9f, 1e9f };
+    bool teamSkip = false;
+    for (int gx = cx - 3; gx <= cx + 3; gx++)
+        for (int gy = cy - 3; gy <= cy + 3; gy++)
+        {
+            auto it = g_cornerGrid.find(CornerCell(gx, gy));
+            if (it == g_cornerGrid.end())
+                continue;
+            for (int idx : it->second)
+            {
+                const NavHideSpot& hs = g_navSpots[idx];
+                V3 at = hs.pos + V3{ 0, 0, 36 };
+                float dd = Len(at - eye);
+                if (dd > 1200.0f || md.cleared.count(idx) || fabsf(hs.pos.z - (eye.z - 64.0f)) > 160.0f)
+                    continue;
+                if (dd < 150.0f)
+                {
+                    md.cleared.insert(idx); // (walked past it)
+                    tc[idx] = now;
+                    g_cornerPassed++;
+                    continue;
+                }
+                if (fabsf(AngleDiff(YawOf(at - eye), moveYaw)) > 75.0f)
+                    continue;
+                if (now - tc[idx] < 8.0f && now >= tc[idx])
+                {
+                    teamSkip = true;
+                    continue;
+                }
+                float score = dd * ((hs.flags & 1) ? 0.8f : 1.0f);
+                if (score < bestScore[0])
+                {
+                    best[1] = best[0], bestScore[1] = bestScore[0];
+                    best[0] = idx, bestScore[0] = score;
+                }
+                else if (score < bestScore[1])
+                    best[1] = idx, bestScore[1] = score;
+            }
+        }
+    g_cornerTeamSkips += teamSkip;
+    for (int k = 0; k < 2; k++)
+    {
+        if (best[k] < 0)
+            break;
+        TraceResult tr;
+        if (!Trace(eye, g_navSpots[best[k]].pos + V3{ 0, 0, 36 }, bot, 1, tr))
+        {
+            g_cornerBlocked++;
+            continue;
+        }
+        md.cornerSpot = best[k];
+        md.cornerFrom = now;
+        md.cornerUntil = now + 0.35f + 0.35f * ps.caution + 0.15f * ps.patience;
+        md.cornerYaw = viewYaw;
+        g_cornerGlances++;
+        if (g_aiDebug)
+            AiLog("pvp: '%s' checks a corner %.0f u away (hiding spot %d%s)", AiName(bot).c_str(),
+                  Len(g_navSpots[best[k]].pos - eye), best[k], (g_navSpots[best[k]].flags & 1) ? ", in cover" : "");
+        break;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- team play and moods (phase 3)
@@ -1777,6 +1922,34 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         int role = 0;
         PvpRoundRole(bot, st, mood, ps, team, Origin(bot), now, aim[1], fwd, side, role);
         view.plan = role;
+        // a corner to check on the way (phase 7): the view turned there, the game's move turned with it
+        double ct = PerfNow();
+        float speed = sqrtf(fwd * fwd + side * side);
+        float mvYaw = speed > 1.0f ? aim[1] + atan2f(-side, fwd) * RAD : aim[1];
+        float gy = 0, gp = 0;
+        bool glance = PvpCorner(bot, mood, ps, team, eye, mvYaw, speed > 60.0f, F<float>(v, EV_VANGLE + 4), now, tier, dt, gy, gp);
+        {
+            double t = PerfNow() - ct;
+            g_pvpT[4] += t;
+            g_pvpT[3] -= t;
+        }
+        if (glance)
+        {
+            aim[0] = gp;
+            aim[1] = AngleDiff(gy, 0.0f);
+            if (speed > 1.0f)
+            {
+                float rel = (mvYaw - aim[1]) / RAD;
+                fwd = cosf(rel) * speed;
+                side = -sinf(rel) * speed;
+            }
+            float* va = (float*)(v + EV_VANGLE);
+            float* ang = (float*)(v + EV_ANGLES);
+            va[0] = aim[0], va[1] = aim[1], va[2] = 0;
+            ang[0] = aim[0] / -3.0f, ang[1] = aim[1], ang[2] = 0;
+            st.driven = true;
+            view.plan = PLAN_CORNER;
+        }
         return false;
     }
 
