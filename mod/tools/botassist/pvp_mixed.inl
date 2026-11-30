@@ -59,6 +59,27 @@ static bool PvpGunInHand(void* bot)
     return true;
 }
 
+// its difficulty tier 0..7 (the room AI player's skill, else the room's difficulty: as CurrentSkill). The difficulty sets how
+// good a bot is (how fast it notices, how long it keeps track, how clean its fundamentals are), its personality how it
+// plays: an Easy hothead still rushes the corner, clumsily (2026-11-29)
+static int PvpTier(void* bot)
+{
+    MatchBot* rb = nullptr;
+    if (BotState* st = FindBotState(bot))
+        rb = RoomBotOf(bot, *st);
+    float d = rb && rb->skill >= 0 ? (float)rb->skill : cfg.skill >= 0 ? (float)cfg.skill : g_difficulty;
+    d = d < 0 ? 0 : d > 7 ? 7 : d;
+    return (int)(d + 0.5f);
+}
+static float PvpSpotScale(int tier)   // noticing: x1.5 on Easy .. x0.7 on Elite
+{
+    return 1.5f - 0.115f * tier;
+}
+static float PvpMemoryScale(int tier) // keeping track: x0.7 on Easy .. x1.19 on Elite
+{
+    return 0.7f + 0.07f * tier;
+}
+
 // how long it takes to notice this enemy now (seconds)
 static float PvpSpotTime(void* bot, void* enemy, float dist, const Personality& ps, bool& dark, int& light)
 {
@@ -215,7 +236,7 @@ static bool PvpFlankPoint(V3 me, V3 spot, V3& out)
 }
 
 static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& mem, const Personality& ps, const PvpMood& mood,
-                         int team, V3 me, int known, float now)
+                         int team, V3 me, int known, float now, int tier)
 {
     float hp = F<float>(Vars(bot), EV_HEALTH);
     bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f && hp < 70.0f; // (a healthy one hit hits back)
@@ -233,7 +254,7 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     int kind;
     if (hurt || shaken || planted)
         kind = PLAN_HOLD;
-    else if (ps.teamwork < 0.38f && ps.patience >= 0.55f)
+    else if (ps.teamwork < 0.38f && ps.patience >= 0.55f && tier >= 2) // (flanking: Normal and up)
         kind = PLAN_FLANK;
     else if (ps.teamwork >= 0.6f)
         kind = PLAN_WAIT;
@@ -258,7 +279,7 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.0f > plan.until)
         plan.until = plan.escalateAt + 2.0f; // (room for the push after it)
     plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
-    plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f ? 0.35f : 0.0f;
+    plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f && tier >= 4 ? 0.35f : 0.0f; // (pre-firing: Hard and up)
     g_pvpPlans[kind]++;
     if (g_aiDebug)
         AiLog("pvp: '%s' lost sight of '%s': %s (%.0f u away; aggression %.2f, caution %.2f, teamwork %.2f, patience %.2f%s%s%s%s)",
@@ -410,6 +431,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     V3 eye = Eye(bot);
     auto& seen = g_pvpSeen[bot];
 
+    int tier = PvpTier(bot);
     // what it sees, and what it notices
     void* target = nullptr;
     float targetScore = 1e9f;
@@ -443,7 +465,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 s.since = now;
             bool dark;
             int light;
-            float spot = PvpSpotTime(bot, e, dist, ps, dark, light);
+            float spot = PvpSpotTime(bot, e, dist, ps, dark, light) * PvpSpotScale(tier);
             s.spotTime = spot;
             if (!s.spotted)
             {
@@ -490,7 +512,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             // out of sight: what it hadn't noticed fades, what it had is remembered a while (its patience)
             if (!s.spotted)
                 s.aware = (std::max)(0.0f, s.aware - dt * 0.5f);
-            else if (now - s.lastSeen > 2.5f + 4.0f * ps.patience)
+            else if (now - s.lastSeen > (2.5f + 4.0f * ps.patience) * PvpMemoryScale(tier))
             {
                 s.spotted = false;
                 s.aware = 0;
@@ -525,7 +547,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     if (target && plan.kind)
         PvpPlanEnd(bot, plan, "the enemy showed");
     else if (!target && memEnemy && now - memory->lastSeen < 1.5f && (plan.kind == PLAN_NONE || plan.enemy != memEnemy))
-        PvpPlanStart(bot, plan, memEnemy, *memory, ps, mood, team, eye, known, now);
+        PvpPlanStart(bot, plan, memEnemy, *memory, ps, mood, team, eye, known, now, tier);
     if (plan.kind && (now > plan.until || !Alive(plan.enemy)))
         PvpPlanEnd(bot, plan, now > plan.until ? "its time" : "the enemy is dead");
     bool planOn = plan.kind != PLAN_NONE;
@@ -701,7 +723,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         bool shooting = firing || (!pausing && now - st.targetSince >= skill.reaction && now - st.lastOnTarget < 0.4f);
         if (shooting)
         {
-            if (mood.strafing)
+            if (mood.strafing && tier >= 4) // (the counter-strafe: Hard and up; below it slides into its shots)
             {
                 mood.counterUntil = now + 0.08f; // (a step the other way stops it dead)
                 mood.counterYaw = st.yaw - 90.0f * st.strafeSide;
@@ -713,6 +735,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 still = true;
             duck = Len(AimPoint(target) - eye) > 800.0f && ps.caution > 0.55f;
         }
+        else if (tier < 1)
+            still = true; // (Easy: it stands and trades)
         else
         {
             if (now >= st.nextStrafe)
@@ -761,7 +785,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     {
         view.state = 4;
         view.about = memory ? memEnemy : plan.enemy;
-        view.until = planOn ? plan.until : memory->lastSeen + 2.5f + 4.0f * ps.patience;
+        view.until = planOn ? plan.until : memory->lastSeen + (2.5f + 4.0f * ps.patience) * PvpMemoryScale(tier);
     }
     else
     {
