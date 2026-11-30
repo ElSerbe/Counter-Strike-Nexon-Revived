@@ -672,32 +672,26 @@ static void CwPlayerAnim(unsigned char* p)
     }
 }
 
-static void CwEffect(int type, V3 at, V3 dir)
-{
-    if (!g_MessageBegin || !g_WriteCoord)
-        return;
-    g_MessageBegin(0 /* MSG_BROADCAST */, 23 /* SVC_TEMPENTITY */, nullptr, nullptr);
-    g_WriteByte(type);
-    g_WriteCoord(at.x);
-    g_WriteCoord(at.y);
-    g_WriteCoord(at.z);
-    if (type == 101) // TE_BLOODSTREAM: direction, colour, speed
-    {
-        g_WriteCoord(dir.x);
-        g_WriteCoord(dir.y);
-        g_WriteCoord(dir.z);
-        g_WriteByte(70);
-        g_WriteByte(120);
-    }
-    g_MessageEnd();
-}
+// (No temporary effects of our own: a TE_BLOODSTREAM (101) after a hit is the likely cause of the first test's
+// "CL_ParseServerMessage: Illegible server message - svc_bad" (2026-11-30): this client's temporary entities aren't
+// all CS 1.6's. Only TE_BEAMPOINTS is known to work (the gear's rope).)
 
+// The game's own way a hit is dealt (what ApplyMultiDamage 0x11522ae0 does after ClearMultiDamage 0x11523bc0):
+// 0x1151aa50 (cdecl victim, inflictor pev, attacker pev, damage, &damage bits, &hit info) checks the victim and calls
+// its TakeDamage (vtable +0x44) with the hit info that the multi-damage record carries (0x11d463ec, freshly cleared),
+// then credits the attacker. TakeDamage reads that hit info (a monster's, 0x107ed3f0, reads its byte +2): called
+// straight with none, it faulted in the middle of a message and the client dropped with "svc_bad" (2026-11-30).
+static const DWORD MP_CLEAR_MULTI_DAMAGE = 0x11523bc0, MP_DEAL_DAMAGE = 0x1151aa50, MP_MULTI_DAMAGE_INFO = 0x11d463ec;
+typedef void (*CwClearFn)();
+typedef int (*CwDealFn)(void* victim, void* inflictor, void* attacker, float damage, int* bits, void* info);
 static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
 {
     __try
     {
-        TakeDamageFn fn = (TakeDamageFn)(*(void***)victim)[0x44 / 4];
-        fn(victim, nullptr, attackerPev, attackerPev, damage, CW_DMG_SLASH, 0);
+        ((CwClearFn)(MP_CLEAR_MULTI_DAMAGE + g_mpDelta))();
+        int bits = CW_DMG_SLASH;
+        ((CwDealFn)(MP_DEAL_DAMAGE + g_mpDelta))(victim, attackerPev, attackerPev, damage, &bits,
+                                                 (void*)(MP_MULTI_DAMAGE_INFO + g_mpDelta));
         return 0;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -714,7 +708,6 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a)
     float* va = (float*)(v + EV_VANGLE);
     V3 eye = Eye(e);
     float offs[5][2] = { { 0, 0 }, { 0, -1 }, { 0, 1 }, { -1, 0 }, { 1, 0 } };
-    TraceResult wall = {};
     bool hitWall = false;
     for (auto& o : offs)
     {
@@ -729,30 +722,18 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a)
         void* hit = tr.pHit;
         if (hit && hit != e && F<float>(Vars(hit), EV_TAKEDAMAGE) != 0.0f && PrivateOf(hit))
         {
-            V3 at = Vec(tr.vecEndPos);
             DWORD code = CwTakeDamage(PrivateOf(hit), v, a.damage);
             CwSound(e, a.hit);
-            if (F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER))
-                CwEffect(101, at, dir * -1.0f);
             static int reports = 0;
             if (reports++ < 40 || code)
                 Log("custom weapons: '%s' hits %s with the %s (%.0f damage)%s", String(F<int>(v, EV_NETNAME)),
                     String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), a.damage, code ? " - TakeDamage faulted" : "");
             return;
         }
-        if (!hitWall && (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f))
-        {
-            wall = tr;
+        if (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f)
             hitWall = true;
-        }
     }
-    if (hitWall)
-    {
-        CwSound(e, a.hitWall.empty() ? a.miss : a.hitWall);
-        CwEffect(9 /* TE_SPARKS */, Vec(wall.vecEndPos), V3{ 0, 0, 0 });
-    }
-    else
-        CwSound(e, a.miss);
+    CwSound(e, hitWall && !a.hitWall.empty() ? a.hitWall : a.miss);
 }
 
 static bool CwHoldsKnife(unsigned char* p)
