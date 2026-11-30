@@ -28,6 +28,7 @@ struct PvpSeen
     const char* heardWhat = "";
     bool heardFromMate = false;
     float calledAt = -100;    // phase 3: when it last called this enemy out on sight
+    float lookedAt = -100;    // its last line-of-sight check (far, unnoticed enemies: 4 a second)
 };
 // what each bot does now, for the console's ai_show / ai_look
 struct PvpView
@@ -1198,7 +1199,19 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         bool tracking = s.spotted && now - s.lastSeen < 0.5f;
         float off = fabsf(AngleDiff(YawOf(at - eye), viewYawNow));
         bool inView = Len(at - eye) < 3500.0f && off < (tracking ? 120.0f : 75.0f) && now >= g_pvpMood[bot].blindUntil;
-        bool los = inView && (Trace(eye, at, bot, 0, tr) || tr.pHit == e);
+        // (the look was still 104 ms a second with 32 bots, 2026-11-29: the lines of sight are traced against the world
+        // only, not every entity, and a far enemy it hasn't begun to notice is looked at 4 times a second, not 12)
+        float pdt = sdt;
+        if (inView && !s.spotted && s.aware <= 0.0f && Len(at - eye) > 1200.0f)
+        {
+            float since = now - s.lookedAt;
+            if (since >= 0.0f && since < 0.25f)
+                return;
+            pdt = since > 0.3f || since < 0.0f ? sdt : since;
+        }
+        if (inView)
+            s.lookedAt = now;
+        bool los = inView && (Trace(eye, at, bot, 1, tr) || tr.pHit == e);
         if (los && PvpSmokeBlocks(eye, at, now))
             los = false; // (a smoke between: it can't see, phase 4)
         // (a head over cover or legs under it count: the chest alone missed them, and the game's AI shot at what botassist
@@ -1206,9 +1219,9 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         if (inView && !los && Len(at - eye) < 3000.0f)
         {
             V3 head = Eye(e), legs = Origin(e) - V3{ 0, 0, 22 };
-            if (Trace(eye, head, bot, 0, tr) || tr.pHit == e)
+            if (Trace(eye, head, bot, 1, tr) || tr.pHit == e)
                 los = true, at = head;
-            else if (Trace(eye, legs, bot, 0, tr) || tr.pHit == e)
+            else if (Trace(eye, legs, bot, 1, tr) || tr.pHit == e)
                 los = true, at = legs;
         }
         float dist = Len(at - eye);
@@ -1224,7 +1237,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             s.spotTime = spot;
             if (!s.spotted)
             {
-                s.aware += sdt / (spot > 0.05f ? spot : 0.05f);
+                s.aware += pdt / (spot > 0.05f ? spot : 0.05f);
                 if (s.aware >= 1.0f)
                 {
                     s.aware = 1.0f;
