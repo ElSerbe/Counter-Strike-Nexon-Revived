@@ -1,7 +1,11 @@
 # botassist AI roadmap: lifelike bots (SAIN-style)
 
 The aim: bots that play like people in every mode, the way SPT's SAIN mod (Solarint) does for Tarkov and Incursion
-Red River does for its AI. Personalities first, then perception, memory, movement, team play, mode by mode. This file
+Red River does for its AI.
+
+**Reference**: SAIN, https://github.com/Solarint/SAIN (C#, Unity / SPT's bot framework). Read it for ideas before each
+phase: how it models hearing, suppression, searching, squads and personality settings. Don't copy its code: a different
+engine and language, and its license hasn't been checked; design our own on botassist's code. Personalities first, then perception, memory, movement, team play, mode by mode. This file
 is the plan and the record of what's done; each phase is one `/goal`, ending in a recorded playtest with numbers.
 
 ## Where things are
