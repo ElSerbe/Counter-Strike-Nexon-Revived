@@ -76,9 +76,10 @@ static void CmdAiRecord()
 static void AiRecRow(void* e, int state, void* about, float aware, bool firing, int plan = 0)
 {
     float supp = 0, conf = 0, tilt = 0, stress = 0;
-    auto md = g_pvpMood.find(e);
-    if (md != g_pvpMood.end() && Now() - md->second.lastCmd < 1.0f)
-        supp = md->second.supp, conf = md->second.confidence, tilt = md->second.tilt, stress = md->second.stress;
+    auto pb = g_pvpBots.find(e);
+    if (pb != g_pvpBots.end() && Now() - pb->second.mood.lastCmd < 1.0f)
+        supp = pb->second.mood.supp, conf = pb->second.mood.confidence, tilt = pb->second.mood.tilt,
+        stress = pb->second.mood.stress;
     unsigned char* v = Vars(e);
     V3 o = Origin(e);
     std::string about_ = about ? AiName(about) : "";
@@ -103,17 +104,16 @@ static void AiRecordBot(void* bot, BotState& st, unsigned short buttons)
     int state = 0, plan = 0;
     void* about = nullptr;
     float aware = 0;
-    auto pv = g_pvpView.find(bot);
-    if (PvpMode() && pv != g_pvpView.end() && now - pv->second.at < 0.5f)
+    auto pb = g_pvpBots.find(bot);
+    if (PvpMode() && pb != g_pvpBots.end() && now - pb->second.view.at < 0.5f)
     {
-        state = pv->second.state;
-        about = pv->second.about;
-        plan = pv->second.plan;
-        auto sb = g_pvpSeen.find(bot);
-        if (about && sb != g_pvpSeen.end())
+        state = pb->second.view.state;
+        about = pb->second.view.about;
+        plan = pb->second.view.plan;
+        if (about)
         {
-            auto s = sb->second.find(about);
-            if (s != sb->second.end())
+            auto s = pb->second.seen.find(about);
+            if (s != pb->second.seen.end())
                 aware = s->second.spotted ? 1.0f : s->second.aware;
         }
     }

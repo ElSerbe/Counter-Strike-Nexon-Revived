@@ -1,0 +1,631 @@
+// Tactical plans on memory/sound, search, cover selection, round roles, and checking corners.
+
+static void PvpPlanEnd(void* bot, PvpPlan& plan, const char* why)
+{
+    if (plan.kind && g_aiDebug)
+        AiLog("pvp: '%s' ends its %s (%s, %.1f s)", AiName(bot).c_str(), g_pvpPlanNames[plan.kind], why, Now() - plan.since);
+    plan = PvpPlan();
+}
+
+static bool PvpFlankPoint(V3 me, V3 spot, V3& out)
+{
+    if (g_nav.areas.empty())
+        return false;
+    V3 toMe = me - spot;
+    toMe.z = 0;
+    float dMe = Len2D(toMe);
+    if (dMe < 1.0f)
+        return false;
+    struct Cand
+    {
+        float score;
+        V3 p;
+    };
+    std::vector<Cand> c;
+    for (int i = 0; i < 60; i++)
+    {
+        const NavArea& a = g_nav.areas[rand() % g_nav.areas.size()];
+        V3 p = a.center;
+        V3 d = p - spot;
+        d.z = 0;
+        float r = Len2D(d);
+        if (r < 400.0f || r > 900.0f || fabsf(p.z - spot.z) > 150.0f)
+            continue;
+        float cosA = (d.x * toMe.x + d.y * toMe.y) / (r * dMe);
+        if (cosA > 0.35f)
+            continue;
+        c.push_back({ Len2D(p - me), p });
+    }
+    std::sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.score < b.score; });
+    for (size_t i = 0; i < c.size() && i < 4; i++)
+    {
+        std::vector<V3> path;
+        if (!FindPath(me, c[i].p, path) || path.size() < 2)
+            continue;
+        float len = 0;
+        for (size_t k = 1; k < path.size(); k++)
+            len += Len(path[k] - path[k - 1]);
+        if (len <= 2.5f * dMe + 800.0f)
+        {
+            out = c[i].p + V3{ 0, 0, 36 };
+            return true;
+        }
+    }
+    return false;
+}
+
+static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& mem, const Personality& ps, const PvpMood& mood,
+                         int team, V3 me, int known, float now, int tier)
+{
+    float hp = F<float>(Vars(bot), EV_HEALTH);
+    bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f && hp < 70.0f;
+    int mates = 0;
+    PvpForPlayers(me, 800.0f, [&](void* e) {
+        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && !PvpFfa() && TeamOf(e) == team)
+            mates++;
+    });
+    bool outnumbered = known > mates + 2;
+    bool planted = !g_meBombs.empty();
+    plan = PvpPlan();
+    plan.enemy = enemy;
+    plan.spot = mem.lastPos;
+    plan.since = now;
+    int kind;
+    if (hurt || shaken || planted)
+        kind = PLAN_HOLD;
+    else if (ps.teamwork < 0.38f && ps.patience >= 0.55f && tier >= 2)
+        kind = PLAN_FLANK;
+    else if (ps.teamwork >= 0.6f && !PvpFfa())
+        kind = PLAN_WAIT;
+    else if ((ps.aggression >= 0.6f || PsBold(ps) >= 0.15f) && !outnumbered)
+        kind = PLAN_PUSH;
+    else
+        kind = PLAN_HOLD;
+    if (kind == PLAN_FLANK && !PvpFlankPoint(me, plan.spot, plan.via))
+        kind = ps.aggression >= 0.5f ? PLAN_PUSH : PLAN_HOLD;
+    plan.viaDone = kind != PLAN_FLANK;
+    plan.kind = kind;
+    float len = kind == PLAN_PUSH ? 4.0f + 4.0f * ps.aggression : kind == PLAN_FLANK ? 6.0f + 6.0f * ps.patience
+              : kind == PLAN_WAIT ? 2.0f + 5.0f * ps.teamwork : 2.5f + 4.0f * ps.patience;
+    plan.until = now + (len > 12.0f ? 12.0f : len);
+    bool stays = hurt || planted || ps.caution > 0.6f;
+    plan.escalateAt = stays ? plan.until + 1.0f
+                    : kind == PLAN_HOLD ? now + 1.0f + 2.0f * ps.patience
+                    : kind == PLAN_WAIT ? now + 1.5f + 3.0f * ps.teamwork
+                                        : plan.until + 1.0f;
+    if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.0f > plan.until)
+        plan.until = plan.escalateAt + 2.0f;
+    plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
+    plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f && tier >= 4 ? 0.35f : 0.0f;
+    g_pvpPlans[kind]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' lost sight of '%s': %s (%.0f u away; aggression %.2f, caution %.2f, teamwork %.2f, patience %.2f%s%s%s%s)",
+              AiName(bot).c_str(), AiName(enemy).c_str(), g_pvpPlanNames[kind], Len(plan.spot - me), ps.aggression, ps.caution,
+              ps.teamwork, ps.patience, hurt ? ", hurt" : "", shaken ? ", shaken" : "", outnumbered ? ", outnumbered" : "",
+              planted ? ", bomb planted" : "");
+}
+
+struct PvpSites
+{
+    int level = -1;
+    std::vector<V3> sites;
+    V3 tSpawn{}, ctSpawn{};
+    bool ok = false;
+};
+static PvpSites g_pvpSites;
+
+static const PvpSites& PvpSitesNow()
+{
+    if (g_pvpSites.level == g_nav.level)
+        return g_pvpSites;
+    g_pvpSites = PvpSites();
+    g_pvpSites.level = g_nav.level;
+    V3 t{}, ct{};
+    int nt = 0, nct = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        const char* cls = ClassName(e);
+        if (!cls)
+            return;
+        if (!strcmp(cls, "func_bomb_target"))
+        {
+            V3 lo = Vec((float*)(Vars(e) + EV_ABSMIN)), hi = Vec((float*)(Vars(e) + EV_ABSMAX));
+            g_pvpSites.sites.push_back((lo + hi) * 0.5f);
+        }
+        else if (!strcmp(cls, "info_bomb_target"))
+            g_pvpSites.sites.push_back(Origin(e));
+        else if (!strcmp(cls, "info_player_deathmatch"))
+            t = t + Origin(e), nt++;
+        else if (!strcmp(cls, "info_player_start"))
+            ct = ct + Origin(e), nct++;
+    });
+    if (nt)
+        g_pvpSites.tSpawn = t * (1.0f / nt);
+    if (nct)
+        g_pvpSites.ctSpawn = ct * (1.0f / nct);
+    g_pvpSites.ok = !g_pvpSites.sites.empty() && nt && nct;
+    Log("pvp control: %s: %d bomb sites%s", g_nav.map.c_str(), (int)g_pvpSites.sites.size(),
+        g_pvpSites.ok ? ", spawns found: round roles on" : ": no round roles");
+    return g_pvpSites;
+}
+
+static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& ps, int team, V3 me, float now, float viewYaw,
+                         float& fwd, float& side, int& role)
+{
+    role = 0;
+    if (!PvpMode() || PvpFfa() || !g_meBombs.empty())
+        return false;
+    const PvpSites& ps_ = PvpSitesNow();
+    if (!ps_.ok)
+        return false;
+    PvpMood& mood = b.mood;
+    float age = now - mood.roundStart;
+    if (team == 2)
+    {
+        if (b.siteRound != mood.roundStart)
+        {
+            std::vector<int> count(ps_.sites.size(), 0);
+            for (auto& kv : g_pvpBots)
+                if (kv.first != bot && Alive(kv.first) && kv.second.site >= 0 && kv.second.site < (int)count.size() &&
+                    fabsf(kv.second.siteRound - mood.roundStart) < 5.0f)
+                    count[kv.second.site]++;
+            int best = 0;
+            for (int i = 1; i < (int)count.size(); i++)
+                if (count[i] < count[best] || (count[i] == count[best] && Len(ps_.sites[i] - me) < Len(ps_.sites[best] - me)))
+                    best = i;
+            b.siteRound = mood.roundStart;
+            b.site = best;
+            mood.roleLogged = false;
+        }
+        int site = b.site;
+        int kind = ps.caution > 0.55f ? PLAN_ANCHOR : ps.aggression > 0.6f ? PLAN_INFO : PLAN_TO_SITE;
+        float until = kind == PLAN_ANCHOR ? 30.0f + 10.0f * ps.patience : 30.0f;
+        if (age > until)
+            return false;
+        V3 goal = ps_.sites[site];
+        if (kind == PLAN_INFO && age < 15.0f)
+        {
+            V3 mid{};
+            for (const V3& v : ps_.sites)
+                mid = mid + v;
+            mid = mid * (1.0f / ps_.sites.size());
+            goal = mid + (ps_.tSpawn - mid) * 0.4f;
+        }
+        if (!mood.roleLogged)
+        {
+            mood.roleLogged = true;
+            g_pvpRoles[kind]++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' (CT) round role: %s, site %d of %d (caution %.2f, aggression %.2f)", AiName(bot).c_str(),
+                      g_pvpPlanNames[kind], site + 1, (int)ps_.sites.size(), ps.caution, ps.aggression);
+        }
+        role = kind;
+        V3 wp;
+        float arrive = kind == PLAN_ANCHOR ? 120.0f : 150.0f;
+        if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+        {
+            if (kind == PLAN_TO_SITE)
+                return false;
+            fwd = side = 0;
+            return true;
+        }
+        float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+        fwd = cosf(rel) * 250.0f;
+        side = -sinf(rel) * 250.0f;
+        return true;
+    }
+    if (team == 1 && age < 45.0f && ps.caution > 0.55f && (fwd != 0 || side != 0))
+    {
+        int site = 0;
+        for (int i = 1; i < (int)ps_.sites.size(); i++)
+            if (Len(ps_.sites[i] - me) < Len(ps_.sites[site] - me))
+                site = i;
+        float mine = Len(ps_.sites[site] - me);
+        bool first = true, bolder = false;
+        PvpForPlayers(me, 900.0f, [&](void* m) {
+            if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != 1)
+                return;
+            if (Len(ps_.sites[site] - Origin(m)) < mine)
+                first = false;
+            if ((F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) && PersonalityOf(m).aggression > ps.aggression + 0.1f)
+                bolder = true;
+        });
+        if (first && bolder)
+        {
+            role = PLAN_LET_LEAD;
+            if (!mood.roleLogged)
+            {
+                mood.roleLogged = true;
+                g_pvpRoles[PLAN_LET_LEAD]++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' (T) lets a bolder teammate lead the entry (caution %.2f)", AiName(bot).c_str(), ps.caution);
+            }
+            fwd *= 0.4f;
+            side *= 0.4f;
+            return true;
+        }
+    }
+    return false;
+}
+
+static std::unordered_map<long long, std::vector<int>> g_cornerGrid;
+static int g_cornerLevel = -1;
+static std::vector<float> g_cornerTeam[4];
+
+static long long CornerCell(int cx, int cy)
+{
+    return ((long long)cx << 32) ^ (unsigned)cy;
+}
+
+static void CornerGridBuild()
+{
+    if (g_cornerLevel == g_nav.level)
+        return;
+    g_cornerLevel = g_nav.level;
+    g_cornerGrid.clear();
+    for (auto& t : g_cornerTeam)
+        t.assign(g_navSpots.size(), -100.0f);
+    for (size_t i = 0; i < g_navSpots.size(); i++)
+        g_cornerGrid[CornerCell((int)floorf(g_navSpots[i].pos.x / 512.0f), (int)floorf(g_navSpots[i].pos.y / 512.0f))].push_back((int)i);
+    Log("pvp control: %u hiding spots on %s for checking corners", (unsigned)g_navSpots.size(), g_nav.map.c_str());
+}
+
+static bool PvpCorner(void* bot, PvpMood& md, const Personality& ps, int team, V3 eye, float moveYaw, bool moving, float viewYaw,
+                      float now, int tier, float dt, float& yaw, float& pitch)
+{
+    if (g_navSpots.empty())
+        return false;
+    CornerGridBuild();
+    if (md.cornerRound != md.roundStart)
+    {
+        md.cornerRound = md.roundStart;
+        md.cleared.clear();
+        md.cornerSpot = -1;
+    }
+    std::vector<float>& tc = g_cornerTeam[team >= 0 && team < 4 ? team : 0];
+    if (tc.size() != g_navSpots.size())
+        return false;
+    if (md.cornerSpot >= 0 && md.cornerSpot < (int)g_navSpots.size())
+    {
+        if (now < md.cornerUntil && now >= md.cornerFrom)
+        {
+            V3 at = g_navSpots[md.cornerSpot].pos + V3{ 0, 0, 36 };
+            float rate = (300.0f + 40.0f * tier) * dt, d = AngleDiff(YawOf(at - eye), md.cornerYaw);
+            md.cornerYaw += d > rate ? rate : d < -rate ? -rate : d;
+            yaw = md.cornerYaw;
+            pitch = PitchOf(at - eye) * 0.7f;
+            return true;
+        }
+        md.cleared.insert(md.cornerSpot);
+        tc[md.cornerSpot] = now;
+        md.cornerSpot = -1;
+        return false;
+    }
+    md.cornerSpot = -1;
+    if (!moving || (now < md.nextCorner && now > md.nextCorner - 30.0f))
+        return false;
+    md.nextCorner = now + (1.2f - 0.6f * ps.caution) * (1.4f - 0.08f * tier) + (rand() % 30) / 100.0f;
+    if (rand() % 100 >= 45 + 8 * tier)
+        return false;
+    int cx = (int)floorf(eye.x / 512.0f), cy = (int)floorf(eye.y / 512.0f);
+    int best[2] = { -1, -1 };
+    float bestScore[2] = { 1e9f, 1e9f };
+    bool teamSkip = false;
+    for (int gx = cx - 3; gx <= cx + 3; gx++)
+        for (int gy = cy - 3; gy <= cy + 3; gy++)
+        {
+            auto it = g_cornerGrid.find(CornerCell(gx, gy));
+            if (it == g_cornerGrid.end())
+                continue;
+            for (int idx : it->second)
+            {
+                const NavHideSpot& hs = g_navSpots[idx];
+                V3 at = hs.pos + V3{ 0, 0, 36 };
+                float dd = Len(at - eye);
+                if (dd > 1200.0f || md.cleared.count(idx) || fabsf(hs.pos.z - (eye.z - 64.0f)) > 160.0f)
+                    continue;
+                if (dd < 150.0f)
+                {
+                    md.cleared.insert(idx);
+                    tc[idx] = now;
+                    g_cornerPassed++;
+                    continue;
+                }
+                if (fabsf(AngleDiff(YawOf(at - eye), moveYaw)) > 75.0f)
+                    continue;
+                if (now - tc[idx] < 8.0f && now >= tc[idx])
+                {
+                    teamSkip = true;
+                    continue;
+                }
+                float score = dd * ((hs.flags & 1) ? 0.8f : 1.0f);
+                if (score < bestScore[0])
+                {
+                    best[1] = best[0], bestScore[1] = bestScore[0];
+                    best[0] = idx, bestScore[0] = score;
+                }
+                else if (score < bestScore[1])
+                    best[1] = idx, bestScore[1] = score;
+            }
+        }
+    g_cornerTeamSkips += teamSkip;
+    for (int k = 0; k < 2; k++)
+    {
+        if (best[k] < 0)
+            break;
+        TraceResult tr;
+        if (!Trace(eye, g_navSpots[best[k]].pos + V3{ 0, 0, 36 }, bot, 1, tr))
+        {
+            g_cornerBlocked++;
+            continue;
+        }
+        md.cornerSpot = best[k];
+        md.cornerFrom = now;
+        md.cornerUntil = now + 0.35f + 0.35f * ps.caution + 0.15f * ps.patience;
+        md.cornerYaw = viewYaw;
+        g_cornerGlances++;
+        if (g_aiDebug)
+            AiLog("pvp: '%s' checks a corner %.0f u away (hiding spot %d%s)", AiName(bot).c_str(),
+                  Len(g_navSpots[best[k]].pos - eye), best[k], (g_navSpots[best[k]].flags & 1) ? ", in cover" : "");
+        break;
+    }
+    return false;
+}
+
+static void PvpHearStart(void* bot, PvpBot& b, void* enemy, PvpSeen& s, const Personality& ps, int team, V3 me, float now)
+{
+    PvpPlan& plan = b.plan;
+    float hp = F<float>(Vars(bot), EV_HEALTH);
+    bool hurt = hp < 40.0f, planted = !g_meBombs.empty();
+    plan = PvpPlan();
+    plan.enemy = enemy;
+    plan.spot = s.heardPos;
+    plan.since = now;
+    bool trade = now < b.mood.tradeUntil;
+    int kind = !hurt && !planted && (trade || ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
+    if (kind == PLAN_INVESTIGATE)
+    {
+        for (auto& kv : g_pvpBots)
+        {
+            const PvpPlan& op = kv.second.plan;
+            if (kv.first != bot && (op.kind == PLAN_INVESTIGATE || op.kind == PLAN_SEARCH || op.kind == PLAN_PUSH) &&
+                Alive(kv.first) && !PvpFfa() && TeamOf(kv.first) == team && Len(op.spot - s.heardPos) < 500.0f)
+            {
+                kind = PLAN_LISTEN;
+                break;
+            }
+        }
+    }
+    if (kind == PLAN_INVESTIGATE)
+    {
+        std::vector<V3> path;
+        float straight = Len(s.heardPos - me), len = 0;
+        if (FindPath(me, s.heardPos, path) && path.size() >= 2)
+            for (size_t k = 1; k < path.size(); k++)
+                len += Len(path[k] - path[k - 1]);
+        if (len <= 0 || len > 2.5f * straight + 600.0f || Len(path.back() - s.heardPos) > 200.0f)
+            kind = PLAN_LISTEN;
+    }
+    plan.kind = kind;
+    float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
+    plan.until = now + (len > 10.0f ? 10.0f : len);
+    bool stays = hurt || planted || ps.caution > 0.6f;
+    plan.escalateAt = kind == PLAN_LISTEN && !stays ? now + 1.5f + 2.0f * ps.patience : plan.until + 1.0f;
+    if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.5f > plan.until)
+        plan.until = plan.escalateAt + 2.5f;
+    plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
+    g_pvpPlans[kind]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' hears %s ('%s', %.0f u%s): %s (aggression %.2f, caution %.2f)", AiName(bot).c_str(), s.heardWhat,
+              AiName(enemy).c_str(), Len(s.heardPos - me), s.heardFromMate ? ", called out" : "", g_pvpPlanNames[kind],
+              ps.aggression, ps.caution);
+    if (ps.teamwork >= 0.6f && !s.heardFromMate && !PvpFfa())
+    {
+        int told = 0;
+        PvpForPlayers(me, 1200.0f, [&](void* m) {
+            if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
+                return;
+            PvpSeen& ms = PvpOf(m).seen[enemy];
+            if (ms.spotted || now - ms.heardAt < 1.0f)
+                return;
+            ms.heardAt = now;
+            ms.heardPos = s.heardPos;
+            ms.heardWhat = s.heardWhat;
+            ms.heardFromMate = true;
+            told++;
+        });
+        if (told)
+        {
+            g_pvpCallouts++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' calls out '%s' to %d teammate(s)", AiName(bot).c_str(), AiName(enemy).c_str(), told);
+        }
+    }
+}
+
+static bool PvpSearchStart(void* bot, PvpBot& b, const Personality& ps, V3 me, float lookYaw, float now, int tier, const char* why)
+{
+    PvpPlan& plan = b.plan;
+    PvpMood& md = b.mood;
+    if (plan.searches || ps.caution > 0.6f || plan.kind == PLAN_SEARCH || !g_meBombs.empty() || now < md.nextSearch)
+        return false;
+    md.nextSearch = now + 15.0f;
+    int searches = plan.searches + 1;
+    void* enemy = plan.enemy;
+    V3 spot = plan.spot;
+    plan = PvpPlan();
+    plan.kind = PLAN_SEARCH;
+    plan.enemy = enemy;
+    plan.spot = spot;
+    plan.since = now;
+    plan.searches = searches;
+    plan.searchYaw = Len2D(spot - me) > 120.0f ? YawOf(spot - me) : lookYaw;
+    float len = (1.5f + 2.5f * ps.patience) * (tier >= 2 ? 1.0f : 0.6f);
+    plan.until = now + len;
+    plan.escalateAt = plan.until + 1.0f;
+    g_pvpPlans[PLAN_SEARCH]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' searches round where '%s' was (%s, %.1f s)", AiName(bot).c_str(), AiName(enemy).c_str(), why, len);
+    return true;
+}
+
+static float PvpSearchYaw(const PvpPlan& plan, float now)
+{
+    static const float offs[] = { 0.0f, -60.0f, 60.0f, 0.0f };
+    int i = (int)((now - plan.since) / 0.8f) % 4;
+    return plan.searchYaw + offs[i];
+}
+
+static bool PvpCoverPoint(void* bot, V3 me, V3 threat, V3& out)
+{
+    if (g_nav.areas.empty())
+        return false;
+    float best = 1e9f, threatD = Len(me - threat);
+    for (const NavArea& a : g_nav.areas)
+    {
+        V3 c = a.center + V3{ 0, 0, 36 };
+        float d = Len2D(c - me);
+        if (d < 60.0f || d > 450.0f || fabsf(c.z - me.z) > 100.0f || d >= best)
+            continue;
+        if (Len(c - threat) < threatD - 100.0f)
+            continue;
+        TraceResult tr;
+        if (Trace(threat, c + V3{ 0, 0, 10 }, bot, 1, tr) || tr.flFraction > 0.95f)
+            continue;
+        best = d;
+        out = c;
+    }
+    return best < 1e9f;
+}
+
+static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& ps, int team, V3 me, float now,
+                        float& moveYaw, bool& still, bool& duck)
+{
+    PvpPlan& plan = b.plan;
+    still = false;
+    duck = false;
+    if (!g_meBombs.empty())
+        return false;
+    if (plan.kind == PLAN_WAIT)
+    {
+        for (auto& kv : g_pvpBots)
+        {
+            const PvpPlan& op = kv.second.plan;
+            if (kv.first != bot && (op.kind == PLAN_PUSH || op.kind == PLAN_FLANK || op.kind == PLAN_INVESTIGATE) &&
+                Alive(kv.first) && !PvpFfa() && TeamOf(kv.first) == team && Len(Origin(kv.first) - me) < 900.0f &&
+                Len(op.spot - plan.spot) < 600.0f)
+            {
+                plan.kind = PLAN_FOLLOW;
+                plan.follow = kv.first;
+                g_pvpPlans[PLAN_FOLLOW]++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' follows '%s' in", AiName(bot).c_str(), AiName(kv.first).c_str());
+                break;
+            }
+        }
+    }
+    if (plan.kind == PLAN_FOLLOW)
+    {
+        auto f = g_pvpBots.find(plan.follow);
+        if (!plan.follow || !Alive(plan.follow) || f == g_pvpBots.end() ||
+            (f->second.plan.kind != PLAN_PUSH && f->second.plan.kind != PLAN_FLANK && f->second.plan.kind != PLAN_INVESTIGATE))
+            plan.kind = PLAN_HOLD;
+    }
+    if ((plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN) && now >= plan.escalateAt &&
+        plan.escalateAt < plan.until)
+    {
+        if (plan.kind == PLAN_LISTEN)
+        {
+            if (g_aiDebug)
+                AiLog("pvp: '%s' listened %.1f s, now goes to see", AiName(bot).c_str(), now - plan.since);
+            g_pvpPlans[PLAN_INVESTIGATE]++;
+            g_pvpEscalations++;
+            plan.kind = PLAN_INVESTIGATE;
+            plan.until = now + 4.0f + 4.0f * ps.aggression;
+            st.path.clear();
+        }
+        else
+        {
+            if (g_aiDebug)
+                AiLog("pvp: '%s' %s %.1f s, now pushes where '%s' was", AiName(bot).c_str(), plan.kind == PLAN_HOLD ? "held" : "waited",
+                      now - plan.since, AiName(plan.enemy).c_str());
+            g_pvpPlans[PLAN_PUSH]++;
+            g_pvpEscalations++;
+            plan.kind = PLAN_PUSH;
+            plan.until = now + 4.0f + 4.0f * ps.aggression;
+            plan.prefireLeft = 0;
+            st.path.clear();
+        }
+    }
+    if (plan.kind == PLAN_SEARCH)
+    {
+        if (Len2D(me - plan.spot) < 200.0f)
+        {
+            still = true;
+            return true;
+        }
+    }
+    else if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN)
+    {
+        if (ps.caution > 0.6f || F<float>(Vars(bot), EV_HEALTH) < 40.0f)
+        {
+            still = true;
+            duck = true;
+            return true;
+        }
+        if (now >= plan.nextPeek && now >= plan.peekUntil + 0.25f)
+        {
+            plan.peekSide = rand() % 2 ? 1.0f : -1.0f;
+            plan.peekUntil = now + 0.25f;
+            plan.nextPeek = plan.peekUntil + 0.25f + 0.8f + (rand() % 100) / 100.0f;
+        }
+        if (now < plan.peekUntil)
+            moveYaw = ClearYaw(bot, me, st.yaw + 90.0f * plan.peekSide, 64.0f);
+        else if (now < plan.peekUntil + 0.25f)
+            moveYaw = ClearYaw(bot, me, st.yaw - 90.0f * plan.peekSide, 64.0f);
+        else
+            still = true;
+        return true;
+    }
+    V3 goal = plan.spot;
+    float arrive = 90.0f;
+    if (plan.kind == PLAN_FOLLOW)
+    {
+        V3 lead = Origin(plan.follow);
+        V3 back = me - lead;
+        back.z = 0;
+        float d = Len2D(back);
+        goal = d > 1.0f ? lead + back * (120.0f / d) : lead;
+        arrive = 60.0f;
+    }
+    else if (plan.kind == PLAN_FLANK && !plan.viaDone)
+    {
+        goal = plan.via;
+        arrive = 120.0f;
+        if (Len2D(me - plan.via) < arrive)
+            plan.viaDone = true;
+    }
+    V3 wp;
+    if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+    {
+        if (plan.kind == PLAN_PUSH || plan.kind == PLAN_INVESTIGATE || (plan.kind == PLAN_FLANK && plan.viaDone))
+        {
+            if (!PvpSearchStart(bot, b, ps, me, st.yaw, now, PvpTier(bot), "at the spot, nobody there"))
+            {
+                PvpPlanEnd(bot, plan, "at the spot, nobody there");
+                return false;
+            }
+            still = true;
+            return true;
+        }
+        still = true;
+        return true;
+    }
+    if (st.navStuck >= 3)
+    {
+        PvpPlanEnd(bot, plan, "stuck on its way");
+        st.path.clear();
+        return false;
+    }
+    moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
+    return true;
+}

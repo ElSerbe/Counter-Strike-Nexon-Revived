@@ -58,7 +58,12 @@ static float PsClamp(float v)
     return v < 0.0f ? 0.0f : v > 1.0f ? 1.0f : v;
 }
 
-// a word for the log: what stands out about it
+static float PsRange(unsigned& h, float lo, float hi)
+{
+    return PsClamp(lo + (hi - lo) * PsDraw(h));
+}
+
+// a word for the log: archetype + standout traits
 static std::string PsKind(const Personality& p)
 {
     std::string s;
@@ -67,17 +72,32 @@ static std::string PsKind(const Personality& p)
             s += ", ";
         s += w;
     };
-    if (p.aggression > 0.62f && p.caution < 0.45f)
+    bool isRusher = p.aggression >= 0.70f && p.caution <= 0.35f;
+    bool isAnchor = p.caution >= 0.68f && p.aggression <= 0.35f && p.patience >= 0.65f;
+    bool isLurker = p.teamwork <= 0.35f && p.patience >= 0.62f && !isAnchor;
+    bool isSupport = p.teamwork >= 0.70f && p.caution >= 0.48f && !isRusher;
+    if (isRusher)
+        add("rusher");
+    else if (isAnchor)
+        add("anchor");
+    else if (isLurker)
+        add("lurker");
+    else if (isSupport)
+        add("support");
+    else if (p.aggression > 0.62f && p.caution < 0.45f)
         add("hothead");
     else if (p.caution > 0.62f && p.aggression < 0.45f)
         add("careful");
-    if (p.teamwork > 0.62f)
+    else
+        add("balanced");
+
+    if (p.teamwork > 0.62f && !isSupport)
         add("team player");
-    else if (p.teamwork < 0.38f)
+    else if (p.teamwork < 0.38f && !isLurker)
         add("lone wolf");
-    if (p.patience > 0.65f)
+    if (p.patience > 0.65f && !isAnchor && !isLurker)
         add("patient");
-    else if (p.patience < 0.35f)
+    else if (p.patience < 0.35f && !isRusher)
         add("restless");
     if (p.aim > 0.65f)
         add("sharp aim");
@@ -87,7 +107,7 @@ static std::string PsKind(const Personality& p)
         add("quick");
     else if (p.reaction < 0.35f)
         add("slow to react");
-    return s.empty() ? "even" : s;
+    return s;
 }
 
 static void PsLog(void* bot, Personality& p)
@@ -125,13 +145,43 @@ static Personality& PersonalityOf(void* bot)
             h = 1;
         for (int i = 0; i < 3; i++)
             PsDraw(h);
-        p.aggression = PsDraw(h);
-        // caution leans away from aggression (a hothead is seldom careful), not all the way
-        p.caution = PsClamp(0.55f * PsDraw(h) + 0.45f * (1.0f - p.aggression));
-        p.patience = PsDraw(h);
-        p.teamwork = PsDraw(h);
-        p.aim = PsDraw(h);
-        p.reaction = PsDraw(h);
+        // 5 distinct SAIN-style archetypes (~20% each) chosen deterministically from the name hash
+        int archetype = (int)((h >> 8) % 5u);
+        switch (archetype)
+        {
+        case 0: // Rusher
+            p.aggression = PsRange(h, 0.72f, 0.95f);
+            p.caution = PsRange(h, 0.08f, 0.30f);
+            p.patience = PsRange(h, 0.12f, 0.35f);
+            p.teamwork = PsRange(h, 0.35f, 0.65f);
+            break;
+        case 1: // Anchor
+            p.aggression = PsRange(h, 0.10f, 0.32f);
+            p.caution = PsRange(h, 0.70f, 0.95f);
+            p.patience = PsRange(h, 0.68f, 0.95f);
+            p.teamwork = PsRange(h, 0.45f, 0.80f);
+            break;
+        case 2: // Lurker
+            p.aggression = PsRange(h, 0.45f, 0.70f);
+            p.caution = PsRange(h, 0.40f, 0.68f);
+            p.patience = PsRange(h, 0.65f, 0.92f);
+            p.teamwork = PsRange(h, 0.08f, 0.32f);
+            break;
+        case 3: // Support
+            p.aggression = PsRange(h, 0.28f, 0.52f);
+            p.caution = PsRange(h, 0.50f, 0.76f);
+            p.patience = PsRange(h, 0.45f, 0.72f);
+            p.teamwork = PsRange(h, 0.72f, 0.96f);
+            break;
+        default: // Balanced
+            p.aggression = PsRange(h, 0.35f, 0.65f);
+            p.caution = PsRange(h, 0.35f, 0.65f);
+            p.patience = PsRange(h, 0.35f, 0.65f);
+            p.teamwork = PsRange(h, 0.35f, 0.65f);
+            break;
+        }
+        p.aim = PsRange(h, 0.15f, 0.90f);
+        p.reaction = PsRange(h, 0.15f, 0.90f);
         auto o = g_psOverride.find(PsLower(name));
         if (o != g_psOverride.end())
         {
@@ -142,6 +192,17 @@ static Personality& PersonalityOf(void* bot)
     p.seen = Now();
     PsLog(bot, p);
     return p;
+}
+
+static void PsOnDisconnect(void* bot)
+{
+    if (bot)
+        g_personality.erase(bot);
+}
+
+static void PsResetMap()
+{
+    g_personality.clear();
 }
 
 // -1..1: how far it leans to pushing on (+) or holding back (-)
@@ -193,7 +254,7 @@ static void PsWhy(void* bot, const char* fmt, ...)
     Personality& p = PersonalityOf(bot);
     p.why = line;
     p.whyAt = Now();
-    AiLog("Shelter: '%s' %s", p.name.c_str(), line);
+    AiLog("personality '%s': %s", p.name.c_str(), line);
 }
 
 // what it does now (the mode's task name), each think: the time goes to what it did since the last call
