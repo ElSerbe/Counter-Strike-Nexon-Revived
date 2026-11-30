@@ -910,8 +910,9 @@ static void PvpLook(void* you)
     Skill sk = CurrentSkill(rb ? rb->skill : -1);
     PsAim(best, sk);
     char text[400];
-    int n = snprintf(text, sizeof(text), "%s [%s]\n%s\nnoticed you: %.0f%% (needs %.2f s)  reaction %.2f s", AiName(best).c_str(),
-                     PsKind(ps).c_str(), what, aware * 100.0f, spot, sk.reaction);
+    static const char* const tiers[] = { "Easy", "Fair", "Normal", "Tough", "Hard", "Very Hard", "Expert", "Elite" };
+    int n = snprintf(text, sizeof(text), "%s [%s] %s\n%s\nnoticed you: %.0f%% (needs %.2f s)  reaction %.2f s", AiName(best).c_str(),
+                     PsKind(ps).c_str(), tiers[PvpTier(best)], what, aware * 100.0f, spot, sk.reaction);
     if (v.state == 4 && n > 0 && n < (int)sizeof(text))
         snprintf(text + n, sizeof(text) - n, "\n%s%s, %.1f s left", v.plan ? "its plan: " : "memory", v.plan ? g_pvpPlanNames[v.plan] : "",
                  v.until - now > 0 ? v.until - now : 0.0f);
