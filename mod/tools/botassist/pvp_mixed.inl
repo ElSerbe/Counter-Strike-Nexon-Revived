@@ -186,6 +186,11 @@ struct PvpMood
     int mates = 0;
     // phase 4: away from an HE till then (that way), turned from a flash till then (that way)
     float evadeUntil = 0, evadeYaw = 0, flashUntil = 0, flashYaw = 0;
+    // the batch test's tuning (2026-11-29): blinded by a flash till then; the next sound it may act on and the next search;
+    // the grenades it already reacted to (once each), and since when it has seen each flashbang (noticing it takes a moment)
+    float blindUntil = 0, nextHearPlan = 0, nextSearch = 0;
+    std::set<void*> nadesDone;
+    std::map<void*, float> flashSeenAt;
     // phase 6: the round it's in (since a spawn: a jump of 400 u in one command), its site and role in it
     V3 lastPos{};
     float roundStart = -100;
@@ -200,6 +205,7 @@ static int g_pvpSuppressions = 0, g_pvpFlinches = 0, g_pvpReloads = 0, g_pvpRelo
 static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths = 0;
 static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpThrowsByBots = 0, g_pvpEvades = 0, g_pvpTurnAways = 0;
 static int g_pvpRoles[PLAN_KINDS] = {};
+static int g_pvpBlinded = 0;
 
 static void PvpReport(float now)
 {
@@ -236,7 +242,9 @@ static void PvpReport(float now)
     if (g_pvpNextReport > 0 && (g_pvpThrowsHe || g_pvpThrowsFlash || g_pvpThrowsSmoke || g_pvpEvades || g_pvpTurnAways))
         Log("pvp mixed control: grenades thrown: %d HE, %d flash, %d smoke (%d by bots); %d ran from an HE, %d turned from a flash",
             g_pvpThrowsHe, g_pvpThrowsFlash, g_pvpThrowsSmoke, g_pvpThrowsByBots, g_pvpEvades, g_pvpTurnAways);
-    g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = 0;
+    if (g_pvpNextReport > 0 && g_pvpBlinded)
+        Log("pvp mixed control: %d bots blinded by flashbangs", g_pvpBlinded);
+    g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = g_pvpBlinded = 0;
     if (g_pvpNextReport > 0 && (g_pvpRoles[PLAN_ANCHOR] || g_pvpRoles[PLAN_INFO] || g_pvpRoles[PLAN_TO_SITE] || g_pvpRoles[PLAN_LET_LEAD]))
         Log("pvp mixed control: round roles: %d CT anchors, %d CT info pushes, %d CTs to their site, %d careful Ts letting a bolder one lead",
             g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
@@ -579,6 +587,35 @@ static void PvpNadeWatch(float now)
         }
         seen[e] = n;
     });
+    // a flashbang gone: it went off; the bots that saw it are blinded by how they faced it and how near it was (facing it
+    // up to 2.5 s, from the side 1 s, behind nothing; less with distance, none beyond 1500 u)
+    for (auto& kv : g_pvpNades)
+    {
+        if (kv.second.kind != 2 || seen.count(kv.first))
+            continue;
+        V3 at = kv.second.at;
+        int blinded = 0;
+        ForEntitiesNear(at, 1500.0f, [&](void* b) {
+            if (!(F<int>(Vars(b), EV_FLAGS) & FL_FAKECLIENT) || !Alive(b))
+                return;
+            V3 eye = Eye(b);
+            TraceResult tr;
+            if (!(Trace(eye, at, b, 1, tr) || tr.flFraction > 0.95f))
+                return;
+            float yaw = F<float>(Vars(b), EV_VANGLE + 4);
+            float off = fabsf(AngleDiff(YawOf(at - eye), yaw));
+            float t = off < 60.0f ? 2.5f : off < 110.0f ? 1.0f : 0.0f;
+            t *= 1.0f - Len(at - eye) / 2000.0f;
+            if (t <= 0.2f)
+                return;
+            PvpMood& md = g_pvpMood[b];
+            md.blindUntil = (std::max)(md.blindUntil, now + t);
+            blinded++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' is flashed for %.1f s (%.0f degrees off, %.0f u)", AiName(b).c_str(), t, off, Len(at - eye));
+        });
+        g_pvpBlinded += blinded;
+    }
     g_pvpNades.swap(seen);
 }
 // a line from a to b through a smoke that's out
@@ -713,13 +750,13 @@ static bool PvpHear(void* bot, void* e, PvpSeen& s, float dist, bool los, int ti
     V3 vel = Vec((float*)(Vars(e) + EV_VELOCITY));
     int ef = F<int>(Vars(e), EV_FLAGS);
     if (PvpEnemyFiring(e))
-        what = "gunfire", range = 2600.0f;
+        what = "gunfire", range = 2000.0f; // (2600 reached nearly all of de_vertigo, through walls: the batch test)
     else if (Len2D(vel) > 150.0f && (ef & FL_ONGROUND) && !(ef & FL_DUCKING))
         what = "footsteps", range = 1100.0f;
     if (!what)
         return false;
     if (!los)
-        range *= what[0] == 'g' ? 0.8f : 0.6f;
+        range *= 0.5f; // (behind something: half)
     V3 myVel = Vec((float*)(Vars(bot) + EV_VELOCITY));
     if (Len2D(myVel) > 150.0f)
         range *= 0.75f;
@@ -752,6 +789,28 @@ static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, cons
     plan.since = now;
     bool trade = now < g_pvpMood[bot].tradeUntil;
     int kind = !hurt && !planted && (trade || ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
+    if (kind == PLAN_INVESTIGATE)
+    {
+        // (one investigates a spot: five bots walked at the same sounds and piled up on cs_estate_child's balcony)
+        for (auto& kv : g_pvpPlan)
+            if (kv.first != bot && (kv.second.kind == PLAN_INVESTIGATE || kv.second.kind == PLAN_SEARCH || kv.second.kind == PLAN_PUSH) &&
+                Alive(kv.first) && !PvpFfa() && TeamOf(kv.first) == team && Len(kv.second.spot - s.heardPos) < 500.0f)
+            {
+                kind = PLAN_LISTEN;
+                break;
+            }
+    }
+    if (kind == PLAN_INVESTIGATE)
+    {
+        // (a spot it can walk to by a fair way: the heard spot, off by a margin, fell where no path went)
+        std::vector<V3> path;
+        float straight = Len(s.heardPos - me), len = 0;
+        if (FindPath(me, s.heardPos, path) && path.size() >= 2)
+            for (size_t k = 1; k < path.size(); k++)
+                len += Len(path[k] - path[k - 1]);
+        if (len <= 0 || len > 2.5f * straight + 600.0f || Len(path.back() - s.heardPos) > 200.0f)
+            kind = PLAN_LISTEN;
+    }
     plan.kind = kind;
     float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
     plan.until = now + (len > 10.0f ? 10.0f : len);
@@ -794,8 +853,10 @@ static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, cons
 static bool PvpSearchStart(void* bot, PvpPlan& plan, const Personality& ps, V3 me, float lookYaw, float now, int tier,
                            const char* why)
 {
-    if (plan.searches || ps.caution > 0.6f || plan.kind == PLAN_SEARCH || !g_meBombs.empty())
+    PvpMood& md = g_pvpMood[bot];
+    if (plan.searches || ps.caution > 0.6f || plan.kind == PLAN_SEARCH || !g_meBombs.empty() || now < md.nextSearch)
         return false;
+    md.nextSearch = now + 15.0f; // (one search in 15 s)
     int searches = plan.searches + 1;
     void* enemy = plan.enemy;
     V3 spot = plan.spot;
@@ -991,6 +1052,13 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
         still = true;
         return true;
     }
+    if (st.navStuck >= 3)
+    {
+        // (stuck on its way: bots in each other's way at a railing, cs_estate_child: the plan is given up)
+        PvpPlanEnd(bot, plan, "stuck on its way");
+        st.path.clear();
+        return false;
+    }
     moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
     return true;
 }
@@ -1058,6 +1126,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         TraceResult tr;
         V3 at = AimPoint(e);
         bool los = Trace(eye, at, bot, 0, tr) || tr.pHit == e;
+        if (now < g_pvpMood[bot].blindUntil)
+            los = false; // (flashed: it sees nobody)
         if (los && PvpSmokeBlocks(eye, at, now))
             los = false; // (a smoke between: it can't see, phase 4)
         // (a head over cover or legs under it count: the chest alone missed them, and the game's AI shot at what botassist
@@ -1198,7 +1268,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         // (a gap of 3 s with low health last seen: it died meanwhile)
         if (mood.lastCmd > 0 && now - mood.lastCmd > 3.0f && mood.hp >= 0 && mood.hp < 50.0f)
         {
-            mood.tilt = (std::min)(1.0f, mood.tilt + 0.2f);
+            mood.tilt = (std::min)(1.0f, mood.tilt + 0.15f);
             if (g_aiDebug)
                 AiLog("pvp: '%s' died: tilt %.2f", AiName(bot).c_str(), mood.tilt);
         }
@@ -1212,13 +1282,13 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         mood.lastPos = here;
         if (mood.lastFireTarget && !Alive(mood.lastFireTarget) && now - mood.lastFiredAt < 1.0f)
         {
-            mood.confidence = (std::min)(1.0f, mood.confidence + 0.15f);
+            mood.confidence = (std::min)(1.0f, mood.confidence + 0.1f);
             g_pvpKills++;
             if (g_aiDebug)
                 AiLog("pvp: '%s' got '%s': confidence %.2f", AiName(bot).c_str(), AiName(mood.lastFireTarget).c_str(), mood.confidence);
             mood.lastFireTarget = nullptr;
         }
-        float fade = expf(-dt / 120.0f);
+        float fade = expf(-dt / 60.0f); // (over 2 min they sat at 0.5-0.6: the batch test)
         mood.confidence *= fade;
         mood.tilt *= fade;
         mood.hp = hp;
@@ -1272,8 +1342,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             if (!kv.second.spotted && now - kv.second.heardAt < 1.0f && Alive(kv.first) &&
                 (!heardS || kv.second.heardAt > heardS->heardAt))
                 heardE = kv.first, heardS = &kv.second;
-        if (heardS)
+        if (heardS && now >= mood.nextHearPlan)
+        {
             PvpHearStart(bot, plan, heardE, *heardS, ps, team, eye, now, tier);
+            mood.nextHearPlan = now + 6.0f + 6.0f * ps.patience; // (then deaf to new ones a while: 378 investigations in 13 min)
+        }
     }
     bool planOn = plan.kind != PLAN_NONE;
     if (!planOn && !st.path.empty() && !target)
@@ -1464,19 +1537,30 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         const PvpNade& n = kv.second;
         float d = Len(n.at - eye);
         void* owner = *(void**)(Vars(kv.first) + ME_EV_OWNER);
-        if (n.kind == 1 && d < 350.0f && owner != bot && now >= mood.evadeUntil)
+        if (n.kind == 1 && d < 350.0f && owner != bot && now >= mood.evadeUntil && !mood.nadesDone.count(kv.first))
         {
+            mood.nadesDone.insert(kv.first);
             mood.evadeUntil = now + 1.2f;
             mood.evadeYaw = YawOf(me - n.at);
             g_pvpEvades++;
             if (g_aiDebug)
                 AiLog("pvp: '%s' runs from an HE (%.0f u)", AiName(bot).c_str(), d);
         }
-        else if (n.kind == 2 && d < 900.0f && now >= mood.flashUntil && fabsf(AngleDiff(YawOf(n.at - eye), st.yaw)) < 60.0f)
+        else if (n.kind == 2 && d < 900.0f && now >= mood.flashUntil && fabsf(AngleDiff(YawOf(n.at - eye), st.yaw)) < 60.0f &&
+                 !mood.nadesDone.count(kv.first))
         {
             TraceResult tr;
-            if (Trace(eye, n.at, bot, 1, tr) || tr.flFraction > 0.95f)
+            float& seenAt = mood.flashSeenAt[kv.first];
+            bool sees = Trace(eye, n.at, bot, 1, tr) || tr.flFraction > 0.95f;
+            if (!sees)
+                seenAt = 0;
+            else if (seenAt == 0)
+                seenAt = now;
+            // (noticing it takes 0.3..0.7 s by its reaction, longer at lower difficulty: every bot dodged every flash)
+            float notice = (0.3f + 0.4f * (1.0f - ps.reaction)) * (1.3f - 0.08f * tier);
+            if (sees && seenAt > 0 && now - seenAt >= notice)
             {
+                mood.nadesDone.insert(kv.first);
                 mood.flashUntil = now + 1.0f;
                 mood.flashYaw = YawOf(eye - n.at);
                 g_pvpTurnAways++;
@@ -1484,6 +1568,14 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                     AiLog("pvp: '%s' turns from a flashbang (%.0f u)", AiName(bot).c_str(), d);
             }
         }
+    }
+    // blinded: no shots, except the aggressive spraying where they last saw someone
+    if (now < mood.blindUntil)
+    {
+        bool spray = ps.aggression > 0.6f && memory && fmodf(now, 0.3f) < 0.15f;
+        buttons &= ~IN_ATTACK;
+        if (spray)
+            buttons |= IN_ATTACK;
     }
     if (now < mood.flashUntil)
     {
@@ -1740,10 +1832,13 @@ static void PvpLook(void* you)
     PsAim(best, sk);
     char text[400];
     static const char* const tiers[] = { "Easy", "Fair", "Normal", "Tough", "Hard", "Very Hard", "Expert", "Elite" };
-    int n = snprintf(text, sizeof(text), "%s [%s] %s\n%s\nnoticed you: %.0f%% (needs %.2f s)  reaction %.2f s", AiName(best).c_str(),
-                     PsKind(ps).c_str(), tiers[PvpTier(best)], what, aware * 100.0f, spot, sk.reaction);
+    char needs[24] = "-";
+    if (spot > 0.0f)
+        snprintf(needs, sizeof(needs), "%.2f s", spot);
+    int n = snprintf(text, sizeof(text), "%s [%s] %s  |  %s  |  noticed you %.0f%% (needs %s), reaction %.2f s", AiName(best).c_str(),
+                     PsKind(ps).c_str(), tiers[PvpTier(best)], what, aware * 100.0f, needs, sk.reaction);
     if (v.state == 4 && n > 0 && n < (int)sizeof(text))
-        snprintf(text + n, sizeof(text) - n, "\n%s%s, %.1f s left", v.plan ? "its plan: " : "memory", v.plan ? g_pvpPlanNames[v.plan] : "",
+        snprintf(text + n, sizeof(text) - n, "  |  %s%s, %.1f s left", v.plan ? "its plan: " : "memory", v.plan ? g_pvpPlanNames[v.plan] : "",
                  v.until - now > 0 ? v.until - now : 0.0f);
     ShPrintAs(you, 4 /* HUD_PRINTCENTER */, text);
 }
