@@ -163,6 +163,8 @@ struct PvpMood
     void* lastFireTarget = nullptr;
     float lastFiredAt = -100, lastCmd = -100, tradeUntil = 0, matesAt = -100;
     int mates = 0;
+    // phase 4: away from an HE till then (that way), turned from a flash till then (that way)
+    float evadeUntil = 0, evadeYaw = 0, flashUntil = 0, flashYaw = 0;
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
@@ -170,6 +172,7 @@ static int g_pvpPlans[PLAN_KINDS] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0,
 static int g_pvpHeardSteps = 0, g_pvpHeardShots = 0, g_pvpCallouts = 0;
 static int g_pvpSuppressions = 0, g_pvpFlinches = 0, g_pvpReloads = 0, g_pvpReloadsCovered = 0, g_pvpHurtCovers = 0;
 static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths = 0;
+static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpThrowsByBots = 0, g_pvpEvades = 0, g_pvpTurnAways = 0;
 
 static void PvpReport(float now)
 {
@@ -203,6 +206,10 @@ static void PvpReport(float now)
             g_pvpSpotCallouts, g_pvpTrades, g_pvpKills, g_pvpDeaths, n ? conf / n : 0.0f, n ? tilt / n : 0.0f);
     }
     g_pvpSpotCallouts = g_pvpTrades = g_pvpKills = g_pvpDeaths = 0;
+    if (g_pvpNextReport > 0 && (g_pvpThrowsHe || g_pvpThrowsFlash || g_pvpThrowsSmoke || g_pvpEvades || g_pvpTurnAways))
+        Log("pvp mixed control: grenades thrown: %d HE, %d flash, %d smoke (%d by bots); %d ran from an HE, %d turned from a flash",
+            g_pvpThrowsHe, g_pvpThrowsFlash, g_pvpThrowsSmoke, g_pvpThrowsByBots, g_pvpEvades, g_pvpTurnAways);
+    g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -337,6 +344,75 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
               AiName(bot).c_str(), AiName(enemy).c_str(), g_pvpPlanNames[kind], Len(plan.spot - me), ps.aggression, ps.caution,
               ps.teamwork, ps.patience, hurt ? ", hurt" : "", shaken ? ", shaken" : "", outnumbered ? ", outnumbered" : "",
               planted ? ", bomb planted" : "");
+}
+
+// ---------------------------------------------------------------- grenades (phase 4)
+// The game's own AI throws its grenades (with one in hand the bot is the game's, above), so botassist adds what was
+// missing around them: an HE within 350 u it didn't throw sends a bot running straight away for 1.2 s (no shots); a
+// flashbang within 900 u in its sight and in front of it (60 degrees) turns it away for 1 s; a smoke stops sight (a line
+// within 160 u of a smoke that has been out 1.5 s or more doesn't see; hearing still does). Throws are counted (by kind,
+// and those of bots).
+static int PvpGrenadeKind(void* e) // 1 HE, 2 flash, 3 smoke, 0 not a grenade
+{
+    const char* cls = ClassName(e);
+    if (!cls || strcmp(cls, "grenade"))
+        return 0;
+    const char* m = String(F<int>(Vars(e), ME_EV_MODEL));
+    if (!m)
+        return 0;
+    return strstr(m, "hegrenade") ? 1 : strstr(m, "flashbang") ? 2 : strstr(m, "smokegrenade") ? 3 : 0;
+}
+struct PvpNade
+{
+    int kind;
+    V3 at;
+    float since;
+};
+static std::map<void*, PvpNade> g_pvpNades;
+static float g_pvpNadesAt = -100;
+static void PvpNadeWatch(float now)
+{
+    if (now - g_pvpNadesAt < 0.1f && now >= g_pvpNadesAt)
+        return;
+    g_pvpNadesAt = now;
+    std::map<void*, PvpNade> seen;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int k = PvpGrenadeKind(e);
+        if (!k)
+            return;
+        auto it = g_pvpNades.find(e);
+        PvpNade n{ k, Origin(e), it != g_pvpNades.end() ? it->second.since : now };
+        if (it == g_pvpNades.end())
+        {
+            (k == 1 ? g_pvpThrowsHe : k == 2 ? g_pvpThrowsFlash : g_pvpThrowsSmoke)++;
+            void* owner = *(void**)(Vars(e) + ME_EV_OWNER);
+            if (owner && Readable(owner, 4) && (F<int>(Vars(owner), EV_FLAGS) & FL_FAKECLIENT))
+                g_pvpThrowsByBots++;
+            if (g_aiDebug)
+                AiLog("pvp: a %s thrown%s", k == 1 ? "HE" : k == 2 ? "flashbang" : "smoke",
+                      owner && Readable(owner, 4) ? (" by '" + AiName(owner) + "'").c_str() : "");
+        }
+        seen[e] = n;
+    });
+    g_pvpNades.swap(seen);
+}
+// a line from a to b through a smoke that's out
+static bool PvpSmokeBlocks(V3 a, V3 b, float now)
+{
+    for (auto& kv : g_pvpNades)
+    {
+        const PvpNade& n = kv.second;
+        if (n.kind != 3 || now - n.since < 1.5f)
+            continue;
+        V3 ab = b - a, ac = n.at - a;
+        float l2 = ab.x * ab.x + ab.y * ab.y + ab.z * ab.z;
+        float t = l2 > 1.0f ? (ac.x * ab.x + ac.y * ab.y + ac.z * ab.z) / l2 : 0.0f;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        V3 c = a + ab * t;
+        if (Len(n.at - c) < 160.0f)
+            return true;
+    }
+    return false;
 }
 
 // ---------------------------------------------------------------- team play and moods (phase 3)
@@ -743,6 +819,7 @@ static bool PvpMixed(void* bot, BotState& st, unsigned char* v, float* aim, floa
                      unsigned char msec)
 {
     PvpTradeWatch(Now());
+    PvpNadeWatch(Now());
     bool ours = PvpMixedCore(bot, st, v, aim, fwd, side, buttons, msec);
     if (g_aiShow || g_aiLook)
     {
@@ -797,6 +874,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         TraceResult tr;
         V3 at = AimPoint(e);
         bool los = Trace(eye, at, bot, 0, tr) || tr.pHit == e;
+        if (los && PvpSmokeBlocks(eye, at, now))
+            los = false; // (a smoke between: it can't see, phase 4)
         // (a head over cover or legs under it count: the chest alone missed them, and the game's AI shot at what botassist
         // didn't see, 2026-11-29; the extra lines only for one behind something, within 3000 u)
         if (!los && Len(at - eye) < 3000.0f)
@@ -1185,6 +1264,48 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     bool ownMove = false, still = false, duck = false;
     float myYaw = moveYaw;
     V3 me = Origin(bot);
+    // grenades near: run from an HE, turn from a flash (phase 4)
+    for (auto& kv : g_pvpNades)
+    {
+        const PvpNade& n = kv.second;
+        float d = Len(n.at - eye);
+        void* owner = *(void**)(Vars(kv.first) + ME_EV_OWNER);
+        if (n.kind == 1 && d < 350.0f && owner != bot && now >= mood.evadeUntil)
+        {
+            mood.evadeUntil = now + 1.2f;
+            mood.evadeYaw = YawOf(me - n.at);
+            g_pvpEvades++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' runs from an HE (%.0f u)", AiName(bot).c_str(), d);
+        }
+        else if (n.kind == 2 && d < 900.0f && now >= mood.flashUntil && fabsf(AngleDiff(YawOf(n.at - eye), st.yaw)) < 60.0f)
+        {
+            TraceResult tr;
+            if (Trace(eye, n.at, bot, 1, tr) || tr.flFraction > 0.95f)
+            {
+                mood.flashUntil = now + 1.0f;
+                mood.flashYaw = YawOf(eye - n.at);
+                g_pvpTurnAways++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' turns from a flashbang (%.0f u)", AiName(bot).c_str(), d);
+            }
+        }
+    }
+    if (now < mood.flashUntil)
+    {
+        // (looking away: the aim turns, no shots)
+        st.yaw = Approach(st.yaw, mood.flashYaw, skill.turn * dt * 2.0f);
+        aim[1] = AngleDiff(st.yaw, 0.0f);
+        buttons &= ~IN_ATTACK;
+        firing = false;
+    }
+    if (now < mood.evadeUntil)
+    {
+        ownMove = true;
+        myYaw = WalkYaw(bot, me, mood.evadeYaw, 40.0f);
+        buttons &= ~IN_ATTACK;
+    }
+    bool evading = now < mood.evadeUntil; // (running from an HE comes first)
     // cover: an empty clip (or the game's AI reloading) or, not aggressive, badly hurt: to a spot the enemy can't see
     if (target)
     {
@@ -1206,7 +1327,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                       mood.hasCover ? "to cover" : "no cover near, in the open");
         }
     }
-    if (now < mood.coverUntil && mood.hasCover && (target || memory))
+    if (!evading && now < mood.coverUntil && mood.hasCover && (target || memory))
     {
         ownMove = true;
         bool there = Len2D(me - mood.coverPt) < 40.0f;
@@ -1227,7 +1348,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             buttons |= IN_RELOAD;
         }
     }
-    else if (target)
+    else if (target && !evading)
     {
         ownMove = true;
         // shooting: from the end of its reaction through the burst while it's been on target (a tapped weapon fires two
@@ -1262,7 +1383,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             mood.strafing = true;
         }
     }
-    else if (planOn)
+    else if (planOn && !evading)
         ownMove = PvpPlanMove(bot, st, plan, ps, team, me, now, myYaw, still, duck);
     if (ownMove)
     {
