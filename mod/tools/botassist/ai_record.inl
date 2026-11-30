@@ -58,7 +58,7 @@ static void CmdAiRecord()
         Con("ai_record: can't write %s\n", path);
         return;
     }
-    fprintf(g_aiRecFile, "t,name,team,player,x,y,z,yaw,pitch,hp,state,about,aware,firing,mode,plan\n");
+    fprintf(g_aiRecFile, "t,name,team,player,x,y,z,yaw,pitch,hp,state,about,aware,firing,mode,plan,supp,conf,tilt,stress\n");
     g_aiRecName = name;
     g_aiRecRows = 0;
     g_aiRecDemo = arg == "demo";
@@ -75,12 +75,17 @@ static void CmdAiRecord()
 
 static void AiRecRow(void* e, int state, void* about, float aware, bool firing, int plan = 0)
 {
+    float supp = 0, conf = 0, tilt = 0, stress = 0;
+    auto md = g_pvpMood.find(e);
+    if (md != g_pvpMood.end() && Now() - md->second.lastCmd < 1.0f)
+        supp = md->second.supp, conf = md->second.confidence, tilt = md->second.tilt, stress = md->second.stress;
     unsigned char* v = Vars(e);
     V3 o = Origin(e);
     std::string about_ = about ? AiName(about) : "";
-    fprintf(g_aiRecFile, "%.2f,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%s,%.2f,%d,%d,%s\n", Now(), AiName(e).c_str(), TeamOf(e),
+    fprintf(g_aiRecFile, "%.2f,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%s,%.2f,%d,%d,%s,%.2f,%.2f,%.2f,%.2f\n", Now(), AiName(e).c_str(), TeamOf(e),
             IsHuman(e) ? 1 : 0, o.x, o.y, o.z, F<float>(v, EV_VANGLE + 4), F<float>(v, EV_VANGLE), F<float>(v, EV_HEALTH), state,
-            about_.c_str(), aware, firing ? 1 : 0, GameMode(), plan > 0 && plan < PLAN_KINDS ? g_pvpPlanNames[plan] : "");
+            about_.c_str(), aware, firing ? 1 : 0, GameMode(), plan > 0 && plan < PLAN_KINDS ? g_pvpPlanNames[plan] : "", supp, conf,
+            tilt, stress);
     g_aiRecRows++;
 }
 

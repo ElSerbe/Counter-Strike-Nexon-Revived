@@ -80,6 +80,14 @@ def analyze(fn):
                 starts[r['plan']] = starts.get(r['plan'], 0) + 1
             prev = r['plan']
     out.append('  plans started: ' + ', '.join('%s %d' % kv for kv in sorted(starts.items())))
+    bots = [r for r in rows if r.get('player') == '0' and r.get('supp') not in (None, '')]
+    if bots:
+        def mean(k):
+            return sum(float(r[k]) for r in bots) / len(bots)
+        firing = [r for r in bots if r['firing'] == '1']
+        out.append('  moods (bots): suppression %.2f (%.2f while firing), stress %.2f, confidence %.2f, tilt %.2f; suppressed >0.5 in %.0f%% of rows' % (
+            mean('supp'), sum(float(r['supp']) for r in firing) / max(1, len(firing)), mean('stress'), mean('conf'), mean('tilt'),
+            100 * sum(1 for r in bots if float(r['supp']) > 0.5) / len(bots)))
     return '\n'.join(out)
 
 for fn in sys.argv[1:]:

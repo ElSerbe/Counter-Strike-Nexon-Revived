@@ -27,6 +27,7 @@ struct PvpSeen
     V3 heardPos{};
     const char* heardWhat = "";
     bool heardFromMate = false;
+    float calledAt = -100;    // phase 3: when it last called this enemy out on sight
 };
 // what each bot does now, for the console's ai_show / ai_look
 struct PvpView
@@ -156,12 +157,19 @@ struct PvpMood
     float coverUntil = 0;
     V3 coverPt{};
     bool hasCover = false, inCover = false, reloading = false;
+    // phase 3: moods that last through the match (confidence from kills, tilt from deaths; both fade over ~2 min) and
+    // stress now (hurt, outnumbered, the bomb down); a trade asked for (a teammate died near: after its killer)
+    float confidence = 0, tilt = 0, stress = 0;
+    void* lastFireTarget = nullptr;
+    float lastFiredAt = -100, lastCmd = -100, tradeUntil = 0, matesAt = -100;
+    int mates = 0;
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
 static int g_pvpPlans[PLAN_KINDS] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0, g_pvpHeldStock = 0;
 static int g_pvpHeardSteps = 0, g_pvpHeardShots = 0, g_pvpCallouts = 0;
 static int g_pvpSuppressions = 0, g_pvpFlinches = 0, g_pvpReloads = 0, g_pvpReloadsCovered = 0, g_pvpHurtCovers = 0;
+static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths = 0;
 
 static void PvpReport(float now)
 {
@@ -184,6 +192,17 @@ static void PvpReport(float now)
         Log("pvp mixed control: %d suppressed, %d flinches; %d reloads in a fight, %d of them in cover; %d fell back to cover hurt",
             g_pvpSuppressions, g_pvpFlinches, g_pvpReloads, g_pvpReloadsCovered, g_pvpHurtCovers);
     g_pvpSuppressions = g_pvpFlinches = g_pvpReloads = g_pvpReloadsCovered = g_pvpHurtCovers = 0;
+    if (g_pvpNextReport > 0 && (g_pvpSpotCallouts || g_pvpTrades || g_pvpKills || g_pvpDeaths))
+    {
+        float conf = 0, tilt = 0;
+        int n = 0;
+        for (auto& kv : g_pvpMood)
+            if (Alive(kv.first) && now - kv.second.lastCmd < 2.0f)
+                conf += kv.second.confidence, tilt += kv.second.tilt, n++;
+        Log("pvp mixed control: %d spot callouts, %d trades; %d kills, %d deaths seen; confidence %.2f, tilt %.2f on average",
+            g_pvpSpotCallouts, g_pvpTrades, g_pvpKills, g_pvpDeaths, n ? conf / n : 0.0f, n ? tilt / n : 0.0f);
+    }
+    g_pvpSpotCallouts = g_pvpTrades = g_pvpKills = g_pvpDeaths = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -320,6 +339,86 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
               planted ? ", bomb planted" : "");
 }
 
+// ---------------------------------------------------------------- team play and moods (phase 3)
+// Callouts: a team player (teamwork 0.5+) that notices an enemy tells teammates within 1500 u where (once in 3 s per
+// enemy); they react to it as to a sound (phase 1: investigate or listen by their own personality). Trades: a player
+// dying, its team players within 1000 u (teamwork 0.5+, not under 40 health) go after its killer (for a bot the enemy
+// it fought, else the nearest enemy that could see it). Moods: a kill (the enemy it fired at in the last second died)
+// adds 0.15 confidence, a death 0.2 tilt (both up to 1, fading over ~2 min); confidence makes it bolder (aggression up,
+// caution down), tilt more careful. Stress (under 40 health 0.4, outnumbered 0.3, the bomb down 0.3) shakes the aim (error
+// up to x1.5) and quickens it (reaction down to x0.8, patience down). Deathmatch (free for all): no callouts, no trades.
+static bool PvpFfa()
+{
+    int m = GameMode();
+    return m == 1 || m == 4;
+}
+
+static std::map<void*, bool> g_pvpAlive;
+static void PvpTradeWatch(float now)
+{
+    static float next = 0;
+    if (now < next && now > next - 2.0f)
+        return;
+    next = now + 0.25f;
+    std::vector<void*> died;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+            return;
+        bool alive = Alive(e);
+        auto it = g_pvpAlive.find(e);
+        if (it != g_pvpAlive.end() && it->second && !alive)
+            died.push_back(e);
+        g_pvpAlive[e] = alive;
+    });
+    if (PvpFfa())
+        return;
+    for (void* victim : died)
+    {
+        g_pvpDeaths++;
+        int team = TeamOf(victim);
+        V3 at = Origin(victim);
+        void* killer = nullptr;
+        auto v = g_pvpView.find(victim);
+        if (v != g_pvpView.end() && v->second.about && Alive(v->second.about) && TeamOf(v->second.about) != team &&
+            now - v->second.at < 1.0f)
+            killer = v->second.about;
+        if (!killer)
+        {
+            float best = 2000.0f;
+            ForEntitiesNear(at, 2000.0f, [&](void* e) {
+                if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) == team || TeamOf(e) <= 0)
+                    return;
+                TraceResult tr;
+                float d = Len(Origin(e) - at);
+                if (d < best && (Trace(Eye(e), at, e, 1, tr) || tr.flFraction > 0.95f))
+                    best = d, killer = e;
+            });
+        }
+        if (!killer)
+            continue;
+        int sent = 0;
+        ForEntitiesNear(at, 1000.0f, [&](void* m) {
+            if (m == victim || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
+                return;
+            if (PersonalityOf(m).teamwork < 0.5f || F<float>(Vars(m), EV_HEALTH) < 40.0f)
+                return;
+            PvpSeen& ms = g_pvpSeen[m][killer];
+            ms.heardAt = now;
+            ms.heardPos = AimPoint(killer);
+            ms.heardWhat = "trade";
+            ms.heardFromMate = true;
+            g_pvpMood[m].tradeUntil = now + 1.5f;
+            sent++;
+        });
+        if (sent)
+        {
+            g_pvpTrades++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' died: %d teammate(s) go after '%s' (a trade)", AiName(victim).c_str(), sent, AiName(killer).c_str());
+        }
+    }
+}
+
 // ---------------------------------------------------------------- hearing and searching (phase 1)
 // SAIN's idea (github.com/Solarint/SAIN): how far a bot hears depends on the sound, on walls between, and on the listener
 // itself (moving, hurt). Here, decided by botassist from what the enemy does (the game's sounds aren't hooked):
@@ -390,7 +489,8 @@ static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, cons
     plan.enemy = enemy;
     plan.spot = s.heardPos;
     plan.since = now;
-    int kind = !hurt && !planted && (ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
+    bool trade = now < g_pvpMood[bot].tradeUntil;
+    int kind = !hurt && !planted && (trade || ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
     plan.kind = kind;
     float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
     plan.until = now + (len > 10.0f ? 10.0f : len);
@@ -642,6 +742,7 @@ static void PvpLook(void* you);
 static bool PvpMixed(void* bot, BotState& st, unsigned char* v, float* aim, float& fwd, float& side, unsigned short& buttons,
                      unsigned char msec)
 {
+    PvpTradeWatch(Now());
     bool ours = PvpMixedCore(bot, st, v, aim, fwd, side, buttons, msec);
     if (g_aiShow || g_aiLook)
     {
@@ -674,7 +775,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     if ((buttons & PVP_IN_USE) || !PvpGunInHand(bot))
         return false;
     float dt = msec ? msec / 1000.0f : 0.016f;
-    const Personality& ps = PersonalityOf(bot);
+    Personality ps = PersonalityOf(bot); // (a copy: its moods move it below, phase 3)
     int team = TeamOf(bot);
     V3 eye = Eye(bot);
     auto& seen = g_pvpSeen[bot];
@@ -724,6 +825,30 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 {
                     s.aware = 1.0f;
                     s.spotted = true;
+                    if (!PvpFfa() && ps.teamwork >= 0.5f && now - s.calledAt > 3.0f)
+                    {
+                        s.calledAt = now;
+                        int told = 0;
+                        V3 where = at;
+                        ForEntitiesNear(eye, 1500.0f, [&](void* m) {
+                            if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
+                                return;
+                            PvpSeen& ms = g_pvpSeen[m][e];
+                            if (ms.spotted || now - ms.heardAt < 1.0f)
+                                return;
+                            ms.heardAt = now;
+                            ms.heardPos = where;
+                            ms.heardWhat = "a callout";
+                            ms.heardFromMate = true;
+                            told++;
+                        });
+                        if (told)
+                        {
+                            g_pvpSpotCallouts++;
+                            if (g_aiDebug)
+                                AiLog("pvp: '%s' calls out '%s' on sight to %d teammate(s)", AiName(bot).c_str(), AiName(e).c_str(), told);
+                        }
+                    }
                     g_pvpSpots++;
                     g_pvpSpotSum += now - s.since;
                     g_pvpDark += dark;
@@ -807,6 +932,25 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             st.flickPitch -= k * 0.5f;
             g_pvpFlinches++;
         }
+        // (a gap of 3 s with low health last seen: it died meanwhile)
+        if (mood.lastCmd > 0 && now - mood.lastCmd > 3.0f && mood.hp >= 0 && mood.hp < 50.0f)
+        {
+            mood.tilt = (std::min)(1.0f, mood.tilt + 0.2f);
+            if (g_aiDebug)
+                AiLog("pvp: '%s' died: tilt %.2f", AiName(bot).c_str(), mood.tilt);
+        }
+        mood.lastCmd = now;
+        if (mood.lastFireTarget && !Alive(mood.lastFireTarget) && now - mood.lastFiredAt < 1.0f)
+        {
+            mood.confidence = (std::min)(1.0f, mood.confidence + 0.15f);
+            g_pvpKills++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' got '%s': confidence %.2f", AiName(bot).c_str(), AiName(mood.lastFireTarget).c_str(), mood.confidence);
+            mood.lastFireTarget = nullptr;
+        }
+        float fade = expf(-dt / 120.0f);
+        mood.confidence *= fade;
+        mood.tilt *= fade;
         mood.hp = hp;
         mood.supp -= dt * 0.4f;
         mood.supp = mood.supp < 0 ? 0 : mood.supp > 1.0f ? 1.0f : mood.supp;
@@ -819,6 +963,24 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         }
         else if (mood.supp < 0.25f)
             mood.suppressed = false;
+    }
+    // stress now, and its personality moved by its moods
+    if (now - mood.matesAt > 0.5f || now < mood.matesAt)
+    {
+        mood.matesAt = now;
+        mood.mates = 0;
+        ForEntitiesNear(eye, 800.0f, [&](void* m) {
+            if (m != bot && (F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) && Alive(m) && !PvpFfa() && TeamOf(m) == team)
+                mood.mates++;
+        });
+    }
+    mood.stress = (F<float>(v, EV_HEALTH) < 40.0f ? 0.4f : 0.0f) + (known > mood.mates + 1 ? 0.3f : 0.0f) +
+                  (!g_meBombs.empty() ? 0.3f : 0.0f);
+    {
+        auto clamp01 = [](float x) { return x < 0 ? 0.0f : x > 1 ? 1.0f : x; };
+        ps.aggression = clamp01(ps.aggression + 0.5f * mood.confidence - 0.5f * mood.tilt);
+        ps.caution = clamp01(ps.caution + 0.4f * mood.tilt - 0.3f * mood.confidence);
+        ps.patience = clamp01(ps.patience - 0.3f * mood.stress);
     }
     PvpPlan& plan = g_pvpPlan[bot];
     if (target && plan.kind)
@@ -881,6 +1043,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     skill.error *= 1.0f + 1.2f * mood.supp;
     skill.flick *= 1.0f + 1.2f * mood.supp;
     skill.spread *= 1.0f + 1.0f * mood.supp;
+    skill.error *= 1.0f + 0.5f * mood.stress;
+    skill.reaction *= 1.0f - 0.2f * mood.stress;
     void* fireAt = nullptr;
     if (target)
     {
@@ -978,6 +1142,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 st.lastOnTarget = now;
             }
         }
+    }
+    if (firing && fireAt)
+    {
+        mood.lastFireTarget = fireAt;
+        mood.lastFiredAt = now;
     }
     if (firing && (!st.wasFiring || (st.fireTick % 4) == 0))
     {
