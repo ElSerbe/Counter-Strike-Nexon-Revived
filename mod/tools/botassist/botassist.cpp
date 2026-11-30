@@ -1793,6 +1793,7 @@ struct BotState
     std::string probedFrom;
     void* commander = nullptr;   // who gave it
     bool driven = false;         // botassist drove this bot in the last command
+    bool pvpControl = false;     // mode 0: botassist has its aim and trigger (pvp_mixed.inl)
     float nextDebug = 0, nextBeam = 0;
     float stockYaw = 0, stockPitch = 0; // angles the stock AI asked for in the last command
     int fireTick = 0;
@@ -7798,6 +7799,8 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     }
 }
 
+#include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
+
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
 {
@@ -8014,6 +8017,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && GameMode() == MODE_Z4)
                     Z4BotSkills(fakeclient);
+                if (!scenario && PvpMode())
+                    PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
+                else
+                    st.pvpControl = false;
                 if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
@@ -8095,7 +8102,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     PerfMark(4, perfPart);
     if (dbg && Now() < dbg->duckUntil && dbg->duckUntil - Now() < 1.0f)
         buttons |= IN_DUCK;
-    if (dbg)
+    if (dbg && !dbg->pvpControl) // (mode 0 with botassist aiming: the game's fire stays held, pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
     // bot_stop: last, over every mode's driving
