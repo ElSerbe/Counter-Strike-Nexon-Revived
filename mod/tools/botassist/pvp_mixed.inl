@@ -309,7 +309,7 @@ static void PvpReport(float now)
         Log("pvp mixed control: %d bots blinded by flashbangs", g_pvpBlinded);
     g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = g_pvpBlinded = 0;
     if (g_pvpNextReport > 0 && (g_pvpNadeTries || g_pvpNadeBought || g_pvpNadeGiven))
-        Log("pvp mixed control: botassist's throws: %d tried, %d let go, %d gave up (not drawn in time), %d with no clear arc; "
+        Log("pvp mixed control: botassist's throws: %d tried, %d let go, %d gave up (not drawn or pin not pulled in time), %d with no clear arc; "
             "grenades at round start: %d bought, %d given (no buy took)",
             g_pvpNadeTries, g_pvpNadeThrown, g_pvpNadeAborts, g_pvpNadeNoArc, g_pvpNadeBought, g_pvpNadeGiven);
     g_pvpNadeTries = g_pvpNadeThrown = g_pvpNadeAborts = g_pvpNadeNoArc = g_pvpNadeBought = g_pvpNadeGiven = 0;
@@ -803,6 +803,14 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
     static const char* const buy[] = { "", "hegren", "flash", "sgren" };
     if (!md.supplyBought)
     {
+        // (about 30% of the bots a round: every bot buying them made round starts a barrage, 2026-11-29; the bold more
+        // often, 15% at aggression 0 .. 45% at 1)
+        float chance = 0.15f + 0.3f * ps.aggression;
+        if ((rand() % 1000) / 1000.0f >= chance)
+        {
+            md.suppliedRound = md.roundStart;
+            return;
+        }
         md.supplyBought = true;
         for (int k = 1; k <= 3; k++)
             if (want[k] && !PvpCarries(bot, g_pvpNadeShort[k]))
@@ -901,10 +909,26 @@ static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, 
             FakeCommand(bot, "slot1");
         return false;
     }
+    // the pin pulled: the grenade's m_flStartThrow (+0x5c) set (attack held while it was still being drawn did nothing:
+    // a throw "let go" with no grenade in the world, 2026-11-29)
+    bool pinned = false;
+    if (md.nadeStage == 2)
+    {
+        unsigned char* p = (unsigned char*)PrivateOf(bot);
+        unsigned char* w = p && Readable(p + PL_ACTIVE_ITEM, 4) ? *(unsigned char**)(p + PL_ACTIVE_ITEM) : nullptr;
+        pinned = w && Readable(w + WPN_START_THROW, 4) && *(float*)(w + WPN_START_THROW) != 0.0f;
+    }
     if (md.nadeStage == 1 && holding)
         md.nadeStage = 2, md.nadeStageAt = now, in = 0;
-    else if (md.nadeStage == 2 && in > 0.35f)
+    else if (md.nadeStage == 2 && pinned && in > 0.3f)
         md.nadeStage = 3, md.nadeStageAt = now, in = 0, g_pvpNadeThrown++;
+    else if (md.nadeStage == 2 && in > 1.5f)
+    {
+        g_pvpNadeAborts++; // (the pin never came out)
+        md.nadeStage = 0;
+        FakeCommand(bot, "slot1");
+        return false;
+    }
     else if (md.nadeStage == 3 && in > 0.6f)
     {
         md.nadeStage = 0;
@@ -1699,6 +1723,43 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         PvpNadeDecide(bot, plan, ps, team, eye, now, tier);
     if (!planOn && !st.path.empty() && !target)
         st.path.clear(); // (its legs are the game's again: no old path for NavTraverse)
+
+    // a breakable in its way (its last stuck report ran into it): shot open, nobody in sight (cs_estate_child's windows and
+    // crates, func_breakable *183 and *186: 460 stuck reports in one match, 2026-11-29)
+    if (!target && st.navHit && now - st.navHitAt < 2.0f && now >= st.navHitAt)
+    {
+        void* b = st.navHit;
+        const char* cls = ClassName(b);
+        unsigned char* bv = cls && !strcmp(cls, "func_breakable") ? Vars(b) : nullptr;
+        V3 c = bv ? Center(b) : V3{};
+        if (bv && F<int>(bv, EV_SOLID) && F<float>(bv, EV_TAKEDAMAGE) > 0.0f && F<float>(bv, EV_HEALTH) > 0.0f &&
+            Len(c - eye) < 200.0f)
+        {
+            // (2 s after each stuck report: still stuck, another report, it keeps at it)
+            static std::map<void*, void*> logged;
+            static int reports = 0;
+            if (logged[bot] != b && reports++ < 30)
+            {
+                logged[bot] = b;
+                const char* model = String(F<int>(bv, 0xc8));
+                Log("pvp mixed control: '%s' shoots open the breakable in its way (%s, health %.0f)", AiName(bot).c_str(),
+                    model ? model : "?", F<float>(bv, EV_HEALTH));
+            }
+            aim[0] = PitchOf(c - eye);
+            aim[1] = AngleDiff(YawOf(c - eye), 0.0f);
+            float* va = (float*)(v + EV_VANGLE);
+            float* ang = (float*)(v + EV_ANGLES);
+            va[0] = aim[0], va[1] = aim[1], va[2] = 0;
+            ang[0] = aim[0] / -3.0f, ang[1] = aim[1], ang[2] = 0;
+            buttons &= ~IN_ATTACK;
+            if (fmodf(now, 0.25f) < 0.12f)
+                buttons |= IN_ATTACK;
+            fwd = side = 0;
+            st.driven = true;
+            st.pvpControl = true;
+            return true;
+        }
+    }
 
     PvpView& view = g_pvpView[bot];
     view.at = now;
