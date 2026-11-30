@@ -5667,6 +5667,7 @@ static void HookBotManager(DWORD delta)
     InstallCrashWatch();
     FixSciFiGuns();
     FixGunPrices();
+    SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
     FixGrenades();
     FixStudioGuns();
     FixPrismSwordAnims(delta);

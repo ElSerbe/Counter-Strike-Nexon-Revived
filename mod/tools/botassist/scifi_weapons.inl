@@ -39,6 +39,8 @@ typedef void (*SfSetModelFn)(void* edict, const char* model);
 struct SfPlayer
 {
     int buttons = 0;
+    int rawButtons = 0;    // this frame's buttons as the engine delivered them (the ItemPostFrame hook): before
+                           // mp.dll's shared ItemPostFrame clears IN_ATTACK2, so the frame tick sees the click
     float energy = 0;      // Gravity Repulsor, 0-100
     int phase = 0;         // 0, 1 leap, 2 hover, 3 strike
     float phaseAt = 0, invulnUntil = 0;
@@ -672,6 +674,21 @@ static const float LSG_HOVER_S = 6.0f;
 // Gravity Repulsor and Abyss Repulsor (weapon_leapstrikegunex: CLeapStrikeGunEX shares every function but its
 // precache and spawn).
 static const DWORD MP_EMIT_SOUND = 0x114fe930; // cdecl edict, channel, sample, volume, attenuation, flags, pitch
+// Every weapon's ItemPostFrame (vtable slot 111) is this one shared function: thiscall (this in ecx), plain ret,
+// no stack arguments (627 instructions, not one [ebp+8]). It clears IN_ATTACK2 from pev->button on the
+// skill-check path (`and [pev+0x1a4], 0xfffff7ff` at 0x11528ec6, the manager at 0x121cac30 refusing the skill),
+// so a right click the game's own skill logic refuses is gone from pev before the next StartFrame — the Abyss
+// Repulsor's right click never reached the frame tick (the user, 2026-11-30: it only worked as right+left,
+// the left click's path skips the clear). botassist detours the entry and stashes the raw buttons first,
+// purely an observation; the frame tick restores the bit it lost. Prologue (file image): 55 8b ec a1 <imm32:
+// a global, ASLR moves its high bytes> 83 ec 14 53 56 57 8b f9 — compare the stable bytes, copy all 16
+// (whole instructions to the next boundary, the runtime-relocated immediate with them).
+static const DWORD MP_ITEMPOSTFRAME = 0x11528830;
+static const unsigned char MP_ITEMPOSTFRAME_SIG[] = { 0x55, 0x8b, 0xec, 0xa1, 0xac, 0x3d };
+static const int MP_ITEMPOSTFRAME_LEN = 16;
+typedef void(__fastcall* SfPostFrameFn)(void* weapon, void* edx);
+static SfPostFrameFn g_itemPostFrame;
+static bool g_rawClickTold = false;
 typedef void (*EmitSoundFn)(void* edict, int channel, const char* sample, float vol, float attn, int flags, int pitch);
 
 static bool SfIsLsg(const char* cls)
@@ -1371,6 +1388,50 @@ static void SfIgniteFrame(void* player, SfPlayer& s, void* weapon, bool active, 
 }
 
 // ---------------------------------------------------------------- every frame
+// The shared ItemPostFrame: at its entry pev->button still holds the buttons the engine delivered for this
+// frame — its own body is what clears IN_ATTACK2 on the skill-check path (0x11528ec6). Stash the raw value
+// for the frame tick, then run the original. The stash is aligned with what SfFrame reads: StartFrame(N)
+// sees what ItemPostFrame(N-1) left in pev->button, and the stash is that same frame's pre-clear value.
+// One ItemPostFrame per player per frame (the active weapon only), so SfFrame consumes it once.
+static void __fastcall HookedSfItemPostFrame(void* weapon, void* edx)
+{
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        unsigned char* player = Readable(w + WPN_PLAYER, 4) ? *(unsigned char**)(w + WPN_PLAYER) : nullptr;
+        unsigned char* pev = player && Readable(player + 8, 4) ? *(unsigned char**)(player + 8) : nullptr;
+        if (pev && Readable(pev + SF_EV_BUTTON + 4, 4) && Readable(pev + EV_CONTAINING_ENTITY, 4))
+        {
+            int idx = SfIndex(*(void**)(pev + EV_CONTAINING_ENTITY));
+            if (idx)
+                g_sf[idx].rawButtons = *(int*)(pev + SF_EV_BUTTON);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    g_itemPostFrame(weapon, edx);
+}
+
+// installs the ItemPostFrame stash; re-runnable for a new mp.dll instance (fresh bytes -> a new trampoline
+// replaces any stale one; this instance already hooked -> nothing to do)
+static void SfInstallButtonHook()
+{
+    unsigned char* fn = (unsigned char*)(MP_ITEMPOSTFRAME + g_mpDelta);
+    if (!Readable(fn, MP_ITEMPOSTFRAME_LEN) || fn[0] == 0xe9)
+        return;
+    if (memcmp(fn, MP_ITEMPOSTFRAME_SIG, sizeof(MP_ITEMPOSTFRAME_SIG)))
+    {
+        Log("mp.dll's ItemPostFrame isn't the expected one; right clicks stay as they are");
+        return;
+    }
+    SfPostFrameFn tramp = (SfPostFrameFn)DetourCdecl(fn, MP_ITEMPOSTFRAME_LEN, (void*)HookedSfItemPostFrame);
+    if (!tramp)
+        return;
+    g_itemPostFrame = tramp;
+    Log("ItemPostFrame hooked: the frame tick sees the raw buttons (a right click the server clears)");
+}
+
 static void SfFrame()
 {
     if (!g_pGlobals || !*g_pGlobals || !g_IndexOfEdict)
@@ -1399,6 +1460,7 @@ static void SfFrame()
             if (s.phase >= 2)
                 F<float>(Vars(e), SF_EV_GRAVITY) = 1.0f; // (hovering or falling: the gravity back)
             s.phase = 0;
+            s.rawButtons = 0; // (no ItemPostFrame while dead: drop the stash, not a click of the next life)
             s.blastWeapon = nullptr;
             SfDroneRemove(s);
             if (s.lsgAtt)
@@ -1406,6 +1468,19 @@ static void SfFrame()
             continue;
         }
         int buttons = F<int>(Vars(e), SF_EV_BUTTON);
+        // The ItemPostFrame hook's stash: this frame's buttons as the engine delivered them, before the shared
+        // ItemPostFrame cleared IN_ATTACK2 on the skill-check path. Consume it (one ItemPostFrame per frame).
+        int raw = s.rawButtons;
+        s.rawButtons = 0;
+        if ((raw & SF_IN_ATTACK2) && !(buttons & SF_IN_ATTACK2))
+        {
+            buttons |= SF_IN_ATTACK2; // the server cleared the bit; see the right click anyway
+            if (!g_rawClickTold)
+            {
+                g_rawClickTold = true;
+                Log("repulsor: a right click the server cleared is seen anyway now (raw buttons %04x)", raw);
+            }
+        }
         int pressed = buttons & ~s.buttons;
         s.buttons = buttons;
         void* weapon = nullptr;
