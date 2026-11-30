@@ -269,10 +269,26 @@ index 0000000..ebbd422
 +	virtual void AddCounter(IUser* user, const char* name, long long value) = 0;
 +};
 diff --git a/src/interface/ipacketmanager.h b/src/interface/ipacketmanager.h
-index 50cc528..276aedc 100644
+index 50cc528..236ba48 100644
 --- a/src/interface/ipacketmanager.h
 +++ b/src/interface/ipacketmanager.h
-@@ -33,6 +33,7 @@ public:
+@@ -18,6 +18,15 @@ class CQuest;
+ class CGameMatch;
+ class CUserFastBuy;
+ 
++struct RoomListFilter
++{
++	unsigned short mode = 0xFFFF; // 0xFFFF = all modes
++	unsigned short password = 0;  // 1 = hide passworded rooms
++	unsigned short full = 1;      // 1 = hide full rooms
++	unsigned short studio = 0;    // 0 = all, 1 = non-studio only, 2 = studio only
++	unsigned short page = 1;
++};
++
+ class IPacketManager : public IBaseManager
+ {
+ public:
+@@ -33,6 +42,7 @@ public:
  	virtual void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward) = 0;
  
  	virtual void SendServerList(IExtendedSocket* socket) = 0;
@@ -280,7 +296,7 @@ index 50cc528..276aedc 100644
  
  	virtual void SendStatistic(IExtendedSocket* socket) = 0;
  
-@@ -63,7 +64,7 @@ public:
+@@ -63,7 +73,7 @@ public:
  	virtual void SendMetadataReinforceMaxEXP(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataUnk8(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataProgressUnlock(IExtendedSocket* socket) = 0;
@@ -289,7 +305,7 @@ index 50cc528..276aedc 100644
  	virtual void SendMetadataUnk3(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataReinforceItemsExp(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataItemExpireTime(IExtendedSocket* socket) = 0;
-@@ -96,7 +97,7 @@ public:
+@@ -96,7 +106,7 @@ public:
  	virtual void SendMetadataVoxelList(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataVoxelItem(IExtendedSocket* socket) = 0;
  	virtual void SendMetadataUnk64(IExtendedSocket* socket) = 0;
@@ -298,7 +314,7 @@ index 50cc528..276aedc 100644
  
  	virtual void SendGameMatchInfo(IExtendedSocket* socket) = 0;
  	virtual void SendGameMatchUnk(IExtendedSocket* socket) = 0;
-@@ -108,8 +109,8 @@ public:
+@@ -108,8 +118,8 @@ public:
  	virtual void SendItemUnk1(IExtendedSocket* socket) = 0;
  	virtual void SendItemUnk3(IExtendedSocket* socket) = 0;
  	virtual void SendItemEquipTattoo(IExtendedSocket* socket) = 0;
@@ -309,6 +325,14 @@ index 50cc528..276aedc 100644
  	virtual void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result) = 0;
  	virtual void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code) = 0;
  	virtual void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result) = 0;
+@@ -122,6 +132,7 @@ public:
+ 	virtual void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user) = 0;
+ 
+ 	virtual void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms) = 0;
++	virtual void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms, const RoomListFilter& filter) = 0;
+ 	virtual void SendRoomListAdd(IExtendedSocket* socket, IRoom* room) = 0;
+ 	virtual void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room) = 0;
+ 	virtual void SendRoomListRemove(IExtendedSocket* socket, int roomID) = 0;
 diff --git a/src/interface/iroom.h b/src/interface/iroom.h
 index b6d950f..6430867 100644
 --- a/src/interface/iroom.h
@@ -1315,7 +1339,7 @@ index 0000000..5c99d8e
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..3933316 100644
+index 35561e8..c1304f6 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,9 @@
@@ -1547,9 +1571,36 @@ index 35561e8..3933316 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -121,7 +322,20 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
- 		g_PacketManager.SendRoomListFull(socket, channelServers[0]->GetChannels()[0]->GetRooms());
+@@ -118,10 +319,46 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+ 	case InRoomType::UserInviteRequest:
+ 		return OnUserInviteRequest(msg, user);
+ 	case InRoomType::RoomListRequest:
+-		g_PacketManager.SendRoomListFull(socket, channelServers[0]->GetChannels()[0]->GetRooms());
++	{
++		RoomListFilter filter;
++		const auto& buf = msg->GetData().getBuffer();
++		size_t off = (size_t)msg->GetData().getReadOffset();
++		if (buf.size() - off >= 2)
++		{
++			msg->ReadUInt8(); // tab/sort
++			int count = msg->ReadUInt8();
++			for (int i = 0; i < count; i++)
++			{
++				if (buf.size() - (size_t)msg->GetData().getReadOffset() < 2)
++					break;
++				unsigned short val = msg->ReadUInt16();
++				if (i == 0) filter.mode = val;
++				else if (i == 1) filter.password = val;
++				else if (i == 2) filter.full = val;
++				else if (i == 3) filter.studio = val;
++			}
++			if (buf.size() - (size_t)msg->GetData().getReadOffset() >= 2)
++				filter.page = msg->ReadUInt16();
++		}
++		CChannel* ch = user && user->GetCurrentChannel() ? user->GetCurrentChannel() : channelServers[0]->GetChannels()[0];
++		g_PacketManager.SendRoomListFull(socket, ch->GetRooms(), filter);
  		break;
++	}
  	case 27:
 +	{
 +		// offline build: unknown room request, logged to find the bot dialog's packet
@@ -1568,7 +1619,7 @@ index 35561e8..3933316 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +593,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +616,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -1582,7 +1633,7 @@ index 35561e8..3933316 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +662,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +685,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -1641,7 +1692,7 @@ index 35561e8..3933316 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -1246,6 +1517,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1540,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -1651,7 +1702,7 @@ index 35561e8..3933316 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1544,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1567,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -1748,7 +1799,7 @@ index 35561e8..3933316 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1653,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1676,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -1804,7 +1855,7 @@ index 35561e8..3933316 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1804,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1827,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -1814,7 +1865,7 @@ index 35561e8..3933316 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1861,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1884,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -1837,7 +1888,7 @@ index 35561e8..3933316 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +1928,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +1951,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -1848,7 +1899,7 @@ index 35561e8..3933316 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2136,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2159,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -1893,7 +1944,7 @@ index 35561e8..3933316 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2249,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2272,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -1901,7 +1952,7 @@ index 35561e8..3933316 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2258,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2281,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -1912,7 +1963,7 @@ index 35561e8..3933316 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2388,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2411,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -1926,7 +1977,7 @@ index 35561e8..3933316 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2561,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2584,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -6045,7 +6096,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..bc625e3 100644
+index 0defb02..3bffca1 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,4 +1,7 @@
@@ -6252,18 +6303,72 @@ index 0defb02..bc625e3 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2245,12 +2316,17 @@ void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoo
+@@ -2233,24 +2304,65 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  
- 	msg->WriteUInt16(2);
- 	msg->WriteUInt16(1);
--	msg->WriteUInt8((unsigned int)rooms.size()); // room count
+ void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoom*>& rooms)
+ {
++	SendRoomListFull(socket, rooms, RoomListFilter());
++}
++
++void CPacketManager::SendRoomListFull(IExtendedSocket* socket, const vector<IRoom*>& rooms, const RoomListFilter& filter)
++{
++	vector<IRoom*> filteredRooms;
++	filteredRooms.reserve(rooms.size());
++	for (auto room : rooms)
++	{
++		if (!room)
++			continue;
++		CRoomSettings* s = room->GetSettings();
++		if (!s)
++			continue;
++		if (filter.mode != 0xFFFF && s->gameModeId != filter.mode)
++			continue;
++		if (filter.password && room->HasPassword())
++			continue;
++		if (filter.full && !room->HasFreeSlots())
++			continue;
++		bool isStudio = (s->mapId == 254 || s->IsVoxelGameMode(s->gameModeId) || s->gameModeId == 38 || s->gameModeId == 39);
++		if (filter.studio == 1 && isStudio)
++			continue;
++		if (filter.studio == 2 && !isStudio)
++			continue;
++		filteredRooms.push_back(room);
++	}
 +
 +	// offline build: other players' rooms through the Steam bridge (Data/RemoteRooms.json) after this server's
-+	vector<RemoteRoom_s> remotes = ServerTransfer::LoadRemoteRooms();
-+	int remoteCount = (int)min(remotes.size(), (size_t)max(0, 255 - (int)rooms.size()));
-+	msg->WriteUInt8((unsigned int)rooms.size() + remoteCount); // room count
++	vector<RemoteRoom_s> allRemotes = ServerTransfer::LoadRemoteRooms();
++	vector<RemoteRoom_s> remotes;
++	remotes.reserve(allRemotes.size());
++	for (const auto& r : allRemotes)
++	{
++		if (ServerTransfer::MatchesRemoteRoomFilter(r, filter))
++			remotes.push_back(r);
++	}
++
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::GameMatchRoomList);
+ 	msg->BuildHeader();
  
- 	for (auto room : rooms)
+ 	msg->WriteUInt8(RoomListPacketType::FullRoomList);
+ 	msg->WriteUInt8(4);
+-	msg->WriteUInt16(0xFFFF);
+-	msg->WriteUInt16(0);
+-	msg->WriteUInt16(1);
+-	msg->WriteUInt16(0);
++	msg->WriteUInt16(filter.mode);
++	msg->WriteUInt16(filter.password);
++	msg->WriteUInt16(filter.full);
++	msg->WriteUInt16(filter.studio);
+ 
+-	msg->WriteUInt16(2);
+ 	msg->WriteUInt16(1);
+-	msg->WriteUInt8((unsigned int)rooms.size()); // room count
++	msg->WriteUInt16(1);
+ 
+-	for (auto room : rooms)
++	int remoteCount = (int)min(remotes.size(), (size_t)max(0, 255 - (int)filteredRooms.size()));
++	msg->WriteUInt8((unsigned int)filteredRooms.size() + remoteCount); // room count
++
++	for (auto room : filteredRooms)
  	{
  		BuildRoomInfo(msg, room, RLFLAG_ALL, RLHFLAG_ALL);
  	}
@@ -6271,7 +6376,7 @@ index 0defb02..bc625e3 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2808,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2844,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -6280,7 +6385,7 @@ index 0defb02..bc625e3 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3010,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3046,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -6289,7 +6394,7 @@ index 0defb02..bc625e3 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3048,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3084,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -6298,7 +6403,7 @@ index 0defb02..bc625e3 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3120,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3156,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -6361,7 +6466,7 @@ index 0defb02..bc625e3 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3245,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3281,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -6390,7 +6495,7 @@ index 0defb02..bc625e3 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3290,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3326,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -6403,7 +6508,7 @@ index 0defb02..bc625e3 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3317,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3353,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -6425,7 +6530,7 @@ index 0defb02..bc625e3 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3790,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3826,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -6451,7 +6556,7 @@ index 0defb02..bc625e3 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3835,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +3871,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -6460,7 +6565,7 @@ index 0defb02..bc625e3 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6245,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6281,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -6505,9 +6610,9 @@ index 0defb02..bc625e3 100644
 +	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
 +	msg->WriteUInt16(1);
 +	msg->WriteUInt32(honorPoints);
- 
- 	socket->Send(msg);
- }
++
++	socket->Send(msg);
++}
  
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
@@ -6540,13 +6645,10 @@ index 0defb02..bc625e3 100644
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
-+	socket->Send(msg);
-+}
-+
- void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
- {
- 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6434,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+ 	socket->Send(msg);
+ }
+ 
+@@ -6186,9 +6470,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -6562,78 +6664,713 @@ index 0defb02..bc625e3 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..859f83c 100644
+index b9ca2f3..ef37b2e 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
-@@ -66,6 +66,7 @@ public:
- 	void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward);
- 
- 	void SendServerList(IExtendedSocket* socket);
-+	void SendTransfer(IExtendedSocket* socket, const std::string& ip, int port, const std::string& ticket);
- 
- 	void SendStatistic(IExtendedSocket* socket);
- 
-@@ -96,7 +97,7 @@ public:
- 	void SendMetadataReinforceMaxEXP(IExtendedSocket* socket);
- 	void SendMetadataUnk8(IExtendedSocket* socket);
- 	void SendMetadataProgressUnlock(IExtendedSocket* socket);
+@@ -1,348 +1,360 @@
+-#pragma once
+-
+-#include "interface/ipacketmanager.h"
+-#include "manager.h"
+-
+-#include "net/sendpacket.h"
+-#include "user/user.h"
+-#include "quest/quest.h"
+-
+-struct Notice_s;
+-
+-typedef struct
+-{
+-	void* buffer;
+-	size_t size;
+-} zip_chunk_t;
+-
+-class CBinMetadata
+-{
+-public:
+-	CBinMetadata(void* buf, unsigned int bufsize)
+-	{
+-		m_pBuf = buf;
+-		m_nBufsize = bufsize;
+-	}
+-
+-	~CBinMetadata()
+-	{
+-		if (m_pBuf)
+-			free(m_pBuf);
+-	}
+-
+-	void* GetBuf()
+-	{
+-		return m_pBuf;
+-	}
+-
+-	unsigned int GetBufSize()
+-	{
+-		return m_nBufsize;
+-	}
+-
+-private:
+-	void* m_pBuf;
+-	unsigned int m_nBufsize;
+-};
+-
+-class CPacketManager : public CBaseManager<IPacketManager>
+-{
+-public:
+-	CPacketManager();
+-	~CPacketManager();
+-
+-	virtual bool Init();
+-	virtual void Shutdown();
+-
+-	CSendPacket* CreatePacket(IExtendedSocket* socket, int msgID);
+-
+-	void SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const std::string& text);
+-	void SendUMsgNoticeMessageInChat(IExtendedSocket* socket, const std::string& text);
+-	void SendUMsgSystemReply(IExtendedSocket* socket, int type, const std::string& msg, const std::vector<std::string>& additionalText = {});
+-	void SendUMsgUserMessage(IExtendedSocket* socket, int type, const std::string& senderName, const std::string& text, int whisperType = 0);
+-	void SendUMsgNotice(IExtendedSocket* socket, const Notice_s& notice, bool unk = 1);
+-	void SendUMsgExpiryNotice(IExtendedSocket* socket, const std::vector<int>& expiryItems);
+-	void SendUMsgRewardNotice(IExtendedSocket* socket, const RewardNotice& reward, std::string title = "", std::string description = "", bool localized = false, bool inGame = false, bool scen = false);
+-	void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward);
+-
+-	void SendServerList(IExtendedSocket* socket);
+-
+-	void SendStatistic(IExtendedSocket* socket);
+-
+-	void SendInventoryAdd(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, int curSlot = 0);
+-	void SendInventoryRemove(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, bool gameSlot = true);
+-
+-	void SendDefaultItems(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items);
+-
+-	void SendVersion(IExtendedSocket* socket, int result);
+-
+-	void SendUserStart(IExtendedSocket* socket, int userID, const std::string& userName, const std::string& gameName, bool firstConnect);
+-	void SendUserUpdateInfo(IExtendedSocket* socket, IUser* user, const CUserCharacter& character);
+-	void SendUserSurvey(IExtendedSocket* socket, const Survey& survey);
+-	void SendUserSurveyReply(IExtendedSocket* socket, int result);
+-
+-	void SendOption(IExtendedSocket* socket, std::vector<unsigned char>& config);
+-	void SendOptionUnk(IExtendedSocket* socket);
+-	void SendOptionUnk2(IExtendedSocket* socket);
+-	void SendOptionUnk3(IExtendedSocket* socket);
+-
+-	void SendMetadataMaplist(IExtendedSocket* socket);
+-	void SendMetadataClientTable(IExtendedSocket* socket);
+-	void SendMetadataWeaponParts(IExtendedSocket* socket);
+-	void SendMetadataMatchOption(IExtendedSocket* socket);
+-	void SendMetadataItemBox(IExtendedSocket* socket, const std::vector<ItemBoxItem>& items);
+-	void SendMetadataGameModeList(IExtendedSocket* socket);
+-	void SendMetadataReinforceMaxLvl(IExtendedSocket* socket);
+-	void SendMetadataReinforceMaxEXP(IExtendedSocket* socket);
+-	void SendMetadataUnk8(IExtendedSocket* socket);
+-	void SendMetadataProgressUnlock(IExtendedSocket* socket);
 -	void SendMetadataWeaponPaints(IExtendedSocket* socket, std::vector<WeaponPaint>& weaponPaints);
-+	void SendMetadataWeaponPaints(IExtendedSocket* socket, const std::vector<WeaponPaint>& weaponPaints);
- 	void SendMetadataUnk3(IExtendedSocket* socket);
- 	void SendMetadataReinforceItemsExp(IExtendedSocket* socket);
- 	void SendMetadataItemExpireTime(IExtendedSocket* socket);
-@@ -129,7 +130,7 @@ public:
- 	void SendMetadataVoxelList(IExtendedSocket* socket);
- 	void SendMetadataVoxelItem(IExtendedSocket* socket);
- 	void SendMetadataUnk64(IExtendedSocket* socket);
+-	void SendMetadataUnk3(IExtendedSocket* socket);
+-	void SendMetadataReinforceItemsExp(IExtendedSocket* socket);
+-	void SendMetadataItemExpireTime(IExtendedSocket* socket);
+-	void SendMetadataUnk20(IExtendedSocket* socket);
+-	void SendMetadataZombieWarWeaponList(IExtendedSocket* socket, std::vector<int>& zombieWarWeapons);
+-	void SendMetadataRandomWeaponList(IExtendedSocket* socket, std::vector<RandomWeapon>& randomWeapons);
+-	void SendMetadataUnk31(IExtendedSocket* socket);
+-	void SendMetadataHonorMoneyShop(IExtendedSocket* socket);
+-	void SendMetadataScenarioTX_Common(IExtendedSocket* socket);
+-	void SendMetadataScenarioTX_Dedi(IExtendedSocket* socket);
+-	void SendMetadataShopItemList_Dedi(IExtendedSocket* socket);
+-	void SendMetadataZBCompetitive(IExtendedSocket* socket);
+-	void SendMetadataUnk43(IExtendedSocket* socket);
+-	void SendMetadataUnk49(IExtendedSocket* socket);
+-	void SendMetadataWeaponProp(IExtendedSocket* socket);
+-	void SendMetadataPPSystem(IExtendedSocket* socket);
+-	void SendMetadataCodisData(IExtendedSocket* socket);
+-	void SendMetadataItem(IExtendedSocket* socket);
+-	void SendMetadataModeEvent(IExtendedSocket* socket);
+-	void SendMetadataMileageShop(IExtendedSocket* socket);
+-	void SendMetadataEventShop(IExtendedSocket* socket);
+-	void SendMetadataFamilyTotalWarMap(IExtendedSocket* socket);
+-	void SendMetadataFamilyTotalWar(IExtendedSocket* socket);
+-	void SendMetadataUnk54(IExtendedSocket* socket);
+-	void SendMetadataUnk55(IExtendedSocket* socket);
+-	void SendMetadataWeaponAscend(IExtendedSocket* socket);
+-	void SendMetadataUnk57(IExtendedSocket* socket);
+-	void SendMetadataPerkParam(IExtendedSocket* socket);
+-	void SendMetadataSynthesis(IExtendedSocket* socket);
+-	void SendMetadataVoxelList(IExtendedSocket* socket);
+-	void SendMetadataVoxelItem(IExtendedSocket* socket);
+-	void SendMetadataUnk64(IExtendedSocket* socket);
 -	void SendMetadataVoxelConfigList(IExtendedSocket* socket, std::vector<VoxelConfig>& voxelConfigList);
-+	void SendMetadataVoxelConfigList(IExtendedSocket* socket, const std::vector<VoxelConfig>& voxelConfigList);
- 
- 	void SendGameMatchInfo(IExtendedSocket* socket);
- 	void SendGameMatchUnk(IExtendedSocket* socket);
-@@ -141,8 +142,8 @@ public:
- 	void SendItemUnk1(IExtendedSocket* socket);
- 	void SendItemUnk3(IExtendedSocket* socket);
- 	void SendItemEquipTattoo(IExtendedSocket* socket);
+-
+-	void SendGameMatchInfo(IExtendedSocket* socket);
+-	void SendGameMatchUnk(IExtendedSocket* socket);
+-	void SendGameMatchUnk9(IExtendedSocket* socket);
+-	void SendGameMatchFailMessage(IExtendedSocket* socket, int type);
+-
+-	void SendReply(IExtendedSocket* socket, int type);
+-
+-	void SendItemUnk1(IExtendedSocket* socket);
+-	void SendItemUnk3(IExtendedSocket* socket);
+-	void SendItemEquipTattoo(IExtendedSocket* socket);
 -	void SendItemDailyRewardsUpdate(IExtendedSocket* socket, const UserDailyRewards& dailyRewards);
 -	void SendItemDailyRewardsSpinResult(IExtendedSocket* socket, const RewardItem& item);
-+	void SendItemDailyRewardsUpdate(IExtendedSocket* socket, const LoginSuppliesInfo& info);
-+	void SendItemDailyRewardsSpinResult(IExtendedSocket* socket, unsigned long long collected, int collectedCount, const std::vector<RewardItem>& items);
- 	void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result);
- 	void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code);
- 	void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result);
-@@ -174,6 +175,8 @@ public:
- 	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
- 	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
- 	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
-+	void SendRoomBotJoin(IExtendedSocket* socket, int botId, const std::string& name, int team, int level, IUser* templateUser);
-+	void SendRoomBotReady(IExtendedSocket* socket, int botId, int readyStatus);
- 	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
- 	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
- 	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
-@@ -193,6 +196,7 @@ public:
- 	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
- 	void SendHostGameStart(IExtendedSocket* socket, int userId);
- 	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
-+	void SendHostZSRiftStats(IExtendedSocket* socket, int userID, const std::vector<int>& levels);
- 	void SendHostJoin(IExtendedSocket* socket, IUser* host);
- 	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
- 	void SendHostAdBalloon(IExtendedSocket* socket);
-@@ -232,6 +236,8 @@ public:
- 	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
- 
- 	void SendTitle(IExtendedSocket* socket, int id);
-+	void SendHonorQuests(IExtendedSocket* socket, const std::vector<HonorQuest_s>& quests, int honorPoints);
-+	void SendSteamStats(IExtendedSocket* socket, const std::vector<SteamStat_s>& stats, const std::vector<std::string>& achievements);
- 
- 	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
- 
-@@ -345,4 +351,9 @@ private:
- 	CBinMetadata* m_pUnk64;
- };
- 
+-	void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result);
+-	void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code);
+-	void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result);
+-	void SendItemWeaponPaintReply(IExtendedSocket* socket);
+-	void SendItemPartCheck(IExtendedSocket* socket, int slot, int partNum);
+-	void SendItemGachapon(IExtendedSocket* socket, int gachaponItem);
+-
+-	void SendLobbyJoin(IExtendedSocket* socket, CChannel* channel);
+-	void SendLobbyUserJoin(IExtendedSocket* socket, IUser* joinedUser);
+-	void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user);
+-
+-	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
+-	void SendRoomListAdd(IExtendedSocket* socket, IRoom* room);
+-	void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room);
+-	void SendRoomListRemove(IExtendedSocket* socket, int roomID);
+-
+-	void SendShopUpdate(IExtendedSocket* socket, const std::vector<Product>& products);
+-	void SendShopBuyProductReply(IExtendedSocket* socket, int replyCode);
+-	void SendShopReply(IExtendedSocket* socket, int replyCode);
+-	void SendShopRecommendedProducts(IExtendedSocket* socket, const std::vector<std::vector<int>>& products);
+-	void SendShopPopularProducts(IExtendedSocket* socket, const std::vector<int>& products);
+-	
+-	void SendSearchRoomNotice(IExtendedSocket* socket, IRoom* room, const std::string& invitersGameName, const std::string& inviteMsg);
+-
+-	void SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomInfo);
+-	void SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, RoomTeamNum num);
+-	void SendRoomUpdateSettings(IExtendedSocket* socket, CRoomSettings* newSettings, int low = 0, int lowMid = 0, int highMid = 0, int high = 0);
+-	void SendRoomSetUserTeam(IExtendedSocket* socket, IUser* user, int teamNum);
+-	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
+-	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
+-	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
+-	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
+-	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
+-	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
+-	void SendRoomKick(IExtendedSocket* socket, int userID);
+-	void SendRoomInitiateVoteKick(IExtendedSocket* socket, int userID, int destUserID, int reason);
+-	void SendRoomVoteKickResult(IExtendedSocket* socket, bool kick, int userID, int reason);
+-	void SendRoomWeaponSurvey(IExtendedSocket* socket, const std::vector<int>& weapons);
+-	void SendRoomKickClan(IExtendedSocket* socket, const std::vector<IUser*>& kickedUsers);
+-	void SendRoomUnk32(IExtendedSocket* socket);
+-	void SendRoomUnk33(IExtendedSocket* socket);
+-	void SendVoxelRoomList(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
+-
+-	void SendHostOnItemUse(IExtendedSocket* socket, int userId, int itemId);
+-	void SendHostServerJoin(IExtendedSocket* socket, int ipAddress, int port, int userId);
+-	void SendHostStop(IExtendedSocket* socket);
+-	void SendHostLeaveResultWindow(IExtendedSocket* socket);
+-	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
+-	void SendHostGameStart(IExtendedSocket* socket, int userId);
+-	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
+-	void SendHostJoin(IExtendedSocket* socket, IUser* host);
+-	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
+-	void SendHostAdBalloon(IExtendedSocket* socket);
+-	void SendHostRestart(IExtendedSocket* socket, int newHostUserID, bool host, CGameMatch* match);
+-
+-	void SendCharacter(IExtendedSocket* socket);
+-
+-	void SendEventAdd(IExtendedSocket* socket, int eventsFlag);
+-	void SendEventUnk(IExtendedSocket* socket);
+-	void SendEventMainMenuSkin(IExtendedSocket* socket, int skin);
+-
+-	void SendMiniGameBingoUpdate(IExtendedSocket* socket, const UserBingo& bingo, const std::vector<UserBingoSlot>& slots, const std::vector<UserBingoPrizeSlot>& prizes);
+-	void SendMiniGameWeaponReleaseUpdate(IExtendedSocket* socket, const WeaponReleaseConfig& cfg, const std::vector<UserWeaponReleaseRow>& rows, const std::vector<UserWeaponReleaseCharacter>& characters, int totalCount);
+-	void SendMiniGameWeaponReleaseSetCharacter(IExtendedSocket* socket, int status, int weaponSlot, int slot, int character, int charLeft);
+-	void SendMiniGameWeaponReleaseUnk2(IExtendedSocket* socket);
+-	void SendMiniGameWeaponReleaseIGNotice(IExtendedSocket* socket, char character);
+-
+-	void SendQuests(IExtendedSocket* socket, int userID, const std::vector<CQuest*>& quests, const std::vector<UserQuestProgress>& questsProgress, int infoFlag = 0xFFFF, int taskFlag = 0xFF, int rewardFlag = 0xFF, int statFlag = 0xFFFF);
+-	//void SendQuestUnk(IExtendedSocket* socket);
+-	void SendQuestUpdateMainInfo(IExtendedSocket* socket, int flag, CQuest* quest, const UserQuestProgress& questProgress);
+-	void SendQuestUpdateTaskInfo(IExtendedSocket* socket, int flag, int questID, CQuestTask* task, const UserQuestTaskProgress& taskProgress);
+-	void SendQuestUpdateRewardInfo(IExtendedSocket* socket, int flag, int questID, const QuestReward_s& reward);
+-	void SendQuestUpdateQuestStat(IExtendedSocket* socket, int flag, int honorPoints, const UserQuestStat& stat);
+-
+-	void SendFavoriteLoadout(IExtendedSocket* socket, int characterItemID, int currentGroup, int currentLoadout, const std::vector<std::vector<CUserLoadout>>& loadouts);
+-	void SendFavoriteFastBuy(IExtendedSocket* socket, const std::vector<CUserFastBuy>& fastbuy);
+-	void SendFavoriteBuyMenu(IExtendedSocket* socket, const std::vector<CUserBuyMenu>& buyMenu);
+-	void SendFavoriteBookmark(IExtendedSocket* socket, const std::vector<std::vector<int>>& bookmark);
+-
+-	void SendAlarm(IExtendedSocket* socket, const std::vector<Notice_s>& notices);
+-
+-	void SendQuestUnk1(IExtendedSocket* socket);
+-	void SendQuestUnk11(IExtendedSocket* socket);
+-	void SendQuestUnk12(IExtendedSocket* socket);
+-	void SendQuestUnk13(IExtendedSocket* socket);
+-
+-	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
+-
+-	void SendTitle(IExtendedSocket* socket, int id);
+-
+-	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
+-
+-	void SendHostServerStop(IExtendedSocket* socket);
+-	void SendHostServerTransfer(IExtendedSocket* socket, const std::string& ipAddress, int port);
+-
+-	void SendClanList(IExtendedSocket* socket, const std::vector<ClanList_s>& clans, int pageID, int pageMax);
+-	void SendClanInfo(IExtendedSocket* socket, const Clan_s& clan);
+-	void SendClanReply(IExtendedSocket* socket, int replyID, int replyCode, const char* errStr);
+-	void SendClanJoinReply(IExtendedSocket* socket, int replyCode, const char* errStr);
+-	void SendClanCreateUserList(IExtendedSocket* socket, const std::vector<ClanUser>& users);
+-	void SendClanUpdateUserList(IExtendedSocket* socket, const ClanUser& user, bool remove = false);
+-	void SendClanStoragePage(IExtendedSocket* socket, const ClanStoragePage& clanStoragePage);
+-	void SendClanStorageHistory(IExtendedSocket* socket);
+-	void SendClanStorageAccessGrade(IExtendedSocket* socket, const std::vector<int>& accessGrade);
+-	void SendClanStorageReply(IExtendedSocket* socket, int replyCode, const char* errStr);
+-	void SendClanCreateMemberUserList(IExtendedSocket* socket, const std::vector<ClanUser>& users);
+-	void SendClanUpdateMemberUserList(IExtendedSocket* socket, const ClanUser& user, bool remove = false);
+-	void SendClanCreateJoinUserList(IExtendedSocket* socket, const std::vector<ClanUserJoinRequest>& users);
+-	void SendClanUpdateJoinUserList(IExtendedSocket* socket, const ClanUserJoinRequest& user, bool remove = false);
+-	void SendClanDeleteJoinUserList(IExtendedSocket* socket);
+-	void SendClanUpdate(IExtendedSocket* socket, int type, int memberGrade, const Clan_s& clan);
+-	void SendClanUpdateNotice(IExtendedSocket* socket, const Clan_s& clan);
+-	void SendClanMarkColor(IExtendedSocket* socket);
+-	void SendClanMarkReply(IExtendedSocket* socket, int replyCode, const char* errStr);
+-	void SendClanInvite(IExtendedSocket* socket, const std::string& inviterGameName, int clanID);
+-	void SendClanMasterDelegate(IExtendedSocket* socket);
+-	void SendClanKick(IExtendedSocket* socket);
+-	void SendClanChatMessage(IExtendedSocket* socket, const std::string& gameName, const std::string& message);
+-	void SendClanBattleNotice(IExtendedSocket* socket, int type, const std::string& gameName, int gameModeID, int roomID);
+-
+-	void SendBanList(IExtendedSocket* socket, const std::vector<std::string>& banList);
+-	void SendBanUpdateList(IExtendedSocket* socket, const std::string& gameName, bool remove = false);
+-	void SendBanSettings(IExtendedSocket* socket, int settings);
+-	void SendBanMaxSize(IExtendedSocket* socket, int maxSize);
+-
+-	void SendMessengerUserInfo(IExtendedSocket* socket, int userID, const CUserCharacter& character);
+-
+-	void SendRankReply(IExtendedSocket* socket, int replyCode);
+-	void SendRankUserInfo(IExtendedSocket* socket, int userID, const CUserCharacter& character);
+-
+-	void SendAddonPacket(IExtendedSocket* socket, const std::vector<int>& addons);
+-
+-	void SendLeaguePacket(IExtendedSocket* socket);
+-	void SendLeagueGaugePacket(IExtendedSocket* socket, int gameModeId);
+-
+-	void SendCrypt(IExtendedSocket* socket, int type, unsigned char* key, unsigned char* iv);
+-
+-	void SendUpdateInfo(IExtendedSocket* socket);
+-
+-	void SendPacketFromFile(IExtendedSocket* socket, const std::string& filename);
+-
+-	void SendKickPacket(IExtendedSocket* socket, int userID);
+-
+-	void SendVoxelUnk4(IExtendedSocket* socket);
+-	void SendVoxelUnk8(IExtendedSocket* socket);
+-	void SendVoxelUnk9(IExtendedSocket* socket);
+-	void SendVoxelUnk10(IExtendedSocket* socket);
+-	void SendVoxelUnk38(IExtendedSocket* socket);
+-	void SendVoxelUnk46(IExtendedSocket* socket);
+-	void SendVoxelUnk47(IExtendedSocket* socket);
+-	void SendVoxelUnk58(IExtendedSocket* socket);
+-	void SendClassModLoadOut(IExtendedSocket* socket, const std::vector<ClassModInfo_t>& infos);
+-	void SendUserClassModInventory(IExtendedSocket* socket, int userID, const std::vector<ClassModInfo_t>& infos);
+-	void SendClassModUnk100(IExtendedSocket* socket, ClassModInfo_t info);
+-	void SendClassModUpdate(IExtendedSocket* socket, int category, int slot, int itemslot);
+-
+-private:
+-	CBinMetadata* LoadBinaryMetadata(const char* fileName, bool zip = false);
+-	size_t SplitZipMetadata(void* buffer, size_t buffer_size, zip_chunk_t chunks[ZIPMETADATA_MAX_CHUNKS]);
+-	void SendChunkedZipMetadata(IExtendedSocket* socket, CBinMetadata* zipMetadata, EMetadataPacketType metadataType);
+-
+-	CBinMetadata* m_pMapListZip;
+-	CBinMetadata* m_pClientTableZip;
+-	CBinMetadata* m_pWeaponPartsZip;
+-	CBinMetadata* m_pMatchingZip;
+-	CBinMetadata* m_pProgressUnlockZip;
+-	CBinMetadata* m_pGameModeListZip;
+-	CBinMetadata* m_pReinforceMaxLvlZip;
+-	CBinMetadata* m_pReinforceMaxExpZip;
+-	CBinMetadata* m_pItemExpireTimeZip;
+-	CBinMetadata* m_pHonorMoneyShopZip;
+-	CBinMetadata* m_pScenarioTX_CommonZip;
+-	CBinMetadata* m_pScenarioTX_DediZip;
+-	CBinMetadata* m_pShopItemList_DediZip;
+-	CBinMetadata* m_pZBCompetitiveZip;
+-	CBinMetadata* m_pPPSystemZip;
+-	CBinMetadata* m_pItemZip;
+-	CBinMetadata* m_pCodisDataZip;
+-	CBinMetadata* m_pWeaponPropZip;
+-	CBinMetadata* m_pReinforceItemsExp;
+-	CBinMetadata* m_pUnk3;
+-	CBinMetadata* m_pUnk8;
+-	CBinMetadata* m_pUnk20;
+-	CBinMetadata* m_pUnk31;
+-	CBinMetadata* m_pUnk43;
+-	CBinMetadata* m_pUnk49;
+-	CBinMetadata* m_pModeEventZip;
+-	CBinMetadata* m_pMileageShopZip;
+-	CBinMetadata* m_pEventShopZip;
+-	CBinMetadata* m_pFamilyTotalWarMapZip;
+-	CBinMetadata* m_pFamilyTotalWarZip;
+-	CBinMetadata* m_pUnk54;
+-	CBinMetadata* m_pUnk55;
+-	CBinMetadata* m_pWeaponAscendZip;
+-	CBinMetadata* m_pUnk57;
+-	CBinMetadata* m_pPerkParamZip;
+-	CBinMetadata* m_pSynthesisZip;
+-	CBinMetadata* m_pVoxelListZip;
+-	CBinMetadata* m_pVoxelItemZip;
+-	CBinMetadata* m_pUnk64;
+-};
+-
 -extern CPacketManager g_PacketManager;
 \ No newline at end of file
++#pragma once
++
++#include "interface/ipacketmanager.h"
++#include "manager.h"
++
++#include "net/sendpacket.h"
++#include "user/user.h"
++#include "quest/quest.h"
++
++struct Notice_s;
++
++typedef struct
++{
++	void* buffer;
++	size_t size;
++} zip_chunk_t;
++
++class CBinMetadata
++{
++public:
++	CBinMetadata(void* buf, unsigned int bufsize)
++	{
++		m_pBuf = buf;
++		m_nBufsize = bufsize;
++	}
++
++	~CBinMetadata()
++	{
++		if (m_pBuf)
++			free(m_pBuf);
++	}
++
++	void* GetBuf()
++	{
++		return m_pBuf;
++	}
++
++	unsigned int GetBufSize()
++	{
++		return m_nBufsize;
++	}
++
++private:
++	void* m_pBuf;
++	unsigned int m_nBufsize;
++};
++
++class CPacketManager : public CBaseManager<IPacketManager>
++{
++public:
++	CPacketManager();
++	~CPacketManager();
++
++	virtual bool Init();
++	virtual void Shutdown();
++
++	CSendPacket* CreatePacket(IExtendedSocket* socket, int msgID);
++
++	void SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const std::string& text);
++	void SendUMsgNoticeMessageInChat(IExtendedSocket* socket, const std::string& text);
++	void SendUMsgSystemReply(IExtendedSocket* socket, int type, const std::string& msg, const std::vector<std::string>& additionalText = {});
++	void SendUMsgUserMessage(IExtendedSocket* socket, int type, const std::string& senderName, const std::string& text, int whisperType = 0);
++	void SendUMsgNotice(IExtendedSocket* socket, const Notice_s& notice, bool unk = 1);
++	void SendUMsgExpiryNotice(IExtendedSocket* socket, const std::vector<int>& expiryItems);
++	void SendUMsgRewardNotice(IExtendedSocket* socket, const RewardNotice& reward, std::string title = "", std::string description = "", bool localized = false, bool inGame = false, bool scen = false);
++	void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward);
++
++	void SendServerList(IExtendedSocket* socket);
++	void SendTransfer(IExtendedSocket* socket, const std::string& ip, int port, const std::string& ticket);
++
++	void SendStatistic(IExtendedSocket* socket);
++
++	void SendInventoryAdd(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, int curSlot = 0);
++	void SendInventoryRemove(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, bool gameSlot = true);
++
++	void SendDefaultItems(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items);
++
++	void SendVersion(IExtendedSocket* socket, int result);
++
++	void SendUserStart(IExtendedSocket* socket, int userID, const std::string& userName, const std::string& gameName, bool firstConnect);
++	void SendUserUpdateInfo(IExtendedSocket* socket, IUser* user, const CUserCharacter& character);
++	void SendUserSurvey(IExtendedSocket* socket, const Survey& survey);
++	void SendUserSurveyReply(IExtendedSocket* socket, int result);
++
++	void SendOption(IExtendedSocket* socket, std::vector<unsigned char>& config);
++	void SendOptionUnk(IExtendedSocket* socket);
++	void SendOptionUnk2(IExtendedSocket* socket);
++	void SendOptionUnk3(IExtendedSocket* socket);
++
++	void SendMetadataMaplist(IExtendedSocket* socket);
++	void SendMetadataClientTable(IExtendedSocket* socket);
++	void SendMetadataWeaponParts(IExtendedSocket* socket);
++	void SendMetadataMatchOption(IExtendedSocket* socket);
++	void SendMetadataItemBox(IExtendedSocket* socket, const std::vector<ItemBoxItem>& items);
++	void SendMetadataGameModeList(IExtendedSocket* socket);
++	void SendMetadataReinforceMaxLvl(IExtendedSocket* socket);
++	void SendMetadataReinforceMaxEXP(IExtendedSocket* socket);
++	void SendMetadataUnk8(IExtendedSocket* socket);
++	void SendMetadataProgressUnlock(IExtendedSocket* socket);
++	void SendMetadataWeaponPaints(IExtendedSocket* socket, const std::vector<WeaponPaint>& weaponPaints);
++	void SendMetadataUnk3(IExtendedSocket* socket);
++	void SendMetadataReinforceItemsExp(IExtendedSocket* socket);
++	void SendMetadataItemExpireTime(IExtendedSocket* socket);
++	void SendMetadataUnk20(IExtendedSocket* socket);
++	void SendMetadataZombieWarWeaponList(IExtendedSocket* socket, std::vector<int>& zombieWarWeapons);
++	void SendMetadataRandomWeaponList(IExtendedSocket* socket, std::vector<RandomWeapon>& randomWeapons);
++	void SendMetadataUnk31(IExtendedSocket* socket);
++	void SendMetadataHonorMoneyShop(IExtendedSocket* socket);
++	void SendMetadataScenarioTX_Common(IExtendedSocket* socket);
++	void SendMetadataScenarioTX_Dedi(IExtendedSocket* socket);
++	void SendMetadataShopItemList_Dedi(IExtendedSocket* socket);
++	void SendMetadataZBCompetitive(IExtendedSocket* socket);
++	void SendMetadataUnk43(IExtendedSocket* socket);
++	void SendMetadataUnk49(IExtendedSocket* socket);
++	void SendMetadataWeaponProp(IExtendedSocket* socket);
++	void SendMetadataPPSystem(IExtendedSocket* socket);
++	void SendMetadataCodisData(IExtendedSocket* socket);
++	void SendMetadataItem(IExtendedSocket* socket);
++	void SendMetadataModeEvent(IExtendedSocket* socket);
++	void SendMetadataMileageShop(IExtendedSocket* socket);
++	void SendMetadataEventShop(IExtendedSocket* socket);
++	void SendMetadataFamilyTotalWarMap(IExtendedSocket* socket);
++	void SendMetadataFamilyTotalWar(IExtendedSocket* socket);
++	void SendMetadataUnk54(IExtendedSocket* socket);
++	void SendMetadataUnk55(IExtendedSocket* socket);
++	void SendMetadataWeaponAscend(IExtendedSocket* socket);
++	void SendMetadataUnk57(IExtendedSocket* socket);
++	void SendMetadataPerkParam(IExtendedSocket* socket);
++	void SendMetadataSynthesis(IExtendedSocket* socket);
++	void SendMetadataVoxelList(IExtendedSocket* socket);
++	void SendMetadataVoxelItem(IExtendedSocket* socket);
++	void SendMetadataUnk64(IExtendedSocket* socket);
++	void SendMetadataVoxelConfigList(IExtendedSocket* socket, const std::vector<VoxelConfig>& voxelConfigList);
++
++	void SendGameMatchInfo(IExtendedSocket* socket);
++	void SendGameMatchUnk(IExtendedSocket* socket);
++	void SendGameMatchUnk9(IExtendedSocket* socket);
++	void SendGameMatchFailMessage(IExtendedSocket* socket, int type);
++
++	void SendReply(IExtendedSocket* socket, int type);
++
++	void SendItemUnk1(IExtendedSocket* socket);
++	void SendItemUnk3(IExtendedSocket* socket);
++	void SendItemEquipTattoo(IExtendedSocket* socket);
++	void SendItemDailyRewardsUpdate(IExtendedSocket* socket, const LoginSuppliesInfo& info);
++	void SendItemDailyRewardsSpinResult(IExtendedSocket* socket, unsigned long long collected, int collectedCount, const std::vector<RewardItem>& items);
++	void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result);
++	void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code);
++	void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result);
++	void SendItemWeaponPaintReply(IExtendedSocket* socket);
++	void SendItemPartCheck(IExtendedSocket* socket, int slot, int partNum);
++	void SendItemGachapon(IExtendedSocket* socket, int gachaponItem);
++
++	void SendLobbyJoin(IExtendedSocket* socket, CChannel* channel);
++	void SendLobbyUserJoin(IExtendedSocket* socket, IUser* joinedUser);
++	void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user);
++
++	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
++	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms, const RoomListFilter& filter);
++	void SendRoomListAdd(IExtendedSocket* socket, IRoom* room);
++	void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room);
++	void SendRoomListRemove(IExtendedSocket* socket, int roomID);
++
++	void SendShopUpdate(IExtendedSocket* socket, const std::vector<Product>& products);
++	void SendShopBuyProductReply(IExtendedSocket* socket, int replyCode);
++	void SendShopReply(IExtendedSocket* socket, int replyCode);
++	void SendShopRecommendedProducts(IExtendedSocket* socket, const std::vector<std::vector<int>>& products);
++	void SendShopPopularProducts(IExtendedSocket* socket, const std::vector<int>& products);
++	
++	void SendSearchRoomNotice(IExtendedSocket* socket, IRoom* room, const std::string& invitersGameName, const std::string& inviteMsg);
++
++	void SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomInfo);
++	void SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, RoomTeamNum num);
++	void SendRoomUpdateSettings(IExtendedSocket* socket, CRoomSettings* newSettings, int low = 0, int lowMid = 0, int highMid = 0, int high = 0);
++	void SendRoomSetUserTeam(IExtendedSocket* socket, IUser* user, int teamNum);
++	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
++	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
++	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
++	void SendRoomBotJoin(IExtendedSocket* socket, int botId, const std::string& name, int team, int level, IUser* templateUser);
++	void SendRoomBotReady(IExtendedSocket* socket, int botId, int readyStatus);
++	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
++	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
++	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
++	void SendRoomKick(IExtendedSocket* socket, int userID);
++	void SendRoomInitiateVoteKick(IExtendedSocket* socket, int userID, int destUserID, int reason);
++	void SendRoomVoteKickResult(IExtendedSocket* socket, bool kick, int userID, int reason);
++	void SendRoomWeaponSurvey(IExtendedSocket* socket, const std::vector<int>& weapons);
++	void SendRoomKickClan(IExtendedSocket* socket, const std::vector<IUser*>& kickedUsers);
++	void SendRoomUnk32(IExtendedSocket* socket);
++	void SendRoomUnk33(IExtendedSocket* socket);
++	void SendVoxelRoomList(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
++
++	void SendHostOnItemUse(IExtendedSocket* socket, int userId, int itemId);
++	void SendHostServerJoin(IExtendedSocket* socket, int ipAddress, int port, int userId);
++	void SendHostStop(IExtendedSocket* socket);
++	void SendHostLeaveResultWindow(IExtendedSocket* socket);
++	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
++	void SendHostGameStart(IExtendedSocket* socket, int userId);
++	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
++	void SendHostZSRiftStats(IExtendedSocket* socket, int userID, const std::vector<int>& levels);
++	void SendHostJoin(IExtendedSocket* socket, IUser* host);
++	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
++	void SendHostAdBalloon(IExtendedSocket* socket);
++	void SendHostRestart(IExtendedSocket* socket, int newHostUserID, bool host, CGameMatch* match);
++
++	void SendCharacter(IExtendedSocket* socket);
++
++	void SendEventAdd(IExtendedSocket* socket, int eventsFlag);
++	void SendEventUnk(IExtendedSocket* socket);
++	void SendEventMainMenuSkin(IExtendedSocket* socket, int skin);
++
++	void SendMiniGameBingoUpdate(IExtendedSocket* socket, const UserBingo& bingo, const std::vector<UserBingoSlot>& slots, const std::vector<UserBingoPrizeSlot>& prizes);
++	void SendMiniGameWeaponReleaseUpdate(IExtendedSocket* socket, const WeaponReleaseConfig& cfg, const std::vector<UserWeaponReleaseRow>& rows, const std::vector<UserWeaponReleaseCharacter>& characters, int totalCount);
++	void SendMiniGameWeaponReleaseSetCharacter(IExtendedSocket* socket, int status, int weaponSlot, int slot, int character, int charLeft);
++	void SendMiniGameWeaponReleaseUnk2(IExtendedSocket* socket);
++	void SendMiniGameWeaponReleaseIGNotice(IExtendedSocket* socket, char character);
++
++	void SendQuests(IExtendedSocket* socket, int userID, const std::vector<CQuest*>& quests, const std::vector<UserQuestProgress>& questsProgress, int infoFlag = 0xFFFF, int taskFlag = 0xFF, int rewardFlag = 0xFF, int statFlag = 0xFFFF);
++	//void SendQuestUnk(IExtendedSocket* socket);
++	void SendQuestUpdateMainInfo(IExtendedSocket* socket, int flag, CQuest* quest, const UserQuestProgress& questProgress);
++	void SendQuestUpdateTaskInfo(IExtendedSocket* socket, int flag, int questID, CQuestTask* task, const UserQuestTaskProgress& taskProgress);
++	void SendQuestUpdateRewardInfo(IExtendedSocket* socket, int flag, int questID, const QuestReward_s& reward);
++	void SendQuestUpdateQuestStat(IExtendedSocket* socket, int flag, int honorPoints, const UserQuestStat& stat);
++
++	void SendFavoriteLoadout(IExtendedSocket* socket, int characterItemID, int currentGroup, int currentLoadout, const std::vector<std::vector<CUserLoadout>>& loadouts);
++	void SendFavoriteFastBuy(IExtendedSocket* socket, const std::vector<CUserFastBuy>& fastbuy);
++	void SendFavoriteBuyMenu(IExtendedSocket* socket, const std::vector<CUserBuyMenu>& buyMenu);
++	void SendFavoriteBookmark(IExtendedSocket* socket, const std::vector<std::vector<int>>& bookmark);
++
++	void SendAlarm(IExtendedSocket* socket, const std::vector<Notice_s>& notices);
++
++	void SendQuestUnk1(IExtendedSocket* socket);
++	void SendQuestUnk11(IExtendedSocket* socket);
++	void SendQuestUnk12(IExtendedSocket* socket);
++	void SendQuestUnk13(IExtendedSocket* socket);
++
++	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
++
++	void SendTitle(IExtendedSocket* socket, int id);
++	void SendHonorQuests(IExtendedSocket* socket, const std::vector<HonorQuest_s>& quests, int honorPoints);
++	void SendSteamStats(IExtendedSocket* socket, const std::vector<SteamStat_s>& stats, const std::vector<std::string>& achievements);
++
++	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
++
++	void SendHostServerStop(IExtendedSocket* socket);
++	void SendHostServerTransfer(IExtendedSocket* socket, const std::string& ipAddress, int port);
++
++	void SendClanList(IExtendedSocket* socket, const std::vector<ClanList_s>& clans, int pageID, int pageMax);
++	void SendClanInfo(IExtendedSocket* socket, const Clan_s& clan);
++	void SendClanReply(IExtendedSocket* socket, int replyID, int replyCode, const char* errStr);
++	void SendClanJoinReply(IExtendedSocket* socket, int replyCode, const char* errStr);
++	void SendClanCreateUserList(IExtendedSocket* socket, const std::vector<ClanUser>& users);
++	void SendClanUpdateUserList(IExtendedSocket* socket, const ClanUser& user, bool remove = false);
++	void SendClanStoragePage(IExtendedSocket* socket, const ClanStoragePage& clanStoragePage);
++	void SendClanStorageHistory(IExtendedSocket* socket);
++	void SendClanStorageAccessGrade(IExtendedSocket* socket, const std::vector<int>& accessGrade);
++	void SendClanStorageReply(IExtendedSocket* socket, int replyCode, const char* errStr);
++	void SendClanCreateMemberUserList(IExtendedSocket* socket, const std::vector<ClanUser>& users);
++	void SendClanUpdateMemberUserList(IExtendedSocket* socket, const ClanUser& user, bool remove = false);
++	void SendClanCreateJoinUserList(IExtendedSocket* socket, const std::vector<ClanUserJoinRequest>& users);
++	void SendClanUpdateJoinUserList(IExtendedSocket* socket, const ClanUserJoinRequest& user, bool remove = false);
++	void SendClanDeleteJoinUserList(IExtendedSocket* socket);
++	void SendClanUpdate(IExtendedSocket* socket, int type, int memberGrade, const Clan_s& clan);
++	void SendClanUpdateNotice(IExtendedSocket* socket, const Clan_s& clan);
++	void SendClanMarkColor(IExtendedSocket* socket);
++	void SendClanMarkReply(IExtendedSocket* socket, int replyCode, const char* errStr);
++	void SendClanInvite(IExtendedSocket* socket, const std::string& inviterGameName, int clanID);
++	void SendClanMasterDelegate(IExtendedSocket* socket);
++	void SendClanKick(IExtendedSocket* socket);
++	void SendClanChatMessage(IExtendedSocket* socket, const std::string& gameName, const std::string& message);
++	void SendClanBattleNotice(IExtendedSocket* socket, int type, const std::string& gameName, int gameModeID, int roomID);
++
++	void SendBanList(IExtendedSocket* socket, const std::vector<std::string>& banList);
++	void SendBanUpdateList(IExtendedSocket* socket, const std::string& gameName, bool remove = false);
++	void SendBanSettings(IExtendedSocket* socket, int settings);
++	void SendBanMaxSize(IExtendedSocket* socket, int maxSize);
++
++	void SendMessengerUserInfo(IExtendedSocket* socket, int userID, const CUserCharacter& character);
++
++	void SendRankReply(IExtendedSocket* socket, int replyCode);
++	void SendRankUserInfo(IExtendedSocket* socket, int userID, const CUserCharacter& character);
++
++	void SendAddonPacket(IExtendedSocket* socket, const std::vector<int>& addons);
++
++	void SendLeaguePacket(IExtendedSocket* socket);
++	void SendLeagueGaugePacket(IExtendedSocket* socket, int gameModeId);
++
++	void SendCrypt(IExtendedSocket* socket, int type, unsigned char* key, unsigned char* iv);
++
++	void SendUpdateInfo(IExtendedSocket* socket);
++
++	void SendPacketFromFile(IExtendedSocket* socket, const std::string& filename);
++
++	void SendKickPacket(IExtendedSocket* socket, int userID);
++
++	void SendVoxelUnk4(IExtendedSocket* socket);
++	void SendVoxelUnk8(IExtendedSocket* socket);
++	void SendVoxelUnk9(IExtendedSocket* socket);
++	void SendVoxelUnk10(IExtendedSocket* socket);
++	void SendVoxelUnk38(IExtendedSocket* socket);
++	void SendVoxelUnk46(IExtendedSocket* socket);
++	void SendVoxelUnk47(IExtendedSocket* socket);
++	void SendVoxelUnk58(IExtendedSocket* socket);
++	void SendClassModLoadOut(IExtendedSocket* socket, const std::vector<ClassModInfo_t>& infos);
++	void SendUserClassModInventory(IExtendedSocket* socket, int userID, const std::vector<ClassModInfo_t>& infos);
++	void SendClassModUnk100(IExtendedSocket* socket, ClassModInfo_t info);
++	void SendClassModUpdate(IExtendedSocket* socket, int category, int slot, int itemslot);
++
++private:
++	CBinMetadata* LoadBinaryMetadata(const char* fileName, bool zip = false);
++	size_t SplitZipMetadata(void* buffer, size_t buffer_size, zip_chunk_t chunks[ZIPMETADATA_MAX_CHUNKS]);
++	void SendChunkedZipMetadata(IExtendedSocket* socket, CBinMetadata* zipMetadata, EMetadataPacketType metadataType);
++
++	CBinMetadata* m_pMapListZip;
++	CBinMetadata* m_pClientTableZip;
++	CBinMetadata* m_pWeaponPartsZip;
++	CBinMetadata* m_pMatchingZip;
++	CBinMetadata* m_pProgressUnlockZip;
++	CBinMetadata* m_pGameModeListZip;
++	CBinMetadata* m_pReinforceMaxLvlZip;
++	CBinMetadata* m_pReinforceMaxExpZip;
++	CBinMetadata* m_pItemExpireTimeZip;
++	CBinMetadata* m_pHonorMoneyShopZip;
++	CBinMetadata* m_pScenarioTX_CommonZip;
++	CBinMetadata* m_pScenarioTX_DediZip;
++	CBinMetadata* m_pShopItemList_DediZip;
++	CBinMetadata* m_pZBCompetitiveZip;
++	CBinMetadata* m_pPPSystemZip;
++	CBinMetadata* m_pItemZip;
++	CBinMetadata* m_pCodisDataZip;
++	CBinMetadata* m_pWeaponPropZip;
++	CBinMetadata* m_pReinforceItemsExp;
++	CBinMetadata* m_pUnk3;
++	CBinMetadata* m_pUnk8;
++	CBinMetadata* m_pUnk20;
++	CBinMetadata* m_pUnk31;
++	CBinMetadata* m_pUnk43;
++	CBinMetadata* m_pUnk49;
++	CBinMetadata* m_pModeEventZip;
++	CBinMetadata* m_pMileageShopZip;
++	CBinMetadata* m_pEventShopZip;
++	CBinMetadata* m_pFamilyTotalWarMapZip;
++	CBinMetadata* m_pFamilyTotalWarZip;
++	CBinMetadata* m_pUnk54;
++	CBinMetadata* m_pUnk55;
++	CBinMetadata* m_pWeaponAscendZip;
++	CBinMetadata* m_pUnk57;
++	CBinMetadata* m_pPerkParamZip;
++	CBinMetadata* m_pSynthesisZip;
++	CBinMetadata* m_pVoxelListZip;
++	CBinMetadata* m_pVoxelItemZip;
++	CBinMetadata* m_pUnk64;
++};
++
 +extern CPacketManager g_PacketManager;
 +
 +// offline build: while set, the chat notices for this socket are kept here instead of sent (botassist's chat
@@ -9167,15 +9904,16 @@ index 0000000..d204c47
 +}
 diff --git a/src/manager/transfer.cpp b/src/manager/transfer.cpp
 new file mode 100644
-index 0000000..015bc7e
+index 0000000..d31f58a
 --- /dev/null
 +++ b/src/manager/transfer.cpp
-@@ -0,0 +1,409 @@
+@@ -0,0 +1,490 @@
 +#include "transfer.h"
 +#include "main.h"
 +#include "net/sendpacket.h"
 +#include "definitions.h"
 +#include "interface/iroom.h"
++#include "interface/ipacketmanager.h"
 +#include "room/roomsettings.h"
 +#include "interface/iuser.h"
 +
@@ -9359,6 +10097,86 @@ index 0000000..015bc7e
 +	text += " '" + string(e.begin() + ROOM_ENTRY_NAME, e.begin() + end) + "' mode " + to_string(e[end + 4]) + ", " +
 +		to_string(e[end + 7]) + "/" + to_string(e[end + 8]) + (e[end + 2] ? ", password" : "");
 +	return text;
++}
++
++bool ServerTransfer::MatchesRemoteRoomFilter(const RemoteRoom_s& room, const RoomListFilter& filter)
++{
++	const auto& e = room.entry;
++	if (e.size() < ROOM_ENTRY_NAME)
++		return true;
++
++	uint32_t low = e[9] | (e[10] << 8) | (e[11] << 16) | ((uint32_t)e[12] << 24);
++	size_t pos = ROOM_ENTRY_NAME;
++
++	bool hasPwField = false, hasModeField = false, hasMapField = false, hasPlayersField = false, hasMaxField = false;
++	bool hasPassword = false;
++	uint8_t gameMode = 0, players = 0, maxPlayers = 0;
++	uint16_t mapId = 0;
++
++	if (low & RLFLAG_NAME)
++	{
++		while (pos < e.size() && e[pos] != 0)
++			pos++;
++		if (pos >= e.size())
++			return true;
++		pos++;
++	}
++	if (low & RLFLAG_UNK)
++	{
++		if (pos + 1 > e.size()) return true;
++		pos += 1;
++	}
++	if (low & RLFLAG_HASPASSWORD)
++	{
++		if (pos + 1 > e.size()) return true;
++		hasPwField = true;
++		hasPassword = (e[pos++] != 0);
++	}
++	if (low & RLFLAG_LEVELLIMIT)
++	{
++		if (pos + 1 > e.size()) return true;
++		pos += 1;
++	}
++	if (low & RLFLAG_GAMEMODE)
++	{
++		if (pos + 1 > e.size()) return true;
++		hasModeField = true;
++		gameMode = e[pos++];
++	}
++	if (low & RLFLAG_MAPID)
++	{
++		if (pos + 2 > e.size()) return true;
++		hasMapField = true;
++		mapId = e[pos] | (e[pos + 1] << 8);
++		pos += 2;
++	}
++	if (low & RLFLAG_PLAYERS)
++	{
++		if (pos + 1 > e.size()) return true;
++		hasPlayersField = true;
++		players = e[pos++];
++	}
++	if (low & RLFLAG_MAXPLAYERS)
++	{
++		if (pos + 1 > e.size()) return true;
++		hasMaxField = true;
++		maxPlayers = e[pos++];
++	}
++
++	if (filter.mode != 0xFFFF && hasModeField && gameMode != filter.mode)
++		return false;
++	if (filter.password && hasPwField && hasPassword)
++		return false;
++	if (filter.full && hasPlayersField && hasMaxField && players >= maxPlayers)
++		return false;
++	bool isStudio = (hasMapField && mapId == 254) ||
++		(hasModeField && (CRoomSettings().IsVoxelGameMode(gameMode) || gameMode == 38 || gameMode == 39));
++	if (filter.studio == 1 && isStudio)
++		return false;
++	if (filter.studio == 2 && !isStudio)
++		return false;
++
++	return true;
 +}
 +
 +void ServerTransfer::WriteRemoteRooms(CSendPacket* msg, const vector<RemoteRoom_s>& rooms, int count)
@@ -9582,10 +10400,10 @@ index 0000000..015bc7e
 +}
 diff --git a/src/manager/transfer.h b/src/manager/transfer.h
 new file mode 100644
-index 0000000..30902d7
+index 0000000..7c5da66
 --- /dev/null
 +++ b/src/manager/transfer.h
-@@ -0,0 +1,69 @@
+@@ -0,0 +1,71 @@
 +#pragma once
 +
 +// offline build: online play through Steam (the Steam bridge, mod/tools/steambridge).
@@ -9603,6 +10421,7 @@ index 0000000..30902d7
 +class IUser;
 +class CSendPacket;
 +struct UserNetworkConfig_s;
++struct RoomListFilter;
 +
 +struct RemoteRoom_s
 +{
@@ -9621,6 +10440,7 @@ index 0000000..30902d7
 +	const int REMOTE_ROOM_FIRST_ID = 40000;
 +
 +	std::vector<RemoteRoom_s> LoadRemoteRooms();
++	bool MatchesRemoteRoomFilter(const RemoteRoom_s& room, const RoomListFilter& filter);
 +	bool FindRemoteRoom(int vid, RemoteRoom_s& room);
 +	// writes the first count remote rooms' entries, with their ids replaced by the virtual ones
 +	void WriteRemoteRooms(CSendPacket* msg, const std::vector<RemoteRoom_s>& rooms, int count);
