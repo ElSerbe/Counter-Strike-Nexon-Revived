@@ -813,6 +813,11 @@ static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
 
 // the swing's hit: lines from the eye along the view (and around it, within the spread), the first thing that can take
 // damage gets it; else the wall
+// the hit group and point of the blade's trace while its damage is dealt (-1: not a custom weapon's hit), for a mode's
+// damage hook (Attack on Titan: the titans' nape is hit group 9 of their models)
+static int g_cwHitgroup = -1;
+static V3 g_cwHitPos = { 0, 0, 0 };
+
 static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
     unsigned char* v = Vars(e);
@@ -833,12 +838,16 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
         void* hit = tr.pHit;
         if (hit && hit != e && F<float>(Vars(hit), EV_TAKEDAMAGE) != 0.0f && PrivateOf(hit))
         {
+            g_cwHitgroup = tr.iHitgroup;
+            g_cwHitPos = Vec(tr.vecEndPos);
             DWORD code = CwTakeDamage(PrivateOf(hit), v, damage);
+            g_cwHitgroup = -1;
             CwSound(e, a.hit);
             static int reports = 0;
             if (reports++ < 40 || code)
-                Log("custom weapons: '%s' hits %s with the %s (%.0f damage)%s", String(F<int>(v, EV_NETNAME)),
-                    String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), damage, code ? " - TakeDamage faulted" : "");
+                Log("custom weapons: '%s' hits %s with the %s (%.0f damage, hit group %d)%s", String(F<int>(v, EV_NETNAME)),
+                    String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), damage, tr.iHitgroup,
+                    code ? " - TakeDamage faulted" : "");
             return;
         }
         if (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f)

@@ -36,10 +36,20 @@
 //   - The rounds and waves (gen_lost_content.py's fixed tables, built into Data/lostcso.nar by the launcher): "roundTime 0"
 //     made a one-minute round, the only one (two tests ended 114 s after spawning, before any titan); the waves' rows
 //     had a gap at 80-90 s. Now a 20-minute round with no gap; the Armored Titan's death ends it.
-// The nape: the top of the titan's box less AOT_NAPE_DOWN of its height, AOT_NAPE_BACK of its radius behind its middle.
+// The nape: the titans' models have it, hit group 9 of their hitboxes (littlegiant's hitbox 9, giant's 4: on the bone
+// "Bip01 Neck", its back; every other hitbox is group 0). A blade's cut counts at the nape when its trace hits group 9 (the
+// engine traces a monster's hitboxes for a line); a trace that brings no hit group counts when it struck within
+// AOT_NAPE_HIT of the nape's middle, not in front of it. The nape's middle is the neck bone (engine GetBonePosition, slot
+// 82: the server's bones at the titan's frame) AOT_NAPE_UP higher (the hitbox's middle in idle, walk and attacks: 20-25
+// units above the bone). The neck moves a lot (in front of the body's middle, down to 20 units high in an attack): the box's
+// top and middle, used before, were far from it (fifth test: bots slashed the air over the titans' heads). Without the
+// bone (another model), the box's top as before.
 // Untested in game: the numbers are guesses (the wiki says "a few hits" for a titan).
 static const float AOT_NAPE_RANGE = 140.0f, AOT_ARMOR_CUT = 0.01f, AOT_LITTLE_GUN = 0.15f;
-static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f;
+static const float AOT_NAPE_DOWN = 0.14f, AOT_NAPE_BACK = 0.35f, AOT_NAPE_UP = 22.0f, AOT_NAPE_HIT = 48.0f;
+static const int AOT_ENG_GETBONEPOSITION = 82, AOT_NECK_BONE = 5, AOT_NAPE_GROUP = 9;
+static bool AotHudShown(void* e); // modes/attack_on_titan_hud.inl
+static void AotHudInstall();
 static const float AOT_HOOK_RANGE = 2200.0f, AOT_PULL = 900.0f, AOT_HANG = 56.0f, AOT_GAS_USE = 7.0f, AOT_GAS_AIR = 10.0f,
                    AOT_GAS_GROUND = 30.0f, AOT_GAS_MIN = 8.0f;
 static const float AOT_BOT_RANGE = 2600.0f, AOT_BOT_ZOMBIE_NEAR = 450.0f, AOT_BOT_GAS_BACK = 18.0f,
@@ -88,7 +98,8 @@ static void AotPatchAppearances(DWORD delta)
     // hull (-32..160) left the little titan, whose feet are at height 0 of its model, 32 units in the air (third test).
     float* lh = (float*)(little + 8);
     float* ah = (float*)(armor + 8);
-    const float littleHull[6] = { -64, -64, -1, 64, 64, 250 }, armorHull[6] = { -80, -80, -49, 80, 80, 420 };
+    // (littlegiant's top lowered to 235: its head is at 210-235 in idle and walk, the neck under it; the bots stand on top)
+    const float littleHull[6] = { -64, -64, -1, 64, 64, 235 }, armorHull[6] = { -80, -80, -49, 80, 80, 420 };
     memcpy(lh, littleHull, sizeof(littleHull));
     memcpy(ah, armorHull, sizeof(armorHull));
     lh[8] = 240.0f; // (the big boss's 160: a height near the top, as the zombies' 30)
@@ -194,6 +205,30 @@ static int AotTitanKind(unsigned char* pev)
     return strstr(model, "monster/giant") ? 2 : 0;
 }
 
+typedef void (*GetBonePositionFn)(void* edict, int bone, float* origin, float* angles);
+
+// the titan's neck bone, where the server has it now; false when it can't be had or is out of the titan's box
+static bool AotNeck(unsigned char* pev, V3& out)
+{
+    void* edict = Readable(pev + EV_CONTAINING_ENTITY, 4) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    auto bone = (GetBonePositionFn)((void**)(MP_ENGFUNCS + g_mpDelta))[AOT_ENG_GETBONEPOSITION];
+    if (!edict || !bone)
+        return false;
+    float o[3] = { 0, 0, 0 };
+    __try
+    {
+        bone(edict, AOT_NECK_BONE, o, nullptr);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+    V3 lo = Vec((float*)(pev + EV_ABSMIN)), hi = Vec((float*)(pev + EV_ABSMAX));
+    out = { o[0], o[1], o[2] };
+    return out.x > lo.x - 150 && out.x < hi.x + 150 && out.y > lo.y - 150 && out.y < hi.y + 150 && out.z > lo.z - 50 &&
+           out.z < hi.z + 100;
+}
+
 static V3 AotNape(unsigned char* pev, V3* forwardOut = nullptr)
 {
     V3 lo = Vec((float*)(pev + EV_ABSMIN)), hi = Vec((float*)(pev + EV_ABSMAX));
@@ -201,6 +236,9 @@ static V3 AotNape(unsigned char* pev, V3* forwardOut = nullptr)
     V3 fw = { cosf(yaw / RAD), sinf(yaw / RAD), 0 };
     if (forwardOut)
         *forwardOut = fw;
+    V3 neck;
+    if (AotNeck(pev, neck))
+        return V3{ neck.x, neck.y, neck.z + AOT_NAPE_UP };
     float radius = (std::max)(hi.x - lo.x, hi.y - lo.y) * 0.5f;
     V3 mid = (lo + hi) * 0.5f;
     return V3{ mid.x - fw.x * radius * AOT_NAPE_BACK, mid.y - fw.y * radius * AOT_NAPE_BACK, hi.z - (hi.z - lo.z) * AOT_NAPE_DOWN };
@@ -264,14 +302,30 @@ static float AotDamage(void* self, void* inflictor, void* attacker, float damage
         const char* icls = String(*(int*)inflictor);
         grenade = icls && strstr(icls, "grenade");
     }
-    if (!grenade && AotHoldsMelee(ap) && AotAtNape(vpev, Eye(aed)))
+    bool nape = false;
+    if (!grenade && AotHoldsMelee(ap))
+    {
+        if (g_cwHitgroup == AOT_NAPE_GROUP)
+            nape = true;
+        else if (g_cwHitgroup >= 0)
+        {
+            // the Snap Blade's trace brought another group (or none): where it struck
+            V3 fw;
+            V3 to = g_cwHitPos - AotNape(vpev, &fw);
+            nape = g_cwHitgroup == 0 && Len(to) < AOT_NAPE_HIT && to.x * fw.x + to.y * fw.y < 20.0f;
+        }
+        else
+            nape = AotAtNape(vpev, Eye(aed)); // another knife: its own hit, no trace here
+    }
+    if (nape)
     {
         float maxHealth = (std::max)(1.0f, *(float*)(vpev + 0x1dc /* max_health */));
         float hit = kind == 1 ? (std::max)(maxHealth, *(float*)(vpev + EV_HEALTH)) + 1.0f : maxHealth * AOT_ARMOR_CUT;
         static int reports = 0;
         if (reports++ < 40)
-            Log("Attack on Titan: '%s' cuts a %s's nape: %.0f damage (health %.0f)", String(F<int>(Vars(aed), EV_NETNAME)),
-                kind == 2 ? "Armored Titan" : "titan", hit, *(float*)(vpev + EV_HEALTH));
+            Log("Attack on Titan: '%s' cuts a %s's nape: %.0f damage (health %.0f; hit group %d)",
+                String(F<int>(Vars(aed), EV_NETNAME)), kind == 2 ? "Armored Titan" : "titan", hit, *(float*)(vpev + EV_HEALTH),
+                g_cwHitgroup);
         return hit;
     }
     return kind == 1 ? damage * AOT_LITTLE_GUN : 0.0f;
@@ -412,7 +466,7 @@ static void AotGear(void* e, int idx, float now)
     }
     else
         h.gas = (std::min)(100.0f, h.gas + (ground ? AOT_GAS_GROUND : AOT_GAS_AIR) * dt);
-    if (!fake && (h.on || h.gas < 99.5f) && now >= h.hudAt)
+    if (!fake && (h.on || h.gas < 99.5f) && now >= h.hudAt && !AotHudShown(e))
     {
         h.hudAt = now + 0.25f;
         char bar[64];
@@ -437,6 +491,7 @@ static void AotFrame()
     }
     if (!active)
         return;
+    AotHudInstall();
     float now = Now();
     auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
     int maxClients = g_pGlobals && *g_pGlobals ? *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS) : 32;
@@ -517,10 +572,11 @@ static bool AotDriveBot(void* bot, BotState& st, float* aim, float& fwd, float& 
     V3 fw;
     unsigned char* tv = Vars(titan);
     V3 nape = AotNape(tv, &fw);
-    // the perch: on top of the titan's box, just behind the neck. A point behind the neck is inside the box (the hull
-    // covers the whole body), so the bots flew face first into the titan and stuck there (third test).
+    // the perch: just over the nape (the neck bone's, it follows the titan's moves), standing on the titan's box. A point
+    // behind the neck is inside the box (the hull covers the whole body), so the bots flew face first into the titan and
+    // stuck there (third test).
     float top = ((float*)(tv + EV_ABSMAX))[2];
-    V3 perch = { nape.x - fw.x * 20.0f, nape.y - fw.y * 20.0f, top + 40.0f };
+    V3 perch = { nape.x - fw.x * 15.0f, nape.y - fw.y * 15.0f, (std::max)(top + 40.0f, nape.z + 50.0f) };
     if (AotHoldsMelee(p) && AotAtNape(tv, eye))
     {
         // there: keep hanging behind the neck and slash it
@@ -562,3 +618,4 @@ static bool AotDriveBot(void* bot, BotState& st, float* aim, float& fwd, float& 
 }
 
 #include "attack_on_titan_titans.inl" // the titans played again: chasing, turning, attacks, the Armored Titan's skills
+#include "attack_on_titan_hud.inl"    // the gear's gas gauge on this PC's HUD

@@ -29,6 +29,15 @@
 // walk's footstep at frame 3). Switching between walking and standing every think restarted the walk at frame 0 again and
 // again: the footstep sounded over and over (fourth test). A walk or a stand now lasts at least TT_DWELL, and the walk's
 // speed changes only by steps, from the frame it is at.
+// The frame: the game advances a monster's pev frame and animtime every think (StudioFrameAdvance). botassist only set
+// them when a sequence started (fifth test), and that broke two things:
+//   - hw.dll's client events (0x02456f60) fire every event from the sequence's start on each drawn frame while the
+//     entity's animtime is still the one its sequence started with (latched sequencetime) and the sequence doesn't
+//     loop: an attack's sound started over and over, "a fraction of it constantly";
+//   - the server places a monster's hitboxes and bones from pev frame (GetBonePosition 0x0245b780 and the traces' studio
+//     hulls): the titans' hitboxes stayed in their first pose while the client showed them walking and striking.
+// TitanAdvance does what StudioFrameAdvance does, every think: frame += elapsed * fps * framerate * 256 / (frames - 1),
+// looped (idle, walk) or held at 255; animtime = now.
 // Untested in game: the turning speeds and the pushes are guesses; the rest is from the tables and the models.
 static const DWORD MP_MONSTER_IDLETHINK = 0x1135c940;
 static const int TT_EV_SEQUENCE = 0x138, TT_EV_FRAME = 0x140, TT_EV_ANIMTIME = 0x144, TT_EV_FRAMERATE = 0x148,
@@ -40,6 +49,30 @@ static const float TT_LITTLE_REACH = 210.0f, TT_LITTLE_ARC = 60.0f;  // centre t
 // sequence numbers of models/monster/littlegiant.mdl and models/monster/giant.mdl
 enum { TL_IDLE = 1, TL_ATTACK1 = 2, TL_ATTACK2 = 3, TL_ATTACK3 = 4, TL_WALK = 6 };
 enum { TA_IDLE = 1, TA_ATTACK1 = 2, TA_ATTACK2 = 3, TA_COMBO = 4, TA_JUMP = 5, TA_GROUND = 6, TA_ROAR = 7, TA_WALK = 9 };
+// their frames (30 fps); dummy, idle and walk loop
+static const int kLittleFrames[7] = { 101, 101, 101, 93, 72, 89, 29 };
+static const int kArmorFrames[10] = { 2, 256, 148, 126, 174, 139, 144, 203, 106, 59 };
+
+static void TitanAdvance(unsigned char* pev, bool little, float now)
+{
+    int seq = F<int>(pev, TT_EV_SEQUENCE);
+    int frames = little ? (seq >= 0 && seq < 7 ? kLittleFrames[seq] : 0) : (seq >= 0 && seq < 10 ? kArmorFrames[seq] : 0);
+    bool loops = seq <= TL_IDLE || seq == (little ? TL_WALK : TA_WALK);
+    float at = F<float>(pev, TT_EV_ANIMTIME);
+    if (at > 0 && now > at && frames > 1)
+    {
+        float f = F<float>(pev, TT_EV_FRAME) + (now - at) * 30.0f * F<float>(pev, TT_EV_FRAMERATE) * 256.0f / (frames - 1);
+        if (f < 0.0f || f >= 256.0f)
+        {
+            if (loops)
+                f -= floorf(f / 256.0f) * 256.0f;
+            else
+                f = f < 0.0f ? 0.0f : 255.0f;
+        }
+        F<float>(pev, TT_EV_FRAME) = f;
+    }
+    F<float>(pev, TT_EV_ANIMTIME) = now;
+}
 
 struct TitanMove
 {
@@ -90,6 +123,8 @@ struct TitanState
     float locoSince = 0;
     V3 lastPos = { 0, 0, 0 };
     float speed = 0; // measured on the ground, smoothed
+    float walkSince = 0, walkFrom = 0; // walking straight on: since when, how far it went (for the log)
+    V3 walkStart = { 0, 0, 0 };
 };
 static std::unordered_map<void*, TitanState> g_titans;
 static std::string g_titansMap;
@@ -104,17 +139,9 @@ static void TitanSequence(unsigned char* monster, unsigned char* pev, TitanState
 {
     if (t.seq == seq && !restart)
     {
-        float old = F<float>(pev, TT_EV_FRAMERATE);
-        if (fabsf(old - rate) > 0.08f) // (small changes would only move the frame the client draws back and forth)
-        {
-            if (frames > 1)
-            {
-                float f = F<float>(pev, TT_EV_FRAME) * (frames - 1) / 256.0f + (now - F<float>(pev, TT_EV_ANIMTIME)) * old * 30.0f;
-                F<float>(pev, TT_EV_FRAME) = fmodf(f, (float)(frames - 1)) * 256.0f / (frames - 1);
-            }
-            F<float>(pev, TT_EV_ANIMTIME) = now;
+        // (frame and animtime are this think's already: TitanAdvance)
+        if (fabsf(F<float>(pev, TT_EV_FRAMERATE) - rate) > 0.08f)
             F<float>(pev, TT_EV_FRAMERATE) = rate;
-        }
         return;
     }
     t.seq = seq;
@@ -230,6 +257,7 @@ static bool TitanThink(void* self)
     F<float>(pev, TT_EV_NEXTTHINK) = now + 1.0f / 30.0f;
     TitanState& t = g_titans[self];
     bool little = kind == 1;
+    TitanAdvance(pev, little, now);
     float dt = t.last > 0 && now > t.last ? (std::min)(now - t.last, 0.1f) : 0.0f;
     t.last = now;
     if (t.little < 0)
@@ -429,12 +457,21 @@ static bool TitanThink(void* self)
         rate = (std::max)(0.3f, (std::min)(1.2f, rate));
         rate = floorf(rate * 10.0f + 0.5f) / 10.0f;
         TitanSequence(monster, pev, t, little ? TL_WALK : TA_WALK, rate, now, false, little ? 29 : 59);
-        static int reports = 0;
-        if (reports < 6 && distant && facing && now - t.locoSince > 2.0f)
+        if (!(distant && facing))
+            t.walkSince = 0;
+        else if (t.walkSince <= 0)
         {
-            reports++;
-            Log("Attack on Titan: %s walks at %.0f units/s (the walk played at %.1f)", little ? "a titan" : "the Armored Titan",
-                t.speed, rate);
+            t.walkSince = now;
+            t.walkStart = at;
+        }
+        else if (now - t.walkSince >= 3.0f)
+        {
+            static int reports = 0;
+            if (reports++ < 6)
+                Log("Attack on Titan: %s walked %.0f units in %.1f s (%.0f units/s; the walk played at %.1f)",
+                    little ? "a titan" : "the Armored Titan", Len2D(at - t.walkStart), now - t.walkSince,
+                    Len2D(at - t.walkStart) / (now - t.walkSince), rate);
+            t.walkSince = 0;
         }
     }
     else

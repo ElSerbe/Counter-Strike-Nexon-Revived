@@ -1537,8 +1537,19 @@ slashed in its nape", "normal weaponries will do chip damage"; the user: the bos
 (AotFrame): right mouse button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns 7 gas a second
 (the video's gauge: 95, 88, 81, 74); two rope beams, one from each hand, meet at the hook (the videos); the lost
 content's giant_sounds/wire_shoot.wav on the shot and gas.wav while pulling (precached with the Snap Blade, its mod.json
-"sounds"); a centre-text gauge. The original gauge's pictures are in the lost content (resource/attackontitan/gasbg,
-gasgauge, gasleft, gaspoint .tga: a dial with the number and a blue bar, bottom centre), not drawn yet.
+"sounds"). The gauge (modes/attack_on_titan_hud.inl): the lost content's pictures (resource/attackontitan/gasbg,
+gasleft, gasgauge, gaspoint .tga: a dial with the number and a blue bar, bottom centre, as in 2014's videos) drawn on
+the HUD of the PC that hosts the match: HUD_Redraw (client.dll 0x02a26b80) is detoured and draws with the VGUI surface
+the way the client draws its own HUD pictures (0x02c7ce00; CreateNewTextureID +0x174, DrawSetTextureFile +0x128,
+DrawSetColor +0xe0, DrawSetTexture +0x140, DrawTexturedRect +0x158, text +0xf8/+0xfc/+0x104/+0x10c). Other players
+get a centre text.
+
+The nape is the models' own: hit group 9 of their hitboxes (littlegiant hitbox 9, giant 4, on "Bip01 Neck"). A Snap
+Blade cut counts at the nape when its trace hits group 9 (custom_weapons.inl keeps the trace's hit group and point
+while the damage is dealt: g_cwHitgroup, g_cwHitPos), or, with no group, when it struck within 48 units of the nape's
+middle: the neck bone (engine GetBonePosition, slot 82) 22 units higher. The bots perch over that point. Before, the
+nape was guessed from the hull box: its top and middle, far from the neck, which sits in front of the body's middle and
+moves a lot (fifth test: bots slashed the air over the titans' heads). littlegiant's hull top is 235 now (was 250).
 Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
 behind the nape, slash; low on gas, back off on foot. The nape counts within 140 units of the eye (110 was out of reach
 from on top of the Armored Titan). The numbers are guesses. `nav/at_attack.navtxt` replaces the
@@ -1564,6 +1575,11 @@ guesses), walk at 205/480 and 205/275 of the walk's speed; normal titans use att
 sound frames (0.6/0.83/0.97 s) and the zt table's damage (90/120/150); the Armored Titan stands 10 s on arrival
 and uses its zbs_sk skills (attack1, attack2, combo, jump attack at a far target, ground smash all around, roar every
 100 s that also hurts the titans), with the table's delays, damage, angles, reach (meters x 39.37) and pushes.
+Frames: TitanAdvance does StudioFrameAdvance's work every think (frame += elapsed x 30 x framerate x 256 / (frames
+- 1), looped or held at 255; animtime = now). botassist set them only when a sequence started (fifth test), so hw.dll's
+client events (0x02456f60: while an entity's animtime equals its latched sequencetime and the sequence doesn't loop,
+every event from frame 0 fires on each drawn frame) replayed an attack's sound over and over, and the server's
+hitboxes and bones (from pev frame) stayed in the sequence's first pose.
 Movement: as the game moves its monsters (CZombiImprov's position update 0x113cf800, from the brain's upkeep, vtable
 slot 0xf4 of CMonsterImprov-derived brains: CZombiImprov 0x117cae60): pev velocity x/y set every think, the engine's
 MOVETYPE_STEP physics moves it. The engine's WalkMove (slot 29) refused every step in the fourth test (it wants
