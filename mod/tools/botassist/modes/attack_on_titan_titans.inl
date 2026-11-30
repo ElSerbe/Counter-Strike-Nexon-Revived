@@ -498,6 +498,7 @@ static void __fastcall HookedMonsterIdleThink(void* self, void* edx)
 {
     if (SafeTitanThink(self))
         return;
+    GuardMonsterTarget(self);
     g_monsterIdleThink(self, edx);
 }
 

@@ -69,3 +69,84 @@ static void PendingKicksFrame()
         g_pendingKicks.erase(g_pendingKicks.begin() + i);
     }
 }
+
+// Clears any monster improv's target pointer (+0x1d2c) pointing to a disconnecting player/bot's private data.
+// Called from HookedClientDisconnect before mp.dll frees the player, so bosses mid-animation (which may not
+// run CMonster::IdleThink within KickSoon's 1 s grace window) and non-KickSoon disconnects cannot keep a
+// dangling pointer (issues #53, #85).
+static void ClearMonsterTargetsFor(void* leavingEdict)
+{
+    if (!leavingEdict || !g_FindEntityInSphere || g_edictToVars < 0 || g_edictToPrivate < 0)
+        return;
+    void* priv = PrivateOf(leavingEdict);
+    if (!priv)
+        return;
+    int cleared = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!e || e == leavingEdict)
+            return;
+        unsigned char* m = (unsigned char*)PrivateOf(e);
+        if (!m || !Readable(m + 0x1294, 4))
+            return;
+        unsigned char* imp = *(unsigned char**)(m + 0x1294);
+        if (!imp || !Readable(imp, 0x1d50))
+            return;
+        if (*(unsigned char**)(imp + 0x1d4c) != m)
+            return;
+        if (*(void**)(imp + 0x1d2c) == priv)
+        {
+            *(void**)(imp + 0x1d2c) = nullptr;
+            cleared++;
+        }
+    });
+    if (cleared > 0)
+        Log("safe_kick: cleared %d monster target(s) pointing to disconnecting player", cleared);
+}
+
+// Safety net right before CMonster::IdleThink (mp.dll+0x135c9fa): verifies that improv->target (+0x1d2c)
+// still points to a live entity with a valid vfunc 0xbc before mp.dll calls through it.
+static bool MonsterTargetAlive(unsigned char* target)
+{
+    if (!Readable(target, 12))
+        return false;
+    unsigned char* vt = *(unsigned char**)target;
+    if (!vt || !Readable(vt, 0xc0))
+        return false;
+    void* fn = *(void**)(vt + 0xbc);
+    if (!fn || !Readable(fn, 1))
+        return false;
+    if (g_edictToVars >= 0 && g_edictToPrivate >= 0)
+    {
+        unsigned char* pev = *(unsigned char**)(target + 8);
+        if (!pev)
+            return false;
+        unsigned char* ed = pev - g_edictToVars;
+        if (!Readable(ed, g_edictToVars + 4) || *(int*)ed /* free */ || PrivateOf(ed) != target)
+            return false;
+    }
+    return true;
+}
+
+static void GuardMonsterTarget(void* monster)
+{
+    __try
+    {
+        unsigned char* m = (unsigned char*)monster;
+        if (!m || !Readable(m + 0x1294, 4))
+            return;
+        unsigned char* imp = *(unsigned char**)(m + 0x1294);
+        if (!imp || !Readable(imp + 0x1d2c, 4))
+            return;
+        unsigned char* target = *(unsigned char**)(imp + 0x1d2c);
+        if (target && !MonsterTargetAlive(target))
+        {
+            *(void**)(imp + 0x1d2c) = nullptr;
+            static int logged = 0;
+            if (logged++ < 10)
+                Log("safe_kick: cleared dangling monster target %p before IdleThink", target);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}

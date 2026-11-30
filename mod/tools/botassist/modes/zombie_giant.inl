@@ -1467,6 +1467,7 @@ static void LogClientEvent(const char* what, void* e)
 static void HookedClientDisconnect(void* e)
 {
     __try { if (e && g_edictToVars >= 0 && ZgActive()) LogClientEvent("disconnects", e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { ClearMonsterTargetsFor(e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_ClientDisconnectTramp(e);
 }
 
