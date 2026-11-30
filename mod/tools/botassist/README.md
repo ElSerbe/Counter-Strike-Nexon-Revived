@@ -1512,9 +1512,9 @@ press per BZ_FIRE_EVERY, no shot within BZ_SELF_RANGE, back off under BZ_BACK_OF
 weapons stay out (UpdateBuying, OnBotCommand).
 
 Maps: bazooka.inl moves mode 21 to column 69 (map_BattleRush, which no mode uses) and CSNZ_Server checks the same 
-column (roomsettings.cpp IsMapValid). Marked there: bk_blackout and the fun modes' arenas (user, 2026-11-29): de_dust2, 
-fun_checkmate (Item Battle), ma_metalgate, ma_quasar (Metal Arena), DM_port, zm_requiem, sm_blizzard (Beast), zt_outcity, 
-zt_greesia (Hide and Seek), sc_cage, sc_soccer01 (Soccer). Left out: the Challenge courses (jump/run), obstacle courses.
+column (roomsettings.cpp IsMapValid). Marked there: bk_blackout only. The fun modes' arenas were marked too for a while
+(de_dust2, fun_checkmate, ma_metalgate, ma_quasar, DM_port, zm_requiem, sm_blizzard, zt_outcity, zt_greesia, sc_cage,
+sc_soccer01); the user saw problems on all of them and had them taken out again (2026-11-30).
 
 ## Cube (zs_cube, Zombie Scenario)
 
