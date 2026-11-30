@@ -41,13 +41,15 @@ struct SfPlayer
     int buttons = 0;
     int rawButtons = 0;    // this frame's buttons as the engine delivered them (the ItemPostFrame hook): before
                            // mp.dll's shared ItemPostFrame clears IN_ATTACK2, so the frame tick sees the click
-    float energy = 0;      // Gravity Repulsor, 0-100 (only the fraction below one point)
-    int lsgGauge = 0;      // its whole points, the PLAYER's own count: mp.dll zeroes the weapon's field
-                           // when the gun is dropped (0x10e662e0), so a re-picked Repulsor would count
-                           // from 0; v0.60 re-writes the field from here every frame (the reference
-                           // tracks the gauge per player, "a Repulsor given to a player is tracked at once")
-    bool lsgTracked = false; // the whole points were taken from a weapon once (the field is ours after)
-    int lsgLevel = -1;     // the map instance the gauge belongs to (a new map starts it at 0 again)
+    float energy = 0;      // Gravity Repulsor: the fraction below one gauge point of the gun being charged
+    void* lsgGaugeOf = nullptr; // the gun that fraction belongs to (its whole points are the gun's own +0x168:
+                           // v0.61 - the launcher's gauge IS that field, its leap zeroes it and its HUD reads
+                           // it, so every Repulsor ENTITY keeps its own count and the count never travels
+                           // with the player; v0.60 kept it per player and a fresh Gravity Repulsor showed the
+                           // Abyss one's charge, the user 2026-12-01. A gun change resets the fraction only.)
+    float lsgOldGravity = 1.0f; // the gravity before the leap's 0.03125 (every exit restores it from here)
+    bool lsgLowGravity = false; // the leap's gravity is in place
+    int lsgLevel = -1;     // the map instance the fraction belongs to (a new map starts it at 0 again)
     int phase = 0;         // 0, 1 leap, 2 hover, 3 strike
     float phaseAt = 0, invulnUntil = 0;
     int leapHits = 0;
@@ -331,18 +333,17 @@ static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound)
             sprintf_s(name, m, g ? "ex" : "");
             model(name); // (all ten are in the game's packs, checked 2026-11-21)
         }
-    for (int g = 0; g < 2; g++) // only when the file could be made: a missing model stops the map
+    for (int g = 0; g < 2; g++) // only when the file can be served: a missing model stops the map
     {
         g_lsgExploSpr[g] = model(g ? "sprites/ef_leapstrikegunex_explo.spr" : "sprites/ef_leapstrikegun_explo.spr");
         g_lsgRing[g] = GameFileExists(kLsgRing[g]);
         if (g_lsgRing[g] && g_fsSelf && g_fsOpen)
         {
-            // v0.60 (the lag while firing): the made flat sprite sat in botassist_tables but the FS
-            // refused to open it loose ("the made file couldn't be opened at all", both pathID
-            // variants), so the ring entities wore a model that never loaded and the client kept
-            // re-trying the failed load for every one of them - continuous fire kept several alive
-            // and the game crawled. An open, not an existence check, decides now: a sprite the FS
-            // cannot serve is not precached and no entity wears it; the TE 0x11 copy stays the ring.
+            // v0.60 (the lag while firing): an entity whose sprite never loads renders nothing and the
+            // client re-tries the failed load every frame, so an OPEN, not an existence check, decides
+            // whether an entity wears it. v0.61: the open now succeeds - the name is served by remap as
+            // the game's own sprite with its type byte oriented (model_aliases.inl) - so this is the
+            // launcher's ring, not a gamble
             void* probe = HookedFsOpenForward(g_fsSelf, kLsgRing[g]);
             if (probe)
                 ((FsCloseFn)(*(void***)g_fsSelf)[0x34 / 4])(g_fsSelf, nullptr, probe);
@@ -491,8 +492,10 @@ static void SfTeSprite(int spriteIndex, void* playerEdict, const float* at)
 
 // the pulse ring around the shooter (the launcher's trace, 2026-11-27: "pulse ring sprites/ef_leapstrikegunex_explo_h.spr
 // (flat, oriented sprite) expanding from the shooter to 260 u in 0.08 s, shown 0.80 s, following him, seen by everybody";
-// "Abyss pulse ring spinning at 360 degrees a second"). 260 u of a 256-px sprite = scale 1.0, from 0.25. The entity
-// (now the launcher's recipe) carries the flat, following, spinning ring; the TE 0x11 copy is the launcher's own
+// "Abyss pulse ring spinning at 360 degrees a second"). The launcher's own numbers (read out of its .data, 2026-12-01):
+// out to 180 u (DAT_00777944) as the Gravity ring, 260 u (DAT_00777948) as the Abyss one, in 0.16 s (DAT_007779fc) /
+// 0.08 s (DAT_00777a00), both shown 0.80 s (DAT_00779e0/e4). 260 u of a 256-px sprite = scale 1.0, from 0.25. The entity
+// (the launcher's recipe) carries the flat, following, spinning ring; the TE 0x11 copy is the launcher's own
 // belt-and-braces fallback, so the ring shows even if a sprite on an entity would not.
 static void SfLsgPulseRing(void* player, bool ex)
 {
@@ -519,17 +522,19 @@ static void SfLsgPulseRing(void* player, bool ex)
             F<float>(v, SF_EV_FRAMERATE) = 0;
             f.start = Now();
             f.scale0 = 0.25f;
-            f.scale1 = 1.0f;    // 260 u
-            f.scaleTime = 0.08f;
+            f.scale1 = ex ? 260.0f / 256.0f : 180.0f / 256.0f; // v0.61: out to 260 u (Abyss) / 180 u (Gravity)
+            f.scaleTime = ex ? 0.08f : 0.16f;                 // (the launcher's .data: 180.0 / 260.0 u, 0.16 / 0.08 s)
             f.spin = ex ? 360 : 0;
         }
     }
     float at[3] = { eye.x, eye.y, eye.z };
-    // the TE copy uses the game's OWN ring sprite (in the packs, always openable): the derived flat one
-    // can't be opened by the FS as a loose file ("couldn't be opened at all"), and with g_lsgRing false
-    // no entity wears it at all - this copy is the pulse ring that draws
-    SfTeSprite(g_lsgExploSpr[ex ? 1 : 0] ? g_lsgExploSpr[ex ? 1 : 0] : g_lsgRingIdx[ex ? 1 : 0],
-               *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
+    // the TE copy uses the game's OWN ring sprite (in the packs, always openable). v0.61: it goes out only
+    // when the flat sprite could not be served (the launcher's own fallback condition: "%s missing on this
+    // map -> view-parallel ... + shooter's TE_SPRITE copy") - with the remap the entity ring draws, and the
+    // billboard at the eye (the "vertical tilted ring" seen while backing up, v0.60's only ring) is gone
+    if (!g_lsgRing[ex ? 1 : 0])
+        SfTeSprite(g_lsgExploSpr[ex ? 1 : 0] ? g_lsgExploSpr[ex ? 1 : 0] : g_lsgRingIdx[ex ? 1 : 0],
+                   *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
 }
 
 // the round itself: the projectile sprite flying from the gun to where the shot lands
@@ -634,7 +639,21 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
     V3 from = Eye(player) + SfAim(player) * 24.0f - V3{ 0, 0, 8 };
     float speed = SfProp(weapon, LSGP_PROJ_SPEED, 2000.0f);
     SfSound(*(void**)(Vars(player) + EV_CONTAINING_ENTITY), ex ? "weapons/leapstrikegunex-1.wav" : "weapons/leapstrikegun-1.wav");
-    SfLsgPulseRing(player, ex); // the ring around the shooter: 260 u in 0.08 s, 0.80 s, following, the Abyss's spins
+    SfLsgPulseRing(player, ex); // the ring around the shooter: out to 180/260 u in 0.16/0.08 s, 0.80 s, following, the Abyss's spins
+    // v0.61, the launcher's own per-shot pulse (FUN_00464000, its trace: "Abyss shot: projectile 2000 u/s +
+    // pulse 10.0 m (damage 314, N hit(s))"): every shot also hurts the enemies around the SHOOTER - a plain
+    // radius damage with AModeExploRadius (10 m) and AModeExploDamage (11 / 314 / 666), the hover's
+    // AModeExploDamageBModeRatio (x2) on top of it; that payload's knockback fields are all zero. v0.60 had
+    // only the visuals: the ring hurt nothing at all (the user, 2026-12-01)
+    int si = SfIndex(player);
+    float pulseDmg = SfPropMode(weapon, LSGP_AMODE_DMG, LSGP_AMODE_DMG_Z, LSGP_AMODE_DMG_S, 11.0f, 314.0f, 666.0f) *
+                     (si && g_sf[si].phase == 2 ? SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f) : 1.0f);
+    int pulseHits = SfArea(Origin(player), player, pulseDmg, SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, 0,
+                           0, 0);
+    static int pulses = 0;
+    if (pulses++ < 10)
+        Log("repulsor: shot pulse: %d hit(s), damage %.0f within %.0f u of the shooter%s", pulseHits, pulseDmg,
+            SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, si && g_sf[si].phase == 2 ? " (x2: hovering)" : "");
     float dist = Len(at - from);
     float flight = speed > 100.0f ? dist / speed : 0.0f;
     if (flight > 0.05f)
@@ -809,7 +828,9 @@ static void SfLsgStrike(void* player, void* weapon, SfPlayer& s, float now)
     SfLsgAttach(player, s, "fall");
 }
 
-// where the leap goes: the aim, at least half of LeapMinPitch up (v0.58: "leap pitch >= 0.5 x LeapMinPitch")
+// where the leap goes: the aim's pitch, at least half of LeapMinPitch up (the launcher's own log line:
+// "Repulser Leap aimed low: raised to the lowest pitch, 12.5 degrees up (LeapMinPitch 25 x 0.5)" and its
+// live leaps, "930 u/s for 0.75 s, pitch 28" / "500 u/s ... pitch 39": the aim's pitch, clamped, its speed)
 static V3 SfLsgLeapVelocity(void* player, void* weapon)
 {
     V3 aim = SfAim(player);
@@ -871,17 +892,25 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             // a new map/match starts the gauge over, as when the reference gives the gun ("tracked
             // at once ... gauge 0"); the level counter is the fx's own way to tell instances apart
             s.lsgLevel = g_nav.level;
-            s.lsgGauge = 0;
             s.energy = 0;
-            s.lsgTracked = false;
+            s.lsgGaugeOf = nullptr;
             s.lsgFullTold = false;
         }
-        if (!s.lsgTracked)
+        if (s.lsgGaugeOf != ew)
         {
-            s.lsgTracked = true;
-            s.lsgGauge = *energy; // the first contact takes the field's whole points (0 at a give)
+            // v0.61: a different gun's fraction. The whole points ARE the gun's +0x168 (the launcher's own
+            // store: its leap zeroes that field, its HUD reads it): a give starts at 0, mp.dll's drop reset
+            // (0x10e662e0) leaves a re-picked gun at 0, and a second Repulsor keeps its own count - the
+            // gauge never travels with the player, so the "exactly the same gauge on another Repulsor" of
+            // v0.60's player copy (the user, 2026-12-01) cannot happen any more
+            s.lsgGaugeOf = ew;
+            s.energy = 0;
+            s.lsgFullTold = *energy >= 100;
         }
-        if (s.lsgGauge < 100)
+        int gauge = *energy;
+        if (gauge < 0 || gauge > 100) // (a re-used entity's garbage)
+            gauge = 0;
+        if (gauge < 100)
         {
             float interval = SfPropMode(ew, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
                                         0.25f);
@@ -890,25 +919,22 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             if (add > 0)
             {
                 s.energy -= add;
-                int was = s.lsgGauge;
-                s.lsgGauge = (std::min)(100, s.lsgGauge + add);
-                if (was < 100 && s.lsgGauge >= 100 && !s.lsgFullTold)
+                int was = gauge;
+                gauge = (std::min)(100, gauge + add);
+                if (was < 100 && gauge >= 100 && !s.lsgFullTold)
                 {
                     s.lsgFullTold = true;
                     Log("repulsor: gauge full (100): the right click starts the Repulser Leap");
                 }
             }
         }
-        if (*energy != s.lsgGauge)
-            // v0.60: the gauge is the PLAYER's, not the weapon field's - mp.dll zeroes the field on a
-            // drop (0x10e662e0), so a dropped and re-taken Repulsor counted from 0; the field is
-            // rewritten from here every frame (the reference tracks the gauge per player)
-            *energy = s.lsgGauge;
+        if (*energy != gauge)
+            *energy = gauge; // the field is the gauge: the HUD (client.dll reads +0x168) is always current
     }
     if (active && energy && (pressed & SF_IN_ATTACK2))
     {
-        Log("repulsor: right click (energy %d, phase %d)", s.lsgGauge, s.phase);
-        if (s.phase == 0 && s.lsgGauge >= 100)
+        Log("repulsor: right click (energy %d, phase %d)", *energy, s.phase);
+        if (s.phase == 0 && *energy >= 100)
         {
             // Repulsor Leap: the enemies around are hurt and pushed, then the player is thrown where he aims
             s.leapHits = SfArea(Origin(player), player,
@@ -922,9 +948,18 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             s.leapFor = SfPropMode(weapon, LSGP_LEAP_TIME, LSGP_LEAP_TIME_Z, LSGP_LEAP_TIME_S, 0.75f, 0.75f, 0.75f);
             Log("repulsor: Repulser Leap: blast %d hit(s), %.0f u/s for %.2f s", s.leapHits, Len(s.leapVel), s.leapFor);
             vel[0] = s.leapVel.x, vel[1] = s.leapVel.y, vel[2] = s.leapVel.z;
+            // v0.61 (the user, 2026-12-01: the leap went flat where he looked, not diagonally up): the
+            // launcher's own push (f_leap) writes the velocity once, with the player's gravity made 0.03125
+            // (max of its .data DAT_00827d3c and the gun's gravity prop, a row this game doesn't have) and
+            // FL_ONGROUND cleared (`pev+0x1c8 &= ~0x200`, its old gravity kept in the module state +0x38).
+            // The walk code zeroes a grounded player's vertical speed, so v0.60's leap - ground flag on,
+            // gravity 1.0 - was a horizontal dash the way the player looked
+            s.lsgOldGravity = F<float>(v, SF_EV_GRAVITY);
+            F<float>(v, SF_EV_GRAVITY) = 0.03125f;
+            s.lsgLowGravity = true;
+            F<int>(v, EV_FLAGS) &= ~SF_FL_ONGROUND;
             *energy = 0;
             s.energy = 0;
-            s.lsgGauge = 0;
             s.lsgFullTold = false;
             s.phase = 1;
             s.phaseAt = now;
@@ -958,6 +993,10 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
         }
         else
         {
+            // (v0.61: the leap's gravity back too, not only the hover's)
+            if (s.lsgLowGravity)
+                F<float>(v, SF_EV_GRAVITY) = s.lsgOldGravity;
+            s.lsgLowGravity = false;
             s.phase = 0;
             s.energy = 0;
         }
@@ -966,7 +1005,9 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     {
         if (!active)
         {
-            F<float>(v, SF_EV_GRAVITY) = 1.0f;
+            if (s.lsgLowGravity)
+                F<float>(v, SF_EV_GRAVITY) = s.lsgOldGravity; // (v0.61: the player's own gravity, not a bare 1.0)
+            s.lsgLowGravity = false;
             s.phase = 0;
         }
         else if (now - s.phaseAt >= SfLsgHoverS() || ground)
@@ -995,7 +1036,9 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     {
         if (ground || now - s.phaseAt > 3.0f)
         {
-            F<float>(v, SF_EV_GRAVITY) = 1.0f;
+            if (s.lsgLowGravity)
+                F<float>(v, SF_EV_GRAVITY) = s.lsgOldGravity; // (v0.61: the player's own gravity, not a bare 1.0)
+            s.lsgLowGravity = false;
             float strike = SfPropMode(weapon, LSGP_AMODE_DMG, LSGP_AMODE_DMG_Z, LSGP_AMODE_DMG_S, 11.0f, 314.0f, 666.0f) *
                            SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f);
             int hits = SfArea(Origin(player) - V3{ 0, 0, 30 }, player, strike,
@@ -1016,14 +1059,15 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             SfLsgAttachOff(s);
             // energy back for the enemies the leap and the strike hit: the reference's trace says
             // "+15 per enemy, cap 80 per leap" ("fall strike hit 1 enemy(ies) -> gauge +15 (cap 80
-            // per leap)"); v0.60: it goes to the player's gauge (the field is rewritten next frame)
-            s.lsgGauge = (std::max)(s.lsgGauge, (std::min)((int)SfProp(weapon, LSGP_MAX_SPECIAL, 80.0f),
-                                                           15 * (s.leapHits + hits)));
+            // per leap)") - added INTO this gun's own field (v0.61), the launcher's gauge store
             if (energy)
-                *energy = s.lsgGauge;
+            {
+                int refund = (std::min)((int)SfProp(weapon, LSGP_MAX_SPECIAL, 80.0f), 15 * (s.leapHits + hits));
+                *energy = (std::min)(100, *energy + refund);
+            }
             if (active)
                 Log("repulsor: energy from hits: %d enemy(ies) -> gauge %d (cap 80 per leap)",
-                    s.leapHits + hits, s.lsgGauge);
+                    s.leapHits + hits, energy ? *energy : 0);
         }
         else if (vel[2] > -1600.0f)
             vel[2] = -1600.0f;
@@ -1561,8 +1605,9 @@ static void SfFrame()
         s.lastFrame = now;
         if (!Alive(e))
         {
-            if (s.phase >= 2)
-                F<float>(Vars(e), SF_EV_GRAVITY) = 1.0f; // (hovering or falling: the gravity back)
+            if (s.phase >= 2 || s.lsgLowGravity) // (leaping, hovering or falling: the gravity back; v0.61
+                F<float>(Vars(e), SF_EV_GRAVITY) = s.lsgOldGravity > 0.0f ? s.lsgOldGravity : 1.0f; // the leap set it too)
+            s.lsgLowGravity = false;
             s.phase = 0;
             s.rawButtons = 0; // (no ItemPostFrame while dead: drop the stash, not a click of the next life)
             s.blastWeapon = nullptr;

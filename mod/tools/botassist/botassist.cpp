@@ -6631,6 +6631,14 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
         *(float*)(bs.ownProfile + 0x68));
 }
 
+// the launcher's own zombie-mode list (read out of its .data, 2026-12-01: 0x777000): 25 entries. botassist's old
+// list (24) both had wrong members ({15,17,28,37,52,59} are not zombie modes there) and lacked real ones
+// ({11,13,41,46,47,55,60}): fixed here once for every caller (ZombieMode is also the team-swap guard's, so the
+// list is above it). The launcher's co-op/scenario list (0x777100) is {15,17,48,59}; botassist's own co-op
+// handling keeps using the CoopModes ini (bot spawns), not this.
+static const int ZOMBIE_MODES[] = { 8, 9, 11, 13, 14, 20, 24, 29, 30, 32, 35, 36, 41, 43, 44, 45, 46, 47, 51,
+                                   54, 55, 56, 57, 58, 60 };
+
 // Modes that swap the teams in the middle of the match give everyone the default character of the new team
 // (mp.dll 0x114d66e1: class number = class table vfunc 0x24(team), male, then player vfunc 0x220 sets the model).
 // A bot that ends up on the other team with that default character gets a character of its new team instead:
@@ -6638,9 +6646,7 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
 // alone (infection changes the team and the model).
 static bool ZombieMode(int mode)
 {
-    static const int zombie[] = { 8, 9, 14, 15, 17, 20, 24, 28, 29, 30, 32, 35, 36, 37, 43, 44, 45, 51, 52, 54, 56,
-                                  57, 58, 59 };
-    for (int z : zombie)
+    for (int z : ZOMBIE_MODES)
         if (mode == z)
             return true;
     return false;
