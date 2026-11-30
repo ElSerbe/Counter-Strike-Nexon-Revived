@@ -217,6 +217,9 @@ struct CwDef
     int idle = -1, draw = -1;
     float drawTime = 0.75f;
     std::vector<std::string> drawSounds;
+    std::string hudFile;   // a HUD sprite list (sprites/knife_<name>.txt: "sprite x y w h"), for the weapon's icon
+    std::string hudSprite; // read from it at precache: the sprite's name, its rectangle
+    int hudRect[4] = { 0, 0, 0, 0 }; // left, right, top, bottom (the client's wrect_t)
     CwAttack primary, secondary;
     std::vector<float> seqTime; // seconds of each view model sequence
     std::vector<bool> seqLoop;
@@ -323,6 +326,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         d.drawName = draw.empty() ? "" : draw[0];
         d.drawTime = (float)w.num("drawTime", 0.75);
         d.drawSounds = CwStrings(w.get("drawSounds"));
+        d.hudFile = w.str("hud");
         CwReadAttack(w.get("primary"), d.primary);
         CwReadAttack(w.get("secondary"), d.secondary);
         if (d.id.empty() || d.viewModel.empty())
@@ -508,6 +512,33 @@ static std::vector<std::string> CwDefSounds(const CwDef& d)
     return sounds;
 }
 
+// the icon: the first line of the HUD sprite list ("giantknife_hud 0 0 170 45"), when its sprite is in the files
+static void CwReadHud(CwDef& d)
+{
+    d.hudSprite.clear();
+    std::string text;
+    if (d.hudFile.empty() || !GameFileRead(d.hudFile.c_str(), text))
+    {
+        if (!d.hudFile.empty())
+            Log("custom weapons: '%s': %s isn't in the game's files (the knife's icon stays)", d.id.c_str(), d.hudFile.c_str());
+        return;
+    }
+    char name[64] = {};
+    int x = 0, y = 0, w = 0, h = 0;
+    if (sscanf(text.c_str(), "%63s %d %d %d %d", name, &x, &y, &w, &h) != 5 || w <= 0 || h <= 0 ||
+        !GameFileExists(("sprites/" + std::string(name) + ".spr").c_str()))
+    {
+        Log("custom weapons: '%s': %s doesn't name a sprite the game has (the knife's icon stays)", d.id.c_str(),
+            d.hudFile.c_str());
+        return;
+    }
+    d.hudSprite = name;
+    d.hudRect[0] = x;
+    d.hudRect[1] = x + w;
+    d.hudRect[2] = y;
+    d.hudRect[3] = y + h;
+}
+
 // from the map precache hook (grenade_fixes.inl), every map: the mods read again, the weapons of this map precached
 static void CwPrecache(PrecacheFn model, PrecacheFn sound)
 {
@@ -558,6 +589,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
             if (std::find(missing.begin(), missing.end(), s) == missing.end())
                 sound(CwIntern(s));
         CwReadSequences(d);
+        CwReadHud(d);
         d.idle = CwSequence(d, d.idleName);
         d.draw = CwSequence(d, d.drawName);
         for (CwAttack* a : { &d.primary, &d.secondary })
@@ -895,8 +927,10 @@ static void CwFrame()
     }
 }
 
+static void SafeCwHudFrame();
 static void SafeCwFrame()
 {
+    SafeCwHudFrame(); // (custom_weapons.inl, below: the name and icon on this client's HUD)
     __try
     {
         CwFrame();
@@ -906,6 +940,187 @@ static void SafeCwFrame()
         static int faults = 0;
         if (faults++ < 5)
             Log("custom weapons: exception 0x%08lX in the frame (ignored)", GetExceptionCode());
+    }
+}
+
+// ---- the weapon's name and icon on this client's HUD
+// client.dll keeps the melee weapon's HUD data per knife index (the knife row this client was told: 0x03b60df8):
+// its icon's sprite (0x03b60dfc + index*4) and rectangle (0x03b61014 + index*16: left, right, top, bottom), loaded
+// at each map from sprites/<name>.txt or sprites/weapon_<name>.txt (0x02a233d0 -> 0x02a20320 / 0x02a20550; 134 slots),
+// and copied into the HUD's current icon by 0x02a590f0 (stdcall index). The weapon's name in the weapon selection
+// comes from 0x02a1f7d0 (stdcall client weapon, SimpleUString out: for the knife, weapon +0x9c == 29, the item of
+// that knife index, "<slot> <name>"; SimpleUString: +0 text or its pointer when +0x14 capacity > 7, +0x10 length,
+// UTF-16). While this player's knife carries a custom weapon, botassist puts the weapon's icon in that knife index's
+// slot (the game's own values are put back after) and its name in the selection. Done from the server frame: on this
+// PC's own match that's the game's thread (a sprite is loaded through the engine's SPR_Load, 0x03a83998). On a match
+// hosted by someone else nothing changes yet.
+static const DWORD CL_KNIFE_INDEX = 0x03b60df8, CL_HUD_SPRITE = 0x03b60dfc, CL_HUD_RECT = 0x03b61014,
+                   CL_SPR_LOAD = 0x03a83998, CL_HUD_REFRESH = 0x02a590f0, CL_WEAPON_NAME = 0x02a1f7d0;
+static const int CL_HUD_SLOTS = 134, CL_WEAPON_ID = 0x9c, CL_ID_KNIFE = 29;
+typedef int (*ClSprLoadFn)(const char* name);
+typedef void(__stdcall* ClHudRefreshFn)(int index);
+typedef void(__stdcall* ClWeaponNameFn)(void* weapon, void* out);
+static ClWeaponNameFn g_clWeaponName;
+static wchar_t g_cwHudName[64]; // the custom weapon's name while this player's knife carries one ("": the game's)
+
+struct CwHud
+{
+    DWORD delta = 0;
+    bool checked = false, ok = false;
+    int applied = -1; // the knife index whose slot holds our icon
+    int origSprite = 0, origRect[4] = {}, ourSprite = 0, ourRect[4] = {};
+    std::string loadedFor; // "<map>|<sprite>" the sprite handle was loaded for
+};
+static CwHud g_cwHud;
+
+static void CwSetUString(unsigned char* str, const wchar_t* name)
+{
+    if (!Readable(str, 0x18))
+        return;
+    unsigned size = *(unsigned*)(str + 0x10), cap = *(unsigned*)(str + 0x14);
+    if (cap < 1 || cap > 0x10000 || size > cap)
+        return;
+    unsigned short* buf = cap > 7 ? *(unsigned short**)str : (unsigned short*)str;
+    if (!Readable(buf, (cap + 1) * 2))
+        return;
+    unsigned pre = 0; // the slot number and its space are kept
+    while (pre < size && buf[pre] >= '0' && buf[pre] <= '9')
+        pre++;
+    if (pre && pre < size && buf[pre] == ' ')
+        pre++;
+    else
+        pre = 0;
+    unsigned n = (unsigned)wcslen(name);
+    if (pre + n > cap)
+        n = cap - pre; // (the text can't grow past its buffer: a longer name is cut)
+    memcpy(buf + pre, name, n * 2);
+    buf[pre + n] = 0;
+    *(unsigned*)(str + 0x10) = pre + n;
+}
+
+static void __stdcall HookedClWeaponName(void* weapon, void* out)
+{
+    g_clWeaponName(weapon, out);
+    __try
+    {
+        if (g_cwHudName[0] && weapon && Readable((unsigned char*)weapon + CL_WEAPON_ID, 4) &&
+            *(int*)((unsigned char*)weapon + CL_WEAPON_ID) == CL_ID_KNIFE)
+            CwSetUString((unsigned char*)out, g_cwHudName);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+// client.dll as expected: the HUD refresh reads the icon table, the name function starts as it did
+static bool CwHudCheck(DWORD delta)
+{
+    unsigned char* refresh = (unsigned char*)(CL_HUD_REFRESH + delta);
+    unsigned char* name = (unsigned char*)(CL_WEAPON_NAME + delta);
+    const unsigned char r[] = { 0x55, 0x8b, 0xec, 0x8b, 0x4d, 0x08, 0x8b, 0x04, 0x8d };
+    const unsigned char n[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 };
+    if (!Readable(refresh, 13) || memcmp(refresh, r, sizeof(r)) || *(DWORD*)(refresh + 9) != CL_HUD_SPRITE + delta)
+        return false;
+    if (!Readable(name, 10) || (memcmp(name, n, sizeof(n)) && name[0] != 0xe9))
+        return false;
+    return true;
+}
+
+static void CwHudRestore()
+{
+    CwHud& h = g_cwHud;
+    if (h.applied < 0)
+        return;
+    int* sprite = (int*)(CL_HUD_SPRITE + h.delta) + h.applied;
+    int* rect = (int*)(CL_HUD_RECT + h.delta) + h.applied * 4;
+    if (*sprite == h.ourSprite) // (a new map's HUD reload already put the game's own back)
+    {
+        *sprite = h.origSprite;
+        memcpy(rect, h.origRect, sizeof(h.origRect));
+        ((ClHudRefreshFn)(CL_HUD_REFRESH + h.delta))(h.applied);
+    }
+    h.applied = -1;
+}
+
+static void CwHudFrame()
+{
+    CwHud& h = g_cwHud;
+    HMODULE cl = GetModuleHandleA("client.dll");
+    if (!cl)
+        return;
+    if (!h.checked)
+    {
+        h.checked = true;
+        IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)((unsigned char*)cl + ((IMAGE_DOS_HEADER*)cl)->e_lfanew);
+        h.delta = (DWORD)cl - nt->OptionalHeader.ImageBase;
+        h.ok = CwHudCheck(h.delta);
+        if (h.ok && *(unsigned char*)(CL_WEAPON_NAME + h.delta) == 0x55)
+            g_clWeaponName =
+                (ClWeaponNameFn)DetourCdecl((unsigned char*)(CL_WEAPON_NAME + h.delta), 10, (void*)HookedClWeaponName);
+        Log("custom weapons: %s", h.ok ? "their names and icons go on this client's HUD"
+                                        : "client.dll isn't the expected one: the HUD keeps the knife's name and icon");
+    }
+    if (!h.ok)
+        return;
+    // this player's custom weapon (a match on this PC)
+    const CwDef* d = nullptr;
+    void* you = YourEdict();
+    int i = you ? CwIndex(you) : 0;
+    if (i && g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() && g_cwDefs[g_cw[i].def].ready && CwMapIsCurrent())
+        d = &g_cwDefs[g_cw[i].def];
+    if (!d)
+    {
+        g_cwHudName[0] = 0;
+        CwHudRestore();
+        return;
+    }
+    if (!MultiByteToWideChar(CP_UTF8, 0, d->name.c_str(), -1, g_cwHudName, 63))
+        g_cwHudName[0] = 0;
+    int index = *(int*)(CL_KNIFE_INDEX + h.delta);
+    if (d->hudSprite.empty() || index < 0 || index >= CL_HUD_SLOTS)
+    {
+        CwHudRestore();
+        return;
+    }
+    std::string want = g_cwMap + "|" + d->hudSprite;
+    if (h.loadedFor != want)
+    {
+        CwHudRestore();
+        std::string file = "sprites/" + d->hudSprite + ".spr";
+        h.ourSprite = ((ClSprLoadFn) * (void**)(CL_SPR_LOAD + h.delta))(file.c_str());
+        memcpy(h.ourRect, d->hudRect, sizeof(h.ourRect));
+        h.loadedFor = want;
+        Log("custom weapons: HUD icon %s loaded for the %s (sprite %d, knife index %d)", d->hudSprite.c_str(),
+            d->name.c_str(), h.ourSprite, index);
+    }
+    if (h.ourSprite <= 0)
+        return;
+    if (h.applied >= 0 && h.applied != index)
+        CwHudRestore();
+    int* sprite = (int*)(CL_HUD_SPRITE + h.delta) + index;
+    int* rect = (int*)(CL_HUD_RECT + h.delta) + index * 4;
+    if (h.applied == index && *sprite == h.ourSprite && !memcmp(rect, h.ourRect, sizeof(h.ourRect)))
+        return;
+    // ours put in (again, if the game reloaded its HUD meanwhile): the game's own values kept for later
+    h.origSprite = *sprite;
+    memcpy(h.origRect, rect, sizeof(h.origRect));
+    *sprite = h.ourSprite;
+    memcpy(rect, h.ourRect, sizeof(h.ourRect));
+    ((ClHudRefreshFn)(CL_HUD_REFRESH + h.delta))(index);
+    h.applied = index;
+}
+
+static void SafeCwHudFrame()
+{
+    __try
+    {
+        CwHudFrame();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("custom weapons: exception 0x%08lX on the HUD (ignored)", GetExceptionCode());
     }
 }
 

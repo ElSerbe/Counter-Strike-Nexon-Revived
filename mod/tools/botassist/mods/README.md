@@ -29,6 +29,7 @@ The game can only hold weapons of its own classes. A custom weapon rides on one 
       "maps": ["at_attack", "zm_*"],         // optional: only these maps (a trailing * matches the start); none = every map
       "viewModel": "models/v_myblade.mdl",   // first person
       "playerModel": "models/p_myblade.mdl", // third person (optional)
+      "hud": "sprites/knife_myblade.txt",    // optional: its HUD icon, a sprite list whose first line is "sprite x y w h"
       "idle": "idle",                        // animation names in the view model, or numbers
       "draw": "draw",
       "drawTime": 0.8,                       // seconds before the first attack
@@ -54,7 +55,7 @@ The game can only hold weapons of its own classes. A custom weapon rides on one 
 }
 ```
 
-Sound names are relative to `sound/`. A weapon whose models aren't in the game's files is left out of that map, and a missing sound is left silent; both are written to `Bin\botassist.log`.
+While your knife carries a custom weapon, the weapon selection shows its `name` and the HUD its icon (on a match hosted on your own PC). Sound names are relative to `sound/`. A weapon whose models aren't in the game's files is left out of that map, and a missing sound is left silent; both are written to `Bin\botassist.log`.
 
 ## Files
 

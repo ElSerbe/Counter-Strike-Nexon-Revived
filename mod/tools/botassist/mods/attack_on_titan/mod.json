@@ -11,6 +11,7 @@
       "maps": ["at_attack"],
       "viewModel": "models/v_giantknife.mdl",
       "playerModel": "models/p_giantknife.mdl",
+      "hud": "sprites/knife_giantknife.txt",
       "idle": "idle",
       "draw": "draw",
       "drawTime": 0.9,

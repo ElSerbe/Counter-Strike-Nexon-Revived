@@ -1580,6 +1580,14 @@ times); nothing of the game is taken over. While it's in hand, botassist:
   "spread") after "hitDelay", CBaseEntity::TakeDamage (vtable +0x44, DMG_SLASH) on the first thing that takes damage, so
   the game's rules, the weapon balance and the modes' rules (Attack on Titan's napes) apply; blood or sparks;
 - plays the idle again when an action ends.
+Hits go the way ApplyMultiDamage deals them (ClearMultiDamage 0x11523bc0, then 0x1151aa50 with the multi-damage hit info
+0x11d463ec): a monster's TakeDamage (0x107ed3f0) reads that hit info, and calling it with none faulted. No temporary
+effects of botassist's own: a TE_BLOODSTREAM after a hit dropped the client ("Illegible server message - svc_bad").
+The HUD (a match on this PC): client.dll keeps the melee weapon's icon per knife index (0x03b60df8; sprite 0x03b60dfc,
+rectangle 0x03b61014, 134 slots, loaded at each map from sprites/<name>.txt / weapon_<name>.txt by 0x02a20320 /
+0x02a20550, copied into the HUD by 0x02a590f0) and names it in the weapon selection through 0x02a1f7d0 (the item of
+that knife index). While this player's knife carries a custom weapon, its "hud" sprite list's icon goes in that slot
+(the game's own put back after) and 0x02a1f7d0 is detoured to write its name.
 Animation names are looked up in the view model's sequences (read through the game's file system: the .mdl in the
 .nar). The engine keeps the pointers it's given (precached names, viewmodel/weaponmodel string offsets), so every name
 comes from a pool that's never freed (CwIntern), and nothing new is precached after a map's start (a grenade's late
