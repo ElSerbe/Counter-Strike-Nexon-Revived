@@ -36,21 +36,28 @@ COSTUMES = {"HeadCostume", "BackCostume", "ArmCostume", "PelvisCostume", "PetCos
 def load():
     items = esa.load_items()
     out = tempfile.mkdtemp(prefix="gen_decoders_")
-    esa.run_nartool(["resource/cso_na_en.txt"], out)
+    icon_paths = sorted({f"gfx/vgui/basket/{it['resource']}.tga" for it in items.values() if it["resource"]})
+    esa.run_nartool(["resource/cso_na_en.txt"] + icon_paths, out)
     names = esa.load_names(os.path.join(out, "resource", "cso_na_en.txt"))
 
     def name(i):
         res = items[i]["resource"]
         return names.get(("csow_" + res).lower()) or names.get(("cso_item_name_" + res).lower())
 
-    return items, name
+    def has_icon(i):
+        res = items[i]["resource"]
+        return bool(res) and os.path.exists(os.path.join(out, "gfx", "vgui", "basket", res + ".tga"))
+
+    return items, name, has_icon
 
 
-def pools(items, name):
+def pools(items, name, has_icon):
     p = {k: [] for k in ("w1", "w2", "w3", "w4", "w5", "w6", "c1", "c2", "c3", "c4", "c5", "cost", "zskin", "paint")}
     for i, it in items.items():
         row = it["row"]
-        if not name(i) or it["resource"].startswith("vxl"):
+        if not name(i) or it["resource"].startswith("vxl") or not has_icon(i):
+            continue
+        if any(k.startswith("1 =") and v.strip() == "2" for k, v in row.items()):
             continue
         if it["class"] == "Equipment" and row.get("InGameItem") != "1":
             continue
@@ -191,8 +198,8 @@ def block_of(text, key):
 
 
 def main():
-    items, name = load()
-    p = pools(items, name)
+    items, name, has_icon = load()
+    p = pools(items, name, has_icon)
     print("pools:", {k: len(v) for k, v in p.items()})
     old = open(ITEMBOX, encoding="utf-8").read()
     parts = []

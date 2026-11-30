@@ -185,7 +185,7 @@
 					{ "ItemID": 59, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 73, "Cost": 6, "Repeatable": true, "Days": 1 }, { "ItemID": 108, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 182, "Cost": 4, "Repeatable": true, "Days": 1 }, { "ItemID": 180, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 181, "Cost": 4, "Repeatable": true, "Days": 1 }, { "ItemID": 455, "Cost": 4, "Repeatable": true, "Days": 1 }
 				] },
 				{ "Unlock": 0, "Title": "Battlefield tools", "Items": [
-					{ "ItemID": 76, "Cost": 4, "Repeatable": true, "Days": 7 }, { "ItemID": 109, "Cost": 4, "Repeatable": true, "Days": 7 }, { "ItemID": 110, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 439, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 537, "Cost": 3, "Repeatable": true, "Days": 7 }
+					{ "ItemID": 76, "Cost": 4, "Repeatable": true, "Days": 7 }, { "ItemID": 109, "Cost": 4, "Repeatable": true, "Days": 7 }, { "ItemID": 439, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 537, "Cost": 3, "Repeatable": true, "Days": 7 }
 				] },
 				{ "Unlock": 0, "Title": "Room host options", "Items": [
 					{ "ItemID": 58, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 62, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 75, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 78, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 86, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 112, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 116, "Cost": 2, "Repeatable": true, "Days": 7 }, { "ItemID": 178, "Cost": 2, "Repeatable": true, "Days": 7 }
@@ -1024,7 +1024,7 @@
 					{ "ItemID": 158, "Cost": 45 }, { "ItemID": 8051, "Cost": 75 }, { "ItemID": 8321, "Cost": 100 }, { "ItemID": 611, "Cost": 100 }
 				] },
 				{ "Unlock": 110, "Items": [
-					{ "ItemID": 283, "Cost": 225 }, { "ItemID": 763, "Cost": 225 }, { "ItemID": 582, "Cost": 165 }, { "ItemID": 6007, "Cost": 75 }, { "ItemID": 6009, "Cost": 90 }
+					{ "ItemID": 283, "Cost": 225 }, { "ItemID": 763, "Cost": 225 }, { "ItemID": 582, "Cost": 165 }
 				] }
 			]
 		},
