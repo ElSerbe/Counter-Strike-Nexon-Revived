@@ -93,11 +93,31 @@ static std::string DerivedFile(void* self, const std::string& n, const char* pat
     return "";
 }
 
-// whether the game can open `name` (with botassist's additions); the server must not precache what isn't there
+// whether the game can open `name` (with botassist's additions); the server must not precache what isn't there.
+// 2026-11-30: a file DerivedFile can make (or already made) counts as existing - asking the FS for it before it
+// was ever opened returned false while the file sat in botassist_tables, and the Repulsor's ring was skipped
+// silently (the documented "ring 0/0" trap: two existence checks that disagree).
 static bool GameFileExists(const char* name)
 {
     if (!g_fsSelf || !g_fsOpen)
         return false;
+    std::string n = name ? name : "";
+    for (auto& ch : n)
+        ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
+    static const char* kDerived[][2] = {
+        { "sprites/ef_leapstrikegun_explo_h.spr", "sprites/ef_leapstrikegun_explo.spr" },
+        { "sprites/ef_leapstrikegunex_explo_h.spr", "sprites/ef_leapstrikegunex_explo.spr" } };
+    for (auto& d : kDerived)
+        if (n == d[0])
+        {
+            std::string path = std::string(g_dir) + "botassist_tables\\sprites\\" + (strrchr(d[0], '/') + 1);
+            if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
+                return true;                  // already made
+            void* s = HookedFsOpenForward(g_fsSelf, d[1]); // the game's own file it is made from
+            if (s)
+                ((FsCloseFn)(*(void***)g_fsSelf)[0x34 / 4])(g_fsSelf, nullptr, s);
+            return s != nullptr;              // can be made on first open (DerivedFile logs it then)
+        }
     void* h = HookedFsOpenForward(g_fsSelf, name);
     if (h)
         ((FsCloseFn)(*(void***)g_fsSelf)[0x34 / 4])(g_fsSelf, nullptr, h);
@@ -163,7 +183,23 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
             ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
         std::string path = DerivedFile(self, n, pathID);
         if (!path.empty())
-            return g_fsOpen(self, edx, path.c_str(), options, pathID);
+        {
+            // 2026-11-30: the FS can refuse a loose absolute path under a pathID ("GAME") - the Repulsor
+            // ring's existence check failed while the file sat on disk ("ring 0/0" in the process that
+            // had made it). Try the pathID it was given, then without one (every search path); say which.
+            if (void* o = g_fsOpen(self, edx, path.c_str(), options, pathID))
+                return o;
+            if (void* o = g_fsOpen(self, edx, path.c_str(), options, nullptr))
+            {
+                static int rep = 0;
+                if (rep++ < 5)
+                    Log("file %s: opened without a pathID (%s refused the loose file)", name, pathID ? pathID : "(none)");
+                return o;
+            }
+            static int rep = 0;
+            if (rep++ < 5)
+                Log("file %s: the made file couldn't be opened at all", name);
+        }
     }
     std::string alias = ModelAlias(name);
     if (alias.empty())

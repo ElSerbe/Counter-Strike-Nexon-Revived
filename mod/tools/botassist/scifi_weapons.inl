@@ -78,6 +78,19 @@ struct SfPull
 };
 static std::vector<SfPull> g_sfPulls;
 
+// a Repulsor round in flight: the blast waits where it lands until the round gets there (the launcher's
+// trace: "projectile exploded" only when the projectile arrives - the user, 2026-11-30: the explosion used
+// to be instant, not waiting for the projectile)
+struct SfLsgRound
+{
+    V3 at;
+    unsigned char* playerPev;
+    float atTime, damage, radius, kbJump, kbDuck, kbGround;
+    bool ex, knock;
+    int level;
+};
+static std::vector<SfLsgRound> g_sfRounds;
+
 struct SfMine
 {
     void* edict;
@@ -540,27 +553,76 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
 {
     bool ex = SfLsgIsEx(weapon);
     V3 at = Vec(hit);
+    V3 from = Eye(player) + SfAim(player) * 24.0f - V3{ 0, 0, 8 };
+    float speed = SfProp(weapon, LSGP_PROJ_SPEED, 2000.0f);
     SfSound(*(void**)(Vars(player) + EV_CONTAINING_ENTITY), ex ? "weapons/leapstrikegunex-1.wav" : "weapons/leapstrikegun-1.wav");
-    SfLsgProjectile(ex, Eye(player) + SfAim(player) * 24.0f - V3{ 0, 0, 8 }, at, SfProp(weapon, LSGP_PROJ_SPEED, 2000.0f));
-    float radius = SfProp(weapon, LSGP_PROJ_RADIUS, 2.0f) * SF_METER;
-    float damage = SfPropMode(weapon, LSGP_PROJ_DMG, LSGP_PROJ_DMG_Z, LSGP_PROJ_DMG_S, 20.0f, 220.0f, 538.0f) *
-                   SfLsgBonus(player, weapon);
-    if (ZombieMode(GameMode()) || CoopMode())
-        ForEntitiesNear(at, radius, [&](void* e) {
-            if (!SfEnemy(e, player))
-                return;
-            int fl = F<int>(Vars(e), EV_FLAGS);
-            float kb = !(fl & SF_FL_ONGROUND) ? SfProp(weapon, LSGP_KB_JUMP, 350.0f)
-                       : (fl & 0x4000 /* FL_DUCKING */) ? SfProp(weapon, LSGP_KB_DUCK, 260.0f)
-                                                       : SfProp(weapon, LSGP_KB_GROUND, 450.0f);
-            SfKnock(e, at, kb, 0);
-        });
-    GunBlast(hit, Vars(player), damage, radius, 0);
-    SfLsgSprite(ex, LSG_FX_HIT, at, 6, 30);
-    SfLsgSprite(ex, LSG_FX_SHOOT, at, 4, 40);
-    SfLsgRing(ex, at, 0.8f);
     SfLsgPulseRing(player, ex); // the ring around the shooter: 260 u in 0.08 s, 0.80 s, following, the Abyss's spins
-    SfFxSpawn(at, nullptr, ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
+    float dist = Len(at - from);
+    float flight = speed > 100.0f ? dist / speed : 0.0f;
+    if (flight > 0.05f)
+        SfLsgProjectile(ex, from, at, speed);
+    // everything else lands with the round, never before it (the launcher's trace: "projectile exploded")
+    SfLsgRound r = {};
+    r.at = at;
+    r.playerPev = Vars(player);
+    r.atTime = Now() + flight;
+    r.damage = SfPropMode(weapon, LSGP_PROJ_DMG, LSGP_PROJ_DMG_Z, LSGP_PROJ_DMG_S, 20.0f, 220.0f, 538.0f) *
+               SfLsgBonus(player, weapon);
+    r.radius = SfProp(weapon, LSGP_PROJ_RADIUS, 2.0f) * SF_METER;
+    r.kbJump = SfProp(weapon, LSGP_KB_JUMP, 350.0f);
+    r.kbDuck = SfProp(weapon, LSGP_KB_DUCK, 260.0f);
+    r.kbGround = SfProp(weapon, LSGP_KB_GROUND, 450.0f);
+    r.ex = ex;
+    r.knock = ZombieMode(GameMode()) || CoopMode();
+    r.level = g_nav.level;
+    g_sfRounds.push_back(r);
+    static int logged = 0;
+    if (logged++ < 10)
+        Log("sf fx: round in flight %.0f u / %.0f u/s, landing in %.2f s (damage %.0f, radius %.0f)", dist, speed, flight, r.damage, r.radius);
+}
+
+// every frame: the rounds in flight land when they arrive (the launcher: the projectile explodes, knocks
+// and sounds when it gets there)
+static void SfLsgRoundsFrame(float now)
+{
+    for (size_t i = 0; i < g_sfRounds.size();)
+    {
+        SfLsgRound& r = g_sfRounds[i];
+        bool sameLevel = r.level == g_nav.level;
+        bool alive = r.playerPev && *(int*)r.playerPev == 0;
+        if (sameLevel && alive && now < r.atTime)
+        {
+            i++;
+            continue;
+        }
+        if (sameLevel && alive)
+        {
+            __try
+            {
+                float h[3] = { r.at.x, r.at.y, r.at.z };
+                if (r.knock)
+                    ForEntitiesNear(r.at, r.radius, [&](void* e) {
+                        void* edict = *(void**)(r.playerPev + EV_CONTAINING_ENTITY);
+                        if (!edict || !SfEnemy(e, edict))
+                            return;
+                        int fl = F<int>(Vars(e), EV_FLAGS);
+                        float kb = !(fl & SF_FL_ONGROUND) ? r.kbJump
+                                   : (fl & 0x4000 /* FL_DUCKING */) ? r.kbDuck : r.kbGround;
+                        SfKnock(e, r.at, kb, 0);
+                    });
+                GunBlast(h, r.playerPev, r.damage, r.radius, 0);
+                SfLsgSprite(r.ex, LSG_FX_HIT, r.at, 6, 30);
+                SfLsgSprite(r.ex, LSG_FX_SHOOT, r.at, 4, 40);
+                SfLsgRing(r.ex, r.at, 0.8f);
+                SfFxSpawn(r.at, nullptr, r.ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
+            }
+            __except (EXCEPTION_EXECUTE_HANDLER)
+            {
+                Log("sf fx: round landing exception 0x%08lX", GetExceptionCode());
+            }
+        }
+        g_sfRounds.erase(g_sfRounds.begin() + i);
+    }
 }
 
 // The video (the user's, "CSN:S Gravity Repulsor Review", 2026-11-21) and the game's own help panel: the gauge fills
@@ -1285,6 +1347,7 @@ static void SfFrame()
     {
         SfMinesFrame(now);
         SfFxFrame(now);
+        SfLsgRoundsFrame(now);
         for (size_t k = 0; k < g_sfPulls.size();)
         {
             SfPull& p = g_sfPulls[k];
