@@ -62,7 +62,14 @@ Last measured (de_vertigo, 3 rounds): hold : push time 5.6 : 1 (was 14.8 : 1), s
 botassist's sustained shots 93% standing, the game's trigger held 30-73 times a minute. Difficulty tiers: built, not yet
 playtested.
 
-## Phases to do (in order)
+## Built, waiting for the batch playtest (2026-11-29)
+
+Phases 1-6 below were built in one go (commits 13f0299, fa2a7c4, a26868a, 8bc563b, bc24208, b9cd95a), each with 0
+build errors, to be playtested together. What each logs (botassist.log minute summary, botassist_ai.log with
+ai_debug) and records (ai_record: plan names, supp/conf/tilt/stress columns) is in its commit message. Not measured yet:
+fill in the numbers here after the batch test, then fix what the data shows.
+
+## Phases (in order)
 
 1. **Hearing and searching.** Bots hear footsteps (running, not walking/crouching), gunfire (by weapon loudness, with
    distance), reloads and the bomb being planted/defused; a heard enemy becomes a "heard" memory (a position with
