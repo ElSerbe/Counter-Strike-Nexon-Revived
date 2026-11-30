@@ -7025,9 +7025,12 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
         return;
     // Zombie Conquest: a room AI player without a skill of its own plays hard whatever the room's difficulty
     int skill = rb->skill < 0 && GameMode() == MODE_ZCON ? ZCON_SKILL : rb->skill;
-    // (its personality too, with or without a room skill: personality.inl)
+    // (its personality too, with or without a room skill: personality.inl; not before it has its room name: the traits
+    // come from the name, and under the game's name it got first each bot's profile was written twice, 2026-11-29)
+    const char* nn = String(F<int>(Vars(bot), EV_NETNAME));
+    bool named = nn && !_stricmp(nn, rb->name.c_str());
     const Personality& ps = PersonalityOf(bot);
-    unsigned traits = PsStamp(ps);
+    unsigned traits = named ? PsStamp(ps) : 0; // (0: the room skill alone for now)
     unsigned char* player = (unsigned char*)PrivateOf(bot);
     if (!player || IsBadReadPtr(player + PLAYER_BOT_PROFILE, 4))
         return;
@@ -7037,7 +7040,7 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
     if (!bs.ownProfile)
         bs.ownProfile = new unsigned char[PROFILE_COPY * 2];
     float was[3] = {};
-    if (!SetRoomProfile(player, bs, skill, was, &ps))
+    if (!SetRoomProfile(player, bs, skill, was, named ? &ps : nullptr))
     {
         static int fails = 0;
         if (fails++ < 5)
@@ -7048,6 +7051,8 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
     }
     bs.ownSkill = skill;
     bs.ownTraits = traits;
+    if (!named)
+        return; // (logged once it has its name and its personality)
     Log("bot %d '%s': room skill %d and its personality (%s) in its profile: skill %.2f -> %.2f, reaction %.2f -> %.2f, attack "
         "delay %.2f -> %.2f, aggression %.2f, teamwork %.2f", bs.slot, rb->name.c_str(), skill, PsKind(ps).c_str(), was[0],
         *(float*)(bs.ownProfile + PROFILE_SKILL), was[1], *(float*)(bs.ownProfile + PROFILE_REACTION), was[2],
