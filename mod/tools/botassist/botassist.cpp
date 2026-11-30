@@ -5953,6 +5953,7 @@ static bool IsEmptyHandler(void (*fn)())
 }
 
 #include "nav_tools.inl"
+#include "sf_effects.inl"
 
 // ---------------------------------------------------------------- console: bot_stop, bot_resume, bot_team, bot_scramble
 // For debugging. "bot_stop [t|ct]" freezes the bots of a team (no team: both): no moving, jumping or shooting, applied
@@ -6147,6 +6148,7 @@ static void InstallConsoleCommands()
             if (!have[i])
                 add2(ai[i].name, ai[i].fn);
     }
+    SfFxProbeCommands();
     if (patched)
         Log("console: %d commands set up (god, noclip, notarget, fly, kill, give, bot_add*)", patched);
 }
