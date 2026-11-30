@@ -63,6 +63,46 @@ static void* CloneFrostbladeHelper(DWORD delta, int index)
 static int g_knifeFix = 0; // 0 not yet, 1 the Y25S2 stand-in (retried each frame until the clone works), 2 the clone
 static float g_knifeFixNext = 0;
 
+// ---------------------------------------------------------------- the Impulse Flail (knife index 129, misrouted by Item.csv)
+// Item.csv's InGameID for whipflail (item 9669) is 4125, which resolves to knife index 127 - MagicKnifeZF's
+// slot, whose registered helper is a shell (Deploy = the do-nothing stub). The game's OWN registration site
+// (0x102c5270: push 0x11c1a670; push 0x81 = 129; mov ecx, 0x11ff121d; call 0x11096b30) and its own model
+// table (base 0x11c81610, 28 bytes an entry, calibrated: 69 frostblade, 70 magicknife, 127 magicknifezf,
+// 128 skull9zhczf, 129 whipflail) both put the Flail at index 129 with its real helper (CKnifeHelperWhipFlail,
+// Deploy 0x10e033c0: real code, and real attack slots - measured 2026-11-30). So the weapon is given, looks
+// up 127, finds the shell and comes up an empty hand (the user, 2026-11-30: "nothing visible at all"). The
+// old note "127 whipflail" fixed the wrong slot, which is why the botguns clone never showed up.
+// Fix: alias knife 127 to the game's own real WhipFlail helper - no clone needed, the game has the code.
+static const DWORD MP_WHIPFLAIL_HELPER = 0x11c1a670, MP_VT_WHIPFLAIL = 0x1186a66c, MP_KNIFE_REGISTRAR_FLAIL = 0x11ff121d;
+static int g_flailFix = 0; // 0 not yet (retried), 2 done, -1 impossible
+static float g_flailFixNext = 0;
+
+static void FixFlailHelper(DWORD delta)
+{
+    if (g_flailFix == 2 || g_flailFix == -1)
+        return;
+    const BYTE expect[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff }; // the register function's start
+    BYTE* fn = (BYTE*)(MP_KNIFE_REGISTER + delta);
+    DWORD* obj = (DWORD*)(MP_WHIPFLAIL_HELPER + delta);
+    if (!Readable(fn, sizeof(expect)) || memcmp(fn, expect, sizeof(expect)) ||
+        !Readable(obj, 8) || *obj != MP_VT_WHIPFLAIL + delta)
+    {
+        Log("flail fix: mp.dll isn't the expected one, the Impulse Flail is left as it is");
+        g_flailFix = -1;
+        return;
+    }
+    __try
+    {
+        ((KnifeRegisterFn)fn)((void*)(MP_KNIFE_REGISTRAR_FLAIL + delta), nullptr, 127, obj);
+        g_flailFix = 2;
+        Log("flail fix: knife 127 (Item.csv's InGameID 4125 for whipflail) now plays the Impulse Flail's own helper (the game's index-129 one, real Deploy)");
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("flail fix: exception 0x%08lx registering the Flail's helper for knife 127", GetExceptionCode());
+    }
+}
+
 static void FixShellKnives(DWORD delta)
 {
     if (g_knifeFix == 2)
@@ -110,6 +150,15 @@ static void PrismSwordFrame();
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
+    if (g_flailFix != 2 && g_flailFix != -1)
+    {
+        float now = Now();
+        if (now >= g_flailFixNext || now < g_flailFixNext - 10.0f)
+        {
+            g_flailFixNext = now + 3.0f;
+            FixFlailHelper(g_mpDelta);
+        }
+    }
     if (g_knifeFix != 1)
         return;
     float now = Now();
