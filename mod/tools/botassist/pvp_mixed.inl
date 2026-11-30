@@ -854,8 +854,12 @@ static void PvpNadeDecide(void* bot, PvpPlan& plan, const Personality& ps, int t
                 mates = true;
         });
     plan.nadeDone = true;
-    if (mates)
+    // (one throw a team in 3 s: the first round on cs_estate_child, 2026-11-29, was a barrage)
+    static float teamLast[4] = { -100, -100, -100, -100 };
+    float& tl = teamLast[team >= 0 && team < 4 ? team : 0];
+    if (mates || (now - tl < 3.0f && now >= tl))
         return;
+    tl = now;
     // an HE or smoke lands short (it rolls on), a flash at the spot a little up (it goes off in the air)
     V3 to = kind == 2 ? spot + V3{ 0, 0, 40 } : eye + (spot - eye) * 0.85f;
     if (kind != 2)

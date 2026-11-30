@@ -126,7 +126,16 @@ static const char* SfActiveClass(void* player, void** weaponOut)
     if (weaponOut)
         *weaponOut = w;
     unsigned char* pev = w && Readable(w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
-    return pev ? ClassName(*(void**)(pev + EV_CONTAINING_ENTITY)) : "";
+    // (a grenade just thrown, the last one: the item in hand is gone, its pev 0xac0: the frame hook faulted every second
+    // once bots threw grenades, 2026-11-29)
+    if (!pev || !Readable(pev + EV_CONTAINING_ENTITY, 4))
+    {
+        if (weaponOut)
+            *weaponOut = nullptr;
+        return "";
+    }
+    void* ce = *(void**)(pev + EV_CONTAINING_ENTITY);
+    return ce && Readable(ce, 4) ? ClassName(ce) : "";
 }
 
 static V3 SfAim(void* player)
