@@ -151,6 +151,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     void* target = nullptr;
     float targetScore = 1e9f;
     bool unnoticed = false;
+    void* noticing = nullptr; // (the one it's closest to noticing: ai_show, ai_record)
+    float noticingAware = -1;
     ForEntitiesNear(eye, 4000.0f, [&](void* e) {
         if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
@@ -201,7 +203,14 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 }
             }
             else
+            {
                 unnoticed = true;
+                if (s.aware > noticingAware)
+                {
+                    noticingAware = s.aware;
+                    noticing = e;
+                }
+            }
         }
         else
         {
@@ -374,7 +383,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     else
     {
         view.state = 1;
-        view.about = nullptr;
+        view.about = noticing;
     }
     return true;
 }
@@ -472,7 +481,7 @@ static void PvpLook(void* you)
     static const char* const states[] = { "moving (the game's AI)", "sees someone, hasn't noticed", "aiming (reaction)", "ready to fire",
                                           "remembering" };
     char what[96];
-    if ((v.state == 2 || v.state == 3 || v.state == 4) && v.about)
+    if (v.state >= 1 && v.state <= 4 && v.about)
         snprintf(what, sizeof(what), "%s: %s", states[v.state], v.about == you ? "YOU" : AiName(v.about).c_str());
     else
         snprintf(what, sizeof(what), "%s", states[v.state < 0 || v.state > 4 ? 0 : v.state]);
