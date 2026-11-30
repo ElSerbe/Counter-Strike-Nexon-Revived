@@ -106,6 +106,10 @@ struct PvpPlan
     V3 spot{}, via{};
     bool viaDone = true;
     float since = 0, until = 0, prefireLeft = 0;
+    // a hold or a wait is the start of a decision, not all of it (two bots that lost each other both held their angle and
+    // nothing came of it; holds took 18 times the time pushes did, 2026-11-29): till escalateAt, then a push
+    float escalateAt = 0;
+    float peekUntil = 0, nextPeek = 0, peekSide = 1; // holding: a quarter-second step out now and then (a jiggle peek)
 };
 struct PvpMood
 {
@@ -115,7 +119,7 @@ struct PvpMood
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
-static int g_pvpPlans[6] = {}, g_pvpPrefires = 0;
+static int g_pvpPlans[6] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0;
 
 static void PvpReport(float now)
 {
@@ -123,13 +127,14 @@ static void PvpReport(float now)
         return;
     if (g_pvpNextReport > 0 && (g_pvpSpots || g_pvpTakeovers))
         Log("pvp mixed control: %d enemies spotted (%.2f s on average, %d in the dark), %d takeovers of the aim; players' light "
-            "levels %d..%d; lost sight: %d hold, %d wait, %d follow, %d push (%d pre-fired), %d flank", g_pvpSpots,
+            "levels %d..%d; lost sight: %d hold, %d wait, %d follow, %d push (%d pre-fired, %d after a hold or wait), %d flank", g_pvpSpots,
             g_pvpSpots ? g_pvpSpotSum / g_pvpSpots : 0.0f, g_pvpDark, g_pvpTakeovers, g_pvpLightMax < 0 ? -1 : g_pvpLightMin,
             g_pvpLightMax, g_pvpPlans[PLAN_HOLD], g_pvpPlans[PLAN_WAIT], g_pvpPlans[PLAN_FOLLOW], g_pvpPlans[PLAN_PUSH], g_pvpPrefires,
-            g_pvpPlans[PLAN_FLANK]);
+            g_pvpEscalations, g_pvpPlans[PLAN_FLANK]);
     for (int& k : g_pvpPlans)
         k = 0;
     g_pvpPrefires = 0;
+    g_pvpEscalations = 0;
     g_pvpSpots = g_pvpTakeovers = g_pvpDark = 0;
     g_pvpSpotSum = 0;
     g_pvpLightMin = 999;
@@ -210,13 +215,13 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
                          int team, V3 me, int known, float now)
 {
     float hp = F<float>(Vars(bot), EV_HEALTH);
-    bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f;
+    bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f && hp < 70.0f; // (a healthy one hit hits back)
     int mates = 0;
     ForEntitiesNear(me, 800.0f, [&](void* e) {
         if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == team)
             mates++;
     });
-    bool outnumbered = known > mates + 1;
+    bool outnumbered = known > mates + 2; // (outnumbered by 2 or more)
     bool planted = !g_meBombs.empty();
     plan = PvpPlan();
     plan.enemy = enemy;
@@ -240,6 +245,16 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     float len = kind == PLAN_PUSH ? 4.0f + 4.0f * ps.aggression : kind == PLAN_FLANK ? 6.0f + 6.0f * ps.patience
               : kind == PLAN_WAIT ? 2.0f + 5.0f * ps.teamwork : 2.5f + 4.0f * ps.patience;
     plan.until = now + (len > 12.0f ? 12.0f : len);
+    // how long it holds or waits before it pushes: careful or hurt ones (and with the bomb planted) not at all; the rest
+    // 1..3 s (patience); team players waiting for a teammate 1.5..4.5 s (teamwork)
+    bool stays = hurt || planted || ps.caution > 0.6f;
+    plan.escalateAt = stays ? plan.until + 1.0f
+                    : kind == PLAN_HOLD ? now + 1.0f + 2.0f * ps.patience
+                    : kind == PLAN_WAIT ? now + 1.5f + 3.0f * ps.teamwork
+                                        : plan.until + 1.0f;
+    if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.0f > plan.until)
+        plan.until = plan.escalateAt + 2.0f; // (room for the push after it)
+    plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
     plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f ? 0.35f : 0.0f;
     g_pvpPlans[kind]++;
     if (g_aiDebug)
@@ -278,10 +293,40 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
         if (!plan.follow || !Alive(plan.follow) || f == g_pvpPlan.end() || (f->second.kind != PLAN_PUSH && f->second.kind != PLAN_FLANK))
             plan.kind = PLAN_HOLD;
     }
+    // held or waited long enough: it goes to take the fight back
+    if ((plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT) && now >= plan.escalateAt && plan.escalateAt < plan.until)
+    {
+        if (g_aiDebug)
+            AiLog("pvp: '%s' %s %.1f s, now pushes where '%s' was", AiName(bot).c_str(), plan.kind == PLAN_HOLD ? "held" : "waited",
+                  now - plan.since, AiName(plan.enemy).c_str());
+        g_pvpPlans[PLAN_PUSH]++;
+        g_pvpEscalations++;
+        plan.kind = PLAN_PUSH;
+        plan.until = now + 4.0f + 4.0f * ps.aggression;
+        plan.prefireLeft = 0;
+        st.path.clear();
+    }
     if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT)
     {
-        still = true;
-        duck = ps.caution > 0.45f;
+        if (ps.caution > 0.6f || F<float>(Vars(bot), EV_HEALTH) < 40.0f)
+        {
+            still = true; // (careful or hurt: crouched and still)
+            duck = true;
+            return true;
+        }
+        // a jiggle peek: a quarter second out to one side, a quarter second back, then still a while
+        if (now >= plan.nextPeek && now >= plan.peekUntil + 0.25f)
+        {
+            plan.peekSide = rand() % 2 ? 1.0f : -1.0f;
+            plan.peekUntil = now + 0.25f;
+            plan.nextPeek = plan.peekUntil + 0.25f + 0.8f + (rand() % 100) / 100.0f;
+        }
+        if (now < plan.peekUntil)
+            moveYaw = ClearYaw(bot, me, st.yaw + 90.0f * plan.peekSide, 64.0f);
+        else if (now < plan.peekUntil + 0.25f)
+            moveYaw = ClearYaw(bot, me, st.yaw - 90.0f * plan.peekSide, 64.0f); // (back in)
+        else
+            still = true;
         return true;
     }
     V3 goal = plan.spot;
