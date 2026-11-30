@@ -49,6 +49,8 @@ struct SfPlayer
     float nextFly = 0;     // Anti-Graviton: the next ring under the feet
     void* lsgAtt = nullptr; // the effect model following the player (jumpdash / flying / fall), its edict
     float lsgAttRenew = 0;  // when the flying aura's 91 frames end (played again)
+    void* lsgOwned = nullptr; // the Repulsor waiting in the inventory (v0.58: it charges while holstered)
+    bool lsgTold = false, lsgFullTold = false;
     bool energyTold = false;
     float beta = 0;        // Giga Break special ammunition, 0-100
     bool betaTold = false;
@@ -132,10 +134,19 @@ static bool SfEnemy(void* e, void* attacker)
     return (flags & FL_MONSTER) != 0;
 }
 
+static const int WPN_LSG_ENERGY = 0x168, WPN_LSG_STATE = 0x1c0; // (hoisted: SfActiveClass checks the reach)
+
 static const char* SfActiveClass(void* player, void** weaponOut)
 {
+    // 2026-11-30 (the dead right click): the item in hand was read at +0x1024, but that is m_pLastItem -
+    // 0x114dfba0 stores the gun being switched AWAY from there - so the class checked was the previous
+    // weapon's and a Repulsor was never recognized: its gauge never charged, the leap never fired. The
+    // real active item is the 8-byte handle at +0x1018 (botassist.cpp's PLAYER_ACTIVE_ITEM), unwrapped
+    // with ItemHandle like the game itself does ([+0x1018] then cmp [eax+4], 0 to validate).
     unsigned char* p = (unsigned char*)PrivateOf(player);
-    void* w = p ? *(void**)(p + PL_ACTIVE_ITEM) : nullptr;
+    unsigned char* w = p ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
+    if (w && !Readable(w, WPN_LSG_STATE + 4))
+        w = nullptr;
     if (weaponOut)
         *weaponOut = w;
     unsigned char* pev = w && Readable(w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
@@ -660,7 +671,6 @@ static const float LSG_HOVER_S = 6.0f;
 // gone. botassist keeps the gauge and the state in the weapon so the game shows them, and does the moves itself.
 // Gravity Repulsor and Abyss Repulsor (weapon_leapstrikegunex: CLeapStrikeGunEX shares every function but its
 // precache and spawn).
-static const int WPN_LSG_ENERGY = 0x168, WPN_LSG_STATE = 0x1c0;
 static const DWORD MP_EMIT_SOUND = 0x114fe930; // cdecl edict, channel, sample, volume, attenuation, flags, pitch
 typedef void (*EmitSoundFn)(void* edict, int channel, const char* sample, float vol, float attn, int flags, int pitch);
 
@@ -686,27 +696,39 @@ static void SfLsgSetState(void* weapon, int phase)
         *(int*)((unsigned char*)weapon + WPN_LSG_STATE) = phase;
 }
 
+// the tracked Repulsor is still that gun (a re-buy or a dropped weapon leaves the cache stale; the
+// frame rescans the inventory then)
+static bool SfLsgOwnedOk(void* w)
+{
+    if (!w || !Readable((unsigned char*)w, WPN_LSG_STATE + 4))
+        return false;
+    unsigned char* pev = Readable((unsigned char*)w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
+    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    return cls && SfIsLsg(cls);
+}
+
 static void SfLsgStrike(void* player, void* weapon, SfPlayer& s, float now)
 {
     unsigned char* v = Vars(player);
     float* vel = (float*)(v + EV_VELOCITY);
     vel[0] *= 0.2f;
     vel[1] *= 0.2f;
-    vel[2] = -1600.0f;
+    vel[2] = -3600.0f; // the launcher's trace: "Fall Strike ... 3600 u/s down"
     F<float>(v, SF_EV_GRAVITY) = 3.0f; // straight down, fast
     s.phase = 3;
     s.phaseAt = now;
     s.invulnUntil = now + 4.0f; // until it lands (then 1.5 s more)
+    Log("repulsor: Fall Strike: %.0f u/s down, protected until it lands", -vel[2]);
     SfLsgSetState(weapon, 3);
     SfLsgAttach(player, s, "fall");
 }
 
-// where the leap goes: the aim, at least LeapMinPitch up, at LeapSpeed
+// where the leap goes: the aim, at least half of LeapMinPitch up (v0.58: "leap pitch >= 0.5 x LeapMinPitch")
 static V3 SfLsgLeapVelocity(void* player, void* weapon)
 {
     V3 aim = SfAim(player);
     float flat = sqrtf(aim.x * aim.x + aim.y * aim.y);
-    float pitch = atan2f(aim.z, flat), minPitch = SfProp(weapon, LSGP_LEAP_MIN_PITCH, 25.0f) / RAD;
+    float pitch = atan2f(aim.z, flat), minPitch = 0.5f * SfProp(weapon, LSGP_LEAP_MIN_PITCH, 25.0f) / RAD;
     if (pitch < minPitch)
         pitch = minPitch;
     float yaw = atan2f(aim.y, aim.x);
@@ -719,23 +741,64 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     unsigned char* v = Vars(player);
     float* vel = (float*)(v + EV_VELOCITY);
     bool ground = (F<int>(v, EV_FLAGS) & SF_FL_ONGROUND) != 0;
-    int* energy = active ? (int*)((unsigned char*)weapon + WPN_LSG_ENERGY) : nullptr;
+    void* ew = active && weapon ? weapon : nullptr; // the gun the gauge lives in this frame
+    int* energy = ew ? (int*)((unsigned char*)ew + WPN_LSG_ENERGY) : nullptr;
     if (active)
         s.lsgEx = SfLsgIsEx(weapon);
+    // v0.58 (the launcher's trace: "a Repulsor given to a player is tracked at once (its gauge charges
+    // before it is ever drawn)"; "gauge charging with the Repulsor holstered: +1 every 0.25 s"): the
+    // gauge fills from the pickup, in hand or not. The gun waits in the player's inventory (player
+    // +0xfb8, six 16-byte slots of 8-byte handles; a primary sits alone in its slot), so while another
+    // weapon is held the frame charges the tracked Repulsor found there.
+    if (!ew && s.phase == 0)
+    {
+        if (!SfLsgOwnedOk(s.lsgOwned))
+        {
+            s.lsgOwned = nullptr;
+            unsigned char* pl = (unsigned char*)PrivateOf(player);
+            if (pl && Readable(pl + PLAYER_ITEMS, 16 * 6))
+                for (int slot = 0; slot < 6 && !s.lsgOwned; slot++)
+                {
+                    unsigned char* it = ItemHandle(pl + PLAYER_ITEMS + 16 * slot);
+                    unsigned char* pev = it ? *(unsigned char**)(it + 8) : nullptr;
+                    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+                    if (cls && SfIsLsg(cls))
+                        s.lsgOwned = it;
+                }
+            if (s.lsgOwned && !s.lsgTold)
+            {
+                s.lsgTold = true;
+                Log("repulsor: a Repulsor in the inventory is tracked at once (its gauge charges before it is ever drawn)");
+            }
+        }
+        if (SfLsgOwnedOk(s.lsgOwned))
+        {
+            ew = s.lsgOwned;
+            energy = (int*)((unsigned char*)ew + WPN_LSG_ENERGY);
+            s.lsgEx = SfLsgIsEx(ew);
+        }
+    }
     if (energy && s.phase == 0 && *energy < 100)
     {
-        float interval = SfPropMode(weapon, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
+        float interval = SfPropMode(ew, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
                                     0.25f);
         s.energy += dt / (std::max)(0.01f, interval); // (fractions; the weapon keeps whole points)
         int add = (int)s.energy;
         if (add > 0)
         {
             s.energy -= add;
+            int was = *energy;
             *energy = (std::min)(100, *energy + add);
+            if (was < 100 && *energy >= 100 && !s.lsgFullTold)
+            {
+                s.lsgFullTold = true;
+                Log("repulsor: gauge full (100): the right click starts the Repulser Leap");
+            }
         }
     }
-    if (energy && (pressed & SF_IN_ATTACK2))
+    if (active && energy && (pressed & SF_IN_ATTACK2))
     {
+        Log("repulsor: right click (energy %d, phase %d)", *energy, s.phase);
         if (s.phase == 0 && *energy >= 100)
         {
             // Repulsor Leap: the enemies around are hurt and pushed, then the player is thrown where he aims
@@ -748,9 +811,11 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             SfLsgAttach(player, s, "jumpdash");
             s.leapVel = SfLsgLeapVelocity(player, weapon);
             s.leapFor = SfPropMode(weapon, LSGP_LEAP_TIME, LSGP_LEAP_TIME_Z, LSGP_LEAP_TIME_S, 0.75f, 0.75f, 0.75f);
+            Log("repulsor: Repulser Leap: blast %d hit(s), %.0f u/s for %.2f s", s.leapHits, Len(s.leapVel), s.leapFor);
             vel[0] = s.leapVel.x, vel[1] = s.leapVel.y, vel[2] = s.leapVel.z;
             *energy = 0;
             s.energy = 0;
+            s.lsgFullTold = false;
             s.phase = 1;
             s.phaseAt = now;
             SfLsgSetState(weapon, 1);
@@ -775,10 +840,11 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             s.phase = 2; // Anti-Graviton: hovers, free to move and shoot
             s.phaseAt = now;
             vel[2] = 0;
-            F<float>(v, SF_EV_GRAVITY) = 0.001f;
+            F<float>(v, SF_EV_GRAVITY) = 0.01f; // the launcher's trace: "gravity 0.01"
             SfLsgSetState(weapon, 2);
             SfLsgAttach(player, s, "flying");
             s.lsgAttRenew = now + 91.0f / 30.0f;
+            Log("repulsor: Anti-Graviton: hovering (gravity 0.01), the strike when it ends or a right click");
         }
         else
         {
@@ -820,6 +886,9 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
                            SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f);
             int hits = SfArea(Origin(player) - V3{ 0, 0, 30 }, player, strike,
                               SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, 900.0f, 300.0f, 0);
+            if (active)
+                Log("repulsor: Fall Strike landed: %d hit(s) (damage %.0f within %.0f u)", hits, strike,
+                    SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER);
             SfSound(*(void**)(v + EV_CONTAINING_ENTITY), "weapons/leapstrikegun_change_fly_exp.wav");
             TraceResult tr;
             Trace(Origin(player), Origin(player) - V3{ 0, 0, 120 }, player, 1, tr);
@@ -1276,7 +1345,7 @@ static void SfIgniteFrame(void* player, SfPlayer& s, void* weapon, bool active, 
         s.blastWeapon = nullptr;
         SfIgniteExplode(Eye(player) + SfAim(player) * 75.0f, player, true);
         unsigned char* p = (unsigned char*)PrivateOf(player);
-        if (p && *(void**)(p + PL_ACTIVE_ITEM) == bw)
+        if (p && ItemHandle(p + PLAYER_ACTIVE_ITEM) == bw) // (the same +0x1018 handle, not m_pLastItem +0x1024)
         {
             int* ammo = (int*)(p + PL_AMMO + *(int*)((unsigned char*)bw + WPN_AMMO_TYPE) * 4);
             if (*ammo > 0)
