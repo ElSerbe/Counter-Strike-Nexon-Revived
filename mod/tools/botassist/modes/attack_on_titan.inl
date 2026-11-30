@@ -331,6 +331,35 @@ static float AotDamage(void* self, void* inflictor, void* attacker, float damage
     return kind == 1 ? damage * AOT_LITTLE_GUN : 0.0f;
 }
 
+// No fall damage for humans on at_attack (weapon_balance.inl's TakeDamage hook on players; CBasePlayer's PostThink deals
+// it with DMG_FALL): the gear flies everyone high and fast, and letting go over a titan killed you as a suicide when
+// you landed on it (the user, 2026-11-30).
+static bool AotNoFall(void* self, int bits)
+{
+    if (!(bits & 0x20 /* DMG_FALL */) || !AotActive())
+        return false;
+    unsigned char* p = (unsigned char*)self;
+    unsigned char* pev = Readable(p, 0x2170) ? *(unsigned char**)(p + 8) : nullptr;
+    if (!pev || !Readable(pev, 0x240) || !(F<int>(pev, EV_FLAGS) & FL_CLIENT) || p[0x2166])
+        return false;
+    static int reports = 0;
+    if (reports++ < 10)
+        Log("Attack on Titan: '%s' lands without fall damage (the gear's mode)", String(F<int>(pev, EV_NETNAME)));
+    return true;
+}
+
+static bool SafeAotNoFall(void* self, int bits)
+{
+    __try
+    {
+        return AotNoFall(self, bits);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
 static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage)
 {
     __try

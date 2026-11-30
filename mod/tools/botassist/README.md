@@ -1544,6 +1544,9 @@ the way the client draws its own HUD pictures (0x02c7ce00; CreateNewTextureID +0
 DrawSetColor +0xe0, DrawSetTexture +0x140, DrawTexturedRect +0x158, text +0xf8/+0xfc/+0x104/+0x10c). Other players
 get a centre text.
 
+No fall damage for humans on at_attack (AotNoFall, from weapon_balance.inl's TakeDamage hook on players: DMG_FALL is
+dropped before the game's TakeDamage): letting go of the gear over a titan killed you as a suicide when you landed.
+
 The nape is the models' own: hit group 9 of their hitboxes (littlegiant hitbox 9, giant 4, on "Bip01 Neck"). A Snap
 Blade cut counts at the nape when its trace hits group 9 (custom_weapons.inl keeps the trace's hit group and point
 while the damage is dealt: g_cwHitgroup, g_cwHitPos), or, with no group, when it struck within 48 units of the nape's
