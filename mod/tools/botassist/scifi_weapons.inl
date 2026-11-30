@@ -254,6 +254,7 @@ static const int SF_EV_AIMENT = 0x1b8, SF_EV_VANGLE_OFS = 0x74, SF_MOVETYPE_FOLL
                  LSG_MOVETYPE_NOCLIP = 8;
 static bool g_lsgRing[2] = {}; // the flat ring (ef_leapstrikegun_explo_h.spr, made by model_aliases.inl) precached
 static int g_lsgRingIdx[2] = {}; // its precache index, for the TE 0x11 view-parallel copy
+static int g_lsgExploSpr[2] = {}; // the game's own ef_leapstrikegun{,ex}_explo.spr (in the packs): the TE ring copy's sprite
 static const char* kLsgRing[2] = { "sprites/ef_leapstrikegun_explo_h.spr", "sprites/ef_leapstrikegunex_explo_h.spr" };
 static const DWORD MP_ENTITY_CREATE5 = 0x113e6940;  // info_target factory (cdecl: classname, origin, angles, owner, 0 -> CBaseEntity*, +8 = pev)
 static const DWORD MP_UTIL_SET_ORIGIN = 0x11519ec0; // cdecl (pev, &origin): the game's own entity linker
@@ -285,8 +286,11 @@ static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound)
             model(name); // (all ten are in the game's packs, checked 2026-11-21)
         }
     for (int g = 0; g < 2; g++) // only when the file could be made: a missing model stops the map
+    {
+        g_lsgExploSpr[g] = model(g ? "sprites/ef_leapstrikegunex_explo.spr" : "sprites/ef_leapstrikegun_explo.spr");
         if ((g_lsgRing[g] = GameFileExists(kLsgRing[g])))
             g_lsgRingIdx[g] = model(kLsgRing[g]);
+    }
     model("models/ef_leapstrikegunex_landing.mdl");
     sound("weapons/leapstrikegun-1_exp.wav");
     sound("weapons/leapstrikegun-1.wav"); // the shot (the user, 2026-11-21: "no sound when shooting")
@@ -451,7 +455,11 @@ static void SfLsgPulseRing(void* player, bool ex)
         f.spin = ex ? 360 : 0;
     }
     float at[3] = { eye.x, eye.y, eye.z };
-    SfTeSprite(g_lsgRingIdx[ex ? 1 : 0], *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
+    // the TE copy uses the game's OWN ring sprite (in the packs, always openable): the derived flat one
+    // can't be opened by the FS as a loose file yet ("couldn't be opened at all", 2026-11-30 22:48),
+    // so the entity above stays invisible until that is solved - this copy shows the ring either way
+    SfTeSprite(g_lsgExploSpr[ex ? 1 : 0] ? g_lsgExploSpr[ex ? 1 : 0] : g_lsgRingIdx[ex ? 1 : 0],
+               *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
 }
 
 // the round itself: the projectile sprite flying from the gun to where the shot lands
@@ -589,7 +597,12 @@ static void SfLsgRoundsFrame(float now)
     {
         SfLsgRound& r = g_sfRounds[i];
         bool sameLevel = r.level == g_nav.level;
-        bool alive = r.playerPev && *(int*)r.playerPev == 0;
+        // alive = the shooter's edict is still in use (its first dword is the free flag - the SfFx rule;
+        // the first version read the pev's first dword instead, which is never 0, so every round was
+        // silently dropped: no blast, no damage, the projectile just vanished - 2026-11-30 22:48)
+        void* ed = r.playerPev && Readable(r.playerPev + EV_CONTAINING_ENTITY, 4)
+                       ? *(void**)(r.playerPev + EV_CONTAINING_ENTITY) : nullptr;
+        bool alive = ed && Readable((unsigned char*)ed, 4) && *(int*)ed == 0;
         if (sameLevel && alive && now < r.atTime)
         {
             i++;

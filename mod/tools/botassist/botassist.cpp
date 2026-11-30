@@ -5646,6 +5646,11 @@ static void ScFrame();                   // modes/soccer.inl: the hands only in 
 static void InstallScHooks(DWORD delta); // modes/soccer.inl: bots count as their team's players in mode 16
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
+// (moved up from the cheats section below: knife_fixes.inl's probe reads every player's melee type)
+static const int ENG_PENTITYOFENTINDEX = 77, GV_MAXCLIENTS = 0x90;
+typedef void* (*EntityOfIndexFn)(int index);
+static void CalibrateEdict(void* edict);
+
 #include "mp_fixes.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
@@ -5718,7 +5723,7 @@ static void HookBotManager(DWORD delta)
 static const DWORD HW_CMD_LIST = 0x31aa068 - 0x1d00000, HW_CON_PRINTF = 0x23e0d70 - 0x1d00000;
 static const DWORD MP_BOT_COMMAND = 0x11317980, MP_CLIENTKILL = 0x113efaf0;
 static const DWORD MP_SV_CHEATS_COPY = 0x1220f318; // the game rules' sv_cheats, read when a player's HUD starts (0x11414c5e)
-static const int ENG_PENTITYOFENTINDEX = 77, ENG_ADDSERVERCOMMAND = 146, GV_MAXCLIENTS = 0x90, EV_MOVETYPE = 0x118;
+static const int ENG_ADDSERVERCOMMAND = 146, EV_MOVETYPE = 0x118;
 static const int FL_GODMODE = 0x40, FL_NOTARGET = 0x80, MOVETYPE_WALK = 3, MOVETYPE_FLY = 5, MOVETYPE_NOCLIP = 8;
 static const float DAMAGE_NO = 0.0f, DAMAGE_AIM = 2.0f;
 struct CmdFunction
@@ -5728,7 +5733,6 @@ struct CmdFunction
     void (*fn)();
     int flags;
 };
-typedef void* (*EntityOfIndexFn)(int index);
 typedef void (*ConPrintfFn)(const char* fmt, ...);
 typedef void (*AddServerCommandFn)(const char* name, void (*fn)());
 static struct
@@ -5738,7 +5742,6 @@ static struct
     DWORD lastTick = 0;   // GetTickCount of the last server frame: is a match running?
 } g_cheats;
 static float g_consoleNextCheck = -1;
-static void CalibrateEdict(void* edict);
 static bool HttpPost(const wchar_t* path, const char* body, std::string* reply = nullptr);
 static volatile LONG g_cheatsReported = 0; // 0 not yet in this match, 1 sending or told
 

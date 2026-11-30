@@ -150,6 +150,42 @@ static void PrismSwordFrame();
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
+    // the instrument that found the Flail: every player's knife type (+0x2194) and every helper lookup,
+    // logged while it isn't understood yet (22:48: the alias at 127 took, but the given weapon still
+    // came up empty - so something else asks for its helper, or by another index)
+    {
+        __try
+        {
+            auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+            int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+            for (int i = 1; i <= maxClients && i <= 64; i++)
+            {
+                void* e = entOf(i);
+                if (!e)
+                    continue;
+                if (g_edictToVars < 0)
+                    CalibrateEdict(e);
+                if (g_edictToVars < 0)
+                    break;
+                int flags = F<int>(Vars(e), EV_FLAGS);
+                if (!(flags & FL_CLIENT) || !PrivateOf(e))
+                    continue;
+                unsigned char* pl = (unsigned char*)PrivateOf(e);
+                if (!Readable(pl + 0x2194, 4))
+                    continue;
+                int knife = *(int*)(pl + 0x2194);
+                static int last[65] = {};
+                if (knife != last[i])
+                {
+                    last[i] = knife;
+                    Log("flail probe: player %d knife type %d (0x%x)", i, knife, knife);
+                }
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
     if (g_flailFix != 2 && g_flailFix != -1)
     {
         float now = Now();
