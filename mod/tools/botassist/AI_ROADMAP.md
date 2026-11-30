@@ -104,6 +104,33 @@ sight traced against the world only and far unnoticed enemies looked at 4 times 
    (careful ones anchor, aggressive ones push for information), Ts' entries led by the bold. Zombie Escape: careful
    bots hang back at holds. Done when: a recording shows the split and the entries.
 
+### After the batch test (2026-11-29, cs_estate_child, 32 bots)
+
+- Grenades: the game's AI threw none because no bot carried any. botassist now supplies about 30% of bots a round
+  (15% at aggression 0 .. 45% at 1; the buy commands rarely take, so the rest are given) and throws itself: a flash or
+  HE before a push, a smoke on a careful hold, one per team in 3 s, the pin waited for. First minute: 7 throws let go,
+  13 more by the game's AI now that bots carry grenades, 15 bots blinded. 12-21 throws a minute find no clear arc
+  (low ceilings).
+- Fixed: the frame hook faulted every second once bots threw their last grenade (SfActiveClass read the gone item).
+- Breakables in the way (func_breakable *183/*186: 460 stuck reports a match) are shot open by bots botassist moves.
+
+## Next phases (7-9: map awareness and round sense)
+
+Rule for all of them: decide once per map, round or event, never add traces every frame. The look is about 8 ms a
+second with 32 bots; the minute's `time (ms a second)` line must stay near that.
+
+7. **Checking corners.** Read the .nav's hiding spots (and sniper spots / approach areas, CS:CZ nav v5) once per map.
+   A bot moving (the game's AI or a plan) with nobody in sight glances at the nearest spots it hasn't cleared yet
+   (within ~1200 u, in front of it), clearing each one it has looked at. No traces beyond the look's. Done when: a
+   recording shows bots' view turning to corners on the move (count spots checked per minute), with no rise in the
+   look's time.
+8. **Death spots.** A per-match list of where players died and where the killer stood. Bots near one slow down and
+   pre-aim the killer's spot, bold ones flash it, careful ones prefer another way (a path cost, like the blocked links).
+   Updated on deaths only. Done when: the log shows death spots used (pre-aims, flashes, ways changed).
+9. **Round sense.** Economy (save when poor, buy together, fewer grenades on a save), CT retakes grouping before going
+   in, Ts holding angles on the planted bomb instead of wandering. Decided once a round. Done when: a recording shows
+   saves, grouped retakes and post-plant holds on de_vertigo.
+
 ## Loose ends (not part of a phase)
 
 - The old "exception 0xC0000005 in the frame hook" that sometimes coincides with a bomb plant (seen on earlier days too).
