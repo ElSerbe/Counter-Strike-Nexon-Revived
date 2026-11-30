@@ -44,7 +44,7 @@ def analyze(fn):
             rb = s.get(b)
             if not rb or team.get(a) == team.get(b) or a > b:
                 continue
-            if ra['plan'] in ('hold', 'wait') and rb['plan'] in ('hold', 'wait') and rb.get('about') == a:
+            if ra['plan'] in ('hold', 'wait', 'listen') and rb['plan'] in ('hold', 'wait', 'listen') and rb.get('about') == a:
                 now.add((a, b))
         for pair in now:
             active.setdefault(pair, t)
@@ -52,7 +52,8 @@ def analyze(fn):
             if pair not in now:
                 a, b = pair
                 ra, rb = s.get(a), s.get(b)
-                broke = any(r and (r['plan'] in ('push', 'flank', 'follow') or r['state'] in ('2', '3')) for r in (ra, rb))
+                broke = any(r and (r['plan'] in ('push', 'flank', 'follow', 'investigate', 'search') or r['state'] in ('2', '3'))
+                            for r in (ra, rb))
                 standoffs.append((active[pair], t, broke))
                 del active[pair]
     for pair, t0 in active.items():
@@ -61,15 +62,24 @@ def analyze(fn):
     quick = [s for s in broke if s[1] - s[0] <= 5.0]
     out = []
     out.append('%s: %.0f s' % (fn, rows[-1]['t'] - rows[0]['t']))
-    for p in ('hold', 'wait', 'push', 'follow', 'flank'):
+    for p in ('hold', 'wait', 'listen', 'push', 'follow', 'flank', 'investigate', 'search'):
         if p in time:
             v = sorted(moving[p]); out.append('  %-6s %5.1f s, moving %3.0f%% of it (median %3.0f u/s)' % (
                 p, time[p], 100 * sum(1 for x in v if x > 60) / len(v), v[len(v) // 2]))
-    held = time.get('hold', 0) + time.get('wait', 0); pushed = time.get('push', 0) + time.get('flank', 0) + time.get('follow', 0)
+    held = time.get('hold', 0) + time.get('wait', 0) + time.get('listen', 0)
+    pushed = time.get('push', 0) + time.get('flank', 0) + time.get('follow', 0) + time.get('investigate', 0) + time.get('search', 0)
     out.append('  holding/waiting %.1f s : pushing/flanking/following %.1f s (%.1f : 1)' % (held, pushed, held / max(pushed, 0.01)))
     out.append('  standoffs %d: broken by a push or a fight %d (%d within 5 s, %.1f s on average)' % (
         len(standoffs), len(broke), len(quick), sum(s[1] - s[0] for s in broke) / max(1, len(broke))))
     out.append('  shots standing %d of %d = %.0f%%' % (st, st + mv, 100 * st / max(1, st + mv)))
+    starts = {}
+    for n, rs in by.items():
+        prev = ''
+        for r in rs:
+            if r['plan'] and r['plan'] != prev:
+                starts[r['plan']] = starts.get(r['plan'], 0) + 1
+            prev = r['plan']
+    out.append('  plans started: ' + ', '.join('%s %d' % kv for kv in sorted(starts.items())))
     return '\n'.join(out)
 
 for fn in sys.argv[1:]:

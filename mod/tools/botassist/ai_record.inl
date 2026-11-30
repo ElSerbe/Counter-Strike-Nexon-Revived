@@ -80,7 +80,7 @@ static void AiRecRow(void* e, int state, void* about, float aware, bool firing, 
     std::string about_ = about ? AiName(about) : "";
     fprintf(g_aiRecFile, "%.2f,%s,%d,%d,%.0f,%.0f,%.0f,%.0f,%.0f,%.0f,%d,%s,%.2f,%d,%d,%s\n", Now(), AiName(e).c_str(), TeamOf(e),
             IsHuman(e) ? 1 : 0, o.x, o.y, o.z, F<float>(v, EV_VANGLE + 4), F<float>(v, EV_VANGLE), F<float>(v, EV_HEALTH), state,
-            about_.c_str(), aware, firing ? 1 : 0, GameMode(), plan > 0 && plan < 6 ? g_pvpPlanNames[plan] : "");
+            about_.c_str(), aware, firing ? 1 : 0, GameMode(), plan > 0 && plan < PLAN_KINDS ? g_pvpPlanNames[plan] : "");
     g_aiRecRows++;
 }
 

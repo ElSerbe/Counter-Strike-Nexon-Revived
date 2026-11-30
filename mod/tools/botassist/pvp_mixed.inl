@@ -21,6 +21,12 @@ struct PvpSeen
     V3 lastPos{};
     bool spotted = false;
     float spotTime = 0;   // how long noticing it takes now (the last look)
+    // heard (phase 1 of AI_ROADMAP.md): when, where it thinks the sound was (off by a margin), what, and whether a
+    // teammate called it out (then it doesn't call it out again)
+    float heardAt = -100;
+    V3 heardPos{};
+    const char* heardWhat = "";
+    bool heardFromMate = false;
 };
 // what each bot does now, for the console's ai_show / ai_look
 struct PvpView
@@ -116,9 +122,13 @@ enum PvpPlanKind
     PLAN_WAIT,
     PLAN_FOLLOW,
     PLAN_PUSH,
-    PLAN_FLANK
+    PLAN_FLANK,
+    PLAN_INVESTIGATE, // heard: walks to the sound pre-aimed
+    PLAN_LISTEN,      // heard: turns to it and holds (escalates to investigating unless careful or hurt)
+    PLAN_SEARCH,      // the spot reached with nobody, or the memory run out: checks the angles round it a moment
+    PLAN_KINDS
 };
-static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank" };
+static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search" };
 struct PvpPlan
 {
     int kind = PLAN_NONE;
@@ -131,6 +141,8 @@ struct PvpPlan
     // nothing came of it; holds took 18 times the time pushes did, 2026-11-29): till escalateAt, then a push
     float escalateAt = 0;
     float peekUntil = 0, nextPeek = 0, peekSide = 1; // holding: a quarter-second step out now and then (a jiggle peek)
+    float searchYaw = 0;  // searching: the way it looks first (towards the spot, or where it was looking)
+    int searches = 0;     // searches this plan led to (one only)
 };
 struct PvpMood
 {
@@ -140,7 +152,8 @@ struct PvpMood
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
-static int g_pvpPlans[6] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0, g_pvpHeldStock = 0;
+static int g_pvpPlans[PLAN_KINDS] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0, g_pvpHeldStock = 0;
+static int g_pvpHeardSteps = 0, g_pvpHeardShots = 0, g_pvpCallouts = 0;
 
 static void PvpReport(float now)
 {
@@ -152,6 +165,13 @@ static void PvpReport(float now)
             g_pvpSpots ? g_pvpSpotSum / g_pvpSpots : 0.0f, g_pvpDark, g_pvpTakeovers, g_pvpLightMax < 0 ? -1 : g_pvpLightMin,
             g_pvpLightMax, g_pvpPlans[PLAN_HOLD], g_pvpPlans[PLAN_WAIT], g_pvpPlans[PLAN_FOLLOW], g_pvpPlans[PLAN_PUSH], g_pvpPrefires,
             g_pvpEscalations, g_pvpPlans[PLAN_FLANK]);
+    if (g_pvpNextReport > 0 && (g_pvpHeardSteps || g_pvpHeardShots || g_pvpCallouts || g_pvpPlans[PLAN_SEARCH]))
+        Log("pvp mixed control: heard %d footsteps, %d gunfire; %d callouts; %d investigate, %d listen, %d search",
+            g_pvpHeardSteps, g_pvpHeardShots, g_pvpCallouts, g_pvpPlans[PLAN_INVESTIGATE], g_pvpPlans[PLAN_LISTEN],
+            g_pvpPlans[PLAN_SEARCH]);
+    g_pvpHeardSteps = g_pvpHeardShots = g_pvpCallouts = 0;
+    for (int k = PLAN_INVESTIGATE; k < PLAN_KINDS; k++)
+        g_pvpPlans[k] = 0;
     if (g_pvpNextReport > 0 && g_pvpHeldStock)
         Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
     g_pvpHeldStock = 0;
@@ -288,6 +308,148 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
               planted ? ", bomb planted" : "");
 }
 
+// ---------------------------------------------------------------- hearing and searching (phase 1)
+// SAIN's idea (github.com/Solarint/SAIN): how far a bot hears depends on the sound, on walls between, and on the listener
+// itself (moving, hurt). Here, decided by botassist from what the enemy does (the game's sounds aren't hooked):
+// - running footsteps (on the ground, over 150 u/s, not crouched: walking and crouching are silent, as in CS): 1100 u;
+// - gunfire (a bot's trigger, a player's recoil kick): 2600 u;
+// times 0.6 behind something (0.8 for gunfire), 0.75 when it runs itself, 0.85 under 40 health, and 0.8..1.15 by its
+// difficulty tier. Where it thinks the sound was is off by up to 25% of the distance (Easy) .. 11% (Elite), at least 40 u.
+// A heard enemy is noticed faster when it shows (x0.6 within 2 s). What it does about it (by personality):
+// - investigate: bold ones walk to it pre-aimed; listen: the others turn to it and hold, escalating to investigating
+//   after a moment unless careful or hurt; team players call it out to teammates within 1200 u (they decide for
+//   themselves; a called-out sound isn't called out again).
+// Searching: a push, flank or investigation at its spot with nobody there, or a plan run out for a bot that isn't
+// careful, ends in a short search: it looks ahead, left and right round the spot (1.5..4 s by patience; Easy and Fair
+// shorter) before the game's AI gets it back.
+static bool PvpEnemyFiring(void* e)
+{
+    if (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT)
+    {
+        BotState* es = FindBotState(e);
+        return es && es->wasFiring;
+    }
+    V3 punch = Vec((float*)(Vars(e) + EV_PUNCHANGLE));
+    return fabsf(punch.x) + fabsf(punch.y) > 0.3f;
+}
+
+// heard it now? (where and what into s)
+static bool PvpHear(void* bot, void* e, PvpSeen& s, float dist, bool los, int tier, float now)
+{
+    const char* what = nullptr;
+    float range = 0;
+    V3 vel = Vec((float*)(Vars(e) + EV_VELOCITY));
+    int ef = F<int>(Vars(e), EV_FLAGS);
+    if (PvpEnemyFiring(e))
+        what = "gunfire", range = 2600.0f;
+    else if (Len2D(vel) > 150.0f && (ef & FL_ONGROUND) && !(ef & FL_DUCKING))
+        what = "footsteps", range = 1100.0f;
+    if (!what)
+        return false;
+    if (!los)
+        range *= what[0] == 'g' ? 0.8f : 0.6f;
+    V3 myVel = Vec((float*)(Vars(bot) + EV_VELOCITY));
+    if (Len2D(myVel) > 150.0f)
+        range *= 0.75f;
+    if (F<float>(Vars(bot), EV_HEALTH) < 40.0f)
+        range *= 0.85f;
+    range *= 0.8f + 0.05f * tier;
+    if (dist > range)
+        return false;
+    bool fresh = now - s.heardAt > 1.0f;
+    float err = (std::max)(40.0f, dist * (0.25f - 0.02f * tier));
+    float a = (rand() % 6283) / 1000.0f, r = err * (rand() % 1001) / 1000.0f;
+    s.heardAt = now;
+    s.heardPos = AimPoint(e) + V3{ cosf(a) * r, sinf(a) * r, 0 };
+    s.heardWhat = what;
+    s.heardFromMate = false;
+    if (fresh)
+        (what[0] == 'g' ? g_pvpHeardShots : g_pvpHeardSteps)++;
+    return true;
+}
+
+// what it does about a sound
+static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, const Personality& ps, int team, V3 me, float now,
+                         int tier)
+{
+    float hp = F<float>(Vars(bot), EV_HEALTH);
+    bool hurt = hp < 40.0f, planted = !g_meBombs.empty();
+    plan = PvpPlan();
+    plan.enemy = enemy;
+    plan.spot = s.heardPos;
+    plan.since = now;
+    int kind = !hurt && !planted && (ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
+    plan.kind = kind;
+    float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
+    plan.until = now + (len > 10.0f ? 10.0f : len);
+    bool stays = hurt || planted || ps.caution > 0.6f;
+    plan.escalateAt = kind == PLAN_LISTEN && !stays ? now + 1.5f + 2.0f * ps.patience : plan.until + 1.0f;
+    if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.5f > plan.until)
+        plan.until = plan.escalateAt + 2.5f;
+    plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
+    g_pvpPlans[kind]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' hears %s ('%s', %.0f u%s): %s (aggression %.2f, caution %.2f)", AiName(bot).c_str(), s.heardWhat,
+              AiName(enemy).c_str(), Len(s.heardPos - me), s.heardFromMate ? ", called out" : "", g_pvpPlanNames[kind],
+              ps.aggression, ps.caution);
+    // a team player calls it out: teammates near learn where (they decide what to do themselves)
+    if (ps.teamwork >= 0.6f && !s.heardFromMate)
+    {
+        int told = 0;
+        ForEntitiesNear(me, 1200.0f, [&](void* m) {
+            if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
+                return;
+            PvpSeen& ms = g_pvpSeen[m][enemy];
+            if (ms.spotted || now - ms.heardAt < 1.0f)
+                return;
+            ms.heardAt = now;
+            ms.heardPos = s.heardPos;
+            ms.heardWhat = s.heardWhat;
+            ms.heardFromMate = true;
+            told++;
+        });
+        if (told)
+        {
+            g_pvpCallouts++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' calls out '%s' to %d teammate(s)", AiName(bot).c_str(), AiName(enemy).c_str(), told);
+        }
+    }
+}
+
+// a short search round the spot (one per plan)
+static bool PvpSearchStart(void* bot, PvpPlan& plan, const Personality& ps, V3 me, float lookYaw, float now, int tier,
+                           const char* why)
+{
+    if (plan.searches || ps.caution > 0.6f || plan.kind == PLAN_SEARCH || !g_meBombs.empty())
+        return false;
+    int searches = plan.searches + 1;
+    void* enemy = plan.enemy;
+    V3 spot = plan.spot;
+    plan = PvpPlan();
+    plan.kind = PLAN_SEARCH;
+    plan.enemy = enemy;
+    plan.spot = spot;
+    plan.since = now;
+    plan.searches = searches;
+    plan.searchYaw = Len2D(spot - me) > 120.0f ? YawOf(spot - me) : lookYaw;
+    float len = (1.5f + 2.5f * ps.patience) * (tier >= 2 ? 1.0f : 0.6f);
+    plan.until = now + len;
+    plan.escalateAt = plan.until + 1.0f;
+    g_pvpPlans[PLAN_SEARCH]++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' searches round where '%s' was (%s, %.1f s)", AiName(bot).c_str(), AiName(enemy).c_str(), why, len);
+    return true;
+}
+
+// where a search looks now: ahead, left, right, ahead (0.8 s each)
+static float PvpSearchYaw(const PvpPlan& plan, float now)
+{
+    static const float offs[] = { 0.0f, -60.0f, 60.0f, 0.0f };
+    int i = (int)((now - plan.since) / 0.8f) % 4;
+    return plan.searchYaw + offs[i];
+}
+
 // where its legs take it for its plan: false when they stay the game's (or still)
 static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personality& ps, int team, V3 me, float now,
                         float& moveYaw, bool& still, bool& duck)
@@ -300,7 +462,8 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
     {
         // a teammate near that pushes or flanks the same spot: after it
         for (auto& kv : g_pvpPlan)
-            if (kv.first != bot && (kv.second.kind == PLAN_PUSH || kv.second.kind == PLAN_FLANK) && Alive(kv.first) &&
+            if (kv.first != bot && (kv.second.kind == PLAN_PUSH || kv.second.kind == PLAN_FLANK || kv.second.kind == PLAN_INVESTIGATE) &&
+                Alive(kv.first) &&
                 TeamOf(kv.first) == team && Len(Origin(kv.first) - me) < 900.0f && Len(kv.second.spot - plan.spot) < 600.0f)
             {
                 plan.kind = PLAN_FOLLOW;
@@ -314,10 +477,24 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
     if (plan.kind == PLAN_FOLLOW)
     {
         auto f = g_pvpPlan.find(plan.follow);
-        if (!plan.follow || !Alive(plan.follow) || f == g_pvpPlan.end() || (f->second.kind != PLAN_PUSH && f->second.kind != PLAN_FLANK))
+        if (!plan.follow || !Alive(plan.follow) || f == g_pvpPlan.end() ||
+            (f->second.kind != PLAN_PUSH && f->second.kind != PLAN_FLANK && f->second.kind != PLAN_INVESTIGATE))
             plan.kind = PLAN_HOLD;
     }
     // held or waited long enough: it goes to take the fight back
+    if ((plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN) && now >= plan.escalateAt && plan.escalateAt < plan.until)
+    {
+        if (plan.kind == PLAN_LISTEN)
+        {
+            if (g_aiDebug)
+                AiLog("pvp: '%s' listened %.1f s, now goes to see", AiName(bot).c_str(), now - plan.since);
+            g_pvpPlans[PLAN_INVESTIGATE]++;
+            g_pvpEscalations++;
+            plan.kind = PLAN_INVESTIGATE;
+            plan.until = now + 4.0f + 4.0f * ps.aggression;
+            st.path.clear();
+        }
+    }
     if ((plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT) && now >= plan.escalateAt && plan.escalateAt < plan.until)
     {
         if (g_aiDebug)
@@ -330,7 +507,15 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
         plan.prefireLeft = 0;
         st.path.clear();
     }
-    if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT)
+    if (plan.kind == PLAN_SEARCH)
+    {
+        if (Len2D(me - plan.spot) < 200.0f)
+        {
+            still = true;
+            return true;
+        }
+    }
+    else if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN)
     {
         if (ps.caution > 0.6f || F<float>(Vars(bot), EV_HEALTH) < 40.0f)
         {
@@ -374,10 +559,20 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
     V3 wp;
     if (!NextWaypoint(bot, st, me, goal, arrive, wp))
     {
-        if (plan.kind == PLAN_PUSH || (plan.kind == PLAN_FLANK && plan.viaDone))
+        if (plan.kind == PLAN_PUSH || plan.kind == PLAN_INVESTIGATE || (plan.kind == PLAN_FLANK && plan.viaDone))
         {
-            PvpPlanEnd(bot, plan, "at the spot, nobody there");
-            return false;
+            if (!PvpSearchStart(bot, plan, ps, me, st.yaw, now, PvpTier(bot), "at the spot, nobody there"))
+            {
+                PvpPlanEnd(bot, plan, "at the spot, nobody there");
+                return false;
+            }
+            still = true;
+            return true;
+        }
+        if (plan.kind == PLAN_SEARCH)
+        {
+            still = true;
+            return true;
         }
         still = true;
         return true;
@@ -466,6 +661,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             bool dark;
             int light;
             float spot = PvpSpotTime(bot, e, dist, ps, dark, light) * PvpSpotScale(tier);
+            if (now - s.heardAt < 2.0f)
+                spot *= 0.6f; // (heard first: it knew where to look)
             s.spotTime = spot;
             if (!s.spotted)
             {
@@ -509,6 +706,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         }
         else
         {
+            PvpHear(bot, e, s, dist, false, tier, now);
             // out of sight: what it hadn't noticed fades, what it had is remembered a while (its patience)
             if (!s.spotted)
                 s.aware = (std::max)(0.0f, s.aware - dt * 0.5f);
@@ -549,7 +747,23 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     else if (!target && memEnemy && now - memory->lastSeen < 1.5f && (plan.kind == PLAN_NONE || plan.enemy != memEnemy))
         PvpPlanStart(bot, plan, memEnemy, *memory, ps, mood, team, eye, known, now, tier);
     if (plan.kind && (now > plan.until || !Alive(plan.enemy)))
-        PvpPlanEnd(bot, plan, now > plan.until ? "its time" : "the enemy is dead");
+    {
+        bool timeUp = now > plan.until && Alive(plan.enemy);
+        if (!(timeUp && PvpSearchStart(bot, plan, ps, Origin(bot), st.yaw, now, tier, "its time up")))
+            PvpPlanEnd(bot, plan, timeUp ? "its time" : "the enemy is dead");
+    }
+    // nothing on: a sound it heard just now (the latest)
+    if (!target && plan.kind == PLAN_NONE && !(memory && now - memory->lastSeen < 1.5f))
+    {
+        void* heardE = nullptr;
+        PvpSeen* heardS = nullptr;
+        for (auto& kv : seen)
+            if (!kv.second.spotted && now - kv.second.heardAt < 1.0f && Alive(kv.first) &&
+                (!heardS || kv.second.heardAt > heardS->heardAt))
+                heardE = kv.first, heardS = &kv.second;
+        if (heardS)
+            PvpHearStart(bot, plan, heardE, *heardS, ps, team, eye, now, tier);
+    }
     bool planOn = plan.kind != PLAN_NONE;
     if (!planOn && !st.path.empty() && !target)
         st.path.clear(); // (its legs are the game's again: no old path for NavTraverse)
@@ -592,6 +806,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         lookYaw = YawOf(d);
         lookPitch = PitchOf(d);
         fireAt = target;
+    }
+    else if (planOn && plan.kind == PLAN_SEARCH)
+    {
+        lookYaw = PvpSearchYaw(plan, now);
+        lookPitch = 0;
     }
     else if (memory)
     {
