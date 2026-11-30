@@ -180,8 +180,12 @@ static void SfFxProbeCommands()
             have |= !_stricmp(c->name, "sf_effect_test");
         }
         if (!have)
+        {
             add("sf_effect_test", CmdSfEffectTest);
-        Log("sf effects probe v1: sf_effect_test 1 (TE 0x11 sprite) 2 (TE explosion) 3 (entity + UTIL_SetOrigin) "
-            "4 (entity raw origin)");
+            // (v0.60: said only when the command is really added - this ran on every 2 s check,
+            // 65 lines in one session, and told nothing new)
+            Log("sf effects probe v1: sf_effect_test 1 (TE 0x11 sprite) 2 (TE explosion) 3 (entity + UTIL_SetOrigin) "
+                "4 (entity raw origin)");
+        }
     }
 }

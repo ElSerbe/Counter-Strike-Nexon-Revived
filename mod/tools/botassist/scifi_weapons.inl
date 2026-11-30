@@ -41,7 +41,13 @@ struct SfPlayer
     int buttons = 0;
     int rawButtons = 0;    // this frame's buttons as the engine delivered them (the ItemPostFrame hook): before
                            // mp.dll's shared ItemPostFrame clears IN_ATTACK2, so the frame tick sees the click
-    float energy = 0;      // Gravity Repulsor, 0-100
+    float energy = 0;      // Gravity Repulsor, 0-100 (only the fraction below one point)
+    int lsgGauge = 0;      // its whole points, the PLAYER's own count: mp.dll zeroes the weapon's field
+                           // when the gun is dropped (0x10e662e0), so a re-picked Repulsor would count
+                           // from 0; v0.60 re-writes the field from here every frame (the reference
+                           // tracks the gauge per player, "a Repulsor given to a player is tracked at once")
+    bool lsgTracked = false; // the whole points were taken from a weapon once (the field is ours after)
+    int lsgLevel = -1;     // the map instance the gauge belongs to (a new map starts it at 0 again)
     int phase = 0;         // 0, 1 leap, 2 hover, 3 strike
     float phaseAt = 0, invulnUntil = 0;
     int leapHits = 0;
@@ -220,11 +226,38 @@ static float SfProp(void* weapon, int offset, float fallback)
     return v == v ? v : fallback; // (NaN)
 }
 
-// a number with its three versions: the others / zombie modes / scenario (co-op)
+// a living FL_MONSTER anywhere on the map (checked at most every 2 s): the room's monsters decide the
+// numbers, not its id. The reference's own trace: a sandbox (mode 55, in no zombie list, the training
+// dummies' room) charged "+1 every 0.10 s" and leapt at 930 u/s - the zombie rows - while a mode-15
+// zombie room without monster entities charged 0.25 s, the pvp rows (13:28, 15:56). So the mode list is
+// gone from here: what follows is the room's monster content. The dummies are FL_MONSTER and alive but
+// takedmg 0, so this is looser than IsLivingMonster on purpose.
+static bool SfMonstersLive()
+{
+    static float next = 0;
+    static bool live = false;
+    if (Now() >= next)
+    {
+        next = Now() + 2.0f;
+        bool was = live;
+        live = false;
+        V3 center = { 0, 0, 0 };
+        ForEntitiesNear(center, 100000.0f, [&](void* e) {
+            live |= (F<int>(Vars(e), EV_FLAGS) & FL_MONSTER) != 0 && Alive(e);
+        });
+        if (live != was) // the skill's rule: log the chosen numbers and the reason they were chosen
+            Log("sci-fi weapons: damage numbers -> %s (%s)", live ? "zombie" : "pvp",
+                live ? "a living FL_MONSTER is on the map" : "no living monster on the map");
+    }
+    return live;
+}
+
+// a number with its three versions: the others / zombie modes / scenario (co-op); a room with a living
+// monster takes the zombie version, whatever its mode id (SfMonstersLive above)
 static float SfPropMode(void* weapon, int pvp, int zombie, int scenario, float fPvp, float fZombie, float fScenario)
 {
     return CoopMode() ? SfProp(weapon, scenario, fScenario)
-                      : ZombieMode(GameMode()) ? SfProp(weapon, zombie, fZombie) : SfProp(weapon, pvp, fPvp);
+                      : SfMonstersLive() ? SfProp(weapon, zombie, fZombie) : SfProp(weapon, pvp, fPvp);
 }
 
 // ---------------------------------------------------------------- Gravity Repulsor
@@ -301,7 +334,25 @@ static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound)
     for (int g = 0; g < 2; g++) // only when the file could be made: a missing model stops the map
     {
         g_lsgExploSpr[g] = model(g ? "sprites/ef_leapstrikegunex_explo.spr" : "sprites/ef_leapstrikegun_explo.spr");
-        if ((g_lsgRing[g] = GameFileExists(kLsgRing[g])))
+        g_lsgRing[g] = GameFileExists(kLsgRing[g]);
+        if (g_lsgRing[g] && g_fsSelf && g_fsOpen)
+        {
+            // v0.60 (the lag while firing): the made flat sprite sat in botassist_tables but the FS
+            // refused to open it loose ("the made file couldn't be opened at all", both pathID
+            // variants), so the ring entities wore a model that never loaded and the client kept
+            // re-trying the failed load for every one of them - continuous fire kept several alive
+            // and the game crawled. An open, not an existence check, decides now: a sprite the FS
+            // cannot serve is not precached and no entity wears it; the TE 0x11 copy stays the ring.
+            void* probe = HookedFsOpenForward(g_fsSelf, kLsgRing[g]);
+            if (probe)
+                ((FsCloseFn)(*(void***)g_fsSelf)[0x34 / 4])(g_fsSelf, nullptr, probe);
+            if ((g_lsgRing[g] = probe != nullptr))
+                g_lsgRingIdx[g] = model(kLsgRing[g]);
+            else
+                Log("repulsor: the flat ring %s can't be opened by the file system: the pulse ring is the TE copy",
+                    kLsgRing[g]);
+        }
+        else if (g_lsgRing[g])
             g_lsgRingIdx[g] = model(kLsgRing[g]);
     }
     model("models/ef_leapstrikegunex_landing.mdl");
@@ -445,32 +496,38 @@ static void SfTeSprite(int spriteIndex, void* playerEdict, const float* at)
 // belt-and-braces fallback, so the ring shows even if a sprite on an entity would not.
 static void SfLsgPulseRing(void* player, bool ex)
 {
-    if (!g_lsgRing[ex ? 1 : 0] || !SfLsgFxReady())
+    if (!SfLsgFxReady())
         return;
-    size_t before = g_sfFx.size();
     V3 eye = Eye(player);
-    SfFxSpawn(eye, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
-    if (g_sfFx.size() != before)
+    if (g_lsgRing[ex ? 1 : 0])
     {
-        SfFx& f = g_sfFx.back();
-        unsigned char* v = Vars(f.edict);
-        F<int>(v, LSG_EV_MOVETYPE) = SF_MOVETYPE_FOLLOW; // follows the shooter
-        F<void*>(v, SF_EV_AIMENT) = *(void**)(Vars(player) + EV_CONTAINING_ENTITY);
-        float* ang = (float*)(v + EV_ANGLES);
-        ang[0] = 90.0f, ang[1] = 0, ang[2] = 0; // flat
-        F<int>(v, SF_EV_RENDERMODE) = 5;
-        F<float>(v, SF_EV_RENDERAMT) = 230.0f;
-        F<float>(v, SF_EV_FRAMERATE) = 0;
-        f.start = Now();
-        f.scale0 = 0.25f;
-        f.scale1 = 1.0f;    // 260 u
-        f.scaleTime = 0.08f;
-        f.spin = ex ? 360 : 0;
+        // v0.60: g_lsgRing is an OPEN verdict now, not an existence one - an entity whose sprite
+        // never loads renders nothing and the client re-tries the failed load every frame (that
+        // was the lag while firing); the entity is only made when the FS can serve the sprite
+        size_t before = g_sfFx.size();
+        SfFxSpawn(eye, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
+        if (g_sfFx.size() != before)
+        {
+            SfFx& f = g_sfFx.back();
+            unsigned char* v = Vars(f.edict);
+            F<int>(v, LSG_EV_MOVETYPE) = SF_MOVETYPE_FOLLOW; // follows the shooter
+            F<void*>(v, SF_EV_AIMENT) = *(void**)(Vars(player) + EV_CONTAINING_ENTITY);
+            float* ang = (float*)(v + EV_ANGLES);
+            ang[0] = 90.0f, ang[1] = 0, ang[2] = 0; // flat
+            F<int>(v, SF_EV_RENDERMODE) = 5;
+            F<float>(v, SF_EV_RENDERAMT) = 230.0f;
+            F<float>(v, SF_EV_FRAMERATE) = 0;
+            f.start = Now();
+            f.scale0 = 0.25f;
+            f.scale1 = 1.0f;    // 260 u
+            f.scaleTime = 0.08f;
+            f.spin = ex ? 360 : 0;
+        }
     }
     float at[3] = { eye.x, eye.y, eye.z };
     // the TE copy uses the game's OWN ring sprite (in the packs, always openable): the derived flat one
-    // can't be opened by the FS as a loose file yet ("couldn't be opened at all", 2026-11-30 22:48),
-    // so the entity above stays invisible until that is solved - this copy shows the ring either way
+    // can't be opened by the FS as a loose file ("couldn't be opened at all"), and with g_lsgRing false
+    // no entity wears it at all - this copy is the pulse ring that draws
     SfTeSprite(g_lsgExploSpr[ex ? 1 : 0] ? g_lsgExploSpr[ex ? 1 : 0] : g_lsgRingIdx[ex ? 1 : 0],
                *(void**)(Vars(player) + EV_CONTAINING_ENTITY), at);
 }
@@ -640,7 +697,9 @@ static void SfLsgRoundsFrame(float now)
                 SfLsgSprite(r.ex, LSG_FX_HIT, r.at, 6, 30);
                 SfLsgSprite(r.ex, LSG_FX_SHOOT, r.at, 4, 40);
                 SfLsgRing(r.ex, r.at, 0.8f);
-                SfFxSpawn(r.at, nullptr, r.ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
+                // (v0.60: 0.10 s - the sound is emitted at the spawn itself, the entity has no other
+                // job, and a shorter life leaves less around while firing continuously)
+                SfFxSpawn(r.at, nullptr, r.ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 0.10f);
             }
             __except (EXCEPTION_EXECUTE_HANDLER)
             {
@@ -662,8 +721,18 @@ static const int SF_EV_GRAVITY = 0x12c;
 // video's 10 s); the leap goes at LeapSpeed (760 / 930 zombie / 500 scenario) for LeapTime (0.75 s), at least
 // LeapMinPitch (25 degrees) up; its blast covers LeapExploRadius (4 m) with AModeExploDamage (11 / 314 / 666); the
 // strike's landing covers AModeExploRadius (10 m) with AModeExploDamage x AModeExploDamageBModeRatio (x2); the landing
-// gives back up to MaxSpecialCharge (80). The hover's length has no number of its own: 6 s from the video.
-static const float LSG_HOVER_S = 6.0f;
+// gives back up to MaxSpecialCharge (80). The hover's grant follows the variant like every other number:
+// the launcher's own trace prints "Anti-Graviton: gliding 4.00 s, gravity 0.01, max 290 u/s" in the room
+// with monsters (mode 55) and "gliding 1.50 s" in a monster-less one (mode 15) - the video's "about 6 s"
+// is retired (v0.60).
+static float SfLsgHoverS()
+{
+    return SfMonstersLive() ? 4.0f : 1.5f;
+}
+// the glide's horizontal speed cap (the same trace, in BOTH variants: "max 290 u/s"): the leap's
+// leftover 760-930 u/s is capped so the glide steers - uncapped it carried the player sideways
+// through the air, which read as "must aim up first to get anywhere"
+static const float LSG_GLIDE_MAX = 290.0f;
 
 // What the game still has (2026-11-21): client.dll's LeapStrikeGunEffectManager draws the gauge and the charged look
 // (the purple lightning, the change_* sounds) from the weapon's +0x168 (0-100; 100 = charged) and its state +0x1c0
@@ -795,28 +864,51 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             s.lsgEx = SfLsgIsEx(ew);
         }
     }
-    if (energy && s.phase == 0 && *energy < 100)
+    if (energy && s.phase == 0)
     {
-        float interval = SfPropMode(ew, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
-                                    0.25f);
-        s.energy += dt / (std::max)(0.01f, interval); // (fractions; the weapon keeps whole points)
-        int add = (int)s.energy;
-        if (add > 0)
+        if (s.lsgLevel != g_nav.level)
         {
-            s.energy -= add;
-            int was = *energy;
-            *energy = (std::min)(100, *energy + add);
-            if (was < 100 && *energy >= 100 && !s.lsgFullTold)
+            // a new map/match starts the gauge over, as when the reference gives the gun ("tracked
+            // at once ... gauge 0"); the level counter is the fx's own way to tell instances apart
+            s.lsgLevel = g_nav.level;
+            s.lsgGauge = 0;
+            s.energy = 0;
+            s.lsgTracked = false;
+            s.lsgFullTold = false;
+        }
+        if (!s.lsgTracked)
+        {
+            s.lsgTracked = true;
+            s.lsgGauge = *energy; // the first contact takes the field's whole points (0 at a give)
+        }
+        if (s.lsgGauge < 100)
+        {
+            float interval = SfPropMode(ew, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
+                                        0.25f);
+            s.energy += dt / (std::max)(0.01f, interval); // (the fraction below one point)
+            int add = (int)s.energy;
+            if (add > 0)
             {
-                s.lsgFullTold = true;
-                Log("repulsor: gauge full (100): the right click starts the Repulser Leap");
+                s.energy -= add;
+                int was = s.lsgGauge;
+                s.lsgGauge = (std::min)(100, s.lsgGauge + add);
+                if (was < 100 && s.lsgGauge >= 100 && !s.lsgFullTold)
+                {
+                    s.lsgFullTold = true;
+                    Log("repulsor: gauge full (100): the right click starts the Repulser Leap");
+                }
             }
         }
+        if (*energy != s.lsgGauge)
+            // v0.60: the gauge is the PLAYER's, not the weapon field's - mp.dll zeroes the field on a
+            // drop (0x10e662e0), so a dropped and re-taken Repulsor counted from 0; the field is
+            // rewritten from here every frame (the reference tracks the gauge per player)
+            *energy = s.lsgGauge;
     }
     if (active && energy && (pressed & SF_IN_ATTACK2))
     {
-        Log("repulsor: right click (energy %d, phase %d)", *energy, s.phase);
-        if (s.phase == 0 && *energy >= 100)
+        Log("repulsor: right click (energy %d, phase %d)", s.lsgGauge, s.phase);
+        if (s.phase == 0 && s.lsgGauge >= 100)
         {
             // Repulsor Leap: the enemies around are hurt and pushed, then the player is thrown where he aims
             s.leapHits = SfArea(Origin(player), player,
@@ -832,6 +924,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             vel[0] = s.leapVel.x, vel[1] = s.leapVel.y, vel[2] = s.leapVel.z;
             *energy = 0;
             s.energy = 0;
+            s.lsgGauge = 0;
             s.lsgFullTold = false;
             s.phase = 1;
             s.phaseAt = now;
@@ -876,10 +969,14 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             F<float>(v, SF_EV_GRAVITY) = 1.0f;
             s.phase = 0;
         }
-        else if (now - s.phaseAt >= LSG_HOVER_S || ground)
+        else if (now - s.phaseAt >= SfLsgHoverS() || ground)
             SfLsgStrike(player, weapon, s, now); // the hover ended with the gun in hand: the strike goes off by itself
         else
         {
+            // v0.60, the launcher's trace ("max 290 u/s"): the glide's horizontal speed is capped
+            float h = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]);
+            if (h > LSG_GLIDE_MAX)
+                vel[0] *= LSG_GLIDE_MAX / h, vel[1] *= LSG_GLIDE_MAX / h;
             if (vel[2] < -40.0f || vel[2] > 40.0f)
                 vel[2] *= 0.5f;
             if (now >= s.lsgAttRenew)
@@ -917,9 +1014,16 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             s.phase = 0;
             SfLsgSetState(weapon, 0);
             SfLsgAttachOff(s);
-            if (energy) // energy back for the enemies the leap and the strike hit, at most MaxSpecialCharge (80)
-                *energy = (std::max)(*energy, (std::min)((int)SfProp(weapon, LSGP_MAX_SPECIAL, 80.0f),
-                                                         20 + (s.leapHits + hits) * 5));
+            // energy back for the enemies the leap and the strike hit: the reference's trace says
+            // "+15 per enemy, cap 80 per leap" ("fall strike hit 1 enemy(ies) -> gauge +15 (cap 80
+            // per leap)"); v0.60: it goes to the player's gauge (the field is rewritten next frame)
+            s.lsgGauge = (std::max)(s.lsgGauge, (std::min)((int)SfProp(weapon, LSGP_MAX_SPECIAL, 80.0f),
+                                                           15 * (s.leapHits + hits)));
+            if (energy)
+                *energy = s.lsgGauge;
+            if (active)
+                Log("repulsor: energy from hits: %d enemy(ies) -> gauge %d (cap 80 per leap)",
+                    s.leapHits + hits, s.lsgGauge);
         }
         else if (vel[2] > -1600.0f)
             vel[2] = -1600.0f;
