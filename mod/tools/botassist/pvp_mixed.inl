@@ -196,6 +196,7 @@ struct PvpPlan
     float peekUntil = 0, nextPeek = 0, peekSide = 1; // holding: a quarter-second step out now and then (a jiggle peek)
     float searchYaw = 0;  // searching: the way it looks first (towards the spot, or where it was looking)
     int searches = 0;     // searches this plan led to (one only)
+    bool nadeDone = false; // a grenade thrown (or tried) in this plan
 };
 struct PvpMood
 {
@@ -221,6 +222,11 @@ struct PvpMood
     // the grenades it already reacted to (once each), and since when it has seen each flashbang (noticing it takes a moment)
     float blindUntil = 0, nextHearPlan = 0, nextSearch = 0;
     // its last full look (12 a second at most) and what it found
+    // its own throws (phase 4, 2026-11-29): the grenade (1 HE, 2 flash, 3 smoke), the stage (1 drawing it, 2 pin pulled,
+    // 3 let go), since when, the view it throws along, the next throw it may make; the round it was supplied for
+    int nadeKind = 0, nadeStage = 0;
+    float nadeStageAt = 0, nadePitch = 0, nadeYaw = 0, nextThrow = 0, suppliedRound = -100;
+    bool supplyBought = false;
     float lastScanAt = -100;
     void* scanTarget = nullptr;
     void* scanNoticing = nullptr;
@@ -242,10 +248,12 @@ static int g_pvpSpotCallouts = 0, g_pvpTrades = 0, g_pvpKills = 0, g_pvpDeaths =
 static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpThrowsByBots = 0, g_pvpEvades = 0, g_pvpTurnAways = 0;
 static int g_pvpRoles[PLAN_KINDS] = {};
 static int g_pvpBlinded = 0;
+static int g_pvpNadeTries = 0, g_pvpNadeThrown = 0, g_pvpNadeAborts = 0, g_pvpNadeNoArc = 0, g_pvpNadeBought = 0, g_pvpNadeGiven = 0;
 // where its time goes (ms a second in the minute's report): the trade watch, the grenade watch, the look, the rest
 static double g_pvpT[4] = {};
 static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest" };
 
+static bool PvpCarries(void* bot, const char* what);
 static void PvpReport(float now)
 {
     if (now < g_pvpNextReport && now > g_pvpNextReport - 120.0f)
@@ -287,14 +295,12 @@ static void PvpReport(float now)
             if (!Alive(kv.first) || now - kv.second.lastCmd > 2.0f)
                 continue;
             alive++;
-            std::string g = SlotClass(kv.first, 4);
-            he += g.find("hegrenade") != std::string::npos;
-            flash += g.find("flashbang") != std::string::npos;
-            smoke += g.find("smokegrenade") != std::string::npos;
+            he += PvpCarries(kv.first, "hegrenade");
+            flash += PvpCarries(kv.first, "flashbang");
+            smoke += PvpCarries(kv.first, "smokegrenade");
         }
         if (alive)
-            Log("pvp mixed control: %d living bots, grenade in hand slot: %d HE, %d flash, %d smoke (first item only)", alive, he,
-                flash, smoke);
+            Log("pvp mixed control: %d living bots carry %d HE, %d flash, %d smoke", alive, he, flash, smoke);
     }
     if (g_pvpNextReport > 0 && (g_pvpThrowsHe || g_pvpThrowsFlash || g_pvpThrowsSmoke || g_pvpEvades || g_pvpTurnAways))
         Log("pvp mixed control: grenades thrown: %d HE, %d flash, %d smoke (%d by bots); %d ran from an HE, %d turned from a flash",
@@ -302,6 +308,11 @@ static void PvpReport(float now)
     if (g_pvpNextReport > 0 && g_pvpBlinded)
         Log("pvp mixed control: %d bots blinded by flashbangs", g_pvpBlinded);
     g_pvpThrowsHe = g_pvpThrowsFlash = g_pvpThrowsSmoke = g_pvpThrowsByBots = g_pvpEvades = g_pvpTurnAways = g_pvpBlinded = 0;
+    if (g_pvpNextReport > 0 && (g_pvpNadeTries || g_pvpNadeBought || g_pvpNadeGiven))
+        Log("pvp mixed control: botassist's throws: %d tried, %d let go, %d gave up (not drawn in time), %d with no clear arc; "
+            "grenades at round start: %d bought, %d given (no buy took)",
+            g_pvpNadeTries, g_pvpNadeThrown, g_pvpNadeAborts, g_pvpNadeNoArc, g_pvpNadeBought, g_pvpNadeGiven);
+    g_pvpNadeTries = g_pvpNadeThrown = g_pvpNadeAborts = g_pvpNadeNoArc = g_pvpNadeBought = g_pvpNadeGiven = 0;
     if (g_pvpNextReport > 0 && (g_pvpRoles[PLAN_ANCHOR] || g_pvpRoles[PLAN_INFO] || g_pvpRoles[PLAN_TO_SITE] || g_pvpRoles[PLAN_LET_LEAD]))
         Log("pvp mixed control: round roles: %d CT anchors, %d CT info pushes, %d CTs to their site, %d careful Ts letting a bolder one lead",
             g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
@@ -697,6 +708,223 @@ static bool PvpSmokeBlocks(V3 a, V3 b, float now)
             return true;
     }
     return false;
+}
+
+// ---------------------------------------------------------------- botassist's own throws (phase 4, 2026-11-29)
+// The game's own AI threw no grenade in the batch test (16 minutes, 32 bots), so botassist throws. At round start a bot
+// buys by its personality (the buy commands, as a player would: an HE; a flashbang if bold; a smoke if careful or a
+// team player; Easy one only); a buy that didn't take in 3 s is given instead. A bot pushing, flanking or investigating a
+// spot it can't see (350..1500 u, no teammate there) pops a flash (bold) or an HE first; a careful one holding an angle
+// smokes the enemy's last spot. The throw: the arc found by the game's throw (CS: the view's pitch -10 degrees, speed
+// (90 - pitch) x 6 up to 750, gravity 800 x 0.5) with its way clear; drawn, pin pulled 0.35 s, let go, then the gun again.
+// One per plan, then 25 s (less from Normal up) till the next.
+static bool PvpFfa();
+static const char* const g_pvpNadeClass[] = { "", "weapon_hegrenade", "weapon_flashbang", "weapon_smokegrenade" };
+static const char* const g_pvpNadeShort[] = { "", "hegrenade", "flashbang", "smokegrenade" };
+
+static bool PvpCarries(void* bot, const char* what)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        unsigned char* it = pl ? ItemHandle(pl + PLAYER_ITEMS + 16 * 4) : nullptr;
+        for (int n = 0; it && n < 8; n++)
+        {
+            unsigned char* pev = *(unsigned char**)(it + 8);
+            if (pev && Readable(pev, 4))
+            {
+                const char* c = String(*(int*)pev);
+                if (c && strstr(c, what))
+                    return true;
+            }
+            it = ItemHandle(it + ITEM_NEXT);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return false;
+}
+
+// the view pitch whose throw lands at `to` (the flattest whose way is clear), false if none
+static bool PvpThrowArc(void* bot, V3 eye, V3 to, float& pitchOut)
+{
+    V3 flat = to - eye;
+    flat.z = 0;
+    float dx = Len(flat), dz = to.z - eye.z, g = 800.0f * 0.5f;
+    if (dx < 50.0f)
+        return false;
+    flat = flat * (1.0f / dx);
+    for (int p = 20; p >= -70; p -= 2)
+    {
+        float tp = p < 0 ? -10.0f + p * 80.0f / 90.0f : -10.0f + p * 100.0f / 90.0f;
+        float vel = (90.0f - tp) * 6.0f;
+        if (vel > 750.0f)
+            vel = 750.0f;
+        float e = -tp / RAD, vx = vel * cosf(e), vz = vel * sinf(e);
+        float disc = vz * vz - 2.0f * g * dz;
+        if (disc < 0)
+            continue;
+        float t = (vz + sqrtf(disc)) / g;
+        if (fabsf(vx * t - dx) > 100.0f)
+            continue;
+        bool clear = true;
+        V3 prev = eye;
+        for (int k = 1; k <= 6 && clear; k++)
+        {
+            float tt = t * 0.92f * k / 6.0f;
+            V3 pt = eye + flat * (vx * tt);
+            pt.z = eye.z + vz * tt - 0.5f * g * tt * tt;
+            TraceResult tr;
+            clear = Trace(prev, pt, bot, 1, tr);
+            prev = pt;
+        }
+        if (clear)
+        {
+            pitchOut = (float)p;
+            return true;
+        }
+    }
+    return false;
+}
+
+// at round start: buy (then give) the grenades its personality wants
+static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tier, float now)
+{
+    if (md.suppliedRound == md.roundStart)
+        return;
+    float age = now - md.roundStart;
+    if (age < 0.5f)
+        return;
+    bool flash = ps.aggression >= 0.5f || PsBold(ps) >= 0.2f, smoke = ps.caution >= 0.55f || ps.teamwork >= 0.65f;
+    bool want[4] = { false, true, flash, smoke };
+    if (tier < 1) // (Easy: one grenade, its kind)
+        want[1] = !flash && !smoke, want[3] = smoke && !flash;
+    static const char* const buy[] = { "", "hegren", "flash", "sgren" };
+    if (!md.supplyBought)
+    {
+        md.supplyBought = true;
+        for (int k = 1; k <= 3; k++)
+            if (want[k] && !PvpCarries(bot, g_pvpNadeShort[k]))
+                FakeCommand(bot, buy[k]);
+        return;
+    }
+    if (age < 3.0f)
+        return;
+    md.suppliedRound = md.roundStart;
+    md.supplyBought = false;
+    void* pl = PrivateOf(bot);
+    for (int k = 1; k <= 3; k++)
+    {
+        if (!want[k])
+            continue;
+        if (PvpCarries(bot, g_pvpNadeShort[k]))
+            g_pvpNadeBought++;
+        else if (pl && GiveItem(pl, g_pvpNadeClass[k]) && PvpCarries(bot, g_pvpNadeShort[k]))
+            g_pvpNadeGiven++;
+    }
+}
+
+// a throw now? (on a plan, nobody in sight)
+static void PvpNadeDecide(void* bot, PvpPlan& plan, const Personality& ps, int team, V3 eye, float now, int tier)
+{
+    PvpMood& md = g_pvpMood[bot];
+    if (md.nadeStage || plan.nadeDone || (now < md.nextThrow && now > md.nextThrow - 60.0f))
+        return;
+    bool push = plan.kind == PLAN_PUSH || plan.kind == PLAN_FLANK || plan.kind == PLAN_INVESTIGATE;
+    bool hold = plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN;
+    int kind = 0;
+    if (push)
+        kind = ps.aggression >= 0.45f && PvpCarries(bot, "flashbang") ? 2 : PvpCarries(bot, "hegrenade") ? 1 : 0;
+    else if (hold && (ps.caution >= 0.5f || ps.teamwork >= 0.65f))
+        kind = PvpCarries(bot, "smokegrenade") ? 3 : 0;
+    if (!kind)
+        return;
+    V3 spot = plan.spot;
+    float d = Len(spot - eye);
+    if (d < (kind == 3 ? 500.0f : 350.0f) || d > 1500.0f)
+        return;
+    TraceResult tr;
+    if (kind != 3 && Trace(eye, spot, bot, 1, tr))
+        return; // (the spot in sight: nothing hides there to flush out)
+    bool mates = false;
+    if (kind != 3 && !PvpFfa())
+        PvpForPlayers(spot, 350.0f, [&](void* m) {
+            if (m != bot && Alive(m) && TeamOf(m) == team)
+                mates = true;
+        });
+    plan.nadeDone = true;
+    if (mates)
+        return;
+    // an HE or smoke lands short (it rolls on), a flash at the spot a little up (it goes off in the air)
+    V3 to = kind == 2 ? spot + V3{ 0, 0, 40 } : eye + (spot - eye) * 0.85f;
+    if (kind != 2)
+        to.z = spot.z;
+    float pitch;
+    if (!PvpThrowArc(bot, eye, to, pitch))
+    {
+        g_pvpNadeNoArc++;
+        return;
+    }
+    md.nadeKind = kind;
+    md.nadeStage = 1;
+    md.nadeStageAt = now;
+    md.nadePitch = pitch;
+    md.nadeYaw = YawOf(to - eye);
+    md.nextThrow = now + 25.0f - 2.0f * (tier > 2 ? tier - 2 : 0);
+    g_pvpNadeTries++;
+    FakeCommand(bot, g_pvpNadeClass[kind]);
+    if (g_aiDebug)
+        AiLog("pvp: '%s' throws a %s at '%s' (%.0f u, pitch %.0f, plan %s)", AiName(bot).c_str(), g_pvpNadeShort[kind],
+              AiName(plan.enemy).c_str(), d, pitch, g_pvpPlanNames[plan.kind]);
+}
+
+// the throw itself, while it holds the grenade (the game's AI would have it otherwise)
+static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, float& fwd, float& side, unsigned short& buttons,
+                         float now)
+{
+    PvpMood& md = g_pvpMood[bot];
+    if (!md.nadeStage)
+        return false;
+    float in = now - md.nadeStageAt;
+    const char* m = String(F<int>(v, EV_WEAPONMODEL));
+    bool holding = m && strstr(m, g_pvpNadeShort[md.nadeKind]);
+    if (!Alive(bot) || in < 0 || in > 3.0f || (md.nadeStage == 1 && !holding && in > 1.2f))
+    {
+        g_pvpNadeAborts++;
+        md.nadeStage = 0;
+        if (Alive(bot))
+            FakeCommand(bot, "slot1");
+        return false;
+    }
+    if (md.nadeStage == 1 && holding)
+        md.nadeStage = 2, md.nadeStageAt = now, in = 0;
+    else if (md.nadeStage == 2 && in > 0.35f)
+        md.nadeStage = 3, md.nadeStageAt = now, in = 0, g_pvpNadeThrown++;
+    else if (md.nadeStage == 3 && in > 0.6f)
+    {
+        md.nadeStage = 0;
+        FakeCommand(bot, "slot1");
+        return false;
+    }
+    buttons &= ~IN_ATTACK;
+    if (md.nadeStage == 2)
+        buttons |= IN_ATTACK;
+    if (md.nadeStage >= 2)
+        fwd = side = 0;
+    aim[0] = md.nadePitch;
+    aim[1] = AngleDiff(md.nadeYaw, 0.0f);
+    float* va = (float*)(v + EV_VANGLE);
+    float* ang = (float*)(v + EV_ANGLES);
+    va[0] = aim[0];
+    va[1] = aim[1];
+    va[2] = 0;
+    ang[0] = aim[0] / -3.0f;
+    ang[1] = aim[1];
+    ang[2] = 0;
+    st.driven = true;
+    st.pvpControl = true;
+    return true;
 }
 
 // ---------------------------------------------------------------- team play and moods (phase 3)
@@ -1138,6 +1366,8 @@ static bool PvpMixed(void* bot, BotState& st, unsigned char* v, float* aim, floa
     double t1 = PerfNow();
     PvpNadeWatch(Now());
     double t2 = PerfNow();
+    if (PvpThrowStep(bot, st, v, aim, fwd, side, buttons, Now()))
+        return true;
     bool ours = PvpMixedCore(bot, st, v, aim, fwd, side, buttons, msec);
     g_pvpT[0] += t1 - t0;
     g_pvpT[1] += t2 - t1;
@@ -1391,6 +1621,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             mood.roleLogged = false;
         }
         mood.lastPos = here;
+        PvpNadeSupply(bot, mood, ps, tier, now);
         if (mood.lastFireTarget && !Alive(mood.lastFireTarget) && now - mood.lastFiredAt < 1.0f)
         {
             mood.confidence = (std::min)(1.0f, mood.confidence + 0.1f);
@@ -1460,6 +1691,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         }
     }
     bool planOn = plan.kind != PLAN_NONE;
+    if (planOn && !target)
+        PvpNadeDecide(bot, plan, ps, team, eye, now, tier);
     if (!planOn && !st.path.empty() && !target)
         st.path.clear(); // (its legs are the game's again: no old path for NavTraverse)
 
