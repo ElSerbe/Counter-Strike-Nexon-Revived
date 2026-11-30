@@ -8106,7 +8106,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     PerfMark(4, perfPart);
     if (dbg && Now() < dbg->duckUntil && dbg->duckUntil - Now() < 1.0f)
         buttons |= IN_DUCK;
-    if (dbg && !dbg->pvpControl) // (mode 0 with botassist aiming: the game's fire stays held, pvp_mixed.inl)
+    if (dbg && !dbg->pvpControl && !PvpMode()) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
     // bot_stop: last, over every mode's driving

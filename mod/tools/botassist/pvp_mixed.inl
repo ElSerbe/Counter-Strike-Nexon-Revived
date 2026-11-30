@@ -119,7 +119,7 @@ struct PvpMood
 };
 static std::map<void*, PvpPlan> g_pvpPlan;
 static std::map<void*, PvpMood> g_pvpMood;
-static int g_pvpPlans[6] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0;
+static int g_pvpPlans[6] = {}, g_pvpPrefires = 0, g_pvpEscalations = 0, g_pvpHeldStock = 0;
 
 static void PvpReport(float now)
 {
@@ -131,6 +131,9 @@ static void PvpReport(float now)
             g_pvpSpots ? g_pvpSpotSum / g_pvpSpots : 0.0f, g_pvpDark, g_pvpTakeovers, g_pvpLightMax < 0 ? -1 : g_pvpLightMin,
             g_pvpLightMax, g_pvpPlans[PLAN_HOLD], g_pvpPlans[PLAN_WAIT], g_pvpPlans[PLAN_FOLLOW], g_pvpPlans[PLAN_PUSH], g_pvpPrefires,
             g_pvpEscalations, g_pvpPlans[PLAN_FLANK]);
+    if (g_pvpNextReport > 0 && g_pvpHeldStock)
+        Log("pvp mixed control: the game's AI's trigger held %d times (no enemy botassist had noticed)", g_pvpHeldStock);
+    g_pvpHeldStock = 0;
     for (int& k : g_pvpPlans)
         k = 0;
     g_pvpPrefires = 0;
@@ -423,6 +426,16 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         TraceResult tr;
         V3 at = AimPoint(e);
         bool los = Trace(eye, at, bot, 0, tr) || tr.pHit == e;
+        // (a head over cover or legs under it count: the chest alone missed them, and the game's AI shot at what botassist
+        // didn't see, 2026-11-29; the extra lines only for one behind something, within 3000 u)
+        if (!los && Len(at - eye) < 3000.0f)
+        {
+            V3 head = Eye(e), legs = Origin(e) - V3{ 0, 0, 22 };
+            if (Trace(eye, head, bot, 0, tr) || tr.pHit == e)
+                los = true, at = head;
+            else if (Trace(eye, legs, bot, 0, tr) || tr.pHit == e)
+                los = true, at = legs;
+        }
         float dist = Len(at - eye);
         if (los)
         {
@@ -523,6 +536,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     view.at = now;
     if (!target && !unnoticed && !memory && !planOn)
     {
+        // the game's AI moves and looks, but doesn't shoot: a shot is botassist's, at an enemy it has seen and noticed
+        // (the game's AI fired at what botassist hadn't noticed, a third of the shots, 2026-11-29)
+        if (buttons & IN_ATTACK)
+            g_pvpHeldStock++;
+        buttons &= ~IN_ATTACK;
         if (was)
             st.aimInit = false; // (the game's view again; ours starts from it next time)
         view.state = 0;
