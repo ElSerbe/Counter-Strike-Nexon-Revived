@@ -74,6 +74,7 @@ static float g_knifeFixNext = 0;
 // old note "127 whipflail" fixed the wrong slot, which is why the botguns clone never showed up.
 // Fix: alias knife 127 to the game's own real WhipFlail helper - no clone needed, the game has the code.
 static const DWORD MP_WHIPFLAIL_HELPER = 0x11c1a670, MP_VT_WHIPFLAIL = 0x1186a66c, MP_KNIFE_REGISTRAR_FLAIL = 0x11ff121d;
+static const DWORD MP_VT_WHIPSWORD = 0x1186acac, MP_WHIPSWORD_DEPLOY = 0x10e0d1f0, MP_WHIPSWORD_POSTFRAME = 0x10e0d3b0;
 static int g_flailFix = 0; // 0 not yet (retried), 2 done, -1 impossible
 static float g_flailFixNext = 0;
 
@@ -101,6 +102,35 @@ static void FixFlailHelper(DWORD delta)
     {
         Log("flail fix: exception 0x%08lx registering the Flail's helper for knife 127", GetExceptionCode());
     }
+}
+
+// 2026-11-30 23:20 probe: a player holding the given Flail reads knife type 129 - the give path resolves to
+// the REAL index, so the 127 alias above is moot. The helper is the game's own and most of its vtable slots
+// are real code, but its Deploy (slot 2, 0x10e033c0) never calls 0x11524130 - the model/name setter every
+// working sibling (WhipSword 0x10e0d1f0, Frostblade 0x10da31b0) calls - so the view model is never set and
+// the hand comes up empty. The launcher reference rebuilds exactly this ("Impulse Flail: slash, idle, Impulse
+// Swing and Impulse Buster rebuilt"). Fix: overwrite the Flail vtable's gutted slots with the WhipSword's
+// real ones - Deploy (slot 2) and the small post-frame check (slot 3). The models still come from the
+// player's knife type (129 -> v_whipflail.mdl), so the Flail keeps its own looks.
+static void FixFlailDeployVtable(DWORD delta)
+{
+    DWORD* vt = (DWORD*)(MP_VT_WHIPFLAIL + delta);
+    DWORD* wsVt = (DWORD*)(MP_VT_WHIPSWORD + delta);
+    if (!Readable(vt, 16) || !Readable(wsVt, 16) || vt[2] == MP_WHIPSWORD_DEPLOY + delta)
+        return;
+    if (vt[2] != 0x10e033c0 + delta || wsVt[2] != MP_WHIPSWORD_DEPLOY + delta)
+    {
+        Log("flail fix: the Flail vtable (Deploy %08lx) isn't the expected one, the Deploy swap is skipped",
+            vt[2]);
+        return;
+    }
+    DWORD old;
+    if (!VirtualProtect(vt + 2, 2 * sizeof(DWORD), PAGE_READWRITE, &old))
+        return;
+    vt[2] = MP_WHIPSWORD_DEPLOY + delta;     // Deploy: sets the view model from the player's knife type
+    vt[3] = MP_WHIPSWORD_POSTFRAME + delta;  // the small post-frame check (both of the Flail's are stubs)
+    VirtualProtect(vt + 2, 2 * sizeof(DWORD), old, &old);
+    Log("flail fix: the Flail's gutted Deploy replaced with the WhipSword's real one (the model comes from the knife type, so the Flail keeps its own looks)");
 }
 
 static void FixShellKnives(DWORD delta)
@@ -193,6 +223,7 @@ static void KnifeFixFrame()
         {
             g_flailFixNext = now + 3.0f;
             FixFlailHelper(g_mpDelta);
+            __try { FixFlailDeployVtable(g_mpDelta); } __except (EXCEPTION_EXECUTE_HANDLER) {}
         }
     }
     if (g_knifeFix != 1)
