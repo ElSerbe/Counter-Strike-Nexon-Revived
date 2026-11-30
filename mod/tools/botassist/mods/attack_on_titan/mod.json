@@ -17,12 +17,19 @@
       "drawTime": 0.9,
       "primary": {
         "type": "melee",
-        "damage": 250,
+        "damage": 60,
         "range": 130,
-        "rate": 0.55,
-        "hitDelay": 0.12,
         "spread": 10,
-        "animations": ["midslash1", "midslash2", "midslash3"],
+        "moves": [
+          { "animation": "midslash1", "duration": 0.42, "hits": [0.22] },
+          { "animation": "midslash2", "duration": 0.5, "hits": [0.4] }
+        ],
+        "fast": {
+          "speed": 350,
+          "moves": [
+            { "animation": "midslash3", "duration": 0.85, "hits": [0.52, 0.74] }
+          ]
+        },
         "sounds": {
           "miss": ["weapons/giantknife_miss.wav"],
           "hit": ["weapons/giantknife_midslash1.wav", "weapons/giantknife_midslash2.wav"],

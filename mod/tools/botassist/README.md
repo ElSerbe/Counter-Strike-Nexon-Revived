@@ -1548,6 +1548,23 @@ it was taken back out (botassist doesn't touch the knife tables; CSNZ_Server's S
 removes the item from every inventory at login and puts the standard knife in any loadout slot that held it). No item
 number, knife row or weapon class is ever taken over for a custom weapon.
 
+The titans are played by botassist (modes/attack_on_titan_titans.inl): CMonster::IdleThink (0x1135c940) is detoured
+and a living titan on at_attack thinks there. With today's brains (CMonster +0x1294, by the zt table's EventClass:
+101 for the titans, a plain zombie's; 172 for the Armored Titan) they turned at once to face their target, ran their
+walk at full speed while moving at 205 u/s (the walk covers ~480 u/s for littlegiant, ~275 for giant, measured from
+the feet's bones) and played no attack. Now: chase the nearest living human, turn slowly (75 and 50 degrees a second,
+guesses), walk at 205/480 and 205/275 of the walk's speed; normal titans use attack1-3 with the hit at the model's
+sound frames (0.6/0.83/0.97 s) and the zt table's damage (90/120/150); the Armored Titan stands 10 s on arrival
+and uses its zbs_sk skills (attack1, attack2, combo, jump attack at a far target, ground smash all around, roar every
+100 s that also hurts the titans), with the table's delays, damage, angles, reach (meters x 39.37) and pushes.
+Movement: the engine's WalkMove (engine functions slot 29; slot 28 DropToFloor, 30 SetOrigin). The game keeps the
+titans' health, death and the round's clear points.
+
+The Snap Blade's moves (measured from the blades' bones in v_giantknife.mdl): midslash1 cuts at 0.17-0.33 s,
+midslash2 peaks at 0.5 s, midslash3 is a double spinning cut (0.55 and 0.75 s), stab strikes at 0.5-0.6 s;
+slash1/slash2 don't move (unused poses). mod.json: midslash1/midslash2 in turns (0.42/0.5 s, cuts at 0.22/0.4),
+midslash3 while going 350 u/s or faster (the gear), 60 damage a cut (1500 at a nape: the wiki's most to bosses).
+
 The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
 0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood
 in one pose and didn't fall when they died: the lookup is hooked to try the titan's own name (AotTitanSequence). Their
@@ -1580,6 +1597,8 @@ times); nothing of the game is taken over. While it's in hand, botassist:
   "spread") after "hitDelay", CBaseEntity::TakeDamage (vtable +0x44, DMG_SLASH) on the first thing that takes damage, so
   the game's rules, the weapon balance and the modes' rules (Attack on Titan's napes) apply; blood or sparks;
 - plays the idle again when an action ends.
+An attack is a list of moves (animation, duration, the moments it cuts) taken in turns, and other moves above a speed
+("fast").
 Hits go the way ApplyMultiDamage deals them (ClearMultiDamage 0x11523bc0, then 0x1151aa50 with the multi-damage hit info
 0x11d463ec): a monster's TakeDamage (0x107ed3f0) reads that hit info, and calling it with none faulted. No temporary
 effects of botassist's own: a TE_BLOODSTREAM after a hit dropped the client ("Illegible server message - svc_bad").

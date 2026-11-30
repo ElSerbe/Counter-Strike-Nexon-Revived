@@ -197,12 +197,23 @@ static bool JvParse(const char*& p, const char* e, Jv& v, int depth)
 }
 
 // ---- definitions
+// One move of an attack: an animation, how long it lasts before the next attack can start, the moments its blade
+// cuts (each one a hit), and its damage (the attack's when not given).
+struct CwMove
+{
+    std::string animName; // a name or a number, as written
+    int anim = -1;        // resolved for this map
+    float duration = 0.5f, damage = -1;
+    std::vector<float> hits;
+};
+
+// An attack: its moves taken in turns ("moves"; or "animations" with one "rate" and "hitDelay" for all), and other
+// moves while the player goes at least "fast.speed" units/s (the Snap Blade's spinning cut when flying on the gear).
 struct CwAttack
 {
     bool on = false;
-    float damage = 0, range = 0, rate = 0.5f, hitDelay = 0, spread = 0;
-    std::vector<std::string> animNames; // names or numbers, as written
-    std::vector<int> anims;             // resolved for this map
+    float damage = 0, range = 0, spread = 0, fastSpeed = 0;
+    std::vector<CwMove> moves, fastMoves;
     std::vector<std::string> swing, miss, hit, hitWall;
 };
 
@@ -255,6 +266,28 @@ static std::vector<std::string> CwStrings(const Jv* v)
     return out;
 }
 
+static void CwReadMoves(const Jv* list, std::vector<CwMove>& out)
+{
+    if (!list || list->t != Jv::ARR)
+        return;
+    for (auto& j : list->a)
+    {
+        if (j.t != Jv::OBJ)
+            continue;
+        CwMove m;
+        std::vector<std::string> anim = CwStrings(j.get("animation"));
+        m.animName = anim.empty() ? "" : anim[0];
+        m.duration = (std::max)(0.05f, (float)j.num("duration", 0.5));
+        m.damage = (float)j.num("damage", -1);
+        const Jv* hits = j.get("hits");
+        if (hits && hits->t == Jv::ARR)
+            for (auto& h : hits->a)
+                if (h.t == Jv::NUM)
+                    m.hits.push_back((std::max)(0.0f, (std::min)((float)h.n, m.duration)));
+        out.push_back(m);
+    }
+}
+
 static void CwReadAttack(const Jv* j, CwAttack& a)
 {
     if (!j || j->t != Jv::OBJ)
@@ -268,10 +301,28 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
     a.on = true;
     a.damage = (float)j->num("damage", 50);
     a.range = (float)j->num("range", 80);
-    a.rate = (std::max)(0.05f, (float)j->num("rate", 0.5));
-    a.hitDelay = (std::max)(0.0f, (float)j->num("hitDelay", 0));
     a.spread = (std::max)(0.0f, (std::min)(45.0f, (float)j->num("spread", 0)));
-    a.animNames = CwStrings(j->get("animations"));
+    CwReadMoves(j->get("moves"), a.moves);
+    if (a.moves.empty())
+    {
+        float rate = (std::max)(0.05f, (float)j->num("rate", 0.5)), delay = (std::max)(0.0f, (float)j->num("hitDelay", 0));
+        std::vector<std::string> names = CwStrings(j->get("animations"));
+        if (names.empty())
+            names.push_back("");
+        for (auto& n : names)
+        {
+            CwMove m;
+            m.animName = n;
+            m.duration = rate;
+            m.hits.push_back((std::min)(delay, rate));
+            a.moves.push_back(m);
+        }
+    }
+    if (const Jv* fast = j->get("fast"))
+    {
+        a.fastSpeed = (float)fast->num("speed", 0);
+        CwReadMoves(fast->get("moves"), a.fastMoves);
+    }
     if (const Jv* s = j->get("sounds"))
     {
         a.swing = CwStrings(s->get("swing"));
@@ -593,20 +644,15 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         d.idle = CwSequence(d, d.idleName);
         d.draw = CwSequence(d, d.drawName);
         for (CwAttack* a : { &d.primary, &d.secondary })
-        {
-            a->anims.clear();
-            for (auto& n : a->animNames)
-            {
-                int seq = CwSequence(d, n);
-                if (seq >= 0)
-                    a->anims.push_back(seq);
-            }
-        }
+            for (auto* list : { &a->moves, &a->fastMoves })
+                for (auto& m : *list)
+                    m.anim = CwSequence(d, m.animName);
         d.ready = true;
         ready++;
         Log("custom weapons: '%s' (%s, %s) ready: %d animations in %s (idle %d, draw %d, attacks %d/%d)", d.id.c_str(),
             d.name.c_str(), d.mod.c_str(), (int)d.seqName.size(), d.viewModel.c_str(), d.idle, d.draw,
-            (int)d.primary.anims.size(), (int)d.secondary.anims.size());
+            (int)(d.primary.moves.size() + d.primary.fastMoves.size()),
+            (int)(d.secondary.moves.size() + d.secondary.fastMoves.size()));
     }
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
@@ -629,9 +675,12 @@ struct CwPlayer
     bool drawWanted = false;
     void* weapon = nullptr; // the carrier in hand, dressed
     std::string ownView;    // the carrier's own view model, as the game last set it
-    float nextAttack = 0, idleAt = 0, hitAt = 0;
-    int combo = 0;
-    CwAttack* pending = nullptr; // a swing whose hit comes at hitAt
+    float nextAttack = 0, idleAt = 0;
+    int combo = 0, fastCombo = 0;
+    CwAttack* pending = nullptr; // the attack whose cuts are still to come
+    float hitAt[4] = {};         // when they come
+    int hits = 0;
+    float hitDamage = 0;
 };
 static CwPlayer g_cw[65];
 
@@ -734,7 +783,7 @@ static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
 
 // the swing's hit: lines from the eye along the view (and around it, within the spread), the first thing that can take
 // damage gets it; else the wall
-static void CwHit(void* e, const CwDef& d, const CwAttack& a)
+static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
     unsigned char* v = Vars(e);
     float* va = (float*)(v + EV_VANGLE);
@@ -754,12 +803,12 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a)
         void* hit = tr.pHit;
         if (hit && hit != e && F<float>(Vars(hit), EV_TAKEDAMAGE) != 0.0f && PrivateOf(hit))
         {
-            DWORD code = CwTakeDamage(PrivateOf(hit), v, a.damage);
+            DWORD code = CwTakeDamage(PrivateOf(hit), v, damage);
             CwSound(e, a.hit);
             static int reports = 0;
             if (reports++ < 40 || code)
                 Log("custom weapons: '%s' hits %s with the %s (%.0f damage)%s", String(F<int>(v, EV_NETNAME)),
-                    String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), a.damage, code ? " - TakeDamage faulted" : "");
+                    String(F<int>(Vars(hit), EV_CLASSNAME)), d.name.c_str(), damage, code ? " - TakeDamage faulted" : "");
             return;
         }
         if (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f)
@@ -820,6 +869,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
     {
         s.weapon = nullptr;
         s.pending = nullptr;
+        s.hits = 0;
         if (s.drawWanted && now >= s.drawAt && s.drawTries < CW_DRAW_TRIES)
         {
             s.drawTries++;
@@ -845,6 +895,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
             F<int>(v, EV_WEAPONMODEL) = (int)(CwIntern(d.playerModel) - base);
         s.weapon = w;
         s.pending = nullptr;
+        s.hits = 0;
         s.combo = 0;
         CwSendAnim(w, d.draw);
         CwSound(e, d.drawSounds);
@@ -855,37 +906,60 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
             Log("custom weapons: '%s' draws the %s (the knife's own: %s)", name, d.name.c_str(), view ? view : "-");
         return;
     }
-    if (s.pending && now >= s.hitAt)
+    while (s.pending && s.hits > 0 && now >= s.hitAt[0])
     {
-        CwAttack* a = s.pending;
-        s.pending = nullptr;
-        CwHit(e, d, *a);
+        CwAttack* cut = s.pending;
+        for (int k = 1; k < s.hits; k++)
+            s.hitAt[k - 1] = s.hitAt[k];
+        if (--s.hits == 0)
+            s.pending = nullptr;
+        CwHit(e, d, *cut, s.hitDamage);
     }
     int buttons = F<int>(v, CW_EV_BUTTON);
     CwAttack* a = nullptr;
-    if (!s.pending && now >= s.nextAttack)
+    if (now >= s.nextAttack)
     {
         if ((buttons & IN_ATTACK) && d.primary.on)
             a = &d.primary;
         else if ((buttons & CW_IN_ATTACK2) && d.secondary.on)
             a = &d.secondary;
     }
-    if (a)
+    if (a && !a->moves.empty())
     {
-        int anim = a->anims.empty() ? -1 : a->anims[s.combo % a->anims.size()];
-        s.combo++;
-        CwSendAnim(w, anim);
+        float* vel = (float*)(v + EV_VELOCITY);
+        float speed = sqrtf(vel[0] * vel[0] + vel[1] * vel[1] + vel[2] * vel[2]);
+        bool fast = a->fastSpeed > 0 && speed >= a->fastSpeed && !a->fastMoves.empty();
+        const CwMove& m = fast ? a->fastMoves[s.fastCombo++ % a->fastMoves.size()] : a->moves[s.combo++ % a->moves.size()];
+        while (s.pending && s.hits > 0) // a cut of the last move still to come lands now
+        {
+            CwAttack* cut = s.pending;
+            for (int k = 1; k < s.hits; k++)
+                s.hitAt[k - 1] = s.hitAt[k];
+            if (--s.hits == 0)
+                s.pending = nullptr;
+            CwHit(e, d, *cut, s.hitDamage);
+        }
+        CwSendAnim(w, m.anim);
         CwPlayerAnim(p);
         CwSound(e, a->swing);
-        s.nextAttack = now + a->rate;
-        s.idleAt = now + (std::max)(a->rate, CwSeqTime(d, anim, a->rate));
-        if (a->hitDelay > 0)
-        {
+        s.nextAttack = now + m.duration;
+        s.idleAt = now + (std::max)(m.duration, CwSeqTime(d, m.anim, m.duration));
+        s.hitDamage = m.damage >= 0 ? m.damage : a->damage;
+        s.pending = nullptr;
+        s.hits = 0;
+        for (float t : m.hits)
+            if (s.hits < 4)
+                s.hitAt[s.hits++] = now + t;
+        if (s.hits)
             s.pending = a;
-            s.hitAt = now + a->hitDelay;
+        if (s.hits && m.hits[0] <= 0) // a cut at once
+        {
+            for (int k = 1; k < s.hits; k++)
+                s.hitAt[k - 1] = s.hitAt[k];
+            if (--s.hits == 0)
+                s.pending = nullptr;
+            CwHit(e, d, *a, s.hitDamage);
         }
-        else
-            CwHit(e, d, *a);
         return;
     }
     if (d.idle >= 0 && now >= s.idleAt && !s.pending)

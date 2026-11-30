@@ -36,12 +36,18 @@ The game can only hold weapons of its own classes. A custom weapon rides on one 
       "drawSounds": [],                      // optional (a draw sound is often an event in the model already)
       "primary": {                           // left mouse button
         "type": "melee",                     // only "melee" for now
-        "damage": 80,
+        "damage": 80,                        // each cut
         "range": 90,                         // units from the eye
-        "rate": 0.5,                         // seconds between attacks
-        "hitDelay": 0.1,                     // seconds from the swing to the hit
         "spread": 8,                         // degrees around the aim also checked (more forgiving)
-        "animations": ["slash1", "slash2"],  // taken in turns
+        "moves": [                           // taken in turns
+          { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
+          { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100 }
+        ],
+        "fast": {                            // optional: other moves while you go at least this fast (units/s)
+          "speed": 350,
+          "moves": [ { "animation": "spin", "duration": 0.85, "hits": [0.5, 0.7] } ]
+        },
+        // (simpler: "animations": ["slash1", "slash2"], "rate": 0.5, "hitDelay": 0.1 for the same timing on all)
         "sounds": {
           "swing": [],                       // on every swing
           "miss": ["weapons/myblade_miss.wav"],

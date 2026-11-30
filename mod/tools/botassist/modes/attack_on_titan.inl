@@ -143,8 +143,10 @@ static int __cdecl HookedLookupSequence(void* studio, const char* label)
     return seq;
 }
 
+static void AotHookTitans(); // modes/attack_on_titan_titans.inl
 static void AotHookAnimations()
 {
+    AotHookTitans();
     if (g_lookupSeq)
         return;
     const unsigned char pre[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x40 }; // push ebp; mov ebp, esp; sub esp, 0x40
@@ -523,3 +525,5 @@ static bool AotDriveBot(void* bot, BotState& st, float* aim, float& fwd, float& 
     fwd = side = 0;
     return true;
 }
+
+#include "attack_on_titan_titans.inl" // the titans played again: chasing, turning, attacks, the Armored Titan's skills
