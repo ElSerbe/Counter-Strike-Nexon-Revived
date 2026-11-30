@@ -46,9 +46,25 @@ static int g_pvpLevel = -1;
 static int g_pvpSpots = 0, g_pvpTakeovers = 0, g_pvpLightMin = 999, g_pvpLightMax = -1, g_pvpDark = 0;
 static float g_pvpSpotSum = 0, g_pvpNextReport = 0;
 
+// the modes the game's own AI plays against people (RoomGamemode, the server's definitions.h): 0 original (bomb
+// defusal, hostage rescue), 1 deathmatch, 2 team deathmatch, 3 original with bots, 4 and 5 deathmatch and team
+// deathmatch with bots, 6 and 7 official matches. Phase 5 of AI_ROADMAP.md: the same mixed control in all of them
+// (deathmatch is free for all: PvpFfa, everyone else an enemy).
 static bool PvpMode()
 {
-    return GameMode() == 0 && !CoopMode();
+    int m = GameMode();
+    return m >= 0 && m <= 7 && !CoopMode();
+}
+static bool PvpFfa();
+// an enemy of the bot (of team "team"): the other team, or in deathmatch anyone else
+static bool PvpIsEnemy(void* bot, void* e, int team)
+{
+    if (e == bot)
+        return false;
+    if (PvpFfa())
+        return true;
+    int t = TeamOf(e);
+    return t > 0 && t != team;
 }
 
 // what it holds: a gun (aim and fire are ours), or something the game's AI must use itself
@@ -300,7 +316,7 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     bool hurt = hp < 40.0f, shaken = now - mood.hitAt < 3.0f && hp < 70.0f; // (a healthy one hit hits back)
     int mates = 0;
     ForEntitiesNear(me, 800.0f, [&](void* e) {
-        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == team)
+        if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && !PvpFfa() && TeamOf(e) == team)
             mates++;
     });
     bool outnumbered = known > mates + 2; // (outnumbered by 2 or more)
@@ -314,7 +330,7 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
         kind = PLAN_HOLD;
     else if (ps.teamwork < 0.38f && ps.patience >= 0.55f && tier >= 2) // (flanking: Normal and up)
         kind = PLAN_FLANK;
-    else if (ps.teamwork >= 0.6f)
+    else if (ps.teamwork >= 0.6f && !PvpFfa()) // (deathmatch: nobody to wait for)
         kind = PLAN_WAIT;
     else if ((ps.aggression >= 0.6f || PsBold(ps) >= 0.15f) && !outnumbered)
         kind = PLAN_PUSH;
@@ -581,7 +597,7 @@ static void PvpHearStart(void* bot, PvpPlan& plan, void* enemy, PvpSeen& s, cons
               AiName(enemy).c_str(), Len(s.heardPos - me), s.heardFromMate ? ", called out" : "", g_pvpPlanNames[kind],
               ps.aggression, ps.caution);
     // a team player calls it out: teammates near learn where (they decide what to do themselves)
-    if (ps.teamwork >= 0.6f && !s.heardFromMate)
+    if (ps.teamwork >= 0.6f && !s.heardFromMate && !PvpFfa())
     {
         int told = 0;
         ForEntitiesNear(me, 1200.0f, [&](void* m) {
@@ -693,7 +709,7 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpPlan& plan, const Personalit
         for (auto& kv : g_pvpPlan)
             if (kv.first != bot && (kv.second.kind == PLAN_PUSH || kv.second.kind == PLAN_FLANK || kv.second.kind == PLAN_INVESTIGATE) &&
                 Alive(kv.first) &&
-                TeamOf(kv.first) == team && Len(Origin(kv.first) - me) < 900.0f && Len(kv.second.spot - plan.spot) < 600.0f)
+                !PvpFfa() && TeamOf(kv.first) == team && Len(Origin(kv.first) - me) < 900.0f && Len(kv.second.spot - plan.spot) < 600.0f)
             {
                 plan.kind = PLAN_FOLLOW;
                 plan.follow = kv.first;
@@ -867,8 +883,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     ForEntitiesNear(eye, 4000.0f, [&](void* e) {
         if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
-        int t = TeamOf(e);
-        if (t == team || t <= 0)
+        if (!PvpIsEnemy(bot, e, team))
             return;
         PvpSeen& s = seen[e];
         TraceResult tr;
@@ -1209,7 +1224,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             TraceResult tr;
             Trace(eye, eye + Forward(st.pitch, st.yaw) * (dist + 64.0f), bot, 0, tr);
             bool clear = tr.pHit == fireAt || (tr.flFraction >= 0.99f) ||
-                         (tr.pHit && (F<int>(Vars(tr.pHit), EV_FLAGS) & FL_CLIENT) && TeamOf(tr.pHit) != team);
+                         (tr.pHit && (F<int>(Vars(tr.pHit), EV_FLAGS) & FL_CLIENT) && PvpIsEnemy(bot, tr.pHit, team));
             if (clear)
             {
                 bool hold = HoldsTrigger(bot, st, now);
