@@ -11,8 +11,10 @@
 // - teamwork: raids with a teammate rather than alone;
 // - aim: its aim error, the overshoot of a snap to a new target and the spread between shots;
 // - reaction: the time from seeing something to the first shot.
-// The mode reads them (only Zombie Shelter so far: zombie_shelter.inl, and the aim in Drive). They bend the bot's choices,
-// never the checks that keep it alive: the zombie nests' reach and the routes past them (issue #76) stay in charge.
+// Read in every mode: the aim, reaction and back-off of the bots botassist drives (Drive, PsAim), and the BotProfile of
+// the game's own bots (aggression, teamwork, skill, reaction, attack delay: ApplyRoomSkill, botassist.cpp); Zombie
+// Shelter's choices too (zombie_shelter.inl: falling back, roaming, helping, raids). They bend the bot's choices, never
+// the checks that keep it alive: the zombie nests' reach and the routes past them (issue #76) stay in charge.
 
 struct Personality
 {

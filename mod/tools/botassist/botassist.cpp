@@ -1778,6 +1778,7 @@ struct BotState
     float charFixAt = -100;      // ApplyTeamCharacter: last put back (not more than every 2 s)
     unsigned char* ownProfile = nullptr; // this bot's copy of its BotProfile with its room skill (see ApplyRoomSkill)
     int ownSkill = -1;
+    unsigned ownTraits = 0;      // the personality written into ownProfile (its traits' stamp, see ApplyRoomSkill)
     int charTeam = 0;            // team its character belongs to (a swap to the other team gets a new one)
     bool wasAliveLoadout = false;
     float nextLoadoutCheck = 0;  // room weapons: check what it holds now and then
@@ -3070,8 +3071,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
                    Len2D(Origin(leader) - pos) > cfg.leash * 0.75f;
     if (leashed && moving)
         danger = nullptr; // too far behind: catch up first, shoot while walking
-    // (Zombie Shelter: its personality: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
-    float flee = ShelterActive() ? cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot))) : cfg.fleeDistance;
+    // (its personality, every mode: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
+    float flee = cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot)));
     if (danger)
     {
         float d = Len2D(Center(danger) - pos);
@@ -3176,8 +3177,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     // skill: aim error that drifts, reaction time before the first shot, turn speed
     MatchBot* rb = RoomBotOf(bot, st);
     Skill skill = CurrentSkill(rb ? rb->skill : -1);
-    if (ShelterActive())
-        PsAim(bot, skill); // its personality: aim and reaction (personality.inl)
+    PsAim(bot, skill); // its personality, every mode: aim and reaction (personality.inl)
     if (now >= st.nextErr)
     {
         st.errYaw = ((rand() % 2001) / 1000.0f - 1.0f) * skill.error;
@@ -6951,7 +6951,31 @@ static const float ROOM_SKILL[8][3] = {
 };
 static const int PLAYER_BOT_PROFILE = 0x3700;
 static const int PROFILE_COPY = 0x200;
-static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float* was)
+// Its personality (personality.inl) in the same copy, read where the game's AI plays (bomb defusal, hostage rescue,
+// deathmatch, the zombie side...). BotProfile's fields, from the BotProfile.db parser (mp.dll 0x11319b85..0x11319e21,
+// each "value / 100.0" from the file): +0x04 aggression (fstp [ebx+4]), +0x08 skill, +0x0c teamwork (fstp [ebx+0xc]),
+// +0x64 reaction time, +0x68 attack delay. Aggression and teamwork are the bot's own; skill, reaction and attack delay
+// stay the room's difficulty (or the profile's own) bent by its aim and reaction like botassist's own aim (PsAim).
+static const int PROFILE_AGGRESSION = 0x04, PROFILE_SKILL = 0x08, PROFILE_TEAMWORK = 0x0c, PROFILE_REACTION = 0x64,
+                 PROFILE_ATTACK_DELAY = 0x68;
+static unsigned PsStamp(const Personality& p)
+{
+    unsigned h = 2166136261u;
+    for (float v : { p.aggression, p.caution, p.patience, p.teamwork, p.aim, p.reaction })
+        h = (h ^ (unsigned)(v * 1000.0f)) * 16777619u;
+    return h ? h : 1;
+}
+static void PsProfile(unsigned char* prof, const Personality& p)
+{
+    *(float*)(prof + PROFILE_AGGRESSION) = p.aggression;
+    *(float*)(prof + PROFILE_TEAMWORK) = p.teamwork;
+    float sk = *(float*)(prof + PROFILE_SKILL) + (p.aim - 0.5f) * 0.3f;
+    *(float*)(prof + PROFILE_SKILL) = sk < 0.0f ? 0.0f : sk > 1.0f ? 1.0f : sk;
+    float react = 1.45f - 0.9f * p.reaction;
+    *(float*)(prof + PROFILE_REACTION) *= react;
+    *(float*)(prof + PROFILE_ATTACK_DELAY) *= react;
+}
+static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float* was, const Personality* ps = nullptr)
 {
     __try
     {
@@ -6965,14 +6989,26 @@ static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float
             if (!(s >= 0.0f && s <= 1.0f) || !(r >= -1.0f && r <= 5.0f))
                 return false; // not a BotProfile
             memcpy(bs.ownProfile, cur, PROFILE_COPY);
+            memcpy(bs.ownProfile + PROFILE_COPY, cur, PROFILE_COPY); // (the profile as it came: the base when the room has no skill)
         }
         was[0] = *(float*)(bs.ownProfile + 8);
         was[1] = *(float*)(bs.ownProfile + 0x64);
         was[2] = *(float*)(bs.ownProfile + 0x68);
-        const float* t = ROOM_SKILL[skill < 0 ? 0 : skill > 7 ? 7 : skill];
-        *(float*)(bs.ownProfile + 8) = t[0];
-        *(float*)(bs.ownProfile + 0x64) = t[1];
-        *(float*)(bs.ownProfile + 0x68) = t[2];
+        if (skill >= 0)
+        {
+            const float* t = ROOM_SKILL[skill > 7 ? 7 : skill];
+            *(float*)(bs.ownProfile + 8) = t[0];
+            *(float*)(bs.ownProfile + 0x64) = t[1];
+            *(float*)(bs.ownProfile + 0x68) = t[2];
+        }
+        else
+        {
+            const unsigned char* orig = bs.ownProfile + PROFILE_COPY;
+            for (int off : { PROFILE_AGGRESSION, PROFILE_SKILL, PROFILE_TEAMWORK, PROFILE_REACTION, PROFILE_ATTACK_DELAY })
+                *(float*)(bs.ownProfile + off) = *(const float*)(orig + off);
+        }
+        if (ps)
+            PsProfile(bs.ownProfile, *ps);
         *slot = bs.ownProfile;
         return true;
     }
@@ -6989,29 +7025,34 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
         return;
     // Zombie Conquest: a room AI player without a skill of its own plays hard whatever the room's difficulty
     int skill = rb->skill < 0 && GameMode() == MODE_ZCON ? ZCON_SKILL : rb->skill;
-    if (skill < 0)
-        return;
+    // (its personality too, with or without a room skill: personality.inl)
+    const Personality& ps = PersonalityOf(bot);
+    unsigned traits = PsStamp(ps);
     unsigned char* player = (unsigned char*)PrivateOf(bot);
     if (!player || IsBadReadPtr(player + PLAYER_BOT_PROFILE, 4))
         return;
     unsigned char* cur = *(unsigned char**)(player + PLAYER_BOT_PROFILE);
-    if (cur && cur == bs.ownProfile && bs.ownSkill == skill)
+    if (cur && cur == bs.ownProfile && bs.ownSkill == skill && bs.ownTraits == traits)
         return;
     if (!bs.ownProfile)
-        bs.ownProfile = new unsigned char[PROFILE_COPY];
+        bs.ownProfile = new unsigned char[PROFILE_COPY * 2];
     float was[3] = {};
-    if (!SetRoomProfile(player, bs, skill, was))
+    if (!SetRoomProfile(player, bs, skill, was, &ps))
     {
         static int fails = 0;
         if (fails++ < 5)
             Log("bot '%s': no bot profile at +0x%x: room skill not applied", rb->name.c_str(), PLAYER_BOT_PROFILE);
         bs.ownSkill = skill; // don't try every frame
+        bs.ownTraits = traits;
         return;
     }
     bs.ownSkill = skill;
-    Log("bot %d '%s': room skill %d (profile skill %.2f -> %.2f, reaction %.2f -> %.2f, attack delay %.2f -> %.2f)", bs.slot,
-        rb->name.c_str(), skill, was[0], *(float*)(bs.ownProfile + 8), was[1], *(float*)(bs.ownProfile + 0x64), was[2],
-        *(float*)(bs.ownProfile + 0x68));
+    bs.ownTraits = traits;
+    Log("bot %d '%s': room skill %d and its personality (%s) in its profile: skill %.2f -> %.2f, reaction %.2f -> %.2f, attack "
+        "delay %.2f -> %.2f, aggression %.2f, teamwork %.2f", bs.slot, rb->name.c_str(), skill, PsKind(ps).c_str(), was[0],
+        *(float*)(bs.ownProfile + PROFILE_SKILL), was[1], *(float*)(bs.ownProfile + PROFILE_REACTION), was[2],
+        *(float*)(bs.ownProfile + PROFILE_ATTACK_DELAY), *(float*)(bs.ownProfile + PROFILE_AGGRESSION),
+        *(float*)(bs.ownProfile + PROFILE_TEAMWORK));
 }
 
 // Modes that swap the teams in the middle of the match give everyone the default character of the new team
