@@ -189,6 +189,11 @@ struct PvpMood
     // the batch test's tuning (2026-11-29): blinded by a flash till then; the next sound it may act on and the next search;
     // the grenades it already reacted to (once each), and since when it has seen each flashbang (noticing it takes a moment)
     float blindUntil = 0, nextHearPlan = 0, nextSearch = 0;
+    // its last full look (12 a second at most) and what it found
+    float lastScanAt = -100;
+    void* scanTarget = nullptr;
+    void* scanNoticing = nullptr;
+    bool scanUnnoticed = false;
     std::set<void*> nadesDone;
     std::map<void*, float> flashSeenAt;
     // phase 6: the round it's in (since a spawn: a jump of 400 u in one command), its site and role in it
@@ -1111,12 +1116,29 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     auto& seen = g_pvpSeen[bot];
 
     int tier = PvpTier(bot);
+    float viewYawNow = F<float>(v, EV_VANGLE + 4); // (where it looks now: its field of view)
     // what it sees, and what it notices
     void* target = nullptr;
     float targetScore = 1e9f;
     bool unnoticed = false;
     void* noticing = nullptr; // (the one it's closest to noticing: ai_show, ai_record)
     float noticingAware = -1;
+    // the full look at most 12 times a second (20+ commands a second each, with 32 bots, cost too much): between looks it
+    // keeps the target it has (alive, still an enemy) and what it found; noticing builds by the time since the last look
+    PvpMood& look = g_pvpMood[bot];
+    float sdt = now - look.lastScanAt;
+    bool doScan = sdt >= 0.08f || sdt < 0 || !look.scanTarget || !Alive(look.scanTarget) ||
+                  !PvpIsEnemy(bot, look.scanTarget, team);
+    if (!doScan)
+    {
+        target = look.scanTarget;
+        unnoticed = look.scanUnnoticed;
+        noticing = look.scanNoticing;
+    }
+    if (doScan)
+    {
+        sdt = sdt < 0 || sdt > 0.25f ? dt : sdt;
+        look.lastScanAt = now;
     ForEntitiesNear(eye, 4000.0f, [&](void* e) {
         if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
@@ -1125,14 +1147,18 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         PvpSeen& s = seen[e];
         TraceResult tr;
         V3 at = AimPoint(e);
-        bool los = Trace(eye, at, bot, 0, tr) || tr.pHit == e;
-        if (now < g_pvpMood[bot].blindUntil)
-            los = false; // (flashed: it sees nobody)
+        // its field of view: 75 degrees either side of where it looks (120 while it tracks one it saw in the last 0.5 s),
+        // within 3500 u; outside it only hearing. (It saw all round it, and the lines of sight to every enemy, every
+        // command, cost 676 ms a second with 32 bots on cs_estate_child, 2026-11-29: most enemies now cost no trace.)
+        bool tracking = s.spotted && now - s.lastSeen < 0.5f;
+        float off = fabsf(AngleDiff(YawOf(at - eye), viewYawNow));
+        bool inView = Len(at - eye) < 3500.0f && off < (tracking ? 120.0f : 75.0f) && now >= g_pvpMood[bot].blindUntil;
+        bool los = inView && (Trace(eye, at, bot, 0, tr) || tr.pHit == e);
         if (los && PvpSmokeBlocks(eye, at, now))
             los = false; // (a smoke between: it can't see, phase 4)
         // (a head over cover or legs under it count: the chest alone missed them, and the game's AI shot at what botassist
         // didn't see, 2026-11-29; the extra lines only for one behind something, within 3000 u)
-        if (!los && Len(at - eye) < 3000.0f)
+        if (inView && !los && Len(at - eye) < 3000.0f)
         {
             V3 head = Eye(e), legs = Origin(e) - V3{ 0, 0, 22 };
             if (Trace(eye, head, bot, 0, tr) || tr.pHit == e)
@@ -1153,7 +1179,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             s.spotTime = spot;
             if (!s.spotted)
             {
-                s.aware += dt / (spot > 0.05f ? spot : 0.05f);
+                s.aware += sdt / (spot > 0.05f ? spot : 0.05f);
                 if (s.aware >= 1.0f)
                 {
                     s.aware = 1.0f;
@@ -1203,7 +1229,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
                 V3 toMe = Center(bot) - Eye(e);
                 float l = Len(toMe);
                 if (l > 1.0f && (ef.x * toMe.x + ef.y * toMe.y + ef.z * toMe.z) / l > 0.996f) // (within 5 degrees)
-                    g_pvpMood[bot].supp += dt * 1.2f * (1.0f - 0.4f * ps.aggression) * (1.3f - 0.08f * tier);
+                    g_pvpMood[bot].supp += sdt * 1.2f * (1.0f - 0.4f * ps.aggression) * (1.3f - 0.08f * tier);
             }
             if (s.spotted)
             {
@@ -1228,7 +1254,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             PvpHear(bot, e, s, dist, false, tier, now);
             // out of sight: what it hadn't noticed fades, what it had is remembered a while (its patience)
             if (!s.spotted)
-                s.aware = (std::max)(0.0f, s.aware - dt * 0.5f);
+                s.aware = (std::max)(0.0f, s.aware - sdt * 0.5f);
             else if (now - s.lastSeen > (2.5f + 4.0f * ps.patience) * PvpMemoryScale(tier))
             {
                 s.spotted = false;
@@ -1238,6 +1264,10 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             }
         }
     });
+        look.scanTarget = target;
+        look.scanUnnoticed = unnoticed;
+        look.scanNoticing = noticing;
+    }
     // remembered, out of sight: the latest one
     const PvpSeen* memory = nullptr;
     if (!target)
