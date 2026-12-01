@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------- the effect channel probe (sf_effect_test)
-// Task 1 of docs/superpowers/plans/2026-11-30-perbaikan-senjata-epik.md: measure WHICH channels this client
+// The probe: measure WHICH channels this client
 // actually draws before any weapon effect code is written. The "log sehat, layar kosong" failure (info_target
 // entities that never drew) cost three rounds of failed fixes; this probe settles the question once.
 //

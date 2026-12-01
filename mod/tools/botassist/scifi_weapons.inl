@@ -391,7 +391,7 @@ static int SfVariant()
     static int last = -1;
     int mode = GameMode();
     int v = (mode == 15 || mode == 17 || mode == 48 || mode == 59) ? 2 : (ZombieMode(mode) ? 1 : 0);
-    if (v != last) // the skill's rule: log the chosen numbers and the reason they were chosen
+    if (v != last) // log the chosen numbers and the reason they were chosen
     {
         Log("sci-fi weapons: damage numbers -> %s (mode %d: %s)",
             v == 2 ? "scenario" : v == 1 ? "zombie" : "pvp", mode,
