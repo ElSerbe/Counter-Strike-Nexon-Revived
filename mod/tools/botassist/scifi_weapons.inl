@@ -57,6 +57,7 @@ struct SfPlayer
     V3 leapVel = { 0, 0, 0 };
     float leapFor = 0;     // LeapTime
     float nextFly = 0;     // Anti-Graviton: the next ring under the feet
+    bool lsgDiveSlow = false; // v0.63: the Fall Strike's last step is at 400 u/s (the launcher's "vz kept at -400")
     void* lsgAtt = nullptr; // the effect model following the player (jumpdash / flying / fall), its edict
     float lsgAttRenew = 0;  // when the flying aura's 91 frames end (played again)
     void* lsgOwned = nullptr; // the Repulsor waiting in the inventory (v0.58: it charges while holstered)
@@ -407,6 +408,7 @@ struct SfFx
     int spin = 0;                                // degrees a second around the vertical (the Abyss's pulse ring)
     float spinBase = 0;                          // where the spin starts (the shooter's yaw at the shot)
     void* follow = nullptr;                      // the pulse ring: the shooter's pev it stays on (its tick moves it)
+    float pinZ = 0;                              // v0.63: the ring's height is the floor it was fired from
     int frame0 = -1, frame1 = -1;                // the launcher's ring frames: held, the end frame in the last 0.05 s
 };
 static std::vector<SfFx> g_sfFx;
@@ -499,7 +501,17 @@ static void SfLsgPulseRing(void* player, bool ex)
         // v0.60: g_lsgRing is an OPEN verdict now, not an existence one - an entity whose sprite
         // never loads renders nothing and the client re-tries the failed load every frame (that
         // was the lag while firing); the entity is only made when the FS can serve the sprite
+        // v0.63, the user 2026-12-01: "the ring circles the feet but is still a little too high, and when the
+        // player jumps it rides his body". The launcher's tick (FUN_00463b30) does place the ring at the
+        // shooter's ORIGIN every frame - the hull CENTRE, ~36 u over the floor - because its own sprite is a
+        // ground ring; ours is the game's explosion sprite, so the plane must sit on the floor and stay there:
+        // its z is the bottom of the player's box (+1, crouch-aware), pinned for the ring's 0.80 s, while x/y
+        // still follow him in SfFxFrame.
         V3 at = Origin(player); // the launcher: at the shooter's origin, not his eyes
+        float feet = *(float*)(Vars(player) + EV_ABSMIN + 8);
+        if (!(feet <= at.z && at.z - feet < 100.0f)) // (a stale absmin: the standing half-height)
+            feet = at.z - 36.0f;
+        at.z = feet + 1.0f;
         size_t before = g_sfFx.size();
         SfFxSpawn(at, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
         if (g_sfFx.size() != before)
@@ -507,6 +519,7 @@ static void SfLsgPulseRing(void* player, bool ex)
             SfFx& f = g_sfFx.back();
             unsigned char* v = Vars(f.edict);
             unsigned char* pv = Vars(player);
+            f.pinZ = at.z;
             float* ang = (float*)(v + EV_ANGLES);
             ang[0] = 90.0f;                                  // flat (re-asserted every frame in SfFxFrame)
             f.spinBase = ex ? *(float*)(pv + EV_VANGLE + 4) : 0; // the Abyss spins from the shooter's yaw
@@ -615,8 +628,7 @@ static void SfFxFrame(float now)
                     fed = *(void**)(fp + EV_CONTAINING_ENTITY); // the edict's first dword is its free flag
                 if (fed && Readable((unsigned char*)fed, 4) && *(int*)fed == 0)
                 {
-                    float o[3] = { *(float*)(fp + EV_ORIGIN), *(float*)(fp + EV_ORIGIN + 4),
-                                   *(float*)(fp + EV_ORIGIN + 8) };
+                    float o[3] = { *(float*)(fp + EV_ORIGIN), *(float*)(fp + EV_ORIGIN + 4), f.pinZ };
                     ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(v, o); // the game's own link
                     *(V3*)(v + EV_VELOCITY) = *(V3*)(fp + EV_VELOCITY);
                 }
@@ -834,12 +846,15 @@ static void SfLsgStrike(void* player, void* weapon, SfPlayer& s, float now)
     float* vel = (float*)(v + EV_VELOCITY);
     vel[0] *= 0.2f;
     vel[1] *= 0.2f;
-    vel[2] = -3600.0f; // the launcher's trace: "Fall Strike ... 3600 u/s down"
-    F<float>(v, SF_EV_GRAVITY) = 3.0f; // straight down, fast
+    vel[2] = -3600.0f; // the launcher's trace: "Fall Strike (glide ended): god 1.50 s, 3600 u/s down"
+    F<float>(v, SF_EV_GRAVITY) = 0.0f; // v0.63: its dive is a flat 3600 u/s (the trace's "moving 3600 u/s by hull
+                                       // trace (vz kept at -400)"); gravity 3.0 accelerated it to ~5000 u/s and
+                                       // the landing shook the camera hard (the user, 2026-12-01)
     s.phase = 3;
     s.phaseAt = now;
+    s.lsgDiveSlow = false;
     s.invulnUntil = now + 4.0f; // until it lands (then 1.5 s more)
-    Log("repulsor: Fall Strike: %.0f u/s down, protected until it lands", -vel[2]);
+    Log("repulsor: Fall Strike (glide ended): god 1.50 s, %.0f u/s down", -vel[2]);
     SfLsgSetState(weapon, 3);
     SfLsgAttach(player, s, "fall");
 }
@@ -1065,18 +1080,42 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     }
     else if (s.phase == 3)
     {
+        // v0.63, the launcher's landing step: its hull trace drops the last stretch at 400 u/s ("Fall Strike
+        // moving 3600 u/s by hull trace (vz kept at -400)"), and that is what keeps the landing a normal one.
+        // Slamming in at 3600 shook the client's camera hard (the user, 2026-12-01); the last 150 u are now
+        // taken at 400.
+        if (!ground && !s.lsgDiveSlow)
+        {
+            TraceResult tr;
+            if (!Trace(Origin(player), Origin(player) - V3{ 0, 0, 150 }, player, 0, tr) && vel[2] < -400.0f)
+            {
+                float dive = -vel[2];
+                vel[2] = -400.0f;
+                s.lsgDiveSlow = true;
+                Log("repulsor: Fall Strike moving %.0f u/s by hull trace (vz kept at -400, no hard landing)", dive);
+            }
+        }
         if (ground || now - s.phaseAt > 3.0f)
         {
             if (s.lsgLowGravity)
                 F<float>(v, SF_EV_GRAVITY) = s.lsgOldGravity; // (v0.61: the player's own gravity, not a bare 1.0)
             s.lsgLowGravity = false;
-            float strike = SfPropMode(weapon, LSGP_AMODE_DMG, LSGP_AMODE_DMG_Z, LSGP_AMODE_DMG_S, 11.0f, 314.0f, 666.0f) *
-                           SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f);
-            int hits = SfArea(Origin(player) - V3{ 0, 0, 30 }, player, strike,
-                              SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, 900.0f, 300.0f, 0);
+            // v0.63, the launcher's own Fall Strike numbers (its trace: "Fall Strike landed: 1 hit(s) (damage
+            // 6080 within 10.0 m, push within 6.0 m, slow 1.75 s)"). mp.dll's prop table ends at LeapExploRadius,
+            // so no field carries this number: AModeExploDamageZombie x BModeRatio was 658, nine times weak (the
+            // user, 2026-12-01: "the damage still isn't right"). Damage falls off to 10 m, the push only reaches
+            // 6 m. The 1.75 s slow is not implemented yet (it needs a per-victim timer).
+            float strike = 6080.0f;
+            float radius = 10.0f * SF_METER, push = 6.0f * SF_METER;
+            V3 at = Origin(player) - V3{ 0, 0, 30 };
+            int hits = SfArea(at, player, strike, radius, 0, 0, 0);
+            ForEntitiesNear(at, push, [&](void* e) {
+                if (SfEnemy(e, player))
+                    SfKnock(e, at, 900.0f, 300.0f);
+            });
             if (active)
-                Log("repulsor: Fall Strike landed: %d hit(s) (damage %.0f within %.0f u)", hits, strike,
-                    SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER);
+                Log("repulsor: Fall Strike landed: %d hit(s) (damage %.0f within %.0f u, push within %.0f u)", hits,
+                    strike, radius, push);
             SfSound(*(void**)(v + EV_CONTAINING_ENTITY), "weapons/leapstrikegun_change_fly_exp.wav");
             TraceResult tr;
             Trace(Origin(player), Origin(player) - V3{ 0, 0, 120 }, player, 1, tr);
