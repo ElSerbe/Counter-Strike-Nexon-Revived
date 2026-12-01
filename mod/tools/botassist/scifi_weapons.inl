@@ -259,10 +259,17 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits)
         }
         SfDmgInfo info;
         SfFillDmgInfo(info);
+        float hp0 = F<float>(v, EV_HEALTH), armor = F<float>(v, EV_ARMORVALUE);
         __try
         {
             ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, apev, apev, damage, bits, &info);
             n++;
+            // v0.64c: what the engine actually took off (armor absorbs, shields block) - the user's "damage is
+            // still not right" needs the applied number, not the asked one
+            static int told = 0;
+            if (told++ < 12)
+                Log("repulsor: blast on %s: asked %.0f, hp %.0f -> %.0f (armor %.0f)", ClassName(e), damage, hp0,
+                    Alive(e) ? F<float>(v, EV_HEALTH) : 0.0f, armor);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
@@ -535,6 +542,19 @@ static void SfLsgSprite(bool ex, int which, V3 at, int scale, int framerate)
     g_MessageEnd();
 }
 
+// v0.64c: the launcher's ring animation, read out of its .data (2026-12-02). FUN_00463a60 holds the start
+// frame for 75% of the ring's life and then walks it to the end frame over the rest:
+//   frame = start - (int)((end - start) * (t - 0.75) * -4.0) + 1, clamped to end
+// and the scale divides by the FRAME'S OWN factor (DAT_00777958, variant * 15 + frame) - not one factor per
+// variant, which is what v0.62..64 used:
+//   scale = ((maxR - 12) * frac + 12) / (frameScale[variant][frame] * 256)
+// Holding the start frame and jumping to the end in the last 0.05 s (our old rule) flashed a different image
+// once per ring - the "ring flickers a little on every shot" the user reported on 2026-12-02 - and the fixed
+// factor made the ring pop in size while the frame moved.
+static const float kLsgFrameScale[2][15] = {
+    { 0.17f, 0.21f, 0.27f, 0.30f, 0.32f, 0.34f, 0.33f, 0.33f, 0.34f, 0.35f, 0.37f, 0.38f, 0.39f, 0.40f, 0.43f },
+    { 0.06f, 0.12f, 0.17f, 0.21f, 0.23f, 0.25f, 0.25f, 0.26f, 0.25f, 0.26f, 0.25f, 0.35f, 0.35f, 0.35f, 0.46f } };
+
 // short-lived entities: the landing blast's model, the sound of a round where it lands
 struct SfFx
 {
@@ -551,6 +571,8 @@ struct SfFx
     void* follow = nullptr;                      // the pulse ring: the shooter's pev it stays on (its tick moves it)
     float pinZ = 0;                              // v0.63: the ring's height is the floor it was fired from
     int frame0 = -1, frame1 = -1;                // the launcher's ring frames: held, the end frame in the last 0.05 s
+    int ringVariant = -1;                        // v0.64c: a pulse ring (0 Gravity / 1 Abyss): its own frame+scale maths
+    float ringMaxR = 0, ringShow = 0.80f;        // DAT_00777944 / DAT_007779e0
 };
 static std::vector<SfFx> g_sfFx;
 
@@ -671,10 +693,10 @@ static void SfLsgPulseRing(void* player, bool ex)
             f.start = Now();
             f.follow = pv; // the ring rides the shooter (NOCLIP: SfFxFrame places it, no FOLLOW physics)
             f.frame0 = ex ? 7 : 2, f.frame1 = ex ? 13 : 12;
-            float maxR = ex ? 260.0f : 180.0f, fs = ex ? 0.250f : 0.270f; // DAT_00777944 / DAT_00777958
-            f.scale0 = 12.0f / (fs * 256.0f);                // (the launcher: (maxR * frac + 12) / (fs * 256))
-            f.scale1 = (maxR + 12.0f) / (fs * 256.0f);
-            f.scaleTime = ex ? 0.08f : 0.16f;
+            f.ringVariant = ex ? 1 : 0;
+            f.ringMaxR = ex ? 260.0f : 180.0f; // DAT_00777944
+            f.ringShow = 0.80f;                // DAT_007779e0
+            f.scaleTime = ex ? 0.08f : 0.16f;  // DAT_007779fc
             f.spin = ex ? 360 : 0;
         }
     }
@@ -756,9 +778,30 @@ static void SfFxFrame(float now)
                 F<float>(v, SF_EV_FRAME) =
                     f.loop ? fmodf((now - f.start) * f.fps, (float)f.frames)
                            : (std::min)((float)(f.frames - 1), (now - f.start) * f.fps);
-            if (f.frame0 >= 0) // the launcher's ring frames (FUN_00463a60): held, the end frame in the last 0.05 s
+            if (f.ringVariant >= 0) // v0.64c: the launcher's ring (FUN_00463a60) - frame and scale per frame
+            {
+                float t = f.ringShow > 0 ? (now - f.start) / f.ringShow : 1.0f;
+                if (t < 0)
+                    t = 0;
+                int frame = f.frame0;
+                if (t > 0.75f) // held for 75% of the life, then walked to the end frame (the launcher's -4.0)
+                {
+                    frame = f.frame0 - (int)((f.frame1 - f.frame0) * (t - 0.75f) * -4.0f) + 1;
+                    if (frame > f.frame1)
+                        frame = f.frame1;
+                }
+                if (frame < 0)
+                    frame = 0;
+                if (frame > 14)
+                    frame = 14;
+                F<float>(v, SF_EV_FRAME) = (float)frame;
+                float frac = f.scaleTime > 0 ? (std::min)(1.0f, t * f.ringShow / f.scaleTime) : 1.0f;
+                F<float>(v, SF_EV_SCALE) =
+                    ((f.ringMaxR - 12.0f) * frac + 12.0f) / (kLsgFrameScale[f.ringVariant][frame] * 256.0f);
+            }
+            else if (f.frame0 >= 0) // (a held frame pair of some other effect)
                 F<float>(v, SF_EV_FRAME) = (f.until - now) > 0.05f ? (float)f.frame0 : (float)f.frame1;
-            if (f.scaleTime > 0) // the pulse ring grows from scale0 to scale1 in scaleTime s
+            if (f.ringVariant < 0 && f.scaleTime > 0) // a growing sprite that is not the ring
                 F<float>(v, SF_EV_SCALE) =
                     f.scale0 + (f.scale1 - f.scale0) * (std::min)(1.0f, (now - f.start) / f.scaleTime);
             if (f.follow) // the launcher's ring tick (FUN_00463b30): onto the shooter, with his velocity
