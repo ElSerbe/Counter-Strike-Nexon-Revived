@@ -2,13 +2,13 @@
 
 static float PvpSpotTime(void* bot, void* enemy, float dist, const Personality& ps, bool& dark, int& light)
 {
-    float t = 0.12f + (dist > 2500.0f ? 1.0f : dist / 2500.0f) * 1.18f;
+    float t = 0.08f + (dist > 2500.0f ? 1.0f : dist / 2500.0f) * 0.42f;
     V3 vel = Vec((float*)(Vars(enemy) + EV_VELOCITY));
     if (Len2D(vel) < 40.0f)
-        t *= 1.5f; // standing still
+        t *= 1.25f; // standing still
     V3 punch = Vec((float*)(Vars(enemy) + EV_PUNCHANGLE));
     if (fabsf(punch.x) + fabsf(punch.y) > 0.3f)
-        t *= 0.5f; // firing: muzzle flash and noise
+        t *= 0.45f; // firing: muzzle flash and noise
     dark = false;
     light = -1;
     if (IsHuman(enemy))
@@ -21,11 +21,11 @@ static float PvpSpotTime(void* bot, void* enemy, float dist, const Personality& 
             if (light < 40)
             {
                 dark = true;
-                t *= 1.8f;
+                t *= 1.35f;
             }
         }
     }
-    return t * (1.3f - 0.6f * ps.reaction);
+    return t * (1.25f - 0.5f * ps.reaction);
 }
 
 static bool PvpEnemyFiring(void* e)
@@ -123,7 +123,7 @@ static void PvpTradeWatch(float now)
             V3 kPos = AimPoint(killer);
             int dArea = AreaAt(at);
             int id = ++g_pvpNextDeathSpotId;
-            spots.push_back(PvpDeathSpot{ at, kPos, dArea, g_pvpRoundIdx, id });
+            spots.push_back(PvpDeathSpot{ at, kPos, dArea, g_pvpRoundIdx, id, now });
             if (spots.size() > 24)
                 spots.erase(spots.begin());
             PvpRebuildDeathAreaCost(team);
@@ -132,10 +132,14 @@ static void PvpTradeWatch(float now)
                       at.y, at.z, kPos.x, kPos.y, kPos.z);
         }
         int sent = 0;
-        PvpForPlayers(at, 1000.0f, [&](void* m) {
+        PvpForPlayers(at, 1200.0f, [&](void* m) {
             if (m == victim || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)
                 return;
-            if (PersonalityOf(m).teamwork < 0.5f || F<float>(Vars(m), EV_HEALTH) < 40.0f)
+            const Personality& mp = PersonalityOf(m);
+            float mhp = F<float>(Vars(m), EV_HEALTH);
+            bool isSupport = mp.archetype == PS_SUPPORT && mhp >= 30.0f;
+            bool isTeam = mp.teamwork >= 0.5f && Len(Origin(m) - at) <= 1000.0f && mhp >= 40.0f;
+            if (!isSupport && !isTeam)
                 return;
             PvpBot& mb = PvpOf(m);
             PvpSeen& ms = mb.seen[killer];
@@ -143,7 +147,8 @@ static void PvpTradeWatch(float now)
             ms.heardPos = AimPoint(killer);
             ms.heardWhat = "trade";
             ms.heardFromMate = true;
-            mb.mood.tradeUntil = now + 1.5f;
+            mb.mood.tradeUntil = now + (mp.archetype == PS_SUPPORT ? 3.0f : 2.0f);
+            mb.mood.nextHearPlan = 0;
             sent++;
         });
         if (sent)
@@ -226,6 +231,8 @@ static void PvpUpdatePerception(void* bot, PvpBot& b, const Personality& ps, int
             float spot = PvpSpotTime(bot, e, dist, ps, dark, light) * PvpSpotScale(tier);
             if (now - s.heardAt < 2.0f)
                 spot *= 0.6f;
+            if (look.holdingAngle && off < 25.0f)
+                spot *= 0.65f;
             s.spotTime = spot;
             if (!s.spotted)
             {

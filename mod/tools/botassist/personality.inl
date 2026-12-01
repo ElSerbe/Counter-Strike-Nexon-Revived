@@ -16,9 +16,19 @@
 // Shelter's choices too (zombie_shelter.inl: falling back, roaming, helping, raids). They bend the bot's choices, never
 // the checks that keep it alive: the zombie nests' reach and the routes past them (issue #76) stay in charge.
 
+enum PsArchetype
+{
+    PS_RUSHER = 0,
+    PS_ANCHOR = 1,
+    PS_LURKER = 2,
+    PS_SUPPORT = 3,
+    PS_BALANCED = 4
+};
+
 struct Personality
 {
     float aggression = 0.5f, caution = 0.5f, patience = 0.5f, teamwork = 0.5f, aim = 0.5f, reaction = 0.5f;
+    int archetype = PS_BALANCED;
     std::string name;     // the name it was made from
     bool logged = false;  // written to botassist_ai.log
     float seen = -100;    // last asked for (ai_personalities lists the bots of now)
@@ -145,8 +155,9 @@ static Personality& PersonalityOf(void* bot)
             h = 1;
         for (int i = 0; i < 3; i++)
             PsDraw(h);
-        // 5 distinct SAIN-style archetypes (~20% each) chosen deterministically from the name hash
+        // 5 distinct archetypes (~20% each) chosen deterministically from the name hash
         int archetype = (int)((h >> 8) % 5u);
+        p.archetype = archetype;
         switch (archetype)
         {
         case 0: // Rusher
@@ -187,6 +198,16 @@ static Personality& PersonalityOf(void* bot)
         {
             p.aggression = o->second.aggression, p.caution = o->second.caution, p.patience = o->second.patience;
             p.teamwork = o->second.teamwork, p.aim = o->second.aim, p.reaction = o->second.reaction;
+            if (p.aggression >= 0.7f && p.caution <= 0.35f)
+                p.archetype = PS_RUSHER;
+            else if (p.caution >= 0.7f && p.patience >= 0.65f)
+                p.archetype = PS_ANCHOR;
+            else if (p.teamwork <= 0.35f && p.patience >= 0.6f)
+                p.archetype = PS_LURKER;
+            else if (p.teamwork >= 0.7f)
+                p.archetype = PS_SUPPORT;
+            else
+                p.archetype = PS_BALANCED;
         }
     }
     p.seen = Now();

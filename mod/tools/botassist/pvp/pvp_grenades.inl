@@ -187,13 +187,25 @@ static bool PvpThrowArc(void* bot, V3 eye, V3 to, float& pitchOut)
     return false;
 }
 
-// Round-start grenade buying: uses real CS buy menu (client_buy_open/close) gated by buyzone and actual money (+0xca8).
+static void PvpGiveNade(void* pl, const char* cls)
+{
+    __try
+    {
+        ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(pl, nullptr, cls, 1);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+// Round-start grenade buying: uses real CS buy menu (client_buy_open/close) gated by buyzone and actual money (+0xca8),
+// with a money-deducting GiveNamedItem fallback when the buy menu rejects bot grenade commands.
 static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tier, float now)
 {
     if (md.suppliedRound == md.roundStart)
         return;
     float age = now - md.roundStart;
-    if (age < 0.5f)
+    if (age < 1.2f)
         return;
     bool flash = ps.aggression >= 0.5f || PsBold(ps) >= 0.2f;
     bool smoke = ps.caution >= 0.55f || ps.teamwork >= 0.65f;
@@ -202,6 +214,8 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
         want[1] = !flash && !smoke, want[3] = smoke && !flash;
     static const char* const buy[] = { "", "hegren", "flash", "sgren" };
     static const int price[] = { 0, 300, 200, 300 };
+    bool saveRound = !PvpFfa() && PvpIsSaveRound(bot);
+    const int minEco = saveRound ? 1500 : 600, reserve = saveRound ? 1000 : 200;
 
     if (!md.supplyBought)
     {
@@ -215,21 +229,21 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
         if (!pl || !Readable(pl + 0xca8, 4))
             return;
         int money = *(int*)(pl + 0xca8);
-        bool saveRound = !PvpFfa() && PvpIsSaveRound(bot);
-        const int minEco = saveRound ? 1500 : 1200, reserve = 600;
         if (money < minEco)
         {
             md.suppliedRound = md.roundStart; // eco round: save money
             return;
         }
-        float chance = (0.15f + 0.3f * ps.aggression) * (saveRound ? 0.25f : 1.0f);
+        float chance = (0.45f + 0.35f * ps.aggression + 0.15f * ps.teamwork) * (saveRound ? 0.25f : 1.0f);
+        if (chance > 0.90f)
+            chance = 0.90f;
         if ((rand() % 1000) / 1000.0f >= chance)
         {
             md.suppliedRound = md.roundStart;
             return;
         }
         int avail = money - reserve;
-        bool sent = false;
+        md.supplyWant = 0;
         FakeCommand(bot, "client_buy_open");
         for (int k = 1; k <= 3; k++)
         {
@@ -237,11 +251,11 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
             {
                 FakeCommand(bot, buy[k]);
                 avail -= price[k];
-                sent = true;
+                md.supplyWant |= (unsigned char)(1 << k);
             }
         }
         FakeCommand(bot, "client_buy_close");
-        if (!sent)
+        if (!md.supplyWant)
         {
             md.suppliedRound = md.roundStart;
             return;
@@ -250,13 +264,42 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
         md.supplyBought = true;
         return;
     }
-    if (age < 3.0f)
+    if (age < 2.5f)
         return;
     md.suppliedRound = md.roundStart;
     md.supplyBought = false;
+    if (!saveRound && InBuyZone(bot))
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        if (pl && Readable(pl + 0xca8, 4))
+        {
+            bool gaveAny = false;
+            for (int k = 1; k <= 3; k++)
+            {
+                if (!(md.supplyWant & (1 << k)) || PvpCarries(bot, g_pvpNadeShort[k]))
+                    continue;
+                int& money = *(int*)(pl + 0xca8);
+                if (money >= reserve + price[k])
+                {
+                    PvpGiveNade(pl, g_pvpNadeClass[k]);
+                    if (PvpCarries(bot, g_pvpNadeShort[k]))
+                    {
+                        money -= price[k];
+                        gaveAny = true;
+                    }
+                }
+            }
+            if (gaveAny)
+            {
+                FakeCommand(bot, "slot1");
+                md.nadeMaskAt = -100;
+            }
+        }
+    }
     for (int k = 1; k <= 3; k++)
-        if (want[k] && PvpCarries(bot, g_pvpNadeShort[k]))
+        if ((md.supplyWant & (1 << k)) && PvpCarries(bot, g_pvpNadeShort[k]))
             g_pvpNadeBought++;
+    md.supplyWant = 0;
 }
 
 static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team, V3 eye, float now, int tier)

@@ -316,7 +316,8 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
                                      bool& ownMove, float& myYaw, V3 me, int team, int tier, float now, const Skill& skill)
 {
     PvpMood& mood = b.mood;
-    bool still = false, duck = false;
+    bool still = false, duck = false, walkQuiet = false;
+    mood.holdingAngle = false;
     if (target)
     {
         int clip = PvpClip(bot);
@@ -361,21 +362,45 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
     else if (target && !evading)
     {
         ownMove = true;
-        bool shooting = firing || (!pausing && now - st.targetSince >= skill.reaction && now - st.lastOnTarget < 0.4f);
-        if (shooting)
+        if (ps.archetype == PS_RUSHER && tier >= 1 && Len(AimPoint(target) - Eye(bot)) < 750.0f &&
+            now - st.targetSince < 0.12f && now > mood.swingUntil + 1.5f)
         {
-            if (mood.strafing && tier >= 4)
+            mood.swingUntil = now + 0.30f;
+            mood.swingSide = (rand() % 2) ? 1.0f : -1.0f;
+        }
+        bool wideSwing = (ps.archetype == PS_RUSHER && now < mood.swingUntil);
+        bool shooting = firing || (!pausing && now - st.targetSince >= skill.reaction && now - st.lastOnTarget < 0.4f);
+        if (wideSwing)
+        {
+            myYaw = ClearYaw(bot, me, st.yaw + 90.0f * mood.swingSide, 64.0f);
+            mood.strafing = true;
+            duck = false;
+        }
+        else if (shooting)
+        {
+            V3 vel = Vec((float*)(v + EV_VELOCITY));
+            float vspd = Len2D(vel);
+            if (tier >= 2 && vspd > 110.0f && now >= mood.counterUntil && now - mood.brakedAt > 0.25f)
             {
                 mood.counterUntil = now + 0.08f;
-                mood.counterYaw = st.yaw - 90.0f * st.strafeSide;
+                mood.counterYaw = YawOf(vel) + 180.0f;
+                mood.brakedAt = now;
             }
             mood.strafing = false;
             if (now < mood.counterUntil)
                 myYaw = mood.counterYaw;
             else
                 still = true;
-            duck = (Len(AimPoint(target) - Eye(bot)) > 800.0f && ps.caution > 0.55f) ||
-                   (mood.supp > 0.6f && ps.caution > 0.55f);
+            if (ps.archetype == PS_RUSHER)
+                duck = false;
+            else if (ps.archetype == PS_ANCHOR)
+            {
+                duck = (Len(AimPoint(target) - Eye(bot)) > 350.0f || mood.supp > 0.35f);
+                mood.holdingAngle = true;
+            }
+            else
+                duck = (Len(AimPoint(target) - Eye(bot)) > 800.0f && ps.caution > 0.55f) ||
+                       (mood.supp > 0.6f && ps.caution > 0.55f);
         }
         else if (mood.supp > 0.6f && ps.caution > 0.55f)
             myYaw = ClearYaw(bot, me, YawOf(me - Origin(target)), 64.0f);
@@ -396,13 +421,13 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
     {
         g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
         g_pvpDeathAvoidCounted = false;
-        ownMove = PvpPlanMove(bot, st, b, ps, team, me, now, myYaw, still, duck);
+        ownMove = PvpPlanMove(bot, st, b, ps, team, me, now, myYaw, still, duck, walkQuiet);
         g_pvpCarefulTeam = 0;
     }
 
     if (ownMove)
     {
-        float spd = still ? 0.0f : 250.0f;
+        float spd = still ? 0.0f : walkQuiet ? 130.0f : 250.0f;
         float rel = (myYaw - aim[1]) / RAD;
         fwd = cosf(rel) * spd;
         side = -sinf(rel) * spd;
@@ -526,14 +551,21 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         view.state = 0;
         view.about = nullptr;
         int role = 0;
-        bool holdAim = false;
+        bool holdAim = false, holdDuck = false, walkQuiet = false;
         float holdYaw = 0.0f;
         g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
         g_pvpDeathAvoidCounted = false;
-        PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw);
+        PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw, holdDuck, walkQuiet);
         g_pvpCarefulTeam = 0;
         view.plan = role;
         float speed = sqrtf(fwd * fwd + side * side);
+        if (walkQuiet && speed > 130.0f)
+        {
+            float sc = 130.0f / speed;
+            fwd *= sc;
+            side *= sc;
+            speed = 130.0f;
+        }
         float mvYaw = speed > 1.0f ? aim[1] + atan2f(-side, fwd) * RAD : aim[1];
         float gy = 0, gp = 0;
         bool slowDown = false;
@@ -584,6 +616,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             PvpApplyView(v, aim);
             st.driven = true;
         }
+        if (holdDuck)
+            buttons |= IN_DUCK;
         return false;
     }
 
@@ -600,6 +634,15 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     MatchBot* rb = RoomBotOf(bot, st);
     Skill skill = CurrentSkill(rb ? rb->skill : -1);
     PsAim(bot, skill);
+    skill.reaction *= (tier < 2 ? 0.55f : 0.25f);
+    if (tier >= 2)
+    {
+        skill.error *= 0.78f;
+        skill.flick *= 0.75f;
+        skill.spread *= 0.80f;
+        skill.settle *= 0.80f;
+        skill.recoil = PsClamp(skill.recoil + 0.10f);
+    }
     skill.error *= (1.0f + 1.2f * b.mood.supp) * (1.0f + 0.5f * b.mood.stress);
     skill.flick *= 1.0f + 1.2f * b.mood.supp;
     skill.spread *= 1.0f + 1.0f * b.mood.supp;

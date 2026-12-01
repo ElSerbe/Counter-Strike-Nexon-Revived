@@ -73,6 +73,14 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     int kind;
     if (hurt || shaken || planted)
         kind = PLAN_HOLD;
+    else if (ps.archetype == PS_RUSHER && hp >= 30.0f && !outnumbered)
+        kind = PLAN_PUSH;
+    else if (ps.archetype == PS_ANCHOR)
+        kind = PLAN_HOLD;
+    else if (ps.archetype == PS_LURKER && tier >= 1)
+        kind = PLAN_FLANK;
+    else if (ps.archetype == PS_SUPPORT && !PvpFfa())
+        kind = (now < mood.tradeUntil) ? PLAN_PUSH : PLAN_WAIT;
     else if (ps.teamwork < 0.38f && ps.patience >= 0.55f && tier >= 2)
         kind = PLAN_FLANK;
     else if (ps.teamwork >= 0.6f && !PvpFfa())
@@ -85,10 +93,11 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
         kind = ps.aggression >= 0.5f ? PLAN_PUSH : PLAN_HOLD;
     plan.viaDone = kind != PLAN_FLANK;
     plan.kind = kind;
-    float len = kind == PLAN_PUSH ? 4.0f + 4.0f * ps.aggression : kind == PLAN_FLANK ? 6.0f + 6.0f * ps.patience
+    float len = kind == PLAN_PUSH ? (ps.archetype == PS_RUSHER ? 5.5f : 4.0f) + 4.0f * ps.aggression
+              : kind == PLAN_FLANK ? 6.0f + 6.0f * ps.patience
               : kind == PLAN_WAIT ? 2.0f + 5.0f * ps.teamwork : 2.5f + 4.0f * ps.patience;
     plan.until = now + (len > 12.0f ? 12.0f : len);
-    bool stays = hurt || planted || ps.caution > 0.6f;
+    bool stays = hurt || planted || ps.caution > 0.6f || ps.archetype == PS_ANCHOR;
     plan.escalateAt = stays ? plan.until + 1.0f
                     : kind == PLAN_HOLD ? now + 1.0f + 2.0f * ps.patience
                     : kind == PLAN_WAIT ? now + 1.5f + 3.0f * ps.teamwork
@@ -96,7 +105,8 @@ static void PvpPlanStart(void* bot, PvpPlan& plan, void* enemy, const PvpSeen& m
     if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.0f > plan.until)
         plan.until = plan.escalateAt + 2.0f;
     plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
-    plan.prefireLeft = kind == PLAN_PUSH && ps.aggression >= 0.65f && tier >= 4 ? 0.35f : 0.0f;
+    plan.prefireLeft = (kind == PLAN_PUSH && ((ps.archetype == PS_RUSHER && tier >= 2) || (ps.aggression >= 0.65f && tier >= 4)))
+                     ? 0.35f : 0.0f;
     g_pvpPlans[kind]++;
     if (g_aiDebug)
         AiLog("pvp: '%s' lost sight of '%s': %s (%.0f u away; aggression %.2f, caution %.2f, teamwork %.2f, patience %.2f%s%s%s%s)",
@@ -183,14 +193,38 @@ static bool PvpIsSaveRound(void* bot)
     return g_pvpTeamSave[team];
 }
 
+static float PvpSightYaw(void* bot, V3 eye, float prefYaw)
+{
+    static const float offs[] = { 0, 25, -25, 50, -50, 75, -75, 105, -105, 135, -135, 180 };
+    float bestScore = -1e9f, bestYaw = prefYaw;
+    for (float off : offs)
+    {
+        float y = prefYaw + off;
+        float r = y / RAD;
+        V3 to = eye + V3{ cosf(r) * 600.0f, sinf(r) * 600.0f, 0.0f };
+        TraceResult tr;
+        Trace(eye, to, bot, 1, tr);
+        float score = tr.flFraction * 600.0f - fabsf(off) * 1.2f;
+        if (score > bestScore)
+        {
+            bestScore = score;
+            bestYaw = y;
+        }
+    }
+    return bestYaw;
+}
+
 static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& ps, int team, V3 me, float now, float viewYaw,
-                         float& fwd, float& side, int& role, bool& holdAim, float& holdYaw)
+                         float& fwd, float& side, int& role, bool& holdAim, float& holdYaw, bool& holdDuck, bool& walkQuiet)
 {
     role = 0;
     holdAim = false;
+    holdDuck = false;
+    walkQuiet = false;
+    PvpMood& mood = b.mood;
+    mood.holdingAngle = false;
     if (!PvpMode() || PvpFfa())
         return false;
-    PvpMood& mood = b.mood;
     if (!g_meBombs.empty())
     {
         if (g_pvpBombPlantedAt < 0)
@@ -266,6 +300,75 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
     if (!ps_.ok)
         return false;
     float age = now - mood.roundStart;
+    if (team == 1 || team == 2)
+    {
+        if (ps.archetype == PS_SUPPORT && age < 55.0f)
+        {
+            if (now - mood.buddyAt > 0.5f || now < mood.buddyAt || !mood.buddy || !Alive(mood.buddy))
+            {
+                mood.buddyAt = now;
+                void* bestPref = nullptr;
+                void* bestAny = nullptr;
+                float dPref = 1400.0f, dAny = 1400.0f;
+                PvpForPlayers(me, 1400.0f, [&](void* m) {
+                    if (m == bot || !(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != team)
+                        return;
+                    float d = Len2D(Origin(m) - me);
+                    bool pref = IsHuman(m);
+                    if (!pref && (F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT))
+                    {
+                        int ma = PersonalityOf(m).archetype;
+                        pref = (ma != PS_SUPPORT && ma != PS_LURKER);
+                    }
+                    if (pref && d < dPref)
+                        dPref = d, bestPref = m;
+                    if (d < dAny)
+                        dAny = d, bestAny = m;
+                });
+                mood.buddy = bestPref ? bestPref : bestAny;
+            }
+            if (mood.buddy && Alive(mood.buddy))
+            {
+                float bd = Len2D(Origin(mood.buddy) - me);
+                if (bd > 340.0f)
+                {
+                    V3 wp;
+                    if (NextWaypoint(bot, st, me, Origin(mood.buddy), 220.0f, wp))
+                    {
+                        role = PLAN_BUDDY;
+                        if (!mood.roleLogged)
+                        {
+                            mood.roleLogged = true;
+                            g_pvpRoles[PLAN_BUDDY]++;
+                            if (g_aiDebug)
+                                AiLog("pvp: '%s' (Support) tethers to '%s' (%.0f u)", AiName(bot).c_str(),
+                                      AiName(mood.buddy).c_str(), bd);
+                        }
+                        float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+                        fwd = cosf(rel) * 250.0f;
+                        side = -sinf(rel) * 250.0f;
+                        return true;
+                    }
+                }
+                else if (team == 1 && bd <= 220.0f && (fwd != 0 || side != 0))
+                {
+                    int nearSite = 0;
+                    for (int i = 1; i < (int)ps_.sites.size(); i++)
+                        if (Len(ps_.sites[i] - me) < Len(ps_.sites[nearSite] - me))
+                            nearSite = i;
+                    if (Len(ps_.sites[nearSite] - me) < Len(ps_.sites[nearSite] - Origin(mood.buddy)))
+                    {
+                        role = PLAN_LET_LEAD;
+                        fwd *= 0.4f;
+                        side *= 0.4f;
+                        return true;
+                    }
+                }
+                else if (team == 2)
+                    return false;
+            }
+        }
+    }
     if (team == 2)
     {
         if (b.siteRound != mood.roundStart)
@@ -284,12 +387,20 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
             mood.roleLogged = false;
         }
         int site = b.site;
-        int kind = ps.caution > 0.55f ? PLAN_ANCHOR : ps.aggression > 0.6f ? PLAN_INFO : PLAN_TO_SITE;
-        float until = kind == PLAN_ANCHOR ? 30.0f + 10.0f * ps.patience : 30.0f;
+        int kind = (ps.archetype == PS_ANCHOR || ps.caution > 0.62f) ? PLAN_ANCHOR
+                 : (ps.archetype == PS_RUSHER || ps.aggression > 0.68f) ? PLAN_INFO : PLAN_TO_SITE;
+        float until = kind == PLAN_ANCHOR ? 55.0f + 10.0f * ps.patience : 30.0f;
         if (age > until)
             return false;
+        if (kind == PLAN_ANCHOR)
+        {
+            for (const PvpDeathSpot& s : g_pvpDeathSpots[2])
+                if (s.roundIdx == g_pvpRoundIdx && now - s.at < 10.0f && now >= s.at &&
+                    Len2D(s.victimPos - ps_.sites[site]) > 900.0f)
+                    return false;
+        }
         V3 goal = ps_.sites[site];
-        if (kind == PLAN_INFO && age < 15.0f)
+        if (kind == PLAN_INFO && age < 18.0f)
         {
             V3 mid{};
             for (const V3& v : ps_.sites)
@@ -313,6 +424,18 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
             if (kind == PLAN_TO_SITE)
                 return false;
             fwd = side = 0;
+            if (kind == PLAN_ANCHOR)
+            {
+                if (now - mood.anchorYawAt > 8.0f || mood.anchorYawAt < mood.roundStart)
+                {
+                    mood.anchorYaw = PvpSightYaw(bot, Eye(bot), YawOf(ps_.tSpawn - me));
+                    mood.anchorYawAt = now;
+                }
+                holdYaw = mood.anchorYaw;
+                holdAim = true;
+                holdDuck = true;
+                mood.holdingAngle = true;
+            }
             return true;
         }
         float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
@@ -320,7 +443,56 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
         side = -sinf(rel) * 250.0f;
         return true;
     }
-    if (team == 1 && age < 45.0f && ps.caution > 0.55f && (fwd != 0 || side != 0))
+    if (team == 1 && ps.archetype == PS_LURKER && age > 3.0f && age < 55.0f)
+    {
+        if (b.siteRound != mood.roundStart)
+        {
+            V3 mateAvg{};
+            int mc = 0;
+            PvpForPlayers(V3{ 0, 0, 0 }, 1e6f, [&](void* m) {
+                if (m != bot && (F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) && Alive(m) && TeamOf(m) == 1)
+                    mateAvg = mateAvg + Origin(m), mc++;
+            });
+            V3 ref = mc > 0 ? mateAvg * (1.0f / mc) : me;
+            int farSite = 0;
+            for (int i = 1; i < (int)ps_.sites.size(); i++)
+                if (Len2D(ps_.sites[i] - ref) > Len2D(ps_.sites[farSite] - ref))
+                    farSite = i;
+            b.siteRound = mood.roundStart;
+            b.site = farSite;
+            mood.roleLogged = false;
+        }
+        role = PLAN_LURK;
+        if (!mood.roleLogged)
+        {
+            mood.roleLogged = true;
+            g_pvpRoles[PLAN_LURK]++;
+            if (g_aiDebug)
+                AiLog("pvp: '%s' (T Lurker) splits quietly toward site %d", AiName(bot).c_str(), b.site + 1);
+        }
+        V3 goal = ps_.sites[b.site];
+        if (Len2D(goal - me) < 1100.0f && (now - mood.hitAt > 3.0f || mood.hitAt < 0))
+            walkQuiet = true;
+        V3 wp;
+        if (!NextWaypoint(bot, st, me, goal, 220.0f, wp))
+        {
+            if (now - mood.anchorYawAt > 8.0f || mood.anchorYawAt < mood.roundStart)
+            {
+                mood.anchorYaw = PvpSightYaw(bot, Eye(bot), YawOf(ps_.ctSpawn - me));
+                mood.anchorYawAt = now;
+            }
+            fwd = side = 0;
+            holdYaw = mood.anchorYaw;
+            holdAim = true;
+            mood.holdingAngle = true;
+            return true;
+        }
+        float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+        fwd = cosf(rel) * 250.0f;
+        side = -sinf(rel) * 250.0f;
+        return true;
+    }
+    if (team == 1 && age < 45.0f && ps.caution > 0.55f && ps.archetype != PS_RUSHER && (fwd != 0 || side != 0))
     {
         int site = 0;
         for (int i = 1; i < (int)ps_.sites.size(); i++)
@@ -488,8 +660,10 @@ static void PvpHearStart(void* bot, PvpBot& b, void* enemy, PvpSeen& s, const Pe
     plan.spot = s.heardPos;
     plan.since = now;
     bool trade = now < b.mood.tradeUntil;
-    int kind = !hurt && !planted && (trade || ps.aggression >= 0.55f || PsBold(ps) >= 0.2f) ? PLAN_INVESTIGATE : PLAN_LISTEN;
-    if (kind == PLAN_INVESTIGATE)
+    int kind = !hurt && !planted &&
+                       (trade || (ps.archetype != PS_ANCHOR && (ps.aggression >= 0.55f || PsBold(ps) >= 0.2f)))
+             ? PLAN_INVESTIGATE : PLAN_LISTEN;
+    if (kind == PLAN_INVESTIGATE && !trade)
     {
         for (auto& kv : g_pvpBots)
         {
@@ -605,11 +779,13 @@ static bool PvpCoverPoint(void* bot, V3 me, V3 threat, V3& out)
 }
 
 static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& ps, int team, V3 me, float now,
-                        float& moveYaw, bool& still, bool& duck)
+                        float& moveYaw, bool& still, bool& duck, bool& walkQuiet)
 {
     PvpPlan& plan = b.plan;
     still = false;
     duck = false;
+    walkQuiet = false;
+    b.mood.holdingAngle = false;
     if (!g_meBombs.empty())
         return false;
     if (plan.kind == PLAN_WAIT)
@@ -673,10 +849,12 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
     }
     else if (plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN)
     {
-        if (ps.caution > 0.6f || F<float>(Vars(bot), EV_HEALTH) < 40.0f)
+        if (ps.archetype == PS_ANCHOR || ps.caution > 0.6f || F<float>(Vars(bot), EV_HEALTH) < 40.0f)
         {
             still = true;
             duck = true;
+            if (ps.archetype == PS_ANCHOR)
+                b.mood.holdingAngle = true;
             return true;
         }
         if (now >= plan.nextPeek && now >= plan.peekUntil + 0.25f)
@@ -711,6 +889,9 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
         if (Len2D(me - plan.via) < arrive)
             plan.viaDone = true;
     }
+    if (ps.archetype == PS_LURKER && (plan.kind == PLAN_FLANK || plan.kind == PLAN_INVESTIGATE) &&
+        Len2D(me - plan.spot) < 1100.0f && (now - b.mood.hitAt > 3.0f || b.mood.hitAt < 0))
+        walkQuiet = true;
     V3 wp;
     if (!NextWaypoint(bot, st, me, goal, arrive, wp))
     {

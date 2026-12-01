@@ -22,11 +22,13 @@ enum PvpPlanKind
     PLAN_RETAKE_WAIT, // phase 9: CT staging outside site to group before retaking
     PLAN_RETAKE,      // phase 9: CT pushing planted bomb site together
     PLAN_POST_PLANT,  // phase 9: T holding angles near the planted bomb
+    PLAN_LURK,        // Lurker quiet flank/off-angle split
+    PLAN_BUDDY,       // Support tethering to a bolder teammate
     PLAN_KINDS
 };
 static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search",
                                               "anchor", "info", "to site", "let lead", "check corner", "death spot",
-                                              "retake wait", "retake", "post plant" };
+                                              "retake wait", "retake", "post plant", "lurk", "buddy" };
 
 struct PvpSeen
 {
@@ -108,6 +110,13 @@ struct PvpMood
     bool roleLogged = false;
     float retakeWaitUntil = 0, retakeWaitAt = -100;
     bool postPlantLogged = false;
+    float brakedAt = -100;
+    float swingUntil = 0, swingSide = 1.0f;
+    float anchorYaw = 0, anchorYawAt = -100;
+    bool holdingAngle = false;
+    void* buddy = nullptr;
+    float buddyAt = -100;
+    unsigned char supplyWant = 0;
 };
 
 struct PvpBot
@@ -138,6 +147,7 @@ struct PvpDeathSpot
     int area = -1;
     int roundIdx = 0;
     int id = 0;
+    float at = 0;
 };
 
 static std::unordered_map<void*, PvpBot> g_pvpBots;
@@ -271,6 +281,8 @@ static void PvpOnDisconnect(void* e)
             if (b.plan.kind == PLAN_FOLLOW)
                 b.plan.kind = PLAN_HOLD;
         }
+        if (b.mood.buddy == e)
+            b.mood.buddy = nullptr;
     }
 }
 
@@ -345,9 +357,9 @@ static int PvpTier(void* bot)
     return (int)(d + 0.5f);
 }
 
-static float PvpSpotScale(int tier)   // noticing: x1.5 on Easy .. x0.7 on Elite
+static float PvpSpotScale(int tier)   // noticing: x1.55 on Easy .. x0.57 on Elite
 {
-    return 1.5f - 0.115f * tier;
+    return 1.55f - 0.14f * tier;
 }
 
 static float PvpMemoryScale(int tier) // keeping track: x0.7 on Easy .. x1.19 on Elite
@@ -426,9 +438,11 @@ static void PvpReport(float now)
         Log("pvp control: botassist's throws: %d tried, %d let go, %d gave up, %d with no clear arc; grenades bought at round start: %d",
             g_pvpNadeTries, g_pvpNadeThrown, g_pvpNadeAborts, g_pvpNadeNoArc, g_pvpNadeBought);
     g_pvpNadeTries = g_pvpNadeThrown = g_pvpNadeAborts = g_pvpNadeNoArc = g_pvpNadeBought = 0;
-    if (g_pvpNextReport > 0 && (g_pvpRoles[PLAN_ANCHOR] || g_pvpRoles[PLAN_INFO] || g_pvpRoles[PLAN_TO_SITE] || g_pvpRoles[PLAN_LET_LEAD]))
-        Log("pvp control: round roles: %d CT anchors, %d CT info pushes, %d CTs to their site, %d careful Ts letting a bolder one lead",
-            g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
+    if (g_pvpNextReport > 0 && (g_pvpRoles[PLAN_ANCHOR] || g_pvpRoles[PLAN_INFO] || g_pvpRoles[PLAN_TO_SITE] ||
+                                g_pvpRoles[PLAN_LET_LEAD] || g_pvpRoles[PLAN_LURK] || g_pvpRoles[PLAN_BUDDY]))
+        Log("pvp control: round roles: %d CT anchors, %d CT info pushes, %d CTs to their site, %d careful Ts letting a bolder one lead, %d lurks, %d support buddies",
+            g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD],
+            g_pvpRoles[PLAN_LURK], g_pvpRoles[PLAN_BUDDY]);
     for (int& r : g_pvpRoles)
         r = 0;
     if (g_pvpNextReport > 0 &&
