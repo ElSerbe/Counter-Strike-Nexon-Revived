@@ -98,17 +98,20 @@ static void FixArcanaII(DWORD delta)
 // Damage per mode, from the game's own numbers (Item data, web/shop/iteminfo.json): Gravity Repulsor 16 / 176 zombie /
 // 430 scenario, Giga Break 32 / 680 / 2400 a bullet; the blasts are scaled the same way.
 static const DWORD MP_LSG_PRIMARY = 0x10e660c0, MP_BG_PRIMARY = 0x10ba0a40, MP_BG_SECONDARY = 0x10ba0ff0;
+static const DWORD MP_BG_POSTFRAME = 0x10ba1570, MP_BG_TICK = 0x10ba18c0;
 static const DWORD MP_RADIUS_DAMAGE = 0x114040c0, MP_FIREBALL_SPRITE = 0x122070c4;
 static const int WPN_NEXT_PRIMARY = 0x134, WPN_NEXT_SECONDARY = 0x13c, PL_EV_WEAPONANIM = 0x248;
 static const int BULLET_50AE = 13, BULLET_762 = 0xb;
 typedef void(__fastcall* WeaponFn)(void* weapon, void* edx);
 typedef void (*RadiusDamageFn)(float x, float y, float z, void* inflictor, void* attacker, float damage, float radius,
                                int ignoreClass, int bits);
-static WeaponFn g_lsgPrimary, g_bgPrimary, g_bgSecondary;
+static WeaponFn g_lsgPrimary, g_bgPrimary, g_bgSecondary, g_bgPostFrame, g_bgTick;
 // scifi_weapons.inl: what the shots do besides the bullet (pulses, swings, Overflow...)
 static void SfLsgShot(void* player, void* weapon, const float* hit);
 static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, bool burst);
 static void SfBgSecondary(void* player, void* weapon, int anim);
+static void SfBgBeforePostFrame(void* weapon, int& preAction);
+static void SfBgAfterPostFrame(void* weapon, int preAction);
 static bool ZombieMode(int mode);
 static bool CoopMode();
 
@@ -277,6 +280,28 @@ static void __fastcall HookedBgSecondary(void* weapon, void* edx)
     }
 }
 
+static void __fastcall HookedBgPostFrame(void* weapon, void* edx)
+{
+    int preAction = 0;
+    __try
+    {
+        SfBgBeforePostFrame(weapon, preAction);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Giga Break (tick)", GetExceptionCode());
+    }
+    g_bgPostFrame(weapon, edx);
+    __try
+    {
+        SfBgAfterPostFrame(weapon, preAction);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Giga Break (post frame)", GetExceptionCode());
+    }
+}
+
 static void* DetourChecked(DWORD addr, const unsigned char* code, int len, void* hook, const char* what)
 {
     unsigned char* fn = (unsigned char*)(addr + g_mpDelta);
@@ -308,6 +333,12 @@ static void FixSciFiGuns()
         g_bgPrimary = (WeaponFn)DetourChecked(MP_BG_PRIMARY, bg1, sizeof(bg1), (void*)HookedBgPrimary, "Giga Break");
     if (!g_bgSecondary)
         g_bgSecondary = (WeaponFn)DetourChecked(MP_BG_SECONDARY, bg2, sizeof(bg2), (void*)HookedBgSecondary, "Giga Break");
+    unsigned char* bgTick = (unsigned char*)(MP_BG_TICK + g_mpDelta);
+    if (!g_bgTick && Readable(bgTick, sizeof(bg2)) && !memcmp(bgTick, bg2, sizeof(bg2)))
+        g_bgTick = (WeaponFn)bgTick;
+    if (!g_bgPostFrame && g_bgTick)
+        g_bgPostFrame =
+            (WeaponFn)DetourChecked(MP_BG_POSTFRAME, bg2, sizeof(bg2), (void*)HookedBgPostFrame, "Giga Break (post frame)");
     Log("guns: Gravity Repulsor %s, Giga Break %s (their shots had no bullet)", g_lsgPrimary ? "fires" : "left as it is",
         g_bgPrimary && g_bgSecondary ? "fires (right click: blast)" : "left as it is");
 }
