@@ -569,7 +569,6 @@ struct SfFx
     int spin = 0;                                // degrees a second around the vertical (the Abyss's pulse ring)
     float spinBase = 0;                          // where the spin starts (the shooter's yaw at the shot)
     void* follow = nullptr;                      // the pulse ring: the shooter's pev it stays on (its tick moves it)
-    float pinZ = 0;                              // v0.63: the ring's height is the floor it was fired from
     int frame0 = -1, frame1 = -1;                // the launcher's ring frames: held, the end frame in the last 0.05 s
     int ringVariant = -1;                        // v0.64c: a pulse ring (0 Gravity / 1 Abyss): its own frame+scale maths
     float ringMaxR = 0, ringShow = 0.80f;        // DAT_00777944 / DAT_007779e0
@@ -664,17 +663,12 @@ static void SfLsgPulseRing(void* player, bool ex)
         // v0.60: g_lsgRing is an OPEN verdict now, not an existence one - an entity whose sprite
         // never loads renders nothing and the client re-tries the failed load every frame (that
         // was the lag while firing); the entity is only made when the FS can serve the sprite
-        // v0.63, the user 2026-12-01: "the ring circles the feet but is still a little too high, and when the
-        // player jumps it rides his body". The launcher's tick (FUN_00463b30) does place the ring at the
-        // shooter's ORIGIN every frame - the hull CENTRE, ~36 u over the floor - because its own sprite is a
-        // ground ring; ours is the game's explosion sprite, so the plane must sit on the floor and stay there:
-        // its z is the bottom of the player's box (+1, crouch-aware), pinned for the ring's 0.80 s, while x/y
-        // still follow him in SfFxFrame.
+        // v0.65, the user 2026-12-02: the ring's plane pinned 1 u over the FLOOR (v0.63) z-fought the floor
+        // and flickered on every shot; shooting while jumping lifted it off the floor and it was smooth. The
+        // launcher's own tick (FUN_00463b30) keeps it at the shooter's ORIGIN - the hull centre, ~36 u over the
+        // floor - and follows the whole origin every frame, which is what the user asks for now ("for the ring's
+        // position just follow CSOLatam"). No floor pin, no z offset.
         V3 at = Origin(player); // the launcher: at the shooter's origin, not his eyes
-        float feet = *(float*)(Vars(player) + EV_ABSMIN + 8);
-        if (!(feet <= at.z && at.z - feet < 100.0f)) // (a stale absmin: the standing half-height)
-            feet = at.z - 36.0f;
-        at.z = feet + 1.0f;
         size_t before = g_sfFx.size();
         SfFxSpawn(at, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
         if (g_sfFx.size() != before)
@@ -682,7 +676,6 @@ static void SfLsgPulseRing(void* player, bool ex)
             SfFx& f = g_sfFx.back();
             unsigned char* v = Vars(f.edict);
             unsigned char* pv = Vars(player);
-            f.pinZ = at.z;
             float* ang = (float*)(v + EV_ANGLES);
             ang[0] = 90.0f;                                  // flat (re-asserted every frame in SfFxFrame)
             f.spinBase = ex ? *(float*)(pv + EV_VANGLE + 4) : 0; // the Abyss spins from the shooter's yaw
@@ -812,7 +805,9 @@ static void SfFxFrame(float now)
                     fed = *(void**)(fp + EV_CONTAINING_ENTITY); // the edict's first dword is its free flag
                 if (fed && Readable((unsigned char*)fed, 4) && *(int*)fed == 0)
                 {
-                    float o[3] = { *(float*)(fp + EV_ORIGIN), *(float*)(fp + EV_ORIGIN + 4), f.pinZ };
+                    // v0.65: the whole origin, like the launcher's tick (UTIL_SetOrigin(ring, &shooter->origin))
+                    float o[3] = { *(float*)(fp + EV_ORIGIN), *(float*)(fp + EV_ORIGIN + 4),
+                                   *(float*)(fp + EV_ORIGIN + 8) };
                     ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(v, o); // the game's own link
                     *(V3*)(v + EV_VELOCITY) = *(V3*)(fp + EV_VELOCITY);
                 }
