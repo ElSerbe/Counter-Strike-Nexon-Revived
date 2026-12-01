@@ -3414,6 +3414,7 @@ static int BuyGate(void* bot, int item, DWORD* fnOut)
 }
 
 static int GameMode();
+static bool PvpIsSaveRound(void* bot);
 
 // Zombie Giant doesn't sell the room's weapons to the fake players (the buy changes nothing; they keep the mode's
 // AWP): the primary is given like the mode gives its soldiers theirs, GiveNamedItem (0x114bac10, thiscall
@@ -3912,9 +3913,12 @@ static void UpdateBuying(void* bot, BotState& st)
             // a slot whose weapon couldn't be dropped (the drop faulted, or drops are off after a fault) keeps it: the
             // room's weapon for that slot isn't bought, the others are. After slot 1's drop faults, FreeSlot(2) returns
             // before calling the game again
-            bool buyPrimary = st.loadoutPrimary > 0 && FreeSlot(bot, 1);
+            int gm = GameMode();
+            bool saveRound = (gm == 0 || gm == 3 || gm == 6 || gm == 7) && PvpIsSaveRound(bot);
+            bool wantPrimary = !saveRound && st.loadoutPrimary > 0;
+            bool buyPrimary = wantPrimary && FreeSlot(bot, 1);
             bool buySecondary = st.loadoutSecondary > 0 && FreeSlot(bot, 2);
-            bool refused = (st.loadoutPrimary > 0 && !buyPrimary) || (st.loadoutSecondary > 0 && !buySecondary);
+            bool refused = (wantPrimary && !buyPrimary) || (st.loadoutSecondary > 0 && !buySecondary);
             if (refused)
             {
                 st.loadoutBuys = 99; // no more checks or rebuys for this bot this life

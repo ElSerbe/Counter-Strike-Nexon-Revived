@@ -148,16 +148,123 @@ static const PvpSites& PvpSitesNow()
     return g_pvpSites;
 }
 
+static bool PvpIsSaveRound(void* bot)
+{
+    int m = GameMode();
+    if (m != 0 && m != 3 && m != 6 && m != 7)
+        return false;
+    int team = TeamOf(bot);
+    if (team != 1 && team != 2)
+        return false;
+    PvpMaybeAdvanceRound(Now());
+    if (g_pvpTeamEcoRound[team] != g_pvpRoundIdx)
+    {
+        g_pvpTeamEcoRound[team] = g_pvpRoundIdx;
+        int sum = 0, cnt = 0;
+        PvpForPlayers(V3{ 0, 0, 0 }, 1e6f, [&](void* m) {
+            if (!(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != team)
+                return;
+            unsigned char* pl = (unsigned char*)PrivateOf(m);
+            if (pl && Readable(pl + 0xca8, 4))
+            {
+                sum += *(int*)(pl + 0xca8);
+                cnt++;
+            }
+        });
+        int avg = cnt > 0 ? sum / cnt : 0;
+        g_pvpTeamSave[team] = (g_pvpRoundIdx > 1 && cnt > 0 && avg < 2200);
+        if (g_pvpTeamSave[team])
+        {
+            g_pvpEcoSaves++;
+            if (g_aiDebug)
+                AiLog("pvp: team %d calls a save round (avg $%d across %d players)", team, avg, cnt);
+        }
+    }
+    return g_pvpTeamSave[team];
+}
+
 static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& ps, int team, V3 me, float now, float viewYaw,
-                         float& fwd, float& side, int& role)
+                         float& fwd, float& side, int& role, bool& holdAim, float& holdYaw)
 {
     role = 0;
-    if (!PvpMode() || PvpFfa() || !g_meBombs.empty())
+    holdAim = false;
+    if (!PvpMode() || PvpFfa())
         return false;
+    PvpMood& mood = b.mood;
+    if (!g_meBombs.empty())
+    {
+        if (g_pvpBombPlantedAt < 0)
+            g_pvpBombPlantedAt = now;
+        V3 bombPos = g_meBombs[0].at;
+        if (team == 2)
+        {
+            int aliveCTs = 0, nearCTs = 0;
+            PvpForPlayers(V3{ 0, 0, 0 }, 1e6f, [&](void* m) {
+                if (!(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || TeamOf(m) != 2)
+                    return;
+                aliveCTs++;
+                if (Len2D(Origin(m) - bombPos) < 650.0f)
+                    nearCTs++;
+            });
+            float dist = Len2D(me - bombPos);
+            if (aliveCTs >= 2 && nearCTs < 2 && now - g_pvpBombPlantedAt < 25.0f && dist >= 450.0f && dist <= 1050.0f)
+            {
+                if (mood.retakeWaitAt != g_pvpBombPlantedAt)
+                {
+                    mood.retakeWaitAt = g_pvpBombPlantedAt;
+                    mood.retakeWaitUntil = now + 4.5f;
+                    g_pvpRetakeWaits++;
+                    if (g_aiDebug)
+                        AiLog("pvp: '%s' (CT) stages outside site to group for retake (%.0f u)", AiName(bot).c_str(), dist);
+                }
+                if (now < mood.retakeWaitUntil)
+                {
+                    role = PLAN_RETAKE_WAIT;
+                    fwd = side = 0;
+                    return true;
+                }
+            }
+            role = PLAN_RETAKE;
+            V3 wp;
+            if (!NextWaypoint(bot, st, me, bombPos, 140.0f, wp))
+                return false;
+            float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+            fwd = cosf(rel) * 250.0f;
+            side = -sinf(rel) * 250.0f;
+            return true;
+        }
+        if (team == 1)
+        {
+            role = PLAN_POST_PLANT;
+            if (!mood.postPlantLogged)
+            {
+                mood.postPlantLogged = true;
+                g_pvpPostPlants++;
+                if (g_aiDebug)
+                    AiLog("pvp: '%s' (T) holds post-plant around the bomb", AiName(bot).c_str());
+            }
+            if (Len2D(me - bombPos) > 650.0f)
+            {
+                V3 wp;
+                if (!NextWaypoint(bot, st, me, bombPos, 400.0f, wp))
+                    return false;
+                float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+                fwd = cosf(rel) * 250.0f;
+                side = -sinf(rel) * 250.0f;
+                return true;
+            }
+            fwd = side = 0;
+            float baseYaw = Len2D(me - bombPos) > 40.0f ? YawOf(me - bombPos) : viewYaw;
+            holdYaw = ClearYaw(bot, me, baseYaw, 200.0f);
+            holdAim = true;
+            return true;
+        }
+        return false;
+    }
+    g_pvpBombPlantedAt = -100;
     const PvpSites& ps_ = PvpSitesNow();
     if (!ps_.ok)
         return false;
-    PvpMood& mood = b.mood;
     float age = now - mood.roundStart;
     if (team == 2)
     {

@@ -19,10 +19,14 @@ enum PvpPlanKind
     PLAN_LET_LEAD,    // a careful T letting a bolder one take the entry
     PLAN_CORNER,      // phase 7: on the move, nobody known, a glance at a hiding spot (a corner) it hasn't cleared
     PLAN_DEATH_SPOT,  // phase 8: near a recent team death spot, slowing down and pre-aiming the killer's spot
+    PLAN_RETAKE_WAIT, // phase 9: CT staging outside site to group before retaking
+    PLAN_RETAKE,      // phase 9: CT pushing planted bomb site together
+    PLAN_POST_PLANT,  // phase 9: T holding angles near the planted bomb
     PLAN_KINDS
 };
 static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search",
-                                              "anchor", "info", "to site", "let lead", "check corner", "death spot" };
+                                              "anchor", "info", "to site", "let lead", "check corner", "death spot",
+                                              "retake wait", "retake", "post plant" };
 
 struct PvpSeen
 {
@@ -102,6 +106,8 @@ struct PvpMood
     float roundStart = -100;
     int site = -1, role = 0;
     bool roleLogged = false;
+    float retakeWaitUntil = 0, retakeWaitAt = -100;
+    bool postPlantLogged = false;
 };
 
 struct PvpBot
@@ -166,6 +172,10 @@ static double g_pvpT[6] = {};
 static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest", "corners", "death spots" };
 static int g_cornerGlances = 0, g_cornerBlocked = 0, g_cornerPassed = 0, g_cornerTeamSkips = 0;
 static int g_pvpDeathPreAims = 0, g_pvpDeathFlashes = 0, g_pvpDeathAvoids = 0;
+static bool g_pvpTeamSave[4] = {};
+static int g_pvpTeamEcoRound[4] = { -1, -1, -1, -1 };
+static float g_pvpBombPlantedAt = -100;
+static int g_pvpEcoSaves = 0, g_pvpRetakeWaits = 0, g_pvpPostPlants = 0;
 
 static PvpBot& PvpOf(void* bot)
 {
@@ -192,6 +202,17 @@ static bool PvpDeathClearedHas(const std::vector<int>& cleared, int id)
     return std::find(cleared.begin(), cleared.end(), id) != cleared.end();
 }
 
+static void PvpMaybeAdvanceRound(float now)
+{
+    if (g_pvpRoundTime < 0 || now - g_pvpRoundTime > 15.0f || now < g_pvpRoundTime)
+    {
+        g_pvpRoundTime = now;
+        g_pvpRoundIdx++;
+        PvpRebuildDeathAreaCost(1);
+        PvpRebuildDeathAreaCost(2);
+    }
+}
+
 static void PvpResetAll()
 {
     g_pvpBots.clear();
@@ -206,6 +227,13 @@ static void PvpResetAll()
     g_pvpCarefulTeam = 0;
     g_pvpDeathAvoidCounted = false;
     g_pvpDeathPreAims = g_pvpDeathFlashes = g_pvpDeathAvoids = 0;
+    for (int i = 0; i < 4; i++)
+    {
+        g_pvpTeamSave[i] = false;
+        g_pvpTeamEcoRound[i] = -1;
+    }
+    g_pvpBombPlantedAt = -100;
+    g_pvpEcoSaves = g_pvpRetakeWaits = g_pvpPostPlants = 0;
     g_pvpPlayers.clear();
     g_pvpPlayersAt = -1;
     g_pvpNadesAt = -100;
@@ -409,6 +437,10 @@ static void PvpReport(float now)
             (int)(g_pvpDeathSpots[1].size() + g_pvpDeathSpots[2].size()), (int)g_pvpDeathSpots[1].size(),
             (int)g_pvpDeathSpots[2].size(), g_pvpDeathPreAims, g_pvpDeathFlashes, g_pvpDeathAvoids);
     g_pvpDeathPreAims = g_pvpDeathFlashes = g_pvpDeathAvoids = 0;
+    if (g_pvpNextReport > 0 && (g_pvpEcoSaves || g_pvpRetakeWaits || g_pvpPostPlants))
+        Log("pvp control: round sense: %d eco saves, %d retake groups, %d post-plant holds", g_pvpEcoSaves,
+            g_pvpRetakeWaits, g_pvpPostPlants);
+    g_pvpEcoSaves = g_pvpRetakeWaits = g_pvpPostPlants = 0;
     if (g_pvpNextReport > 0)
         Log("pvp control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0],
             g_pvpT[0] * 1000.0 / 60.0, g_pvpTNames[1], g_pvpT[1] * 1000.0 / 60.0, g_pvpTNames[2], g_pvpT[2] * 1000.0 / 60.0,

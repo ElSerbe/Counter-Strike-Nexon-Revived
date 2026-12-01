@@ -215,13 +215,14 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
         if (!pl || !Readable(pl + 0xca8, 4))
             return;
         int money = *(int*)(pl + 0xca8);
-        const int minEco = 1200, reserve = 600;
+        bool saveRound = !PvpFfa() && PvpIsSaveRound(bot);
+        const int minEco = saveRound ? 1500 : 1200, reserve = 600;
         if (money < minEco)
         {
             md.suppliedRound = md.roundStart; // eco round: save money
             return;
         }
-        float chance = 0.15f + 0.3f * ps.aggression;
+        float chance = (0.15f + 0.3f * ps.aggression) * (saveRound ? 0.25f : 1.0f);
         if ((rand() % 1000) / 1000.0f >= chance)
         {
             md.suppliedRound = md.roundStart;

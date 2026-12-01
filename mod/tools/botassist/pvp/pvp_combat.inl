@@ -40,13 +40,8 @@ static void PvpUpdateMoodAndSupply(void* bot, BotState& st, PvpBot& b, unsigned 
     {
         mood.roundStart = now;
         mood.roleLogged = false;
-        if (g_pvpRoundTime < 0 || now - g_pvpRoundTime > 15.0f || now < g_pvpRoundTime)
-        {
-            g_pvpRoundTime = now;
-            g_pvpRoundIdx++;
-            PvpRebuildDeathAreaCost(1);
-            PvpRebuildDeathAreaCost(2);
-        }
+        mood.postPlantLogged = false;
+        PvpMaybeAdvanceRound(now);
     }
     mood.lastPos = here;
     PvpNadeSupply(bot, mood, ps, tier, now);
@@ -531,9 +526,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         view.state = 0;
         view.about = nullptr;
         int role = 0;
+        bool holdAim = false;
+        float holdYaw = 0.0f;
         g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
         g_pvpDeathAvoidCounted = false;
-        PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role);
+        PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw);
         g_pvpCarefulTeam = 0;
         view.plan = role;
         float speed = sqrtf(fwd * fwd + side * side);
@@ -577,6 +574,15 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             PvpApplyView(v, aim);
             st.driven = true;
             view.plan = deathPreAim ? PLAN_DEATH_SPOT : PLAN_CORNER;
+        }
+        else if (holdAim)
+        {
+            float d = AngleDiff(holdYaw, aim[1]);
+            float rate = 180.0f * dt;
+            aim[1] = AngleDiff(aim[1] + (d > rate ? rate : d < -rate ? -rate : d), 0.0f);
+            aim[0] = 0.0f;
+            PvpApplyView(v, aim);
+            st.driven = true;
         }
         return false;
     }
