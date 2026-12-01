@@ -37,12 +37,15 @@ static void FixDivineTitanEx(DWORD delta)
 // Scenario monster supply boxes (CZBSItem / "zbsitem", ZBS_DropItem.cso):
 // mp.dll 0x113678e0 bails out immediately when pfnIsDedicatedServer() (0x121d3c3c) returns 0, so listen servers
 // never drop Scenario supply boxes. For offline play we bypass that check, scale the 10000-based roll divisor by
-// cfg.scenarioDropRateMult, and restrict both killer-owned drops and "all" boss drops to human players.
+// cfg.scenarioDropRateMult, guarantee 100% boss drops, restrict "all" boss drops to human players,
+// and redirect bot-kill drops to a human player.
 static const DWORD MP_ZBS_DROP_DEDICATED_CALL = 0x113678ff;
 static const DWORD MP_ZBS_DROP_LOOKUP_CALLS[] = { 0x113679ac, 0x11367a22 };
 static const DWORD MP_ZBS_DROP_ROLL_DIV = 0x11367e4c;
 static const DWORD MP_ZBS_DROP_KILLER_CHECK = 0x11367ea4;
 static const DWORD MP_ZBS_DROP_NEXT_ID = 0x11368293;
+static const DWORD MP_ZBS_DROP_MODE17_KILLER_CHECK = 0x11368352;
+static const DWORD MP_ZBS_DROP_MODE17_DONE = 0x11368428;
 static const DWORD MP_ZBS_DROP_PLAYER_CALLS[] = { 0x11367fc2, 0x11368378 };
 static const DWORD MP_ZBS_DROP_ROW_LOOKUP = 0x11358b70;
 static const DWORD MP_UTIL_PLAYER_BY_INDEX = 0x11517dd0;
@@ -83,6 +86,17 @@ static bool IsHumanPlayerEnt(void* ent)
     return (flags & FL_CLIENT) && !(flags & FL_FAKECLIENT);
 }
 
+static bool IsBotPlayerEnt(void* ent)
+{
+    if (!ent || !Readable(ent, 0x10))
+        return false;
+    unsigned char* pev = *(unsigned char**)((char*)ent + 8);
+    if (!pev || !Readable(pev, 0x240))
+        return false;
+    int flags = F<int>(pev, EV_FLAGS);
+    return (flags & FL_FAKECLIENT) != 0;
+}
+
 static void* __cdecl ScenarioDropHumanByIndex(int index)
 {
     if (!g_mpUtilPlayerByIndex)
@@ -93,13 +107,38 @@ static void* __cdecl ScenarioDropHumanByIndex(int index)
 
 static int __cdecl ScenarioDropKillerIndex(void* killer)
 {
-    if (!IsHumanPlayerEnt(killer))
+    if (IsHumanPlayerEnt(killer))
+    {
+        void* pev = *(void**)((char*)killer + 8);
+        void* edict = *(void**)((char*)pev + 0x238);
+        if (!edict || !g_mpIndexOfEdictPtr || !*g_mpIndexOfEdictPtr)
+            return 0;
+        int idx = (*g_mpIndexOfEdictPtr)(edict);
+        return idx > 0 ? idx : 0;
+    }
+    if (!IsBotPlayerEnt(killer) || !g_mpUtilPlayerByIndex)
         return 0;
-    void* pev = *(void**)((char*)killer + 8);
-    void* edict = *(void**)((char*)pev + 0x238);
-    if (!edict || !g_mpIndexOfEdictPtr || !*g_mpIndexOfEdictPtr)
+    int humans[32];
+    int count = 0;
+    for (int i = 1; i <= 32; ++i)
+    {
+        void* pl = g_mpUtilPlayerByIndex(i);
+        if (IsHumanPlayerEnt(pl) && Readable(pl, 0xfb0) && *(const short*)((const char*)pl + 0xfac) > 0)
+            humans[count++] = i;
+    }
+    if (count == 0)
+    {
+        for (int i = 1; i <= 32; ++i)
+        {
+            void* pl = g_mpUtilPlayerByIndex(i);
+            if (IsHumanPlayerEnt(pl))
+                humans[count++] = i;
+        }
+    }
+    if (count == 0)
         return 0;
-    return (*g_mpIndexOfEdictPtr)(edict);
+    static unsigned s_botDropRr = 0;
+    return humans[s_botDropRr++ % (unsigned)count];
 }
 
 static void FixScenarioDropBoxes(DWORD delta)
@@ -171,7 +210,7 @@ static void FixScenarioDropBoxes(DWORD delta)
         }
     }
 
-    // 4. Filter owner_type == 0 killer drops at 0x11367ea4 to human killers only (0-based index in esi / [ebp-0x30])
+    // 4. Route owner_type == 0 killer drops at 0x11367ea4: keep human killers, redirect bot kills to a human player
     {
         unsigned char* site = (unsigned char*)(MP_ZBS_DROP_KILLER_CHECK + delta);
         if (Readable(site, 39) && site[0] == 0x85 && site[1] == 0xf6 && site[2] == 0x74 && site[3] == 0x23 &&
@@ -232,6 +271,38 @@ static void FixScenarioDropBoxes(DWORD delta)
         }
     }
 
-    Log("Scenario drop boxes: %d of 7 patches applied (rate x%.2f, roll divisor %d/10000, bosses 100%%, human-only)",
+    // 6. Redirect mode 17 (Human Scenario) killer drops at 0x11368352 so bot kills also credit a human player
+    {
+        unsigned char* site = (unsigned char*)(MP_ZBS_DROP_MODE17_KILLER_CHECK + delta);
+        if (Readable(site, 31) && site[0] == 0x85 && site[1] == 0xf6 && site[2] == 0x74 && site[3] == 0x16 &&
+            site[4] == 0x8b && site[5] == 0x46 && site[6] == 0x08 && site[26] == 0xb8 && site[27] == 0x01 &&
+            site[28] == 0x00 && site[29] == 0x00 && site[30] == 0x00)
+        {
+            unsigned char patch[31];
+            int relCall = (int)((unsigned char*)&ScenarioDropKillerIndex - (site + 6));
+            int relDone = (int)((unsigned char*)(MP_ZBS_DROP_MODE17_DONE + delta) - (site + 17));
+            patch[0] = 0x56; // push esi
+            patch[1] = 0xe8; // call ScenarioDropKillerIndex
+            memcpy(patch + 2, &relCall, 4);
+            patch[6] = 0x83;
+            patch[7] = 0xc4;
+            patch[8] = 0x04; // add esp, 4
+            patch[9] = 0x85;
+            patch[10] = 0xc0; // test eax, eax
+            patch[11] = 0x0f;
+            patch[12] = 0x8e; // jle MP_ZBS_DROP_MODE17_DONE
+            memcpy(patch + 13, &relDone, 4);
+            memset(patch + 17, 0x90, 14); // fall through to 0x11368371
+
+            DWORD old;
+            VirtualProtect(site, 31, PAGE_EXECUTE_READWRITE, &old);
+            memcpy(site, patch, 31);
+            VirtualProtect(site, 31, old, &old);
+            FlushInstructionCache(GetCurrentProcess(), site, 31);
+            applied++;
+        }
+    }
+
+    Log("Scenario drop boxes: %d of 8 patches applied (rate x%.2f, roll divisor %d/10000, bosses 100%%, bot kills -> human)",
         applied, mult, div);
 }
