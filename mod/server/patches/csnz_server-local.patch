@@ -500,7 +500,7 @@ new file mode 100644
 index 0000000..b776092
 --- /dev/null
 +++ b/src/manager/bingomanager.cpp
-@@ -0,0 +1,712 @@
+@@ -0,0 +1,721 @@
 +#include "bingomanager.h"
 +#include "warbondmanager.h"
 +#include "usermanager.h"
@@ -669,7 +669,16 @@ index 0000000..b776092
 +					rule.maxCostShare = share[1].get<double>();
 +				}
 +				rule.itemIDs = j.value("ItemIDs", vector<int>());
-+				rule.count = max(1, j.value("Count", 1));
++				if (j.contains("Count") && j["Count"].is_array() && j["Count"].size() == 2)
++				{
++					rule.minCount = max(1, j["Count"][0].get<int>());
++					rule.maxCount = max(rule.minCount, j["Count"][1].get<int>());
++				}
++				else
++				{
++					rule.minCount = max(1, j.value("Count", 1));
++					rule.maxCount = rule.minCount;
++				}
 +				rule.days = max(0, j.value("Days", 0));
 +				json medals = j.value("Medals", json::array({ 0, 0 }));
 +				if (medals.is_array() && medals.size() == 2)
@@ -759,7 +768,7 @@ index 0000000..b776092
 +		else
 +		{
 +			for (int id : rule.itemIDs)
-+				if (find(exclude.begin(), exclude.end(), id) == exclude.end() || rule.count > 1)
++				if (find(exclude.begin(), exclude.end(), id) == exclude.end() || rule.maxCount > 1)
 +					items.push_back(id);
 +		}
 +		if (items.empty())
@@ -779,7 +788,7 @@ index 0000000..b776092
 +		const BingoPrizeRule& rule = *u.first;
 +		out = BingoPrize();
 +		out.itemID = u.second[RandomInt(0, (int)u.second.size() - 1)];
-+		out.count = rule.count;
++		out.count = RandomInt(rule.minCount, rule.maxCount);
 +		out.days = rule.days;
 +		if (rule.type == "Medals")
 +		{
@@ -899,7 +908,7 @@ index 0000000..b776092
 +
 +void CBingoManager::GivePrize(IUser* user, const BingoPrize& prize, vector<BingoPrize>& given)
 +{
-+	if (prize.medals > 0)
++	if (prize.medals > 0 && prize.itemID != 1030)
 +	{
 +		user->UpdatePoints(prize.medals);
 +		given.push_back(prize);
@@ -922,7 +931,7 @@ index 0000000..b776092
 +	notice.status = true;
 +	for (auto& p : given)
 +	{
-+		if (p.medals > 0)
++		if (p.medals > 0 && p.itemID != 1030)
 +		{
 +			notice.points += p.medals;
 +			continue;
@@ -1247,7 +1256,7 @@ index 0000000..5c99d8e
 +	std::vector<std::string> kinds; // PassItem: "weapon", "character"
 +	double minCostShare = 0, maxCostShare = 1; // PassItem: slice of the pass items sorted by medal cost (0 cheapest)
 +	std::vector<int> itemIDs;       // Item: one of these
-+	int count = 1, days = 0;
++	int minCount = 1, maxCount = 1, days = 0;
 +	int minMedals = 0, maxMedals = 0; // Medals
 +	int iconItemID = 0;
 +};
