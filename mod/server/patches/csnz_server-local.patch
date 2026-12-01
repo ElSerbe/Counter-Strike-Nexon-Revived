@@ -3736,7 +3736,7 @@ index 0000000..80b2178
 +	void Tick(time_t now);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..c51929e 100644
+index 24d1ccc..6cc8c8a 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
 @@ -1,4 +1,5 @@
@@ -3773,8 +3773,19 @@ index 24d1ccc..c51929e 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
+@@ -481,6 +494,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+ 		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
+ 		gameMatch->OnDropBoxPickup(destUser, rewardID);
+ 	}
++	else if (type == 5 || type == 49) // zombie PvP supply box pickup
++	{
++		gameMatch->OnSupplyBoxPickup(destUser);
++	}
+ 	else if (type == 35) // round restart
+ 	{
+ 	}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..0f6e4c4 100644
+index ad8d88a..fd72b6d 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,11 @@
@@ -3789,7 +3800,18 @@ index ad8d88a..0f6e4c4 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -411,6 +413,23 @@ bool CItemManager::KVToJson()
+@@ -169,6 +171,10 @@ bool CItemManager::LoadRewards()
+ 						}
+ 						rewardItemsRandom.items.push_back(rewardItemRandom);
+ 					}
++					std::sort(rewardItemsRandom.items.begin(), rewardItemsRandom.items.end(),
++						[](const RewardItemRandom& a, const RewardItemRandom& b) { return a.chance < b.chance; });
++					std::sort(rewardItemsRandom.durations.begin(), rewardItemsRandom.durations.end(),
++						[](const RewardItemRandomDuration& a, const RewardItemRandomDuration& b) { return a.chance < b.chance; });
+ 					reward.randomItems.push_back(rewardItemsRandom);
+ 				}
+ 			}
+@@ -411,6 +417,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -3813,7 +3835,7 @@ index ad8d88a..0f6e4c4 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,14 +631,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,14 +635,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -3831,7 +3853,7 @@ index ad8d88a..0f6e4c4 100644
  		OnDisassembleRequest(user, msg);
  		break;
  	}
-@@ -660,12 +682,21 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -660,12 +686,21 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		break;
  	default:
  		Logger().Warn("Packet_Item type %d is not implemented\n", type);
@@ -3853,7 +3875,7 @@ index ad8d88a..0f6e4c4 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +714,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +718,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -3868,7 +3890,7 @@ index ad8d88a..0f6e4c4 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -738,10 +777,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -738,10 +781,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -3880,7 +3902,7 @@ index ad8d88a..0f6e4c4 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -1364,8 +1402,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1406,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -3891,7 +3913,7 @@ index ad8d88a..0f6e4c4 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1488,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1492,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -3900,7 +3922,16 @@ index ad8d88a..0f6e4c4 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -2039,18 +2079,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -1942,7 +1986,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+ 						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
+ 						if (status < 0)
+ 						{
+-							// add to storage
++							rewardNotice.items.pop_back();
+ 						}
+ 
+ 						randomRepeatCount--;
+@@ -2039,18 +2083,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -3921,7 +3952,7 @@ index ad8d88a..0f6e4c4 100644
  
  	return true;
  }
-@@ -2859,6 +2889,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2893,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -4001,7 +4032,7 @@ index ad8d88a..0f6e4c4 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2977,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2981,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -14060,7 +14091,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..4d333d1 100644
+index 65418d8..9360c6e 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -14331,7 +14362,7 @@ index 65418d8..4d333d1 100644
  	g_QuestManager.OnHostageEscape(stat, this);
  }
  
-@@ -383,6 +546,7 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +546,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -14339,7 +14370,37 @@ index 65418d8..4d333d1 100644
  	g_QuestManager.OnMonsterKill(stat, this, monsterType);
  }
  
-@@ -391,6 +555,7 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
++static std::string ScenarioDropItemName(int itemID)
++{
++	switch (itemID)
++	{
++	case 1027: return "EXP Coupon Lv. 1";
++	case 1028: return "EXP Coupon Lv. 2";
++	case 1029: return "EXP Coupon Lv. 3";
++	case 1030: return "100 Point Coupon";
++	case 1031: return "Point Coupon Lv. 2";
++	case 1032: return "Point Coupon Lv. 3";
++	case 3700: return "Parts Reward Box";
++	case 5203: return "Weapon Enhancement Material";
++	case 5204: return "Advanced Enhancement Material";
++	default: break;
++	}
++	std::string name = g_WarbondManager.ItemName(itemID);
++	if (!name.empty())
++		return name;
++	return "Item #" + to_string(itemID);
++}
++
++void CGameMatch::OnSupplyBoxPickup(IUser* user)
++{
++	CGameMatchUserStat* stat = GetGameUserStat(user);
++	if (!stat)
++		return;
++	stat->m_Counters["DropBoxes"]++;
++}
++
+ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+ {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
  	if (!stat)
  		return;
@@ -14347,7 +14408,60 @@ index 65418d8..4d333d1 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -430,9 +595,59 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -407,7 +601,51 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+ #endif	
+ 	RewardNotice notice = g_ItemManager.GiveReward(user->GetID(), user, rewardID, 0, true, 0);
+ 	if (notice.status)
+-		g_PacketManager.SendUMsgSystemReply(user->GetExtendedSocket(), SystemReply_Red, OBFUSCATE("EVT_SCENARIO_ITEM_POINT_REWARD"), vector<string> {to_string(notice.points)});
++	{
++		if (notice.points > 0 || notice.exp > 0 || notice.honorPoints > 0 || !notice.items.empty())
++		{
++			stat->m_DropBoxSummary.status = true;
++			stat->m_DropBoxSummary.points += notice.points;
++			stat->m_DropBoxSummary.exp += notice.exp;
++			stat->m_DropBoxSummary.honorPoints += notice.honorPoints;
++			for (const auto& item : notice.items)
++			{
++				bool merged = false;
++				for (auto& dst : stat->m_DropBoxSummary.items)
++				{
++					if (dst.itemID == item.itemID && dst.duration == item.duration)
++					{
++						dst.count += item.count;
++						merged = true;
++						break;
++					}
++				}
++				if (!merged)
++					stat->m_DropBoxSummary.items.push_back(item);
++			}
++			stat->m_nDropBoxRewardCount++;
++		}
++
++		if (user->GetExtendedSocket())
++		{
++			std::string msg = "[Supply Box] ";
++			bool first = true;
++			if (notice.points > 0)
++			{
++				msg += "+" + to_string(notice.points) + " GP";
++				first = false;
++			}
++			for (const auto& item : notice.items)
++			{
++				if (!first)
++					msg += ", ";
++				msg += ScenarioDropItemName(item.itemID) + " x" + to_string(item.count);
++				first = false;
++			}
++			if (!first)
++				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), msg);
++		}
++	}
+ }
+ 
+ void CGameMatch::OnMosquitoKill(IUser* user)
+@@ -430,9 +668,71 @@ void CGameMatch::OnKiteKill(IUser* user)
  
  void CGameMatch::OnGameMatchEnd()
  {
@@ -14379,6 +14493,18 @@ index 65418d8..4d333d1 100644
 +		}
 +	}
 +
++	// offline build: combined summary popup for Scenario supply boxes collected during the match
++	for (auto stat : m_UserStats)
++	{
++		if (stat->m_pUser && stat->m_pUser->GetExtendedSocket() && stat->m_nDropBoxRewardCount > 0)
++		{
++			g_PacketManager.SendUMsgRewardNotice(stat->m_pUser->GetExtendedSocket(), stat->m_DropBoxSummary,
++				"Scenario Supply Boxes",
++				va("Collected %d supply %s during the match:", stat->m_nDropBoxRewardCount, stat->m_nDropBoxRewardCount == 1 ? "box" : "boxes"),
++				false);
++		}
++	}
++
 +	// offline build: Family EXP, points and achievements (manager/familymanager.cpp)
 +	{
 +		vector<Family::MatchPlayer> players;
@@ -14407,7 +14533,7 @@ index 65418d8..4d333d1 100644
  	Logger().Info("CGameMatch::OnGameMatchEnd: gamemode: %d, CT rounds win count: %d, T rounds win count: %d\n", m_nGameMode, m_nCtWinCount, m_nTerWinCount);
  }
  
-@@ -532,7 +747,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +832,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -14415,7 +14541,7 @@ index 65418d8..4d333d1 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +755,23 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +840,23 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -14441,7 +14567,7 @@ index 65418d8..4d333d1 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +830,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,6 +915,10 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -14452,7 +14578,7 @@ index 65418d8..4d333d1 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +856,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +941,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -14471,10 +14597,10 @@ index 65418d8..4d333d1 100644
  }
  
 diff --git a/src/room/gamematch.h b/src/room/gamematch.h
-index 68a4dc7..1259b90 100644
+index 68a4dc7..dc59888 100644
 --- a/src/room/gamematch.h
 +++ b/src/room/gamematch.h
-@@ -57,6 +57,26 @@ public:
+@@ -57,6 +57,29 @@ public:
  
  	// zbs
  	int m_nRank;
@@ -14498,10 +14624,13 @@ index 68a4dc7..1259b90 100644
 +	// offline build: when this player's bomb plant or defuse last counted (botassist's report or the game's event): the
 +	// other report of the same bomb doesn't count it again (CGameMatch::OnBombReport)
 +	time_t m_tPlantCounted = 0, m_tDefuseCounted = 0;
++	// offline build: Scenario supply box rewards accumulated during the match for the match-end summary popup
++	RewardNotice m_DropBoxSummary = {};
++	int m_nDropBoxRewardCount = 0;
  };
  
  class CGameMatch
-@@ -67,7 +87,9 @@ public:
+@@ -67,7 +90,9 @@ public:
  
  	void Connect(IUser* user);
  	void Disconnect(IUser* user);
@@ -14511,7 +14640,15 @@ index 68a4dc7..1259b90 100644
  
  	// ingame events
  	void OnUpdateScore(IUser* user, int score);
-@@ -102,6 +124,19 @@ public:
+@@ -82,6 +107,7 @@ public:
+ 	void OnHostageEscape(IUser* user);
+ 	void OnMonsterKill(IUser* user, int monsterType);
+ 	void OnDropBoxPickup(IUser* user, int rewardID);
++	void OnSupplyBoxPickup(IUser* user);
+ 	void OnMosquitoKill(IUser* user);
+ 	void OnKiteKill(IUser* user);
+ 
+@@ -102,6 +128,19 @@ public:
  
  	int m_nGameMode;
  	int m_nMapID;
