@@ -196,7 +196,26 @@ static void SfKnock(void* e, V3 from, float force, float up)
 // does too) with its bits: 2, DMG_BULLET (the call at 0x10c25980 passes 2), which breakables accept.
 static const int SF_VT_TAKEDAMAGE = 0x44 / 4; // CBaseEntity::TakeDamage (the slot weapon_balance hooks)
 typedef int(__fastcall* SfTakeDamageFn)(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits,
-                                        int extra);
+                                        void* info);
+
+// v0.64b: this build's TakeDamage takes a FIFTH argument - a damage-info block that the game's own callers build.
+// RadiusDamage's wrapper (mp.dll 0x114040c0) fills it {0, 1, 0, 0, 0x1010000, 0x100, 0} and CBasePlayer::
+// TakeDamage (0x114d7030) dereferences it at once (`cmpb $0, 0x1e(esi)`, the byte at +0x1e). Passing 0 faulted
+// with 0xC0000005 at mp.dll+0x14d70bb / address 0x1E, our __except swallowed it and every blast did nothing -
+// the user's 2026-12-02 report: "no damage at all, only knockback". The same block the game's explosion uses.
+struct SfDmgInfo
+{
+    int a, b, c, d, e, f, g; // 0, 1, 0, 0, 0x1010000, 0x100, 0
+    short h;                  // 0
+    unsigned char i;          // +0x1e: the byte the engine tests
+};
+static void SfFillDmgInfo(SfDmgInfo& s)
+{
+    memset(&s, 0, sizeof(s));
+    s.b = 1;
+    s.e = 0x1010000;
+    s.f = 0x100;
+}
 
 static bool SfCanTake(void* e, unsigned char** outV, void*** outVt)
 {
@@ -238,13 +257,18 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits)
             if (!Trace(at, c, attacker, 0, tr) && tr.pHit != e)
                 return; // something solid in between (its own trace check)
         }
+        SfDmgInfo info;
+        SfFillDmgInfo(info);
         __try
         {
-            ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, apev, apev, damage, bits, 0);
+            ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, apev, apev, damage, bits, &info);
             n++;
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {
+            static int faults = 0;
+            if (faults++ < 3)
+                Log("repulsor: TakeDamage on %s faulted 0x%08lX (no damage)", ClassName(e), GetExceptionCode());
         }
     });
     return n;
@@ -268,9 +292,11 @@ static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
         return;
     if (F<int>(v, EV_FLAGS) & (FL_CLIENT | FL_MONSTER))
         return;
+    SfDmgInfo info;
+    SfFillDmgInfo(info);
     __try
     {
-        ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, Vars(attacker), Vars(attacker), damage, 2, 0);
+        ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, Vars(attacker), Vars(attacker), damage, 2, &info);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
