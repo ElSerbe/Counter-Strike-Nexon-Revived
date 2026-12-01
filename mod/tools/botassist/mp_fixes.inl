@@ -39,18 +39,38 @@ static void FixDivineTitanEx(DWORD delta)
 // never drop Scenario supply boxes. For offline play we bypass that check, scale the 10000-based roll divisor by
 // cfg.scenarioDropRateMult, and restrict both killer-owned drops and "all" boss drops to human players.
 static const DWORD MP_ZBS_DROP_DEDICATED_CALL = 0x113678ff;
+static const DWORD MP_ZBS_DROP_LOOKUP_CALLS[] = { 0x113679ac, 0x11367a22 };
 static const DWORD MP_ZBS_DROP_ROLL_DIV = 0x11367e4c;
 static const DWORD MP_ZBS_DROP_KILLER_CHECK = 0x11367ea4;
 static const DWORD MP_ZBS_DROP_NEXT_ID = 0x11368293;
 static const DWORD MP_ZBS_DROP_PLAYER_CALLS[] = { 0x11367fc2, 0x11368378 };
+static const DWORD MP_ZBS_DROP_ROW_LOOKUP = 0x11358b70;
 static const DWORD MP_UTIL_PLAYER_BY_INDEX = 0x11517dd0;
 static const DWORD MP_PFN_INDEX_OF_EDICT = 0x121d3b88;
 static const DWORD MP_PFN_IS_DEDICATED = 0x121d3c3c;
 
 typedef void*(__cdecl * UtilPlayerByIndexFn)(int);
 typedef int(__cdecl * IndexOfEdictFn)(void*);
+typedef void*(__thiscall * DropRowLookupFn)(void*, const int*);
 static UtilPlayerByIndexFn g_mpUtilPlayerByIndex = nullptr;
 static IndexOfEdictFn* g_mpIndexOfEdictPtr = nullptr;
+static DropRowLookupFn g_mpDropRowLookup = nullptr;
+static int g_scenarioDropDiv = 10000;
+
+static void* __fastcall ScenarioDropLookupRow(void* self, void* /*edx*/, const int* key)
+{
+    void* row = g_mpDropRowLookup(self, key);
+    if (row && Readable(row, 8) && *(const unsigned char*)((const char*)row + 4) == 2)
+    {
+        float minGuaranteed = (float)g_scenarioDropDiv / 100.0f + 1.0f;
+        if (minGuaranteed < 100.0f)
+            minGuaranteed = 100.0f;
+        float* ratio = (float*)row;
+        if (*ratio < minGuaranteed)
+            *ratio = minGuaranteed;
+    }
+    return row;
+}
 
 static bool IsHumanPlayerEnt(void* ent)
 {
@@ -92,6 +112,7 @@ static void FixScenarioDropBoxes(DWORD delta)
 
     g_mpUtilPlayerByIndex = (UtilPlayerByIndexFn)(MP_UTIL_PLAYER_BY_INDEX + delta);
     g_mpIndexOfEdictPtr = (IndexOfEdictFn*)(MP_PFN_INDEX_OF_EDICT + delta);
+    g_mpDropRowLookup = (DropRowLookupFn)(MP_ZBS_DROP_ROW_LOOKUP + delta);
 
     int applied = 0;
 
@@ -121,6 +142,7 @@ static void FixScenarioDropBoxes(DWORD delta)
         div = 1;
     if (div > 32767)
         div = 32767;
+    g_scenarioDropDiv = div;
     {
         unsigned char* site = (unsigned char*)(MP_ZBS_DROP_ROLL_DIV + delta);
         if (Readable(site, 5) && site[0] == 0xb9 && *(DWORD*)(site + 1) == 10000)
@@ -195,6 +217,21 @@ static void FixScenarioDropBoxes(DWORD delta)
         }
     }
 
-    Log("Scenario drop boxes: %d of 5 patches applied (rate x%.2f, roll divisor %d/10000, human-only)",
+    // 5. Guarantee 100% boss drops (owner_type == 2) on every difficulty (including Easy Boss)
+    for (DWORD va : MP_ZBS_DROP_LOOKUP_CALLS)
+    {
+        unsigned char* site = (unsigned char*)(va + delta);
+        if (Readable(site, 5) && site[0] == 0xe8 && site + 5 + *(int*)(site + 1) == (unsigned char*)(MP_ZBS_DROP_ROW_LOOKUP + delta))
+        {
+            DWORD old;
+            VirtualProtect(site + 1, 4, PAGE_EXECUTE_READWRITE, &old);
+            *(int*)(site + 1) = (int)((unsigned char*)&ScenarioDropLookupRow - (site + 5));
+            VirtualProtect(site + 1, 4, old, &old);
+            FlushInstructionCache(GetCurrentProcess(), site, 5);
+            applied++;
+        }
+    }
+
+    Log("Scenario drop boxes: %d of 7 patches applied (rate x%.2f, roll divisor %d/10000, bosses 100%%, human-only)",
         applied, mult, div);
 }
