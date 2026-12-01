@@ -52,10 +52,10 @@ struct SfPlayer
     bool energyTold = false;
     float beta = 0;        // Giga Break special ammunition, 0-100
     bool betaTold = false;
-    float lastSwing = -100, lastShot = -100;
+    float lastShot = -100;
     int shotRun = 0;
-    float crashUntil = 0, waveAt = 0;
-    float overflowUntil = 0; // Giga Break: when its Overflow ends (botassist keeps the weapon's own timer with it)
+    bool crashing = false;
+    void* crashWeapon = nullptr;
     float heldSecs = 0;    // Giga Break in hand (shield)
     int hits = 0;
     bool shieldReady = false;
@@ -75,6 +75,7 @@ struct SfPull
     V3 at;
     void* owner;
     float until;
+    float radius = 220.0f;
 };
 static std::vector<SfPull> g_sfPulls;
 
@@ -91,6 +92,7 @@ static std::vector<SfMine> g_sfMines;
 
 static void ShPrint(void* player, const char* text); // modes/zombie_shelter.inl: a line in the middle of the screen
 static void Beam(V3 a, V3 b, int r, int g, int bl, int life);
+static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage); // custom_weapons.inl
 
 static void* SfEdictOf(int i)
 {
@@ -719,21 +721,33 @@ static bool SfWingmanMode()
 // Overflow the right click sets +0x178 = 1 (Crash), 0x10baba70 then pulls the player down and on landing sets 3 and
 // plays the end. What the server code doesn't have any more: the charging, every damage, the Crash's jump. The
 // user (2026-11-21): in the video's first 7 s it's only shots and a reload.
-// The game's numbers (BEAMGUN_prop, the user 2026-11-21: "official numbers"): the shot ShootADamage 40 / 850 zombie /
-// 3600 scenario; the special ammunition gains Clip2ChargeAmount (5) every Clip2ChargeTime (1 s) up to
-// Clip2TotalAmount (100), full at Clip2ConsumeToFullCharge (100): 20 s; the Overflow's lengths (TempChargeDuration
-// 2.5 s, FullChargeDuration 7 s) the game sets itself; the Crash's landing is the FullChargeExplosion: 6 m, 5 / 3000 /
-// 3000, pushed 1500 aside and 200 up in zombie modes (-9999 = none), then FullChargeGodTime (1 s) without damage.
+// The game's numbers (BEAMGUN_prop, official numbers): ShootADamage 40 / 850 zombie / 3600 scenario; the special
+// ammunition gains Clip2ChargeAmount (5) every Clip2ChargeTime (1 s) up to Clip2TotalAmount (100), full at
+// Clip2ConsumeToFullCharge (100): 20 s; Overflow lengths (TempChargeDuration 2.5 s, FullChargeDuration 7 s) and
+// state/crash transitions (0x10ba18c0) run natively via HookedBgPostFrame; Overflow-Beta activation uses
+// FullChargeExplosion (6 m, 5 / 3000 / 3000, kb 1500 / 200 in zombie, 1 s god time); ShootB1 (0.2 s) uses 5.5 m,
+// 20 / 3000 / 3000, kb 1800 / 190; ShootB2 (0.3 s) uses 10 m range, 4 m radius, 5 / 2000 / 2000; Overflow Crash
+// launches at 250 horiz / 350 up, dives at -500 after 0.4 s, and lands with ChargeShootB (7 m, 40 / 18000 / 65000,
+// kb 2000 / 190 in zombie, 1 s god time).
 enum
 {
     GBP_CLIP2_TOTAL = 0x118, GBP_CLIP2_TIME = 0x150, GBP_CLIP2_TIME_Z = 0x188, GBP_CLIP2_TIME_S = 0x1c0,
     GBP_CLIP2_AMOUNT = 0x1f8, GBP_GOD_TIME = 0x2d8, GBP_EXPLO_RADIUS = 0x310, GBP_EXPLO_DMG = 0x348,
     GBP_EXPLO_DMG_Z = 0x380, GBP_EXPLO_DMG_S = 0x3b8, GBP_KB_SIDE = 0x3f0, GBP_KB_SIDE_Z = 0x428, GBP_KB_SIDE_S = 0x460,
     GBP_KB_UP = 0x498, GBP_KB_UP_Z = 0x4d0, GBP_KB_UP_S = 0x508, GBP_SHOOT_DMG = 0x5b0, GBP_SHOOT_DMG_Z = 0x5e8,
-    GBP_SHOOT_DMG_S = 0x620
+    GBP_SHOOT_DMG_S = 0x620,
+    GBP_SHOOTB1_RANGE = 0x0dc8, GBP_SHOOTB1_DMG = 0x0e00, GBP_SHOOTB1_DMG_Z = 0x0e38, GBP_SHOOTB1_DMG_S = 0x0e70,
+    GBP_SHOOTB1_KB_SIDE = 0x0ea8, GBP_SHOOTB1_KB_SIDE_Z = 0x0ee0, GBP_SHOOTB1_KB_SIDE_S = 0x0f18,
+    GBP_SHOOTB1_KB_UP = 0x0f50, GBP_SHOOTB1_KB_UP_Z = 0x0f88, GBP_SHOOTB1_KB_UP_S = 0x0fc0,
+    GBP_SHOOTB2_RANGE = 0x10a0, GBP_SHOOTB2_RADIUS = 0x10d8, GBP_SHOOTB2_DMG = 0x1110, GBP_SHOOTB2_DMG_Z = 0x1148,
+    GBP_SHOOTB2_DMG_S = 0x1180, GBP_SHOOTB2_PULL = 0x12d0,
+    GBP_CRASH_MOVE_VEL = 0x1730, GBP_CRASH_JUMP_VEL = 0x1768, GBP_CRASH_GOD_TIME = 0x17a0,
+    GBP_CRASH_RADIUS = 0x18b8, GBP_CRASH_DMG = 0x18f0, GBP_CRASH_DMG_Z = 0x1928, GBP_CRASH_DMG_S = 0x1960,
+    GBP_CRASH_KB_SIDE = 0x1998, GBP_CRASH_KB_SIDE_Z = 0x19d0, GBP_CRASH_KB_SIDE_S = 0x1a08,
+    GBP_CRASH_KB_UP = 0x1a40, GBP_CRASH_KB_UP_Z = 0x1a78, GBP_CRASH_KB_UP_S = 0x1ab0
 };
-static const int GB_RELEASE_EVERY = 2, WPN_GB_SPECIAL = 0x168, WPN_GB_CRASH = 0x178, WPN_PROP = 0x204,
-                 PROP_GB_SPECIAL_MAX = 0x230;
+static const int GB_RELEASE_EVERY = 2, WPN_GB_ACTION = 0x64, WPN_GB_SPECIAL = 0x168, WPN_GB_CRASH = 0x178,
+                 WPN_PROP = 0x204, PROP_GB_SPECIAL_MAX = 0x230, PL_RAW_BUTTON = 0xec4;
 static const DWORD MP_PROP_GET = 0x106444d0; // float thiscall(prop value, 0)
 typedef float(__fastcall* PropGetFn)(void* value, void* edx, int index);
 
@@ -742,14 +756,14 @@ typedef float(__fastcall* PropGetFn)(void* value, void* edx, int index);
 // the client's bullets; bparam1 1 = the hexagon hit ef_beamgun_shootA_hit.spr + beamgun-1_exp1 at fparam1 units along
 // the aim, 4 = the charged hit), 1 shootB1's wave, 2 shootB2's black hole (ef_beamgun_shootB2_exp/landx, exp2 sprite,
 // beamgun-2, at fparam1), 3 the Overflow Burst (charge_shootA + chargeshootAhit sprites, beamgun-4/-4_exp, at fparam1),
-// 4 the Crash's jump (1) and landing (3), 5 the Wingman's shots (targets' entity indexes in iparam1, iparam2, fparam1,
-// fparam2; beamgun-5), 6 Overflow-Beta's aura, 7 the Overflow Shield (ef_beamgun_skill). The server sends them with
-// PLAYBACK_EVENT_FULL ([0x121d3c5c], the weapon's event index +0x218); the shots' sending was in the server code that is
-// gone, so botassist sends 0, 2, 3, 5 and 7 (1, 4 and 6 the game still sends). The user (2026-11-21): "every two shots
-// or so it blows up on the target with a hexagonal sprite opening".
+// 4 the Crash's jump (1) and landing (3: ef_beamgun_jump_land.mdl + beamgun_jump_end.wav), 5 the Wingman's shots
+// (targets' entity indexes in iparam1, iparam2, fparam1, fparam2; beamgun-5), 6 Overflow-Beta's aura, 7 the Overflow
+// Shield (ef_beamgun_skill). The server sends them with PLAYBACK_EVENT_FULL ([0x121d3c5c], the weapon's event index
+// +0x218); mp.dll only sends 1, 4(b1=1) and 6, so botassist sends 0, 2, 3, 4(b1=3 on land), 5 and 7. The user
+// (2026-11-21): "every two shots or so it blows up on the target with a hexagonal sprite opening".
 static const DWORD MP_PLAYBACK_EVENT = 0x121d3c5c, MP_VEC3_ORIGIN = 0x121d3a3c;
 static const int WPN_EVENT = 0x218;
-enum { GBEV_SHOT = 0, GBEV_BLACKHOLE = 2, GBEV_BURST = 3, GBEV_WINGMAN = 5, GBEV_SHIELD = 7 };
+enum { GBEV_SHOT = 0, GBEV_BLACKHOLE = 2, GBEV_BURST = 3, GBEV_CRASH = 4, GBEV_WINGMAN = 5, GBEV_SHIELD = 7 };
 typedef void (*PlaybackEventFn)(int flags, void* invoker, unsigned short ev, float delay, const float* origin,
                                 const float* angles, float f1, float f2, int i1, int i2, int b1, int b2);
 
@@ -827,15 +841,149 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
     (void)anim;
 }
 
-// the swings' energy wave: what's along the aim line up to 700 units
-static void SfBgWave(void* player)
+// ShootB1 (anim 2, fires at 0.2 s when weapon+0x64 finishes 2 -> 0): forward energy sweep up to 5.5 m
+static void SfBgShootB1(void* player, void* weapon)
 {
     V3 eye = Eye(player), aim = SfAim(player);
+    float range = SfProp(weapon, GBP_SHOOTB1_RANGE, 5.5f) * SF_METER;
+    float dmg = SfPropMode(weapon, GBP_SHOOTB1_DMG, GBP_SHOOTB1_DMG_Z, GBP_SHOOTB1_DMG_S, 20.0f, 3000.0f, 3000.0f);
+    float side = SfPropMode(weapon, GBP_SHOOTB1_KB_SIDE, GBP_SHOOTB1_KB_SIDE_Z, GBP_SHOOTB1_KB_SIDE_S,
+                            -9999.0f, 1800.0f, -9999.0f);
+    float up = SfPropMode(weapon, GBP_SHOOTB1_KB_UP, GBP_SHOOTB1_KB_UP_Z, GBP_SHOOTB1_KB_UP_S,
+                          -9999.0f, 190.0f, -9999.0f);
+    std::vector<void*> victims;
+    ForEntitiesNear(eye, range, [&](void* e) {
+        if (!SfEnemy(e, player) || !PrivateOf(e))
+            return;
+        V3 c = Center(e);
+        V3 to = c - eye;
+        float dist = Len(to);
+        if (dist > range)
+            return;
+        if (dist > 1.0f)
+        {
+            float dot = (to.x * aim.x + to.y * aim.y + to.z * aim.z) / dist;
+            if (dist > 32.0f ? dot < 0.35f : dot < 0.0f)
+                return;
+        }
+        TraceResult tr;
+        Trace(eye, c, player, 1, tr);
+        if (tr.flFraction < 1.0f)
+            return;
+        victims.push_back(e);
+    });
+    for (void* e : victims)
+    {
+        if (!SfLive(e) || !PrivateOf(e))
+            continue;
+        CwTakeDamage(PrivateOf(e), Vars(player), dmg);
+        if (side > 0)
+            SfKnock(e, Origin(player), side, up > 0 ? up : 0);
+    }
+}
+
+// ShootB2 (anim 3, fires at 0.3 s when weapon+0x64 finishes 3 -> 0): blast + black hole up to 10 m
+static void SfBgShootB2(void* player, void* weapon)
+{
+    V3 eye = Eye(player), aim = SfAim(player);
+    float range = SfProp(weapon, GBP_SHOOTB2_RANGE, 10.0f) * SF_METER;
+    float radius = SfProp(weapon, GBP_SHOOTB2_RADIUS, 4.0f) * SF_METER;
+    float dmg = SfPropMode(weapon, GBP_SHOOTB2_DMG, GBP_SHOOTB2_DMG_Z, GBP_SHOOTB2_DMG_S, 5.0f, 2000.0f, 2000.0f);
     TraceResult tr;
-    Trace(eye, eye + aim * 700.0f, player, 1, tr);
-    float len = tr.flFraction * 700.0f;
-    for (float d = 80.0f; d < len; d += 110.0f)
-        SfArea(eye + aim * d, player, SfGb(300, 25) / 2, 90.0f, 350.0f, 120.0f, 0); // (the wave is the game's effect)
+    Trace(eye, eye + aim * range, player, 0, tr);
+    float dist = (std::max)(0.0f, tr.flFraction * range - 16.0f);
+    V3 at = eye + aim * dist;
+    SfGbEvent(player, weapon, GBEV_BLACKHOLE, dist, 0, 0, 0, 0);
+    SfArea(at, player, dmg, radius, 0, 0, 0);
+    if (SfBlackHoleMode())
+        g_sfPulls.push_back({ at, player, Now() + 1.5f, radius });
+}
+
+// Overflow-Beta activation blast (when 0x10bab850 transitions weapon+0x1c0 from 0 -> 2)
+static void SfBgOverflowBeta(void* player, void* weapon)
+{
+    int i = SfIndex(player);
+    if (!i)
+        return;
+    SfPlayer& s = g_sf[i];
+    float side = SfPropMode(weapon, GBP_KB_SIDE, GBP_KB_SIDE_Z, GBP_KB_SIDE_S, -9999.0f, 1500.0f, -9999.0f);
+    float up = SfPropMode(weapon, GBP_KB_UP, GBP_KB_UP_Z, GBP_KB_UP_S, -9999.0f, 200.0f, -9999.0f);
+    SfArea(Origin(player), player,
+           SfPropMode(weapon, GBP_EXPLO_DMG, GBP_EXPLO_DMG_Z, GBP_EXPLO_DMG_S, 5.0f, 3000.0f, 3000.0f),
+           SfProp(weapon, GBP_EXPLO_RADIUS, 6.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0, 0);
+    s.invulnUntil = (std::max)(s.invulnUntil, Now() + SfProp(weapon, GBP_GOD_TIME, 1.0f));
+    s.betaTold = false;
+}
+
+// Overflow Crash landing (when 0x10baba70 transitions weapon+0x178 to 3)
+static void SfBgCrashLand(void* player, void* weapon)
+{
+    int i = SfIndex(player);
+    if (!i)
+        return;
+    SfPlayer& s = g_sf[i];
+    s.crashing = false;
+    s.crashWeapon = nullptr;
+    SfGbEvent(player, weapon, GBEV_CRASH, 0, 0, 0, 0, 3);
+    float side = SfPropMode(weapon, GBP_CRASH_KB_SIDE, GBP_CRASH_KB_SIDE_Z, GBP_CRASH_KB_SIDE_S,
+                            -9999.0f, 2000.0f, -9999.0f);
+    float up = SfPropMode(weapon, GBP_CRASH_KB_UP, GBP_CRASH_KB_UP_Z, GBP_CRASH_KB_UP_S,
+                          -9999.0f, 190.0f, -9999.0f);
+    SfArea(Origin(player), player,
+           SfPropMode(weapon, GBP_CRASH_DMG, GBP_CRASH_DMG_Z, GBP_CRASH_DMG_S, 40.0f, 18000.0f, 65000.0f),
+           SfProp(weapon, GBP_CRASH_RADIUS, 7.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0, 0);
+    s.invulnUntil = Now() + SfProp(weapon, GBP_CRASH_GOD_TIME, 1.0f);
+}
+
+static void SfBgCrashAbort(void* player, SfPlayer& s)
+{
+    if (!s.crashing)
+        return;
+    if (s.crashWeapon && Readable((unsigned char*)s.crashWeapon + WPN_EVENT, 2))
+    {
+        SfGbEvent(player, s.crashWeapon, GBEV_CRASH, 0, 0, 0, 0, 0);
+        if (Readable((unsigned char*)s.crashWeapon + WPN_GB_CRASH, 4))
+            *(int*)((unsigned char*)s.crashWeapon + WPN_GB_CRASH) = 0;
+    }
+    s.crashing = false;
+    s.crashWeapon = nullptr;
+}
+
+// gun_fixes.inl: run mp.dll's CBeamGun::WeaponTick (0x10ba18c0) before ItemPostFrame, mirroring client.dll
+static void SfBgBeforePostFrame(void* weapon, int& preAction)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    unsigned char* playerPriv = Readable(w + WPN_PLAYER, 4) ? *(unsigned char**)(w + WPN_PLAYER) : nullptr;
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (playerPriv && pev && player && g_bgTick && Readable(playerPriv + PL_RAW_BUTTON, 4))
+    {
+        *(int*)(playerPriv + PL_RAW_BUTTON) = *(int*)(pev + SF_EV_BUTTON);
+        int preState = *(int*)(w + WPN_STATE_GB);
+        int preCrash = *(int*)(w + WPN_GB_CRASH);
+        g_bgTick(weapon, nullptr);
+        int postState = *(int*)(w + WPN_STATE_GB);
+        int postCrash = *(int*)(w + WPN_GB_CRASH);
+        if (preState == 0 && postState == 2)
+            SfBgOverflowBeta(player, weapon);
+        if (preCrash != 3 && postCrash == 3)
+            SfBgCrashLand(player, weapon);
+    }
+    preAction = Readable(w + WPN_GB_ACTION, 4) ? *(int*)(w + WPN_GB_ACTION) : 0;
+}
+
+static void SfBgAfterPostFrame(void* weapon, int preAction)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (!player || !Readable(w + WPN_GB_ACTION, 4))
+        return;
+    int postAction = *(int*)(w + WPN_GB_ACTION);
+    if (preAction == 2 && postAction == 0)
+        SfBgShootB1(player, weapon);
+    else if (preAction == 3 && postAction == 0)
+        SfBgShootB2(player, weapon);
 }
 
 // gun_fixes.inl, after the game's SecondaryAttack when it did something
@@ -845,34 +993,21 @@ static void SfBgSecondary(void* player, void* weapon, int anim)
     if (!i)
         return;
     SfPlayer& s = g_sf[i];
-    float now = Now();
-    if (anim == 2 || anim == 3)
+    if (anim == 0xb)
     {
-        // a swing: what's in front of the player; the first one's wave follows (shootB1's event), the second one in
-        // zombie modes and Super Soldier leaves a black hole (the game starts Overflow-Alpha by itself after it)
-        V3 front = Eye(player) + SfAim(player) * 80.0f;
-        SfArea(front, player, SfGb(96, 35), 120.0f, 250.0f, 100.0f, 0);
-        if (anim == 2)
-            s.waveAt = now + 0.45f;
-        else if (SfBlackHoleMode())
-        {
-            g_sfPulls.push_back({ Eye(player) + SfAim(player) * 250.0f, player, now + 1.5f });
-            SfGbEvent(player, weapon, GBEV_BLACKHOLE, 250.0f, 0, 0, 0, 0);
-        }
-        s.lastSwing = now;
-    }
-    else if (anim == 0xb)
-    {
-        // Overflow Crash: a dash behind the shield, then the crash
+        // Overflow Crash: forward leap (0x10baba70 dives after 0.4 s and lands on ground)
         V3 aim = SfAim(player);
         float* vel = (float*)(Vars(player) + EV_VELOCITY);
         float l = Len2D(aim);
         aim = l > 0.1f ? V3{ aim.x / l, aim.y / l, 0 } : V3{ 1, 0, 0 };
-        vel[0] = aim.x * 900.0f;
-        vel[1] = aim.y * 900.0f;
-        vel[2] = 330.0f; // the jump; the game pulls him down and lands it (+0x178 = 3)
-        s.crashUntil = now + 3.0f;
-        s.invulnUntil = now + 3.0f;
+        float moveVel = SfProp(weapon, GBP_CRASH_MOVE_VEL, 250.0f);
+        float jumpVel = SfProp(weapon, GBP_CRASH_JUMP_VEL, 350.0f);
+        vel[0] = aim.x * moveVel;
+        vel[1] = aim.y * moveVel;
+        vel[2] = jumpVel;
+        s.crashing = true;
+        s.crashWeapon = weapon;
+        s.invulnUntil = (std::max)(s.invulnUntil, Now() + 3.0f);
     }
 }
 
@@ -960,20 +1095,15 @@ static void SfDroneFrame(void* player, SfPlayer& s, bool want, bool le)
 static void SfBgFrame(void* player, SfPlayer& s, void* weapon, bool active, int pressed, float now, float dt)
 {
     if (!active)
+    {
+        SfBgCrashAbort(player, s);
         return;
+    }
     unsigned char* w = (unsigned char*)weapon;
     int state = *(int*)(w + WPN_STATE_GB);
     s.heldSecs += dt;
-    // the Overflow's countdown (+0x1cc, set by the game to its length when it starts): kept with the clock, so it
-    // ends whether or not something counts it down; the game ends the state itself when it goes below 0
-    if (state != 0 && s.overflowUntil == 0)
-        s.overflowUntil = now + (std::max)(0.5f, *(float*)(w + WPN_STATE_END_GB));
-    else if (state == 0)
-        s.overflowUntil = 0;
-    if (s.overflowUntil > 0)
-        *(float*)(w + WPN_STATE_END_GB) = s.overflowUntil - now;
     // the special ammunition charges (its full value is the weapon's prop); full, the game shows it charged and both
-    // buttons start Overflow-Beta
+    // buttons start Overflow-Beta (handled natively by 0x10ba18c0 in HookedBgPostFrame)
     if (state == 0)
     {
         float full = SfGbSpecialMax(weapon);
@@ -996,24 +1126,6 @@ static void SfBgFrame(void* player, SfPlayer& s, void* weapon, bool active, int 
         }
         else if (full > 0 && *special < (int)full / 2)
             s.betaTold = false;
-    }
-    // the energy wave of the first swing
-    if (s.waveAt && now >= s.waveAt)
-    {
-        s.waveAt = 0;
-        SfBgWave(player);
-    }
-    // Overflow Crash: the game lands it (+0x178 3 or back to 0): the crash
-    int crash = *(int*)(w + WPN_GB_CRASH);
-    if (s.crashUntil && (crash == 3 || crash == 0 || now > s.crashUntil))
-    {
-        s.crashUntil = 0;
-        float side = SfPropMode(weapon, GBP_KB_SIDE, GBP_KB_SIDE_Z, GBP_KB_SIDE_S, -9999.0f, 1500.0f, -9999.0f);
-        float up = SfPropMode(weapon, GBP_KB_UP, GBP_KB_UP_Z, GBP_KB_UP_S, -9999.0f, 200.0f, -9999.0f);
-        SfArea(Origin(player) + SfAim(player) * 40.0f - V3{ 0, 0, 20 }, player,
-               SfPropMode(weapon, GBP_EXPLO_DMG, GBP_EXPLO_DMG_Z, GBP_EXPLO_DMG_S, 5.0f, 3000.0f, 3000.0f),
-               SfProp(weapon, GBP_EXPLO_RADIUS, 6.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0, 0);
-        s.invulnUntil = now + SfProp(weapon, GBP_GOD_TIME, 1.0f);
     }
     if (SfWingmanMode() && now >= s.nextWingman)
     {
@@ -1179,6 +1291,7 @@ static void SfFrame()
                 F<float>(Vars(e), SF_EV_GRAVITY) = 1.0f; // (hovering or falling: the gravity back)
             s.phase = 0;
             s.blastWeapon = nullptr;
+            SfBgCrashAbort(e, s);
             SfDroneRemove(s);
             if (s.lsgAtt)
                 SfLsgAttachOff(s);
@@ -1216,12 +1329,12 @@ static void SfFrame()
                 g_sfPulls.erase(g_sfPulls.begin() + k);
                 continue;
             }
-            ForEntitiesNear(p.at, 220.0f, [&](void* e) {
+            ForEntitiesNear(p.at, p.radius, [&](void* e) {
                 if (!SfEnemy(e, p.owner))
                     return;
                 V3 d = p.at - Origin(e);
                 float l = Len(d);
-                if (l < 1)
+                if (l < 24.0f)
                     return;
                 float* v = (float*)(Vars(e) + EV_VELOCITY);
                 v[0] = d.x / l * 280.0f;
