@@ -97,6 +97,7 @@ static std::vector<SfPull> g_sfPulls;
 struct SfLsgRound
 {
     V3 at;
+    V3 dir; // where the round was going, for the surface it lands on (SfDamageObjectAt)
     unsigned char* playerPev;
     float atTime, damage, radius, kbJump, kbDuck, kbGround;
     bool ex, knock;
@@ -182,6 +183,120 @@ static void SfKnock(void* e, V3 from, float force, float up)
     v[1] = d.y * force;
     if (up > 0)
         v[2] = up;
+}
+
+// v0.64: the launcher's own area damage, decompiled (FUN_0045fdf0, 2026-12-01) - the Repulsor's pulse, leap
+// blast and Fall Strike all go through it. It is NOT the game's RadiusDamage: every entity it can SEE inside the
+// radius takes the FULL number (its trace lines print one damage for the whole group: "pulse ... damage 329, 1
+// hit(s)", "Fall Strike landed: damage 6080 within 10.0 m"), where RadiusDamage fades to nothing at the rim -
+// with that falloff the same 329/6080 read weak in play (the user, 2026-12-01: "the damage still isn't right").
+// And it reaches objects as well as players/monsters: its loop keeps anything with health and takedamage on a
+// different side, which is how the scenario's breakables got hurt - ours could not break the barricade other
+// weapons broke (the user, 2026-12-01). Damage goes through each entity's own TakeDamage (what RadiusDamage
+// does too) with its bits: 2, DMG_BULLET (the call at 0x10c25980 passes 2), which breakables accept.
+static const int SF_VT_TAKEDAMAGE = 0x44 / 4; // CBaseEntity::TakeDamage (the slot weapon_balance hooks)
+typedef int(__fastcall* SfTakeDamageFn)(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits,
+                                        int extra);
+
+static bool SfCanTake(void* e, unsigned char** outV, void*** outVt)
+{
+    unsigned char* v = Vars(e);
+    if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_HEALTH) <= 0.0f || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+        return false;
+    void* self = PrivateOf(e);
+    if (!self || !Readable(self, 4))
+        return false;
+    void** vt = *(void***)self;
+    if (!vt || !Readable(vt + SF_VT_TAKEDAMAGE, 4) || !vt[SF_VT_TAKEDAMAGE])
+        return false;
+    *outV = v;
+    *outVt = vt;
+    return true;
+}
+
+static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits)
+{
+    if (damage <= 0.0f || !attacker)
+        return 0;
+    unsigned char* apev = Vars(attacker);
+    int n = 0;
+    ForEntitiesNear(at, radius, [&](void* e) {
+        if (e == attacker)
+            return;
+        unsigned char* v = nullptr;
+        void** vt = nullptr;
+        if (!SfCanTake(e, &v, &vt))
+            return;
+        // (no side check: the launcher's own loop keeps everything unless friendly fire is on, and the
+        // engine's TakeDamage enforces the friendly-fire rule where it applies - the playroom's fake-client
+        // zombies share the shooter's team, so a team test here would skip every one of them)
+        V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+        V3 c = (lo + hi) * 0.5f;
+        if (Len(c - at) > 1.0f)
+        {
+            TraceResult tr;
+            if (!Trace(at, c, attacker, 0, tr) && tr.pHit != e)
+                return; // something solid in between (its own trace check)
+        }
+        __try
+        {
+            ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, apev, apev, damage, bits, 0);
+            n++;
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    });
+    return n;
+}
+
+// the thing the round actually flew into (the landing's surface). A brush's origin can sit outside the blast
+// radius, so the radius pass alone never reaches a large barricade; the trace at the landing point finds the
+// surface and damages it directly. Players and monsters are left to the radius pass (no double damage).
+static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
+{
+    if (damage <= 0.0f || !attacker)
+        return;
+    TraceResult tr;
+    Trace(at, at + dir * 32.0f, attacker, 0, tr);
+    void* e = tr.pHit;
+    if (tr.flFraction >= 1.0f || !e)
+        return;
+    unsigned char* v = nullptr;
+    void** vt = nullptr;
+    if (!SfCanTake(e, &v, &vt))
+        return;
+    if (F<int>(v, EV_FLAGS) & (FL_CLIENT | FL_MONSTER))
+        return;
+    __try
+    {
+        ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, Vars(attacker), Vars(attacker), damage, 2, 0);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return;
+    }
+    static int told = 0;
+    if (told++ < 10)
+        Log("repulsor: the round hit %s (damage %.0f, its own TakeDamage)", ClassName(e), damage);
+}
+
+// the Repulsor's own blast: the launcher's full-damage model above, its TE_EXPLOSION sprite, the push for the
+// enemies around; returns how many enemies were in reach
+static int SfLsgBlast(V3 at, void* attacker, float damage, float radius, float knock, float up, int scale)
+{
+    int n = 0;
+    ForEntitiesNear(at, radius, [&](void* e) {
+        if (!SfEnemy(e, attacker))
+            return;
+        n++;
+        if (knock > 0)
+            SfKnock(e, at, knock, up);
+    });
+    float a[3] = { at.x, at.y, at.z };
+    GunExplosion(a, scale);
+    SfBlast(at, attacker, damage, radius, 2);
+    return n;
 }
 
 // the game's blast at `at` (TE_EXPLOSION + RadiusDamage, the attacker unhurt) and a push for the enemies around;
@@ -678,8 +793,8 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
     int si = SfIndex(player);
     float pulseDmg = SfPropMode(weapon, LSGP_AMODE_DMG, LSGP_AMODE_DMG_Z, LSGP_AMODE_DMG_S, 11.0f, 314.0f, 666.0f) *
                      (si && g_sf[si].phase == 2 ? SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f) : 1.0f);
-    int pulseHits = SfArea(Origin(player), player, pulseDmg, SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, 0,
-                           0, 0);
+    int pulseHits = SfLsgBlast(Origin(player), player, pulseDmg, SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER, 0,
+                               0, 0);
     static int pulses = 0;
     if (pulses++ < 10)
         Log("repulsor: shot pulse: %d hit(s), damage %.0f within %.0f u of the shooter%s", pulseHits, pulseDmg,
@@ -691,6 +806,7 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
     // everything else lands with the round, never before it (the launcher's trace: "projectile exploded")
     SfLsgRound r = {};
     r.at = at;
+    r.dir = dist > 1.0f ? (at - from) * (1.0f / dist) : V3{ 0, 0, 1 };
     r.playerPev = Vars(player);
     r.atTime = Now() + flight;
     r.damage = SfPropMode(weapon, LSGP_PROJ_DMG, LSGP_PROJ_DMG_Z, LSGP_PROJ_DMG_S, 20.0f, 220.0f, 538.0f) *
@@ -732,6 +848,7 @@ static void SfLsgRoundsFrame(float now)
             __try
             {
                 float h[3] = { r.at.x, r.at.y, r.at.z };
+                (void)h;
                 if (r.knock)
                     ForEntitiesNear(r.at, r.radius, [&](void* e) {
                         void* edict = *(void**)(r.playerPev + EV_CONTAINING_ENTITY);
@@ -742,7 +859,13 @@ static void SfLsgRoundsFrame(float now)
                                    : (fl & 0x4000 /* FL_DUCKING */) ? r.kbDuck : r.kbGround;
                         SfKnock(e, r.at, kb, 0);
                     });
-                GunBlast(h, r.playerPev, r.damage, r.radius, 0);
+                // v0.64: the launcher's own area damage (full number, line of sight, objects too) plus the
+                // surface the round flew into - the game's RadiusDamage this used to call faded to nothing at
+                // the rim and never reached a barricade whose brush origin sat outside the 2 m blast (the
+                // user, 2026-12-01: other weapons broke it, the Abyss did not)
+                void* shooter = *(void**)(r.playerPev + EV_CONTAINING_ENTITY);
+                SfBlast(r.at, shooter, r.damage, r.radius, 2);
+                SfDamageObjectAt(r.at, r.dir, shooter, r.damage);
                 // v0.62: the launcher's landing (FUN_00462f30) draws the hit sprite, plays the sound
                 // and damages - the flat ring and the shoot sprite are gone from here (the ring is
                 // the SHOT's, around the shooter; the shoot sprite is a muzzle effect)
@@ -979,7 +1102,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
         if (s.phase == 0 && *energy >= 100)
         {
             // Repulsor Leap: the enemies around are hurt and pushed, then the player is thrown where he aims
-            s.leapHits = SfArea(Origin(player), player,
+            s.leapHits = SfLsgBlast(Origin(player), player,
                                 SfPropMode(weapon, LSGP_AMODE_DMG, LSGP_AMODE_DMG_Z, LSGP_AMODE_DMG_S, 11.0f, 314.0f, 666.0f),
                                 SfProp(weapon, LSGP_LEAP_RADIUS, 4.0f) * SF_METER, 650.0f, 250.0f, 0);
             SfLsgSprite(s.lsgEx, LSG_FX_JUMP, Origin(player) - V3{ 0, 0, 20 }, 10, 30);
@@ -1108,7 +1231,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             float strike = 6080.0f;
             float radius = 10.0f * SF_METER, push = 6.0f * SF_METER;
             V3 at = Origin(player) - V3{ 0, 0, 30 };
-            int hits = SfArea(at, player, strike, radius, 0, 0, 0);
+            int hits = SfLsgBlast(at, player, strike, radius, 0, 0, 0);
             ForEntitiesNear(at, push, [&](void* e) {
                 if (SfEnemy(e, player))
                     SfKnock(e, at, 900.0f, 300.0f);
