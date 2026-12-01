@@ -586,6 +586,7 @@ namespace CsnzLauncher
                 copied++;
             }
             log($"Game patched: {done} new patch places, {list.patches.Count - done} already in place, {copied} mod files copied into Bin.");
+            LostContent.Ensure(game, log); // Data\lostcso.nar, the lost maps' files (downloaded once)
         }
 
         // Steam's files back: the backups of the patched files, the mod's files out of Bin. Returns false when a patched file
@@ -595,6 +596,7 @@ namespace CsnzLauncher
             // a Steam install gets Valve's steam_api.dll back (online play off had put the emulator's there)
             SteamApi.ForPlayMode(game, true, log);
             Display.DpiAwareOff(game, log);
+            LostContent.Remove(game, log);
             var bin = Path.Combine(game, "Bin");
             var list = PatchList.Load();
             var states = Survey(bin, list);

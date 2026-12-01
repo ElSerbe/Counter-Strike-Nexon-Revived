@@ -1307,6 +1307,14 @@ namespace CsnzLauncher
                     SteamApi.UseEmulatorIfNotSteam(args[ue + 1], l => lines.Add(l));
                     lines.Add("game's dll now: Valve's " + SteamApi.IsValves(SteamApi.InGame(args[ue + 1])) + ", kept copy Valve's " + SteamApi.IsValves(SteamApi.Kept));
                 }
+                int lc = Array.IndexOf(args, "--lost-content");
+                if (lc > 0 && lc + 1 < args.Length)
+                {
+                    // --lost-content <game>: what patching does for the lost maps (download, check, build Data\lostcso.nar)
+                    LostContent.Ensure(args[lc + 1], l => lines.Add(l));
+                    var nar = LostContent.NarPath(args[lc + 1]);
+                    lines.Add("lost content: " + (File.Exists(nar) ? new FileInfo(nar).Length + " bytes" : "missing"));
+                }
                 int bd = Array.IndexOf(args, "--bridge-dll");
                 if (bd > 0 && bd + 1 < args.Length)
                     lines.Add("bridge dll: " + SteamApi.ForBridge(args[bd + 1], l => lines.Add(l)));

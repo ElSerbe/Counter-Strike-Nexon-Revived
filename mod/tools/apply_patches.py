@@ -71,6 +71,12 @@ EXTRA_FILES += [
     for f in sorted((MOD / "tools" / "botassist" / "tables" / "resource" / "zombi" / "ZombieSkillProperty_Dedi").glob("*.csv"))
 ]
 
+# the custom weapons' mods shipped with the mod (custom_weapons.inl reads Bin/botassist_mods/<mod>/mod.json)
+EXTRA_FILES += [
+    (f, "botassist_mods/" + f.parent.name + "/mod.json", True)
+    for f in sorted((MOD / "tools" / "botassist" / "mods").glob("*/mod.json"))
+]
+
 # navigation meshes for the maps whose own .nav is wrong (botassist/gen_nav.py; the Zombie Escape maps), as text:
 # botassist builds the .nav from them when the map loads (nav_tools.inl NavFromText)
 EXTRA_FILES += [

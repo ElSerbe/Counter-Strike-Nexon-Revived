@@ -1,0 +1,45 @@
+{
+  "name": "Attack on Titan",
+  "description": "The Snap Blade, every human's weapon on at_attack. Its models and sounds are the lost content's (Data/lostcso.nar).",
+  "weapons": [
+    {
+      "id": "snapblade",
+      "name": "Snap Blade",
+      "carrier": "knife",
+      "carrierItem": 161,
+      "carrierView": ["models/v_knife.mdl", "models/v_knife_w.mdl"],
+      "maps": ["at_attack"],
+      "viewModel": "models/v_giantknife.mdl",
+      "playerModel": "models/p_giantknife.mdl",
+      "hud": "sprites/knife_giantknife.txt",
+      "idle": "idle",
+      "draw": "draw",
+      "drawTime": 0.9,
+      // the 3D Maneuver Gear's sounds, played by the mode (modes/attack_on_titan.inl): the hooks shot, the gas
+      "sounds": ["giant_sounds/wire_shoot.wav", "giant_sounds/gas.wav"],
+      "primary": {
+        "type": "melee",
+        "damage": 60,
+        "range": 130,
+        "spread": 10,
+        // each move's sound starts with it: the whoosh peaks about 0.2 s in, at the cut
+        "moves": [
+          { "animation": "midslash1", "duration": 0.42, "hits": [0.22], "sound": "weapons/giantknife_midslash1.wav" },
+          { "animation": "midslash2", "duration": 0.5, "hits": [0.4], "sound": "weapons/giantknife_midslash2.wav" }
+        ],
+        // flying fast on the gear: the double spin
+        "fast": {
+          "speed": 350,
+          "moves": [
+            { "animation": "midslash3", "duration": 0.85, "hits": [0.52, 0.74], "sound": "weapons/giantknife_miss.wav" }
+          ]
+        },
+        "sounds": {
+          "hit": ["weapons/giantknife_stab.wav"],
+          "hitWall": ["weapons/knife_hitwall1.wav"]
+        }
+      },
+      "secondary": null
+    }
+  ]
+}

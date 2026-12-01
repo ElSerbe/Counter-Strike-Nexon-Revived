@@ -102,7 +102,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..1e5cecf 100644
+index e96eb5f..2b41726 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -355,6 +355,18 @@ struct RewardItem
@@ -124,15 +124,18 @@ index e96eb5f..1e5cecf 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +454,7 @@ struct DefaultUser
+@@ -442,6 +454,10 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
 +	std::vector<int> alwaysOwnedItems; // offline build: every account owns these, permanently (given at login when missing)
++	// offline build: items taken out of the game again (ServerConfig DefaultUser.RetiredItems {"id": replacement}): removed
++	// from every inventory at login, and a loadout slot holding one gets the replacement (0: empty)
++	std::vector<std::pair<int, int>> retiredItems;
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -1441,6 +1454,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1457,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -203,7 +206,7 @@ index e96eb5f..1e5cecf 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1797,7 @@ struct RandomWeapon
+@@ -1720,6 +1800,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -3771,7 +3774,7 @@ index 24d1ccc..c51929e 100644
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..57e0c95 100644
+index ad8d88a..0f6e4c4 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,11 @@
@@ -3918,7 +3921,7 @@ index ad8d88a..57e0c95 100644
  
  	return true;
  }
-@@ -2859,6 +2889,42 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2889,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -3928,6 +3931,43 @@ index ad8d88a..57e0c95 100644
 +	// Countable ones (Retry, Round Retry) are topped up to ALWAYS_OWNED_COUNT and never used up (CHostManager::
 +	// OnUseInGameItem); a timed copy of a periodic one (a Damage Display bought for 7 days) is replaced by the permanent
 +	// one, which is then the active copy.
++	// items taken out of the game again (ServerConfig DefaultUser.RetiredItems): the Snap Blade of 2026-11-29 (item 596,
++	// given to every account for one test; its knife row turned out to be Beast mode's Yeti claws) and the like.
++	// A retired item has no row in Item.csv any more, so it isn't removed through RemoveItem (its Item.csv lookups throw
++	// for a missing row: every login of an account that had it stopped the server, 2026-11-29): its inventory slot is
++	// emptied directly. Nothing here may stop a login.
++	for (auto& retired : g_pServerConfig->defUser.retiredItems)
++	try
++	{
++		vector<CUserInventoryItem> owned;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), retired.first, owned);
++		for (auto& item : owned)
++		{
++			if (item.m_nSlot <= 0)
++				continue;
++			item.Reset();
++			g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_ALL);
++		}
++		vector<vector<CUserLoadout>> loadouts;
++		int slots = 0;
++		if (g_UserDatabase.GetLoadouts(user->GetID(), loadouts))
++			for (int group = 0; group < (int)loadouts.size(); group++)
++				for (int loadout = 0; loadout < (int)loadouts[group].size(); loadout++)
++					for (int slot = 0; slot < (int)loadouts[group][loadout].items.size(); slot++)
++						if (loadouts[group][loadout].items[slot] == retired.first)
++						{
++							g_UserDatabase.UpdateLoadout(user->GetID(), group, loadout, slot, retired.second);
++							slots++;
++						}
++		if (!owned.empty() || slots)
++			Logger().Info("Retired item %d for %s: %d removed from the inventory, %d loadout slots now %d\n", retired.first,
++				user->GetUsername().c_str(), (int)owned.size(), slots, retired.second);
++	}
++	catch (const std::exception& e)
++	{
++		Logger().Warn("Retired item %d for %s: failed (%s), left as it is\n", retired.first, user->GetUsername().c_str(), e.what());
++	}
++
 +	const int ALWAYS_OWNED_COUNT = 99;
 +	for (int itemID : g_pServerConfig->defUser.alwaysOwnedItems)
 +	{
@@ -3961,7 +4001,7 @@ index ad8d88a..57e0c95 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2940,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2977,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -15063,7 +15103,7 @@ index 13a4ee8..6c3b9f5 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..f9fcb0a 100644
+index 0ba9234..5c8e256 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -15222,7 +15262,7 @@ index 0ba9234..f9fcb0a 100644
  {
  	int botAdd = 0;
  
-@@ -1138,6 +1232,10 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
+@@ -1138,6 +1232,15 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
  	if (gameModeId == 38 || gameModeId == 39)
  		return mapId == 254;
  
@@ -15230,10 +15270,15 @@ index 0ba9234..f9fcb0a 100644
 +	if (gameModeId == 19)
 +		return true;
 +
++	// offline build: Bazooka Battle's maps are in map_BattleRush (mode 25, which has no row): map_FunMode, the game's
++	// column for it, has every fun map (botassist points GameUI's map list there too, modes/bazooka.inl)
++	if (gameModeId == 21)
++		return g_pMapListTable->GetCell<int>("map_BattleRush", to_string(mapId)) != 0;
++
  	string gameModeName = GetGameModeNameByID(gameModeId);
  
  	if (gameModeName.empty())
-@@ -1416,7 +1514,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1416,7 +1519,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -15242,7 +15287,7 @@ index 0ba9234..f9fcb0a 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1425,7 +1523,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1425,7 +1528,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
  	enhanceRestrict = (gameModeId == 22 || gameModeId == 32) ? 1 : 0;
@@ -15253,7 +15298,7 @@ index 0ba9234..f9fcb0a 100644
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,7 +1538,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,7 +1543,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -15264,7 +15309,7 @@ index 0ba9234..f9fcb0a 100644
  	teamSwitch = 0;
  	zbRespawn = GetDefaultZbRespawn(gameModeId);
  	zbBalance = GetDefaultZbBalance(gameModeId);
-@@ -1530,7 +1632,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1637,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -15273,7 +15318,7 @@ index 0ba9234..f9fcb0a 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1670,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1675,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -15282,7 +15327,7 @@ index 0ba9234..f9fcb0a 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1700,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1705,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -15294,7 +15339,7 @@ index 0ba9234..f9fcb0a 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1718,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1723,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -15304,7 +15349,7 @@ index 0ba9234..f9fcb0a 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1766,12 +1874,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1879,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -15321,7 +15366,7 @@ index 0ba9234..f9fcb0a 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1913,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1918,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -15330,7 +15375,7 @@ index 0ba9234..f9fcb0a 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1829,7 +1935,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1940,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -15339,7 +15384,7 @@ index 0ba9234..f9fcb0a 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -2026,7 +2132,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2137,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -15348,7 +15393,7 @@ index 0ba9234..f9fcb0a 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,31 +2140,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,31 +2145,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -15393,7 +15438,7 @@ index 0ba9234..f9fcb0a 100644
  				}
  			}
  
-@@ -2094,11 +2191,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2196,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -15408,7 +15453,7 @@ index 0ba9234..f9fcb0a 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2364,12 +2463,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2364,12 +2468,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -15423,7 +15468,7 @@ index 0ba9234..f9fcb0a 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2668,6 +2763,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2768,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -15465,7 +15510,7 @@ index 69a1cd9..d6320be 100644
  	std::string voxel_id;
  	std::string voxel_resource_id;
 diff --git a/src/serverconfig.cpp b/src/serverconfig.cpp
-index d2a28c1..b64d49f 100644
+index d2a28c1..77b560e 100644
 --- a/src/serverconfig.cpp
 +++ b/src/serverconfig.cpp
 @@ -53,7 +53,7 @@ const char* defaultServerConfig = R"(
@@ -15486,11 +15531,15 @@ index d2a28c1..b64d49f 100644
  			"StartDate": 0,
  			"EndDate": 0
  		}
-@@ -1108,6 +1108,7 @@ bool CServerConfig::Load()
+@@ -1108,6 +1108,11 @@ bool CServerConfig::Load()
  			defUser.mileagePoints = jDefUser.value("MileagePoints", 0);
  			defUser.defaultItems = jDefUser.value("DefaultItems", defUser.defaultItems);
  			defUser.pseudoDefaultItems = jDefUser.value("PseudoDefaultItems", defUser.pseudoDefaultItems);
 +			defUser.alwaysOwnedItems = jDefUser.value("AlwaysOwnedItems", defUser.alwaysOwnedItems);
++			defUser.retiredItems.clear();
++			if (jDefUser.contains("RetiredItems") && jDefUser["RetiredItems"].is_object())
++				for (auto& retired : jDefUser["RetiredItems"].items())
++					defUser.retiredItems.push_back({ atoi(retired.key().c_str()), retired.value().get<int>() });
  
  			if (jDefUser.contains("Loadouts"))
  			{

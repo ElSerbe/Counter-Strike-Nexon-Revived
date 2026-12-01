@@ -5,5 +5,22 @@
 	"CSO_ZUX_TUTODLG_QUEST_DESC": "<a0dcff>* Zombie Experience Clear Reward <ff9a77>(%d/1)\n <c0c0c0>- 100 Point Coupon x1\n\n<a0dcff>* Tutorial 1 Clear Reward <ff9a77>(%d/1)\n <c0c0c0>- 100 Point Coupon x1\n\n<a0dcff>* Tutorial 2 Clear Reward <ff9a77>(%d/1)\n <c0c0c0>- 100 Point Coupon x1\n\n<a0dcff>* Check [Mission Chain] <ff9a77>(%d/1)\n <c0c0c0>- 100 Point Coupon x1",
 	"CSO_Item_Name_PntCoupon1": "100 Point Coupon",
 	"CSO_Item_Desc_PntCoupon1": "Click the [Use] button to exchange it for 100 Points.",
-	"CSO_BS_InfoText": "*Collect one item a day before midnight. Missed days are lost; every day collected counts toward the bonuses below."
+	"CSO_BS_InfoText": "*Collect one item a day before midnight. Missed days are lost; every day collected counts toward the bonuses below.",
+	"CSO_at_attack": "Attack on Titan",
+	"CSO_MapInfo_at_attack": "[Attack on Titan]\nBackground: The Wall\nSize: Small\nDifficulty: Hard\n\nHold out against the zombies, then bring the titans down with the 3D Maneuver Gear.",
+	"CSO_Loading_Story_at_attack": "Survey Corps, the wall has been breached. Zombies come first; then the titans walk in.\n\nGuns are useless against a titan: only a blade in the nape brings one down. Hold the RIGHT mouse button with your knife out to fire the 3D Maneuver Gear's hook, fly behind the titan's neck and slash it. The hook burns gas, which comes back while you don't use it.",
+	"CSO_ZS_Warning_MSG_1171": "Survey Corps: hold out against the zombies while the wall is being repaired!",
+	"CSO_ZS_Warning_MSG_1172": "Your 3D Maneuver Gear is on: hold the RIGHT mouse button with your knife out to fire the hook.",
+	"CSO_ZS_Warning_MSG_1173": "The hook pulls you towards what you aim at and burns gas. The gas gauge refills while you don't use it.",
+	"CSO_ZS_Warning_MSG_1174": "Titans only fall to a blade in the nape: get behind and above their neck, then slash.",
+	"CSO_ZS_Warning_MSG_1175": "Bullets do nothing to titans. Use your guns on the zombies while you can!",
+	"CSO_ZS_Warning_MSG_1176": "The wall is breached! Titans are coming in!",
+	"CSO_ZS_Warning_MSG_1183": "Titans spotted! Get your gear ready!",
+	"CSO_ZS_Warning_MSG_1177": "Aim for the nape! Nothing else hurts them.",
+	"CSO_ZS_Warning_MSG_1178": "The ground is shaking... something big is coming.",
+	"CSO_ZS_Warning_MSG_1179": "The Armored Titan has appeared!",
+	"CSO_ZS_Warning_MSG_1180": "Its armor stops most bullets: strike its nape!",
+	"CSO_ZS_Warning_MSG_1181": "Watch out for its roar: it throws everyone around.",
+	"CSO_ZS_Warning_MSG_1182": "More titans are coming through the wall!",
+	"CSO_river_kr": "Cube"
 }

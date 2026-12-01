@@ -1173,6 +1173,15 @@ static void UpdateHurtZones()
         if (InHurtZone(a.center, 0.0f))
             g_navHurt[i] = 1, inside++;
     }
+    // nearly the whole mesh inside: a box that can't be a hazard where people walk (fun_checkmate in Bazooka Battle,
+    // 2026-11-29: 408 of 408 areas, no bot moved). Paths ignore the zones then
+    if (inside > 50 && inside * 10 > (int)g_nav.areas.size() * 9)
+    {
+        Log("hurt zones (%s): %d of %d nav areas inside them: taken for a box that isn't a hazard, paths ignore it",
+            g_nav.map.c_str(), inside, (int)g_nav.areas.size());
+        g_navHurt.assign(g_nav.areas.size(), 0);
+        inside = 0;
+    }
     static int reports = 0, reportLevel = -1;
     if (reportLevel != g_nav.level)
         reportLevel = g_nav.level, reports = 0;
@@ -3677,8 +3686,11 @@ static const int MODE_BEAST = 27; // Beast: see modes/beast.inl
 static bool BeastIsBeast(void* bot);
 static const int MODE_ITEM = 19; // Item Battle: see modes/item_battle.inl
 static bool ItemHasSpecial(void* bot);
+static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
+static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
+static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
 static void InstallBeastBotClass(DWORD delta);
@@ -3748,6 +3760,8 @@ static void UpdateBuying(void* bot, BotState& st)
         return; // Item Battle: a Power AT4CS or Ripper from a box stays
     if (GameMode() == MODE_ALLSTAR)
         return; // All Star: each character has its own weapons
+    if (GameMode() == MODE_BAZOOKA)
+        return; // Bazooka Battle: the mode gives the bazooka
     MatchBot* rb = RoomBotOf(bot, st);
     bool scenario = CoopMode();
     // room AI players buy their own loadout in every mode: chosen weapons, else random ones from their filter, else
@@ -4641,7 +4655,7 @@ static bool OnBotCommand(void* bot)
         // internal-buy flag set, and only those stay)
         if (GameMode() == MODE_SS)
             return false;
-        if (BeastIsBeast(bot) || ItemHasSpecial(bot))
+        if (BeastIsBeast(bot) || ItemHasSpecial(bot) || GameMode() == MODE_BAZOOKA)
             return true;
         if (GameMode() == MODE_GDM)
         {
@@ -5849,6 +5863,7 @@ static void CmdAiRecord(); // ai_record.inl
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
 #include "mp_fixes.inl"
+#include "lost_content.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
 #include "crash_watch.inl"
@@ -5886,6 +5901,8 @@ static void HookBotManager(DWORD delta)
     InstallShContribution(delta);
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
+    AotPatchAppearances(delta);
+    AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
     for (DWORD vt : MP_ZBBOTMGR_VTABLES)
@@ -6304,6 +6321,8 @@ static void BotControlCommands()
         Log("console: bot_stop, bot_resume, bot_team and bot_scramble set up");
 }
 
+static void CmdCwList(); // custom_weapons.inl
+static void CmdCwGive();
 static void InstallConsoleCommands()
 {
     static const struct { const char* name; void (*fn)(); } cheats[] = {
@@ -6337,6 +6356,7 @@ static void InstallConsoleCommands()
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
             { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_record", CmdAiRecord }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
             { "sh_day", CmdShDay } };
         // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
         const int count = (int)(sizeof(ai) / sizeof(*ai));
@@ -6489,6 +6509,7 @@ static void CommandFile()
 #include "modes/beast.inl"
 
 #include "modes/item_battle.inl"
+#include "modes/bazooka.inl"
 
 #include "modes/all_star.inl"
 
@@ -6502,6 +6523,8 @@ static void CommandFile()
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
+#include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
+#include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 
 // ---------------------------------------------------------------- the frame hook (every mode)
@@ -6765,11 +6788,14 @@ static void HookedStartFrame()
             ZtFrame();
             ScFrame();
             ZgFrame();
+            SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
+            BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
         }
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         NavToolsFrame();
         GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
         WbFrame();
+        SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
@@ -8030,11 +8056,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM))
+                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
-                    if (GameMode() == MODE_BEAST ? DriveBeast(fakeclient, st, y, p, f, sd, bt) : DriveItem(fakeclient, st, y, p, f, sd, bt))
+                    if (GameMode() == MODE_BEAST  ? DriveBeast(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_ITEM ? DriveItem(fakeclient, st, y, p, f, sd, bt)
+                                                  : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
                         aim[1] = y;
@@ -8113,6 +8141,19 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     // bots run with pev->fixangle set, so the engine ignores the command's view angles and keeps
                     // pev->v_angle (what the stock AI chose): that is where the bot looks and shoots. Write ours there,
                     // like CBot::ExecuteCommand does with its own (model angles: pitch / -3)
+                    float* va = (float*)(v + EV_VANGLE);
+                    float* ang = (float*)(v + EV_ANGLES);
+                    va[0] = aim[0];
+                    va[1] = aim[1];
+                    va[2] = 0;
+                    ang[0] = aim[0] / -3.0f;
+                    ang[1] = aim[1];
+                    ang[2] = 0;
+                }
+                if (monsters && AotDriveBot(fakeclient, st, aim, fwd, side, buttons))
+                {
+                    // Attack on Titan: the titans' napes (modes/attack_on_titan.inl), over the scenario's driving
+                    st.driven = true;
                     float* va = (float*)(v + EV_VANGLE);
                     float* ang = (float*)(v + EV_ANGLES);
                     va[0] = aim[0];
@@ -9364,6 +9405,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookModeDialog();
             InstallZsrMonsterRates();
             FixRiftTooltip(ui);
+            BzMapColumn(ui); // modes/bazooka.inl: mode 21's map list
         }
         HMODULE mp = GetModuleHandleA("mp.dll");
         if (mp && mp != hooked)

@@ -126,8 +126,8 @@ static const char* SfActiveClass(void* player, void** weaponOut)
     if (weaponOut)
         *weaponOut = w;
     unsigned char* pev = w && Readable(w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
-    // (a grenade just thrown, the last one: the item in hand is gone, its pev 0xac0: the frame hook faulted every second
-    // once bots threw grenades, 2026-11-29)
+    // (the item in hand gone, as after throwing the last grenade: its pev read 0xac0 and the frame hook faulted every
+    // second or so, 2026-11-29)
     if (!pev || !Readable(pev + EV_CONTAINING_ENTITY, 4))
     {
         if (weaponOut)

@@ -1486,3 +1486,165 @@ freely" with nothing in sight now walks to the nearest living monster within 600
 missile (scenario_orders.inl HuntGoal: one look at the monsters every 2 s for all the bots, each bot's goal kept 2 s);
 before, the bots stood still until a monster came near. A bot strafing while it shoots no longer counts as stuck (it
 jumped all the time): the stuck jump is only for a bot on its way somewhere.
+
+## Lost content (lost_content.inl): Data/lostcso.nar
+
+Nexon's file system reads no loose files (a file in `<game>/cstrike/` isn't found: checked with nartool), only .nar
+archives. The lost content (Attack on Titan's files, https://archive.org/details/lost-cso-content) comes as a zip the
+launcher downloads when it patches the game (`launcher/LostContent.cs`); it checks the MD5 and writes
+`<game>/Data/lostcso.nar`: "NAR\0", the version, the zip's files in `mod/tools/data/lostcso/lostcso.json`'s order, then
+`lostcso_dir.bin`, the archive's directory made once by `mod/tools/gen_lost_content.py` (names, sizes and CRC-32s, XOR +
+bzip2 like the game's: no game file is in the repository). botassist mounts it from the first file opened through its
+file system hook: AddNar (vtable +0xe0) with the virtual folder `/lostcso/`, then `<game>/lostcso` as a GAME search path
+(+0x10, the same slot hw.dll's AddGameDirectories calls), after the game's folders. nartool's `NAR_EXTRA=<nar>|lostcso`
+mounts it the same way outside the game. botassist.log: "lost content: ...".
+
+## Bazooka Battle (mode 21; modes/bazooka.inl)
+
+mp.dll still makes CSOGameRulesBazooka (vtable 0x119602e4, parent CSOGameRulesTDM) for mode 21: the rules factory's jump
+table at 0x11413af8 sends case 21 to 0x1141311b. Its own functions (slots 1, 12, 47, 50, 57, 64, 69, 70, 97, 98, 106,
+108, 110, 131) don't test IsBot (vfunc 0x21c); the ones that do are TDM's, shared with modes that work with bots.
+GameModeList.csv had no row for 21 (CSNZ_Server's has one, a fun mode copied from Soccer's) and no map was marked:
+GameUI's mode -> MapList column table (0x109753c8) gives mode 21 column 62, map_FunMode (31 Fight Yard and 34 Sudden
+Death too), with Fun_Subtype (63) 21; bk_blackout (id 111) is marked. Its .nav is another map's: `nav/bk_blackout.navtxt`.
+The bots: Gun Deathmatch's targets and routes, aim at the feet leading the target by BZ_ROCKET_SPEED (a guess), one
+press per BZ_FIRE_EVERY, no shot within BZ_SELF_RANGE, back off under BZ_BACK_OFF, strafe, jump while aimed at. Room
+weapons stay out (UpdateBuying, OnBotCommand).
+
+Maps: bazooka.inl moves mode 21 to column 69 (map_BattleRush, which no mode uses) and CSNZ_Server checks the same 
+column (roomsettings.cpp IsMapValid). Marked there: bk_blackout only. The fun modes' arenas were marked too for a while
+(de_dust2, fun_checkmate, ma_metalgate, ma_quasar, DM_port, zm_requiem, sm_blizzard, zt_outcity, zt_greesia, sc_cage,
+sc_soccer01); the user saw problems on all of them and had them taken out again (2026-11-30).
+
+## Cube (zs_cube, Zombie Scenario)
+
+The map and its tables are still in the game (maps/zs_cube.bsp, ZBS_/SP/WAVE/ZT/UP/POS_zs_cube), not in MapList.csv
+(CSNZ_Server's has it now, id 79, `#CSO_river_kr` = "Competition: Cube"). Its ZBS table says gametype 6, the 2012
+two-team version (Red against Blue, each surviving zombies); today's rules (CSOGameRulesZombieScenarioVer2, vtable
+0x117a86e4, factory case 15 -> 0x10862b50) read the table at 0x1136b2a0 and skip that cell (cell 1,0 goes to a local):
+row 1 is the round time (+0x280). So Cube plays as a co-op survival map. Its .nav is another map's: `nav/zs_cube.navtxt`.
+
+## Attack on Titan (at_attack, Zombie Scenario; modes/attack_on_titan.inl)
+
+The map comes from the lost content; MapList.csv id 80 (`#CSO_at_attack`), its texts in CSNZ_Server's GameTexts.json
+(the map's name and info, the wave messages 1171-1183 the client doesn't have). The scenario rules run its waves:
+zombies, then titans (littlegiant) and the Armored Titan (armorgiant, models/monster/giant.mdl). The client code of the
+3D Maneuver Gear and the giant knife is gone (client.dll still registers the "maneuvergear" event, to an empty
+function), so botassist does it on the server. Damage (AotDamage, from weapon_balance.inl's TakeDamage hook): a melee
+hit with the attacker's eye at the nape kills a titan and takes 1% of the Armored Titan's health; any other hit does 15%
+of its damage to a titan and nothing to the Armored Titan (2014's videos: "Normal Titan can be easily killed by being
+slashed in its nape", "normal weaponries will do chip damage"; the user: the boss can't be hurt with weapons). The gear
+(AotFrame): right mouse button with a melee weapon in hand fires a hook that pulls at AOT_PULL and burns 7 gas a second
+(the video's gauge: 95, 88, 81, 74); two rope beams, one from each hand, meet at the hook (the videos); the lost
+content's giant_sounds/wire_shoot.wav on the shot and gas.wav while pulling (precached with the Snap Blade, its mod.json
+"sounds"). The gauge (modes/attack_on_titan_hud.inl): the lost content's pictures (resource/attackontitan/gasbg,
+gasleft, gasgauge, gaspoint .tga: a dial with the number and a blue bar, bottom centre, as in 2014's videos) drawn on
+the HUD of the PC that hosts the match: HUD_Redraw (client.dll 0x02a26b80) is detoured and draws with the VGUI surface
+the way the client draws its own HUD pictures (0x02c7ce00; CreateNewTextureID +0x174, DrawSetTextureFile +0x128,
+DrawSetColor +0xe0, DrawSetTexture +0x140, DrawTexturedRect +0x158, text +0xf8/+0xfc/+0x104/+0x10c). Other players
+get a centre text.
+
+No fall damage for humans on at_attack (AotNoFall, from weapon_balance.inl's TakeDamage hook on players: DMG_FALL is
+dropped before the game's TakeDamage): letting go of the gear over a titan killed you as a suicide when you landed.
+
+The nape is the models' own: hit group 9 of their hitboxes (littlegiant hitbox 9, giant 4, on "Bip01 Neck"). A Snap
+Blade cut counts at the nape when its trace hits group 9 (custom_weapons.inl keeps the trace's hit group and point
+while the damage is dealt: g_cwHitgroup, g_cwHitPos), or, with no group, when it struck within 48 units of the nape's
+middle: the neck bone (engine GetBonePosition, slot 82) 22 units higher. The bots perch over that point. Before, the
+nape was guessed from the hull box: its top and middle, far from the neck, which sits in front of the body's middle and
+moves a lot (fifth test: bots slashed the air over the titans' heads). littlegiant's hull top is 235 now (was 250).
+Bots (AotDriveBot, after the scenario's driving): with a titan near and no zombie close, knife out, hook to a perch
+behind the nape, slash; low on gas, back off on foot. The nape counts within 140 units of the eye (110 was out of reach
+from on top of the Armored Titan). The numbers are guesses. `nav/at_attack.navtxt` replaces the
+map's .nav (another map's).
+
+The Snap Blade (AotKnife): a custom weapon (custom_weapons.inl, see "Custom weapons" below) defined in
+mods/attack_on_titan/mod.json, given to every human each life (a second after spawning) and put in hand. Its models and
+sounds are the lost content's (v_/p_giantknife.mdl, weapons/giantknife_*.wav); botassist plays its slashes (left
+button, midslash1-3 in turns), with no stab: the right mouse button is the gear's. Before it, the knife wore the giant
+knife's models as a costume and the client played the knife's own animations, on the wrong buttons with other knives.
+
+The Snap Blade item that was tried (knife row 23, InGameID 4022, item 596): that row is Beast mode's Yeti claws, so
+it was taken back out (botassist doesn't touch the knife tables; CSNZ_Server's ServerConfig "RetiredItems": {"596": 161}
+removes the item from every inventory at login and puts the standard knife in any loadout slot that held it). No item
+number, knife row or weapon class is ever taken over for a custom weapon.
+
+The titans are played by botassist (modes/attack_on_titan_titans.inl): CMonster::IdleThink (0x1135c940) is detoured
+and a living titan on at_attack thinks there. With today's brains (CMonster +0x1294, by the zt table's EventClass:
+101 for the titans, a plain zombie's; 172 for the Armored Titan) they turned at once to face their target, ran their
+walk at full speed while moving at 205 u/s (the walk covers ~480 u/s for littlegiant, ~275 for giant, measured from
+the feet's bones) and played no attack. Now: chase the nearest living human, turn slowly (75 and 50 degrees a second,
+guesses), walk at 205/480 and 205/275 of the walk's speed; normal titans use attack1-3 with the hit at the model's
+sound frames (0.6/0.83/0.97 s) and the zt table's damage (90/120/150); the Armored Titan stands 10 s on arrival
+and uses its zbs_sk skills (attack1, attack2, combo, jump attack at a far target, ground smash all around, roar every
+100 s that also hurts the titans), with the table's delays, damage, angles, reach (meters x 39.37) and pushes.
+Frames: TitanAdvance does StudioFrameAdvance's work every think (frame += elapsed x 30 x framerate x 256 / (frames
+- 1), looped or held at 255; animtime = now). botassist set them only when a sequence started (fifth test), so hw.dll's
+client events (0x02456f60: while an entity's animtime equals its latched sequencetime and the sequence doesn't loop,
+every event from frame 0 fires on each drawn frame) replayed an attack's sound over and over, and the server's
+hitboxes and bones (from pev frame) stayed in the sequence's first pose.
+Movement: as the game moves its monsters (CZombiImprov's position update 0x113cf800, from the brain's upkeep, vtable
+slot 0xf4 of CMonsterImprov-derived brains: CZombiImprov 0x117cae60): pev velocity x/y set every think, the engine's
+MOVETYPE_STEP physics moves it. The engine's WalkMove (slot 29) refused every step in the fourth test (it wants
+FL_ONGROUND). The jump attack takes off at 0.4 s with a velocity that lands it on the hit, 1.2 s later. The walk is
+played at the speed the titan really goes, by steps, and walking or standing lasts at least 0.6 s: the titans' sounds
+are events of their models (5005, played by the client at a frame: client.dll's studio event switch), and switching
+walk/stand every think restarted the walk at frame 0, its footstep over and over. The game keeps the titans' health,
+death and the round's clear points.
+
+The Snap Blade's moves (measured from the blades' bones in v_giantknife.mdl): midslash1 cuts at 0.17-0.33 s,
+midslash2 peaks at 0.5 s, midslash3 is a double spinning cut (0.55 and 0.75 s), stab strikes at 0.5-0.6 s;
+slash1/slash2 don't move (unused poses). mod.json: midslash1/midslash2 in turns (0.42/0.5 s, cuts at 0.22/0.4),
+midslash3 while going 350 u/s or faster (the gear), 60 damage a cut. Each move's sound starts with it (its "sound":
+giantknife_midslash1/2.wav, the spin giantknife_miss.wav; their whoosh peaks ~0.2 s in, at the cut); a hit on flesh
+adds giantknife_stab.wav. Before, the swing played nothing and the hit sound came at the cut, 0.2 s late.
+
+The titans: today's monsters look their animations up by name (0x113cc530: zbs_idle1, zbs_walk, zbs_run, death...;
+0x113d8490 cdecl (studiohdr, name), -1 when missing). The titans' models say idle, walk, attack1-3, die, so they stood
+in one pose and didn't fall when they died: the lookup is hooked to try the titan's own name (AotTitanSequence). Their
+hulls come from the models' boxes now (little titan -64,-64,-1..64,64,250; Armored Titan -80,-80,-49..80,80,420): the
+big boss's hull left the little titan 32 units in the air. Bots take the knife out with weapon_knife (slot3 did
+nothing) and hook to a perch on top of the titan's box behind the neck (a point behind the neck is inside the box).
+
+The waves: today's scenario rules end the round as soon as no wave row runs and no monster is alive. The original 
+table ends the zombies' rows at 80 s and starts the titans' at 90, so the first test ended before any titan. 
+gen_lost_content.py writes a fixed maps/zbs_wave_at_attack.cso to mod/tools/data/lostcso/override (rows that meet, the 
+last one endless); the launcher puts it in Data/lostcso.nar instead of the zip's and rebuilds an archive whose 
+directory isn't the mod's. The Armored Titan (clearpoint 100) ends the round when it dies.
+
+The rounds: the main table's "roundTime,0" made a one-minute round (mp_roundtime from it; two tests ended 114 s
+after spawning, the match over with its only round). The fixed maps/zbs_at_attack.cso says 1200 seconds.
+
+## Custom weapons (custom_weapons.inl, mods/)
+
+Weapons of our own, defined only by data: a mod's mod.json (format in [mods/README.md](mods/README.md)), from
+Bin/botassist_mods/<mod>/ (shipped, copied by the patcher) and <game>/Mods/<mod>/ (the player's), read again at each
+map. The game can only hold its own weapon classes, so a custom weapon rides on a carrier: phase 1 has the knife only.
+The carrier is the standard knife (item 161 bought for that player; bought again while another knife shows, up to 3
+times); nothing of the game is taken over. While it's in hand, botassist:
+- holds its own moves back: next primary +0x134, next secondary +0x13c and weapon idle +0x144 kept at 1 s or more
+  (relative times: WeaponTimeBase 0x10657cf0 returns 0; the knife helper's PrimaryAttack 0x110af2c0 and WeaponIdle
+  0x110af1e0 set them), so neither the server nor the client's prediction plays the knife;
+- puts the custom models on (pev viewmodel 0xcc, weaponmodel 0xd0) and plays the draw;
+- reads the buttons (pev +0x1a4) and plays the attacks: the animation through SendWeaponAnim (0x1152d030, skiplocal 0),
+  the player's attack animation (vfunc 0x22c, 5), sounds (EmitSound 0x114fe930), lines from the eye (and around it,
+  "spread") after "hitDelay", CBaseEntity::TakeDamage (vtable +0x44, DMG_SLASH) on the first thing that takes damage, so
+  the game's rules, the weapon balance and the modes' rules (Attack on Titan's napes) apply; blood or sparks;
+- plays the idle again when an action ends.
+An attack is a list of moves (animation, duration, the moments it cuts) taken in turns, and other moves above a speed
+("fast").
+Hits go the way ApplyMultiDamage deals them (ClearMultiDamage 0x11523bc0, then 0x1151aa50 with the multi-damage hit info
+0x11d463ec): a monster's TakeDamage (0x107ed3f0) reads that hit info, and calling it with none faulted. No temporary
+effects of botassist's own: a TE_BLOODSTREAM after a hit dropped the client ("Illegible server message - svc_bad").
+The HUD (a match on this PC): client.dll keeps the melee weapon's icon per knife index (0x03b60df8; sprite 0x03b60dfc,
+rectangle 0x03b61014, 134 slots, loaded at each map from sprites/<name>.txt / weapon_<name>.txt by 0x02a20320 /
+0x02a20550, copied into the HUD by 0x02a590f0) and names it in the weapon selection through 0x02a1f7d0 (the item of
+that knife index). While this player's knife carries a custom weapon, its "hud" sprite list's icon goes in that slot
+(the game's own put back after) and 0x02a1f7d0 is detoured to write its name.
+Animation names are looked up in the view model's sequences (read through the game's file system: the .mdl in the
+.nar). The engine keeps the pointers it's given (precached names, viewmodel/weaponmodel string offsets), so every name
+comes from a pool that's never freed (CwIntern), and nothing new is precached after a map's start (a grenade's late
+precache only repeats the same names). A weapon is only on a map whose precache had its files ("maps" in its
+definition, or every map). Console: cw_list, cw_give <id>. Next phases: guns (hitscan, projectiles, ammo on the HUD),
+a mod's own files in a .nar mounted with it, shop items, scripts. Untested in game.
+

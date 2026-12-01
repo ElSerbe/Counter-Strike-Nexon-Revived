@@ -130,6 +130,8 @@ static std::string SgHudFile(void* self, const char* name, const char* pathID); 
 
 static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
+    if (!g_lostMounted)
+        MountLostContent(self); // lost_content.inl: Data/lostcso.nar, once
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {
         std::string path = SgHudFile(self, name, pathID); // the Studio guns' HUD with an ammo line
