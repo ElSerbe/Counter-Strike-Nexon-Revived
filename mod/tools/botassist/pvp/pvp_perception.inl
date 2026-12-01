@@ -114,6 +114,23 @@ static void PvpTradeWatch(float now)
         }
         if (!killer)
             continue;
+        if (team == 1 || team == 2)
+        {
+            auto& spots = g_pvpDeathSpots[team];
+            spots.erase(std::remove_if(spots.begin(), spots.end(),
+                                       [](const PvpDeathSpot& s) { return g_pvpRoundIdx - s.roundIdx >= 3; }),
+                        spots.end());
+            V3 kPos = AimPoint(killer);
+            int dArea = AreaAt(at);
+            int id = ++g_pvpNextDeathSpotId;
+            spots.push_back(PvpDeathSpot{ at, kPos, dArea, g_pvpRoundIdx, id });
+            if (spots.size() > 24)
+                spots.erase(spots.begin());
+            PvpRebuildDeathAreaCost(team);
+            if (g_aiDebug)
+                AiLog("pvp: death spot #%d for team %d at (%.0f %.0f %.0f), killer at (%.0f %.0f %.0f)", id, team, at.x,
+                      at.y, at.z, kPos.x, kPos.y, kPos.z);
+        }
         int sent = 0;
         PvpForPlayers(at, 1000.0f, [&](void* m) {
             if (m == victim || !(F<int>(Vars(m), EV_FLAGS) & FL_FAKECLIENT) || !Alive(m) || TeamOf(m) != team)

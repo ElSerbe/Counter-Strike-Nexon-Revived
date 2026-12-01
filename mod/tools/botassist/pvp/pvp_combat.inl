@@ -2,13 +2,16 @@
 
 static int PvpClip(void* bot)
 {
-    unsigned char* p = (unsigned char*)PrivateOf(bot);
-    if (!p || !Readable(p + PLAYER_ACTIVE_ITEM, 4))
+    __try
+    {
+        unsigned char* p = (unsigned char*)PrivateOf(bot);
+        unsigned char* w = p ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
+        return w ? *(int*)(w + 0x160) : -1;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
         return -1;
-    unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
-    if (!w || !Readable(w + 0x160, 4))
-        return -1;
-    return *(int*)(w + 0x160);
+    }
 }
 
 static void PvpUpdateMoodAndSupply(void* bot, BotState& st, PvpBot& b, unsigned char* v, Personality& ps, int team, V3 eye,
@@ -37,6 +40,13 @@ static void PvpUpdateMoodAndSupply(void* bot, BotState& st, PvpBot& b, unsigned 
     {
         mood.roundStart = now;
         mood.roleLogged = false;
+        if (g_pvpRoundTime < 0 || now - g_pvpRoundTime > 15.0f || now < g_pvpRoundTime)
+        {
+            g_pvpRoundTime = now;
+            g_pvpRoundIdx++;
+            PvpRebuildDeathAreaCost(1);
+            PvpRebuildDeathAreaCost(2);
+        }
     }
     mood.lastPos = here;
     PvpNadeSupply(bot, mood, ps, tier, now);
@@ -388,7 +398,12 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
         }
     }
     else if (planOn && !evading)
+    {
+        g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
+        g_pvpDeathAvoidCounted = false;
         ownMove = PvpPlanMove(bot, st, b, ps, team, me, now, myYaw, still, duck);
+        g_pvpCarefulTeam = 0;
+    }
 
     if (ownMove)
     {
@@ -490,6 +505,14 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     bool planOn = plan.kind != PLAN_NONE;
     if (planOn && !target)
         PvpNadeDecide(bot, b, ps, team, eye, now, tier);
+    else if (!target)
+    {
+        double dt0 = PerfNow();
+        PvpDeathSpotFlash(bot, b, ps, team, eye, now, tier);
+        double dt1 = PerfNow() - dt0;
+        g_pvpT[5] += dt1;
+        g_pvpT[3] -= dt1;
+    }
     if (!planOn && !st.path.empty() && !target)
         st.path.clear();
 
@@ -508,19 +531,40 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         view.state = 0;
         view.about = nullptr;
         int role = 0;
+        g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
+        g_pvpDeathAvoidCounted = false;
         PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role);
+        g_pvpCarefulTeam = 0;
         view.plan = role;
-        double ct = PerfNow();
         float speed = sqrtf(fwd * fwd + side * side);
         float mvYaw = speed > 1.0f ? aim[1] + atan2f(-side, fwd) * RAD : aim[1];
         float gy = 0, gp = 0;
-        bool glance = PvpCorner(bot, b.mood, ps, team, eye, mvYaw, speed > 60.0f, F<float>(v, EV_VANGLE + 4), now, tier, dt, gy, gp);
+        bool slowDown = false;
+        double dt0 = PerfNow();
+        bool deathPreAim = PvpDeathSpotPreAim(bot, b.mood, ps, team, eye, mvYaw, F<float>(v, EV_VANGLE + 4), now, tier,
+                                                dt, gy, gp, slowDown);
         {
+            double dt1 = PerfNow() - dt0;
+            g_pvpT[5] += dt1;
+            g_pvpT[3] -= dt1;
+        }
+        if (slowDown && speed > 1.0f)
+        {
+            fwd *= 0.6f;
+            side *= 0.6f;
+            speed *= 0.6f;
+        }
+        bool glance = false;
+        if (!deathPreAim)
+        {
+            double ct = PerfNow();
+            glance = PvpCorner(bot, b.mood, ps, team, eye, mvYaw, speed > 60.0f, F<float>(v, EV_VANGLE + 4), now, tier,
+                               dt, gy, gp);
             double t = PerfNow() - ct;
             g_pvpT[4] += t;
             g_pvpT[3] -= t;
         }
-        if (glance)
+        if (deathPreAim || glance)
         {
             aim[0] = gp;
             aim[1] = AngleDiff(gy, 0.0f);
@@ -532,7 +576,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             }
             PvpApplyView(v, aim);
             st.driven = true;
-            view.plan = PLAN_CORNER;
+            view.plan = deathPreAim ? PLAN_DEATH_SPOT : PLAN_CORNER;
         }
         return false;
     }

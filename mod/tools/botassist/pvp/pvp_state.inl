@@ -18,10 +18,11 @@ enum PvpPlanKind
     PLAN_TO_SITE,     // the other CTs walking to the site they were given
     PLAN_LET_LEAD,    // a careful T letting a bolder one take the entry
     PLAN_CORNER,      // phase 7: on the move, nobody known, a glance at a hiding spot (a corner) it hasn't cleared
+    PLAN_DEATH_SPOT,  // phase 8: near a recent team death spot, slowing down and pre-aiming the killer's spot
     PLAN_KINDS
 };
 static const char* const g_pvpPlanNames[] = { "", "hold", "wait", "follow", "push", "flank", "investigate", "listen", "search",
-                                              "anchor", "info", "to site", "let lead", "check corner" };
+                                              "anchor", "info", "to site", "let lead", "check corner", "death spot" };
 
 struct PvpSeen
 {
@@ -82,9 +83,15 @@ struct PvpMood
     int nadeKind = 0, nadeStage = 0;
     float nadeStageAt = 0, nadePitch = 0, nadeYaw = 0, nextThrow = 0, suppliedRound = -100;
     bool supplyBought = false;
+    unsigned char nadeMask = 0;
+    float nadeMaskAt = -100;
     int cornerSpot = -1;
     float cornerUntil = 0, cornerFrom = 0, nextCorner = 0, cornerRound = -100, cornerYaw = 0;
-    std::set<int> cleared;
+    std::vector<unsigned char> cleared;
+    int deathSpotId = -1;
+    float deathSpotUntil = 0, deathSpotFrom = 0, deathSpotYaw = 0, deathSpotRound = -100;
+    float nextDeathScan = 0, nextDeathFlash = 0, nextNadeDecide = 0;
+    std::vector<int> deathCleared;
     float lastScanAt = -100;
     void* scanTarget = nullptr;
     void* scanNoticing = nullptr;
@@ -118,8 +125,24 @@ struct PvpNade
     float since;
 };
 
-static std::map<void*, PvpBot> g_pvpBots;
+struct PvpDeathSpot
+{
+    V3 victimPos{};
+    V3 killerPos{};
+    int area = -1;
+    int roundIdx = 0;
+    int id = 0;
+};
+
+static std::unordered_map<void*, PvpBot> g_pvpBots;
 static std::map<void*, PvpNade> g_pvpNades;
+static std::vector<PvpDeathSpot> g_pvpDeathSpots[4];
+static std::vector<float> g_pvpDeathAreaCost[4];
+static int g_pvpRoundIdx = 0;
+static float g_pvpRoundTime = -100;
+static int g_pvpNextDeathSpotId = 0;
+static int g_pvpCarefulTeam = 0;
+static bool g_pvpDeathAvoidCounted = false;
 static std::vector<void*> g_pvpPlayers;
 static float g_pvpPlayersAt = -1;
 static float g_pvpNadesAt = -100;
@@ -139,19 +162,50 @@ static int g_pvpThrowsHe = 0, g_pvpThrowsFlash = 0, g_pvpThrowsSmoke = 0, g_pvpT
 static int g_pvpRoles[PLAN_KINDS] = {};
 static int g_pvpBlinded = 0;
 static int g_pvpNadeTries = 0, g_pvpNadeThrown = 0, g_pvpNadeAborts = 0, g_pvpNadeNoArc = 0, g_pvpNadeBought = 0;
-static double g_pvpT[5] = {};
-static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest", "corners" };
+static double g_pvpT[6] = {};
+static const char* const g_pvpTNames[] = { "trade watch", "grenade watch", "look", "rest", "corners", "death spots" };
 static int g_cornerGlances = 0, g_cornerBlocked = 0, g_cornerPassed = 0, g_cornerTeamSkips = 0;
+static int g_pvpDeathPreAims = 0, g_pvpDeathFlashes = 0, g_pvpDeathAvoids = 0;
 
 static PvpBot& PvpOf(void* bot)
 {
     return g_pvpBots[bot];
 }
 
+static void PvpRebuildDeathAreaCost(int team)
+{
+    if (team != 1 && team != 2)
+        return;
+    auto& spots = g_pvpDeathSpots[team];
+    spots.erase(std::remove_if(spots.begin(), spots.end(),
+                               [](const PvpDeathSpot& s) { return g_pvpRoundIdx - s.roundIdx >= 3; }),
+                spots.end());
+    auto& costs = g_pvpDeathAreaCost[team];
+    costs.assign(g_nav.areas.size(), 0.0f);
+    for (const PvpDeathSpot& s : spots)
+        if (s.area >= 0 && s.area < (int)costs.size())
+            costs[s.area] = 450.0f;
+}
+
+static bool PvpDeathClearedHas(const std::vector<int>& cleared, int id)
+{
+    return std::find(cleared.begin(), cleared.end(), id) != cleared.end();
+}
+
 static void PvpResetAll()
 {
     g_pvpBots.clear();
     g_pvpNades.clear();
+    for (auto& ds : g_pvpDeathSpots)
+        ds.clear();
+    for (auto& dc : g_pvpDeathAreaCost)
+        dc.clear();
+    g_pvpRoundIdx = 0;
+    g_pvpRoundTime = -100;
+    g_pvpNextDeathSpotId = 0;
+    g_pvpCarefulTeam = 0;
+    g_pvpDeathAvoidCounted = false;
+    g_pvpDeathPreAims = g_pvpDeathFlashes = g_pvpDeathAvoids = 0;
     g_pvpPlayers.clear();
     g_pvpPlayersAt = -1;
     g_pvpNadesAt = -100;
@@ -349,10 +403,17 @@ static void PvpReport(float now)
             g_pvpRoles[PLAN_ANCHOR], g_pvpRoles[PLAN_INFO], g_pvpRoles[PLAN_TO_SITE], g_pvpRoles[PLAN_LET_LEAD]);
     for (int& r : g_pvpRoles)
         r = 0;
+    if (g_pvpNextReport > 0 &&
+        (!g_pvpDeathSpots[1].empty() || !g_pvpDeathSpots[2].empty() || g_pvpDeathPreAims || g_pvpDeathFlashes || g_pvpDeathAvoids))
+        Log("pvp control: death spots: %d active (%d T, %d CT), %d pre-aims, %d flashes, %d routes avoided",
+            (int)(g_pvpDeathSpots[1].size() + g_pvpDeathSpots[2].size()), (int)g_pvpDeathSpots[1].size(),
+            (int)g_pvpDeathSpots[2].size(), g_pvpDeathPreAims, g_pvpDeathFlashes, g_pvpDeathAvoids);
+    g_pvpDeathPreAims = g_pvpDeathFlashes = g_pvpDeathAvoids = 0;
     if (g_pvpNextReport > 0)
-        Log("pvp control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0],
+        Log("pvp control: time (ms a second): %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f, %s %.1f", g_pvpTNames[0],
             g_pvpT[0] * 1000.0 / 60.0, g_pvpTNames[1], g_pvpT[1] * 1000.0 / 60.0, g_pvpTNames[2], g_pvpT[2] * 1000.0 / 60.0,
-            g_pvpTNames[3], g_pvpT[3] * 1000.0 / 60.0, g_pvpTNames[4], g_pvpT[4] * 1000.0 / 60.0);
+            g_pvpTNames[3], g_pvpT[3] * 1000.0 / 60.0, g_pvpTNames[4], g_pvpT[4] * 1000.0 / 60.0, g_pvpTNames[5],
+            g_pvpT[5] * 1000.0 / 60.0);
     if (g_pvpNextReport > 0 && (g_cornerGlances || g_cornerPassed))
         Log("pvp control: corners: %d glances at hiding spots, %d spots cleared by walking past, %d not in sight when "
             "chosen, %d left to a teammate who just cleared them (%u hiding spots on the map)",

@@ -275,10 +275,10 @@ static bool PvpCorner(void* bot, PvpMood& md, const Personality& ps, int team, V
     if (g_navSpots.empty())
         return false;
     CornerGridBuild();
-    if (md.cornerRound != md.roundStart)
+    if (md.cornerRound != md.roundStart || md.cleared.size() != g_navSpots.size())
     {
         md.cornerRound = md.roundStart;
-        md.cleared.clear();
+        md.cleared.assign(g_navSpots.size(), 0);
         md.cornerSpot = -1;
     }
     std::vector<float>& tc = g_cornerTeam[team >= 0 && team < 4 ? team : 0];
@@ -295,7 +295,7 @@ static bool PvpCorner(void* bot, PvpMood& md, const Personality& ps, int team, V
             pitch = PitchOf(at - eye) * 0.7f;
             return true;
         }
-        md.cleared.insert(md.cornerSpot);
+        md.cleared[md.cornerSpot] = 1;
         tc[md.cornerSpot] = now;
         md.cornerSpot = -1;
         return false;
@@ -321,11 +321,11 @@ static bool PvpCorner(void* bot, PvpMood& md, const Personality& ps, int team, V
                 const NavHideSpot& hs = g_navSpots[idx];
                 V3 at = hs.pos + V3{ 0, 0, 36 };
                 float dd = Len(at - eye);
-                if (dd > 1200.0f || md.cleared.count(idx) || fabsf(hs.pos.z - (eye.z - 64.0f)) > 160.0f)
+                if (dd > 1200.0f || md.cleared[idx] || fabsf(hs.pos.z - (eye.z - 64.0f)) > 160.0f)
                     continue;
                 if (dd < 150.0f)
                 {
-                    md.cleared.insert(idx);
+                    md.cleared[idx] = 1;
                     tc[idx] = now;
                     g_cornerPassed++;
                     continue;
@@ -627,5 +627,98 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
         return false;
     }
     moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
+    return true;
+}
+
+static float PvpDeathAreaCost(int area)
+{
+    if ((g_pvpCarefulTeam != 1 && g_pvpCarefulTeam != 2) || area < 0)
+        return 0.0f;
+    const auto& costs = g_pvpDeathAreaCost[g_pvpCarefulTeam];
+    if (area < (int)costs.size() && costs[area] > 0.0f)
+    {
+        if (!g_pvpDeathAvoidCounted)
+        {
+            g_pvpDeathAvoidCounted = true;
+            g_pvpDeathAvoids++;
+        }
+        return costs[area];
+    }
+    return 0.0f;
+}
+
+static bool PvpDeathSpotPreAim(void* bot, PvpMood& md, const Personality& ps, int team, V3 eye, float mvYaw, float curYaw,
+                               float now, int tier, float dt, float& yaw, float& pitch, bool& slowDown)
+{
+    slowDown = false;
+    if (team != 1 && team != 2)
+        return false;
+    auto& spots = g_pvpDeathSpots[team];
+    if (spots.empty())
+        return false;
+    if (md.deathSpotRound != md.roundStart)
+    {
+        md.deathSpotRound = md.roundStart;
+        md.deathCleared.clear();
+        md.deathSpotId = -1;
+    }
+    auto findSpot = [&](int id) -> const PvpDeathSpot* {
+        for (const PvpDeathSpot& s : spots)
+            if (s.id == id && g_pvpRoundIdx - s.roundIdx < 3)
+                return &s;
+        return nullptr;
+    };
+    auto aimStep = [&](const V3& killerPos) {
+        V3 to = killerPos - eye;
+        float rate = (240.0f + 40.0f * tier) * dt, d = AngleDiff(YawOf(to), md.deathSpotYaw);
+        md.deathSpotYaw += d > rate ? rate : d < -rate ? -rate : d;
+        yaw = md.deathSpotYaw;
+        pitch = PitchOf(to) * 0.7f;
+        slowDown = true;
+    };
+    if (md.deathSpotId > 0)
+    {
+        const PvpDeathSpot* cur = findSpot(md.deathSpotId);
+        if (cur && now < md.deathSpotUntil && now >= md.deathSpotFrom && Len2D(eye - cur->victimPos) > 110.0f)
+        {
+            aimStep(cur->killerPos);
+            return true;
+        }
+        if (cur)
+        {
+            if (!PvpDeathClearedHas(md.deathCleared, cur->id))
+                md.deathCleared.push_back(cur->id);
+        }
+        md.deathSpotId = -1;
+    }
+    if (now < md.nextDeathScan && now > md.nextDeathScan - 30.0f)
+        return false;
+    md.nextDeathScan = now + 0.25f;
+    const PvpDeathSpot* best = nullptr;
+    float bestD = 450.0f;
+    for (const PvpDeathSpot& s : spots)
+    {
+        if (g_pvpRoundIdx - s.roundIdx >= 3 || PvpDeathClearedHas(md.deathCleared, s.id))
+            continue;
+        if (fabsf(s.victimPos.z - eye.z) > 160.0f)
+            continue;
+        float d = Len2D(s.victimPos - eye);
+        if (d > bestD)
+            continue;
+        if (fabsf(AngleDiff(YawOf(s.killerPos - eye), mvYaw)) > 115.0f)
+            continue;
+        best = &s;
+        bestD = d;
+    }
+    if (!best)
+        return false;
+    md.deathSpotId = best->id;
+    md.deathSpotFrom = now;
+    md.deathSpotUntil = now + 1.2f + 0.6f * ps.caution;
+    md.deathSpotYaw = curYaw;
+    aimStep(best->killerPos);
+    g_pvpDeathPreAims++;
+    if (g_aiDebug)
+        AiLog("pvp: '%s' slows down and pre-aims death spot #%d (%.0f u)", AiName(bot).c_str(), best->id, bestD);
     return true;
 }

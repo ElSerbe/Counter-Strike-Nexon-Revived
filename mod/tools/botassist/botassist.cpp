@@ -830,6 +830,7 @@ static V3 Portal(int ai, int d, int bi)
 }
 
 static float NavWetCost(int area); // Zombie Giant: areas under water cost more
+static float PvpDeathAreaCost(int area); // Phase 8: careful PvP bots avoid recent team death spots
 // points of interest: see nav_tools.inl
 static float PoiAreaCost(int area);
 static bool PoiAvoidAt(V3 at);
@@ -1599,7 +1600,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
                           (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                          NavBlockCost(cur, nb, pathNow);
+                          PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
                 {
                     cost[nb] = c;
@@ -1615,7 +1616,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (r.from != cur || r.to < 0 || closed[r.to] || (NavAreaHurts(r.to) && r.to != goal))
                 continue;
             float c = cost[cur] + Len(r.off - r.on) * 0.25f + RIDE_COST + NavAvoidCost(r.to, pathNow) + PoiAreaCost(r.to) +
-                      NavBlockCost(cur, r.to, pathNow);
+                      PvpDeathAreaCost(r.to) + NavBlockCost(cur, r.to, pathNow);
             if (c < cost[r.to])
             {
                 cost[r.to] = c;
@@ -1638,7 +1639,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 if (p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal))
                     continue;
                 float c = cost[cur] + Len(q.pos - p.pos) + 16.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                          NavBlockCost(cur, nb, pathNow);
+                          PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
                 {
                     cost[nb] = c;
@@ -1658,7 +1659,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal))
                 continue;
             float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                      NavBlockCost(cur, nb, pathNow);
+                      PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
             if (c < cost[nb])
             {
                 cost[nb] = c;
@@ -6738,25 +6739,32 @@ static void HookedStartFrame()
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         ConsoleFrame();
         CommandFile();
-        ZSRiftWatch();
-        Z4Watch();
-        ZB2Watch();
-        ZConWatch();
-        ZWarWatch();
-        GdmWatch();
-        SSWatch();
-        PtnWatch();
-        BeastWatch();
-        ShelterWatch();
+        static int lastFrameMode = -99;
+        int fm = GameMode();
+        bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
+        lastFrameMode = fm;
+        if (runNonPvp)
+        {
+            ZSRiftWatch();
+            Z4Watch();
+            ZB2Watch();
+            ZConWatch();
+            ZWarWatch();
+            GdmWatch();
+            SSWatch();
+            PtnWatch();
+            BeastWatch();
+            ShelterWatch();
+            ItemWatch();
+            AsWatch();
+            HsWatch();
+            ZtFrame();
+            ScFrame();
+            ZgFrame();
+        }
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
-        ItemWatch();
-        AsWatch();
-        HsWatch();
-        ZtFrame();
-        ScFrame();
         NavToolsFrame();
         GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
-        ZgFrame();
         WbFrame();
         KnifeFixFrame();
         GrenadeFixFrame();
@@ -7882,8 +7890,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     st.nextScan = Now() + 1.0f;
                     monsters = st.threat != nullptr;
                 }
+                int gm = GameMode();
+                bool pvp = gm >= 0 && gm <= 7;
                 float stockYaw = aim[1];
-                if (!scenario && ZombieCloakAim(fakeclient, aim, buttons))
+                if (!scenario && !pvp && ZombieCloakAim(fakeclient, aim, buttons))
                 {
                     // the stock AI's move was meant for its own view: keep its direction on the ground for the new
                     // view (turned to a zombie, a bot backing off kept "backwards" and ran into it)
@@ -7904,7 +7914,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ang[1] = aim[1];
                     ang[2] = 0;
                 }
-                if (!scenario && !PtnIsPartner(fakeclient))
+                if (!scenario && (pvp || !PtnIsPartner(fakeclient)))
                 {
                     float f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -7916,7 +7926,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                     // zombies close: backing off comes before orders
                     f = fwd, sd = side, bt = buttons;
-                    if (ZombieFlee(fakeclient, st, aim[1], f, sd, bt))
+                    if (!pvp && ZombieFlee(fakeclient, st, aim[1], f, sd, bt))
                     {
                         fwd = f;
                         side = sd;

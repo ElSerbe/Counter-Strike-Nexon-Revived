@@ -86,6 +86,42 @@ static bool PvpSmokeBlocks(V3 a, V3 b, float now)
     return false;
 }
 
+static unsigned char PvpNadeMask(void* bot, PvpMood& md, float now)
+{
+    if (now - md.nadeMaskAt < 0.5f && now >= md.nadeMaskAt)
+        return md.nadeMask;
+    unsigned char mask = 0;
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        unsigned char* it = pl ? ItemHandle(pl + PLAYER_ITEMS + 16 * 4) : nullptr;
+        for (int n = 0; it && n < 8; n++)
+        {
+            unsigned char* pev = *(unsigned char**)(it + 8);
+            if (pev)
+            {
+                const char* c = String(*(int*)pev);
+                if (c)
+                {
+                    if (strstr(c, "hegrenade"))
+                        mask |= 1;
+                    else if (strstr(c, "flashbang"))
+                        mask |= 2;
+                    else if (strstr(c, "smokegrenade"))
+                        mask |= 4;
+                }
+            }
+            it = ItemHandle(it + ITEM_NEXT);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    md.nadeMask = mask;
+    md.nadeMaskAt = now;
+    return mask;
+}
+
 static bool PvpCarries(void* bot, const char* what)
 {
     __try
@@ -209,6 +245,7 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
             md.suppliedRound = md.roundStart;
             return;
         }
+        md.nadeMaskAt = -100;
         md.supplyBought = true;
         return;
     }
@@ -227,13 +264,17 @@ static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team,
     PvpPlan& plan = b.plan;
     if (md.nadeStage || plan.nadeDone || (now < md.nextThrow && now > md.nextThrow - 60.0f))
         return;
+    if (now < md.nextNadeDecide && now > md.nextNadeDecide - 30.0f)
+        return;
+    md.nextNadeDecide = now + 0.5f;
     bool push = plan.kind == PLAN_PUSH || plan.kind == PLAN_FLANK || plan.kind == PLAN_INVESTIGATE;
     bool hold = plan.kind == PLAN_HOLD || plan.kind == PLAN_WAIT || plan.kind == PLAN_LISTEN;
+    unsigned char nmask = PvpNadeMask(bot, md, now);
     int kind = 0;
     if (push)
-        kind = ps.aggression >= 0.45f && PvpCarries(bot, "flashbang") ? 2 : PvpCarries(bot, "hegrenade") ? 1 : 0;
+        kind = ps.aggression >= 0.45f && (nmask & 2) ? 2 : (nmask & 1) ? 1 : 0;
     else if (hold && (ps.caution >= 0.5f || ps.teamwork >= 0.65f))
-        kind = PvpCarries(bot, "smokegrenade") ? 3 : 0;
+        kind = (nmask & 4) ? 3 : 0;
     if (!kind)
         return;
     V3 spot = plan.spot;
@@ -281,6 +322,60 @@ static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team,
               AiName(plan.enemy).c_str(), d, pitch, g_pvpPlanNames[plan.kind]);
 }
 
+static void PvpDeathSpotFlash(void* bot, PvpBot& b, const Personality& ps, int team, V3 eye, float now, int tier)
+{
+    if ((team != 1 && team != 2) || g_pvpDeathSpots[team].empty() || ps.aggression < 0.55f)
+        return;
+    PvpMood& md = b.mood;
+    if (md.nadeStage || (now < md.nextThrow && now > md.nextThrow - 60.0f))
+        return;
+    if (now < md.nextDeathFlash && now > md.nextDeathFlash - 30.0f)
+        return;
+    md.nextDeathFlash = now + 1.0f;
+    if (!(PvpNadeMask(bot, md, now) & 2))
+        return;
+    float& tl = g_pvpTeamNadeAt[team];
+    if (now - tl < 3.0f && now >= tl)
+        return;
+    for (const PvpDeathSpot& s : g_pvpDeathSpots[team])
+    {
+        if (g_pvpRoundIdx - s.roundIdx >= 3 || PvpDeathClearedHas(md.deathCleared, s.id))
+            continue;
+        float d = Len(s.killerPos - eye);
+        if (d < 350.0f || d > 1400.0f)
+            continue;
+        TraceResult tr;
+        if (Trace(eye, s.killerPos, bot, 1, tr))
+            continue;
+        bool mates = false;
+        PvpForPlayers(s.killerPos, 350.0f, [&](void* m) {
+            if (m != bot && Alive(m) && TeamOf(m) == team)
+                mates = true;
+        });
+        if (mates)
+            continue;
+        V3 to = s.killerPos + V3{ 0, 0, 40 };
+        float pitch;
+        if (!PvpThrowArc(bot, eye, to, pitch))
+            continue;
+        if (!PvpDeathClearedHas(md.deathCleared, s.id))
+            md.deathCleared.push_back(s.id);
+        tl = now;
+        md.nadeKind = 2;
+        md.nadeStage = 1;
+        md.nadeStageAt = now;
+        md.nadePitch = pitch;
+        md.nadeYaw = YawOf(to - eye);
+        md.nextThrow = now + 25.0f - 2.0f * (tier > 2 ? tier - 2 : 0);
+        g_pvpNadeTries++;
+        g_pvpDeathFlashes++;
+        FakeCommand(bot, g_pvpNadeClass[2]);
+        if (g_aiDebug)
+            AiLog("pvp: '%s' flashes death spot #%d killer angle (%.0f u)", AiName(bot).c_str(), s.id, d);
+        return;
+    }
+}
+
 static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, float& fwd, float& side, unsigned short& buttons,
                          float now)
 {
@@ -308,7 +403,7 @@ static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, 
     if (md.nadeStage == 1 && holding)
         md.nadeStage = 2, md.nadeStageAt = now, in = 0;
     else if (md.nadeStage == 2 && pinned && in > 0.3f)
-        md.nadeStage = 3, md.nadeStageAt = now, in = 0, g_pvpNadeThrown++;
+        md.nadeStage = 3, md.nadeStageAt = now, in = 0, g_pvpNadeThrown++, md.nadeMaskAt = -100;
     else if (md.nadeStage == 2 && in > 1.5f)
     {
         g_pvpNadeAborts++;
