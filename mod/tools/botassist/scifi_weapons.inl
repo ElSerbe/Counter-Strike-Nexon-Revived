@@ -228,38 +228,41 @@ static float SfProp(void* weapon, int offset, float fallback)
     return v == v ? v : fallback; // (NaN)
 }
 
-// a living FL_MONSTER anywhere on the map (checked at most every 2 s): the room's monsters decide the
-// numbers, not its id. The reference's own trace: a sandbox (mode 55, in no zombie list, the training
-// dummies' room) charged "+1 every 0.10 s" and leapt at 930 u/s - the zombie rows - while a mode-15
-// zombie room without monster entities charged 0.25 s, the pvp rows (13:28, 15:56). So the mode list is
-// gone from here: what follows is the room's monster content. The dummies are FL_MONSTER and alive but
-// takedmg 0, so this is looser than IsLivingMonster on purpose.
-static bool SfMonstersLive()
+// v0.62: the variant is the launcher's own classifier, decompiled 2026-12-01 (its FUN_0043cf00): the
+// ROOM'S MODE ID against its .data lists - 25 zombie modes (DAT_00777000, the same set as botassist's
+// ZOMBIE_MODES) and 4 scenario modes (DAT_00777100 = {15,17,48,59}) - and NOTHING else, no monster
+// scan at all. v0.60's SfMonstersLive (a living FL_MONSTER) was the wrong rule twice over: the
+// playroom's spawned zombies are fake-client PLAYERS (census flags 0x2208, no FL_MONSTER), so the
+// sandbox (mode 55) read "pvp" and every number went weak (damage 11 against 17000-HP zombies, leap
+// 760, hover 1.5 s - the user, 2026-12-01) while the reference's own trace in the SAME room charged
+// the zombie rows (pulse 329, leap 930 u/s, glide 4.00 s - mode 55 IS in its list); and a monster-less
+// mode-15 room charged 0.25 s / 1.50 s because 15 is in the SCENARIO list, not because "no monsters".
+static int SfVariant()
 {
-    static float next = 0;
-    static bool live = false;
-    if (Now() >= next)
+    static int last = -1;
+    int mode = GameMode();
+    int v = (mode == 15 || mode == 17 || mode == 48 || mode == 59) ? 2 : (ZombieMode(mode) ? 1 : 0);
+    if (v != last) // the skill's rule: log the chosen numbers and the reason they were chosen
     {
-        next = Now() + 2.0f;
-        bool was = live;
-        live = false;
-        V3 center = { 0, 0, 0 };
-        ForEntitiesNear(center, 100000.0f, [&](void* e) {
-            live |= (F<int>(Vars(e), EV_FLAGS) & FL_MONSTER) != 0 && Alive(e);
-        });
-        if (live != was) // the skill's rule: log the chosen numbers and the reason they were chosen
-            Log("sci-fi weapons: damage numbers -> %s (%s)", live ? "zombie" : "pvp",
-                live ? "a living FL_MONSTER is on the map" : "no living monster on the map");
+        Log("sci-fi weapons: damage numbers -> %s (mode %d: %s)",
+            v == 2 ? "scenario" : v == 1 ? "zombie" : "pvp", mode,
+            v == 2 ? "the launcher's scenario list {15,17,48,59}"
+                   : v == 1 ? "the launcher's zombie-mode list" : "in no list");
+        last = v;
     }
-    return live;
+    return v;
 }
 
-// a number with its three versions: the others / zombie modes / scenario (co-op); a room with a living
-// monster takes the zombie version, whatever its mode id (SfMonstersLive above)
+// a number with its three versions: the others / zombie modes / scenario; the variant follows the
+// launcher's mode-id classifier (SfVariant above), never the room's monster content
 static float SfPropMode(void* weapon, int pvp, int zombie, int scenario, float fPvp, float fZombie, float fScenario)
 {
-    return CoopMode() ? SfProp(weapon, scenario, fScenario)
-                      : SfMonstersLive() ? SfProp(weapon, zombie, fZombie) : SfProp(weapon, pvp, fPvp);
+    switch (SfVariant())
+    {
+    case 2: return SfProp(weapon, scenario, fScenario);
+    case 1: return SfProp(weapon, zombie, fZombie);
+    default: return SfProp(weapon, pvp, fPvp);
+    }
 }
 
 // ---------------------------------------------------------------- Gravity Repulsor
@@ -402,6 +405,9 @@ struct SfFx
     bool loop = false;
     float scale0 = 0, scale1 = 0, scaleTime = 0; // a growing ring: scale0 -> scale1 over scaleTime s (from its start)
     int spin = 0;                                // degrees a second around the vertical (the Abyss's pulse ring)
+    float spinBase = 0;                          // where the spin starts (the shooter's yaw at the shot)
+    void* follow = nullptr;                      // the pulse ring: the shooter's pev it stays on (its tick moves it)
+    int frame0 = -1, frame1 = -1;                // the launcher's ring frames: held, the end frame in the last 0.05 s
 };
 static std::vector<SfFx> g_sfFx;
 
@@ -451,26 +457,10 @@ static void SfFxSpawn(V3 at, const char* model, const char* sound, float life)
     }
 }
 
-// the round's flat ring where it lands: the oriented sprite on an entity lying flat (pitch 90), additive
-static void SfLsgRing(bool ex, V3 at, float scale)
-{
-    if (!g_lsgRing[ex ? 1 : 0] || !SfLsgFxReady())
-        return;
-    SfFxSpawn(at, kLsgRing[ex ? 1 : 0], nullptr, 0.5f);
-    if (g_sfFx.empty())
-        return;
-    SfFx& f = g_sfFx.back();
-    unsigned char* v = Vars(f.edict);
-    float* ang = (float*)(v + EV_ANGLES);
-    ang[0] = 90.0f, ang[1] = 0, ang[2] = 0;
-    F<float>(v, SF_EV_FRAMERATE) = 0;
-    F<float>(v, SF_EV_SCALE) = scale;
-    F<int>(v, SF_EV_RENDERMODE) = 5; // kRenderTransAdd
-    F<float>(v, SF_EV_RENDERAMT) = 255.0f;
-    f.start = Now();
-    f.fps = 30.0f;
-    f.frames = 15;
-}
+// v0.62: SfLsgRing (a flat copy of the ring where each round lands) is GONE: the launcher's landing
+// (its FUN_00462f30, decompiled) draws only the hit sprite, plays the -1_exp sound and damages - the
+// flat _h.spr belongs to the SHOT's pulse ring around the shooter and nowhere else (the user,
+// 2026-12-01: the horizontal ring turned up at the projectile's explosion instead of around him).
 
 // the launcher's sprite temp entity (type 0x11, its pulse-ring fallback): a view-parallel sprite at a
 // point, sent to one player. Exactly two bytes after the sprite - TE 3 (the explosion) takes four, and a
@@ -490,43 +480,51 @@ static void SfTeSprite(int spriteIndex, void* playerEdict, const float* at)
     g_MessageEnd();
 }
 
-// the pulse ring around the shooter (the launcher's trace, 2026-11-27: "pulse ring sprites/ef_leapstrikegunex_explo_h.spr
-// (flat, oriented sprite) expanding from the shooter to 260 u in 0.08 s, shown 0.80 s, following him, seen by everybody";
-// "Abyss pulse ring spinning at 360 degrees a second"). The launcher's own numbers (read out of its .data, 2026-12-01):
-// out to 180 u (DAT_00777944) as the Gravity ring, 260 u (DAT_00777948) as the Abyss one, in 0.16 s (DAT_007779fc) /
-// 0.08 s (DAT_00777a00), both shown 0.80 s (DAT_00779e0/e4). 260 u of a 256-px sprite = scale 1.0, from 0.25. The entity
-// (the launcher's recipe) carries the flat, following, spinning ring; the TE 0x11 copy is the launcher's own
-// belt-and-braces fallback, so the ring shows even if a sprite on an entity would not.
+// the pulse ring around the shooter (the launcher's spawner FUN_00463de0 + its tick FUN_00463b30, both
+// decompiled 2026-12-01): an info_target in MOVETYPE_NOCLIP - NOT MOVETYPE_FOLLOW, whose physics
+// overwrites the entity's angles with the player's every frame and stood v0.61's ring up vertical (the
+// user, 2026-12-01) - flat (pitch 90), additive, at the shooter's ORIGIN (its tick: UTIL_SetOrigin(ring,
+// &shooter->origin) + the shooter's velocity copied, so botassist moves it in SfFxFrame). The launcher's
+// own numbers, read out of its .data: out to 180 u (Gravity) / 260 u (Abyss) in 0.16 / 0.08 s (scaleTime
+// DAT_007779fc), shown 0.80 s (DAT_007779e0), frames 2 -> 12 / 7 -> 13 (DAT_007778e8 / DAT_00777a04,
+// held then the end frame in the last 0.05 s), its scale (maxR * frac + 12) / (frameScale * 256) with
+// frameScale 0.270 / 0.250 (DAT_00777958: variant * 15 + frame), and the Abyss spins 360 degrees a
+// second FROM THE SHOOTER'S YAW at the shot.
 static void SfLsgPulseRing(void* player, bool ex)
 {
     if (!SfLsgFxReady())
         return;
-    V3 eye = Eye(player);
     if (g_lsgRing[ex ? 1 : 0])
     {
         // v0.60: g_lsgRing is an OPEN verdict now, not an existence one - an entity whose sprite
         // never loads renders nothing and the client re-tries the failed load every frame (that
         // was the lag while firing); the entity is only made when the FS can serve the sprite
+        V3 at = Origin(player); // the launcher: at the shooter's origin, not his eyes
         size_t before = g_sfFx.size();
-        SfFxSpawn(eye, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
+        SfFxSpawn(at, kLsgRing[ex ? 1 : 0], nullptr, 0.80f);
         if (g_sfFx.size() != before)
         {
             SfFx& f = g_sfFx.back();
             unsigned char* v = Vars(f.edict);
-            F<int>(v, LSG_EV_MOVETYPE) = SF_MOVETYPE_FOLLOW; // follows the shooter
-            F<void*>(v, SF_EV_AIMENT) = *(void**)(Vars(player) + EV_CONTAINING_ENTITY);
+            unsigned char* pv = Vars(player);
             float* ang = (float*)(v + EV_ANGLES);
-            ang[0] = 90.0f, ang[1] = 0, ang[2] = 0; // flat
+            ang[0] = 90.0f;                                  // flat (re-asserted every frame in SfFxFrame)
+            f.spinBase = ex ? *(float*)(pv + EV_VANGLE + 4) : 0; // the Abyss spins from the shooter's yaw
+            ang[1] = f.spinBase, ang[2] = 0;
             F<int>(v, SF_EV_RENDERMODE) = 5;
-            F<float>(v, SF_EV_RENDERAMT) = 230.0f;
+            F<float>(v, SF_EV_RENDERAMT) = 255.0f;
             F<float>(v, SF_EV_FRAMERATE) = 0;
             f.start = Now();
-            f.scale0 = 0.25f;
-            f.scale1 = ex ? 260.0f / 256.0f : 180.0f / 256.0f; // v0.61: out to 260 u (Abyss) / 180 u (Gravity)
-            f.scaleTime = ex ? 0.08f : 0.16f;                 // (the launcher's .data: 180.0 / 260.0 u, 0.16 / 0.08 s)
+            f.follow = pv; // the ring rides the shooter (NOCLIP: SfFxFrame places it, no FOLLOW physics)
+            f.frame0 = ex ? 7 : 2, f.frame1 = ex ? 13 : 12;
+            float maxR = ex ? 260.0f : 180.0f, fs = ex ? 0.250f : 0.270f; // DAT_00777944 / DAT_00777958
+            f.scale0 = 12.0f / (fs * 256.0f);                // (the launcher: (maxR * frac + 12) / (fs * 256))
+            f.scale1 = (maxR + 12.0f) / (fs * 256.0f);
+            f.scaleTime = ex ? 0.08f : 0.16f;
             f.spin = ex ? 360 : 0;
         }
     }
+    V3 eye = Eye(player);
     float at[3] = { eye.x, eye.y, eye.z };
     // the TE copy uses the game's OWN ring sprite (in the packs, always openable). v0.61: it goes out only
     // when the flat sprite could not be served (the launcher's own fallback condition: "%s missing on this
@@ -599,17 +597,37 @@ static void SfFxFrame(float now)
         bool alive = f.level == g_nav.level && *(int*)f.edict == 0 && PrivateOf(f.edict) == f.priv;
         if (alive && now < f.until)
         {
+            unsigned char* v = Vars(f.edict);
             if (f.frames)
-                F<float>(Vars(f.edict), SF_EV_FRAME) =
+                F<float>(v, SF_EV_FRAME) =
                     f.loop ? fmodf((now - f.start) * f.fps, (float)f.frames)
                            : (std::min)((float)(f.frames - 1), (now - f.start) * f.fps);
+            if (f.frame0 >= 0) // the launcher's ring frames (FUN_00463a60): held, the end frame in the last 0.05 s
+                F<float>(v, SF_EV_FRAME) = (f.until - now) > 0.05f ? (float)f.frame0 : (float)f.frame1;
             if (f.scaleTime > 0) // the pulse ring grows from scale0 to scale1 in scaleTime s
-                F<float>(Vars(f.edict), SF_EV_SCALE) =
+                F<float>(v, SF_EV_SCALE) =
                     f.scale0 + (f.scale1 - f.scale0) * (std::min)(1.0f, (now - f.start) / f.scaleTime);
-            if (f.spin) // the Abyss ring spins around the vertical
+            if (f.follow) // the launcher's ring tick (FUN_00463b30): onto the shooter, with his velocity
             {
-                float* ang = (float*)(Vars(f.edict) + EV_ANGLES);
-                ang[1] = fmodf(f.spin * (now - f.start), 360.0f);
+                unsigned char* fp = (unsigned char*)f.follow;
+                void* fed = nullptr;
+                if (Readable(fp, EV_CONTAINING_ENTITY + 4))
+                    fed = *(void**)(fp + EV_CONTAINING_ENTITY); // the edict's first dword is its free flag
+                if (fed && Readable((unsigned char*)fed, 4) && *(int*)fed == 0)
+                {
+                    float o[3] = { *(float*)(fp + EV_ORIGIN), *(float*)(fp + EV_ORIGIN + 4),
+                                   *(float*)(fp + EV_ORIGIN + 8) };
+                    ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(v, o); // the game's own link
+                    *(V3*)(v + EV_VELOCITY) = *(V3*)(fp + EV_VELOCITY);
+                }
+                else
+                    f.follow = nullptr; // the shooter is gone: the ring stays where it was
+            }
+            if (f.spin) // the Abyss ring spins around the vertical, from the shooter's yaw at the shot
+            {
+                float* ang = (float*)(v + EV_ANGLES);
+                ang[0] = 90.0f; // flat, re-asserted (nothing else may tilt it)
+                ang[1] = fmodf(f.spinBase + f.spin * (now - f.start), 360.0f);
             }
             i++;
             continue;
@@ -713,9 +731,10 @@ static void SfLsgRoundsFrame(float now)
                         SfKnock(e, r.at, kb, 0);
                     });
                 GunBlast(h, r.playerPev, r.damage, r.radius, 0);
+                // v0.62: the launcher's landing (FUN_00462f30) draws the hit sprite, plays the sound
+                // and damages - the flat ring and the shoot sprite are gone from here (the ring is
+                // the SHOT's, around the shooter; the shoot sprite is a muzzle effect)
                 SfLsgSprite(r.ex, LSG_FX_HIT, r.at, 6, 30);
-                SfLsgSprite(r.ex, LSG_FX_SHOOT, r.at, 4, 40);
-                SfLsgRing(r.ex, r.at, 0.8f);
                 // (v0.60: 0.10 s - the sound is emitted at the spawn itself, the entity has no other
                 // job, and a shorter life leaves less around while firing continuously)
                 SfFxSpawn(r.at, nullptr, r.ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 0.10f);
@@ -736,17 +755,14 @@ static void SfLsgRoundsFrame(float now)
 // Anti-Graviton ends"); after landing the gauge was at about 25%. Hover and fall go through the player's own gravity
 // (pev +0x12c: the client predicts it, no jerks), the leap is one push.
 static const int SF_EV_GRAVITY = 0x12c;
-// The game's numbers (LEAPSTRIKEGUN_prop): the gauge gains 1 every GaugeChargeInterval (0.25 s, zombie 0.1 s: the
-// video's 10 s); the leap goes at LeapSpeed (760 / 930 zombie / 500 scenario) for LeapTime (0.75 s), at least
-// LeapMinPitch (25 degrees) up; its blast covers LeapExploRadius (4 m) with AModeExploDamage (11 / 314 / 666); the
-// strike's landing covers AModeExploRadius (10 m) with AModeExploDamage x AModeExploDamageBModeRatio (x2); the landing
-// gives back up to MaxSpecialCharge (80). The hover's grant follows the variant like every other number:
-// the launcher's own trace prints "Anti-Graviton: gliding 4.00 s, gravity 0.01, max 290 u/s" in the room
-// with monsters (mode 55) and "gliding 1.50 s" in a monster-less one (mode 15) - the video's "about 6 s"
-// is retired (v0.60).
+// the hover's grant follows the variant like every other number: the launcher's own trace prints
+// "Anti-Graviton: gliding 4.00 s, gravity 0.01, max 290 u/s" in the sandbox (mode 55, in its zombie
+// list) and "gliding 1.50 s" in a mode-15 room (in its SCENARIO list) - so 4.0 s zombie, 1.5 s the
+// others (v0.62: the variant is the mode-id classifier, SfVariant; the video's "about 6 s" is retired
+// since v0.60)
 static float SfLsgHoverS()
 {
-    return SfMonstersLive() ? 4.0f : 1.5f;
+    return SfVariant() == 1 ? 4.0f : 1.5f;
 }
 // the glide's horizontal speed cap (the same trace, in BOTH variants: "max 290 u/s"): the leap's
 // leftover 760-930 u/s is capped so the glide steers - uncapped it carried the player sideways
@@ -828,17 +844,28 @@ static void SfLsgStrike(void* player, void* weapon, SfPlayer& s, float now)
     SfLsgAttach(player, s, "fall");
 }
 
-// where the leap goes: the aim's pitch, at least half of LeapMinPitch up (the launcher's own log line:
-// "Repulser Leap aimed low: raised to the lowest pitch, 12.5 degrees up (LeapMinPitch 25 x 0.5)" and its
-// live leaps, "930 u/s for 0.75 s, pitch 28" / "500 u/s ... pitch 39": the aim's pitch, clamped, its speed)
-static V3 SfLsgLeapVelocity(void* player, void* weapon)
+// where the leap goes: the player's v_angle pitch (the launcher's FUN_00460d00 reads pev+0x74 DIRECTLY,
+// no punchangle - a just-fired kick must not skew the launch), clamped up. The launcher clamps to HALF
+// LeapMinPitch ("Repulser Leap aimed low: raised to the lowest pitch, 12.5 degrees up (LeapMinPitch 25
+// x 0.5)" - the 0.5 is its own .data multiplier); the game's prop is the FULL 25 degrees, and the user's
+// video of the real weapon ("the leap takes the player up to the training room's ceiling", ~300 u) needs
+// it: 930 u/s x sin 25 rises ~295 u in the 0.75 s leap, while half the clamp barely lifts 150 u and reads
+// as a dash the way the camera points (the user, 2026-12-01: "it should go up, it follows the camera").
+// Aiming up steeper still follows the aim. The pitch is logged with the leap, like the launcher's line.
+static V3 SfLsgLeapVelocity(void* player, void* weapon, float* pitchOut)
 {
-    V3 aim = SfAim(player);
-    float flat = sqrtf(aim.x * aim.x + aim.y * aim.y);
-    float pitch = atan2f(aim.z, flat), minPitch = 0.5f * SfProp(weapon, LSGP_LEAP_MIN_PITCH, 25.0f) / RAD;
+    unsigned char* v = Vars(player);
+    float pitch = -*(float*)(v + EV_VANGLE) / RAD; // v_angle.x: GoldSrc pitch, positive is down
+    float yaw = *(float*)(v + EV_VANGLE + 4) / RAD;
+    float minPitch = SfProp(weapon, LSGP_LEAP_MIN_PITCH, 25.0f) / RAD;
     if (pitch < minPitch)
+    {
         pitch = minPitch;
-    float yaw = atan2f(aim.y, aim.x);
+        Log("repulsor: leap aimed low: raised to the lowest pitch, %.1f degrees up (LeapMinPitch %.0f)",
+            minPitch * RAD, SfProp(weapon, LSGP_LEAP_MIN_PITCH, 25.0f));
+    }
+    if (pitchOut)
+        *pitchOut = pitch * RAD;
     float speed = SfPropMode(weapon, LSGP_LEAP_SPEED, LSGP_LEAP_SPEED_Z, LSGP_LEAP_SPEED_S, 760.0f, 930.0f, 500.0f);
     return V3{ cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch) } * speed;
 }
@@ -944,9 +971,11 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             SfFxSpawn(Origin(player) - V3{ 0, 0, 34 },
                       s.lsgEx ? "models/ef_leapstrikegunex_jumpfx.mdl" : "models/ef_leapstrikegun_jumpfx.mdl", nullptr, 1.1f);
             SfLsgAttach(player, s, "jumpdash");
-            s.leapVel = SfLsgLeapVelocity(player, weapon);
+            float leapPitch = 0;
+            s.leapVel = SfLsgLeapVelocity(player, weapon, &leapPitch);
             s.leapFor = SfPropMode(weapon, LSGP_LEAP_TIME, LSGP_LEAP_TIME_Z, LSGP_LEAP_TIME_S, 0.75f, 0.75f, 0.75f);
-            Log("repulsor: Repulser Leap: blast %d hit(s), %.0f u/s for %.2f s", s.leapHits, Len(s.leapVel), s.leapFor);
+            Log("repulsor: Repulser Leap: blast %d hit(s), %.0f u/s for %.2f s, pitch %.0f", s.leapHits,
+                Len(s.leapVel), s.leapFor, leapPitch);
             vel[0] = s.leapVel.x, vel[1] = s.leapVel.y, vel[2] = s.leapVel.z;
             // v0.61 (the user, 2026-12-01: the leap went flat where he looked, not diagonally up): the
             // launcher's own push (f_leap) writes the velocity once, with the player's gravity made 0.03125
@@ -1010,16 +1039,18 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             s.lsgLowGravity = false;
             s.phase = 0;
         }
-        else if (now - s.phaseAt >= SfLsgHoverS() || ground)
+        else if (now - s.phaseAt >= SfLsgHoverS() || (ground && now - s.phaseAt > 0.2f))
             SfLsgStrike(player, weapon, s, now); // the hover ended with the gun in hand: the strike goes off by itself
         else
         {
-            // v0.60, the launcher's trace ("max 290 u/s"): the glide's horizontal speed is capped
-            float h = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]);
-            if (h > LSG_GLIDE_MAX)
-                vel[0] *= LSG_GLIDE_MAX / h, vel[1] *= LSG_GLIDE_MAX / h;
-            if (vel[2] < -40.0f || vel[2] > 40.0f)
-                vel[2] *= 0.5f;
+            // v0.62, the launcher's glide tick (FUN_00462590, phase 2, decompiled): EVERY frame the
+            // velocity IS the current view's horizontal at the glide cap, with vz zeroed - a free
+            // flight steered by looking (v0.61 kept the leap's leftover direction and only damped it,
+            // so the hover went where the leap had pointed, not where the player steered)
+            float p = *(float*)(v + EV_VANGLE) / RAD, y = *(float*)(v + EV_VANGLE + 4) / RAD;
+            vel[0] = LSG_GLIDE_MAX * cosf(p) * cosf(y);
+            vel[1] = LSG_GLIDE_MAX * cosf(p) * sinf(y);
+            vel[2] = 0;
             if (now >= s.lsgAttRenew)
             {
                 SfLsgAttach(player, s, "flying"); // (its 91 frames don't loop by themselves)
