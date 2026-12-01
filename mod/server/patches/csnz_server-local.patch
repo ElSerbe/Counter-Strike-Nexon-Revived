@@ -7339,10 +7339,10 @@ index 294872b..0166467 100644
  	
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..7ca282e
+index 0000000..fefa970
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,835 @@
+@@ -0,0 +1,961 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -7435,17 +7435,37 @@ index 0000000..7ca282e
 +	ordered_json j;
 +	j["succeed"] = succeed;
 +	j["result"] = result;
-+	resp.body = j.dump();
++	resp.body = j.dump(-1, ' ', false, json::error_handler_t::replace);
 +	return resp;
 +}
 +
-+// the description the client sends back (a copy of a map) starts with the code DescriptionWithCode put there
++// the description the client sends back (a copy or edit of a map) may start with the code DescriptionWithCode put there
 +static string StripCode(const string& desc)
 +{
 +	if (desc.rfind("Share code: ", 0) != 0)
 +		return desc;
-+	size_t sep = desc.find("  -  ");
-+	return sep == string::npos ? "" : desc.substr(sep + 5);
++	size_t pos = 12;
++	while (pos < desc.size() && desc[pos] != ' ')
++		pos++;
++	while (pos < desc.size() && desc[pos] == ' ')
++		pos++;
++	if (pos < desc.size() && desc[pos] == '-')
++	{
++		pos++;
++		while (pos < desc.size() && desc[pos] == ' ')
++			pos++;
++	}
++	return desc.substr(pos);
++}
++
++static string CapUtf8(const string& s, size_t maxBytes)
++{
++	if (s.size() <= maxBytes)
++		return s;
++	size_t n = maxBytes;
++	while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80)
++		n--;
++	return s.substr(0, n);
 +}
 +
 +void CVoxelManager::LoadStudio()
@@ -7468,7 +7488,7 @@ index 0000000..7ca282e
 +{
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	string path = string(STUDIO_DIR) + "/slots.json";
-+	if (!WriteFile(path + ".tmp", m_Studio.dump(1, '\t')))
++	if (!WriteFile(path + ".tmp", m_Studio.dump(1, '\t', false, json::error_handler_t::replace)))
 +	{
 +		Logger().Error("Studio: can't write %s\n", path.c_str());
 +		return;
@@ -8094,6 +8114,112 @@ index 0000000..7ca282e
 +
 +		reply->WriteUInt8(0); // ok
 +		WriteSlotInfo(reply, ClientSlot(slot));
++		socket->Send(reply);
++		return true;
++	}
++	case 1:
++	{
++		// edit map details (title, description, permission, thumbnail, etc.): SlotInfo -> u8 status [, SlotInfo]
++		ordered_json req = ReadSlotInfo(msg);
++		lock_guard<recursive_mutex> lock(m_StudioMutex);
++
++		string slotId = req.value("id", "");
++		ordered_json* s = slotId.empty() ? NULL : FindSlot(slotId);
++
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Voxel);
++		reply->BuildHeader();
++		reply->WriteUInt8(1);
++		if (!s || s->value("deleted", false) || s->value("owner", 0) != user->GetID())
++		{
++			Logger().Warn("Studio: %s can't edit map %s (not theirs)\n", user->GetUsername().c_str(), slotId.c_str());
++			reply->WriteUInt8(1);
++			socket->Send(reply);
++			return true;
++		}
++		if (req.contains("title"))
++		{
++			string title = req.value("title", "");
++			if (title.find_first_not_of(' ') == string::npos)
++			{
++				reply->WriteUInt8(1);
++				socket->Send(reply);
++				return true;
++			}
++			(*s)["title"] = CapUtf8(title, 120);
++		}
++		if (req.contains("description"))
++			(*s)["description"] = CapUtf8(StripCode(req.value("description", "")), 500);
++		if (req.contains("permission"))
++			(*s)["permission"] = req.value("permission", 0);
++		if (req.contains("image_id"))
++		{
++			string img = req.value("image_id", "");
++			if (img.empty() || SafeId(img))
++				(*s)["image_id"] = img;
++		}
++		if (req.contains("resource_mode"))
++			(*s)["resource_mode"] = req.value("resource_mode", 0);
++		if (req.contains("resource_max_player"))
++			(*s)["resource_max_player"] = req.value("resource_max_player", 16);
++		if (req.contains("slot_category"))
++			(*s)["slot_category"] = req.value("slot_category", 0);
++
++		(*s)["updated"] = (long long)time(NULL);
++		SaveStudio();
++		Logger().Info("Studio: %s updated map %s '%s'\n", user->GetUsername().c_str(), slotId.c_str(),
++			s->value("title", "").c_str());
++
++		reply->WriteUInt8(0);
++		WriteSlotInfo(reply, ClientSlot(*s));
++		socket->Send(reply);
++		return true;
++	}
++	case 2:
++	{
++		// delete map from Studio [Creation]: string slot id -> u8 status
++		string slotId = msg->ReadString();
++		lock_guard<recursive_mutex> lock(m_StudioMutex);
++
++		ordered_json* s = slotId.empty() ? NULL : FindSlot(slotId);
++
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Voxel);
++		reply->BuildHeader();
++		reply->WriteUInt8(2);
++		if (!s || s->value("deleted", false) || s->value("owner", 0) != user->GetID())
++		{
++			Logger().Warn("Studio: %s can't delete map %s (not theirs)\n", user->GetUsername().c_str(), slotId.c_str());
++			reply->WriteUInt8(1);
++			socket->Send(reply);
++			return true;
++		}
++
++		string rid = s->value("resource_id", "");
++		string iid = s->value("image_id", "");
++		for (size_t i = 0; i < m_Studio["slots"].size(); i++)
++		{
++			if (&m_Studio["slots"][i] == s)
++			{
++				m_Studio["slots"].erase(i);
++				break;
++			}
++		}
++		bool ridUsed = false, iidUsed = false;
++		for (auto& other : m_Studio["slots"])
++		{
++			if (!rid.empty() && other.value("resource_id", "") == rid)
++				ridUsed = true;
++			if (!iid.empty() && other.value("image_id", "") == iid)
++				iidUsed = true;
++		}
++		if (!ridUsed && SafeId(rid) && rid.rfind("tmpl_", 0) != 0)
++			remove((string(STUDIO_DIR) + "/resources/" + rid + ".vxl").c_str());
++		if (!iidUsed && SafeId(iid) && iid.rfind("tmpl_", 0) != 0)
++			remove((string(STUDIO_DIR) + "/images/" + iid + ".vmg").c_str());
++
++		SaveStudio();
++		Logger().Info("Studio: %s deleted map %s\n", user->GetUsername().c_str(), slotId.c_str());
++
++		reply->WriteUInt8(0);
 +		socket->Send(reply);
 +		return true;
 +	}
