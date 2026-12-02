@@ -7339,10 +7339,10 @@ index 294872b..0166467 100644
  	
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..7ca282e
+index 0000000..fefa970
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,835 @@
+@@ -0,0 +1,961 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -7435,17 +7435,37 @@ index 0000000..7ca282e
 +	ordered_json j;
 +	j["succeed"] = succeed;
 +	j["result"] = result;
-+	resp.body = j.dump();
++	resp.body = j.dump(-1, ' ', false, json::error_handler_t::replace);
 +	return resp;
 +}
 +
-+// the description the client sends back (a copy of a map) starts with the code DescriptionWithCode put there
++// the description the client sends back (a copy or edit of a map) may start with the code DescriptionWithCode put there
 +static string StripCode(const string& desc)
 +{
 +	if (desc.rfind("Share code: ", 0) != 0)
 +		return desc;
-+	size_t sep = desc.find("  -  ");
-+	return sep == string::npos ? "" : desc.substr(sep + 5);
++	size_t pos = 12;
++	while (pos < desc.size() && desc[pos] != ' ')
++		pos++;
++	while (pos < desc.size() && desc[pos] == ' ')
++		pos++;
++	if (pos < desc.size() && desc[pos] == '-')
++	{
++		pos++;
++		while (pos < desc.size() && desc[pos] == ' ')
++			pos++;
++	}
++	return desc.substr(pos);
++}
++
++static string CapUtf8(const string& s, size_t maxBytes)
++{
++	if (s.size() <= maxBytes)
++		return s;
++	size_t n = maxBytes;
++	while (n > 0 && ((unsigned char)s[n] & 0xc0) == 0x80)
++		n--;
++	return s.substr(0, n);
 +}
 +
 +void CVoxelManager::LoadStudio()
@@ -7468,7 +7488,7 @@ index 0000000..7ca282e
 +{
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	string path = string(STUDIO_DIR) + "/slots.json";
-+	if (!WriteFile(path + ".tmp", m_Studio.dump(1, '\t')))
++	if (!WriteFile(path + ".tmp", m_Studio.dump(1, '\t', false, json::error_handler_t::replace)))
 +	{
 +		Logger().Error("Studio: can't write %s\n", path.c_str());
 +		return;
@@ -8094,6 +8114,112 @@ index 0000000..7ca282e
 +
 +		reply->WriteUInt8(0); // ok
 +		WriteSlotInfo(reply, ClientSlot(slot));
++		socket->Send(reply);
++		return true;
++	}
++	case 1:
++	{
++		// edit map details (title, description, permission, thumbnail, etc.): SlotInfo -> u8 status [, SlotInfo]
++		ordered_json req = ReadSlotInfo(msg);
++		lock_guard<recursive_mutex> lock(m_StudioMutex);
++
++		string slotId = req.value("id", "");
++		ordered_json* s = slotId.empty() ? NULL : FindSlot(slotId);
++
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Voxel);
++		reply->BuildHeader();
++		reply->WriteUInt8(1);
++		if (!s || s->value("deleted", false) || s->value("owner", 0) != user->GetID())
++		{
++			Logger().Warn("Studio: %s can't edit map %s (not theirs)\n", user->GetUsername().c_str(), slotId.c_str());
++			reply->WriteUInt8(1);
++			socket->Send(reply);
++			return true;
++		}
++		if (req.contains("title"))
++		{
++			string title = req.value("title", "");
++			if (title.find_first_not_of(' ') == string::npos)
++			{
++				reply->WriteUInt8(1);
++				socket->Send(reply);
++				return true;
++			}
++			(*s)["title"] = CapUtf8(title, 120);
++		}
++		if (req.contains("description"))
++			(*s)["description"] = CapUtf8(StripCode(req.value("description", "")), 500);
++		if (req.contains("permission"))
++			(*s)["permission"] = req.value("permission", 0);
++		if (req.contains("image_id"))
++		{
++			string img = req.value("image_id", "");
++			if (img.empty() || SafeId(img))
++				(*s)["image_id"] = img;
++		}
++		if (req.contains("resource_mode"))
++			(*s)["resource_mode"] = req.value("resource_mode", 0);
++		if (req.contains("resource_max_player"))
++			(*s)["resource_max_player"] = req.value("resource_max_player", 16);
++		if (req.contains("slot_category"))
++			(*s)["slot_category"] = req.value("slot_category", 0);
++
++		(*s)["updated"] = (long long)time(NULL);
++		SaveStudio();
++		Logger().Info("Studio: %s updated map %s '%s'\n", user->GetUsername().c_str(), slotId.c_str(),
++			s->value("title", "").c_str());
++
++		reply->WriteUInt8(0);
++		WriteSlotInfo(reply, ClientSlot(*s));
++		socket->Send(reply);
++		return true;
++	}
++	case 2:
++	{
++		// delete map from Studio [Creation]: string slot id -> u8 status
++		string slotId = msg->ReadString();
++		lock_guard<recursive_mutex> lock(m_StudioMutex);
++
++		ordered_json* s = slotId.empty() ? NULL : FindSlot(slotId);
++
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Voxel);
++		reply->BuildHeader();
++		reply->WriteUInt8(2);
++		if (!s || s->value("deleted", false) || s->value("owner", 0) != user->GetID())
++		{
++			Logger().Warn("Studio: %s can't delete map %s (not theirs)\n", user->GetUsername().c_str(), slotId.c_str());
++			reply->WriteUInt8(1);
++			socket->Send(reply);
++			return true;
++		}
++
++		string rid = s->value("resource_id", "");
++		string iid = s->value("image_id", "");
++		for (size_t i = 0; i < m_Studio["slots"].size(); i++)
++		{
++			if (&m_Studio["slots"][i] == s)
++			{
++				m_Studio["slots"].erase(i);
++				break;
++			}
++		}
++		bool ridUsed = false, iidUsed = false;
++		for (auto& other : m_Studio["slots"])
++		{
++			if (!rid.empty() && other.value("resource_id", "") == rid)
++				ridUsed = true;
++			if (!iid.empty() && other.value("image_id", "") == iid)
++				iidUsed = true;
++		}
++		if (!ridUsed && SafeId(rid) && rid.rfind("tmpl_", 0) != 0)
++			remove((string(STUDIO_DIR) + "/resources/" + rid + ".vxl").c_str());
++		if (!iidUsed && SafeId(iid) && iid.rfind("tmpl_", 0) != 0)
++			remove((string(STUDIO_DIR) + "/images/" + iid + ".vmg").c_str());
++
++		SaveStudio();
++		Logger().Info("Studio: %s deleted map %s\n", user->GetUsername().c_str(), slotId.c_str());
++
++		reply->WriteUInt8(0);
 +		socket->Send(reply);
 +		return true;
 +	}
@@ -15686,28 +15812,28 @@ index ae7a135..d44d4f6 160000
 +++ b/src/thirdparty/doctest
 @@ -1 +1 @@
 -Subproject commit ae7a13539fb71f270b87eb2e874fbac80bc8dda2
-+Subproject commit d44d4f6e66232d716af82f00a063759e9d0e50d6
++Subproject commit d44d4f6e66232d716af82f00a063759e9d0e50d6-dirty
 diff --git a/src/thirdparty/json b/src/thirdparty/json
 index 6eab7a2..40a6294 160000
 --- a/src/thirdparty/json
 +++ b/src/thirdparty/json
 @@ -1 +1 @@
 -Subproject commit 6eab7a2b187b10b2494e39c1961750bfd1bda500
-+Subproject commit 40a62947d3e23f46cbc863afdcc6f5c933d5ed10
++Subproject commit 40a62947d3e23f46cbc863afdcc6f5c933d5ed10-dirty
 diff --git a/src/thirdparty/rapidcsv b/src/thirdparty/rapidcsv
 index f032c52..cbd8a0a 160000
 --- a/src/thirdparty/rapidcsv
 +++ b/src/thirdparty/rapidcsv
 @@ -1 +1 @@
 -Subproject commit f032c527caa2533a3b5b17d11d9c29feaa1cca06
-+Subproject commit cbd8a0a937b249cc07e2db3bfa9cd2cc1689708f
++Subproject commit cbd8a0a937b249cc07e2db3bfa9cd2cc1689708f-dirty
 diff --git a/src/thirdparty/wolfssl b/src/thirdparty/wolfssl
 index 008d495..7a6e8f8 160000
 --- a/src/thirdparty/wolfssl
 +++ b/src/thirdparty/wolfssl
 @@ -1 +1 @@
 -Subproject commit 008d4958bffcafa9e22f21abcf20268b6bbd632a
-+Subproject commit 7a6e8f87dea8fe13cf7eba4e5fabe4cc8d0689ae
++Subproject commit 7a6e8f87dea8fe13cf7eba4e5fabe4cc8d0689ae-dirty
 diff --git a/src/thirdparty/zip b/src/thirdparty/zip
 index d15aa0c..dd80aea 160000
 --- a/src/thirdparty/zip
