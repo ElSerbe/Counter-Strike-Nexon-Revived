@@ -2,8 +2,8 @@
 #include <winver.h>
 
 VS_VERSION_INFO VERSIONINFO
-FILEVERSION 1, 2, 1, 0
-PRODUCTVERSION 1, 2, 1, 0
+FILEVERSION 1, 2, 2, 0
+PRODUCTVERSION 1, 2, 2, 0
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS VOS_NT_WINDOWS32
@@ -16,12 +16,12 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "ItsYuri (Counter-Strike Nexon: Revived)"
             VALUE "FileDescription", "Bot AI for the offline Counter-Strike Nexon rooms (loaded by the game)"
-            VALUE "FileVersion", "1.2.1.0"
+            VALUE "FileVersion", "1.2.2.0"
             VALUE "InternalName", "botassist"
             VALUE "LegalCopyright", "GPL-3.0, github.com/ElSerbe/Counter-Strike-Nexon-Revived"
             VALUE "OriginalFilename", "botassist.asi"
             VALUE "ProductName", "Counter-Strike Nexon: Revived"
-            VALUE "ProductVersion", "1.2.1.0"
+            VALUE "ProductVersion", "1.2.2.0"
         END
     END
     BLOCK "VarFileInfo"

@@ -244,12 +244,62 @@ static bool SfCanTake(void* e, unsigned char** outV, void*** outVt)
     return true;
 }
 
-static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits)
+// v0.66: the Fall Strike's slow - the last piece of the launcher's landing line still missing
+// ("Fall Strike landed: ... push within 6.0 m, slow 1.75 s"). The launcher's area helper (FUN_0045fdf0)
+// ends its per-victim pass by handing the victim's player object to its status function (vtable +0x1d0,
+// id 0x56) as (time, speed, gravity, 1, -1); that status chain is one of the pieces the launcher patches
+// into its own build, so CSNR uses the engine's own TIMED SPEED instead: FUN_114d13d0(player, seconds,
+// speed, flag, mode) stores now + seconds at player+0x2df8 and the speed at +0x2dfc, and ResetMaxSpeed
+// (vfunc 0x1ac, 0x114c9960) caps maxspeed to it while the time has not passed - the same function the
+// game's own stuns/slows call (mp.dll 0x10720cd0 is one: "FUN_114d13d0(player, t, speed, 1, 0)",
+// followed by vfunc 0x1ac). Mode 0 is the max-speed cap (mode 1 is a speed ADD, the +0x2e00/+0x2e04
+// pair); flag 1 is what the game's callers pass. Its 5th stack argument is unused - the body's epilogue
+// is `ret 0x14`, so all five must be pushed or the callee mispops the stack.
+// The launcher's DiveExploFixedMoveSpeed/Gravity are its own server props (datos.pak): mp.dll's
+// LEAPSTRIKEGUN_prop ends at LeapExploRadius, so it carries neither. 100 u/s is the game's own slow-speed
+// value (REVIVEGUN_prop LaserSlowSpeedZombie 100.0; THANATOS11_prop ExpSlowSpeed 86.0 - a walk, which is
+// what a 1.75 s slow after a 6080 strike is), and the time is the launcher's trace value.
+static const DWORD MP_TIMED_SPEED = 0x114d13d0;
+static const int SF_VT_RESET_MAXSPEED = 0x1ac / 4;
+typedef void(__fastcall* SfTimedSpeedFn)(void* self, void* edx, float seconds, float speed, int flag, int mode,
+                                         int extra);
+typedef void(__fastcall* SfResetSpeedFn)(void* self, void* edx);
+
+static bool SfSlowPlayer(void* e, float seconds, float speed)
+{
+    if (!e || seconds <= 0.0f || strcmp(ClassName(e), "player") != 0)
+        return false; // only players carry the timed-speed fields (brush entities keep their own vtables)
+    unsigned char* v = Vars(e);
+    if (!Readable(v, EV_HEALTH + 4) || F<float>(v, EV_HEALTH) <= 0.0f)
+        return false;
+    void* self = PrivateOf(e);
+    if (!self || !Readable(self, 4))
+        return false;
+    void** vt = *(void***)self;
+    if (!vt || !Readable(vt + SF_VT_RESET_MAXSPEED, 4) || !vt[SF_VT_RESET_MAXSPEED])
+        return false;
+    __try
+    {
+        ((SfTimedSpeedFn)(MP_TIMED_SPEED + g_mpDelta))(self, nullptr, seconds, speed, 1, 0, 1);
+        ((SfResetSpeedFn)vt[SF_VT_RESET_MAXSPEED])(self, nullptr); // apply it this frame, like the game's callers
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 3)
+            Log("repulsor: slow on %s faulted 0x%08lX (no slow)", ClassName(e), GetExceptionCode());
+        return false;
+    }
+}
+
+static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, float slowTime = 0.0f,
+                   float slowSpeed = 0.0f, int* slowedOut = nullptr)
 {
     if (damage <= 0.0f || !attacker)
         return 0;
     unsigned char* apev = Vars(attacker);
-    int n = 0;
+    int n = 0, slowed = 0;
     ForEntitiesNear(at, radius, [&](void* e) {
         if (e == attacker)
             return;
@@ -288,7 +338,19 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits)
             if (faults++ < 3)
                 Log("repulsor: TakeDamage on %s faulted 0x%08lX (no damage)", ClassName(e), GetExceptionCode());
         }
+        // the slow rides the same per-victim pass: the launcher hands every player it can see the status
+        // call after the damage (FUN_0045fdf0's slow branch), not just those whose damage went through
+        if (slowTime > 0.0f && Alive(e) && SfSlowPlayer(e, slowTime, slowSpeed))
+        {
+            slowed++;
+            static int told = 0;
+            if (told++ < 8)
+                Log("repulsor: slow on %s: %.2f s at %.0f u/s (the engine's timed speed)", ClassName(e), slowTime,
+                    slowSpeed);
+        }
     });
+    if (slowedOut)
+        *slowedOut = slowed;
     return n;
 }
 
@@ -327,7 +389,8 @@ static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
 
 // the Repulsor's own blast: the launcher's full-damage model above, its TE_EXPLOSION sprite, the push for the
 // enemies around; returns how many enemies were in reach
-static int SfLsgBlast(V3 at, void* attacker, float damage, float radius, float knock, float up, int scale)
+static int SfLsgBlast(V3 at, void* attacker, float damage, float radius, float knock, float up, int scale,
+                      float slowTime = 0.0f, float slowSpeed = 0.0f, int* slowedOut = nullptr)
 {
     int n = 0;
     ForEntitiesNear(at, radius, [&](void* e) {
@@ -339,7 +402,7 @@ static int SfLsgBlast(V3 at, void* attacker, float damage, float radius, float k
     });
     float a[3] = { at.x, at.y, at.z };
     GunExplosion(a, scale);
-    SfBlast(at, attacker, damage, radius, 2);
+    SfBlast(at, attacker, damage, radius, 2, slowTime, slowSpeed, slowedOut);
     return n;
 }
 
@@ -1302,18 +1365,21 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             // 6080 within 10.0 m, push within 6.0 m, slow 1.75 s)"). mp.dll's prop table ends at LeapExploRadius,
             // so no field carries this number: AModeExploDamageZombie x BModeRatio was 658, nine times weak (the
             // user, 2026-12-01: "the damage still isn't right"). Damage falls off to 10 m, the push only reaches
-            // 6 m. The 1.75 s slow is not implemented yet (it needs a per-victim timer).
+            // 6 m. v0.66: the 1.75 s slow is SfSlowPlayer's - the engine's own timed speed, applied to every
+            // player the strike can see (the launcher's landing line, FUN_0045fdf0's slow branch).
             float strike = 6080.0f;
             float radius = 10.0f * SF_METER, push = 6.0f * SF_METER;
             V3 at = Origin(player) - V3{ 0, 0, 30 };
-            int hits = SfLsgBlast(at, player, strike, radius, 0, 0, 0);
+            int slowed = 0;
+            int hits = SfLsgBlast(at, player, strike, radius, 0, 0, 0, 1.75f, 100.0f, &slowed);
             ForEntitiesNear(at, push, [&](void* e) {
                 if (SfEnemy(e, player))
                     SfKnock(e, at, 900.0f, 300.0f);
             });
             if (active)
-                Log("repulsor: Fall Strike landed: %d hit(s) (damage %.0f within %.0f u, push within %.0f u)", hits,
-                    strike, radius, push);
+                Log("repulsor: Fall Strike landed: %d hit(s) (damage %.0f within %.0f u, push within %.0f u), "
+                    "slow 1.75 s at 100 u/s on %d player(s)",
+                    hits, strike, radius, push, slowed);
             SfSound(*(void**)(v + EV_CONTAINING_ENTITY), "weapons/leapstrikegun_change_fly_exp.wav");
             TraceResult tr;
             Trace(Origin(player), Origin(player) - V3{ 0, 0, 120 }, player, 1, tr);
