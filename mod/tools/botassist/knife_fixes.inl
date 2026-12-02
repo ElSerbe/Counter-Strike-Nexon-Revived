@@ -27,9 +27,11 @@ static const float IC_PRI_WAIT = 0.45f, IC_SEC_WAIT = 0.47f, IC_PRI_HIT = 0.12f;
 static const int IC_WPN_NEXT_PRI = 0x134, IC_WPN_NEXT_PRI_D = 0x138;
 static const int IC_WPN_NEXT_SEC = 0x13c, IC_WPN_NEXT_SEC_D = 0x140;
 static const int IC_WPN_IDLE = 0x144, IC_WPN_IDLE_D = 0x148, IC_EV_NEXTTHINK = 0x114;
+static const DWORD IC_EMIT_SOUND = 0x114fe930;
 typedef void*(__fastcall* KnifeRegisterFn)(void* registrar, void* edx, int index, void* helper);
 typedef void(__fastcall* KnifePrimaryFn)(void* helper, void* edx, void* weapon);
 static KnifePrimaryFn g_frostPrimary;
+typedef void (*IcEmitSoundFn)(void* edict, int channel, const char* sample, float vol, float attn, int flags, int pitch);
 static KnifePrimaryFn g_frostPrimaryIc;
 
 static void SetKnifePropFloat(BYTE* propObj, int ofs, float* slot)
@@ -90,6 +92,16 @@ static void __fastcall HookedIceCreamPrimary(void* helper, void* edx, void* weap
         unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
         if (pev && Readable(pev + IC_EV_NEXTTHINK, 4))
             *(float*)(pev + IC_EV_NEXTTHINK) -= (FROST_PRI_HIT - IC_PRI_HIT);
+        // v_y25s1runeblade.mdl's slash1/slash2 sequences have no embedded sound events; emit its own precached wavs.
+        unsigned char* player = Readable(w + 0xd0, 4) ? *(unsigned char**)(w + 0xd0) : nullptr;
+        unsigned char* ppev = player && Readable(player + 8, 4) ? *(unsigned char**)(player + 8) : nullptr;
+        void* edict = ppev && Readable(ppev + EV_CONTAINING_ENTITY, 4) ? *(void**)(ppev + EV_CONTAINING_ENTITY) : nullptr;
+        if (edict)
+        {
+            int curAnim = Readable(ppev + 0x248, 4) ? *(int*)(ppev + 0x248) : 2;
+            const char* wav = curAnim == 3 ? "weapons/y25s1runeblade_slash2.wav" : "weapons/y25s1runeblade_slash1.wav";
+            ((IcEmitSoundFn)(IC_EMIT_SOUND + g_mpDelta))(edict, 1 /* CHAN_WEAPON */, wav, 1.0f, 0.8f, 0, 100);
+        }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
