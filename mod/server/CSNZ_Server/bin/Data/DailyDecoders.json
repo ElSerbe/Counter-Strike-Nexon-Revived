@@ -5,10 +5,10 @@
 	// (Item 165 "Decoder" and 2198 had no ItemBoxName in Item.csv: the game closed showing what came out of 165; both have
 	// one now, tools/gen_decoders.py give_models)
 	// Contents: ItemBox.json (tools/gen_decoders.py). Names show in the chat message.
-	// (v1.1.47: 35 % for all three, was 4 / 6 / 4.)
+	// (v1.1.47: 35 % for all three, was 4 / 6 / 4. v1.1.63: weekly orders 50 %.)
 	"Version": 1,
 	"OrderChance": 35,
-	"WeeklyChance": 35,
+	"WeeklyChance": 50,
 	"RequestChance": 35,
 	"Decoders": [
 		{ "Item": 165, "Weight": 25, "Name": "Decoder" },

@@ -6,9 +6,9 @@
 	// RoundWins: rounds won by the members in the zombie PvP modes (the side each was on when the round was won)
 	// (daily orders done by the members), FamilyExp (Family EXP earned this week).
 	// DecoderChance: % of claims that also give a decoder (from Data/DailyDecoders.json's list, like the orders).
-	// (Medals, Tickets and item counts were doubled and DecoderChance raised from 6 to 35 in v1.1.47.)
+	// (Medals, Tickets and item counts were doubled and DecoderChance raised from 6 to 35 in v1.1.47, to 50 in v1.1.63.)
 	"Version": 1,
-	"DecoderChance": 35,
+	"DecoderChance": 50,
 	"Missions": [
 		{ "ID": 1, "Text": "Play 40 matches as a family", "Type": "Matches", "Target": 40, "Medals": 120, "Tickets": 4, "FamilyExp": 400, "FamilyPoints": 80 },
 		{ "ID": 2, "Text": "Win 20 matches as a family", "Type": "Wins", "Target": 20, "Medals": 160, "FamilyExp": 500, "FamilyPoints": 100 },

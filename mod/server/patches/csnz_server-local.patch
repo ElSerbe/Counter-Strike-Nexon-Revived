@@ -7041,10 +7041,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..22f67a0
+index 0000000..289ea78
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,351 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -7286,7 +7286,6 @@ index 0000000..22f67a0
 +		string key = to_string(user->GetID());
 +		return { { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
-+			{ "pvpMode", mode >= 0 && mode <= 7 && !CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
 +			{ "newBotSkill", room->GetNewBotSkill() }, { "options", OptionsJson(room->GetOptions()) }, { "native", native },
 +			{ "defaults", d.contains(key) ? d[key] : json(nullptr) } };
@@ -11775,10 +11774,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..7a483d3
+index 0000000..d18a65e
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1328 @@
+@@ -0,0 +1,1374 @@
 +#include "supplyboxes.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
@@ -12425,7 +12424,53 @@ index 0000000..7a483d3
 +	string key = to_string(userID);
 +	if (!m_BotPresets.contains(key) || !m_BotPresets[key].is_array())
 +		m_BotPresets[key] = json::array();
-+	return m_BotPresets[key];
++	json& presets = m_BotPresets[key];
++
++	// the presets every account gets (Data/BotPresetsDefault.json): each added once per account, by name, so one the
++	// player deletes stays gone ("_defaultsAdded": userID -> the names already given)
++	static json defaults;
++	static bool defaultsLoaded = false;
++	if (!defaultsLoaded)
++	{
++		defaultsLoaded = true;
++		ifstream d("Data/BotPresetsDefault.json");
++		defaults = json::parse(d, nullptr, false, true);
++		if (defaults.is_discarded() || !defaults.is_object() || !defaults.value("presets", json()).is_array())
++			defaults = { { "presets", json::array() } };
++	}
++	if (userID > 0 && !defaults["presets"].empty())
++	{
++		json& added = m_BotPresets["_defaultsAdded"];
++		if (!added.is_object())
++			added = json::object();
++		json& given = added[key];
++		if (!given.is_array())
++			given = json::array();
++		bool changed = false;
++		for (auto& def : defaults["presets"])
++		{
++			string name = def.value("name", "");
++			if (name.empty() || find(given.begin(), given.end(), name) != given.end())
++				continue;
++			given.push_back(name);
++			changed = true;
++			bool has = false;
++			int maxID = 0;
++			for (auto& p : presets)
++			{
++				has = has || p.value("name", "") == name;
++				maxID = max(maxID, p.value("id", 0));
++			}
++			if (has)
++				continue;
++			json p = def;
++			p["id"] = maxID + 1;
++			presets.push_back(p);
++		}
++		if (changed)
++			SaveBotPresets();
++	}
++	return presets;
 +}
 +
 +void CWarbondManager::SaveBotPresets()
@@ -15490,7 +15535,7 @@ index 616959e..46033a3 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..8639d22 100644
+index 13a4ee8..cc50d8b 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
 @@ -25,6 +25,59 @@ public:
@@ -15513,7 +15558,7 @@ index 13a4ee8..8639d22 100644
 +	bool walkers = true;         // zombie modes: a few humans walk the map alone
 +	bool watchBack = true;       // human bots turn to the nearest zombie they see
 +	std::string voices = "radio"; // radio | normal | off
-+	bool advancedPvp = false;    // modes 0-7: botassist's advanced PvP AI (much heavier on the CPU)
++	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
 +};
 +
 +// offline build: AI players in the room's player list; the game adds them as bots when the match starts and
