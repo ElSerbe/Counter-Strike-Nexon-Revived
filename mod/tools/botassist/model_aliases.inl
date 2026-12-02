@@ -40,60 +40,87 @@ static void LoadFileOverrides()
     }
 }
 
-// Files the game lacks that botassist makes from one of its own (2026-11-21): the Gravity Repulsor's flat ring,
-// sprites/ef_leapstrikegun_explo_h.spr (and the Abyss Repulsor's ex one), is the game's ef_leapstrikegun_explo.spr (a
-// blue ring, 15 DDS frames; the Abyss one a red triangle) with its sprite type 2 (always facing the viewer) made 3
-// (oriented: it lies the way its entity is turned). The original drew it flat where a round lands (the horizontal
-// blue line of the user's video). Another offline server ("fixtrike.nar", 2026-11-21) ships it as a file; botassist
-// writes it into botassist_tables\sprites from the player's own game file the first time it is asked for, so no game
-// file is in the mod. Open slot 12, Close +0x34, Size +0x44, Read +0x5c (nartool.cpp).
+// The Gravity Repulsor's flat ring, sprites/ef_leapstrikegun_explo_h.spr (and the Abyss Repulsor's ex one), is the
+// game's own ef_leapstrikegun_explo.spr with ONE byte different: the header's sprite type at offset 8, its 2 (always
+// facing the viewer) made 3 (oriented: the sprite lies the way its entity is turned). The original drew it flat where
+// a round lands (the horizontal blue line of the user's video). Serving it took three tries: writing the changed file
+// into botassist_tables and opening it loose (the first builds' route, kept from the "fixtrike.nar" server) fails on
+// this file system - an offline probe with the DLL's own vtable (fsprobe, 2026-12-01) showed it opens NOTHING loose:
+// AddSearchPath's dir, no pathID and an absolute path all return null, while the pack's own sprite opens fine. v0.61
+// serves it by NAME REMAPPING: a read-open of the _h name is passed to the real Open as the pack's own sprite (a file
+// the FS always has) and the Read hook below flips the one byte as the header passes through - no loose file, no made
+// copy, a native handle for the engine's own Seek/Tell/Size/Close. (Open slot 12, Close +0x34, Size +0x44, Read +0x5c
+// - nartool.cpp.)
 static void* g_fsSelf = nullptr;
 static void* HookedFsOpenForward(void* self, const char* name);
 typedef void(__fastcall* FsCloseFn)(void* self, void* edx, void* h);
 typedef unsigned int(__fastcall* FsSizeFn)(void* self, void* edx, void* h);
 typedef int(__fastcall* FsReadFn)(void* self, void* edx, void* buf, int size, void* h);
+static FsReadFn g_fsRead = nullptr;   // the FS's own Read, saved before the hook below
+static FsCloseFn g_fsClose = nullptr; // its Close: a closed handle leaves the remap table
+static const char* g_kDerivedSpr[][2] = {
+    { "sprites/ef_leapstrikegun_explo_h.spr", "sprites/ef_leapstrikegun_explo.spr" },
+    { "sprites/ef_leapstrikegunex_explo_h.spr", "sprites/ef_leapstrikegunex_explo.spr" } };
 
-static std::string DerivedFile(void* self, const std::string& n, const char* pathID)
+// a handle opened as a derived name -> how many bytes of it have been read. A sprite is read front to back
+// and its header is the first read, so the running count tells whether a read covers the type byte (offset 8)
+struct RemappedRead
 {
-    static const char* kDerived[][2] = {
-        { "sprites/ef_leapstrikegun_explo_h.spr", "sprites/ef_leapstrikegun_explo.spr" },
-        { "sprites/ef_leapstrikegunex_explo_h.spr", "sprites/ef_leapstrikegunex_explo.spr" } };
-    for (auto& d : kDerived)
-    {
-        if (n != d[0])
-            continue;
-        std::string dir = std::string(g_dir) + "botassist_tables\\sprites\\";
-        std::string path = dir + (strrchr(d[0], '/') + 1);
-        if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-            return path;
-        void* h = g_fsOpen(self, nullptr, d[1], "rb", pathID);
-        if (!h)
-            return "";
-        void** vt = *(void***)self;
-        unsigned int size = ((FsSizeFn)vt[0x44 / 4])(self, nullptr, h);
-        std::vector<unsigned char> buf(size);
-        int got = size ? ((FsReadFn)vt[0x5c / 4])(self, nullptr, buf.data(), (int)size, h) : 0;
-        ((FsCloseFn)vt[0x34 / 4])(self, nullptr, h);
-        if (got != (int)size || size < 64 || memcmp(buf.data(), "IDSP", 4) || buf[8] != 2)
+    void* h;
+    unsigned int at;
+};
+static RemappedRead g_remapped[16];
+
+static void RemapRemember(void* h)
+{
+    for (RemappedRead& r : g_remapped)
+        if (!r.h)
         {
-            Log("file %s: the game's %s isn't the sprite expected, not made", d[0], d[1]);
-            return "";
+            r.h = h;
+            r.at = 0;
+            return;
         }
-        buf[8] = 3; // SPR_ORIENTED
-        CreateDirectoryA((std::string(g_dir) + "botassist_tables").c_str(), nullptr);
-        CreateDirectoryA(dir.c_str(), nullptr);
-        FILE* f = fopen(path.c_str(), "wb");
-        if (!f)
-            return "";
-        fwrite(buf.data(), 1, buf.size(), f);
-        fclose(f);
-        Log("file %s: made from the game's %s", d[0], d[1]);
-        return path;
-    }
-    return "";
 }
 
-// whether the game can open `name` (with botassist's additions); the server must not precache what isn't there
+// every file the game reads passes here; only a remapped handle is touched: its sprite's type byte (8) is
+// made 3 (oriented) on the read that covers it - the only byte the flat ring differs from the game's own
+static int __fastcall HookedFsRead(void* self, void* edx, void* buf, int size, void* h)
+{
+    RemappedRead* r = nullptr;
+    for (RemappedRead& e : g_remapped)
+        if (e.h == h)
+        {
+            r = &e;
+            break;
+        }
+    int got = g_fsRead(self, edx, buf, size, h);
+    if (r && got > 0)
+    {
+        if (r->at <= 8 && 8 < r->at + (unsigned int)got)
+        {
+            ((unsigned char*)buf)[8 - r->at] = 3; // SPR_ORIENTED (the pack's own file carries a 2)
+            static int told = 0;
+            if (told++ < 5)
+                Log("file system: a flat ring sprite's type byte patched as it is read (2 -> 3)");
+        }
+        r->at += got;
+    }
+    return got;
+}
+
+static void __fastcall HookedFsClose(void* self, void* edx, void* h)
+{
+    for (RemappedRead& e : g_remapped)
+        if (e.h == h)
+        {
+            e.h = nullptr; // the FS recycles handle slots: a stale entry would patch an innocent file
+            break;
+        }
+    g_fsClose(self, edx, h);
+}
+
+// whether the game can open `name` (with botassist's additions - the flat rings open as their pack
+// originals through HookedFsOpen's remap, so they count); the server must not precache what isn't there
 static bool GameFileExists(const char* name)
 {
     if (!g_fsSelf || !g_fsOpen)
@@ -158,14 +185,25 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
     void* h = g_fsOpen(self, edx, name, options, pathID);
     if (h || !options || options[0] != 'r')
         return h;
-    if (name && strstr(name, "_explo_h"))
+    if (name && strstr(name, "_explo_h") && g_fsRead)
     {
+        // v0.61: the flat ring's name is opened as the pack's own sprite (the FS has no loose route, see
+        // the remap note above) and HookedFsRead makes the one differing byte as it streams
         std::string n = name;
         for (auto& ch : n)
             ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
-        std::string path = DerivedFile(self, n, pathID);
-        if (!path.empty())
-            return g_fsOpen(self, edx, path.c_str(), options, pathID);
+        for (auto& d : g_kDerivedSpr)
+            if (n == d[0])
+            {
+                void* o = g_fsOpen(self, edx, d[1], options, pathID);
+                static int told = 0;
+                if (told++ < 5)
+                    Log("file %s: served as the game's %s, its sprite type patched as it is read%s", name, d[1],
+                        o ? "" : " (the pack's own file isn't there either)");
+                if (o)
+                    RemapRemember(o);
+                return o;
+            }
     }
     std::string alias = ModelAlias(name);
     if (alias.empty())
@@ -215,10 +253,20 @@ static void InstallModelAliases()
         return;
     g_fsOpen = (FsOpenFn)vt[FS_SLOT_OPEN];
     g_fsSelf = iface;
+    // v0.61: the Read and Close slots too, for the flat ring's type-byte patch (HookedFsOpen's remap);
+    // the FS's own functions are kept and called through, every other read passes untouched
+    g_fsRead = (FsReadFn)vt[0x5c / 4];
+    g_fsClose = (FsCloseFn)vt[0x34 / 4];
     DWORD old;
     VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), PAGE_READWRITE, &old);
     vt[FS_SLOT_OPEN] = (void*)HookedFsOpen;
     VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), old, &old);
-    Log("model aliases: %d weapons without models of their own show their base weapon's; %d files of botassist_tables opened instead of the game's",
+    VirtualProtect(vt + 0x5c / 4, sizeof(void*), PAGE_READWRITE, &old);
+    vt[0x5c / 4] = (void*)HookedFsRead;
+    VirtualProtect(vt + 0x5c / 4, sizeof(void*), old, &old);
+    VirtualProtect(vt + 0x34 / 4, sizeof(void*), PAGE_READWRITE, &old);
+    vt[0x34 / 4] = (void*)HookedFsClose;
+    VirtualProtect(vt + 0x34 / 4, sizeof(void*), old, &old);
+    Log("model aliases: %d weapons without models of their own show their base weapon's; %d files of botassist_tables opened instead of the game's; the flat ring sprite served as the game's own with its type patched on read",
         (int)g_modelAliases.size(), (int)g_fileOverrides.size());
 }

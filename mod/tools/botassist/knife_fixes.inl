@@ -73,6 +73,76 @@ static ShellKnife g_shellKnives[] = {
 };
 static float g_knifeFixNext = 0;
 
+// ---------------------------------------------------------------- the Impulse Flail (knife index 129, misrouted by Item.csv)
+// Item.csv's InGameID for whipflail (item 9669) is 4125, which resolves to knife index 127 - MagicKnifeZF's
+// slot, whose registered helper is a shell (Deploy = the do-nothing stub). The game's OWN registration site
+// (0x102c5270: push 0x11c1a670; push 0x81 = 129; mov ecx, 0x11ff121d; call 0x11096b30) and its own model
+// table (base 0x11c81610, 28 bytes an entry, calibrated: 69 frostblade, 70 magicknife, 127 magicknifezf,
+// 128 skull9zhczf, 129 whipflail) both put the Flail at index 129 with its real helper (CKnifeHelperWhipFlail,
+// Deploy 0x10e033c0: real code, and real attack slots - measured 2026-11-30). So the weapon is given, looks
+// up 127, finds the shell and comes up an empty hand (the user, 2026-11-30: "nothing visible at all"). The
+// old note "127 whipflail" fixed the wrong slot, which is why the botguns clone never showed up.
+// Fix: alias knife 127 to the game's own real WhipFlail helper - no clone needed, the game has the code.
+static const DWORD MP_WHIPFLAIL_HELPER = 0x11c1a670, MP_VT_WHIPFLAIL = 0x1186a66c, MP_KNIFE_REGISTRAR_FLAIL = 0x11ff121d;
+static const DWORD MP_VT_WHIPSWORD = 0x1186acac, MP_WHIPSWORD_DEPLOY = 0x10e0d1f0, MP_WHIPSWORD_POSTFRAME = 0x10e0d3b0;
+static int g_flailFix = 0; // 0 not yet (retried), 2 done, -1 impossible
+static float g_flailFixNext = 0;
+
+static void FixFlailHelper(DWORD delta)
+{
+    if (g_flailFix == 2 || g_flailFix == -1)
+        return;
+    const BYTE expect[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff }; // the register function's start
+    BYTE* fn = (BYTE*)(MP_KNIFE_REGISTER + delta);
+    DWORD* obj = (DWORD*)(MP_WHIPFLAIL_HELPER + delta);
+    if (!Readable(fn, sizeof(expect)) || memcmp(fn, expect, sizeof(expect)) ||
+        !Readable(obj, 8) || *obj != MP_VT_WHIPFLAIL + delta)
+    {
+        Log("flail fix: mp.dll isn't the expected one, the Impulse Flail is left as it is");
+        g_flailFix = -1;
+        return;
+    }
+    __try
+    {
+        ((KnifeRegisterFn)fn)((void*)(MP_KNIFE_REGISTRAR_FLAIL + delta), nullptr, 127, obj);
+        g_flailFix = 2;
+        Log("flail fix: knife 127 (Item.csv's InGameID 4125 for whipflail) now plays the Impulse Flail's own helper (the game's index-129 one, real Deploy)");
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("flail fix: exception 0x%08lx registering the Flail's helper for knife 127", GetExceptionCode());
+    }
+}
+
+// 2026-11-30 23:20 probe: a player holding the given Flail reads knife type 129 - the give path resolves to
+// the REAL index, so the 127 alias above is moot. The helper is the game's own and most of its vtable slots
+// are real code, but its Deploy (slot 2, 0x10e033c0) never calls 0x11524130 - the model/name setter every
+// working sibling (WhipSword 0x10e0d1f0, Frostblade 0x10da31b0) calls - so the view model is never set and
+// the hand comes up empty. The launcher reference rebuilds exactly this ("Impulse Flail: slash, idle, Impulse
+// Swing and Impulse Buster rebuilt"). Fix: overwrite the Flail vtable's gutted slots with the WhipSword's
+// real ones - Deploy (slot 2) and the small post-frame check (slot 3). The models still come from the
+// player's knife type (129 -> v_whipflail.mdl), so the Flail keeps its own looks.
+static void FixFlailDeployVtable(DWORD delta)
+{
+    DWORD* vt = (DWORD*)(MP_VT_WHIPFLAIL + delta);
+    DWORD* wsVt = (DWORD*)(MP_VT_WHIPSWORD + delta);
+    if (!Readable(vt, 16) || !Readable(wsVt, 16) || vt[2] == MP_WHIPSWORD_DEPLOY + delta)
+        return;
+    if (vt[2] != 0x10e033c0 + delta || wsVt[2] != MP_WHIPSWORD_DEPLOY + delta)
+    {
+        Log("flail fix: the Flail vtable (Deploy %08lx) isn't the expected one, the Deploy swap is skipped",
+            vt[2]);
+        return;
+    }
+    DWORD old;
+    if (!VirtualProtect(vt + 2, 2 * sizeof(DWORD), PAGE_READWRITE, &old))
+        return;
+    vt[2] = MP_WHIPSWORD_DEPLOY + delta;     // Deploy: sets the view model from the player's knife type
+    vt[3] = MP_WHIPSWORD_POSTFRAME + delta;  // the small post-frame check (both of the Flail's are stubs)
+    VirtualProtect(vt + 2, 2 * sizeof(DWORD), old, &old);
+    Log("flail fix: the Flail's gutted Deploy replaced with the WhipSword's real one (the model comes from the knife type, so the Flail keeps its own looks)");
+}
+
 static void FixShellKnives(DWORD delta)
 {
     bool anyPending = false;
@@ -135,6 +205,52 @@ static void PrismSwordFrame();
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
+    // the instrument that found the Flail: every player's knife type (+0x2194) and every helper lookup,
+    // logged while it isn't understood yet (22:48: the alias at 127 took, but the given weapon still
+    // came up empty - so something else asks for its helper, or by another index)
+    {
+        __try
+        {
+            auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+            int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+            for (int i = 1; i <= maxClients && i <= 64; i++)
+            {
+                void* e = entOf(i);
+                if (!e)
+                    continue;
+                if (g_edictToVars < 0)
+                    CalibrateEdict(e);
+                if (g_edictToVars < 0)
+                    break;
+                int flags = F<int>(Vars(e), EV_FLAGS);
+                if (!(flags & FL_CLIENT) || !PrivateOf(e))
+                    continue;
+                unsigned char* pl = (unsigned char*)PrivateOf(e);
+                if (!Readable(pl + 0x2194, 4))
+                    continue;
+                int knife = *(int*)(pl + 0x2194);
+                static int last[65] = {};
+                if (knife != last[i])
+                {
+                    last[i] = knife;
+                    Log("flail probe: player %d knife type %d (0x%x)", i, knife, knife);
+                }
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+    if (g_flailFix != 2 && g_flailFix != -1)
+    {
+        float now = Now();
+        if (now >= g_flailFixNext || now < g_flailFixNext - 10.0f)
+        {
+            g_flailFixNext = now + 3.0f;
+            FixFlailHelper(g_mpDelta);
+            __try { FixFlailDeployVtable(g_mpDelta); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+        }
+    }
     bool anyStandIn = false;
     for (auto& k : g_shellKnives)
         if (k.state == 1)

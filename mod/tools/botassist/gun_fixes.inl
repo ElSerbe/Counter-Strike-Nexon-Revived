@@ -175,8 +175,9 @@ static bool GunBullet(void* weapon, float spread, int damage, int penetration, i
     return true;
 }
 
-// the game's explosion at `at`: sprite, sound, damage around; the shooter (attackerPev) isn't hurt by his own blast
-static void GunBlast(const float* at, unsigned char* attackerPev, float damage, float radius, int scale)
+// the explosion sprite alone: the launcher weapons' own area damage is SfBlast (scifi_weapons.inl), which
+// does not fall off with distance the way RadiusDamage does
+static void GunExplosion(const float* at, int scale)
 {
     GunStep("blast", "explosion message");
     if (scale > 0 && g_MessageBegin && g_WriteByte && g_WriteShort && g_WriteCoord && g_MessageEnd) // 0: no sprite
@@ -195,6 +196,14 @@ static void GunBlast(const float* at, unsigned char* attackerPev, float damage, 
                         // server message" (2026-11-20, the Gravity Repulsor's first shot, twice)
         g_MessageEnd();
     }
+}
+
+// the game's explosion at `at`: sprite, sound, damage around; the shooter (attackerPev) isn't hurt by his own blast
+static void GunBlast(const float* at, unsigned char* attackerPev, float damage, float radius, int scale)
+{
+    GunExplosion(at, scale);
+    if (damage <= 0.0f)
+        return;
     GunStep("blast", "RadiusDamage");
     float take = *(float*)(attackerPev + EV_TAKEDAMAGE);
     *(float*)(attackerPev + EV_TAKEDAMAGE) = 0;

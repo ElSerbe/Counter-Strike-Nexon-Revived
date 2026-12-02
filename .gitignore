@@ -100,3 +100,6 @@ mod/server/CSNZ_Server/bin/Data/Studio/resources/*
 # secret gift codes (only their SHA-256 is in Data/RedeemCodes.json)
 /PATREON_CODES.txt
 /Patreon Exclusive Codes.png
+
+# regenerable: mod/tools/weaponprop_keys.py dumps it from mp.dll
+mod/tools/lsg_props.json

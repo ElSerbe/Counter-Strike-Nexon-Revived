@@ -5823,6 +5823,11 @@ static void InstallShContribution(DWORD delta); // modes/zombie_shelter_combat.i
 static void CmdShDay(); // modes/zombie_shelter_combat.inl: sh_day <n>, a test command (sv_cheats 1)
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
+// (moved up from the cheats section below: knife_fixes.inl's probe reads every player's melee type)
+static const int ENG_PENTITYOFENTINDEX = 77, GV_MAXCLIENTS = 0x90;
+typedef void* (*EntityOfIndexFn)(int index);
+static void CalibrateEdict(void* edict);
+
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -5841,6 +5846,7 @@ static void HookBotManager(DWORD delta)
     InstallCrashWatch();
     FixSciFiGuns();
     FixGunPrices();
+    SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
     FixGrenades();
     FixStudioGuns();
     FixPrismSwordAnims(delta);
@@ -5900,7 +5906,7 @@ static void HookBotManager(DWORD delta)
 static const DWORD HW_CMD_LIST = 0x31aa068 - 0x1d00000, HW_CON_PRINTF = 0x23e0d70 - 0x1d00000;
 static const DWORD MP_BOT_COMMAND = 0x11317980, MP_CLIENTKILL = 0x113efaf0;
 static const DWORD MP_SV_CHEATS_COPY = 0x1220f318; // the game rules' sv_cheats, read when a player's HUD starts (0x11414c5e)
-static const int ENG_PENTITYOFENTINDEX = 77, ENG_ADDSERVERCOMMAND = 146, GV_MAXCLIENTS = 0x90, EV_MOVETYPE = 0x118;
+static const int ENG_ADDSERVERCOMMAND = 146, EV_MOVETYPE = 0x118;
 static const int FL_GODMODE = 0x40, FL_NOTARGET = 0x80, MOVETYPE_WALK = 3, MOVETYPE_FLY = 5, MOVETYPE_NOCLIP = 8;
 static const float DAMAGE_NO = 0.0f, DAMAGE_AIM = 2.0f;
 struct CmdFunction
@@ -5910,7 +5916,6 @@ struct CmdFunction
     void (*fn)();
     int flags;
 };
-typedef void* (*EntityOfIndexFn)(int index);
 typedef void (*ConPrintfFn)(const char* fmt, ...);
 typedef void (*AddServerCommandFn)(const char* name, void (*fn)());
 static struct
@@ -5920,7 +5925,6 @@ static struct
     DWORD lastTick = 0;   // GetTickCount of the last server frame: is a match running?
 } g_cheats;
 static float g_consoleNextCheck = -1;
-static void CalibrateEdict(void* edict);
 static bool HttpPost(const wchar_t* path, const char* body, std::string* reply = nullptr);
 static volatile LONG g_cheatsReported = 0; // 0 not yet in this match, 1 sending or told
 
@@ -6135,6 +6139,7 @@ static bool IsEmptyHandler(void (*fn)())
 }
 
 #include "nav_tools.inl"
+#include "sf_effects.inl"
 
 // ---------------------------------------------------------------- console: bot_stop, bot_resume, bot_team, bot_scramble
 // For debugging. "bot_stop [t|ct]" freezes the bots of a team (no team: both): no moving, jumping or shooting, applied
@@ -6334,6 +6339,7 @@ static void InstallConsoleCommands()
             if (!have[i])
                 add2(ai[i].name, ai[i].fn);
     }
+    SfFxProbeCommands();
     if (patched)
         Log("console: %d commands set up (god, noclip, notarget, fly, kill, give, bot_add*)", patched);
 }
@@ -7027,6 +7033,14 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
         *(float*)(bs.ownProfile + 0x68));
 }
 
+// the launcher's own zombie-mode list (read out of its .data, 2026-12-01: 0x777000): 25 entries. botassist's old
+// list (24) both had wrong members ({15,17,28,37,52,59} are not zombie modes there) and lacked real ones
+// ({11,13,41,46,47,55,60}): fixed here once for every caller (ZombieMode is also the team-swap guard's, so the
+// list is above it). The launcher's co-op/scenario list (0x777100) is {15,17,48,59}; botassist's own co-op
+// handling keeps using the CoopModes ini (bot spawns), not this.
+static const int ZOMBIE_MODES[] = { 8, 9, 11, 13, 14, 20, 24, 29, 30, 32, 35, 36, 41, 43, 44, 45, 46, 47, 51,
+                                   54, 55, 56, 57, 58, 60 };
+
 // Modes that swap the teams in the middle of the match give everyone the default character of the new team
 // (mp.dll 0x114d66e1: class number = class table vfunc 0x24(team), male, then player vfunc 0x220 sets the model).
 // A bot that ends up on the other team with that default character gets a character of its new team instead:
@@ -7034,9 +7048,7 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
 // alone (infection changes the team and the model).
 static bool ZombieMode(int mode)
 {
-    static const int zombie[] = { 8, 9, 14, 15, 17, 20, 24, 28, 29, 30, 32, 35, 36, 37, 43, 44, 45, 51, 52, 54, 56,
-                                  57, 58, 59 };
-    for (int z : zombie)
+    for (int z : ZOMBIE_MODES)
         if (mode == z)
             return true;
     return false;
