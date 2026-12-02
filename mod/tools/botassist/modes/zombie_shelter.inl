@@ -1893,7 +1893,7 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
                 for (auto& r : kBuild)
                 {
                     if (r.spot != type || r.id == 0 || (have && r.tier <= have->tier) || !ShRowAllowed(bot, r, tier, byRow) ||
-                        ShBanned(r.id, s.id, now) || (best && r.tier >= best->tier))
+                        ShBanned(r.id, s.id, now) || (best && r.tier <= best->tier))
                         continue;
                     // (a generator only while power is short for the next step: four went up at once with its iron)
                     bool essential = (goal && r.id == goal->id) || (type == 6 && ShPowerFree(rules, team) < (goal ? goal->power : 0) + 10);
@@ -2893,16 +2893,14 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
         room[t] = ShStorage(rules, team, t) < ShStorageMax(rules, team, t);
         carries |= c > 0;
     }
-    full = (fullT[0] && room[0]) || (fullT[1] && room[1]) || (fullT[0] && fullT[1]);
-    // what it carries can go into the storage: going home for it makes sense (with the storage full it stood at home
-    // with its wood for a minute, doing nothing)
+    // what it carries can go into the storage: going home for it makes sense (when storage is completely full,
+    // returning home for full pockets trapped bots ping-ponging across the 260 u home ring, issue #81)
     bool canDeposit = (carried[0] && room[0]) || (carried[1] && room[1]);
-    if (full && !canDeposit && Len2D(me - home) < SH_HOME_RADIUS)
-        full = false;
+    full = canDeposit && ((fullT[0] && room[0]) || (fullT[1] && room[1]) || (fullT[0] && fullT[1]));
     bool building = b.plan.kind != 0 && (b.task == SH_BUILD || b.sent);
     if (atHome && carries && !building)
     {
-        if ((carried[0] && room[0]) || (carried[1] && room[1]))
+        if (canDeposit)
         {
             ShDeposit(rules, bot);
             int put0 = carried[0] - ShCarried(rules, bot, 0), put1 = carried[1] - ShCarried(rules, bot, 1);
@@ -2911,8 +2909,19 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                       ShStorage(rules, team, 0), ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1));
         }
         else if (!room[0] && !room[1])
-            ShSay(bot, b, SAY_STORAGE_FULL, 90.0f, "The storage is full (wood %d/%d, iron %d/%d). We need another storage!",
-                  ShStorage(rules, team, 0), ShStorageMax(rules, team, 0), ShStorage(rules, team, 1), ShStorageMax(rules, team, 1));
+        {
+            // Only ask for more storage if capacity is still below Shelter Lv4's 125/125 cost, with a team-wide cooldown
+            // so multiple bots at home don't spam chat on high-resource difficulties like Hellfire (issue #81).
+            static float storageFullAt[4] = { -1000, -1000, -1000, -1000 };
+            int maxW = ShStorageMax(rules, team, 0), maxI = ShStorageMax(rules, team, 1);
+            if (team >= 0 && team < 4 && (maxW < 125 || maxI < 125) &&
+                (now - storageFullAt[team] >= 300.0f || now < storageFullAt[team]))
+            {
+                storageFullAt[team] = now;
+                ShSay(bot, b, SAY_STORAGE_FULL, 300.0f, "The storage is full (wood %d/%d, iron %d/%d). We need another storage!",
+                      ShStorage(rules, team, 0), maxW, ShStorage(rules, team, 1), maxI);
+            }
+        }
     }
     bool hasGun = now >= b.noGunUntil;
     ShDanger danger = ShDangers(team);
