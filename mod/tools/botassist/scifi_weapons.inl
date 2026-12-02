@@ -1471,6 +1471,8 @@ enum
     GBP_SHOOTB1_KB_UP = 0x0f50, GBP_SHOOTB1_KB_UP_Z = 0x0f88, GBP_SHOOTB1_KB_UP_S = 0x0fc0,
     GBP_SHOOTB2_RANGE = 0x10a0, GBP_SHOOTB2_RADIUS = 0x10d8, GBP_SHOOTB2_DMG = 0x1110, GBP_SHOOTB2_DMG_Z = 0x1148,
     GBP_SHOOTB2_DMG_S = 0x1180, GBP_SHOOTB2_PULL = 0x12d0,
+    GBP_BURST_DIST = 0x1340, GBP_BURST_RADIUS = 0x1378, GBP_BURST_DMG = 0x13b0, GBP_BURST_DMG_Z = 0x13e8,
+    GBP_BURST_DMG_S = 0x1420, GBP_BURST_WIDTH = 0x16c0,
     GBP_CRASH_MOVE_VEL = 0x1730, GBP_CRASH_JUMP_VEL = 0x1768, GBP_CRASH_GOD_TIME = 0x17a0,
     GBP_CRASH_RADIUS = 0x18b8, GBP_CRASH_DMG = 0x18f0, GBP_CRASH_DMG_Z = 0x1928, GBP_CRASH_DMG_S = 0x1960,
     GBP_CRASH_KB_SIDE = 0x1998, GBP_CRASH_KB_SIDE_Z = 0x19d0, GBP_CRASH_KB_SIDE_S = 0x1a08,
@@ -1524,6 +1526,82 @@ static float SfGb(float zombie, float pvp)
     return ByMode(pvp, zombie, zombie * 3.5f);
 }
 
+static void SfApplyDamage(void* victimPriv, void** vt, unsigned char* apev, float dmg, int bits)
+{
+    SfDmgInfo info;
+    SfFillDmgInfo(info);
+    __try
+    {
+        ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(victimPriv, nullptr, apev, apev, dmg, bits, &info);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+// Overflow Burst (ChargeShootA, anim 9/10): piercing laser up to ChargeShootADistance (100 m) with width
+// ChargeShootABeamWidth (40 u) plus ChargeShootARadius (6 m) impact blast, using official BEAMGUN_prop values
+static void SfBgOverflowBurst(void* player, void* weapon)
+{
+    V3 eye = Eye(player), aim = SfAim(player);
+    float maxDist = SfProp(weapon, GBP_BURST_DIST, 100.0f) * SF_METER;
+    float radius = SfProp(weapon, GBP_BURST_RADIUS, 6.0f) * SF_METER;
+    float width = SfProp(weapon, GBP_BURST_WIDTH, 40.0f);
+    float dmg = SfPropMode(weapon, GBP_BURST_DMG, GBP_BURST_DMG_Z, GBP_BURST_DMG_S, 40.0f, 16800.0f, 78500.0f);
+    TraceResult tr;
+    Trace(eye, eye + aim * maxDist, player, 1 /* world only: laser pierces enemies */, tr);
+    float dist = tr.flFraction * maxDist;
+    V3 at = eye + aim * (std::max)(0.0f, dist - 12.0f);
+    SfGbEvent(player, weapon, GBEV_BURST, dist, 0, 0, 0, 0);
+    std::vector<void*> victims;
+    V3 mid = eye + aim * (dist * 0.5f);
+    float searchR = dist * 0.5f + (std::max)(radius, width + 48.0f);
+    ForEntitiesNear(mid, searchR, [&](void* e) {
+        if (e == player)
+            return;
+        unsigned char* v = nullptr;
+        void** vt = nullptr;
+        if (!SfCanTake(e, &v, &vt))
+            return;
+        V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+        V3 c = (lo + hi) * 0.5f;
+        float entR = (std::min)(48.0f, Len2D(hi - lo) * 0.5f);
+        bool inBeam = false;
+        V3 to = c - eye;
+        float proj = to.x * aim.x + to.y * aim.y + to.z * aim.z;
+        if (proj >= 0.0f && proj <= dist)
+        {
+            V3 closest = eye + aim * proj;
+            if (Len(c - closest) <= width + entR)
+            {
+                TraceResult los;
+                if (Trace(eye, c, player, 1, los))
+                    inBeam = true;
+            }
+        }
+        bool inBlast = false;
+        if (!inBeam && Len(c - at) <= radius)
+        {
+            TraceResult los;
+            if (Trace(at, c, player, 1, los))
+                inBlast = true;
+        }
+        if (inBeam || inBlast)
+            victims.push_back(e);
+    });
+    unsigned char* apev = Vars(player);
+    for (void* e : victims)
+    {
+        unsigned char* v = nullptr;
+        void** vt = nullptr;
+        if (!SfCanTake(e, &v, &vt))
+            continue;
+        SfApplyDamage(PrivateOf(e), vt, apev, dmg, 2);
+        if (SfEnemy(e, player))
+            SfKnock(e, at, 500.0f, 200.0f);
+    }
+}
+
 // gun_fixes.inl, after the game's PrimaryAttack: normalShot = a round taken, burst = an Overflow Burst played (9/10)
 static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, bool burst)
 {
@@ -1563,11 +1641,8 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
             F<float>(pv, EV_TAKEDAMAGE) = take;
         }
     }
-    else if (burst && GunBullet(weapon, 0.0f, (int)SfGb(2000, 60), 0, BULLET_762, hit))
-    {
-        SfGbEvent(player, weapon, GBEV_BURST, Len(Vec(hit) - Eye(player)), 0, 0, 0, 0);
-        SfArea(Vec(hit), player, SfGb(15000, 220), 140.0f, 500.0f, 200.0f, 0); // Overflow Burst (its own sprites)
-    }
+    else if (burst)
+        SfBgOverflowBurst(player, weapon);
     (void)anim;
 }
 
@@ -1730,7 +1805,7 @@ static void SfBgSecondary(void* player, void* weapon, int anim)
         float* vel = (float*)(Vars(player) + EV_VELOCITY);
         float l = Len2D(aim);
         aim = l > 0.1f ? V3{ aim.x / l, aim.y / l, 0 } : V3{ 1, 0, 0 };
-        float moveVel = SfProp(weapon, GBP_CRASH_MOVE_VEL, 250.0f);
+        float moveVel = SfProp(weapon, GBP_CRASH_MOVE_VEL, 250.0f) * 2.2f;
         float jumpVel = SfProp(weapon, GBP_CRASH_JUMP_VEL, 350.0f);
         vel[0] = aim.x * moveVel;
         vel[1] = aim.y * moveVel;
