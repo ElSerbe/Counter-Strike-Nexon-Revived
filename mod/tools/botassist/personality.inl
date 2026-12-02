@@ -136,11 +136,18 @@ static std::string PsLower(std::string s)
     return s;
 }
 
+// (the room's advanced AI off, room_options.inl advancedPvp: every bot gets the middle of every trait, which bends
+// nothing: the aim, back-off and Zombie Escape/Shelter choices play as they did before pull request #106)
 static Personality& PersonalityOf(void* bot)
 {
     static Personality none;
     if (!bot)
         return none;
+    if (!g_roomOpts.advancedPvp)
+    {
+        none = Personality();
+        return none;
+    }
     const char* n = String(F<int>(Vars(bot), EV_NETNAME));
     std::string name = n ? n : "";
     Personality& p = g_personality[bot];

@@ -1010,7 +1010,7 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         // (by personality, AI_ROADMAP.md phase 6: careful bots hang back 220 u from the door, middling ones 90, the bold
         // hold the front)
         const Personality& ps = PersonalityOf(bot);
-        float back = ps.caution > 0.55f ? 220.0f : PsBold(ps) > 0.3f ? 0.0f : 90.0f;
+        float back = !g_roomOpts.advancedPvp ? 0.0f : ps.caution > 0.55f ? 220.0f : PsBold(ps) > 0.3f ? 0.0f : 90.0f;
         if (back > 0 && Len2D(me - z.holdAt) < back)
         {
             float rel = (WalkYaw(bot, me, z.holdYaw + 180.0f, 40.0f) - viewYaw) / RAD;

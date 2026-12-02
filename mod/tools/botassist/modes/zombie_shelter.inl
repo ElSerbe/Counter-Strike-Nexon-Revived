@@ -3076,9 +3076,11 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // for the other team's shelter, 2026-11-29)
     // (in a group: ShRaidRole calls it, takes in who joins and says when they set out; not in one, or not now, it gets on
     // with the rest below)
+    // (the room's advanced AI off, room_options.inl: no raid groups, every fighter raids on its own, as before #106)
     else if (order == SHO_FREE && enemyShelter && hasGun && b.gunOwned && ShDay(rules) >= 3 &&
              !(b.useless.count(enemyShelter) && now < b.useless[enemyShelter]) &&
-             (raidRole = ShRaidRole(bot, b, team, role, hurt, me, home, enemyShelter, night, ShDay(rules), now)) != SH_NONE)
+             (g_roomOpts.advancedPvp ? (raidRole = ShRaidRole(bot, b, team, role, hurt, me, home, enemyShelter, night, ShDay(rules), now)) != SH_NONE
+                                     : (raidRole = SH_RAID, role == SHR_FIGHTER)))
         task = raidRole;
     else if (order == SHO_FREE && damaged && (role == SHR_BUILDER || damagedDist < 600.0f))
         task = SH_REPAIR;
@@ -3339,7 +3341,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // hunts or holds and goes after what hurts it, from farther the more it cares (900..1500 u, its roaming range); its
     // way checked like any other below (ShRouteSafe): never into a nest's reach
     void* mate = nullptr;
-    void* foe = !night && !hurt && ps.teamwork >= 0.55f &&
+    void* foe = g_roomOpts.advancedPvp && !night && !hurt && ps.teamwork >= 0.55f && // (advanced AI only)
                         (task == SH_GATHER || task == SH_DEFEND || task == SH_HUNT || task == SH_BREAK)
                     ? ShMateInTrouble(bot, team, me, (900.0f + 600.0f * ps.teamwork) * roam, now, mate, b.helpLast, &b.useless)
                     : nullptr;

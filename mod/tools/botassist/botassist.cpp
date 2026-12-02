@@ -7105,7 +7105,8 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
     const char* nn = String(F<int>(Vars(bot), EV_NETNAME));
     bool named = nn && !_stricmp(nn, rb->name.c_str());
     const Personality& ps = PersonalityOf(bot);
-    unsigned traits = named ? PsStamp(ps) : 0; // (0: the room skill alone for now)
+    bool usePs = named && g_roomOpts.advancedPvp; // (the room's advanced AI off: the profile as before, no traits)
+    unsigned traits = usePs ? PsStamp(ps) : 0; // (0: the room skill alone for now)
     unsigned char* player = (unsigned char*)PrivateOf(bot);
     if (!player || IsBadReadPtr(player + PLAYER_BOT_PROFILE, 4))
         return;
@@ -7115,7 +7116,7 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
     if (!bs.ownProfile)
         bs.ownProfile = new unsigned char[PROFILE_COPY * 2];
     float was[3] = {};
-    if (!SetRoomProfile(player, bs, skill, was, named ? &ps : nullptr))
+    if (!SetRoomProfile(player, bs, skill, was, usePs ? &ps : nullptr))
     {
         static int fails = 0;
         if (fails++ < 5)

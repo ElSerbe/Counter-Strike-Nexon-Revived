@@ -10,9 +10,11 @@
 //  - walkers: zombie modes, a few humans walk the map alone
 //  - watchBack: human bots turn to the nearest zombie in sight (zombie_humans.inl ZombieAwareAim)
 //  - voices: radio | normal | off; empty: botassist.ini Voices
-//  - advancedPvp: Original, Deathmatch, Team Deathmatch and their bot versions (modes 0-7): botassist's mixed control
-//    (pvp_mixed.inl: hearing, cover, grenades, corners, death spots, eco rounds) aims and shoots for the game's AI.
-//    Much heavier on the CPU than the game's own AI, so it's off unless the room turns it on
+//  - advancedPvp: the advanced AI of pull request #106, every mode: the bots' personalities (personality.inl; off, every
+//    trait is in the middle and bends nothing), Zombie Shelter's raid groups and help for teammates, and in Original,
+//    Deathmatch, Team Deathmatch and their bot versions (modes 0-7) botassist's mixed control (pvp_mixed.inl: hearing,
+//    cover, grenades, corners, death spots, eco rounds). Much heavier on the CPU than the game's own AI, so it's off
+//    unless the room turns it on
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
 {
@@ -49,7 +51,7 @@ static void SetRoomOptions(const std::string& json)
     char orders[32];
     snprintf(orders, sizeof(orders), o.orderCount ? "the %d nearest bots" : "every bot", o.orderCount);
     Log("room options: orders reach %s (they obey %d%%, the others %d%%), holdout groups %s, walkers %s, watch their back %s, "
-        "voices %s, advanced PvP AI %s", orders, o.obey, o.orderCount ? o.farChance : 0,
+        "voices %s, advanced AI %s", orders, o.obey, o.orderCount ? o.farChance : 0,
         o.groups ? "on" : "off (one spot)", o.walkers ? "on" : "off", o.watchBack ? "on" : "off",
         o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str(), o.advancedPvp ? "on" : "off");
 }

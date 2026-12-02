@@ -600,10 +600,12 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   always reach every bot), `obey` (% chance each bot it reaches obeys; one that doesn't answers "negative"),
   `farChance` (with `orderCount`: % chance each bot beyond the N nearest obeys anyway; `OrderObeyed`), `groups` (off: HoldSpotsInUse is 1, every human bot holds the best spot), `walkers`
   (off: no lone walkers), `watchBack` (off: no ZombieAwareAim), `voices` (radio / normal / off, over botassist.ini
-  Voices: `Voices()`), `advancedPvp` (default off: modes 0-7 get pull request #106's mixed control, pvp_mixed.inl, only
-  when the room turns it on; off, `PvpMode()` is false, so the bots play with the game's AI and HoldFire as before, with
-  no death-spot path costs and no eco rounds. The Extra Settings page warns that it takes much more CPU). botassist.log
-  "room options: ...".
+  Voices: `Voices()`), `advancedPvp` (default off; the Extra Settings page shows it in every mode as "Advanced AI", with a
+  warning that it takes much more CPU. On, pull request #106's AI: the personalities in every mode, Zombie Shelter's
+  raid groups and help for teammates, and in modes 0-7 the mixed control, pvp_mixed.inl. Off, `PersonalityOf` gives
+  every bot the middle of each trait, which bends nothing, and the profiles get no traits. Every Shelter fighter raids
+  on its own, with no help runs. `PvpMode()` is false, so the bots use the game's AI and HoldFire, with no death-spot
+  costs and no eco rounds). botassist.log "room options: ...".
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)
 In the zombie modes where every player starts human (8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58) the room's AI

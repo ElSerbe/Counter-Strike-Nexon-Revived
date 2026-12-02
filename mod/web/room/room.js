@@ -19,7 +19,7 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, pvpMode: true, holdoutMode: true, watchBackMode: true, balanceMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true,
     weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false },
     defaults: null,
     native: [
@@ -112,7 +112,6 @@
     $("voices").value = room.options.voices || "radio";
     $("voices").disabled = !edit;
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
-    $("pvprow").classList.toggle("hidden", !room.pvpMode);
 
     // only the options this mode has (the others keep their value for the modes that have them)
     onOff($("balance"), room.weaponBalance, edit && room.balanceMode);
