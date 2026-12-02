@@ -890,9 +890,10 @@ from strong to weak: 18 levels, 60 kills to the Glock 18, then an HE grenade who
   before 2026-11-20 that was the only way, and players levelling up in the same 2 s drew from the same 3 weapons). Delete
   lines from that file to keep a weapon out. botassist.log: "GDM: '<name>' level N draws weapon ...".
 - Broken weapons: some weapons have no working server code in this mp.dll (the shot plays, nothing comes out). `GdmTrack`
-  watches every hand (clip at item +0x160, trigger at pev +0x1a4): 4 s of trigger over 4 presses with rounds and not one round
-  used or hit, or 40 rounds by everyone and no hit (`GdmOnDamage`, from weapon_balance.inl's TakeDamage hook), and the weapon
-  goes into `botassist_gdm_broken.txt` (never drawn again) while its holders get another one ("GDM: weapon_... fires nothing").
+  watches drawn GDM pool weapons in active, unfrozen hands (clip at item +0x160, trigger at pev +0x1a4, ignoring
+  `IN_RELOAD`): 4 s of trigger over 4 presses with rounds and not one round used or hit, or 40 rounds fired while aimed
+  at a visible living enemy and no hit (`GdmOnDamage`, from weapon_balance.inl's TakeDamage hook), and the weapon goes
+  into `botassist_gdm_broken.txt` (never drawn again) while its holders get another one ("GDM: weapon_... fires nothing").
 - Bots' weapons: the rules run the buy command as the player with the internal-buy flag (+0x18b4) set. botassist dropped
   that for room AI players and bought the room's weapons (1443 purchases in one test), so bots didn't play the levels. Now
   `UpdateBuying` skips the mode and only the stock AI's own purchases are dropped. botassist.log: "GDM: bot ... reaches level".
