@@ -325,6 +325,46 @@ static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
         Log("repulsor: the round hit %s (damage %.0f, its own TakeDamage)", ClassName(e), damage);
 }
 
+// one entity, the engine's own TakeDamage (what the launcher's loop ends in: bits 2, the damage-info block)
+static bool SfHurt(void* e, void* attacker, float damage, int bits)
+{
+    unsigned char* v = nullptr;
+    void** vt = nullptr;
+    if (!attacker || damage <= 0.0f || !e || e == attacker || !SfCanTake(e, &v, &vt))
+        return false;
+    SfDmgInfo info;
+    SfFillDmgInfo(info);
+    __try
+    {
+        ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, Vars(attacker), Vars(attacker), damage, bits,
+                                               &info);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+// The Giga Break's area damage, the launcher's own model (CSOLatam FUN_00459000, decompiled 2026-12-02): every
+// entity it can see inside the radius takes the FULL number through its own TakeDamage (bits 2) - not
+// RadiusDamage, which fades to nothing at the rim and skips brush entities. That is why the Overflow Burst, the
+// black hole blast and the Crash did nothing to the scenario's zombie bosses and left its barricades standing
+// (the user, 2026-12-02). `dir`/`object`: also damage what a short trace hits at the point, so a brush whose
+// origin sits outside the radius still breaks.
+static int SfBgBlast(V3 at, void* attacker, float damage, float radius, float knock, float up, V3 dir, bool object)
+{
+    if (knock > 0)
+        ForEntitiesNear(at, radius, [&](void* e) {
+            if (SfEnemy(e, attacker))
+                SfKnock(e, at, knock, up);
+        });
+    int n = SfBlast(at, attacker, damage, radius, 2);
+    if (object)
+        SfDamageObjectAt(at, dir, attacker, damage);
+    return n;
+}
+
 // the Repulsor's own blast: the launcher's full-damage model above, its TE_EXPLOSION sprite, the push for the
 // enemies around; returns how many enemies were in reach
 static int SfLsgBlast(V3 at, void* attacker, float damage, float radius, float knock, float up, int scale)
@@ -1027,14 +1067,22 @@ static void SfLsgSetState(void* weapon, int phase)
         *(int*)((unsigned char*)weapon + WPN_LSG_STATE) = phase;
 }
 
-// the tracked Repulsor is still that gun (a re-buy or a dropped weapon leaves the cache stale; the
-// frame rescans the inventory then)
-static bool SfLsgOwnedOk(void* w)
+// the tracked Repulsor is still that gun and still owned by this player (a re-buy or a dropped weapon
+// leaves the cache stale; the frame rescans the inventory then)
+static bool SfLsgOwnedOk(void* w, void* player)
 {
     if (!w || !Readable((unsigned char*)w, WPN_LSG_STATE + 4))
         return false;
+    unsigned char* pl = (unsigned char*)PrivateOf(player);
+    if (!pl || *(unsigned char**)((unsigned char*)w + WPN_PLAYER) != pl)
+        return false;
     unsigned char* pev = Readable((unsigned char*)w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
-    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    if (!pev || !Readable(pev + EV_CONTAINING_ENTITY, 4))
+        return false;
+    void* ed = *(void**)(pev + EV_CONTAINING_ENTITY);
+    if (!ed || !Readable((unsigned char*)ed, 4) || *(int*)ed != 0 || PrivateOf(ed) != w)
+        return false;
+    const char* cls = Readable(pev, 4) ? String(*(int*)pev) : nullptr;
     return cls && SfIsLsg(cls);
 }
 
@@ -1090,8 +1138,11 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     bool ground = (F<int>(v, EV_FLAGS) & SF_FL_ONGROUND) != 0;
     void* ew = active && weapon ? weapon : nullptr; // the gun the gauge lives in this frame
     int* energy = ew ? (int*)((unsigned char*)ew + WPN_LSG_ENERGY) : nullptr;
-    if (active)
+    if (active && weapon)
+    {
         s.lsgEx = SfLsgIsEx(weapon);
+        s.lsgOwned = weapon;
+    }
     // v0.58 (the launcher's trace: "a Repulsor given to a player is tracked at once (its gauge charges
     // before it is ever drawn)"; "gauge charging with the Repulsor holstered: +1 every 0.25 s"): the
     // gauge fills from the pickup, in hand or not. The gun waits in the player's inventory (player
@@ -1099,7 +1150,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     // weapon is held the frame charges the tracked Repulsor found there.
     if (!ew && s.phase == 0)
     {
-        if (!SfLsgOwnedOk(s.lsgOwned))
+        if (!SfLsgOwnedOk(s.lsgOwned, player))
         {
             s.lsgOwned = nullptr;
             unsigned char* pl = (unsigned char*)PrivateOf(player);
@@ -1118,7 +1169,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
                 Log("repulsor: a Repulsor in the inventory is tracked at once (its gauge charges before it is ever drawn)");
             }
         }
-        if (SfLsgOwnedOk(s.lsgOwned))
+        if (SfLsgOwnedOk(s.lsgOwned, player))
         {
             ew = s.lsgOwned;
             energy = (int*)((unsigned char*)ew + WPN_LSG_ENERGY);
@@ -1323,7 +1374,8 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             SfLsgSprite(s.lsgEx, LSG_FX_HIT, floor + V3{ 0, 0, 40 }, 14, 30);
             s.invulnUntil = now + 1.5f;
             s.phase = 0;
-            SfLsgSetState(weapon, 0);
+            void* lsg = active && weapon ? weapon : (SfLsgOwnedOk(s.lsgOwned, player) ? s.lsgOwned : nullptr);
+            SfLsgSetState(lsg, 0);
             SfLsgAttachOff(s);
             // energy back for the enemies the leap and the strike hit: the reference's trace says
             // "+15 per enemy, cap 80 per leap" ("fall strike hit 1 enemy(ies) -> gauge +15 (cap 80
@@ -1340,8 +1392,8 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
         else if (vel[2] > -1600.0f)
             vel[2] = -1600.0f;
     }
-    if (energy && s.phase == 0 && *(int*)((unsigned char*)weapon + WPN_LSG_STATE) != 0)
-        SfLsgSetState(weapon, 0);
+    if (ew && s.phase == 0 && *(int*)((unsigned char*)ew + WPN_LSG_STATE) != 0)
+        SfLsgSetState(ew, 0);
     if (s.phase == 0 && s.lsgAtt)
         SfLsgAttachOff(s);
 }
@@ -1426,8 +1478,10 @@ static void SfGbEvent(void* player, void* weapon, int which, float f1, float f2,
     if (!fn || !ev)
         return;
     const float* zero = (const float*)(MP_VEC3_ORIGIN + g_mpDelta);
-    fn(0 /* everyone, the shooter too: his client doesn't play these by itself */, player, ev, 0.0f, zero, zero, f1, f2,
-       i1, i2, b1, which);
+    // flags 0: send to everybody INCLUDING the shooter. The game's own calls pass 1 because client.dll predicts
+    // those effects itself (FEV_NOTHOST skips the host, who already played it); botassist's effects are not
+    // predicted, so 1 leaves the player's own screen empty (measured 2026-12-02: "semua fx hilang").
+    fn(0, player, ev, 0.0f, zero, zero, f1, f2, i1, i2, b1, which);
 }
 
 static float SfGbSpecialMax(void* weapon)
@@ -1488,7 +1542,8 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
     else if (burst && GunBullet(weapon, 0.0f, (int)SfGb(2000, 60), 0, BULLET_762, hit))
     {
         SfGbEvent(player, weapon, GBEV_BURST, Len(Vec(hit) - Eye(player)), 0, 0, 0, 0);
-        SfArea(Vec(hit), player, SfGb(15000, 220), 140.0f, 500.0f, 200.0f, 0); // Overflow Burst (its own sprites)
+        // Overflow Burst (its own sprites): the launcher's full-damage model, and the surface the beam ended on
+        SfBgBlast(Vec(hit), player, SfGb(15000, 220), 140.0f, 500.0f, 200.0f, SfAim(player), true);
     }
     (void)anim;
 }
@@ -1528,7 +1583,7 @@ static void SfBgShootB1(void* player, void* weapon)
     {
         if (!SfLive(e) || !PrivateOf(e))
             continue;
-        CwTakeDamage(PrivateOf(e), Vars(player), dmg);
+        SfHurt(e, player, dmg, 2);
         if (side > 0)
             SfKnock(e, Origin(player), side, up > 0 ? up : 0);
     }
@@ -1546,9 +1601,9 @@ static void SfBgShootB2(void* player, void* weapon)
     float dist = (std::max)(0.0f, tr.flFraction * range - 16.0f);
     V3 at = eye + aim * dist;
     SfGbEvent(player, weapon, GBEV_BLACKHOLE, dist, 0, 0, 0, 0);
-    SfArea(at, player, dmg, radius, 0, 0, 0);
+    SfBgBlast(at, player, dmg, radius, 0, 0, aim, true);
     if (SfBlackHoleMode())
-        g_sfPulls.push_back({ at, player, Now() + 1.5f, radius });
+        g_sfPulls.push_back({ at, player, Now() + 0.40f, radius }); // the launcher: 0.40 s hold (trace 2026-12-02)
 }
 
 // Overflow-Beta activation blast (when 0x10bab850 transitions weapon+0x1c0 from 0 -> 2)
@@ -1560,9 +1615,10 @@ static void SfBgOverflowBeta(void* player, void* weapon)
     SfPlayer& s = g_sf[i];
     float side = SfPropMode(weapon, GBP_KB_SIDE, GBP_KB_SIDE_Z, GBP_KB_SIDE_S, -9999.0f, 1500.0f, -9999.0f);
     float up = SfPropMode(weapon, GBP_KB_UP, GBP_KB_UP_Z, GBP_KB_UP_S, -9999.0f, 200.0f, -9999.0f);
-    SfArea(Origin(player), player,
-           SfPropMode(weapon, GBP_EXPLO_DMG, GBP_EXPLO_DMG_Z, GBP_EXPLO_DMG_S, 5.0f, 3000.0f, 3000.0f),
-           SfProp(weapon, GBP_EXPLO_RADIUS, 6.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0, 0);
+    SfBgBlast(Origin(player), player,
+              SfPropMode(weapon, GBP_EXPLO_DMG, GBP_EXPLO_DMG_Z, GBP_EXPLO_DMG_S, 5.0f, 3000.0f, 3000.0f),
+              SfProp(weapon, GBP_EXPLO_RADIUS, 6.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0,
+              V3{ 0, 0, 0 }, false);
     s.invulnUntil = (std::max)(s.invulnUntil, Now() + SfProp(weapon, GBP_GOD_TIME, 1.0f));
     s.betaTold = false;
 }
@@ -1581,9 +1637,10 @@ static void SfBgCrashLand(void* player, void* weapon)
                             -9999.0f, 2000.0f, -9999.0f);
     float up = SfPropMode(weapon, GBP_CRASH_KB_UP, GBP_CRASH_KB_UP_Z, GBP_CRASH_KB_UP_S,
                           -9999.0f, 190.0f, -9999.0f);
-    SfArea(Origin(player), player,
-           SfPropMode(weapon, GBP_CRASH_DMG, GBP_CRASH_DMG_Z, GBP_CRASH_DMG_S, 40.0f, 18000.0f, 65000.0f),
-           SfProp(weapon, GBP_CRASH_RADIUS, 7.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0, 0);
+    SfBgBlast(Origin(player), player,
+              SfPropMode(weapon, GBP_CRASH_DMG, GBP_CRASH_DMG_Z, GBP_CRASH_DMG_S, 40.0f, 18000.0f, 65000.0f),
+              SfProp(weapon, GBP_CRASH_RADIUS, 7.0f) * SF_METER, side > 0 ? side : 0, up > 0 ? up : 0,
+              V3{ 0, 0, 0 }, false);
     s.invulnUntil = Now() + SfProp(weapon, GBP_CRASH_GOD_TIME, 1.0f);
 }
 
@@ -1601,7 +1658,6 @@ static void SfBgCrashAbort(void* player, SfPlayer& s)
     s.crashWeapon = nullptr;
 }
 
-// gun_fixes.inl: run mp.dll's CBeamGun::WeaponTick (0x10ba18c0) before ItemPostFrame, mirroring client.dll
 static void SfBgBeforePostFrame(void* weapon, int& preAction)
 {
     unsigned char* w = (unsigned char*)weapon;
@@ -1647,16 +1703,43 @@ static void SfBgSecondary(void* player, void* weapon, int anim)
     SfPlayer& s = g_sf[i];
     if (anim == 0xb)
     {
-        // Overflow Crash: forward leap (0x10baba70 dives after 0.4 s and lands on ground)
-        V3 aim = SfAim(player);
-        float* vel = (float*)(Vars(player) + EV_VELOCITY);
-        float l = Len2D(aim);
-        aim = l > 0.1f ? V3{ aim.x / l, aim.y / l, 0 } : V3{ 1, 0, 0 };
+        // Overflow Crash: the launcher's own launch (CSOLatam FUN_0045b0f0, decompiled 2026-12-02). Its direction
+        // is the MOVEMENT KEYS, not the crosshair: IN_FORWARD/IN_BACK (0x8/0x10) and IN_MOVELEFT/IN_MOVERIGHT
+        // (0x200/0x400) turned by the view's yaw; with no movement key it is "leap straight up (no movement key
+        // held: slam in place)", the launcher's own log line. The speed is ChargeShootBMoveVelocity and the rise
+        // ChargeShootBJumpVelocity; when it already moves faster than 30 u/s the launcher adds that speed to the
+        // move speed, up to twice it. (botassist used to launch along the aim, which is why the jump read "too
+        // far forward, speed not like the reference" - the user, 2026-12-02.)
+        unsigned char* pv = Vars(player);
+        int btn = F<int>(pv, SF_EV_BUTTON);
+        int fwd = ((btn >> 3) & 1) - ((btn >> 4) & 1);    // IN_FORWARD - IN_BACK
+        int side = ((btn >> 10) & 1) - ((btn >> 9) & 1);  // IN_MOVERIGHT - IN_MOVELEFT
+        float* vel = (float*)(pv + EV_VELOCITY);
         float moveVel = SfProp(weapon, GBP_CRASH_MOVE_VEL, 250.0f);
         float jumpVel = SfProp(weapon, GBP_CRASH_JUMP_VEL, 350.0f);
-        vel[0] = aim.x * moveVel;
-        vel[1] = aim.y * moveVel;
-        vel[2] = jumpVel;
+        if (!fwd && !side)
+        {
+            vel[0] = 0;
+            vel[1] = 0;
+            vel[2] = jumpVel;
+        }
+        else
+        {
+            float yaw = F<float>(pv, EV_VANGLE + 4) / RAD;
+            float cy = cosf(yaw), sy = sinf(yaw);
+            float dx = cy * (float)fwd + sy * (float)side;
+            float dy = sy * (float)fwd - cy * (float)side;
+            float l = sqrtf(dx * dx + dy * dy);
+            dx = l > 0.01f ? dx / l : 0.0f;
+            dy = l > 0.01f ? dy / l : 0.0f;
+            float had = sqrtf(vel[0] * vel[0] + vel[1] * vel[1]);
+            float speed = moveVel;
+            if (moveVel > 0.0f && had >= 30.0f) // the launcher's DAT_00828364 = 30.0
+                speed = moveVel + (had < moveVel ? had : moveVel);
+            vel[0] = dx * speed;
+            vel[1] = dy * speed;
+            vel[2] = jumpVel;
+        }
         s.crashing = true;
         s.crashWeapon = weapon;
         s.invulnUntil = (std::max)(s.invulnUntil, Now() + 3.0f);
@@ -2049,8 +2132,11 @@ static void SfFrame()
                 if (l < 24.0f)
                     return;
                 float* v = (float*)(Vars(e) + EV_VELOCITY);
-                v[0] = d.x / l * 280.0f;
-                v[1] = d.y / l * 280.0f;
+                // the launcher's own hold (trace 2026-12-02): "radius 197, pull 800, lifted to the centre" - the
+                // z part is the lift that makes it read as a hole rather than a flat pull
+                v[0] = d.x / l * 800.0f;
+                v[1] = d.y / l * 800.0f;
+                v[2] = d.z / l * 800.0f;
             });
             k++;
         }
