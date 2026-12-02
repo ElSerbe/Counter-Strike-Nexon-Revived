@@ -18,10 +18,11 @@
 //     If the detour can't go in, GdmWatch still fills the rows every 2 s by kind. The vectors are the server's: the
 //     client's table isn't touched, a player's weapon goes to its HUD by id.
 //   - Broken weapons: some weapons of this client's mp.dll have no working server code: the shot plays on the client and
-//     nothing comes out (the user's "Arcana 2", and bots shooting without hurting anyone). GdmTrack watches the weapon in
-//     every player's hand: 4 s of trigger over 4 presses with rounds in the clip, not one round used and no hit; or 40
-//     rounds fired by everyone with it and not one hit. That weapon goes into botassist_gdm_broken.txt (never drawn again,
-//     in every match; delete a line to try it again) and whoever holds it gets another weapon at once.
+//     nothing comes out (the user's "Arcana 2", and bots shooting without hurting anyone). GdmTrack watches drawn GDM pool
+//     weapons in active, unfrozen players' hands: 4 s of trigger over 4 presses with rounds in the clip (not reloading),
+//     not one round used and no hit; or 40 rounds fired while aimed at a visible living enemy and not one hit. That weapon
+//     goes into botassist_gdm_broken.txt (never drawn again, in every match; delete a line to try it again) and whoever
+//     holds it gets another weapon at once.
 //   - Bots' weapons: the rules give them by running the buy command as the player (FUN_113166e0, internal-buy flag +0x18b4
 //     set), and botassist's rule for room AI players dropped it (see OnBotCommand) while UpdateBuying bought the room's
 //     weapons, so bots didn't play the levels at all. Here room weapons are skipped, and only the stock AI's own
@@ -40,6 +41,7 @@ static const int GDM_ROW = 0x24, GDM_KILLS = 0x2f88, GDM_LEVEL = 0x2f8c, GDM_WEA
 static const int GDM_EV_BUTTON = 0x1a4, GDM_ITEM_CLIP = 0x160; // entvars button (mp.dll's save table), weapon's clip
 static const float GDM_DEAD_HELD = 4.0f;
 static const int GDM_DEAD_PRESSES = 4, GDM_DEAD_SHOTS = 40;
+static const float GDM_AIM_COS = 0.94f, GDM_CLOSE_AIM_COS = 0.5f; // ~20 deg cone (60 deg within 120 u) to count a shot
 
 struct GdmWeapon
 {
@@ -222,12 +224,13 @@ struct GdmHand
     std::string cls;
     int clip = -1, presses = 0;
     float held = 0, last = 0;
-    bool down = false, fired = false;
+    bool down = false, fired = false, inPool = false;
 };
 static GdmHand g_gdmHands[65]; // by client index
 struct GdmUse
 {
     int shots = 0, hits = 0;
+    bool fired = false;
 };
 static std::map<std::string, GdmUse> g_gdmUse; // weapon -> rounds fired and hits by everyone this match
 
@@ -278,9 +281,52 @@ static void GdmBroken(const std::string& cls, const char* why)
         }
 }
 
+static bool GdmInPool(const std::string& cls)
+{
+    for (auto& w : g_gdmAll)
+        if (w.cls == cls)
+            return true;
+    return false;
+}
+
+static bool GdmAimingAtEnemy(void* shooter, int team, EntityOfIndexFn entOf, int maxClients)
+{
+    if (team != 1 && team != 2)
+        return false;
+    unsigned char* sv = Vars(shooter);
+    float pitch = F<float>(sv, EV_VANGLE), yaw = F<float>(sv, EV_VANGLE + 4);
+    V3 eye = Eye(shooter);
+    float pr = pitch / RAD, yr = yaw / RAD, cp = cosf(pr);
+    V3 fwd = { cp * cosf(yr), cp * sinf(yr), -sinf(pr) };
+    for (int j = 1; j <= maxClients && j <= 64; j++)
+    {
+        void* o = entOf(j);
+        if (!o || o == shooter)
+            continue;
+        unsigned char* op = (unsigned char*)PrivateOf(o);
+        if (!op || !(F<int>(Vars(o), EV_FLAGS) & FL_CLIENT) || !Alive(o) || !Readable(op, PLAYER_TEAM + 4))
+            continue;
+        int ot = *(int*)(op + PLAYER_TEAM);
+        if ((ot != 1 && ot != 2) || ot == team)
+            continue;
+        V3 d = Center(o) - eye;
+        float len = Len(d);
+        if (len <= 1.0f)
+            continue;
+        float dot = d.x * fwd.x + d.y * fwd.y + d.z * fwd.z;
+        float need = len < 120.0f ? GDM_CLOSE_AIM_COS : GDM_AIM_COS;
+        if (dot >= len * need && CanSee(shooter, eye, o))
+            return true;
+    }
+    return false;
+}
+
 // every frame: the weapon in each player's hand, its clip and the trigger
 static void GdmTrack()
 {
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (cso && Readable(cso, 0x280) && cso[0x27d] != 0)
+        return;
     float now = Now();
     auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
     int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
@@ -299,24 +345,39 @@ static void GdmTrack()
         h.last = now;
         unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
         std::string cls = WbHeld(p);
-        int clip = w ? *(int*)(w + GDM_ITEM_CLIP) : -1;
+        int clip = w && Readable(w, GDM_ITEM_CLIP + 4) ? *(int*)(w + GDM_ITEM_CLIP) : -1;
         if (cls != h.cls)
         {
             h = GdmHand();
             h.cls = cls;
             h.clip = clip;
             h.last = now;
+            h.inPool = !cls.empty() && GdmInPool(cls);
             continue;
         }
-        if (cls.empty())
+        if (cls.empty() || !h.inPool)
+        {
+            h.clip = clip;
             continue;
+        }
+        int flags = F<int>(Vars(e), EV_FLAGS);
+        if ((flags & FL_FROZEN) || F<float>(Vars(e), EV_MAXSPEED) <= 1.0f)
+        {
+            h.clip = clip;
+            h.down = false;
+            continue;
+        }
+        GdmUse& u = g_gdmUse[cls];
         if (clip >= 0 && h.clip >= 0 && clip < h.clip)
         {
             h.fired = true;
-            g_gdmUse[cls].shots += (std::min)(5, h.clip - clip);
+            u.fired = true;
+            if (GdmAimingAtEnemy(e, *(int*)(p + PLAYER_TEAM), entOf, maxClients))
+                u.shots += (std::min)(5, h.clip - clip);
         }
         h.clip = clip;
-        bool attack = (F<int>(Vars(e), GDM_EV_BUTTON) & IN_ATTACK) != 0;
+        int btn = F<int>(Vars(e), GDM_EV_BUTTON);
+        bool attack = (btn & IN_ATTACK) != 0 && !(btn & IN_RELOAD);
         if (attack && clip > 0)
         {
             h.held += dt;
@@ -324,11 +385,10 @@ static void GdmTrack()
                 h.presses++;
         }
         h.down = attack;
-        const GdmUse& u = g_gdmUse[cls];
-        if (!h.fired && h.held >= GDM_DEAD_HELD && h.presses >= GDM_DEAD_PRESSES)
+        if (!h.fired && !u.fired && !u.hits && h.held >= GDM_DEAD_HELD && h.presses >= GDM_DEAD_PRESSES)
             GdmBroken(cls, "fires nothing (4 s of trigger with rounds in the clip, not one used)");
         else if (u.shots >= GDM_DEAD_SHOTS && !u.hits && !g_wbOrig.empty())
-            GdmBroken(cls, "hurts nobody (40 rounds fired, not one hit)");
+            GdmBroken(cls, "hurts nobody (40 rounds fired at visible enemies, not one hit)");
     }
 }
 
@@ -345,6 +405,7 @@ static void GdmOnDamage(void* victim, void* attacker, float damage)
     if (cls.empty())
         return;
     g_gdmUse[cls].hits++;
+    g_gdmUse[cls].fired = true;
     int idx = g_IndexOfEdict ? g_IndexOfEdict(aed) : 0;
     if (idx > 0 && idx < 65 && g_gdmHands[idx].cls == cls)
         g_gdmHands[idx].fired = true;
