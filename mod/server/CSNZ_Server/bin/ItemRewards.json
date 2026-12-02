@@ -1155,69 +1155,237 @@
 			}
 		}
 	},
-	// Zombie Scenario bonus chest reward
+	// Zombie Scenario bonus chest reward (tiered GP + Revived-native functional pool)
 	"3000": { // Normal (Regular, Light, Heavy, Voodoo, Psycho, Sting Finger, Venom Guard)
-		"Points": [ 500 ]
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3001": { // Medium (Juggernaut, Deimos, Ganymede)
-		"Points": [ 1500 ] 
+		"Points": [ 1250, 1750 ],
+		"RandomItems": [
+			{
+				"5": { "8310": { "Count": 1, "Duration": 0 } },
+				"15": { "173": { "Count": 1, "Duration": 0 }, "5204": { "Count": 1, "Duration": 0 } },
+				"35": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 3, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 2, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "259": { "Count": 3, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "1030": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3002": { // Boss
-		"Points": [ 2500 ] 
+		"Points": [ 2500, 3000 ],
+		"RandomItems": [
+			{
+				"5": { "8308": { "Count": 1, "Duration": 0 } },
+				"15": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"35": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 4, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "259": { "Count": 4, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3003": { // Normal Hard
-		"Points": [ 1000 ] 
+		"Points": [ 1000, 1500 ],
+		"RandomItems": [
+			{
+				"5": { "8310": { "Count": 1, "Duration": 0 } },
+				"15": { "173": { "Count": 1, "Duration": 0 }, "5204": { "Count": 1, "Duration": 0 } },
+				"35": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 3, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 2, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "259": { "Count": 3, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "1030": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3004": { // Medium Hard
-		"Points": [ 3000 ] 
+		"Points": [ 2500, 3000 ],
+		"RandomItems": [
+			{
+				"5": { "8308": { "Count": 1, "Duration": 0 } },
+				"15": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"35": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 4, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "259": { "Count": 4, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3005": { // Boss Hard
-		"Points": [ 5000 ] 
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3007": { // Normal Easy
-		"Points": [ 250 ] 
+		"Points": [ 250, 400 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 1, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1030": { "Count": 2, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 2, "Duration": 0 }, "259": { "Count": 1, "Duration": 0 } }
+			}
+		]
 	},
 	"3008": { // Medium Easy
-		"Points": [ 750 ] 
+		"Points": [ 600, 900 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3009": { // Boss Easy
-		"Points": [ 1250 ] 
+		"Points": [ 1250, 1750 ],
+		"RandomItems": [
+			{
+				"5": { "8310": { "Count": 1, "Duration": 0 } },
+				"15": { "173": { "Count": 1, "Duration": 0 }, "5204": { "Count": 1, "Duration": 0 } },
+				"35": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 3, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 2, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "259": { "Count": 3, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "1030": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3010": { // Human Normal
-		"Points": [ 500 ] 
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3011": { // Human Medium
-		"Points": [ 1500 ] 
+		"Points": [ 1250, 1750 ],
+		"RandomItems": [
+			{
+				"5": { "8310": { "Count": 1, "Duration": 0 } },
+				"15": { "173": { "Count": 1, "Duration": 0 }, "5204": { "Count": 1, "Duration": 0 } },
+				"35": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 3, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 2, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "259": { "Count": 3, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "1030": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3012": { // Human Boss
-		"Points": [ 2500 ] 
+		"Points": [ 2500, 3000 ],
+		"RandomItems": [
+			{
+				"5": { "8308": { "Count": 1, "Duration": 0 } },
+				"15": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"35": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 4, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "259": { "Count": 4, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3013": { // Human Trooper
-		"Points": [ 500 ] 
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3014": { // Human Ghost
-		"Points": [ 550 ] 
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3015": { // Human Lancer
-		"Points": [ 600 ] 
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3016": { // Human Titan
-		"Points": [ 650 ] 
+		"Points": [ 500, 750 ],
+		"RandomItems": [
+			{
+				"5": { "173": { "Count": 1, "Duration": 0 } },
+				"15": { "3700": { "Count": 1, "Duration": 0 }, "5203": { "Count": 2, "Duration": 0 } },
+				"35": { "1027": { "Count": 1, "Duration": 0 }, "1028": { "Count": 1, "Duration": 0 }, "1030": { "Count": 3, "Duration": 0 }, "1031": { "Count": 1, "Duration": 0 }, "260": { "Count": 1, "Duration": 0 }, "300": { "Count": 1, "Duration": 0 } },
+				"100": { "258": { "Count": 3, "Duration": 0 }, "259": { "Count": 2, "Duration": 0 } }
+			}
+		]
 	},
 	"3017": { // Juggernaut
-		"Points": [ 3000 ] 
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3018": { // Siege Type Deimos
-		"Points": [ 3000 ]
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3019": { // Phobos
-		"Points": [ 3000 ] 
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3020": { // Siege Type Phobos
-		"Points": [ 3000 ] 
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"3021": { // Oberon
-		"Points": [ 3000 ]
+		"Points": [ 3500, 5000 ],
+		"RandomItems": [
+			{
+				"8": { "8308": { "Count": 1, "Duration": 0 } },
+				"22": { "8310": { "Count": 1, "Duration": 0 }, "173": { "Count": 2, "Duration": 0 } },
+				"45": { "5204": { "Count": 2, "Duration": 0 }, "3700": { "Count": 2, "Duration": 0 }, "1029": { "Count": 1, "Duration": 0 }, "1032": { "Count": 1, "Duration": 0 } },
+				"100": { "5203": { "Count": 5, "Duration": 0 }, "260": { "Count": 3, "Duration": 0 }, "300": { "Count": 2, "Duration": 0 }, "259": { "Count": 5, "Duration": 0 } }
+			}
+		]
 	},
 	"2626": { // reinforceweaponbox: weapon enhancement reward box (the 1000 downloads code)
 		"Title": "Weapon Enhancement Box",

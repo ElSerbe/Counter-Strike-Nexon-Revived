@@ -165,6 +165,7 @@ static struct
     // Zombie Disaster Zone: monsters' attack / health bonus per rift level above 1, in percent (negative: the game's)
     float zsrMonsterAttack = 2.6316f, zsrMonsterHealth = 15.7895f, zsrBossAttack = 1.3158f, zsrBossHealth = 10.5263f;
     float zsrExponent = 1.0f; // bonus = rate * (level - 1) ^ this (the game's: 1.85)
+    float scenarioDropRateMult = 1.0f;
     float rescan = 0.15f;
     bool logTargets = true;
     bool logCommands = true;
@@ -328,6 +329,7 @@ static void LoadSettings()
     cfg.zsrBossAttack = IniFloat(ini, "ZSRiftBossAttack", "1.3158");
     cfg.zsrBossHealth = IniFloat(ini, "ZSRiftBossHealth", "10.5263");
     cfg.zsrExponent = IniFloat(ini, "ZSRiftLevelExponent", "1");
+    cfg.scenarioDropRateMult = IniFloat(ini, "ScenarioDropRateMult", "1");
     cfg.zgPlayerGiant = GetPrivateProfileIntA("BotAssist", "ZombieGiantYouCanBeGiant", 1, ini) != 0;
     cfg.logTargets = GetPrivateProfileIntA("BotAssist", "LogTargets", 1, ini) != 0;
     cfg.logCommands = GetPrivateProfileIntA("BotAssist", "LogCommands", 1, ini) != 0;
@@ -5834,6 +5836,7 @@ static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each play
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
+    FixScenarioDropBoxes(delta);
     FixArcanaII(delta);
     InstallCrashWatch();
     FixSciFiGuns();
