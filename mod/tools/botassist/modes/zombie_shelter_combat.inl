@@ -392,6 +392,14 @@ static bool ShKeepAway(void* bot, ShBot& b, V3 pos, V3& goal, float& arrive)
         if (++b.backOffCount >= 3 && b.object && b.task != SH_HOME && b.task != SH_HEAL && b.task != SH_DEFEND && b.task != SH_REST)
         {
             b.useless[b.object] = now + 180.0f;
+            // a raid held up by a big zombie (it walks on, a nest doesn't): 30 s, still in its group, which regroups
+            // meanwhile (Greta left the raid for a big zombie in the middle of the map, 2026-11-29)
+            if (b.task == SH_RAID && b.backOffNests < 3)
+            {
+                b.useless[b.object] = now + 30.0f;
+                b.raidBigUntil = now + 30.0f;
+                Log("Shelter: '%s' is held up on its raid by a big zombie: tries again in 30 s", ShBotName(bot).c_str());
+            }
             if (b.task == SH_BUY)
             {
                 if (unsigned char* rules = ShRules())

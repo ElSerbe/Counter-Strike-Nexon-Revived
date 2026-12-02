@@ -504,6 +504,14 @@ static struct
     bool ok = false;
     int level = 0; // counts map loads: a new match on the same map is a new level too
 } g_nav;
+// the mesh's hiding spots (CS:CZ .nav: where a player can hide; flags 1 in cover, 2 a good sniper spot, 4 an ideal one),
+// on the floor: pvp_mixed.inl's bots check them like corners (phase 7 of AI_ROADMAP.md)
+struct NavHideSpot
+{
+    V3 pos;
+    unsigned char flags;
+};
+static std::vector<NavHideSpot> g_navSpots;
 
 struct Reader
 {
@@ -582,6 +590,7 @@ static void LoadNav()
     }
     g_nav.map = map;
     g_nav.areas.clear();
+    g_navSpots.clear();
     g_nav.ok = false;
     PoiLoad(map);
     std::string path = "maps/" + map + ".nav";
@@ -631,7 +640,16 @@ static void LoadNav()
                 ids[d].push_back(r.get<unsigned>());
         }
         unsigned char spots = r.get<unsigned char>();
-        r.skip(spots * 17u);                      // hiding spots: id, position, flags
+        for (unsigned k = 0; k < spots && !r.bad; k++) // hiding spots: id, position, flags
+        {
+            r.get<unsigned>();
+            NavHideSpot hs;
+            hs.pos.x = r.get<float>();
+            hs.pos.y = r.get<float>();
+            hs.pos.z = r.get<float>();
+            hs.flags = r.get<unsigned char>();
+            g_navSpots.push_back(hs);
+        }
         unsigned char approaches = r.get<unsigned char>();
         r.skip(approaches * 14u);                 // approach areas
         unsigned encounters = r.get<unsigned>();
@@ -653,6 +671,7 @@ static void LoadNav()
     {
         Log("%s: couldn't read the navigation mesh (%u areas, stopped at area %u)", path.c_str(), count, (unsigned)g_nav.areas.size());
         g_nav.areas.clear();
+        g_navSpots.clear();
         return;
     }
     std::unordered_map<unsigned, int> index;
@@ -814,6 +833,7 @@ static V3 Portal(int ai, int d, int bi)
 }
 
 static float NavWetCost(int area); // Zombie Giant: areas under water cost more
+static float PvpDeathAreaCost(int area); // Phase 8: careful PvP bots avoid recent team death spots
 // points of interest: see nav_tools.inl
 static float PoiAreaCost(int area);
 static bool PoiAvoidAt(V3 at);
@@ -1592,7 +1612,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
                           (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                          NavBlockCost(cur, nb, pathNow);
+                          PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
                 {
                     cost[nb] = c;
@@ -1608,7 +1628,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (r.from != cur || r.to < 0 || closed[r.to] || (NavAreaHurts(r.to) && r.to != goal))
                 continue;
             float c = cost[cur] + Len(r.off - r.on) * 0.25f + RIDE_COST + NavAvoidCost(r.to, pathNow) + PoiAreaCost(r.to) +
-                      NavBlockCost(cur, r.to, pathNow);
+                      PvpDeathAreaCost(r.to) + NavBlockCost(cur, r.to, pathNow);
             if (c < cost[r.to])
             {
                 cost[r.to] = c;
@@ -1631,7 +1651,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 if (p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal))
                     continue;
                 float c = cost[cur] + Len(q.pos - p.pos) + 16.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                          NavBlockCost(cur, nb, pathNow);
+                          PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
                 {
                     cost[nb] = c;
@@ -1651,7 +1671,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal))
                 continue;
             float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                      NavBlockCost(cur, nb, pathNow);
+                      PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
             if (c < cost[nb])
             {
                 cost[nb] = c;
@@ -1790,6 +1810,7 @@ struct BotState
     float charFixAt = -100;      // ApplyTeamCharacter: last put back (not more than every 2 s)
     unsigned char* ownProfile = nullptr; // this bot's copy of its BotProfile with its room skill (see ApplyRoomSkill)
     int ownSkill = -1;
+    unsigned ownTraits = 0;      // the personality written into ownProfile (its traits' stamp, see ApplyRoomSkill)
     int charTeam = 0;            // team its character belongs to (a swap to the other team gets a new one)
     bool wasAliveLoadout = false;
     float nextLoadoutCheck = 0;  // room weapons: check what it holds now and then
@@ -1804,6 +1825,7 @@ struct BotState
     std::string probedFrom;
     void* commander = nullptr;   // who gave it
     bool driven = false;         // botassist drove this bot in the last command
+    bool pvpControl = false;     // mode 0: botassist has its aim and trigger (pvp_mixed.inl)
     float nextDebug = 0, nextBeam = 0;
     float stockYaw = 0, stockPitch = 0; // angles the stock AI asked for in the last command
     int fireTick = 0;
@@ -2870,6 +2892,7 @@ static Skill CurrentSkill(int botSkill = -1)
     return { 360.0f + d * 90.0f, 0.5f - d * 0.05f, 1.6f - d * 0.18f, 6.0f - d * 0.7f, 0.45f - d * 0.04f,
              1.5f - d * 0.17f, 0.55f + d * 0.06f, 0.35f + d * 0.1f };
 }
+#include "personality.inl" // the bots' personalities: six traits from each bot's name (Zombie Shelter reads them)
 
 // automatic weapons (SMGs, rifles, machine guns: miniguns need to spin up) keep the trigger held;
 // pistols and shotguns are tapped. A held weapon that never kicks is semi-automatic: tapped from then on.
@@ -3081,10 +3104,12 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
                    Len2D(Origin(leader) - pos) > cfg.leash * 0.75f;
     if (leashed && moving)
         danger = nullptr; // too far behind: catch up first, shoot while walking
+    // (its personality, every mode: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
+    float flee = cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot)));
     if (danger)
     {
         float d = Len2D(Center(danger) - pos);
-        if (d < cfg.fleeDistance && !HsFlying(danger) && !ShelterStandGround(bot))
+        if (d < flee && !HsFlying(danger) && !ShelterStandGround(bot))
         {
             float away = YawOf(pos - Center(danger));
             // back off towards the leader's side rather than straight away from them
@@ -3109,7 +3134,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
             moving = true;
         }
     }
-    if (moving && !(danger && !HsFlying(danger) && Len2D(Center(danger) - pos) < cfg.fleeDistance && !ShelterStandGround(bot)))
+    if (moving && !(danger && !HsFlying(danger) && Len2D(Center(danger) - pos) < flee && !ShelterStandGround(bot)))
     {
         moveYaw = WalkYaw(bot, pos, moveYaw, 40.0f); // walk around obstacles
         // a low ledge or a crate ahead: over it, crouching in the air to clear it
@@ -3185,6 +3210,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     // skill: aim error that drifts, reaction time before the first shot, turn speed
     MatchBot* rb = RoomBotOf(bot, st);
     Skill skill = CurrentSkill(rb ? rb->skill : -1);
+    PsAim(bot, skill); // its personality, every mode: aim and reaction (personality.inl)
     if (now >= st.nextErr)
     {
         st.errYaw = ((rand() % 2001) / 1000.0f - 1.0f) * skill.error;
@@ -3241,6 +3267,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
                    HsClearShotAt(st.target, tr, aimDist + 96.0f, aimDist);
         st.shots++;
         st.hits += onTarget;
+        if (ShelterActive())
+            PsAimed(bot, onTarget); // (the match summary's aim, personality.inl)
     }
     // long range: bursts with short pauses to let the recoil settle
     float targetDist = st.target ? Len(AimPoint(st.target) - eye) : 0;
@@ -3398,6 +3426,7 @@ static int BuyGate(void* bot, int item, DWORD* fnOut)
 }
 
 static int GameMode();
+static bool PvpIsSaveRound(void* bot);
 
 // Zombie Giant doesn't sell the room's weapons to the fake players (the buy changes nothing; they keep the mode's
 // AWP): the primary is given like the mode gives its soldiers theirs, GiveNamedItem (0x114bac10, thiscall
@@ -3486,6 +3515,13 @@ static unsigned char* ItemHandle(unsigned char* h)
 
 // the CSO match object ([0x121d3ec4]: +0x27c started, +0x27d over, +0x214 ...)
 static const DWORD MP_CSO_RULES = 0x121d3ec4;
+static bool CsoMatchOver()
+{
+    if (!g_mpDelta)
+        return false;
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    return cso && Readable(cso, 0x280) && cso[0x27d] != 0;
+}
 
 // CBasePlayer::PlayerDeathThink (0x114c3cb0, thiscall player): what the game runs each frame for a dead player
 // (respawn when the rules allow it); the modes whose bots got stuck dead call it themselves
@@ -3894,14 +3930,21 @@ static void UpdateBuying(void* bot, BotState& st)
             // a slot whose weapon couldn't be dropped (the drop faulted, or drops are off after a fault) keeps it: the
             // room's weapon for that slot isn't bought, the others are. After slot 1's drop faults, FreeSlot(2) returns
             // before calling the game again
-            bool buyPrimary = st.loadoutPrimary > 0 && FreeSlot(bot, 1);
+            int gm = GameMode();
+            bool classicEco = (gm == 0 || gm == 3 || gm == 6 || gm == 7);
+            int botMoney = (pl && Readable(pl + 0xca8, 4)) ? *(int*)(pl + 0xca8) : 0;
+            bool saveRound = classicEco && (PvpIsSaveRound(bot) || botMoney < 2200);
+            bool wantPrimary = !saveRound && st.loadoutPrimary > 0;
+            bool buyPrimary = wantPrimary && FreeSlot(bot, 1);
             bool buySecondary = st.loadoutSecondary > 0 && FreeSlot(bot, 2);
-            bool refused = (st.loadoutPrimary > 0 && !buyPrimary) || (st.loadoutSecondary > 0 && !buySecondary);
+            bool refused = (wantPrimary && !buyPrimary) || (st.loadoutSecondary > 0 && !buySecondary);
             if (refused)
             {
                 st.loadoutBuys = 99; // no more checks or rebuys for this bot this life
                 st.nextLoadoutCheck = 0;
             }
+            if (saveRound)
+                st.nextLoadoutCheck = 0;
             if (!buyPrimary)
                 st.checkBuyAt = 0;
             if (refused && !buyPrimary && !buySecondary && st.loadoutMelee <= 0)
@@ -3930,7 +3973,7 @@ static void UpdateBuying(void* bot, BotState& st)
                         *(int*)(pl + 0xcd4), *(unsigned short*)(pl + 0x2156), pl[0x2155]);
             }
             // in hand: what it bought; no primary: its pistol (a random one keeps the game's), else the knife
-            const char* hand = st.loadoutPrimary > 0                                   ? "slot1"
+            const char* hand = buyPrimary                                              ? "slot1"
                                : st.loadoutSecondary > 0                               ? "slot2"
                                : st.loadoutPrimary < 0 && st.loadoutSecondary == 0     ? "slot2"
                                : st.loadoutPrimary < 0 || st.loadoutMelee > 0          ? "slot3"
@@ -5821,6 +5864,9 @@ static void ScFrame();                   // modes/soccer.inl: the hands only in 
 static void InstallScHooks(DWORD delta); // modes/soccer.inl: bots count as their team's players in mode 16
 static void InstallShContribution(DWORD delta); // modes/zombie_shelter_combat.inl: enemy buildings without the contribution check
 static void CmdShDay(); // modes/zombie_shelter_combat.inl: sh_day <n>, a test command (sv_cheats 1)
+static void CmdAiShow(); // pvp_mixed.inl: ai_show / ai_look, the bots' perception on screen
+static void CmdAiLook();
+static void CmdAiRecord(); // ai_record.inl
 static void InstallZtHooks(DWORD delta); // modes/zombie_tag.inl: what each player looks like, bumps into and carries in mode 37
 
 // (moved up from the cheats section below: knife_fixes.inl's probe reads every player's melee type)
@@ -6322,11 +6368,13 @@ static void InstallConsoleCommands()
     {
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
-            { "ai_debug", CmdAiDebug }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
+            { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_record", CmdAiRecord }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
             { "sh_day", CmdShDay } };
-        const int count = sizeof(ai) / sizeof(ai[0]);
-        bool have[count] = {};
+        // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
+        const int count = (int)(sizeof(ai) / sizeof(*ai));
+        bool have[32] = {};
+        static_assert(sizeof(ai) / sizeof(*ai) <= 32, "have[] too small");
         int m = 0;
         for (CmdFunction* c = *(CmdFunction**)(g_hwLo + HW_CMD_LIST); c && m < 4096; c = c->next, m++)
         {
@@ -6732,28 +6780,36 @@ static void HookedStartFrame()
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         ConsoleFrame();
         CommandFile();
-        ZSRiftWatch();
-        Z4Watch();
-        ZB2Watch();
-        ZConWatch();
-        ZWarWatch();
-        GdmWatch();
-        SSWatch();
-        PtnWatch();
-        BeastWatch();
-        ShelterWatch();
-        ItemWatch();
-        AsWatch();
-        HsWatch();
-        ZtFrame();
-        ScFrame();
+        static int lastFrameMode = -99;
+        int fm = GameMode();
+        bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
+        lastFrameMode = fm;
+        if (runNonPvp)
+        {
+            ZSRiftWatch();
+            Z4Watch();
+            ZB2Watch();
+            ZConWatch();
+            ZWarWatch();
+            GdmWatch();
+            SSWatch();
+            PtnWatch();
+            BeastWatch();
+            ShelterWatch();
+            ItemWatch();
+            AsWatch();
+            HsWatch();
+            ZtFrame();
+            ScFrame();
+            ZgFrame();
+            SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
+            BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
+        }
+        PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         NavToolsFrame();
         GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
-        ZgFrame();
         WbFrame();
-        SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
-        BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
@@ -6970,7 +7026,31 @@ static const float ROOM_SKILL[8][3] = {
 };
 static const int PLAYER_BOT_PROFILE = 0x3700;
 static const int PROFILE_COPY = 0x200;
-static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float* was)
+// Its personality (personality.inl) in the same copy, read where the game's AI plays (bomb defusal, hostage rescue,
+// deathmatch, the zombie side...). BotProfile's fields, from the BotProfile.db parser (mp.dll 0x11319b85..0x11319e21,
+// each "value / 100.0" from the file): +0x04 aggression (fstp [ebx+4]), +0x08 skill, +0x0c teamwork (fstp [ebx+0xc]),
+// +0x64 reaction time, +0x68 attack delay. Aggression and teamwork are the bot's own; skill, reaction and attack delay
+// stay the room's difficulty (or the profile's own) bent by its aim and reaction like botassist's own aim (PsAim).
+static const int PROFILE_AGGRESSION = 0x04, PROFILE_SKILL = 0x08, PROFILE_TEAMWORK = 0x0c, PROFILE_REACTION = 0x64,
+                 PROFILE_ATTACK_DELAY = 0x68;
+static unsigned PsStamp(const Personality& p)
+{
+    unsigned h = 2166136261u;
+    for (float v : { p.aggression, p.caution, p.patience, p.teamwork, p.aim, p.reaction })
+        h = (h ^ (unsigned)(v * 1000.0f)) * 16777619u;
+    return h ? h : 1;
+}
+static void PsProfile(unsigned char* prof, const Personality& p)
+{
+    *(float*)(prof + PROFILE_AGGRESSION) = p.aggression;
+    *(float*)(prof + PROFILE_TEAMWORK) = p.teamwork;
+    float sk = *(float*)(prof + PROFILE_SKILL) + (p.aim - 0.5f) * 0.3f;
+    *(float*)(prof + PROFILE_SKILL) = sk < 0.0f ? 0.0f : sk > 1.0f ? 1.0f : sk;
+    float react = 1.45f - 0.9f * p.reaction;
+    *(float*)(prof + PROFILE_REACTION) *= react;
+    *(float*)(prof + PROFILE_ATTACK_DELAY) *= react;
+}
+static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float* was, const Personality* ps = nullptr)
 {
     __try
     {
@@ -6984,14 +7064,26 @@ static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float
             if (!(s >= 0.0f && s <= 1.0f) || !(r >= -1.0f && r <= 5.0f))
                 return false; // not a BotProfile
             memcpy(bs.ownProfile, cur, PROFILE_COPY);
+            memcpy(bs.ownProfile + PROFILE_COPY, cur, PROFILE_COPY); // (the profile as it came: the base when the room has no skill)
         }
         was[0] = *(float*)(bs.ownProfile + 8);
         was[1] = *(float*)(bs.ownProfile + 0x64);
         was[2] = *(float*)(bs.ownProfile + 0x68);
-        const float* t = ROOM_SKILL[skill < 0 ? 0 : skill > 7 ? 7 : skill];
-        *(float*)(bs.ownProfile + 8) = t[0];
-        *(float*)(bs.ownProfile + 0x64) = t[1];
-        *(float*)(bs.ownProfile + 0x68) = t[2];
+        if (skill >= 0)
+        {
+            const float* t = ROOM_SKILL[skill > 7 ? 7 : skill];
+            *(float*)(bs.ownProfile + 8) = t[0];
+            *(float*)(bs.ownProfile + 0x64) = t[1];
+            *(float*)(bs.ownProfile + 0x68) = t[2];
+        }
+        else
+        {
+            const unsigned char* orig = bs.ownProfile + PROFILE_COPY;
+            for (int off : { PROFILE_AGGRESSION, PROFILE_SKILL, PROFILE_TEAMWORK, PROFILE_REACTION, PROFILE_ATTACK_DELAY })
+                *(float*)(bs.ownProfile + off) = *(const float*)(orig + off);
+        }
+        if (ps)
+            PsProfile(bs.ownProfile, *ps);
         *slot = bs.ownProfile;
         return true;
     }
@@ -7008,29 +7100,39 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
         return;
     // Zombie Conquest: a room AI player without a skill of its own plays hard whatever the room's difficulty
     int skill = rb->skill < 0 && GameMode() == MODE_ZCON ? ZCON_SKILL : rb->skill;
-    if (skill < 0)
-        return;
+    // (its personality too, with or without a room skill: personality.inl; not before it has its room name: the traits
+    // come from the name, and under the game's name it got first each bot's profile was written twice, 2026-11-29)
+    const char* nn = String(F<int>(Vars(bot), EV_NETNAME));
+    bool named = nn && !_stricmp(nn, rb->name.c_str());
+    const Personality& ps = PersonalityOf(bot);
+    unsigned traits = named ? PsStamp(ps) : 0; // (0: the room skill alone for now)
     unsigned char* player = (unsigned char*)PrivateOf(bot);
     if (!player || IsBadReadPtr(player + PLAYER_BOT_PROFILE, 4))
         return;
     unsigned char* cur = *(unsigned char**)(player + PLAYER_BOT_PROFILE);
-    if (cur && cur == bs.ownProfile && bs.ownSkill == skill)
+    if (cur && cur == bs.ownProfile && bs.ownSkill == skill && bs.ownTraits == traits)
         return;
     if (!bs.ownProfile)
-        bs.ownProfile = new unsigned char[PROFILE_COPY];
+        bs.ownProfile = new unsigned char[PROFILE_COPY * 2];
     float was[3] = {};
-    if (!SetRoomProfile(player, bs, skill, was))
+    if (!SetRoomProfile(player, bs, skill, was, named ? &ps : nullptr))
     {
         static int fails = 0;
         if (fails++ < 5)
             Log("bot '%s': no bot profile at +0x%x: room skill not applied", rb->name.c_str(), PLAYER_BOT_PROFILE);
         bs.ownSkill = skill; // don't try every frame
+        bs.ownTraits = traits;
         return;
     }
     bs.ownSkill = skill;
-    Log("bot %d '%s': room skill %d (profile skill %.2f -> %.2f, reaction %.2f -> %.2f, attack delay %.2f -> %.2f)", bs.slot,
-        rb->name.c_str(), skill, was[0], *(float*)(bs.ownProfile + 8), was[1], *(float*)(bs.ownProfile + 0x64), was[2],
-        *(float*)(bs.ownProfile + 0x68));
+    bs.ownTraits = traits;
+    if (!named)
+        return; // (logged once it has its name and its personality)
+    Log("bot %d '%s': room skill %d and its personality (%s) in its profile: skill %.2f -> %.2f, reaction %.2f -> %.2f, attack "
+        "delay %.2f -> %.2f, aggression %.2f, teamwork %.2f", bs.slot, rb->name.c_str(), skill, PsKind(ps).c_str(), was[0],
+        *(float*)(bs.ownProfile + PROFILE_SKILL), was[1], *(float*)(bs.ownProfile + PROFILE_REACTION), was[2],
+        *(float*)(bs.ownProfile + PROFILE_ATTACK_DELAY), *(float*)(bs.ownProfile + PROFILE_AGGRESSION),
+        *(float*)(bs.ownProfile + PROFILE_TEAMWORK));
 }
 
 // the launcher's own zombie-mode list (read out of its .data, 2026-12-01: 0x777000): 25 entries. botassist's old
@@ -7788,6 +7890,9 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     }
 }
 
+#include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
+#include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
+
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
 {
@@ -7846,8 +7951,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     st.nextScan = Now() + 1.0f;
                     monsters = st.threat != nullptr;
                 }
+                int gm = GameMode();
+                bool pvp = gm >= 0 && gm <= 7;
                 float stockYaw = aim[1];
-                if (!scenario && ZombieCloakAim(fakeclient, aim, buttons))
+                if (!scenario && !pvp && ZombieCloakAim(fakeclient, aim, buttons))
                 {
                     // the stock AI's move was meant for its own view: keep its direction on the ground for the new
                     // view (turned to a zombie, a bot backing off kept "backwards" and ran into it)
@@ -7868,7 +7975,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ang[1] = aim[1];
                     ang[2] = 0;
                 }
-                if (!scenario && !PtnIsPartner(fakeclient))
+                if (!scenario && (pvp || !PtnIsPartner(fakeclient)))
                 {
                     float f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -7880,7 +7987,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                     // zombies close: backing off comes before orders
                     f = fwd, sd = side, bt = buttons;
-                    if (ZombieFlee(fakeclient, st, aim[1], f, sd, bt))
+                    if (!pvp && ZombieFlee(fakeclient, st, aim[1], f, sd, bt))
                     {
                         fwd = f;
                         side = sd;
@@ -8006,6 +8113,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && GameMode() == MODE_Z4)
                     Z4BotSkills(fakeclient);
+                if (!scenario && PvpMode())
+                    PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
+                else
+                    st.pvpControl = false;
                 if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
@@ -8100,7 +8211,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     PerfMark(4, perfPart);
     if (dbg && Now() < dbg->duckUntil && dbg->duckUntil - Now() < 1.0f)
         buttons |= IN_DUCK;
-    if (dbg)
+    if (dbg && !dbg->pvpControl && !PvpMode()) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
     // bot_stop: last, over every mode's driving
@@ -8116,6 +8227,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
+    if (dbg && g_aiRecFile)
+        __try { AiRecordBot(fakeclient, *dbg, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_perfMoveSec += PerfNow() - perfStart;
     g_perfMoves++;
     g_RunPlayerMove(fakeclient, aim, fwd, side, up, buttons, impulse, msec);
