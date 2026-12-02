@@ -11774,10 +11774,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..d18a65e
+index 0000000..60ad804
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1374 @@
+@@ -0,0 +1,1390 @@
 +#include "supplyboxes.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
@@ -11864,6 +11864,8 @@ index 0000000..d18a65e
 +		m_Medals.perMatch = medals.value("PerMatch", 2);
 +		m_Medals.perWin = medals.value("PerWin", 2);
 +		m_Medals.killsPerMedal = max(1, medals.value("KillsPerMedal", 6));
++		m_Medals.scenarioKillsPerMedal = max(1, medals.value("ScenarioKillsPerMedal", 100));
++		m_Medals.scenarioModes = medals.value("ScenarioModes", vector<int>{ 15, 17, 28, 39, 59 });
 +		m_Medals.matchMultiplier = max(0.0f, medals.value("MatchMultiplier", 1.0f));
 +		m_Medals.maxKillMedals = medals.value("MaxKillMedals", 0);
 +		m_Medals.levelUpPerLevel = medals.value("LevelUpPerLevel", 3);
@@ -13055,20 +13057,34 @@ index 0000000..d18a65e
 +	return it != killTypes.end() ? it->second : 0;
 +}
 +
++bool CWarbondManager::IsScenarioMode(int gameMode) const
++{
++	return find(m_Medals.scenarioModes.begin(), m_Medals.scenarioModes.end(), gameMode) != m_Medals.scenarioModes.end();
++}
++
 +int CWarbondManager::OnMatchResult(IUser* user, int gameMode, int kills, int headshots, bool won, bool topPlayer, int roundWins)
 +{
-+	int killMedals = kills / m_Medals.killsPerMedal;
++	bool scenario = IsScenarioMode(gameMode);
++	int killMedals = kills / (scenario ? m_Medals.scenarioKillsPerMedal : m_Medals.killsPerMedal);
 +	if (m_Medals.maxKillMedals > 0)
 +		killMedals = min(killMedals, m_Medals.maxKillMedals);
-+	int base = m_Medals.perMatch + (won ? m_Medals.perWin : 0) + killMedals;
-+	// MatchMultiplier (2.5 since 1.1.46, the user's decision), won or lost; rounded to the nearest medal
-+	int full = (int)(base * m_Medals.matchMultiplier + 0.5f);
++	int base = m_Medals.perMatch + (won ? m_Medals.perWin : 0) + (scenario ? 0 : killMedals);
++	// MatchMultiplier (2.5 since 1.1.46, the user's decision), won or lost; rounded to the nearest medal.
++	// Scenario modes add their kill bonus flat after MatchMultiplier (e.g. 100 kills = +1 point).
++	int full = (int)(base * m_Medals.matchMultiplier + 0.5f) + (scenario ? killMedals : 0);
 +	int medals = PenalizedMedals(user, full);
 +
 +	if (m_Medals.logKills)
-+		Logger().Info("WarbondManager: user %d match result: mode %d, kills %d, headshots %d, won %d, first %d -> %d medals ((%d match + %d win + %d kills) x %.2f%s)\n",
-+			user->GetID(), gameMode, kills, headshots, won, topPlayer, medals, m_Medals.perMatch, won ? m_Medals.perWin : 0, killMedals,
-+			m_Medals.matchMultiplier, medals < full ? va(", sv_cheats: -%d%% of %d", m_Medals.cheatPenalty, full) : "");
++	{
++		if (scenario)
++			Logger().Info("WarbondManager: user %d match result: mode %d (scenario), kills %d, headshots %d, won %d, first %d -> %d medals ((%d match + %d win) x %.2f + %d kills%s)\n",
++				user->GetID(), gameMode, kills, headshots, won, topPlayer, medals, m_Medals.perMatch, won ? m_Medals.perWin : 0,
++				m_Medals.matchMultiplier, killMedals, medals < full ? va(", sv_cheats: -%d%% of %d", m_Medals.cheatPenalty, full) : "");
++		else
++			Logger().Info("WarbondManager: user %d match result: mode %d, kills %d, headshots %d, won %d, first %d -> %d medals ((%d match + %d win + %d kills) x %.2f%s)\n",
++				user->GetID(), gameMode, kills, headshots, won, topPlayer, medals, m_Medals.perMatch, won ? m_Medals.perWin : 0, killMedals,
++				m_Medals.matchMultiplier, medals < full ? va(", sv_cheats: -%d%% of %d", m_Medals.cheatPenalty, full) : "");
++	}
 +
 +	AdvanceOrders(user, gameMode, { { "Matches", 1 }, { "Wins", won ? 1 : 0 }, { "Kills", kills }, { "BestKills", kills },
 +		{ "TopPlayer", topPlayer ? 1 : 0 }, { "Headshots", headshots }, { "RoundWins", roundWins } });
@@ -13154,10 +13170,10 @@ index 0000000..d18a65e
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..ff1738b
+index 0000000..4e458a3
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,138 @@
 +#pragma once
 +
 +#include <string>
@@ -13220,6 +13236,8 @@ index 0000000..ff1738b
 +	int perMatch = 2;
 +	int perWin = 2;
 +	int killsPerMedal = 6;
++	int scenarioKillsPerMedal = 100; // scenario modes: flat 1 medal per this many kills (not multiplied by matchMultiplier)
++	std::vector<int> scenarioModes = { 15, 17, 28, 39, 59 };
 +	float matchMultiplier = 1.0f; // a finished match's medals (match + win + kills) times this
 +	int maxKillMedals = 0; // 0: no limit
 +	int levelUpPerLevel = 3; // medals for reaching level N: N x this
@@ -13237,6 +13255,7 @@ index 0000000..ff1738b
 +	virtual void Shutdown();
 +
 +	virtual int OnMatchResult(IUser* user, int gameMode, int kills, int headshots, bool won, bool topPlayer, int roundWins = 0);
++	bool IsScenarioMode(int gameMode) const;
 +	virtual int CountHeadshots(const std::map<int, int>& killTypes);
 +	// the orders' progress from a match's events (Matches, Wins, Kills, Headshots...); also for a player leaving early
 +	void AdvanceOrders(IUser* user, int gameMode, const std::map<std::string, int>& events);
@@ -14487,7 +14506,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..9360c6e 100644
+index 65418d8..1a25343 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -14937,7 +14956,7 @@ index 65418d8..9360c6e 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +840,23 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +840,30 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -14956,14 +14975,21 @@ index 65418d8..9360c6e 100644
 +				types += va("%d:%d ", kt.first, kt.second);
 +			Logger().Info("KillTypes: user %d -> %s\n", user->GetID(), types.c_str());
 +		}
-+		stat->m_nPointsEarned = g_WarbondManager.OnMatchResult(user, m_nGameMode, stat->m_nKills, stat->m_nHeadshots, won, topPlayer,
++		int matchKills = stat->m_nKills;
++		if (g_WarbondManager.IsScenarioMode(m_nGameMode))
++		{
++			auto mk = stat->m_Counters.find("MonsterKills");
++			if (mk != stat->m_Counters.end() && mk->second > matchKills)
++				matchKills = (int)mk->second;
++		}
++		stat->m_nPointsEarned = g_WarbondManager.OnMatchResult(user, m_nGameMode, matchKills, stat->m_nHeadshots, won, topPlayer,
 +			stat->m_nRoundWins);
 +		stat->m_Counters["Wins"] += won;
 +		stat->m_Counters["TopPlayer"] += topPlayer;
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +915,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,6 +922,10 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -14974,7 +15000,7 @@ index 65418d8..9360c6e 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +941,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +948,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
