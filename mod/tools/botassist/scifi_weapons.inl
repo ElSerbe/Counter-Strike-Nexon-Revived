@@ -1027,14 +1027,22 @@ static void SfLsgSetState(void* weapon, int phase)
         *(int*)((unsigned char*)weapon + WPN_LSG_STATE) = phase;
 }
 
-// the tracked Repulsor is still that gun (a re-buy or a dropped weapon leaves the cache stale; the
-// frame rescans the inventory then)
-static bool SfLsgOwnedOk(void* w)
+// the tracked Repulsor is still that gun and still owned by this player (a re-buy or a dropped weapon
+// leaves the cache stale; the frame rescans the inventory then)
+static bool SfLsgOwnedOk(void* w, void* player)
 {
     if (!w || !Readable((unsigned char*)w, WPN_LSG_STATE + 4))
         return false;
+    unsigned char* pl = (unsigned char*)PrivateOf(player);
+    if (!pl || *(unsigned char**)((unsigned char*)w + WPN_PLAYER) != pl)
+        return false;
     unsigned char* pev = Readable((unsigned char*)w, 12) ? *(unsigned char**)((unsigned char*)w + 8) : nullptr;
-    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    if (!pev || !Readable(pev + EV_CONTAINING_ENTITY, 4))
+        return false;
+    void* ed = *(void**)(pev + EV_CONTAINING_ENTITY);
+    if (!ed || !Readable((unsigned char*)ed, 4) || *(int*)ed != 0 || PrivateOf(ed) != w)
+        return false;
+    const char* cls = Readable(pev, 4) ? String(*(int*)pev) : nullptr;
     return cls && SfIsLsg(cls);
 }
 
@@ -1090,8 +1098,11 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     bool ground = (F<int>(v, EV_FLAGS) & SF_FL_ONGROUND) != 0;
     void* ew = active && weapon ? weapon : nullptr; // the gun the gauge lives in this frame
     int* energy = ew ? (int*)((unsigned char*)ew + WPN_LSG_ENERGY) : nullptr;
-    if (active)
+    if (active && weapon)
+    {
         s.lsgEx = SfLsgIsEx(weapon);
+        s.lsgOwned = weapon;
+    }
     // v0.58 (the launcher's trace: "a Repulsor given to a player is tracked at once (its gauge charges
     // before it is ever drawn)"; "gauge charging with the Repulsor holstered: +1 every 0.25 s"): the
     // gauge fills from the pickup, in hand or not. The gun waits in the player's inventory (player
@@ -1099,7 +1110,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     // weapon is held the frame charges the tracked Repulsor found there.
     if (!ew && s.phase == 0)
     {
-        if (!SfLsgOwnedOk(s.lsgOwned))
+        if (!SfLsgOwnedOk(s.lsgOwned, player))
         {
             s.lsgOwned = nullptr;
             unsigned char* pl = (unsigned char*)PrivateOf(player);
@@ -1118,7 +1129,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
                 Log("repulsor: a Repulsor in the inventory is tracked at once (its gauge charges before it is ever drawn)");
             }
         }
-        if (SfLsgOwnedOk(s.lsgOwned))
+        if (SfLsgOwnedOk(s.lsgOwned, player))
         {
             ew = s.lsgOwned;
             energy = (int*)((unsigned char*)ew + WPN_LSG_ENERGY);
@@ -1323,7 +1334,8 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
             SfLsgSprite(s.lsgEx, LSG_FX_HIT, floor + V3{ 0, 0, 40 }, 14, 30);
             s.invulnUntil = now + 1.5f;
             s.phase = 0;
-            SfLsgSetState(weapon, 0);
+            void* lsg = active && weapon ? weapon : (SfLsgOwnedOk(s.lsgOwned, player) ? s.lsgOwned : nullptr);
+            SfLsgSetState(lsg, 0);
             SfLsgAttachOff(s);
             // energy back for the enemies the leap and the strike hit: the reference's trace says
             // "+15 per enemy, cap 80 per leap" ("fall strike hit 1 enemy(ies) -> gauge +15 (cap 80
@@ -1340,8 +1352,8 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
         else if (vel[2] > -1600.0f)
             vel[2] = -1600.0f;
     }
-    if (energy && s.phase == 0 && *(int*)((unsigned char*)weapon + WPN_LSG_STATE) != 0)
-        SfLsgSetState(weapon, 0);
+    if (ew && s.phase == 0 && *(int*)((unsigned char*)ew + WPN_LSG_STATE) != 0)
+        SfLsgSetState(ew, 0);
     if (s.phase == 0 && s.lsgAtt)
         SfLsgAttachOff(s);
 }
