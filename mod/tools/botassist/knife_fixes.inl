@@ -51,7 +51,7 @@ static void __fastcall HookedPrismPrimary(void* helper, void* edx, void* weapon)
         *(float*)(w + MK_WPN_NEXT_PRI_D) -= waitDiff;
         *(float*)(w + MK_WPN_NEXT_SEC) -= waitDiff;
         *(float*)(w + MK_WPN_NEXT_SEC_D) -= waitDiff;
-        const float idleDiff = FROST_PRI_WAIT - 0.55f;
+        const float idleDiff = FROST_PRI_WAIT - 1.35f;
         *(float*)(w + MK_WPN_IDLE) -= idleDiff;
         *(float*)(w + MK_WPN_IDLE_D) -= idleDiff;
         unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
