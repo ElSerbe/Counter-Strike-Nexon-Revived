@@ -19,6 +19,7 @@ html, body { overflow: auto; }
 .onoff button:disabled { cursor: default; }
 .onoff button.on:disabled { background: #4b4630; border-color: #4b4630; color: #17140a; }
 .note { font-size: 11px; color: var(--t); }
+.warn { font-size: 11px; line-height: 1.4; color: #e8a33d; }
 .room-foot { position: sticky; bottom: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; border-top: 1px solid var(--line); background: #0a0d10; }
 .defaults { display: flex; align-items: center; gap: 10px; }
 .defaults .small { padding: 8px 12px; }

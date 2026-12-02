@@ -1073,6 +1073,8 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
 
 static float PvpDeathAreaCost(int area)
 {
+    if (!g_roomOpts.advancedPvp)
+        return 0.0f;
     if ((g_pvpCarefulTeam != 1 && g_pvpCarefulTeam != 2) || area < 0)
         return 0.0f;
     const auto& costs = g_pvpDeathAreaCost[g_pvpCarefulTeam];

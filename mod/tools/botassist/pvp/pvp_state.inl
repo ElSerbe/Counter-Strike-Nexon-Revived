@@ -291,8 +291,12 @@ static void PvpOnDisconnect(void* e)
     }
 }
 
+// (off unless the room's Extra Settings turn on the advanced PvP AI: room_options.inl advancedPvp. Off, the bots play
+// these modes with the game's own AI and botassist's old aim and fire, as before pull request #106)
 static bool PvpMode()
 {
+    if (!g_roomOpts.advancedPvp)
+        return false;
     int m = GameMode();
     return m >= 0 && m <= 7 && !CoopMode();
 }

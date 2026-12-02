@@ -10,6 +10,9 @@
 //  - walkers: zombie modes, a few humans walk the map alone
 //  - watchBack: human bots turn to the nearest zombie in sight (zombie_humans.inl ZombieAwareAim)
 //  - voices: radio | normal | off; empty: botassist.ini Voices
+//  - advancedPvp: Original, Deathmatch, Team Deathmatch and their bot versions (modes 0-7): botassist's mixed control
+//    (pvp_mixed.inl: hearing, cover, grenades, corners, death spots, eco rounds) aims and shoots for the game's AI.
+//    Much heavier on the CPU than the game's own AI, so it's off unless the room turns it on
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
 {
@@ -19,6 +22,7 @@ struct RoomOptions
     bool walkers = true;
     bool watchBack = true;
     std::string voices;
+    bool advancedPvp = false;
 };
 static RoomOptions g_roomOpts;
 
@@ -37,6 +41,7 @@ static void SetRoomOptions(const std::string& json)
         o.walkers = JsonInt(obj, "walkers", 1) != 0;
         o.watchBack = JsonInt(obj, "watchBack", 1) != 0;
         o.voices = JsonStr(obj, "voices");
+        o.advancedPvp = JsonInt(obj, "advancedPvp", 0) != 0;
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }
@@ -44,9 +49,9 @@ static void SetRoomOptions(const std::string& json)
     char orders[32];
     snprintf(orders, sizeof(orders), o.orderCount ? "the %d nearest bots" : "every bot", o.orderCount);
     Log("room options: orders reach %s (they obey %d%%, the others %d%%), holdout groups %s, walkers %s, watch their back %s, "
-        "voices %s", orders, o.obey, o.orderCount ? o.farChance : 0,
+        "voices %s, advanced PvP AI %s", orders, o.obey, o.orderCount ? o.farChance : 0,
         o.groups ? "on" : "off (one spot)", o.walkers ? "on" : "off", o.watchBack ? "on" : "off",
-        o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str());
+        o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str(), o.advancedPvp ? "on" : "off");
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's

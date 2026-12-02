@@ -19,8 +19,8 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true,
-    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio" },
+    host: true, waiting: true, mode: 14, coop: false, pvpMode: true, holdoutMode: true, watchBackMode: true, balanceMode: true,
+    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false },
     defaults: null,
     native: [
       { key: "freezeTime", label: "Freeze time", help: "Seconds everyone waits at the start of a round.", toggle: false, value: 0, locked: "", choices: [0, 1, 2, 3, 4, 5].map(i => ({ value: i, label: i + " s" })) },
@@ -111,6 +111,8 @@
     $("farrow").classList.toggle("hidden", !room.options.orderCount);
     $("voices").value = room.options.voices || "radio";
     $("voices").disabled = !edit;
+    onOff($("advancedpvp"), room.options.advancedPvp, edit);
+    $("pvprow").classList.toggle("hidden", !room.pvpMode);
 
     // only the options this mode has (the others keep their value for the modes that have them)
     onOff($("balance"), room.weaponBalance, edit && room.balanceMode);
@@ -170,6 +172,7 @@
   flag("groups", on => ({ options: { groups: on } }));
   flag("walkers", on => ({ options: { walkers: on } }));
   flag("watchback", on => ({ options: { watchBack: on } }));
+  flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 
   $("save").addEventListener("click", async () => {
     try {

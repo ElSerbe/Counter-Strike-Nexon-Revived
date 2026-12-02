@@ -3931,7 +3931,7 @@ static void UpdateBuying(void* bot, BotState& st)
             // room's weapon for that slot isn't bought, the others are. After slot 1's drop faults, FreeSlot(2) returns
             // before calling the game again
             int gm = GameMode();
-            bool classicEco = (gm == 0 || gm == 3 || gm == 6 || gm == 7);
+            bool classicEco = g_roomOpts.advancedPvp && (gm == 0 || gm == 3 || gm == 6 || gm == 7); // (eco rounds: the advanced PvP AI's)
             int botMoney = (pl && Readable(pl + 0xca8, 4)) ? *(int*)(pl + 0xca8) : 0;
             bool saveRound = classicEco && (PvpIsSaveRound(bot) || botMoney < 2200);
             bool wantPrimary = !saveRound && st.loadoutPrimary > 0;
