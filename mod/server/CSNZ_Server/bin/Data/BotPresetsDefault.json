@@ -1,0 +1,12 @@
+{
+ "//": "Bot equipment presets every account gets (the AI Players page). Each is added once per account by name: one the player deletes stays gone. Ids: Item.csv.",
+ "presets": [
+  {
+   "name": "Asian Bowmans",
+   "primary": [8330],
+   "secondary": [-1],
+   "melee": [8328, 8334],
+   "character": [8336, 8335]
+  }
+ ]
+}
