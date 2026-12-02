@@ -401,7 +401,7 @@ static int SfVariant()
 {
     static int last = -1;
     int mode = GameMode();
-    int v = (mode == 15 || mode == 17 || mode == 48 || mode == 59) ? 2 : (ZombieMode(mode) ? 1 : 0);
+    int v = (mode == 15 || mode == 17 || mode == 48 || mode == 59) ? 2 : (LauncherZombieMode(mode) ? 1 : 0);
     if (v != last) // log the chosen numbers and the reason they were chosen
     {
         Log("sci-fi weapons: damage numbers -> %s (mode %d: %s)",
@@ -891,7 +891,7 @@ static void SfLsgShot(void* player, void* weapon, const float* hit)
     r.kbDuck = SfProp(weapon, LSGP_KB_DUCK, 260.0f);
     r.kbGround = SfProp(weapon, LSGP_KB_GROUND, 450.0f);
     r.ex = ex;
-    r.knock = ZombieMode(GameMode()) || CoopMode();
+    r.knock = LauncherZombieMode(GameMode()) || CoopMode();
     r.level = g_nav.level;
     g_sfRounds.push_back(r);
     static int logged = 0;
@@ -1350,12 +1350,12 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
 static bool SfBlackHoleMode()
 {
     int mode = GameMode();
-    return mode == 57 /* Super Soldier */ || (ZombieMode(mode) && !CoopMode());
+    return mode == 57 /* Super Soldier */ || (LauncherZombieMode(mode) && !CoopMode());
 }
 
 static bool SfWingmanMode()
 {
-    return ZombieMode(GameMode());
+    return LauncherZombieMode(GameMode());
 }
 
 

@@ -113,12 +113,13 @@ static void SfBgSecondary(void* player, void* weapon, int anim);
 static void SfBgBeforePostFrame(void* weapon, int& preAction);
 static void SfBgAfterPostFrame(void* weapon, int preAction);
 static bool ZombieMode(int mode);
+static bool LauncherZombieMode(int mode);
 static bool CoopMode();
 
 // the weapon's number for the mode being played: scenario (co-op) modes, zombie modes, the others
 static float ByMode(float pvp, float zombie, float scenario)
 {
-    return CoopMode() ? scenario : ZombieMode(GameMode()) ? zombie : pvp;
+    return CoopMode() ? scenario : LauncherZombieMode(GameMode()) ? zombie : pvp;
 }
 
 // the first shots of each fixed gun are logged step by step (2026-11-20: the server closed on the Gravity Repulsor's

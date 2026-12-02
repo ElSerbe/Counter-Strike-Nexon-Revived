@@ -7046,12 +7046,23 @@ static const int ZOMBIE_MODES[] = { 8, 9, 11, 13, 14, 20, 24, 29, 30, 32, 35, 36
 // A bot that ends up on the other team with that default character gets a character of its new team instead:
 // its room character if it fits, else one from its filter or any (half men, half women). Zombie modes are left
 // alone (infection changes the team and the model).
-static bool ZombieMode(int mode)
+// the weapons' numbers (scifi_weapons.inl, gun_fixes.inl) use the launcher's list alone
+static bool LauncherZombieMode(int mode)
 {
     for (int z : ZOMBIE_MODES)
         if (mode == z)
             return true;
     return false;
+}
+// the bots' (character fix, fleeing, crowd reports) keep the modes they were made for on top of it: the
+// scenarios and Zombie Disaster Zone (15, 17, 59), Zombie Shelter (28, 52) and Hide and Seek (37)
+static bool ZombieMode(int mode)
+{
+    static const int botsToo[] = { 15, 17, 28, 37, 52, 59 };
+    for (int z : botsToo)
+        if (mode == z)
+            return true;
+    return LauncherZombieMode(mode);
 }
 
 typedef int(__fastcall* TeamDefaultClassFn)(void* table, void* edx, int team);
