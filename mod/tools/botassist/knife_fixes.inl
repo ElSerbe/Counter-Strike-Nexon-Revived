@@ -23,9 +23,14 @@ static const float MK_PRI_WAIT = 0.35f, MK_PRI_HIT = 0.10f; // MAGICKNIFE_prop: 
 static const int MK_WPN_NEXT_PRI = 0x134, MK_WPN_NEXT_PRI_D = 0x138;
 static const int MK_WPN_NEXT_SEC = 0x13c, MK_WPN_NEXT_SEC_D = 0x140;
 static const int MK_WPN_IDLE = 0x144, MK_WPN_IDLE_D = 0x148, MK_EV_NEXTTHINK = 0x114;
+static const float IC_PRI_WAIT = 0.45f, IC_SEC_WAIT = 0.47f, IC_PRI_HIT = 0.12f; // Y25S1RUNEBLADE_prop
+static const int IC_WPN_NEXT_PRI = 0x134, IC_WPN_NEXT_PRI_D = 0x138;
+static const int IC_WPN_NEXT_SEC = 0x13c, IC_WPN_NEXT_SEC_D = 0x140;
+static const int IC_WPN_IDLE = 0x144, IC_WPN_IDLE_D = 0x148, IC_EV_NEXTTHINK = 0x114;
 typedef void*(__fastcall* KnifeRegisterFn)(void* registrar, void* edx, int index, void* helper);
 typedef void(__fastcall* KnifePrimaryFn)(void* helper, void* edx, void* weapon);
 static KnifePrimaryFn g_frostPrimary;
+static KnifePrimaryFn g_frostPrimaryIc;
 
 static void SetKnifePropFloat(BYTE* propObj, int ofs, float* slot)
 {
@@ -57,6 +62,34 @@ static void __fastcall HookedPrismPrimary(void* helper, void* edx, void* weapon)
         unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
         if (pev && Readable(pev + MK_EV_NEXTTHINK, 4))
             *(float*)(pev + MK_EV_NEXTTHINK) -= (FROST_PRI_HIT - MK_PRI_HIT);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void __fastcall HookedIceCreamPrimary(void* helper, void* edx, void* weapon)
+{
+    g_frostPrimaryIc(helper, edx, weapon);
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        if (!w || !Readable(w, IC_WPN_IDLE_D + 4))
+            return;
+        // Frostblade's PrimaryAttack (0x10da3530) hardcodes 2.0330 s cooldowns and a 0.35 s hit think;
+        // shorten both to Y25S1RUNEBLADE_prop's official 0.45 s / 0.47 s cooldowns and 0.12 s hit delay.
+        const float priDiff = FROST_PRI_WAIT - IC_PRI_WAIT;
+        const float secDiff = FROST_PRI_WAIT - IC_SEC_WAIT;
+        const float idleDiff = FROST_PRI_WAIT - 1.05f; // matches v_y25s1runeblade.mdl slash1/slash2 (1.03 s)
+        *(float*)(w + IC_WPN_NEXT_PRI) -= priDiff;
+        *(float*)(w + IC_WPN_NEXT_PRI_D) -= priDiff;
+        *(float*)(w + IC_WPN_NEXT_SEC) -= secDiff;
+        *(float*)(w + IC_WPN_NEXT_SEC_D) -= secDiff;
+        *(float*)(w + IC_WPN_IDLE) -= idleDiff;
+        *(float*)(w + IC_WPN_IDLE_D) -= idleDiff;
+        unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
+        if (pev && Readable(pev + IC_EV_NEXTTHINK, 4))
+            *(float*)(pev + IC_EV_NEXTTHINK) -= (FROST_PRI_HIT - IC_PRI_HIT);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -117,6 +150,27 @@ static void* CloneFrostbladeHelper(DWORD delta, int index)
         vals[0] = 50.0f;  // MAGICKNIFE_prop::PriFullDmg (0x38)
         vals[1] = 50.0f;  // MAGICKNIFE_prop::PriFastDmg (0x70)
         vals[2] = 115.0f; // MAGICKNIFE_prop::PriDist (0xa8)
+        SetKnifePropFloat(copy, 0x38, &vals[0]);
+        SetKnifePropFloat(copy, 0x70, &vals[1]);
+        SetKnifePropFloat(copy, 0xa8, &vals[2]);
+    }
+    else if (index == 93)
+    {
+        // Ice Cream Blade: wrap PrimaryAttack to use Y25S1RUNEBLADE_prop's 0.45 s swing speed and 0.12 s hit delay,
+        // and apply its official PriDamage (63.0) and PriAttackDist (165.0).
+        DWORD* srcVt = (DWORD*)(MP_VT_FROSTBLADE + delta);
+        if (Readable(srcVt, KNIFE_VT_SLOTS * sizeof(DWORD)))
+        {
+            DWORD* vtCopy = (DWORD*)(copy + KNIFE_PROP_SIZE + 48);
+            memcpy(vtCopy, srcVt, KNIFE_VT_SLOTS * sizeof(DWORD));
+            g_frostPrimaryIc = (KnifePrimaryFn)vtCopy[KNIFE_VT_PRIMARY];
+            vtCopy[KNIFE_VT_PRIMARY] = (DWORD)(void*)HookedIceCreamPrimary;
+            helper[0] = (DWORD)vtCopy;
+        }
+        float* vals = (float*)(copy + KNIFE_PROP_SIZE + 112);
+        vals[0] = 63.0f;  // Y25S1RUNEBLADE_prop::PriDamage
+        vals[1] = 63.0f;  // priFastDmg
+        vals[2] = 165.0f; // Y25S1RUNEBLADE_prop::PriAttackDist
         SetKnifePropFloat(copy, 0x38, &vals[0]);
         SetKnifePropFloat(copy, 0x70, &vals[1]);
         SetKnifePropFloat(copy, 0xa8, &vals[2]);
@@ -396,6 +450,35 @@ static int PrismAnim(unsigned char* player, void* weapon, int anim)
     return s.combo;
 }
 
+static bool HoldsIceCreamBlade(unsigned char* player)
+{
+    unsigned char* pev = player && Readable(player + 8, 4) ? *(unsigned char**)(player + 8) : nullptr;
+    if (!pev || !Readable(pev + EV_VIEWMODEL, 4))
+        return false;
+    const char* vm = String(*(int*)(pev + EV_VIEWMODEL));
+    return vm && strstr(vm, "v_y25s1runeblade.mdl") != nullptr;
+}
+
+// v_y25s1runeblade.mdl has 5 sequences (30 fps): 0 idle (4.03 s), 1 draw (1.03 s), 2 slash1 (1.03 s),
+// 3 slash2 (1.03 s), 4 bmode (1.37 s). Frostblade's helper sends 0..9 (1 = slash1, 2 = draw, 3..6/9 = charge hold,
+// 7..8 = charge release), which played draw on left-click, slash1 on equip, and out-of-bounds indices on right-click.
+static int IceCreamAnim(unsigned char* player, int anim)
+{
+    static const int map[10] = { 0, 2, 1, 0, 0, 0, 0, 4, 4, 0 };
+    static int slashToggle[33] = {};
+    if (anim < 0 || anim > 9)
+        return 0;
+    if (anim == 1)
+    {
+        int i = PrismPlayerIndex(player);
+        if (i <= 0)
+            return 2;
+        slashToggle[i] ^= 1;
+        return slashToggle[i] ? 2 : 3;
+    }
+    return map[anim];
+}
+
 static void __fastcall HookedSendWeaponAnim(void* weapon, void* edx, int anim, int skiplocal)
 {
     __try
@@ -403,6 +486,8 @@ static void __fastcall HookedSendWeaponAnim(void* weapon, void* edx, int anim, i
         unsigned char* player = *(unsigned char**)((unsigned char*)weapon + WPN_PLAYER_OFS);
         if (player && HoldsPrismSword(player))
             anim = PrismAnim(player, weapon, anim);
+        else if (player && HoldsIceCreamBlade(player))
+            anim = IceCreamAnim(player, anim);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
