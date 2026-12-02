@@ -2,7 +2,7 @@
 
 static float PvpSpotTime(void* bot, void* enemy, float dist, const Personality& ps, bool& dark, int& light)
 {
-    float t = 0.08f + (dist > 2500.0f ? 1.0f : dist / 2500.0f) * 0.42f;
+    float t = 0.09f + (dist > 2500.0f ? 1.0f : dist / 2500.0f) * 0.42f;
     V3 vel = Vec((float*)(Vars(enemy) + EV_VELOCITY));
     if (Len2D(vel) < 40.0f)
         t *= 1.25f; // standing still
@@ -45,13 +45,18 @@ static bool PvpHear(void* bot, void* e, PvpSeen& s, float dist, bool los, int ti
     float range = 0;
     V3 vel = Vec((float*)(Vars(e) + EV_VELOCITY));
     int ef = F<int>(Vars(e), EV_FLAGS);
-    if (PvpEnemyFiring(e))
+    bool defusing = !g_meBombs.empty() && TeamOf(bot) == 1 && TeamOf(e) == 2 &&
+                    (F<int>(Vars(e), PVP_EV_BUTTON) & PVP_IN_USE) &&
+                    Len2D(Origin(e) - g_meBombs[0].at) < 140.0f;
+    if (defusing)
+        what = "defuse", range = los ? 1100.0f : 900.0f;
+    else if (PvpEnemyFiring(e))
         what = "gunfire", range = 2000.0f;
     else if (Len2D(vel) > 150.0f && (ef & FL_ONGROUND) && !(ef & FL_DUCKING))
         what = "footsteps", range = 1100.0f;
     if (!what)
         return false;
-    if (!los)
+    if (!los && !defusing)
         range *= 0.5f;
     V3 myVel = Vec((float*)(Vars(bot) + EV_VELOCITY));
     if (Len2D(myVel) > 150.0f)
@@ -62,13 +67,18 @@ static bool PvpHear(void* bot, void* e, PvpSeen& s, float dist, bool los, int ti
     if (dist > range)
         return false;
     bool fresh = now - s.heardAt > 1.0f;
-    float err = (std::max)(40.0f, dist * (0.25f - 0.02f * tier));
-    float a = (rand() % 6283) / 1000.0f, r = err * (rand() % 1001) / 1000.0f;
     s.heardAt = now;
-    s.heardPos = AimPoint(e) + V3{ cosf(a) * r, sinf(a) * r, 0 };
+    if (defusing)
+        s.heardPos = g_meBombs[0].at + V3{ 0, 0, 24 };
+    else
+    {
+        float err = (std::max)(40.0f, dist * (0.25f - 0.02f * tier));
+        float a = (rand() % 6283) / 1000.0f, r = err * (rand() % 1001) / 1000.0f;
+        s.heardPos = AimPoint(e) + V3{ cosf(a) * r, sinf(a) * r, 0 };
+    }
     s.heardWhat = what;
     s.heardFromMate = false;
-    if (fresh)
+    if (fresh && (what[0] == 'g' || what[0] == 'f'))
         (what[0] == 'g' ? g_pvpHeardShots : g_pvpHeardSteps)++;
     return true;
 }
@@ -233,6 +243,9 @@ static void PvpUpdatePerception(void* bot, PvpBot& b, const Personality& ps, int
                 spot *= 0.6f;
             if (look.holdingAngle && off < 25.0f)
                 spot *= 0.65f;
+            float minSpot = 0.07f * PvpSpotScale(tier);
+            if (spot < minSpot)
+                spot = minSpot;
             s.spotTime = spot;
             if (!s.spotted)
             {

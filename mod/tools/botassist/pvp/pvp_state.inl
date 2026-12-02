@@ -1,6 +1,7 @@
 // Shared state, unified per-bot container, map/disconnect lifecycle, and player queries for PvP modes (0..7).
 
 static const int PVP_IN_USE = 32;
+static const int PVP_EV_BUTTON = 0x1a4;
 
 enum PvpPlanKind
 {
@@ -68,6 +69,7 @@ struct PvpPlan
     float searchYaw = 0;
     int searches = 0;
     bool nadeDone = false;
+    bool defuse = false;
 };
 
 struct PvpMood
@@ -110,6 +112,9 @@ struct PvpMood
     bool roleLogged = false;
     float retakeWaitUntil = 0, retakeWaitAt = -100;
     bool postPlantLogged = false;
+    V3 postPlantSpot{};
+    bool hasPostPlantSpot = false;
+    float postPlantSpotAt = -100;
     float brakedAt = -100;
     float swingUntil = 0, swingSide = 1.0f;
     float anchorYaw = 0, anchorYawAt = -100;
@@ -357,9 +362,9 @@ static int PvpTier(void* bot)
     return (int)(d + 0.5f);
 }
 
-static float PvpSpotScale(int tier)   // noticing: x1.55 on Easy .. x0.57 on Elite
+static float PvpSpotScale(int tier)   // noticing: x1.45 on Easy .. x0.54 on Elite
 {
-    return 1.55f - 0.14f * tier;
+    return 1.45f - 0.13f * tier;
 }
 
 static float PvpMemoryScale(int tier) // keeping track: x0.7 on Easy .. x1.19 on Elite

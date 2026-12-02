@@ -153,9 +153,109 @@ static const PvpSites& PvpSitesNow()
     if (nct)
         g_pvpSites.ctSpawn = ct * (1.0f / nct);
     g_pvpSites.ok = !g_pvpSites.sites.empty() && nt && nct;
+    if (g_pvpSites.ok && g_nav.ok && !g_nav.areas.empty())
+    {
+        for (V3& site : g_pvpSites.sites)
+        {
+            V3 bestPt = site;
+            float bestD = 1e9f;
+            bool bestBoth = false;
+            std::vector<V3> path;
+            for (const NavArea& a : g_nav.areas)
+            {
+                V3 cand = a.center + V3{ 0, 0, 36 };
+                float d = Len2D(cand - site);
+                if (d > 350.0f)
+                    continue;
+                if (!FindPath(g_pvpSites.tSpawn, cand, path))
+                    continue;
+                bool ctOk = FindPath(g_pvpSites.ctSpawn, cand, path);
+                if ((ctOk && !bestBoth) || (ctOk == bestBoth && d < bestD))
+                {
+                    bestPt = cand;
+                    bestD = d;
+                    bestBoth = ctOk;
+                }
+            }
+            site = bestPt;
+        }
+    }
     Log("pvp control: %s: %d bomb sites%s", g_nav.map.c_str(), (int)g_pvpSites.sites.size(),
         g_pvpSites.ok ? ", spawns found: round roles on" : ": no round roles");
     return g_pvpSites;
+}
+
+static int PvpNextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out)
+{
+    if (!NextWaypoint(bot, st, pos, goal, arrive, out, false))
+        return 0;
+    if (g_nav.ok && st.path.size() == 1)
+    {
+        int aFrom = AreaAt(pos), aTo = AreaAt(goal);
+        if ((aFrom < 0 || aFrom != aTo) && (Len2D(out - pos) > 200.0f || !BodyClear(bot, pos, out)))
+        {
+            st.path.clear();
+            return -1;
+        }
+    }
+    if (st.navStuck >= 3)
+    {
+        st.path.clear();
+        return -1;
+    }
+    return 1;
+}
+
+static bool PvpHasBombLos(void* bot, V3 eyePos, V3 bombPos)
+{
+    TraceResult tr;
+    return Trace(eyePos, bombPos + V3{ 0, 0, 20 }, bot, 1, tr) || tr.flFraction > 0.95f;
+}
+
+static bool PvpPickPostPlantSpot(void* bot, V3 me, V3 bombPos, V3& out)
+{
+    if (!g_nav.ok || g_nav.areas.empty())
+        return false;
+    struct Cand
+    {
+        float score;
+        V3 pos;
+    };
+    std::vector<Cand> cands;
+    for (const NavArea& a : g_nav.areas)
+    {
+        V3 c = a.center + V3{ 0, 0, 36 };
+        float db = Len2D(c - bombPos);
+        if (db < 140.0f || db > 650.0f || fabsf(c.z - bombPos.z) > 180.0f)
+            continue;
+        if (!PvpHasBombLos(bot, c + V3{ 0, 0, 28 }, bombPos))
+            continue;
+        float sc = Len2D(c - me) + (db >= 250.0f && db <= 500.0f ? -80.0f : 0.0f);
+        for (auto& kv : g_pvpBots)
+        {
+            if (kv.first == bot || !Alive(kv.first) || TeamOf(kv.first) != 1)
+                continue;
+            if ((kv.second.mood.hasPostPlantSpot && Len2D(kv.second.mood.postPlantSpot - c) < 180.0f) ||
+                Len2D(Origin(kv.first) - c) < 160.0f)
+            {
+                sc += 400.0f;
+                break;
+            }
+        }
+        cands.push_back({ sc, c });
+    }
+    std::sort(cands.begin(), cands.end(), [](const Cand& x, const Cand& y) { return x.score < y.score; });
+    std::vector<V3> path;
+    size_t limit = cands.size() < 8 ? cands.size() : 8;
+    for (size_t i = 0; i < limit; i++)
+    {
+        if (FindPath(me, cands[i].pos, path))
+        {
+            out = cands[i].pos;
+            return true;
+        }
+    }
+    return false;
 }
 
 static bool PvpIsSaveRound(void* bot)
@@ -260,7 +360,7 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
             }
             role = PLAN_RETAKE;
             V3 wp;
-            if (!NextWaypoint(bot, st, me, bombPos, 140.0f, wp))
+            if (PvpNextWaypoint(bot, st, me, bombPos, 140.0f, wp) != 1)
                 return false;
             float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
             fwd = cosf(rel) * 250.0f;
@@ -277,25 +377,47 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
                 if (g_aiDebug)
                     AiLog("pvp: '%s' (T) holds post-plant around the bomb", AiName(bot).c_str());
             }
-            if (Len2D(me - bombPos) > 650.0f)
+            float db = Len2D(me - bombPos);
+            if (db >= 100.0f && db <= 650.0f && PvpHasBombLos(bot, Eye(bot), bombPos))
             {
-                V3 wp;
-                if (!NextWaypoint(bot, st, me, bombPos, 400.0f, wp))
-                    return false;
-                float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
-                fwd = cosf(rel) * 250.0f;
-                side = -sinf(rel) * 250.0f;
+                fwd = side = 0;
+                holdYaw = YawOf(bombPos - me);
+                holdAim = true;
+                mood.holdingAngle = true;
+                holdDuck = (ps.caution > 0.6f || ps.archetype == PS_ANCHOR);
                 return true;
             }
-            fwd = side = 0;
-            float baseYaw = Len2D(me - bombPos) > 40.0f ? YawOf(me - bombPos) : viewYaw;
-            holdYaw = ClearYaw(bot, me, baseYaw, 200.0f);
-            holdAim = true;
+            if (!mood.hasPostPlantSpot || now - mood.postPlantSpotAt > 8.0f || Len2D(mood.postPlantSpot - bombPos) > 700.0f)
+            {
+                mood.hasPostPlantSpot = PvpPickPostPlantSpot(bot, me, bombPos, mood.postPlantSpot);
+                mood.postPlantSpotAt = now;
+            }
+            V3 goal = mood.hasPostPlantSpot ? mood.postPlantSpot : bombPos;
+            float arrive = mood.hasPostPlantSpot ? 70.0f : 180.0f;
+            V3 wp;
+            int nav = PvpNextWaypoint(bot, st, me, goal, arrive, wp);
+            if (nav < 0)
+            {
+                mood.hasPostPlantSpot = false;
+                return false;
+            }
+            if (nav == 0)
+            {
+                fwd = side = 0;
+                holdYaw = YawOf(bombPos - me);
+                holdAim = true;
+                mood.holdingAngle = true;
+                return true;
+            }
+            float rel = (WalkYaw(bot, me, YawOf(wp - me), 40.0f) - viewYaw) / RAD;
+            fwd = cosf(rel) * 250.0f;
+            side = -sinf(rel) * 250.0f;
             return true;
         }
         return false;
     }
     g_pvpBombPlantedAt = -100;
+    mood.hasPostPlantSpot = false;
     const PvpSites& ps_ = PvpSitesNow();
     if (!ps_.ok)
         return false;
@@ -333,7 +455,7 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
                 if (bd > 340.0f)
                 {
                     V3 wp;
-                    if (NextWaypoint(bot, st, me, Origin(mood.buddy), 220.0f, wp))
+                    if (PvpNextWaypoint(bot, st, me, Origin(mood.buddy), 220.0f, wp) == 1)
                     {
                         role = PLAN_BUDDY;
                         if (!mood.roleLogged)
@@ -419,9 +541,12 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
         role = kind;
         V3 wp;
         float arrive = kind == PLAN_ANCHOR ? 120.0f : 150.0f;
-        if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+        int nav = PvpNextWaypoint(bot, st, me, goal, arrive, wp);
+        if (nav < 0)
+            return false;
+        if (nav == 0)
         {
-            if (kind == PLAN_TO_SITE)
+            if (kind == PLAN_TO_SITE || kind == PLAN_INFO)
                 return false;
             fwd = side = 0;
             if (kind == PLAN_ANCHOR)
@@ -474,7 +599,10 @@ static bool PvpRoundRole(void* bot, BotState& st, PvpBot& b, const Personality& 
         if (Len2D(goal - me) < 1100.0f && (now - mood.hitAt > 3.0f || mood.hitAt < 0))
             walkQuiet = true;
         V3 wp;
-        if (!NextWaypoint(bot, st, me, goal, 220.0f, wp))
+        int nav = PvpNextWaypoint(bot, st, me, goal, 220.0f, wp);
+        if (nav < 0)
+            return false;
+        if (nav == 0)
         {
             if (now - mood.anchorYawAt > 8.0f || mood.anchorYawAt < mood.roundStart)
             {
@@ -655,44 +783,66 @@ static void PvpHearStart(void* bot, PvpBot& b, void* enemy, PvpSeen& s, const Pe
     PvpPlan& plan = b.plan;
     float hp = F<float>(Vars(bot), EV_HEALTH);
     bool hurt = hp < 40.0f, planted = !g_meBombs.empty();
+    bool isDefuse = s.heardWhat && !strcmp(s.heardWhat, "defuse");
     plan = PvpPlan();
     plan.enemy = enemy;
     plan.spot = s.heardPos;
     plan.since = now;
+    plan.defuse = isDefuse;
     bool trade = now < b.mood.tradeUntil;
-    int kind = !hurt && !planted &&
-                       (trade || (ps.archetype != PS_ANCHOR && (ps.aggression >= 0.55f || PsBold(ps) >= 0.2f)))
-             ? PLAN_INVESTIGATE : PLAN_LISTEN;
-    if (kind == PLAN_INVESTIGATE && !trade)
+    int kind;
+    if (isDefuse)
     {
-        for (auto& kv : g_pvpBots)
+        bool bold = ps.aggression >= 0.55f || ps.archetype == PS_RUSHER || ps.caution < 0.45f;
+        kind = bold ? PLAN_PUSH : PLAN_LISTEN;
+        plan.kind = kind;
+        if (bold)
         {
-            const PvpPlan& op = kv.second.plan;
-            if (kv.first != bot && (op.kind == PLAN_INVESTIGATE || op.kind == PLAN_SEARCH || op.kind == PLAN_PUSH) &&
-                Alive(kv.first) && !PvpFfa() && TeamOf(kv.first) == team && Len(op.spot - s.heardPos) < 500.0f)
-            {
-                kind = PLAN_LISTEN;
-                break;
-            }
+            plan.until = now + 6.0f;
+            plan.escalateAt = plan.until + 1.0f;
+        }
+        else
+        {
+            plan.escalateAt = now + 0.8f + 0.4f * ps.caution;
+            plan.until = plan.escalateAt + 5.0f;
         }
     }
-    if (kind == PLAN_INVESTIGATE)
+    else
     {
-        std::vector<V3> path;
-        float straight = Len(s.heardPos - me), len = 0;
-        if (FindPath(me, s.heardPos, path) && path.size() >= 2)
-            for (size_t k = 1; k < path.size(); k++)
-                len += Len(path[k] - path[k - 1]);
-        if (len <= 0 || len > 2.5f * straight + 600.0f || Len(path.back() - s.heardPos) > 200.0f)
-            kind = PLAN_LISTEN;
+        kind = !hurt && !planted &&
+                       (trade || (ps.archetype != PS_ANCHOR && (ps.aggression >= 0.55f || PsBold(ps) >= 0.2f)))
+             ? PLAN_INVESTIGATE : PLAN_LISTEN;
+        if (kind == PLAN_INVESTIGATE && !trade)
+        {
+            for (auto& kv : g_pvpBots)
+            {
+                const PvpPlan& op = kv.second.plan;
+                if (kv.first != bot && (op.kind == PLAN_INVESTIGATE || op.kind == PLAN_SEARCH || op.kind == PLAN_PUSH) &&
+                    Alive(kv.first) && !PvpFfa() && TeamOf(kv.first) == team && Len(op.spot - s.heardPos) < 500.0f)
+                {
+                    kind = PLAN_LISTEN;
+                    break;
+                }
+            }
+        }
+        if (kind == PLAN_INVESTIGATE)
+        {
+            std::vector<V3> path;
+            float straight = Len(s.heardPos - me), len = 0;
+            if (FindPath(me, s.heardPos, path) && path.size() >= 2)
+                for (size_t k = 1; k < path.size(); k++)
+                    len += Len(path[k] - path[k - 1]);
+            if (len <= 0 || len > 2.5f * straight + 600.0f || Len(path.back() - s.heardPos) > 200.0f)
+                kind = PLAN_LISTEN;
+        }
+        plan.kind = kind;
+        float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
+        plan.until = now + (len > 10.0f ? 10.0f : len);
+        bool stays = hurt || planted || ps.caution > 0.6f;
+        plan.escalateAt = kind == PLAN_LISTEN && !stays ? now + 1.5f + 2.0f * ps.patience : plan.until + 1.0f;
+        if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.5f > plan.until)
+            plan.until = plan.escalateAt + 2.5f;
     }
-    plan.kind = kind;
-    float len = kind == PLAN_INVESTIGATE ? 4.0f + 4.0f * ps.aggression : 3.0f + 4.0f * ps.patience;
-    plan.until = now + (len > 10.0f ? 10.0f : len);
-    bool stays = hurt || planted || ps.caution > 0.6f;
-    plan.escalateAt = kind == PLAN_LISTEN && !stays ? now + 1.5f + 2.0f * ps.patience : plan.until + 1.0f;
-    if (plan.escalateAt < plan.until + 1.0f && plan.escalateAt + 2.5f > plan.until)
-        plan.until = plan.escalateAt + 2.5f;
     plan.nextPeek = now + 0.6f + (rand() % 80) / 100.0f;
     g_pvpPlans[kind]++;
     if (g_aiDebug)
@@ -786,7 +936,7 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
     duck = false;
     walkQuiet = false;
     b.mood.holdingAngle = false;
-    if (!g_meBombs.empty())
+    if (!g_meBombs.empty() && !plan.defuse)
         return false;
     if (plan.kind == PLAN_WAIT)
     {
@@ -819,11 +969,13 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
         if (plan.kind == PLAN_LISTEN)
         {
             if (g_aiDebug)
-                AiLog("pvp: '%s' listened %.1f s, now goes to see", AiName(bot).c_str(), now - plan.since);
-            g_pvpPlans[PLAN_INVESTIGATE]++;
+                AiLog("pvp: '%s' listened %.1f s, now %s", AiName(bot).c_str(), now - plan.since,
+                      plan.defuse ? "pushes defuse" : "goes to see");
+            int nextKind = plan.defuse ? PLAN_PUSH : PLAN_INVESTIGATE;
+            g_pvpPlans[nextKind]++;
             g_pvpEscalations++;
-            plan.kind = PLAN_INVESTIGATE;
-            plan.until = now + 4.0f + 4.0f * ps.aggression;
+            plan.kind = nextKind;
+            plan.until = now + (plan.defuse ? 5.0f : 4.0f + 4.0f * ps.aggression);
             st.path.clear();
         }
         else
@@ -893,7 +1045,14 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
         Len2D(me - plan.spot) < 1100.0f && (now - b.mood.hitAt > 3.0f || b.mood.hitAt < 0))
         walkQuiet = true;
     V3 wp;
-    if (!NextWaypoint(bot, st, me, goal, arrive, wp))
+    int nav = PvpNextWaypoint(bot, st, me, goal, arrive, wp);
+    if (nav < 0)
+    {
+        PvpPlanEnd(bot, plan, "no path or stuck");
+        st.path.clear();
+        return false;
+    }
+    if (nav == 0)
     {
         if (plan.kind == PLAN_PUSH || plan.kind == PLAN_INVESTIGATE || (plan.kind == PLAN_FLANK && plan.viaDone))
         {
@@ -907,12 +1066,6 @@ static bool PvpPlanMove(void* bot, BotState& st, PvpBot& b, const Personality& p
         }
         still = true;
         return true;
-    }
-    if (st.navStuck >= 3)
-    {
-        PvpPlanEnd(bot, plan, "stuck on its way");
-        st.path.clear();
-        return false;
     }
     moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
     return true;

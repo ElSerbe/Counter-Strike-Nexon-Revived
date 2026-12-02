@@ -3928,7 +3928,9 @@ static void UpdateBuying(void* bot, BotState& st)
             // room's weapon for that slot isn't bought, the others are. After slot 1's drop faults, FreeSlot(2) returns
             // before calling the game again
             int gm = GameMode();
-            bool saveRound = (gm == 0 || gm == 3 || gm == 6 || gm == 7) && PvpIsSaveRound(bot);
+            bool classicEco = (gm == 0 || gm == 3 || gm == 6 || gm == 7);
+            int botMoney = (pl && Readable(pl + 0xca8, 4)) ? *(int*)(pl + 0xca8) : 0;
+            bool saveRound = classicEco && (PvpIsSaveRound(bot) || botMoney < 2200);
             bool wantPrimary = !saveRound && st.loadoutPrimary > 0;
             bool buyPrimary = wantPrimary && FreeSlot(bot, 1);
             bool buySecondary = st.loadoutSecondary > 0 && FreeSlot(bot, 2);
@@ -3938,6 +3940,8 @@ static void UpdateBuying(void* bot, BotState& st)
                 st.loadoutBuys = 99; // no more checks or rebuys for this bot this life
                 st.nextLoadoutCheck = 0;
             }
+            if (saveRound)
+                st.nextLoadoutCheck = 0;
             if (!buyPrimary)
                 st.checkBuyAt = 0;
             if (refused && !buyPrimary && !buySecondary && st.loadoutMelee <= 0)
@@ -3966,7 +3970,7 @@ static void UpdateBuying(void* bot, BotState& st)
                         *(int*)(pl + 0xcd4), *(unsigned short*)(pl + 0x2156), pl[0x2155]);
             }
             // in hand: what it bought; no primary: its pistol (a random one keeps the game's), else the knife
-            const char* hand = st.loadoutPrimary > 0                                   ? "slot1"
+            const char* hand = buyPrimary                                              ? "slot1"
                                : st.loadoutSecondary > 0                               ? "slot2"
                                : st.loadoutPrimary < 0 && st.loadoutSecondary == 0     ? "slot2"
                                : st.loadoutPrimary < 0 || st.loadoutMelee > 0          ? "slot3"

@@ -165,13 +165,13 @@ static bool PvpThrowArc(void* bot, V3 eye, V3 to, float& pitchOut)
         if (disc < 0)
             continue;
         float t = (vz + sqrtf(disc)) / g;
-        if (fabsf(vx * t - dx) > 100.0f)
+        if (fabsf(vx * t - dx) > 180.0f)
             continue;
         bool clear = true;
         V3 prev = eye;
         for (int k = 1; k <= 6 && clear; k++)
         {
-            float tt = t * 0.92f * k / 6.0f;
+            float tt = t * 0.85f * k / 6.0f;
             V3 pt = eye + flat * (vx * tt);
             pt.z = eye.z + vz * tt - 0.5f * g * tt * tt;
             TraceResult tr;
@@ -181,6 +181,44 @@ static bool PvpThrowArc(void* bot, V3 eye, V3 to, float& pitchOut)
         if (clear)
         {
             pitchOut = (float)p;
+            return true;
+        }
+    }
+    return false;
+}
+
+static bool PvpThrowBank(void* bot, V3 eye, V3 to, float& yawOut, float& pitchOut)
+{
+    float baseYaw = YawOf(to - eye);
+    static const float offs[] = { 0.0f, -15.0f, 15.0f, -25.0f, 25.0f, -40.0f, 40.0f };
+    for (float off : offs)
+    {
+        float y = (baseYaw + off) / RAD, p = 12.0f / RAD;
+        V3 dir{ cosf(p) * cosf(y), cosf(p) * sinf(y), sinf(p) };
+        TraceResult tr;
+        if (Trace(eye, eye + dir * 650.0f, bot, 1, tr) || tr.flFraction >= 1.0f)
+            continue;
+        if (fabsf(tr.vecPlaneNormal[2]) >= 0.5f)
+            continue;
+        float hitDist = tr.flFraction * 650.0f;
+        if (hitDist < 120.0f)
+            continue;
+        V3 hit{ tr.vecEndPos[0], tr.vecEndPos[1], tr.vecEndPos[2] };
+        V3 n{ tr.vecPlaneNormal[0], tr.vecPlaneNormal[1], tr.vecPlaneNormal[2] };
+        V3 bouncePt = hit + n * 12.0f;
+        float dn = dir.x * n.x + dir.y * n.y + dir.z * n.z;
+        V3 refl = dir - n * (2.0f * dn);
+        V3 toTarget = (to + V3{ 0, 0, 24 }) - bouncePt;
+        float toDist = Len(toTarget);
+        if (toDist < 60.0f || hitDist + toDist > 1600.0f)
+            continue;
+        if ((toTarget.x * refl.x + toTarget.y * refl.y + toTarget.z * refl.z) / toDist <= 0.35f)
+            continue;
+        TraceResult tr2;
+        if (Trace(bouncePt, to + V3{ 0, 0, 24 }, bot, 1, tr2))
+        {
+            yawOut = baseYaw + off;
+            pitchOut = -12.0f;
             return true;
         }
     }
@@ -205,7 +243,7 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
     if (md.suppliedRound == md.roundStart)
         return;
     float age = now - md.roundStart;
-    if (age < 1.2f)
+    if (age < 0.3f)
         return;
     bool flash = ps.aggression >= 0.5f || PsBold(ps) >= 0.2f;
     bool smoke = ps.caution >= 0.55f || ps.teamwork >= 0.65f;
@@ -215,7 +253,15 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
     static const char* const buy[] = { "", "hegren", "flash", "sgren" };
     static const int price[] = { 0, 300, 200, 300 };
     bool saveRound = !PvpFfa() && PvpIsSaveRound(bot);
-    const int minEco = saveRound ? 1500 : 600, reserve = saveRound ? 1000 : 200;
+    if (saveRound)
+    {
+        bool wantFlash = want[2];
+        bool wantHe = !wantFlash && want[1];
+        want[1] = wantHe;
+        want[2] = wantFlash;
+        want[3] = false;
+    }
+    const int minEco = saveRound ? 500 : 200, reserve = saveRound ? 300 : 0;
 
     if (!md.supplyBought)
     {
@@ -234,9 +280,9 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
             md.suppliedRound = md.roundStart; // eco round: save money
             return;
         }
-        float chance = (0.45f + 0.35f * ps.aggression + 0.15f * ps.teamwork) * (saveRound ? 0.25f : 1.0f);
-        if (chance > 0.90f)
-            chance = 0.90f;
+        float chance = (0.60f + 0.30f * ps.aggression + 0.10f * ps.teamwork) * (saveRound ? 0.35f : 1.0f);
+        if (chance > 0.95f)
+            chance = 0.95f;
         if ((rand() % 1000) / 1000.0f >= chance)
         {
             md.suppliedRound = md.roundStart;
@@ -264,41 +310,45 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
         md.supplyBought = true;
         return;
     }
-    if (age < 2.5f)
+    if (age < 0.7f)
         return;
     md.suppliedRound = md.roundStart;
     md.supplyBought = false;
-    if (!saveRound && InBuyZone(bot))
+    unsigned char* pl = (unsigned char*)PrivateOf(bot);
+    int curMoney = (pl && Readable(pl + 0xca8, 4)) ? *(int*)(pl + 0xca8) : 0;
+    if (pl && Readable(pl + 0xca8, 4))
     {
-        unsigned char* pl = (unsigned char*)PrivateOf(bot);
-        if (pl && Readable(pl + 0xca8, 4))
+        bool gaveAny = false;
+        for (int k = 1; k <= 3; k++)
         {
-            bool gaveAny = false;
-            for (int k = 1; k <= 3; k++)
+            if (!(md.supplyWant & (1 << k)) || PvpCarries(bot, g_pvpNadeShort[k]))
+                continue;
+            int& money = *(int*)(pl + 0xca8);
+            if (money >= reserve + price[k])
             {
-                if (!(md.supplyWant & (1 << k)) || PvpCarries(bot, g_pvpNadeShort[k]))
-                    continue;
-                int& money = *(int*)(pl + 0xca8);
-                if (money >= reserve + price[k])
+                PvpGiveNade(pl, g_pvpNadeClass[k]);
+                if (PvpCarries(bot, g_pvpNadeShort[k]))
                 {
-                    PvpGiveNade(pl, g_pvpNadeClass[k]);
-                    if (PvpCarries(bot, g_pvpNadeShort[k]))
-                    {
-                        money -= price[k];
-                        gaveAny = true;
-                    }
+                    money -= price[k];
+                    gaveAny = true;
                 }
             }
-            if (gaveAny)
-            {
-                FakeCommand(bot, "slot1");
-                md.nadeMaskAt = -100;
-            }
+        }
+        curMoney = *(int*)(pl + 0xca8);
+        if (gaveAny)
+        {
+            FakeCommand(bot, "slot2");
+            FakeCommand(bot, "slot1");
+            md.nadeMaskAt = -100;
         }
     }
+    int boughtNow = 0;
     for (int k = 1; k <= 3; k++)
         if ((md.supplyWant & (1 << k)) && PvpCarries(bot, g_pvpNadeShort[k]))
-            g_pvpNadeBought++;
+            boughtNow++;
+    g_pvpNadeBought += boughtNow;
+    if (boughtNow > 0 && g_aiDebug)
+        AiLog("pvp: '%s' bought %d grenade(s) ($%d left)", AiName(bot).c_str(), boughtNow, curMoney);
     md.supplyWant = 0;
 }
 
@@ -323,11 +373,8 @@ static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team,
         return;
     V3 spot = plan.spot;
     float d = Len(spot - eye);
-    if (d < (kind == 3 ? 500.0f : 350.0f) || d > 1500.0f)
+    if (d < (kind == 3 ? 500.0f : 400.0f) || d > 1500.0f)
         return;
-    TraceResult tr;
-    if (kind != 3 && Trace(eye, spot, bot, 1, tr))
-        return; // spot in sight: nothing hides there to flush out
     if (kind != 3 && !PvpFfa())
     {
         bool mates = false;
@@ -344,8 +391,8 @@ static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team,
     V3 to = kind == 2 ? spot + V3{ 0, 0, 40 } : eye + (spot - eye) * 0.85f;
     if (kind != 2)
         to.z = spot.z;
-    float pitch;
-    if (!PvpThrowArc(bot, eye, to, pitch))
+    float yaw = YawOf(to - eye), pitch = 0.0f;
+    if (!PvpThrowArc(bot, eye, to, pitch) && !PvpThrowBank(bot, eye, to, yaw, pitch))
     {
         g_pvpNadeNoArc++;
         return;
@@ -357,7 +404,7 @@ static void PvpNadeDecide(void* bot, PvpBot& b, const Personality& ps, int team,
     md.nadeStage = 1;
     md.nadeStageAt = now;
     md.nadePitch = pitch;
-    md.nadeYaw = YawOf(to - eye);
+    md.nadeYaw = yaw;
     md.nextThrow = now + 25.0f - 2.0f * (tier > 2 ? tier - 2 : 0);
     g_pvpNadeTries++;
     FakeCommand(bot, g_pvpNadeClass[kind]);
@@ -399,8 +446,8 @@ static void PvpDeathSpotFlash(void* bot, PvpBot& b, const Personality& ps, int t
         if (mates)
             continue;
         V3 to = s.killerPos + V3{ 0, 0, 40 };
-        float pitch;
-        if (!PvpThrowArc(bot, eye, to, pitch))
+        float yaw = YawOf(to - eye), pitch = 0.0f;
+        if (!PvpThrowArc(bot, eye, to, pitch) && !PvpThrowBank(bot, eye, to, yaw, pitch))
             continue;
         if (!PvpDeathClearedHas(md.deathCleared, s.id))
             md.deathCleared.push_back(s.id);
@@ -409,7 +456,7 @@ static void PvpDeathSpotFlash(void* bot, PvpBot& b, const Personality& ps, int t
         md.nadeStage = 1;
         md.nadeStageAt = now;
         md.nadePitch = pitch;
-        md.nadeYaw = YawOf(to - eye);
+        md.nadeYaw = yaw;
         md.nextThrow = now + 25.0f - 2.0f * (tier > 2 ? tier - 2 : 0);
         g_pvpNadeTries++;
         g_pvpDeathFlashes++;
@@ -465,7 +512,10 @@ static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, 
     if (md.nadeStage == 2)
         buttons |= IN_ATTACK;
     if (md.nadeStage >= 2)
+    {
         fwd = side = 0;
+        buttons &= ~IN_JUMP;
+    }
     aim[0] = md.nadePitch;
     aim[1] = AngleDiff(md.nadeYaw, 0.0f);
     PvpApplyView(v, aim);
