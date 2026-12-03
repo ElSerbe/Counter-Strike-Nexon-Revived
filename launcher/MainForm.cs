@@ -151,6 +151,7 @@ namespace CsnzLauncher
             more.Items.Add("Remove the hosts block", null, (s, e) => _ = Run("hosts", () => Hosts.Run("remove", Log)));
             more.Items.Add(new ToolStripSeparator());
             more.Items.Add("Open the mod's folder", null, (s, e) => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
+            var cleanDbItem = more.Items.Add("Clean up old database backups...", null, (s, e) => CleanDatabaseBackups());
             more.Items.Add("Open the project on GitHub", null, (s, e) => Process.Start(GitHub.PageUrl));
             more.Items.Add("Report a problem on GitHub...", null, (s, e) => ReportProblem());
             more.Items.Add("Join the Discord", null, (s, e) => Process.Start(DiscordUrl));
@@ -212,6 +213,7 @@ namespace CsnzLauncher
             var autoItem = more.Items.Add("", null, (s, e) => SetAutoUpdates(!settings.AutoUpdate));
             more.Opening += (s, e) =>
             {
+                cleanDbItem.Enabled = Runner.OursRunning().Length == 0;
                 musicItem.Text = settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off";
                 checkItem.Text = "Check for updates automatically: " + (settings.AutoCheckUpdates ? "on" : "off");
                 autoItem.Text = "Install updates automatically: " + (settings.AutoUpdate ? "on" : "off");
@@ -408,6 +410,7 @@ namespace CsnzLauncher
                 Program.RetargetShortcuts(oldExe, Application.ExecutablePath);
                 try { File.Delete(oldExe); Log("The launcher's copy under its old name (" + Program.OldExeName + ") was removed: this one replaces it."); } catch { }
             }
+            AutoRotateDatabases();
             if (!GameLocator.IsGame(settings.GamePath))
             {
                 var found = GameLocator.Find();
@@ -699,6 +702,51 @@ namespace CsnzLauncher
             }
             var (deleted, bytes, failed) = LogCleaner.Clean(files);
             Log($"Cleaned up logs: {deleted} files, {LogCleaner.Size(bytes)} freed." +
+                (failed.Count > 0 ? " Still in use, kept: " + string.Join(", ", failed) + "." : ""));
+        }
+
+        void AutoRotateDatabases()
+        {
+            if (Runner.OursRunning().Length > 0)
+                return;
+            var (deleted, bytes, _, _) = DatabaseCleaner.Rotate(DatabaseCleaner.AutoKeepCount);
+            if (deleted > 0)
+                Log($"Cleaned up {deleted} old database backup(s) ({LogCleaner.Size(bytes)} freed, kept the {DatabaseCleaner.AutoKeepCount} newest).");
+        }
+
+        void CleanDatabaseBackups()
+        {
+            if (Runner.OursRunning().Length > 0)
+            {
+                Log("Close the game and the local server before cleaning database backups.");
+                return;
+            }
+            var (toDelete, kept, refuse) = DatabaseCleaner.Plan(DatabaseCleaner.ManualKeepCount);
+            if (refuse != null)
+            {
+                Log(refuse);
+                DarkBox.Show(this, refuse, "Clean up old database backups?", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+            if (toDelete.Count == 0)
+            {
+                Log(kept.Count > 0
+                    ? $"No old database backups to clean up (keeping the {kept.Count} newest valid backup(s))."
+                    : "No old database backups to clean up.");
+                return;
+            }
+            if (DarkBox.Show(this,
+                    $"Delete {toDelete.Count} old database backup(s) ({LogCleaner.Size(LogCleaner.Bytes(toDelete))})?\n\n" +
+                    $"Your active save (UserDatabase.db3) and the {kept.Count} newest valid backup(s) will be kept.",
+                    "Clean up old database backups?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
+                return;
+            if (Runner.OursRunning().Length > 0)
+            {
+                Log("The database backups weren't cleaned up: the game or the local server started meanwhile.");
+                return;
+            }
+            var (deleted, bytes, failed) = DatabaseCleaner.Clean(toDelete);
+            Log($"Cleaned up database backups: {deleted} files, {LogCleaner.Size(bytes)} freed." +
                 (failed.Count > 0 ? " Still in use, kept: " + string.Join(", ", failed) + "." : ""));
         }
 
@@ -1020,6 +1068,8 @@ namespace CsnzLauncher
             });
             WindowState = FormWindowState.Normal;
             Activate();
+            if (!crashed)
+                AutoRotateDatabases();
             // a crash: offered as a problem report on GitHub, with the logs ready
             if (crashed)
             {

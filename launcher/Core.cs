@@ -1141,6 +1141,132 @@ namespace CsnzLauncher
             bytes >= 1024 * 1024 ? (bytes / 1048576.0).ToString("0.0") + " MB" : Math.Max(1, (bytes + 1023) / 1024) + " KB";
     }
 
+    // ------------------------------------------------------------ CSNZ_Server's daily SQLite user database backups
+    // CUserDatabaseSQLite::OnDayTick() creates UserDatabase_<y>_<m>_<d>_<h>.db3 without pruning old ones.
+    // Never touches UserDatabase.db3, sidecar files (-wal/-shm/-journal), or custom-named backups.
+    public static class DatabaseCleaner
+    {
+        public const int AutoKeepCount = 5;
+        public const int ManualKeepCount = 3;
+        public static string ServerBinDir => Path.Combine(Paths.Mod, "server", "CSNZ_Server", "bin");
+
+        static readonly byte[] SqliteMagic = Encoding.ASCII.GetBytes("SQLite format 3\0");
+        static readonly System.Text.RegularExpressions.Regex BackupRegex =
+            new System.Text.RegularExpressions.Regex(
+                @"^UserDatabase_\d{4}_\d{1,2}_\d{1,2}_\d{1,2}\.db3$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase |
+                System.Text.RegularExpressions.RegexOptions.Compiled);
+
+        public static bool IsBackupFileName(string path)
+        {
+            if (string.IsNullOrEmpty(path))
+                return false;
+            var name = Path.GetFileName(path);
+            if (string.IsNullOrEmpty(name) || name.Equals("UserDatabase.db3", StringComparison.OrdinalIgnoreCase))
+                return false;
+            return BackupRegex.IsMatch(name);
+        }
+
+        public static bool IsValidSqliteFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || !File.Exists(path))
+                return false;
+            try
+            {
+                if (new FileInfo(path).Length < 100)
+                    return false;
+                byte[] hdr = new byte[16];
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Read(hdr, 0, 16) != 16)
+                        return false;
+                }
+                for (int i = 0; i < 16; i++)
+                {
+                    if (hdr[i] != SqliteMagic[i])
+                        return false;
+                }
+                return true;
+            }
+            catch { return false; }
+        }
+
+        public static (List<string> toDelete, List<string> kept, string refuseReason) Plan(int keepCount, string serverBinDir = null)
+        {
+            var empty = new List<string>();
+            var dir = serverBinDir ?? ServerBinDir;
+            if (!Directory.Exists(dir))
+                return (empty, empty, null);
+
+            List<string> backups;
+            try
+            {
+                backups = Directory.GetFiles(dir)
+                    .Where(IsBackupFileName)
+                    .OrderByDescending(f => File.GetLastWriteTimeUtc(f))
+                    .ThenByDescending(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+            }
+            catch { return (empty, empty, null); }
+
+            if (backups.Count == 0)
+                return (empty, empty, null);
+
+            var live = Path.Combine(dir, "UserDatabase.db3");
+            if (!IsValidSqliteFile(live))
+                return (empty, empty, "The active UserDatabase.db3 is missing or unreadable; keeping all backups for safety.");
+
+            int targetKeep = Math.Max(1, keepCount);
+            var kept = new List<string>();
+            var toDelete = new List<string>();
+            foreach (var f in backups)
+            {
+                if (kept.Count < targetKeep && IsValidSqliteFile(f))
+                    kept.Add(f);
+                else
+                    toDelete.Add(f);
+            }
+
+            if (kept.Count == 0)
+                return (empty, empty, "No valid SQLite backups were found to keep as a safety net; keeping all backup files.");
+
+            return (toDelete, kept, null);
+        }
+
+        public static (int deleted, long bytes, List<string> failed) Clean(IEnumerable<string> files)
+        {
+            int deleted = 0;
+            long bytes = 0;
+            var failed = new List<string>();
+            if (files == null)
+                return (0, 0, failed);
+
+            foreach (var f in files)
+            {
+                if (!IsBackupFileName(f))
+                    continue;
+                try
+                {
+                    long size = new FileInfo(f).Length;
+                    File.Delete(f);
+                    deleted++;
+                    bytes += size;
+                }
+                catch (Exception) { failed.Add(Path.GetFileName(f)); }
+            }
+            return (deleted, bytes, failed);
+        }
+
+        public static (int deleted, long bytes, List<string> failed, string refuseReason) Rotate(int keepCount, string serverBinDir = null)
+        {
+            var (toDelete, _, refuseReason) = Plan(keepCount, serverBinDir);
+            if (refuseReason != null || toDelete.Count == 0)
+                return (0, 0, new List<string>(), refuseReason);
+            var (deleted, bytes, failed) = Clean(toDelete);
+            return (deleted, bytes, failed, null);
+        }
+    }
+
     // ------------------------------------------------------------ the web pages' pictures and models, exported from the player's game (needs Python)
     public static class Assets
     {
