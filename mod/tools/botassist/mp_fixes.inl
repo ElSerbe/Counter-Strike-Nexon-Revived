@@ -306,3 +306,150 @@ static void FixScenarioDropBoxes(DWORD delta)
     Log("Scenario drop boxes: %d of 8 patches applied (rate x%.2f, roll divisor %d/10000, bosses 100%%, bot kills -> human)",
         applied, mult, div);
 }
+
+// Low-ammo / out-of-ammo Tutor notice (issue #146):
+// CCSTutor (TheTutor at 0x1220f3c8) displays YOU_ARE_OUT_OF_AMMO (msg id 2, green top-right TutorTextWindow:
+// "Your weapon is out of ammo / Please switch to a different weapon.") and YOU_NEED_TO_RELOAD (msg id 1) via
+// CheckForNeedToReload (0x1153e870), but never sends TutorClose (gmsgTutorClose at 0x121d291c) when the player
+// switches weapons, refills ammo, dies/respawns, or starts a new round. Dismiss the stale banner on those transitions.
+static const DWORD MP_THE_TUTOR = 0x1220f3c8;
+static const DWORD MP_GMSG_TUTOR_CLOSE = 0x121d291c;
+static const int TUTOR_MSG_RELOAD = 1;
+static const int TUTOR_MSG_OUT_OF_AMMO = 2;
+static const int TUTOR_MSG_NONE = 0x8f;
+
+struct TutorAmmoPlayerState
+{
+    void* lastWeapon = nullptr;
+    int lastClip = -1;
+    bool lastAlive = false;
+    int lastMsg = TUTOR_MSG_NONE;
+    bool bannerOpen = false;
+};
+
+static bool TutorWeaponAmmoState(unsigned char* pl, unsigned char* weapon, bool& hasClipWeapon, int& outClip, bool& outOfAmmo)
+{
+    hasClipWeapon = false;
+    outClip = -1;
+    outOfAmmo = false;
+    if (!pl || !weapon || !Readable(weapon, 0x168))
+        return false;
+    int ammoType = *(const int*)(weapon + 0x158);
+    int clip = *(const int*)(weapon + 0x160);
+    if (ammoType < 0 || ammoType >= 32 || clip < 0)
+        return true;
+    hasClipWeapon = true;
+    outClip = clip;
+    int reserve = Readable(pl + PLAYER_AMMO + ammoType * 4, 4) ? *(const int*)(pl + PLAYER_AMMO + ammoType * 4) : 0;
+    outOfAmmo = (clip == 0 && reserve == 0);
+    return true;
+}
+
+static void SendTutorCloseToPlayer(void* edict)
+{
+    if (!edict || !g_MessageBegin || !g_MessageEnd || !g_mpDelta)
+        return;
+    int* msgPtr = (int*)(MP_GMSG_TUTOR_CLOSE + g_mpDelta);
+    if (!Readable(msgPtr, 4) || *msgPtr <= 0)
+        return;
+    g_MessageBegin(1 /* MSG_ONE */, *msgPtr, nullptr, edict);
+    g_MessageEnd();
+}
+
+static void TutorAmmoNoticeFrame()
+{
+    if (!g_mpDelta)
+        return;
+    static int s_lastLevel = -1;
+    static TutorAmmoPlayerState s_states[33];
+    auto playerByIdx = (UtilPlayerByIndexFn)(MP_UTIL_PLAYER_BY_INDEX + g_mpDelta);
+    unsigned char* tutor = nullptr;
+    void** tutorPtr = (void**)(MP_THE_TUTOR + g_mpDelta);
+    if (Readable(tutorPtr, 4) && *tutorPtr && Readable(*tutorPtr, 0x34))
+        tutor = (unsigned char*)*tutorPtr;
+
+    int curMsg = tutor ? *(int*)(tutor + 0x20) : TUTOR_MSG_NONE;
+    bool ammoMsgActive = (curMsg == TUTOR_MSG_OUT_OF_AMMO || curMsg == TUTOR_MSG_RELOAD);
+
+    int lv = CheckClock();
+    if (lv != s_lastLevel)
+    {
+        if (tutor && ammoMsgActive)
+        {
+            *(int*)(tutor + 0x20) = TUTOR_MSG_NONE;
+            *(float*)(tutor + 0x24) = 0.0f;
+            *(float*)(tutor + 0x2c) = 0.0f;
+            curMsg = TUTOR_MSG_NONE;
+            ammoMsgActive = false;
+        }
+        for (int i = 1; i <= 32; ++i)
+        {
+            if (s_states[i].bannerOpen)
+            {
+                unsigned char* pl = (unsigned char*)playerByIdx(i);
+                if (IsHumanPlayerEnt(pl))
+                {
+                    unsigned char* pev = *(unsigned char**)(pl + 8);
+                    SendTutorCloseToPlayer(*(void**)(pev + EV_CONTAINING_ENTITY));
+                }
+            }
+            s_states[i] = TutorAmmoPlayerState{};
+        }
+        s_lastLevel = lv;
+    }
+
+    for (int i = 1; i <= 32; ++i)
+    {
+        unsigned char* pl = (unsigned char*)playerByIdx(i);
+        TutorAmmoPlayerState& st = s_states[i];
+        if (!IsHumanPlayerEnt(pl))
+        {
+            st = TutorAmmoPlayerState{};
+            continue;
+        }
+        unsigned char* pev = *(unsigned char**)(pl + 8);
+        void* edict = *(void**)(pev + EV_CONTAINING_ENTITY);
+        bool alive = F<float>(pev, EV_HEALTH) > 0.0f && F<int>(pev, EV_DEADFLAG) == 0;
+        unsigned char* weapon = alive ? ItemHandle(pl + PLAYER_ACTIVE_ITEM) : nullptr;
+
+        bool hasClipWeapon = false;
+        int clip = -1;
+        bool outOfAmmo = false;
+        if (alive && weapon)
+            TutorWeaponAmmoState(pl, weapon, hasClipWeapon, clip, outOfAmmo);
+
+        if (ammoMsgActive)
+        {
+            st.bannerOpen = true;
+            st.lastMsg = curMsg;
+        }
+
+        if (st.bannerOpen)
+        {
+            bool diedOrRespawned = !alive || !st.lastAlive;
+            bool switchedWeapon = (weapon != st.lastWeapon);
+            int activeMsg = ammoMsgActive ? curMsg : st.lastMsg;
+            bool ammoRestored = (activeMsg == TUTOR_MSG_OUT_OF_AMMO && !outOfAmmo) ||
+                                (activeMsg == TUTOR_MSG_RELOAD && (!hasClipWeapon || (st.lastClip >= 0 && clip > st.lastClip)));
+
+            if (diedOrRespawned || switchedWeapon || ammoRestored)
+            {
+                if (tutor && ammoMsgActive)
+                {
+                    *(int*)(tutor + 0x20) = TUTOR_MSG_NONE;
+                    *(float*)(tutor + 0x24) = 0.0f;
+                    *(float*)(tutor + 0x2c) = 0.0f;
+                    curMsg = TUTOR_MSG_NONE;
+                    ammoMsgActive = false;
+                }
+                SendTutorCloseToPlayer(edict);
+                st.bannerOpen = false;
+                st.lastMsg = TUTOR_MSG_NONE;
+            }
+        }
+
+        st.lastWeapon = weapon;
+        st.lastClip = clip;
+        st.lastAlive = alive;
+    }
+}
