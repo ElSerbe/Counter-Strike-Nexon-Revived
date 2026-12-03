@@ -202,9 +202,11 @@ static void FixShellKnives(DWORD delta)
 // every frame (the frame hook): until the clones are in, tried again every few seconds (the Frostblade's data object is
 // made the first time the game asks for it)
 static void PrismSwordFrame();
+static void MurasameFrame();
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
+    MurasameFrame();
     // the instrument that found the Flail: every player's knife type (+0x2194) and every helper lookup,
     // logged while it isn't understood yet (22:48: the alias at 127 took, but the given weapon still
     // came up empty - so something else asks for its helper, or by another index)
@@ -388,4 +390,306 @@ static void FixPrismSwordAnims(DWORD delta)
     }
     g_sendWeaponAnim = (SendWeaponAnimFn)DetourCdecl(fn, sizeof(code), (void*)HookedSendWeaponAnim);
     Log("Prism Sword animations: the Frostblade's moves are played with the Prism Sword's own (4 slashes + recovery, charge)");
+}
+
+// ---------------------------------------------------------------- Murasame I-VI (CKnifeHelperMurasame1..6, #114)
+// All 6 Murasame tiers share Deploy (0x10d88430), PrimaryAttack (0x10d887a0, 3-hit combo A/B/C with 0x700 prop stride),
+// and SecondaryAttack (0x10d88af0, plays bmode_start=5 and locks timers to +100000), but their swing-damage slots (9/10)
+// point to the no-op stub 0x10d4a960 and 0x10d96820 never schedules a hit think or charge release. Detour PrimaryAttack
+// and SecondaryAttack to drive melee cone hits from MURASAME*_prop and release the right-click iaido charge cleanly.
+static const DWORD MP_MURA_PRIMARY = 0x10d887a0, MP_MURA_SECONDARY = 0x10d88af0;
+static const DWORD MP_MURA_PROP_GET = 0x106452d0, MP_MURA_EMIT_SOUND = 0x114fe930;
+typedef void(__fastcall* MuraFn)(void* helper, void* edx, void* weapon);
+typedef float(__cdecl* MuraPropGetFn)(void* propField, int tierIdx);
+typedef int(__fastcall* MuraTakeDmgFn)(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, void* info);
+typedef void (*MuraEmitSoundFn)(void* edict, int channel, const char* sample, float vol, float attn, int flags, int pitch);
+static MuraFn g_muraPrimary, g_muraSecondary;
+
+struct MuraDmgInfo
+{
+    int a, b, c, d, e, f, g;
+    short h;
+    unsigned char i;
+};
+
+struct MuraState
+{
+    void* weapon = nullptr;
+    void* helper = nullptr;
+    float hitAt = 0;
+    float dmg = 0, dist = 80.0f, angle = 60.0f, backRate = 3.0f;
+    bool charging = false, chargeAnimSent = false;
+    float chargeStart = 0;
+    int level = -1;
+};
+static MuraState g_mura[33];
+
+static float MuraProp(void* helper, void* weapon, int ofs, float fallback)
+{
+    unsigned char* prop = helper && Readable((unsigned char*)helper + 4, 4) ? *(unsigned char**)((unsigned char*)helper + 4) : nullptr;
+    if (!prop || !Readable(prop + ofs, 0x24))
+        return fallback;
+    int tierIdx = weapon && Readable((unsigned char*)weapon + 0x130, 4) ? *(int*)((unsigned char*)weapon + 0x130) : 0;
+    if (*(DWORD*)(prop + ofs + 0x1c) == *(DWORD*)(prop + ofs + 0x20))
+        return fallback;
+    float v = ((MuraPropGetFn)(MP_MURA_PROP_GET + g_mpDelta))(prop + ofs, tierIdx);
+    return (v == v && v > -100000.0f && v < 1000000.0f) ? v : fallback;
+}
+
+static int MuraModeVariant()
+{
+    int m = GameMode();
+    if (m == 15 || m == 17 || m == 48 || m == 59)
+        return 2; // scenario
+    // launcher zombie mode set (same check as scifi_weapons.inl)
+    static const int kZm[] = { 8, 9, 14, 16, 20, 21, 22, 23, 27, 28, 30, 31, 32, 33, 35, 36, 37, 42, 43, 44, 49, 50, 51, 55, 58 };
+    for (int z : kZm)
+        if (m == z)
+            return 1;
+    return 0;
+}
+
+static float MuraModeProp(void* helper, void* weapon, int baseOfs, float fPvp, float fZm, float fScen)
+{
+    int v = MuraModeVariant();
+    if (v == 2)
+        return MuraProp(helper, weapon, baseOfs + 0x70, fScen);
+    if (v == 1)
+        return MuraProp(helper, weapon, baseOfs + 0x38, fZm);
+    return MuraProp(helper, weapon, baseOfs, fPvp);
+}
+
+static void MuraApplyDamage(void* victimPriv, void** vt, unsigned char* apev, float dmg)
+{
+    MuraDmgInfo info = {};
+    info.b = 1;
+    info.e = 0x1010000;
+    info.f = 0x100;
+    __try
+    {
+        ((MuraTakeDmgFn)vt[0x44 / 4])(victimPriv, nullptr, apev, apev, dmg, 2 /* DMG_BULLET */, &info);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void MuraSwingHit(void* playerEdict, float dmg, float dist, float angleDeg, float backRate)
+{
+    unsigned char* pv = Vars(playerEdict);
+    if (!pv || dmg <= 0.0f)
+        return;
+    float p = *(float*)(pv + EV_VANGLE) / RAD;
+    float y = *(float*)(pv + EV_VANGLE + 4) / RAD;
+    V3 aim = { cosf(p) * cosf(y), cosf(p) * sinf(y), -sinf(p) };
+    V3 eye = Eye(playerEdict);
+    float cosHalf = cosf((angleDeg * 0.5f) / RAD);
+    std::vector<void*> victims;
+    ForEntitiesNear(eye, dist + 40.0f, [&](void* e) {
+        if (e == playerEdict || *(int*)e != 0)
+            return;
+        unsigned char* v = Vars(e);
+        if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_HEALTH) <= 0.0f || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+            return;
+        V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+        V3 c = (lo + hi) * 0.5f;
+        V3 to = c - eye;
+        float d = Len(to);
+        float entR = (std::min)(36.0f, Len2D(hi - lo) * 0.5f);
+        if (d - entR > dist)
+            return;
+        if (d > 1.0f)
+        {
+            float dot = (to.x * aim.x + to.y * aim.y + to.z * aim.z) / d;
+            if (d > 36.0f && dot < cosHalf)
+                return;
+        }
+        TraceResult tr;
+        if (!Trace(eye, c, playerEdict, 1, tr))
+            return;
+        victims.push_back(e);
+    });
+    for (void* e : victims)
+    {
+        unsigned char* v = Vars(e);
+        void* self = PrivateOf(e);
+        if (!self || !Readable(self, 4))
+            continue;
+        void** vt = *(void***)self;
+        if (!vt || !Readable(vt + 0x44 / 4, 4) || !vt[0x44 / 4])
+            continue;
+        float finalDmg = dmg;
+        if (backRate > 1.0f && (F<int>(v, EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+        {
+            float ty = *(float*)(v + EV_ANGLES + 4) / RAD;
+            float dotBack = cosf(y) * cosf(ty) + sinf(y) * sinf(ty);
+            if (dotBack > 0.5f)
+                finalDmg *= backRate;
+        }
+        MuraApplyDamage(self, vt, pv, finalDmg);
+    }
+}
+
+static void __fastcall HookedMuraPrimary(void* helper, void* edx, void* weapon)
+{
+    g_muraPrimary(helper, edx, weapon);
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        unsigned char* pl = w && Readable(w + WPN_PLAYER_OFS, 4) ? *(unsigned char**)(w + WPN_PLAYER_OFS) : nullptr;
+        int i = pl ? PrismPlayerIndex(pl) : -1;
+        if (i <= 0)
+            return;
+        int step = Readable(w + 0x64, 4) ? (*(int*)(w + 0x64) % 3) : 0;
+        if (step < 0)
+            step = 0;
+        int stride = step * 0x700;
+        MuraState& m = g_mura[i];
+        m.weapon = weapon;
+        m.helper = helper;
+        m.level = g_nav.level;
+        float delay = MuraProp(helper, weapon, 0x118 + stride, 0.20f);
+        m.dmg = MuraModeProp(helper, weapon, 0x230 + stride, 37.0f, 388.0f, 3949.0f);
+        m.dist = MuraProp(helper, weapon, 0x2d8 + stride, 80.0f);
+        m.angle = MuraProp(helper, weapon, 0x310 + stride, 60.0f);
+        m.backRate = MuraProp(helper, weapon, 0x348 + stride, 3.0f);
+        m.hitAt = Now() + (std::max)(0.05f, (std::min)(0.60f, delay));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void __fastcall HookedMuraSecondary(void* helper, void* edx, void* weapon)
+{
+    g_muraSecondary(helper, edx, weapon);
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        unsigned char* pl = w && Readable(w + WPN_PLAYER_OFS, 4) ? *(unsigned char**)(w + WPN_PLAYER_OFS) : nullptr;
+        int i = pl ? PrismPlayerIndex(pl) : -1;
+        if (i <= 0)
+            return;
+        MuraState& m = g_mura[i];
+        m.weapon = weapon;
+        m.helper = helper;
+        m.level = g_nav.level;
+        m.charging = true;
+        m.chargeAnimSent = false;
+        m.chargeStart = Now();
+        m.hitAt = 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void MurasameUnlockTimers(unsigned char* w, float nextAtk, float nextIdle)
+{
+    if (!Readable(w, 0x1cc))
+        return;
+    // SecondaryAttack (0x10d88af0) added 100000.0f to +0x134/+0x13c/+0x1c4/+0x144 (and their +4 deltas).
+    const float atkDiff = 100000.0f - nextAtk;
+    const float idleDiff = 100000.0f - nextIdle;
+    *(float*)(w + 0x134) -= atkDiff;
+    *(float*)(w + 0x138) -= atkDiff;
+    *(float*)(w + 0x13c) -= atkDiff;
+    *(float*)(w + 0x140) -= atkDiff;
+    *(float*)(w + 0x1c4) -= atkDiff;
+    *(float*)(w + 0x1c8) -= atkDiff;
+    *(float*)(w + 0x144) -= idleDiff;
+    *(float*)(w + 0x148) -= idleDiff;
+}
+
+static void MurasameFrame()
+{
+    float now = Now();
+    for (int i = 1; i <= 32; i++)
+    {
+        MuraState& m = g_mura[i];
+        if (!m.weapon)
+            continue;
+        if (m.level != g_nav.level)
+        {
+            m = MuraState();
+            continue;
+        }
+        __try
+        {
+            unsigned char* w = (unsigned char*)m.weapon;
+            unsigned char* pl = Readable(w + WPN_PLAYER_OFS, 4) ? *(unsigned char**)(w + WPN_PLAYER_OFS) : nullptr;
+            unsigned char* pev = pl && Readable(pl + 8, 4) ? *(unsigned char**)(pl + 8) : nullptr;
+            void* edict = pev && Readable(pev + EV_CONTAINING_ENTITY, 4) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+            bool active = edict && *(int*)edict == 0 && Alive(edict) && ItemHandle(pl + PLAYER_ACTIVE_ITEM) == w;
+            if (!active)
+            {
+                if (m.charging)
+                    MurasameUnlockTimers(w, 0.50f, 0.70f);
+                m.charging = false;
+                m.hitAt = 0;
+                m.weapon = nullptr;
+                continue;
+            }
+            if (m.hitAt > 0 && now >= m.hitAt)
+            {
+                m.hitAt = 0;
+                MuraSwingHit(edict, m.dmg, m.dist, m.angle, m.backRate);
+            }
+            if (m.charging)
+            {
+                int btn = Readable(pev + 0x1a4, 4) ? *(int*)(pev + 0x1a4) : 0;
+                float held = now - m.chargeStart;
+                if ((btn & 0x800 /* IN_ATTACK2 */) && held < 3.0f)
+                {
+                    if (!m.chargeAnimSent && held >= 0.70f && g_sendWeaponAnim)
+                    {
+                        m.chargeAnimSent = true;
+                        g_sendWeaponAnim(m.weapon, nullptr, 6 /* bmode_charging */, 0);
+                    }
+                }
+                else
+                {
+                    m.charging = false;
+                    if (held >= 0.35f)
+                    {
+                        MurasameUnlockTimers(w, 0.85f, 1.05f);
+                        if (g_sendWeaponAnim)
+                            g_sendWeaponAnim(m.weapon, nullptr, 8 /* bmode_slash */, 0);
+                        float baseDmg = MuraModeProp(m.helper, m.weapon, 0x230, 37.0f, 388.0f, 3949.0f);
+                        m.dmg = baseDmg * 2.5f;
+                        m.dist = MuraProp(m.helper, m.weapon, 0x2d8, 80.0f) * 2.0f;
+                        m.angle = 110.0f;
+                        m.backRate = 3.0f;
+                        m.hitAt = now + 0.15f;
+                    }
+                    else
+                    {
+                        MurasameUnlockTimers(w, 0.50f, 0.70f);
+                        if (g_sendWeaponAnim)
+                            g_sendWeaponAnim(m.weapon, nullptr, 7 /* bmode_end */, 0);
+                    }
+                }
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            m.charging = false;
+            m.hitAt = 0;
+            m.weapon = nullptr;
+        }
+    }
+}
+
+static void FixMurasame(DWORD delta)
+{
+    const unsigned char priSig[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x20 };
+    const unsigned char secSig[] = { 0x55, 0x8b, 0xec, 0x56, 0x57, 0x8b, 0x7d, 0x08 };
+    unsigned char* pFn = (unsigned char*)(MP_MURA_PRIMARY + delta);
+    unsigned char* sFn = (unsigned char*)(MP_MURA_SECONDARY + delta);
+    if (!g_muraPrimary && Readable(pFn, sizeof(priSig)) && pFn[0] != 0xe9 && !memcmp(pFn, priSig, sizeof(priSig)))
+        g_muraPrimary = (MuraFn)DetourCdecl(pFn, sizeof(priSig), (void*)HookedMuraPrimary);
+    if (!g_muraSecondary && Readable(sFn, sizeof(secSig)) && sFn[0] != 0xe9 && !memcmp(sFn, secSig, sizeof(secSig)))
+        g_muraSecondary = (MuraFn)DetourCdecl(sFn, sizeof(secSig), (void*)HookedMuraSecondary);
+    if (g_muraPrimary && g_muraSecondary)
+        Log("Murasame I-VI: primary combo hits and right-click iaido charge release hooked");
 }
