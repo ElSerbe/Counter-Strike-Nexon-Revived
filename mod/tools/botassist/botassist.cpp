@@ -5918,6 +5918,7 @@ static void HookBotManager(DWORD delta)
     FixStudioGuns();
     FixPrismSwordAnims(delta);
     FixMurasame(delta);
+    FixAscalon(delta);
     GuardZbSkillThinks(delta);
     FixCrossbowCls(delta);
     HsTargetBots(delta);

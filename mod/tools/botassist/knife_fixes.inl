@@ -333,10 +333,12 @@ static void FixShellKnives(DWORD delta)
 // every frame (the frame hook): until the clones are in, tried again every few seconds (the Frostblade's data object is
 // made the first time the game asks for it)
 static void PrismSwordFrame();
+static void AscalonFrame();
 static void MurasameFrame();
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
+    AscalonFrame();
     MurasameFrame();
     // the instrument that found the Flail: every player's knife type (+0x2194) and every helper lookup,
     // logged while it isn't understood yet (22:48: the alias at 127 took, but the given weapon still
@@ -552,6 +554,406 @@ static void FixPrismSwordAnims(DWORD delta)
     }
     g_sendWeaponAnim = (SendWeaponAnimFn)DetourCdecl(fn, sizeof(code), (void*)HookedSendWeaponAnim);
     Log("Prism Sword animations: the Frostblade's moves are played with the Prism Sword's own (4 slashes + recovery, charge)");
+}
+
+// ---------------------------------------------------------------- Ascalon I-VI (CKnifeHelperSFBoomerang*, #114 & #62)
+// All 6 Ascalon tiers (base, 1-4, 6; items 9230, 9641-9645) have intact Deploy (0x10da8340), while PrimaryAttack (slot 7)
+// and SecondaryAttack (slot 8) point to the ret-4 stub 0x10657840. v_sfboomerang6.mdl sequences: 0 idle, 1 shootA,
+// 2 shootA_end, 3 shootB, 4 shootB_end, 5 catch, 6 draw. Patch vtable slots 7 & 8 across all 6 tiers to restore wide
+// melee sweeps, piercing boomerang throws (out + return + catch), and special ammo gauge charging from SFBOOMERANG*_prop.
+static const DWORD MP_ASCALON_VTS[6] = { 0x11865008, 0x118650a4, 0x11865140, 0x118651dc, 0x11865278, 0x11865314 };
+static const DWORD MP_ASCALON_STUB = 0x10657840, MP_ASCALON_TIMEBASE = 0x10657cf0;
+static const DWORD MP_ASCALON_PROP_GET = 0x106444d0, MP_ASCALON_EMIT_SOUND = 0x114fe930;
+typedef float(__cdecl* AscTimeBaseFn)();
+typedef float(__fastcall* AscPropGetFn)(void* value, void* edx, int index);
+typedef int(__fastcall* AscTakeDmgFn)(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, void* info);
+typedef void (*AscEmitSoundFn)(void* edict, int channel, const char* sample, float vol, float attn, int flags, int pitch);
+
+struct AscDmgInfo
+{
+    int a, b, c, d, e, f, g;
+    short h;
+    unsigned char i;
+};
+
+struct AscState
+{
+    void* weapon = nullptr;
+    void* helper = nullptr;
+    float hitAt = 0;
+    float dmg = 0, dist = 189.0f, angle = 240.0f, backRate = 3.0f;
+    // boomerang throw (out + return + catch)
+    bool throwing = false;
+    float outHitAt = 0, retHitAt = 0, catchAt = 0;
+    float boomDmg = 0;
+    V3 throwEye{}, throwAim{};
+    // special ammo gauge charging (+0x168)
+    float chargeFrac = 0, lastFrame = 0;
+    int level = -1;
+};
+static AscState g_asc[33];
+
+static float AscProp(void* helper, int ofs, float fallback)
+{
+    unsigned char* prop = helper && Readable((unsigned char*)helper + 4, 4) ? *(unsigned char**)((unsigned char*)helper + 4) : nullptr;
+    if (!prop || !Readable(prop + ofs, 0x24) || *(DWORD*)(prop + ofs + 0x1c) == *(DWORD*)(prop + ofs + 0x20))
+        return fallback;
+    float v = ((AscPropGetFn)(MP_ASCALON_PROP_GET + g_mpDelta))(prop + ofs, nullptr, 0);
+    return (v == v && v > -100000.0f && v < 1000000.0f) ? v : fallback;
+}
+
+static int AscModeVariant()
+{
+    int m = GameMode();
+    if (m == 15 || m == 17 || m == 48 || m == 59)
+        return 2;
+    static const int kZm[] = { 8, 9, 14, 16, 20, 21, 22, 23, 27, 28, 30, 31, 32, 33, 35, 36, 37, 42, 43, 44, 49, 50, 51, 55, 58 };
+    for (int z : kZm)
+        if (m == z)
+            return 1;
+    return 0;
+}
+
+static float AscModeProp(void* helper, int baseOfs, float fPvp, float fZm, float fScen)
+{
+    int v = AscModeVariant();
+    if (v == 2)
+        return AscProp(helper, baseOfs + 0x70, fScen);
+    if (v == 1)
+        return AscProp(helper, baseOfs + 0x38, fZm);
+    return AscProp(helper, baseOfs, fPvp);
+}
+
+static void AscSetTimer(unsigned char* w, int ofs, float val)
+{
+    float prev = *(float*)(w + ofs);
+    *(float*)(w + ofs) = val;
+    *(float*)(w + ofs + 4) = val - prev;
+}
+
+static void AscApplyDamage(void* victimPriv, void** vt, unsigned char* apev, float dmg)
+{
+    AscDmgInfo info = {};
+    info.b = 1;
+    info.e = 0x1010000;
+    info.f = 0x100;
+    __try
+    {
+        ((AscTakeDmgFn)vt[0x44 / 4])(victimPriv, nullptr, apev, apev, dmg, 2 /* DMG_BULLET */, &info);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void AscSweepHit(void* playerEdict, float dmg, float dist, float angleDeg, float backRate)
+{
+    unsigned char* pv = Vars(playerEdict);
+    if (!pv || dmg <= 0.0f)
+        return;
+    float p = *(float*)(pv + EV_VANGLE) / RAD;
+    float y = *(float*)(pv + EV_VANGLE + 4) / RAD;
+    V3 aim = { cosf(p) * cosf(y), cosf(p) * sinf(y), -sinf(p) };
+    V3 eye = Eye(playerEdict);
+    float cosHalf = cosf((angleDeg * 0.5f) / RAD);
+    std::vector<void*> victims;
+    ForEntitiesNear(eye, dist + 40.0f, [&](void* e) {
+        if (e == playerEdict || *(int*)e != 0)
+            return;
+        unsigned char* v = Vars(e);
+        if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_HEALTH) <= 0.0f || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+            return;
+        V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+        V3 c = (lo + hi) * 0.5f;
+        V3 to = c - eye;
+        float d = Len(to);
+        float entR = (std::min)(36.0f, Len2D(hi - lo) * 0.5f);
+        if (d - entR > dist)
+            return;
+        if (d > 1.0f)
+        {
+            float dot = (to.x * aim.x + to.y * aim.y + to.z * aim.z) / d;
+            if (d > 36.0f && dot < cosHalf)
+                return;
+        }
+        TraceResult tr;
+        if (!Trace(eye, c, playerEdict, 1, tr))
+            return;
+        victims.push_back(e);
+    });
+    for (void* e : victims)
+    {
+        unsigned char* v = Vars(e);
+        void* self = PrivateOf(e);
+        if (!self || !Readable(self, 4))
+            continue;
+        void** vt = *(void***)self;
+        if (!vt || !Readable(vt + 0x44 / 4, 4) || !vt[0x44 / 4])
+            continue;
+        float finalDmg = dmg;
+        if (backRate > 1.0f && (F<int>(v, EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+        {
+            float ty = *(float*)(v + EV_ANGLES + 4) / RAD;
+            if (cosf(y) * cosf(ty) + sinf(y) * sinf(ty) > 0.5f)
+                finalDmg *= backRate;
+        }
+        AscApplyDamage(self, vt, pv, finalDmg);
+    }
+}
+
+static void AscBoomerangPass(void* playerEdict, V3 eye, V3 aim, float dmg)
+{
+    unsigned char* pv = Vars(playerEdict);
+    if (!pv || dmg <= 0.0f)
+        return;
+    const float maxDist = 700.0f, width = 42.0f;
+    TraceResult tr;
+    Trace(eye, eye + aim * maxDist, playerEdict, 1, tr);
+    float dist = tr.flFraction * maxDist;
+    V3 mid = eye + aim * (dist * 0.5f);
+    std::vector<void*> victims;
+    ForEntitiesNear(mid, dist * 0.5f + width + 48.0f, [&](void* e) {
+        if (e == playerEdict || *(int*)e != 0)
+            return;
+        unsigned char* v = Vars(e);
+        if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_HEALTH) <= 0.0f || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+            return;
+        V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
+        V3 c = (lo + hi) * 0.5f;
+        float entR = (std::min)(40.0f, Len2D(hi - lo) * 0.5f);
+        V3 to = c - eye;
+        float proj = to.x * aim.x + to.y * aim.y + to.z * aim.z;
+        if (proj < 0.0f || proj > dist)
+            return;
+        V3 closest = eye + aim * proj;
+        if (Len(c - closest) > width + entR)
+            return;
+        TraceResult los;
+        if (!Trace(eye, c, playerEdict, 1, los))
+            return;
+        victims.push_back(e);
+    });
+    for (void* e : victims)
+    {
+        void* self = PrivateOf(e);
+        if (!self || !Readable(self, 4))
+            continue;
+        void** vt = *(void***)self;
+        if (!vt || !Readable(vt + 0x44 / 4, 4) || !vt[0x44 / 4])
+            continue;
+        AscApplyDamage(self, vt, pv, dmg);
+    }
+}
+
+static void __fastcall HookedAscalonPrimary(void* helper, void* edx, void* weapon)
+{
+    (void)edx;
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        unsigned char* pl = w && Readable(w + WPN_PLAYER_OFS, 4) ? *(unsigned char**)(w + WPN_PLAYER_OFS) : nullptr;
+        unsigned char* ppev = pl && Readable(pl + 8, 4) ? *(unsigned char**)(pl + 8) : nullptr;
+        void* edict = ppev && Readable(ppev + EV_CONTAINING_ENTITY, 4) ? *(void**)(ppev + EV_CONTAINING_ENTITY) : nullptr;
+        int i = pl ? PrismPlayerIndex(pl) : -1;
+        if (!edict || i <= 0 || !Readable(w, 0x150))
+            return;
+        float waitPri = AscProp(helper, 0x230, 0.65f);
+        float waitSnd = AscProp(helper, 0x268, 0.50f);
+        float delay = AscProp(helper, 0x2a0, 0.20f);
+        float tb = ((AscTimeBaseFn)(MP_ASCALON_TIMEBASE + g_mpDelta))();
+        if (g_sendWeaponAnim)
+            g_sendWeaponAnim(weapon, nullptr, 1 /* shootA */, 0);
+        ((AscEmitSoundFn)(MP_ASCALON_EMIT_SOUND + g_mpDelta))(edict, 1, "weapons/sfboomerang_shootA.wav", 1.0f, 0.8f, 0, 100);
+        AscSetTimer(w, 0x134, tb + waitPri);
+        AscSetTimer(w, 0x13c, tb + waitSnd);
+        AscSetTimer(w, 0x144, tb + 1.05f);
+        AscState& s = g_asc[i];
+        s.weapon = weapon;
+        s.helper = helper;
+        s.level = g_nav.level;
+        float dmg = AscModeProp(helper, 0x380, 60.0f, 1900.0f, 7200.0f);
+        if (dmg <= 0.0f)
+            dmg = AscModeVariant() == 2 ? 7200.0f : AscModeVariant() == 1 ? 1900.0f : 60.0f;
+        s.dmg = dmg;
+        s.dist = AscProp(helper, 0x2d8, 4.8f) * 39.37f;
+        s.angle = AscProp(helper, 0x310, 240.0f);
+        s.backRate = AscProp(helper, 0x348, 3.0f);
+        s.hitAt = Now() + (std::max)(0.05f, (std::min)(0.50f, delay));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void __fastcall HookedAscalonSecondary(void* helper, void* edx, void* weapon)
+{
+    (void)edx;
+    __try
+    {
+        unsigned char* w = (unsigned char*)weapon;
+        unsigned char* pl = w && Readable(w + WPN_PLAYER_OFS, 4) ? *(unsigned char**)(w + WPN_PLAYER_OFS) : nullptr;
+        unsigned char* ppev = pl && Readable(pl + 8, 4) ? *(unsigned char**)(pl + 8) : nullptr;
+        void* edict = ppev && Readable(ppev + EV_CONTAINING_ENTITY, 4) ? *(void**)(ppev + EV_CONTAINING_ENTITY) : nullptr;
+        int i = pl ? PrismPlayerIndex(pl) : -1;
+        if (!edict || i <= 0 || !Readable(w, 0x170))
+            return;
+        int mode = AscModeVariant();
+        int* gauge = (int*)(w + 0x168);
+        if (mode != 0)
+        {
+            if (*gauge < 25)
+                return;
+            *gauge = (std::max)(0, *gauge - 25);
+        }
+        float tb = ((AscTimeBaseFn)(MP_ASCALON_TIMEBASE + g_mpDelta))();
+        if (g_sendWeaponAnim)
+            g_sendWeaponAnim(weapon, nullptr, 3 /* shootB */, 0);
+        ((AscEmitSoundFn)(MP_ASCALON_EMIT_SOUND + g_mpDelta))(edict, 1, "weapons/sfboomerang_shootB.wav", 1.0f, 0.8f, 0, 100);
+        AscSetTimer(w, 0x134, tb + 0.90f);
+        AscSetTimer(w, 0x13c, tb + 0.90f);
+        AscSetTimer(w, 0x144, tb + 1.25f);
+        float p = *(float*)(ppev + EV_VANGLE) / RAD;
+        float y = *(float*)(ppev + EV_VANGLE + 4) / RAD;
+        AscState& s = g_asc[i];
+        s.weapon = weapon;
+        s.helper = helper;
+        s.level = g_nav.level;
+        float baseDmg = AscModeProp(helper, 0x380, 60.0f, 1900.0f, 7200.0f);
+        if (baseDmg <= 0.0f)
+            baseDmg = mode == 2 ? 7200.0f : mode == 1 ? 1900.0f : 60.0f;
+        s.boomDmg = baseDmg * 1.6f;
+        s.throwEye = Eye(edict);
+        s.throwAim = { cosf(p) * cosf(y), cosf(p) * sinf(y), -sinf(p) };
+        float now = Now();
+        s.throwing = true;
+        s.outHitAt = now + 0.15f;
+        s.retHitAt = now + 0.45f;
+        s.catchAt = now + 0.65f;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void AscalonFrame()
+{
+    if (!g_pGlobals || !*g_pGlobals || !g_mpDelta)
+        return;
+    float now = Now();
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    for (int i = 1; i <= maxClients && i <= 32; i++)
+    {
+        AscState& s = g_asc[i];
+        if (s.level != g_nav.level)
+        {
+            s = AscState();
+            s.level = g_nav.level;
+        }
+        float dt = s.lastFrame > 0 && now > s.lastFrame && now - s.lastFrame < 1.0f ? now - s.lastFrame : 0.0f;
+        s.lastFrame = now;
+        __try
+        {
+            void* edict = entOf ? entOf(i) : nullptr;
+            if (!edict || *(int*)edict != 0 || !Alive(edict) || !PrivateOf(edict))
+            {
+                s.hitAt = 0;
+                s.throwing = false;
+                continue;
+            }
+            unsigned char* pl = (unsigned char*)PrivateOf(edict);
+            unsigned char* pev = Vars(edict);
+            unsigned char* activeW = ItemHandle(pl + PLAYER_ACTIVE_ITEM);
+            const char* vm = Readable(pev + EV_VIEWMODEL, 4) ? String(*(int*)(pev + EV_VIEWMODEL)) : nullptr;
+            bool holdsAsc = activeW && vm && strstr(vm, "v_sfboomerang") != nullptr;
+            if (holdsAsc && Readable(activeW, 0x170))
+            {
+                // Charge special ammo gauge (+0x168) up to 100 in Zombie/Scenario modes
+                int mode = AscModeVariant();
+                if (mode != 0)
+                {
+                    float amt = s.helper ? AscModeProp(s.helper, 0xe0, 0.0f, 7.0f, 8.0f) : (mode == 2 ? 8.0f : 7.0f);
+                    float iv = s.helper ? AscModeProp(s.helper, 0x188, 3.0f, 0.5f, 0.5f) : 0.5f;
+                    int* gauge = (int*)(activeW + 0x168);
+                    if (*gauge < 0 || *gauge > 100)
+                        *gauge = 0;
+                    if (*gauge < 100 && amt > 0.0f && iv > 0.05f)
+                    {
+                        s.chargeFrac += dt * (amt / iv);
+                        int add = (int)s.chargeFrac;
+                        if (add > 0)
+                        {
+                            s.chargeFrac -= add;
+                            *gauge = (std::min)(100, *gauge + add);
+                        }
+                    }
+                }
+            }
+            if (!s.weapon || activeW != (unsigned char*)s.weapon)
+            {
+                s.hitAt = 0;
+                s.throwing = false;
+                continue;
+            }
+            if (s.hitAt > 0 && now >= s.hitAt)
+            {
+                s.hitAt = 0;
+                AscSweepHit(edict, s.dmg, s.dist, s.angle, s.backRate);
+            }
+            if (s.throwing)
+            {
+                if (s.outHitAt > 0 && now >= s.outHitAt)
+                {
+                    s.outHitAt = 0;
+                    AscBoomerangPass(edict, s.throwEye, s.throwAim, s.boomDmg);
+                }
+                if (s.retHitAt > 0 && now >= s.retHitAt)
+                {
+                    s.retHitAt = 0;
+                    AscBoomerangPass(edict, s.throwEye, s.throwAim, s.boomDmg);
+                }
+                if (s.catchAt > 0 && now >= s.catchAt)
+                {
+                    s.catchAt = 0;
+                    s.throwing = false;
+                    if (g_sendWeaponAnim)
+                        g_sendWeaponAnim(s.weapon, nullptr, 5 /* catch */, 0);
+                }
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+            s.hitAt = 0;
+            s.throwing = false;
+        }
+    }
+}
+
+static void FixAscalon(DWORD delta)
+{
+    int patched = 0;
+    for (DWORD vtBase : MP_ASCALON_VTS)
+    {
+        DWORD* vt = (DWORD*)(vtBase + delta);
+        if (!Readable(vt, 10 * sizeof(DWORD)))
+            continue;
+        if (vt[7] == (DWORD)(void*)HookedAscalonPrimary)
+        {
+            patched++;
+            continue;
+        }
+        if (vt[7] != MP_ASCALON_STUB + delta || vt[8] != MP_ASCALON_STUB + delta)
+            continue;
+        DWORD old;
+        if (!VirtualProtect(vt + 7, 2 * sizeof(DWORD), PAGE_READWRITE, &old))
+            continue;
+        vt[7] = (DWORD)(void*)HookedAscalonPrimary;
+        vt[8] = (DWORD)(void*)HookedAscalonSecondary;
+        VirtualProtect(vt + 7, 2 * sizeof(DWORD), old, &old);
+        patched++;
+    }
+    if (patched > 0)
+        Log("Ascalon (SFBoomerang): patched PrimaryAttack and SecondaryAttack on %d/6 tiers", patched);
 }
 
 // ---------------------------------------------------------------- Murasame I-VI (CKnifeHelperMurasame1..6, #114)
