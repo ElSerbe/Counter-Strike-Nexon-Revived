@@ -353,6 +353,55 @@ static void FixSciFiGuns()
         g_bgPrimary && g_bgSecondary ? "fires (right click: blast)" : "left as it is");
 }
 
+// ---------------------------------------------------------------- Genocider (CSatelliteMG*)
+static const DWORD MP_SAT_FIRE = 0x10f29830, MP_SAT_SEC = 0x10f2a1c0;
+static WeaponFn g_satFire, g_satSec;
+static void SfSatPrimary(void* weapon);   // scifi_weapons.inl
+static void SfSatSecondary(void* weapon); // scifi_weapons.inl
+
+static void __fastcall HookedSatFire(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
+    g_satFire(weapon, edx);
+    __try
+    {
+        if (*(int*)(w + WPN_CLIP) < clip)
+            SfSatPrimary(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Genocider", GetExceptionCode());
+    }
+}
+
+static void __fastcall HookedSatSec(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int gauge = Readable(w + 0x168, 4) ? *(int*)(w + 0x168) : 0;
+    g_satSec(weapon, edx);
+    __try
+    {
+        if (*(int*)(w + 0x168) < gauge)
+            SfSatSecondary(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Genocider (right click)", GetExceptionCode());
+    }
+}
+
+static void FixSatelliteMG()
+{
+    const unsigned char fire[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
+    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x51, 0x56 };
+    if (!g_satFire)
+        g_satFire = (WeaponFn)DetourChecked(MP_SAT_FIRE, fire, sizeof(fire), (void*)HookedSatFire, "Genocider");
+    if (!g_satSec)
+        g_satSec = (WeaponFn)DetourChecked(MP_SAT_SEC, sec, sizeof(sec), (void*)HookedSatSec, "Genocider (C)");
+    Log("guns: Genocider pri=%s, sec=%s", g_satFire ? "on" : "off", g_satSec ? "on" : "off");
+}
+
 // ---------------------------------------------------------------- in-game prices ($)
 // A buy asks the game rules for the price: vfunc 0x400, the same function in every mode's rules (0x11414a10,
 // thiscall rules, player, InGameID; it returns the engine's price, [0x121d3ce8]() vfunc 0xf0(id)); BuyWeapon 0x113eb3a0
