@@ -79,9 +79,26 @@ struct SfPlayer
     void* drone = nullptr; // the Wingman's drone (an info_target), its private data
     void* droneEdict = nullptr;
     bool droneLe = false;
+    float huntGauge = 0;   // Thunder Flash: auto-recharge gauge & charge stage
+    int huntPrevClip = -1, huntPrevGauge = -1;
+    void* huntWeapon = nullptr;
+    int huntLastStage = 0;
     int level = -1;
 };
 static SfPlayer g_sf[33];
+
+struct SfHuntProj
+{
+    void* edict;
+    void* priv;
+    V3 pos, vel;
+    void* owner;
+    float until, grav, dmg, radius;
+    bool bMode, tier6;
+    int level;
+};
+static std::vector<SfHuntProj> g_sfHuntProjs;
+static int g_huntExpSpr[2][2] = {};
 
 struct SfPull
 {
@@ -1913,6 +1930,232 @@ static void SfIgniteFrame(void* player, SfPlayer& s, void* weapon, bool active, 
     s.blastAt = now + 0.3f;
 }
 
+// ---------------------------------------------------------------- Thunder Flash (CHuntGrenade*)
+// Note: models/v_huntgrenade1.mdl (referenced by mp.dll for huntgrenade1..3) is missing from the game packs and skipped.
+static void SfHuntPrecache(PrecacheFn model, PrecacheFn sound)
+{
+    static const char* kMdls[] = {
+        "models/ef_huntgrenade6_MissileB.mdl",
+        "models/ef_huntgrenade_MissileB.mdl",
+        "sprites/ef_huntgrenade6_MissileA.spr",
+        "sprites/ef_huntgrenade_MissileA.spr",
+    };
+    static const char* kSnds[] = {
+        "weapons/huntgrenade-1.wav",
+        "weapons/huntgrenade-2.wav",
+        "weapons/huntgrenade_charge_loop1.wav",
+        "weapons/huntgrenade_charge_loop2.wav",
+        "weapons/huntgrenade_shootA_exp.wav",
+        "weapons/huntgrenade_shootB_exp.wav",
+    };
+    for (const char* m : kMdls)
+        if (GameFileExists(m))
+            model(m);
+    const char* expSpr[2][2] = {
+        { "sprites/ef_huntgrenade_expA.spr", "sprites/ef_huntgrenade_expB.spr" },
+        { "sprites/ef_huntgrenade6_expA.spr", "sprites/ef_huntgrenade6_expB.spr" },
+    };
+    for (int t = 0; t < 2; t++)
+        for (int b = 0; b < 2; b++)
+            g_huntExpSpr[t][b] = GameFileExists(expSpr[t][b]) ? model(expSpr[t][b]) : 0;
+    for (const char* s : kSnds)
+    {
+        char full[128];
+        snprintf(full, sizeof(full), "sound/%s", s);
+        if (GameFileExists(full))
+            sound(s);
+    }
+}
+
+static void SfHuntThrow(void* weapon, bool bMode, int stage)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (!player)
+        return;
+    const char* cls = ClassName(*(void**)(*(unsigned char**)((unsigned char*)weapon + 8) + EV_CONTAINING_ENTITY));
+    bool tier6 = cls && !strcmp(cls, "weapon_huntgrenade6");
+
+    float speed = 0.0f, life = 0.0f, dmg = 0.0f, radius = 0.0f, grav = 0.0f;
+    if (!bMode)
+    {
+        speed = SfProp(weapon, 0x188, 800.0f);
+        life = SfProp(weapon, 0x1c0, 3.0f);
+        dmg = SfPropMode(weapon, 0x1f8, 0x230, 0x268, 60.0f, 22858.0f, 6200.0f);
+        radius = (std::max)(2.0f, SfPropMode(weapon, 0x7e0, 0x818, 0x850, 2.0f, 4.0f, 2.0f)) * SF_METER;
+        grav = 400.0f;
+        SfSound(player, "weapons/huntgrenade-1.wav");
+    }
+    else
+    {
+        speed = SfProp(weapon, 0xd20, 1400.0f);
+        life = 2.5f;
+        float baseDmg = SfPropMode(weapon, 0xd58, 0xd90, 0xdc8, 25.0f, 21800.0f, 4400.0f);
+        float mult = stage >= 3 ? 1.25f : (stage == 2 ? 1.0f : 0.75f);
+        dmg = baseDmg * mult;
+        radius = (std::max)(2.0f, SfProp(weapon, 0xea8, 3.0f)) * SF_METER;
+        grav = 0.0f;
+    }
+
+    V3 aim = SfAim(player);
+    V3 start = Eye(player) + aim * 22.0f;
+    const char* mdl = bMode ? (tier6 ? "models/ef_huntgrenade6_MissileB.mdl" : "models/ef_huntgrenade_MissileB.mdl")
+                            : (tier6 ? "sprites/ef_huntgrenade6_MissileA.spr" : "sprites/ef_huntgrenade_MissileA.spr");
+    void* edict = nullptr;
+    void* priv = nullptr;
+    if (SfLsgFxReady() && GameFileExists(mdl))
+    {
+        float o[3] = { start.x, start.y, start.z }, zero[3] = { 0, 0, 0 };
+        void* obj = ((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))("info_target", o, zero, nullptr, 0);
+        unsigned char* ppev = obj && Readable((unsigned char*)obj, 12) ? *(unsigned char**)((unsigned char*)obj + 8) : nullptr;
+        edict = ppev ? *(void**)(ppev + EV_CONTAINING_ENTITY) : nullptr;
+        priv = edict ? PrivateOf(edict) : nullptr;
+        if (priv)
+        {
+            (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, mdl);
+            F<int>(ppev, LSG_EV_MOVETYPE) = LSG_MOVETYPE_NOCLIP;
+            F<int>(ppev, EV_SOLID_OFS) = 0;
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(ppev, o);
+        }
+        else
+            edict = nullptr;
+    }
+    g_sfHuntProjs.push_back(
+        { edict, priv, start, aim * speed, player, Now() + life, grav, dmg, radius, bMode, tier6, g_nav.level });
+}
+
+static void SfHuntFrame(void* player, SfPlayer& s, void* weapon, const char* cls, int buttons, float dt)
+{
+    if (!weapon || strncmp(cls, "weapon_huntgrenade", 18))
+        return;
+    unsigned char* w = (unsigned char*)weapon;
+    int* clip = (int*)(w + WPN_CLIP);
+    int* gauge = (int*)(w + 0x168);
+    int maxClip = (int)SfProp(weapon, 0x150, 3.0f);
+    if (s.huntWeapon != weapon)
+    {
+        s.huntWeapon = weapon;
+        s.huntGauge = (float)*gauge;
+        s.huntPrevClip = *clip;
+        s.huntPrevGauge = *gauge;
+        s.huntLastStage = 0;
+    }
+
+    if (*clip > s.huntPrevClip || *gauge > s.huntPrevGauge)
+        s.huntGauge = (float)*gauge;
+    else if (*clip < maxClip)
+    {
+        float rate = SfPropMode(weapon, 0x070, 0x0a8, 0x0e0, 0.0f, 2.5f, 2.5f);
+        if (rate > 0.0f)
+        {
+            s.huntGauge += rate * dt;
+            if (s.huntGauge >= 100.0f)
+            {
+                s.huntGauge -= 100.0f;
+                (*clip)++;
+                *gauge = 0;
+            }
+            else
+                *gauge = (int)s.huntGauge;
+        }
+    }
+    else
+    {
+        s.huntGauge = 0.0f;
+        *gauge = 0;
+    }
+    s.huntPrevClip = *clip;
+    s.huntPrevGauge = *gauge;
+
+    int* stage = (int*)(w + 0x218);
+    if (*stage != s.huntLastStage)
+    {
+        if (*stage == 2)
+            SfSound(player, "weapons/huntgrenade_charge_loop1.wav");
+        else if (*stage == 3)
+            SfSound(player, "weapons/huntgrenade_charge_loop2.wav");
+        s.huntLastStage = *stage;
+    }
+    if (*stage > 0 && !(buttons & SF_IN_ATTACK2) && *clip > 0)
+    {
+        int st = *stage;
+        (*clip)--;
+        *stage = 0;
+        s.huntLastStage = 0;
+        if (g_sendWeaponAnim)
+            g_sendWeaponAnim(weapon, nullptr, st >= 3 ? 7 : (st == 2 ? 5 : 2), 0);
+        SfSound(player, "weapons/huntgrenade-2.wav");
+        float cycle = SfProp(weapon, 0xb28, 1.5f);
+        *(float*)(w + WPN_NEXT_PRIMARY) = cycle;
+        *(float*)(w + WPN_NEXT_SECONDARY) = cycle;
+        *(float*)(w + WPN_IDLE) = cycle;
+        SfHuntThrow(weapon, true, st);
+    }
+}
+
+static void SfHuntProjsFrame(float now)
+{
+    static float lastAt = 0.0f;
+    float dt = lastAt > 0.0f && now > lastAt && now - lastAt < 0.2f ? now - lastAt : 0.01f;
+    lastAt = now;
+    for (size_t i = 0; i < g_sfHuntProjs.size();)
+    {
+        SfHuntProj& p = g_sfHuntProjs[i];
+        if (p.level != g_nav.level || !p.owner || *(int*)p.owner != 0)
+        {
+            if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+                F<int>(Vars(p.edict), EV_FLAGS) |= SF_FL_KILLME;
+            g_sfHuntProjs.erase(g_sfHuntProjs.begin() + i);
+            continue;
+        }
+        p.vel.z -= p.grav * dt;
+        V3 nextPos = p.pos + p.vel * dt;
+        TraceResult tr;
+        bool hit = !Trace(p.pos, nextPos, p.owner, 0, tr) || tr.flFraction < 1.0f;
+        if (hit || now >= p.until)
+        {
+            float len = Len(p.vel);
+            V3 dir = len > 1.0f ? p.vel * (1.0f / len) : V3{ 1, 0, 0 };
+            V3 impact = hit ? Vec(tr.vecEndPos) - dir * 8.0f : nextPos;
+            if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+                F<int>(Vars(p.edict), EV_FLAGS) |= SF_FL_KILLME;
+            const char* snd = p.bMode ? "weapons/huntgrenade_shootB_exp.wav" : "weapons/huntgrenade_shootA_exp.wav";
+            SfFxSpawn(impact, nullptr, snd, 1.0f);
+            int spr = g_huntExpSpr[p.tier6 ? 1 : 0][p.bMode ? 1 : 0];
+            if (spr && SfLsgFxReady() && g_MessageBegin && g_WriteByte && g_WriteShort && g_WriteCoord && g_MessageEnd)
+            {
+                g_MessageBegin(4, 23, &impact.x, nullptr);
+                g_WriteByte(3);
+                g_WriteCoord(impact.x);
+                g_WriteCoord(impact.y);
+                g_WriteCoord(impact.z);
+                g_WriteShort(spr);
+                g_WriteByte(22);
+                g_WriteByte(20);
+                g_WriteByte(2 | 4 | 8);
+                g_WriteByte(0);
+                g_MessageEnd();
+            }
+            else
+            {
+                float a[3] = { impact.x, impact.y, impact.z };
+                GunExplosion(a, 24);
+            }
+            SfLsgBlast(impact, p.owner, p.dmg, p.radius, 350.0f, 140.0f, 0);
+            SfDamageObjectAt(impact, dir, p.owner, p.dmg);
+            g_sfHuntProjs.erase(g_sfHuntProjs.begin() + i);
+            continue;
+        }
+        p.pos = nextPos;
+        if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+        {
+            float pt[3] = { p.pos.x, p.pos.y, p.pos.z };
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(Vars(p.edict), pt);
+        }
+        i++;
+    }
+}
+
 // ---------------------------------------------------------------- every frame
 // The shared ItemPostFrame: at its entry pev->button still holds the buttons the engine delivered for this
 // frame — its own body is what clears IN_ATTACK2 on the skill-check path (0x11528ec6). Stash the raw value
@@ -2018,6 +2261,7 @@ static void SfFrame()
             SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));
+            SfHuntFrame(e, s, weapon, cls, buttons, dt);
             if (weapon)
                 SfIgniteFrame(e, s, weapon, !strcmp(cls, "weapon_hegrenade"), pressed, now);
         }
@@ -2033,6 +2277,7 @@ static void SfFrame()
         SfMinesFrame(now);
         SfFxFrame(now);
         SfLsgRoundsFrame(now);
+        SfHuntProjsFrame(now);
         for (size_t k = 0; k < g_sfPulls.size();)
         {
             SfPull& p = g_sfPulls[k];
