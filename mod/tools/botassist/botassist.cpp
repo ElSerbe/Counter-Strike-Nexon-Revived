@@ -5915,6 +5915,7 @@ static void HookBotManager(DWORD delta)
     FixAsusas12();
     FixSatelliteMG();
     FixGnomePistol();
+    FixHuntGrenade();
     FixGunPrices();
     SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
     FixGrenades();

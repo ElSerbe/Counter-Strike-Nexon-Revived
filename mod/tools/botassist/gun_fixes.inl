@@ -545,6 +545,38 @@ static void FixGnomePistol()
         g_gnomeSec46 ? "on" : "off");
 }
 
+// ---------------------------------------------------------------- Thunder Flash (CHuntGrenade*)
+static const DWORD MP_HUNT_PRI = 0x10cf5100;
+static WeaponFn g_huntPri;
+static void SfHuntThrow(void* weapon, bool bMode, int stage); // scifi_weapons.inl
+
+static void __fastcall HookedHuntPri(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int clip0 = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
+    int stage0 = Readable(w + 0x218, 4) ? *(int*)(w + 0x218) : 0;
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    bool rmb = pev && Readable(pev + 0x1a4, 4) ? ((*(int*)(pev + 0x1a4) & 0x800) != 0) : false;
+    g_huntPri(weapon, edx);
+    __try
+    {
+        if (*(int*)(w + WPN_CLIP) < clip0)
+            SfHuntThrow(weapon, rmb || stage0 > 0, stage0);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Thunder Flash", GetExceptionCode());
+    }
+}
+
+static void FixHuntGrenade()
+{
+    const unsigned char pri[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x10 };
+    if (!g_huntPri)
+        g_huntPri = (WeaponFn)DetourChecked(MP_HUNT_PRI, pri, sizeof(pri), (void*)HookedHuntPri, "Thunder Flash");
+    Log("guns: Thunder Flash pri=%s", g_huntPri ? "on" : "off");
+}
+
 // ---------------------------------------------------------------- in-game prices ($)
 // A buy asks the game rules for the price: vfunc 0x400, the same function in every mode's rules (0x11414a10,
 // thiscall rules, player, InGameID; it returns the engine's price, [0x121d3ce8]() vfunc 0xf0(id)); BuyWeapon 0x113eb3a0
