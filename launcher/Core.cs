@@ -1090,49 +1090,211 @@ namespace CsnzLauncher
     }
 
     // ------------------------------------------------------------ the Logs menu's "Clean up logs": the mod's logs only grow
-    // (botassist_debug.log reaches tens of MB). Files only: every writer recreates its file in the folders kept.
+    // (botassist_debug.log reaches tens of MB). Config/data .txt files (botassist_weapons.txt, etc.) are preserved.
     public static class LogCleaner
     {
-        // the mod's logs and botassist's crash dumps that exist now; the game's own logs (Error.log...) are left alone
-        public static List<string> Files(string game)
+        static readonly HashSet<string> ProtectedBinDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            var files = new List<string>
+            "BlackCipher", "botassist_mods", "botassist_nav", "botassist_tables",
+            "DawnCache", "GPUCache", "Resources", "SAVE", "cstrike", "valve"
+        };
+
+        static readonly string[] CrashDumpPrefixes =
+        {
+            "cstrike-online.exe.", "CSNZ-SteamBridge.exe.", "CSNZ_Server.exe.",
+            "CSNZ-Revived-Launcher.exe.", "CrashReportClient.exe.", "CefSubProcess.exe.",
+            "wow_helper.exe.", "nartool.exe."
+        };
+
+        static void WalkFiles(string root, Func<string, bool> match, HashSet<string> outFiles)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+                return;
+            try
             {
-                Path.Combine(Paths.LogDir, "launcher.log"),
-                Path.Combine(Paths.LogDir, "steambridge.log"),
-                LogBundle.FilePath,
-                Path.Combine(Paths.Mod, "server", "server.log"),
-            };
+                foreach (var f in Directory.GetFiles(root))
+                {
+                    if (match(f))
+                        outFiles.Add(f);
+                }
+            }
+            catch { }
+            try
+            {
+                foreach (var d in Directory.GetDirectories(root))
+                    WalkFiles(d, match, outFiles);
+            }
+            catch { }
+        }
+
+        static bool IsCrashReportDir(string dir)
+        {
+            var name = Path.GetFileName(dir);
+            if (string.IsNullOrEmpty(name) || ProtectedBinDirs.Contains(name))
+                return false;
+            if (name.Equals("Dump", StringComparison.OrdinalIgnoreCase) ||
+                name.Equals("Report", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("Dump_", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("CrashDump", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("CrashReport", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("NexonCrashReport", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("Report_", StringComparison.OrdinalIgnoreCase) ||
+                name.StartsWith("BugReport", StringComparison.OrdinalIgnoreCase))
+                return true;
+            try
+            {
+                if (File.Exists(Path.Combine(dir, "CrashRepoterLog.txt")) ||
+                    File.Exists(Path.Combine(dir, "CrashReporterLog.txt")))
+                    return true;
+                if (Directory.EnumerateFiles(dir, "*.dmp").Any() || Directory.EnumerateFiles(dir, "*.mdmp").Any())
+                    return true;
+            }
+            catch { }
+            return false;
+        }
+
+        public static List<string> CrashReportDirs(string game)
+        {
+            var dirs = new List<string>();
+            if (!GameLocator.IsGame(game))
+                return dirs;
+            var bin = Path.Combine(game, "Bin");
+            if (!Directory.Exists(bin))
+                return dirs;
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                foreach (var d in Directory.GetDirectories(bin))
+                {
+                    if (IsCrashReportDir(d) && seen.Add(d))
+                        dirs.Add(d);
+                }
+            }
+            catch { }
+            return dirs;
+        }
+
+        public static List<string> Files(string game, string crashDumpsDir = null)
+        {
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            void Add(string p)
+            {
+                if (!string.IsNullOrEmpty(p) && File.Exists(p))
+                    seen.Add(p);
+            }
+
+            Add(Path.Combine(Paths.LogDir, "launcher.log"));
+            Add(Path.Combine(Paths.LogDir, "steambridge.log"));
+            Add(LogBundle.FilePath);
+            Add(Path.Combine(Paths.Mod, "server", "server.log"));
             var serverLogs = Path.Combine(Paths.Mod, "server", "CSNZ_Server", "bin", "Logs");
-            try { if (Directory.Exists(serverLogs)) files.AddRange(Directory.GetFiles(serverLogs, "*.log")); } catch { }
+            try
+            {
+                if (Directory.Exists(serverLogs))
+                    foreach (var f in Directory.GetFiles(serverLogs, "*.log"))
+                        Add(f);
+            }
+            catch { }
+
             if (GameLocator.IsGame(game))
             {
                 var bin = Path.Combine(game, "Bin");
-                files.AddRange(new[] { "botassist.log", "botassist_debug.log", "offline_hook.log" }.Select(f => Path.Combine(bin, f)));
-                files.Add(LogBundle.CrashLog(game));
-                try { files.AddRange(Directory.GetFiles(bin, "crash-*.dmp")); } catch { }
+                WalkFiles(bin, f =>
+                {
+                    var ext = Path.GetExtension(f);
+                    if (ext.Equals(".log", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase) ||
+                        ext.Equals(".mdmp", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                    var name = Path.GetFileName(f);
+                    return name.Equals("CrashRepoterLog.txt", StringComparison.OrdinalIgnoreCase) ||
+                           name.Equals("CrashReporterLog.txt", StringComparison.OrdinalIgnoreCase);
+                }, seen);
+
+                foreach (var d in CrashReportDirs(game))
+                    WalkFiles(d, _ => true, seen);
             }
-            return files.Where(File.Exists).ToList();
+
+            var dumpsDir = crashDumpsDir ?? Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CrashDumps");
+            try
+            {
+                if (Directory.Exists(dumpsDir))
+                {
+                    foreach (var f in Directory.GetFiles(dumpsDir))
+                    {
+                        var ext = Path.GetExtension(f);
+                        if (!ext.Equals(".dmp", StringComparison.OrdinalIgnoreCase) &&
+                            !ext.Equals(".mdmp", StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        var name = Path.GetFileName(f);
+                        if (CrashDumpPrefixes.Any(p => name.StartsWith(p, StringComparison.OrdinalIgnoreCase)))
+                            Add(f);
+                    }
+                }
+            }
+            catch { }
+
+            return seen.ToList();
         }
 
         // deletes them; a file in use is skipped and named in `failed`
         public static (int deleted, long bytes, List<string> failed) Clean(IEnumerable<string> files)
         {
+            var (deleted, _, bytes, failed) = Clean(files, null);
+            return (deleted, bytes, failed);
+        }
+
+        static bool TryDeleteEmptyTree(string dir)
+        {
+            try
+            {
+                foreach (var sub in Directory.GetDirectories(dir))
+                    TryDeleteEmptyTree(sub);
+                if (!Directory.EnumerateFileSystemEntries(dir).Any())
+                {
+                    Directory.Delete(dir, false);
+                    return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static (int deleted, int dirsDeleted, long bytes, List<string> failed) Clean(
+            IEnumerable<string> files, IEnumerable<string> dirs)
+        {
             int deleted = 0;
+            int dirsDeleted = 0;
             long bytes = 0;
             var failed = new List<string>();
-            foreach (var f in files)
+            if (files != null)
             {
-                try
+                foreach (var f in files)
                 {
-                    long size = new FileInfo(f).Length;
-                    File.Delete(f);
-                    deleted++;
-                    bytes += size;
+                    try
+                    {
+                        long size = new FileInfo(f).Length;
+                        File.Delete(f);
+                        deleted++;
+                        bytes += size;
+                    }
+                    catch (Exception) { failed.Add(Path.GetFileName(f)); }
                 }
-                catch (Exception) { failed.Add(Path.GetFileName(f)); }
             }
-            return (deleted, bytes, failed);
+            if (dirs != null)
+            {
+                foreach (var d in dirs)
+                {
+                    if (!Directory.Exists(d))
+                        continue;
+                    if (TryDeleteEmptyTree(d))
+                        dirsDeleted++;
+                    else
+                        failed.Add(Path.GetFileName(d));
+                }
+            }
+            return (deleted, dirsDeleted, bytes, failed);
         }
 
         public static long Bytes(IEnumerable<string> files) => files.Sum(f => { try { return new FileInfo(f).Length; } catch { return 0L; } });
