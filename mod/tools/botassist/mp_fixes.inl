@@ -40,7 +40,8 @@ static void FixDivineTitanEx(DWORD delta)
 // cfg.scenarioDropRateMult, guarantee 100% boss drops, restrict "all" boss drops to human players,
 // and redirect bot-kill drops to a human player.
 static const DWORD MP_ZBS_DROP_DEDICATED_CALL = 0x113678ff;
-static const DWORD MP_ZBS_DROP_LOOKUP_CALLS[] = { 0x113679ac, 0x11367a22 };
+static const DWORD MP_ZBS_DROP_NORMAL_LOOKUP_CALL = 0x113679ac;
+static const DWORD MP_ZBS_DROP_ELITE_LOOKUP_CALL = 0x11367a22;
 static const DWORD MP_ZBS_DROP_ROLL_DIV = 0x11367e4c;
 static const DWORD MP_ZBS_DROP_KILLER_CHECK = 0x11367ea4;
 static const DWORD MP_ZBS_DROP_NEXT_ID = 0x11368293;
@@ -60,19 +61,76 @@ static IndexOfEdictFn* g_mpIndexOfEdictPtr = nullptr;
 static DropRowLookupFn g_mpDropRowLookup = nullptr;
 static int g_scenarioDropDiv = 10000;
 
+struct ZbsDropRow
+{
+    float ratio;
+    unsigned char ownerType;
+    unsigned char count;
+    unsigned short duration;
+    unsigned int itemId;
+};
+
+static unsigned short g_lastValidZbsDropDuration = 15;
+static unsigned int g_lastValidZbsDropItemId = 0;
+
+static float ScenarioDropMinGuaranteed()
+{
+    float minGuaranteed = (float)g_scenarioDropDiv / 100.0f + 1.0f;
+    return minGuaranteed < 100.0f ? 100.0f : minGuaranteed;
+}
+
 static void* __fastcall ScenarioDropLookupRow(void* self, void* /*edx*/, const int* key)
 {
-    void* row = g_mpDropRowLookup(self, key);
-    if (row && Readable(row, 8) && *(const unsigned char*)((const char*)row + 4) == 2)
+    void* raw = g_mpDropRowLookup(self, key);
+    if (raw && Readable(raw, sizeof(ZbsDropRow)))
     {
-        float minGuaranteed = (float)g_scenarioDropDiv / 100.0f + 1.0f;
-        if (minGuaranteed < 100.0f)
-            minGuaranteed = 100.0f;
-        float* ratio = (float*)row;
-        if (*ratio < minGuaranteed)
-            *ratio = minGuaranteed;
+        auto* row = (ZbsDropRow*)raw;
+        if (row->itemId != 0)
+        {
+            g_lastValidZbsDropItemId = row->itemId;
+            if (row->duration > 0)
+                g_lastValidZbsDropDuration = row->duration;
+        }
+        if (row->ownerType == 2)
+        {
+            float minGuaranteed = ScenarioDropMinGuaranteed();
+            if (row->ratio < minGuaranteed)
+                row->ratio = minGuaranteed;
+        }
     }
-    return row;
+    return raw;
+}
+
+// Elite miniboss lookup (0x11367a22, called only when CEliteMonsterMgr::IsEliteMonster is true):
+// Guarantee 100% supply box drops for purple elite minibosses (issue #144), route to all human players
+// (ownerType = 2, matching bosses so bot kills still credit humans and ownerType == 1 never wastes drops on bots),
+// and backfill count/duration/itemId if ZBS_Elite returned a missing/zero drop row offline.
+static void* __fastcall ScenarioDropLookupEliteRow(void* self, void* /*edx*/, const int* key)
+{
+    void* raw = g_mpDropRowLookup(self, key);
+    if (raw && Readable(raw, sizeof(ZbsDropRow)))
+    {
+        auto* row = (ZbsDropRow*)raw;
+        float minGuaranteed = ScenarioDropMinGuaranteed();
+        if (row->ratio < minGuaranteed)
+            row->ratio = minGuaranteed;
+        row->ownerType = 2;
+        if (row->count == 0)
+            row->count = 1;
+        if (row->duration == 0)
+            row->duration = g_lastValidZbsDropDuration > 0 ? g_lastValidZbsDropDuration : 15;
+        if (row->itemId == 0 && g_lastValidZbsDropItemId != 0)
+            row->itemId = g_lastValidZbsDropItemId;
+
+        static bool s_loggedElite = false;
+        if (!s_loggedElite)
+        {
+            s_loggedElite = true;
+            Log("Scenario drop boxes: elite miniboss drop guaranteed (key=%d, itemId=%u, count=%u, duration=%us, ratio=%.1f)",
+                key ? *key : -1, row->itemId, (unsigned)row->count, (unsigned)row->duration, row->ratio);
+        }
+    }
+    return raw;
 }
 
 static bool IsHumanPlayerEnt(void* ent)
@@ -256,18 +314,29 @@ static void FixScenarioDropBoxes(DWORD delta)
         }
     }
 
-    // 5. Guarantee 100% boss drops (owner_type == 2) on every difficulty (including Easy Boss)
-    for (DWORD va : MP_ZBS_DROP_LOOKUP_CALLS)
+    // 5. Guarantee 100% boss drops (owner_type == 2) at 0x113679ac and 100% elite miniboss drops at 0x11367a22
     {
-        unsigned char* site = (unsigned char*)(va + delta);
-        if (Readable(site, 5) && site[0] == 0xe8 && site + 5 + *(int*)(site + 1) == (unsigned char*)(MP_ZBS_DROP_ROW_LOOKUP + delta))
+        struct LookupPatch
         {
-            DWORD old;
-            VirtualProtect(site + 1, 4, PAGE_EXECUTE_READWRITE, &old);
-            *(int*)(site + 1) = (int)((unsigned char*)&ScenarioDropLookupRow - (site + 5));
-            VirtualProtect(site + 1, 4, old, &old);
-            FlushInstructionCache(GetCurrentProcess(), site, 5);
-            applied++;
+            DWORD va;
+            void* target;
+        };
+        const LookupPatch lookupPatches[] = {
+            { MP_ZBS_DROP_NORMAL_LOOKUP_CALL, (void*)&ScenarioDropLookupRow },
+            { MP_ZBS_DROP_ELITE_LOOKUP_CALL, (void*)&ScenarioDropLookupEliteRow },
+        };
+        for (const auto& lp : lookupPatches)
+        {
+            unsigned char* site = (unsigned char*)(lp.va + delta);
+            if (Readable(site, 5) && site[0] == 0xe8 && site + 5 + *(int*)(site + 1) == (unsigned char*)(MP_ZBS_DROP_ROW_LOOKUP + delta))
+            {
+                DWORD old;
+                VirtualProtect(site + 1, 4, PAGE_EXECUTE_READWRITE, &old);
+                *(int*)(site + 1) = (int)((unsigned char*)lp.target - (site + 5));
+                VirtualProtect(site + 1, 4, old, &old);
+                FlushInstructionCache(GetCurrentProcess(), site, 5);
+                applied++;
+            }
         }
     }
 
@@ -303,6 +372,6 @@ static void FixScenarioDropBoxes(DWORD delta)
         }
     }
 
-    Log("Scenario drop boxes: %d of 8 patches applied (rate x%.2f, roll divisor %d/10000, bosses 100%%, bot kills -> human)",
+    Log("Scenario drop boxes: %d of 8 patches applied (rate x%.2f, roll divisor %d/10000, bosses/elites 100%%, bot kills -> human)",
         applied, mult, div);
 }
