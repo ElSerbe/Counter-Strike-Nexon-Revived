@@ -32,6 +32,8 @@ struct ZfBot
     void* aware = nullptr;   // ZombieAwareAim's zombie
     float awareSince = 0, awareLast = -100, awareErr = 0;
     int awareTurns = 0;
+    float lastStockAttack = -100, stareSince = 0;
+    int stareShots = 0;
 };
 static std::map<void*, ZfBot> g_zf;
 
@@ -545,6 +547,72 @@ static bool ZombieAwareAim(void* bot, float* aim, unsigned short& buttons)
     return true;
 }
 
+// Some Transcendence and special weapons in Zombie Z aren't fired by the stock AI even while it aims right at a
+// zombie: the bot stares at the zombie without pressing attack. If a human bot has a visible zombie in its crosshairs
+// and hasn't fired or reloaded for a moment, pull the trigger for it (pulsed so semi-auto and charge weapons fire too).
+static const float STARE_RANGE = 1500.0f, STARE_CONE = 12.0f;
+
+static void ZombieStareFire(void* bot, const float* aim, unsigned short& buttons)
+{
+    float now = Now();
+    ZfBot& z = g_zf[bot];
+    if (buttons & (IN_ATTACK | IN_RELOAD))
+    {
+        z.lastStockAttack = now;
+        z.stareSince = 0;
+        return;
+    }
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x2170) || p[0x2166])
+        return;
+    V3 me = Origin(bot), eye = Eye(bot);
+    void* target = nullptr;
+    float nearest = STARE_RANGE;
+    for (const ZfPlayer& pl : ZfPlayers())
+    {
+        if (pl.e == bot || !pl.zombie)
+            continue;
+        float d = Len(pl.at - me);
+        if (d >= nearest)
+            continue;
+        V3 to = Center(pl.e) - eye;
+        if (fabsf(AngleDiff(YawOf(to), aim[1])) >= STARE_CONE || fabsf(PitchOf(to) - aim[0]) >= STARE_CONE)
+            continue;
+        if (ZfSees(bot, eye, pl.e))
+        {
+            nearest = d;
+            target = pl.e;
+        }
+    }
+    if (!target)
+    {
+        z.stareSince = 0;
+        return;
+    }
+    if (z.stareSince <= 0 || now < z.stareSince)
+    {
+        z.stareSince = now;
+        return;
+    }
+    if (now < z.lastStockAttack)
+        z.lastStockAttack = -100;
+    if (now - z.lastStockAttack < 0.5f || now - z.stareSince < 0.35f)
+        return;
+    unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+    if (w && Readable(w + 0x160, 4) && *(int*)(w + 0x160) == 0)
+        buttons |= IN_RELOAD;
+    else if (fmodf(now, 0.23f) < 0.15f)
+        buttons |= IN_ATTACK;
+    if (z.stareShots++ == 0)
+    {
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("zombie modes: bot '%s' stared at '%s' without firing (%s), pulling trigger",
+                String(F<int>(Vars(bot), EV_NETNAME)), String(F<int>(Vars(target), EV_NETNAME)),
+                String(F<int>(Vars(bot), EV_WEAPONMODEL)));
+    }
+}
+
 // true: aim was set and the bot shoots (the caller writes it where the bot looks)
 static bool ZombieCloakAim(void* bot, float* aim, unsigned short& buttons)
 {
@@ -553,6 +621,7 @@ static bool ZombieCloakAim(void* bot, float* aim, unsigned short& buttons)
     int m = GameMode();
     if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || m == MODE_ZWAR)))
         return false;
+    ZombieStareFire(bot, aim, buttons);
     if (!g_roomOpts.watchBack)
         return false; // the room's option: human bots don't turn to zombies they see
     return ZombieAwareAim(bot, aim, buttons);
