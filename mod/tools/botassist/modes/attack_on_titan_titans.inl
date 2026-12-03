@@ -494,12 +494,40 @@ static bool SafeTitanThink(void* self)
     }
 }
 
+static void SafeMonsterIdleThink(void* self, void* edx)
+{
+    __try
+    {
+        g_monsterIdleThink(self, edx);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        DWORD code = GetExceptionCode();
+        __try
+        {
+            unsigned char* m = (unsigned char*)self;
+            if (m && Readable(m + 0x1294, 4))
+            {
+                unsigned char* imp = *(unsigned char**)(m + 0x1294);
+                if (imp && Readable(imp + 0x1d2c, 4))
+                    *(void**)(imp + 0x1d2c) = nullptr;
+            }
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+        static int faults = 0;
+        if (faults++ < 10)
+            Log("monster IdleThink: exception 0x%08lX (cleared target)", code);
+    }
+}
+
 static void __fastcall HookedMonsterIdleThink(void* self, void* edx)
 {
     if (SafeTitanThink(self))
         return;
     GuardMonsterTarget(self);
-    g_monsterIdleThink(self, edx);
+    SafeMonsterIdleThink(self, edx);
 }
 
 static void AotHookTitans()
