@@ -353,6 +353,74 @@ static void FixSciFiGuns()
         g_bgPrimary && g_bgSecondary ? "fires (right click: blast)" : "left as it is");
 }
 
+// ---------------------------------------------------------------- Gnoass (CGnomePistol1..6)
+static const DWORD MP_GNOME_FIREA = 0x10ca8a20, MP_GNOME_SEC23 = 0x10ca90d0, MP_GNOME_SEC46 = 0x10ca94a0;
+static WeaponFn g_gnomeFireA, g_gnomeSec23, g_gnomeSec46;
+static void SfGnomeFireA(void* weapon); // scifi_weapons.inl
+static void SfGnomeSec23(void* weapon); // scifi_weapons.inl
+static void SfGnomeSec46(void* weapon); // scifi_weapons.inl
+
+static void __fastcall HookedGnomeFireA(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
+    g_gnomeFireA(weapon, edx);
+    __try
+    {
+        if (*(int*)(w + WPN_CLIP) < clip)
+            SfGnomeFireA(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Gnoass", GetExceptionCode());
+    }
+}
+
+static void __fastcall HookedGnomeSec23(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    float next = Readable(w + WPN_NEXT_SECONDARY, 4) ? *(float*)(w + WPN_NEXT_SECONDARY) : 0;
+    g_gnomeSec23(weapon, edx);
+    __try
+    {
+        if (*(float*)(w + WPN_NEXT_SECONDARY) != next)
+            SfGnomeSec23(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Gnoass (right click)", GetExceptionCode());
+    }
+}
+
+static void __fastcall HookedGnomeSec46(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    g_gnomeSec46(weapon, edx);
+    __try
+    {
+        if (Readable(w + 0x22c, 4) && *(int*)(w + 0x168) > 0 && *(float*)(w + 0x22c) > 0.0f)
+            SfGnomeSec46(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Gnoass (charge)", GetExceptionCode());
+    }
+}
+
+static void FixGnomePistol()
+{
+    const unsigned char fire[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
+    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x51, 0x57 };
+    if (!g_gnomeFireA)
+        g_gnomeFireA = (WeaponFn)DetourChecked(MP_GNOME_FIREA, fire, sizeof(fire), (void*)HookedGnomeFireA, "Gnoass");
+    if (!g_gnomeSec23)
+        g_gnomeSec23 = (WeaponFn)DetourChecked(MP_GNOME_SEC23, sec, sizeof(sec), (void*)HookedGnomeSec23, "Gnoass (2-3)");
+    if (!g_gnomeSec46)
+        g_gnomeSec46 = (WeaponFn)DetourChecked(MP_GNOME_SEC46, sec, sizeof(sec), (void*)HookedGnomeSec46, "Gnoass (4-6)");
+    Log("guns: Gnoass fireA=%s, sec23=%s, sec46=%s", g_gnomeFireA ? "on" : "off", g_gnomeSec23 ? "on" : "off",
+        g_gnomeSec46 ? "on" : "off");
+}
+
 // ---------------------------------------------------------------- in-game prices ($)
 // A buy asks the game rules for the price: vfunc 0x400, the same function in every mode's rules (0x11414a10,
 // thiscall rules, player, InGameID; it returns the engine's price, [0x121d3ce8]() vfunc 0xf0(id)); BuyWeapon 0x113eb3a0
