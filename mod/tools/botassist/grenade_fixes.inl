@@ -32,6 +32,7 @@ typedef int (*PrecacheFn)(const char* name);
 static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound);
 static void SfBdPrecache(PrecacheFn model, PrecacheFn sound);  // scifi_weapons.inl
 static void SfAsusasPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
+static void SfSatPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
 static void SgPrecache(PrecacheFn model, PrecacheFn sound);    // studio_guns.inl
 static void CwPrecache(PrecacheFn model, PrecacheFn sound); // custom_weapons.inl
 static GrenadeThrowFn g_grenadeThrow;
@@ -95,6 +96,7 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         SfLsgPrecache(model, sound); // the Gravity Repulsor's effects (scifi_weapons.inl)
         SfBdPrecache(model, sound);  // Arcana's Burst Discharge effects (scifi_weapons.inl)
         SfAsusasPrecache(model, sound); // Recoil Blitz T3's effects (scifi_weapons.inl)
+        SfSatPrecache(model, sound); // Genocider's satellite strike effects (scifi_weapons.inl)
         SgPrecache(model, sound);    // the Studio guns' objects and blocks (studio_guns.inl)
         CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
         g_drumsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));

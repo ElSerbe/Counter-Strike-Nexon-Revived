@@ -86,9 +86,25 @@ struct SfPlayer
     float asusasCharge = 0;
     int asusasPrevAmmo = -1;
     void* asusasWeapon = nullptr;
+    int satShots = 0, satStage = 0; // Genocider: B-Mode counter/stage & C-Mode gauge
+    float satCharge = 0;
+    int satPrevGauge = -1;
+    void* satWeapon = nullptr;
     int level = -1;
 };
 static SfPlayer g_sf[33];
+
+struct SfSatStrike
+{
+    V3 at;
+    void* owner;
+    float atTime, dmg, radius;
+    int wave;
+    float wave2Dmg, wave2Radius;
+    int wave2Max;
+    int level;
+};
+static std::vector<SfSatStrike> g_sfSatStrikes;
 
 struct SfAsusasBall
 {
@@ -2530,6 +2546,234 @@ static void SfAsusasBallsFrame(float now)
     }
 }
 
+// ---------------------------------------------------------------- Genocider (CSatelliteMG*)
+static void SfSatPrecache(PrecacheFn model, PrecacheFn sound)
+{
+    static const char* kMdls[] = {
+        "models/ef_satellitemg_explosion.mdl",
+        "models/ef_satellitemg_explosion2.mdl",
+        "models/ef_satellitemg_hitB.mdl",
+    };
+    static const char* kSnds[] = {
+        "weapons/satellitemg-1_exp.wav",
+        "weapons/satellitemg-2.wav",
+        "weapons/satellitemg-2_exp.wav",
+    };
+    for (const char* m : kMdls)
+        if (GameFileExists(m))
+            model(m);
+    for (const char* s : kSnds)
+    {
+        char full[128];
+        snprintf(full, sizeof(full), "sound/%s", s);
+        if (GameFileExists(full))
+            sound(s);
+    }
+}
+
+static int SfSatTier(const char* cls)
+{
+    if (!cls || strncmp(cls, "weapon_satellitemg", 18))
+        return 0;
+    const char* suf = cls + 18;
+    if (!*suf)
+        return 1;
+    if (!strcmp(suf, "ex"))
+        return 6;
+    if (*suf >= '2' && *suf <= '5' && !suf[1])
+        return *suf - '0';
+    return 0;
+}
+
+static void SfSatPrimary(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    int idx = SfIndex(player);
+    if (!idx)
+        return;
+    const char* cls = ClassName(*(void**)(*(unsigned char**)((unsigned char*)weapon + 8) + EV_CONTAINING_ENTITY));
+    int tier = SfSatTier(cls);
+    if (tier < 2)
+        return;
+
+    SfPlayer& s = g_sf[idx];
+    float thresh = 10.0f;
+    if (tier >= 5)
+    {
+        thresh = SfProp(weapon, 0x1604, 0.0f);
+        if (thresh <= 0.0f)
+            thresh = SfProp(weapon, 0x15cc, 7.0f);
+    }
+    else
+        thresh = SfProp(weapon, 0x574, 10.0f);
+    if (thresh < 1.0f)
+        thresh = 7.0f;
+
+    s.satShots++;
+    if (s.satShots < (int)thresh)
+        return;
+    s.satShots = 0;
+    s.satStage = (s.satStage % 3) + 1;
+
+    float dmg = 0.0f;
+    if (tier >= 5)
+    {
+        if (s.satStage == 1)
+            dmg = SfPropMode(weapon, 0x13d4, 0x140c, 0x1444, 10.0f, 2970.0f, 2700.0f);
+        else if (s.satStage == 2)
+            dmg = SfPropMode(weapon, 0x147c, 0x14b4, 0x14ec, 14.0f, 5500.0f, 5000.0f);
+        else
+            dmg = SfPropMode(weapon, 0x1524, 0x155c, 0x1594, 18.0f, 8250.0f, 7500.0f);
+    }
+    else
+    {
+        if (s.satStage == 1)
+            dmg = SfPropMode(weapon, 0x76c, 0x7a4, 0x7dc, 7.0f, 1000.0f, 1000.0f);
+        else if (s.satStage == 2)
+            dmg = SfPropMode(weapon, 0x814, 0x84c, 0x884, 11.0f, 1600.0f, 1600.0f);
+        else
+            dmg = SfPropMode(weapon, 0x8bc, 0x8f4, 0x92c, 15.0f, 2500.0f, 2500.0f);
+    }
+
+    float maxDist = SfProp(weapon, 0x5e4, 30.0f) * SF_METER;
+    float radius = SfProp(weapon, 0x53c, 4.0f) * SF_METER;
+    V3 eye = Eye(player), aim = SfAim(player);
+    TraceResult tr;
+    Trace(eye, eye + aim * maxDist, player, 0, tr);
+    V3 hit = Vec(tr.vecEndPos) - aim * 8.0f;
+    Beam(hit + V3{ 0, 0, 500.0f }, hit, 80, 200, 255, 6);
+    const char* mdl = (s.satStage == 3 && GameFileExists("models/ef_satellitemg_hitB.mdl"))
+                          ? "models/ef_satellitemg_hitB.mdl"
+                          : (GameFileExists("models/ef_satellitemg_explosion.mdl") ? "models/ef_satellitemg_explosion.mdl"
+                                                                                  : nullptr);
+    SfFxSpawn(hit, mdl, "weapons/satellitemg-1_exp.wav", 1.0f);
+    SfLsgBlast(hit, player, dmg, radius, 200.0f, 80.0f, 0);
+    SfDamageObjectAt(hit, aim, player, dmg);
+}
+
+static void SfSatSecondary(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    int idx = SfIndex(player);
+    if (!idx)
+        return;
+    const char* cls = ClassName(*(void**)(*(unsigned char**)((unsigned char*)weapon + 8) + EV_CONTAINING_ENTITY));
+    int tier = SfSatTier(cls);
+    if (tier < 4)
+        return;
+    if (g_sendWeaponAnim)
+        g_sendWeaponAnim(weapon, nullptr, 5 /* shootB */, 0);
+
+    float now = Now();
+    float god = SfProp(weapon, 0xaac, 1.0f);
+    g_sf[idx].invulnUntil = (std::max)(g_sf[idx].invulnUntil, now + god);
+
+    V3 eye = Eye(player), aim = SfAim(player);
+    TraceResult tr;
+    Trace(eye, eye + aim * 1200.0f, player, 0, tr);
+    V3 hit = Vec(tr.vecEndPos) - aim * 10.0f;
+    float dist = Len(hit - eye);
+    float speed = (std::max)(100.0f, SfProp(weapon, 0xb1c, 700.0f));
+    float maxDur = SfProp(weapon, 0xb8c, 1.5f);
+    float flight = (std::min)(maxDur, (std::max)(0.15f, dist / speed));
+
+    float dmg1 = tier >= 5 ? SfPropMode(weapon, 0x17c4, 0x17fc, 0x1834, 8.0f, 5000.0f, 10000.0f)
+                           : SfPropMode(weapon, 0xc6c, 0xca4, 0xcdc, 8.0f, 3500.0f, 3500.0f);
+    float dmg2 = tier >= 5 ? SfPropMode(weapon, 0x186c, 0x18a4, 0x18dc, 3.0f, 2750.0f, 2750.0f)
+                           : SfPropMode(weapon, 0xed4, 0xf0c, 0xf44, 3.0f, 1960.0f, 1960.0f);
+    float r1 = SfProp(weapon, 0xb54, 5.0f) * SF_METER;
+    float r2 = SfProp(weapon, 0xe64, 15.0f) * SF_METER;
+    int maxT = (int)SfProp(weapon, 0xe9c, 5.0f);
+    float delay2 = SfProp(weapon, 0xd14, 0.7f);
+
+    g_sfSatStrikes.push_back({ hit, player, now + flight, dmg1, r1, 1, dmg2, r2, maxT, g_nav.level });
+    g_sfSatStrikes.push_back({ hit, player, now + flight + delay2, dmg2, r2, 2, dmg2, r2, maxT, g_nav.level });
+}
+
+static void SfSatFrame(SfPlayer& s, void* weapon, const char* cls, float dt)
+{
+    int tier = SfSatTier(cls);
+    if (!weapon || tier < 4)
+        return;
+    unsigned char* w = (unsigned char*)weapon;
+    int* gauge = (int*)(w + 0x168);
+    int maxG = (int)SfProp(weapon, 0x9cc, 90.0f);
+    if (s.satWeapon != weapon)
+    {
+        s.satWeapon = weapon;
+        s.satCharge = 0.0f;
+        s.satPrevGauge = *gauge;
+    }
+    if (*gauge > s.satPrevGauge)
+        s.satCharge = 0.0f;
+    else if (*gauge < maxG)
+    {
+        float amt = SfProp(weapon, 0xa04, 3.0f);
+        float every = (std::max)(0.1f, SfProp(weapon, 0xa3c, 1.0f));
+        s.satCharge += dt * amt / every;
+        int add = (int)s.satCharge;
+        if (add > 0)
+        {
+            s.satCharge -= add;
+            *gauge = (std::min)(maxG, *gauge + add);
+        }
+    }
+    else
+        s.satCharge = 0.0f;
+    s.satPrevGauge = *gauge;
+}
+
+static void SfSatStrikesFrame(float now)
+{
+    for (size_t i = 0; i < g_sfSatStrikes.size();)
+    {
+        SfSatStrike st = g_sfSatStrikes[i];
+        if (st.level != g_nav.level || !st.owner || *(int*)st.owner != 0)
+        {
+            g_sfSatStrikes.erase(g_sfSatStrikes.begin() + i);
+            continue;
+        }
+        if (now < st.atTime)
+        {
+            i++;
+            continue;
+        }
+        g_sfSatStrikes.erase(g_sfSatStrikes.begin() + i);
+        if (st.wave == 1)
+        {
+            Beam(st.at + V3{ 0, 0, 700.0f }, st.at, 120, 220, 255, 8);
+            const char* fx = GameFileExists("models/ef_satellitemg_explosion2.mdl")
+                                 ? "models/ef_satellitemg_explosion2.mdl"
+                                 : nullptr;
+            SfFxSpawn(st.at, fx, "weapons/satellitemg-2_exp.wav", 1.2f);
+            float a[3] = { st.at.x, st.at.y, st.at.z };
+            GunExplosion(a, 30);
+            SfLsgBlast(st.at, st.owner, st.dmg, st.radius, 400.0f, 150.0f, 0);
+            SfDamageObjectAt(st.at, V3{ 0, 0, -1 }, st.owner, st.dmg);
+        }
+        else
+        {
+            std::vector<std::pair<float, void*>> targets;
+            ForEntitiesNear(st.at, st.wave2Radius, [&](void* e) {
+                if (SfEnemy(e, st.owner))
+                    targets.push_back({ Len(Center(e) - st.at), e });
+            });
+            std::sort(targets.begin(), targets.end());
+            int cap = (std::max)(1, st.wave2Max);
+            for (int k = 0; k < cap && k < (int)targets.size(); k++)
+            {
+                V3 tc = Center(targets[k].second);
+                Beam(tc + V3{ 0, 0, 600.0f }, tc, 140, 230, 255, 6);
+                const char* fx = GameFileExists("models/ef_satellitemg_hitB.mdl") ? "models/ef_satellitemg_hitB.mdl" : nullptr;
+                SfFxSpawn(tc, fx, "weapons/satellitemg-2_exp.wav", 0.9f);
+                SfBlast(tc, st.owner, st.wave2Dmg, 120.0f, 2);
+            }
+        }
+    }
+}
+
 // ---------------------------------------------------------------- every frame
 // The shared ItemPostFrame: at its entry pev->button still holds the buttons the engine delivered for this
 // frame — its own body is what clears IN_ATTACK2 on the skill-check path (0x11528ec6). Stash the raw value
@@ -2635,6 +2879,7 @@ static void SfFrame()
             SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));
+            SfSatFrame(s, weapon, cls, dt);
             SfAsusasFrame(e, s, weapon, cls, dt);
             SfBdFrame(e, s, weapon, cls, now, dt);
             if (weapon)
@@ -2650,6 +2895,7 @@ static void SfFrame()
     __try
     {
         SfMinesFrame(now);
+        SfSatStrikesFrame(now);
         SfFxFrame(now);
         SfAsusasBallsFrame(now);
         SfLsgRoundsFrame(now);
