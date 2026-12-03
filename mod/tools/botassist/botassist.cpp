@@ -6816,6 +6816,7 @@ static void HookedStartFrame()
         StudioGunsFrame();
         CrowdReport();
         TutorialFrame();
+        TutorAmmoNoticeFrame();
         MatchEventsFrame();
         PendingKicksFrame();
         if (CoopMode())
