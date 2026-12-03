@@ -683,12 +683,14 @@ namespace CsnzLauncher
         void CleanLogs()
         {
             var files = LogCleaner.Files(settings.GamePath);
-            if (files.Count == 0)
+            var dirs = LogCleaner.CrashReportDirs(settings.GamePath);
+            if (files.Count == 0 && dirs.Count == 0)
             {
                 Log("No logs to clean up.");
                 return;
             }
-            if (DarkBox.Show(this, $"Delete {files.Count} log files and crash dumps ({LogCleaner.Size(LogCleaner.Bytes(files))})?\n\n" +
+            string dirNote = dirs.Count > 0 ? $" and {dirs.Count} crash report folder(s)" : "";
+            if (DarkBox.Show(this, $"Delete {files.Count} log files and crash dumps{dirNote} ({LogCleaner.Size(LogCleaner.Bytes(files))})?\n\n" +
                     "The game, the server and the launcher start new ones on the next Play. A problem report sent before " +
                     "then has no logs to attach.", "Clean up logs?", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) != DialogResult.Yes)
                 return;
@@ -697,8 +699,9 @@ namespace CsnzLauncher
                 Log("The logs weren't cleaned up: the game, the server or the Steam bridge started meanwhile.");
                 return;
             }
-            var (deleted, bytes, failed) = LogCleaner.Clean(files);
-            Log($"Cleaned up logs: {deleted} files, {LogCleaner.Size(bytes)} freed." +
+            var (deleted, dirsDeleted, bytes, failed) = LogCleaner.Clean(files, dirs);
+            string dirDone = dirsDeleted > 0 ? $", {dirsDeleted} folder(s)" : "";
+            Log($"Cleaned up logs: {deleted} files{dirDone}, {LogCleaner.Size(bytes)} freed." +
                 (failed.Count > 0 ? " Still in use, kept: " + string.Join(", ", failed) + "." : ""));
         }
 
@@ -1325,8 +1328,10 @@ namespace CsnzLauncher
                     try
                     {
                         // the Logs menu's "Clean up logs" without its question (on the --game folder when given)
-                        var (deleted, bytes, failed) = LogCleaner.Clean(LogCleaner.Files(gi > 0 ? g : Settings.Load().GamePath));
-                        lines.Add($"clean-logs: deleted {deleted} files, {bytes} bytes, failed: {(failed.Count == 0 ? "none" : string.Join(", ", failed))}");
+                        var target = gi > 0 ? g : Settings.Load().GamePath;
+                        var (deleted, dirsDeleted, bytes, failed) = LogCleaner.Clean(
+                            LogCleaner.Files(target), LogCleaner.CrashReportDirs(target));
+                        lines.Add($"clean-logs: deleted {deleted} files, {dirsDeleted} dirs, {bytes} bytes, failed: {(failed.Count == 0 ? "none" : string.Join(", ", failed))}");
                     }
                     catch (Exception ex) { lines.Add("clean-logs: " + ex); }
                 File.WriteAllLines(Path.Combine(Paths.Root, "launcher-check.txt"), lines);
