@@ -90,9 +90,27 @@ struct SfPlayer
     float satCharge = 0;
     int satPrevGauge = -1;
     void* satWeapon = nullptr;
+    float gnomeCharge = 0; // Gnoass: B-Mode clip2 recharge & C-Mode hold state
+    int gnomePrevClip2 = -1;
+    void* gnomeWeapon = nullptr;
+    bool gnomeCharging = false;
+    float gnomeStart = 0;
+    int gnomeStage = 0;
     int level = -1;
 };
 static SfPlayer g_sf[33];
+
+struct SfGnomeProj
+{
+    void* edict;
+    void* priv;
+    V3 pos, vel;
+    void* owner;
+    float until, dmg, radius, pullDur;
+    bool tier6;
+    int level;
+};
+static std::vector<SfGnomeProj> g_sfGnomeProjs;
 
 struct SfSatStrike
 {
@@ -2774,6 +2792,302 @@ static void SfSatStrikesFrame(float now)
     }
 }
 
+// ---------------------------------------------------------------- Gnoass (CGnomePistol1..6)
+static void SfGnomePrecache(PrecacheFn model, PrecacheFn sound)
+{
+    static const char* kMdls[] = {
+        "models/ef_gnomepistol6_B01.mdl",
+        "models/ef_gnomepistol6C_absorb.mdl",
+        "models/ef_gnomepistol6C_trail.mdl",
+        "models/ef_gnomepistolC_absorb.mdl",
+        "models/ef_gnomepistolC_trail.mdl",
+        "sprites/ef_gnomepistol6Chit02.spr",
+        "sprites/ef_gnomepistolChit02.spr",
+    };
+    static const char* kSnds[] = {
+        "weapons/gnomepistol6_2.wav",
+        "weapons/gnomepistol6_charging.wav",
+        "weapons/gnomepistol6_charging_start.wav",
+        "weapons/gnomepistol6_exp1.wav",
+        "weapons/gnomepistol6_exp2.wav",
+        "weapons/gnomepistol6_spin.wav",
+    };
+    for (const char* m : kMdls)
+        if (GameFileExists(m))
+            model(m);
+    for (const char* s : kSnds)
+    {
+        char full[128];
+        snprintf(full, sizeof(full), "sound/%s", s);
+        if (GameFileExists(full))
+            sound(s);
+    }
+}
+
+static int SfGnomeTier(const char* cls)
+{
+    if (!cls || strncmp(cls, "weapon_gnomepistol", 18))
+        return 0;
+    const char* suf = cls + 18;
+    if (!*suf)
+        return 1;
+    if (*suf >= '1' && *suf <= '6' && !suf[1])
+        return *suf - '0';
+    return 0;
+}
+
+static void SfGnomeFireA(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (!player)
+        return;
+    const char* cls = ClassName(*(void**)(*(unsigned char**)((unsigned char*)weapon + 8) + EV_CONTAINING_ENTITY));
+    if (SfGnomeTier(cls) < 2)
+        return;
+    float expDmg = SfPropMode(weapon, 0x574, 0x5ac, 0x5e4, 4.0f, 26.0f, 94.0f);
+    float expR = SfPropMode(weapon, 0x61c, 0x654, 0x68c, 2.0f, 2.0f, 2.0f) * SF_METER;
+    if (expDmg <= 0.0f || expR <= 0.0f)
+        return;
+    V3 eye = Eye(player), aim = SfAim(player);
+    TraceResult tr;
+    Trace(eye, eye + aim * 4096.0f, player, 0, tr);
+    V3 impact = Vec(tr.vecEndPos) - aim * 8.0f;
+    float a[3] = { impact.x, impact.y, impact.z };
+    GunExplosion(a, 6);
+    SfBlast(impact, player, expDmg, expR, 2);
+}
+
+static void SfGnomeFireB(void* player, void* weapon)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int* clip2 = (int*)(w + 0x168);
+    if (*clip2 > 0)
+        (*clip2)--;
+    SfSound(player, "weapons/gnomepistol6_2.wav");
+
+    const char* cls = ClassName(*(void**)(*(unsigned char**)(w + 8) + EV_CONTAINING_ENTITY));
+    int tier = SfGnomeTier(cls);
+    float dmg = SfPropMode(weapon, 0x8f4, 0x92c, 0x964, 10.0f, 378.0f, 1660.0f);
+    float kbXY = SfPropMode(weapon, 0xc74, 0xcac, 0xce4, 0.0f, 1000.0f, 500.0f);
+
+    V3 eye = Eye(player), aim = SfAim(player);
+    TraceResult tr;
+    Trace(eye, eye + aim * 1200.0f, player, 0, tr);
+    V3 impact = Vec(tr.vecEndPos) - aim * 10.0f;
+    const char* fx = GameFileExists("models/ef_gnomepistol6_B01.mdl") ? "models/ef_gnomepistol6_B01.mdl" : nullptr;
+    SfFxSpawn(impact, fx, "weapons/gnomepistol6_exp1.wav", 1.0f);
+    SfLsgBlast(impact, player, dmg, 120.0f, kbXY, 120.0f, 0);
+    SfDamageObjectAt(impact, aim, player, dmg);
+
+    if (tier >= 6)
+    {
+        float invuln = SfPropMode(weapon, 0x2324, 0x235c, 0x2394, 0.0f, 1.5f, 1.5f);
+        int idx = SfIndex(player);
+        if (idx && invuln > 0.0f)
+            g_sf[idx].invulnUntil = (std::max)(g_sf[idx].invulnUntil, Now() + invuln);
+    }
+}
+
+static void SfGnomeSec23(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (player)
+        SfGnomeFireB(player, weapon);
+}
+
+static void SfGnomeSec46(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    int idx = SfIndex(player);
+    if (!idx)
+        return;
+    SfPlayer& s = g_sf[idx];
+    if (!s.gnomeCharging)
+    {
+        s.gnomeCharging = true;
+        s.gnomeStart = Now();
+        s.gnomeStage = 1;
+        SfSound(player, "weapons/gnomepistol6_charging_start.wav");
+    }
+}
+
+static void SfGnomeLaunchC(void* player, void* weapon, int tier)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int* clip2 = (int*)(w + 0x168);
+    if (*clip2 > 0)
+        (*clip2)--;
+    if (g_sendWeaponAnim)
+        g_sendWeaponAnim(weapon, nullptr, 8 /* shootC_end */, 0);
+    *(float*)(w + WPN_NEXT_PRIMARY) = 1.0f;
+    *(float*)(w + WPN_NEXT_SECONDARY) = 1.0f;
+    *(float*)(w + WPN_IDLE) = 1.0f;
+    SfSound(player, "weapons/gnomepistol6_spin.wav");
+
+    if (tier >= 6)
+    {
+        float invuln = SfPropMode(weapon, 0x2324, 0x235c, 0x2394, 0.0f, 1.5f, 1.5f);
+        int idx = SfIndex(player);
+        if (idx && invuln > 0.0f)
+            g_sf[idx].invulnUntil = (std::max)(g_sf[idx].invulnUntil, Now() + invuln);
+    }
+
+    float dmg = SfPropMode(weapon, 0x1724, 0x175c, 0x1794, 18.0f, 3334.0f, 6433.0f);
+    float speed = SfProp(weapon, 0x1804, 950.0f);
+    float life = SfProp(weapon, 0x1874, 3.0f);
+    float radius = SfPropMode(weapon, 0x18e4, 0x191c, 0x1954, 5.0f, 5.0f, 5.0f) * SF_METER;
+    float pullDur = SfPropMode(weapon, 0x1c9c, 0x1cd4, 0x1d0c, 1.0f, 1.0f, 1.0f);
+    V3 aim = SfAim(player);
+    V3 start = Eye(player) + aim * 24.0f;
+
+    const char* trail = tier >= 6 ? "models/ef_gnomepistol6C_trail.mdl" : "models/ef_gnomepistolC_trail.mdl";
+    void* edict = nullptr;
+    void* priv = nullptr;
+    if (SfLsgFxReady() && GameFileExists(trail))
+    {
+        float o[3] = { start.x, start.y, start.z }, zero[3] = { 0, 0, 0 };
+        void* obj = ((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))("info_target", o, zero, nullptr, 0);
+        unsigned char* ppev = obj && Readable((unsigned char*)obj, 12) ? *(unsigned char**)((unsigned char*)obj + 8) : nullptr;
+        edict = ppev ? *(void**)(ppev + EV_CONTAINING_ENTITY) : nullptr;
+        priv = edict ? PrivateOf(edict) : nullptr;
+        if (priv)
+        {
+            (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, trail);
+            F<int>(ppev, LSG_EV_MOVETYPE) = LSG_MOVETYPE_NOCLIP;
+            F<int>(ppev, EV_SOLID_OFS) = 0;
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(ppev, o);
+        }
+        else
+            edict = nullptr;
+    }
+    g_sfGnomeProjs.push_back(
+        { edict, priv, start, aim * speed, player, Now() + life, dmg, radius, pullDur, tier >= 6, g_nav.level });
+}
+
+static void SfGnomeFrame(void* player, SfPlayer& s, void* weapon, const char* cls, int buttons, float now, float dt)
+{
+    int tier = SfGnomeTier(cls);
+    if (!weapon || tier < 2)
+    {
+        s.gnomeCharging = false;
+        return;
+    }
+    unsigned char* w = (unsigned char*)weapon;
+    int* clip2 = (int*)(w + 0x168);
+    int maxClip = (int)SfPropMode(weapon, 0xa44, 0xa7c, 0xab4, 2.0f, 2.0f, 2.0f);
+    if (s.gnomeWeapon != weapon)
+    {
+        s.gnomeWeapon = weapon;
+        s.gnomeCharge = 0.0f;
+        s.gnomePrevClip2 = *clip2;
+        s.gnomeCharging = false;
+    }
+    if (*clip2 > s.gnomePrevClip2)
+        s.gnomeCharge = 0.0f;
+    else if (*clip2 < maxClip)
+    {
+        float interval = (std::max)(1.0f, SfPropMode(weapon, 0xb94, 0xbcc, 0xc04, 30.0f, 15.0f, 15.0f));
+        s.gnomeCharge += dt / interval;
+        if (s.gnomeCharge >= 1.0f)
+        {
+            s.gnomeCharge -= 1.0f;
+            (*clip2)++;
+        }
+    }
+    else
+        s.gnomeCharge = 0.0f;
+    s.gnomePrevClip2 = *clip2;
+
+    if (!s.gnomeCharging || tier < 4)
+        return;
+
+    float held = now - s.gnomeStart;
+    float holdNeed = SfPropMode(weapon, 0x167c, 0x16b4, 0x16ec, 1.5f, 1.5f, 1.5f);
+    if (buttons & SF_IN_ATTACK2)
+    {
+        if (s.gnomeStage == 1 && held >= 0.83f)
+        {
+            s.gnomeStage = 2;
+            if (g_sendWeaponAnim)
+                g_sendWeaponAnim(weapon, nullptr, 6 /* shootC_loop_ready */, 0);
+        }
+        if (s.gnomeStage == 2 && held >= holdNeed)
+        {
+            s.gnomeStage = 3;
+            if (g_sendWeaponAnim)
+                g_sendWeaponAnim(weapon, nullptr, 7 /* shootC_loop_available */, 0);
+            SfSound(player, "weapons/gnomepistol6_charging.wav");
+        }
+        *(float*)(w + WPN_IDLE) = 1.0f;
+    }
+    else
+    {
+        int stage = s.gnomeStage;
+        s.gnomeCharging = false;
+        s.gnomeStage = 0;
+        *(float*)(w + 0x22c) = -1.0f;
+        if (stage >= 3)
+            SfGnomeLaunchC(player, weapon, tier);
+        else
+        {
+            if (g_sendWeaponAnim)
+                g_sendWeaponAnim(weapon, nullptr, 4 /* shootB */, 0);
+            *(float*)(w + WPN_NEXT_PRIMARY) = 1.0f;
+            *(float*)(w + WPN_NEXT_SECONDARY) = 1.0f;
+            *(float*)(w + WPN_IDLE) = 1.0f;
+            SfGnomeFireB(player, weapon);
+        }
+    }
+}
+
+static void SfGnomeProjsFrame(float now)
+{
+    static float lastAt = 0.0f;
+    float dt = lastAt > 0.0f && now > lastAt && now - lastAt < 0.2f ? now - lastAt : 0.01f;
+    lastAt = now;
+    for (size_t i = 0; i < g_sfGnomeProjs.size();)
+    {
+        SfGnomeProj& p = g_sfGnomeProjs[i];
+        if (p.level != g_nav.level || !p.owner || *(int*)p.owner != 0)
+        {
+            if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+                F<int>(Vars(p.edict), EV_FLAGS) |= SF_FL_KILLME;
+            g_sfGnomeProjs.erase(g_sfGnomeProjs.begin() + i);
+            continue;
+        }
+        V3 nextPos = p.pos + p.vel * dt;
+        TraceResult tr;
+        bool hit = !Trace(p.pos, nextPos, p.owner, 0, tr) || tr.flFraction < 1.0f;
+        if (hit || now >= p.until)
+        {
+            float len = Len(p.vel);
+            V3 dir = len > 1.0f ? p.vel * (1.0f / len) : V3{ 1, 0, 0 };
+            V3 impact = hit ? Vec(tr.vecEndPos) - dir * 8.0f : nextPos;
+            if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+                F<int>(Vars(p.edict), EV_FLAGS) |= SF_FL_KILLME;
+            const char* absorb = p.tier6 ? "models/ef_gnomepistol6C_absorb.mdl" : "models/ef_gnomepistolC_absorb.mdl";
+            SfFxSpawn(impact, GameFileExists(absorb) ? absorb : nullptr, "weapons/gnomepistol6_exp2.wav", 1.2f);
+            float a[3] = { impact.x, impact.y, impact.z };
+            GunExplosion(a, 28);
+            SfLsgBlast(impact, p.owner, p.dmg, p.radius, 0.0f, 0.0f, 0);
+            SfDamageObjectAt(impact, dir, p.owner, p.dmg);
+            g_sfPulls.push_back({ impact, p.owner, now + p.pullDur, p.radius });
+            g_sfGnomeProjs.erase(g_sfGnomeProjs.begin() + i);
+            continue;
+        }
+        p.pos = nextPos;
+        if (p.edict && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv)
+        {
+            float pt[3] = { p.pos.x, p.pos.y, p.pos.z };
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(Vars(p.edict), pt);
+        }
+        i++;
+    }
+}
+
 // ---------------------------------------------------------------- every frame
 // The shared ItemPostFrame: at its entry pev->button still holds the buttons the engine delivered for this
 // frame — its own body is what clears IN_ATTACK2 on the skill-check path (0x11528ec6). Stash the raw value
@@ -2879,6 +3193,7 @@ static void SfFrame()
             SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));
+            SfGnomeFrame(e, s, weapon, cls, buttons, now, dt);
             SfSatFrame(s, weapon, cls, dt);
             SfAsusasFrame(e, s, weapon, cls, dt);
             SfBdFrame(e, s, weapon, cls, now, dt);
@@ -2894,6 +3209,7 @@ static void SfFrame()
     }
     __try
     {
+        SfGnomeProjsFrame(now);
         SfMinesFrame(now);
         SfSatStrikesFrame(now);
         SfFxFrame(now);
