@@ -353,6 +353,55 @@ static void FixSciFiGuns()
         g_bgPrimary && g_bgSecondary ? "fires (right click: blast)" : "left as it is");
 }
 
+// ---------------------------------------------------------------- Recoil Blitz T3 (CASUSAS12)
+static const DWORD MP_ASUSAS_PRI = 0x10b966f0, MP_ASUSAS_SEC = 0x10b96d30;
+static WeaponFn g_asusasPri, g_asusasSec;
+static void SfAsusasPrimary(void* weapon);   // scifi_weapons.inl
+static void SfAsusasSecondary(void* weapon); // scifi_weapons.inl
+
+static void __fastcall HookedAsusasPri(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
+    g_asusasPri(weapon, edx);
+    __try
+    {
+        if (*(int*)(w + WPN_CLIP) < clip)
+            SfAsusasPrimary(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Recoil Blitz T3", GetExceptionCode());
+    }
+}
+
+static void __fastcall HookedAsusasSec(void* weapon, void* edx)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    float next = Readable(w + WPN_NEXT_SECONDARY, 4) ? *(float*)(w + WPN_NEXT_SECONDARY) : 0;
+    g_asusasSec(weapon, edx);
+    __try
+    {
+        if (*(float*)(w + WPN_NEXT_SECONDARY) != next)
+            SfAsusasSecondary(weapon);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        GunFixFault("Recoil Blitz T3 (right click)", GetExceptionCode());
+    }
+}
+
+static void FixAsusas12()
+{
+    const unsigned char pri[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x38 };
+    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+    if (!g_asusasPri)
+        g_asusasPri = (WeaponFn)DetourChecked(MP_ASUSAS_PRI, pri, sizeof(pri), (void*)HookedAsusasPri, "Recoil Blitz T3");
+    if (!g_asusasSec)
+        g_asusasSec = (WeaponFn)DetourChecked(MP_ASUSAS_SEC, sec, sizeof(sec), (void*)HookedAsusasSec, "Recoil Blitz T3 (B)");
+    Log("guns: Recoil Blitz T3 pri=%s, sec=%s", g_asusasPri ? "on" : "off", g_asusasSec ? "on" : "off");
+}
+
 // ---------------------------------------------------------------- in-game prices ($)
 // A buy asks the game rules for the price: vfunc 0x400, the same function in every mode's rules (0x11414a10,
 // thiscall rules, player, InGameID; it returns the engine's price, [0x121d3ce8]() vfunc 0xf0(id)); BuyWeapon 0x113eb3a0
