@@ -5912,6 +5912,7 @@ static void HookBotManager(DWORD delta)
     FixArcanaII(delta);
     InstallCrashWatch();
     FixSciFiGuns();
+    FixAsusas12();
     FixGunPrices();
     SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
     FixGrenades();

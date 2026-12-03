@@ -82,9 +82,24 @@ struct SfPlayer
     float bdCharge = 0;    // Arcana: fractional clip2 charge accumulator
     int bdPrevClip2 = -1;
     void* bdWeapon = nullptr;
+    int asusasShots = 0;   // Recoil Blitz T3: shot counter for 5th-shot special blast
+    float asusasCharge = 0;
+    int asusasPrevAmmo = -1;
+    void* asusasWeapon = nullptr;
     int level = -1;
 };
 static SfPlayer g_sf[33];
+
+struct SfAsusasBall
+{
+    void* edict;
+    void* priv;
+    V3 pos, vel;
+    void* owner;
+    float until, dmg, radius;
+    int level;
+};
+static std::vector<SfAsusasBall> g_sfAsusasBalls;
 
 struct SfBdMissile
 {
@@ -2342,6 +2357,179 @@ static void SfBdMissilesFrame(float now)
     }
 }
 
+// ---------------------------------------------------------------- Recoil Blitz T3 (CASUSAS12)
+static void SfAsusasPrecache(PrecacheFn model, PrecacheFn sound)
+{
+    static const char* kMdls[] = {
+        "models/ef_asusas12_Hit.mdl",
+        "models/ef_asusas12_Hit02.mdl",
+        "models/ef_asusas12_ball01.mdl",
+        "sprites/ef_asusas12_Bhit.spr",
+    };
+    static const char* kSnds[] = {
+        "weapons/asusas12-2.wav",
+        "weapons/asusas12-2_exp.wav",
+        "weapons/asusas12_exp1.wav",
+        "weapons/asusas12_charge.wav",
+    };
+    for (const char* m : kMdls)
+        if (GameFileExists(m))
+            model(m);
+    for (const char* s : kSnds)
+    {
+        char full[128];
+        snprintf(full, sizeof(full), "sound/%s", s);
+        if (GameFileExists(full))
+            sound(s);
+    }
+}
+
+static void SfAsusasPrimary(void* weapon)
+{
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    int idx = SfIndex(player);
+    if (!idx)
+        return;
+    SfPlayer& s = g_sf[idx];
+    s.asusasShots++;
+    int need = (int)SfPropMode(weapon, 0x188, 0x1c0, 0x1f8, 0.0f, 5.0f, 5.0f);
+    if (need <= 0 || s.asusasShots < need)
+        return;
+    s.asusasShots = 0;
+
+    float dmg = SfPropMode(weapon, 0x0e0, 0x118, 0x150, 0.0f, 7990.0f, 6400.0f);
+    float radius = SfPropMode(weapon, 0x4d0, 0x508, 0x540, 0.0f, 8.0f, 8.0f) * SF_METER;
+    float kbXY = SfPropMode(weapon, 0x230, 0x268, 0x2a0, 0.0f, 1500.0f, 0.0f);
+    float kbZ = SfPropMode(weapon, 0x2d8, 0x310, 0x348, 0.0f, 150.0f, 0.0f);
+    if (dmg <= 0.0f || radius <= 0.0f)
+        return;
+
+    V3 eye = Eye(player), aim = SfAim(player);
+    TraceResult tr;
+    Trace(eye, eye + aim * 800.0f, player, 0, tr);
+    V3 impact = Vec(tr.vecEndPos) - aim * 10.0f;
+    const char* hitMdl = GameFileExists("models/ef_asusas12_Hit.mdl") ? "models/ef_asusas12_Hit.mdl" : nullptr;
+    SfFxSpawn(impact, hitMdl, "weapons/asusas12_exp1.wav", 1.0f);
+    SfLsgBlast(impact, player, dmg, radius, kbXY, kbZ, 0);
+    SfDamageObjectAt(impact, aim, player, dmg);
+}
+
+static void SfAsusasSecondary(void* weapon)
+{
+    unsigned char* w = (unsigned char*)weapon;
+    unsigned char* pev = WeaponOwnerPev(weapon);
+    void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (!player)
+        return;
+    int* ammo = (int*)(w + 0x168);
+    if (*ammo > 0)
+        (*ammo)--;
+    SfSound(player, "weapons/asusas12-2.wav");
+
+    float speed = SfProp(weapon, 0x968, 1400.0f);
+    float dmg = SfPropMode(weapon, 0xa80, 0xab8, 0xaf0, 2.0f, 3068.0f, 3900.0f);
+    float radius = SfPropMode(weapon, 0x9a0, 0x9d8, 0xa10, 8.0f, 8.0f, 8.0f) * SF_METER;
+    V3 aim = SfAim(player);
+    V3 start = Eye(player) + aim * 24.0f;
+
+    void* edict = nullptr;
+    void* priv = nullptr;
+    if (SfLsgFxReady() && GameFileExists("models/ef_asusas12_ball01.mdl"))
+    {
+        float o[3] = { start.x, start.y, start.z }, zero[3] = { 0, 0, 0 };
+        void* obj = ((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))("info_target", o, zero, nullptr, 0);
+        unsigned char* bpev = obj && Readable((unsigned char*)obj, 12) ? *(unsigned char**)((unsigned char*)obj + 8) : nullptr;
+        edict = bpev ? *(void**)(bpev + EV_CONTAINING_ENTITY) : nullptr;
+        priv = edict ? PrivateOf(edict) : nullptr;
+        if (priv)
+        {
+            (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, "models/ef_asusas12_ball01.mdl");
+            F<int>(bpev, LSG_EV_MOVETYPE) = LSG_MOVETYPE_NOCLIP;
+            F<int>(bpev, EV_SOLID_OFS) = 0;
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(bpev, o);
+        }
+        else
+            edict = nullptr;
+    }
+    g_sfAsusasBalls.push_back({ edict, priv, start, aim * speed, player, Now() + 2.0f, dmg, radius, g_nav.level });
+}
+
+static void SfAsusasFrame(void* player, SfPlayer& s, void* weapon, const char* cls, float dt)
+{
+    if (!weapon || strcmp(cls, "weapon_asusas12"))
+        return;
+    unsigned char* w = (unsigned char*)weapon;
+    int* ammo = (int*)(w + 0x168);
+    int maxAmmo = (int)SfPropMode(weapon, 0x770, 0x7a8, 0x7e0, 2.0f, 2.0f, 2.0f);
+    if (s.asusasWeapon != weapon)
+    {
+        s.asusasWeapon = weapon;
+        s.asusasCharge = 0.0f;
+        s.asusasPrevAmmo = *ammo;
+    }
+    if (*ammo > s.asusasPrevAmmo)
+        s.asusasCharge = 0.0f;
+    else if (*ammo < maxAmmo)
+    {
+        float chargeTime = (std::max)(0.5f, SfPropMode(weapon, 0x818, 0x850, 0x888, 20.0f, 9.0f, 10.0f));
+        s.asusasCharge += dt / chargeTime;
+        if (s.asusasCharge >= 1.0f)
+        {
+            s.asusasCharge -= 1.0f;
+            (*ammo)++;
+            SfSound(player, "weapons/asusas12_charge.wav");
+        }
+    }
+    else
+        s.asusasCharge = 0.0f;
+    s.asusasPrevAmmo = *ammo;
+}
+
+static void SfAsusasBallsFrame(float now)
+{
+    static float lastAt = 0.0f;
+    float dt = lastAt > 0.0f && now > lastAt && now - lastAt < 0.2f ? now - lastAt : 0.01f;
+    lastAt = now;
+    for (size_t i = 0; i < g_sfAsusasBalls.size();)
+    {
+        SfAsusasBall& b = g_sfAsusasBalls[i];
+        if (b.level != g_nav.level || !b.owner || *(int*)b.owner != 0)
+        {
+            if (b.edict && *(int*)b.edict == 0 && PrivateOf(b.edict) == b.priv)
+                F<int>(Vars(b.edict), EV_FLAGS) |= SF_FL_KILLME;
+            g_sfAsusasBalls.erase(g_sfAsusasBalls.begin() + i);
+            continue;
+        }
+        V3 nextPos = b.pos + b.vel * dt;
+        TraceResult tr;
+        bool hit = !Trace(b.pos, nextPos, b.owner, 0, tr) || tr.flFraction < 1.0f;
+        if (hit || now >= b.until)
+        {
+            float len = Len(b.vel);
+            V3 dir = len > 1.0f ? b.vel * (1.0f / len) : V3{ 1, 0, 0 };
+            V3 impact = hit ? Vec(tr.vecEndPos) - dir * 8.0f : nextPos;
+            if (b.edict && *(int*)b.edict == 0 && PrivateOf(b.edict) == b.priv)
+                F<int>(Vars(b.edict), EV_FLAGS) |= SF_FL_KILLME;
+            const char* fx = GameFileExists("models/ef_asusas12_Hit02.mdl") ? "models/ef_asusas12_Hit02.mdl" : nullptr;
+            SfFxSpawn(impact, fx, "weapons/asusas12-2_exp.wav", 1.0f);
+            float impArr[3] = { impact.x, impact.y, impact.z };
+            GunExplosion(impArr, 28);
+            SfLsgBlast(impact, b.owner, b.dmg, b.radius, 600.0f, 120.0f, 0);
+            SfDamageObjectAt(impact, dir, b.owner, b.dmg);
+            g_sfAsusasBalls.erase(g_sfAsusasBalls.begin() + i);
+            continue;
+        }
+        b.pos = nextPos;
+        if (b.edict && *(int*)b.edict == 0 && PrivateOf(b.edict) == b.priv)
+        {
+            float p[3] = { b.pos.x, b.pos.y, b.pos.z };
+            ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(Vars(b.edict), p);
+        }
+        i++;
+    }
+}
+
 // ---------------------------------------------------------------- every frame
 // The shared ItemPostFrame: at its entry pev->button still holds the buttons the engine delivered for this
 // frame — its own body is what clears IN_ATTACK2 on the skill-check path (0x11528ec6). Stash the raw value
@@ -2447,6 +2635,7 @@ static void SfFrame()
             SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));
+            SfAsusasFrame(e, s, weapon, cls, dt);
             SfBdFrame(e, s, weapon, cls, now, dt);
             if (weapon)
                 SfIgniteFrame(e, s, weapon, !strcmp(cls, "weapon_hegrenade"), pressed, now);
@@ -2462,6 +2651,7 @@ static void SfFrame()
     {
         SfMinesFrame(now);
         SfFxFrame(now);
+        SfAsusasBallsFrame(now);
         SfLsgRoundsFrame(now);
         SfBdMissilesFrame(now);
         for (size_t k = 0; k < g_sfPulls.size();)
