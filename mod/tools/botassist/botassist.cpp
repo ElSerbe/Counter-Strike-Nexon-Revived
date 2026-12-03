@@ -6778,6 +6778,7 @@ static void HookedStartFrame()
     __try
     {
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
+        TdmDropCleanupFrame();
         ConsoleFrame();
         CommandFile();
         static int lastFrameMode = -99;
