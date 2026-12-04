@@ -130,5 +130,92 @@ namespace CsnzLauncher
         public static DialogResult Show(string text, string caption = null,
             MessageBoxButtons buttons = MessageBoxButtons.OK, MessageBoxIcon icon = MessageBoxIcon.None, string[] names = null) =>
             Show(null, text, caption, buttons, icon, names);
+
+        // Single-line text prompt styled identically to DarkBox; returns the entered text or null on Cancel.
+        public static string Prompt(IWin32Window owner, string text, string caption, string initial = "")
+        {
+            using (var d = new DarkPrompt(text, caption, initial))
+            {
+                d.StartPosition = owner != null ? FormStartPosition.CenterParent : FormStartPosition.CenterScreen;
+                return (owner != null ? d.ShowDialog(owner) : d.ShowDialog()) == DialogResult.OK ? d.Value : null;
+            }
+        }
+    }
+
+    class DarkPrompt : Form
+    {
+        const int Pad = 22, TextWidth = 440;
+        readonly string title;
+        readonly TextBox input = new TextBox();
+        public string Value => input.Text;
+
+        public DarkPrompt(string text, string caption, string initial)
+        {
+            title = string.IsNullOrEmpty(caption) ? "Counter-Strike Nexon: Revived" : caption;
+            Text = title;
+            FormBorderStyle = FormBorderStyle.None;
+            ShowInTaskbar = false;
+            KeyPreview = true;
+            Font = Theme.UiFont(14);
+            BackColor = Theme.Panel;
+            ForeColor = Theme.Text;
+            SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
+
+            var body = new Label { Text = text, AutoSize = false, ForeColor = Theme.Text, BackColor = Theme.Panel, UseMnemonic = false };
+            int h = TextRenderer.MeasureText(text, Font, new Size(TextWidth, int.MaxValue), TextFormatFlags.WordBreak).Height + 6;
+            body.SetBounds(Pad, 58, TextWidth, h);
+
+            input.SetBounds(Pad, body.Bottom + 12, TextWidth, 28);
+            Theme.Dark(input);
+            input.Font = new Font("Consolas", 10);
+            input.Text = initial ?? "";
+
+            ClientSize = new Size(TextWidth + 2 * Pad, input.Bottom + 22 + 36 + Pad);
+            var cancel = new FlatButton { Text = "Cancel", DialogResult = DialogResult.Cancel };
+            cancel.Size = new Size(96, 36);
+            cancel.Location = new Point(ClientSize.Width - Pad - cancel.Width, ClientSize.Height - Pad - cancel.Height);
+            var save = new FlatButton { Text = "Save", DialogResult = DialogResult.OK, Primary = true };
+            save.Size = new Size(110, 36);
+            save.Location = new Point(cancel.Left - 10 - save.Width, cancel.Top);
+
+            Controls.AddRange(new Control[] { body, input, save, cancel });
+            AcceptButton = save;
+            CancelButton = cancel;
+            body.MouseDown += (s, e) => { if (e.Button == MouseButtons.Left) Theme.DragWindow(this); };
+            Shown += (s, e) => { input.Focus(); input.SelectAll(); };
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+                Theme.DragWindow(this);
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(Theme.Back);
+            var r = new Rectangle(0, 0, ClientSize.Width - 1, ClientSize.Height - 1);
+            using (var path = Theme.Chamfer(r, 16))
+            {
+                using (var b = new SolidBrush(Theme.Panel))
+                    g.FillPath(b, path);
+                using (var p = new Pen(Theme.ButtonLine))
+                    g.DrawPath(p, path);
+            }
+            using (var b = new SolidBrush(Theme.Accent))
+                g.FillRectangle(b, Pad, 22, 4, 20);
+            using (var f = Theme.Display(20))
+            using (var b = new SolidBrush(Theme.Text))
+                g.DrawString(title.ToUpperInvariant(), f, b, Pad + 12, 18);
+        }
+
+        protected override CreateParams CreateParams
+        {
+            get { var cp = base.CreateParams; cp.ClassStyle |= 0x20000; return cp; }
+        }
     }
 }

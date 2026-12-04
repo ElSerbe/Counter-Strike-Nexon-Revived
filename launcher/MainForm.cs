@@ -28,6 +28,7 @@ namespace CsnzLauncher
         readonly FlatButton patchButton = new FlatButton { Text = "Patch game" };
         readonly FlatButton browseButton = new FlatButton { Text = "Browse" };
         readonly Toggle onlineBox = new Toggle { Text = "Online play: other players' rooms in Game lobby, yours in theirs (with or without Steam)" };
+        readonly Toggle lanBox = new Toggle { Text = "LAN play: discover and connect to PCs on your local network (works offline without Steam)" };
         readonly Label gameState = new Label { AutoSize = true };
         readonly LinkLabel getGame = new LinkLabel { Text = "Not installed? Get it free on Steam", AutoSize = true, Visible = false };
         readonly TextBox logBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.None, Font = new Font("Consolas", 9) };
@@ -44,7 +45,7 @@ namespace CsnzLauncher
             this.autoPlay = autoPlay;
             Text = "Counter-Strike Nexon: Revived";
             FormBorderStyle = FormBorderStyle.None;
-            ClientSize = new Size(980, 640);
+            ClientSize = new Size(980, 668);
             StartPosition = FormStartPosition.CenterScreen;
             BackColor = Theme.Back;
             ForeColor = Theme.Text;
@@ -67,7 +68,7 @@ namespace CsnzLauncher
             FormClosed += (s, e) => music.Dispose();
 
             // the game card
-            gameCard.SetBounds(24, 222, 600, 206);
+            gameCard.SetBounds(24, 222, 600, 234);
             var folderLabel = new Label { Text = "Steam's Counter-Strike Nexon folder", AutoSize = true, ForeColor = Theme.Muted, Location = new Point(18, 42) };
             gameBox.SetBounds(18, 62, 466, 26);
             Theme.Dark(gameBox);
@@ -83,11 +84,13 @@ namespace CsnzLauncher
             versionLabel.ForeColor = Theme.Muted;
             onlineBox.SetBounds(16, 144, 570, 26);
             onlineBox.BackColor = Theme.Panel;
-            detailBox.SetBounds(16, 172, 570, 26);
+            lanBox.SetBounds(16, 172, 570, 26);
+            lanBox.BackColor = Theme.Panel;
+            detailBox.SetBounds(16, 200, 570, 26);
             detailBox.BackColor = Theme.Panel;
             foreach (Control c in new Control[] { folderLabel, gameState, getGame, versionLabel })
                 c.BackColor = Theme.Panel;
-            gameCard.Controls.AddRange(new Control[] { folderLabel, gameBox, browseButton, gameState, getGame, versionLabel, onlineBox, detailBox });
+            gameCard.Controls.AddRange(new Control[] { folderLabel, gameBox, browseButton, gameState, getGame, versionLabel, onlineBox, lanBox, detailBox });
 
             // the actions
             playButton.SetBounds(648, 222, 308, 100);
@@ -108,7 +111,7 @@ namespace CsnzLauncher
             RefreshAutoButton();
 
             // the log
-            logCard.SetBounds(24, 440, 932, 178);
+            logCard.SetBounds(24, 468, 932, 178);
             logBox.SetBounds(16, 40, 900, 124);
             Theme.Dark(logBox);
             logBox.BorderStyle = BorderStyle.None;
@@ -120,6 +123,8 @@ namespace CsnzLauncher
             picturesButton.Click += (s, e) => PicturesClicked();
             onlineBox.Checked = settings.OnlinePlay;
             onlineBox.CheckedChanged += (s, e) => { settings.OnlinePlay = onlineBox.Checked; settings.Save(); onlineBox.Invalidate(); };
+            lanBox.Checked = settings.LanPlay;
+            lanBox.CheckedChanged += (s, e) => { settings.LanPlay = lanBox.Checked; settings.Save(); lanBox.Invalidate(); };
             detailBox.Checked = settings.DetailedLogs;
             detailBox.CheckedChanged += (s, e) =>
             {
@@ -149,6 +154,22 @@ namespace CsnzLauncher
             more.Items.Add(new ToolStripSeparator());
             more.Items.Add("Add the hosts block", null, (s, e) => _ = Run("hosts", () => Hosts.Run("add", Log)));
             more.Items.Add("Remove the hosts block", null, (s, e) => _ = Run("hosts", () => Hosts.Run("remove", Log)));
+            more.Items.Add(new ToolStripSeparator());
+            more.Items.Add("LAN direct IP hosts...", null, (s, e) =>
+            {
+                var value = DarkBox.Prompt(this,
+                    "Optional comma-separated IP addresses for LAN/VPN hosts when UDP broadcast doesn't cross subnets (e.g. 192.168.1.50, 100.64.0.5:30201). Leave empty for automatic LAN discovery only.",
+                    "LAN direct IP hosts", settings.LanPeers);
+                if (value == null)
+                    return;
+                settings.LanPeers = value.Trim();
+                settings.Save();
+                int count = Runner.CountPeers(settings.LanPeers);
+                Log(count == 0 ? "LAN direct IP hosts cleared (automatic LAN discovery only)." :
+                                 $"LAN direct IP hosts saved ({count} host{(count == 1 ? "" : "s")}); takes effect on the next Play.");
+            });
+            more.Items.Add("Allow LAN play in Windows Firewall", null, (s, e) => _ = Run("firewall", () => Firewall.Run("add", Log)));
+            more.Items.Add("Remove LAN firewall rules", null, (s, e) => _ = Run("firewall", () => Firewall.Run("remove", Log)));
             more.Items.Add(new ToolStripSeparator());
             more.Items.Add("Open the mod's folder", null, (s, e) => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
             more.Items.Add("Open the project on GitHub", null, (s, e) => Process.Start(GitHub.PageUrl));
@@ -975,19 +996,19 @@ namespace CsnzLauncher
             music.FadeOut();
             Process server = null, bridge = null;
             bool crashed = false;
-            bool online = settings.OnlinePlay, verbose = settings.DetailedLogs;
+            bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
-            Log($"{LogBundle.PlayMark} {DateTime.Now:yyyy-MM-dd HH:mm:ss}: mod v{Paths.InstalledVersion()?.ToString(3)}, online play {(online ? "on" : "off")}, detailed logs {(verbose ? "on" : "off")} ===");
+            Log($"{LogBundle.PlayMark} {DateTime.Now:yyyy-MM-dd HH:mm:ss}: mod v{Paths.InstalledVersion()?.ToString(3)}, online play {(online ? "on" : "off")}, LAN play {(lan ? "on" : "off")}, detailed logs {(verbose ? "on" : "off")} ===");
             WindowState = FormWindowState.Minimized;
             bool played = await Run("Play", () =>
             {
                 Certificates.Ensure(Log);
                 Patcher.Apply(game, Log);
                 SteamApi.UseEmulatorIfNotSteam(game, Log); // the archive.org copy: starts without the game on the Steam account
-                // online play off, or Steam closed: the game plays without Steam (the bridge then uses the online lobby only)
+                // online play off, or Steam closed: the game plays without Steam (the bridge then uses LAN and/or the online lobby)
                 bool steamOpen = Runner.SteamOpen();
                 if (online && !steamOpen)
-                    Log("Steam isn't open: the game starts without Steam, and online play goes through the online lobby.");
+                    Log("Steam isn't open: the game starts without Steam, and online play goes through the online lobby" + (lan ? " and LAN." : "."));
                 SteamApi.ForPlayMode(game, online && steamOpen, Log);
                 Display.Write(game, settings, Log);        // field of view and frame rate for botassist
                 Display.DpiAware(game, Log);               // Windows display scaling over 100% doesn't zoom the game in
@@ -997,8 +1018,8 @@ namespace CsnzLauncher
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
                     server = Runner.StartServer(Log, verbose);
-                if (online)
-                    bridge = Runner.StartBridge(game, Log, verbose);
+                if (online || lan)
+                    bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
                     Runner.StartGame(game, Log);
@@ -1210,6 +1231,9 @@ namespace CsnzLauncher
             // the hosts block, run by the launcher itself with administrator rights (Hosts.Run starts it)
             if (args.Length == 2 && args[0] == "--hosts")
                 Environment.Exit(Hosts.Edit(args[1]));
+            // Windows Firewall rules for LAN play (Firewall.Run starts it)
+            if (args.Length == 2 && args[0] == "--firewall")
+                Environment.Exit(Firewall.Edit(args[1]));
             // the game's helpers left running after it, closed by the launcher itself with administrator rights
             // (Leftovers.CloseAfterGame starts it)
             if (args.Length == 2 && args[0] == "--close-leftovers")
