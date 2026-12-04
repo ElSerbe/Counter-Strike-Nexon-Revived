@@ -55,8 +55,10 @@ namespace CsnzLauncher
     {
         public string GamePath = "";
         public string TokenProtected = ""; // a GitHub token, encrypted for this Windows user (DPAPI)
-        public bool OnlinePlay = true;      // the Steam bridge runs with the server (offline play works without it)
-        public bool DetailedLogs = true;    // the server and the bridge log every packet (--verbose), for bug reports (on by default from v1.1.45)
+        public bool OnlinePlay = true;      // Steam / online lobby in the bridge (offline play works without it)
+        public bool LanPlay = true;         // local network discovery & direct LAN links (works offline and alongside Steam)
+        public string LanPeers = "";        // optional comma-separated direct IP[:port] hosts for routed subnets / VPNs
+        public bool DetailedLogs = true;    // the server and the Steam bridge log every packet (--verbose), for bug reports (on by default from v1.1.45)
         public bool DetailedLogsDefaulted;  // v1.1.45 turned detailed logs on once for settings saved before it
         public int Fov;                     // the game's field of view (default_fov): 0 = the game's own (90)
         public bool FpsUncapped;            // fps_max 1000 instead of the game's 101
@@ -730,6 +732,73 @@ namespace CsnzLauncher
         }
     }
 
+    // ------------------------------------------------------------ Windows Firewall rules for LAN play (CSNZ-SteamBridge.exe)
+    public static class Firewall
+    {
+        const string RuleTcp = "CSNZ Revived LAN (TCP)";
+        const string RuleUdp = "CSNZ Revived LAN (UDP)";
+
+        public static bool Run(string action, Logger log)
+        {
+            var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--firewall " + (action == "remove" ? "remove" : "add"))
+            {
+                UseShellExecute = true,
+                Verb = "runas",
+                WorkingDirectory = Paths.Root,
+            };
+            try
+            {
+                using (var p = Process.Start(psi))
+                {
+                    p.WaitForExit();
+                    log($"Windows Firewall: {action} {(p.ExitCode == 0 ? "done" : "failed")}");
+                    return p.ExitCode == 0;
+                }
+            }
+            catch (System.ComponentModel.Win32Exception)
+            {
+                log("Windows Firewall: Windows' permission prompt was cancelled.");
+                return false;
+            }
+        }
+
+        static int Netsh(string arguments)
+        {
+            var psi = new ProcessStartInfo("netsh", arguments)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using (var p = Process.Start(psi))
+            {
+                p.WaitForExit(15000);
+                return p.ExitCode;
+            }
+        }
+
+        public static int Edit(string action)
+        {
+            try
+            {
+                Netsh($"advfirewall firewall delete rule name=\"{RuleTcp}\"");
+                Netsh($"advfirewall firewall delete rule name=\"{RuleUdp}\"");
+                if (action == "add")
+                {
+                    var exe = Paths.BridgeExe.Replace("\"", "");
+                    int r1 = Netsh($"advfirewall firewall add rule name=\"{RuleTcp}\" dir=in action=allow program=\"{exe}\" enable=yes protocol=TCP profile=private,domain");
+                    int r2 = Netsh($"advfirewall firewall add rule name=\"{RuleUdp}\" dir=in action=allow program=\"{exe}\" enable=yes protocol=UDP profile=private,domain");
+                    return (r1 == 0 && r2 == 0) ? 0 : 1;
+                }
+                return 0;
+            }
+            catch (Exception ex)
+            {
+                try { File.AppendAllText(Path.Combine(Paths.LogDir, "launcher.log"), $"{DateTime.Now:yyyy-MM-dd HH:mm:ss} firewall: {ex.Message}{Environment.NewLine}"); } catch { }
+                return 1;
+            }
+        }
+    }
+
     // ------------------------------------------------------------ the server's TLS certificate (made on this PC, never shipped)
     public static class Certificates
     {
@@ -892,25 +961,57 @@ namespace CsnzLauncher
             return false;
         }
 
-        // online play: the bridge. With Steam open: Spacewar lobbies + P2P tunnels to other players' servers, and the online
-        // lobby (Cloudflare) too; without Steam (v1.1.49): the online lobby only. Null when it can't run.
-        public static Process StartBridge(string game, Logger log, bool verbose = false)
+        static string SanitizePeers(string raw)
         {
+            if (string.IsNullOrWhiteSpace(raw))
+                return "";
+            var clean = raw.Split(new[] { ',', ';', '\r', '\n', ' ' }, StringSplitOptions.RemoveEmptyEntries)
+                .Select(s => s.Trim())
+                .Where(s => s.Length > 0 && s.All(c => char.IsLetterOrDigit(c) || c == '.' || c == ':' || c == '-'))
+                .Distinct()
+                .ToList();
+            return string.Join(",", clean);
+        }
+
+        public static int CountPeers(string raw) => string.IsNullOrWhiteSpace(raw) ? 0 : SanitizePeers(raw).Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Length;
+
+        // online & LAN play: the bridge. Online uses Steam (Spacewar) + Cloudflare lobby; LAN runs local UDP discovery
+        // and direct TCP/UDP links (works completely offline without Steam, and accelerates LAN peers alongside Steam).
+        public static Process StartBridge(string game, Logger log, bool online, bool lan, string lanPeers = "", bool verbose = false)
+        {
+            if (!online && !lan)
+                return null;
             if (!File.Exists(Paths.BridgeExe))
             {
-                log("Online play: the bridge isn't installed.");
+                log((online ? "Online" : "LAN") + " play: the bridge isn't installed.");
                 return null;
             }
-            bool steam = SteamOpen();
+            bool steam = online && SteamOpen();
             var steamApi = steam ? SteamApi.ForBridge(game, log) : null;
             var data = Path.Combine(Paths.ServerBin, "Data");
             try { File.Delete(Path.Combine(data, "SteamBridge.stop")); } catch { }
-            var args = (steamApi != null ? $"--steam-api \"{steamApi}\"" : "--no-steam") +
-                $" --data \"{data}\" --log \"{Path.Combine(Paths.LogDir, "steambridge.log")}\"" + (verbose ? " --verbose" : "");
+            var sb = new StringBuilder();
+            if (!online)
+                sb.Append("--no-steam --no-online");
+            else if (steamApi != null)
+                sb.Append($"--steam-api \"{steamApi}\"");
+            else
+                sb.Append("--no-steam");
+            if (lan)
+            {
+                sb.Append(" --lan");
+                var peers = SanitizePeers(lanPeers);
+                if (peers.Length > 0)
+                    sb.Append($" --lan-peers \"{peers}\"");
+            }
+            sb.Append($" --data \"{data}\" --log \"{Path.Combine(Paths.LogDir, "steambridge.log")}\"");
+            if (verbose)
+                sb.Append(" --verbose");
+            var args = sb.ToString();
             // Steam run as administrator only lets programs that run as administrator in (a player's bridge failed every
             // time, 2026-11-27, while the game, which runs as administrator, used Steam fine): the bridge asks for it too
             var psi = new ProcessStartInfo(Paths.BridgeExe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Paths.BridgeExe) };
-            if (steamApi != null && SteamElevated() && !Elevation.Self())
+            if (online && steamApi != null && SteamElevated() && !Elevation.Self())
             {
                 log("Steam runs as administrator: the online bridge asks Windows for administrator rights too, or Steam doesn't let it in. " +
                     "(Opening Steam normally avoids the question.)");
@@ -922,23 +1023,27 @@ namespace CsnzLauncher
                 try { p = Process.Start(psi); }
                 catch (System.ComponentModel.Win32Exception) when (psi.Verb == "runas")
                 {
-                    log("Online play: administrator rights for the bridge were refused, so Steam won't let it in: only the online lobby works this time.");
+                    log("Online play: administrator rights for the bridge were refused, so Steam won't let it in: continuing without Steam.");
                     psi = new ProcessStartInfo(Paths.BridgeExe, args) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = Path.GetDirectoryName(Paths.BridgeExe) };
                     p = Process.Start(psi);
                 }
-                Thread.Sleep(3000);
+                Thread.Sleep(online ? 3000 : 1200);
                 if (p.HasExited)
                 {
-                    log("Online play is off this time: see mod\\logs\\steambridge.log. Offline play works as always.");
+                    log((online ? "Online" : "LAN") + " play is off this time: see mod\\logs\\steambridge.log. Offline play works as always.");
                     return null;
                 }
-                log(steamApi != null ? "Online play: the bridge is running (Steam and the online lobby). Other players' rooms show up in Game lobby." :
-                    "Online play: the bridge is running without Steam (the online lobby). Other players' rooms show up in Game lobby.");
+                if (!online)
+                    log("LAN play: the bridge is running in offline LAN mode (no Steam or internet required). LAN rooms show up in Game lobby.");
+                else if (steamApi != null)
+                    log("Online play: the bridge is running (Steam, the online lobby" + (lan ? ", and LAN" : "") + "). Other players' rooms show up in Game lobby.");
+                else
+                    log("Online play: the bridge is running without Steam (the online lobby" + (lan ? " and LAN" : "") + "). Other players' rooms show up in Game lobby.");
                 return p;
             }
             catch (Exception ex)
             {
-                log("Online play: the bridge didn't start: " + ex.Message);
+                log((online ? "Online" : "LAN") + " play: the bridge didn't start: " + ex.Message);
                 return null;
             }
         }
@@ -1062,10 +1167,11 @@ namespace CsnzLauncher
             try { if (hasGame && File.Exists(Paths.PatchList)) sb.AppendLine("game state: " + Patcher.Check(game)); } catch (Exception ex) { sb.AppendLine("game state: " + ex.Message); }
             try { sb.AppendLine("hosts block: " + (Hosts.HasBlock() ? "yes" : "no")); } catch { }
             try { if (hasGame) sb.AppendLine("game's steam_api.dll: " + (SteamApi.IsValves(SteamApi.InGame(game)) ? "Valve's" : "not Valve's (an emulator?)") + ", kept copy for the Steam bridge: " + (SteamApi.IsValves(SteamApi.Kept) ? "yes" : "no")); } catch { }
-            sb.AppendLine("online play: " + (settings.OnlinePlay ? "on" : "off") + ", detailed logs: " + (settings.DetailedLogs ? "on" : "off"));
+            sb.AppendLine("online play: " + (settings.OnlinePlay ? "on" : "off") + ", LAN play: " + (settings.LanPlay ? "on" : "off") +
+                ", LAN direct peers: " + Runner.CountPeers(settings.LanPeers) + ", detailed logs: " + (settings.DetailedLogs ? "on" : "off"));
 
             Section(sb, "Launcher", Path.Combine(Paths.LogDir, "launcher.log"), 600, PlayMark);
-            Section(sb, "Steam bridge", Path.Combine(Paths.LogDir, "steambridge.log"), 4000, "Steam bridge starting");
+            Section(sb, "Steam bridge", Path.Combine(Paths.LogDir, "steambridge.log"), 4000, "Bridge starting");
             Section(sb, "Local server", Path.Combine(Paths.Mod, "server", "server.log"), 4000);
             if (hasGame)
             {

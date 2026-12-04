@@ -53,13 +53,14 @@ namespace SteamBridge
             ServerPort += n; FirstTunnelPort += n; LastTunnelPort += n; JoinerUdpBase += n; HostUdpBase += n; HomeServerPort += n;
         }
 
-        volatile Steam steam;  // null without Steam (the online lobby only, or after Steam exited)
+        volatile Steam steam;  // null without Steam (the online lobby or LAN only, or after Steam exited)
         readonly CloudNet cloud; // null without the online lobby
-        readonly ulong MyID;   // the Steam ID, or the online lobby id without Steam
+        readonly LanNet lan;     // null without LAN play
+        readonly ulong MyID;   // the Steam ID, or the persistent 0x02... id from CloudIdentity.json without Steam
         string MyName;
-        // how each other PC is reached: true = the online lobby, false = Steam (the net its last message came through,
-        // or the one its room listing came from)
-        readonly ConcurrentDictionary<ulong, bool> via = new ConcurrentDictionary<ulong, bool>();
+        enum Transport { Steam, Cloud, Lan }
+        // how each other PC is reached (Lan > Steam > Cloud; updated from room listings and incoming traffic)
+        readonly ConcurrentDictionary<ulong, Transport> via = new ConcurrentDictionary<ulong, Transport>();
         readonly string dataDir, apiUrl;
         readonly bool loopback;
         readonly Action<string> log;
@@ -92,9 +93,11 @@ namespace SteamBridge
             public DateTime NextPing, LastPong, FirstPing, LastPingSent;
             public bool SilentLogged;
             public double PingMs = -1; // smoothed round trip of PING/PONG, -1 before the first PONG
-            public string Route = ""; // "direct", "relay", "connecting" or "" (GetP2PSessionState, CloudNet.Route)
+            public string Route = ""; // "lan", "direct", "relay", "connecting" or "" (LanNet, GetP2PSessionState, CloudNet.Route)
             public bool LinkLogged;
-            public bool Cloud;        // listed by the online lobby (not a Steam lobby): reached through it
+            public Transport Via;      // active transport for this host (Lan > Steam > Cloud)
+            public DateTime LanSeen;   // when LAN last saw them
+            public DateTime CloudSeen; // when the online lobby last listed them
             public DateTime SteamSeen; // when a Steam lobby last listed them
             public DateTime SteamPong; // the last PONG that came through Steam
             public bool SteamFailed;   // Steam never connected to their PC: the online lobby carries them (SteamOrCloud)
@@ -203,8 +206,14 @@ namespace SteamBridge
         string PeerName(ulong peer) => names.TryGetValue(peer, out var n) && !string.IsNullOrEmpty(n) ? n : peer.ToString();
         string LinkState(ulong peer)
         {
-            if (!loopback && IsCloud(peer))
-                return cloud.State(peer, PeerName(peer));
+            if (!loopback)
+            {
+                var t = TransportFor(peer);
+                if (t == Transport.Lan && lan != null)
+                    return lan.State(peer, PeerName(peer));
+                if (t == Transport.Cloud && cloud != null)
+                    return cloud.State(peer, PeerName(peer));
+            }
             if (loopback || steam == null || !Native.SteamAPI_ISteamNetworking_GetP2PSessionState(steam.Networking, peer, out var s))
                 return "Steam connection to " + PeerName(peer) + ": no state";
             string how = s.ConnectionActive != 0 ? (s.UsingRelay != 0 ? "through Steam's relay" : "direct") :
@@ -219,7 +228,7 @@ namespace SteamBridge
         readonly Dictionary<ulong, DateTime> linkBacklogLogged = new Dictionary<ulong, DateTime>();
         void WatchLinks()
         {
-            if (loopback)
+            if (loopback || steam == null)
                 return;
             var peers = new HashSet<ulong>(conns.Values.Where(c => !c.Closed).Select(c => c.Peer));
             foreach (var m in outMail)
@@ -228,7 +237,7 @@ namespace SteamBridge
             var now = DateTime.UtcNow;
             foreach (var peer in peers)
             {
-                if (IsCloud(peer))
+                if (TransportFor(peer) != Transport.Steam)
                     continue;
                 if (!Native.SteamAPI_ISteamNetworking_GetP2PSessionState(steam.Networking, peer, out var s) || s.ConnectionActive == 0)
                     continue;
@@ -301,7 +310,13 @@ namespace SteamBridge
             {
                 if (!loopback && !AnswersPing(h))
                     continue;
-                if (!loopback && h.Cloud)
+                if (!loopback && h.Via == Transport.Lan)
+                {
+                    h.Route = lan != null ? lan.Route(h.SteamID) : "";
+                    if (h.Route != "lan")
+                        continue;
+                }
+                else if (!loopback && h.Via == Transport.Cloud)
                 {
                     cloud.Want(h.SteamID, true);
                     h.Route = cloud.Route(h.SteamID);
@@ -311,16 +326,16 @@ namespace SteamBridge
                     if (h.Route != "direct")
                         continue;
                 }
-                else if (!loopback)
+                else if (!loopback && steam != null)
                 {
                     Accept(h.SteamID);
                     if (Native.SteamAPI_ISteamNetworking_GetP2PSessionState(steam.Networking, h.SteamID, out var s))
                         h.Route = s.ConnectionActive != 0 ? (s.UsingRelay != 0 ? "relay" : "direct") : s.Connecting != 0 ? "connecting" : "";
                 }
                 // (the online lobby's relay delivers at once: a direct link only matters for the match traffic)
-                if (!loopback && !h.Cloud && SteamOrCloud(h, now))
+                if (!loopback && h.Via == Transport.Steam && SteamOrCloud(h, now))
                     continue;
-                bool linked = loopback || h.Route == "direct" || h.Route == "relay" || (h.Cloud && h.Route == "connecting");
+                bool linked = loopback || h.Route == "lan" || h.Route == "direct" || h.Route == "relay" || (h.Via == Transport.Cloud && h.Route == "connecting");
                 bool waiting = h.FirstPing != DateTime.MinValue && h.LastPong < h.LastPingSent;
                 if (now < h.NextPing || (!linked && waiting && (now - h.LastPingSent).TotalSeconds < 30))
                     continue;
@@ -334,7 +349,7 @@ namespace SteamBridge
                 if (loopback)
                     loop.Enqueue(Tuple.Create(MyID, msg));
                 else
-                    SendRaw(h.SteamID, msg);
+                    SendOn(h.SteamID, msg, h.Via);
                 if (!h.SilentLogged && !loopback && h.LastPong == DateTime.MinValue && (now - h.FirstPing).TotalSeconds >= 60 && AnswersPing(h))
                 {
                     h.SilentLogged = true;
@@ -353,9 +368,9 @@ namespace SteamBridge
                 (now - h.FirstPing).TotalSeconds < 20 || !cloud.Hosts().Any(c => c.ID == h.SteamID))
                 return false;
             h.SteamFailed = true;
-            h.Cloud = true;
+            h.Via = Transport.Cloud;
             h.Joined = true;
-            via[h.SteamID] = true;
+            via[h.SteamID] = Transport.Cloud;
             h.FirstPing = h.LastPong = h.LastPingSent = h.NextPing = DateTime.MinValue;
             h.PingMs = -1;
             h.LinkLogged = h.SilentLogged = false;
@@ -375,11 +390,12 @@ namespace SteamBridge
             if (!h.LinkLogged)
             {
                 h.LinkLogged = true;
-                log((h.Cloud ? "Online" : "Steam") + " connection to " + h.Name + " ready" + (h.Route != "" ? " (" + (h.Route == "relay" ? (h.Cloud ? "through the online lobby's relay" : "through Steam's relay") : h.Route) + ")" : "") +
+                string kind = h.Via == Transport.Lan ? "LAN" : h.Via == Transport.Cloud ? "Online" : "Steam";
+                log(kind + " connection to " + h.Name + " ready" + (h.Route != "" ? " (" + (h.Route == "relay" ? (h.Via == Transport.Cloud ? "through the online lobby's relay" : "through Steam's relay") : h.Route) + ")" : "") +
                     " after " + (now - h.FirstPing).TotalSeconds.ToString("0") + " s, ping " + ms.ToString("0") + " ms");
             }
             h.LastPong = now;
-            if (!h.Cloud)
+            if (h.Via == Transport.Steam)
                 h.SteamPong = now;
             // the first PONG after a slow connection carries the connection's time, not the ping
             if (ms > 3000 && h.PingMs < 0)
@@ -390,7 +406,7 @@ namespace SteamBridge
         // hosts on v1.1.48 or later answer PING
         static bool AnswersPing(Host h)
         {
-            if (h.Cloud)
+            if (h.Via == Transport.Lan || h.Via == Transport.Cloud)
                 return true;
             var v = (h.Version ?? "").Split('.');
             if (v.Length < 3 || !int.TryParse(v[0], out int a) || !int.TryParse(v[1], out int b) || !int.TryParse(v[2], out int c))
@@ -398,10 +414,16 @@ namespace SteamBridge
             return a > 1 || (a == 1 && (b > 1 || (b == 1 && c >= 48)));
         }
 
-        // after the host's name in the room list: " (85 ms)", or " (connecting...)" while Steam is still making the
-        // connection to a host that answers PING; nothing for older hosts
+        // after the host's name in the room list: " (LAN, 1 ms)", " (85 ms)", or " (connecting...)" while Steam is still making
+        // the connection to a host that answers PING; nothing for older hosts
         static string LinkTag(Host h)
         {
+            if (h.Via == Transport.Lan)
+            {
+                if (h.PingMs >= 0 && (DateTime.UtcNow - h.LastPong).TotalSeconds < 30)
+                    return " (LAN, " + Math.Round(h.PingMs) + " ms)";
+                return " (LAN)";
+            }
             if (h.PingMs >= 0 && (DateTime.UtcNow - h.LastPong).TotalSeconds < 30)
                 return " (" + Math.Round(h.PingMs) + " ms)";
             if (AnswersPing(h) && h.FirstPing != DateTime.MinValue && (DateTime.UtcNow - h.FirstPing).TotalSeconds >= 3)
@@ -470,10 +492,11 @@ namespace SteamBridge
         readonly ConcurrentQueue<Tuple<ulong, byte[]>> loop = new ConcurrentQueue<Tuple<ulong, byte[]>>();
         const ulong LoopHostSide = 1; // the host side's "peer" in loopback (the joining side's peer is MySteamID)
 
-        public Bridge(Steam steam, CloudNet cloud, ulong myID, string myName, string dataDir, string apiUrl, bool loopback, Action<string> log)
+        public Bridge(Steam steam, CloudNet cloud, LanNet lan, ulong myID, string myName, string dataDir, string apiUrl, bool loopback, Action<string> log)
         {
             this.steam = steam;
             this.cloud = cloud;
+            this.lan = lan;
             MyID = myID;
             MyName = myName;
             this.dataDir = dataDir;
@@ -489,7 +512,7 @@ namespace SteamBridge
         public void Run(Func<bool> keepRunning)
         {
             DateTime nextList = DateTime.MinValue, nextHello = DateTime.MinValue;
-            int cloudSeen = -1;
+            int cloudSeen = -1, lanSeen = -1;
             if (steam != null && steam.IsAlive())
                 lock (Steam.Lock)
                 {
@@ -502,6 +525,11 @@ namespace SteamBridge
                 cloud.NameOf = PeerName;
                 cloud.Start(keepRunning);
                 PublishCloud(); // listed at once (with no rooms until this PC's server answers)
+            }
+            if (lan != null)
+            {
+                lan.Start(keepRunning);
+                PublishLan();
             }
             new Thread(() => ServerLoop(keepRunning)) { IsBackground = true }.Start();
             while (keepRunning())
@@ -518,20 +546,20 @@ namespace SteamBridge
                         myLobby = 0;
                         pendingCreate = 0;
                         pendingList = 0;
-                        foreach (var id in hosts.Where(kv => !kv.Value.Cloud).Select(kv => kv.Key).ToList())
+                        foreach (var id in hosts.Where(kv => kv.Value.Via == Transport.Steam).Select(kv => kv.Key).ToList())
                         {
                             try { hosts[id].Listener?.Stop(); } catch { }
                             CloseUdp(hosts[id].Udp);
                             hosts.Remove(id);
                         }
                         WriteRemoteRooms();
-                        if (cloud == null)
+                        if (cloud == null && lan == null)
                         {
-                            log("Steam is gone and the online lobby is off: stopping the bridge.");
+                            log("Steam is gone and no other transport is active: stopping the bridge.");
                             stopBridge = true;
                         }
                         else
-                            log("Dropped Steam cleanly; continuing on the online lobby only.");
+                            log("Dropped Steam cleanly; continuing on " + (lan != null && cloud != null ? "LAN and the online lobby." : lan != null ? "LAN only." : "the online lobby only."));
                     }
                     if (steam != null)
                     {
@@ -561,9 +589,16 @@ namespace SteamBridge
                             cloudSeen = -1;
                             WantLinks();
                         }
+                        if (lan != null)
+                            lanSeen = -1;
                         ExpireHosts();
                         Prewarm();
                         nextHello = now.AddSeconds(2);
+                    }
+                    if (lan != null && lan.Changed != lanSeen)
+                    {
+                        lanSeen = lan.Changed;
+                        ReadLanHosts();
                     }
                     if (cloud != null && cloud.Changed != cloudSeen)
                     {
@@ -572,20 +607,33 @@ namespace SteamBridge
                     }
                     if (steam != null)
                         ReadP2P();
-                    if (cloud != null)
-                        while (cloud.Inbox.TryDequeue(out var m))
+                    if (lan != null)
+                        while (lan.Inbox.TryDequeue(out var m))
                         {
-                            via[m.Item1] = true;
+                            via[m.Item1] = Transport.Lan;
                             if (m.Item2.Length >= 4 && m.Item2[0] == Udp)
                                 HandleUdp(m.Item1, m.Item2, m.Item2.Length);
                             else if (m.Item2.Length >= 5)
-                                Handle(m.Item1, m.Item2);
+                                Handle(m.Item1, m.Item2, Transport.Lan);
+                        }
+                    if (cloud != null)
+                        while (cloud.Inbox.TryDequeue(out var m))
+                        {
+                            if (lan == null || !lan.HasPeer(m.Item1))
+                                via[m.Item1] = Transport.Cloud;
+                            if (m.Item2.Length >= 4 && m.Item2[0] == Udp)
+                                HandleUdp(m.Item1, m.Item2, m.Item2.Length);
+                            else if (m.Item2.Length >= 5)
+                                Handle(m.Item1, m.Item2, Transport.Cloud);
                         }
                 }
                 if (stopBridge)
                     break;
                 ReadLoopback();
-                Thread.Sleep(cloud != null ? 5 : 15);
+                if (lan != null)
+                    lan.Signal.WaitOne(5);
+                else
+                    Thread.Sleep(cloud != null ? 5 : 15);
             }
             Shutdown();
         }
@@ -607,7 +655,7 @@ namespace SteamBridge
                         WriteIdentity();
                         nextIdentity = now.AddSeconds(10);
                     }
-                    if ((myLobby != 0 || cloud != null) && now >= nextPublish)
+                    if ((myLobby != 0 || cloud != null || lan != null) && now >= nextPublish)
                     {
                         var rooms = ApiGet("/api/rooms", out var error);
                         lock (Steam.Lock)
@@ -628,7 +676,7 @@ namespace SteamBridge
                             PollMail(outbox);
                         nextMail = DateTime.UtcNow.AddMilliseconds(300);
                     }
-                    if ((myLobby != 0 || cloud != null) && now >= nextStudioPublish)
+                    if ((myLobby != 0 || cloud != null || lan != null) && now >= nextStudioPublish)
                     {
                         var catalog = ApiGet("/studio/net/catalog", out _);
                         lock (Steam.Lock)
@@ -693,6 +741,12 @@ namespace SteamBridge
                             steam.SetLobbyData(myLobby, "owner", MyID.ToString());
                             steam.SetLobbyData(myLobby, "name", MyName);
                             steam.SetLobbyData(myLobby, "ver", ModVersion);
+                            if (lan != null)
+                            {
+                                var hints = lan.LocalHints();
+                                if (!string.IsNullOrEmpty(hints))
+                                    steam.SetLobbyData(myLobby, "lan", hints);
+                            }
                             log("Steam lobby " + myLobby + " is open: this PC's rooms are visible to other players.");
                         }
                     }
@@ -755,6 +809,7 @@ namespace SteamBridge
                 return;
             publishedRooms = rooms;
             PublishCloud();
+            PublishLan();
             if (myLobby == 0)
                 return;
             // a lobby value holds up to 8 KB: the room list in pieces
@@ -782,6 +837,13 @@ namespace SteamBridge
             cloud.Publish(data);
         }
 
+        void PublishLan()
+        {
+            if (lan == null)
+                return;
+            lan.Publish(MyName, publishedRooms ?? "", publishedStudio ?? "");
+        }
+
         // without Steam, this PC's name is its player's character name (GET /api/me) once they're logged in
         void ReadMyName(string text)
         {
@@ -796,7 +858,10 @@ namespace SteamBridge
                     MyName = name;
                     log("Online name: " + name);
                     lock (Steam.Lock)
+                    {
                         PublishCloud();
+                        PublishLan();
+                    }
                 }
             }
             catch { }
@@ -809,15 +874,15 @@ namespace SteamBridge
             for (int i = 0; i < n; i++)
             {
                 ulong m = Native.SteamAPI_ISteamMatchmaking_GetLobbyMemberByIndex(steam.Matchmaking, myLobby, i);
-                if (m == 0 || m == MyID)
+                if (m == 0 || m == MyID || (lan != null && lan.HasPeer(m)))
                     continue;
                 Accept(m);
-                SendRaw(m, new byte[] { Hello, 0, 0, 0, 0 });
+                SendOn(m, new byte[] { Hello, 0, 0, 0, 0 }, Transport.Steam);
             }
-            foreach (var h in hosts.Values.Where(h => h.Joined && !h.Cloud))
+            foreach (var h in hosts.Values.Where(h => h.Joined && h.Via == Transport.Steam))
             {
                 Accept(h.SteamID);
-                SendRaw(h.SteamID, new byte[] { Hello, 0, 0, 0, 0 });
+                SendOn(h.SteamID, new byte[] { Hello, 0, 0, 0, 0 }, Transport.Steam);
             }
         }
 
@@ -832,7 +897,19 @@ namespace SteamBridge
                     continue;
                 if (owner == MyID && !loopback)
                     continue;
-                if (hosts.TryGetValue(owner, out var failed) && failed.SteamFailed && failed.Cloud)
+                if (lan != null)
+                {
+                    string lanHint = steam.LobbyData(lobby, "lan");
+                    if (!string.IsNullOrEmpty(lanHint))
+                        lan.TryHint(owner, lanHint);
+                }
+                if (hosts.TryGetValue(owner, out var onLan) && onLan.Via == Transport.Lan && lan != null && lan.HasPeer(owner))
+                {
+                    onLan.Lobby = lobby;
+                    onLan.SteamSeen = DateTime.UtcNow;
+                    continue; // LAN takes priority; keep lobby metadata for fallback
+                }
+                if (hosts.TryGetValue(owner, out var failed) && failed.SteamFailed && failed.Via == Transport.Cloud)
                 {
                     failed.SteamSeen = DateTime.UtcNow;
                     continue; // (the online lobby lists them: SteamOrCloud)
@@ -845,7 +922,7 @@ namespace SteamBridge
                 var studio = new StringBuilder();
                 for (int p = 0; p < sparts; p++)
                     studio.Append(steam.LobbyData(lobby, "studio" + p));
-                var h = SeenHost(owner, false, steam.LobbyData(lobby, "name"), steam.LobbyData(lobby, "ver") ?? "", text.ToString(), studio.ToString());
+                var h = SeenHost(owner, Transport.Steam, steam.LobbyData(lobby, "name"), steam.LobbyData(lobby, "ver") ?? "", text.ToString(), studio.ToString());
                 if (h == null)
                     continue;
                 h.Lobby = lobby;
@@ -856,7 +933,7 @@ namespace SteamBridge
             WriteStudioNet();
         }
 
-        // the online lobby's list (every 2 s, and when it changes). A host this PC also sees in a Steam lobby stays on Steam.
+        // the online lobby's list (every 2 s, and when it changes). Hosts on LAN or Steam stay on their higher-priority transport.
         void ReadCloudHosts()
         {
             var now = DateTime.UtcNow;
@@ -864,21 +941,74 @@ namespace SteamBridge
             {
                 if (c.ID == MyID)
                     continue;
-                if (steam != null && hosts.TryGetValue(c.ID, out var known) && !known.Cloud && !known.SteamFailed && (now - known.SteamSeen).TotalSeconds <= 30)
-                    continue;
+                if (hosts.TryGetValue(c.ID, out var known))
+                {
+                    known.CloudSeen = now;
+                    if (known.Via == Transport.Lan && lan != null && lan.HasPeer(c.ID))
+                        continue;
+                    if (steam != null && known.Via == Transport.Steam && !known.SteamFailed && (now - known.SteamSeen).TotalSeconds <= 30)
+                        continue;
+                }
                 c.Data.TryGetValue("rooms", out var rooms);
                 c.Data.TryGetValue("studio", out var studio);
                 string name = c.Data.TryGetValue("name", out var n) && !string.IsNullOrEmpty(n) ? n : c.Name;
                 string ver = c.Data.TryGetValue("ver", out var v) && !string.IsNullOrEmpty(v) ? v : c.Version;
-                SeenHost(c.ID, true, name, ver, rooms ?? "", studio ?? "");
+                SeenHost(c.ID, Transport.Cloud, name, ver, rooms ?? "", studio ?? "");
             }
             ExpireHosts();
             WriteRemoteRooms();
             WriteStudioNet();
         }
 
-        // a host listed (by a Steam lobby or the online lobby): its local port, rooms and Studio maps
-        Host SeenHost(ulong owner, bool viaCloud, string name, string ver, string roomsText, string studioText)
+        // local network peers (LanNet): highest priority; upgrades Steam/Cloud peers seamlessly and falls back if LAN drops
+        void ReadLanHosts()
+        {
+            var now = DateTime.UtcNow;
+            var activeLan = new HashSet<ulong>();
+            foreach (var lh in lan.Hosts())
+            {
+                if (lh.ID == MyID)
+                    continue;
+                activeLan.Add(lh.ID);
+                string name = string.IsNullOrEmpty(lh.Name) ? ("LAN " + (lh.ID & 0xFFFF).ToString("X4")) : lh.Name;
+                SeenHost(lh.ID, Transport.Lan, name, lh.Version, lh.Rooms ?? "", lh.Studio ?? "");
+            }
+            foreach (var h in hosts.Values.Where(x => x.Via == Transport.Lan && !activeLan.Contains(x.SteamID)).ToList())
+            {
+                if (steam != null && (now - h.SteamSeen).TotalSeconds <= 30)
+                {
+                    h.Via = Transport.Steam;
+                    via[h.SteamID] = Transport.Steam;
+                    h.Route = "";
+                    h.PingMs = -1;
+                    h.LinkLogged = false;
+                    h.NextPing = DateTime.MinValue;
+                    log(h.Name + " left the local network; falling back to Steam.");
+                }
+                else if (cloud != null && (now - h.CloudSeen).TotalSeconds <= 30)
+                {
+                    h.Via = Transport.Cloud;
+                    via[h.SteamID] = Transport.Cloud;
+                    h.Route = "";
+                    h.PingMs = -1;
+                    h.LinkLogged = false;
+                    h.NextPing = DateTime.MinValue;
+                    log(h.Name + " left the local network; falling back to the online lobby.");
+                }
+                else
+                {
+                    h.Seen = DateTime.MinValue;
+                }
+            }
+            ExpireHosts();
+            WriteRemoteRooms();
+            WriteStudioNet();
+        }
+
+        static string TransportLabel(Transport t) => t == Transport.Lan ? "the local network (LAN)" : t == Transport.Cloud ? "the online lobby" : "Steam";
+
+        // a host listed (by LAN, Steam lobby, or the online lobby): its local port, rooms and Studio maps
+        Host SeenHost(ulong owner, Transport viaTransport, string name, string ver, string roomsText, string studioText)
         {
             var now = DateTime.UtcNow;
             if (!hosts.TryGetValue(owner, out var h))
@@ -886,7 +1016,7 @@ namespace SteamBridge
                 int port = FreePort();
                 if (port == 0)
                     return null;
-                h = new Host { SteamID = owner, Port = port };
+                h = new Host { SteamID = owner, Port = port, Via = viaTransport };
                 var host = h;
                 try
                 {
@@ -899,7 +1029,8 @@ namespace SteamBridge
                     return null;
                 }
                 hosts[owner] = h;
-                log("Found " + name + (viaCloud ? " in the online lobby" : "'s Steam lobby") + (ver != "" ? " (v" + ver + ")" : " (before v1.1.44)") +
+                string where = viaTransport == Transport.Lan ? " on the local network (LAN)" : viaTransport == Transport.Cloud ? " in the online lobby" : "'s Steam lobby";
+                log("Found " + name + where + (ver != "" ? " (v" + ver + ")" : " (before v1.1.44)") +
                     ": their rooms go through 127.0.0.1:" + port);
                 int k = port - FirstTunnelPort;
                 h.Udp = OpenUdp(JoinerUdpBase + k * 2, JoinerUdpBase + k * 2 + 1, (portID, from, data, n) =>
@@ -913,12 +1044,26 @@ namespace SteamBridge
                 });
                 new Thread(() => AcceptLoop(host)) { IsBackground = true }.Start();
             }
-            else if (h.Cloud != viaCloud)
-                log(h.Name + " is reached through " + (viaCloud ? "the online lobby" : "Steam") + " now.");
-            h.Cloud = viaCloud;
-            via[owner] = viaCloud;
-            if (viaCloud)
+            else if (h.Via != viaTransport)
+            {
+                log(h.Name + " is reached through " + TransportLabel(viaTransport) + " now.");
+                h.PingMs = -1;
+                h.Route = "";
+                h.LinkLogged = false;
+                h.NextPing = DateTime.MinValue;
+            }
+            h.Via = viaTransport;
+            via[owner] = viaTransport;
+            if (viaTransport == Transport.Lan)
+            {
+                h.Joined = true;
+                h.LanSeen = now;
+            }
+            else if (viaTransport == Transport.Cloud)
+            {
                 h.Joined = true; // (no lobby to join: the online lobby passes everything on)
+                h.CloudSeen = now;
+            }
             else
                 h.SteamSeen = now;
             h.Name = name;
@@ -951,7 +1096,7 @@ namespace SteamBridge
             {
                 try { h.Listener.Stop(); } catch { }
                 CloseUdp(h.Udp);
-                if (h.Joined && !h.Cloud && !loopback && steam != null)
+                if (h.Joined && h.Via == Transport.Steam && !loopback && steam != null)
                     Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, h.Lobby);
                 hosts.Remove(h.SteamID);
                 log(h.Name + " isn't hosting anymore.");
@@ -963,10 +1108,10 @@ namespace SteamBridge
         void WantLinks()
         {
             foreach (var r in remotes.Keys)
-                if (IsCloud(r))
+                if (TransportFor(r) == Transport.Cloud)
                     cloud.Want(r);
             foreach (var c in conns.Values)
-                if (!c.Closed && IsCloud(c.Peer))
+                if (!c.Closed && TransportFor(c.Peer) == Transport.Cloud)
                     cloud.Want(c.Peer);
         }
 
@@ -989,7 +1134,7 @@ namespace SteamBridge
                         { "vid", FirstVirtualRoom + (h.Port - FirstTunnelPort) * 100 + rid % 100 },
                         { "rid", rid }, { "port", h.Port }, { "host", h.Name ?? "" }, { "hostID", h.SteamID.ToString() }, { "version", h.Version ?? "" }, { "entry", r["entry"] },
                         { "ping", h.PingMs < 0 ? -1 : (int)Math.Round(h.PingMs) }, { "route", h.Route }, { "tag", LinkTag(h) },
-                        { "via", h.Cloud ? "online" : "steam" } });
+                        { "via", h.Via == Transport.Lan ? "lan" : h.Via == Transport.Cloud ? "online" : "steam" } });
                 }
             WriteJson("RemoteRooms.json", new Dictionary<string, object> { { "rooms", rooms } });
         }
@@ -998,6 +1143,7 @@ namespace SteamBridge
         {
             WriteJson("SteamIdentity.json", new Dictionary<string, object> {
                 { "steamID", MyID.ToString() }, { "name", MyName }, { "steam", steam != null }, { "online", cloud != null && cloud.Connected },
+                { "lan", lan != null },
                 { "updated", (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds } });
         }
 
@@ -1031,13 +1177,13 @@ namespace SteamBridge
                 conns[Key(peer, id)] = c;
                 lock (Steam.Lock)
                 {
-                    if (!loopback && !h.Cloud && !h.Joined && h.PendingJoin == 0)
+                    if (!loopback && h.Via == Transport.Steam && !h.Joined && h.PendingJoin == 0 && steam != null)
                         h.PendingJoin = Native.SteamAPI_ISteamMatchmaking_JoinLobby(steam.Matchmaking, h.Lobby);
                 }
                 // the host accepts the P2P session of its lobby's members: wait for the lobby (up to 10 s)
-                for (int i = 0; i < 200 && !loopback && !h.Joined; i++)
+                for (int i = 0; i < 200 && !loopback && h.Via == Transport.Steam && !h.Joined; i++)
                     Thread.Sleep(50);
-                log("Game connection " + id + " to " + h.Name + "'s server" + (loopback ? " (loopback)" : h.Cloud ? " (online lobby)" : ""));
+                log("Game connection " + id + " to " + h.Name + "'s server" + (loopback ? " (loopback)" : h.Via == Transport.Lan ? " (LAN)" : h.Via == Transport.Cloud ? " (online lobby)" : ""));
                 // the game waits for the server's first message: no answer at all counts as stuck too
                 c.SentAt = DateTime.UtcNow;
                 c.AwaitingReply = true;
@@ -1103,9 +1249,18 @@ namespace SteamBridge
                 SendRaw(peer, msg);
         }
 
-        void SendRaw(ulong peer, byte[] msg)
+        void SendRaw(ulong peer, byte[] msg) => SendOn(peer, msg, TransportFor(peer));
+
+        void SendOn(ulong peer, byte[] msg, Transport t)
         {
-            if (IsCloud(peer))
+            if (t == Transport.Lan && lan != null)
+            {
+                bool reliable = msg[0] != Ping && msg[0] != Pong;
+                if (!lan.Send(peer, msg, reliable) && reliable)
+                    Detail("LAN send to " + PeerName(peer) + " failed (peer not connected)");
+                return;
+            }
+            if (t == Transport.Cloud && cloud != null)
             {
                 // PING and PONG may go straight to the other PC (the room list's ping of the direct link); the rest is ordered
                 bool reliable = msg[0] != Ping && msg[0] != Pong;
@@ -1119,21 +1274,26 @@ namespace SteamBridge
                 log("P2P send to " + peer + " failed");
         }
 
-        // through the online lobby or through Steam: the net the peer's room listing or last message came through; without
-        // Steam always the online lobby, without the online lobby always Steam
-        bool IsCloud(ulong peer)
+        // Active transport for a peer: Lan > Steam > Cloud.
+        Transport TransportFor(ulong peer)
         {
-            if (cloud == null)
-                return false;
-            if (steam == null)
-                return true;
-            return via.TryGetValue(peer, out var c) && c;
+            if (lan != null && lan.HasPeer(peer))
+                return Transport.Lan;
+            if (via.TryGetValue(peer, out var t))
+            {
+                if (t == Transport.Lan && lan != null) return Transport.Lan;
+                if (t == Transport.Steam && steam != null) return Transport.Steam;
+                if (t == Transport.Cloud && cloud != null) return Transport.Cloud;
+            }
+            if (steam != null) return Transport.Steam;
+            if (cloud != null) return Transport.Cloud;
+            return Transport.Lan;
         }
 
-        // Steam: a P2P session with this PC is welcome (nothing to do for the online lobby's PCs)
+        // Steam: a P2P session with this PC is welcome (nothing to do for LAN or online lobby peers)
         void Accept(ulong peer)
         {
-            if (steam != null && !loopback && !IsCloud(peer))
+            if (steam != null && !loopback && TransportFor(peer) == Transport.Steam)
                 Native.SteamAPI_ISteamNetworking_AcceptP2PSessionWithUser(steam.Networking, peer);
         }
 
@@ -1144,7 +1304,8 @@ namespace SteamBridge
             {
                 if (!Native.SteamAPI_ISteamNetworking_ReadP2PPacket(steam.Networking, p2pBuf, (uint)p2pBuf.Length, out usize, out ulong ufrom, 1) || usize < 4)
                     break;
-                via[ufrom] = false;
+                if (lan == null || !lan.HasPeer(ufrom))
+                    via[ufrom] = Transport.Steam;
                 HandleUdp(ufrom, p2pBuf, (int)usize);
             }
             while (Native.SteamAPI_ISteamNetworking_IsP2PPacketAvailable(steam.Networking, out uint size, 0))
@@ -1153,22 +1314,22 @@ namespace SteamBridge
                     break;
                 var msg = new byte[size];
                 Buffer.BlockCopy(p2pBuf, 0, msg, 0, (int)size);
-                if (msg[0] != Hello)
-                    via[from] = false;
-                Handle(from, msg);
+                if (msg[0] != Hello && (lan == null || !lan.HasPeer(from)))
+                    via[from] = Transport.Steam;
+                Handle(from, msg, Transport.Steam);
             }
         }
 
         void ReadLoopback()
         {
             while (loop.TryDequeue(out var m))
-                Handle(m.Item1, m.Item2);
+                Handle(m.Item1, m.Item2, Transport.Steam);
             while (udpLoop.TryDequeue(out var u))
                 HandleUdp(u.Item1, u.Item2, u.Item2.Length);
         }
 
         // a P2P message from peer
-        void Handle(ulong peer, byte[] msg)
+        void Handle(ulong peer, byte[] msg, Transport fromTransport)
         {
             byte type = msg[0];
             uint id = BitConverter.ToUInt32(msg, 1);
@@ -1178,15 +1339,14 @@ namespace SteamBridge
             switch (type)
             {
                 case Ping:
-                    // answered at once (callers hold Steam.Lock, or run the loopback queue); not through the online
-                    // lobby's relay (bridges up to v1.1.52 sent it there every 5 s: see Prewarm)
-                    if (!loopback && IsCloud(peer) && cloud.Route(peer) != "direct")
+                    // answered at once on the same transport it arrived on; not through the online lobby's relay
+                    if (!loopback && fromTransport == Transport.Cloud && cloud != null && cloud.Route(peer) != "direct")
                         break;
                     msg[0] = Pong;
                     if (loopback)
                         loop.Enqueue(Tuple.Create(peer == LoopHostSide ? MyID : LoopHostSide, msg));
                     else
-                        SendRaw(peer, msg);
+                        SendOn(peer, msg, fromTransport);
                     break;
                 case Pong:
                     HandlePong(loopback ? MyID : peer, msg);
@@ -1318,7 +1478,7 @@ namespace SteamBridge
                 }
                 // a host's server takes P2P only from its lobby's members: join it first
                 var h = hosts.Values.FirstOrDefault(x => x.SteamID == m.To);
-                if (h != null && !h.Joined && !h.Cloud && !loopback)
+                if (h != null && !h.Joined && h.Via == Transport.Steam && !loopback && steam != null)
                 {
                     if (h.PendingJoin == 0)
                         h.PendingJoin = Native.SteamAPI_ISteamMatchmaking_JoinLobby(steam.Matchmaking, h.Lobby);
@@ -1477,6 +1637,7 @@ namespace SteamBridge
                 return;
             publishedStudio = catalog;
             PublishCloud();
+            PublishLan();
             if (myLobby == 0)
                 return;
             var parts = new List<string>();
@@ -1785,7 +1946,13 @@ namespace SteamBridge
                 udpLoop.Enqueue(Tuple.Create(peer == LoopHostSide ? MyID : LoopHostSide, msg));
                 return;
             }
-            if (IsCloud(peer))
+            var t = TransportFor(peer);
+            if (t == Transport.Lan && lan != null)
+            {
+                lan.Send(peer, msg, msg.Length > UnreliableMax);
+                return;
+            }
+            if (t == Transport.Cloud && cloud != null)
             {
                 cloud.Send(peer, msg, msg.Length > UnreliableMax);
                 return;
@@ -1860,8 +2027,11 @@ namespace SteamBridge
                 reportedTo = udpToPeer;
                 reportedFrom = udpFromPeer;
                 reportedDropped = udpDropped;
+                var extra = new List<string>();
+                if (lan != null) extra.Add(lan.Totals());
+                if (cloud != null) extra.Add(cloud.Totals());
                 log("UDP: " + udpToPeer + " match packets sent to the other PC, " + udpFromPeer + " received, " + udpDropped + " dropped" +
-                    (cloud != null ? " (" + cloud.Totals() + ")" : ""));
+                    (extra.Count > 0 ? " (" + string.Join("; ", extra) + ")" : ""));
             }
             if (text == null)
                 return;
@@ -1916,6 +2086,7 @@ namespace SteamBridge
 
         void Shutdown()
         {
+            lan?.Stop();
             foreach (var c in conns.Values.ToList())
                 CloseConn(c);
             foreach (var h in hosts.Values)
@@ -1931,7 +2102,7 @@ namespace SteamBridge
                 {
                     if (myLobby != 0)
                         Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, myLobby);
-                    foreach (var h in hosts.Values.Where(h => h.Joined && !h.Cloud))
+                    foreach (var h in hosts.Values.Where(h => h.Joined && h.Via == Transport.Steam))
                         Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, h.Lobby);
                 }
             }
@@ -1967,31 +2138,36 @@ namespace SteamBridge
             var dataDir = Arg("--data");
             bool useSteam = steamApi != null && !args.Contains("--no-steam");
             string lobbyUrl = args.Contains("--no-online") ? null : Arg("--online", DefaultLobby);
-            if (dataDir == null || (!useSteam && lobbyUrl == null))
+            bool useLan = args.Contains("--lan") && !args.Contains("--no-lan");
+            if (dataDir == null || (!useSteam && lobbyUrl == null && !useLan))
             {
                 Console.WriteLine("CSNZ-SteamBridge.exe --data <server Data folder> [--steam-api <game Bin\\steam_api.dll>] [--no-steam] " +
-                    "[--online wss://<online lobby>/ws] [--no-online] [--api http://127.0.0.1:30080] [--log file] [--loopback] [--verbose] [--port-shift N]");
+                    "[--online wss://<online lobby>/ws] [--no-online] [--lan] [--lan-port N] [--lan-udp-port N] [--lan-discovery-port N] " +
+                    "[--lan-peers ip[:port],...] [--api http://127.0.0.1:30080] [--log file] [--loopback] [--verbose] [--port-shift N]");
                 return 2;
             }
             if (int.TryParse(Arg("--port-shift"), out int shift) && shift != 0)
                 Bridge.ShiftPorts(shift);
             // Spacewar: Steam's free test app, so every player can use lobbies and P2P
             Directory.SetCurrentDirectory(exeDir);
-            File.WriteAllText(Path.Combine(exeDir, "steam_appid.txt"), "480");
+            if (useSteam)
+                File.WriteAllText(Path.Combine(exeDir, "steam_appid.txt"), "480");
 
             Log("Bridge starting" + (args.Contains("--loopback") ? " (loopback test)" : "") + (args.Contains("--verbose") ? " (detailed logs)" : "") +
-                (useSteam ? "" : " (without Steam)") + (lobbyUrl == null ? " (without the online lobby)" : ""));
+                (useSteam ? "" : " (without Steam)") + (lobbyUrl == null ? " (without the online lobby)" : "") + (useLan ? " (LAN on)" : ""));
             Steam steam = useSteam ? Steam.Start(steamApi, Log) : null;
             if (steam != null)
                 Log("Steam user " + steam.MyName + " (" + steam.MySteamID + ")");
-            else if (lobbyUrl == null)
+            else if (lobbyUrl == null && !useLan)
             {
                 Log("Online play is off for this session; offline play works as always.");
                 return 1;
             }
+            else if (lobbyUrl != null)
+                Log(useSteam ? "Steam isn't there: online play goes through the online lobby" + (useLan ? " and LAN." : " only (players without Steam, and the ones with it).") :
+                               "Steam is off: online play goes through the online lobby" + (useLan ? " and LAN." : " only."));
             else
-                Log(useSteam ? "Steam isn't there: online play goes through the online lobby only (players without Steam, and the ones with it)." :
-                               "Steam is off: online play goes through the online lobby only.");
+                Log("Running in offline LAN mode (no Steam, no internet required).");
             if (args.Contains("--loopback") && steam == null)
             {
                 Log("The loopback test needs Steam.");
@@ -1999,16 +2175,30 @@ namespace SteamBridge
             }
 
             CloudNet cloud = null;
+            LanNet lan = null;
             ulong myID = steam?.MySteamID ?? 0;
             string myName = steam?.MyName;
-            if (lobbyUrl != null)
+            string secret = null;
+            if (lobbyUrl != null || (useLan && myID == 0))
             {
-                CloudNet.LoadIdentity(dataDir, myID, out ulong cloudID, out string secret, Log);
-                myID = cloudID;
+                CloudNet.LoadIdentity(dataDir, myID, out ulong loadedId, out secret, Log);
+                myID = loadedId;
                 if (myName == null)
                     myName = "Player " + (myID & 0xFFFF).ToString("X4");
+            }
+            if (lobbyUrl != null)
+            {
                 cloud = new CloudNet(lobbyUrl, myID, secret, Bridge.ModVersionText, Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
                 cloud.NoDirect = args.Contains("--no-direct");
+            }
+            if (useLan)
+            {
+                int.TryParse(Arg("--lan-discovery-port"), out int lanDiscPort);
+                int.TryParse(Arg("--lan-port"), out int lanTcpPort);
+                int.TryParse(Arg("--lan-udp-port"), out int lanUdpPort);
+                var lanPeerList = LanNet.ParsePeerList(Arg("--lan-peers"));
+                lan = new LanNet(myID, myName, Bridge.ModVersionText, lanDiscPort, lanTcpPort, lanUdpPort, lanPeerList,
+                    Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
             }
 
             bool running = true;
@@ -2016,7 +2206,7 @@ namespace SteamBridge
             // stops by itself when the stop file appears (the launcher's way to end it cleanly)
             var stopFile = Path.Combine(dataDir, "SteamBridge.stop");
             try { File.Delete(stopFile); } catch { }
-            var bridge = new Bridge(steam, cloud, myID, myName, dataDir, Arg("--api", "http://127.0.0.1:30080"), args.Contains("--loopback"), Log) { Verbose = args.Contains("--verbose") };
+            var bridge = new Bridge(steam, cloud, lan, myID, myName, dataDir, Arg("--api", "http://127.0.0.1:30080"), args.Contains("--loopback"), Log) { Verbose = args.Contains("--verbose") };
             try
             {
                 bridge.Run(() => running && !File.Exists(stopFile));
