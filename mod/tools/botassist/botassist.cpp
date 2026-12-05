@@ -5144,6 +5144,7 @@ static AddBotFn g_AddBot;
 static const int MODE_ZOMBIE_GIANT = 30; // Zombie Giant: see HookZombieGiant
 static void MarkZgPlayers();
 static int g_consoleBotAdd = 0; // inside "bot_add" / "bot_add_t" / "bot_add_ct" typed in the console
+static int g_consoleBotKick = 0; // inside "bot_kick" typed in the console
 // Inside a player's "DSBot" command (HookedClientCommand). Hide-Out's (modes 41, 48, 55) V menu, Set route > Call bot,
 // sends "DSBot Add <route 1-3> <zombie>"; mp.dll's handler (0x10746760) asks the bot manager for a bot, CCSBotManager
 // vfunc 0x8 (0x11306ac0) = BotAddCommand(0, 0), and when it gets none it stops without a word (0x1074686d). The room's
@@ -6198,6 +6199,13 @@ static void ConsoleBotAdd()
     g_consoleBotAdd--;
 }
 
+static void ConsoleBotKick()
+{
+    g_consoleBotKick++;
+    ((void (*)())(MP_BOT_COMMAND + g_mpDelta))();
+    g_consoleBotKick--;
+}
+
 static bool IsEmptyHandler(void (*fn)())
 {
     unsigned char* p = (unsigned char*)fn;
@@ -6375,6 +6383,8 @@ static void InstallConsoleCommands()
         for (auto b : botAdds)
             if (!_stricmp(c->name, b) && c->fn == botCommand)
                 c->fn = ConsoleBotAdd, patched++;
+        if (!_stricmp(c->name, "bot_kick") && c->fn == botCommand)
+            c->fn = ConsoleBotKick, patched++;
     }
     if (!give)
     {
@@ -8557,6 +8567,97 @@ static bool DetourClientCommand(unsigned char* fn)
     memcpy(fn, patch, 10);
     VirtualProtect(fn, 10, old, &old);
     FlushInstructionCache(GetCurrentProcess(), fn, 10);
+    return true;
+}
+
+static bool SafeEdictNameAndTeam(void* edict, const char* name, bool* nameMatch, int* outTeam)
+{
+    *nameMatch = false;
+    *outTeam = 0;
+    if (!edict || g_edictToVars < 0)
+        return false;
+    __try
+    {
+        const char* cur = String(F<int>(Vars(edict), EV_NETNAME));
+        if (cur && !strcmp(cur, name))
+            *nameMatch = true;
+        if (g_edictToPrivate >= 0)
+            *outTeam = TeamOf(edict);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+// In one-team co-op modes (Zombie Scenario, Zombie Shelter Co-op, etc.), mp.dll's old bot manager can hit a
+// split-quota path that budgets half the room for CT (e.g. 10 / 2 = 5 seats including the host) and kicks
+// the remaining friendly bots via ServerCommand("kick \"<name>\"\n") (issue #162). Refuse automatic mp.dll
+// kicks of active room AI players on the co-op team; console bot_kick, kick, KickForJoiners, and wrong-team
+// T kicks continue to run normally.
+static bool CoopQuotaKickRefused(const char* cmd, DWORD ret)
+{
+    if (!cfg.enabled || !cmd || g_consoleBotKick || !CoopOneTeam() || !g_matchKnown || _strnicmp(cmd, "kick ", 5))
+        return false;
+    const char* p = cmd + 5;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    std::string name;
+    if (*p == '"')
+    {
+        p++;
+        const char* end = strchr(p, '"');
+        if (end)
+            name.assign(p, end - p);
+    }
+    else
+    {
+        const char* end = p;
+        while (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n' && *end != ';')
+            end++;
+        name.assign(p, end - p);
+    }
+    if (name.empty())
+        return false;
+    bool isRoomBot = false;
+    int team = 0;
+    EnterCriticalSection(&g_matchLock);
+    for (auto& m : g_matchBots)
+    {
+        if (m.fakePlayer || m.gone)
+            continue;
+        bool nameMatch = m.name == name;
+        int botTeam = 0;
+        if (m.edict)
+        {
+            bool edictMatch = false;
+            SafeEdictNameAndTeam(m.edict, name.c_str(), &edictMatch, &botTeam);
+            nameMatch |= edictMatch;
+        }
+        if (nameMatch)
+        {
+            isRoomBot = true;
+            team = botTeam;
+            break;
+        }
+    }
+    LeaveCriticalSection(&g_matchLock);
+    if (!isRoomBot || team == 1)
+        return false;
+    static int loggedLevel = -1;
+    static std::vector<std::string> logged;
+    if (loggedLevel != g_nav.level)
+    {
+        loggedLevel = g_nav.level;
+        logged.clear();
+    }
+    if (std::find(logged.begin(), logged.end(), name) == logged.end() && logged.size() < 64)
+    {
+        logged.push_back(name);
+        Log("co-op quota kick of '%s' from mp:%08lx refused (room AI player)", name.c_str(),
+            ret >= g_mpLo && ret < g_mpHi ? ret - g_mpDelta : ret);
+    }
     return true;
 }
 

@@ -1491,8 +1491,12 @@ static void LogServerCommand(const char* cmd)
     Log("SERVER COMMAND '%s'; stack:%s", c.c_str(), trace);
 }
 
+static bool CoopQuotaKickRefused(const char* cmd, DWORD ret);
+
 static void HookedServerCommand(const char* cmd)
 {
+    DWORD ret = (DWORD)_ReturnAddress();
+    bool refused = false;
     __try
     {
         static int reports = 0;
@@ -1501,9 +1505,11 @@ static void HookedServerCommand(const char* cmd)
             reports++;
             LogServerCommand(cmd);
         }
+        refused = CoopQuotaKickRefused(cmd, ret);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
-    g_ServerCommandOrig(cmd);
+    if (!refused)
+        g_ServerCommandOrig(cmd);
 }
 
 // pev flags worth naming in the census
