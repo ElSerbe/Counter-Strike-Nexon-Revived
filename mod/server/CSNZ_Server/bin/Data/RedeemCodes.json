@@ -157,6 +157,56 @@
 				{ "ItemID": 2632, "Count": 1 },                 // Jackpot Point Box
 				{ "ItemID": 2618, "Count": 3 }                  // Epic Edition Weapon Selection Box (ItemRewards.json: pick an Epic weapon)
 			]
+		},
+		// (2026-12-05) thanks for 10,000 downloads
+		"10000DOWNLOADS": {
+			"Message": "Thank you for 10,000 downloads! Decoders, 5 of every Zombie Scenario add-on, Dominique, a zombie skin, a Skill Perk, a nameplate, five weapons and Point Coupons added.",
+			"Items": [
+				{ "ItemID": 9707, "Count": 5 },                 // All-Star Decoder
+				{ "ItemID": 9084, "Count": 10 },                // Weapon Paint Decoder
+				{ "ItemID": 8310, "Count": 5 },                 // Rare Decoder
+				{ "ItemID": 975, "Count": 10 },                 // Top 50 Premium Decoder
+				// 5 of each of the 28 Zombie Scenario add-ons (3619-3646, see MissionAddons.json)
+				{ "ItemID": 3619, "Count": 5 }, { "ItemID": 3620, "Count": 5 }, { "ItemID": 3621, "Count": 5 }, { "ItemID": 3622, "Count": 5 },
+				{ "ItemID": 3623, "Count": 5 }, { "ItemID": 3624, "Count": 5 }, { "ItemID": 3625, "Count": 5 }, { "ItemID": 3626, "Count": 5 },
+				{ "ItemID": 3627, "Count": 5 }, { "ItemID": 3628, "Count": 5 }, { "ItemID": 3629, "Count": 5 }, { "ItemID": 3630, "Count": 5 },
+				{ "ItemID": 3631, "Count": 5 }, { "ItemID": 3632, "Count": 5 }, { "ItemID": 3633, "Count": 5 }, { "ItemID": 3634, "Count": 5 },
+				{ "ItemID": 3635, "Count": 5 }, { "ItemID": 3636, "Count": 5 }, { "ItemID": 3637, "Count": 5 }, { "ItemID": 3638, "Count": 5 },
+				{ "ItemID": 3639, "Count": 5 }, { "ItemID": 3640, "Count": 5 }, { "ItemID": 3641, "Count": 5 }, { "ItemID": 3642, "Count": 5 },
+				{ "ItemID": 3643, "Count": 5 }, { "ItemID": 3644, "Count": 5 }, { "ItemID": 3645, "Count": 5 }, { "ItemID": 3646, "Count": 5 },
+				{ "ItemID": 735, "Count": 1 },                  // Dominique (CT)
+				{ "ItemID": 2822, "Count": 1, "Days": 15 },     // Epic Decoder Ticket, 15 days: an Epic Decoder a day
+				{ "ItemID": 9280, "Count": 1 },                 // Norse Sting Finger (y25s2resiskin, zombie skin)
+				{ "ItemID": 9524, "Count": 1 },                 // Last Man Standing Skill Perk (Skillperk_Human_Last_Standing_Or)
+				{ "ItemID": 9598, "Count": 1 },                 // CSN Black Nameplate (lobbyBG216)
+				{ "ItemID": 553, "Count": 1 },                  // AK-74U
+				{ "ItemID": 262, "Count": 1 },                  // MP7A1 Extended Mag
+				{ "ItemID": 722, "Count": 1 },                  // M1918 BAR
+				{ "ItemID": 697, "Count": 1 },                  // Galil Maverick
+				{ "ItemID": 8319, "Count": 1 },                 // AK-47 60R (ak47L, the rifle)
+				{ "ItemID": 1030, "Count": 10 }                 // Point Coupon Lv. 1 (100 points)
+			]
+		},
+		"PATREON5": {
+			"Hash": "e4bd1b8ba465f32946924fbe310dc2e9b2858f1074ecb0118f2781686700c222", // the code is secret (given on Patreon)
+			"Message": "Thank you for your support! 15 of every Zombie Scenario add-on, Rare and Top 50 Premium Decoders, Sonya Lycanthrope, Pirate Michaela, a zombie skin, Giga Vision Glasses and a nameplate added.",
+			"Items": [
+				// 15 of each of the 28 Zombie Scenario add-ons
+				{ "ItemID": 3619, "Count": 15 }, { "ItemID": 3620, "Count": 15 }, { "ItemID": 3621, "Count": 15 }, { "ItemID": 3622, "Count": 15 },
+				{ "ItemID": 3623, "Count": 15 }, { "ItemID": 3624, "Count": 15 }, { "ItemID": 3625, "Count": 15 }, { "ItemID": 3626, "Count": 15 },
+				{ "ItemID": 3627, "Count": 15 }, { "ItemID": 3628, "Count": 15 }, { "ItemID": 3629, "Count": 15 }, { "ItemID": 3630, "Count": 15 },
+				{ "ItemID": 3631, "Count": 15 }, { "ItemID": 3632, "Count": 15 }, { "ItemID": 3633, "Count": 15 }, { "ItemID": 3634, "Count": 15 },
+				{ "ItemID": 3635, "Count": 15 }, { "ItemID": 3636, "Count": 15 }, { "ItemID": 3637, "Count": 15 }, { "ItemID": 3638, "Count": 15 },
+				{ "ItemID": 3639, "Count": 15 }, { "ItemID": 3640, "Count": 15 }, { "ItemID": 3641, "Count": 15 }, { "ItemID": 3642, "Count": 15 },
+				{ "ItemID": 3643, "Count": 15 }, { "ItemID": 3644, "Count": 15 }, { "ItemID": 3645, "Count": 15 }, { "ItemID": 3646, "Count": 15 },
+				{ "ItemID": 8310, "Count": 25 },                // Rare Decoder
+				{ "ItemID": 975, "Count": 20 },                 // Top 50 Premium Decoder
+				{ "ItemID": 8084, "Count": 1 },                 // Sonya Lycanthrope (CT)
+				{ "ItemID": 8180, "Count": 1 },                 // Pirate Michaela (T)
+				{ "ItemID": 8028, "Count": 1 },                 // Evolution Level 3 Stamper (zombie skin)
+				{ "ItemID": 9678, "Count": 1 },                 // Giga Vision Glasses (beamguncos_head)
+				{ "ItemID": 8778, "Count": 1 }                  // Neon Nameplate (lobbyBG068)
+			]
 		}
 	}
 }
