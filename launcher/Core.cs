@@ -56,7 +56,8 @@ namespace CsnzLauncher
         public string GamePath = "";
         public string TokenProtected = ""; // a GitHub token, encrypted for this Windows user (DPAPI)
         public bool OnlinePlay = true;      // Steam / online lobby in the bridge (offline play works without it)
-        public bool LanPlay = true;         // local network discovery & direct LAN links (works offline and alongside Steam)
+        public bool LanPlay;                // local network discovery & direct LAN links (works offline and alongside Steam); off
+                                            // by default: it listens on the network, so Windows asks about its firewall
         public string LanPeers = "";        // optional comma-separated direct IP[:port] hosts for routed subnets / VPNs
         public bool DetailedLogs = true;    // the server and the Steam bridge log every packet (--verbose), for bug reports (on by default from v1.1.45)
         public bool DetailedLogsDefaulted;  // v1.1.45 turned detailed logs on once for settings saved before it
