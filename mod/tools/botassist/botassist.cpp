@@ -4156,6 +4156,21 @@ static void UpdateTeams(void* anyPlayer)
         else if (flags & FL_FAKECLIENT)
             wrong.push_back(e);
     });
+    // keep bot_max_human_team raised if mp.dll reset it to 4 (or bots were added via bot_add / Bot Settings)
+    int wantBots = (int)wrong.size();
+    if (g_matchKnown)
+    {
+        int roomBots = 0;
+        EnterCriticalSection(&g_matchLock);
+        for (auto& m : g_matchBots)
+            if (!m.fakePlayer && !m.gone)
+                roomBots++;
+        LeaveCriticalSection(&g_matchLock);
+        if (roomBots > wantBots)
+            wantBots = roomBots;
+    }
+    if (wantBots > 0)
+        RaiseHumanTeamCap(wantBots);
     g_humanTeam = humanTeam;
     if (!humanTeam)
         return;
@@ -5141,6 +5156,11 @@ static int RoomBotQuota(int team, const char* which)
         return team;
     if (g_consoleBotAdd)
     {
+        if (CoopOneTeam())
+        {
+            const char* cur = g_CVarGetString("bot_max_human_team");
+            RaiseHumanTeamCap((cur ? atoi(cur) : 0) + 1);
+        }
         Log("console bot_add (%s, team %d): added past the room's AI players", which, team);
         return team;
     }
