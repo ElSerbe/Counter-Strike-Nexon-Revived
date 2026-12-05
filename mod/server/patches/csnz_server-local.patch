@@ -3848,7 +3848,7 @@ index 24d1ccc..6cc8c8a 100644
  	{
  	}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..fd72b6d 100644
+index ad8d88a..a4d7bd4 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,11 @@
@@ -3863,7 +3863,29 @@ index ad8d88a..fd72b6d 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -169,6 +171,10 @@ bool CItemManager::LoadRewards()
+@@ -162,13 +164,31 @@ bool CItemManager::LoadRewards()
+ 								rewardItem.selectID = rewardSelectID++;
+ 
+ 							rewardItem.itemID = stoi(iItem.key());
+-							rewardItem.count = jItem.value("Count", 1);
+ 							rewardItem.duration = jItem.value("Duration", 0);
+ 
++							// offline build: "Count": [min, max] = one entry per amount, so the pick is the item and an
++							// amount of that range (the Zombie Scenario add-ons of the supply boxes, 1-2)
++							if (jItem.contains("Count") && jItem["Count"].is_array() && jItem["Count"].size() == 2)
++							{
++								int lo = max(1, jItem["Count"][0].get<int>());
++								int hi = max(lo, jItem["Count"][1].get<int>());
++								for (int c = lo; c <= hi; c++)
++								{
++									rewardItem.count = c;
++									rewardItemRandom.items.push_back(rewardItem);
++								}
++								continue;
++							}
++							rewardItem.count = jItem.value("Count", 1);
++
+ 							rewardItemRandom.items.push_back(rewardItem);
  						}
  						rewardItemsRandom.items.push_back(rewardItemRandom);
  					}
@@ -3874,7 +3896,7 @@ index ad8d88a..fd72b6d 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +417,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +431,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -3898,7 +3920,7 @@ index ad8d88a..fd72b6d 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,14 +635,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,14 +649,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -3916,7 +3938,7 @@ index ad8d88a..fd72b6d 100644
  		OnDisassembleRequest(user, msg);
  		break;
  	}
-@@ -660,12 +686,21 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -660,12 +700,21 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		break;
  	default:
  		Logger().Warn("Packet_Item type %d is not implemented\n", type);
@@ -3938,7 +3960,7 @@ index ad8d88a..fd72b6d 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +718,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +732,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -3953,7 +3975,7 @@ index ad8d88a..fd72b6d 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -738,10 +781,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -738,10 +795,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -3965,7 +3987,7 @@ index ad8d88a..fd72b6d 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -1364,8 +1406,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1420,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -3976,7 +3998,7 @@ index ad8d88a..fd72b6d 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1492,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1506,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -3985,7 +4007,7 @@ index ad8d88a..fd72b6d 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1942,7 +1986,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2000,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -3994,7 +4016,7 @@ index ad8d88a..fd72b6d 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,18 +2083,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,18 +2097,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -4015,7 +4037,7 @@ index ad8d88a..fd72b6d 100644
  
  	return true;
  }
-@@ -2859,6 +2893,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2907,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -4095,7 +4117,7 @@ index ad8d88a..fd72b6d 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2981,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2995,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -5176,10 +5198,10 @@ index 0000000..1a0e4c5
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..e9284bb
+index 0000000..6230530
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,594 @@
+@@ -0,0 +1,604 @@
 +#include "missionmanager.h"
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
@@ -5485,6 +5507,16 @@ index 0000000..e9284bb
 +		: uniform_int_distribution<int>(m_AddonMin, m_AddonMax)(rng);
 +	if (g_ItemManager.AddItem(user->GetID(), user, a.itemID, count, 0) != ITEM_ADD_SUCCESS)
 +		return "";
++	// the game's reward window too, with the add-on's own icon: which one came
++	RewardNotice notice = {};
++	notice.status = true;
++	RewardItem item = {};
++	item.itemID = a.itemID;
++	item.count = count;
++	notice.items.push_back(item);
++	g_PacketManager.SendUMsgRewardNotice(user->GetExtendedSocket(), notice, "Zombie Scenario add-on",
++		va("A bonus for your %s: %d x %s.", small ? "daily order" : k == "weekly" ? "weekly order" : k == "request" ? "mission request"
++			: "family mission", count, a.name.c_str()), false);
 +	Logger().Info("MissionManager: %s gets %d x %s (item %d) from a %s\n", user->GetUsername().c_str(), count, a.name.c_str(),
 +		a.itemID, small ? "daily order" : k == "weekly" ? "weekly order" : k == "request" ? "mission request" : "family mission");
 +	return va("%dx %s", count, a.name.c_str());

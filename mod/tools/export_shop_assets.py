@@ -10,8 +10,8 @@ viewer's COSTUME_ROOTS). Zombie skins are whole zombie models (models/player/<re
 
 Usage:
   python export_shop_assets.py            items of the battle passes (Data/Warbonds.json), the Black Market
-                                          (Data/Missions.json), the Rift Exchange (Data/RiftExchange.json)
-                                          and every character
+                                          (Data/Missions.json), the Rift Exchange (Data/RiftExchange.json),
+                                          the bonus decoders and Zombie Scenario add-ons, and every character
   python export_shop_assets.py --all      every weapon and character in Item.csv
 Writes web/shop/icons/<itemID>.png, web/shop/models/* (+ models/index.json) and
 server/CSNZ_Server/bin/Data/ItemNames.json.
@@ -145,6 +145,16 @@ def decoder_item_ids():
         cfg = json.loads(re.sub(r"//[^\n]*", "", open(box, encoding="utf-8").read()))
         ids |= {int(k) for k in cfg if k.isdigit()}
     return ids
+
+
+def addon_item_ids():
+    """The Zombie Scenario add-ons the missions, the bingo and the supply boxes give (Data/MissionAddons.json), shown on the
+    Missions page. None is sold in the shop, so they had no icon."""
+    path = os.path.join(SERVER_DATA, "MissionAddons.json")
+    if not os.path.exists(path):
+        return set()
+    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
+    return {d["Item"] for d in cfg.get("Items", []) if d.get("Item")}
 
 
 def warbond_art():
@@ -580,7 +590,7 @@ def main():
     if "--all" in sys.argv:
         wanted = [i for i, it in items.items() if it["class"] in ("Equipment", "Class")]
     else:
-        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() |
+        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() |
                         {i for i, it in items.items() if it["class"] == "Class"})
     available = nar_files()
 

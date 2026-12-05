@@ -1566,14 +1566,16 @@ namespace CsnzLauncher
                         set.Add(int.Parse(m.Groups[1].Value));
                 }
                 catch { }
-            // the bonus decoders of orders and mission requests, shown on the Missions page (v1.1.52)
-            try
-            {
-                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
-                             File.ReadAllText(Path.Combine(data, "DailyDecoders.json")), "\"Item\"\\s*:\\s*(\\d+)"))
-                    set.Add(int.Parse(m.Groups[1].Value));
-            }
-            catch { }
+            // the bonus decoders of orders and mission requests (v1.1.52) and the Zombie Scenario add-ons (v1.1.64), shown on
+            // the Missions page
+            foreach (var f in new[] { "DailyDecoders.json", "MissionAddons.json" })
+                try
+                {
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                                 File.ReadAllText(Path.Combine(data, f)), "\"Item\"\\s*:\\s*(\\d+)"))
+                        set.Add(int.Parse(m.Groups[1].Value));
+                }
+                catch { }
             return set;
         }
 
