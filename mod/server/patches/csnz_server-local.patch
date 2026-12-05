@@ -102,7 +102,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..2b41726 100644
+index e96eb5f..66c16b5 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -355,6 +355,18 @@ struct RewardItem
@@ -135,7 +135,16 @@ index e96eb5f..2b41726 100644
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -1441,6 +1457,70 @@ enum UserSurveyAnswerResult
+@@ -835,6 +851,8 @@ enum RoomStatus
+ #define	UFLAG_LOW_EXP				(1<<5)
+ #define	UFLAG_LOW_CASH				(1<<6)
+ #define	UFLAG_LOW_POINTS			(1<<7)
++// most medals (points) an account can hold (the user, 2026-12-05)
++#define USER_POINTS_MAX 5000
+ #define	UFLAG_LOW_STAT				(1<<8)
+ #define UFLAG_LOW_LOCATION			(1<<9)
+ #define	UFLAG_LOW_CASH2				(1<<10)
+@@ -1441,6 +1459,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -206,7 +215,7 @@ index e96eb5f..2b41726 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1800,7 @@ struct RandomWeapon
+@@ -1720,6 +1802,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -10296,7 +10305,7 @@ index ee72a34..6b6beac 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..25f927a 100644
+index ed5fefb..0abe12f 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -10317,7 +10326,25 @@ index ed5fefb..25f927a 100644
  			return false;
  
  		DropSessions();
-@@ -3010,7 +3012,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
+@@ -2085,6 +2087,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+ 			if (character.lowFlag & UFLAG_LOW_POINTS)
+ 			{
+ 				character.points = statement.getColumn(index++);
++				// medals held are capped (the user, 2026-12-05): older accounts with more show and keep the cap
++				character.points = min<int64_t>(character.points, USER_POINTS_MAX);
+ 			}
+ 			if (character.lowFlag & UFLAG_LOW_STAT)
+ 			{
+@@ -2203,6 +2207,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
+ 		}
+ 		if (character.lowFlag & UFLAG_LOW_POINTS)
+ 		{
++			// every change of the medals ends here: none goes past the cap (the caller's copy too, so the client shows it)
++			character.points = min<int64_t>(character.points, USER_POINTS_MAX);
+ 			statement.bind(index++, character.points);
+ 		}
+ 		if (character.lowFlag & UFLAG_LOW_STAT)
+@@ -3010,7 +3016,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
  {
  	try
  	{
@@ -10326,7 +10353,7 @@ index ed5fefb..25f927a 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -4101,6 +4103,513 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4101,6 +4107,513 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -10840,7 +10867,7 @@ index ed5fefb..25f927a 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4707,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4711,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -10849,7 +10876,7 @@ index ed5fefb..25f927a 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4717,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4721,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -10858,7 +10885,7 @@ index ed5fefb..25f927a 100644
  			{
  				return 0;
  			}
-@@ -5900,19 +6409,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6413,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -10897,7 +10924,7 @@ index ed5fefb..25f927a 100644
  			}
  
  			query.reset();
-@@ -6437,7 +6955,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +6959,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
