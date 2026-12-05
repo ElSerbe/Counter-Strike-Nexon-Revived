@@ -287,7 +287,7 @@ namespace CsnzLauncher
             using (var b = new SolidBrush(Checked ? Color.White : Color.FromArgb(170, 180, 180)))
                 g.FillEllipse(b, x, track.Top + 2, track.Height - 4, track.Height - 4);
             using (var tb = new SolidBrush(ForeColor))
-                g.DrawString(Text, Font, tb, new RectangleF(50, 0, Width - 50, Height), new StringFormat { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
+                g.DrawString(Text, Font, tb, new RectangleF(50, 0, Width - 50, Height), new StringFormat(StringFormatFlags.NoWrap) { LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter });
         }
     }
 

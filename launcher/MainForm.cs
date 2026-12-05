@@ -24,11 +24,11 @@ namespace CsnzLauncher
         readonly FlatButton logsButton = new FlatButton { Text = "Logs  \u25BE" };
         readonly FlatButton picturesButton = new FlatButton { Text = "Store assets" };
         readonly ToolTip tips = new ToolTip();
-        readonly Toggle detailBox = new Toggle { Text = "Detailed logs: the server and the Steam bridge log every packet (for bug reports)" };
+        readonly Toggle detailBox = new Toggle { Text = "Detailed logs: every packet, for bug reports" };
         readonly FlatButton patchButton = new FlatButton { Text = "Patch game" };
         readonly FlatButton browseButton = new FlatButton { Text = "Browse" };
-        readonly Toggle onlineBox = new Toggle { Text = "Online play: other players' rooms in Game lobby, yours in theirs (with or without Steam)" };
-        readonly Toggle lanBox = new Toggle { Text = "LAN play: discover and connect to PCs on your local network (works offline without Steam)" };
+        readonly Toggle onlineBox = new Toggle { Text = "Online play: other players' rooms, with or without Steam" };
+        readonly Toggle lanBox = new Toggle { Text = "LAN play: PCs on your local network or VPN" };
         readonly Label gameState = new Label { AutoSize = true };
         readonly LinkLabel getGame = new LinkLabel { Text = "Not installed? Get it free on Steam", AutoSize = true, Visible = false };
         readonly TextBox logBox = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.None, Font = new Font("Consolas", 9) };
@@ -88,6 +88,9 @@ namespace CsnzLauncher
             lanBox.BackColor = Theme.Panel;
             detailBox.SetBounds(16, 200, 570, 26);
             detailBox.BackColor = Theme.Panel;
+            tips.SetToolTip(onlineBox, "Shows other players' rooms in the Game lobby, and yours in theirs. Works with or without Steam.");
+            tips.SetToolTip(lanBox, "Finds and connects to PCs on your local network or VPN. Works offline, without Steam or the internet.");
+            tips.SetToolTip(detailBox, "The server and the Steam bridge log every packet. Turn it on when you report a bug.");
             foreach (Control c in new Control[] { folderLabel, gameState, getGame, versionLabel })
                 c.BackColor = Theme.Panel;
             gameCard.Controls.AddRange(new Control[] { folderLabel, gameBox, browseButton, gameState, getGame, versionLabel, onlineBox, lanBox, detailBox });
