@@ -189,7 +189,7 @@
 		},
 		"PATREON5": {
 			"Hash": "e4bd1b8ba465f32946924fbe310dc2e9b2858f1074ecb0118f2781686700c222", // the code is secret (given on Patreon)
-			"Message": "Thank you for your support! 15 of every Zombie Scenario add-on, Rare and Top 50 Premium Decoders, Sonya Lycanthrope, Pirate Michaela, a zombie skin, Giga Vision Glasses and a nameplate added.",
+			"Message": "Thank you for your support! 15 of every Zombie Scenario add-on, Rare and Top 50 Premium Decoders, Sonya Lycanthrope, Pirate Michaela, a zombie skin, Giga Vision Glasses, a nameplate, AK-47 Paladin, M4A1 Dark Knight and Point Coupons added.",
 			"Items": [
 				// 15 of each of the 28 Zombie Scenario add-ons
 				{ "ItemID": 3619, "Count": 15 }, { "ItemID": 3620, "Count": 15 }, { "ItemID": 3621, "Count": 15 }, { "ItemID": 3622, "Count": 15 },
@@ -205,7 +205,10 @@
 				{ "ItemID": 8180, "Count": 1 },                 // Pirate Michaela (T)
 				{ "ItemID": 8028, "Count": 1 },                 // Evolution Level 3 Stamper (zombie skin)
 				{ "ItemID": 9678, "Count": 1 },                 // Giga Vision Glasses (beamguncos_head)
-				{ "ItemID": 8778, "Count": 1 }                  // Neon Nameplate (lobbyBG068)
+				{ "ItemID": 8778, "Count": 1 },                 // Neon Nameplate (lobbyBG068)
+				{ "ItemID": 810, "Count": 1 },                  // AK-47 Paladin, permanent
+				{ "ItemID": 809, "Count": 1 },                  // M4A1 Dark Knight, permanent
+				{ "ItemID": 1030, "Count": 15 }                 // Point Coupon Lv. 1 (100 points)
 			]
 		}
 	}
