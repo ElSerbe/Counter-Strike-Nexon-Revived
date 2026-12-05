@@ -110,6 +110,18 @@ static void __fastcall HookedIceCreamPrimary(void* helper, void* edx, void* weap
     }
 }
 
+// The Ice Cream Blade's own sounds: its knife has no server code (it runs the Frostblade's, which precaches only the
+// Frostblade's), so the swing sounds HookedIceCreamPrimary plays were never precached and the engine dropped them.
+// (draw and bmode come from the model's own events, played by the client; precached too for the other players.)
+static void IcPrecache(int (*sound)(const char* name))
+{
+    sound("weapons/y25s1runeblade_slash1.wav");
+    sound("weapons/y25s1runeblade_slash2.wav");
+    sound("weapons/y25s1runeblade_wall.wav");
+    sound("weapons/y25s1runeblade_draw.wav");
+    sound("weapons/y25s1runeblade_bmode.wav");
+}
+
 static bool KnifeHelperIsShell(DWORD helper, DWORD delta)
 {
     DWORD* obj = (DWORD*)(helper + delta);
@@ -493,11 +505,15 @@ static bool HoldsIceCreamBlade(unsigned char* player)
 }
 
 // v_y25s1runeblade.mdl has 5 sequences (30 fps): 0 idle (4.03 s), 1 draw (1.03 s), 2 slash1 (1.03 s),
-// 3 slash2 (1.03 s), 4 bmode (1.37 s). Frostblade's helper sends 0..9 (1 = slash1, 2 = draw, 3..6/9 = charge hold,
-// 7..8 = charge release), which played draw on left-click, slash1 on equip, and out-of-bounds indices on right-click.
+// 3 slash2 (1.03 s), 4 bmode (1.37 s, the right-click attack, with its sound and effect). Frostblade's helper sends
+// 0 idle, 1 slash, 2 draw; for the right button (FUN_10da3640 / FUN_10da32e0): 9 = the tap swing, 3 = charge start,
+// 5 = charge hold, 4 = the full charge's area hit, 6 = held after it, 7 = released half-charged, 8 = released after
+// the full charge. The tap and the half-charged release were idle (the user, 2026-12-05: "the right-click attack
+// doesn't show, only the end of the charge"): both are bmode now, the holds send nothing (bmode plays to its end)
+// and the release after the full charge goes back to idle instead of a third bmode. -1 = send nothing.
 static int IceCreamAnim(unsigned char* player, int anim)
 {
-    static const int map[10] = { 0, 2, 1, 0, 0, 0, 0, 4, 4, 0 };
+    static const int map[10] = { 0, 2, 1, -1, 4, -1, -1, 4, 0, 4 };
     static int slashToggle[33] = {};
     if (anim < 0 || anim > 9)
         return 0;
@@ -525,6 +541,8 @@ static void __fastcall HookedSendWeaponAnim(void* weapon, void* edx, int anim, i
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
+    if (anim < 0)
+        return;
     g_sendWeaponAnim(weapon, edx, anim, skiplocal);
 }
 

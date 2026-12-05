@@ -103,6 +103,7 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         SfHuntPrecache(model, sound); // Thunder Flash's missiles & explosions (scifi_weapons.inl)
         SgPrecache(model, sound);    // the Studio guns' objects and blocks (studio_guns.inl)
         CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
+        IcPrecache(sound);           // the Ice Cream Blade's swing sounds (knife_fixes.inl)
         g_drumsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
