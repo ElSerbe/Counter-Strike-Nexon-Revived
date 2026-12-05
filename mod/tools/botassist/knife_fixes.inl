@@ -17,7 +17,9 @@ static const DWORD MP_HELPER_MAGICKNIFE = 0x11c0fa50, MP_HELPER_Y25S1RUNEBLADE =
 static const DWORD MP_HELPER_FROSTBLADE = 0x11c11b14, MP_VT_FROSTBLADE = 0x11864abc, MP_VT_FROSTBLADE_PROP = 0x11864a04;
 static const DWORD MP_HELPER_SFSWORD25 = 0x11ffb454, MP_VT_SFSWORD25 = 0x1186cddc;
 static const int KNIFE_PROP_INDEX = 0x18, KNIFE_PROP_SIZE = 0xba0; // (the Runeblade's data ends where the Frostblade's starts)
-static const int KNIFE_VT_SLOTS = 12, KNIFE_VT_PRIMARY = 7;
+static const int KNIFE_VT_MAX = 64, KNIFE_VT_PRIMARY = 7;
+static const int KNIFE_COPY_EXTRA = 512, KNIFE_COPY_VT = 192; // room after the copied data; the vtable copy's place in it
+static const DWORD MP_TEXT_START = 0x10001000, MP_TEXT_END = 0x1171cdb2; // mp.dll's code (.text)
 static const float FROST_PRI_WAIT = 2.0330f, FROST_PRI_HIT = 0.35f;
 static const float MK_PRI_WAIT = 0.35f, MK_PRI_HIT = 0.10f; // MAGICKNIFE_prop: PriWaitPriMiss=0.35, Param_2=0.10
 static const int MK_WPN_NEXT_PRI = 0x134, MK_WPN_NEXT_PRI_D = 0x138;
@@ -117,6 +119,27 @@ static bool KnifeHelperIsShell(DWORD helper, DWORD delta)
     return vt && Readable(vt + 2, 4) && vt[2] == MP_KNIFE_STUB_DEPLOY + delta;
 }
 
+// A copy of a knife helper's vtable in `room`, with every slot and the RTTI pointer before it. The Frostblade's has
+// 38 slots: copying only 12 left the others null, and the game crashed calling one of them as soon as the knife was
+// bought or given (issues #168 and #170: Ice Cream Blade, Miracle Prism Sword). nullptr when it isn't as expected.
+static DWORD* CopyKnifeVtable(BYTE* room, DWORD delta)
+{
+    DWORD* srcVt = (DWORD*)(MP_VT_FROSTBLADE + delta);
+    int n = 0;
+    while (n < KNIFE_VT_MAX && Readable(srcVt + n, 4) && srcVt[n] >= MP_TEXT_START + delta && srcVt[n] < MP_TEXT_END + delta)
+        n++;
+    if (n <= KNIFE_VT_PRIMARY || n >= KNIFE_VT_MAX || !Readable(srcVt - 1, 4))
+    {
+        Log("melee fix: the Frostblade's vtable doesn't look as expected (%d slots): its swing speed stays", n);
+        return nullptr;
+    }
+    DWORD* vt = (DWORD*)room + 1;
+    vt[-1] = srcVt[-1];
+    memcpy(vt, srcVt, n * sizeof(DWORD));
+    Log("melee fix: Frostblade vtable copied (%d slots)", n);
+    return vt;
+}
+
 // a copy of the Frostblade's helper whose data says knife index `index` (nullptr when it isn't as expected)
 static void* CloneFrostbladeHelper(DWORD delta, int index)
 {
@@ -127,7 +150,7 @@ static void* CloneFrostbladeHelper(DWORD delta, int index)
     if (!data || !Readable(data, KNIFE_PROP_SIZE) || *(DWORD*)data != MP_VT_FROSTBLADE_PROP + delta ||
         *(int*)(data + KNIFE_PROP_INDEX) != 69)
         return nullptr;
-    BYTE* copy = (BYTE*)VirtualAlloc(nullptr, KNIFE_PROP_SIZE + 256, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    BYTE* copy = (BYTE*)VirtualAlloc(nullptr, KNIFE_PROP_SIZE + KNIFE_COPY_EXTRA, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!copy)
         return nullptr;
     memcpy(copy, data, KNIFE_PROP_SIZE);
@@ -149,11 +172,8 @@ static void* CloneFrostbladeHelper(DWORD delta, int index)
     {
         // Miracle Prism Sword: wrap PrimaryAttack to use MAGICKNIFE_prop's 0.35 s swing speed (vs Frostblade's
         // hardcoded 2.033 s) and 0.10 s hit delay, and apply its official PriFullDmg / PriFastDmg / PriDist.
-        DWORD* srcVt = (DWORD*)(MP_VT_FROSTBLADE + delta);
-        if (Readable(srcVt, KNIFE_VT_SLOTS * sizeof(DWORD)))
+        if (DWORD* vtCopy = CopyKnifeVtable(copy + KNIFE_PROP_SIZE + KNIFE_COPY_VT, delta))
         {
-            DWORD* vtCopy = (DWORD*)(copy + KNIFE_PROP_SIZE + 48);
-            memcpy(vtCopy, srcVt, KNIFE_VT_SLOTS * sizeof(DWORD));
             g_frostPrimary = (KnifePrimaryFn)vtCopy[KNIFE_VT_PRIMARY];
             vtCopy[KNIFE_VT_PRIMARY] = (DWORD)(void*)HookedPrismPrimary;
             helper[0] = (DWORD)vtCopy;
@@ -170,11 +190,8 @@ static void* CloneFrostbladeHelper(DWORD delta, int index)
     {
         // Ice Cream Blade: wrap PrimaryAttack to use Y25S1RUNEBLADE_prop's 0.45 s swing speed and 0.12 s hit delay,
         // and apply its official PriDamage (63.0) and PriAttackDist (165.0).
-        DWORD* srcVt = (DWORD*)(MP_VT_FROSTBLADE + delta);
-        if (Readable(srcVt, KNIFE_VT_SLOTS * sizeof(DWORD)))
+        if (DWORD* vtCopy = CopyKnifeVtable(copy + KNIFE_PROP_SIZE + KNIFE_COPY_VT, delta))
         {
-            DWORD* vtCopy = (DWORD*)(copy + KNIFE_PROP_SIZE + 48);
-            memcpy(vtCopy, srcVt, KNIFE_VT_SLOTS * sizeof(DWORD));
             g_frostPrimaryIc = (KnifePrimaryFn)vtCopy[KNIFE_VT_PRIMARY];
             vtCopy[KNIFE_VT_PRIMARY] = (DWORD)(void*)HookedIceCreamPrimary;
             helper[0] = (DWORD)vtCopy;
