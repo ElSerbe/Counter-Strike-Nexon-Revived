@@ -3452,8 +3452,8 @@ static void SfFrame()
         }
     }
     __try
-        SfHuntProjsFrame(now);
     {
+        SfHuntProjsFrame(now);
         SfGnomeProjsFrame(now);
         SfMinesFrame(now);
         SfSatStrikesFrame(now);
