@@ -1,0 +1,45 @@
+{
+	// The Zombie Scenario add-ons (zbsaddonitem, 3619-3646) as a bonus: each daily order done (Warbonds.json Orders, Period
+	// Daily), weekly order done (Period Weekly), mission request claimed (Missions page) and weekly family mission
+	// claimed has these percent chances of also giving one add-on of the list, picked at random, in a random amount.
+	// Read by CMissionManager::RandomAddon. The add-ons aren't sold in the Supply Depot; the bingo's line prizes
+	// (Bingo.json) give them too, 5-10.
+	"DailyOrderChance": 35,
+	"WeeklyOrderChance": 50,
+	"RequestChance": 35,
+	"FamilyMissionChance": 50,
+	// how many: weekly orders, requests and family missions give Count; a daily order, the smallest reward, gives
+	// SmallCount (never fewer than 2)
+	"Count": [5, 10],
+	"SmallCount": [2, 5],
+	"Items": [
+		{ "Item": 3619, "Name": "Reinforced Attack" },
+		{ "Item": 3620, "Name": "Damage Boost" },
+		{ "Item": 3621, "Name": "Tide Tuner" },
+		{ "Item": 3622, "Name": "Shadow Blade" },
+		{ "Item": 3623, "Name": "Survival Instinct" },
+		{ "Item": 3624, "Name": "Extended Magazine" },
+		{ "Item": 3625, "Name": "Explosive Rounds" },
+		{ "Item": 3626, "Name": "Big Spender" },
+		{ "Item": 3627, "Name": "Boss Killer" },
+		{ "Item": 3628, "Name": "Thorns" },
+		{ "Item": 3629, "Name": "Mobile Defense" },
+		{ "Item": 3630, "Name": "Last Stand" },
+		{ "Item": 3631, "Name": "Recovery" },
+		{ "Item": 3632, "Name": "Trap Evasion" },
+		{ "Item": 3633, "Name": "Speed Boost" },
+		{ "Item": 3634, "Name": "Walk Slam" },
+		{ "Item": 3635, "Name": "Slow Resistance" },
+		{ "Item": 3636, "Name": "Medkit Mastery" },
+		{ "Item": 3637, "Name": "Revival Mastery" },
+		{ "Item": 3638, "Name": "Bonus Funds" },
+		{ "Item": 3639, "Name": "Starting Funds" },
+		{ "Item": 3640, "Name": "Weapon Support" },
+		{ "Item": 3641, "Name": "Evasion" },
+		{ "Item": 3642, "Name": "Extra Add-on Slot" },
+		{ "Item": 3643, "Name": "Healer" },
+		{ "Item": 3644, "Name": "Avenger" },
+		{ "Item": 3645, "Name": "Squad Tactics" },
+		{ "Item": 3646, "Name": "Extra Health" }
+	]
+}

@@ -2087,10 +2087,10 @@ index e4e7c83..30aa227 100644
 \ No newline at end of file
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
-index 0000000..15ca4cf
+index 0000000..44894a8
 --- /dev/null
 +++ b/src/manager/familymanager.cpp
-@@ -0,0 +1,903 @@
+@@ -0,0 +1,906 @@
 +// Offline build: Family EXP, level, points and the game's Family Achievements (see familymanager.h).
 +#include "familymanager.h"
 +#include "itemmanager.h"
@@ -2982,13 +2982,16 @@ index 0000000..15ca4cf
 +			g_BingoManager.GiveTickets(user, mission.tickets, NULL);
 +		// now and then a decoder too, like the orders (Data/DailyDecoders.json's list)
 +		string decoder = g_MissionManager.RandomDecoder(user, g_missionDecoderChance, "weekly family mission");
++		string addon = g_MissionManager.RandomAddon(user, "family"); // Data/MissionAddons.json
 +		string what = va("+%d medals", mission.medals);
 +		if (mission.tickets)
 +			what += va(", +%d Bingo Ticket%s", mission.tickets, mission.tickets == 1 ? "" : "s");
 +		if (!mission.items.empty())
 +			what += ", the mission's items";
 +		if (!decoder.empty())
-+			what += ", and a " + decoder + " (Inventory > Decoder)";
++			what += ", a " + decoder + " (Inventory > Decoder)";
++		if (!addon.empty())
++			what += ", " + addon + " (Zombie Scenario add-on)";
 +		g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), va("[Family] Weekly mission \"%s\": %s.", mission.text.c_str(), what.c_str()));
 +		Logger().Info("Family: user %d claimed weekly mission %d of clan %d\n", user->GetID(), id, clanID);
 +		return decoder.empty() ? "" : "+" + decoder;
@@ -5173,10 +5176,10 @@ index 0000000..1a0e4c5
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..4327b77
+index 0000000..e9284bb
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,529 @@
+@@ -0,0 +1,594 @@
 +#include "missionmanager.h"
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
@@ -5218,6 +5221,39 @@ index 0000000..4327b77
 +					m_DailyDecoders.push_back({ e.value("Item", 0), e.value("Weight", 0), e.value("Name", string("a decoder")) });
 +			Logger().Info("MissionManager: a decoder for %.0f%% of daily orders, %.0f%% of weekly orders and %.0f%% of mission requests (%d kinds)\n",
 +				m_DailyDecoderChance, m_WeeklyDecoderChance, m_RequestDecoderChance, (int)m_DailyDecoders.size());
++		}
++	}
++	{
++		ifstream f("Data/MissionAddons.json");
++		json d = json::parse(f, nullptr, false, true);
++		if (!d.is_discarded() && d.is_object())
++		{
++			m_AddonDailyChance = d.value("DailyOrderChance", 0.0);
++			m_AddonWeeklyChance = d.value("WeeklyOrderChance", 0.0);
++			m_AddonRequestChance = d.value("RequestChance", 0.0);
++			m_AddonFamilyChance = d.value("FamilyMissionChance", 0.0);
++			auto range = [&](const char* key, int& lo, int& hi) {
++				json r = d.value(key, json::array());
++				if (r.is_array() && r.size() == 2 && r[0].is_number_integer() && r[1].is_number_integer())
++				{
++					lo = r[0].get<int>();
++					hi = r[1].get<int>();
++				}
++			};
++			range("Count", m_AddonMin, m_AddonMax);
++			range("SmallCount", m_AddonSmallMin, m_AddonSmallMax);
++			// never fewer than 2 (the smallest reward included)
++			m_AddonMin = max(2, m_AddonMin);
++			m_AddonMax = max(m_AddonMin, m_AddonMax);
++			m_AddonSmallMin = max(2, m_AddonSmallMin);
++			m_AddonSmallMax = max(m_AddonSmallMin, m_AddonSmallMax);
++			for (auto& e : d.value("Items", json::array()))
++				if (e.value("Item", 0) > 0)
++					m_Addons.push_back({ e.value("Item", 0), e.value("Name", string("add-on")) });
++			Logger().Info("MissionManager: Zombie Scenario add-ons for %.0f%% of daily orders (%d-%d), %.0f%% of weekly orders, "
++				"%.0f%% of mission requests, %.0f%% of family missions (%d-%d; %d kinds)\n", m_AddonDailyChance, m_AddonSmallMin,
++				m_AddonSmallMax, m_AddonWeeklyChance, m_AddonRequestChance, m_AddonFamilyChance, m_AddonMin, m_AddonMax,
++				(int)m_Addons.size());
 +		}
 +	}
 +	LoadLoginSupplies();
@@ -5433,6 +5469,27 @@ index 0000000..4327b77
 +	return "";
 +}
 +
++string CMissionManager::RandomAddon(IUser* user, const char* kind)
++{
++	string k = kind ? kind : "";
++	bool small = k == "daily";
++	double chance = small ? m_AddonDailyChance : k == "weekly" ? m_AddonWeeklyChance : k == "request" ? m_AddonRequestChance
++		: k == "family" ? m_AddonFamilyChance : 0;
++	if (!user || m_Addons.empty() || chance <= 0)
++		return "";
++	static mt19937 rng(random_device{}());
++	if (uniform_real_distribution<double>(0, 100)(rng) >= chance)
++		return "";
++	const MissionAddon_s& a = m_Addons[uniform_int_distribution<size_t>(0, m_Addons.size() - 1)(rng)];
++	int count = small ? uniform_int_distribution<int>(m_AddonSmallMin, m_AddonSmallMax)(rng)
++		: uniform_int_distribution<int>(m_AddonMin, m_AddonMax)(rng);
++	if (g_ItemManager.AddItem(user->GetID(), user, a.itemID, count, 0) != ITEM_ADD_SUCCESS)
++		return "";
++	Logger().Info("MissionManager: %s gets %d x %s (item %d) from a %s\n", user->GetUsername().c_str(), count, a.name.c_str(),
++		a.itemID, small ? "daily order" : k == "weekly" ? "weekly order" : k == "request" ? "mission request" : "family mission");
++	return va("%dx %s", count, a.name.c_str());
++}
++
 +void CMissionManager::Reward(IUser* user, int badges, int medals, const char* what)
 +{
 +	if (badges)
@@ -5549,10 +5606,18 @@ index 0000000..4327b77
 +				{ "odds", totalWeight ? (double)d.weight * 100.0 / totalWeight : 0.0 } });
 +	json decoders = { { "request", m_RequestDecoderChance }, { "daily", m_DailyDecoderChance }, { "weekly", m_WeeklyDecoderChance },
 +		{ "list", decoderList } };
++	// the Zombie Scenario add-ons they can also give (Data/MissionAddons.json)
++	json addonList = json::array();
++	for (auto& a : m_Addons)
++		addonList.push_back({ { "itemID", a.itemID }, { "name", a.name } });
++	json addons = { { "request", m_AddonRequestChance }, { "daily", m_AddonDailyChance }, { "weekly", m_AddonWeeklyChance },
++		{ "family", m_AddonFamilyChance }, { "count", { m_AddonMin, m_AddonMax } }, { "smallCount", { m_AddonSmallMin, m_AddonSmallMax } },
++		{ "list", addonList } };
 +
 +	return { { "badges", badges }, { "medals", ch.points }, { "refreshIn", SecondsToMidnight() },
 +		{ "requests", { { "slots", m_RequestSlots }, { "active", active }, { "offers", offers } } },
-+		{ "event", event }, { "market", stock }, { "login", LoginJson(user) }, { "decoders", decoders } };
++		{ "event", event }, { "market", stock }, { "login", LoginJson(user) }, { "decoders", decoders },
++		{ "addons", addons } };
 +}
 +
 +json CMissionManager::Api(IUser* user, const string& method, const string& body, int& status)
@@ -5630,6 +5695,9 @@ index 0000000..4327b77
 +			string decoder = DailyDecoder(user, true);
 +			if (!decoder.empty())
 +				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Bonus: a " + decoder + " (Inventory > Decoder)");
++			string addon = RandomAddon(user, "request");
++			if (!addon.empty())
++				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Bonus: Zombie Scenario add-on " + addon);
 +			g_MedalManager.AddCounter(user, "RequestsDone", 1);
 +			g_MedalManager.CheckMedals(user);
 +			OnTutorialUpdate(user, 1 << 3); // the tutorial window's "Mission Chain": a mission request done
@@ -5708,10 +5776,10 @@ index 0000000..4327b77
 +}
 diff --git a/src/manager/missionmanager.h b/src/manager/missionmanager.h
 new file mode 100644
-index 0000000..31377e4
+index 0000000..ee93ea1
 --- /dev/null
 +++ b/src/manager/missionmanager.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,163 @@
 +#pragma once
 +
 +#include <string>
@@ -5819,6 +5887,9 @@ index 0000000..31377e4
 +	std::string DailyDecoder(IUser* user, bool request = false, bool weekly = false);
 +	// a decoder of that list with `chance` % (the weekly family missions' DecoderChance); its name or ""
 +	std::string RandomDecoder(IUser* user, double chance, const char* from);
++	// now and then Zombie Scenario add-ons (Data/MissionAddons.json): one add-on of the list, its chance and amount by
++	// `kind` ("daily", "weekly", "request", "family"). Returns "7x Boss Killer" for the chat message ("" when none came)
++	std::string RandomAddon(IUser* user, const char* kind);
 +
 +private:
 +	bool LoadConfig();
@@ -5861,6 +5932,14 @@ index 0000000..31377e4
 +	};
 +	double m_DailyDecoderChance = 0, m_RequestDecoderChance = 0, m_WeeklyDecoderChance = 0;
 +	std::vector<DailyDecoder_s> m_DailyDecoders;
++	struct MissionAddon_s
++	{
++		int itemID;
++		std::string name;
++	};
++	std::vector<MissionAddon_s> m_Addons;
++	double m_AddonDailyChance = 0, m_AddonWeeklyChance = 0, m_AddonRequestChance = 0, m_AddonFamilyChance = 0;
++	int m_AddonMin = 5, m_AddonMax = 10, m_AddonSmallMin = 2, m_AddonSmallMax = 5;
 +};
 +
 +extern CMissionManager g_MissionManager;
@@ -11774,10 +11853,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..60ad804
+index 0000000..60ef7f6
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1390 @@
+@@ -0,0 +1,1394 @@
 +#include "supplyboxes.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
@@ -13012,6 +13091,10 @@ index 0000000..60ad804
 +				string decoder = g_MissionManager.DailyDecoder(user, false, o.period == "Weekly");
 +				if (!decoder.empty())
 +					reward += string(reward.empty() ? "" : ", ") + "a " + decoder;
++				// and Zombie Scenario add-ons (Data/MissionAddons.json)
++				string addon = g_MissionManager.RandomAddon(user, o.period == "Weekly" ? "weekly" : "daily");
++				if (!addon.empty())
++					reward += string(reward.empty() ? "" : ", ") + addon + " (Zombie Scenario add-on)";
 +			}
 +			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
 +				va("%s complete: %s (%s)", o.period == "Challenge" ? "Challenge" : "Order", o.text.c_str(), reward.c_str()));

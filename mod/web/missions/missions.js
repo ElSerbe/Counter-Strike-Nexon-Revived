@@ -37,6 +37,16 @@
       d.list.map(x => '<img src="../shop/icons/' + x.itemID + '.png" alt="" title="' + esc(x.name) + " (" + odds(x) + ')" onerror="this.remove()">').join("") +
       "</span></div>";
   };
+  // the Zombie Scenario add-ons they can also give (/api/missions "addons"): `small` = a daily order's smaller amount
+  const addonBonus = (chance, small) => {
+    const a = data && data.addons;
+    if (!a || !chance || !a.list || !a.list.length) return "";
+    const c = (small ? a.smallCount : a.count) || [];
+    return '<div class="decoder-bonus"><span class="lead">' + Math.round(chance) + "% chance of " + c[0] + "-" + c[1] +
+      " Zombie Scenario add-ons</span><span class=\"icons\">" +
+      a.list.map(x => '<img src="../shop/icons/' + x.itemID + '.png" alt="" title="' + esc(x.name) + '" onerror="this.remove()">').join("") +
+      "</span></div>";
+  };
   function timeLeft(seconds) {
     const d = Math.floor(seconds / 86400), h = Math.floor(seconds % 86400 / 3600), m = Math.floor(seconds % 3600 / 60);
     return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
@@ -121,7 +131,8 @@
         ${pick.story ? `<div class="story">${esc(pick.story)}</div>` : ""}
         <div class="goal">${esc(pick.text)}</div>
         <div>${rewards(pick.badges, pick.medals)}</div>
-        ${decoderBonus(data.decoders && data.decoders.request)}` : '<div class="empty">No requests today.</div>'}</aside>
+        ${decoderBonus(data.decoders && data.decoders.request)}
+        ${addonBonus(data.addons && data.addons.request)}` : '<div class="empty">No requests today.</div>'}</aside>
     </div>`;
   }
 
@@ -281,7 +292,9 @@
       const list = state.orders.filter(o => o.period === period);
       if (!list.length) return "";
       const chance = data && data.decoders ? (period === "Daily" ? data.decoders.daily : data.decoders.weekly) : 0;
+      const addonChance = data && data.addons ? (period === "Daily" ? data.addons.daily : data.addons.weekly) : 0;
       return "<div><h2>" + label + "<small>Resets in " + timeLeft(list[0].resetsIn) + "</small></h2>" + decoderBonus(chance) +
+        addonBonus(addonChance, period === "Daily") +
         list.map(o => '<div class="order' + (o.completed ? " done" : "") + '">' +
           '<div class="row"><span class="text">' + esc(o.text) + '</span><span class="reward">' + medal(true) + "+" + o.reward + tickets(o) + "</span></div>" +
           '<div class="progress"><span style="width:' + pct(o.progress, o.target) + '%"></span></div>' +
@@ -420,7 +433,9 @@
         requests: { slots: 3, active: [], offers: [] }, market: [], event: null,
         decoders: { request: 35, daily: 35, weekly: 35, list: [[165, "Decoder", 21.7], [533, "Code B Decoder", 17.4], [8310, "Rare Decoder", 13], [774, "Mileage Decoder", 10.4],
           [173, "Advanced Decoder", 8.7], [8308, "Unique Decoder", 7], [8311, "Class Decoder", 5.2], [9084, "Paint Decoder", 5.2], [8453, "Event Decoder", 5.2],
-          [396, "Code A Decoder", 3.5], [806, "Supreme Decoder", 1.7], [8292, "Transcendence Decoder", 0.9]].map(([itemID, name, odds]) => ({ itemID, name, odds })) } };
+          [396, "Code A Decoder", 3.5], [806, "Supreme Decoder", 1.7], [8292, "Transcendence Decoder", 0.9]].map(([itemID, name, odds]) => ({ itemID, name, odds })) },
+        addons: { request: 35, daily: 35, weekly: 50, family: 50, count: [5, 10], smallCount: [2, 5],
+          list: Array.from({ length: 28 }, (_, i) => ({ itemID: 3619 + i, name: "Add-on " + (i + 1) })) } };
       const npcs = [["DoctorA", "Senior Researcher Soi"], ["Victor", "Victor"], ["Evelyn", "Evelyn"], ["Jacob", "Jacob"], ["Zim", "Zim"]];
       const titles = ["Glorious Victor!", "Necessity", "C4 Plan Support", "Zombie Sweep", "First Steps 3", "Virus Host"];
       const goals = ["Win 3 matches", "Score 5 headshots", "Plant or defuse 3 bombs in Original modes", "Kill 100 monsters in Zombie Scenario", "Play for 1 hours", "Infect 10 humans in Zombie (Original, Mutation, Hero)"];
