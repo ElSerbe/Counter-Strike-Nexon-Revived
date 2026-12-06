@@ -16387,7 +16387,7 @@ index d2a28c1..77b560e 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..a0a24e7 100644
+index b7b0aaa..61b064f 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,4 +1,7 @@
@@ -16516,6 +16516,18 @@ index b7b0aaa..a0a24e7 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
+@@ -414,6 +441,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+ 		break;
+ 	case PacketId::Hack:
+ 		break;
++	case PacketId::ClanTotalWar:
++		// Family Total War: the lobby asks for its state (request 0, no data) on entering and after each match. No
++		// answer keeps the feature off; its tables (Metadata 52 FamilyTotalWarMap.csv, 53 FamilyTotalWar.json) were
++		// never shipped and the server doesn't send them.
++		break;
+ 	case PacketId::Report:
+ 		g_UserManager.OnReportPacket(msg, s);
+ 		break;
 diff --git a/src/thirdparty/SQLiteCpp b/src/thirdparty/SQLiteCpp
 index bcb4c78..d07876c 160000
 --- a/src/thirdparty/SQLiteCpp
