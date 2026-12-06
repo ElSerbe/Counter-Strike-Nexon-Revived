@@ -3819,29 +3819,36 @@ index 0000000..80b2178
 +	void Tick(time_t now);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..f08938e 100644
+index 24d1ccc..159640a 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
-@@ -1,4 +1,5 @@
+@@ -1,10 +1,12 @@
  #include "hostmanager.h"
 +#include "zsriftmanager.h"
  #include "packetmanager.h"
  #include "dedicatedservermanager.h"
  #include "usermanager.h"
-@@ -79,6 +80,12 @@ bool CHostManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
+ #include "userdatabase.h"
+ #include "itemmanager.h"
+ #include "classmodmanager.h"
++#include "medalmanager.h"
+ #include "serverconfig.h"
+ 
+ #include "common/utils.h"
+@@ -79,6 +81,12 @@ bool CHostManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		return OnUpdateClass(msg, room, gameMatch);
  	case HostPacketType::OnChangeMap:
  		return OnChangeMap(msg, room);
 +	case HostPacketType::OnHumanDamageStats:
-+		return OnHumanDamageStats(msg);
++		return OnHumanDamageStats(msg, gameMatch);
 +	case HostPacketType::OnZombiePoints:
-+		return OnZombiePoints(msg);
++		return OnZombiePoints(msg, gameMatch);
 +	case HostPacketType::OnRoundStart:
 +		return OnRoundStart(msg, socket);
  	case 15:
  	{
  		int unk1 = msg->ReadUInt32();
-@@ -259,7 +266,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
+@@ -259,7 +267,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
  	if (!g_UserDatabase.GetInventoryItemsByID(destUser->GetID(), itemID, items))
  		return false;
  
@@ -3853,7 +3860,7 @@ index 24d1ccc..f08938e 100644
  
  	g_PacketManager.SendHostOnItemUse(socket, userID, items[0].m_nItemID);
  
-@@ -292,6 +302,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
+@@ -292,6 +303,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
  	int status = msg->ReadUInt8();
  	if (status == 1)
  	{
@@ -3869,7 +3876,7 @@ index 24d1ccc..f08938e 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
-@@ -481,6 +500,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+@@ -481,6 +501,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
  		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
  		gameMatch->OnDropBoxPickup(destUser, rewardID);
  	}
@@ -3880,7 +3887,7 @@ index 24d1ccc..f08938e 100644
  	else if (type == 35) // round restart
  	{
  	}
-@@ -575,10 +598,51 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -575,10 +599,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
@@ -3898,7 +3905,7 @@ index 24d1ccc..f08938e 100644
 +// Sent by mp.dll for each human when the match ends or a player leaves (FUN_114cc1a0), then reset. It is filled when a
 +// human damages a zombie (FUN_114b0820): per weapon class (item class 1-4, or 4 for special items) the total damage and
 +// the highest single hit, and a hit count per body part (m_LastHitGroup). Nexon kept it for statistics; nothing replies.
-+bool CHostManager::OnHumanDamageStats(CReceivePacket* msg)
++bool CHostManager::OnHumanDamageStats(CReceivePacket* msg, CGameMatch* gameMatch)
 +{
 +	int userID = msg->ReadUInt32();
 +	int maxHit[5], total[5];
@@ -3919,31 +3926,45 @@ index 24d1ccc..f08938e 100644
 +			"chest %d stomach %d arms %d legs %d\n", userID, total[0], total[1], total[2], total[3], total[4],
 +			maxHit[0], maxHit[1], maxHit[2], maxHit[3], maxHit[4], head, chest, stomach, arms, legs);
 +
++	// the web profile's "Against zombies" (web/profile)
++	long long damage = 0, best = 0;
++	for (int i = 0; i < 5; i++)
++	{
++		damage += std::max(0, total[i]);
++		best = std::max<long long>(best, maxHit[i]);
++	}
++	g_MedalManager.AddReportedStats(userID, gameMatch,
++		{ { "ZombieDamage", damage }, { "ZombieHitsHead", head }, { "ZombieHitsChest", chest },
++		  { "ZombieHitsStomach", stomach }, { "ZombieHitsArms", arms }, { "ZombieHitsLegs", legs } },
++		{ { "ZombieBestHit", best } });
++
 +	return true;
 +}
 +
 +// Sent by mp.dll next to the damage statistics, for players who are zombies: the points they earned as a zombie
 +// (the score popups mp.dll shows, summed while the player is a zombie).
-+bool CHostManager::OnZombiePoints(CReceivePacket* msg)
++bool CHostManager::OnZombiePoints(CReceivePacket* msg, CGameMatch* gameMatch)
 +{
 +	int userID = msg->ReadUInt32();
 +	int points = msg->ReadUInt32();
 +
 +	if (g_bVerboseLog)
 +		Logger().Info("detail: zombie points, user %d: %d\n", userID, points);
++
++	g_MedalManager.AddReportedStats(userID, gameMatch, { { "ZombiePoints", points } }, {});
  
  	return true;
  }
 diff --git a/src/manager/hostmanager.h b/src/manager/hostmanager.h
-index 691d0c7..3e43e47 100644
+index 691d0c7..056f0a4 100644
 --- a/src/manager/hostmanager.h
 +++ b/src/manager/hostmanager.h
 @@ -32,6 +32,8 @@ private:
  	bool OnUserWeapon(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnRoundStart(CReceivePacket* msg, IExtendedSocket* socket);
-+	bool OnHumanDamageStats(CReceivePacket* msg);
-+	bool OnZombiePoints(CReceivePacket* msg);
++	bool OnHumanDamageStats(CReceivePacket* msg, CGameMatch* gameMatch);
++	bool OnZombiePoints(CReceivePacket* msg, CGameMatch* gameMatch);
  	bool OnChangeMap(CReceivePacket* msg, IRoom* room);
  };
  
@@ -4668,13 +4689,14 @@ index 0000000..b5024a4
 +}
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
-index 0000000..1998e7d
+index 0000000..684e63f
 --- /dev/null
 +++ b/src/manager/medalmanager.cpp
-@@ -0,0 +1,511 @@
+@@ -0,0 +1,536 @@
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
 +#include "userdatabase.h"
++#include "usermanager.h"
 +#include "packetmanager.h"
 +#include "serverinstance.h"
 +#include "main.h"
@@ -4882,6 +4904,30 @@ index 0000000..1998e7d
 +{
 +	SaveMatchStats(stat, match, false);
 +	CheckMedals(stat->m_pUser);
++}
++
++void CMedalManager::AddReportedStats(int userID, CGameMatch* match, const map<string, long long>& add,
++	const map<string, long long>& best)
++{
++	if (!match || !g_UserManager.GetUserById(userID))
++		return;
++	vector<UserCounter_s> sums, records;
++	for (auto& c : add)
++		if (c.second > 0)
++		{
++			sums.push_back({ match->m_nGameMode, c.first, c.second });
++			sums.push_back({ -1, c.first, c.second });
++		}
++	for (auto& c : best)
++		if (c.second > 0)
++		{
++			records.push_back({ match->m_nGameMode, c.first, c.second });
++			records.push_back({ -1, c.first, c.second });
++		}
++	if (!sums.empty())
++		g_UserDatabase.AddCounters(userID, sums, false);
++	if (!records.empty())
++		g_UserDatabase.AddCounters(userID, records, true);
 +}
 +
 +void CMedalManager::AddCounter(IUser* user, const char* name, long long value)
@@ -5185,10 +5231,10 @@ index 0000000..1998e7d
 +}
 diff --git a/src/manager/medalmanager.h b/src/manager/medalmanager.h
 new file mode 100644
-index 0000000..1a0e4c5
+index 0000000..e7aef07
 --- /dev/null
 +++ b/src/manager/medalmanager.h
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,111 @@
 +#pragma once
 +
 +#include <string>
@@ -5262,6 +5308,10 @@ index 0000000..1a0e4c5
 +	void OnKill(CGameMatchUserStat* stat, CGameMatch* match, const GameMatch_KillEvent& killEvent);
 +	void OnMatchEnd(CGameMatch* match);
 +	void OnMatchLeave(CGameMatchUserStat* stat, CGameMatch* match);
++	// statistics mp.dll reports itself (Packet_Host 22 and 23): summed (add) or kept as a record (best), for the mode
++	// and for all modes; only for players with an account (not bots)
++	void AddReportedStats(int userID, CGameMatch* match, const std::map<std::string, long long>& add,
++		const std::map<std::string, long long>& best);
 +
 +	// GET /api/profile
 +	nlohmann::json BuildProfile(IUser* user);

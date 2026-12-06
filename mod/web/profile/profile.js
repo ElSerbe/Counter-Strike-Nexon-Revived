@@ -97,8 +97,27 @@
         </div>
         <div class="weapons"><div class="label">Kills by weapon</div>
           <div class="bars">${weapons.map(w => `<span class="name">${w[0]}</span><div class="bar"><span style="width:${(w[1] || 0) * 100 / top}%"></span></div><span class="n">${num(w[1])}</span>`).join("")}</div></div>
+        ${renderZombieStats(t)}
       </section>
     </div>`;
+  }
+
+  // damage to zombies and where the shots landed, as the game itself reports it at the end of a match (zombie modes)
+  function renderZombieStats(t) {
+    const parts = [["Head", t.ZombieHitsHead], ["Chest", t.ZombieHitsChest], ["Stomach", t.ZombieHitsStomach],
+      ["Arms", t.ZombieHitsArms], ["Legs", t.ZombieHitsLegs]];
+    const hits = parts.reduce((a, p) => a + (p[1] || 0), 0);
+    if (!hits && !t.ZombieDamage && !t.ZombiePoints) return "";
+    const top = Math.max(1, ...parts.map(p => p[1] || 0));
+    return `<div class="weapons zombie-stats"><div class="label">Against zombies</div>
+      <div class="tiles">
+        <div class="rec-stat"><div class="label">Damage dealt</div><div class="v">${num(t.ZombieDamage)}</div></div>
+        <div class="rec-stat"><div class="label">Hardest hit</div><div class="v">${num(t.ZombieBestHit)}</div></div>
+        <div class="rec-stat"><div class="label">Head hits</div><div class="v">${pct(t.ZombieHitsHead || 0, hits)}<small>%</small></div></div>
+        <div class="rec-stat"><div class="label">Points as a zombie</div><div class="v">${num(t.ZombiePoints)}</div></div>
+      </div>
+      <div class="label">Hits by body part</div>
+      <div class="bars">${parts.map(p => `<span class="name">${p[0]}</span><div class="bar"><span style="width:${(p[1] || 0) * 100 / top}%"></span></div><span class="n">${num(p[1])}</span>`).join("")}</div></div>`;
   }
 
   // ---------------------------------------------------------------- medals
@@ -207,7 +226,9 @@
     } catch (e) { /* no medal table */ }
     const total = { Kills: 4821, Deaths: 2210, Headshots: 1093, Matches: 312, Wins: 171, TopPlayer: 64, Seconds: 151230,
       BestKills: 47, BotKills: 4402, ZombieKills: 820, Infections: 233, RifleKills: 2100, SmgKills: 640, ShotgunKills: 310,
-      MgKills: 980, PistolKills: 420, MeleeKills: 290, GrenadeKills: 81, DaysPlayed: 12, OrdersDone: 37, Unlocks: 44, BlackBadges: 120 };
+      MgKills: 980, PistolKills: 420, MeleeKills: 290, GrenadeKills: 81, DaysPlayed: 12, OrdersDone: 37, Unlocks: 44, BlackBadges: 120,
+      ZombieDamage: 1843200, ZombieBestHit: 2650, ZombieHitsHead: 3120, ZombieHitsChest: 9810, ZombieHitsStomach: 4420,
+      ZombieHitsArms: 2710, ZombieHitsLegs: 3390, ZombiePoints: 18420 };
     return { name: "Player", level: 34, exp: 312440, medals: 1260, titles: [0, 0, 0, 0, 0], total,
       modes: { 2: { Matches: 140, Wins: 80, Kills: 2900, Deaths: 1200, Headshots: 610, BestKills: 47, Seconds: 70000 },
         8: { Matches: 60, Wins: 31, Kills: 900, Deaths: 400, Headshots: 200, BestKills: 30, Seconds: 30000 },
