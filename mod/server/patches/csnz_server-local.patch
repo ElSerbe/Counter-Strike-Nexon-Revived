@@ -2073,7 +2073,7 @@ index ab4039d..e534aae 100644
  extern CChannelManager g_ChannelManager;
 \ No newline at end of file
 diff --git a/src/manager/clanmanager.cpp b/src/manager/clanmanager.cpp
-index e4e7c83..56b0ef0 100644
+index e4e7c83..7aa17ed 100644
 --- a/src/manager/clanmanager.cpp
 +++ b/src/manager/clanmanager.cpp
 @@ -1,6 +1,8 @@
@@ -2125,7 +2125,7 @@ index e4e7c83..56b0ef0 100644
  	switch (type)
  	{
  	case ClanPacketType::RequestClanList:
-@@ -165,6 +200,19 @@ bool CClanManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -165,6 +200,23 @@ bool CClanManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		break;
  	case ClanPacketType::RequestClanInactiveAccounts:
  		break;
@@ -2142,10 +2142,14 @@ index e4e7c83..56b0ef0 100644
 +			g_PacketManager.SendClanCreateUserList(user->GetExtendedSocket(), users);
 +		break;
 +	}
++	case 22:
++		// offline build: Play Together on a member of the family window (hw 0x0263c140: 0x16, their name)
++		FamilyNet::PlayTogether(user, msg->ReadString());
++		break;
  	default:
  		Logger().Warn(OBFUSCATE("[User '%s'] Unknown clan type %d\n"), user->GetLogName(), type);
  		break;
-@@ -186,6 +234,8 @@ bool CClanManager::OnClanListRequest(CReceivePacket* msg, IUser* user)
+@@ -186,6 +238,8 @@ bool CClanManager::OnClanListRequest(CReceivePacket* msg, IUser* user)
  	vector<ClanList_s> clans;
  	int pageMax = 0;
  	g_UserDatabase.GetClanList(clans, clanName, flag, gameModeID, playTime, pageID, pageMax);
@@ -2154,7 +2158,7 @@ index e4e7c83..56b0ef0 100644
  
  	g_PacketManager.SendClanList(user->GetExtendedSocket(), clans, pageID, pageMax);
  
-@@ -201,12 +251,20 @@ bool CClanManager::OnClanInfoRequest(CReceivePacket* msg, IUser* user)
+@@ -201,12 +255,20 @@ bool CClanManager::OnClanInfoRequest(CReceivePacket* msg, IUser* user)
  {
  	int clanID = msg->ReadUInt32();
  	Clan_s clan = {};
@@ -2175,7 +2179,7 @@ index e4e7c83..56b0ef0 100644
  	g_PacketManager.SendClanInfo(user->GetExtendedSocket(), clan);
  
  	return true;
-@@ -283,6 +341,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
+@@ -283,6 +345,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
  {
  	// TODO: reverse packet vars
  	int clanID = msg->ReadUInt32();
@@ -2187,7 +2191,7 @@ index e4e7c83..56b0ef0 100644
  
  	string clanName;
  	int result = g_UserDatabase.JoinClan(user->GetID(), clanID, clanName);
-@@ -326,6 +389,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
+@@ -326,6 +393,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
  bool CClanManager::OnClanCancelJoinRequest(CReceivePacket* msg, IUser* user)
  {
  	int clanID = msg->ReadUInt32();
@@ -2199,7 +2203,7 @@ index e4e7c83..56b0ef0 100644
  
  	int result = g_UserDatabase.CancelJoin(user->GetID(), clanID);
  	switch (result)
-@@ -439,6 +507,8 @@ bool CClanManager::OnClanJoinResultRequest(CReceivePacket* msg, IUser* user)
+@@ -439,6 +511,8 @@ bool CClanManager::OnClanJoinResultRequest(CReceivePacket* msg, IUser* user)
  
  bool CClanManager::OnClanLeaveRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2208,7 +2212,7 @@ index e4e7c83..56b0ef0 100644
  	int result = g_UserDatabase.LeaveClan(user->GetID());
  	switch (result)
  	{
-@@ -1021,6 +1091,7 @@ bool CClanManager::OnClanChatMessage(CReceivePacket* msg, IUser* user)
+@@ -1021,6 +1095,7 @@ bool CClanManager::OnClanChatMessage(CReceivePacket* msg, IUser* user)
  
  void CClanManager::OnUserLogin(IUser* user)
  {
@@ -2216,7 +2220,7 @@ index e4e7c83..56b0ef0 100644
  	vector<ClanUser> userList;
  	if (g_UserDatabase.GetClanUserList(user->GetID(), true, userList) <= 0 || userList.size() <= 0)
  	{
-@@ -1074,5 +1145,6 @@ void CClanManager::OnUserLogin(IUser* user)
+@@ -1074,5 +1149,6 @@ void CClanManager::OnUserLogin(IUser* user)
  
  	//ClanStoragePage storagePage;
  	//g_UserDatabase.GetClanStoragePage(user->GetID(), );
@@ -3237,10 +3241,10 @@ index 0000000..e74607e
 +}
 diff --git a/src/manager/familynet.cpp b/src/manager/familynet.cpp
 new file mode 100644
-index 0000000..5d196df
+index 0000000..7a676ab
 --- /dev/null
 +++ b/src/manager/familynet.cpp
-@@ -0,0 +1,883 @@
+@@ -0,0 +1,927 @@
 +// Offline build: families shared between PCs (familynet.h has the overview).
 +// Mail between the servers ("fam_*", through GuestProfiles' bridge mail):
 +//   member PC -> home: fam_join {clan, name, level}, fam_cancel {clan}, fam_leave {clan}, fam_sync {clan},
@@ -3256,6 +3260,9 @@ index 0000000..5d196df
 +#include "userdatabase.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
++#include "channelmanager.h"
++#include "transfer.h"
++#include "interface/iroom.h"
 +#include "interface/iuser.h"
 +#include "definitions.h"
 +#include "main.h"
@@ -4124,12 +4131,53 @@ index 0000000..5d196df
 +	if (n != g_joins.size())
 +		Save();
 +}
++
++// the family window's Play Together on a member (Clan 22, their character name): into the room they play in. A member
++// on this server: their room here. A member of another PC (steam_<PC> here): a room their PC hosts, from the online list.
++bool FamilyNet::PlayTogether(IUser* user, const string& name)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	auto tell = [&](const string& text) { g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "[Family] " + text); };
++	if (user->GetCurrentRoom())
++	{
++		tell("Leave your room first to play with " + name + ".");
++		return false;
++	}
++	IUser* target = g_UserManager.GetUserByNickname(name);
++	if (target && target != user)
++	{
++		IRoom* room = target->GetCurrentRoom();
++		if (!room)
++		{
++			tell(name + " isn't in a room right now.");
++			return false;
++		}
++		Logger().Info("FamilyNet: '%s' plays together with %s: room %d\n", user->GetLogName(), name.c_str(), room->GetID());
++		return g_ChannelManager.JoinRoom(user, room->GetID(), room->GetSettings()->password);
++	}
++	int userID = g_UserDatabase.IsUserExists(name, false);
++	string pc = userID > 0 ? MemberPC(userID) : string();
++	if (pc.empty() || pc == g_me)
++	{
++		tell(name + " isn't playing right now.");
++		return false;
++	}
++	for (auto& r : ServerTransfer::LoadRemoteRooms())
++		if (r.hostID == pc)
++		{
++			Logger().Info("FamilyNet: '%s' plays together with %s: their PC's room %d\n", user->GetLogName(), name.c_str(), r.vid);
++			return g_ChannelManager.JoinRemoteRoom(user, r.vid, "");
++		}
++	tell(name + " has no room open on their PC. Ask them to make one, or join a room they are in from the room list.");
++	return false;
++}
 diff --git a/src/manager/familynet.h b/src/manager/familynet.h
 new file mode 100644
-index 0000000..cac2847
+index 0000000..6a244ef
 --- /dev/null
 +++ b/src/manager/familynet.h
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,53 @@
 +#pragma once
 +// Offline build: families (clans) shared between PCs, without any server of ours (the user, 2026-12-06: "do everything
 +// possible locally before depending on other services"). manager/familynet.cpp.
@@ -4180,13 +4228,15 @@ index 0000000..cac2847
 +	// POST /api/family/presence {me, name}: the bridge says who this PC is and gets the families it publishes
 +	nlohmann::json Presence(const nlohmann::json& body);
 +	void Tick(time_t now);
++	// the family window's Play Together on a member (Clan 22)
++	bool PlayTogether(IUser* user, const std::string& name);
 +}
 diff --git a/src/manager/guestprofile.cpp b/src/manager/guestprofile.cpp
 new file mode 100644
-index 0000000..188dcd4
+index 0000000..9cce26a
 --- /dev/null
 +++ b/src/manager/guestprofile.cpp
-@@ -0,0 +1,690 @@
+@@ -0,0 +1,693 @@
 +// offline build: a player's profile on another PC's server and back (see guestprofile.h)
 +#include "guestprofile.h"
 +#include "familynet.h"
@@ -4371,8 +4421,11 @@ index 0000000..188dcd4
 +		{
 +			// no game master rights on someone else's server
 +			SetColumn(profile, "UserCharacterExtended", "gameMaster", 0);
-+			// their family is on their PC: a family here with the same number would take them in
-+			SetColumn(profile, "UserCharacter", "clanID", 0);
++			// their family is on their PC: a family here with the same number would take them in. A family of this
++			// server they are a member of (FamilyNet: steam_<their PC> joined it) is theirs here: its chat, its window
++			Clan_s clan = {};
++			int here = g_UserDatabase.GetClan(userID, CFLAG_ID, clan) > 0 ? clan.id : 0;
++			SetColumn(profile, "UserCharacter", "clanID", here);
 +		}
 +		else
 +		{
