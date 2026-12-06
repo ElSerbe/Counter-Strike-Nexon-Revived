@@ -102,10 +102,21 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..66c16b5 100644
+index e96eb5f..71d9bf6 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
-@@ -355,6 +355,18 @@ struct RewardItem
+@@ -162,7 +162,9 @@ enum HostPacketType
+ 	OnUpdateClass = 14,
+ 	OnUserSpawn = 16, // Spawn Location
+ 	OnChangeMap = 20,
+-	OnRoundStart = 24,
++	OnHumanDamageStats = 22, // mp.dll, per human: damage dealt to zombies by weapon class and hits by body part
++	OnZombiePoints = 23, // mp.dll, per zombie: points earned while a zombie
++	OnRoundStart = 24, // empty; logs show it once, ~14 s after a match starts
+ 	UseScenItem = 100,
+ 	SetInventory = 101,
+ 	FlyerFlock = 102,
+@@ -355,6 +357,18 @@ struct RewardItem
  	int eventFlag;
  	int lockStatus;
  };
@@ -124,7 +135,7 @@ index e96eb5f..66c16b5 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +454,10 @@ struct DefaultUser
+@@ -442,6 +456,10 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
@@ -135,7 +146,7 @@ index e96eb5f..66c16b5 100644
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -835,6 +851,8 @@ enum RoomStatus
+@@ -835,6 +853,8 @@ enum RoomStatus
  #define	UFLAG_LOW_EXP				(1<<5)
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
@@ -144,7 +155,7 @@ index e96eb5f..66c16b5 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1441,6 +1459,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1461,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -215,7 +226,7 @@ index e96eb5f..66c16b5 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1802,7 @@ struct RandomWeapon
+@@ -1720,6 +1804,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -3808,7 +3819,7 @@ index 0000000..80b2178
 +	void Tick(time_t now);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..6cc8c8a 100644
+index 24d1ccc..f08938e 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
 @@ -1,4 +1,5 @@
@@ -3817,7 +3828,20 @@ index 24d1ccc..6cc8c8a 100644
  #include "packetmanager.h"
  #include "dedicatedservermanager.h"
  #include "usermanager.h"
-@@ -259,7 +260,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
+@@ -79,6 +80,12 @@ bool CHostManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
+ 		return OnUpdateClass(msg, room, gameMatch);
+ 	case HostPacketType::OnChangeMap:
+ 		return OnChangeMap(msg, room);
++	case HostPacketType::OnHumanDamageStats:
++		return OnHumanDamageStats(msg);
++	case HostPacketType::OnZombiePoints:
++		return OnZombiePoints(msg);
++	case HostPacketType::OnRoundStart:
++		return OnRoundStart(msg, socket);
+ 	case 15:
+ 	{
+ 		int unk1 = msg->ReadUInt32();
+@@ -259,7 +266,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
  	if (!g_UserDatabase.GetInventoryItemsByID(destUser->GetID(), itemID, items))
  		return false;
  
@@ -3829,7 +3853,7 @@ index 24d1ccc..6cc8c8a 100644
  
  	g_PacketManager.SendHostOnItemUse(socket, userID, items[0].m_nItemID);
  
-@@ -292,6 +296,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
+@@ -292,6 +302,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
  	int status = msg->ReadUInt8();
  	if (status == 1)
  	{
@@ -3845,7 +3869,7 @@ index 24d1ccc..6cc8c8a 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
-@@ -481,6 +494,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+@@ -481,6 +500,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
  		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
  		gameMatch->OnDropBoxPickup(destUser, rewardID);
  	}
@@ -3856,6 +3880,73 @@ index 24d1ccc..6cc8c8a 100644
  	else if (type == 35) // round restart
  	{
  	}
+@@ -575,10 +598,51 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
+ 	return true;
+ }
+ 
+-// everytime round will trigger(new round, round restart)
++// No data. The server logs show it once, about 14 s after a match starts (hw.dll has no direct caller of its sender).
+ bool CHostManager::OnRoundStart(CReceivePacket* msg, IExtendedSocket* socket)
+ {
+-	// idk why, but something for logging i think
++	if (g_bVerboseLog)
++		Logger().Info("detail: Packet_Host 24 (match/round start notice)\n");
++
++	return true;
++}
++
++// Sent by mp.dll for each human when the match ends or a player leaves (FUN_114cc1a0), then reset. It is filled when a
++// human damages a zombie (FUN_114b0820): per weapon class (item class 1-4, or 4 for special items) the total damage and
++// the highest single hit, and a hit count per body part (m_LastHitGroup). Nexon kept it for statistics; nothing replies.
++bool CHostManager::OnHumanDamageStats(CReceivePacket* msg)
++{
++	int userID = msg->ReadUInt32();
++	int maxHit[5], total[5];
++	// mp.dll's order: classes 0, 4, 1, 2, 3
++	static const int order[5] = { 0, 4, 1, 2, 3 };
++	for (int i = 0; i < 5; i++)
++		maxHit[order[i]] = msg->ReadUInt32();
++	for (int i = 0; i < 5; i++)
++		total[order[i]] = msg->ReadUInt32();
++	int head = msg->ReadUInt32();
++	int chest = msg->ReadUInt32();
++	int stomach = msg->ReadUInt32();
++	int arms = msg->ReadUInt32();
++	int legs = msg->ReadUInt32();
++
++	if (g_bVerboseLog)
++		Logger().Info("detail: damage to zombies, user %d: total %d/%d/%d/%d/%d, best hit %d/%d/%d/%d/%d, hits head %d "
++			"chest %d stomach %d arms %d legs %d\n", userID, total[0], total[1], total[2], total[3], total[4],
++			maxHit[0], maxHit[1], maxHit[2], maxHit[3], maxHit[4], head, chest, stomach, arms, legs);
++
++	return true;
++}
++
++// Sent by mp.dll next to the damage statistics, for players who are zombies: the points they earned as a zombie
++// (the score popups mp.dll shows, summed while the player is a zombie).
++bool CHostManager::OnZombiePoints(CReceivePacket* msg)
++{
++	int userID = msg->ReadUInt32();
++	int points = msg->ReadUInt32();
++
++	if (g_bVerboseLog)
++		Logger().Info("detail: zombie points, user %d: %d\n", userID, points);
+ 
+ 	return true;
+ }
+diff --git a/src/manager/hostmanager.h b/src/manager/hostmanager.h
+index 691d0c7..3e43e47 100644
+--- a/src/manager/hostmanager.h
++++ b/src/manager/hostmanager.h
+@@ -32,6 +32,8 @@ private:
+ 	bool OnUserWeapon(CReceivePacket* msg, IExtendedSocket* socket);
+ 	bool OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket);
+ 	bool OnRoundStart(CReceivePacket* msg, IExtendedSocket* socket);
++	bool OnHumanDamageStats(CReceivePacket* msg);
++	bool OnZombiePoints(CReceivePacket* msg);
+ 	bool OnChangeMap(CReceivePacket* msg, IRoom* room);
+ };
+ 
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
 index ad8d88a..a4d7bd4 100644
 --- a/src/manager/itemmanager.cpp
