@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..c3b4df3 100644
+index b5e72be..fc8bdcd 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,18 @@ endif()
+@@ -38,6 +38,19 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -16,12 +16,13 @@ index b5e72be..c3b4df3 100644
 +target_sources(PROJECTNAME PRIVATE "manager/redeemcodes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/supplyboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/skillperks.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +68,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +69,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -30,7 +31,7 @@ index b5e72be..c3b4df3 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +88,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +89,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -39,7 +40,7 @@ index b5e72be..c3b4df3 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +164,8 @@ if (MSVC)
+@@ -148,6 +165,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -102,7 +103,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..71d9bf6 100644
+index e96eb5f..0b5f13c 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -162,7 +162,9 @@ enum HostPacketType
@@ -116,7 +117,15 @@ index e96eb5f..71d9bf6 100644
  	UseScenItem = 100,
  	SetInventory = 101,
  	FlyerFlock = 102,
-@@ -355,6 +357,18 @@ struct RewardItem
+@@ -290,6 +292,7 @@ enum ItemPacketType
+ 	SwitchInUse = 23,
+ 	WeaponPaintSwitchReq = 24,
+ 	LockItem = 26,
++	SkillPerkEquip = 27, // u16 game slot, u8 0 (perk window) or 15 (perk tab)
+ };
+ 
+ enum UMsgPacketType
+@@ -355,6 +358,18 @@ struct RewardItem
  	int eventFlag;
  	int lockStatus;
  };
@@ -135,7 +144,7 @@ index e96eb5f..71d9bf6 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +456,10 @@ struct DefaultUser
+@@ -442,6 +457,10 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
@@ -146,7 +155,7 @@ index e96eb5f..71d9bf6 100644
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -835,6 +853,8 @@ enum RoomStatus
+@@ -835,6 +854,8 @@ enum RoomStatus
  #define	UFLAG_LOW_EXP				(1<<5)
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
@@ -155,7 +164,7 @@ index e96eb5f..71d9bf6 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1441,6 +1461,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1462,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -226,7 +235,7 @@ index e96eb5f..71d9bf6 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1804,7 @@ struct RandomWeapon
+@@ -1720,6 +1805,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -3969,11 +3978,12 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..a4d7bd4 100644
+index ad8d88a..ddb5cb6 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
-@@ -1,9 +1,11 @@
+@@ -1,9 +1,12 @@
 +#include "bingomanager.h"
++#include "skillperks.h"
  #include "itemmanager.h"
  
  #include "serverinstance.h"
@@ -3984,7 +3994,7 @@ index ad8d88a..a4d7bd4 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -162,13 +164,31 @@ bool CItemManager::LoadRewards()
+@@ -162,13 +165,31 @@ bool CItemManager::LoadRewards()
  								rewardItem.selectID = rewardSelectID++;
  
  							rewardItem.itemID = stoi(iItem.key());
@@ -4017,7 +4027,7 @@ index ad8d88a..a4d7bd4 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +431,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +432,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -4041,7 +4051,7 @@ index ad8d88a..a4d7bd4 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,14 +649,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,14 +650,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -4059,8 +4069,13 @@ index ad8d88a..a4d7bd4 100644
  		OnDisassembleRequest(user, msg);
  		break;
  	}
-@@ -660,12 +700,21 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -658,14 +699,26 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+ 	case ItemPacketType::LockItem:
+ 		OnLockItemRequest(user, msg);
  		break;
++	case ItemPacketType::SkillPerkEquip: // offline build: the perk window / perk tab (skillperks.h)
++		SkillPerks::OnEquipRequest(user, msg);
++		break;
  	default:
  		Logger().Warn("Packet_Item type %d is not implemented\n", type);
 +		LogItemPacketBytes(("item packet type " + to_string(type)).c_str(), msg);
@@ -4081,7 +4096,7 @@ index ad8d88a..a4d7bd4 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +732,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +736,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -4096,7 +4111,7 @@ index ad8d88a..a4d7bd4 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -738,10 +795,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -738,10 +799,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -4108,7 +4123,7 @@ index ad8d88a..a4d7bd4 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -1364,8 +1420,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1424,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -4119,7 +4134,7 @@ index ad8d88a..a4d7bd4 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1506,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1510,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -4128,7 +4143,7 @@ index ad8d88a..a4d7bd4 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1942,7 +2000,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2004,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -4137,7 +4152,7 @@ index ad8d88a..a4d7bd4 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,18 +2097,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,18 +2101,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -4158,7 +4173,7 @@ index ad8d88a..a4d7bd4 100644
  
  	return true;
  }
-@@ -2859,6 +2907,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2911,81 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -4235,10 +4250,12 @@ index ad8d88a..a4d7bd4 100644
 +			status == ITEM_ADD_SUCCESS ? "given" : "couldn't be given");
 +	}
 +
++	SkillPerks::OnUserLogin(user); // one perk of each colour in use (skillperks.h)
++
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2995,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3001,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -6397,10 +6414,10 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..9343a18 100644
+index 0defb02..b509dfd 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
-@@ -1,4 +1,8 @@
+@@ -1,10 +1,15 @@
 +#include <map>
 +#include <set>
  #include "packetmanager.h"
@@ -6409,7 +6426,14 @@ index 0defb02..9343a18 100644
  #include "serverinstance.h"
  #include "channelmanager.h"
  
-@@ -313,8 +317,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+ #include "packet/packethelper_fulluserinfo.h"
+ #include "user/userfastbuy.h"
+ #include "user/userinventoryitem.h"
++#include "skillperks.h"
+ 
+ #include "common/net/netdefs.h"
+ #include "common/utils.h"
+@@ -313,8 +318,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
  	socket->Send(msg);
  }
  
@@ -6426,7 +6450,7 @@ index 0defb02..9343a18 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
-@@ -372,7 +384,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -372,7 +385,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -6435,7 +6459,7 @@ index 0defb02..9343a18 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -568,6 +580,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +581,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6457,7 +6481,83 @@ index 0defb02..9343a18 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -892,7 +919,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -577,18 +605,39 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
+ 	socket->Send(msg);
+ }
+ 
++// offline build: Skill Perks (items of Item.csv category 15) go in PerkInven (196): hw.dll keys an item by slot + type and
++// only lists type-15 items (PerkInven's) in the perk window and the inventory's perk tab (manager/skillperks.cpp)
+ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUserInventoryItem>& items, int curSlot)
+ {
++	if (curSlot)
++	{
++		SendInventoryItems(socket, PacketId::Inventory, items, curSlot);
++		return;
++	}
++	vector<CUserInventoryItem> normal, perks;
++	for (auto& item : items)
++		(SkillPerks::IsPerk(item.m_nItemID) ? perks : normal).push_back(item);
++	if (!normal.empty() || perks.empty())
++		SendInventoryItems(socket, PacketId::Inventory, normal, 0);
++	if (!perks.empty())
++		SendInventoryItems(socket, PacketId::PerkInven, perks, 0);
++}
++
++void CPacketManager::SendInventoryItems(IExtendedSocket* socket, int packetID, const vector<CUserInventoryItem>& items, int curSlot)
++{
++	// Inventory (154) starts with a u32 the client reads only for that packet
++	bool lead = packetID == PacketId::Inventory;
+ 	int itemsToSend = (int)items.size();
+ 	int itemStart = 0;
+ 	int itemSent = 0;
+ 	Buffer buf;
+ 	do
+ 	{
+-		CSendPacket* msg = CreatePacket(socket, PacketId::Inventory);
++		CSendPacket* msg = CreatePacket(socket, packetID);
+ 		msg->BuildHeader();
+ 
+-		msg->WriteUInt32(0);
++		if (lead)
++			msg->WriteUInt32(0);
+ 		msg->WriteUInt16(0); // items count
+ 
+ 		for (int i = itemStart; i < itemsToSend; i++)
+@@ -671,7 +720,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+ 			buf.clear();
+ 		}
+ 
+-		msg->SetWriteOffset(PACKET_HEADER_SIZE + 1 + 4); // PACKET_HEADER_SIZE + PACKET ID + UNK_32
++		msg->SetWriteOffset(PACKET_HEADER_SIZE + 1 + (lead ? 4 : 0)); // PACKET_HEADER_SIZE + PACKET ID + UNK_32
+ 		msg->SetOverride(true);
+ 		msg->WriteUInt16(itemSent);
+ 		msg->SetOverride(false);
+@@ -696,6 +745,24 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
+ 		msg->WriteUInt8(0);
+ 	}
+ 	socket->Send(msg);
++
++	// offline build: a Skill Perk sits in the client's perk list (PerkInven, no leading u32); its item ID may be gone
++	// already, so an emptied slot is cleared there too (an empty perk slot is ignored)
++	vector<const CUserInventoryItem*> perks;
++	for (auto& item : items)
++		if (!item.m_nItemID || SkillPerks::IsPerk(item.m_nItemID))
++			perks.push_back(&item);
++	if (perks.empty())
++		return;
++	msg = CreatePacket(socket, PacketId::PerkInven);
++	msg->BuildHeader();
++	msg->WriteUInt16((unsigned int)perks.size());
++	for (auto* item : perks)
++	{
++		msg->WriteUInt16(gameSlot ? item->GetGameSlot() : item->m_nSlot);
++		msg->WriteUInt8(0);
++	}
++	socket->Send(msg);
+ }
+ 
+ void CPacketManager::SendVersion(IExtendedSocket* socket, int result)
+@@ -892,7 +959,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6466,7 +6566,7 @@ index 0defb02..9343a18 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +961,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +1001,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -6499,7 +6599,7 @@ index 0defb02..9343a18 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1625,7 +1671,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1711,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6508,7 +6608,7 @@ index 0defb02..9343a18 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1865,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1905,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -6592,7 +6692,7 @@ index 0defb02..9343a18 100644
  
  	socket->Send(msg);
  }
-@@ -2036,6 +2102,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2142,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -6605,7 +6705,7 @@ index 0defb02..9343a18 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2231,26 +2303,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2343,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	}
  }
  
@@ -6695,7 +6795,7 @@ index 0defb02..9343a18 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2860,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2900,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -6704,7 +6804,7 @@ index 0defb02..9343a18 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3062,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3102,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -6713,7 +6813,7 @@ index 0defb02..9343a18 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3100,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3140,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -6722,7 +6822,7 @@ index 0defb02..9343a18 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3172,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3212,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -6785,7 +6885,7 @@ index 0defb02..9343a18 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3297,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3337,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -6814,7 +6914,7 @@ index 0defb02..9343a18 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3342,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3382,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -6827,7 +6927,7 @@ index 0defb02..9343a18 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3369,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3409,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -6849,7 +6949,7 @@ index 0defb02..9343a18 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3842,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3882,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -6875,7 +6975,7 @@ index 0defb02..9343a18 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3887,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +3927,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -6884,7 +6984,7 @@ index 0defb02..9343a18 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6297,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6337,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -6929,10 +7029,10 @@ index 0defb02..9343a18 100644
 +	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
 +	msg->WriteUInt16(1);
 +	msg->WriteUInt32(honorPoints);
- 
- 	socket->Send(msg);
- }
- 
++
++	socket->Send(msg);
++}
++
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
 +// Only for clients started through Steam: the game has no ISteamUserStats otherwise.
@@ -6957,20 +7057,17 @@ index 0defb02..9343a18 100644
 +		}
 +		socket->Send(msg);
 +	}
-+
+ 
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Steam);
 +	msg->BuildHeader();
 +	msg->WriteUInt8(1);
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
-+	socket->Send(msg);
-+}
-+
- void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
- {
- 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6486,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+ 	socket->Send(msg);
+ }
+ 
+@@ -6186,9 +6526,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -6986,10 +7083,10 @@ index 0defb02..9343a18 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..1451d78 100644
+index b9ca2f3..ad1068c 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
-@@ -66,6 +66,7 @@ public:
+@@ -66,11 +66,13 @@ public:
  	void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward);
  
  	void SendServerList(IExtendedSocket* socket);
@@ -6997,7 +7094,13 @@ index b9ca2f3..1451d78 100644
  
  	void SendStatistic(IExtendedSocket* socket);
  
-@@ -96,7 +97,7 @@ public:
+ 	void SendInventoryAdd(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, int curSlot = 0);
+ 	void SendInventoryRemove(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items, bool gameSlot = true);
++	void SendInventoryItems(IExtendedSocket* socket, int packetID, const std::vector<CUserInventoryItem>& items, int curSlot);
+ 
+ 	void SendDefaultItems(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items);
+ 
+@@ -96,7 +98,7 @@ public:
  	void SendMetadataReinforceMaxEXP(IExtendedSocket* socket);
  	void SendMetadataUnk8(IExtendedSocket* socket);
  	void SendMetadataProgressUnlock(IExtendedSocket* socket);
@@ -7006,7 +7109,7 @@ index b9ca2f3..1451d78 100644
  	void SendMetadataUnk3(IExtendedSocket* socket);
  	void SendMetadataReinforceItemsExp(IExtendedSocket* socket);
  	void SendMetadataItemExpireTime(IExtendedSocket* socket);
-@@ -129,7 +130,7 @@ public:
+@@ -129,7 +131,7 @@ public:
  	void SendMetadataVoxelList(IExtendedSocket* socket);
  	void SendMetadataVoxelItem(IExtendedSocket* socket);
  	void SendMetadataUnk64(IExtendedSocket* socket);
@@ -7015,7 +7118,7 @@ index b9ca2f3..1451d78 100644
  
  	void SendGameMatchInfo(IExtendedSocket* socket);
  	void SendGameMatchUnk(IExtendedSocket* socket);
-@@ -141,8 +142,8 @@ public:
+@@ -141,8 +143,8 @@ public:
  	void SendItemUnk1(IExtendedSocket* socket);
  	void SendItemUnk3(IExtendedSocket* socket);
  	void SendItemEquipTattoo(IExtendedSocket* socket);
@@ -7026,7 +7129,7 @@ index b9ca2f3..1451d78 100644
  	void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result);
  	void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code);
  	void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result);
-@@ -155,6 +156,7 @@ public:
+@@ -155,6 +157,7 @@ public:
  	void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user);
  
  	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
@@ -7034,7 +7137,7 @@ index b9ca2f3..1451d78 100644
  	void SendRoomListAdd(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListRemove(IExtendedSocket* socket, int roomID);
-@@ -174,6 +176,8 @@ public:
+@@ -174,6 +177,8 @@ public:
  	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
  	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
  	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
@@ -7043,7 +7146,7 @@ index b9ca2f3..1451d78 100644
  	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
  	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
  	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
-@@ -193,6 +197,7 @@ public:
+@@ -193,6 +198,7 @@ public:
  	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
  	void SendHostGameStart(IExtendedSocket* socket, int userId);
  	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
@@ -7051,7 +7154,7 @@ index b9ca2f3..1451d78 100644
  	void SendHostJoin(IExtendedSocket* socket, IUser* host);
  	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
  	void SendHostAdBalloon(IExtendedSocket* socket);
-@@ -232,6 +237,8 @@ public:
+@@ -232,6 +238,8 @@ public:
  	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
  
  	void SendTitle(IExtendedSocket* socket, int id);
@@ -7060,7 +7163,7 @@ index b9ca2f3..1451d78 100644
  
  	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
  
-@@ -345,4 +352,9 @@ private:
+@@ -345,4 +353,9 @@ private:
  	CBinMetadata* m_pUnk64;
  };
  
@@ -7770,6 +7873,176 @@ index 294872b..0166467 100644
  	void GetProductBySubId(int productId, Product& product, SubProduct& subProduct);
  	bool BuyProduct(IUser* user, int productTypeId, int productId);
  	
+diff --git a/src/manager/skillperks.cpp b/src/manager/skillperks.cpp
+new file mode 100644
+index 0000000..2eff4e4
+--- /dev/null
++++ b/src/manager/skillperks.cpp
+@@ -0,0 +1,136 @@
++// Offline build: Skill Perks (issue #154: the perk tab was empty and perks did nothing).
++// What the game does (RE, 2026-12-06):
++//  - hw.dll keeps a player's items in one map keyed by slot + item type * 0x10000; packet Inventory (154) gives type 0,
++//    PerkInven (196, same item format without the leading u32) type 15, and the perk window and the inventory's perk
++//    tab only list type-15 items. So perks go out in 196 (CPacketManager::SendInventoryAdd splits them off).
++//  - The perk window (PerkView: Green / Orange / Purple slot) and the perk tab equip a perk with Item 27:
++//    u8 27, u16 the perk's game slot, u8 0 (window, only for a perk not in use) or 15 (perk tab). No reply of its own:
++//    the client waits for the inventory update.
++//  - mp.dll gives perks to a player only in game modes 14 (Zombie Hero) and 24 (CZBPerkModule): every in-use item of
++//    category 15 in the match inventory (Host SetInventory, which keeps in-use InGameItem items: perks have
++//    InGameItem 1) is turned into its perk (PerkParam.csv) and added. Bots get the PerkParam Default ones.
++// One perk of each colour is in use; equipping one takes the other of its colour out of use.
++#include "skillperks.h"
++#include "userdatabase.h"
++#include "packetmanager.h"
++#include "serverinstance.h"
++#include "csvtable.h"
++#include "interface/iuser.h"
++#include "user/userinventoryitem.h"
++#include "main.h"
++
++#include <map>
++
++using namespace std;
++
++// PerkParam.csv Default = 1: the perk of each colour a player gets in use when none of that colour is
++// ("if the player has none, the 3 with the lowest item IDs are equipped by default")
++static const int DEFAULT_PERKS[] = { 9243, 9523, 9522 }; // green, orange, purple
++
++static string ItemClass(int itemID)
++{
++	string key = to_string(itemID);
++	if (!itemID || g_pItemTable->GetRowIdx(key) < 0)
++		return "";
++	string value = g_pItemTable->GetCell<string>("ClassName", key);
++	value.erase(value.find_last_not_of(" \t\r\n") + 1);
++	return value;
++}
++
++// 0 green, 1 orange, 2 purple; -1 not a perk
++static int PerkColor(int itemID)
++{
++	string cls = ItemClass(itemID);
++	if (cls == "SkillPerkGreen")
++		return 0;
++	if (cls == "SkillPerkOrange")
++		return 1;
++	if (cls == "SkillPerkPurple")
++		return 2;
++	return -1;
++}
++
++bool SkillPerks::IsPerk(int itemID)
++{
++	return PerkColor(itemID) >= 0;
++}
++
++void SkillPerks::OnUserLogin(IUser* user)
++{
++	try
++	{
++		vector<CUserInventoryItem> items;
++		g_UserDatabase.GetInventoryItems(user->GetID(), items);
++
++		map<int, vector<CUserInventoryItem*>> byColor;
++		for (auto& item : items)
++		{
++			int color = PerkColor(item.m_nItemID);
++			if (color >= 0)
++				byColor[color].push_back(&item);
++		}
++
++		for (auto& [color, perks] : byColor)
++		{
++			CUserInventoryItem* pick = NULL;
++			bool inUse = false;
++			for (auto* p : perks)
++			{
++				inUse |= p->m_nInUse != 0;
++				if (p->m_nItemID == DEFAULT_PERKS[color])
++					pick = p;
++			}
++			if (inUse)
++				continue;
++			if (!pick)
++				for (auto* p : perks)
++					if (!pick || p->m_nItemID < pick->m_nItemID)
++						pick = p;
++			pick->m_nInUse = 1;
++			g_UserDatabase.UpdateInventoryItem(user->GetID(), *pick, UITEM_FLAG_INUSE);
++			Logger().Info("Skill perk %d in use for %s (none of its colour was)\n", pick->m_nItemID, user->GetUsername().c_str());
++		}
++	}
++	catch (const std::exception& e)
++	{
++		Logger().Warn("Skill perks for %s: failed (%s)\n", user->GetUsername().c_str(), e.what());
++	}
++}
++
++bool SkillPerks::OnEquipRequest(IUser* user, CReceivePacket* msg)
++{
++	int slot = msg->ReadUInt16();
++	int from = msg->ReadUInt8();
++
++	CUserInventoryItem item;
++	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(slot), item);
++	int color = PerkColor(item.m_nItemID);
++	if (color < 0)
++	{
++		Logger().Warn("Skill perk equip from %s: slot %d (%d) holds item %d, not a perk\n", user->GetUsername().c_str(), slot,
++			from, item.m_nItemID);
++		return false;
++	}
++
++	vector<CUserInventoryItem> changed;
++	if (!item.m_nInUse)
++	{
++		vector<CUserInventoryItem> items;
++		g_UserDatabase.GetInventoryItems(user->GetID(), items);
++		for (auto& other : items)
++		{
++			if (other.m_nSlot == item.m_nSlot || !other.m_nInUse || PerkColor(other.m_nItemID) != color)
++				continue;
++			other.m_nInUse = 0;
++			g_UserDatabase.UpdateInventoryItem(user->GetID(), other, UITEM_FLAG_INUSE);
++			changed.push_back(other);
++		}
++		item.m_nInUse = 1;
++		g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_INUSE);
++	}
++	changed.push_back(item); // already in use: sent again so the window settles
++
++	Logger().Info("Skill perk %d in use for %s (%d taken out)\n", item.m_nItemID, user->GetUsername().c_str(), (int)changed.size() - 1);
++	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), changed);
++	return true;
++}
+diff --git a/src/manager/skillperks.h b/src/manager/skillperks.h
+new file mode 100644
+index 0000000..af6fcb6
+--- /dev/null
++++ b/src/manager/skillperks.h
+@@ -0,0 +1,22 @@
++#pragma once
++
++#include <vector>
++
++class IUser;
++class CReceivePacket;
++class CUserInventoryItem;
++
++// Offline build: Skill Perks (issue #154; manager/skillperks.cpp). Items of Item.csv category 15 (SkillPerkGreen /
++// SkillPerkOrange / SkillPerkPurple); the player has one perk of each colour in use. The client keeps them apart from
++// the other items (packet PerkInven 196, item type 15), equips one with Item 27 and mp.dll reads the in-use ones from
++// the match inventory (Host SetInventory) in Zombie Hero (mode 14) and mode 24.
++namespace SkillPerks
++{
++	bool IsPerk(int itemID);
++
++	// at login, before the inventory is sent: a colour with perks owned but none in use gets its default one
++	void OnUserLogin(IUser* user);
++
++	// Item 27: u16 game slot of the perk, u8 (0 from the perk window, 15 from the inventory's perk tab)
++	bool OnEquipRequest(IUser* user, CReceivePacket* msg);
++}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
 index 0000000..fefa970
