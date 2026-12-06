@@ -182,6 +182,10 @@
 
   function render() {
     medalsEl.textContent = state.medals.toLocaleString("en-US");
+    if (state.medalsMax) {
+      document.getElementById("medals-max").textContent = state.medalsMax.toLocaleString("en-US");
+      document.getElementById("medals-max-wrap").hidden = false;
+    }
     const inPass = openPass !== null;
     backBtn.classList.toggle("hidden", !inPass);
     tabsEl.classList.toggle("hidden", inPass);

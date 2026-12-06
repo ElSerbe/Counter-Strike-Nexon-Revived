@@ -104,7 +104,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..70e71ab 100644
+index e96eb5f..4b9aabf 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -162,7 +162,9 @@ enum HostPacketType
@@ -161,7 +161,7 @@ index e96eb5f..70e71ab 100644
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
 +// most medals (points) an account can hold (the user, 2026-12-05)
-+#define USER_POINTS_MAX 5000
++#define USER_POINTS_MAX 10000
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
@@ -11814,7 +11814,7 @@ index ee72a34..61a9799 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..904724d 100644
+index ed5fefb..2ab7bd8 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -12543,7 +12543,7 @@ index ed5fefb..904724d 100644
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
 -			if (!user->UpdatePoints(-30000))
-+			if (!user->UpdatePoints(-2000))
++			if (!user->UpdatePoints(-5000)) // offline build: 5,000 medals (the user, 2026-12-06)
  			{
  				return 0;
  			}
@@ -13577,10 +13577,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..2b8dc6e
+index 0000000..3a35dd8
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1401 @@
+@@ -0,0 +1,1402 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14585,6 +14585,7 @@ index 0000000..2b8dc6e
 +	json state;
 +	state["character"] = character.gameName;
 +	state["medals"] = character.points;
++	state["medalsMax"] = USER_POINTS_MAX; // the most medals a player can hold
 +	// the character the player has selected, shown holding weapons in the 3D preview
 +	state["characterItem"] = user->GetCharacterExtended(EXT_UFLAG_CHARACTERID).characterID;
 +
