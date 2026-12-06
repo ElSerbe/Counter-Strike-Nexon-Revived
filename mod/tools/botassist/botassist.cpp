@@ -5895,6 +5895,7 @@ static const int ENG_PENTITYOFENTINDEX = 77, GV_MAXCLIENTS = 0x90;
 typedef void* (*EntityOfIndexFn)(int index);
 static void CalibrateEdict(void* edict);
 
+#include "modes/zombie_ai.inl" // Zombie (mode 24): zombie skills work
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -5933,6 +5934,7 @@ static void HookBotManager(DWORD delta)
     InstallZsrMonsterRates();
     SetZsrExponent((double*)(MP_ZSRIFT_EXPONENT + delta), "mp.dll");
     DetourBotAddCommand(delta);
+    InstallZombieAiSkills(delta);
     HookZombieGiant(delta);
     InstallZgDebug(delta);
     InstallZgPlayers(delta);
@@ -6825,6 +6827,7 @@ static void HookedStartFrame()
         {
             ZSRiftWatch();
             Z4Watch();
+            ZombieAiWatch(); // Zombie (24): the room's AI players all in (modes/zombie_ai.inl)
             ZB2Watch();
             ZConWatch();
             ZWarWatch();
@@ -8190,6 +8193,9 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         }
                     }
                 }
+                // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
+                if (!scenario && ZombieBombMode(GameMode()))
+                    ZombieBombStep(fakeclient, st, v, aim, fwd, side, buttons);
                 if (monsters)
                 {
                     Command cmd{ aim[1], aim[0], fwd, side, buttons };

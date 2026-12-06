@@ -81,6 +81,9 @@ static bool ZombieSkillsMode(int mode)
     return ZombieMode(mode);
 }
 
+// zombie bombs: the same modes
+static bool ZombieBombMode(int mode) { return ZombieSkillsMode(mode); }
+
 static void ZombieBotSkills(void* bot)
 {
     unsigned char* p = (unsigned char*)PrivateOf(bot);
@@ -183,4 +186,108 @@ static void ZombieBotSkills(void* bot)
                 String(F<int>(Vars(best), EV_NETNAME)), bestD, hp, maxHp);
         break; // one skill at a time
     }
+}
+
+// ---------------------------------------------------------------- zombie bombs
+// Zombies that carry a zombie bomb (weapon_zombibomb: given by the mode, or made by the Bomb carrier's skill,
+// mp 0x1093ac50) never threw it: the game's zombie AI only claws (issue #175). A zombie bot with a human in sight
+// 300 to 850 u away takes the bomb out ("weapon_zombibomb"; nothing happens when it has none: then it doesn't try
+// for a while), aims a little above the human, holds the trigger, lets go (the throw) and takes its claws again.
+struct ZbBomb
+{
+    int stage = 0;          // 0 none, 1 taking it out, 2 trigger held, 3 thrown
+    float stageAt = 0, next = 0, yaw = 0, pitch = 0;
+    int throws = 0;
+};
+static std::map<void*, ZbBomb> g_zbBombs;
+
+static bool ZombieBombStep(void* bot, BotState& st, unsigned char* v, float* aim, float& fwd, float& side,
+                           unsigned short& buttons)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x2200))
+        return false;
+    ZbBomb& b = g_zbBombs[bot];
+    float now = Now();
+    if (!p[ZS_ZOMBIE] || F<int>(v, EV_DEADFLAG) != 0)
+    {
+        b.stage = 0;
+        return false;
+    }
+    const char* m = String(F<int>(v, EV_WEAPONMODEL));
+    bool holding = m && strstr(m, "zombibomb");
+    if (!b.stage)
+    {
+        if (now < b.next && now > b.next - 120.0f)
+            return false;
+        b.next = now + 0.5f;
+        V3 me = Origin(bot), eye = Eye(bot);
+        void* best = nullptr;
+        float bestD = 1e9f;
+        ForEntitiesNear(me, 850.0f, [&](void* e) {
+            unsigned char* ev = Vars(e);
+            if (e == bot || !(F<int>(ev, EV_FLAGS) & FL_CLIENT) || !Alive(e))
+                return;
+            unsigned char* q = (unsigned char*)PrivateOf(e);
+            if (!q || !Readable(q, 0x2200) || q[ZS_ZOMBIE])
+                return;
+            float d = Len(Origin(e) - me);
+            if (d < 300.0f || d >= bestD || !CanSee(bot, eye, e))
+                return;
+            best = e;
+            bestD = d;
+        });
+        if (!best || Rnd() > 0.35f)
+            return false;
+        V3 to = Center(best) - eye;
+        b.yaw = YawOf(to);
+        b.pitch = PitchOf(to) - (6.0f + bestD / 60.0f); // a lob: up a little more the farther it is
+        if (b.pitch < -45.0f)
+            b.pitch = -45.0f;
+        b.stage = 1;
+        b.stageAt = now;
+        FakeCommand(bot, "weapon_zombibomb");
+    }
+    float in = now - b.stageAt;
+    if (b.stage == 1)
+    {
+        if (holding && in > 0.35f)
+            b.stage = 2, b.stageAt = now, in = 0;
+        else if (in > 1.2f) // no bomb
+        {
+            b.stage = 0;
+            b.next = now + 15.0f;
+            return false;
+        }
+    }
+    else if (b.stage == 2 && in > 0.45f)
+        b.stage = 3, b.stageAt = now, in = 0;
+    else if (b.stage == 3 && in > 0.6f)
+    {
+        b.stage = 0;
+        b.next = now + 10.0f + Rnd() * 6.0f;
+        FakeCommand(bot, "weapon_knife");
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("zombie bombs: bot '%s' threw a zombie bomb (%d)", String(F<int>(v, EV_NETNAME)), ++b.throws);
+        return false;
+    }
+    buttons &= ~(IN_ATTACK | IN_JUMP);
+    if (b.stage == 2)
+        buttons |= IN_ATTACK;
+    if (b.stage >= 2)
+        fwd = side = 0;
+    aim[0] = b.pitch;
+    aim[1] = AngleDiff(b.yaw, 0.0f);
+    float* va = (float*)(v + EV_VANGLE);
+    float* ang = (float*)(v + EV_ANGLES);
+    va[0] = aim[0];
+    va[1] = aim[1];
+    va[2] = 0;
+    ang[0] = aim[0] / -3.0f;
+    ang[1] = aim[1];
+    ang[2] = 0;
+    st.driven = true;
+    st.pvpControl = true; // (HoldFire keeps off the trigger)
+    return true;
 }
