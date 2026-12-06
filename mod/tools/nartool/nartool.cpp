@@ -9,6 +9,8 @@
 // Build with its version information (antivirus programs trust a described program more than a bare one):
 //   rc /nologo nartool.rc  &&  cl /nologo /O2 /EHsc nartool.cpp nartool.res
 // Files are game-relative paths such as resource/res/popup_userresearch.res.
+// Search order: the Data/Packer packs first (newer copies, as the game sees them), then the .nar archives.
+// NAR_NARS_FIRST=1 reads the archives' older copy instead.
 #include <windows.h>
 #include <stdio.h>
 #include <string>
@@ -223,6 +225,17 @@ int main(int argc, char** argv)
 	std::vector<const char*> games = { "cstrike_na_en", "cstrike_na", "cstrike", "dstrike", "estrike", "fstrike", "valve" };
 	if (only)
 		games = { only };
+	// Data/Packer/*.pak (newer content): hw.dll registers them as virtual folders with +0xf4
+	// ("/lstrike/common/", "/lstrike/locale_na/", ...) and searches them like game folders. Registered before the
+	// archives unless NAR_NARS_FIRST is set (see below).
+	const char* packs[] = { "/lstrike/common/", "/lstrike/locale/", "/lstrike/locale_na/", "/lstrike/locale_na_en/" };
+	auto addPackFolders = [&] {
+		for (const char* p : packs)
+			if (!only)
+				Guard("AddPack (+0xf4)", [&] { ((Str1Fn)vt[0xf4 / 4])(fs, p); });
+	};
+	if (!getenv("NAR_NARS_FIRST"))
+		addPackFolders();
 	for (const char* g : games)
 	{
 		std::string nar = root + "/Data/" + g + ".nar";
@@ -232,24 +245,32 @@ int main(int argc, char** argv)
 		else
 			Guard("AddNar (+0xe0)", [&] { ((Str2Fn)vt[0xe0 / 4])(fs, nar.c_str(), dir.c_str()); });
 	}
-	// Data/Packer/*.pak (newer content): hw.dll registers them as virtual folders with +0xf4
-	// ("/lstrike/common/", "/lstrike/locale_na/", ...) and searches them like game folders.
-	const char* packs[] = { "/lstrike/common/", "/lstrike/locale/", "/lstrike/locale_na/", "/lstrike/locale_na_en/" };
-	for (const char* p : packs)
-		if (!only)
-			Guard("AddPack (+0xf4)", [&] { ((Str1Fn)vt[0xf4 / 4])(fs, p); });
 
+	if (getenv("NAR_NARS_FIRST"))
+		addPackFolders();
+	// The packs hold newer copies of files the archives also have (resource/cso_na_en.txt 12.7 MB vs 7.4 MB,
+	// resource/item.csv 3,742 rows vs 1,967), so they are searched first, most specific locale first.
+	// NAR_NARS_FIRST=1 brings back the old order (archives first) to read the archives' copy.
+	const char* packDirs[] = { "lstrike/locale_na_en", "lstrike/locale_na", "lstrike/locale", "lstrike/common" };
+	auto addPacks = [&] {
+		if (only)
+			return;
+		for (const char* p : packDirs)
+		{
+			std::string dir = root + "/" + p;
+			Guard("AddSearchPath(pack)", [&] { fs->AddSearchPath(dir.c_str(), "GAME"); });
+		}
+	};
+	bool narsFirst = getenv("NAR_NARS_FIRST") != nullptr;
+	if (!narsFirst)
+		addPacks();
 	for (const char* g : games)
 	{
 		std::string dir = root + "/" + g;
 		Guard("AddSearchPath", [&] { fs->AddSearchPath(dir.c_str(), "GAME"); });
 	}
-	const char* packDirs[] = { "lstrike/common", "lstrike/locale_na_en", "lstrike/locale_na", "lstrike/locale" };
-	for (const char* p : packDirs)
-	{
-		std::string dir = root + "/" + p;
-		Guard("AddSearchPath(pack)", [&] { fs->AddSearchPath(dir.c_str(), "GAME"); });
-	}
+	if (narsFirst)
+		addPacks();
 	// NAR_EXTRA=<file.nar>|<name> mounts one more archive the way botassist mounts the lost content's
 	// (Data/lostcso.nar, virtual folder /lostcso/): AddNar, then the folder as a GAME search path
 	if (const char* extra = getenv("NAR_EXTRA"))
