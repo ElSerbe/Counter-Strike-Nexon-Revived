@@ -108,6 +108,28 @@ static void __fastcall HookedZ4MakeZombie(void* rules, void* edx, void* player, 
     }
 }
 
+// The zombie classes a bot can get (issue #175: bots were only ever Normal, Light or Heavy). MakeZombie gives a bot a
+// random class itself: player vfunc 0x21c (is a bot) -> RANDOM_LONG(0, 2) into player +0x218e, so Night Stalker (3)
+// and Spin Diver (4) never came up (z4 class models, 0x11d3c7f0: 0 normal, 1 light, 2 heavy, 3 hide, 4 humpback; a
+// person needs item z4seta for 3 and 4). The upper bound (push 2 at MakeZombie +0x30) becomes 4.
+static const int Z4_CLASSES = 5;
+static void Z4BotClasses()
+{
+    unsigned char* at = (unsigned char*)(MP_Z4_MAKE_ZOMBIE + g_mpDelta);
+    static const unsigned char before[] = { 0x85, 0xc0, 0x74, 0x10, 0xa1 }, after[] = { 0x6a, 0x02, 0x6a, 0x00, 0xff, 0xd0 };
+    if (!Readable(at, 0x40) || memcmp(at + 0x26, before, sizeof(before)) || memcmp(at + 0x2f, after, sizeof(after)))
+    {
+        Log("ZB4: bots' zombie classes NOT widened (unexpected code)");
+        return;
+    }
+    DWORD old;
+    VirtualProtect(at + 0x30, 1, PAGE_EXECUTE_READWRITE, &old);
+    at[0x30] = Z4_CLASSES - 1;
+    VirtualProtect(at + 0x30, 1, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at + 0x30, 1);
+    Log("ZB4: bots get any of the %d zombie classes (Night Stalker and Spin Diver too)", Z4_CLASSES);
+}
+
 static void HookZ4MakeZombie()
 {
     static bool tried = false;
@@ -121,6 +143,7 @@ static void HookZ4MakeZombie()
         PatchSlot(slot, (void*)HookedZ4MakeZombie);
     }
     Log("ZB4: %s", g_Z4MakeZombie ? "zombies get +30 % health and x2 armor" : "zombie health NOT hooked (unexpected code)");
+    Z4BotClasses();
 }
 
 // Every dead zombie that wasn't killed for good should be up again within seconds (groggy 5 s, dead 7 s): one still
@@ -224,11 +247,102 @@ struct Z4Bot
 };
 static std::map<void*, Z4Bot> g_z4Bots;
 
+// The zombie bots' skill (issue #175: they never used it). A person double-taps forward: the rules' 0x114635a0
+// (thiscall rules, player, buttons) checks alive, not groggy (+0x2eef), not ducking, on the ground, +0x2ef1 clear,
+// then calls the skill itself, 0x114616b0 (thiscall rules, player): not already in it (+0x2eee), past its cooldown
+// (+0x2f0c), enough adrenaline (+0x2f10; else "#CSO_ZB4_Not_Enough_Adrenaline"), then by class (+0x218e): Normal and
+// Heavy a burst of speed, Light a dash that turns it see-through, Night Stalker a leap (movetype 5), Spin Diver its
+// spin (flag 0x80000). It goes along the view, so the view is turned to the human for the call and given back.
+static const DWORD MP_Z4_ZOMBIE_SKILL = 0x114616b0;
+static const int Z4_CLASS = 0x218e, Z4_IN_SKILL = 0x2eee, Z4_SKILL_BLOCK = 0x2ef1, Z4_SKILL_READY = 0x2f0c;
+struct Z4Zombie
+{
+    float next = 0;
+    int uses = 0;
+};
+static std::map<void*, Z4Zombie> g_z4Zombies;
+
+static bool Z4CallSkill(void* bot)
+{
+    __try
+    {
+        typedef void(__fastcall * SkillFn)(void* rules, void* edx, void* player);
+        void* rules = *(void**)(MP_GAMERULES + g_mpDelta);
+        if (!rules || *(DWORD*)rules != MP_Z4_VTABLE + g_mpDelta)
+            return false;
+        ((SkillFn)(MP_Z4_ZOMBIE_SKILL + g_mpDelta))(rules, nullptr, PrivateOf(bot));
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void Z4ZombieSkill(void* bot, unsigned char* p)
+{
+    Z4Zombie& z = g_z4Zombies[bot];
+    float now = Now();
+    if (now < z.next && now > z.next - 30.0f)
+        return;
+    z.next = now + 0.4f;
+    unsigned char* v = Vars(bot);
+    int flags = F<int>(v, EV_FLAGS);
+    if (F<int>(v, EV_DEADFLAG) != 0 || p[Z4_GROGGY] || p[Z4_IN_SKILL] || p[Z4_SKILL_BLOCK] || !(flags & 0x200) ||
+        (flags & 0x4000) || now < *(float*)(p + Z4_SKILL_READY))
+        return;
+    int cls = p[Z4_CLASS];
+    // how far a human may be for this class's skill to bring it there
+    float nearD = cls == 4 ? 120.0f : 200.0f, farD = cls == 1 ? 1100.0f : cls == 4 ? 650.0f : 850.0f;
+    V3 me = Origin(bot), eye = Eye(bot);
+    void* best = nullptr;
+    float bestD = 1e9f;
+    ForEntitiesNear(me, farD, [&](void* e) {
+        unsigned char* ev = Vars(e);
+        if (e == bot || !(F<int>(ev, EV_FLAGS) & FL_CLIENT) || !Alive(e))
+            return;
+        unsigned char* q = (unsigned char*)PrivateOf(e);
+        if (!q || !Readable(q, 0x2f20) || q[Z4_ZOMBIE])
+            return;
+        float d = Len(Origin(e) - me);
+        if (d < nearD || d > farD || d >= bestD || fabsf(Origin(e).z - me.z) > 120.0f || !CanSee(bot, eye, e))
+            return;
+        best = e;
+        bestD = d;
+    });
+    if (!best)
+        return;
+    float* va = (float*)(v + EV_VANGLE);
+    V3 to = Center(best) - eye;
+    if (fabsf(AngleDiff(YawOf(to), va[1])) > 35.0f || Rnd() > 0.5f) // heading its way already; not every chance
+        return;
+    float keep[3] = { va[0], va[1], va[2] };
+    va[0] = -atan2f(to.z, Len2D(to)) * RAD;
+    va[1] = YawOf(to);
+    float adr = *(float*)(p + Z4_ADRENALINE);
+    bool ok = Z4CallSkill(bot);
+    va[0] = keep[0];
+    va[1] = keep[1];
+    va[2] = keep[2];
+    bool used = p[Z4_IN_SKILL] != 0;
+    z.next = now + (used ? 5.0f : 2.0f);
+    static const char* const names[Z4_CLASSES] = { "Normal", "Light", "Heavy", "Night Stalker", "Spin Diver" };
+    if (used ? z.uses++ < 6 : !ok)
+        Log("ZB4: zombie bot '%s' (%s) %s at '%s' %.0f u away (adrenaline %.0f)", String(F<int>(v, EV_NETNAME)),
+            cls < Z4_CLASSES ? names[cls] : "?", !ok ? "skill call FAILED" : used ? "uses its skill" : "tried its skill",
+            String(F<int>(Vars(best), EV_NETNAME)), bestD, adr);
+}
+
 static void Z4BotSkills(void* bot)
 {
     unsigned char* p = (unsigned char*)PrivateOf(bot);
-    if (!p || !Readable(p, 0x2f20) || p[Z4_ZOMBIE])
+    if (!p || !Readable(p, 0x2f20))
         return;
+    if (p[Z4_ZOMBIE])
+    {
+        Z4ZombieSkill(bot, p);
+        return;
+    }
     Z4Bot& z = g_z4Bots[bot];
     float now = Now();
     if (now < z.nextCheck && now > z.nextCheck - 5.0f)

@@ -7929,6 +7929,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     }
 }
 
+#include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
@@ -8152,6 +8153,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && GameMode() == MODE_Z4)
                     Z4BotSkills(fakeclient);
+                if (!scenario && ZombieSkillsMode(GameMode()))
+                    ZombieBotSkills(fakeclient);
                 if (!scenario && PvpMode())
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
