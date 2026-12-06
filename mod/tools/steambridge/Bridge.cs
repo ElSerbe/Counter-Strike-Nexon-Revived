@@ -88,6 +88,7 @@ namespace SteamBridge
             public int LoggedRooms = -1; // the room count last logged (a change is logged)
             public List<object> Maps = new List<object>(); // the Studio maps this player publishes
             public List<object> Have = new List<object>(); // the share codes of the maps their PC fetched (it can pass them on)
+            public string Families = ""; // the families made on their PC (JSON array, POST /api/family/presence); "" = none or an older bridge
             public UdpClient[] Udp; // the host PC's game, as this PC's game sees it (31000+k*2+portID)
             // the Steam connection to the host, made as soon as their lobby is listed (Prewarm)
             public DateTime NextPing, LastPong, FirstPing, LastPingSent;
@@ -642,7 +643,8 @@ namespace SteamBridge
         void ServerLoop(Func<bool> keepRunning)
         {
             DateTime nextStudio = DateTime.MinValue, nextStudioPublish = DateTime.MinValue, nextMail = DateTime.MinValue,
-                     nextPublish = DateTime.MinValue, nextIdentity = DateTime.MinValue, nextUdp = DateTime.MinValue;
+                     nextPublish = DateTime.MinValue, nextIdentity = DateTime.MinValue, nextUdp = DateTime.MinValue,
+                     nextFamilies = DateTime.MinValue;
             while (keepRunning())
             {
                 try
@@ -683,6 +685,13 @@ namespace SteamBridge
                             PublishStudio(catalog);
                         nextStudioPublish = DateTime.UtcNow.AddSeconds(10);
                     }
+                    if (now >= nextFamilies)
+                    {
+                        var families = ApiPost("/api/family/presence", json.Serialize(new Dictionary<string, object> { { "me", MyID.ToString() }, { "name", MyName ?? "" } }));
+                        lock (Steam.Lock)
+                            PublishFamilies(families);
+                        nextFamilies = DateTime.UtcNow.AddSeconds(10);
+                    }
                     if (now >= nextStudio)
                     {
                         var requests = ApiGet("/studio/net/outbox", out _);
@@ -694,6 +703,17 @@ namespace SteamBridge
                 catch (Exception ex) { log("Bridge (server loop): " + ex.Message); }
                 Thread.Sleep(20);
             }
+        }
+
+        // POST on this PC's server: the answer, or null
+        string ApiPost(string path, string body)
+        {
+            try
+            {
+                var resp = http.PostAsync(apiUrl + path, new StringContent(body, Encoding.UTF8, "application/json")).GetAwaiter().GetResult();
+                return resp.IsSuccessStatusCode ? resp.Content.ReadAsStringAsync().GetAwaiter().GetResult() : null;
+            }
+            catch { return null; }
         }
 
         // GET on this PC's server: the text, or null (error says why). A slow answer is logged, once a minute at most:
@@ -741,6 +761,8 @@ namespace SteamBridge
                             steam.SetLobbyData(myLobby, "owner", MyID.ToString());
                             steam.SetLobbyData(myLobby, "name", MyName);
                             steam.SetLobbyData(myLobby, "ver", ModVersion);
+                            if (!string.IsNullOrEmpty(publishedFamilies))
+                                steam.SetLobbyData(myLobby, "family", publishedFamilies);
                             if (lan != null)
                             {
                                 var hints = lan.LocalHints();
@@ -831,6 +853,8 @@ namespace SteamBridge
                 data["rooms"] = publishedRooms;
             if (publishedStudio != null)
                 data["studio"] = publishedStudio;
+            if (!string.IsNullOrEmpty(publishedFamilies))
+                data["family"] = publishedFamilies;
             if (steam != null)
                 data["steam"] = "1"; // also in a Steam lobby: PCs with Steam reach this one through Steam
             cloud.MyName = MyName;
@@ -841,7 +865,7 @@ namespace SteamBridge
         {
             if (lan == null)
                 return;
-            lan.Publish(MyName, publishedRooms ?? "", publishedStudio ?? "");
+            lan.Publish(MyName, publishedRooms ?? "", publishedStudio ?? "", publishedFamilies ?? "");
         }
 
         // without Steam, this PC's name is its player's character name (GET /api/me) once they're logged in
@@ -926,11 +950,13 @@ namespace SteamBridge
                 if (h == null)
                     continue;
                 h.Lobby = lobby;
+                h.Families = steam.LobbyData(lobby, "family") ?? "";
                 Accept(owner);
             }
             ExpireHosts();
             WriteRemoteRooms();
             WriteStudioNet();
+            WriteRemoteFamilies();
         }
 
         // the online lobby's list (every 2 s, and when it changes). Hosts on LAN or Steam stay on their higher-priority transport.
@@ -953,11 +979,14 @@ namespace SteamBridge
                 c.Data.TryGetValue("studio", out var studio);
                 string name = c.Data.TryGetValue("name", out var n) && !string.IsNullOrEmpty(n) ? n : c.Name;
                 string ver = c.Data.TryGetValue("ver", out var v) && !string.IsNullOrEmpty(v) ? v : c.Version;
-                SeenHost(c.ID, Transport.Cloud, name, ver, rooms ?? "", studio ?? "");
+                var ch = SeenHost(c.ID, Transport.Cloud, name, ver, rooms ?? "", studio ?? "");
+                if (ch != null)
+                    ch.Families = c.Data.TryGetValue("family", out var fam) ? fam ?? "" : "";
             }
             ExpireHosts();
             WriteRemoteRooms();
             WriteStudioNet();
+            WriteRemoteFamilies();
         }
 
         // local network peers (LanNet): highest priority; upgrades Steam/Cloud peers seamlessly and falls back if LAN drops
@@ -971,7 +1000,9 @@ namespace SteamBridge
                     continue;
                 activeLan.Add(lh.ID);
                 string name = string.IsNullOrEmpty(lh.Name) ? ("LAN " + (lh.ID & 0xFFFF).ToString("X4")) : lh.Name;
-                SeenHost(lh.ID, Transport.Lan, name, lh.Version, lh.Rooms ?? "", lh.Studio ?? "");
+                var lanHost = SeenHost(lh.ID, Transport.Lan, name, lh.Version, lh.Rooms ?? "", lh.Studio ?? "");
+                if (lanHost != null)
+                    lanHost.Families = lh.Families ?? "";
             }
             foreach (var h in hosts.Values.Where(x => x.Via == Transport.Lan && !activeLan.Contains(x.SteamID)).ToList())
             {
@@ -1003,6 +1034,7 @@ namespace SteamBridge
             ExpireHosts();
             WriteRemoteRooms();
             WriteStudioNet();
+            WriteRemoteFamilies();
         }
 
         static string TransportLabel(Transport t) => t == Transport.Lan ? "the local network (LAN)" : t == Transport.Cloud ? "the online lobby" : "Steam";
@@ -1673,6 +1705,66 @@ namespace SteamBridge
             catch (Exception ex) { Detail("Bad Studio list from " + h.Name + ": " + ex.Message); }
         }
 
+        // ------------------------------------------------------------ families (the server's manager/familynet.h)
+        // This PC's families: POST /api/family/presence {me, name} -> {"families": [...]}, published as lobby data "family"
+        // (Steam), "family" in the online lobby's data and in the LAN meta. The other PCs' go to Data/RemoteFamilies.json
+        // {"pcs": [{id, name}] (every PC listed: their server mail can go now), "families": [{..., "pc"}]}.
+        string publishedFamilies = null;
+
+        void PublishFamilies(string answer)
+        {
+            if (answer == null)
+                return; // the server isn't up, or is older than this bridge
+            string list;
+            try
+            {
+                var d = json.Deserialize<Dictionary<string, object>>(answer);
+                list = d.TryGetValue("families", out var f) && f is System.Collections.ICollection c && c.Count > 0 ? json.Serialize(f) : "";
+            }
+            catch { return; }
+            if (list.Length > 7000)
+                list = "";
+            if (list == publishedFamilies)
+                return;
+            publishedFamilies = list;
+            log(list == "" ? "No family of this PC is published." : "This PC's families are visible to other players.");
+            PublishCloud();
+            PublishLan();
+            if (myLobby != 0)
+                steam.SetLobbyData(myLobby, "family", list);
+        }
+
+        void WriteRemoteFamilies()
+        {
+            var pcs = new List<object>();
+            var families = new List<object>();
+            foreach (var h in hosts.Values)
+            {
+                if (h.SteamID == MyID)
+                    continue;
+                pcs.Add(new Dictionary<string, object> { { "id", h.SteamID.ToString() }, { "name", h.Name ?? "" } });
+                if (string.IsNullOrEmpty(h.Families))
+                    continue;
+                try
+                {
+                    if (json.DeserializeObject(h.Families) is object[] list)
+                        foreach (var o in list)
+                            if (o is Dictionary<string, object> fam)
+                            {
+                                fam["pc"] = h.SteamID.ToString();
+                                families.Add(fam);
+                            }
+                }
+                catch { }
+            }
+            string text = json.Serialize(new Dictionary<string, object> { { "pcs", pcs }, { "families", families } });
+            if (text == writtenFamilies)
+                return; // the server reloads it when its time changes
+            writtenFamilies = text;
+            WriteJson("RemoteFamilies.json", new Dictionary<string, object> { { "pcs", pcs }, { "families", families } });
+        }
+        string writtenFamilies = null;
+
         void WriteStudioNet()
         {
             var list = new List<object>();
@@ -2106,7 +2198,7 @@ namespace SteamBridge
                         Native.SteamAPI_ISteamMatchmaking_LeaveLobby(steam.Matchmaking, h.Lobby);
                 }
             }
-            foreach (var f in new[] { "RemoteRooms.json", "SteamIdentity.json", "StudioNet.json" })
+            foreach (var f in new[] { "RemoteRooms.json", "SteamIdentity.json", "StudioNet.json", "RemoteFamilies.json" })
                 try { File.Delete(Path.Combine(dataDir, f)); } catch { }
         }
     }

@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..fc8bdcd 100644
+index b5e72be..2a57b32 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,19 @@ endif()
+@@ -38,6 +38,20 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -18,11 +18,12 @@ index b5e72be..fc8bdcd 100644
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/skillperks.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/familynet.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +69,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +70,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -31,7 +32,7 @@ index b5e72be..fc8bdcd 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +89,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +90,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -40,7 +41,7 @@ index b5e72be..fc8bdcd 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +165,8 @@ if (MSVC)
+@@ -148,6 +166,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -393,16 +394,21 @@ index 4e7a9ed..26f10a7 100644
  class IRoom;
  class CRoomUser;
 diff --git a/src/interface/iuserdatabase.h b/src/interface/iuserdatabase.h
-index 48b869d..eae3349 100644
+index 48b869d..39ddee7 100644
 --- a/src/interface/iuserdatabase.h
 +++ b/src/interface/iuserdatabase.h
-@@ -97,6 +97,22 @@ public:
+@@ -97,6 +97,27 @@ public:
  	virtual int SetAddons(int userID, std::vector<int>& addons) = 0;
  
  	virtual int GetUsersAssociatedWithIP(const std::string& ip, std::vector<CUserData>& userData) = 0;
 +	virtual int GetLocalAccounts(std::vector<LocalAccount_s>& accounts) = 0;
 +	virtual int DeleteLocalAccount(const std::string& userName) = 0;
 +	virtual int ExportUserData(int userID, std::string& out) = 0;
++	// offline build: families shared between PCs (manager/familynet.cpp). A mirror is a local copy of a family whose
++	// leader's PC is another one: its row and members are written as they come. Members: (userID, memberGrade)
++	virtual int FamilyMirrorApply(int clanID, const Clan_s& clan, int masterUserID, const std::vector<std::pair<int, int>>& members) = 0;
++	virtual int FamilyMirrorRemove(int clanID) = 0;
++	virtual int FamilyMembers(int clanID, std::vector<std::pair<int, int>>& members) = 0;
 +	virtual int ImportUserData(int userID, const std::string& data, bool clearMissing, bool keepGameName) = 0;
 +	virtual int GetWarbondUnlocks(int userID, std::vector<WarbondUnlock_s>& unlocks) = 0;
 +	virtual int AddWarbondUnlock(int userID, const WarbondUnlock_s& unlock) = 0;
@@ -2067,18 +2073,59 @@ index ab4039d..e534aae 100644
  extern CChannelManager g_ChannelManager;
 \ No newline at end of file
 diff --git a/src/manager/clanmanager.cpp b/src/manager/clanmanager.cpp
-index e4e7c83..30aa227 100644
+index e4e7c83..56b0ef0 100644
 --- a/src/manager/clanmanager.cpp
 +++ b/src/manager/clanmanager.cpp
-@@ -1,6 +1,7 @@
+@@ -1,6 +1,8 @@
  #include "clanmanager.h"
++#include "familynet.h"
  #include "manager/usermanager.h"
  #include "manager/packetmanager.h"
 +#include "manager/familymanager.h"
  #include "manager/userdatabase.h"
  
  #include "user/userinventoryitem.h"
-@@ -165,6 +166,19 @@ bool CClanManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -92,6 +94,39 @@ bool CClanManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
+ 		return false;
+ 
+ 	int type = msg->ReadUInt8();
++	// offline build: families shared between PCs (familynet.h). A copy of a family led from another PC changes only
++	// there: its leader's tools are refused here. Whatever changed in a family of this PC goes to its member PCs.
++	switch (type)
++	{
++	case ClanPacketType::RequestClanInvite:
++	case ClanPacketType::RequestClanChangeMemberGrade:
++	case ClanPacketType::RequestClanKickMember:
++	case ClanPacketType::RequestClanUpdateMark:
++	case ClanPacketType::RequestClanUpdateConfig:
++	case ClanPacketType::RequestClanSetNotice:
++	case ClanPacketType::RequestClanGiveItem:
++	case ClanPacketType::RequestClanGetItem:
++	case ClanPacketType::RequestClanDeleteItem:
++	case ClanPacketType::RequestClanDissolve:
++	case ClanPacketType::RequestClanDelegateMaster:
++	case ClanPacketType::RequestClanJoinApprove:
++	case ClanPacketType::RequestClanJoinResult:
++		if (FamilyNet::RefuseOnMirror(user))
++			return true;
++		break;
++	}
++	int clanBefore = user->GetCharacter(UFLAG_LOW_CLAN).clanID;
++	struct TouchAfter
++	{
++		IUser* user;
++		int before;
++		~TouchAfter()
++		{
++			FamilyNet::Touch(before);
++			FamilyNet::Touch(user->GetCharacter(UFLAG_LOW_CLAN).clanID);
++		}
++	} touchAfter{ user, clanBefore };
++
+ 	switch (type)
+ 	{
+ 	case ClanPacketType::RequestClanList:
+@@ -165,6 +200,19 @@ bool CClanManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		break;
  	case ClanPacketType::RequestClanInactiveAccounts:
  		break;
@@ -2098,7 +2145,29 @@ index e4e7c83..30aa227 100644
  	default:
  		Logger().Warn(OBFUSCATE("[User '%s'] Unknown clan type %d\n"), user->GetLogName(), type);
  		break;
-@@ -207,6 +221,7 @@ bool CClanManager::OnClanInfoRequest(CReceivePacket* msg, IUser* user)
+@@ -186,6 +234,8 @@ bool CClanManager::OnClanListRequest(CReceivePacket* msg, IUser* user)
+ 	vector<ClanList_s> clans;
+ 	int pageMax = 0;
+ 	g_UserDatabase.GetClanList(clans, clanName, flag, gameModeID, playTime, pageID, pageMax);
++	if (pageID == 0) // (pages from 0)
++		FamilyNet::AppendRemoteClans(clans, clanName); // the families other PCs publish (familynet.h)
+ 
+ 	g_PacketManager.SendClanList(user->GetExtendedSocket(), clans, pageID, pageMax);
+ 
+@@ -201,12 +251,20 @@ bool CClanManager::OnClanInfoRequest(CReceivePacket* msg, IUser* user)
+ {
+ 	int clanID = msg->ReadUInt32();
+ 	Clan_s clan = {};
++	if (FamilyNet::IsRemoteListID(clanID))
++	{
++		// another PC's family (familynet.h)
++		if (FamilyNet::RemoteClanInfo(clanID, clan))
++			g_PacketManager.SendClanInfo(user->GetExtendedSocket(), clan);
++		return true;
++	}
+ 	if (g_UserDatabase.GetClanInfo(clanID, clan) <= 0)
+ 	{
+ 		// TODO: send failed reply
  		return false;
  	}
  
@@ -2106,7 +2175,48 @@ index e4e7c83..30aa227 100644
  	g_PacketManager.SendClanInfo(user->GetExtendedSocket(), clan);
  
  	return true;
-@@ -1074,5 +1089,6 @@ void CClanManager::OnUserLogin(IUser* user)
+@@ -283,6 +341,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
+ {
+ 	// TODO: reverse packet vars
+ 	int clanID = msg->ReadUInt32();
++	if (FamilyNet::IsRemoteListID(clanID))
++	{
++		FamilyNet::Join(user, clanID); // another PC's family: the request goes there (familynet.h)
++		return true;
++	}
+ 
+ 	string clanName;
+ 	int result = g_UserDatabase.JoinClan(user->GetID(), clanID, clanName);
+@@ -326,6 +389,11 @@ bool CClanManager::OnClanJoinRequest(CReceivePacket* msg, IUser* user)
+ bool CClanManager::OnClanCancelJoinRequest(CReceivePacket* msg, IUser* user)
+ {
+ 	int clanID = msg->ReadUInt32();
++	if (FamilyNet::IsRemoteListID(clanID))
++	{
++		FamilyNet::CancelJoin(user, clanID);
++		return true;
++	}
+ 
+ 	int result = g_UserDatabase.CancelJoin(user->GetID(), clanID);
+ 	switch (result)
+@@ -439,6 +507,8 @@ bool CClanManager::OnClanJoinResultRequest(CReceivePacket* msg, IUser* user)
+ 
+ bool CClanManager::OnClanLeaveRequest(CReceivePacket* msg, IUser* user)
+ {
++	if (FamilyNet::Leave(user)) // a copy of another PC's family: leaving goes there (familynet.h)
++		return true;
+ 	int result = g_UserDatabase.LeaveClan(user->GetID());
+ 	switch (result)
+ 	{
+@@ -1021,6 +1091,7 @@ bool CClanManager::OnClanChatMessage(CReceivePacket* msg, IUser* user)
+ 
+ void CClanManager::OnUserLogin(IUser* user)
+ {
++	FamilyNet::OnUserLogin(user); // a copy of another PC's family asks it for news now and then
+ 	vector<ClanUser> userList;
+ 	if (g_UserDatabase.GetClanUserList(user->GetID(), true, userList) <= 0 || userList.size() <= 0)
+ 	{
+@@ -1074,5 +1145,6 @@ void CClanManager::OnUserLogin(IUser* user)
  
  	//ClanStoragePage storagePage;
  	//g_UserDatabase.GetClanStoragePage(user->GetID(), );
@@ -2116,12 +2226,13 @@ index e4e7c83..30aa227 100644
 \ No newline at end of file
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
-index 0000000..44894a8
+index 0000000..5ad3946
 --- /dev/null
 +++ b/src/manager/familymanager.cpp
-@@ -0,0 +1,906 @@
+@@ -0,0 +1,942 @@
 +// Offline build: Family EXP, level, points and the game's Family Achievements (see familymanager.h).
 +#include "familymanager.h"
++#include "familynet.h"
 +#include "itemmanager.h"
 +#include "warbondmanager.h"
 +#include "bingomanager.h"
@@ -2209,36 +2320,62 @@ index 0000000..44894a8
 +		return (local.tm_year + 1900) * 10000 + (local.tm_mon + 1) * 100 + local.tm_mday;
 +	}
 +
++	static json StateToJson(const ClanState& st)
++	{
++		json c;
++		c["Exp"] = st.exp;
++		c["Points"] = st.points;
++		json p = json::object(), d = json::object(), ch = json::array();
++		for (auto& x : st.progress)
++			p[to_string(x.first)] = x.second;
++		for (auto& x : st.done)
++			d[to_string(x.first)] = x.second;
++		for (auto& x : st.chronicle)
++			ch.push_back({ { "Date", x.date }, { "Type", x.type }, { "Text", x.str } });
++		c["Progress"] = p;
++		c["Done"] = d;
++		c["Chronicle"] = ch;
++		json w = json::object(), cl = json::object();
++		for (auto& x : st.weekly)
++			w[to_string(x.first)] = x.second;
++		for (auto& x : st.claimed)
++			cl[to_string(x.first)] = vector<int>(x.second.begin(), x.second.end());
++		c["Week"] = st.week;
++		c["Weekly"] = w;
++		c["Claimed"] = cl;
++		return c;
++	}
++
++	static ClanState StateFromJson(const json& j)
++	{
++		ClanState c;
++		if (!j.is_object())
++			return c;
++		c.exp = j.value("Exp", 0LL), c.points = j.value("Points", 0LL);
++		json progress = j.value("Progress", json::object()), done = j.value("Done", json::object());
++		for (auto& x : progress.items())
++			c.progress[atoi(x.key().c_str())] = x.value().get<long long>();
++		for (auto& x : done.items())
++			c.done[atoi(x.key().c_str())] = x.value().get<int>();
++		for (auto& x : j.value("Chronicle", json::array()))
++			c.chronicle.push_back({ x.value("Date", 0), x.value("Type", 2), x.value("Text", string()) });
++		c.week = j.value("Week", 0);
++		json weekly = j.value("Weekly", json::object()), claimed = j.value("Claimed", json::object());
++		for (auto& x : weekly.items())
++			c.weekly[atoi(x.key().c_str())] = x.value().get<long long>();
++		for (auto& x : claimed.items())
++			for (int id : x.value().get<vector<int>>())
++				c.claimed[atoi(x.key().c_str())].insert(id);
++		return c;
++	}
++
 +	static void Save()
 +	{
 +		json out = json::object();
 +		for (auto& kv : g_state)
-+		{
-+			json c;
-+			c["Exp"] = kv.second.exp;
-+			c["Points"] = kv.second.points;
-+			json p = json::object(), d = json::object(), ch = json::array();
-+			for (auto& x : kv.second.progress)
-+				p[to_string(x.first)] = x.second;
-+			for (auto& x : kv.second.done)
-+				d[to_string(x.first)] = x.second;
-+			for (auto& x : kv.second.chronicle)
-+				ch.push_back({ { "Date", x.date }, { "Type", x.type }, { "Text", x.str } });
-+			c["Progress"] = p;
-+			c["Done"] = d;
-+			c["Chronicle"] = ch;
-+			json w = json::object(), cl = json::object();
-+			for (auto& x : kv.second.weekly)
-+				w[to_string(x.first)] = x.second;
-+			for (auto& x : kv.second.claimed)
-+				cl[to_string(x.first)] = vector<int>(x.second.begin(), x.second.end());
-+			c["Week"] = kv.second.week;
-+			c["Weekly"] = w;
-+			c["Claimed"] = cl;
-+			out[to_string(kv.first)] = c;
-+		}
++			out[to_string(kv.first)] = StateToJson(kv.second);
 +		ofstream f(STATE_FILE);
-+		f << out.dump(1, '\t');
++		f << out.dump(1, '	');
 +	}
 +
 +	static void LoadAway();
@@ -2308,25 +2445,7 @@ index 0000000..44894a8
 +		json s = json::parse(sf, nullptr, false, true);
 +		if (s.is_object())
 +			for (auto& kv : s.items())
-+			{
-+				ClanState c;
-+				c.exp = kv.value().value("Exp", 0LL), c.points = kv.value().value("Points", 0LL);
-+				json progress = kv.value().value("Progress", json::object()), done = kv.value().value("Done", json::object());
-+				for (auto& x : progress.items())
-+					c.progress[atoi(x.key().c_str())] = x.value().get<long long>();
-+				for (auto& x : done.items())
-+					c.done[atoi(x.key().c_str())] = x.value().get<int>();
-+				for (auto& x : kv.value().value("Chronicle", json::array()))
-+					c.chronicle.push_back({ x.value("Date", 0), x.value("Type", 2), x.value("Text", string()) });
-+				c.week = kv.value().value("Week", 0);
-+				json weekly = kv.value().value("Weekly", json::object()), claimed = kv.value().value("Claimed", json::object());
-+				for (auto& x : weekly.items())
-+					c.weekly[atoi(x.key().c_str())] = x.value().get<long long>();
-+				for (auto& x : claimed.items())
-+					for (int id : x.value().get<vector<int>>())
-+						c.claimed[atoi(x.key().c_str())].insert(id);
-+				g_state[atoi(kv.key().c_str())] = c;
-+			}
++				g_state[atoi(kv.key().c_str())] = StateFromJson(kv.value());
 +		g_missions.clear();
 +		ifstream mf("Data/FamilyMissions.json");
 +		json md = json::parse(mf, nullptr, false, true);
@@ -2759,7 +2878,7 @@ index 0000000..44894a8
 +				continue;
 +			real++;
 +			int clanID = ClanOf(p.stat->m_pUser);
-+			if (clanID > 0)
++			if (clanID > 0 && !FamilyNet::IsMirror(clanID)) // a copy of another PC's family: its leader's PC counts it
 +				clans[clanID].push_back(MemberOf(p));
 +		}
 +		for (auto& kv : clans)
@@ -3025,13 +3144,40 @@ index 0000000..44894a8
 +		Logger().Info("Family: user %d claimed weekly mission %d of clan %d\n", user->GetID(), id, clanID);
 +		return decoder.empty() ? "" : "+" + decoder;
 +	}
++
++	// families shared between PCs (familynet.h): the leader's PC sends its state, a member's PC stores it for its copy.
++	// The weekly claims stay this PC's own (they are its accounts' IDs), for the same week.
++	json ExportState(int clanID)
++	{
++		lock_guard<mutex> lock(g_lock);
++		return StateToJson(g_state.count(clanID) ? g_state[clanID] : ClanState());
++	}
++
++	void ImportState(int clanID, const json& state)
++	{
++		lock_guard<mutex> lock(g_lock);
++		ClanState c = StateFromJson(state);
++		c.claimed.clear();
++		auto old = g_state.find(clanID);
++		if (old != g_state.end() && old->second.week == c.week)
++			c.claimed = old->second.claimed;
++		g_state[clanID] = c;
++		Save();
++	}
++
++	void ForgetState(int clanID)
++	{
++		lock_guard<mutex> lock(g_lock);
++		if (g_state.erase(clanID))
++			Save();
++	}
 +}
 diff --git a/src/manager/familymanager.h b/src/manager/familymanager.h
 new file mode 100644
-index 0000000..39fc076
+index 0000000..e74607e
 --- /dev/null
 +++ b/src/manager/familymanager.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,57 @@
 +#pragma once
 +
 +// Offline build: what a family (clan) gains by playing - Family EXP and level (the game's resource/ClanLevel.csv), Family
@@ -3084,15 +3230,966 @@ index 0000000..39fc076
 +	nlohmann::json Api(IUser* user);
 +	// a member claims a weekly family mission's reward (POST /api/family): "" or why not ("+<name>": done, with a decoder)
 +	std::string Claim(IUser* user, int id);
++	// families shared between PCs (familynet.h): a family's state as the leader's PC sends it, stored by a member's PC
++	nlohmann::json ExportState(int clanID);
++	void ImportState(int clanID, const nlohmann::json& state);
++	void ForgetState(int clanID);
++}
+diff --git a/src/manager/familynet.cpp b/src/manager/familynet.cpp
+new file mode 100644
+index 0000000..5d196df
+--- /dev/null
++++ b/src/manager/familynet.cpp
+@@ -0,0 +1,883 @@
++// Offline build: families shared between PCs (familynet.h has the overview).
++// Mail between the servers ("fam_*", through GuestProfiles' bridge mail):
++//   member PC -> home: fam_join {clan, name, level}, fam_cancel {clan}, fam_leave {clan}, fam_sync {clan},
++//                      fam_match {clan, record}
++//   home -> member PC: fam_snapshot {clan, removed, info, members [{pc, name, level, grade}], state},
++//                      fam_join_result {clan, result, name}
++// Data/FamilyNet.json: this PC's ID, its mirrors (local clan -> home PC + home's clan ID + the local member), the join
++// requests waiting for an answer, mail waiting for its PC, and what each member PC last got (a hash per PC).
++#include "familynet.h"
++#include "familymanager.h"
++#include "guestprofile.h"
++#include "clanmanager.h"
++#include "userdatabase.h"
++#include "usermanager.h"
++#include "packetmanager.h"
++#include "interface/iuser.h"
++#include "definitions.h"
++#include "main.h"
++
++#include <fstream>
++#include <map>
++#include <mutex>
++#include <random>
++#include <set>
++#include <sys/stat.h>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const char* kStateFile = "Data/FamilyNet.json";
++	const char* kRemoteFile = "Data/RemoteFamilies.json";
++	const int kListBase = 1500000000; // the family list's IDs for other PCs' families
++	const int kRetry = 60, kCheckEvery = 20, kSyncEvery = 300;
++
++	recursive_mutex g_lock;
++	bool g_loaded = false;
++	string g_me, g_myName; // this PC's ID (Steam or online lobby) and name, from the bridge
++
++	struct Mirror_s
++	{
++		string home;
++		int clan = 0; // the family's ID on home
++		int user = 0; // the local account in it
++	};
++	map<int, Mirror_s> g_mirrors; // local clan ID -> mirror
++
++	struct Join_s
++	{
++		int user = 0;
++		string home;
++		int clan = 0;
++		time_t at = 0;
++	};
++	vector<Join_s> g_joins;
++
++	struct Pending_s
++	{
++		string to, key; // key: one per kind and family (a newer snapshot replaces the older one)
++		json body;
++		time_t next = 0;
++		bool flying = false;
++	};
++	vector<Pending_s> g_pending;
++
++	map<string, size_t> g_sent;       // "<clan>|<pc>" -> hash of the last snapshot that PC took
++	map<int, set<string>> g_memberPCs; // home: a family's member PCs last time (to tell the ones who left)
++	set<int> g_touched;
++	time_t g_nextCheck = 0;
++	map<int, time_t> g_lastSync;      // local user -> last fam_sync
++
++	// other PCs' families (Data/RemoteFamilies.json, written by the bridge)
++	struct Remote_s
++	{
++		string pc, pcName;
++		json info;
++	};
++	vector<Remote_s> g_remote;
++	set<string> g_online;
++	time_t g_remoteMtime = 0;
++	map<int, pair<string, int>> g_listIDs; // list ID -> (PC, its clan ID)
++
++	void Save()
++	{
++		json j;
++		j["me"] = g_me;
++		j["name"] = g_myName;
++		json m = json::object();
++		for (auto& [id, x] : g_mirrors)
++			m[to_string(id)] = { { "home", x.home }, { "clan", x.clan }, { "user", x.user } };
++		j["mirrors"] = m;
++		json js = json::array();
++		for (auto& x : g_joins)
++			js.push_back({ { "user", x.user }, { "home", x.home }, { "clan", x.clan }, { "at", (int64_t)x.at } });
++		j["joins"] = js;
++		json p = json::array();
++		for (auto& x : g_pending)
++			p.push_back({ { "to", x.to }, { "key", x.key }, { "body", x.body } });
++		j["pending"] = p;
++		json s = json::object();
++		for (auto& [k, h] : g_sent)
++			s[k] = to_string(h);
++		j["sent"] = s;
++		json mp = json::object();
++		for (auto& [clan, pcs] : g_memberPCs)
++			mp[to_string(clan)] = vector<string>(pcs.begin(), pcs.end());
++		j["memberPCs"] = mp;
++		ofstream(kStateFile) << j.dump(1);
++	}
++
++	void Load()
++	{
++		if (g_loaded)
++			return;
++		g_loaded = true;
++		ifstream f(kStateFile);
++		json j = json::parse(f, nullptr, false);
++		if (!j.is_object())
++			return;
++		g_me = j.value("me", string());
++		g_myName = j.value("name", string());
++		json mirrors = j.value("mirrors", json::object()), joins = j.value("joins", json::array()), pending = j.value("pending", json::array()),
++			sent = j.value("sent", json::object()), memberPCs = j.value("memberPCs", json::object());
++		for (auto& [id, x] : mirrors.items())
++			g_mirrors[atoi(id.c_str())] = { x.value("home", string()), x.value("clan", 0), x.value("user", 0) };
++		for (auto& x : joins)
++			g_joins.push_back({ x.value("user", 0), x.value("home", string()), x.value("clan", 0), (time_t)x.value("at", (int64_t)0) });
++		for (auto& x : pending)
++			g_pending.push_back({ x.value("to", string()), x.value("key", string()), x.value("body", json::object()) });
++		for (auto& [k, h] : sent.items())
++			g_sent[k] = (size_t)strtoull(h.get<string>().c_str(), NULL, 10);
++		for (auto& [clan, pcs] : memberPCs.items())
++			for (auto& pc : pcs)
++				g_memberPCs[atoi(clan.c_str())].insert(pc.get<string>());
++	}
++
++	void LoadRemote()
++	{
++		struct stat st;
++		if (stat(kRemoteFile, &st) != 0)
++		{
++			g_remote.clear();
++			g_online.clear();
++			return;
++		}
++		if (st.st_mtime == g_remoteMtime)
++			return;
++		g_remoteMtime = st.st_mtime;
++		ifstream f(kRemoteFile);
++		json j = json::parse(f, nullptr, false);
++		if (!j.is_object())
++			return;
++		g_remote.clear();
++		g_online.clear();
++		map<string, string> names;
++		for (auto& pc : j.value("pcs", json::array()))
++		{
++			string id = pc.value("id", string());
++			if (id.empty() || id == g_me)
++				continue;
++			g_online.insert(id);
++			names[id] = pc.value("name", string());
++		}
++		for (auto& fam : j.value("families", json::array()))
++		{
++			string pc = fam.value("pc", string());
++			if (pc.empty() || pc == g_me || !fam.contains("id"))
++				continue;
++			g_remote.push_back({ pc, names[pc], fam });
++		}
++	}
++
++	void FamNotice(int userID, const string& text)
++	{
++		IUser* u = g_UserManager.GetUserById(userID);
++		if (u)
++			g_PacketManager.SendUMsgNoticeMessageInChat(u->GetExtendedSocket(), "[Family] " + text);
++	}
++
++	string CharacterName(int userID)
++	{
++		CUserCharacter c = {};
++		c.lowFlag = UFLAG_LOW_GAMENAME;
++		return g_UserDatabase.GetCharacter(userID, c) > 0 ? c.gameName : string();
++	}
++
++	int CharacterLevel(int userID)
++	{
++		CUserCharacter c = {};
++		c.lowFlag = UFLAG_LOW_LEVEL;
++		return g_UserDatabase.GetCharacter(userID, c) > 0 ? c.level : 1;
++	}
++
++	string UserName(int userID)
++	{
++		IUser* u = g_UserManager.GetUserById(userID);
++		if (u)
++			return u->GetUsername();
++		vector<LocalAccount_s> accounts;
++		g_UserDatabase.GetLocalAccounts(accounts);
++		for (auto& a : accounts)
++			if (g_UserDatabase.IsUserExists(a.userName, true) == userID)
++				return a.userName;
++		return "";
++	}
++
++	bool IsPCID(const string& s)
++	{
++		return !s.empty() && s.size() <= 20 && s.find_first_not_of("0123456789") == string::npos;
++	}
++
++	// the account of another PC's player on this server: steam_<their PC's ID> (made with their character's name)
++	int Stub(const string& pc, const string& name)
++	{
++		if (!IsPCID(pc))
++			return 0;
++		string userName = "steam_" + pc;
++		int id = g_UserDatabase.IsUserExists(userName, true);
++		if (id <= 0)
++		{
++			static const char alphabet[] = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
++			mt19937 rng(random_device{}());
++			uniform_int_distribution<int> any(0, sizeof(alphabet) - 2);
++			string password = "p";
++			for (int i = 0; i < 15; i++)
++				password += alphabet[any(rng)];
++			if (g_UserDatabase.Register(userName, password, "steam-" + pc) < 0)
++				return 0;
++			id = g_UserDatabase.IsUserExists(userName, true);
++			if (id <= 0)
++				return 0;
++			Logger().Info("FamilyNet: account %s for %s (a family member on another PC)\n", userName.c_str(), name.c_str());
++		}
++		if (CharacterName(id).empty())
++		{
++			string base = name.empty() ? string("Player") : name.substr(0, 16);
++			for (int i = 0; i < 20; i++)
++				if (g_UserDatabase.CreateCharacter(id, i ? base.substr(0, 13) + "_" + to_string(i + 1) : base) == 1)
++					break;
++		}
++		return id;
++	}
++
++	// the PC a member of a family of this PC plays on
++	string MemberPC(int userID)
++	{
++		string name = UserName(userID);
++		if (name.rfind("steam_", 0) == 0)
++			return name.substr(6);
++		return g_me;
++	}
++
++	void Queue(const string& to, const string& key, const json& body)
++	{
++		if (!IsPCID(to))
++			return;
++		for (auto& p : g_pending)
++			if (p.to == to && p.key == key && !p.flying)
++			{
++				p.body = body;
++				p.next = 0;
++				Save();
++				return;
++			}
++		g_pending.push_back({ to, key, body, 0, false });
++		Save();
++	}
++
++	int MirrorOf(const string& home, int clan)
++	{
++		for (auto& [id, m] : g_mirrors)
++			if (m.home == home && m.clan == clan)
++				return id;
++		return 0;
++	}
++
++	int ClanOfUser(int userID)
++	{
++		CUserCharacter c = {};
++		c.lowFlag = UFLAG_LOW_CLAN;
++		return g_UserDatabase.GetCharacter(userID, c) > 0 ? c.clanID : 0;
++	}
++
++	// a family's row: GetClanInfo leaves out its leader's ID, join method, region, score and mark colour (GetClan has them)
++	bool ClanRow(int clanID, Clan_s& clan)
++	{
++		if (g_UserDatabase.GetClanInfo(clanID, clan) <= 0)
++			return false;
++		vector<pair<int, int>> members;
++		g_UserDatabase.FamilyMembers(clanID, members);
++		for (auto& [userID, grade] : members)
++			if (grade == 0)
++			{
++				Clan_s full = {};
++				if (g_UserDatabase.GetClan(userID, CFLAG_MASTERUID | CFLAG_REGION | CFLAG_JOINMETHOD | CFLAG_SCORE | CFLAG_MARKCOLOR, full) > 0)
++				{
++					clan.masterUserID = full.masterUserID;
++					clan.region = full.region;
++					clan.joinMethod = full.joinMethod;
++					clan.score = full.score;
++					clan.markColor = full.markColor;
++				}
++				break;
++			}
++		return true;
++	}
++
++	// home: a family of this PC as its member PCs get it
++	json Snapshot(int clanID, set<string>& pcs)
++	{
++		Clan_s clan = {};
++		if (!ClanRow(clanID, clan))
++			return json();
++		vector<pair<int, int>> members;
++		g_UserDatabase.FamilyMembers(clanID, members);
++		map<string, json> byPC;
++		for (auto& [userID, grade] : members)
++		{
++			string pc = MemberPC(userID);
++			if (pc.empty())
++				continue;
++			pcs.insert(pc);
++			if (byPC.count(pc) && byPC[pc]["grade"].get<int>() <= grade)
++				continue; // one account per PC: the highest rank
++			byPC[pc] = { { "pc", pc }, { "name", CharacterName(userID) }, { "level", CharacterLevel(userID) }, { "grade", grade } };
++		}
++		json list = json::array();
++		for (auto& [pc, m] : byPC)
++			list.push_back(m);
++		json info = { { "name", clan.name }, { "description", clan.description }, { "notice", clan.noticeMsg },
++			{ "gameModeID", clan.gameModeID }, { "mapID", clan.mapID }, { "time", clan.time }, { "region", clan.region },
++			{ "joinMethod", clan.joinMethod }, { "score", clan.score }, { "markID", clan.markID }, { "markColor", clan.markColor },
++			{ "maxMemberCount", clan.maxMemberCount }, { "master", clan.clanMaster } };
++		return { { "kind", "fam_snapshot" }, { "clan", clanID }, { "removed", false }, { "info", info }, { "members", list },
++			{ "state", Family::ExportState(clanID) } };
++	}
++
++	bool IsHosted(int clanID)
++	{
++		if (clanID <= 0 || g_mirrors.count(clanID))
++			return false;
++		Clan_s clan = {};
++		return g_UserDatabase.GetClanInfo(clanID, clan) > 0;
++	}
++
++	// home: every member PC gets the family again if it changed since what it took
++	void CheckClan(int clanID)
++	{
++		if (g_me.empty())
++			return;
++		set<string> pcs;
++		json snap = IsHosted(clanID) ? Snapshot(clanID, pcs) : json();
++		set<string> before = g_memberPCs.count(clanID) ? g_memberPCs[clanID] : set<string>();
++		for (auto& pc : before)
++			if (pc != g_me && !pcs.count(pc))
++			{
++				// out of the family (left, kicked, family dissolved)
++				Queue(pc, "snap|" + to_string(clanID), { { "kind", "fam_snapshot" }, { "clan", clanID }, { "removed", true } });
++				g_sent.erase(to_string(clanID) + "|" + pc);
++			}
++		if (!snap.is_null())
++		{
++			size_t h = hash<string>()(snap.dump());
++			for (auto& pc : pcs)
++			{
++				if (pc == g_me)
++					continue;
++				string k = to_string(clanID) + "|" + pc;
++				if (g_sent.count(k) && g_sent[k] == h)
++					continue;
++				json body = snap;
++				body["hash"] = to_string(h);
++				Queue(pc, "snap|" + to_string(clanID), body);
++			}
++		}
++		pcs.erase(g_me);
++		if (pcs.empty())
++			g_memberPCs.erase(clanID);
++		else
++			g_memberPCs[clanID] = pcs;
++		Save();
++	}
++
++	// member PC: the family as home sent it
++	// what became of it, for the mail's answer
++	string ApplySnapshot(const string& from, const json& mail)
++	{
++		int homeClan = mail.value("clan", 0);
++		int local = MirrorOf(from, homeClan);
++		int user = local ? g_mirrors[local].user : 0;
++		for (auto it = g_joins.begin(); !user && it != g_joins.end(); ++it)
++			if (it->home == from && it->clan == homeClan)
++				user = it->user;
++		bool inIt = false;
++		if (!mail.value("removed", false))
++			for (auto& m : mail.value("members", json::array()))
++				inIt |= m.value("pc", string()) == g_me;
++		if (!user)
++			return "nobody here asked to join it";
++		if (!inIt)
++		{
++			if (local)
++			{
++				g_UserDatabase.FamilyMirrorRemove(local);
++				Family::ForgetState(local);
++				g_mirrors.erase(local);
++				IUser* u = g_UserManager.GetUserById(user);
++				if (u)
++				{
++					u->UpdateClan(0);
++					g_ClanManager.OnUserLogin(u);
++				}
++				FamNotice(user, "You are no longer in the family.");
++				Logger().Info("FamilyNet: user %d is out of family %d of PC %s\n", user, homeClan, from.c_str());
++			}
++			Save();
++			return local ? "left" : "not a member";
++		}
++		const json& info = mail.value("info", json::object());
++		Clan_s clan = {};
++		clan.name = info.value("name", string("Family"));
++		clan.description = info.value("description", string());
++		clan.noticeMsg = info.value("notice", string());
++		clan.gameModeID = info.value("gameModeID", 0);
++		clan.mapID = info.value("mapID", 0);
++		clan.time = info.value("time", 0);
++		clan.region = info.value("region", 0);
++		clan.joinMethod = info.value("joinMethod", 0);
++		clan.score = info.value("score", 0);
++		clan.markID = info.value("markID", 0);
++		clan.markColor = info.value("markColor", 0);
++		clan.maxMemberCount = info.value("maxMemberCount", 30);
++		vector<pair<int, int>> members;
++		int master = 0;
++		for (auto& m : mail.value("members", json::array()))
++		{
++			string pc = m.value("pc", string());
++			int grade = m.value("grade", 3);
++			int id = pc == g_me ? user : Stub(pc, m.value("name", string()));
++			if (id <= 0)
++				continue;
++			members.push_back({ id, grade });
++			if (grade == 0)
++				master = id;
++		}
++		int id = g_UserDatabase.FamilyMirrorApply(local, clan, master, members);
++		if (id <= 0)
++			return "couldn't store the family";
++		bool joinedNow = !local;
++		g_mirrors[id] = { from, homeClan, user };
++		g_joins.erase(remove_if(g_joins.begin(), g_joins.end(), [&](const Join_s& j) { return j.user == user; }), g_joins.end());
++		if (mail.contains("state"))
++			Family::ImportState(id, mail["state"]);
++		Save();
++		IUser* u = g_UserManager.GetUserById(user);
++		if (u)
++		{
++			u->UpdateClan(id);
++			g_ClanManager.OnUserLogin(u);
++		}
++		if (joinedNow)
++		{
++			FamNotice(user, "You joined " + clan.name + ".");
++			Logger().Info("FamilyNet: user %d joined family %d of PC %s (here %d)\n", user, homeClan, from.c_str(), id);
++		}
++		return "applied " + to_string(id);
++	}
++
++	const Remote_s* RemoteByList(int listID)
++	{
++		auto it = g_listIDs.find(listID);
++		if (it == g_listIDs.end())
++			return NULL;
++		for (auto& r : g_remote)
++			if (r.pc == it->second.first && r.info.value("id", 0) == it->second.second)
++				return &r;
++		return NULL;
++	}
++}
++
++bool FamilyNet::IsMirror(int clanID)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	return clanID > 0 && g_mirrors.count(clanID);
++}
++
++void FamilyNet::AppendRemoteClans(vector<ClanList_s>& clans, const string& nameFilter)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	LoadRemote();
++	for (auto& r : g_remote)
++	{
++		const json& f = r.info;
++		string name = f.value("name", string());
++		if (!nameFilter.empty() && name.find(nameFilter) == string::npos)
++			continue;
++		int homeID = f.value("id", 0);
++		if (MirrorOf(r.pc, homeID))
++			continue; // this PC's copy is in the list already
++		int listID = kListBase + (int)(hash<string>()(r.pc + "|" + to_string(homeID)) % 500000000);
++		g_listIDs[listID] = { r.pc, homeID };
++		ClanList_s c = {};
++		c.id = listID;
++		c.name = name;
++		c.clanMaster = f.value("master", string());
++		c.time = f.value("time", 0);
++		c.gameModeID = f.value("gameModeID", 0);
++		c.mapID = f.value("mapID", 0);
++		c.region = f.value("region", 0);
++		c.memberCount = f.value("members", 1);
++		c.joinMethod = f.value("joinMethod", 0);
++		c.score = f.value("score", 0);
++		c.markID = f.value("markID", 0);
++		c.noticeMsg = f.value("notice", string());
++		clans.push_back(c);
++	}
++}
++
++bool FamilyNet::IsRemoteListID(int clanID)
++{
++	return clanID >= kListBase;
++}
++
++bool FamilyNet::RemoteClanInfo(int clanID, Clan_s& out)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	const Remote_s* r = RemoteByList(clanID);
++	if (!r)
++		return false;
++	const json& f = r->info;
++	out.id = clanID;
++	out.name = f.value("name", string());
++	out.description = f.value("description", string());
++	out.noticeMsg = f.value("notice", string());
++	out.clanMaster = f.value("master", string());
++	out.time = f.value("time", 0);
++	out.gameModeID = f.value("gameModeID", 0);
++	out.mapID = f.value("mapID", 0);
++	out.region = f.value("region", 0);
++	out.memberCount = f.value("members", 1);
++	out.maxMemberCount = f.value("maxMemberCount", 30);
++	out.joinMethod = f.value("joinMethod", 0);
++	out.score = f.value("score", 0);
++	out.markID = f.value("markID", 0);
++	out.markColor = f.value("markColor", 0);
++	return true;
++}
++
++void FamilyNet::Join(IUser* user, int listID)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	const Remote_s* r = RemoteByList(listID);
++	if (!r)
++	{
++		g_PacketManager.SendClanJoinReply(user->GetExtendedSocket(), 4, "CSO_CLAN_DB_SYSTEM_ERROR");
++		return;
++	}
++	if (ClanOfUser(user->GetID()) > 0)
++	{
++		g_PacketManager.SendClanJoinReply(user->GetExtendedSocket(), 4, "CSO_CLAN_JOIN_EXIST_MEMBER");
++		return;
++	}
++	int homeClan = r->info.value("id", 0);
++	g_joins.erase(remove_if(g_joins.begin(), g_joins.end(), [&](const Join_s& j) { return j.user == user->GetID(); }), g_joins.end());
++	g_joins.push_back({ user->GetID(), r->pc, homeClan, time(NULL) });
++	Queue(r->pc, "join|" + to_string(homeClan), { { "kind", "fam_join" }, { "clan", homeClan }, { "name", CharacterName(user->GetID()) },
++		{ "level", CharacterLevel(user->GetID()) } });
++	g_PacketManager.SendClanJoinReply(user->GetExtendedSocket(), 4, "CSO_CLAN_JOIN_NO_AUTH");
++	FamNotice(user->GetID(), "Your request went to " + r->info.value("name", string()) + " on " + (r->pcName.empty() ? string("its leader's PC") : r->pcName + "'s PC") +
++		". You join when it is accepted there.");
++	Logger().Info("FamilyNet: user %d asks to join family %d of PC %s\n", user->GetID(), homeClan, r->pc.c_str());
++}
++
++void FamilyNet::CancelJoin(IUser* user, int listID)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	const Remote_s* r = RemoteByList(listID);
++	if (r)
++	{
++		int homeClan = r->info.value("id", 0);
++		g_joins.erase(remove_if(g_joins.begin(), g_joins.end(), [&](const Join_s& j) { return j.user == user->GetID(); }), g_joins.end());
++		Queue(r->pc, "join|" + to_string(homeClan), { { "kind", "fam_cancel" }, { "clan", homeClan } });
++	}
++	g_PacketManager.SendClanReply(user->GetExtendedSocket(), RequestClanCancelJoin, 1, NULL);
++}
++
++bool FamilyNet::Leave(IUser* user)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	int clanID = ClanOfUser(user->GetID());
++	auto it = g_mirrors.find(clanID);
++	if (it == g_mirrors.end())
++		return false;
++	Mirror_s m = it->second;
++	Queue(m.home, "leave|" + to_string(m.clan), { { "kind", "fam_leave" }, { "clan", m.clan } });
++	g_UserDatabase.FamilyMirrorRemove(clanID);
++	Family::ForgetState(clanID);
++	g_mirrors.erase(it);
++	Save();
++	g_PacketManager.SendClanReply(user->GetExtendedSocket(), RequestClanLeave, 1, NULL);
++	user->UpdateClan(0);
++	Logger().Info("FamilyNet: user %d left family %d of PC %s\n", user->GetID(), m.clan, m.home.c_str());
++	return true;
++}
++
++bool FamilyNet::RefuseOnMirror(IUser* user)
++{
++	if (!IsMirror(ClanOfUser(user->GetID())))
++		return false;
++	g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
++		"[Family] This family is led from its leader's PC: only there can it be changed.");
++	return true;
++}
++
++void FamilyNet::Touch(int clanID)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	if (clanID > 0)
++		g_touched.insert(clanID);
++}
++
++void FamilyNet::OnUserLogin(IUser* user)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	int clanID = ClanOfUser(user->GetID());
++	auto it = g_mirrors.find(clanID);
++	if (it == g_mirrors.end())
++		return;
++	time_t now = time(NULL);
++	if (now - g_lastSync[user->GetID()] < kSyncEvery)
++		return;
++	g_lastSync[user->GetID()] = now;
++	Queue(it->second.home, "sync|" + to_string(it->second.clan), { { "kind", "fam_sync" }, { "clan", it->second.clan } });
++}
++
++void FamilyNet::OnMemberMatch(int userID, json record)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	auto it = g_mirrors.find(ClanOfUser(userID));
++	if (it == g_mirrors.end())
++		return;
++	static int seq = 0;
++	string key = "match|" + to_string((long long)time(NULL)) + "|" + to_string(++seq);
++	Queue(it->second.home, key, { { "kind", "fam_match" }, { "clan", it->second.clan }, { "record", record } });
++}
++
++void FamilyNet::OnMemberRecord(int userID, int clanID, const json& record)
++{
++	if (IsMirror(clanID))
++		OnMemberMatch(userID, record);
++	else
++	{
++		Family::OnRemoteMatch(userID, clanID, record);
++		Touch(clanID);
++	}
++}
++
++json FamilyNet::OnMail(const string& from, const json& mail)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	string kind = mail.value("kind", string());
++	int clan = mail.value("clan", 0);
++	if (kind == "fam_snapshot")
++	{
++		return { { "ok", true }, { "result", ApplySnapshot(from, mail) } };
++	}
++	if (kind == "fam_join_result")
++	{
++		for (auto it = g_joins.begin(); it != g_joins.end(); ++it)
++			if (it->home == from && it->clan == clan)
++			{
++				int result = mail.value("result", 0);
++				string name = mail.value("name", string("the family"));
++				if (result == -5)
++					FamNotice(it->user, "Your request reached " + name + ": its leader has to accept it.");
++				else if (result < 0 || result == 0)
++				{
++					FamNotice(it->user, "You couldn't join " + name + (result == -3 ? ": it isn't taking members." : result == -6 ? ": it is full." :
++						result == -4 ? ": it takes members by invitation only." : "."));
++					g_joins.erase(it);
++				}
++				Save();
++				break;
++			}
++		return { { "ok", true } };
++	}
++	// home side: the family must be one of this PC's
++	if (!IsHosted(clan))
++	{
++		if (kind == "fam_sync" || kind == "fam_match")
++			Queue(from, "snap|" + to_string(clan), { { "kind", "fam_snapshot" }, { "clan", clan }, { "removed", true } });
++		return { { "ok", true }, { "ignored", true } };
++	}
++	if (kind == "fam_join")
++	{
++		int stub = Stub(from, mail.value("name", string()));
++		if (stub <= 0)
++			return { { "ok", false }, { "error", "couldn't make the account" } };
++		string clanName;
++		int result = g_UserDatabase.JoinClan(stub, clan, clanName);
++		if (result == -1)
++		{
++			result = 1; // already in it (their PC lost its copy): it gets the family again
++			g_sent.erase(to_string(clan) + "|" + from);
++		}
++		if (result == 1)
++		{
++			// (JoinClan leaves the character's family to the caller: the clan manager sets it for a player online)
++			CUserCharacter character = {};
++			character.lowFlag = UFLAG_LOW_CLAN;
++			character.clanID = clan;
++			g_UserDatabase.UpdateCharacter(stub, character);
++		}
++		if (clanName.empty())
++		{
++			Clan_s c = {};
++			if (g_UserDatabase.GetClanInfo(clan, c) > 0)
++				clanName = c.name;
++		}
++		Queue(from, "joinres|" + to_string(clan), { { "kind", "fam_join_result" }, { "clan", clan }, { "result", result }, { "name", clanName } });
++		if (result == -5)
++		{
++			// the leader and officers online here hear of it
++			vector<pair<int, int>> members;
++			g_UserDatabase.FamilyMembers(clan, members);
++			for (auto& [userID, grade] : members)
++				if (grade <= 1)
++					FamNotice(userID, mail.value("name", string("A player")) + " (another PC) asks to join the family: Family > Members > requests.");
++		}
++		Touch(clan);
++		Logger().Info("FamilyNet: PC %s (%s) asks to join family %d: %d\n", from.c_str(), mail.value("name", string()).c_str(), clan, result);
++		return { { "ok", true } };
++	}
++	int stub = g_UserDatabase.IsUserExists("steam_" + from, true);
++	if (stub <= 0)
++		return { { "ok", true }, { "ignored", true } };
++	if (kind == "fam_cancel")
++		g_UserDatabase.CancelJoin(stub, clan);
++	else if (kind == "fam_leave")
++	{
++		if (ClanOfUser(stub) == clan)
++			g_UserDatabase.LeaveClan(stub);
++		Logger().Info("FamilyNet: PC %s left family %d\n", from.c_str(), clan);
++	}
++	else if (kind == "fam_sync")
++		g_sent.erase(to_string(clan) + "|" + from); // it gets the family again
++	else if (kind == "fam_match")
++	{
++		vector<pair<int, int>> members;
++		g_UserDatabase.FamilyMembers(clan, members);
++		bool member = false;
++		for (auto& [userID, grade] : members)
++			member |= userID == stub;
++		if (member && mail.contains("record"))
++			Family::OnRemoteMatch(stub, clan, mail["record"]);
++	}
++	Touch(clan);
++	return { { "ok", true } };
++}
++
++vector<string> FamilyNet::Peers()
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	set<string> pcs;
++	for (auto& [id, m] : g_mirrors)
++		pcs.insert(m.home);
++	for (auto& j : g_joins)
++		pcs.insert(j.home);
++	for (auto& [clan, list] : g_memberPCs)
++		pcs.insert(list.begin(), list.end());
++	for (auto& p : g_pending)
++		pcs.insert(p.to);
++	pcs.erase(g_me);
++	return vector<string>(pcs.begin(), pcs.end());
++}
++
++json FamilyNet::Presence(const json& body)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	string me = body.value("me", string()), name = body.value("name", string());
++	if (IsPCID(me) && (me != g_me || name != g_myName))
++	{
++		g_me = me;
++		g_myName = name;
++		Save();
++	}
++	// the families made on this PC (not copies of others', not ones whose leader is another PC's player)
++	json list = json::array();
++	vector<ClanList_s> clans;
++	int pageMax = 0;
++	for (int page = 0; page < 20; page++) // pages of 15 from 0
++	{
++		vector<ClanList_s> part;
++		if (g_UserDatabase.GetClanList(part, "", 0, 0, 0, page, pageMax) <= 0 || part.empty())
++			break;
++		clans.insert(clans.end(), part.begin(), part.end());
++		if (page + 1 >= pageMax)
++			break;
++	}
++	set<int> seen;
++	for (auto& c : clans)
++	{
++		if (!seen.insert(c.id).second || g_mirrors.count(c.id))
++			continue;
++		Clan_s info = {};
++		if (!ClanRow(c.id, info) || !info.masterUserID || MemberPC(info.masterUserID) != g_me)
++			continue;
++		list.push_back({ { "id", c.id }, { "name", info.name }, { "master", info.clanMaster }, { "members", info.memberCount },
++			{ "maxMemberCount", info.maxMemberCount }, { "joinMethod", info.joinMethod }, { "markID", info.markID }, { "markColor", info.markColor },
++			{ "description", info.description.substr(0, 200) }, { "notice", info.noticeMsg.substr(0, 200) }, { "region", info.region },
++			{ "gameModeID", info.gameModeID }, { "mapID", info.mapID }, { "time", info.time }, { "score", info.score } });
++		if (list.size() >= 10)
++			break;
++	}
++	return { { "families", list } };
++}
++
++void FamilyNet::Tick(time_t now)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	LoadRemote();
++	// home: families that may have changed, and every family with members on other PCs now and then
++	if (now >= g_nextCheck || !g_touched.empty())
++	{
++		set<int> check = g_touched;
++		g_touched.clear();
++		if (now >= g_nextCheck)
++		{
++			g_nextCheck = now + kCheckEvery;
++			for (auto& [clan, pcs] : g_memberPCs)
++				check.insert(clan);
++		}
++		for (int clan : check)
++			if (!g_mirrors.count(clan))
++				CheckClan(clan);
++	}
++	// mail to PCs that are online now
++	for (auto& p : g_pending)
++	{
++		if (p.flying || now < p.next || !g_online.count(p.to))
++			continue;
++		p.flying = true;
++		string to = p.to, key = p.key;
++		json body = p.body;
++		GuestProfiles::SendMail(to, body, [to, key, body](bool ok, const string& error)
++		{
++			lock_guard<recursive_mutex> lock(g_lock);
++			for (auto it = g_pending.begin(); it != g_pending.end(); ++it)
++				if (it->to == to && it->key == key && it->flying)
++				{
++					if (ok)
++					{
++						if (body.value("kind", string()) == "fam_snapshot" && body.contains("hash"))
++							g_sent[to_string(body.value("clan", 0)) + "|" + to] = (size_t)strtoull(body["hash"].get<string>().c_str(), NULL, 10);
++						g_pending.erase(it);
++					}
++					else
++					{
++						it->flying = false;
++						it->next = time(NULL) + kRetry;
++						Logger().Info("FamilyNet: mail %s to PC %s failed (%s), again in %d s\n", key.c_str(), to.c_str(), error.c_str(), kRetry);
++					}
++					Save();
++					break;
++				}
++		});
++	}
++	// join requests nobody answered for 30 days are dropped
++	size_t n = g_joins.size();
++	g_joins.erase(remove_if(g_joins.begin(), g_joins.end(), [&](const Join_s& j) { return now - j.at > 30 * 86400; }), g_joins.end());
++	if (n != g_joins.size())
++		Save();
++}
+diff --git a/src/manager/familynet.h b/src/manager/familynet.h
+new file mode 100644
+index 0000000..cac2847
+--- /dev/null
++++ b/src/manager/familynet.h
+@@ -0,0 +1,51 @@
++#pragma once
++// Offline build: families (clans) shared between PCs, without any server of ours (the user, 2026-12-06: "do everything
++// possible locally before depending on other services"). manager/familynet.cpp.
++//  - A family belongs to the PC of the player who made it (its "home"). Home publishes it through its bridge (the
++//    lobby data every bridge already publishes); the other PCs' bridges write what they see to Data/RemoteFamilies.json.
++//  - Joining, leaving and match results go to home as server mail (the Steam/online bridge, like the guest profiles).
++//    On home, a player of another PC is the account steam_<their PC's ID> (the same one their guest visits use).
++//  - Home sends each member PC the family as it is ("snapshot": info, members, level/EXP/achievements/missions) when
++//    it changes; the member PC keeps it as a local family ("mirror") that its windows show, also offline. Only home
++//    changes a family: on a mirror the leader's tools are refused with a message.
++//  - Mail waits (Data/FamilyNet.json) until the other PC is online.
++#include <string>
++#include <vector>
++#include <ctime>
++#include "nlohmann/json.hpp"
++
++class IUser;
++struct Clan_s;
++struct ClanList_s;
++
++namespace FamilyNet
++{
++	// a local copy of a family led from another PC
++	bool IsMirror(int clanID);
++
++	// the family window's list: the families other PCs publish, after this PC's own (IDs of their own range)
++	void AppendRemoteClans(std::vector<ClanList_s>& clans, const std::string& nameFilter);
++	bool IsRemoteListID(int clanID);
++	bool RemoteClanInfo(int clanID, Clan_s& out);
++	void Join(IUser* user, int listID);
++	void CancelJoin(IUser* user, int listID);
++	// a member of a mirror leaves: true when handled here (the user's family is a mirror)
++	bool Leave(IUser* user);
++	// the leader's tools on a mirror: refused with a message (true = refused)
++	bool RefuseOnMirror(IUser* user);
++	// something may have changed in a family of this PC: its member PCs get it soon
++	void Touch(int clanID);
++	void OnUserLogin(IUser* user);
++
++	// a match a member of a mirror played here: it counts at home
++	void OnMemberMatch(int userID, nlohmann::json record);
++	// a match a player of this PC played on another PC's server (their guest profile's records)
++	void OnMemberRecord(int userID, int clanID, const nlohmann::json& record);
++
++	// server mail ("fam_*") from another PC (GuestProfiles::Inbox), and the PCs whose mail the bridge should accept
++	nlohmann::json OnMail(const std::string& from, const nlohmann::json& mail);
++	std::vector<std::string> Peers();
++	// POST /api/family/presence {me, name}: the bridge says who this PC is and gets the families it publishes
++	nlohmann::json Presence(const nlohmann::json& body);
++	void Tick(time_t now);
 +}
 diff --git a/src/manager/guestprofile.cpp b/src/manager/guestprofile.cpp
 new file mode 100644
-index 0000000..5496ca7
+index 0000000..188dcd4
 --- /dev/null
 +++ b/src/manager/guestprofile.cpp
-@@ -0,0 +1,679 @@
+@@ -0,0 +1,690 @@
 +// offline build: a player's profile on another PC's server and back (see guestprofile.h)
 +#include "guestprofile.h"
++#include "familynet.h"
 +#include "transfer.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -3622,11 +4719,17 @@ index 0000000..5496ca7
 +static CCommand guesttest("guesttest", "Test of carrying a profile to another server and back (Steam bridge with --loopback)", "guesttest <userName>", GuestTest);
 +
 +// ------------------------------------------------------------ the bridge's API
++int GuestProfiles::SendMail(const string& to, const json& body, function<void(bool, const string&)> done)
++{
++	return Send(to, body, done);
++}
++
 +json GuestProfiles::Outbox()
 +{
 +	LoadCheckouts();
 +	time_t now = time(NULL);
 +	Tick(now);
++	FamilyNet::Tick(now); // families shared between PCs: their mail goes out with this
 +	json mail = json::array();
 +	for (auto& m : g_Outbox)
 +		if (!m.taken && now >= m.notBefore)
@@ -3643,6 +4746,8 @@ index 0000000..5496ca7
 +		peers.push_back(g.steamID);
 +	for (auto& m : g_Outbox)
 +		peers.push_back(m.to);
++	for (auto& pc : FamilyNet::Peers())
++		peers.push_back(pc);
 +	return { { "mail", mail }, { "peers", peers } };
 +}
 +
@@ -3711,7 +4816,7 @@ index 0000000..5496ca7
 +						continue;
 +					c.familySeen.push_back(id);
 +					if (clanID > 0)
-+						Family::OnRemoteMatch(userID, clanID, record);
++						FamilyNet::OnMemberRecord(userID, clanID, record); // to the family's leader's PC if it is another one
 +				}
 +				while (c.familySeen.size() > 200)
 +					c.familySeen.erase(c.familySeen.begin());
@@ -3727,6 +4832,8 @@ index 0000000..5496ca7
 +		Logger().Info("GuestProfiles: ignored a profile from Steam %s: no player of this PC is away on their server\n", from.c_str());
 +		return { { "ok", true }, { "ignored", true } };
 +	}
++	if (kind.rfind("fam_", 0) == 0)
++		return FamilyNet::OnMail(from, mail); // families shared between PCs (familynet.h)
 +	return { { "ok", false }, { "error", "unknown mail" } };
 +}
 +
@@ -3772,11 +4879,12 @@ index 0000000..5496ca7
 +}
 diff --git a/src/manager/guestprofile.h b/src/manager/guestprofile.h
 new file mode 100644
-index 0000000..80b2178
+index 0000000..21b1ebe
 --- /dev/null
 +++ b/src/manager/guestprofile.h
-@@ -0,0 +1,51 @@
+@@ -0,0 +1,55 @@
 +#pragma once
++#include <functional>
 +
 +// offline build: a player's own profile travels with them to another PC's server (Steam online play) and back.
 +//
@@ -3820,6 +4928,9 @@ index 0000000..80b2178
 +	bool GoHome(IUser* user, const std::string& back); // /home: profile back first, then the transfer
 +	void OnGuestLeft(int userID);
 +	void Forget(int userID); // an old connection of a guest who is coming in again: nothing goes home from it
++
++	// mail of another kind for another PC's server (FamilyNet's "fam_*"); done(ok, error) when it was taken or failed
++	int SendMail(const std::string& to, const nlohmann::json& body, std::function<void(bool, const std::string&)> done);
 +
 +	// the bridge's API
 +	nlohmann::json Outbox();
@@ -10528,13 +11639,37 @@ index 0000000..7c5da66
 +	bool TakeFallback(std::string& host);
 +}
 diff --git a/src/manager/userdatabase.cpp b/src/manager/userdatabase.cpp
-index 0d23de4..757e94b 100644
+index 0d23de4..d36ce27 100644
 --- a/src/manager/userdatabase.cpp
 +++ b/src/manager/userdatabase.cpp
-@@ -626,6 +626,118 @@ int CUserDatabaseProxy::GetUsersAssociatedWithIP(const string& ip, vector<CUserD
+@@ -626,6 +626,142 @@ int CUserDatabaseProxy::GetUsersAssociatedWithIP(const string& ip, vector<CUserD
  	return result;
  }
  
++int CUserDatabaseProxy::FamilyMirrorApply(int clanID, const Clan_s& clan, int masterUserID, const vector<pair<int, int>>& members)
++{
++	ExecCalcStart();
++	int result = m_pDatabase->FamilyMirrorApply(clanID, clan, masterUserID, members);
++	ExecCalcEnd(__FUNCTION__);
++	return result;
++}
++
++int CUserDatabaseProxy::FamilyMirrorRemove(int clanID)
++{
++	ExecCalcStart();
++	int result = m_pDatabase->FamilyMirrorRemove(clanID);
++	ExecCalcEnd(__FUNCTION__);
++	return result;
++}
++
++int CUserDatabaseProxy::FamilyMembers(int clanID, vector<pair<int, int>>& members)
++{
++	ExecCalcStart();
++	int result = m_pDatabase->FamilyMembers(clanID, members);
++	ExecCalcEnd(__FUNCTION__);
++	return result;
++}
++
 +int CUserDatabaseProxy::GetLocalAccounts(vector<LocalAccount_s>& accounts)
 +{
 +	ExecCalcStart();
@@ -10651,16 +11786,19 @@ index 0d23de4..757e94b 100644
  {
  	ExecCalcStart();
 diff --git a/src/manager/userdatabase.h b/src/manager/userdatabase.h
-index ee72a34..6b6beac 100644
+index ee72a34..61a9799 100644
 --- a/src/manager/userdatabase.h
 +++ b/src/manager/userdatabase.h
-@@ -118,6 +118,20 @@ public:
+@@ -118,6 +118,23 @@ public:
  	virtual int SetAddons(int userID, std::vector<int>& addons);
  
  	virtual int GetUsersAssociatedWithIP(const std::string& ip, std::vector<CUserData>& userData);
 +	virtual int GetLocalAccounts(std::vector<LocalAccount_s>& accounts);
 +	virtual int DeleteLocalAccount(const std::string& userName);
 +	virtual int ExportUserData(int userID, std::string& out);
++	virtual int FamilyMirrorApply(int clanID, const Clan_s& clan, int masterUserID, const std::vector<std::pair<int, int>>& members);
++	virtual int FamilyMirrorRemove(int clanID);
++	virtual int FamilyMembers(int clanID, std::vector<std::pair<int, int>>& members);
 +	virtual int ImportUserData(int userID, const std::string& data, bool clearMissing, bool keepGameName);
 +	virtual int GetWarbondUnlocks(int userID, std::vector<WarbondUnlock_s>& unlocks);
 +	virtual int AddWarbondUnlock(int userID, const WarbondUnlock_s& unlock);
@@ -10676,7 +11814,7 @@ index ee72a34..6b6beac 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..0abe12f 100644
+index ed5fefb..904724d 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -10724,7 +11862,7 @@ index ed5fefb..0abe12f 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -4101,6 +4107,513 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4101,6 +4107,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -10733,6 +11871,159 @@ index ed5fefb..0abe12f 100644
 + * @param accounts Output, ordered by userID so survey answer IDs stay stable between ask and answer
 + * @return 1 on success, 0 on database error
 + */
++// offline build: a family whose leader's PC is another one, as it came from there (manager/familynet.cpp). clanID 0 =
++// a new row. Returns the clan's ID, 0 on error. Its members are exactly the given ones (their characters point at it);
++// a user who was in it and isn't any more is left without a family.
++int CUserDatabaseSQLite::FamilyMirrorApply(int clanID, const Clan_s& clan, int masterUserID, const vector<pair<int, int>>& members)
++{
++	try
++	{
++		SQLite::Transaction transaction(m_Database);
++		string name = clan.name;
++		for (int n = 2; ; n++)
++		{
++			SQLite::Statement q(m_Database, "SELECT clanID FROM Clan WHERE name = ? AND clanID != ?");
++			q.bind(1, name);
++			q.bind(2, clanID);
++			if (!q.executeStep())
++				break;
++			name = clan.name + " (" + to_string(n) + ")"; // a family of this PC has its name
++		}
++		if (clanID <= 0)
++		{
++			// (clanID isn't a rowid: the next one is in UserDist, as CreateClan takes it)
++			{
++				SQLite::Statement q(m_Database, "SELECT clanIDNext FROM UserDist");
++				if (!q.executeStep())
++					return 0;
++				clanID = q.getColumn(0);
++			}
++			{
++				SQLite::Statement q(m_Database, "UPDATE UserDist SET clanIDNext = clanIDNext + 1");
++				q.exec();
++			}
++			SQLite::Statement q(m_Database, "INSERT INTO Clan (clanID, masterUserID, name, description, notice, gameModeID, mapID, time, memberCount, expBonus, pointBonus, region, joinMethod, score, markID, markColor, markChangeCount, maxMemberCount) VALUES (?, ?, ?, '', '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)");
++			q.bind(1, clanID);
++			q.bind(2, masterUserID);
++			q.bind(3, name);
++			q.exec();
++			// the storage window reads its pages (empty here: the storage stays on the leader's PC)
++			for (int page = 0; page < 5; page++)
++			{
++				SQLite::Statement p(m_Database, "INSERT INTO ClanStoragePage VALUES (?, ?, 3)");
++				p.bind(1, clanID);
++				p.bind(2, page);
++				p.exec();
++				for (int slot = 0; slot < 20; slot++)
++				{
++					SQLite::Statement s(m_Database, "INSERT INTO ClanStorageItem VALUES (?, ?, ?, 0, 0, 0, 0)");
++					s.bind(1, clanID);
++					s.bind(2, page);
++					s.bind(3, slot);
++					s.exec();
++				}
++			}
++		}
++		{
++			SQLite::Statement q(m_Database, "UPDATE Clan SET masterUserID = ?, name = ?, description = ?, notice = ?, gameModeID = ?, mapID = ?, time = ?, memberCount = ?, region = ?, joinMethod = ?, score = ?, markID = ?, markColor = ?, maxMemberCount = ? WHERE clanID = ?");
++			q.bind(1, masterUserID);
++			q.bind(2, name);
++			q.bind(3, clan.description);
++			q.bind(4, clan.noticeMsg);
++			q.bind(5, clan.gameModeID);
++			q.bind(6, clan.mapID);
++			q.bind(7, clan.time);
++			q.bind(8, (int)members.size());
++			q.bind(9, clan.region);
++			q.bind(10, clan.joinMethod);
++			q.bind(11, clan.score);
++			q.bind(12, clan.markID);
++			q.bind(13, clan.markColor);
++			q.bind(14, clan.maxMemberCount);
++			q.bind(15, clanID);
++			q.exec();
++		}
++		{
++			SQLite::Statement q(m_Database, "UPDATE UserCharacter SET clanID = 0 WHERE clanID = ?");
++			q.bind(1, clanID);
++			q.exec();
++		}
++		{
++			SQLite::Statement q(m_Database, "DELETE FROM ClanMember WHERE clanID = ?");
++			q.bind(1, clanID);
++			q.exec();
++		}
++		for (auto& [userID, grade] : members)
++		{
++			{
++				SQLite::Statement q(m_Database, "DELETE FROM ClanMember WHERE userID = ?");
++				q.bind(1, userID);
++				q.exec();
++			}
++			{
++				SQLite::Statement q(m_Database, "INSERT INTO ClanMember VALUES (?, ?, ?)");
++				q.bind(1, clanID);
++				q.bind(2, userID);
++				q.bind(3, grade);
++				q.exec();
++			}
++			{
++				SQLite::Statement q(m_Database, "UPDATE UserCharacter SET clanID = ? WHERE userID = ?");
++				q.bind(1, clanID);
++				q.bind(2, userID);
++				q.exec();
++			}
++		}
++		transaction.commit();
++		return clanID;
++	}
++	catch (exception& e)
++	{
++		Logger().Error("CUserDatabaseSQLite::FamilyMirrorApply: database internal error: %s, %d\n", e.what(), m_Database.getErrorCode());
++		return 0;
++	}
++}
++
++int CUserDatabaseSQLite::FamilyMirrorRemove(int clanID)
++{
++	try
++	{
++		SQLite::Transaction transaction(m_Database);
++		for (const char* sql : { "UPDATE UserCharacter SET clanID = 0 WHERE clanID = ?", "DELETE FROM ClanMember WHERE clanID = ?",
++			"DELETE FROM ClanMemberRequest WHERE clanID = ?", "DELETE FROM ClanStorageItem WHERE clanID = ?",
++			"DELETE FROM ClanStoragePage WHERE clanID = ?", "DELETE FROM ClanChronicle WHERE clanID = ?", "DELETE FROM Clan WHERE clanID = ?" })
++		{
++			SQLite::Statement q(m_Database, sql);
++			q.bind(1, clanID);
++			q.exec();
++		}
++		transaction.commit();
++		return 1;
++	}
++	catch (exception& e)
++	{
++		Logger().Error("CUserDatabaseSQLite::FamilyMirrorRemove: database internal error: %s, %d\n", e.what(), m_Database.getErrorCode());
++		return 0;
++	}
++}
++
++int CUserDatabaseSQLite::FamilyMembers(int clanID, vector<pair<int, int>>& members)
++{
++	try
++	{
++		SQLite::Statement q(m_Database, "SELECT userID, memberGrade FROM ClanMember WHERE clanID = ?");
++		q.bind(1, clanID);
++		while (q.executeStep())
++			members.push_back({ q.getColumn(0).getInt(), q.getColumn(1).getInt() });
++		return 1;
++	}
++	catch (exception& e)
++	{
++		Logger().Error("CUserDatabaseSQLite::FamilyMembers: database internal error: %s, %d\n", e.what(), m_Database.getErrorCode());
++		return 0;
++	}
++}
++
 +int CUserDatabaseSQLite::GetLocalAccounts(vector<LocalAccount_s>& accounts)
 +{
 +	try
@@ -11238,7 +12529,7 @@ index ed5fefb..0abe12f 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4711,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4864,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -11247,7 +12538,7 @@ index ed5fefb..0abe12f 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4721,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4874,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -11256,7 +12547,7 @@ index ed5fefb..0abe12f 100644
  			{
  				return 0;
  			}
-@@ -5900,19 +6413,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6566,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -11295,7 +12586,7 @@ index ed5fefb..0abe12f 100644
  			}
  
  			query.reset();
-@@ -6437,7 +6959,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7112,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
@@ -11305,16 +12596,19 @@ index ed5fefb..0abe12f 100644
  				std::vector<int> data;
  				std::stringstream ss(column);
 diff --git a/src/manager/userdatabase_sqlite.h b/src/manager/userdatabase_sqlite.h
-index 0e1d7d2..b204040 100644
+index 0e1d7d2..16df016 100644
 --- a/src/manager/userdatabase_sqlite.h
 +++ b/src/manager/userdatabase_sqlite.h
-@@ -109,6 +109,21 @@ public:
+@@ -109,6 +109,24 @@ public:
  	int SetAddons(int userID, std::vector<int>& addons);
  
  	int GetUsersAssociatedWithIP(const std::string& ip, std::vector<CUserData>& userData);
 +	int GetLocalAccounts(std::vector<LocalAccount_s>& accounts);
 +	int DeleteLocalAccount(const std::string& userName);
 +	int ExportUserData(int userID, std::string& out);
++	int FamilyMirrorApply(int clanID, const Clan_s& clan, int masterUserID, const std::vector<std::pair<int, int>>& members);
++	int FamilyMirrorRemove(int clanID);
++	int FamilyMembers(int clanID, std::vector<std::pair<int, int>>& members);
 +	int ImportUserData(int userID, const std::string& data, bool clearMissing, bool keepGameName);
 +	int GetWarbondUnlocks(int userID, std::vector<WarbondUnlock_s>& unlocks);
 +	int AddWarbondUnlock(int userID, const WarbondUnlock_s& unlock);
@@ -12283,11 +13577,12 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..60ef7f6
+index 0000000..2b8dc6e
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1394 @@
+@@ -0,0 +1,1401 @@
 +#include "supplyboxes.h"
++#include "familynet.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
 +#include "transfer.h"
@@ -12542,6 +13837,12 @@ index 0000000..60ef7f6
 +	else if (req.method == "POST" && req.path == "/api/guest/inbox")
 +	{
 +		result = GuestProfiles::Inbox(json::parse(req.body));
++	}
++	else if (req.method == "POST" && req.path == "/api/family/presence")
++	{
++		// for the bridge: who this PC is, and the families it publishes to the other PCs (familynet.h)
++		json body = json::parse(req.body, nullptr, false);
++		result = FamilyNet::Presence(body.is_object() ? body : json::object());
 +	}
 +	else if (req.method == "POST" && req.path == "/api/transfer/fallback")
 +	{
@@ -15019,7 +16320,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..1a25343 100644
+index 65418d8..0bfd170 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -15029,7 +16330,7 @@ index 65418d8..1a25343 100644
  #include "serverconfig.h"
  #include "manager/questmanager.h"
  #include "manager/packetmanager.h"
-@@ -6,9 +8,17 @@
+@@ -6,9 +8,18 @@
  #include "manager/itemmanager.h"
  #include "manager/hostmanager.h"
  #include "manager/userdatabase.h"
@@ -15038,6 +16339,7 @@ index 65418d8..1a25343 100644
 +#include "manager/moderewards.h"
 +#include "manager/familymanager.h"
 +#include "manager/guestprofile.h"
++#include "manager/familynet.h"
 +#include "manager/missionmanager.h"
  
  #include "user/userinventoryitem.h"
@@ -15047,7 +16349,7 @@ index 65418d8..1a25343 100644
  using namespace std;
  
  CGameMatchUserStat::CGameMatchUserStat()
-@@ -19,6 +29,7 @@ CGameMatchUserStat::CGameMatchUserStat()
+@@ -19,6 +30,7 @@ CGameMatchUserStat::CGameMatchUserStat()
  	m_nDeaths = 0;
  	m_nPointsEarned = 0;
  	m_nBonusPointsEarned = 0;
@@ -15055,7 +16357,7 @@ index 65418d8..1a25343 100644
  	m_nExpEarned = 0;
  	m_nBonusExpEarned = 0;
  	m_nItemBonusPoints = 0;
-@@ -209,6 +220,7 @@ void CGameMatch::Connect(IUser* user)
+@@ -209,6 +221,7 @@ void CGameMatch::Connect(IUser* user)
  	{
  		CGameMatchUserStat* userStat = new CGameMatchUserStat();
  		userStat->m_pUser = user;
@@ -15063,7 +16365,7 @@ index 65418d8..1a25343 100644
  
  		m_UserStats.push_back(userStat);
  	}
-@@ -220,6 +232,18 @@ void CGameMatch::Disconnect(IUser* user)
+@@ -220,6 +233,18 @@ void CGameMatch::Disconnect(IUser* user)
  	if (stat)
  	{
  		g_QuestManager.OnGameMatchLeave(user, stat->m_TempQuestProgress, stat->m_TempQuestEventProgress);
@@ -15082,7 +16384,7 @@ index 65418d8..1a25343 100644
  
  		delete stat;
  		m_UserStats.erase(remove(begin(m_UserStats), end(m_UserStats), stat), end(m_UserStats));
-@@ -271,6 +295,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
+@@ -271,6 +296,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
  	if (stat)
  	{
  		stat->UpdateKillsCount(kills);
@@ -15091,7 +16393,7 @@ index 65418d8..1a25343 100644
  	}
  }
  
-@@ -292,7 +318,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -292,7 +319,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  
  	// don't count player suicide
  	if (killEvent.killerUserID != killEvent.victimUserID)
@@ -15107,7 +16409,7 @@ index 65418d8..1a25343 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -320,18 +354,61 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -320,18 +355,61 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	{
  		character.killsToGetGachaponItem = 100;
  
@@ -15176,7 +16478,7 @@ index 65418d8..1a25343 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +417,81 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +418,81 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -15258,7 +16560,7 @@ index 65418d8..1a25343 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,6 +508,10 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,6 +509,10 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -15269,7 +16571,7 @@ index 65418d8..1a25343 100644
  	g_QuestManager.OnBombExplode(stat, this);
  }
  
-@@ -365,6 +521,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,6 +522,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -15282,7 +16584,7 @@ index 65418d8..1a25343 100644
  	g_QuestManager.OnBombDefuse(stat, this);
  }
  
-@@ -374,6 +536,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,6 +537,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -15290,7 +16592,7 @@ index 65418d8..1a25343 100644
  	g_QuestManager.OnHostageEscape(stat, this);
  }
  
-@@ -383,14 +546,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +547,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -15336,7 +16638,7 @@ index 65418d8..1a25343 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -407,7 +601,51 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -407,7 +602,51 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  #endif	
  	RewardNotice notice = g_ItemManager.GiveReward(user->GetID(), user, rewardID, 0, true, 0);
  	if (notice.status)
@@ -15389,7 +16691,7 @@ index 65418d8..1a25343 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -430,9 +668,71 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -430,9 +669,74 @@ void CGameMatch::OnKiteKill(IUser* user)
  
  void CGameMatch::OnGameMatchEnd()
  {
@@ -15448,6 +16750,9 @@ index 65418d8..1a25343 100644
 +		for (auto& p : players)
 +			if (GuestProfiles::IsGuest(p.stat->m_pUser->GetID()))
 +				GuestProfiles::OnFamilyMatch(p.stat->m_pUser->GetID(), Family::MatchRecord(this, m_pParentRoom->GetSettings()->zsDifficulty, players, p));
++			// players of this PC in a family led from another PC: their part goes to that PC (familynet.h)
++			else if (FamilyNet::IsMirror(p.stat->m_pUser->GetCharacter(UFLAG_LOW_CLAN).clanID))
++				FamilyNet::OnMemberMatch(p.stat->m_pUser->GetID(), Family::MatchRecord(this, m_pParentRoom->GetSettings()->zsDifficulty, players, p));
 +	}
 +
 +	if (m_bCheats)
@@ -15461,7 +16766,7 @@ index 65418d8..1a25343 100644
  	Logger().Info("CGameMatch::OnGameMatchEnd: gamemode: %d, CT rounds win count: %d, T rounds win count: %d\n", m_nGameMode, m_nCtWinCount, m_nTerWinCount);
  }
  
-@@ -532,7 +832,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +836,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -15469,7 +16774,7 @@ index 65418d8..1a25343 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +840,30 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +844,30 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -15502,7 +16807,7 @@ index 65418d8..1a25343 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +922,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,6 +926,10 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -15513,7 +16818,7 @@ index 65418d8..1a25343 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +948,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +952,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);

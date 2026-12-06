@@ -24,7 +24,7 @@ namespace SteamBridge
     {
         public ulong ID;
         public string Name = "", Version = "";
-        public string Rooms = "", Studio = "";
+        public string Rooms = "", Studio = "", Families = "";
         public string RemoteKind = "local network";
         public DateTime LastSeen;
     }
@@ -57,7 +57,7 @@ namespace SteamBridge
         static JavaScriptSerializer Json => tlsJson ?? (tlsJson = new JavaScriptSerializer { MaxJsonLength = int.MaxValue });
 
         readonly object stateLock = new object();
-        string myName = "", myRooms = "", myStudio = "";
+        string myName = "", myRooms = "", myStudio = "", myFamilies = "";
         int publishRev;
 
         readonly object peerLock = new object();
@@ -277,7 +277,7 @@ namespace SteamBridge
         }
 
         // ------------------------------------------------------------ publishing & host list
-        public void Publish(string name, string roomsJson, string studioJson)
+        public void Publish(string name, string roomsJson, string studioJson, string familiesJson = "")
         {
             bool changed;
             byte[] metaFrame;
@@ -286,12 +286,14 @@ namespace SteamBridge
                 name = name ?? "";
                 roomsJson = roomsJson ?? "";
                 studioJson = studioJson ?? "";
-                changed = name != myName || roomsJson != myRooms || studioJson != myStudio;
+                familiesJson = familiesJson ?? "";
+                changed = name != myName || roomsJson != myRooms || studioJson != myStudio || familiesJson != myFamilies;
                 if (!changed)
                     return;
                 myName = name;
                 myRooms = roomsJson;
                 myStudio = studioJson;
+                myFamilies = familiesJson;
                 publishRev++;
                 metaFrame = BuildMetaFrameLocked();
             }
@@ -302,7 +304,7 @@ namespace SteamBridge
         byte[] BuildMetaFrameLocked()
         {
             var payload = Encoding.UTF8.GetBytes(Json.Serialize(new Dictionary<string, object> {
-                { "name", myName }, { "ver", version }, { "rooms", myRooms }, { "studio", myStudio } }));
+                { "name", myName }, { "ver", version }, { "rooms", myRooms }, { "studio", myStudio }, { "family", myFamilies } }));
             return MakeFrame(FrameMeta, payload);
         }
 
@@ -338,7 +340,7 @@ namespace SteamBridge
             {
                 return hosts.Values.Select(h => new LanHost {
                     ID = h.ID, Name = h.Name, Version = h.Version,
-                    Rooms = h.Rooms, Studio = h.Studio, RemoteKind = h.RemoteKind, LastSeen = h.LastSeen
+                    Rooms = h.Rooms, Studio = h.Studio, Families = h.Families, RemoteKind = h.RemoteKind, LastSeen = h.LastSeen
                 }).ToList();
             }
         }
@@ -884,6 +886,7 @@ namespace SteamBridge
                         lh.Rooms = r?.ToString() ?? "";
                     if (d.TryGetValue("studio", out var s))
                         lh.Studio = s?.ToString() ?? "";
+                    lh.Families = d.TryGetValue("family", out var fam) ? fam?.ToString() ?? "" : "";
                     lh.LastSeen = DateTime.UtcNow;
                     Changed++;
                 }

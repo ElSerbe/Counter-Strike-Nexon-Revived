@@ -73,6 +73,8 @@ mod/server/CSNZ_Server/bin/Data/GuestCheckouts.json
 mod/server/CSNZ_Server/bin/Data/RoomDefaults.json
 mod/server/CSNZ_Server/bin/Data/FamilyState.json
 mod/server/CSNZ_Server/bin/Data/FamilyAway.json
+mod/server/CSNZ_Server/bin/Data/FamilyNet.json
+mod/server/CSNZ_Server/bin/Data/RemoteFamilies.json
 mod/server/CSNZ_Server/bin/Data/GuestBackups/
 mod/server/CSNZ_Server/bin/Data/SteamBridge.stop
 # the online lobby id and its secret (the bridge makes them on each PC)
