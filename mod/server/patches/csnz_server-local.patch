@@ -3978,7 +3978,7 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..ddb5cb6 100644
+index ad8d88a..db93253 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,12 @@
@@ -4173,7 +4173,7 @@ index ad8d88a..ddb5cb6 100644
  
  	return true;
  }
-@@ -2859,6 +2911,81 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2911,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -4250,12 +4250,10 @@ index ad8d88a..ddb5cb6 100644
 +			status == ITEM_ADD_SUCCESS ? "given" : "couldn't be given");
 +	}
 +
-+	SkillPerks::OnUserLogin(user); // one perk of each colour in use (skillperks.h)
-+
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3001,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +2999,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -7789,10 +7787,10 @@ index 294872b..0166467 100644
  	
 diff --git a/src/manager/skillperks.cpp b/src/manager/skillperks.cpp
 new file mode 100644
-index 0000000..8288605
+index 0000000..e0b682d
 --- /dev/null
 +++ b/src/manager/skillperks.cpp
-@@ -0,0 +1,135 @@
+@@ -0,0 +1,95 @@
 +// Offline build: Skill Perks (issue #154: the perk tab was empty and perks did nothing).
 +// What the game does (RE + the user's test, 2026-12-06):
 +//  - Perks come in the normal inventory (Inventory 154); the inventory's perk tab lists them.
@@ -7803,7 +7801,8 @@ index 0000000..8288605
 +//    category 15 in the match inventory (Host SetInventory, which keeps in-use InGameItem items: perks have
 +//    InGameItem 1) is turned into its perk (PerkParam.csv) and added. Bots get the PerkParam Default ones.
 +// Perks can't be obtained for now (the user, 2026-12-06): this only handles the ones an account already has.
-+// One perk of each colour is in use; equipping one takes the other of its colour out of use.
++// At most one perk of each colour is in use: equipping one takes the other of its colour out of use. Item 27 on a perk
++// in use (the perk tab's button then reads Cancel) takes it out of use.
 +#include "skillperks.h"
 +#include "userdatabase.h"
 +#include "packetmanager.h"
@@ -7813,13 +7812,7 @@ index 0000000..8288605
 +#include "user/userinventoryitem.h"
 +#include "main.h"
 +
-+#include <map>
-+
 +using namespace std;
-+
-+// PerkParam.csv Default = 1: the perk of each colour a player gets in use when none of that colour is
-+// ("if the player has none, the 3 with the lowest item IDs are equipped by default")
-+static const int DEFAULT_PERKS[] = { 9243, 9523, 9522 }; // green, orange, purple
 +
 +static string ItemClass(int itemID)
 +{
@@ -7849,48 +7842,6 @@ index 0000000..8288605
 +	return PerkColor(itemID) >= 0;
 +}
 +
-+void SkillPerks::OnUserLogin(IUser* user)
-+{
-+	try
-+	{
-+		vector<CUserInventoryItem> items;
-+		g_UserDatabase.GetInventoryItems(user->GetID(), items);
-+
-+		map<int, vector<CUserInventoryItem*>> byColor;
-+		for (auto& item : items)
-+		{
-+			int color = PerkColor(item.m_nItemID);
-+			if (color >= 0)
-+				byColor[color].push_back(&item);
-+		}
-+
-+		for (auto& [color, perks] : byColor)
-+		{
-+			CUserInventoryItem* pick = NULL;
-+			bool inUse = false;
-+			for (auto* p : perks)
-+			{
-+				inUse |= p->m_nInUse != 0;
-+				if (p->m_nItemID == DEFAULT_PERKS[color])
-+					pick = p;
-+			}
-+			if (inUse)
-+				continue;
-+			if (!pick)
-+				for (auto* p : perks)
-+					if (!pick || p->m_nItemID < pick->m_nItemID)
-+						pick = p;
-+			pick->m_nInUse = 1;
-+			g_UserDatabase.UpdateInventoryItem(user->GetID(), *pick, UITEM_FLAG_INUSE);
-+			Logger().Info("Skill perk %d in use for %s (none of its colour was)\n", pick->m_nItemID, user->GetUsername().c_str());
-+		}
-+	}
-+	catch (const std::exception& e)
-+	{
-+		Logger().Warn("Skill perks for %s: failed (%s)\n", user->GetUsername().c_str(), e.what());
-+	}
-+}
-+
 +bool SkillPerks::OnEquipRequest(IUser* user, CReceivePacket* msg)
 +{
 +	int slot = msg->ReadUInt16();
@@ -7907,7 +7858,14 @@ index 0000000..8288605
 +	}
 +
 +	vector<CUserInventoryItem> changed;
-+	if (!item.m_nInUse)
++	if (item.m_nInUse)
++	{
++		item.m_nInUse = 0;
++		g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_INUSE);
++		changed.push_back(item);
++		Logger().Info("Skill perk %d taken out of use for %s\n", item.m_nItemID, user->GetUsername().c_str());
++	}
++	else
 +	{
 +		vector<CUserInventoryItem> items;
 +		g_UserDatabase.GetInventoryItems(user->GetID(), items);
@@ -7921,19 +7879,19 @@ index 0000000..8288605
 +		}
 +		item.m_nInUse = 1;
 +		g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_INUSE);
++		changed.push_back(item);
++		Logger().Info("Skill perk %d in use for %s (%d taken out)\n", item.m_nItemID, user->GetUsername().c_str(), (int)changed.size() - 1);
 +	}
-+	changed.push_back(item); // already in use: sent again so the window settles
 +
-+	Logger().Info("Skill perk %d in use for %s (%d taken out)\n", item.m_nItemID, user->GetUsername().c_str(), (int)changed.size() - 1);
 +	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), changed);
 +	return true;
 +}
 diff --git a/src/manager/skillperks.h b/src/manager/skillperks.h
 new file mode 100644
-index 0000000..8b5a76a
+index 0000000..49ba713
 --- /dev/null
 +++ b/src/manager/skillperks.h
-@@ -0,0 +1,21 @@
+@@ -0,0 +1,19 @@
 +#pragma once
 +
 +#include <vector>
@@ -7943,16 +7901,14 @@ index 0000000..8b5a76a
 +class CUserInventoryItem;
 +
 +// Offline build: Skill Perks (issue #154; manager/skillperks.cpp). Items of Item.csv category 15 (SkillPerkGreen /
-+// SkillPerkOrange / SkillPerkPurple); the player has one perk of each colour in use. The client equips one with Item 27
++// SkillPerkOrange / SkillPerkPurple); the player has at most one perk of each colour in use. The client equips one with Item 27
 +// and mp.dll reads the in-use ones from the match inventory (Host SetInventory) in Zombie Hero (mode 14) and mode 24.
 +namespace SkillPerks
 +{
 +	bool IsPerk(int itemID);
 +
-+	// at login, before the inventory is sent: a colour with perks owned but none in use gets its default one
-+	void OnUserLogin(IUser* user);
-+
-+	// Item 27: u16 game slot of the perk, u8 (0 from the perk window, 19 from the inventory's perk tab)
++	// Item 27: u16 game slot of the perk, u8 (0 from the perk window, 19 from the inventory's perk tab); equips the perk,
++	// or takes it out of use if it is in use
 +	bool OnEquipRequest(IUser* user, CReceivePacket* msg);
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
