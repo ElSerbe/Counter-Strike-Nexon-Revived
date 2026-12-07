@@ -5153,6 +5153,7 @@ static int g_consoleBotKick = 0; // inside "bot_kick" typed in the console
 // AI players are 0 there, so this quota refused every one: no zombie ever came (issue #27). The player asked for it.
 static int g_playerBotCall = 0;
 
+static void FixUnionZombieRows(); // modes/zombie_union.inl
 static int RoomBotQuota(int team, const char* which)
 {
     if (!cfg.enabled)
@@ -5179,6 +5180,7 @@ static int RoomBotQuota(int team, const char* which)
     }
     LoadNav();
     UpdateMatchBots();
+    FixUnionZombieRows(); // modes/zombie_union.inl: before a bot spawns as a zombie class the table lacks
     if (g_matchFetch != 2 || !g_matchKnown)
         return team; // server not reachable: the game decides
     MarkZgPlayers();
@@ -5932,6 +5934,7 @@ static void HookBotManager(DWORD delta)
     InstallTableOverrides();
     InstallFileOverrides();
     LoadZombieSkillTable();
+    FixUnionZombieRows(); // modes/zombie_union.inl
     SetZsrEventDivisor(delta);
     InstallZsrMonsterRates();
     SetZsrExponent((double*)(MP_ZSRIFT_EXPONENT + delta), "mp.dll");

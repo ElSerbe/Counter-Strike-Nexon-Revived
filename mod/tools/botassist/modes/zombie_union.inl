@@ -40,3 +40,51 @@ static void FixUnionScoreboard(HMODULE client)
     FlushInstructionCache(GetCurrentProcess(), site, 5);
     Log("Zombie Union: the top scoreboard makes its number panels before using them (no crash in modes 11/18/21/25/38/39)");
 }
+
+// The game crashed as the first bot joined a mode 11 match (2026-12-07, mp+0x14d2d0d, null +8): a bot spawning in
+// Zombie Union (player spawn 0x114d1a90) draws a zombie class at random (0..11 and 14..17) and reads its health and
+// armour from hw.dll's Zombie Union class table (SharedDataMgr vfunc 0x1f0 = 0x02590970: row index =
+// byte grid [mgr +0x10fc + mode * 27 + class], -1 = none; rows at mgr +0x176c, 0x3c bytes: mode, class, health,
+// armour...). Its 24 rows are built into hw.dll (0x025abda0) for modes 11 and 13, classes 0..11 only, so classes 14..17
+// had none and the spawn used a null row. Every class without a row now uses the normal zombie's (class 0: 2000 / 200).
+static void FixUnionZombieRows()
+{
+    static bool done = false;
+    if (done || !g_hwLo)
+        return;
+    __try
+    {
+        unsigned char* mgr = *(unsigned char**)(g_hwLo + HW_SHAREDDATA - HW_BASE);
+        if (!mgr)
+            return;
+        unsigned char* rows = *(unsigned char**)(mgr + 0x176c);
+        unsigned char* rowsEnd = *(unsigned char**)(mgr + 0x1770);
+        if (!rows || rowsEnd <= rows)
+            return; // not built yet
+        done = true;
+        int count = (int)((rowsEnd - rows) / 0x3c);
+        signed char* grid = (signed char*)(mgr + 0x10fc);
+        int filled = 0;
+        for (int mode : { 11, 13 })
+        {
+            int base = grid[mode * 27];
+            if (base < 0 || base >= count || *(int*)(rows + base * 0x3c) != mode || *(int*)(rows + base * 0x3c + 4) != 0)
+            {
+                Log("Zombie Union: hw.dll's class table for mode %d isn't the expected one: left as it is", mode);
+                continue;
+            }
+            for (int cls = 1; cls < 27; cls++)
+                if (grid[mode * 27 + cls] < 0)
+                {
+                    grid[mode * 27 + cls] = (signed char)base;
+                    filled++;
+                }
+        }
+        Log("Zombie Union: %d zombie classes without a row in the class table (%d rows) use the normal zombie's", filled, count);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        done = true;
+        Log("Zombie Union: exception 0x%08lX reading the class table", GetExceptionCode());
+    }
+}
