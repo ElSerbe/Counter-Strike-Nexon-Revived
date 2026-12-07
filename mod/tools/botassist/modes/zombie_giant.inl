@@ -1492,6 +1492,7 @@ static void LogServerCommand(const char* cmd)
 }
 
 static bool CoopQuotaKickRefused(const char* cmd, DWORD ret);
+static bool ZombieAiKickRefused(const char* cmd, DWORD ret); // modes/zombie_ai.inl
 
 static void HookedServerCommand(const char* cmd)
 {
@@ -1505,7 +1506,7 @@ static void HookedServerCommand(const char* cmd)
             reports++;
             LogServerCommand(cmd);
         }
-        refused = CoopQuotaKickRefused(cmd, ret);
+        refused = CoopQuotaKickRefused(cmd, ret) || ZombieAiKickRefused(cmd, ret);
     }
     __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (!refused)

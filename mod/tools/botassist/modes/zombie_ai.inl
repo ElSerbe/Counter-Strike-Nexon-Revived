@@ -55,12 +55,53 @@ static void InstallZombieAiSkills(DWORD delta)
     Log("Zombie (24): %s", g_ZbotCommand ? "zombie skills work (useitem zb_skill*)" : "zombie skills NOT hooked (unexpected code)");
 }
 
-// Players (issue #175: "whatever number you pick, it stays at 8"). This mode skips the bot manager's team balance
-// (0x113076b0 returns for mode 24), so its bots come only from what the mode itself asks for, and botassist lets in no
-// more than the room's AI players (RoomBotQuota). When the mode stops asking before the room's AI players are all in,
-// the rest stayed out. A while into each map, the missing ones are added (the old bot manager's BotAddCommand, which
-// handles this mode: its AI players use difficulty 7 profiles there), one every few seconds, through the same quota.
+// Players (issue #175: "whatever number you pick, it stays at 8"; first test: 11 room AI players joined, 3 s later
+// only 5 were left). This mode skips the bot manager's team balance (0x113076b0 returns for mode 24) and keeps its own:
+// 0x114441b0, run from the rules' player check 0x114443f0, sizes the match by the people in it (12 players up to 5
+// people, 18 on two maps, 22 past 5, 32 past 8), asks for bots up to that and kicks bots ("kick \"<name>\"" through
+// ServerCommand) past it. Its kicks of the room's AI players are refused: the room says how many there are.
 static const int MODE_ZOMBIE_AI = 24;
+static const DWORD MP_ZBOT_BALANCE = 0x114441b0, MP_ZBOT_BALANCE_END = 0x11444396;
+static bool ZombieAiKickRefused(const char* cmd, DWORD ret)
+{
+    if (!cfg.enabled || !cmd || g_consoleBotKick || !g_matchKnown || _strnicmp(cmd, "kick ", 5) ||
+        ret < MP_ZBOT_BALANCE + g_mpDelta || ret >= MP_ZBOT_BALANCE_END + g_mpDelta || GameMode() != MODE_ZOMBIE_AI)
+        return false;
+    const char* p = cmd + 5;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    std::string name;
+    if (*p == '"')
+    {
+        const char* end = strchr(++p, '"');
+        if (end)
+            name.assign(p, end - p);
+    }
+    else
+    {
+        const char* end = p;
+        while (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n' && *end != ';')
+            end++;
+        name.assign(p, end - p);
+    }
+    bool roomBot = false;
+    EnterCriticalSection(&g_matchLock);
+    for (auto& m : g_matchBots)
+        roomBot |= !m.fakePlayer && !m.gone && !name.empty() && m.name == name;
+    LeaveCriticalSection(&g_matchLock);
+    if (!roomBot)
+        return false;
+    static int reports = 0, level = -1;
+    if (level != g_nav.level)
+        level = g_nav.level, reports = 0;
+    if (reports++ < 12)
+        Log("Zombie (24): the mode's player balance kicks '%s' (a room AI player): refused", name.c_str());
+    return true;
+}
+
+// Should a room AI player still be missing a while into the map (left the match), it is added again: the old bot
+// manager's BotAddCommand (which handles this mode: its AI players use difficulty 7 profiles there), one every few
+// seconds, through the room's quota (told how many are really in, and which room AI players are free again).
 static int HookedBotAddCommand(int team, int fromConsole);
 static void ZombieAiWatch()
 {
@@ -90,15 +131,25 @@ static void ZombieAiWatch()
         if (!b.fakePlayer && !b.gone)
             want++;
     LeaveCriticalSection(&g_matchLock);
-    int bots = 0;
+    std::vector<void*> in;
     ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
         int f = F<int>(Vars(e), EV_FLAGS);
         if ((f & FL_CLIENT) && (f & FL_FAKECLIENT))
-            bots++;
+            in.push_back(e);
     });
+    int bots = (int)in.size();
     if (bots >= want || added >= want)
         return;
     added++;
+    // the quota counts every bot added this map: it is told how many are in, and the room AI players whose bot left
+    // are free for the next one
+    EnterCriticalSection(&g_matchLock);
+    for (auto& b : g_matchBots)
+        if (b.edict && std::find(in.begin(), in.end(), b.edict) == in.end())
+            b.edict = nullptr;
+    LeaveCriticalSection(&g_matchLock);
+    g_matchAdded[1] = 0;
+    g_matchAdded[2] = bots;
     Log("Zombie (24): %d of the room's %d AI players are in: adding one more", bots, want);
     HookedBotAddCommand(1, 0);
 }
