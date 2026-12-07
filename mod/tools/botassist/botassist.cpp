@@ -6564,6 +6564,7 @@ static void CommandFile()
 
 #include "modes/item_battle.inl"
 #include "modes/bazooka.inl"
+#include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
@@ -9564,6 +9565,7 @@ static DWORD WINAPI Watcher(LPVOID)
         {
             clientFixed = client;
             FixScoreboard(client);
+            FixUnionScoreboard(client); // modes/zombie_union.inl
         }
         HMODULE ui = GetModuleHandleA("GameUI.dll");
         if (ui && uiHooked == ui && cfg.enabled)
