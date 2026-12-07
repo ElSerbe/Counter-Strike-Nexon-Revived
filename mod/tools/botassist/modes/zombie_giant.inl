@@ -1468,7 +1468,7 @@ static void PvpOnDisconnect(void* e);
 
 static void HookedClientDisconnect(void* e)
 {
-    __try { if (e && g_edictToVars >= 0 && ZgActive()) LogClientEvent("disconnects", e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    __try { if (e && g_edictToVars >= 0 && (ZgActive() || g_gameMode == 24)) LogClientEvent("disconnects", e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     __try { ClearMonsterTargetsFor(e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     __try { PsOnDisconnect(e); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     __try { PvpOnDisconnect(e); } __except (EXCEPTION_EXECUTE_HANDLER) {}

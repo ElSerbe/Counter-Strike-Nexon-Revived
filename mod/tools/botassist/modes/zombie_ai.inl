@@ -55,48 +55,110 @@ static void InstallZombieAiSkills(DWORD delta)
     Log("Zombie (24): %s", g_ZbotCommand ? "zombie skills work (useitem zb_skill*)" : "zombie skills NOT hooked (unexpected code)");
 }
 
-// Players (issue #175: "whatever number you pick, it stays at 8"; first test: 11 room AI players joined, 3 s later
-// only 5 were left). This mode skips the bot manager's team balance (0x113076b0 returns for mode 24) and keeps its own:
-// 0x114441b0, run from the rules' player check 0x114443f0, sizes the match by the people in it (12 players up to 5
-// people, 18 on two maps, 22 past 5, 32 past 8), asks for bots up to that and kicks bots ("kick \"<name>\"" through
-// ServerCommand) past it. Its kicks of the room's AI players are refused: the room says how many there are.
+// Players (issue #175: "whatever number you pick, it stays at 8"). Tests: 11 room AI players joined and 3 s later
+// only 5 were left, always the first 6 to join, again each time they were added back. This mode skips the bot
+// manager's team balance (0x113076b0 returns for mode 24) and keeps its own (0x114441b0, from the rules' player check
+// 0x114443f0: 12 players up to 5 people, 18 on two maps, 22 past 5, 32 past 8; asks for bots up to that and kicks past
+// it), but refusing that one's kicks changed nothing: the kicks come from elsewhere (a "kick" player command was seen
+// as they went). In this mode every kick of a room AI player that has a team is refused, whether mp.dll asks the
+// server for it or a player's client sends it, and each one is logged with where it came from. (A bot that never got a
+// team, kicked because joining failed, is let go; the room's own kicks for people joining go through, botassist's.)
 static const int MODE_ZOMBIE_AI = 24;
-static const DWORD MP_ZBOT_BALANCE = 0x114441b0, MP_ZBOT_BALANCE_END = 0x11444396;
-static bool ZombieAiKickRefused(const char* cmd, DWORD ret)
+static void StackTrace(char* out, size_t size);
+
+static std::string KickTarget(const char* args)
 {
-    if (!cfg.enabled || !cmd || g_consoleBotKick || !g_matchKnown || _strnicmp(cmd, "kick ", 5) ||
-        ret < MP_ZBOT_BALANCE + g_mpDelta || ret >= MP_ZBOT_BALANCE_END + g_mpDelta || GameMode() != MODE_ZOMBIE_AI)
-        return false;
-    const char* p = cmd + 5;
+    const char* p = args;
     while (*p == ' ' || *p == '\t')
         p++;
     std::string name;
     if (*p == '"')
     {
         const char* end = strchr(++p, '"');
-        if (end)
-            name.assign(p, end - p);
+        name = end ? std::string(p, end - p) : std::string(p);
     }
     else
     {
         const char* end = p;
-        while (*end && *end != ' ' && *end != '\t' && *end != '\r' && *end != '\n' && *end != ';')
+        while (*end && *end != '\r' && *end != '\n' && *end != ';')
             end++;
         name.assign(p, end - p);
+        while (!name.empty() && (name.back() == ' ' || name.back() == '\t'))
+            name.pop_back();
     }
+    return name;
+}
+
+// the room AI player of that name, in game with a team (1 or 2)
+static bool ZombieAiRoomBotWithTeam(const std::string& name)
+{
+    if (name.empty() || !g_matchKnown)
+        return false;
     bool roomBot = false;
     EnterCriticalSection(&g_matchLock);
     for (auto& m : g_matchBots)
-        roomBot |= !m.fakePlayer && !m.gone && !name.empty() && m.name == name;
+        roomBot |= !m.fakePlayer && !m.gone && m.name == name;
     LeaveCriticalSection(&g_matchLock);
     if (!roomBot)
         return false;
+    bool team = false;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int f = F<int>(Vars(e), EV_FLAGS);
+        if ((f & FL_CLIENT) && (f & FL_FAKECLIENT) && name == String(F<int>(Vars(e), EV_NETNAME)))
+        {
+            int t = TeamOf(e);
+            team |= t == 1 || t == 2;
+        }
+    });
+    return team;
+}
+
+static void ZombieAiLogKick(const char* how, const std::string& name, bool refused)
+{
     static int reports = 0, level = -1;
     if (level != g_nav.level)
         level = g_nav.level, reports = 0;
-    if (reports++ < 12)
-        Log("Zombie (24): the mode's player balance kicks '%s' (a room AI player): refused", name.c_str());
-    return true;
+    if (reports++ >= 25)
+        return;
+    char trace[512];
+    StackTrace(trace, sizeof(trace));
+    Log("Zombie (24): %s kicks '%s'%s; stack:%s", how, name.c_str(), refused ? " (a room AI player): refused" : "", trace);
+}
+
+// ServerCommand("kick ...") from mp.dll (botassist's own kicks come from botassist and go through)
+static bool ZombieAiKickRefused(const char* cmd, DWORD ret)
+{
+    if (!cfg.enabled || !cmd || g_consoleBotKick || _strnicmp(cmd, "kick ", 5) || GameMode() != MODE_ZOMBIE_AI)
+        return false;
+    std::string name = KickTarget(cmd + 5);
+    bool fromMp = ret >= g_mpLo && ret < g_mpHi;
+    bool refuse = fromMp && ZombieAiRoomBotWithTeam(name);
+    char how[64];
+    snprintf(how, sizeof(how), "the server command from %s:%08lx", fromMp ? "mp" : "", fromMp ? ret - g_mpDelta : ret);
+    ZombieAiLogKick(how, name, refuse);
+    return refuse;
+}
+
+// a player's "kick" command (seen while the bots went)
+static bool ZombieAiPlayerCommand(void* player, const std::string& c)
+{
+    if (!cfg.enabled || c != "kick" || GameMode() != MODE_ZOMBIE_AI)
+        return false;
+    std::string args;
+    for (int i = 1; i < 4; i++)
+    {
+        const char* a = g_CmdArgv(i);
+        if (!a || !*a)
+            break;
+        args += (i > 1 ? " " : "") + std::string(a);
+    }
+    const char* who = player ? String(F<int>(Vars(player), EV_NETNAME)) : "?";
+    char how[96];
+    snprintf(how, sizeof(how), "'%s' (%s) with a kick command", who ? who : "?",
+             player && (F<int>(Vars(player), EV_FLAGS) & FL_FAKECLIENT) ? "a bot" : "a person");
+    bool refuse = ZombieAiRoomBotWithTeam(args);
+    ZombieAiLogKick(how, args, refuse);
+    return refuse;
 }
 
 // Should a room AI player still be missing a while into the map (left the match), it is added again: the old bot

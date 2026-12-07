@@ -8354,6 +8354,8 @@ static bool OnPlayerCommand(void* player)
     std::string c = cmd;
     for (auto& ch : c)
         ch = (char)tolower(ch);
+    if (ZombieAiPlayerCommand(player, c)) // Zombie (mode 24): kicks of the room's AI players refused
+        return true;
     if (ShelterPlayerCommand(player, c)) // Zombie Shelter: the orders menu
         return true;
     if (ScenarioPlayerCommand(player, c)) // the scenario modes: the orders menu
