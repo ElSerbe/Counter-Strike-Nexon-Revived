@@ -22,5 +22,8 @@
 	"CSO_ZS_Warning_MSG_1180": "Its armor stops most bullets: strike its nape!",
 	"CSO_ZS_Warning_MSG_1181": "Watch out for its roar: it throws everyone around.",
 	"CSO_ZS_Warning_MSG_1182": "More titans are coming through the wall!",
-	"CSO_river_kr": "Cube"
+	"CSO_river_kr": "Cube",
+	// Zombie Team (mode 11) had no name left in the language file, Annihilation (13) a bare one
+	"CSO_GameMode_Zombi_Team": "Zombie Team",
+	"CSO_GameMode_Zombi_Team_Ann": "Zombie Team Annihilation"
 }
