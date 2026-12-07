@@ -6564,6 +6564,7 @@ static void CommandFile()
 
 #include "modes/item_battle.inl"
 #include "modes/bazooka.inl"
+#include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
 
@@ -9581,6 +9582,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallZsrMonsterRates();
             FixRiftTooltip(ui);
             BzMapColumn(ui); // modes/bazooka.inl: mode 21's map list
+            FunModeMapColumns(ui); // fun_modes.inl: Hidden, Fight Yard, Sudden Death
         }
         HMODULE mp = GetModuleHandleA("mp.dll");
         if (mp && mp != hooked)
