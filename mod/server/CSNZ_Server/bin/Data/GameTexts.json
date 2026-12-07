@@ -25,5 +25,8 @@
 	"CSO_river_kr": "Cube",
 	// Zombie Team (mode 11) had no name left in the language file, Annihilation (13) a bare one
 	"CSO_GameMode_Zombi_Team": "Zombie Team",
-	"CSO_GameMode_Zombi_Team_Ann": "Zombie Team Annihilation"
+	"CSO_GameMode_Zombi_Team_Ann": "Zombie Team Annihilation",
+	// mode 99 is the FUN mode again (its list holds the fun modes only; the newest language file called it "Other Modes")
+	"CSO_GameMode_Fun": "FUN",
+	"CSO_GameMode_Fun_Tooltip": "Football? Bazookas? Races? Invisible deadly clowns? FUN mode offers a wide variety of ways to play."
 }
