@@ -149,6 +149,7 @@ static struct
     int skill = -1;            // 0..7, -1: the room's bot difficulty
     std::string voices = "radio"; // radio (radio commands, shown as text; the default), normal (voice chatter), off
     bool randomCharacters = true; // any character of the game (botassist_characters.txt)
+    bool emotions = true;         // the bots do an emotion now and then (bot_emotes.inl)
     float refillAfter = 6.0f;  // seconds of firing that empty about half of the ammo: then buy ammo in a buy zone
     float minArmor = 50.0f;    // below this armor, buy kevlar + helmet in a buy zone
     float wbBoss = 0.5f; // weapon balance on a boss: its share of a weapon's normal damage (botassist.ini WeaponBalanceBoss)
@@ -249,6 +250,7 @@ static void LoadSettings()
     GetPrivateProfileStringA("BotAssist", "Voices", "radio", buf, sizeof(buf), ini);
     cfg.voices = buf;
     cfg.randomCharacters = GetPrivateProfileIntA("BotAssist", "RandomCharacters", 1, ini) != 0;
+    cfg.emotions = GetPrivateProfileIntA("BotAssist", "Emotions", 1, ini) != 0;
     cfg.sameTeam = GetPrivateProfileIntA("BotAssist", "SameTeam", 1, ini) != 0;
     cfg.refillAfter = (float)GetPrivateProfileIntA("BotAssist", "RefillAfterFiring", 6, ini);
     cfg.minArmor = (float)GetPrivateProfileIntA("BotAssist", "MinArmor", 50, ini);
@@ -7934,6 +7936,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
+#include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
@@ -8262,11 +8265,11 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     if (dbg && !dbg->pvpControl && !PvpMode()) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
-    // bot_stop: last, over every mode's driving
+    // bot_stop and an emotion playing (bot_emotes.inl): last, over every mode's driving
     __try
     {
         if (cfg.enabled && fakeclient && g_edictToVars >= 0 && (F<int>(Vars(fakeclient), EV_FLAGS) & FL_FAKECLIENT) &&
-            BotStopped(fakeclient))
+            (BotStopped(fakeclient) || BotEmoteStep(fakeclient)))
         {
             fwd = side = up = 0;
             buttons = 0;

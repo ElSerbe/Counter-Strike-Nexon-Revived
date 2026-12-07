@@ -16,6 +16,7 @@ static const int RULES_ROUND_ENDING = 0x309, RULES_CT_WINS = 0x278, RULES_T_WINS
 typedef void(__cdecl* TerminateRoundFn)(float delay, int status);
 static TerminateRoundFn g_TerminateRoundTramp;
 static void BombRoundEnd(int status, bool ending); // match_events.inl: a bomb defused
+static void BotEmoteRoundEnd(int status);           // bot_emotes.inl: some winners celebrate
 
 static bool RoundZombieModeBa(int mode)
 {
@@ -114,6 +115,8 @@ static void __cdecl HookedTerminateRound(float delay, int status)
     __try
     {
         OnRoundTerminated(status, ending, rules);
+        if (!ending)
+            BotEmoteRoundEnd(status);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
