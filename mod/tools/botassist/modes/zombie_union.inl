@@ -88,3 +88,43 @@ static void FixUnionZombieRows()
         Log("Zombie Union: exception 0x%08lX reading the class table", GetExceptionCode());
     }
 }
+
+// The game crashed at the class selection of a mode 13 match (2026-12-07, client.dll+0x118a54c, null read): a player's
+// Union zombie class (the per-player short +0x29c, flag +0x29e of the table at client 0x03de9240, 0x298 a player) picks a
+// sprite (0x03b46aa8[class]) and its rectangle (0x03b46b14[class]) for an icon, but the code that loaded those two arrays
+// is gone from this client.dll (nothing writes them: always null). With no rectangle the icon now falls back to the
+// one the other players get (0x02a8a62d), instead of reading through the null.
+static const DWORD CL_UNION_ICON = 0x118a540, CL_UNION_ICON_RESUME = 0x118a54c, CL_UNION_ICON_PLAIN = 0x118a62d,
+                   CL_UNION_ICON_RECTS = 0x2246b14; // (0x03b46b14 - 0x01900000)
+
+static void FixUnionClassIcons(HMODULE client)
+{
+    unsigned char* base = (unsigned char*)client;
+    unsigned char* site = base + CL_UNION_ICON;
+    unsigned char expect[12] = { 0xc6, 0x44, 0x24, 0x17, 0x01, 0x8b, 0x0c, 0x8d };
+    *(DWORD*)(expect + 8) = (DWORD)(base + CL_UNION_ICON_RECTS);
+    if (!Readable(site, 12) || memcmp(site, expect, 12))
+    {
+        Log("Zombie Union: client.dll's class icon code isn't the expected one: not fixed");
+        return;
+    }
+    unsigned char* cave = (unsigned char*)VirtualAlloc(NULL, 32, MEM_COMMIT | MEM_RESERVE, PAGE_EXECUTE_READWRITE);
+    if (!cave)
+        return;
+    unsigned char* c = cave;
+    memcpy(c, site + 5, 7), c += 7;                        // mov ecx, [ecx*4 + rects]
+    memcpy(c, "\x85\xc9", 2), c += 2;                      // test ecx, ecx
+    *c++ = 0x0f, *c++ = 0x84;                              // jz the plain icon
+    *(int*)c = (int)(base + CL_UNION_ICON_PLAIN - (c + 4)), c += 4;
+    memcpy(c, site, 5), c += 5;                            // mov byte [esp+0x17], 1 (the class icon's rectangle in use)
+    *c++ = 0xe9;                                           // jmp back
+    *(int*)c = (int)(base + CL_UNION_ICON_RESUME - (c + 4)), c += 4;
+    DWORD old;
+    VirtualProtect(site, 12, PAGE_EXECUTE_READWRITE, &old);
+    site[0] = 0xe9;
+    *(int*)(site + 1) = (int)(cave - (site + 5));
+    memset(site + 5, 0x90, 7);
+    VirtualProtect(site, 12, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 12);
+    Log("Zombie Union: a player's zombie class icon with nothing loaded for it is drawn as the plain one (no crash)");
+}

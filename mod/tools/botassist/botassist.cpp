@@ -9647,6 +9647,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             FixUnionScoreboard(client); // modes/zombie_union.inl
+            FixUnionClassIcons(client);
         }
         HMODULE ui = GetModuleHandleA("GameUI.dll");
         if (ui && uiHooked == ui && cfg.enabled)
