@@ -6830,10 +6830,45 @@ static void GameNavFrame()
         "the only way between two parts)", g_nav.map.c_str(), removed, kept);
 }
 
+// what a mode did last that could cost a frame (a bot on a turret, ...), for the hitch report
+static char g_hitchNote[160] = "";
+static double g_hitchNoteAt = 0;
+static void HitchNote(const char* what)
+{
+    snprintf(g_hitchNote, sizeof(g_hitchNote), "%s", what);
+    g_hitchNoteAt = PerfNow();
+}
+
+// a server frame that came over 250 ms after the one before: logged with botassist's share of the frame before it
+static double g_lastHookSec = 0; // botassist's frame hook, the frame before
+static void HitchWatch(double start, double gameTook)
+{
+    static double last = 0, movesMark = 0;
+    static int reports = 0, level = -1;
+    double gap = last ? start - last : 0;
+    double moves = g_perfMoveSec - movesMark;
+    if (moves < 0)
+        moves = 0; // (the perf report just reset it)
+    if (gap > 0.25 && gap < 30.0 && GameMode() >= 0)
+    {
+        if (level != g_nav.level)
+            level = g_nav.level, reports = 0;
+        bool note = g_hitchNote[0] && start - g_hitchNoteAt < 2.0;
+        if (reports++ < 60)
+            Log("hitch: %.0f ms between server frames (the game's StartFrame %.1f ms now; botassist in the frame before: bot "
+                "moves %.1f ms, frame hook %.1f ms)%s%s", gap * 1000.0, gameTook * 1000.0, moves * 1000.0, g_lastHookSec * 1000.0,
+                note ? "; last: " : "", note ? g_hitchNote : "");
+    }
+    last = start;
+    movesMark = g_perfMoveSec;
+}
+
 static void HookedStartFrame()
 {
+    double gameStart = PerfNow();
     g_StartFrameTramp();
     double perfStart = PerfNow();
+    HitchWatch(gameStart, perfStart - gameStart);
     __try
     {
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
@@ -6894,7 +6929,8 @@ static void HookedStartFrame()
         if (faults++ < 5)
             Log("exception 0x%08lX in the frame hook (ignored)", GetExceptionCode());
     }
-    g_perfFrameSec += PerfNow() - perfStart;
+    g_lastHookSec = PerfNow() - perfStart;
+    g_perfFrameSec += g_lastHookSec;
     PerfReport();
 }
 

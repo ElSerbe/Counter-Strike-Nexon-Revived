@@ -33,7 +33,7 @@ static const int BR_TRANSPORT_MOVING = 0xe2, BR_ZONE_ACTIVE = 0x15a, BR_ZONE_BOM
 static const int BR_SHACKLE_DONE = 0xd1, BR_SHACKLE_BUSY = 0xd2;
 static const unsigned short BR_IN_USE = 0x20;
 static const float BR_LOOK = 0.25f, BR_SIGHT = 1800.0f, BR_WORLD_EVERY = 0.3f;
-static const float BR_REACH = 52.0f;         // to the restraint device's / the bomb's centre to hold Use (the game's use search: 64
+static const float BR_REACH = 58.0f;         // to the restraint device's / the bomb's centre to hold Use (the game's use search: 64
                                              // from the player's origin to the entity's centre, not its box)
 static const float BR_THREAT = 380.0f;       // an enemy this close that no team mate is shooting at: stop working and fight
 static const float BR_PLANT_MAX = 9.0f;      // a plant (3 s in the game) that hasn't happened by then starts over
@@ -56,6 +56,7 @@ static const int BR_FILLER_PISTOLS[] = { 1, 2, 3, 4, 5, 6, 149, 469, 716, 724, 7
 static const char* BR_FILLER_NAMES[3][BR_FILLERS] = { {}, { "Raider", "Saboteur", "Breaker" }, { "Escort", "Convoy", "Outrider" } };
 
 static bool BrRoomPlayer(void* edict);
+static void HitchNote(const char* what); // botassist.cpp: what may have cost a frame
 
 // thiscall, no stack arguments: ecx = the player
 static int __fastcall BrIsBot(void* player, void*)
@@ -379,6 +380,10 @@ struct BrBot
     int sideTries = 0;
     float zoneSeenAt = 0, outSince = 0, reachSince = 0, bestDist = 1e9f, bestAt = 0, threatAt = 0, useOff = 0;
     float relocUntil = 0, heldSince = 0; // heldSince: dismantling since
+    V3 stand{};                          // where to stand by the restraint device
+    bool standSet = false;
+    float standNext = 0;
+    std::vector<V3> badSpots;            // spots by it where Use didn't start / the body didn't get
     bool threat = false, diagLogged = false;
 };
 static std::map<void*, BrBot> g_brBots;
@@ -508,6 +513,9 @@ static void BrSetJob(void* bot, BrBot& b, BrJob job, void* target, float now)
     b.workSince = 0;
     b.working = false;
     b.sideTries = 0;
+    b.standSet = false;
+    b.standNext = 0;
+    b.badSpots.clear();
 }
 
 static void BrPickJob(void* bot, BrBot& b, unsigned char* p, int team, float now)
@@ -612,6 +620,51 @@ static void BrStep(float viewYaw, V3 me, V3 goal, float speed, float& yaw, float
     side = -sinf(rel) * speed;
 }
 
+// a spot to stand by a thing to use (its centre at mid): a standing body fits there on the floor, the centre within reach
+// and in sight, not near a spot that didn't work; the nearest to me. false: none
+static bool BrStandSpot(void* bot, V3 mid, V3 me, const std::vector<V3>& bad, V3& out)
+{
+    if (!g_TraceHull)
+        return false;
+    float best = 1e9f;
+    bool found = false;
+    static const float radii[] = { 26.0f, 36.0f, 46.0f, 54.0f };
+    for (float r : radii)
+        for (int k = 0; k < 16; k++)
+        {
+            float a = k * 22.5f;
+            V3 c = mid + V3{ cosf(a / RAD), sinf(a / RAD), 0 } * r;
+            // the floor under it: from a little over the device down
+            TraceResult tr;
+            Trace(V3{ c.x, c.y, mid.z + 24.0f }, V3{ c.x, c.y, mid.z - 110.0f }, bot, 1, tr);
+            if (tr.fStartSolid || tr.fAllSolid || tr.flFraction >= 1.0f)
+                continue;
+            V3 o{ c.x, c.y, tr.vecEndPos[2] + 37.0f }; // a standing player's origin there
+            if (Len(mid - o) > BR_REACH - 2.0f)
+                continue;
+            bool nearBad = false;
+            for (const V3& q : bad)
+                if (Len2D(q - o) < 20.0f && fabsf(q.z - o.z) < 40.0f)
+                    nearBad = true;
+            if (nearBad)
+                continue;
+            float pa[3] = { o.x, o.y, o.z }, pb[3] = { o.x, o.y, o.z + 1.0f };
+            memset(&tr, 0, sizeof(tr));
+            g_TraceHull(pa, pb, 1, 1, bot, &tr); // a standing body (hull 1), people ignored
+            if (tr.fStartSolid || tr.fAllSolid)
+                continue;
+            // the device in sight from the eyes (not through the transport's other side)
+            V3 eyeAt = o + V3{ 0, 0, 17.0f };
+            Trace(eyeAt, mid, g_br.truck ? g_br.truck : bot, 1, tr); // (the transport's box holds the device)
+            if (tr.flFraction < 1.0f && Len(Vec(tr.vecEndPos) - mid) > 10.0f)
+                continue;
+            float d = Len(o - me);
+            if (d < best)
+                best = d, out = o, found = true;
+        }
+    return found;
+}
+
 // Use held on something: walk to stand, then straight at it till its centre is within BR_REACH (the game looks for the
 // thing to use around the player's origin, by its centre), aim at it and keep Use down without a break (a gap over
 // 0.3 s stops a restraint device). false: not there yet (moving)
@@ -638,6 +691,8 @@ static bool BrHoldUse(void* bot, BrBot& b, BotState& st, GdmBot& z, V3 me, V3 ey
         else if (now - b.bestAt > 3.0f && b.job == BR_SHACKLE)
         {
             b.sideTries++;
+            b.badSpots.push_back(b.stand);
+            b.standNext = 0;
             b.bestDist = 1e9f;
             b.bestAt = now;
         }
@@ -721,6 +776,8 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
     // on a turret: shoot from it; off it when nobody has come for a while
     if (mounted)
     {
+        if (b.job != BR_TURRET || !b.working)
+            HitchNote("a Battle Rush bot got on a turret");
         if (b.job != BR_TURRET)
         {
             b.job = BR_TURRET;
@@ -746,6 +803,7 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         if (now - b.seenAt > BR_TURRET_IDLE || Len(me - g_br.truckAt) > BR_TURRET_NEAR + 300.0f)
         {
             FakeCommand(bot, "dismount");
+            HitchNote("a Battle Rush bot got off a turret");
             BrDone(bot, b, "nobody in sight, off it");
             b.turretAfter = now + 30.0f; // not straight back on
         }
@@ -864,20 +922,19 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             return false;
         }
         V3 mid = (s->lo + s->hi) * 0.5f;
-        // where to stand: out from the transport through the device, just past its box; another side after a try that
-        // didn't start
-        V3 truckMid = Center(g_br.truck);
-        V3 out = mid - truckMid;
-        out.z = 0;
-        float l = Len2D(out);
-        out = l > 1.0f ? out * (1.0f / l) : V3{ 1, 0, 0 };
-        if (b.sideTries)
+        // where to stand: a free spot for a standing body on the floor beside it, within reach of its centre, the nearest
+        // to the bot (out from the transport through it, the old way, pushed the body into the transport's model where the
+        // device sits on a side of it); one that didn't start goes on the bad list
+        if (!b.standSet || now >= b.standNext)
         {
-            float a = YawOf(out) + 35.0f * (b.sideTries % 2 ? 1 : -1) * ((b.sideTries + 1) / 2);
-            out = V3{ cosf(a / RAD), sinf(a / RAD), 0 };
+            b.standNext = now + 0.5f;
+            V3 spot;
+            if (BrStandSpot(bot, mid, me, b.badSpots, spot))
+                b.stand = spot, b.standSet = true;
+            else if (!b.standSet)
+                b.stand = mid, b.standSet = true;
         }
-        float half = max(s->hi.x - s->lo.x, s->hi.y - s->lo.y) * 0.5f;
-        V3 stand = mid + out * (min(half, 40.0f) + 18.0f);
+        V3 stand = b.stand;
         if (now < b.relocUntil && Len2D(stand - me) > 12.0f)
         {
             // round to the other side, Use still down
@@ -920,6 +977,8 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             }
             b.working = false; // another side
             b.reachSince = 0;
+            b.badSpots.push_back(b.stand);
+            b.standNext = 0;
             b.relocUntil = now + 1.5f;
             if (++b.sideTries > 6)
             {
@@ -950,7 +1009,11 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         // in hand not firing (the game won't take it off then)
         V3 at = t->at;
         float d = Len2D(at - me);
-        if (d > 160.0f)
+        // on its floor? (one on a container: the path, up its ladder, till the bot stands up there; walking straight at it
+        // from below only pushed into the container's side)
+        float up = (at.z + 0.0f) - (me.z - 36.0f);
+        bool sameFloor = up > -30.0f && up < 60.0f;
+        if (d > 160.0f || !sameFloor)
         {
             BrWalkTo(bot, st, z, me, at, now, yaw, pitch, fwd, side, buttons);
             return true;
@@ -969,9 +1032,10 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         yaw = viewYaw;
         pitch = PitchOf(aim - eye);
         buttons &= ~(IN_DUCK | IN_JUMP | IN_ATTACK | IN_RELOAD | BR_IN_USE);
-        if (d >= 40.0f && d <= 64.0f && onGround && now >= b.useOff)
+        if (d >= 40.0f && d <= 64.0f && sameFloor && onGround && now >= b.useOff)
         {
             buttons |= BR_IN_USE; // a press, let go, again
+            HitchNote("a Battle Rush bot pressed Use by a turret");
             if (now - b.useOff > 0.15f)
                 b.useOff = now + 0.25f;
         }
