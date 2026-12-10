@@ -136,10 +136,42 @@ static void FixUnionClassIcons(HMODULE client)
 // (0x11443400 -> 0x10945b30); the Union rules never make them, so the lookup gives null for everyone and any skill
 // key (a bot's or a person's) read address 0. The slot gets a handler that drops "useitem" when the player has no
 // skill object and leaves everything else to the original.
+// Test 3 (2026-12-11: "the zombies' and the characters' skills don't work, and they should"): the skills themselves
+// don't need that object in Union. 0x1144f710 asks it only for two checks before the skill runs: 0x109455b0 (the
+// player's Icarus wings out: object +0xac) and 0x109491b0 (a player state); both read just the player's index (object
+// +0) and that flag. Union's own branches follow (modes 11/13 listed: human sprint / deadly shot / knife from the
+// player's own fields, zombie skills by class through 0x11450190 and the class skill table). So the two lookups
+// (calls at 0x1144f7cc and 0x1144f800) go to UnionSkillObject: the real object when there is one, in Union a blank
+// one per player (index set, nothing active) - the skill keys work instead of being dropped.
 static const DWORD MP_UNION_TEAM_VTABLE = 0x1195bf20, MP_UNION_ANN_VTABLE = 0x1195c36c, MP_UNION_COMMAND = 0x11460880,
                    MP_ZB_SKILL_OBJECT = 0x10945ae0;
 typedef bool(__fastcall* UnionCommandFn)(void* rules, void* edx, const char* cmd, void* player);
 static UnionCommandFn g_UnionCommand;
+static const DWORD MP_UNION_SKILL_LOOKUPS[] = { 0x1144f7cc, 0x1144f800 }; // call MP_ZB_SKILL_OBJECT in 0x1144f710
+static int g_unionBlankSkill[33][0xdc / 4];                              // per player index: [0] = index, rest 0
+
+static void* __cdecl UnionSkillObject(void* player)
+{
+    typedef void*(__cdecl * SkillObjectFn)(void* player);
+    void* o = ((SkillObjectFn)(MP_ZB_SKILL_OBJECT + g_mpDelta))(player);
+    int mode = GameMode();
+    if (o || !player || (mode != 11 && mode != 13) || !g_IndexOfEdict)
+        return o;
+    __try
+    {
+        unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
+        int index = pev ? g_IndexOfEdict(*(void**)(pev + 0x238)) : 0;
+        if (index < 1 || index > 32)
+            return nullptr;
+        int* blank = g_unionBlankSkill[index];
+        blank[0] = index;
+        return blank;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
 
 static bool __fastcall HookedUnionCommand(void* rules, void* edx, const char* cmd, void* player)
 {
@@ -147,8 +179,7 @@ static bool __fastcall HookedUnionCommand(void* rules, void* edx, const char* cm
     {
         if (cmd && player && !strcmp(cmd, "useitem"))
         {
-            typedef void*(__cdecl * SkillObjectFn)(void* player);
-            if (!((SkillObjectFn)(MP_ZB_SKILL_OBJECT + g_mpDelta))(player))
+            if (!UnionSkillObject(player))
             {
                 static int reports = 0;
                 if (reports++ < 3)
@@ -176,7 +207,21 @@ static void InstallUnionCommand(DWORD delta)
         PatchSlot(slot, (void*)HookedUnionCommand);
         hooked++;
     }
-    Log("Zombie Union: %d of 2 rules' command handlers guard the skill keys", hooked);
+    int lookups = 0;
+    for (DWORD at : MP_UNION_SKILL_LOOKUPS)
+    {
+        unsigned char* site = (unsigned char*)(at + delta);
+        if (!Readable(site, 5) || site[0] != 0xe8 || (DWORD)(site + 5 + *(int*)(site + 1)) != MP_ZB_SKILL_OBJECT + delta)
+            continue;
+        DWORD old;
+        VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+        *(int*)(site + 1) = (int)((unsigned char*)UnionSkillObject - (site + 5));
+        VirtualProtect(site, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), site, 5);
+        lookups++;
+    }
+    Log("Zombie Union: %d of 2 rules' command handlers guard the skill keys; %d of 2 skill checks get a blank skill object (skills work)",
+        hooked, lookups);
 }
 
 // The match's score limit (tests 2026-12-10: "round draw" as soon as the person picked a class, then back to the main
@@ -204,4 +249,218 @@ static void UnionWatch()
         return;
     Log("Zombie Union: the room has no score to win (a drawn match at once); played to %d points", UNION_SCORE_LIMIT);
     limit = lastSeen = UNION_SCORE_LIMIT;
+}
+
+// Bots with the items and skills (test 3, 2026-12-11: "the bots don't pick up the items to use them afterwards; the
+// zombies' and characters' skills don't work, and the bots should use them to get the upper hand"). An item comes out
+// of a supply box (the client's helper HUD marks them as SupplyBox_zbt; 1 point when one is taken) and is used with
+// the skill keys, "useitem hm_skill<n>" / "zb_skill<n>" (the client sends nothing else; 0x1144f710 runs a zombie's
+// through the class table, 0x11450190). So:
+// - with no enemy in sight within UNION_FIGHT_SEEN a bot walks to the nearest supply box (any entity drawn with a
+//   supplybox model; two bots a box at most; one it can't reach in time is left for a minute);
+// - with an enemy in sight it presses the skill keys: a zombie's class skills are modes/zombie_skills.inl's (now on in
+//   Union), the other slots and a human's every few seconds (the game refuses what isn't there or still cooling down).
+// What the boxes are (class and model) and the keys people press are logged once per map, to check the guesses.
+static const float UNION_FIGHT_SEEN = 900.0f, UNION_BOX_RANGE = 1600.0f, UNION_BOX_SPEED = 180.0f;
+struct UnionBot
+{
+    void* box = nullptr;
+    float pickAt = 0, until = 0, lastAlive = 0, keyAt = 0;
+    float slotAt[4] = { 0, 0, 0, 0 };
+    std::map<void*, float> skip;
+};
+static std::map<void*, UnionBot> g_unionBots;
+static int g_unionLevel = -1;
+
+static bool UnionMode(int mode) { return mode == 11 || mode == 13; }
+
+static bool UnionBox(void* e)
+{
+    if (!e)
+        return false;
+    unsigned char* v = Vars(e);
+    if ((F<int>(v, EV_FLAGS) & FL_CLIENT) || (F<int>(v, EV_EFFECTS) & EF_NODRAW))
+        return false;
+    const char* m = String(F<int>(v, 0xc8)); // pev->model
+    if (!m || !*m)
+        return false;
+    std::string s = m;
+    for (auto& ch : s)
+        ch = (char)tolower((unsigned char)ch);
+    return s.find("supplybox") != std::string::npos;
+}
+
+// an enemy in sight close by (the fight is the game's AI and the PvP code's)
+static void* UnionThreat(void* bot, V3 me, V3 eye, float range)
+{
+    int team = TeamOf(bot);
+    void* seen = nullptr;
+    ForEntitiesNear(me, range, [&](void* e) {
+        if (seen || e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) == team)
+            return;
+        if (CanSee(bot, eye, e))
+            seen = e;
+    });
+    return seen;
+}
+
+// once a map, 40 s in: what the supply boxes are, to check UnionBox's guess
+static void UnionCensus()
+{
+    static int level = -1;
+    static float at = 0;
+    float now = Now();
+    if (!UnionMode(GameMode()))
+        return;
+    if (level != g_nav.level)
+    {
+        level = g_nav.level;
+        at = now + 40.0f;
+        return;
+    }
+    if (at == 0 || now < at)
+        return;
+    at = 0;
+    std::map<std::string, int> seen;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        unsigned char* v = Vars(e);
+        if (F<int>(v, EV_FLAGS) & FL_CLIENT)
+            return;
+        const char* c = ClassName(e);
+        const char* m = String(F<int>(v, 0xc8));
+        if (!c || !*c || !strncmp(c, "func_", 5) || !strncmp(c, "info_", 5) || !strncmp(c, "trigger_", 8) ||
+            !strncmp(c, "weapon_", 7) || !strncmp(c, "light", 5) || !strncmp(c, "env_", 4) || !strncmp(c, "ambient_", 8))
+            return;
+        seen[std::string(c) + " (" + (m ? m : "") + ((F<int>(v, EV_EFFECTS) & EF_NODRAW) ? ", hidden)" : ")")]++;
+    });
+    std::string list;
+    for (auto& kv : seen)
+        list += (list.empty() ? "" : ", ") + kv.first + " x" + std::to_string(kv.second);
+    Log("Zombie Union: things on the map 40 s in: %s", list.empty() ? "none" : list.c_str());
+}
+
+// the skill keys in a fight: a human's 4, a zombie's last 2 (its first 2 are ZombieBotSkills')
+static void UnionBotKeys(void* bot)
+{
+    if (!UnionMode(GameMode()) || !Alive(bot))
+        return;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x2200))
+        return;
+    UnionBot& u = g_unionBots[bot];
+    float now = Now();
+    if (now < u.keyAt && now > u.keyAt - 30.0f)
+        return;
+    u.keyAt = now + 0.7f;
+    V3 me = Origin(bot), eye = Eye(bot);
+    void* enemy = UnionThreat(bot, me, eye, 1300.0f);
+    if (!enemy)
+        return;
+    bool zombie = p[0x2166] != 0;
+    float d = Len(Origin(enemy) - me);
+    for (int slot = zombie ? 2 : 0; slot < 4; slot++)
+    {
+        if (now < u.slotAt[slot] && now > u.slotAt[slot] - 60.0f)
+            continue;
+        if (!zombie && slot == 0 && d < 300.0f)
+            continue; // the sprint: for closing in or getting away, not at arm's length
+        u.slotAt[slot] = now + 6.0f + Rnd() * 4.0f;
+        char key[16];
+        sprintf(key, "%s_skill%d", zombie ? "zb" : "hm", slot);
+        FakeCommand(bot, "useitem", key);
+        static int reports = 0;
+        if (reports++ < 20)
+            Log("Zombie Union: bot '%s' presses %s (an enemy %.0f away)", String(F<int>(Vars(bot), EV_NETNAME)), key, d);
+        return; // one key a press
+    }
+}
+
+// a supply box to fetch while nothing is in sight; false = not driving (the game's AI and the PvP code go on)
+static bool DriveUnionBox(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
+{
+    if (st.ordered && st.order != ORDER_INDEPENDENT)
+        return false;
+    if (!g_nav.ok || !Alive(bot))
+        return false;
+    if (g_unionLevel != g_nav.level)
+    {
+        g_unionLevel = g_nav.level;
+        g_unionBots.clear();
+    }
+    unsigned char* v = Vars(bot);
+    if (F<float>(v, EV_MAXSPEED) <= 1.0f || (F<int>(v, EV_FLAGS) & FL_FROZEN))
+        return false;
+    UnionBot& u = g_unionBots[bot];
+    float now = Now();
+    V3 me = Origin(bot), eye = Eye(bot);
+    if (now - u.lastAlive > 1.0f)
+        u.box = nullptr; // a new life
+    u.lastAlive = now;
+    if (UnionThreat(bot, me, eye, UNION_FIGHT_SEEN))
+    {
+        u.box = nullptr;
+        return false;
+    }
+    if (u.box && !UnionBox(u.box))
+    {
+        if (Len(Origin(u.box) - me) < 120.0f)
+        {
+            static int reports = 0;
+            if (reports++ < 20)
+                Log("Zombie Union: bot '%s' took a supply box", String(F<int>(v, EV_NETNAME)));
+        }
+        u.box = nullptr;
+    }
+    if (u.box && now >= u.until)
+    {
+        u.skip[u.box] = now + 60.0f; // not reached in time
+        u.box = nullptr;
+    }
+    if (!u.box && now >= u.pickAt)
+    {
+        u.pickAt = now + 0.5f;
+        std::map<void*, int> claims;
+        for (auto& kv : g_unionBots)
+            if (kv.first != bot && kv.second.box)
+                claims[kv.second.box]++;
+        float best = UNION_BOX_RANGE;
+        ForEntitiesNear(me, UNION_BOX_RANGE, [&](void* e) {
+            if (!UnionBox(e) || claims[e] >= 2)
+                return;
+            auto s = u.skip.find(e);
+            if (s != u.skip.end() && now < s->second)
+                return;
+            float d = Len(Origin(e) - me);
+            if (d < best)
+            {
+                best = d;
+                u.box = e;
+            }
+        });
+        if (u.box)
+            u.until = now + best / UNION_BOX_SPEED + 4.0f;
+    }
+    if (!u.box)
+        return false;
+    GdmBot& z = g_gdmBots[bot]; // GdmWalk's stuck and jump state
+    V3 goal = Origin(u.box), wp;
+    if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
+        wp = goal;
+    float wayYaw = YawOf(wp - me), maxDrop = ZCON_FREE_DROP;
+    if (me.z - 36.0f - wp.z + 32.0f > maxDrop)
+        maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
+    bool setView = false;
+    float view = yaw;
+    bool walked = GdmWalk(bot, st, z, me, now, wayYaw, wayYaw, maxDrop, view, setView, fwd, side, buttons);
+    if (setView)
+    {
+        yaw = view;
+        pitch = 0;
+    }
+    if (z.stuckNow && z.stuck >= 3)
+    {
+        u.skip[u.box] = now + 60.0f;
+        u.box = nullptr;
+    }
+    return walked;
 }

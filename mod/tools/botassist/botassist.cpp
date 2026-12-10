@@ -5914,6 +5914,7 @@ static void CalibrateEdict(void* edict);
 #include "modes/zombie_ai.inl" // Zombie (mode 24): zombie skills work
 static void InstallUnionCommand(DWORD delta); // modes/zombie_union.inl
 static void UnionWatch();                      // modes/zombie_union.inl
+static void UnionCensus();                     // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -6892,6 +6893,7 @@ static void HookedStartFrame()
             ZConWatch();
             ZWarWatch();
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
+            UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map
             GdmWatch();
             SSWatch();
             PtnWatch();
@@ -8220,13 +8222,15 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR))
+                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
+                                  UnionMode(GameMode())))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
                     if (GameMode() == MODE_BEAST  ? DriveBeast(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_ITEM ? DriveItem(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_BR   ? DriveBattleRush(fakeclient, st, y, p, f, sd, bt)
+                        : UnionMode(GameMode())   ? DriveUnionBox(fakeclient, st, y, p, f, sd, bt) // modes/zombie_union.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
@@ -8249,6 +8253,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     Z4BotSkills(fakeclient);
                 if (!scenario && ZombieSkillsMode(GameMode()))
                     ZombieBotSkills(fakeclient);
+                if (!scenario && UnionMode(GameMode()))
+                    UnionBotKeys(fakeclient); // modes/zombie_union.inl: items and the other skill keys
                 if (!scenario && PvpMode())
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
@@ -8466,6 +8472,13 @@ static bool OnPlayerCommand(void* player)
     {
         const char* a1 = g_CmdArgv(1);
         Log("player command: %s %s (open menu %d)", c.c_str(), a1 ? a1 : "", g_openMenu);
+    }
+    else if (cfg.logCommands && c == "useitem")
+    {
+        static int reports = 0; // which skill or item key (Zombie Union's items come through here)
+        const char* a1 = g_CmdArgv(1);
+        if (reports++ < 40)
+            Log("player command: useitem %s (mode %d)", a1 ? a1 : "", GameMode());
     }
     else if (cfg.logCommands && g_seenCommands.size() < 60)
     {
