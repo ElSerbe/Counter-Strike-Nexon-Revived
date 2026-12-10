@@ -110,14 +110,27 @@ static void __cdecl BrFill()
     }
     static float lastAsk = -100;
     float now = Now();
-    if (!g_matchKnown || (now - lastAsk < 1.0f && now >= lastAsk))
+    if (now - lastAsk < 1.0f && now >= lastAsk)
         return;
     lastAsk = now;
+    // the room's list is fetched on the first bot asked for (RoomBotQuota): here, before any is
+    LoadNav();
+    UpdateMatchBots();
+    static int reports = 0, reportLevel = -1;
+    if (!g_matchKnown)
+    {
+        if (reportLevel != g_nav.level && reports++ < 10)
+            reportLevel = g_nav.level, Log("Battle Rush: no room AI player list yet: no bots asked for");
+        return;
+    }
     auto add = (void(__cdecl*)(int, int))(MP_BOT_ADD + g_mpDelta);
     for (int t = 1; t <= 2; t++)
     {
         int room, fillers;
         BrCountBots(t, room, fillers);
+        if (g_matchAdded[t] < room + BR_FILLERS && reports++ < 30)
+            Log("Battle Rush: side %s has %d of %d room AI players and %d of %d fillers: asking for the rest", t == 1 ? "T" : "CT",
+                g_matchAdded[t] - fillers, room, fillers, BR_FILLERS);
         for (int n = g_matchAdded[t] - fillers; n < room; n++)
             add(t == 1 ? 0 : 1, 0);
         BrCountBots(t, room, fillers);
