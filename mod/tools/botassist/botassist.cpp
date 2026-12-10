@@ -5923,6 +5923,7 @@ static void UnionWatch();                      // modes/zombie_union.inl
 #include "grenade_fixes.inl"
 #include "scifi_weapons.inl"
 #include "studio_guns.inl" // Studio's rifle, pistol and minigun outside Studio: exploding objects and blocks
+#include "modes/zombie_union_texts.inl" // Zombie Union's Korean pictures, in English
 
 static void HookBotManager(DWORD delta)
 {

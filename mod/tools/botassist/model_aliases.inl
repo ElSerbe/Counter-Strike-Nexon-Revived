@@ -154,6 +154,7 @@ static std::string ModelAlias(const char* name)
 }
 
 static std::string SgHudFile(void* self, const char* name, const char* pathID); // studio_guns.inl
+static std::string UnionTextFile(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
 static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
@@ -162,6 +163,14 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {
         std::string path = SgHudFile(self, name, pathID); // the Studio guns' HUD with an ammo line
+        if (!path.empty())
+            if (void* o = g_fsOpen(self, edx, path.c_str(), options, pathID))
+                return o;
+    }
+    if (name && options && options[0] == 'r' && (!_strnicmp(name, "resource/zombi/", 15) ||
+                                                 !_strnicmp(name, "resource/maploading/tip/tooltip_zombieunite", 43)))
+    {
+        std::string path = UnionTextFile(self, name, pathID); // Zombie Union's pictures in English
         if (!path.empty())
             if (void* o = g_fsOpen(self, edx, path.c_str(), options, pathID))
                 return o;
