@@ -2609,6 +2609,7 @@ struct MatchBot
     void* edict = nullptr; // the bot playing it
     bool fakePlayer = false; // Zombie Giant: played by a fake player who can be the giant (no bot), see ZgPlayer
     bool gone = false;       // a person took its place in this match: kicked, and not added again (KickForJoiners)
+    bool filler = false;     // Battle Rush: one of the game's filler bots (not the room's), see BrAddFiller
 };
 static std::vector<MatchBot> g_matchBots;
 static CRITICAL_SECTION g_matchLock;
@@ -3694,7 +3695,10 @@ static bool ItemHasSpecial(void* bot);
 static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
-static void BrCountBots(DWORD delta); // modes/battle_rush.inl
+static const int MODE_BR = 25; // Battle Rush: see modes/battle_rush.inl
+static void BrInstall(DWORD delta);
+static bool BrAddFiller(int team);
+static bool BrOwnWeapons(void* bot);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
@@ -3703,6 +3707,8 @@ static void InstallBeastBotClass(DWORD delta);
 
 static void UpdateBuying(void* bot, BotState& st)
 {
+    if (BrOwnWeapons(bot))
+        return; // Battle Rush's super bots keep the rules' weapon
     float now = Now();
     bool alive = Alive(bot);
     // A bot that respawns in these modes may never run a frame while dead: a gap in its frames, or its health
@@ -5229,6 +5235,9 @@ static int RoomBotQuota(int team, const char* which)
         team = 1; // Zombie Giant's soldier bots, Manhunt's players, the zombie modes' humans: the room's AI players
     // team index 0 (T) -> 1, 1 (CT) -> 2
     int t = team == 0 ? 1 : team == 1 ? 2 : (want[2] - g_matchAdded[2] >= want[1] - g_matchAdded[1] ? 2 : 1);
+    // Battle Rush: past the room's AI players, up to 3 of the game's filler bots per side (modes/battle_rush.inl)
+    if (GameMode() == MODE_BR && g_matchAdded[t] >= want[t] && (team == 0 || team == 1) && BrAddFiller(t))
+        want[t]++;
     if (g_matchAdded[t] >= want[t])
     {
         int other = t == 1 ? 2 : 1;
@@ -5950,7 +5959,7 @@ static void HookBotManager(DWORD delta)
     InstallShContribution(delta);
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
-    BrCountBots(delta);
+    BrInstall(delta);
     AotPatchAppearances(delta);
     AotHookAnimations();
     InstallZgDropGuard();
@@ -6573,7 +6582,7 @@ static void CommandFile()
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
-#include "modes/battle_rush.inl" // Battle Rush (25): bots count in the team check
+#include "modes/battle_rush.inl" // Battle Rush (25): fillers, the room's AI players do the objectives
 
 #include "modes/human_scenario.inl"
 
@@ -8141,12 +8150,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA))
+                if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
                     if (GameMode() == MODE_BEAST  ? DriveBeast(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_ITEM ? DriveItem(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_BR   ? DriveBattleRush(fakeclient, st, y, p, f, sd, bt)
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
