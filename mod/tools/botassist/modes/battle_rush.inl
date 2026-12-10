@@ -38,7 +38,7 @@ static const float BR_REACH = 52.0f;         // to the restraint device's / the 
 static const float BR_THREAT = 380.0f;       // an enemy this close that no team mate is shooting at: stop working and fight
 static const float BR_PLANT_MAX = 9.0f;      // a plant (3 s in the game) that hasn't happened by then starts over
 static const float BR_DEFUSE_MAX = 16.0f;    // the bomb's defuse (10 s without a kit)
-static const float BR_SHACKLE_MAX = 25.0f;   // one restraint device; nothing started after BR_SHACKLE_START: another side
+static const float BR_SHACKLE_HOLD = 16.0f;  // Use held this long once a restraint device starts (15 s in the game)
 static const float BR_SHACKLE_START = 2.5f; // in reach, holding Use, not started by then: another side of it
 static const float BR_TURRET_NEAR = 1100.0f; // a turret this close to the transport is worth taking
 static const float BR_TURRET_IDLE = 12.0f;   // on a turret with nobody in sight this long: off it
@@ -378,7 +378,7 @@ struct BrBot
     bool angleSet = false, working = false;
     int sideTries = 0;
     float zoneSeenAt = 0, outSince = 0, reachSince = 0, bestDist = 1e9f, bestAt = 0, threatAt = 0, useOff = 0;
-    float relocUntil = 0;
+    float relocUntil = 0, heldSince = 0; // heldSince: dismantling since
     bool threat = false, diagLogged = false;
 };
 static std::map<void*, BrBot> g_brBots;
@@ -694,8 +694,6 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
     unsigned char* p = (unsigned char*)PrivateOf(bot);
     if (!p || !Readable(p, 0x3000) || !g_nav.ok || !Alive(bot) || !BrRoomPlayer(bot))
         return false;
-    if (F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN))
-        return false;
     float now = Now();
     BrBot& b = g_brBots[bot];
     GdmBot& z = g_gdmBots[bot];
@@ -706,6 +704,13 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         b.angle = Rnd() * 360.0f;
         b.angleSet = true;
     }
+    // held in place: the freeze time, or the game's own hold while planting, defusing or dismantling (ShackleUse and the
+    // C4 set the max speed to 1). In the middle of one of those the bot keeps its buttons down to the end: handing it to the
+    // game's AI there let go of Use / attack, and the plant or the restraint device stopped half way
+    bool held = F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN);
+    bool busyJob = b.working && (b.job == BR_PLANT || b.job == BR_DEFUSE || b.job == BR_SHACKLE);
+    if (held && !busyJob)
+        return false;
     b.aliveAt = now;
     BrLook(now);
     if (!g_br.truck || (team != 1 && team != 2))
@@ -749,10 +754,16 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
     if (b.job == BR_TURRET && b.working)
         BrDone(bot, b, "off it");
 
-    BrPickJob(bot, b, p, team, now);
-    // working on an objective: no fighting, unless an enemy is right there and no team mate is shooting at it
+    if (b.job != BR_SHACKLE)
+        b.heldSince = 0;
+    if (!held || !busyJob)
+        BrPickJob(bot, b, p, team, now);
+    // working on an objective: no fighting, unless an enemy is right there and no team mate is shooting at it. Once the
+    // game has started it (the bot held in place), never: it finishes
     bool objective = b.job == BR_PLANT || b.job == BR_DEFUSE || b.job == BR_SHACKLE;
-    if (objective ? BrUncovered(bot, b, team, now) : BrEnemySeen(bot, b, team, now))
+    if (held && busyJob)
+        ;
+    else if (objective ? BrUncovered(bot, b, team, now) : BrEnemySeen(bot, b, team, now))
     {
         if (b.working && b.job != BR_TURRET)
             b.working = false; // (the plant / defuse / dismantling stops; started again after the fight)
@@ -878,14 +889,23 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         }
         if (!BrHoldUse(bot, b, st, z, me, eye, mid, stand, 0.0f, now, yaw, pitch, fwd, side, buttons))
             return true;
-        if (s->busy)
+        // dismantling (the game's flag, or this bot held in place by it): Use down without a break for BR_SHACKLE_HOLD,
+        // whatever the flag says in between (it's read every 0.3 s)
+        if (s->busy || held)
         {
-            b.reachSince = now; // dismantling: keep holding
-            if (now - b.workSince > BR_SHACKLE_MAX)
+            if (!b.heldSince)
+                b.heldSince = now;
+        }
+        if (b.heldSince)
+        {
+            b.reachSince = now;
+            if (now - b.heldSince > BR_SHACKLE_HOLD + 4.0f)
             {
                 BrDone(bot, b, "didn't come off, again");
                 return false;
             }
+            if (!s->busy && !held && now - b.heldSince > BR_SHACKLE_HOLD)
+                b.heldSince = 0; // over and still on: start it again
             return true;
         }
         if (now - b.reachSince > BR_SHACKLE_START)
