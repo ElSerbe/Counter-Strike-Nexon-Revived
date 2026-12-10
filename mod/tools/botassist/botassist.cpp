@@ -5912,6 +5912,7 @@ typedef void* (*EntityOfIndexFn)(int index);
 static void CalibrateEdict(void* edict);
 
 #include "modes/zombie_ai.inl" // Zombie (mode 24): zombie skills work
+static void InstallUnionCommand(DWORD delta); // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -5952,6 +5953,7 @@ static void HookBotManager(DWORD delta)
     SetZsrExponent((double*)(MP_ZSRIFT_EXPONENT + delta), "mp.dll");
     DetourBotAddCommand(delta);
     InstallZombieAiSkills(delta);
+    InstallUnionCommand(delta); // modes/zombie_union.inl
     HookZombieGiant(delta);
     InstallZgDebug(delta);
     InstallZgPlayers(delta);

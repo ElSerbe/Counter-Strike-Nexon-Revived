@@ -74,7 +74,8 @@ static std::map<void*, ZsBot> g_zs;
 static bool ZombieSkillsMode(int mode)
 {
     // their own skills or their own bot code
-    static const int not_[] = { 29, 15, 17, 28, 30, 37, 51, 52, 59 };
+    // (11, 13: Zombie Union's rules make no skill objects, see modes/zombie_union.inl)
+    static const int not_[] = { 29, 11, 13, 15, 17, 28, 30, 37, 51, 52, 59 };
     for (int m : not_)
         if (mode == m)
             return false;

@@ -128,3 +128,53 @@ static void FixUnionClassIcons(HMODULE client)
     FlushInstructionCache(GetCurrentProcess(), site, 12);
     Log("Zombie Union: a player's zombie class icon with nothing loaded for it is drawn as the plain one (no crash)");
 }
+
+// Zombie skills (test 2026-12-10: the round ended in a draw at the class choice and the game went back to the main
+// menu, right after an exception at mp.dll+0x9455b4). The skill keys send "useitem zb_skill<n>"; the Union rules'
+// command handler (vfunc 0x2c, 0x11460880, both vtables) passes it to 0x1144f710, which asks 0x10945ae0 for the
+// player's skill object and uses it without a check. Those objects are made only by Zombie 2's rules constructor
+// (0x11443400 -> 0x10945b30); the Union rules never make them, so the lookup gives null for everyone and any skill
+// key (a bot's or a person's) read address 0. The slot gets a handler that drops "useitem" when the player has no
+// skill object and leaves everything else to the original.
+static const DWORD MP_UNION_TEAM_VTABLE = 0x1195bf20, MP_UNION_ANN_VTABLE = 0x1195c36c, MP_UNION_COMMAND = 0x11460880,
+                   MP_ZB_SKILL_OBJECT = 0x10945ae0;
+typedef bool(__fastcall* UnionCommandFn)(void* rules, void* edx, const char* cmd, void* player);
+static UnionCommandFn g_UnionCommand;
+
+static bool __fastcall HookedUnionCommand(void* rules, void* edx, const char* cmd, void* player)
+{
+    __try
+    {
+        if (cmd && player && !strcmp(cmd, "useitem"))
+        {
+            typedef void*(__cdecl * SkillObjectFn)(void* player);
+            if (!((SkillObjectFn)(MP_ZB_SKILL_OBJECT + g_mpDelta))(player))
+            {
+                static int reports = 0;
+                if (reports++ < 3)
+                    Log("Zombie Union: a skill key dropped (this mode's rules make no zombie skills; it would crash)");
+                return true;
+            }
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return true;
+    }
+    return g_UnionCommand(rules, edx, cmd, player);
+}
+
+static void InstallUnionCommand(DWORD delta)
+{
+    int hooked = 0;
+    for (DWORD vt : { MP_UNION_TEAM_VTABLE, MP_UNION_ANN_VTABLE })
+    {
+        void** slot = (void**)(vt + delta + 0x2c);
+        if (!Readable(slot, 4) || *slot != (void*)(MP_UNION_COMMAND + delta))
+            continue;
+        g_UnionCommand = (UnionCommandFn)(MP_UNION_COMMAND + delta);
+        PatchSlot(slot, (void*)HookedUnionCommand);
+        hooked++;
+    }
+    Log("Zombie Union: %d of 2 rules' command handlers guard the skill keys", hooked);
+}
