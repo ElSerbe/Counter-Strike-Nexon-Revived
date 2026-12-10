@@ -195,8 +195,96 @@ static bool __fastcall HookedUnionCommand(void* rules, void* edx, const char* cm
     return g_UnionCommand(rules, edx, cmd, player);
 }
 
+// Test 4 (2026-12-11): the game crashed at mp+0x945de3 - another of the skill object's little checks (0x10945de0,
+// [object] = player index, like 0x109491b0) reached with the null lookup from somewhere else (a zombie bot's Fireball
+// was the last thing logged). Blank objects at two call sites can't cover every caller, so Union gets REAL ones: the
+// game's own maker 0x10945b30 (what Zombie 2's rules constructor 0x11443400 calls, cdecl (rules)) runs right after the
+// rules factory 0x11412000 makes Union's rules (its call in InstallGameRules 0x1147f900, at 0x1147f959, goes through
+// UnionMakeRules) - map loading time, as for Zombie 2, so its model and event precaches are allowed. Zombie 2's
+// destructor frees them with 0x109487b0 (cdecl, no arguments); Union's rules have no such destructor, so their
+// deleting destructor (vtable +0x4, 0x11410150, both vtables) is hooked to free them first. The blank objects stay as
+// the fallback.
+static const DWORD MP_RULES_FACTORY = 0x11412000, MP_RULES_FACTORY_CALL = 0x1147f959, MP_GAME_RULES = 0x121cac30,
+                   MP_ZB_SKILLS_MAKE = 0x10945b30, MP_ZB_SKILLS_FREE = 0x109487b0, MP_ZB_SKILLS_BEGIN = 0x11e6625c,
+                   MP_UNION_DELETE = 0x11410150;
+typedef void*(__fastcall* UnionDeleteFn)(void* self, void* edx, unsigned int flags);
+static UnionDeleteFn g_UnionDelete;
+static void* g_unionSkillsOf = nullptr; // the Union rules the skill objects were made for
+
+static int UnionSkillCount()
+{
+    DWORD* v = (DWORD*)(MP_ZB_SKILLS_BEGIN + g_mpDelta); // std::vector: begin, end, capacity end
+    return (int)((v[1] - v[0]) / 4);
+}
+
+static void __cdecl UnionMakeRules(int mode, int arg)
+{
+    ((void(__cdecl*)(int, int))(MP_RULES_FACTORY + g_mpDelta))(mode, arg);
+    __try
+    {
+        void* rules = *(void**)(MP_GAME_RULES + g_mpDelta);
+        DWORD vt = rules ? *(DWORD*)rules - g_mpDelta : 0;
+        if (vt != MP_UNION_TEAM_VTABLE && vt != MP_UNION_ANN_VTABLE)
+            return;
+        if (UnionSkillCount() > 0)
+            ((void(__cdecl*)())(MP_ZB_SKILLS_FREE + g_mpDelta))(); // another mode's left over
+        ((void(__cdecl*)(void*))(MP_ZB_SKILLS_MAKE + g_mpDelta))(rules);
+        g_unionSkillsOf = rules;
+        Log("Zombie Union: the game's zombie skill objects made for this match (%d players)", UnionSkillCount());
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("Zombie Union: making the skill objects failed (0x%08lX): skill keys use blank ones", GetExceptionCode());
+    }
+}
+
+static void* __fastcall HookedUnionDelete(void* self, void* edx, unsigned int flags)
+{
+    if (self && self == g_unionSkillsOf)
+    {
+        g_unionSkillsOf = nullptr;
+        __try
+        {
+            ((void(__cdecl*)())(MP_ZB_SKILLS_FREE + g_mpDelta))();
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+    return g_UnionDelete(self, edx, flags);
+}
+
 static void InstallUnionCommand(DWORD delta)
 {
+    bool made = false;
+    {
+        unsigned char* site = (unsigned char*)(MP_RULES_FACTORY_CALL + delta);
+        if (Readable(site, 5) && site[0] == 0xe8 && (DWORD)(site + 5 + *(int*)(site + 1)) == MP_RULES_FACTORY + delta)
+        {
+            int deletes = 0;
+            for (DWORD vt : { MP_UNION_TEAM_VTABLE, MP_UNION_ANN_VTABLE })
+            {
+                void** slot = (void**)(vt + delta + 0x4);
+                if (Readable(slot, 4) && *slot == (void*)(MP_UNION_DELETE + delta))
+                {
+                    g_UnionDelete = (UnionDeleteFn)(MP_UNION_DELETE + delta);
+                    PatchSlot(slot, (void*)HookedUnionDelete);
+                    deletes++;
+                }
+            }
+            if (deletes == 2)
+            {
+                DWORD old;
+                VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+                *(int*)(site + 1) = (int)((unsigned char*)UnionMakeRules - (site + 5));
+                VirtualProtect(site, 5, old, &old);
+                FlushInstructionCache(GetCurrentProcess(), site, 5);
+                made = true;
+            }
+        }
+        Log("Zombie Union: %s", made ? "the rules get the game's zombie skill objects (made and freed with them)"
+                                     : "the skill objects can't be hooked in (unexpected code): blank ones only");
+    }
     int hooked = 0;
     for (DWORD vt : { MP_UNION_TEAM_VTABLE, MP_UNION_ANN_VTABLE })
     {
@@ -265,7 +353,8 @@ static const float UNION_FIGHT_SEEN = 900.0f, UNION_BOX_RANGE = 1600.0f, UNION_B
 struct UnionBot
 {
     void* box = nullptr;
-    float pickAt = 0, until = 0, lastAlive = 0, keyAt = 0;
+    float pickAt = 0, until = 0, lastAlive = 0, keyAt = 0, threatAt = 0;
+    bool threat = false;
     float slotAt[4] = { 0, 0, 0, 0 };
     std::map<void*, float> skip;
 };
@@ -396,7 +485,12 @@ static bool DriveUnionBox(void* bot, BotState& st, float& yaw, float& pitch, flo
     if (now - u.lastAlive > 1.0f)
         u.box = nullptr; // a new life
     u.lastAlive = now;
-    if (UnionThreat(bot, me, eye, UNION_FIGHT_SEEN))
+    if (now >= u.threatAt || now < u.threatAt - 5.0f)
+    {
+        u.threatAt = now + 0.3f; // (every frame for every bot was 640 ms a second: the stutters of test 4)
+        u.threat = UnionThreat(bot, me, eye, UNION_FIGHT_SEEN) != nullptr;
+    }
+    if (u.threat)
     {
         u.box = nullptr;
         return false;

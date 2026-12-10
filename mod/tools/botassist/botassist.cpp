@@ -9722,7 +9722,9 @@ static DWORD WINAPI Watcher(LPVOID)
         if (cfg.enabled)
             DecoderDiag();
         SgClientAmmoTick(); // studio_guns.inl: the Studio guns' rounds on this client's HUD
-        Sleep(500);
+        // until the file system is hooked: every 10 ms, so the hook is in before the client's HUD loads its pictures
+        // (Zombie Union's team panels are loaded once, at the start: a late hook left them in Korean)
+        Sleep(g_fsOpen ? 500 : 10);
     }
 }
 
