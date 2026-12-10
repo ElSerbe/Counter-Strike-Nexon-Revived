@@ -1451,7 +1451,9 @@ static float g_laddersRetry = 0;
 static void BuildLadders()
 {
     float now = Now();
-    bool retry = g_laddersLevel == g_nav.level && now >= g_laddersRetry && now < g_laddersRetry + 60.0f;
+    // (g_laddersRetry 0: no retry pending. It used to read as one for the map's first minute, the game's clock starting
+    // near 0: the ladders were linked again on every call, each a full entity scan and every bot's path thrown away)
+    bool retry = g_laddersLevel == g_nav.level && g_laddersRetry > 0 && now >= g_laddersRetry && now < g_laddersRetry + 60.0f;
     if ((g_laddersLevel == g_nav.level && !retry) || !g_nav.ok)
         return;
     bool firstTime = g_laddersLevel != g_nav.level;
@@ -7581,8 +7583,10 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
         if (lostLevel != g_nav.level)
             lostLevel = g_nav.level, lostReports = 0;
         if (lostReports++ < 40)
-            Log("bot %d lost its turn at ladder %d (%s): at its foot %.0f s without getting on, the next one goes", st.slot,
-                ladder, up ? "up" : "down", LADDER_TURN_TIME);
+            Log("bot %d lost its turn at ladder %d (%s): at its foot %.0f s without getting on, the next one goes (it at %.0f %.0f %.0f, "
+                "ladder %.0f %.0f %.0f .. %.0f %.0f %.0f)", st.slot, ladder, up ? "up" : "down", LADDER_TURN_TIME, pos.x, pos.y, pos.z,
+                g_ladders[ladder].lo.x, g_ladders[ladder].lo.y, g_ladders[ladder].lo.z, g_ladders[ladder].hi.x, g_ladders[ladder].hi.y,
+                g_ladders[ladder].hi.z);
     }
     me->waiting = LadderMustWait(up ? 1 : -1, gap, key, entryZ, others);
     if (!me->waiting)
@@ -7758,7 +7762,32 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         float dy = pos.y < l.lo.y ? l.lo.y - pos.y : pos.y > l.hi.y ? pos.y - l.hi.y : 0.0f;
         float gap = sqrtf(dx * dx + dy * dy);
         float yaw = YawOf(mid - pos), pitch;
-        if (onLadder || gap < 40.0f)
+        // going up, not on it yet: straight at its face from in front (the floor's side). Walking at its middle from the side
+        // pushed the body into the wall beside it, and the bot stood at the foot (br_urban's container, 2026-12-10).
+        bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
+        float halfWide = thinX ? (l.hi.y - l.lo.y) * 0.5f : (l.hi.x - l.lo.x) * 0.5f;
+        float lateral = thinX ? pos.y - mid.y : pos.x - mid.x;
+        V3 face = thinX ? V3{ l.bottomPoint.x >= mid.x ? 1.0f : -1.0f, 0, 0 } : V3{ 0, l.bottomPoint.y >= mid.y ? 1.0f : -1.0f, 0 };
+        float halfThin = thinX ? (l.hi.x - l.lo.x) * 0.5f : (l.hi.y - l.lo.y) * 0.5f;
+        bool aligning = false;
+        if (up && !onLadder)
+        {
+            float outOf = thinX ? (pos.x - mid.x) * face.x : (pos.y - mid.y) * face.y; // in front of it: > 0
+            if (fabsf(lateral) > halfWide - 4.0f || outOf < halfThin + 8.0f)
+            {
+                V3 front = mid + face * (halfThin + 24.0f);
+                if (fabsf(lateral) > halfWide - 4.0f && Len2D(front - pos) > 10.0f)
+                {
+                    yaw = YawOf(front - pos); // around to its front first
+                    aligning = true;
+                }
+            }
+            if (!aligning)
+                yaw = YawOf(V3{ -face.x, -face.y, 0 });
+        }
+        if (aligning)
+            pitch = 0.0f;
+        else if (onLadder || gap < 40.0f)
         {
             if (up && feet.z > l.hi.z - 24.0f)
             {

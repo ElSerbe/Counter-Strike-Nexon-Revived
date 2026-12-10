@@ -33,14 +33,17 @@ static const int BR_TRANSPORT_MOVING = 0xe2, BR_ZONE_ACTIVE = 0x15a, BR_ZONE_BOM
 static const int BR_SHACKLE_DONE = 0xd1, BR_SHACKLE_BUSY = 0xd2;
 static const unsigned short BR_IN_USE = 0x20;
 static const float BR_LOOK = 0.25f, BR_SIGHT = 1800.0f, BR_WORLD_EVERY = 0.3f;
-static const float BR_REACH = 40.0f;         // from the restraint device's box / the bomb / the turret to hold Use (the game: 64)
-static const float BR_PLANT_MAX = 8.0f;      // a plant (3 s in the game) that hasn't happened by then starts over
+static const float BR_REACH = 52.0f;         // to the restraint device's / the bomb's centre to hold Use (the game's use search: 64
+                                             // from the player's origin to the entity's centre, not its box)
+static const float BR_THREAT = 380.0f;       // an enemy this close that no team mate is shooting at: stop working and fight
+static const float BR_PLANT_MAX = 9.0f;      // a plant (3 s in the game) that hasn't happened by then starts over
 static const float BR_DEFUSE_MAX = 16.0f;    // the bomb's defuse (10 s without a kit)
 static const float BR_SHACKLE_MAX = 25.0f;   // one restraint device; nothing started after BR_SHACKLE_START: another side
-static const float BR_SHACKLE_START = 3.0f;
+static const float BR_SHACKLE_START = 2.5f; // in reach, holding Use, not started by then: another side of it
 static const float BR_TURRET_NEAR = 1100.0f; // a turret this close to the transport is worth taking
 static const float BR_TURRET_IDLE = 12.0f;   // on a turret with nobody in sight this long: off it
 static const int MP_SELECTITEM_ADDR = 0x114cb440, PLAYER_MOUNT = 0x2fa0, MOUNT_USER = 0xd0;
+static const DWORD MP_BR_FILL = 0x113090d0, MP_BOT_ADD = 0x11306ae0; // the bot manager's fill per side; bot_add(team 0 T / 1 CT, 0)
 static const int PLAYER_SIGNAL_STATE = 0xe88; // m_signals: +0xe84 raised this frame (the zone's touch), +0xe88 the state
 
 // the free battle pass (Standard Issue) and the classic guns; Battle Rush's fillers draw from these
@@ -81,6 +84,47 @@ static void __fastcall BrSelectItem(void* player, void*, const char* name)
     if (BrKeepsWeapon(player, name))
         return;
     g_brSelectItem(player, name);
+}
+
+// The bot manager's fill (0x113090d0) tops each side up to the room's max players / 2 and kicks the bots past it: with a
+// full room the 3 fillers a side took 3 room AI players' places. In Battle Rush the fillers come on top of the room:
+// each side gets its BR_FILLERS once the room's AI players are in, and nobody is kicked.
+// (the room's AI players are asked for first, the fillers after them in the same call: RoomBotOf binds by order)
+typedef void(__cdecl* BrFillFn)();
+static BrFillFn g_brFill;
+static void BrCountBots(int t, int& room, int& fillers)
+{
+    room = fillers = 0;
+    EnterCriticalSection(&g_matchLock);
+    for (auto& m : g_matchBots)
+        if (!m.fakePlayer && !m.gone && (m.team == 1 ? 1 : 2) == t)
+            (m.filler ? fillers : room)++;
+    LeaveCriticalSection(&g_matchLock);
+}
+static void __cdecl BrFill()
+{
+    if (GameMode() != MODE_BR)
+    {
+        g_brFill();
+        return;
+    }
+    static float lastAsk = -100;
+    float now = Now();
+    if (!g_matchKnown || (now - lastAsk < 1.0f && now >= lastAsk))
+        return;
+    lastAsk = now;
+    auto add = (void(__cdecl*)(int, int))(MP_BOT_ADD + g_mpDelta);
+    for (int t = 1; t <= 2; t++)
+    {
+        int room, fillers;
+        BrCountBots(t, room, fillers);
+        for (int n = g_matchAdded[t] - fillers; n < room; n++)
+            add(t == 1 ? 0 : 1, 0);
+        BrCountBots(t, room, fillers);
+        if (g_matchAdded[t] - fillers >= room)
+            for (int n = fillers; n < BR_FILLERS; n++)
+                add(t == 1 ? 0 : 1, 0);
+    }
 }
 
 static void BrInstall(DWORD delta)
@@ -130,7 +174,14 @@ static void BrInstall(DWORD delta)
         g_brSelectItem = (BrSelectItemFn)DetourCdecl(sel, 6, (void*)&BrSelectItem);
         done += g_brSelectItem != nullptr;
     }
-    Log("Battle Rush: %d of 6 patches in (everyone counts in the team check; the room's AI players escort, plant and "
+    unsigned char* fill = (unsigned char*)(MP_BR_FILL + delta);
+    static const unsigned char FILL_START[5] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
+    if (Readable(fill, 5) && !memcmp(fill, FILL_START, 5))
+    {
+        g_brFill = (BrFillFn)DetourCdecl(fill, 5, (void*)&BrFill);
+        done += g_brFill != nullptr;
+    }
+    Log("Battle Rush: %d of 7 patches in (everyone counts in the team check; the room's AI players escort, plant and "
         "dismantle like people, the fillers stay the game's bots)",
         done);
 }
@@ -313,6 +364,9 @@ struct BrBot
     float angle = 0;
     bool angleSet = false, working = false;
     int sideTries = 0;
+    float zoneSeenAt = 0, outSince = 0, reachSince = 0, bestDist = 1e9f, bestAt = 0, threatAt = 0, useOff = 0;
+    float relocUntil = 0;
+    bool threat = false, diagLogged = false;
 };
 static std::map<void*, BrBot> g_brBots;
 
@@ -536,6 +590,90 @@ static void BrDone(void* bot, BrBot& b, const char* how)
     b.workSince = 0;
 }
 
+// the move keys that take the bot from me to goal while it looks along viewYaw (sidemove positive is right)
+static void BrStep(float viewYaw, V3 me, V3 goal, float speed, float& yaw, float& fwd, float& side)
+{
+    yaw = viewYaw;
+    float rel = AngleDiff(YawOf(goal - me), viewYaw) / RAD;
+    fwd = cosf(rel) * speed;
+    side = -sinf(rel) * speed;
+}
+
+// Use held on something: walk to stand, then straight at it till its centre is within BR_REACH (the game looks for the
+// thing to use around the player's origin, by its centre), aim at it and keep Use down without a break (a gap over
+// 0.3 s stops a restraint device). false: not there yet (moving)
+static bool BrHoldUse(void* bot, BrBot& b, BotState& st, GdmBot& z, V3 me, V3 eye, V3 thing, V3 stand, float, float now,
+                      float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
+{
+    float d3 = Len(thing - me), d2 = Len2D(stand - me);
+    bool onGround = (F<int>(Vars(bot), EV_FLAGS) & 0x200) != 0;
+    float viewYaw = YawOf(thing - eye), viewPitch = PitchOf(thing - eye);
+    if (d3 > BR_REACH || !onGround)
+    {
+        if (b.working)
+            b.working = false;
+        if (d2 > 140.0f && Len2D(thing - me) > 120.0f)
+        {
+            BrWalkTo(bot, st, z, me, stand, now, yaw, pitch, fwd, side, buttons);
+            b.bestDist = 1e9f;
+            return false;
+        }
+        // close: straight in, looking at it, Use already down; up against it (the transport's side) and still not in
+        // reach after 3 s: another side
+        if (d3 < b.bestDist - 4.0f)
+            b.bestDist = d3, b.bestAt = now;
+        else if (now - b.bestAt > 3.0f && b.job == BR_SHACKLE)
+        {
+            b.sideTries++;
+            b.bestDist = 1e9f;
+            b.bestAt = now;
+        }
+        BrStep(viewYaw, me, d2 > 12.0f ? stand : thing, 150.0f, yaw, fwd, side);
+        pitch = viewPitch;
+        buttons &= ~(IN_JUMP | IN_DUCK | IN_ATTACK);
+        buttons |= BR_IN_USE;
+        return false;
+    }
+    if (!b.working)
+    {
+        b.working = true;
+        b.workSince = b.reachSince = now;
+        b.diagLogged = false;
+    }
+    fwd = side = 0;
+    yaw = viewYaw;
+    pitch = viewPitch;
+    buttons &= ~(IN_JUMP | IN_DUCK | IN_ATTACK | IN_RELOAD);
+    buttons |= BR_IN_USE;
+    return true;
+}
+
+// an enemy close by that no team mate near this bot can see (one is shooting at it, or will): this one has to fight
+static bool BrUncovered(void* bot, BrBot& b, int team, float now)
+{
+    if (now < b.threatAt && now >= b.threatAt - 1.0f)
+        return b.threat;
+    b.threatAt = now + 0.3f;
+    void* enemy = nullptr;
+    BrEnemySeen(bot, b, team, now, &enemy);
+    b.threat = false;
+    if (!enemy || Len(Origin(enemy) - Origin(bot)) > BR_THREAT)
+        return false;
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    V3 me = Origin(bot);
+    for (int i = 1; i <= maxClients && i < 65 && entOf; i++)
+    {
+        void* e = entOf(i);
+        if (!e || e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) != team)
+            continue;
+        if (Len(Origin(e) - me) < 900.0f && CanSee(e, Eye(e), enemy))
+            return false; // covered
+    }
+    b.threat = true;
+    return true;
+}
+
 static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
     if (GameMode() != MODE_BR || (st.ordered && st.order != ORDER_INDEPENDENT))
@@ -599,10 +737,15 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         BrDone(bot, b, "off it");
 
     BrPickJob(bot, b, p, team, now);
-    // working on an objective: no fighting till it's done
-    bool busy = b.working;
-    if (!busy && BrEnemySeen(bot, b, team, now))
-        return false; // the game's AI fights
+    // working on an objective: no fighting, unless an enemy is right there and no team mate is shooting at it
+    bool objective = b.job == BR_PLANT || b.job == BR_DEFUSE || b.job == BR_SHACKLE;
+    if (objective ? BrUncovered(bot, b, team, now) : BrEnemySeen(bot, b, team, now))
+    {
+        if (b.working && b.job != BR_TURRET)
+            b.working = false; // (the plant / defuse / dismantling stops; started again after the fight)
+        return false;      // the game's AI fights
+    }
+    bool onGround = (F<int>(Vars(bot), EV_FLAGS) & 0x200) != 0;
 
     switch (b.job)
     {
@@ -613,19 +756,44 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             BrDone(bot, b, g_br.bomb ? "planted" : "no barricade or no C4 left");
             return false;
         }
+        // the zone flag: the C4 zone's touch this frame or the state the plant checks (m_signals)
         bool inZone = ((*(unsigned*)(p + PLAYER_SIGNALS) | *(unsigned*)(p + PLAYER_SIGNAL_STATE)) & 2) != 0;
-        bool onGround = (F<int>(Vars(bot), EV_FLAGS) & 0x200) != 0;
-        if (!b.working && (!inZone || !onGround))
-        {
-            BrWalkTo(bot, st, z, me, g_br.zoneAt, now, yaw, pitch, fwd, side, buttons);
-            return true;
-        }
+        V3 zc = g_br.zoneAt;
+        float dz = Len2D(zc - me);
         if (!b.working)
         {
+            // into the zone, well inside it (its middle, or a second in it): stepping out of it stops the plant
+            if (inZone && !b.zoneSeenAt)
+                b.zoneSeenAt = now;
+            if (!inZone)
+                b.zoneSeenAt = 0;
+            if (!inZone || !onGround || (dz > 32.0f && now - b.zoneSeenAt < 1.0f))
+            {
+                if (dz > 160.0f)
+                    BrWalkTo(bot, st, z, me, zc, now, yaw, pitch, fwd, side, buttons);
+                else
+                    BrStep(yaw, me, zc, 160.0f, yaw, fwd, side);
+                return true;
+            }
             b.working = true;
             b.workSince = now;
-            Log("Battle Rush: '%s' plants C4 at the barricade (%.0f %.0f %.0f)", String(F<int>(Vars(bot), EV_NETNAME)), me.x, me.y, me.z);
+            b.outSince = 0;
+            Log("Battle Rush: '%s' plants C4 at the barricade (%.0f %.0f %.0f, %.0f from its middle)",
+                String(F<int>(Vars(bot), EV_NETNAME)), me.x, me.y, me.z, dz);
         }
+        if (!inZone || !onGround)
+        {
+            if (!b.outSince)
+                b.outSince = now;
+            if (now - b.outSince > 0.5f)
+            {
+                b.working = false; // pushed out: back in and again
+                b.zoneSeenAt = 0;
+                return true;
+            }
+        }
+        else
+            b.outSince = 0;
         if (now - b.workSince > BR_PLANT_MAX)
         {
             BrDone(bot, b, "the plant didn't finish, again");
@@ -633,10 +801,14 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
         }
         const char* held = String(F<int>(Vars(bot), EV_WEAPONMODEL));
         if (!held || !strstr(held, "c4"))
+        {
             FakeCommand(bot, "weapon_c4");
+            b.workSince = now; // (the plant starts once it's in hand)
+        }
         fwd = side = 0;
-        buttons &= ~(IN_JUMP | IN_DUCK);
-        buttons |= IN_ATTACK;
+        pitch = 30.0f;
+        buttons &= ~(IN_JUMP | IN_DUCK | IN_RELOAD | BR_IN_USE);
+        buttons |= IN_ATTACK; // held the whole time: letting go stops it
         return true;
     }
     case BR_DEFUSE:
@@ -647,27 +819,13 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             return false;
         }
         V3 at = g_br.bombAt;
-        float d = Len2D(at - me);
-        if (!b.working && d > BR_REACH)
-        {
-            BrWalkTo(bot, st, z, me, at, now, yaw, pitch, fwd, side, buttons);
+        if (!BrHoldUse(bot, b, st, z, me, eye, at, at, 0.0f, now, yaw, pitch, fwd, side, buttons))
             return true;
-        }
-        if (!b.working)
-        {
-            b.working = true;
-            b.workSince = now;
-        }
-        if (now - b.workSince > BR_DEFUSE_MAX || d > BR_REACH + 40.0f)
+        if (now - b.workSince > BR_DEFUSE_MAX)
         {
             BrDone(bot, b, "the defuse didn't finish, again");
             return false;
         }
-        fwd = side = 0;
-        yaw = YawOf(at - eye);
-        pitch = PitchOf(at - eye);
-        buttons &= ~(IN_JUMP | IN_DUCK | IN_ATTACK);
-        buttons |= BR_IN_USE;
         return true;
     }
     case BR_SHACKLE:
@@ -681,50 +839,61 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             BrDone(bot, b, "it's off");
             return false;
         }
-        V3 nearest;
+        V3 mid = (s->lo + s->hi) * 0.5f;
+        // where to stand: out from the transport through the device, just past its box; another side after a try that
+        // didn't start
         V3 truckMid = Center(g_br.truck);
-        V3 stand = BrBoxStand(s->lo, s->hi, me, truckMid, nearest);
-        // another side to stand on after a try that didn't start
+        V3 out = mid - truckMid;
+        out.z = 0;
+        float l = Len2D(out);
+        out = l > 1.0f ? out * (1.0f / l) : V3{ 1, 0, 0 };
         if (b.sideTries)
         {
-            float a = YawOf(nearest - truckMid) + 50.0f * (b.sideTries % 2 ? 1 : -1) * ((b.sideTries + 1) / 2);
-            stand = nearest + V3{ cosf(a / RAD), sinf(a / RAD), 0 } * 20.0f;
+            float a = YawOf(out) + 35.0f * (b.sideTries % 2 ? 1 : -1) * ((b.sideTries + 1) / 2);
+            out = V3{ cosf(a / RAD), sinf(a / RAD), 0 };
         }
-        float d = Len2D(nearest - me);
-        bool onGround = (F<int>(Vars(bot), EV_FLAGS) & 0x200) != 0;
-        if (!b.working && (d > BR_REACH || !onGround))
+        float half = max(s->hi.x - s->lo.x, s->hi.y - s->lo.y) * 0.5f;
+        V3 stand = mid + out * (min(half, 40.0f) + 18.0f);
+        if (now < b.relocUntil && Len2D(stand - me) > 12.0f)
         {
-            BrWalkTo(bot, st, z, me, stand, now, yaw, pitch, fwd, side, buttons);
+            // round to the other side, Use still down
+            BrStep(YawOf(mid - eye), me, stand, 150.0f, yaw, fwd, side);
+            pitch = PitchOf(mid - eye);
+            buttons &= ~(IN_JUMP | IN_DUCK | IN_ATTACK);
+            buttons |= BR_IN_USE;
             return true;
         }
-        if (!b.working)
+        if (!BrHoldUse(bot, b, st, z, me, eye, mid, stand, 0.0f, now, yaw, pitch, fwd, side, buttons))
+            return true;
+        if (s->busy)
         {
-            b.working = true;
-            b.workSince = now;
+            b.reachSince = now; // dismantling: keep holding
+            if (now - b.workSince > BR_SHACKLE_MAX)
+            {
+                BrDone(bot, b, "didn't come off, again");
+                return false;
+            }
+            return true;
         }
-        if (now - b.workSince > BR_SHACKLE_START && !s->busy)
+        if (now - b.reachSince > BR_SHACKLE_START)
         {
-            // Use didn't start it from here: another spot by the box
-            b.working = false;
-            b.workSince = 0;
+            if (!b.diagLogged)
+            {
+                b.diagLogged = true;
+                V3 v = Vec((float*)(Vars(bot) + EV_VANGLE));
+                Log("Battle Rush: '%s' holds Use by a restraint device that doesn't start: %.0f from its centre (%.0f up), box "
+                    "%.0f %.0f %.0f .. %.0f %.0f %.0f, it at %.0f %.0f %.0f looking %.0f %.0f", String(F<int>(Vars(bot), EV_NETNAME)),
+                    Len(mid - me), mid.z - me.z, s->lo.x, s->lo.y, s->lo.z, s->hi.x, s->hi.y, s->hi.z, me.x, me.y, me.z, v.x, v.y);
+            }
+            b.working = false; // another side
+            b.reachSince = 0;
+            b.relocUntil = now + 1.5f;
             if (++b.sideTries > 6)
             {
                 BrDone(bot, b, "no spot by it worked");
                 return false;
             }
-            return true;
         }
-        if (now - b.workSince > BR_SHACKLE_MAX || d > BR_REACH + 48.0f)
-        {
-            BrDone(bot, b, "didn't come off, again");
-            return false;
-        }
-        V3 aim = (s->lo + s->hi) * 0.5f;
-        fwd = side = 0;
-        yaw = YawOf(aim - eye);
-        pitch = PitchOf(aim - eye);
-        buttons &= ~(IN_JUMP | IN_DUCK | IN_ATTACK);
-        buttons |= BR_IN_USE;
         return true;
     }
     case BR_TURRET:
@@ -738,29 +907,41 @@ static bool DriveBattleRush(void* bot, BotState& st, float& yaw, float& pitch, f
             BrDone(bot, b, "taken");
             return false;
         }
-        float d = Len2D(t->at - me);
-        if (d > 36.0f)
+        if (now - b.jobSince > 30.0f)
         {
-            if (now - b.jobSince > 25.0f)
-            {
-                BrDone(bot, b, "couldn't get there");
-                return false;
-            }
-            BrWalkTo(bot, st, z, me, t->at, now, yaw, pitch, fwd, side, buttons);
+            BrDone(bot, b, "couldn't get on");
+            b.turretAfter = now + 30.0f;
+            return false;
+        }
+        // in front of it at arm's length (pressing Use from inside its box or crouched does nothing), standing, the gun
+        // in hand not firing (the game won't take it off then)
+        V3 at = t->at;
+        float d = Len2D(at - me);
+        if (d > 160.0f)
+        {
+            BrWalkTo(bot, st, z, me, at, now, yaw, pitch, fwd, side, buttons);
             return true;
         }
-        fwd = side = 0;
         V3 aim = Center(t->e);
-        yaw = YawOf(aim - eye);
-        pitch = PitchOf(aim - eye);
-        buttons &= ~(IN_DUCK | IN_ATTACK);
-        if (now >= b.nextUse)
+        float viewYaw = YawOf(aim - eye);
+        if (d > 58.0f)
+            BrStep(viewYaw, me, at, 140.0f, yaw, fwd, side);
+        else if (d < 40.0f)
         {
-            buttons |= BR_IN_USE; // a press, then let go
-            b.nextUse = now + 0.4f;
+            V3 back = me + (me - at) * (1.0f / max(d, 1.0f)) * 30.0f;
+            BrStep(viewYaw, me, back, 120.0f, yaw, fwd, side);
         }
-        if (now - b.jobSince > 30.0f)
-            BrDone(bot, b, "didn't get on");
+        else
+            fwd = side = 0;
+        yaw = viewYaw;
+        pitch = PitchOf(aim - eye);
+        buttons &= ~(IN_DUCK | IN_JUMP | IN_ATTACK | IN_RELOAD | BR_IN_USE);
+        if (d >= 40.0f && d <= 64.0f && onGround && now >= b.useOff)
+        {
+            buttons |= BR_IN_USE; // a press, let go, again
+            if (now - b.useOff > 0.15f)
+                b.useOff = now + 0.25f;
+        }
         return true;
     }
     case BR_GUARD:
