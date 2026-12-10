@@ -1,5 +1,5 @@
 // botassist: Zombie Union's pictures with Korean text, in English (test 2026-12-10: "the interface messages are in
-// Korean"). Included by botassist.cpp after model_aliases.inl (its file Open hook asks UnionTextFile first).
+// Korean"). Included by botassist.cpp after model_aliases.inl (its file Open hook asks UnionTextData first).
 //
 // Six pictures with text in them exist only in Korean (cstrike) and Turkish (cstrike_na_tr), no other language:
 //   resource/zombi/ct_tdm, tr_tdm  - the panel on joining a team in Zombie Union (Team)
@@ -9,7 +9,9 @@
 // No game file is shipped: the first time the game opens one of them, botassist reads the game's own picture, paints
 // the Korean text out (each row of a box blended from the pixels just left and right of it, so the panel's gradient
 // goes on; or a dark box where the text sits over artwork), writes the English with GDI and saves the result in
-// botassist_tables\union_text\ (a 32-bit TGA, as the game's), which is opened instead. Only a file whose FNV-1a hash
+// botassist_tables\union_text\ (a copy to look at). The FS opens nothing loose, so the game is served it by the
+// Read hook: the pack's own picture is opened and the made bytes (the same size, header and footer) replace the
+// ones read (test 2026-12-11: a loose copy was made but the Korean one still shown). Only a file whose FNV-1a hash
 // is the Korean original's is changed (the boxes below were measured on it); the Turkish ones, or anything else, are
 // left as they are. The loading-screen wording is the original North American client's (as on the CSO wiki); this
 // client has only the Korean and Turkish pictures.
@@ -379,49 +381,58 @@ static bool UtTranslateSafe(const UtPicture* p, const std::vector<unsigned char>
 }
 
 #ifndef UT_TEST
-// HookedFsOpen (model_aliases.inl) asks this first: a full path to open instead, or empty
-static std::string UnionTextFile(void* self, const char* name, const char* pathID)
+// HookedFsOpen (model_aliases.inl) asks this for every read-open with "zombi" in the name: the English picture's
+// bytes to serve instead of the pack file's (exactly its size: the TGA footer the original carries is kept), or null.
+// Made once per picture; a picture that isn't the expected Korean one (another language's) is left as it is.
+static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID)
 {
     std::string n = name;
     for (auto& ch : n)
         ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
     const UtPicture* pic = nullptr;
     for (auto& p : g_utPictures)
-        if (n == p.name)
+        if (n == p.name || (n.size() > strlen(p.name) && n.compare(n.size() - strlen(p.name), std::string::npos, p.name) == 0 &&
+                            n[n.size() - strlen(p.name) - 1] == '/'))
             pic = &p;
     if (!pic || !g_fsOpen)
-        return "";
-    static std::map<std::string, std::string> done; // name -> path ("" = left as it is)
-    auto it = done.find(n);
+        return nullptr;
+    static std::map<std::string, std::vector<unsigned char>> done; // picture -> bytes (empty = left as it is)
+    auto it = done.find(pic->name);
     if (it != done.end())
-        return it->second;
-    std::string& result = done[n];
-    std::string dir = std::string(g_dir) + "botassist_tables\\union_text\\";
-    std::string path = dir + (strrchr(pic->name, '/') + 1);
-    void* h = g_fsOpen(self, nullptr, n.c_str(), "rb", pathID);
+        return it->second.empty() ? nullptr : &it->second;
+    std::vector<unsigned char>& result = done[pic->name];
+    void* h = g_fsOpen(self, nullptr, name, "rb", pathID);
     if (!h)
-        return "";
+    {
+        done.erase(pic->name); // not there yet (asked before the packs were mounted?): try again next time
+        return nullptr;
+    }
     void** vt = *(void***)self;
     unsigned int size = ((FsSizeFn)vt[0x44 / 4])(self, nullptr, h);
     std::vector<unsigned char> file(size);
-    int got = size && size < 8u << 20 ? ((FsReadFn)vt[0x5c / 4])(self, nullptr, file.data(), (int)size, h) : 0;
-    ((FsCloseFn)vt[0x34 / 4])(self, nullptr, h);
+    int got = size && size < 8u << 20 ? g_fsRead(self, nullptr, file.data(), (int)size, h) : 0;
+    g_fsClose(self, nullptr, h);
     std::vector<unsigned char> out;
     if (got == (int)size && !UtTranslateSafe(pic, &file, &out))
         out.clear();
+    if (out.size() > file.size() || (out.size() >= 18 && memcmp(out.data(), file.data(), 18) != 0))
+        out.clear(); // not a same-layout copy: it can't stand in for the pack file's bytes
     if (out.empty())
     {
         Log("Zombie Union: %s isn't the Korean picture expected (another language's?): left as it is", pic->name);
-        return "";
+        return nullptr;
     }
+    out.insert(out.end(), file.begin() + out.size(), file.end()); // the original's TGA footer
+    std::string dir = std::string(g_dir) + "botassist_tables\\union_text\\";
     CreateDirectoryA((std::string(g_dir) + "botassist_tables").c_str(), nullptr);
     CreateDirectoryA(dir.c_str(), nullptr);
-    FILE* f = fopen(path.c_str(), "wb");
-    if (!f)
-        return "";
-    fwrite(out.data(), 1, out.size(), f);
-    fclose(f);
-    Log("Zombie Union: %s shown in English (made from the game's Korean one)", pic->name);
-    return result = path;
+    if (FILE* f = fopen((dir + (strrchr(pic->name, '/') + 1)).c_str(), "wb")) // a copy to look at
+    {
+        fwrite(out.data(), 1, out.size(), f);
+        fclose(f);
+    }
+    Log("Zombie Union: %s shown in English (made from the game's Korean one, served as it is read)", pic->name);
+    result.swap(out);
+    return &result;
 }
 #endif

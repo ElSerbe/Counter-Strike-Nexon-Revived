@@ -68,16 +68,18 @@ struct RemappedRead
 {
     void* h;
     unsigned int at;
+    const std::vector<unsigned char>* data; // a whole file served instead of the pack's (same size), or null
 };
 static RemappedRead g_remapped[16];
 
-static void RemapRemember(void* h)
+static void RemapRemember(void* h, const std::vector<unsigned char>* data = nullptr)
 {
     for (RemappedRead& r : g_remapped)
         if (!r.h)
         {
             r.h = h;
             r.at = 0;
+            r.data = data;
             return;
         }
 }
@@ -94,7 +96,14 @@ static int __fastcall HookedFsRead(void* self, void* edx, void* buf, int size, v
             break;
         }
     int got = g_fsRead(self, edx, buf, size, h);
-    if (r && got > 0)
+    if (r && got > 0 && r->data)
+    {
+        // a made picture of the pack file's exact size: its bytes stand in for the ones just read
+        if (r->at < r->data->size())
+            memcpy(buf, r->data->data() + r->at, min((size_t)got, r->data->size() - r->at));
+        r->at += got;
+    }
+    else if (r && got > 0)
     {
         if (r->at <= 8 && 8 < r->at + (unsigned int)got)
         {
@@ -154,7 +163,7 @@ static std::string ModelAlias(const char* name)
 }
 
 static std::string SgHudFile(void* self, const char* name, const char* pathID); // studio_guns.inl
-static std::string UnionTextFile(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
+static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
 static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
@@ -167,13 +176,17 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
             if (void* o = g_fsOpen(self, edx, path.c_str(), options, pathID))
                 return o;
     }
-    if (name && options && options[0] == 'r' && (!_strnicmp(name, "resource/zombi/", 15) ||
-                                                 !_strnicmp(name, "resource/maploading/tip/tooltip_zombieunite", 43)))
+    if (name && options && options[0] == 'r' && g_fsRead && (strstr(name, "zombi") || strstr(name, "Zombi") || strstr(name, "ZOMBI")))
     {
-        std::string path = UnionTextFile(self, name, pathID); // Zombie Union's pictures in English
-        if (!path.empty())
-            if (void* o = g_fsOpen(self, edx, path.c_str(), options, pathID))
-                return o;
+        // Zombie Union's pictures in English: the FS opens nothing loose (the remap note above), so the pack's
+        // Korean picture is opened and HookedFsRead hands out the made picture's bytes (the same size) instead
+        if (const std::vector<unsigned char>* data = UnionTextData(self, name, pathID))
+        {
+            void* o = g_fsOpen(self, edx, name, options, pathID);
+            if (o)
+                RemapRemember(o, data);
+            return o;
+        }
     }
     if (name && !g_fileOverrides.empty() && options && options[0] == 'r')
     {
