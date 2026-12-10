@@ -105,3 +105,7 @@ mod/server/CSNZ_Server/bin/Data/Studio/resources/*
 
 # regenerable: mod/tools/weaponprop_keys.py dumps it from mp.dll
 mod/tools/lsg_props.json
+
+# Sep 23, 2014 CSNZ prototype build (Nexon files, local reference only)
+/Counter-Strike Nexon Zombies (Sep 23, 2014 prototype)/
+/Counter-Strike Nexon Zombies (Sep 23, 2014 prototype).zip
