@@ -3694,6 +3694,7 @@ static bool ItemHasSpecial(void* bot);
 static const int MODE_BAZOOKA = 21; // Bazooka Battle: see modes/bazooka.inl
 static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
+static void BrCountBots(DWORD delta); // modes/battle_rush.inl
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
@@ -5949,6 +5950,7 @@ static void HookBotManager(DWORD delta)
     InstallShContribution(delta);
     InstallBeastBotClass(delta);
     InstallAllStarTables(delta);
+    BrCountBots(delta);
     AotPatchAppearances(delta);
     AotHookAnimations();
     InstallZgDropGuard();
@@ -6571,6 +6573,7 @@ static void CommandFile()
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
+#include "modes/battle_rush.inl" // Battle Rush (25): bots count in the team check
 
 #include "modes/human_scenario.inl"
 
