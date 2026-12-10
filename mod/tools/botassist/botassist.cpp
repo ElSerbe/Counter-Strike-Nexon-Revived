@@ -5913,6 +5913,7 @@ static void CalibrateEdict(void* edict);
 
 #include "modes/zombie_ai.inl" // Zombie (mode 24): zombie skills work
 static void InstallUnionCommand(DWORD delta); // modes/zombie_union.inl
+static void UnionWatch();                      // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -6889,6 +6890,7 @@ static void HookedStartFrame()
             ZB2Watch();
             ZConWatch();
             ZWarWatch();
+            UnionWatch(); // modes/zombie_union.inl: the match's win limit
             GdmWatch();
             SSWatch();
             PtnWatch();

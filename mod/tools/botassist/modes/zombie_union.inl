@@ -178,3 +178,27 @@ static void InstallUnionCommand(DWORD delta)
     }
     Log("Zombie Union: %d of 2 rules' command handlers guard the skill keys", hooked);
 }
+
+// The match's win limit (tests 2026-12-10, twice: "round draw" as soon as the person picked a class, then back to the
+// main menu). The Union rules' game-over check (vfunc 0x100, 0x11460410) ends the match through 0x11498440 once a
+// team's round wins (match object +0x280 / +0x282) reach the win limit (+0x4fc), and calls it a draw when they are
+// level. Nothing sets the limit for this mode (only another mode's settings vfunc 0x30, 0x11425220, copies it from its
+// room option), so it stayed 0 and 0-0 "reached" it: a drawn match before the first round. A limit of 0 is raised to
+// UNION_WIN_LIMIT round wins.
+static const int UNION_WIN_LIMIT = 10, CSO_WIN_LIMIT = 0x4fc;
+static void UnionWatch()
+{
+    int mode = GameMode();
+    if (mode != 11 && mode != 13)
+        return;
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!cso || !Readable(cso, CSO_WIN_LIMIT + 4))
+        return;
+    int& limit = *(int*)(cso + CSO_WIN_LIMIT);
+    if (limit > 0)
+        return;
+    Log("Zombie Union: the match's win limit was %d (a drawn match at once); set to %d round wins", limit,
+        UNION_WIN_LIMIT);
+    limit = UNION_WIN_LIMIT;
+}
+
