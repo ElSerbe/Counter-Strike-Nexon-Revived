@@ -1528,6 +1528,7 @@ static void BuildLadders()
     if (!firstTime && linked <= g_laddersLinked && ++g_laddersIdleRetries >= 2 && !ShelterActive())
         g_laddersRetry = 0;
     g_laddersLinked = max(g_laddersLinked, linked);
+    static int reports = 0;
     if (seen && (firstTime || made) && reports++ < 40)
         Log("ladders (%s): %d of %d func_ladder linked into the navigation mesh (%d to a platform botassist added)", g_nav.map.c_str(),
             linked, seen, made);
