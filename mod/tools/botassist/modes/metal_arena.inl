@@ -421,6 +421,7 @@ struct MaBot
     float healUntil = 0, healYaw = 0;
     float waitSince = -1, waitDone = -100; // waiting for the teammate going to the same base (MaMove)
     float friendlySince = -1;          // aiming at its own side (MaFriendlyFire)
+    float grenadeSwapAt = -100;        // a grenade put away (MaFriendlyFire)
 };
 static std::map<void*, MaBot> g_maBots;
 static std::map<void*, int> g_maTurretTeam; // a base turret (pvpve_turret) -> its team, by the nearest spawn point
@@ -440,6 +441,7 @@ struct MaContact
 };
 static std::vector<MaContact> g_maContacts;
 static void MaUpdateMonsters();
+static bool MaSkillReady(void* bot, struct MaBot& z, int sk, float now);
 
 static void MaUpdateBases()
 {
@@ -591,8 +593,9 @@ static void MaAssign()
         std::vector<Task> tasks;
         for (auto& b : g_maBases)
         {
+            // enemies at the base (500 u) or coming to it (900 u)
             int enemies = 0;
-            ForEntitiesNear(b.pos, 500.0f, [&](void* e) {
+            ForEntitiesNear(b.pos, 900.0f, [&](void* e) {
                 if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) && TeamOf(e) != team)
                     enemies++;
             });
@@ -600,12 +603,18 @@ static void MaAssign()
             if (b.team == team && (enemyTaking > 0 || enemies > 0))
                 tasks.push_back({ &b, max(2, min(4, enemies + 1)), 0 });
             else if (b.team != team)
-                tasks.push_back({ &b, enemies ? 4 : 3, 1 });
+                tasks.push_back({ &b, enemies ? 3 : 2, 1 });
         }
-        // In groups (user, test of 65817e5: "push together, they go one alone, two alone"): at most one base to take for
-        // every 4 bots of the team (at least one), the nearest to the team's bots; 3 bots each, 4 with enemies there.
+        // In groups (user, test of 65817e5: "push together, they go one alone, two alone"; test of b013c9d: "they go in
+        // one very big group: it should be 2 or 3 separate groups"): 2 groups from 4 bots, 3 from 9; the bases being
+        // defended count as groups, the others go to as many bases to take (the nearest to the team's bots), the bots
+        // shared out evenly. With fewer bases to take than groups, a group holds the team's base nearest to the enemy's
+        // side (its Hector), helping the fights near it.
+        int groups = bots.size() >= 9 ? 3 : bots.size() >= 4 ? 2 : 1, defences = 0;
+        for (auto& t : tasks)
+            defences += t.prio == 0;
         {
-            size_t keep = bots.size() >= 8 ? bots.size() / 4 : 1, takes = 0;
+            size_t keep = (size_t)max(1, groups - defences), takes = 0;
             for (auto& t : tasks)
                 takes += t.prio == 1;
             if (takes > keep)
@@ -649,21 +658,52 @@ static void MaAssign()
                         bestC = c, best = bot;
                 }
                 g_maTask[best] = t.b->ent;
-                g_maTaskPrio[best] = t.prio;
+                g_maTaskPrio[best] = t.prio == 3 ? 2 : t.prio;
                 idle.erase(best);
             }
         };
+        // a front base to hold for each group with no base to take
+        {
+            int takes = 0;
+            for (auto& t : tasks)
+                takes += t.prio == 1;
+            int fronts = takes > 0 ? groups - defences - takes : 0;
+            V3 enemySide{};
+            bool known = false;
+            for (auto& h : g_maHector)
+                if (h.second && h.second != team && IsLivingMonster(h.first))
+                    enemySide = Origin(h.first), known = true;
+            if (fronts > 0 && known)
+            {
+                std::vector<std::pair<float, const MaBase*>> own;
+                for (auto& b : g_maBases)
+                {
+                    bool used = false;
+                    for (auto& t : tasks)
+                        used |= t.b == &b;
+                    if (b.team == team && !used)
+                        own.push_back({ Len2D(b.pos - enemySide), &b });
+                }
+                std::sort(own.begin(), own.end(),
+                          [](const std::pair<float, const MaBase*>& a, const std::pair<float, const MaBase*>& c) { return a.first < c.first; });
+                for (int k = 0; k < fronts && k < (int)own.size(); k++)
+                    tasks.push_back({ own[k].second, 2, 3 });
+            }
+        }
         for (int prio = 0; prio <= 1; prio++)
             for (auto& t : tasks)
                 if (t.prio == prio)
                     fill(t, t.need);
-        // the rest: one more on each base to take, in turn
+        for (auto& t : tasks)
+            if (t.prio == 3)
+                fill(t, t.need);
+        // the rest: one more on each base to take (or front base), in turn
         bool any = false;
         for (auto& t : tasks)
-            any |= t.prio == 1;
+            any |= t.prio == 1 || t.prio == 3;
         while (any && !idle.empty())
             for (auto& t : tasks)
-                if (t.prio == 1 && !idle.empty())
+                if ((t.prio == 1 || t.prio == 3) && !idle.empty())
                     fill(t, 1);
         if (!any)
             for (auto& b : g_maBases)
@@ -978,12 +1018,25 @@ static void MaBotThink(void* bot)
         z.home = Origin(bot);
         z.homeSet = true;
     }
-    // back to it under 40% health or with both guns dry, until it has 90% and ammo again (or 25 s there)
+    // Back to it (user, test of b013c9d: "when they are at about 20% of their health and have nobody to heal them, or
+    // run out of ammo, back to the base, get restored, then out again"): under 20% health with no Alice of its team
+    // whose spray is ready within 800 u (nor its own), or with both guns dry; until it has 90% and ammo again (or 25 s
+    // there).
     float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
     if (z.homeSet && maxHp > 0)
     {
         bool there = Len2D(Origin(bot) - z.home) < 250.0f;
-        if (!z.retreating && (hp < maxHp * 0.4f || z.dry))
+        bool healer = false;
+        if (!z.retreating && hp < maxHp * 0.2f)
+        {
+            V3 me = Origin(bot);
+            int team = TeamOf(bot);
+            for (auto& kv : g_maBots)
+                if (kv.second.cls == 'm' && Alive(kv.first) && TeamOf(kv.first) == team && !kv.second.retreating &&
+                    Len(Origin(kv.first) - me) < 800.0f && MaSkillReady(kv.first, kv.second, 8, now))
+                    healer = true;
+        }
+        if (!z.retreating && ((hp < maxHp * 0.2f && !healer) || z.dry))
         {
             z.retreating = true;
             z.retreatAt = now;
@@ -1001,7 +1054,8 @@ static void MaBotThink(void* bot)
                 z.retreating = false;
         }
     }
-    if (now >= z.nextRet && maxHp > 0 && hp < maxHp * 0.33f)
+    // the game's quick return to the spawn (its key), every 20 s while going back hurt and still far
+    if (now >= z.nextRet && maxHp > 0 && z.retreating && !z.dry && z.homeSet && Len2D(Origin(bot) - z.home) > 800.0f)
     {
         z.nextRet = now + 20.0f;
         FakeCommand(bot, "pvpveret");
@@ -1102,7 +1156,10 @@ static bool MaGoTo(void* bot, MaBot& z, V3 goal, float now)
 static bool MaSkillReady(void* bot, MaBot& z, int sk, float now)
 {
     unsigned char* p = (unsigned char*)PrivateOf(bot);
-    return p && (char)p[0x2070 + (char)p[0x2064 + sk]] > 0 && (now - z.skillAt[sk] > 6.0f || now < z.skillAt[sk]);
+    // the game's cooldowns (spray 15 s, totem 30 s; the others about as long): tried again only then (the test of
+    // b013c9d: a totem every 6 s, the game refusing the ones in between)
+    static const float wait[12] = { 0, 20, 0, 20, 0, 0, 30, 10, 15, 30, 0, 30 };
+    return p && (char)p[0x2070 + (char)p[0x2064 + sk]] > 0 && (now - z.skillAt[sk] > wait[sk] || now < z.skillAt[sk]);
 }
 static void MaUseSkill(void* bot, MaBot& z, int sk, float now, const char* why)
 {
@@ -1546,14 +1603,14 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
                 continue;
             V3 o = Origin(kv.first);
             float theirs = Len2D(b->pos - o);
-            if (theirs > mine + 500.0f && Len(o - me) < 2500.0f)
+            if (theirs > mine + 700.0f && Len(o - me) < 2500.0f)
                 waiting = true;
         }
         if (waiting)
         {
             if (z.waitSince < 0 || now < z.waitSince)
                 z.waitSince = now;
-            if (now - z.waitSince > 6.0f)
+            if (now - z.waitSince > 4.0f)
                 waiting = false, z.waitDone = now, z.waitSince = -1;
         }
         else
@@ -1772,14 +1829,78 @@ static int MaTurretTeam(void* e)
 // meets the bot's own team's robot or its base turret (or a turret of no known team); the game's AI still attacking it
 // after half a second is sent back to Idle (CCSBot::Idle 0x1130ef60: the enemy dropped), and MaMove sends it on.
 static const DWORD MP_BOT_IDLE = 0x1130ef60;
+// Grenades (user, test of b013c9d: "they still throw grenades at the bot", their own Hector): a grenade flies in an
+// arc over the line the check above follows, so a grenade in hand (the item in the grenade slot is the one held) is
+// put away for the primary (or pistol) when its own side's Hector is within 900 u of the bot or within 35 degrees of
+// where it looks up to 3000 u away. The trigger is kept as it was: a grenade is thrown when the trigger is let go,
+// and putting it away first drops the throw.
+static const char* MaHeldClass(void* bot)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        unsigned char* w = pl ? ItemHandle(pl + PLAYER_ACTIVE_ITEM) : nullptr;
+        unsigned char* pev = w && Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
+        return pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
+static bool MaGrenadeGuard(void* bot, MaBot& z, float now)
+{
+    const char* held = MaHeldClass(bot);
+    if (!held || strncmp(held, "weapon_", 7))
+        return false;
+    std::string nade = SlotClass(bot, 4);
+    if (nade.empty() || nade != held)
+        return false;
+    int team = TeamOf(bot);
+    V3 me = Origin(bot);
+    float* va = (float*)(Vars(bot) + EV_VANGLE);
+    bool unsafe = false;
+    for (auto& h : g_maHector)
+    {
+        if (h.second != team || !IsLivingMonster(h.first))
+            continue;
+        V3 at = Origin(h.first);
+        float d = Len2D(at - me);
+        if (d < 900.0f || (d < 3000.0f && fabsf(AngleDiff(va[1], YawOf(at - me))) < 35.0f))
+            unsafe = true;
+    }
+    if (!unsafe)
+        return false;
+    if (now - z.grenadeSwapAt > 0.5f || now < z.grenadeSwapAt)
+    {
+        z.grenadeSwapAt = now;
+        int c = 0, r = 0, t = 0;
+        const char* g = MaGun(bot, 1, &c, &r, &t);
+        if (!g || c + r <= 0)
+        {
+            const char* g2 = MaGun(bot, 2, &c, &r, &t);
+            if (g2)
+                g = g2;
+        }
+        FakeCommand(bot, g ? g : "slot1");
+        static int told = 0;
+        if (told++ < 30)
+            Log("Metal Arena: bot '%s' held %s with its own Hector near or ahead: put away for %s",
+                String(F<int>(Vars(bot), EV_NETNAME)), held, g ? g : "slot1");
+    }
+    return true;
+}
+
 static void MaFriendlyFire(void* bot, unsigned short& buttons)
 {
-    if (!(buttons & IN_ATTACK))
-        return;
     auto it = g_maBots.find(bot);
     if (it == g_maBots.end())
         return;
     MaBot& z = it->second;
+    if (MaGrenadeGuard(bot, z, Now()))
+        return;
+    if (!(buttons & IN_ATTACK))
+        return;
     unsigned char* v = Vars(bot);
     float* va = (float*)(v + EV_VANGLE);
     V3 eye = Eye(bot);
