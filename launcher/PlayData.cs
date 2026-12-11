@@ -17,7 +17,7 @@ namespace CsnzLauncher
     static class PlayData
     {
         // the GitHub issue that collects the players' recordings (0: not made yet, the issues page opens instead)
-        public const int IssueNumber = 0;
+        public const int IssueNumber = 200;
         public static string IssueUrl => IssueNumber > 0 ? GitHub.PageUrl + "/issues/" + IssueNumber : GitHub.PageUrl + "/issues?q=label%3Aplay-data";
 
         public const string ConsentText =
