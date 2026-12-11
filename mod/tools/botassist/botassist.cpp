@@ -5915,6 +5915,7 @@ static void CalibrateEdict(void* edict);
 static void InstallUnionCommand(DWORD delta); // modes/zombie_union.inl
 static void UnionWatch();                      // modes/zombie_union.inl
 static void UnionCensus();                     // modes/zombie_union.inl
+static void UnionPlayerCommand(void* player, const std::string& c); // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 #include "model_aliases.inl"
@@ -8459,6 +8460,7 @@ static bool OnPlayerCommand(void* player)
         return true;
     if (SoccerPlayerCommand(player, c)) // Soccer: the orders menu
         return true;
+    UnionPlayerCommand(player, c); // modes/zombie_union.inl: a bought gun with its whole ammo
     if (c == "joinclass")
     {
         // what a player's character choice looks like, next to what botassist gives the bots

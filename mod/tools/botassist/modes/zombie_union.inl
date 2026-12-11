@@ -358,9 +358,67 @@ static void UnionBuyAnywhere()
     }
 }
 
+// Test 7 (2026-12-11): "you can only buy one weapon; it should give the weapon's whole ammo, not one magazine". The
+// client's menu here is the Deathmatch weapon picker (it sends item_<id> then client_buy_close at once), and a bought
+// gun comes with one magazine. So a person's item_<id> in Union is followed, a moment later (once the gun is in hand),
+// by primammo and secammo until full (the game refuses past the cap or the money) and a helmet with armor.
+struct UnionRefill
+{
+    void* player;
+    float at;
+};
+static std::vector<UnionRefill> g_unionRefills;
+
+static void UnionPlayerCommand(void* player, const std::string& c)
+{
+    int m = GameMode();
+    if ((m != 11 && m != 13) || c.compare(0, 5, "item_") != 0)
+        return;
+    for (auto& r : g_unionRefills)
+        if (r.player == player)
+        {
+            r.at = Now() + 0.3f;
+            return;
+        }
+    g_unionRefills.push_back({ player, Now() + 0.3f });
+}
+
+static void UnionRefillWatch()
+{
+    if (g_unionRefills.empty())
+        return;
+    float now = Now();
+    for (size_t i = 0; i < g_unionRefills.size();)
+    {
+        UnionRefill r = g_unionRefills[i];
+        if (now < r.at && r.at - now < 5.0f)
+        {
+            i++;
+            continue;
+        }
+        g_unionRefills.erase(g_unionRefills.begin() + i);
+        void* e = r.player;
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
+            continue;
+        unsigned char* q = (unsigned char*)PrivateOf(e);
+        if (!q || !Readable(q, 0x2170) || q[0x2166])
+            continue;
+        *(unsigned*)(q + 0xe84) |= 1; // in the buy zone right now
+        for (int k = 0; k < 10; k++)
+            FakeCommand(e, "primammo");
+        for (int k = 0; k < 6; k++)
+            FakeCommand(e, "secammo");
+        FakeCommand(e, "vesthelm");
+        static int told = 0;
+        if (told++ < 5)
+            Log("Zombie Union: a person bought a weapon: its ammo filled up, armor and helmet");
+    }
+}
+
 static void UnionWatch()
 {
     UnionBuyAnywhere();
+    UnionRefillWatch();
     if (GameMode() != 11)
         return;
     unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
