@@ -275,7 +275,9 @@ static void FixMetalArenaBuyMenu(HMODULE client)
 // botassist: each bot picks a class (by its personality, evening out its team), learns a skill whenever it has a point,
 // uses its skills on enemies it sees, goes back to the spawn when hurt, takes one primary and one pistol of its class each
 // life, shoots the other team's robots and Hector, and goes where MaAssign sends it: defending a base being taken, taking
-// one the team doesn't hold (shared out over them), guarding; with nothing to do the game's AI hunts.
+// one the team doesn't hold (shared out over them), guarding; with nothing to do the game's AI hunts. On the way it
+// fights the enemies it meets (the game's AI, outside a base's circle), helps teammates who see one nearby and now and
+// then takes a detour instead of the straight road.
 static const int MODE_MA = 18;
 static const float MA_RADIUS = 150.0f; // inside the capture circle (197 u) with room to move
 struct MaBase
@@ -301,16 +303,31 @@ struct MaBot
     float lastThink = -100, aliveSince = 0, armTries = 0;
     // a robot (minion) or Hector it shoots when no enemy player is in sight
     void* minion = nullptr;
-    float nextMinionScan = 0, aimPitch = 0;
-    bool aimPitchSet = false;
+    float nextMinionScan = 0, aimPitch = 0, aimYaw = 0, aimAt = 0;
+    bool aimPitchSet = false, aimOn = false;
     int fireTick = 0;
+    // the way to its base: now and then a detour point off the straight line (not every bot on the same road)
+    void* viaFor = nullptr;
+    V3 via{};
+    bool hasVia = false;
+    float viaUntil = 0, viaAt = -100;
+    void* helping = nullptr; // the enemy a teammate saw that it goes for
 };
 static std::map<void*, MaBot> g_maBots;
 static std::vector<MaBase> g_maBases;
 static float g_maBasesAt = -100;
 static int g_maLevel = -1;
-static std::map<void*, int> g_maMonsterTeam; // a monster's team, from its first sight (MaUpdateMonsters)
 static std::map<void*, void*> g_maTask;     // bot -> its base (MaAssign)
+static std::map<void*, int> g_maTaskPrio;   // bot -> 0 defending, 1 taking, 2 guarding
+// enemies a bot of the team sees (for its teammates nearby to come and help)
+struct MaContact
+{
+    V3 pos;
+    int team; // the team that saw it
+    float at;
+    void* enemy;
+};
+static std::vector<MaContact> g_maContacts;
 static void MaUpdateMonsters();
 
 static void MaUpdateBases()
@@ -321,8 +338,9 @@ static void MaUpdateBases()
         g_maLevel = g_nav.level;
         g_maBots.clear();
         g_maBasesAt = -100;
-        g_maMonsterTeam.clear();
         g_maTask.clear();
+        g_maTaskPrio.clear();
+        g_maContacts.clear();
     }
     if (now - g_maBasesAt < 0.5f && now >= g_maBasesAt)
         return;
@@ -362,9 +380,12 @@ static void MaUpdateBases()
 }
 
 // The robots (minions) and Hector: monsters (FL_MONSTER) the bases spawn (MachineThink 0x11386040: the monster
-// manager's spawn 0x113631a0 with the base's team, then the base's number written at private +0x1341). Their team: the
-// entity's pev->team when it is 1 or 2, else the team holding the base that spawned it when botassist first saw it (a
-// base can change hands later), Hector (model hector) nobody's: everyone shoots it.
+// manager's spawn 0x113631a0 with the base's team, then the base's number written at private +0x1341). The log of the
+// first test (2026-12-11): the robots are "monster_entity" (models/monster/minion1.mdl) with pev->team 1 (Red) or 2
+// (Blue), the team of the base that made them; the bases' guns "pvpve_turret" (models/guardian.mdl, team 0) aren't
+// robots and are left alone. The team is read every time: the game reuses a dead robot's entity for a new one, maybe of
+// the other team (keeping the first one seen made bots spare enemy robots and shoot their own). Hector (model hector)
+// is nobody's: everyone shoots it.
 struct MaMonster
 {
     void* ent;
@@ -375,41 +396,23 @@ static void MaUpdateMonsters()
 {
     g_maMonsters.clear();
     ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
-        if (!IsLivingMonster(e))
+        if (!IsLivingMonster(e) || strcmp(ClassName(e), "monster_entity"))
             return;
-        auto it = g_maMonsterTeam.find(e);
-        if (it == g_maMonsterTeam.end())
-        {
-            unsigned char* v = Vars(e);
-            unsigned char* m = (unsigned char*)PrivateOf(e);
-            const char* model = Str(F<int>(v, 0xc8));
-            int evTeam = F<int>(v, EV_TEAM), baseId = -1, team = 0;
-            if (m && Readable(m + 0x1340, 4))
-                baseId = (char)m[0x1341];
-            bool hector = model && strstr(model, "hector");
-            if (hector)
-                team = 0;
-            else if (evTeam == 1 || evTeam == 2)
-                team = evTeam;
-            else
-                for (auto& b : g_maBases)
-                    if (b.id == baseId)
-                        team = b.team;
-            it = g_maMonsterTeam.emplace(e, team).first;
-            static int told = 0;
-            if (told++ < 12)
-                Log("Metal Arena: monster %s (model %s, pev team %d, base #%d) counted as %s", ClassName(e), model ? model : "?",
-                    evTeam, baseId, team == 1 ? "Red's" : team == 2 ? "Blue's" : "nobody's");
-        }
-        g_maMonsters.push_back({ e, it->second });
+        unsigned char* v = Vars(e);
+        const char* model = Str(F<int>(v, 0xc8));
+        int evTeam = F<int>(v, EV_TEAM), team = 0;
+        bool hector = model && strstr(model, "hector");
+        if (hector)
+            team = 0;
+        else if (evTeam == 1 || evTeam == 2)
+            team = evTeam;
+        else
+            return; // a robot with no team: not shot
+        static int told = 0;
+        if (hector && told++ < 4)
+            Log("Metal Arena: Hector (model %s) is out", model);
+        g_maMonsters.push_back({ e, team });
     });
-    if (g_maMonsterTeam.size() > 400)
-    {
-        std::map<void*, int> keep;
-        for (auto& m : g_maMonsters)
-            keep[m.ent] = m.team;
-        g_maMonsterTeam.swap(keep);
-    }
 }
 
 // Who goes where (user, 2026-12-11: "they all go to the same objective at once instead of spreading over the map";
@@ -427,6 +430,7 @@ static void MaAssign()
     g_maTaskAt = now;
     std::map<void*, void*> prev;
     prev.swap(g_maTask);
+    g_maTaskPrio.clear();
     for (int team = 1; team <= 2; team++)
     {
         std::vector<void*> bots;
@@ -474,6 +478,7 @@ static void MaAssign()
                         bestC = c, best = bot;
                 }
                 g_maTask[best] = t.b->ent;
+                g_maTaskPrio[best] = t.prio;
                 idle.erase(best);
             }
         };
@@ -745,6 +750,16 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         if (enemy)
         {
             z.walk.lastSeen = now;
+            bool known = false;
+            for (auto& c : g_maContacts)
+                if (c.enemy == enemy && c.team == team)
+                {
+                    c.pos = Origin(enemy);
+                    c.at = now;
+                    known = true;
+                }
+            if (!known)
+                g_maContacts.push_back({ Origin(enemy), team, now, enemy });
             if (now >= z.nextUse && z.cls)
             {
                 z.nextUse = now + 4.0f + Rnd() * 4.0f;
@@ -773,11 +788,43 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         auto it = g_maTask.find(bot);
         z.base = it != g_maTask.end() ? it->second : nullptr;
     }
-    // no enemy player in sight: an enemy robot or Hector in sight is shot (the game's AI only shoots players)
+    int prio = 1;
+    {
+        auto it = g_maTaskPrio.find(bot);
+        if (it != g_maTaskPrio.end())
+            prio = it->second;
+    }
+    for (size_t k = 0; k < g_maContacts.size();)
+        if (now - g_maContacts[k].at > 4.0f || now < g_maContacts[k].at || !Alive(g_maContacts[k].enemy))
+            g_maContacts.erase(g_maContacts.begin() + k);
+        else
+            k++;
+    const MaBase* b = nullptr;
+    for (auto& x : g_maBases)
+        if (x.ent == z.base)
+            b = &x;
+    bool inCircle = b && Len2D(b->pos - me) < MA_RADIUS + 40.0f && fabsf(b->pos.z - me.z) < 120.0f;
+    // A fight (user, 2026-12-11: "when they find an enemy they keep walking straight to their objective instead of
+    // fighting it"): an enemy player seen in the last moment and the bot not holding its base's circle: the game's AI
+    // has it (it moves, strafes, takes cover and chases, as in the other modes); back to its job 1.2 s after losing sight.
+    // Inside the circle it stays there (the capture needs it), dodging from spot to spot while the game's AI shoots.
+    bool fighting = now - z.walk.lastSeen < 1.2f;
+    if (fighting && !inCircle)
+    {
+        z.minion = nullptr;
+        z.aimOn = false;
+        z.aimPitchSet = false;
+        z.helping = nullptr;
+        st.lastPos = me;
+        st.lastProgress = now;
+        return false;
+    }
+    // no enemy player: an enemy robot or Hector in sight is shot (the game's AI only shoots players). The game shoots
+    // where the bot looks (pev->v_angle, the bots run with fixangle), so the aim is turned there (MaAim, botassist.cpp),
+    // at most 540 degrees a second, and the trigger pulled once it is on the robot.
     z.aimPitchSet = false;
     bool shooting = false;
-    float shootYaw = 0;
-    if (now - z.walk.lastSeen > 0.6f)
+    if (!fighting)
     {
         if (now >= z.nextMinionScan || (z.minion && !IsLivingMonster(z.minion)))
         {
@@ -789,51 +836,115 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
                 if (m.team == team || !IsLivingMonster(m.ent))
                     continue;
                 float d2 = Len(Center(m.ent) - eye);
+                if (m.ent == z.minion)
+                    d2 -= 300.0f; // keeps its target
                 if (d2 < bestD && CanSee(bot, eye, m.ent))
                     bestD = d2, best = m.ent;
             }
             z.minion = best;
         }
-        if (z.minion && IsLivingMonster(z.minion))
-        {
-            V3 to = AimPoint(z.minion) - eye;
-            shootYaw = YawOf(to);
-            z.aimPitch = PitchOf(to);
-            z.aimPitchSet = true;
-            shooting = true;
-        }
     }
     else
         z.minion = nullptr;
-    const MaBase* b = nullptr;
-    for (auto& x : g_maBases)
-        if (x.ent == z.base)
-            b = &x;
-    if (!b && shooting)
+    float* va = (float*)(Vars(bot) + EV_VANGLE);
+    if (z.minion && IsLivingMonster(z.minion))
+    {
+        V3 to = AimPoint(z.minion) - eye;
+        float ty = YawOf(to), tp = PitchOf(to);
+        if (!z.aimOn)
+        {
+            z.aimYaw = va[1];
+            z.aimPitch = va[0];
+            z.aimAt = now;
+        }
+        float dt = now - z.aimAt;
+        dt = dt < 0 ? 0 : dt > 0.1f ? 0.1f : dt;
+        float step = 540.0f * dt + 1.0f;
+        z.aimYaw = Approach(z.aimYaw, ty, step);
+        z.aimPitch = Approach(z.aimPitch, tp, step * 0.6f);
+        z.aimOn = true;
+        z.aimPitchSet = true;
+        shooting = true;
+        if (fabsf(AngleDiff(z.aimYaw, ty)) < 5.0f && fabsf(tp - z.aimPitch) < 6.0f && (++z.fireTick & 1))
+            buttons |= IN_ATTACK;
+    }
+    else
+        z.aimOn = false;
+    z.aimAt = now;
+    if (!b && !shooting)
+        return false; // every base held and quiet: the game's AI hunts
+    // Helping (user: "work as a team"): an enemy a teammate sees within 1100 u, the bot not defending and not in its
+    // circle yet: it goes there, at most 3 bots for one enemy.
+    V3 goal = b ? b->pos : me;
+    bool helping = false;
+    if (prio != 0 && !inCircle)
+    {
+        const MaContact* best = nullptr;
+        float bestD = 1100.0f;
+        for (auto& c : g_maContacts)
+        {
+            if (c.team != team)
+                continue;
+            float dc = Len(c.pos - me);
+            if (dc < 150.0f || dc >= bestD)
+                continue;
+            int others = 0;
+            for (auto& kv : g_maBots)
+                if (kv.first != bot && kv.second.helping == c.enemy)
+                    others++;
+            if (others >= 3 && z.helping != c.enemy)
+                continue;
+            bestD = dc;
+            best = &c;
+        }
+        z.helping = best ? best->enemy : nullptr;
+        if (best)
+        {
+            goal = best->pos;
+            helping = true;
+        }
+    }
+    else
+        z.helping = nullptr;
+    if (!b && !helping)
     {
         // nothing to go to but a robot to shoot: stand and shoot
-        viewYaw = shootYaw;
-        setView = true;
         fwd = side = 0;
-        float* va = (float*)(Vars(bot) + EV_VANGLE);
-        if (fabsf(AngleDiff(va[1], shootYaw)) < 8.0f && (++z.fireTick & 1))
-            buttons |= IN_ATTACK;
+        viewYaw = z.aimYaw;
+        setView = true;
         return true;
     }
-    if (!b)
-        return false; // every base held and quiet: the game's AI hunts
-    V3 goal = b->pos;
-    float d = Len2D(b->pos - me);
-    if (d < MA_RADIUS + 40.0f && fabsf(b->pos.z - me.z) < 120.0f)
+    if (!helping && b)
     {
-        // inside: a spot in the circle every few seconds, so it doesn't stand still
-        if (now >= z.spotUntil || Len2D(z.spot - b->pos) > MA_RADIUS)
+        // The way there (user: "they don't go different ways"): a new base, or a new life, far enough: 6 times in 10 a
+        // detour point off the straight line first (halfway, 30-70% of the length off to a side), dropped once reached,
+        // after 20 s or when stuck.
+        if (z.viaFor != b->ent || z.aliveSince > z.viaAt)
         {
-            float a = Rnd() * 360.0f, r = Rnd() * MA_RADIUS * 0.8f;
-            z.spot = b->pos + V3{ cosf(a / RAD) * r, sinf(a / RAD) * r, 0 };
-            z.spotUntil = now + 2.0f + Rnd() * 2.0f;
+            z.viaFor = b->ent;
+            z.viaAt = now;
+            z.hasVia = false;
+            if (Len2D(b->pos - me) > 900.0f && Rnd() < 0.6f && ZheDetour(me, b->pos, z.via))
+            {
+                z.hasVia = true;
+                z.viaUntil = now + 20.0f;
+            }
         }
-        goal = z.spot;
+        if (z.hasVia && (Len2D(z.via - me) < 160.0f || now > z.viaUntil))
+            z.hasVia = false;
+        if (z.hasVia)
+            goal = z.via;
+        else if (inCircle)
+        {
+            // inside: a spot in the circle every few seconds (more often under fire), so it doesn't stand still
+            if (now >= z.spotUntil || Len2D(z.spot - b->pos) > MA_RADIUS)
+            {
+                float a = Rnd() * 360.0f, r = Rnd() * MA_RADIUS * 0.8f;
+                z.spot = b->pos + V3{ cosf(a / RAD) * r, sinf(a / RAD) * r, 0 };
+                z.spotUntil = now + (fighting ? 0.8f + Rnd() : 2.0f + Rnd() * 2.0f);
+            }
+            goal = z.spot;
+        }
     }
     V3 wp;
     if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
@@ -842,6 +953,11 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         {
             fwd = side = 0;
             st.lastProgress = now;
+            if (shooting)
+            {
+                viewYaw = z.aimYaw;
+                setView = true;
+            }
             return true;
         }
         wp = goal;
@@ -852,32 +968,31 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
     if (shooting)
     {
-        viewYaw = shootYaw; // walks on while looking at the robot (GdmWalk moves relative to the view)
+        viewYaw = z.aimYaw; // walks on while looking at the robot (GdmWalk moves relative to the view)
         z.walk.lastSeen = now - 0.7f;
     }
     bool walked = GdmWalk(bot, st, z.walk, me, now, wayYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
     if (shooting)
     {
-        viewYaw = shootYaw;
+        viewYaw = z.aimYaw;
         setView = true;
-        float* va = (float*)(Vars(bot) + EV_VANGLE);
-        if (fabsf(AngleDiff(va[1], shootYaw)) < 8.0f && (++z.fireTick & 1))
-            buttons |= IN_ATTACK;
     }
     if (z.walk.stuckNow && z.walk.stuck >= 6)
     {
         g_maTask.erase(bot); // stuck on the way: picked again on the next sharing out
+        z.hasVia = false;
         z.walk.stuck = 0;
     }
     return walked;
 }
 
-// the pitch for the robot it shoots (botassist.cpp after MaMove: the movement sets only the yaw)
-static bool MaAimPitch(void* bot, float& pitch)
+// the view for the robot it shoots (botassist.cpp after MaMove writes it to pev->v_angle: where the game shoots)
+static bool MaAim(void* bot, float& yaw, float& pitch)
 {
     auto it = g_maBots.find(bot);
     if (it == g_maBots.end() || !it->second.aimPitchSet)
         return false;
-    pitch = it->second.aimPitch;
+    yaw = AngleDiff(it->second.aimYaw, 0.0f);
+    pitch = it->second.aimPitch < -89.0f ? -89.0f : it->second.aimPitch > 89.0f ? 89.0f : it->second.aimPitch;
     return true;
 }
