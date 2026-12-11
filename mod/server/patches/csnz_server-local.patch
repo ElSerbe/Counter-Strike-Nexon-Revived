@@ -16374,7 +16374,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..0bfd170 100644
+index 65418d8..da9b802 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -16463,16 +16463,31 @@ index 65418d8..0bfd170 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -320,18 +355,61 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
- 	{
- 		character.killsToGetGachaponItem = 100;
+@@ -315,23 +350,73 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+ 	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
+ 	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
+-	character.killsToGetGachaponItem--;
+-	if (character.killsToGetGachaponItem <= 0)
++	// offline build: kills counted in points, 1100 for a decoder: a kill is 11 (100 kills), in Zombie Scenario and Human
++	// Scenario 4 (275 kills; the user, 2026-12-11). Stored as 10000 + the points left; a value up to 100 is the old
++	// count of kills left (x11)
++	int left = character.killsToGetGachaponItem > 10000 ? character.killsToGetGachaponItem - 10000 :
++		max(1, min(100, character.killsToGetGachaponItem)) * 11;
++	bool scenario = m_nGameMode == GAMEMODE_ZOMBI_SURVIVAL || m_nGameMode == GAMEMODE_HUMAN_SCENARIO;
++	left -= scenario ? 4 : 11;
++	character.killsToGetGachaponItem = 10000 + max(left, 0);
++	if (left <= 0)
+ 	{
+-		character.killsToGetGachaponItem = 100;
+-
 -		Randomer rand(1);
 -		int randomIndex = (int)rand();
 -		int randomItemID = randomIndex ? 166 : 5101;
 -
 -		g_PacketManager.SendItemGachapon(user->GetExtendedSocket(), randomIndex);
--
++		character.killsToGetGachaponItem = 10000 + 1100;
+ 
 -		g_ItemManager.AddItem(user->GetID(), user, randomItemID, 1, 0);
 +		// offline build: a random decoder, one of those this server opens (ItemBox.json, as the gift codes'
 +		// RandomDecoders). It gave a "decoder box" (166, a PasswordBox nothing opens here) or a 1 Day Durable (the
@@ -16495,7 +16510,7 @@ index 65418d8..0bfd170 100644
 +			{
 +				string name = g_WarbondManager.ItemName(decoder);
 +				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
-+					va("100 kills: %s added to your inventory.", name.empty() ? "a decoder" : name.c_str()));
++					va("%d kills: %s added to your inventory.", scenario ? 275 : 100, name.empty() ? "a decoder" : name.c_str()));
 +			}
 +		}
  	}
@@ -16532,7 +16547,7 @@ index 65418d8..0bfd170 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +418,81 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +425,81 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -16614,7 +16629,7 @@ index 65418d8..0bfd170 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,6 +509,10 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,6 +516,10 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -16625,7 +16640,7 @@ index 65418d8..0bfd170 100644
  	g_QuestManager.OnBombExplode(stat, this);
  }
  
-@@ -365,6 +522,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,6 +529,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -16638,7 +16653,7 @@ index 65418d8..0bfd170 100644
  	g_QuestManager.OnBombDefuse(stat, this);
  }
  
-@@ -374,6 +537,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,6 +544,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -16646,7 +16661,7 @@ index 65418d8..0bfd170 100644
  	g_QuestManager.OnHostageEscape(stat, this);
  }
  
-@@ -383,14 +547,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +554,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -16692,7 +16707,7 @@ index 65418d8..0bfd170 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -407,7 +602,51 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -407,7 +609,51 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  #endif	
  	RewardNotice notice = g_ItemManager.GiveReward(user->GetID(), user, rewardID, 0, true, 0);
  	if (notice.status)
@@ -16745,7 +16760,7 @@ index 65418d8..0bfd170 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -430,9 +669,74 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -430,9 +676,74 @@ void CGameMatch::OnKiteKill(IUser* user)
  
  void CGameMatch::OnGameMatchEnd()
  {
@@ -16820,7 +16835,7 @@ index 65418d8..0bfd170 100644
  	Logger().Info("CGameMatch::OnGameMatchEnd: gamemode: %d, CT rounds win count: %d, T rounds win count: %d\n", m_nGameMode, m_nCtWinCount, m_nTerWinCount);
  }
  
-@@ -532,7 +836,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +843,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -16828,7 +16843,7 @@ index 65418d8..0bfd170 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +844,30 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +851,30 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -16861,7 +16876,7 @@ index 65418d8..0bfd170 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +926,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,6 +933,10 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -16872,7 +16887,7 @@ index 65418d8..0bfd170 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +952,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +959,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
