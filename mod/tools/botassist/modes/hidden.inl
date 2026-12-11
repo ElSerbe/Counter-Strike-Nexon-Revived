@@ -45,6 +45,13 @@
 // - HiddenWatch sees each death: a human dying within 130 u of the Betrayer holding his knife was his; human bots that
 //   saw it (1500 u, looking his way, in sight) know him: they shoot him on sight (HdHumanCmd); when he dies each keeps
 //   knowing with a 50% chance; it ends when the role moves on.
+// User, 2026-12-11 (after test 3's changes): "the bots should take a while to react on seeing the Joker, little by little,
+// so a person playing him has time to kill them; all with their flashlight on, and the light where the character
+// aims".
+// - HdHumanCmd: an awareness of the Joker that grows while he is seen, slower the further he is (full after 0.9 s
+//   right next to it up to 2.8 s at 1000 u) and drains at half that pace when he isn't; it shoots only once full;
+// - HiddenWatch: the flashlight flag every frame on every human bot, and ten times a second a light (TE_DLIGHT) where
+//   its view meets a wall, up to 1000 u (the game draws another player's flashlight only around him).
 static const int MODE_HIDDEN = 10;
 static const int HD_JOKER = 0x2f58, HD_BETRAYER = 0x2167, HD_ACTIVE_ITEM = 0x101c, HD_KNIFE_SLOT = 3;
 static const float HD_REACH = 82.0f, HD_KNIFE_REACH = 64.0f, HD_FACE = 300.0f, HD_HUNT = 3000.0f, HD_CROWD = 420.0f, HD_RUN = 3.5f;
@@ -69,7 +76,7 @@ static std::unordered_map<void*, float> g_hdStruckAt; // when each Joker last sw
 static void* g_hdJoker = nullptr;                      // the Joker (HiddenWatch)
 struct HdHuman
 {
-    float seenSince = -1, lastSeen = -100, knowSeen = -1, phase = 0;
+    float seenSince = -1, lastSeen = -100, knowSeen = -1, phase = 0, aware = 0, lastAt = -1;
     int side = 0;
     void* knows = nullptr; // the Betrayer it saw kill
 };
@@ -574,19 +581,23 @@ static bool HdHumanCmd(void* bot, float& yaw, float& pitch, unsigned short& butt
     V3 c = Center(j);
     float d = Len(c - eye);
     bool los = d < 4000.0f && CanSee(bot, eye, j);
+    float dt = u.lastAt < 0 || now < u.lastAt ? 0 : min(now - u.lastAt, 0.25f);
+    u.lastAt = now;
+    // its awareness of him grows while he is seen, slower the further (0.9 s right next to it, 2.8 s at 1000 u), and
+    // drains at half that pace while he isn't
+    float full = 0.9f + 1.9f * min(d / HD_LIGHT_RANGE, 1.0f);
     if (los && HdSeenBy(bot, j, eye, d))
     {
-        if (u.seenSince < 0)
-            u.seenSince = now;
+        u.aware = min(u.aware + dt / full, 1.0f);
         u.lastSeen = now;
-        if (now - u.seenSince >= HD_REACT)
+        if (u.aware >= 1.0f)
         {
             aimAt(j);
             return true;
         }
     }
-    else if (now - u.lastSeen > 0.6f)
-        u.seenSince = -1;
+    else
+        u.aware = max(u.aware - dt / (full * 2.0f), 0.0f);
     buttons &= ~(IN_ATTACK | IN_ATTACK2); // nothing seen: nothing to shoot (the game's AI would, from afar)
     if (los)
     {
@@ -622,8 +633,8 @@ static void HiddenWatch()
                 players.push_back(e);
         });
     }
-    bool lights = now < lightAt || now - lightAt > 1.0f;
-    if (lights)
+    bool spots = now < lightAt || now - lightAt >= 0.1f;
+    if (spots)
         lightAt = now;
     void* joker = nullptr;
     for (void* e : players)
@@ -668,8 +679,35 @@ static void HiddenWatch()
             speedSet[e] = 0; // no longer the Joker: his flag off (the game sets the speed again on the next weapon)
             F<int>(v, EV_FLAGS) &= ~HD_FL_NOTARGET;
         }
-        if (lights && (F<int>(v, EV_FLAGS) & FL_FAKECLIENT) && !(F<int>(v, HD_EV_EFFECTS) & HD_EF_DIMLIGHT))
+        if (F<int>(v, EV_FLAGS) & FL_FAKECLIENT)
+        {
             *(int*)(v + HD_EV_EFFECTS) |= HD_EF_DIMLIGHT; // the flashlight on (the Joker shows in its beam)
+            if (spots && g_MessageBegin)
+            {
+                // the beam's spot where its view meets a wall (the game lights another player's flashlight only around him)
+                float pt = F<float>(v, EV_VANGLE) / RAD, yw = F<float>(v, EV_VANGLE + 4) / RAD;
+                V3 f{ cosf(pt) * cosf(yw), cosf(pt) * sinf(yw), -sinf(pt) };
+                V3 eye = Eye(e);
+                TraceResult tr;
+                Trace(eye, eye + f * HD_LIGHT_RANGE, e, 1, tr);
+                if (tr.flFraction < 1.0f)
+                {
+                    V3 at = Vec(tr.vecEndPos) - f * 8.0f;
+                    g_MessageBegin(0 /* MSG_BROADCAST */, 23 /* SVC_TEMPENTITY */, nullptr, nullptr);
+                    g_WriteByte(27); // TE_DLIGHT
+                    g_WriteCoord(at.x);
+                    g_WriteCoord(at.y);
+                    g_WriteCoord(at.z);
+                    g_WriteByte(9 - (int)(tr.flFraction * 4.0f)); // radius (x10): smaller further away
+                    g_WriteByte(255);
+                    g_WriteByte(250);
+                    g_WriteByte(225);
+                    g_WriteByte(2); // life (x0.1 s)
+                    g_WriteByte(0); // decay
+                    g_MessageEnd();
+                }
+            }
+        }
     }
     g_hdJoker = joker;
 }
