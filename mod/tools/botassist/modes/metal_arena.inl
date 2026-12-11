@@ -1,0 +1,386 @@
+// botassist: Metal Arena (mode 18, PVPVE). Included by botassist.cpp.
+//
+// The mode (cso.fandom.com/wiki/Metal_Arena): two teams, Blue and Red, each player one of three classes (Rifleman,
+// Tanker, Alice) with a fixed set of weapons and four skills (B learns one with the SP of a level, F1-F4 use them).
+// Bases are captured by standing near them (more players capture faster, as many of each side: nothing happens); a team
+// scores by holding bases, by kills and by killing a Hector; its robots (minions) respawn at its bases. 0 goes back to
+// the spawn (3 s, every 3 min), where health, ammo and armour are refilled.
+//
+// The buy menu (user, 2026-12-11: "when the buy menu opens you can't choose any option"):
+// client.dll's CBuySubMenu_PVPVE (Resource/UI/CSO_BuySubMenu_PVPVE.res; "BuySubMenuPVPVEDlg") has four parts (primary,
+// secondary, grenade, knife), nine weapon buttons each. Its "check_buyable" refresh (0x02951890, fastcall this) fills
+// every part's list (part + 0x54..0x58, 12-byte entries: short weapon id (in-game id), byte "buyable", ...) from the
+// class's weapon table (classes2/ma_<class>_wpn.cso: its "weapons" rows, e.g. 19 = MP5, 16 = USP, 2003 = HE grenade,
+// 4000 = the default knife) and marks an entry buyable only when the inventory has it (vfunc 0x34) and, for some kinds,
+// an item of it that a callback counts (0x02951e40: slot 1..6, active, value <= 6000). A button whose entry isn't
+// buyable is disabled (grey, 0x029514e0), so with this server's inventory every button was grey and nothing could be
+// chosen. botassist runs the refresh, logs what it got, marks every entry of the class's own table buyable and redraws
+// the parts (0x029514e0, thiscall part, 0: the same page). The weapons are still only the class's (its table).
+static const DWORD CL_PVPVE_CHECK = 0x02951890, CL_PVPVE_PAGE = 0x029514e0;
+typedef void(__fastcall* ClPvpveCheckFn)(void* self);
+typedef void(__fastcall* ClPvpvePageFn)(void* part, void* edx, int scroll);
+static ClPvpveCheckFn g_clPvpveCheck = nullptr;
+static DWORD g_clPvpveDelta = 0;
+
+static void __fastcall HookedClPvpveCheck(void* self)
+{
+    g_clPvpveCheck(self);
+    __try
+    {
+        unsigned char* menu = (unsigned char*)self;
+        if (!menu[0x154])
+            return; // not built yet: the refresh did nothing
+        static int reports = 0;
+        bool tell = reports < 12;
+        int total = 0, made = 0;
+        for (int i = 0; i < 4; i++)
+        {
+            unsigned char* part = *(unsigned char**)(menu + 0x144 + i * 4);
+            if (!part)
+                continue;
+            unsigned char* b = *(unsigned char**)(part + 0x54);
+            unsigned char* e = *(unsigned char**)(part + 0x58);
+            if (!b || e < b || (e - b) % 12 || e - b > 12 * 200)
+                continue;
+            char line[512];
+            int len = 0;
+            for (unsigned char* x = b; x < e; x += 12)
+            {
+                short id = *(short*)x;
+                total++;
+                if (!x[2])
+                {
+                    x[2] = 1;
+                    made++;
+                }
+                if (tell && len < (int)sizeof(line) - 16)
+                    len += sprintf_s(line + len, sizeof(line) - len, " %d", id);
+            }
+            line[len] = 0;
+            if (tell)
+                Log("Metal Arena buy menu: part %d (%s):%s", i, i == 0 ? "primary" : i == 1 ? "secondary" : i == 2 ? "grenade" : "knife",
+                    len ? line : " (empty)");
+            ((ClPvpvePageFn)(CL_PVPVE_PAGE + g_clPvpveDelta))(part, nullptr, 0);
+        }
+        if (tell)
+        {
+            reports++;
+            Log("Metal Arena buy menu: %d weapons of the class, %d were not buyable (made buyable)", total, made);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static bool told = false;
+        if (!told)
+        {
+            told = true;
+            Log("Metal Arena buy menu: reading its lists crashed: left as the game made it");
+        }
+    }
+}
+
+// once client.dll is there: the refresh hooked if the code is the expected one
+static void FixMetalArenaBuyMenu(HMODULE client)
+{
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)((unsigned char*)client + ((IMAGE_DOS_HEADER*)client)->e_lfanew);
+    g_clPvpveDelta = (DWORD)client - nt->OptionalHeader.ImageBase;
+    unsigned char* fn = (unsigned char*)(CL_PVPVE_CHECK + g_clPvpveDelta);
+    unsigned char* page = (unsigned char*)(CL_PVPVE_PAGE + g_clPvpveDelta);
+    static const unsigned char want[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x48, 0x53, 0x8b, 0xd9 };
+    static const unsigned char wantPage[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x28, 0x53, 0x8b, 0xd9 };
+    if (!Readable(fn, sizeof(want)) || memcmp(fn, want, sizeof(want)) || !Readable(page, sizeof(wantPage)) ||
+        memcmp(page, wantPage, sizeof(wantPage)))
+    {
+        Log("Metal Arena buy menu: client.dll isn't the expected one: left as it is");
+        return;
+    }
+    g_clPvpveCheck = (ClPvpveCheckFn)DetourCdecl(fn, 6, (void*)HookedClPvpveCheck);
+    Log("Metal Arena buy menu: %s", g_clPvpveCheck ? "every weapon of the class can be chosen" : "hook failed");
+}
+
+// ---------------------------------------------------------------- the bots
+// mp.dll (CSOGameRulesPVPVE, the client command handler 0x11433090):
+//   - "selpvpve n|h|m" picks the class (0x114305f0): n Rifleman (class 0), h Tanker (1), m Alice (2); player +0x200c.
+//     The game then gives the class's character (+0xcd4, 0x23..0x28 by team) and its weapons (0x11430b40).
+//   - "pvpveup <skill>" learns a skill with a skill point: skills 0-3 Rifleman's, 4-7 Tanker's, 8-11 Alice's (the class
+//     tables' "skill" rows; the fourth one from level 6); player +0x2051 level, +0x2052 skill points left, +0x2064 + skill
+//     its slot, +0x2070 + slot its level.
+//   - "pvpvesk <skill>" uses a learned active skill (0x11435320: it checks the cooldown itself), "pvpveret" goes back to
+//     the spawn (every 3 minutes).
+//   - The bases are "spawnmachine" entities (CSpawnMachine, MachineThink 0x11386040): private +0x6c the team holding
+//     it (0 nobody, 1 Red/TER, 2 Blue/CT), +0xb0 its number, +0xbe/+0xbf the capture of CT/TER (0..100, taken at 70).
+//     Players within 197 u count (sqrt of 38750), each side's count against the other's.
+// botassist: each bot picks a class (by its personality, evening out its team), learns a skill whenever it has a point,
+// uses its skills on enemies it sees, goes back to the spawn when hurt, and goes to take the nearest base its team doesn't
+// hold (spread over them: fewer bots on one already being taken), standing inside the circle until it's taken; with
+// every base held it guards the one the enemy is taking, else the game's AI hunts.
+static const int MODE_MA = 18;
+static const float MA_RADIUS = 150.0f; // inside the capture circle (197 u) with room to move
+struct MaBase
+{
+    void* ent;
+    V3 pos;
+    int team, id, ct, ter;
+};
+struct MaBot
+{
+    int level = -1;     // g_nav.level the class was picked on
+    char cls = 0;
+    float nextSkill = 0, nextUse = 0, nextRet = 0, nextPick = 0, nextLook = 0;
+    int skillTry = 0;
+    void* base = nullptr;
+    V3 spot{};
+    float spotUntil = 0;
+    GdmBot walk;
+};
+static std::map<void*, MaBot> g_maBots;
+static std::vector<MaBase> g_maBases;
+static float g_maBasesAt = -100;
+static int g_maLevel = -1;
+
+static void MaUpdateBases()
+{
+    float now = Now();
+    if (g_maLevel != g_nav.level)
+    {
+        g_maLevel = g_nav.level;
+        g_maBots.clear();
+        g_maBasesAt = -100;
+    }
+    if (now - g_maBasesAt < 0.5f && now >= g_maBasesAt)
+        return;
+    g_maBasesAt = now;
+    g_maBases.clear();
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (strcmp(ClassName(e), "spawnmachine"))
+            return;
+        unsigned char* m = (unsigned char*)PrivateOf(e);
+        if (!m || !Readable(m, 0xc0))
+            return;
+        MaBase b;
+        b.ent = e;
+        b.pos = Origin(e);
+        b.team = *(int*)(m + 0x6c);
+        b.id = (char)m[0xb0];
+        b.ct = (char)m[0xbe];
+        b.ter = (char)m[0xbf];
+        g_maBases.push_back(b);
+    });
+    static int reports = 0;
+    static float nextLog = 0;
+    if (reports < 40 && now >= nextLog)
+    {
+        reports++;
+        nextLog = now + 20.0f;
+        char line[256];
+        int len = 0;
+        line[0] = 0;
+        for (auto& b : g_maBases)
+            if (len < (int)sizeof(line) - 40)
+                len += sprintf_s(line + len, sizeof(line) - len, " #%d %s (Red %d, Blue %d)", b.id,
+                                 b.team == 1 ? "Red" : b.team == 2 ? "Blue" : "free", b.ter, b.ct);
+        Log("Metal Arena: %d bases:%s", (int)g_maBases.size(), len ? line : "");
+    }
+}
+
+// the class: Tanker for the careful, Alice for team players, Rifleman for the rest, evening out the team (no more than
+// half of it in one class)
+static char MaPickClass(void* bot)
+{
+    const Personality& ps = PersonalityOf(bot);
+    int team = TeamOf(bot);
+    int count[3] = { 0, 0, 0 }, mates = 0;
+    for (auto& kv : g_maBots)
+        if (kv.first != bot && kv.second.cls && TeamOf(kv.first) == team)
+        {
+            mates++;
+            count[kv.second.cls == 'n' ? 0 : kv.second.cls == 'h' ? 1 : 2]++;
+        }
+    float score[3] = { 0.5f + ps.aggression, 0.3f + ps.caution, 0.3f + ps.teamwork };
+    for (int i = 0; i < 3; i++)
+    {
+        score[i] += Rnd() * 0.4f - count[i] * 0.35f;
+        if (mates >= 2 && count[i] * 2 > mates)
+            score[i] -= 5.0f;
+    }
+    int best = 0;
+    for (int i = 1; i < 3; i++)
+        if (score[i] > score[best])
+            best = i;
+    return "nhm"[best];
+}
+
+// UpdateBuying for Metal Arena (each frame of a living bot): the class, the skills; no room weapons (the class's own)
+static void MaBotThink(void* bot)
+{
+    MaUpdateBases();
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x20b0))
+        return;
+    MaBot& z = g_maBots[bot];
+    float now = Now();
+    if (z.level != g_nav.level)
+    {
+        z.level = g_nav.level;
+        z.cls = MaPickClass(bot);
+        char a[2] = { z.cls, 0 };
+        FakeCommand(bot, "selpvpve", a);
+        Log("Metal Arena: bot '%s' plays %s", String(F<int>(Vars(bot), EV_NETNAME)),
+            z.cls == 'n' ? "Rifleman" : z.cls == 'h' ? "Tanker" : "Alice");
+        z.nextSkill = now + 2.0f;
+    }
+    int base = z.cls == 'n' ? 0 : z.cls == 'h' ? 4 : 8;
+    // a skill point: learn (the fourth skill first once it can, else the others in turn; the game refuses what can't be)
+    if (now >= z.nextSkill && (char)p[0x2052] > 0)
+    {
+        z.nextSkill = now + 0.5f;
+        int order[4] = { 3, 0, 1, 2 };
+        int skill = base + order[z.skillTry++ % 4];
+        char a[8];
+        sprintf_s(a, "%d", skill);
+        int before = (char)p[0x2052];
+        FakeCommand(bot, "pvpveup", a);
+        static int reports = 0;
+        if ((char)p[0x2052] < before && reports++ < 60)
+            Log("Metal Arena: bot '%s' (level %d) learns skill %d", String(F<int>(Vars(bot), EV_NETNAME)), (char)p[0x2051], skill);
+    }
+    // hurt (a third of its health or less) and no enemy close: back to the spawn (the game allows it every 3 minutes)
+    float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
+    if (now >= z.nextRet && maxHp > 0 && hp < maxHp * 0.33f)
+    {
+        z.nextRet = now + 20.0f;
+        FakeCommand(bot, "pvpveret");
+    }
+}
+
+// a visible enemy player within range (nearest), or null
+static void* MaEnemyInSight(void* bot, V3 eye, float range)
+{
+    int team = TeamOf(bot);
+    void* best = nullptr;
+    float bestD = range;
+    ForEntitiesNear(eye, range, [&](void* e) {
+        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) == team)
+            return;
+        float d = Len(Origin(e) - eye);
+        if (d < bestD && CanSee(bot, eye, e))
+        {
+            bestD = d;
+            best = e;
+        }
+    });
+    return best;
+}
+
+// the bot's base to take: the nearest its team doesn't hold, fewer teammates on it first; every base held: the one
+// the enemy is taking; none: null
+static void* MaPickBase(void* bot, V3 me, int team)
+{
+    std::map<void*, int> going;
+    for (auto& kv : g_maBots)
+        if (kv.first != bot && kv.second.base && TeamOf(kv.first) == team)
+            going[kv.second.base]++;
+    void* best = nullptr;
+    float bestScore = 1e30f;
+    for (auto& b : g_maBases)
+    {
+        int enemyTaking = team == 2 ? b.ter : b.ct;
+        bool want = b.team != team || enemyTaking > 0;
+        if (!want)
+            continue;
+        float score = Len(b.pos - me) + 700.0f * going[b.ent] + (b.team == team ? 1500.0f : 0.0f);
+        if (score < bestScore)
+        {
+            bestScore = score;
+            best = b.ent;
+        }
+    }
+    return best;
+}
+
+// the movement (botassist's frame for the bot): to its base and inside its circle; skills on enemies in sight
+static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
+{
+    setView = false;
+    if (st.ordered && st.order != ORDER_INDEPENDENT)
+        return false;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x20b0) || !g_nav.ok)
+        return false;
+    MaUpdateBases();
+    MaBot& z = g_maBots[bot];
+    float now = Now();
+    V3 me = Origin(bot), eye = Eye(bot);
+    int team = *(int*)(p + 0x6c);
+    if (F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN))
+    {
+        st.lastPos = me;
+        st.lastProgress = now;
+        return false;
+    }
+    // an enemy in sight (looked for 3 times a second): its skills now and then (the game's AI aims and shoots)
+    if (now >= z.nextLook)
+    {
+        z.nextLook = now + 0.33f;
+        void* enemy = MaEnemyInSight(bot, eye, 1500.0f);
+        if (enemy)
+        {
+            z.walk.lastSeen = now;
+            if (now >= z.nextUse && z.cls)
+            {
+                z.nextUse = now + 4.0f + Rnd() * 4.0f;
+                int base = z.cls == 'n' ? 0 : z.cls == 'h' ? 4 : 8;
+                char a[8];
+                sprintf_s(a, "%d", base + rand() % 4);
+                FakeCommand(bot, "pvpvesk", a);
+            }
+        }
+    }
+    if (now >= z.nextPick || !z.base)
+    {
+        z.nextPick = now + 2.0f;
+        z.base = MaPickBase(bot, me, team);
+    }
+    const MaBase* b = nullptr;
+    for (auto& x : g_maBases)
+        if (x.ent == z.base)
+            b = &x;
+    if (!b)
+        return false; // every base held and quiet: the game's AI hunts
+    V3 goal = b->pos;
+    float d = Len2D(b->pos - me);
+    if (d < MA_RADIUS + 40.0f && fabsf(b->pos.z - me.z) < 120.0f)
+    {
+        // inside: a spot in the circle every few seconds, so it doesn't stand still
+        if (now >= z.spotUntil || Len2D(z.spot - b->pos) > MA_RADIUS)
+        {
+            float a = Rnd() * 360.0f, r = Rnd() * MA_RADIUS * 0.8f;
+            z.spot = b->pos + V3{ cosf(a / RAD) * r, sinf(a / RAD) * r, 0 };
+            z.spotUntil = now + 2.0f + Rnd() * 2.0f;
+        }
+        goal = z.spot;
+    }
+    V3 wp;
+    if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
+    {
+        if (Len2D(goal - me) < 40.0f)
+        {
+            fwd = side = 0;
+            st.lastProgress = now;
+            return true;
+        }
+        wp = goal;
+    }
+    float wayYaw = YawOf(wp - me);
+    float maxDrop = ZCON_FREE_DROP;
+    if (me.z - 36.0f - wp.z + 32.0f > maxDrop)
+        maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
+    bool walked = GdmWalk(bot, st, z.walk, me, now, wayYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
+    if (z.walk.stuckNow && z.walk.stuck >= 6)
+    {
+        z.base = nullptr; // stuck on the way: another base
+        z.nextPick = now + 3.0f;
+        z.walk.stuck = 0;
+    }
+    return walked;
+}

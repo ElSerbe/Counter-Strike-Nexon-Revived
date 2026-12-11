@@ -3714,6 +3714,7 @@ static const int MODE_BR = 25; // Battle Rush: see modes/battle_rush.inl
 static void BrInstall(DWORD delta);
 static bool BrAddFiller(int team);
 static bool BrOwnWeapons(void* bot);
+static void MaBotThink(void* bot); // Metal Arena: see modes/metal_arena.inl
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
@@ -3789,6 +3790,11 @@ static void UpdateBuying(void* bot, BotState& st)
         return; // All Star: each character has its own weapons
     if (GameMode() == MODE_BAZOOKA)
         return; // Bazooka Battle: the mode gives the bazooka
+    if (GameMode() == 18)
+    {
+        MaBotThink(bot); // Metal Arena: the class's weapons, its skills
+        return;
+    }
     MatchBot* rb = RoomBotOf(bot, st);
     bool scenario = CoopMode();
     // room AI players buy their own loadout in every mode: chosen weapons, else random ones from their filter, else
@@ -5466,6 +5472,7 @@ static void* DetourCdecl(unsigned char* fn, int len, void* hook)
 
 #include "modes/manhunt.inl"
 
+
 // ---------------------------------------------------------------- table overrides
 // The games' data tables (Zombie Scenario's maps/ZBS_*_<map>, resource/...) are CSV files encrypted with TEA (.cso).
 // mp.dll asks for them through 0x1146cb10(table, name, encrypted); all of them end in hw.dll's .cso loader 0x027583e0
@@ -6592,6 +6599,7 @@ static void CommandFile()
 #include "modes/zombie_escape.inl"
 
 #include "modes/gun_deathmatch.inl"
+#include "modes/metal_arena.inl" // (after it: GdmWalk)
 
 #include "modes/super_soldier.inl"
 
@@ -8304,7 +8312,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
-                                  GameMode() == MODE_SS || GameMode() == MODE_PTN))
+                                  GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA))
                 {
                     if (GameMode() == MODE_ZCON)
                         ZConBotThink(fakeclient, st);
@@ -8319,6 +8327,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     if (GameMode() == MODE_ZCON   ? ZConMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_ZWAR ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
+                        : GameMode() == MODE_MA   ? MaMove(fakeclient, st, y, setView, f, sd, bt)
                                                   : GdmMove(fakeclient, st, y, setView, f, sd, bt))
                     {
                         fwd = f;
@@ -9711,6 +9720,7 @@ static DWORD WINAPI Watcher(LPVOID)
             FixScoreboard(client);
             FixUnionScoreboard(client); // modes/zombie_union.inl
             FixUnionClassIcons(client);
+            FixMetalArenaBuyMenu(client); // modes/metal_arena.inl
         }
         HMODULE ui = GetModuleHandleA("GameUI.dll");
         if (ui && uiHooked == ui && cfg.enabled)
