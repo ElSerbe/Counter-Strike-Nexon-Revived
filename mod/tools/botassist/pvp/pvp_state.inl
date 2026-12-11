@@ -297,7 +297,7 @@ static bool PvpMode()
 {
     int m = GameMode();
     if (m == 10)
-        return true; // Hidden: always (the humans' sight, hearing and memory against the nearly invisible Joker: modes/hidden.inl)
+        return g_roomOpts.advancedPvp; // Hidden: only with the room's option (user, test 3: not by default; modes/hidden.inl filters the game's AI)
     if (!g_roomOpts.advancedPvp)
         return false;
     return m >= 0 && m <= 7 && !CoopMode();

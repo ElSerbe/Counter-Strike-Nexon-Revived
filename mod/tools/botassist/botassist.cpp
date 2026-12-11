@@ -8264,6 +8264,27 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ZombieBotSkills(fakeclient);
                 if (!scenario && UnionMode(GameMode()))
                     UnionBotKeys(fakeclient); // modes/zombie_union.inl: items and the other skill keys
+                if (!scenario && GameMode() == MODE_HIDDEN)
+                {
+                    float y = aim[1], p = aim[0];
+                    unsigned short bt = buttons;
+                    bool setView = HdHumanCmd(fakeclient, y, p, bt); // modes/hidden.inl: the humans' sight of the Joker
+                    buttons = bt;
+                    if (setView)
+                    {
+                        aim[0] = p < -89.0f ? -89.0f : p > 89.0f ? 89.0f : p;
+                        aim[1] = AngleDiff(y, 0.0f);
+                        st.driven = true;
+                        float* va = (float*)(v + EV_VANGLE); // fixangle: see below
+                        float* ang = (float*)(v + EV_ANGLES);
+                        va[0] = aim[0];
+                        va[1] = aim[1];
+                        va[2] = 0;
+                        ang[0] = aim[0] / -3.0f;
+                        ang[1] = aim[1];
+                        ang[2] = 0;
+                    }
+                }
                 if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
