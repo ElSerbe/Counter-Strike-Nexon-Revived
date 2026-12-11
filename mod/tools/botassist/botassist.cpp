@@ -3715,6 +3715,7 @@ static void BrInstall(DWORD delta);
 static bool BrAddFiller(int team);
 static bool BrOwnWeapons(void* bot);
 static void MaBotThink(void* bot); // Metal Arena: see modes/metal_arena.inl
+static bool MaAimPitch(void* bot, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
@@ -8339,6 +8340,9 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                             float* ang = (float*)(v + EV_ANGLES);
                             ang[1] = aim[1];
                         }
+                        float mp;
+                        if (GameMode() == MODE_MA && MaAimPitch(fakeclient, mp))
+                            aim[0] = mp; // modes/metal_arena.inl: the robot it shoots
                     }
                 }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving

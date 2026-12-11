@@ -273,9 +273,9 @@ static void FixMetalArenaBuyMenu(HMODULE client)
 //     it (0 nobody, 1 Red/TER, 2 Blue/CT), +0xb0 its number, +0xbe/+0xbf the capture of CT/TER (0..100, taken at 70).
 //     Players within 197 u count (sqrt of 38750), each side's count against the other's.
 // botassist: each bot picks a class (by its personality, evening out its team), learns a skill whenever it has a point,
-// uses its skills on enemies it sees, goes back to the spawn when hurt, and goes to take the nearest base its team doesn't
-// hold (spread over them: fewer bots on one already being taken), standing inside the circle until it's taken; with
-// every base held it guards the one the enemy is taking, else the game's AI hunts.
+// uses its skills on enemies it sees, goes back to the spawn when hurt, takes one primary and one pistol of its class each
+// life, shoots the other team's robots and Hector, and goes where MaAssign sends it: defending a base being taken, taking
+// one the team doesn't hold (shared out over them), guarding; with nothing to do the game's AI hunts.
 static const int MODE_MA = 18;
 static const float MA_RADIUS = 150.0f; // inside the capture circle (197 u) with room to move
 struct MaBase
@@ -295,11 +295,23 @@ struct MaBot
     V3 spot{};
     float spotUntil = 0;
     GdmBot walk;
+    // weapons (one primary and one secondary of the class's table, drawn when the class is picked) given once a life
+    int primary = 0, secondary = 0;
+    bool armed = false;
+    float lastThink = -100, aliveSince = 0, armTries = 0;
+    // a robot (minion) or Hector it shoots when no enemy player is in sight
+    void* minion = nullptr;
+    float nextMinionScan = 0, aimPitch = 0;
+    bool aimPitchSet = false;
+    int fireTick = 0;
 };
 static std::map<void*, MaBot> g_maBots;
 static std::vector<MaBase> g_maBases;
 static float g_maBasesAt = -100;
 static int g_maLevel = -1;
+static std::map<void*, int> g_maMonsterTeam; // a monster's team, from its first sight (MaUpdateMonsters)
+static std::map<void*, void*> g_maTask;     // bot -> its base (MaAssign)
+static void MaUpdateMonsters();
 
 static void MaUpdateBases()
 {
@@ -309,6 +321,8 @@ static void MaUpdateBases()
         g_maLevel = g_nav.level;
         g_maBots.clear();
         g_maBasesAt = -100;
+        g_maMonsterTeam.clear();
+        g_maTask.clear();
     }
     if (now - g_maBasesAt < 0.5f && now >= g_maBasesAt)
         return;
@@ -344,6 +358,237 @@ static void MaUpdateBases()
                                  b.team == 1 ? "Red" : b.team == 2 ? "Blue" : "free", b.ter, b.ct);
         Log("Metal Arena: %d bases:%s", (int)g_maBases.size(), len ? line : "");
     }
+    MaUpdateMonsters();
+}
+
+// The robots (minions) and Hector: monsters (FL_MONSTER) the bases spawn (MachineThink 0x11386040: the monster
+// manager's spawn 0x113631a0 with the base's team, then the base's number written at private +0x1341). Their team: the
+// entity's pev->team when it is 1 or 2, else the team holding the base that spawned it when botassist first saw it (a
+// base can change hands later), Hector (model hector) nobody's: everyone shoots it.
+struct MaMonster
+{
+    void* ent;
+    int team;
+};
+static std::vector<MaMonster> g_maMonsters;
+static void MaUpdateMonsters()
+{
+    g_maMonsters.clear();
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!IsLivingMonster(e))
+            return;
+        auto it = g_maMonsterTeam.find(e);
+        if (it == g_maMonsterTeam.end())
+        {
+            unsigned char* v = Vars(e);
+            unsigned char* m = (unsigned char*)PrivateOf(e);
+            const char* model = Str(F<int>(v, 0xc8));
+            int evTeam = F<int>(v, EV_TEAM), baseId = -1, team = 0;
+            if (m && Readable(m + 0x1340, 4))
+                baseId = (char)m[0x1341];
+            bool hector = model && strstr(model, "hector");
+            if (hector)
+                team = 0;
+            else if (evTeam == 1 || evTeam == 2)
+                team = evTeam;
+            else
+                for (auto& b : g_maBases)
+                    if (b.id == baseId)
+                        team = b.team;
+            it = g_maMonsterTeam.emplace(e, team).first;
+            static int told = 0;
+            if (told++ < 12)
+                Log("Metal Arena: monster %s (model %s, pev team %d, base #%d) counted as %s", ClassName(e), model ? model : "?",
+                    evTeam, baseId, team == 1 ? "Red's" : team == 2 ? "Blue's" : "nobody's");
+        }
+        g_maMonsters.push_back({ e, it->second });
+    });
+    if (g_maMonsterTeam.size() > 400)
+    {
+        std::map<void*, int> keep;
+        for (auto& m : g_maMonsters)
+            keep[m.ent] = m.team;
+        g_maMonsterTeam.swap(keep);
+    }
+}
+
+// Who goes where (user, 2026-12-11: "they all go to the same objective at once instead of spreading over the map";
+// "when a base is being taken, someone should go and defend it"), every second for each team: first the team's bases
+// the enemy is taking or standing at (as many defenders as enemies there + 1, at least 2, at most 4), then the bases it
+// doesn't hold (2 each, 3 with enemies there), each to the nearest free bots (its current one counts 600 u nearer, so
+// bots don't swap back and forth); the rest spread over the bases it doesn't hold, one more each in turn, and with
+// every base held and quiet: one bot guarding each base, the others hunting (the game's AI).
+static float g_maTaskAt = -100;
+static void MaAssign()
+{
+    float now = Now();
+    if (now - g_maTaskAt < 1.0f && now >= g_maTaskAt)
+        return;
+    g_maTaskAt = now;
+    std::map<void*, void*> prev;
+    prev.swap(g_maTask);
+    for (int team = 1; team <= 2; team++)
+    {
+        std::vector<void*> bots;
+        for (auto& kv : g_maBots)
+            if (kv.second.cls && Alive(kv.first) && TeamOf(kv.first) == team)
+                bots.push_back(kv.first);
+        if (bots.empty())
+            continue;
+        struct Task
+        {
+            const MaBase* b;
+            int need, prio;
+        };
+        std::vector<Task> tasks;
+        for (auto& b : g_maBases)
+        {
+            int enemies = 0;
+            ForEntitiesNear(b.pos, 500.0f, [&](void* e) {
+                if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) && TeamOf(e) != team)
+                    enemies++;
+            });
+            int enemyTaking = team == 2 ? b.ter : b.ct;
+            if (b.team == team && (enemyTaking > 0 || enemies > 0))
+                tasks.push_back({ &b, max(2, min(4, enemies + 1)), 0 });
+            else if (b.team != team)
+                tasks.push_back({ &b, enemies ? 3 : 2, 1 });
+        }
+        std::set<void*> idle(bots.begin(), bots.end());
+        auto cost = [&](void* bot, const MaBase* b) {
+            float d = Len(Origin(bot) - b->pos);
+            auto it = prev.find(bot);
+            if (it != prev.end() && it->second == b->ent)
+                d -= 600.0f;
+            return d;
+        };
+        auto fill = [&](Task& t, int want) {
+            for (int k = 0; k < want && !idle.empty(); k++)
+            {
+                void* best = nullptr;
+                float bestC = 1e30f;
+                for (void* bot : idle)
+                {
+                    float c = cost(bot, t.b);
+                    if (c < bestC)
+                        bestC = c, best = bot;
+                }
+                g_maTask[best] = t.b->ent;
+                idle.erase(best);
+            }
+        };
+        for (int prio = 0; prio <= 1; prio++)
+            for (auto& t : tasks)
+                if (t.prio == prio)
+                    fill(t, t.need);
+        // the rest: one more on each base to take, in turn
+        bool any = false;
+        for (auto& t : tasks)
+            any |= t.prio == 1;
+        while (any && !idle.empty())
+            for (auto& t : tasks)
+                if (t.prio == 1 && !idle.empty())
+                    fill(t, 1);
+        if (!any)
+            for (auto& b : g_maBases)
+            {
+                if (idle.empty())
+                    break;
+                bool taken = false;
+                for (auto& kv : g_maTask)
+                    taken |= kv.second == b.ent;
+                if (!taken)
+                {
+                    Task t{ &b, 1, 2 };
+                    fill(t, 1);
+                }
+            }
+    }
+    static float nextLog = 0;
+    static int reports = 0;
+    if (now >= nextLog && reports < 30 && !g_maTask.empty())
+    {
+        nextLog = now + 30.0f;
+        reports++;
+        std::map<int, int> per;
+        for (auto& kv : g_maTask)
+            for (auto& b : g_maBases)
+                if (b.ent == kv.second)
+                    per[b.id * 10 + TeamOf(kv.first)]++;
+        char line[256];
+        int len = 0;
+        line[0] = 0;
+        for (auto& kv : per)
+            if (len < (int)sizeof(line) - 30)
+                len += sprintf_s(line + len, sizeof(line) - len, " #%d: %d %s", kv.first / 10, kv.second, kv.first % 10 == 1 ? "Red" : "Blue");
+        Log("Metal Arena: bots sent to bases:%s (the others hunt)", line);
+    }
+}
+
+// the class's weapons (classes2/ma_<class>_wpn.cso, "weapons" rows: in-game weapon ids, primaries then pistols then
+// grenades and knives; the Tanker has no pistol)
+static const int MA_PRI[3][17] = {
+    { 19, 104, 116, 82, 31, 42, 22, 69, 80, 28, 55, 81, 87, 128, 101, 133, 75 },
+    { 19, 104, 82, 5, 39, 88, 111, 59, 125, 76 },
+    { 19, 104, 82, 20, 52, 41, 73, 45, 109, 77, 79, 129, 96, 106, 115, 134 },
+};
+static const int MA_SND[3][17] = {
+    { 1, 10, 11, 16, 17, 26, 46, 56, 67, 70, 78, 84, 85, 86, 97, 99, 114 },
+    { 0 },
+    { 1, 11, 16, 17, 26, 46, 56, 84, 85, 86, 97, 99, 114, 130 },
+};
+static int MaDraw(const int* list, int n)
+{
+    int count = 0;
+    while (count < n && list[count])
+        count++;
+    return count ? list[rand() % count] : 0;
+}
+// the weapon's entity class from its in-game id: mp.dll's weapon table (the getter 0x121d3d18; vfunc +4 by id, +0xc
+// its "weapon_<name>"; GiveNamedItem gives that, as the game's own code does)
+static const char* MaWeaponClass(int id)
+{
+    if (id <= 0)
+        return nullptr;
+    __try
+    {
+        typedef void*(__cdecl * MgrFn)();
+        MgrFn get = *(MgrFn*)(0x121d3d18 + g_mpDelta);
+        void* mgr = get ? get() : nullptr;
+        if (!mgr)
+            return nullptr;
+        typedef unsigned char*(__fastcall * InfoFn)(void*, void*, int);
+        unsigned char* info = ((InfoFn)(*(void***)mgr)[1])(mgr, nullptr, id);
+        if (!info)
+            return nullptr;
+        const char* name = *(const char**)(info + 0xc);
+        if (!name || IsBadStringPtrA(name, 64) || strncmp(name, "weapon_", 7))
+            return nullptr;
+        return name;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
+// a new life: the drawn primary and secondary instead of what the game gave (the class's defaults: MP5, USP)
+static void MaArm(void* bot, MaBot& z)
+{
+    void* pl = PrivateOf(bot);
+    if (!pl)
+        return;
+    const char* pri = MaWeaponClass(z.primary);
+    const char* snd = MaWeaponClass(z.secondary);
+    std::string had1 = SlotClass(bot, 1), had2 = SlotClass(bot, 2);
+    if (pri && had1 != pri && FreeSlot(bot, 1))
+        ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(pl, nullptr, pri, 1);
+    if (snd && had2 != snd && FreeSlot(bot, 2))
+        ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(pl, nullptr, snd, 1);
+    FakeCommand(bot, "slot1");
+    static int reports = 0;
+    if (reports++ < 40)
+        Log("Metal Arena: bot '%s' takes %s (%d) and %s (%d): now %s / %s", String(F<int>(Vars(bot), EV_NETNAME)),
+            pri ? pri : "-", z.primary, snd ? snd : "-", z.secondary, SlotClass(bot, 1).c_str(), SlotClass(bot, 2).c_str());
 }
 
 // the class: Tanker for the careful, Alice for team players, Rifleman for the rest, evening out the team (no more than
@@ -391,6 +636,23 @@ static void MaBotThink(void* bot)
         Log("Metal Arena: bot '%s' plays %s", String(F<int>(Vars(bot), EV_NETNAME)),
             z.cls == 'n' ? "Rifleman" : z.cls == 'h' ? "Tanker" : "Alice");
         z.nextSkill = now + 2.0f;
+        int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
+        z.primary = MaDraw(MA_PRI[ci], 17);
+        z.secondary = MaDraw(MA_SND[ci], 17);
+        z.armed = false;
+    }
+    // a new life (no frame for a second: it was dead): its weapons once it has stood a moment
+    if (now - z.lastThink > 1.0f || now < z.lastThink)
+    {
+        z.armed = false;
+        z.aliveSince = now;
+        z.armTries = 0;
+    }
+    z.lastThink = now;
+    if (!z.armed && z.cls && now - z.aliveSince > 0.6f && now >= z.armTries)
+    {
+        MaArm(bot, z);
+        z.armed = true;
     }
     int base = z.cls == 'n' ? 0 : z.cls == 'h' ? 4 : 8;
     int clsIndex = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
@@ -455,32 +717,6 @@ static void* MaEnemyInSight(void* bot, V3 eye, float range)
     return best;
 }
 
-// the bot's base to take: the nearest its team doesn't hold, fewer teammates on it first; every base held: the one
-// the enemy is taking; none: null
-static void* MaPickBase(void* bot, V3 me, int team)
-{
-    std::map<void*, int> going;
-    for (auto& kv : g_maBots)
-        if (kv.first != bot && kv.second.base && TeamOf(kv.first) == team)
-            going[kv.second.base]++;
-    void* best = nullptr;
-    float bestScore = 1e30f;
-    for (auto& b : g_maBases)
-    {
-        int enemyTaking = team == 2 ? b.ter : b.ct;
-        bool want = b.team != team || enemyTaking > 0;
-        if (!want)
-            continue;
-        float score = Len(b.pos - me) + 700.0f * going[b.ent] + (b.team == team ? 1500.0f : 0.0f);
-        if (score < bestScore)
-        {
-            bestScore = score;
-            best = b.ent;
-        }
-    }
-    return best;
-}
-
 // the movement (botassist's frame for the bot): to its base and inside its circle; skills on enemies in sight
 static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
 {
@@ -532,15 +768,58 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             }
         }
     }
-    if (now >= z.nextPick || !z.base)
+    MaAssign();
     {
-        z.nextPick = now + 2.0f;
-        z.base = MaPickBase(bot, me, team);
+        auto it = g_maTask.find(bot);
+        z.base = it != g_maTask.end() ? it->second : nullptr;
     }
+    // no enemy player in sight: an enemy robot or Hector in sight is shot (the game's AI only shoots players)
+    z.aimPitchSet = false;
+    bool shooting = false;
+    float shootYaw = 0;
+    if (now - z.walk.lastSeen > 0.6f)
+    {
+        if (now >= z.nextMinionScan || (z.minion && !IsLivingMonster(z.minion)))
+        {
+            z.nextMinionScan = now + 0.3f;
+            void* best = nullptr;
+            float bestD = 1800.0f;
+            for (auto& m : g_maMonsters)
+            {
+                if (m.team == team || !IsLivingMonster(m.ent))
+                    continue;
+                float d2 = Len(Center(m.ent) - eye);
+                if (d2 < bestD && CanSee(bot, eye, m.ent))
+                    bestD = d2, best = m.ent;
+            }
+            z.minion = best;
+        }
+        if (z.minion && IsLivingMonster(z.minion))
+        {
+            V3 to = AimPoint(z.minion) - eye;
+            shootYaw = YawOf(to);
+            z.aimPitch = PitchOf(to);
+            z.aimPitchSet = true;
+            shooting = true;
+        }
+    }
+    else
+        z.minion = nullptr;
     const MaBase* b = nullptr;
     for (auto& x : g_maBases)
         if (x.ent == z.base)
             b = &x;
+    if (!b && shooting)
+    {
+        // nothing to go to but a robot to shoot: stand and shoot
+        viewYaw = shootYaw;
+        setView = true;
+        fwd = side = 0;
+        float* va = (float*)(Vars(bot) + EV_VANGLE);
+        if (fabsf(AngleDiff(va[1], shootYaw)) < 8.0f && (++z.fireTick & 1))
+            buttons |= IN_ATTACK;
+        return true;
+    }
     if (!b)
         return false; // every base held and quiet: the game's AI hunts
     V3 goal = b->pos;
@@ -571,12 +850,34 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     float maxDrop = ZCON_FREE_DROP;
     if (me.z - 36.0f - wp.z + 32.0f > maxDrop)
         maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
+    if (shooting)
+    {
+        viewYaw = shootYaw; // walks on while looking at the robot (GdmWalk moves relative to the view)
+        z.walk.lastSeen = now - 0.7f;
+    }
     bool walked = GdmWalk(bot, st, z.walk, me, now, wayYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
+    if (shooting)
+    {
+        viewYaw = shootYaw;
+        setView = true;
+        float* va = (float*)(Vars(bot) + EV_VANGLE);
+        if (fabsf(AngleDiff(va[1], shootYaw)) < 8.0f && (++z.fireTick & 1))
+            buttons |= IN_ATTACK;
+    }
     if (z.walk.stuckNow && z.walk.stuck >= 6)
     {
-        z.base = nullptr; // stuck on the way: another base
-        z.nextPick = now + 3.0f;
+        g_maTask.erase(bot); // stuck on the way: picked again on the next sharing out
         z.walk.stuck = 0;
     }
     return walked;
+}
+
+// the pitch for the robot it shoots (botassist.cpp after MaMove: the movement sets only the yaw)
+static bool MaAimPitch(void* bot, float& pitch)
+{
+    auto it = g_maBots.find(bot);
+    if (it == g_maBots.end() || !it->second.aimPitchSet)
+        return false;
+    pitch = it->second.aimPitch;
+    return true;
 }
