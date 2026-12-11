@@ -3715,6 +3715,7 @@ static void BrInstall(DWORD delta);
 static bool BrAddFiller(int team);
 static bool BrOwnWeapons(void* bot);
 static void MaBotThink(void* bot); // Metal Arena: see modes/metal_arena.inl
+static void MaFriendlyFire(void* bot, unsigned short& buttons); // Metal Arena: see modes/metal_arena.inl
 static bool MaAim(void* bot, float& yaw, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
@@ -8334,7 +8335,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                     float y = aim[1], f = fwd, sd = side;
                     unsigned short bt = buttons;
-                    bool setView = false;
+                    bool setView = false, moved = false;
                     if (GameMode() == MODE_ZCON   ? ZConMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_ZWAR ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
@@ -8350,21 +8351,30 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                             float* ang = (float*)(v + EV_ANGLES);
                             ang[1] = aim[1];
                         }
-                        float my, mp;
-                        if (GameMode() == MODE_MA && MaAim(fakeclient, my, mp))
+                        moved = true;
+                    }
+                    float my, mp;
+                    if (GameMode() == MODE_MA && MaAim(fakeclient, my, mp))
+                    {
+                        // modes/metal_arena.inl: the robot it shoots, where the game shoots (fixangle: v_angle); the
+                        // game's AI walking (MaMove false): its moves turned from its view to this one
+                        if (!moved)
                         {
-                            // modes/metal_arena.inl: the robot it shoots, where the game shoots (fixangle: v_angle)
-                            aim[0] = mp;
-                            aim[1] = my;
-                            float* va = (float*)(v + EV_VANGLE);
-                            float* ang = (float*)(v + EV_ANGLES);
-                            va[0] = mp;
-                            va[1] = my;
-                            va[2] = 0;
-                            ang[0] = mp / -3.0f;
-                            ang[1] = my;
-                            st.driven = true;
+                            float d = (my - aim[1]) / RAD, c = cosf(d), s = sinf(d);
+                            float f2 = fwd * c - side * s, s2 = fwd * s + side * c;
+                            fwd = f2;
+                            side = s2;
                         }
+                        aim[0] = mp;
+                        aim[1] = my;
+                        float* va = (float*)(v + EV_VANGLE);
+                        float* ang = (float*)(v + EV_ANGLES);
+                        va[0] = mp;
+                        va[1] = my;
+                        va[2] = 0;
+                        ang[0] = mp / -3.0f;
+                        ang[1] = my;
+                        st.driven = true;
                     }
                 }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
@@ -8435,6 +8445,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         buttons |= IN_DUCK;
     if (dbg && !dbg->pvpControl && !PvpMode()) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && GameMode() == MODE_MA) // modes/metal_arena.inl: not at its own side's robots and turrets
+        __try { MaFriendlyFire(fakeclient, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
     // bot_stop and an emotion playing (bot_emotes.inl): last, over every mode's driving
     __try

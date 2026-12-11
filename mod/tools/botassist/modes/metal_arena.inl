@@ -316,8 +316,15 @@ struct MaBot
     float minionDist = 1e9f;
     float nextAmmo = 0, ammoRetAt = -100, nextDiag = 0;
     int armFails = 0;
+    // the game's AI sent to the goal (MaGoTo): the last order, failed orders, botassist's own walk until
+    float goAt = -100, ownWalkUntil = -100, goFailAt = -100;
+    int goFails = 0;
+    float deadSince = -1, nextSel = 0; // dead in the match (MaDeadWatch: its class picked again)
+    float friendlySince = -1;          // aiming at its own side (MaFriendlyFire)
 };
 static std::map<void*, MaBot> g_maBots;
+static std::map<void*, int> g_maTurretTeam; // a base turret (pvpve_turret) -> its team, by the nearest spawn point
+static std::map<void*, float> g_maHector;   // Hector -> the health botassist gave it
 static std::vector<MaBase> g_maBases;
 static float g_maBasesAt = -100;
 static int g_maLevel = -1;
@@ -345,6 +352,8 @@ static void MaUpdateBases()
         g_maTask.clear();
         g_maTaskPrio.clear();
         g_maContacts.clear();
+        g_maTurretTeam.clear();
+        g_maHector.clear();
     }
     if (now - g_maBasesAt < 0.5f && now >= g_maBasesAt)
         return;
@@ -396,6 +405,7 @@ struct MaMonster
     int team;
 };
 static std::vector<MaMonster> g_maMonsters;
+static const float MA_HECTOR_HEALTH = 0.45f;
 static void MaUpdateMonsters()
 {
     g_maMonsters.clear();
@@ -412,9 +422,24 @@ static void MaUpdateMonsters()
             team = evTeam;
         else
             return; // a robot with no team: not shot
-        static int told = 0;
-        if (hector && told++ < 4)
-            Log("Metal Arena: Hector (model %s) is out", model);
+        // Hector with less health (user, test of 99d2708: "the boss has too much health and killing it seems to win the
+        // match: lower it so it can be killed before reaching 500 points"): MA_HECTOR_HEALTH of what the game gave it,
+        // once a life (a reused entity with more health than botassist left it: a new Hector)
+        if (hector && Alive(e))
+        {
+            float hp = F<float>(v, EV_HEALTH);
+            auto h = g_maHector.find(e);
+            if (h == g_maHector.end() || hp > h->second + 1.0f)
+            {
+                float less = hp * MA_HECTOR_HEALTH;
+                F<float>(v, EV_HEALTH) = less;
+                F<float>(v, 0x1dc) = less; // max health
+                g_maHector[e] = less;
+                static int told = 0;
+                if (told++ < 6)
+                    Log("Metal Arena: Hector (model %s) is out: health %.0f -> %.0f", model, hp, less);
+            }
+        }
         g_maMonsters.push_back({ e, team });
     });
 }
@@ -808,6 +833,61 @@ static void* MaEnemyInSight(void* bot, V3 eye, float range)
     return best;
 }
 
+// The game's own AI to a goal (user, test of 99d2708: "too linear, they don't take cover; give them a goal and let them
+// path and do their things like the normal AI, with our fixes"). CCSBot::MoveTo (0x1130f020, thiscall bot, Vector*,
+// route type; mp.dll: the goal into its MoveTo state +0x3890 (+0x3894 goal, +0x38a0 route), then SetState 0x1130f070,
+// whose "SetState: %s -> %s" names it): the bot walks there on the game's paths and fights, takes cover and retreats as
+// the game's AI does; when it's done with a fight (Idle or Hunt) it's sent again. Not while it attacks (+0x3960). Only
+// for the game's bots (CCSBot's vtable); a bot the order doesn't take (no path) walks botassist's way for 5 s.
+static const DWORD MP_BOT_MOVETO = 0x1130f020, MP_CCSBOT_VTABLE = 0x1193dcc8;
+static bool g_maMoveToBroken = false;
+static bool MaGoTo(void* bot, MaBot& z, V3 goal, float now)
+{
+    if (g_maMoveToBroken || (now < z.ownWalkUntil && now >= z.ownWalkUntil - 10.0f))
+        return false;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x3970) || *(DWORD*)p != MP_CCSBOT_VTABLE + g_mpDelta)
+        return false;
+    if (p[0x3960])
+        return true; // fighting: the game's AI
+    unsigned char* state = *(unsigned char**)(p + 0x3958);
+    V3 cur = *(V3*)(p + 0x3894);
+    if (state == p + 0x3890 && Len(cur - goal) < 64.0f)
+        return true;
+    if (now - z.goAt < 0.4f && now >= z.goAt)
+        return true;
+    z.goAt = now;
+    float pos[3] = { goal.x, goal.y, goal.z };
+    typedef void(__fastcall * MoveToFn)(void* bot, void* edx, const float* pos, int route);
+    __try
+    {
+        ((MoveToFn)(MP_BOT_MOVETO + g_mpDelta))(p, nullptr, pos, rand() % 3 == 0 ? 1 : 0); // a third the safest way
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        g_maMoveToBroken = true;
+        Log("Metal Arena: the game's MoveTo faulted: botassist walks the bots");
+        return false;
+    }
+    if (*(unsigned char**)(p + 0x3958) != p + 0x3890)
+    {
+        if (now - z.goFailAt > 6.0f || now < z.goFailAt)
+            z.goFails = 0;
+        z.goFailAt = now;
+        if (++z.goFails >= 3)
+        {
+            z.goFails = 0;
+            z.ownWalkUntil = now + 5.0f;
+            static int told = 0;
+            if (told++ < 20)
+                Log("Metal Arena: bot '%s' can't be sent to (%.0f %.0f %.0f) by the game's AI: botassist walks it 5 s",
+                    String(F<int>(Vars(bot), EV_NETNAME)), goal.x, goal.y, goal.z);
+            return false;
+        }
+    }
+    return true;
+}
+
 // the movement (botassist's frame for the bot): to its base and inside its circle; skills on enemies in sight
 static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
 {
@@ -1037,13 +1117,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     else
         z.helping = nullptr;
     if (!b && !helping)
-    {
-        // nothing to go to but a robot to shoot: stand and shoot
-        fwd = side = 0;
-        viewYaw = z.aimYaw;
-        setView = true;
-        return true;
-    }
+        return false; // nothing to go to but a robot to shoot: the game's AI moves, botassist aims (MaAim)
     if (!helping && b)
     {
         // The way there (user: "they don't go different ways"): a new base, or a new life, far enough: 6 times in 10 a
@@ -1075,6 +1149,13 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             }
             goal = z.spot;
         }
+    }
+    if (MaGoTo(bot, z, goal, now))
+    {
+        // the game's AI walks there; a robot is aimed at over it (botassist.cpp: MaAim, its moves turned to the new view)
+        st.lastPos = me;
+        st.lastProgress = now;
+        return false;
     }
     V3 wp;
     if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
@@ -1125,6 +1206,143 @@ static bool MaAim(void* bot, float& yaw, float& pitch)
     yaw = AngleDiff(it->second.aimYaw, 0.0f);
     pitch = it->second.aimPitch < -89.0f ? -89.0f : it->second.aimPitch > 89.0f ? 89.0f : it->second.aimPitch;
     return true;
+}
+
+// A base turret's team (pvpve_turret, models/guardian.mdl: pev->team 0): the team of the spawn point nearest to it
+// (info_player_start: Blue/CT, info_player_deathmatch: Red/T); 0 when none is within 2500 u.
+static int MaTurretTeam(void* e)
+{
+    auto it = g_maTurretTeam.find(e);
+    if (it != g_maTurretTeam.end())
+        return it->second;
+    V3 at = Origin(e);
+    int team = 0;
+    float best = 2500.0f;
+    ForEntitiesNear(at, 2500.0f, [&](void* s) {
+        const char* c = ClassName(s);
+        int t = !strcmp(c, "info_player_start") ? 2 : !strcmp(c, "info_player_deathmatch") ? 1 : 0;
+        float d = Len(Origin(s) - at);
+        if (t && d < best)
+            best = d, team = t;
+    });
+    g_maTurretTeam[e] = team;
+    static int told = 0;
+    if (told++ < 6)
+        Log("Metal Arena: base turret at (%.0f %.0f %.0f) belongs to %s", at.x, at.y, at.z,
+            team == 1 ? "Red" : team == 2 ? "Blue" : "nobody known (never shot)");
+    return team;
+}
+
+// Not at its own side (user, test of 99d2708: "a giant turret, the nexus of each side: the bots don't tell whether it's
+// theirs, so our bots keep shooting our base's"): the trigger let go when the line of fire (the view written last)
+// meets the bot's own team's robot or its base turret (or a turret of no known team); the game's AI still attacking it
+// after half a second is sent back to Idle (CCSBot::Idle 0x1130ef60: the enemy dropped), and MaMove sends it on.
+static const DWORD MP_BOT_IDLE = 0x1130ef60;
+static void MaFriendlyFire(void* bot, unsigned short& buttons)
+{
+    if (!(buttons & IN_ATTACK))
+        return;
+    auto it = g_maBots.find(bot);
+    if (it == g_maBots.end())
+        return;
+    MaBot& z = it->second;
+    unsigned char* v = Vars(bot);
+    float* va = (float*)(v + EV_VANGLE);
+    V3 eye = Eye(bot);
+    TraceResult tr;
+    Trace(eye, eye + Forward(va[0], va[1]) * 4000.0f, bot, 0, tr);
+    void* e = tr.pHit;
+    if (!e || e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_MONSTER) || (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+    {
+        z.friendlySince = -1;
+        return;
+    }
+    int team = TeamOf(bot);
+    const char* c = ClassName(e);
+    bool own = false;
+    if (!strcmp(c, "pvpve_turret"))
+    {
+        int t = MaTurretTeam(e);
+        own = t == 0 || t == team;
+    }
+    else
+    {
+        int t = F<int>(Vars(e), EV_TEAM);
+        own = (t == 1 || t == 2) && t == team;
+    }
+    if (!own)
+    {
+        z.friendlySince = -1;
+        return;
+    }
+    buttons &= ~IN_ATTACK;
+    float now = Now();
+    if (z.friendlySince < 0 || now < z.friendlySince)
+        z.friendlySince = now;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (now - z.friendlySince > 0.5f && p && Readable(p, 0x3970) && *(DWORD*)p == MP_CCSBOT_VTABLE + g_mpDelta && p[0x3960])
+    {
+        z.friendlySince = now;
+        __try
+        {
+            ((void(__fastcall*)(void*))(MP_BOT_IDLE + g_mpDelta))(p);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+        static int told = 0;
+        if (told++ < 20)
+            Log("Metal Arena: bot '%s' was shooting its own side's %s: told to stop", String(F<int>(v, EV_NETNAME)), c);
+    }
+}
+
+// Bots dead at the start for a minute (user, test of 99d2708 again: the round's wait was 22 s and cut, the bots still
+// stood ~60 s, with no frame of theirs in the log: dead, not held still). A bot that picked its class when it joined and
+// died with the round's restart may need to pick it again to come back (the game's own pick comes after a minute):
+// dead 10 s, its class is sent again every 5 s ("selpvpve"), and the dead are counted in the log.
+static void MaDeadWatch(float now)
+{
+    static float nextLog = 0;
+    static int logs = 0;
+    int dead = 0, alive = 0;
+    for (auto& kv : g_maBots)
+    {
+        void* bot = kv.first;
+        MaBot& z = kv.second;
+        unsigned char* v = Vars(bot);
+        if (!z.cls || !(F<int>(v, EV_FLAGS) & FL_FAKECLIENT))
+            continue;
+        if (Alive(bot))
+        {
+            alive++;
+            z.deadSince = -1;
+            continue;
+        }
+        dead++;
+        if (z.deadSince < 0 || now < z.deadSince)
+        {
+            z.deadSince = now;
+            z.nextSel = now + 10.0f; // (a respawn of the game's own comes sooner)
+        }
+        if (now >= z.nextSel)
+        {
+            z.nextSel = now + 5.0f;
+            char a[2] = { z.cls, 0 };
+            FakeCommand(bot, "selpvpve", a);
+            static int told = 0;
+            unsigned char* p = (unsigned char*)PrivateOf(bot);
+            if (told++ < 30)
+                Log("Metal Arena: bot '%s' dead %.0f s (dead flag %d, +0xf74 %.1f, now %.1f): its class picked again",
+                    String(F<int>(v, EV_NETNAME)), now - z.deadSince, F<int>(v, EV_DEADFLAG),
+                    p ? *(float*)(p + 0xf74) : -1.0f, now);
+        }
+    }
+    if (dead && now >= nextLog && logs < 30)
+    {
+        nextLog = now + 10.0f;
+        logs++;
+        Log("Metal Arena: %d bots dead, %d alive", dead, alive);
+    }
 }
 
 // The wait at the start (user, test of b68d6bf: "the bots don't move until a minute has passed; they should move after
@@ -1236,6 +1454,7 @@ static void MaWatch()
         return;
     MaUpdateBases(); // the bases and the robots (twice a second), with or without bots
     MaFreezeWatch();
+    MaDeadWatch(Now());
     if (g_maSoundsMap.empty() || g_maSoundsMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
         return;
     float now = Now();
