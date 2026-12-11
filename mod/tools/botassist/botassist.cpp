@@ -9635,6 +9635,7 @@ static void AskForFineTimer()
         t ? ", kept while the window is hidden" : "");
 }
 
+static void InstallUnionPanelReload(); // modes/zombie_union_texts.inl
 static DWORD WINAPI Watcher(LPVOID)
 {
     AskForFineTimer();
@@ -9659,6 +9660,7 @@ static DWORD WINAPI Watcher(LPVOID)
             }
         }
         InstallModelAliases(); // weapons this client has no model for
+        InstallUnionPanelReload(); // modes/zombie_union_texts.inl: the team panels loaded before botassist
         HMODULE client = GetModuleHandleA("client.dll");
         if (client && client != clientFixed)
         {

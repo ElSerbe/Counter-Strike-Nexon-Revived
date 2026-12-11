@@ -435,4 +435,130 @@ static const std::vector<unsigned char>* UnionTextData(void* self, const char* n
     result.swap(out);
     return &result;
 }
+// The team panels already loaded (test 5, 2026-12-11: the loading tip came out in English, the team panel still Korean):
+// botassist is loaded with the sound system, after client.dll, whose HUD makes the panels' pictures at its start
+// (vgui's Bitmap uploads in GetSize), so they were read before the file hook was in. hw.dll's EngineSurface reads a
+// picture file with its vtable slot 0x8c (0x024ae280: id, name, size, filter, force reload, ?; ret 0x18), skipped when
+// the id is loaded unless forced. It is hooked: on its first call after botassist is in (on the game's thread, with
+// the GL context: a picture first drawn in the menus), the four panels' textures are found and read again, forced,
+// so the file hook serves them in English. A panel's texture id is found in its Bitmap (client.dll's scheme manager,
+// DAT_03e3b380, GetImage at +0x14 returns the cached one) as the first field that is a loaded texture
+// (0x024aac70 by id: [id, width, height]) of the picture's size. The call's size/filter arguments are this call's.
+static const DWORD HW_ES_VTABLE = 0xeebef4, HW_ES_SET_TEXTURE_FILE = 0x7ae280, HW_ES_TEXTURE_OF = 0x7aac70,
+                   CL_SCHEME_MANAGER = 0x253b380;
+typedef void(__fastcall* EsSetTextureFileFn)(void* self, void* edx, int id, const char* name, int size, int filter,
+                                              int force, int p7);
+typedef int*(__fastcall* EsTextureOfFn)(void* self, void* edx, int id);
+static EsSetTextureFileFn g_esSetTextureFile = nullptr;
+static EsTextureOfFn g_esTextureOf = nullptr;
+static int g_utReloadTries = 0;
+static bool g_utReloadDone = false;
+
+// a thiscall through a vtable whose argument count isn't certain: esp is put back after it
+static void* UtCallKeepEsp(void* fn, void* self, const char* name)
+{
+    void* r = nullptr;
+    __asm {
+        push esi
+        mov esi, esp
+        push 0
+        push 0
+        push name
+        mov ecx, self
+        call fn
+        mov esp, esi
+        pop esi
+        mov r, eax
+    }
+    return r;
+}
+
+static void UtReloadPanels(void* es, int size, int filter, int p7)
+{
+    HMODULE client = GetModuleHandleA("client.dll");
+    void* sm = client ? *(void**)((unsigned char*)client + CL_SCHEME_MANAGER) : nullptr;
+    if (!sm || !Readable(sm, 4) || !Readable(*(void***)sm + 5, 4))
+    {
+        if (++g_utReloadTries < 200)
+            return; // the client not up yet: next call
+        g_utReloadDone = true;
+        Log("Zombie Union: client.dll's scheme manager not found: the team panels stay as loaded");
+        return;
+    }
+    g_utReloadDone = true;
+    void* getImage = (*(void***)sm)[0x14 / 4];
+    static const char* panels[] = { "resource/zombi/ct_tdm", "resource/zombi/tr_tdm", "resource/zombi/ct_odm",
+                                    "resource/zombi/tr_odm" };
+    int done = 0;
+    for (const char* name : panels)
+    {
+        std::string file = std::string(name) + ".tga";
+        const std::vector<unsigned char>* data = UnionTextData(g_fsSelf, file.c_str(), nullptr);
+        if (!data || data->size() < 18)
+            continue; // not the Korean picture (or no file system): left as it is
+        int w = (*data)[12] | (*data)[13] << 8, h = (*data)[14] | (*data)[15] << 8;
+        unsigned char* img = (unsigned char*)UtCallKeepEsp(getImage, sm, name);
+        int id = 0;
+        for (int off = 4; img && Readable(img, 0x40) && off < 0x40 && !id; off += 4)
+        {
+            int c = *(int*)(img + off);
+            if (c <= 0 || c > 0x100000)
+                continue;
+            int* t = g_esTextureOf(es, nullptr, c);
+            if (t && Readable(t, 12) && t[0] == c && t[1] == w && t[2] == h)
+                id = c;
+        }
+        if (!id)
+        {
+            Log("Zombie Union: %s isn't loaded yet (it will be read in English when it is)", name);
+            continue;
+        }
+        g_esSetTextureFile(es, nullptr, id, name, size, filter, 1, p7);
+        done++;
+        Log("Zombie Union: %s (texture %d, %dx%d) read again, in English", name, id, w, h);
+    }
+    Log("Zombie Union: %d of 4 team panels loaded before botassist read again", done);
+}
+
+static void __fastcall HookedEsSetTextureFile(void* self, void* edx, int id, const char* name, int size, int filter,
+                                              int force, int p7)
+{
+    g_esSetTextureFile(self, edx, id, name, size, filter, force, p7);
+    if (g_utReloadDone || !g_fsOpen || !g_fsSelf)
+        return;
+    __try
+    {
+        UtReloadPanels(self, size, filter, p7);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        g_utReloadDone = true;
+        Log("Zombie Union: reading the team panels again failed (exception): they stay as loaded");
+    }
+}
+
+// botassist.cpp's watcher loop, after the file hook
+static void InstallUnionPanelReload()
+{
+    static bool done = false;
+    HMODULE hw = done ? NULL : GetModuleHandleA("hw.dll");
+    if (!hw)
+        return;
+    done = true;
+    unsigned char* base = (unsigned char*)hw;
+    void** slot = (void**)(base + HW_ES_VTABLE + 0x8c);
+    if (!Readable(slot, 4) || *slot != base + HW_ES_SET_TEXTURE_FILE)
+    {
+        Log("Zombie Union: hw.dll's picture loading isn't the expected one: the team panels can't be read again");
+        return;
+    }
+    g_esSetTextureFile = (EsSetTextureFileFn)*slot;
+    g_esTextureOf = (EsTextureOfFn)(base + HW_ES_TEXTURE_OF);
+    DWORD old;
+    VirtualProtect(slot, 4, PAGE_READWRITE, &old);
+    *slot = (void*)HookedEsSetTextureFile;
+    VirtualProtect(slot, 4, old, &old);
+    Log("Zombie Union: the team panels loaded before botassist are read again in English at the next picture loaded");
+}
+
 #endif

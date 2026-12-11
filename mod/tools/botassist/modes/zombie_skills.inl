@@ -71,6 +71,17 @@ struct ZsBot
 };
 static std::map<void*, ZsBot> g_zs;
 
+// whom a zombie bot goes for: the humans; in Zombie Union (11/13) the other team, humans and zombies alike (both
+// teams have zombies there: test 2026-12-11, zombies went for their own team's humans)
+static int TeamOf(void* e);
+static bool ZsEnemy(void* bot, void* e, unsigned char* q)
+{
+    int m = GameMode();
+    if (m == 11 || m == 13)
+        return TeamOf(e) != TeamOf(bot);
+    return q[ZS_ZOMBIE] == 0;
+}
+
 static bool ZombieSkillsMode(int mode)
 {
     // their own skills or their own bot code
@@ -128,7 +139,7 @@ static void ZombieBotSkills(void* bot)
         if (e == bot || !(F<int>(ev, EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
         unsigned char* q = (unsigned char*)PrivateOf(e);
-        if (!q || !Readable(q, 0x2200) || q[ZS_ZOMBIE])
+        if (!q || !Readable(q, 0x2200) || !ZsEnemy(bot, e, q))
             return;
         float d = Len(Origin(e) - me);
         if (d < 250.0f)
@@ -230,7 +241,7 @@ static bool ZombieBombStep(void* bot, BotState& st, unsigned char* v, float* aim
             if (e == bot || !(F<int>(ev, EV_FLAGS) & FL_CLIENT) || !Alive(e))
                 return;
             unsigned char* q = (unsigned char*)PrivateOf(e);
-            if (!q || !Readable(q, 0x2200) || q[ZS_ZOMBIE])
+            if (!q || !Readable(q, 0x2200) || !ZsEnemy(bot, e, q))
                 return;
             float d = Len(Origin(e) - me);
             if (d < 300.0f || d >= bestD || !CanSee(bot, eye, e))

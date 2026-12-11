@@ -135,7 +135,9 @@ static bool ZombieFleeMode()
 {
     int m = GameMode();
     return cfg.zombieFlee && ZombieMode(m) && !CoopMode() && m != MODE_ZOMBIE_GIANT && m != MODE_ZHE && m != MODE_ZCON &&
-           m != MODE_ZWAR;
+           m != MODE_ZWAR && m != 11 && m != 13; // not Zombie Union: both teams have zombies and humans, so a zombie may
+    // be a teammate (test 2026-12-11: bots backed into corners from their own zombies and shot at them); the stock
+    // AI's team check plays it
 }
 
 // the living humans of the bot's side (not zombies), other than the bot, within `range`

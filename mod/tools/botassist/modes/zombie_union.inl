@@ -321,8 +321,46 @@ static void InstallUnionCommand(DWORD delta)
 // fix, was reached in 20 s and ended the match after one round.) Annihilation (13) plays for rounds and its
 // game-over check (0x114610a0) doesn't read this limit.
 static const int UNION_SCORE_LIMIT = 120, CSO_WIN_LIMIT = 0x4fc;
+// Buying (test 2026-12-11: "as a human only the weapons show, one weapon, no ammo or armor"): the game buys ammo and
+// armor only in a buy zone (player +0xe88 bit 0, the signal raised at +0xe84 by func_buyzone's touch), and a respawned
+// human is far from one. Every frame, a living human of either team is in a buy zone wherever it stands.
+static void UnionBuyAnywhere()
+{
+    int m = GameMode();
+    if (m != 11 && m != 13)
+        return;
+    static int told = -1;
+    static std::vector<void*> players; // the clients, looked up again twice a second (the signal is raised every frame)
+    static float listedAt = -1;
+    float now = Now();
+    if (now < listedAt || now - listedAt > 0.5f)
+    {
+        listedAt = now;
+        players.clear();
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            if (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT)
+                players.push_back(e);
+        });
+    }
+    for (void* e : players)
+    {
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
+            continue;
+        unsigned char* q = (unsigned char*)PrivateOf(e);
+        if (!q || !Readable(q, 0x2170) || q[0x2166])
+            continue;
+        *(unsigned*)(q + 0xe84) |= 1;
+    }
+    if (told != g_nav.level)
+    {
+        told = g_nav.level;
+        Log("Zombie Union: humans buy (weapons, ammo, armor) anywhere on the map");
+    }
+}
+
 static void UnionWatch()
 {
+    UnionBuyAnywhere();
     if (GameMode() != 11)
         return;
     unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
