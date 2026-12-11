@@ -6587,6 +6587,7 @@ static void CommandFile()
 #include "modes/item_battle.inl"
 #include "modes/bazooka.inl"
 #include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
+#include "modes/hidden.inl" // Hidden (10): the Joker and the Betrayer played by bots
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
@@ -8224,7 +8225,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
-                                  UnionMode(GameMode())))
+                                  UnionMode(GameMode()) || GameMode() == MODE_HIDDEN))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8232,6 +8233,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_ITEM ? DriveItem(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_BR   ? DriveBattleRush(fakeclient, st, y, p, f, sd, bt)
                         : UnionMode(GameMode())   ? DriveUnionBox(fakeclient, st, y, p, f, sd, bt) // modes/zombie_union.inl
+                        : GameMode() == MODE_HIDDEN ? DriveHidden(fakeclient, st, y, p, f, sd, bt) // modes/hidden.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;

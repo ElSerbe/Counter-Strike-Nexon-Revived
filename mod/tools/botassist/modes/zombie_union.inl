@@ -369,11 +369,49 @@ struct UnionRefill
 };
 static std::vector<UnionRefill> g_unionRefills;
 
+// Test 8 (2026-12-11): "when I take the same class several times I suddenly spawn with a pistol and that's it; it doesn't
+// buy anything, not even the set's own pistol". The command log keeps only the first of each command, so a repeated
+// set's item_<id> never showed. Now in 10/11/13 every buy-related command is logged, and the guns a person bought in
+// a life are kept: one who is alive as a human 2.5 s after spawning with nothing in the primary slot and no item_ in
+// this life gets the last life's guns bought again (whatever the menu failed to send).
+struct UnionPerson
+{
+    void* player = nullptr;
+    bool alive = false, boughtThisLife = false, rebought = false;
+    float spawnAt = 0;
+    std::vector<std::string> lastBuys, buys; // last life's guns, this life's
+};
+static std::vector<UnionPerson> g_unionPersons;
+
+static UnionPerson& UnionPersonOf(void* player)
+{
+    for (auto& u : g_unionPersons)
+        if (u.player == player)
+            return u;
+    g_unionPersons.push_back(UnionPerson());
+    g_unionPersons.back().player = player;
+    return g_unionPersons.back();
+}
+
 static void UnionPlayerCommand(void* player, const std::string& c)
 {
     int m = GameMode();
-    if ((m != 11 && m != 13) || c.compare(0, 5, "item_") != 0)
+    if (m != 10 && m != 11 && m != 13)
         return;
+    bool buy = c.compare(0, 5, "item_") == 0;
+    static int logged = 0;
+    if ((buy || c == "respawn" || c == "rpn" || c == "selhz" || c == "rebuy_in" || c == "cl_rebuy" || c == "cl_prebuy" ||
+         c == "client_buy_close" || c == "joinclass" || c == "buy" || c == "buyequip") && logged++ < 300)
+    {
+        const char* a1 = g_CmdArgv(1);
+        Log("Zombie Union: person's buy command %s %s (mode %d, alive %d)", c.c_str(), a1 ? a1 : "", m, Alive(player) ? 1 : 0);
+    }
+    UnionPersonOf(player); // known from now on (its spawns are watched)
+    if (m == 10 || !buy)
+        return;
+    UnionPerson& u = UnionPersonOf(player);
+    u.boughtThisLife = true;
+    u.buys.push_back(c);
     for (auto& r : g_unionRefills)
         if (r.player == player)
         {
@@ -383,8 +421,75 @@ static void UnionPlayerCommand(void* player, const std::string& c)
     g_unionRefills.push_back({ player, Now() + 0.3f });
 }
 
+static bool UnionHasPrimary(void* e)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(e);
+        return pl && Readable(pl + PLAYER_ITEMS + 16, 8) && ItemHandle(pl + PLAYER_ITEMS + 16) != nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return true;
+    }
+}
+
+static void UnionSpawnWatch()
+{
+    int m = GameMode();
+    if (m != 11 && m != 13)
+    {
+        g_unionPersons.clear();
+        return;
+    }
+    static float checkAt = 0;
+    float now = Now();
+    if (now < checkAt && checkAt - now < 1.0f)
+        return;
+    checkAt = now + 0.25f;
+    for (auto& u : g_unionPersons)
+    {
+        void* e = u.player;
+        bool alive = (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e);
+        if (alive && !u.alive)
+        {
+            u.spawnAt = now;
+            if (!u.buys.empty())
+                u.lastBuys = u.buys;
+            u.buys.clear();
+            u.boughtThisLife = u.rebought = false;
+        }
+        u.alive = alive;
+        if (!alive || u.boughtThisLife || u.rebought || now - u.spawnAt < 2.5f)
+            continue;
+        unsigned char* q = (unsigned char*)PrivateOf(e);
+        if (!q || !Readable(q, 0x2170) || q[0x2166])
+            continue;
+        u.rebought = true;
+        if (UnionHasPrimary(e))
+            continue;
+        if (u.lastBuys.empty())
+        {
+            Log("Zombie Union: the person spawned with no gun and the menu sent no purchase (nothing bought before to repeat)");
+            continue;
+        }
+        std::string list;
+        *(unsigned*)(q + 0xe84) |= 1;
+        for (auto& b : u.lastBuys)
+        {
+            FakeCommand(e, b.c_str());
+            list += " " + b;
+        }
+        u.buys = u.lastBuys;
+        g_unionRefills.push_back({ e, now + 0.3f });
+        Log("Zombie Union: the person spawned with no gun and the menu sent no purchase: bought again%s, primary now %d",
+            list.c_str(), UnionHasPrimary(e) ? 1 : 0);
+    }
+}
+
 static void UnionRefillWatch()
 {
+    UnionSpawnWatch();
     if (g_unionRefills.empty())
         return;
     float now = Now();
@@ -410,8 +515,9 @@ static void UnionRefillWatch()
             FakeCommand(e, "secammo");
         FakeCommand(e, "vesthelm");
         static int told = 0;
-        if (told++ < 5)
-            Log("Zombie Union: a person bought a weapon: its ammo filled up, armor and helmet");
+        if (told++ < 100)
+            Log("Zombie Union: a person bought a weapon: its ammo filled up, armor and helmet (primary %d)",
+                UnionHasPrimary(e) ? 1 : 0);
     }
 }
 
