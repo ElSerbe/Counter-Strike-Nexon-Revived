@@ -7964,11 +7964,12 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
 // The stock AI taps the trigger: short bursts, released between them. A minigun (M134, Gatling, Vulcanus...) only
 // fires once its barrel has spun up with the trigger held, so bots spun it, let go, spun it again and never shot; the
 // automatic weapons only gave short bursts. HoldFire keeps attack pressed a moment after the AI lets go (HOLD_AUTO, a
-// spin-up weapon HOLD_SPIN) while an enemy is still in front of the aim (HOLD_CONE degrees, HOLD_RANGE units) and the
+// spin-up weapon HOLD_SPIN_TURN) while an enemy is still in front of the aim (HOLD_CONE degrees, HOLD_RANGE units) and the
 // weapon in hand has rounds in its clip. Only automatic weapons: SMGs and machine guns, rifles that aren't snipers
 // (botassist_weapons.txt category by the model in hand) and the spin-up ones by name. Semi-automatic and bolt guns
 // need the release between shots: they're left as the AI fires them. Not for zombies or the reload key.
-static const float HOLD_AUTO = 0.45f, HOLD_SPIN = 1.5f, HOLD_CONE = 14.0f, HOLD_RANGE = 3000.0f;
+static const float HOLD_AUTO = 0.45f, HOLD_SPIN_TURN = 3.0f, HOLD_SPIN_SEEN = 2000.0f, HOLD_CONE = 14.0f,
+                   HOLD_RANGE = 3000.0f;
 
 static bool HoldSpinWeapon(const std::string& m)
 {
@@ -8010,7 +8011,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     for (auto& ch : m)
         ch = (char)tolower(ch);
     bool spin = HoldSpinWeapon(m);
-    float window = spin ? HOLD_SPIN : HOLD_AUTO;
+    float window = spin ? HOLD_SPIN_TURN : HOLD_AUTO;
     if (now - st.fireAt > window)
         return;
     if (!spin)
@@ -8027,19 +8028,27 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
     // an enemy still in front of the aim
     V3 eye = Eye(bot);
     int team = TeamOf(bot);
-    bool ahead = false;
+    bool ahead = false, seen = false;
     ForEntitiesNear(eye, HOLD_RANGE, [&](void* e) {
         if (ahead || e == bot)
             return;
         int flags = F<int>(Vars(e), EV_FLAGS);
         bool enemy = (flags & FL_CLIENT) ? Alive(e) && TeamOf(e) != team : IsLivingMonster(e);
+        // a monster of the bot's own team (Metal Arena's robots, Human Scenario's soldiers): not an enemy
+        if (enemy && !(flags & FL_CLIENT) && team && F<int>(Vars(e), EV_TEAM) == team)
+            enemy = false;
         if (!enemy)
             return;
         V3 to = Center(e) - eye;
         if (fabsf(AngleDiff(YawOf(to), aim[1])) < HOLD_CONE && fabsf(PitchOf(to) - aim[0]) < HOLD_CONE + 6.0f)
             ahead = true;
+        else if (spin && !seen && Len(to) < HOLD_SPIN_SEEN && CanSee(bot, eye, e))
+            seen = true;
     });
-    if (!ahead)
+    // A minigun keeps spinning while the bot turns to the next enemy it sees (user, 2026-12-11: "when they change
+    // targets after a kill they stop firing and have to spin up again from the start, and they die before firing");
+    // for HOLD_SPIN_TURN after the last shot, the enemy in front of the aim or any other in sight.
+    if (!ahead && !(spin && seen))
         return;
     buttons |= IN_ATTACK;
     if (now - st.holdLog > 30.0f)

@@ -824,6 +824,17 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     int team = *(int*)(p + 0x6c);
     if (F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN))
     {
+        if (now >= z.nextDiag)
+        {
+            z.nextDiag = now + 15.0f;
+            static int waits = 0;
+            unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+            if (waits++ < 20)
+                Log("Metal Arena: bot '%s' held still by the game: maxspeed %.0f, %s, round freeze %d (%d s from %.0f, now %.0f)",
+                    String(F<int>(Vars(bot), EV_NETNAME)), F<float>(Vars(bot), EV_MAXSPEED),
+                    (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN) ? "frozen" : "not frozen", cso ? *(int*)(cso + 4) : -1,
+                    cso ? *(int*)(cso + 0x250) : -1, cso ? *(float*)(cso + 0x248) : 0.0f, now);
+        }
         st.lastPos = me;
         st.lastProgress = now;
         return false;
@@ -1116,6 +1127,31 @@ static bool MaAim(void* bot, float& yaw, float& pitch)
     return true;
 }
 
+// The wait at the start (user, test of b68d6bf: "the bots don't move until a minute has passed; they should move after
+// 20 seconds at most"): the log showed no frame of botassist's for any bot during the match's first ~63 s (held still:
+// maxspeed 1 or FL_FROZEN). The round's freeze time (CHalfLifeMultiplay +0x250, s, from the round start +0x248; the
+// freeze flag +4, as the ZS Rift probe read them) is cut to MA_FREEZE seconds while it runs.
+static const int MA_FREEZE = 20;
+static void MaFreezeWatch()
+{
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!cso || !Readable(cso, 0x260))
+        return;
+    int& freeze = *(int*)(cso + 0x250);
+    static float told = -1000;
+    if (*(int*)(cso + 4) == 1 && freeze > MA_FREEZE && freeze < 600)
+    {
+        float now = Now();
+        if (now - told > 30.0f || now < told)
+        {
+            told = now;
+            Log("Metal Arena: the round's start wait cut from %d to %d s (round start %.0f, now %.0f)", freeze, MA_FREEZE,
+                *(float*)(cso + 0x248), now);
+        }
+        freeze = MA_FREEZE;
+    }
+}
+
 // ---------------------------------------------------------------- the robots' sounds
 // User, 2026-12-11: "the androids make no sound when they hit or move: are the files missing? if so, find them". Not
 // missing: models/monster/minion1.mdl (the Metal Arena robot) has no sound events at all - the packs' copy and the old
@@ -1133,7 +1169,9 @@ struct MaSoundEvent
     float vol;
 };
 // minion1.mdl's sequences: 1 idle, 2 walk (29 frames), 3 run (19), 4 jump, 5-7 attack1-3 (21, 21, 26), 8-10 flinches,
-// 11-16 deaths (head, gutshot, front, back, left, right); Studio's events for the same ones
+// 11-16 deaths (head, gutshot, front, back, left, right); Studio's events for the same ones. The deaths aren't played from
+// the sequence (user, test of b68d6bf: steps heard, hits and deaths not): MaWatch plays one when the robot dies, and a
+// hit sound (Studio plays minion_hit1/2 from its code, not its model) when its health drops.
 static const MaSoundEvent kMaSounds[] = {
     { 2, 1, 4, "studio/monster/minion_wark1.wav", 0.7f },  { 2, 15, 4, "studio/monster/minion_wark2.wav", 0.7f },
     { 3, 2, 4, "studio/monster/minion_wark1.wav", 0.8f },  { 3, 11, 4, "studio/monster/minion_wark2.wav", 0.8f },
@@ -1142,10 +1180,10 @@ static const MaSoundEvent kMaSounds[] = {
     { 4, 1, 4, "studio/monster/minion_jump_start.wav", 1 },
     { 5, 3, 1, "studio/monster/minion_attack1.wav", 1 },   { 6, 3, 1, "studio/monster/minion_attack2.wav", 1 },
     { 7, 3, 1, "studio/monster/minion_attack3.wav", 1 },
-    { 11, 1, 2, "studio/monster/minion_head.wav", 1 },     { 12, 9, 2, "studio/monster/minion_gutshot.wav", 1 },
-    { 13, 9, 2, "studio/monster/minion_gutshot.wav", 1 },  { 14, 8, 2, "studio/monster/minion_back.wav", 1 },
-    { 15, 8, 2, "studio/monster/minion_back.wav", 1 },     { 16, 8, 2, "studio/monster/minion_back.wav", 1 },
 };
+static const char* const kMaDeathSounds[] = { "studio/monster/minion_head.wav", "studio/monster/minion_gutshot.wav",
+                                              "studio/monster/minion_back.wav" };
+static const char* const kMaHitSounds[] = { "studio/monster/minion_hit1.wav", "studio/monster/minion_hit2.wav" };
 static const int kMaSeqFrames[17] = { 25, 141, 29, 19, 31, 21, 21, 26, 16, 19, 29, 101, 101, 41, 51, 61, 61 };
 static std::string g_maSoundsMap; // the map the sounds were precached for
 struct MaRobotAnim
@@ -1153,20 +1191,43 @@ struct MaRobotAnim
     int seq;
     float start;
     int lastFrame;
+    float hp = -1;      // its health the frame before (a drop: hit)
+    float hitAt = -100; // the last hit sound
+    bool dead = false;  // its death sound played
+    float frame = 0;    // pev->frame the frame before (a restart of the same sequence: an attack again)
 };
 static std::map<void*, MaRobotAnim> g_maRobotAnim;
 
 static void MaPrecache(PrecacheFn sound)
 {
-    g_maSoundsMap.clear();
     if (GameMode() != MODE_MA)
+    {
+        g_maSoundsMap.clear();
         return;
+    }
     std::set<std::string> done;
     for (auto& e : kMaSounds)
         if (done.insert(e.wav).second)
             sound(e.wav);
-    g_maSoundsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
-    Log("Metal Arena: the robots' sounds (Studio's robot's) precached for %s", g_maSoundsMap.c_str());
+    for (const char* w : kMaDeathSounds)
+        sound(w);
+    for (const char* w : kMaHitSounds)
+        sound(w);
+    std::string map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (map != g_maSoundsMap) // (the HE grenade's precache runs again in the match: told once a map)
+        Log("Metal Arena: the robots' sounds (Studio's robot's) precached for %s", map.c_str());
+    g_maSoundsMap = map;
+}
+
+static void MaRobotSound(void* e, int channel, const char* wav, float vol)
+{
+    __try
+    {
+        ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, channel, wav, vol, 0.8f, 0, 95 + rand() % 11);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
 }
 
 static void MaWatch()
@@ -1174,6 +1235,7 @@ static void MaWatch()
     if (GameMode() != MODE_MA)
         return;
     MaUpdateBases(); // the bases and the robots (twice a second), with or without bots
+    MaFreezeWatch();
     if (g_maSoundsMap.empty() || g_maSoundsMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
         return;
     float now = Now();
@@ -1181,22 +1243,71 @@ static void MaWatch()
     for (auto& m : g_maMonsters)
         if (m.team != 0 && !g_maRobotAnim.count(m.ent))
             g_maRobotAnim[m.ent] = { -1, now, -1 };
+    static int seqLogs = 0;
     for (auto it = g_maRobotAnim.begin(); it != g_maRobotAnim.end();)
     {
         void* e = it->first;
         unsigned char* v = Vars(e);
         const char* model = Str(F<int>(v, 0xc8));
+        MaRobotAnim& a = it->second;
         if (strcmp(ClassName(e), "monster_entity") || !model || !strstr(model, "minion"))
         {
+            if (seqLogs < 30 && !a.dead)
+            {
+                seqLogs++;
+                Log("Metal Arena sounds: a robot gone without dying seen (now '%s', model %s, last sequence %d)", ClassName(e),
+                    model ? model : "-", a.seq);
+            }
             it = g_maRobotAnim.erase(it);
             continue;
         }
-        MaRobotAnim& a = it->second;
+        float hp = F<float>(v, EV_HEALTH);
+        bool living = IsLivingMonster(e) && hp > 0;
         int seq = F<int>(v, 0x138);
+        float frame = F<float>(v, 0x140);
+        if (seq != a.seq && seqLogs < 30)
+        {
+            seqLogs++;
+            Log("Metal Arena sounds: robot sequence %d -> %d (health %.0f, %s, frame %.0f, framerate %.2f)", a.seq, seq, hp,
+                living ? "living" : "dead", frame, F<float>(v, 0x148));
+        }
+        // its death: once, when it stops living
+        if (!living)
+        {
+            if (!a.dead)
+            {
+                a.dead = true;
+                MaRobotSound(e, 2, kMaDeathSounds[rand() % 3], 1.0f);
+            }
+            if (now - a.start > 6.0f || now < a.start)
+            {
+                it = g_maRobotAnim.erase(it);
+                continue;
+            }
+            if (seq != a.seq)
+                a.seq = seq, a.start = now;
+            ++it;
+            continue;
+        }
+        if (a.dead) // the entity reused for a new robot
+        {
+            a.dead = false;
+            a.hp = -1;
+        }
+        // a hit: its health dropped (one sound in 0.35 s at most)
+        if (a.hp > 0 && hp < a.hp - 0.5f && (now - a.hitAt > 0.35f || now < a.hitAt))
+        {
+            a.hitAt = now;
+            MaRobotSound(e, 3, kMaHitSounds[rand() % 2], 0.9f);
+        }
+        a.hp = hp;
         float rate = F<float>(v, 0x148);
         if (rate <= 0.01f || rate > 5.0f)
             rate = 1.0f;
-        if (seq != a.seq)
+        // the same sequence started again (an attack after an attack): pev->frame went back
+        bool restart = seq == a.seq && seq >= 5 && seq <= 7 && frame + 40.0f < a.frame;
+        a.frame = frame;
+        if (seq != a.seq || restart)
         {
             a.seq = seq;
             a.start = now;
@@ -1210,27 +1321,11 @@ static void MaWatch()
         int frames = kMaSeqFrames[seq];
         bool loops = seq >= 1 && seq <= 10;
         int f = (int)((now - a.start) * 30.0f * rate);
-        if (!loops && f >= frames)
-        {
-            if (seq >= 11 && f > frames + 90) // dead and still: forgotten
-            {
-                it = g_maRobotAnim.erase(it);
-                continue;
-            }
-            ++it;
-            continue;
-        }
         int cur = loops ? f % frames : f, last = a.lastFrame;
         bool wrapped = loops && last >= 0 && cur < last;
         for (auto& ev : kMaSounds)
             if (ev.seq == seq && (wrapped ? (ev.frame > last || ev.frame <= cur) : (ev.frame > last && ev.frame <= cur)))
-                __try
-                {
-                    ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, ev.channel, ev.wav, ev.vol, 0.8f, 0, 95 + rand() % 11);
-                }
-                __except (EXCEPTION_EXECUTE_HANDLER)
-                {
-                }
+                MaRobotSound(e, ev.channel, ev.wav, ev.vol);
         a.lastFrame = cur;
         ++it;
     }
