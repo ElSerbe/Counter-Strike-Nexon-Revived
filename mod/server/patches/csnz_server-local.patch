@@ -6527,7 +6527,7 @@ index 0000000..e7aef07
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..6230530
+index 0000000..66a55cf
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
 @@ -0,0 +1,604 @@
@@ -6593,10 +6593,10 @@ index 0000000..6230530
 +			};
 +			range("Count", m_AddonMin, m_AddonMax);
 +			range("SmallCount", m_AddonSmallMin, m_AddonSmallMax);
-+			// never fewer than 2 (the smallest reward included)
-+			m_AddonMin = max(2, m_AddonMin);
++			// never fewer than 1 (user 2026-12-11: daily orders give 1, the rest 3)
++			m_AddonMin = max(1, m_AddonMin);
 +			m_AddonMax = max(m_AddonMin, m_AddonMax);
-+			m_AddonSmallMin = max(2, m_AddonSmallMin);
++			m_AddonSmallMin = max(1, m_AddonSmallMin);
 +			m_AddonSmallMax = max(m_AddonSmallMin, m_AddonSmallMax);
 +			for (auto& e : d.value("Items", json::array()))
 +				if (e.value("Item", 0) > 0)
