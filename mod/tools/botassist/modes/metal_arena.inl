@@ -106,7 +106,12 @@ static void FixMetalArenaBuyMenu(HMODULE client)
 //     tables' "skill" rows; the fourth one from level 6); player +0x2051 level, +0x2052 skill points left, +0x2064 + skill
 //     its slot, +0x2070 + slot its level.
 //   - "pvpvesk <skill>" uses a learned active skill (0x11435320: it checks the cooldown itself), "pvpveret" goes back to
-//     the spawn (every 3 minutes).
+//     the spawn (every 3 minutes). Active skills (its switch): 1 accuracy up and 3 nuclear missile (Rifleman), 6 tank and
+//     7 charge (Tanker), 8 heal, 9 totem and 11 stealth (Alice); 0 critical, 2 explosion up, 4 absorb, 5 stun and 10
+//     active defence are passive. The fourth skill of each class (3, 7, 11) from level 6 (then 11, 16), the others 0/2/4.
+//   - The character: selpvpve calls HandleMenu_ChooseAppearance (0x113f2cb0) with 0x23 + class * 2 (+1 for CT); the
+//     bots' own code gives them their profile's character again when they spawn (user, 2026-12-11: "the bots don't wear
+//     the skins"), so botassist puts the class's one back whenever it isn't the one worn.
 //   - The bases are "spawnmachine" entities (CSpawnMachine, MachineThink 0x11386040): private +0x6c the team holding
 //     it (0 nobody, 1 Red/TER, 2 Blue/CT), +0xb0 its number, +0xbe/+0xbf the capture of CT/TER (0..100, taken at 70).
 //     Players within 197 u count (sqrt of 38750), each side's count against the other's.
@@ -128,6 +133,7 @@ struct MaBot
     char cls = 0;
     float nextSkill = 0, nextUse = 0, nextRet = 0, nextPick = 0, nextLook = 0;
     int skillTry = 0;
+    float nextLookCheck = 0;
     void* base = nullptr;
     V3 spot{};
     float spotUntil = 0;
@@ -230,19 +236,39 @@ static void MaBotThink(void* bot)
         z.nextSkill = now + 2.0f;
     }
     int base = z.cls == 'n' ? 0 : z.cls == 'h' ? 4 : 8;
-    // a skill point: learn (the fourth skill first once it can, else the others in turn; the game refuses what can't be)
+    int clsIndex = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
+    // the class's character, put back when the game gave the bot another one (its spawn)
+    if (now >= z.nextLookCheck && Alive(bot))
+    {
+        z.nextLookCheck = now + 1.0f;
+        int want = 0x23 + clsIndex * 2 + (*(int*)(p + PLAYER_TEAM) == 2 ? 1 : 0);
+        int had = *(int*)(p + 0xcd4);
+        if (had != want)
+        {
+            p[0x200c] = (unsigned char)clsIndex;
+            *(int*)(p + 0xcd4) = want;
+            ((int (*)(void*, int))(0x113f2cb0 + g_mpDelta))(p, want);
+            static int told = 0;
+            if (told++ < 40)
+                Log("Metal Arena: bot '%s' wore character %d, given its class's %d", String(F<int>(Vars(bot), EV_NETNAME)), had, want);
+        }
+    }
+    // a skill point: learn, the active skills first, the fourth one (3, 7, 11) once the level allows it (6, 11, 16)
     if (now >= z.nextSkill && (char)p[0x2052] > 0)
     {
         z.nextSkill = now + 0.5f;
-        int order[4] = { 3, 0, 1, 2 };
-        int skill = base + order[z.skillTry++ % 4];
+        static const int orders[3][4] = { { 1, 0, 2, 3 }, { 6, 4, 5, 7 }, { 8, 9, 10, 11 } };
+        int level = (char)p[0x2051];
+        int fourth = base + 3, fourthHas = (char)p[0x2070 + (char)p[0x2064 + fourth]];
+        int fourthNeeds = fourthHas == 0 ? 6 : fourthHas == 1 ? 11 : 16;
+        int skill = level >= fourthNeeds && fourthHas < 3 ? fourth : orders[clsIndex][z.skillTry++ % 3];
         char a[8];
         sprintf_s(a, "%d", skill);
         int before = (char)p[0x2052];
         FakeCommand(bot, "pvpveup", a);
         static int reports = 0;
         if ((char)p[0x2052] < before && reports++ < 60)
-            Log("Metal Arena: bot '%s' (level %d) learns skill %d", String(F<int>(Vars(bot), EV_NETNAME)), (char)p[0x2051], skill);
+            Log("Metal Arena: bot '%s' (level %d) learns skill %d", String(F<int>(Vars(bot), EV_NETNAME)), level, skill);
     }
     // hurt (a third of its health or less) and no enemy close: back to the spawn (the game allows it every 3 minutes)
     float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
@@ -329,10 +355,23 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             if (now >= z.nextUse && z.cls)
             {
                 z.nextUse = now + 4.0f + Rnd() * 4.0f;
-                int base = z.cls == 'n' ? 0 : z.cls == 'h' ? 4 : 8;
-                char a[8];
-                sprintf_s(a, "%d", base + rand() % 4);
-                FakeCommand(bot, "pvpvesk", a);
+                // an active skill it has learned (the game checks the cooldown)
+                static const int actives[3][3] = { { 1, 3, -1 }, { 6, 7, -1 }, { 8, 9, 11 } };
+                int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
+                unsigned char* pp = (unsigned char*)PrivateOf(bot);
+                int have[3], n = 0;
+                for (int k = 0; k < 3; k++)
+                {
+                    int sk = actives[ci][k];
+                    if (sk >= 0 && pp && (char)pp[0x2070 + (char)pp[0x2064 + sk]] > 0)
+                        have[n++] = sk;
+                }
+                if (n)
+                {
+                    char a[8];
+                    sprintf_s(a, "%d", have[rand() % n]);
+                    FakeCommand(bot, "pvpvesk", a);
+                }
             }
         }
     }
