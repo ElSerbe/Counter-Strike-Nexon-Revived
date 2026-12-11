@@ -232,6 +232,8 @@ static void PvpUpdatePerception(void* bot, PvpBot& b, const Personality& ps, int
         }
 
         float dist = Len(at - eye);
+        if (los && GameMode() == 10 && !HdSeenBy(bot, e, eye, dist))
+            los = false; // Hidden: the Joker shows only in a flashlight, while he strikes, or right next to you (modes/hidden.inl)
         if (los)
         {
             if (s.since < 0 || now - s.lastSeen > 1.0f)

@@ -18,20 +18,35 @@
 // - a Betrayer bot stalks with its knife a human who looks away and has nobody else near, and stabs; otherwise the
 //   game's AI plays it as a human (its shots do nothing, as for a person).
 // Logged: who is the Joker and the Betrayer when that changes, and each bot's decision every 10 s (debug log).
+// Test 2 (2026-12-11, user): "the Joker dies extremely fast: +150 HP; the Betrayer bot walks in circles and never stabs
+// anyone from behind; bots shouldn't see the Joker: the flashlight reveals him, so every bot with its flashlight on;
+// KittehKun's perception (sight cone, hearing, forgetting) for the humans; the Joker bot buys guns each time it dies".
+// - the room-weapon buying skips the Joker (botassist.cpp), so he keeps the staff;
+// - HiddenWatch: a Joker gets +150 health (and max health) once a life; human bots keep their flashlight on (pev
+//   effects EF_DIMLIGHT);
+// - the advanced PvP AI (pvp/, pull request #106: sight cone, spot time, hearing, memory) always runs in Hidden, and
+//   HdSeenBy hides the Joker from it unless he is in that bot's flashlight beam (within 22 degrees of where it looks,
+//   1000 u), struck in the last 1.5 s, or within 140 u; footsteps are still heard (the PvP AI goes to look);
+// - the Betrayer keeps one victim (alone or with one other near, up to 2000 u), waits at most 3 s for him to look
+//   away, draws the knife only within 500 u and stabs with the primary attack within 64 u.
 static const int MODE_HIDDEN = 10;
 static const int HD_JOKER = 0x2f58, HD_BETRAYER = 0x2167, HD_ACTIVE_ITEM = 0x101c, HD_KNIFE_SLOT = 3;
-static const float HD_REACH = 82.0f, HD_FACE = 300.0f, HD_HUNT = 3000.0f, HD_CROWD = 420.0f, HD_RUN = 3.5f;
+static const float HD_REACH = 82.0f, HD_KNIFE_REACH = 64.0f, HD_FACE = 300.0f, HD_HUNT = 3000.0f, HD_CROWD = 420.0f, HD_RUN = 3.5f;
+static const int HD_EV_EFFECTS = 0x128, HD_EF_DIMLIGHT = 8, HD_EV_BUTTON = 0x1a4, HD_EV_MAXHEALTH = 0x1dc;
+static const float HD_EXTRA_HEALTH = 150.0f, HD_LIGHT_CONE = 22.0f, HD_LIGHT_RANGE = 1000.0f, HD_NEAR = 140.0f;
 
 struct HdBot
 {
     void* target = nullptr;
-    float pickAt = 0, runUntil = 0, jumpAt = 0, knifeAt = 0, attackAt = 0, lastAlive = 0, nextReport = 0;
+    float pickAt = 0, runUntil = 0, jumpAt = 0, knifeAt = 0, attackAt = 0, lastAlive = 0, nextReport = 0, ownedAt = -100;
+    float waitSince = -1;
     float targetHp = 0;
     V3 runFrom{};
     const char* doing = "";
 };
 static std::unordered_map<void*, HdBot> g_hdBots;
 static int g_hdLevel = -1;
+static std::unordered_map<void*, float> g_hdStruckAt; // when each Joker last swung (he shows while he strikes)
 
 static unsigned char* HdPl(void* e)
 {
@@ -108,7 +123,7 @@ static void* HdPickVictim(void* bot, V3 me, V3 eye, bool betrayer)
         float d = Len(o - me);
         int around = HdHumansNear(e, o, HD_CROWD, nullptr);
         float score = d * (1.0f + 0.6f * around) * (HdFacing(e, me) ? 1.4f : 1.0f);
-        if (betrayer && (around > 0 || d > 1500.0f)) // a Betrayer only goes for someone alone, not too far
+        if (betrayer && (around > 1 || d > 2000.0f)) // a Betrayer only goes for someone (nearly) alone, not too far
             return;
         if (score < bestScore)
         {
@@ -178,14 +193,15 @@ static bool DriveHidden(void* bot, BotState& st, float& yaw, float& pitch, float
         }
         h.target = nullptr;
     }
-    if (now >= h.pickAt || now < h.pickAt - 2.0f)
+    if (!h.target || now >= h.pickAt || now < h.pickAt - 5.0f)
     {
-        h.pickAt = now + 0.5f;
+        h.pickAt = now + (betrayer ? 4.0f : 1.5f); // a victim is kept a while (picking twice a second was the Betrayer's circles)
         void* t = HdPickVictim(bot, me, eye, betrayer);
         if (t != h.target)
         {
             h.target = t;
             h.targetHp = t ? F<float>(Vars(t), EV_HEALTH) : 0;
+            h.waitSince = -1;
         }
     }
     if (betrayer && !h.target)
@@ -218,7 +234,8 @@ static bool DriveHidden(void* bot, BotState& st, float& yaw, float& pitch, float
     }
 
     // the staff / the knife in hand
-    if (now >= h.knifeAt && !HdKnifeInHand(bot))
+    bool wantKnife = joker || (h.target && Len(Origin(h.target) - me) < 500.0f);
+    if (wantKnife && now >= h.knifeAt && !HdKnifeInHand(bot))
     {
         h.knifeAt = now + 1.0f;
         FakeCommand(bot, "weapon_knife");
@@ -247,14 +264,20 @@ static bool DriveHidden(void* bot, BotState& st, float& yaw, float& pitch, float
         bool sees = d < HD_FACE * 2 && CanSee(bot, eye, h.target);
         h.doing = "hunts";
         // a Betrayer closes in only while he looks away (else it stands, as a human would)
-        if (betrayer && d < 600.0f && sees && HdFacing(h.target, me) && d > HD_REACH * 1.5f)
+        float reach = betrayer ? HD_KNIFE_REACH : HD_REACH;
+        if (betrayer && d < 600.0f && sees && HdFacing(h.target, me) && d > reach * 1.5f)
         {
-            h.doing = "waits for the victim to look away";
-            goal = me;
+            if (h.waitSince < 0)
+                h.waitSince = now;
+            if (now - h.waitSince < 3.0f) // he keeps looking: it goes anyway after 3 s
+            {
+                h.doing = "waits for the victim to look away";
+                goal = me;
+            }
         }
         if (d < HD_FACE && sees)
             face = h.target;
-        if (d < HD_REACH && sees)
+        if (d < reach && sees)
         {
             attack = true;
             h.doing = "strikes";
@@ -315,9 +338,18 @@ static bool DriveHidden(void* bot, BotState& st, float& yaw, float& pitch, float
     {
         // from behind the slow heavy blow (one kills), from the front quick blows
         bool behind = !HdFacing(h.target, me);
-        buttons |= behind || betrayer ? IN_ATTACK2 : IN_ATTACK;
-        h.attackAt = now + (behind || betrayer ? 0.9f : 0.35f);
+        if (betrayer)
+        {
+            buttons |= IN_ATTACK; // the knife's quick stab (one hit of a Betrayer kills)
+            h.attackAt = now + 0.4f;
+        }
+        else
+        {
+            buttons |= behind ? IN_ATTACK2 : IN_ATTACK;
+            h.attackAt = now + (behind ? 0.9f : 0.35f);
+        }
     }
+    h.ownedAt = now;
     if (now >= h.nextReport)
     {
         h.nextReport = now + 10.0f;
@@ -325,4 +357,86 @@ static bool DriveHidden(void* bot, BotState& st, float& yaw, float& pitch, float
              h.target ? " " : "", h.target ? String(F<int>(Vars(h.target), EV_NETNAME)) : "");
     }
     return true;
+}
+
+// this bot is played by DriveHidden right now (the PvP AI leaves it alone)
+static bool HdOwns(void* bot)
+{
+    if (GameMode() != MODE_HIDDEN)
+        return false;
+    auto it = g_hdBots.find(bot);
+    float now = Now();
+    return it != g_hdBots.end() && now - it->second.ownedAt < 0.3f && now >= it->second.ownedAt;
+}
+
+// can this bot see the Joker e (in its line of sight at dist)? Only in its flashlight beam, while he strikes or just
+// after, or right next to it
+static bool HdSeenBy(void* bot, void* e, V3 eye, float dist)
+{
+    if (!HdJoker(e))
+        return true;
+    if (dist < HD_NEAR)
+        return true;
+    float now = Now();
+    auto st = g_hdStruckAt.find(e);
+    if (st != g_hdStruckAt.end() && now - st->second < 1.5f && now >= st->second && dist < 1500.0f)
+        return true;
+    if ((F<int>(Vars(bot), HD_EV_EFFECTS) & HD_EF_DIMLIGHT) && dist < HD_LIGHT_RANGE)
+    {
+        V3 d = Center(e) - eye;
+        float offYaw = fabsf(AngleDiff(YawOf(d), F<float>(Vars(bot), EV_VANGLE + 4)));
+        float offPitch = fabsf(AngleDiff(PitchOf(d), F<float>(Vars(bot), EV_VANGLE))); // (v_angle's pitch as the bots' aim)
+        if (offYaw < HD_LIGHT_CONE && offPitch < HD_LIGHT_CONE * 1.5f)
+            return true;
+    }
+    return false;
+}
+
+// every frame in Hidden: the Joker's extra health once a life, his swings (he shows), the human bots' flashlights
+static void HiddenWatch()
+{
+    if (GameMode() != MODE_HIDDEN)
+        return;
+    static std::vector<void*> players;
+    static std::unordered_map<void*, bool> boosted;
+    static float listedAt = -1, lightAt = -1;
+    float now = Now();
+    if (now < listedAt || now - listedAt > 0.5f)
+    {
+        listedAt = now;
+        players.clear();
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            if (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT)
+                players.push_back(e);
+        });
+    }
+    bool lights = now < lightAt || now - lightAt > 1.0f;
+    if (lights)
+        lightAt = now;
+    for (void* e : players)
+    {
+        unsigned char* v = Vars(e);
+        if (!(F<int>(v, EV_FLAGS) & FL_CLIENT) || !Alive(e))
+        {
+            boosted[e] = false;
+            continue;
+        }
+        if (HdJoker(e))
+        {
+            if (F<int>(v, HD_EV_BUTTON) & (IN_ATTACK | IN_ATTACK2))
+                g_hdStruckAt[e] = now;
+            if (!boosted[e])
+            {
+                boosted[e] = true;
+                *(float*)(v + EV_HEALTH) += HD_EXTRA_HEALTH;
+                *(float*)(v + HD_EV_MAXHEALTH) += HD_EXTRA_HEALTH;
+                Log("Hidden: the Joker '%s' gets %.0f more health (now %.0f)", String(F<int>(v, EV_NETNAME)), HD_EXTRA_HEALTH,
+                    F<float>(v, EV_HEALTH));
+            }
+            continue;
+        }
+        boosted[e] = false;
+        if (lights && (F<int>(v, EV_FLAGS) & FL_FAKECLIENT) && !(F<int>(v, HD_EV_EFFECTS) & HD_EF_DIMLIGHT))
+            *(int*)(v + HD_EV_EFFECTS) |= HD_EF_DIMLIGHT; // the flashlight on (the Joker shows in its beam)
+    }
 }

@@ -295,9 +295,11 @@ static void PvpOnDisconnect(void* e)
 // these modes with the game's own AI and botassist's old aim and fire, as before pull request #106)
 static bool PvpMode()
 {
+    int m = GameMode();
+    if (m == 10)
+        return true; // Hidden: always (the humans' sight, hearing and memory against the nearly invisible Joker: modes/hidden.inl)
     if (!g_roomOpts.advancedPvp)
         return false;
-    int m = GameMode();
     return m >= 0 && m <= 7 && !CoopMode();
 }
 

@@ -2841,6 +2841,9 @@ static void Rename(void* bot, const std::string& name)
 }
 
 static int TeamOf(void* e);
+static bool HdJoker(void* e);  // modes/hidden.inl
+static bool HdOwns(void* bot); // modes/hidden.inl
+static void HiddenWatch();     // modes/hidden.inl
 static bool CoopMode();
 
 // the room AI player this bot plays (assigned when its team is known), or null
@@ -3897,6 +3900,8 @@ static void UpdateBuying(void* bot, BotState& st)
     if (st.buyAt && now >= st.buyAt)
     {
         st.buyAt = 0;
+        if (GameMode() == 10 && HdJoker(bot))
+            return; // Hidden: the Joker has his staff and nothing else (modes/hidden.inl)
         if (!scenario)
         {
             // the room's choices only; checked again in a moment
@@ -6895,6 +6900,7 @@ static void HookedStartFrame()
             ZConWatch();
             ZWarWatch();
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
+            HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
             UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map
             GdmWatch();
             SSWatch();
@@ -8258,7 +8264,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ZombieBotSkills(fakeclient);
                 if (!scenario && UnionMode(GameMode()))
                     UnionBotKeys(fakeclient); // modes/zombie_union.inl: items and the other skill keys
-                if (!scenario && PvpMode())
+                if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
                     st.pvpControl = false;
