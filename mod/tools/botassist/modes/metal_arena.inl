@@ -327,11 +327,13 @@ struct MaBot
     float wallAt = -100, escUntil = -100;
     int wallHits = 0;
     V3 esc{};
+    V3 minionAt{};                       // the robot it shoots (MaMove: kept at a distance)
+    float waitSince = -1, waitDone = -100; // waiting for the teammate going to the same base (MaMove)
     float friendlySince = -1;          // aiming at its own side (MaFriendlyFire)
 };
 static std::map<void*, MaBot> g_maBots;
 static std::map<void*, int> g_maTurretTeam; // a base turret (pvpve_turret) -> its team, by the nearest spawn point
-static std::map<void*, float> g_maHector;   // Hector -> the health botassist gave it
+static std::map<void*, int> g_maHector;     // Hector -> its side (the nearest spawn point's team)
 static std::vector<MaBase> g_maBases;
 static float g_maBasesAt = -100;
 static int g_maLevel = -1;
@@ -404,15 +406,33 @@ static void MaUpdateBases()
 // first test (2026-12-11): the robots are "monster_entity" (models/monster/minion1.mdl) with pev->team 1 (Red) or 2
 // (Blue), the team of the base that made them; the bases' guns "pvpve_turret" (models/guardian.mdl, team 0) aren't
 // robots and are left alone. The team is read every time: the game reuses a dead robot's entity for a new one, maybe of
-// the other team (keeping the first one seen made bots spare enemy robots and shoot their own). Hector (model hector)
-// is nobody's: everyone shoots it.
+// the other team (keeping the first one seen made bots spare enemy robots and shoot their own). Hector: see
+// MaUpdateMonsters.
 struct MaMonster
 {
     void* ent;
     int team;
+    bool hector;
 };
+// the team of the spawn point nearest to a place (info_player_start: Blue/CT, info_player_deathmatch: Red/T), 0 if none
+// within the range
+static int MaSpawnSide(V3 at, float range)
+{
+    int team = 0;
+    float best = range;
+    ForEntitiesNear(at, range, [&](void* s) {
+        const char* c = ClassName(s);
+        int t = !strcmp(c, "info_player_start") ? 2 : !strcmp(c, "info_player_deathmatch") ? 1 : 0;
+        float d = Len(Origin(s) - at);
+        if (t && d < best)
+            best = d, team = t;
+    });
+    return team;
+}
 static std::vector<MaMonster> g_maMonsters;
-static const float MA_HECTOR_HEALTH = 0.45f;
+// Hector (user, tests of a762a50 and 65817e5): one stands by each side's spawn, a defender for the players coming out
+// (killing it doesn't win the match): its side is the nearest spawn point's (its pev->team is 0), so its own side's bots
+// leave it alone; its health is the game's (x0.45 was far too little). The other side's Hector is only shot when near.
 static void MaUpdateMonsters()
 {
     g_maMonsters.clear();
@@ -424,30 +444,27 @@ static void MaUpdateMonsters()
         int evTeam = F<int>(v, EV_TEAM), team = 0;
         bool hector = model && strstr(model, "hector");
         if (hector)
-            team = 0;
+        {
+            auto h = g_maHector.find(e);
+            if (h == g_maHector.end())
+            {
+                team = evTeam == 1 || evTeam == 2 ? evTeam : MaSpawnSide(Origin(e), 1e5f);
+                g_maHector[e] = team;
+                static int told = 0;
+                if (told++ < 6)
+                    Log("Metal Arena: Hector at (%.0f %.0f %.0f), health %.0f, stands for %s", Origin(e).x, Origin(e).y,
+                        Origin(e).z, F<float>(v, EV_HEALTH), team == 1 ? "Red" : team == 2 ? "Blue" : "nobody known");
+            }
+            else
+                team = h->second;
+            if (!team)
+                return; // a side not known: never shot
+        }
         else if (evTeam == 1 || evTeam == 2)
             team = evTeam;
         else
             return; // a robot with no team: not shot
-        // Hector with less health (user, test of 99d2708: "the boss has too much health and killing it seems to win the
-        // match: lower it so it can be killed before reaching 500 points"): MA_HECTOR_HEALTH of what the game gave it,
-        // once a life (a reused entity with more health than botassist left it: a new Hector)
-        if (hector && Alive(e))
-        {
-            float hp = F<float>(v, EV_HEALTH);
-            auto h = g_maHector.find(e);
-            if (h == g_maHector.end() || hp > h->second + 1.0f)
-            {
-                float less = hp * MA_HECTOR_HEALTH;
-                F<float>(v, EV_HEALTH) = less;
-                F<float>(v, 0x1dc) = less; // max health
-                g_maHector[e] = less;
-                static int told = 0;
-                if (told++ < 6)
-                    Log("Metal Arena: Hector (model %s) is out: health %.0f -> %.0f", model, hp, less);
-            }
-        }
-        g_maMonsters.push_back({ e, team });
+        g_maMonsters.push_back({ e, team, hector });
     });
 }
 
@@ -492,7 +509,34 @@ static void MaAssign()
             if (b.team == team && (enemyTaking > 0 || enemies > 0))
                 tasks.push_back({ &b, max(2, min(4, enemies + 1)), 0 });
             else if (b.team != team)
-                tasks.push_back({ &b, enemies ? 3 : 2, 1 });
+                tasks.push_back({ &b, enemies ? 4 : 3, 1 });
+        }
+        // In groups (user, test of 65817e5: "push together, they go one alone, two alone"): at most one base to take for
+        // every 4 bots of the team (at least one), the nearest to the team's bots; 3 bots each, 4 with enemies there.
+        {
+            size_t keep = bots.size() >= 8 ? bots.size() / 4 : 1, takes = 0;
+            for (auto& t : tasks)
+                takes += t.prio == 1;
+            if (takes > keep)
+            {
+                auto spread = [&](const Task& t) {
+                    float sum = 0;
+                    for (void* bot : bots)
+                        sum += Len(Origin(bot) - t.b->pos);
+                    return sum;
+                };
+                std::vector<std::pair<float, const MaBase*>> order;
+                for (auto& t : tasks)
+                    if (t.prio == 1)
+                        order.push_back({ spread(t), t.b });
+                std::sort(order.begin(), order.end(),
+                          [](const std::pair<float, const MaBase*>& a, const std::pair<float, const MaBase*>& c) { return a.first < c.first; });
+                std::set<const MaBase*> kept;
+                for (size_t k = 0; k < keep; k++)
+                    kept.insert(order[k].second);
+                tasks.erase(std::remove_if(tasks.begin(), tasks.end(), [&](const Task& t) { return t.prio == 1 && !kept.count(t.b); }),
+                            tasks.end());
+            }
         }
         std::set<void*> idle(bots.begin(), bots.end());
         auto cost = [&](void* bot, const MaBase* b) {
@@ -1014,6 +1058,8 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             if (m.team == team || !IsLivingMonster(m.ent))
                 continue;
             float real = Len(Center(m.ent) - eye), d2 = real;
+            if (m.hector && real > 900.0f)
+                continue; // the other side's Hector, at its spawn: only when it is near
             if (m.ent == z.minion)
                 d2 -= 300.0f; // keeps its target
             if (d2 >= bestD)
@@ -1030,8 +1076,11 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         z.minion = best;
         z.minionDist = best ? bestReal : 1e9f;
     }
+    // Players first (user, test of 65817e5: "they should put the player entities first in this mode, though they also
+    // shoot the robots, there are many"): a robot is shot when no enemy player is in sight, or when it is close enough to
+    // hit the bot (350 u) and nearer than the player.
     bool minionFirst = z.minion && IsLivingMonster(z.minion) &&
-                       (!fighting || (z.minionDist < 600.0f && z.minionDist < z.enemyDist));
+                       (!fighting || (z.minionDist < 350.0f && z.minionDist < z.enemyDist));
     if (!minionFirst)
         z.minion = fighting ? nullptr : z.minion;
     if (fighting && !minionFirst && !inCircle)
@@ -1069,6 +1118,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     float* va = (float*)(Vars(bot) + EV_VANGLE);
     if (z.minion && IsLivingMonster(z.minion))
     {
+        z.minionAt = Origin(z.minion);
         V3 to = AimPoint(z.minion) - eye;
         float ty = YawOf(to), tp = PitchOf(to);
         if (!z.aimOn)
@@ -1167,6 +1217,34 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         st.lastProgress = now;
         return false;
     }
+    // Together (user, test of 65817e5: "pushing together, because they go one alone, two alone"): on the way to a base
+    // to take, a bot well ahead (500 u nearer the base) of a teammate going to the same base waits for it, up to 6 s, then
+    // not again for 10 s; it waits where it is, shooting what it sees.
+    bool waiting = false;
+    if (b && !helping && !inCircle && prio == 1 && !fighting && now - z.waitDone > 10.0f)
+    {
+        float mine = Len2D(b->pos - me);
+        for (auto& kv : g_maTask)
+        {
+            if (kv.first == bot || kv.second != b->ent || !Alive(kv.first) || TeamOf(kv.first) != team)
+                continue;
+            V3 o = Origin(kv.first);
+            float theirs = Len2D(b->pos - o);
+            if (theirs > mine + 500.0f && Len(o - me) < 2500.0f)
+                waiting = true;
+        }
+        if (waiting)
+        {
+            if (z.waitSince < 0 || now < z.waitSince)
+                z.waitSince = now;
+            if (now - z.waitSince > 6.0f)
+                waiting = false, z.waitDone = now, z.waitSince = -1;
+        }
+        else
+            z.waitSince = -1;
+    }
+    else
+        z.waitSince = -1;
     // Stuck against a wall (user, 2026-12-11: "people stuck against the wall, turning left and right all the time on the
     // same wall without moving from there"): GdmWalk's own unsticking steps left, back, right, back, which on a long wall
     // goes nowhere. Moved less than 40 u in 1.5 s while walking: a hit; at the second one it walks back to where its path
@@ -1176,7 +1254,8 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     {
         if (now - z.wallAt > 1.5f || now < z.wallAt)
         {
-            bool still = Len2D(me - z.wallPos) < 40.0f && Len2D(goal - me) > 80.0f && now - z.wallAt < 3.0f;
+            bool still = Len2D(me - z.wallPos) < 40.0f && Len2D(goal - me) > 80.0f && now - z.wallAt < 3.0f && !waiting &&
+                         !(shooting && z.minionDist < 550.0f);
             z.wallHits = still ? z.wallHits + 1 : 0;
             z.wallPos = me;
             z.wallAt = now;
@@ -1281,6 +1360,31 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         }
         if (!escaping)
             wantYaw = wayYaw + z.strafeDir * 45.0f;
+        // Not into the robots (user, test of 65817e5: "they go straight at the robots, which hit them when close, so they
+        // take damage and die"): within 350 u of the one it shoots it backs off (a little to a side); within 550 u, when its
+        // way goes towards it, it holds that distance and steps from side to side instead of walking on.
+        float dm = Len2D(z.minionAt - me);
+        float toMinion = YawOf(z.minionAt - me);
+        int sd = z.strafeDir ? z.strafeDir : 1;
+        if (!escaping && dm < 350.0f)
+            wantYaw = toMinion + 180.0f + sd * 30.0f;
+        else if (!escaping && dm < 550.0f && fabsf(AngleDiff(wayYaw, toMinion)) < 70.0f)
+            wantYaw = toMinion + sd * 90.0f;
+    }
+    if (waiting && !escaping)
+    {
+        fwd = side = 0;
+        if (shooting)
+        {
+            viewYaw = z.aimYaw;
+            setView = true;
+        }
+        st.lastPos = me;
+        st.lastProgress = now;
+        static int told = 0;
+        if (z.waitSince == now && told++ < 30)
+            Log("Metal Arena: bot '%s' waits for a teammate going to base #%d", String(F<int>(Vars(bot), EV_NETNAME)), b->id);
+        return true;
     }
     bool walked = GdmWalk(bot, st, z.walk, me, now, wantYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
     if (shooting)
@@ -1368,6 +1472,9 @@ static void MaFriendlyFire(void* bot, unsigned short& buttons)
     else
     {
         int t = F<int>(Vars(e), EV_TEAM);
+        auto h = g_maHector.find(e);
+        if (h != g_maHector.end())
+            t = h->second ? h->second : team; // (a Hector of no known side counts as its own)
         own = (t == 1 || t == 2) && t == team;
     }
     if (!own)
