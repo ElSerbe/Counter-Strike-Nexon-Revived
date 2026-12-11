@@ -1447,6 +1447,7 @@ static void BuildLinkAreas()
 // one entry per func_ladder of the map, in the map's order (FindPath's flags point into it), linked or not; a ladder whose top
 // has no floor yet is looked at again every 20 s (built later)
 static float g_laddersRetry = 0;
+static int g_laddersIdleRetries = 0, g_laddersLinked = 0; // retries that linked nothing new (a map's ladder that never links)
 
 static void BuildLadders()
 {
@@ -1459,6 +1460,8 @@ static void BuildLadders()
     bool firstTime = g_laddersLevel != g_nav.level;
     g_laddersLevel = g_nav.level;
     g_laddersRetry = 0;
+    if (firstTime)
+        g_laddersIdleRetries = g_laddersLinked = 0;
     if (g_nav.areas.size() > g_navBaseAreas)
         g_nav.areas.resize(g_navBaseAreas);
     g_ladders.clear();
@@ -1519,7 +1522,12 @@ static void BuildLadders()
     int linked = 0;
     for (auto& l : g_ladders)
         linked += l.bottom >= 0;
-    static int reports = 0;
+    // a retry that linked nothing new: after two the rest are left alone (user 2026-12-11, Hidden on hd_harlem: 3 of 18
+    // ladders never link, so every 20 s the whole match the ladders were linked again and every bot's path thrown away,
+    // part of the frame drops). Zombie Shelter keeps looking (its buildings bring ladders later)
+    if (!firstTime && linked <= g_laddersLinked && ++g_laddersIdleRetries >= 2 && !ShelterActive())
+        g_laddersRetry = 0;
+    g_laddersLinked = max(g_laddersLinked, linked);
     if (seen && (firstTime || made) && reports++ < 40)
         Log("ladders (%s): %d of %d func_ladder linked into the navigation mesh (%d to a platform botassist added)", g_nav.map.c_str(),
             linked, seen, made);
