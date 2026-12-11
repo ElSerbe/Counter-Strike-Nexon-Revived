@@ -69,6 +69,8 @@ namespace CsnzLauncher
         public bool AntivirusInfoShown = false; // the antivirus explanation was shown on the first start (More shows it again)
         public bool AutoCheckUpdates = true; // GitHub is asked for a new release on start and every hour while open (More)
         public bool AutoUpdate = true;       // ...and a new release is installed by itself when nothing of ours runs (More)
+        public bool PlayDataOn;              // More > Share my play data: botassist records the player's play (PlayData.cs); off by default
+        public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
 
         static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
 

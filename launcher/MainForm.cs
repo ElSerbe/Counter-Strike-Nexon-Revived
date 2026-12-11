@@ -208,6 +208,16 @@ namespace CsnzLauncher
             });
             more.Opening += (s, e) => fpsItem.Text = "Uncapped frame rate: " + (settings.FpsUncapped ? "on" : "off");
             more.Items.Add(new ToolStripSeparator());
+            // play data: the player's play recorded to improve the bots, with consent asked once (PlayData.cs)
+            var playDataItem = more.Items.Add("", null, (s, e) => SetPlayData(!settings.PlayDataOn));
+            more.Items.Add("Open the play data folder", null, (s, e) =>
+            {
+                var dir = PlayData.Folder(Game());
+                Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", "\"" + dir + "\"");
+            });
+            more.Opening += (s, e) => playDataItem.Text = "Share my play data to improve the bots: " + (settings.PlayDataOn ? "on" : "off");
+            more.Items.Add(new ToolStripSeparator());
             var musicItem = more.Items.Add("", null, (s, e) =>
             {
                 settings.MusicOff = !settings.MusicOff;
@@ -832,6 +842,24 @@ namespace CsnzLauncher
 
         // the Auto button and More: automatic updates on (the check and the install) or off (the install; More can also
         // turn the check off)
+        void SetPlayData(bool on)
+        {
+            if (on && !settings.PlayDataConsent)
+            {
+                if (DarkBox.Show(this, PlayData.ConsentText, "Share my play data", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                        new[] { "I agree", "No" }) != DialogResult.Yes)
+                {
+                    Log("Play data: not turned on (no consent).");
+                    return;
+                }
+                settings.PlayDataConsent = true;
+            }
+            settings.PlayDataOn = on;
+            settings.Save();
+            Log(on ? "Play data: on from the next Play. After each session you're asked whether to share it." :
+                     "Play data: off from the next Play. Recordings already made stay in the play data folder (More).");
+        }
+
         void SetAutoUpdates(bool on)
         {
             settings.AutoUpdate = on;
@@ -1052,6 +1080,7 @@ namespace CsnzLauncher
             bool crashed = false;
             bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
+            var playStart = DateTime.Now;
             Log($"{LogBundle.PlayMark} {DateTime.Now:yyyy-MM-dd HH:mm:ss}: mod v{Paths.InstalledVersion()?.ToString(3)}, online play {(online ? "on" : "off")}, LAN play {(lan ? "on" : "off")}, detailed logs {(verbose ? "on" : "off")} ===");
             WindowState = FormWindowState.Minimized;
             bool played = await Run("Play", () =>
@@ -1065,6 +1094,7 @@ namespace CsnzLauncher
                     Log("Steam isn't open: the game starts without Steam, and online play goes through the online lobby" + (lan ? " and LAN." : "."));
                 SteamApi.ForPlayMode(game, online && steamOpen, Log);
                 Display.Write(game, settings, Log);        // field of view and frame rate for botassist
+                PlayData.Write(game, settings, Log);       // the player's play recorded only when he agreed
                 Display.DpiAware(game, Log);               // Windows display scaling over 100% doesn't zoom the game in
                 if (verbose)
                     Log("Game state after patching: " + Patcher.Check(game) + ", Steam build " + GameLocator.BuildId(game) + ", hosts block " + (Hosts.HasBlock() ? "yes" : "no"));
@@ -1097,6 +1127,8 @@ namespace CsnzLauncher
             Activate();
             if (!crashed)
                 AutoRotateDatabases();
+            if (settings.PlayDataOn && settings.PlayDataConsent)
+                PlayData.OfferShare(this, game, playStart.AddMinutes(-1), Log);
             // a crash: offered as a problem report on GitHub, with the logs ready
             if (crashed)
             {

@@ -2853,6 +2853,7 @@ static int TeamOf(void* e);
 static bool HdJoker(void* e);  // modes/hidden.inl
 static bool HdOwns(void* bot); // modes/hidden.inl
 static void HiddenWatch();     // modes/hidden.inl
+static void PlayRecFrame();    // play_record.inl
 static bool CoopMode();
 
 // the room AI player this bot plays (assigned when its team is known), or null
@@ -6933,6 +6934,7 @@ static void HookedStartFrame()
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
+        PlayRecFrame(); // play_record.inl: off unless botassist.ini [PlayData] Enabled=1
         StudioGunsFrame();
         CrowdReport();
         TutorialFrame();
@@ -8043,6 +8045,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
+#include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
