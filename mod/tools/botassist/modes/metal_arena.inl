@@ -312,6 +312,10 @@ struct MaBot
     bool hasVia = false;
     float viaUntil = 0, viaAt = -100;
     void* helping = nullptr; // the enemy a teammate saw that it goes for
+    float enemyDist = 1e9f;  // the nearest enemy player in sight (MaEnemyInSight)
+    float minionDist = 1e9f;
+    float nextAmmo = 0, ammoRetAt = -100, nextDiag = 0;
+    int armFails = 0;
 };
 static std::map<void*, MaBot> g_maBots;
 static std::vector<MaBase> g_maBases;
@@ -596,6 +600,86 @@ static void MaArm(void* bot, MaBot& z)
             pri ? pri : "-", z.primary, snd ? snd : "-", z.secondary, SlotClass(bot, 1).c_str(), SlotClass(bot, 2).c_str());
 }
 
+// A gun of the bot's inventory slot (1 primary, 2 pistol): its class, the rounds in it and in reserve (the item's ammo
+// type +0x158, clip +0x160; the player's reserve per type at +0x1034); null when the slot is empty.
+static const char* MaGun(void* bot, int slot, int* clip, int* reserve, int* type)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        unsigned char* it = pl ? ItemHandle(pl + PLAYER_ITEMS + 16 * slot) : nullptr;
+        if (!it)
+            return nullptr;
+        *type = *(int*)(it + 0x158);
+        *clip = *(int*)(it + 0x160);
+        *reserve = *type > 0 && *type < 0x102 ? *(int*)(pl + PLAYER_AMMO + 4 * *type) : 0;
+        unsigned char* pev = *(unsigned char**)(it + 8);
+        const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+        return cls && !strncmp(cls, "weapon_", 7) ? cls : nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
+
+// Ammo (user, 2026-12-11: "some of them go with the knife"): in Metal Arena ammo isn't refilled ("#CSO_PVPVE_AmmoEmpty",
+// "#CSO_PVPVE_GoBackAmmo": a player goes back to the spawn with 0), so the bots ran dry and the game's AI took the knife.
+// Once a second: both guns empty (or the primary empty and no pistol): back to the spawn ("pvpveret", every 3 minutes);
+// still empty 4 s later (the return was cooling down): the primary's reserve filled again, as the spawn would. A gun
+// with rounds while the knife is in hand and no enemy close: drawn again. A primary the game didn't give (the first
+// test: weapon_m79 gave nothing, the bot had only its knife): another one of the class's table, at most 3 tries.
+static void MaAmmo(void* bot, MaBot& z, float now)
+{
+    if (now < z.nextAmmo)
+        return;
+    z.nextAmmo = now + 1.0f;
+    int c1 = 0, r1 = 0, t1 = 0, c2 = 0, r2 = 0, t2 = 0;
+    const char* g1 = MaGun(bot, 1, &c1, &r1, &t1);
+    const char* g2 = MaGun(bot, 2, &c2, &r2, &t2);
+    if (!g1 && z.armed && z.armFails < 3 && now - z.aliveSince > 2.0f)
+    {
+        static std::set<int> broken;
+        broken.insert(z.primary);
+        int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
+        for (int k = 0; k < 10 && broken.count(z.primary); k++)
+            z.primary = MaDraw(MA_PRI[ci], 17);
+        if (broken.count(z.primary))
+            z.primary = 19; // the MP5 every class has
+        z.armFails++;
+        MaArm(bot, z);
+        return;
+    }
+    bool dry1 = !g1 || c1 + r1 <= 0, dry2 = !g2 || c2 + r2 <= 0;
+    if (dry1 && dry2 && g1)
+    {
+        if (now - z.ammoRetAt > 30.0f)
+        {
+            z.ammoRetAt = now;
+            FakeCommand(bot, "pvpveret");
+        }
+        else if (now - z.ammoRetAt > 4.0f && t1 > 0 && t1 < 0x102)
+        {
+            unsigned char* pl = (unsigned char*)PrivateOf(bot);
+            *(int*)(pl + PLAYER_AMMO + 4 * t1) = 120;
+            FakeCommand(bot, g1);
+            static int told = 0;
+            if (told++ < 20)
+                Log("Metal Arena: bot '%s' out of ammo and its return cooling down: %s refilled",
+                    String(F<int>(Vars(bot), EV_NETNAME)), g1);
+        }
+        return;
+    }
+    const char* m = String(F<int>(Vars(bot), EV_WEAPONMODEL));
+    bool knife = m && (strstr(m, "knife") || strstr(m, "axe") || strstr(m, "machete") || strstr(m, "hammer") || strstr(m, "sword"));
+    if (knife && z.enemyDist > 250.0f)
+    {
+        const char* draw = !dry1 ? g1 : !dry2 ? g2 : nullptr;
+        if (draw)
+            FakeCommand(bot, draw);
+    }
+}
+
 // the class: Tanker for the careful, Alice for team players, Rifleman for the rest, evening out the team (no more than
 // half of it in one class)
 static char MaPickClass(void* bot)
@@ -694,6 +778,8 @@ static void MaBotThink(void* bot)
         if ((char)p[0x2052] < before && reports++ < 60)
             Log("Metal Arena: bot '%s' (level %d) learns skill %d", String(F<int>(Vars(bot), EV_NETNAME)), level, skill);
     }
+    if (z.cls && z.armed && Alive(bot))
+        MaAmmo(bot, z, now);
     // hurt (a third of its health or less) and no enemy close: back to the spawn (the game allows it every 3 minutes)
     float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
     if (now >= z.nextRet && maxHp > 0 && hp < maxHp * 0.33f)
@@ -747,6 +833,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     {
         z.nextLook = now + 0.33f;
         void* enemy = MaEnemyInSight(bot, eye, 1500.0f);
+        z.enemyDist = enemy ? Len(Origin(enemy) - eye) : 1e9f;
         if (enemy)
         {
             z.walk.lastSeen = now;
@@ -809,9 +896,46 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     // has it (it moves, strafes, takes cover and chases, as in the other modes); back to its job 1.2 s after losing sight.
     // Inside the circle it stays there (the capture needs it), dodging from spot to spot while the game's AI shoots.
     bool fighting = now - z.walk.lastSeen < 1.2f;
-    if (fighting && !inCircle)
+    // The robots (user, 2026-12-11, second test: "they still don't shoot the androids... queues where neither team ever
+    // moves on"): the robots walk the lanes in front of their players, so an enemy player is nearly always in sight
+    // behind them and the first build only looked for robots with no player in sight. Now they are looked for all the
+    // time (3 times a second, within 1800 u, the line of sight may end on any enemy robot: they stand in rows) and one
+    // is shot first when it is near (600 u) and nearer than the enemy players in sight, or when no player is in sight.
+    // The game shoots where the bot looks (pev->v_angle, the bots run with fixangle), so the aim is turned there (MaAim,
+    // botassist.cpp), at most 540 degrees a second, and the trigger pulled once it is on the robot.
+    if (now >= z.nextMinionScan || (z.minion && !IsLivingMonster(z.minion)))
     {
-        z.minion = nullptr;
+        z.nextMinionScan = now + 0.3f;
+        void* best = nullptr;
+        float bestD = 1800.0f, bestReal = 1e9f;
+        for (auto& m : g_maMonsters)
+        {
+            if (m.team == team || !IsLivingMonster(m.ent))
+                continue;
+            float real = Len(Center(m.ent) - eye), d2 = real;
+            if (m.ent == z.minion)
+                d2 -= 300.0f; // keeps its target
+            if (d2 >= bestD)
+                continue;
+            TraceResult tr;
+            bool seen = Trace(eye, AimPoint(m.ent), bot, 0, tr) || tr.pHit == m.ent;
+            if (!seen && tr.pHit && tr.pHit != bot)
+                for (auto& o : g_maMonsters)
+                    if (o.ent == tr.pHit && o.team != team)
+                        seen = true; // another enemy robot in front of it: that one is hit
+            if (seen)
+                bestD = d2, best = m.ent, bestReal = real;
+        }
+        z.minion = best;
+        z.minionDist = best ? bestReal : 1e9f;
+    }
+    bool minionFirst = z.minion && IsLivingMonster(z.minion) &&
+                       (!fighting || (z.minionDist < 600.0f && z.minionDist < z.enemyDist));
+    if (!minionFirst)
+        z.minion = fighting ? nullptr : z.minion;
+    if (fighting && !minionFirst && !inCircle)
+    {
+        // a fight with players: the game's AI (see above)
         z.aimOn = false;
         z.aimPitchSet = false;
         z.helping = nullptr;
@@ -819,33 +943,28 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         st.lastProgress = now;
         return false;
     }
-    // no enemy player: an enemy robot or Hector in sight is shot (the game's AI only shoots players). The game shoots
-    // where the bot looks (pev->v_angle, the bots run with fixangle), so the aim is turned there (MaAim, botassist.cpp),
-    // at most 540 degrees a second, and the trigger pulled once it is on the robot.
     z.aimPitchSet = false;
     bool shooting = false;
-    if (!fighting)
+    if (now >= z.nextDiag)
     {
-        if (now >= z.nextMinionScan || (z.minion && !IsLivingMonster(z.minion)))
+        z.nextDiag = now + 15.0f;
+        static int diags = 0;
+        if (diags++ < 40)
         {
-            z.nextMinionScan = now + 0.3f;
-            void* best = nullptr;
-            float bestD = 1800.0f;
+            int enemies = 0, nearby = 0;
             for (auto& m : g_maMonsters)
-            {
-                if (m.team == team || !IsLivingMonster(m.ent))
-                    continue;
-                float d2 = Len(Center(m.ent) - eye);
-                if (m.ent == z.minion)
-                    d2 -= 300.0f; // keeps its target
-                if (d2 < bestD && CanSee(bot, eye, m.ent))
-                    bestD = d2, best = m.ent;
-            }
-            z.minion = best;
+                if (m.team != team)
+                {
+                    enemies++;
+                    nearby += Len(Center(m.ent) - eye) < 1800.0f;
+                }
+            Log("Metal Arena: bot '%s' (team %d): %d enemy robots, %d within 1800 u, %s (%.0f u), enemy player %s (%.0f u), "
+                "base %s%s",
+                String(F<int>(Vars(bot), EV_NETNAME)), team, enemies, nearby, z.minion ? "shooting one" : "none in sight",
+                z.minion ? z.minionDist : 0.0f, fighting ? "seen" : "not seen", fighting ? z.enemyDist : 0.0f,
+                b ? (inCircle ? "inside" : "on the way") : "none", fighting && !minionFirst ? " (the game's AI fights)" : "");
         }
     }
-    else
-        z.minion = nullptr;
     float* va = (float*)(Vars(bot) + EV_VANGLE);
     if (z.minion && IsLivingMonster(z.minion))
     {
@@ -874,7 +993,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     if (!b && !shooting)
         return false; // every base held and quiet: the game's AI hunts
     // Helping (user: "work as a team"): an enemy a teammate sees within 1100 u, the bot not defending and not in its
-    // circle yet: it goes there, at most 3 bots for one enemy.
+    // circle yet: it goes there, at most 2 bots for one enemy (3 made a crowd).
     V3 goal = b ? b->pos : me;
     bool helping = false;
     if (prio != 0 && !inCircle)
@@ -892,7 +1011,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             for (auto& kv : g_maBots)
                 if (kv.first != bot && kv.second.helping == c.enemy)
                     others++;
-            if (others >= 3 && z.helping != c.enemy)
+            if (others >= 2 && z.helping != c.enemy)
                 continue;
             bestD = dc;
             best = &c;
@@ -995,4 +1114,124 @@ static bool MaAim(void* bot, float& yaw, float& pitch)
     yaw = AngleDiff(it->second.aimYaw, 0.0f);
     pitch = it->second.aimPitch < -89.0f ? -89.0f : it->second.aimPitch > 89.0f ? 89.0f : it->second.aimPitch;
     return true;
+}
+
+// ---------------------------------------------------------------- the robots' sounds
+// User, 2026-12-11: "the androids make no sound when they hit or move: are the files missing? if so, find them". Not
+// missing: models/monster/minion1.mdl (the Metal Arena robot) has no sound events at all - the packs' copy and the old
+// .nar's are the same file - and mp.dll's robot type table (0x11d10738: name, model, box, speed) names no sounds; only
+// Hector's model plays its own (metalarena/hector/*.wav, events 5009). Studio's robot, vxl_monster_minion.mdl, is the
+// same robot (the same 17 sequences, the same frame counts) and its events (5012) play sound/studio/monster/
+// minion_*.wav, which every copy of the game has. botassist plays those for the Metal Arena robots from the server, at
+// the frames Studio's model plays them, by each robot's sequence (pev +0x138) and time in it (30 frames a second x its
+// framerate, +0x148). The sounds are precached with the HE grenade's (grenade_fixes.inl) on Metal Arena maps only, and
+// played only when that happened on this map (a sound not precached stops the server).
+struct MaSoundEvent
+{
+    int seq, frame, channel;
+    const char* wav;
+    float vol;
+};
+// minion1.mdl's sequences: 1 idle, 2 walk (29 frames), 3 run (19), 4 jump, 5-7 attack1-3 (21, 21, 26), 8-10 flinches,
+// 11-16 deaths (head, gutshot, front, back, left, right); Studio's events for the same ones
+static const MaSoundEvent kMaSounds[] = {
+    { 2, 1, 4, "studio/monster/minion_wark1.wav", 0.7f },  { 2, 15, 4, "studio/monster/minion_wark2.wav", 0.7f },
+    { 3, 2, 4, "studio/monster/minion_wark1.wav", 0.8f },  { 3, 11, 4, "studio/monster/minion_wark2.wav", 0.8f },
+    { 9, 2, 4, "studio/monster/minion_wark1.wav", 0.8f },  { 9, 11, 4, "studio/monster/minion_wark2.wav", 0.8f },
+    { 10, 1, 4, "studio/monster/minion_wark1.wav", 0.7f }, { 10, 15, 4, "studio/monster/minion_wark2.wav", 0.7f },
+    { 4, 1, 4, "studio/monster/minion_jump_start.wav", 1 },
+    { 5, 3, 1, "studio/monster/minion_attack1.wav", 1 },   { 6, 3, 1, "studio/monster/minion_attack2.wav", 1 },
+    { 7, 3, 1, "studio/monster/minion_attack3.wav", 1 },
+    { 11, 1, 2, "studio/monster/minion_head.wav", 1 },     { 12, 9, 2, "studio/monster/minion_gutshot.wav", 1 },
+    { 13, 9, 2, "studio/monster/minion_gutshot.wav", 1 },  { 14, 8, 2, "studio/monster/minion_back.wav", 1 },
+    { 15, 8, 2, "studio/monster/minion_back.wav", 1 },     { 16, 8, 2, "studio/monster/minion_back.wav", 1 },
+};
+static const int kMaSeqFrames[17] = { 25, 141, 29, 19, 31, 21, 21, 26, 16, 19, 29, 101, 101, 41, 51, 61, 61 };
+static std::string g_maSoundsMap; // the map the sounds were precached for
+struct MaRobotAnim
+{
+    int seq;
+    float start;
+    int lastFrame;
+};
+static std::map<void*, MaRobotAnim> g_maRobotAnim;
+
+static void MaPrecache(PrecacheFn sound)
+{
+    g_maSoundsMap.clear();
+    if (GameMode() != MODE_MA)
+        return;
+    std::set<std::string> done;
+    for (auto& e : kMaSounds)
+        if (done.insert(e.wav).second)
+            sound(e.wav);
+    g_maSoundsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    Log("Metal Arena: the robots' sounds (Studio's robot's) precached for %s", g_maSoundsMap.c_str());
+}
+
+static void MaWatch()
+{
+    if (GameMode() != MODE_MA)
+        return;
+    MaUpdateBases(); // the bases and the robots (twice a second), with or without bots
+    if (g_maSoundsMap.empty() || g_maSoundsMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
+        return;
+    float now = Now();
+    // the robots seen lately, living or dying (a dying one plays its death)
+    for (auto& m : g_maMonsters)
+        if (m.team != 0 && !g_maRobotAnim.count(m.ent))
+            g_maRobotAnim[m.ent] = { -1, now, -1 };
+    for (auto it = g_maRobotAnim.begin(); it != g_maRobotAnim.end();)
+    {
+        void* e = it->first;
+        unsigned char* v = Vars(e);
+        const char* model = Str(F<int>(v, 0xc8));
+        if (strcmp(ClassName(e), "monster_entity") || !model || !strstr(model, "minion"))
+        {
+            it = g_maRobotAnim.erase(it);
+            continue;
+        }
+        MaRobotAnim& a = it->second;
+        int seq = F<int>(v, 0x138);
+        float rate = F<float>(v, 0x148);
+        if (rate <= 0.01f || rate > 5.0f)
+            rate = 1.0f;
+        if (seq != a.seq)
+        {
+            a.seq = seq;
+            a.start = now;
+            a.lastFrame = -1;
+        }
+        if (seq < 0 || seq >= 17)
+        {
+            ++it;
+            continue;
+        }
+        int frames = kMaSeqFrames[seq];
+        bool loops = seq >= 1 && seq <= 10;
+        int f = (int)((now - a.start) * 30.0f * rate);
+        if (!loops && f >= frames)
+        {
+            if (seq >= 11 && f > frames + 90) // dead and still: forgotten
+            {
+                it = g_maRobotAnim.erase(it);
+                continue;
+            }
+            ++it;
+            continue;
+        }
+        int cur = loops ? f % frames : f, last = a.lastFrame;
+        bool wrapped = loops && last >= 0 && cur < last;
+        for (auto& ev : kMaSounds)
+            if (ev.seq == seq && (wrapped ? (ev.frame > last || ev.frame <= cur) : (ev.frame > last && ev.frame <= cur)))
+                __try
+                {
+                    ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, ev.channel, ev.wav, ev.vol, 0.8f, 0, 95 + rand() % 11);
+                }
+                __except (EXCEPTION_EXECUTE_HANDLER)
+                {
+                }
+        a.lastFrame = cur;
+        ++it;
+    }
 }

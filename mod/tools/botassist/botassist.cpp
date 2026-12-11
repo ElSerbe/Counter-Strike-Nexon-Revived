@@ -6924,6 +6924,7 @@ static void HookedStartFrame()
             GdmWatch();
             SSWatch();
             PtnWatch();
+            MaWatch(); // modes/metal_arena.inl: the bases, the robots' sounds
             BeastWatch();
             ShelterWatch();
             ItemWatch();
