@@ -5268,6 +5268,17 @@ static int RoomBotQuota(int team, const char* which)
         int other = t == 1 ? 2 : 1;
         if (team == 2 && g_matchAdded[other] < want[other])
             t = other;
+        else if ((team == 0 || team == 1) && g_matchAdded[other] < want[other])
+        {
+            // The room put more AI players on one side than the match lets in (Metal Arena, 2026-12-11: 8 Blue AI players
+            // and the host on Blue, 7 Red: the game filled Blue up to 8 with the host, then asked for Red bots to even the
+            // teams, all refused, so one AI player never came in): the other side's leftover one joins the side the game
+            // asks for (RoomBotOf takes any free AI player when none of that side is left).
+            g_matchAdded[other]++;
+            Log("the game adds a bot (%s): %s, past the room's %d there: one of the other side's AI players (%d of %d)", which,
+                t == 1 ? "T" : "CT", want[t], g_matchAdded[other], want[other]);
+            return t == 1 ? 0 : 1;
+        }
         else
         {
             static int reports = 0, reportLevel = -1;
