@@ -320,6 +320,13 @@ struct MaBot
     float goAt = -100, ownWalkUntil = -100, goFailAt = -100;
     int goFails = 0;
     float deadSince = -1, nextSel = 0; // dead in the match (MaDeadWatch: its class picked again)
+    // botassist's walk (MaMove): a lane of its own beside the path, a side step while it shoots a robot, a wall escape
+    float lane = 0, laneUntil = -100, laneAt = -100, strafeUntil = 0;
+    int strafeDir = 1;
+    V3 wallPos{};
+    float wallAt = -100, escUntil = -100;
+    int wallHits = 0;
+    V3 esc{};
     float friendlySince = -1;          // aiming at its own side (MaFriendlyFire)
 };
 static std::map<void*, MaBot> g_maBots;
@@ -841,9 +848,12 @@ static void* MaEnemyInSight(void* bot, V3 eye, float range)
 // for the game's bots (CCSBot's vtable); a bot the order doesn't take (no path) walks botassist's way for 5 s.
 static const DWORD MP_BOT_MOVETO = 0x1130f020, MP_CCSBOT_VTABLE = 0x1193dcc8;
 static bool g_maMoveToBroken = false;
+// The game's MoveTo (a762a50) made them worse (user, 2026-12-11: "the AI is much worse than before"): left off,
+// botassist walks them again (MaMove), with lanes and a wall escape. Kept for a later try.
+static const bool MA_GAME_MOVETO = false;
 static bool MaGoTo(void* bot, MaBot& z, V3 goal, float now)
 {
-    if (g_maMoveToBroken || (now < z.ownWalkUntil && now >= z.ownWalkUntil - 10.0f))
+    if (!MA_GAME_MOVETO || g_maMoveToBroken || (now < z.ownWalkUntil && now >= z.ownWalkUntil - 10.0f))
         return false;
     unsigned char* p = (unsigned char*)PrivateOf(bot);
     if (!p || !Readable(p, 0x3970) || *(DWORD*)p != MP_CCSBOT_VTABLE + g_mpDelta)
@@ -1128,7 +1138,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             z.viaFor = b->ent;
             z.viaAt = now;
             z.hasVia = false;
-            if (Len2D(b->pos - me) > 900.0f && Rnd() < 0.6f && ZheDetour(me, b->pos, z.via))
+            if (Len2D(b->pos - me) > 700.0f && Rnd() < 0.8f && ZheDetour(me, b->pos, z.via))
             {
                 z.hasVia = true;
                 z.viaUntil = now + 20.0f;
@@ -1157,8 +1167,61 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         st.lastProgress = now;
         return false;
     }
+    // Stuck against a wall (user, 2026-12-11: "people stuck against the wall, turning left and right all the time on the
+    // same wall without moving from there"): GdmWalk's own unsticking steps left, back, right, back, which on a long wall
+    // goes nowhere. Moved less than 40 u in 1.5 s while walking: a hit; at the second one it walks back to where its path
+    // came from (the waypoint before, or 160 u back) for 1.2 s, the path found again from there, its detour and lane
+    // dropped; at the fourth its base is picked again.
+    if (now >= z.escUntil)
+    {
+        if (now - z.wallAt > 1.5f || now < z.wallAt)
+        {
+            bool still = Len2D(me - z.wallPos) < 40.0f && Len2D(goal - me) > 80.0f && now - z.wallAt < 3.0f;
+            z.wallHits = still ? z.wallHits + 1 : 0;
+            z.wallPos = me;
+            z.wallAt = now;
+            if (z.wallHits >= 2)
+            {
+                bool got = false;
+                if (st.pathIndex > 0 && st.pathIndex < st.path.size())
+                {
+                    V3 back = st.path[st.pathIndex - 1];
+                    if (Len2D(back - me) > 60.0f && BodyClear(bot, me, V3{ back.x, back.y, me.z }))
+                        z.esc = back, got = true;
+                }
+                for (int k = 0; k < 6 && !got; k++)
+                {
+                    float y = YawOf(goal - me) + 180.0f + (k / 2) * 50.0f * (k & 1 ? -1 : 1);
+                    V3 to = me + V3{ cosf(y / RAD) * 160.0f, sinf(y / RAD) * 160.0f, 0 };
+                    if (BodyClear(bot, me, to) && FloorAlong(bot, me, to))
+                        z.esc = to, got = true;
+                }
+                if (got)
+                {
+                    z.escUntil = now + 1.2f;
+                    static int told = 0;
+                    if (told++ < 40)
+                        Log("Metal Arena: bot '%s' stuck at (%.0f %.0f %.0f) on its way to (%.0f %.0f %.0f): backs off to (%.0f %.0f)",
+                            String(F<int>(Vars(bot), EV_NETNAME)), me.x, me.y, me.z, goal.x, goal.y, goal.z, z.esc.x, z.esc.y);
+                }
+                st.path.clear();
+                st.nextRepath = 0;
+                z.hasVia = false;
+                z.lane = -z.lane * 0.5f;
+                z.laneUntil = now + 6.0f;
+                if (z.wallHits >= 4)
+                {
+                    g_maTask.erase(bot);
+                    z.wallHits = 0;
+                }
+            }
+        }
+    }
     V3 wp;
-    if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
+    bool escaping = now < z.escUntil && Len2D(z.esc - me) > 30.0f;
+    if (escaping)
+        wp = z.esc;
+    else if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
     {
         if (Len2D(goal - me) < 40.0f)
         {
@@ -1173,7 +1236,36 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         }
         wp = goal;
     }
-    float wayYaw = YawOf(wp - me);
+    // A lane of its own (user, 2026-12-11: "not all in the same line... varied paths, an offset in the pathing"): each
+    // bot walks up to 130 u to one side of its path, its side and width drawn every life and every 7-15 s. The offset
+    // shrinks as the waypoint comes near (none within 60 u), so it still reaches each waypoint, and it is only taken where
+    // its body fits and the floor goes on (else half, else none). None near its goal or inside its circle.
+    if (now >= z.laneUntil || z.aliveSince > z.laneAt)
+    {
+        z.lane = Rnd() * 2.0f - 1.0f;
+        z.laneUntil = now + 7.0f + Rnd() * 8.0f;
+        z.laneAt = now;
+    }
+    if (!escaping && !inCircle && Len2D(goal - me) > 250.0f)
+    {
+        float d = Len2D(wp - me);
+        float off = z.lane * min(130.0f, max(0.0f, (d - 60.0f) * 0.5f));
+        if (fabsf(off) > 16.0f)
+        {
+            float py = (YawOf(wp - me) + 90.0f) / RAD;
+            for (int k = 0; k < 2; k++, off *= 0.5f)
+            {
+                V3 to = wp + V3{ cosf(py) * off, sinf(py) * off, 0 };
+                V3 flat{ to.x, to.y, me.z };
+                if (BodyClear(bot, me, flat) && FloorAlong(bot, me, flat))
+                {
+                    wp = to;
+                    break;
+                }
+            }
+        }
+    }
+    float wayYaw = YawOf(wp - me), wantYaw = wayYaw;
     float maxDrop = ZCON_FREE_DROP;
     if (me.z - 36.0f - wp.z + 32.0f > maxDrop)
         maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
@@ -1181,8 +1273,16 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     {
         viewYaw = z.aimYaw; // walks on while looking at the robot (GdmWalk moves relative to the view)
         z.walk.lastSeen = now - 0.7f;
+        // a side step now and then while it shoots (not a straight walk into the robots' fire)
+        if (now >= z.strafeUntil)
+        {
+            z.strafeDir = rand() % 3 == 0 ? 0 : (rand() & 1 ? 1 : -1);
+            z.strafeUntil = now + 0.6f + Rnd();
+        }
+        if (!escaping)
+            wantYaw = wayYaw + z.strafeDir * 45.0f;
     }
-    bool walked = GdmWalk(bot, st, z.walk, me, now, wayYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
+    bool walked = GdmWalk(bot, st, z.walk, me, now, wantYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
     if (shooting)
     {
         viewYaw = z.aimYaw;
