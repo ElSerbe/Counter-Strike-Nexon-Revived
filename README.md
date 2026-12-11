@@ -203,6 +203,8 @@ The logs help a lot. For a problem that's hard to catch:
 ### Thanks
 
 - **KittehKun**: the idea for the Zombie Classic fix (zombie bots coming back, rounds that end; v1.1.46).
+- **EfeDursun125** ([CS-EBOT](https://github.com/EfeDursun125/CS-EBOT)): the ideas behind the Zombie Escape bots' defences
+  (humans holding spots together at a door) and their escape paths scored by the danger (no code taken).
 
 ## Making a release
 
