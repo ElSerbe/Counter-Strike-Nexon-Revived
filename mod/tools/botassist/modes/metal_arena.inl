@@ -17,10 +17,92 @@
 // chosen. botassist runs the refresh, logs what it got, marks every entry of the class's own table buyable and redraws
 // the parts (0x029514e0, thiscall part, 0: the same page). The weapons are still only the class's (its table).
 static const DWORD CL_PVPVE_CHECK = 0x02951890, CL_PVPVE_PAGE = 0x029514e0;
+// More weapons per class (user, 2026-12-11: "two more weapons of each kind each class has, normal ones, like the free
+// pass we give"): two of each kind of the class from the Standard Issue pass (Warbonds.json ID 12) that the class didn't
+// have, by in-game id: Rifleman SMGs K1A 38, MP7A1 36, rifles XM-8 33, HK416 165, pistols King Cobra 173, M1911 A1 260;
+// Tanker SMGs K1A, MP7A1, shotguns KSG12 121, UTS-15 186, heavy machine guns M2 230, MG42 253 (no pistols: the class has
+// none); Alice SMGs K1A, MP7A1, machine guns MK48 147, HK121 322, pistols King Cobra, M1911 A1. The client's list of the
+// class's weapons (its class-data object 0x03b45a58, vfunc +0xac: class, out short* ids, out short count, ...) gets
+// them added (MaClassWeapons below), the server gives a player the ones it bought (MaHumanExtras: the game's own spawn
+// gives only its table's), the bots draw from them too.
+static const int MA_EXTRA_PRI[3][4] = { { 38, 36, 33, 165 }, { 38, 36, 121, 186 }, { 38, 36, 147, 322 } };
+static const int MA_EXTRA_SND[3][2] = { { 173, 260 }, { 0, 0 }, { 173, 260 } };
+static const DWORD CL_CLASSDATA = 0x03b45a58;
+static DWORD g_clPvpveDelta = 0;
+typedef int(__fastcall* ClClassWpnFn)(void* self, void* edx, int cls, short** ids, short* count, int* other);
+static ClClassWpnFn g_clClassWpn = nullptr;
+static int __fastcall HookedClClassWeapons(void* self, void* edx, int cls, short** ids, short* count, int* other)
+{
+    int r = g_clClassWpn(self, edx, cls, ids, count, other);
+    __try
+    {
+        if (!ids || !*ids || !count || *count <= 0 || *count > 120)
+            return r;
+        short* in = *ids;
+        int n = *count;
+        auto has = [&](int id) {
+            for (int k = 0; k < n; k++)
+                if (in[k] == id)
+                    return true;
+            return false;
+        };
+        int ci = has(59) || has(125) || has(76) ? 1 : has(20) || has(45) || has(106) ? 2 : has(22) || has(28) ? 0 : -1;
+        if (ci < 0)
+            return r;
+        static short buf[3][160];
+        int m = 0;
+        for (int k = 0; k < n && m < 150; k++)
+            buf[ci][m++] = in[k];
+        int added = 0;
+        for (int k = 0; k < 4; k++)
+            if (!has(MA_EXTRA_PRI[ci][k]))
+                buf[ci][m++] = (short)MA_EXTRA_PRI[ci][k], added++;
+        for (int k = 0; k < 2; k++)
+            if (MA_EXTRA_SND[ci][k] && !has(MA_EXTRA_SND[ci][k]))
+                buf[ci][m++] = (short)MA_EXTRA_SND[ci][k], added++;
+        *ids = buf[ci];
+        *count = (short)m;
+        static int told = 0;
+        if (told++ < 6)
+            Log("Metal Arena buy menu: class %d's list (%d weapons, game class arg %d): %d of the Standard Issue pass added", ci, n,
+                cls, added);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return r;
+}
+// the hook put in the class-data object's table once the object is there (the first refresh of the menu)
+static void MaHookClassWeapons()
+{
+    static bool done = false;
+    if (done)
+        return;
+    __try
+    {
+        void* obj = *(void**)(CL_CLASSDATA + g_clPvpveDelta);
+        if (!obj)
+            return;
+        done = true;
+        void** vt = *(void***)obj;
+        DWORD old;
+        if (VirtualProtect(&vt[0xac / 4], 4, PAGE_EXECUTE_READWRITE, &old))
+        {
+            g_clClassWpn = (ClClassWpnFn)vt[0xac / 4];
+            vt[0xac / 4] = (void*)HookedClClassWeapons;
+            VirtualProtect(&vt[0xac / 4], 4, old, &old);
+            Log("Metal Arena buy menu: the classes' weapon lists get the Standard Issue weapons");
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        done = true;
+        Log("Metal Arena buy menu: the class data couldn't be read: no weapons added");
+    }
+}
 typedef void(__fastcall* ClPvpveCheckFn)(void* self);
 typedef void(__fastcall* ClPvpvePageFn)(void* part, void* edx, int scroll);
 static ClPvpveCheckFn g_clPvpveCheck = nullptr;
-static DWORD g_clPvpveDelta = 0;
 
 // Diagnosis (user, 2026-12-11: the menu shows as a dark panel with only the chosen weapon's picture, nothing can be
 // clicked, after a while the game picks the MP5): what the menu's children really are. vgui's IPanel (client.dll's
@@ -179,6 +261,7 @@ static void MaDumpMenu(void* menu)
 
 static void __fastcall HookedClPvpveCheck(void* self)
 {
+    MaHookClassWeapons();
     g_clPvpveCheck(self);
     __try
     {
@@ -328,6 +411,14 @@ struct MaBot
     int wallHits = 0;
     V3 esc{};
     V3 minionAt{};                       // the robot it shoots (MaMove: kept at a distance)
+    // back to the spawn (its "nexus": health and ammo refilled there) when hurt or out of ammo (MaBotThink, MaMove)
+    V3 home{};
+    bool homeSet = false, retreating = false, dry = false;
+    float retreatAt = -100, homeSince = -1, drySince = -1;
+    // skills by the situation (MaSkills): each one's last use, a teammate to heal faced first
+    float skillAt[12] = {};
+    void* healFor = nullptr;
+    float healUntil = 0, healYaw = 0;
     float waitSince = -1, waitDone = -100; // waiting for the teammate going to the same base (MaMove)
     float friendlySince = -1;          // aiming at its own side (MaFriendlyFire)
 };
@@ -629,6 +720,22 @@ static int MaDraw(const int* list, int n)
         count++;
     return count ? list[rand() % count] : 0;
 }
+// a primary (slot 1) or pistol (2) of the class's table or of its added Standard Issue weapons
+static int MaDrawClass(int ci, int slot)
+{
+    std::vector<int> all;
+    const int* base = slot == 1 ? MA_PRI[ci] : MA_SND[ci];
+    for (int k = 0; k < 17 && base[k]; k++)
+        all.push_back(base[k]);
+    if (slot == 1)
+        for (int k = 0; k < 4; k++)
+            all.push_back(MA_EXTRA_PRI[ci][k]);
+    else
+        for (int k = 0; k < 2; k++)
+            if (MA_EXTRA_SND[ci][k])
+                all.push_back(MA_EXTRA_SND[ci][k]);
+    return all.empty() ? 0 : all[rand() % all.size()];
+}
 // the weapon's entity class from its in-game id: mp.dll's weapon table (the getter 0x121d3d18; vfunc +4 by id, +0xc
 // its "weapon_<name>"; GiveNamedItem gives that, as the game's own code does)
 static const char* MaWeaponClass(int id)
@@ -719,7 +826,7 @@ static void MaAmmo(void* bot, MaBot& z, float now)
         broken.insert(z.primary);
         int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
         for (int k = 0; k < 10 && broken.count(z.primary); k++)
-            z.primary = MaDraw(MA_PRI[ci], 17);
+            z.primary = MaDrawClass(ci, 1);
         if (broken.count(z.primary))
             z.primary = 19; // the MP5 every class has
         z.armFails++;
@@ -727,14 +834,20 @@ static void MaAmmo(void* bot, MaBot& z, float now)
         return;
     }
     bool dry1 = !g1 || c1 + r1 <= 0, dry2 = !g2 || c2 + r2 <= 0;
-    if (dry1 && dry2 && g1)
+    z.dry = dry1 && dry2 && g1;
+    if (!z.dry)
+        z.drySince = -1;
+    if (z.dry)
     {
+        if (z.drySince < 0)
+            z.drySince = now;
+        bool home = z.homeSet && Len2D(Origin(bot) - z.home) < 250.0f;
         if (now - z.ammoRetAt > 30.0f)
         {
             z.ammoRetAt = now;
             FakeCommand(bot, "pvpveret");
         }
-        else if (now - z.ammoRetAt > 4.0f && t1 > 0 && t1 < 0x102)
+        else if (((home && now - z.drySince > 4.0f) || now - z.drySince > 40.0f) && t1 > 0 && t1 < 0x102)
         {
             unsigned char* pl = (unsigned char*)PrivateOf(bot);
             *(int*)(pl + PLAYER_AMMO + 4 * t1) = 120;
@@ -802,8 +915,8 @@ static void MaBotThink(void* bot)
             z.cls == 'n' ? "Rifleman" : z.cls == 'h' ? "Tanker" : "Alice");
         z.nextSkill = now + 2.0f;
         int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
-        z.primary = MaDraw(MA_PRI[ci], 17);
-        z.secondary = MaDraw(MA_SND[ci], 17);
+        z.primary = MaDrawClass(ci, 1);
+        z.secondary = MaDrawClass(ci, 2);
         z.armed = false;
     }
     // a new life (no frame for a second: it was dead): its weapons once it has stood a moment
@@ -812,6 +925,9 @@ static void MaBotThink(void* bot)
         z.armed = false;
         z.aliveSince = now;
         z.armTries = 0;
+        z.homeSet = z.retreating = z.dry = false;
+        z.drySince = -1;
+        z.healFor = nullptr;
     }
     z.lastThink = now;
     if (!z.armed && z.cls && now - z.aliveSince > 0.6f && now >= z.armTries)
@@ -856,8 +972,35 @@ static void MaBotThink(void* bot)
     }
     if (z.cls && z.armed && Alive(bot))
         MaAmmo(bot, z, now);
-    // hurt (a third of its health or less) and no enemy close: back to the spawn (the game allows it every 3 minutes)
+    // its spawn (where health and ammo are refilled): where it stands just after coming in
+    if (!z.homeSet && now - z.aliveSince > 0.3f && now - z.aliveSince < 2.0f)
+    {
+        z.home = Origin(bot);
+        z.homeSet = true;
+    }
+    // back to it under 40% health or with both guns dry, until it has 90% and ammo again (or 25 s there)
     float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
+    if (z.homeSet && maxHp > 0)
+    {
+        bool there = Len2D(Origin(bot) - z.home) < 250.0f;
+        if (!z.retreating && (hp < maxHp * 0.4f || z.dry))
+        {
+            z.retreating = true;
+            z.retreatAt = now;
+            z.homeSince = -1;
+            static int told = 0;
+            if (told++ < 40)
+                Log("Metal Arena: bot '%s' goes back to its spawn (%s)", String(F<int>(Vars(bot), EV_NETNAME)),
+                    z.dry ? "out of ammo" : "hurt");
+        }
+        if (z.retreating)
+        {
+            if (there && z.homeSince < 0)
+                z.homeSince = now;
+            if ((hp >= maxHp * 0.9f && !z.dry) || (z.homeSince >= 0 && now - z.homeSince > 25.0f) || now - z.retreatAt > 60.0f)
+                z.retreating = false;
+        }
+    }
     if (now >= z.nextRet && maxHp > 0 && hp < maxHp * 0.33f)
     {
         z.nextRet = now + 20.0f;
@@ -942,6 +1085,187 @@ static bool MaGoTo(void* bot, MaBot& z, V3 goal, float now)
     return true;
 }
 
+// Skills by the situation (user, 2026-12-11: "use their skills based on conditions: Alice's heal heals people near her,
+// so when she is near someone hurt she uses it, or goes to them and uses it"). mp.dll's skill use (0x11435320): 1 the
+// Diazepam injector (accuracy and criticals up, 15 s), 3 the plasma bomb (where it looks), 6 Tank (attack and defence up,
+// slower), 7 the Mach booster (a rush forward along the view: who it hits is hurt and pushed), 8 the NHP spray (0x11430850:
+// teammates within ~390 u and in front of it, a 47-degree cone, and itself at half; every 15 s), 9 the totem (at its feet:
+// attack and defence up around it, 30 s), 11 Hide (see-through, slow healing, undone by shooting). A skill is used only
+// when learned, at most every 6 s each (the game refuses one still cooling down):
+//   Rifleman: 1 when an enemy player is in sight or it shoots a robot within 800 u; 3 on an enemy player 300-1500 u away,
+//     or a robot with two more within 400 u of it.
+//   Tanker: 6 in its base's circle with enemies about, or fighting hurt (under 60%); 7 at an enemy player 150-450 u away
+//     on its level (the game's AI faces it), not while going back to heal.
+//   Alice: 8 for herself under 50%, or for a teammate under 70% within 330 u (she turns to it first, 0.6 s at most); one
+//     700 u away or less and nothing in sight: she goes to it (MaMove). 9 in a circle with enemies about or in a fight
+//     with a teammate within 300 u. 11 going back hurt (under 35%) with no enemy within 500 u.
+static bool MaSkillReady(void* bot, MaBot& z, int sk, float now)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    return p && (char)p[0x2070 + (char)p[0x2064 + sk]] > 0 && (now - z.skillAt[sk] > 6.0f || now < z.skillAt[sk]);
+}
+static void MaUseSkill(void* bot, MaBot& z, int sk, float now, const char* why)
+{
+    z.skillAt[sk] = now;
+    char a[8];
+    sprintf_s(a, "%d", sk);
+    FakeCommand(bot, "pvpvesk", a);
+    static int told = 0;
+    if (told++ < 60)
+        Log("Metal Arena: bot '%s' uses skill %d (%s)", String(F<int>(Vars(bot), EV_NETNAME)), sk, why);
+}
+static void MaSkills(void* bot, MaBot& z, float now, V3 me, int team, bool fighting, bool inCircle)
+{
+    float hp = F<float>(Vars(bot), EV_HEALTH), maxHp = F<float>(Vars(bot), 0x1dc);
+    float frac = maxHp > 0 ? hp / maxHp : 1.0f;
+    bool robotNear = z.minion && z.minionDist < 600.0f;
+    if (z.cls == 'n')
+    {
+        if (MaSkillReady(bot, z, 1, now) && (fighting || (z.minion && z.minionDist < 800.0f)))
+            MaUseSkill(bot, z, 1, now, "accuracy: a fight");
+        if (MaSkillReady(bot, z, 3, now))
+        {
+            bool player = fighting && z.enemyDist > 300.0f && z.enemyDist < 1500.0f;
+            int pack = 0;
+            if (!player && z.minion && z.minionDist > 300.0f)
+                for (auto& m : g_maMonsters)
+                    if (m.team != team && m.ent != z.minion && IsLivingMonster(m.ent) && Len(Origin(m.ent) - z.minionAt) < 400.0f)
+                        pack++;
+            if (player || pack >= 2)
+                MaUseSkill(bot, z, 3, now, player ? "plasma bomb: an enemy player" : "plasma bomb: a pack of robots");
+        }
+    }
+    else if (z.cls == 'h')
+    {
+        if (MaSkillReady(bot, z, 6, now) && ((inCircle && (fighting || robotNear)) || (fighting && frac < 0.6f)))
+            MaUseSkill(bot, z, 6, now, inCircle ? "tank: holding a base" : "tank: a fight, hurt");
+        if (MaSkillReady(bot, z, 7, now) && fighting && !z.retreating && z.enemyDist > 150.0f && z.enemyDist < 450.0f)
+            MaUseSkill(bot, z, 7, now, "mach booster: an enemy close");
+    }
+    else if (z.cls == 'm')
+    {
+        if (MaSkillReady(bot, z, 8, now))
+        {
+            if (frac < 0.5f)
+                MaUseSkill(bot, z, 8, now, "spray: herself");
+            else if (z.healFor && now < z.healUntil)
+            {
+                float* va = (float*)(Vars(bot) + EV_VANGLE);
+                if (fabsf(AngleDiff(va[1], z.healYaw)) < 20.0f)
+                {
+                    MaUseSkill(bot, z, 8, now, "spray: a hurt teammate in front");
+                    z.healFor = nullptr;
+                }
+            }
+            else
+            {
+                z.healFor = nullptr;
+                ForEntitiesNear(me, 330.0f, [&](void* e) {
+                    if (z.healFor || e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) != team)
+                        return;
+                    float h = F<float>(Vars(e), EV_HEALTH), mh = F<float>(Vars(e), 0x1dc);
+                    if (mh > 0 && h < mh * 0.7f)
+                    {
+                        z.healFor = e;
+                        z.healYaw = YawOf(Origin(e) - me);
+                        z.healUntil = now + 0.6f;
+                    }
+                });
+            }
+        }
+        if (MaSkillReady(bot, z, 9, now) && (inCircle ? fighting || robotNear : fighting))
+        {
+            bool mate = false;
+            ForEntitiesNear(me, 300.0f, [&](void* e) {
+                if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == team)
+                    mate = true;
+            });
+            if (mate || inCircle)
+                MaUseSkill(bot, z, 9, now, "totem: teammates by her");
+        }
+        if (MaSkillReady(bot, z, 11, now) && z.retreating && frac < 0.35f && z.enemyDist > 500.0f &&
+            !(z.minion && z.minionDist < 500.0f))
+            MaUseSkill(bot, z, 11, now, "hide: going back hurt");
+    }
+}
+// a hurt teammate within 700 u for an Alice whose spray is ready (MaMove goes there)
+static bool MaHurtMate(void* bot, MaBot& z, V3 me, int team, float now, V3& at)
+{
+    if (z.cls != 'm' || !MaSkillReady(bot, z, 8, now))
+        return false;
+    float best = 700.0f;
+    bool got = false;
+    ForEntitiesNear(me, 700.0f, [&](void* e) {
+        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) != team)
+            return;
+        float h = F<float>(Vars(e), EV_HEALTH), mh = F<float>(Vars(e), 0x1dc), d = Len(Origin(e) - me);
+        if (mh > 0 && h < mh * 0.7f && d < best)
+            best = d, at = Origin(e), got = true;
+    });
+    return got;
+}
+
+// The players' added weapons (see MA_EXTRA_PRI): the game gives a player at its spawn only its class table's weapons of
+// what it bought (cl_prebuy, kept at player + 8000); an added one named there is given 1 s into the life when the slot
+// doesn't hold it.
+static void MaHumanExtras(float now)
+{
+    static std::map<void*, float> since;
+    static std::map<void*, bool> given;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int fl = F<int>(Vars(e), EV_FLAGS);
+        if (!(fl & FL_CLIENT) || (fl & FL_FAKECLIENT))
+            return;
+        if (!Alive(e))
+        {
+            since.erase(e);
+            given.erase(e);
+            return;
+        }
+        auto it = since.find(e);
+        if (it == since.end())
+        {
+            since[e] = now;
+            given[e] = false;
+            return;
+        }
+        if (given[e] || now - it->second < 1.0f)
+            return;
+        given[e] = true;
+        unsigned char* pl = (unsigned char*)PrivateOf(e);
+        if (!pl)
+            return;
+        const char* buy = *(const char**)(pl + 8000);
+        if (!buy || IsBadStringPtrA(buy, 300))
+            return;
+        static int told = 0;
+        if (told++ < 6)
+            Log("Metal Arena: a player's buy: \"%s\"", buy);
+        int ci = pl[0x200c] < 3 ? pl[0x200c] : 0;
+        for (int slot = 1; slot <= 2; slot++)
+            for (int k = 0; k < (slot == 1 ? 4 : 2); k++)
+            {
+                int id = slot == 1 ? MA_EXTRA_PRI[ci][k] : MA_EXTRA_SND[ci][k];
+                const char* cls = MaWeaponClass(id);
+                if (!cls)
+                    continue;
+                // its name a word of the buy ("weapon_k1a" or "k1a")
+                const char* name = cls + 7;
+                size_t len = strlen(name);
+                bool named = false;
+                for (const char* q = strstr(buy, name); q && !named; q = strstr(q + 1, name))
+                    named = (q == buy || q[-1] == ' ' || q[-1] == '_' || q[-1] == '"') && (q[len] == 0 || q[len] == ' ' || q[len] == '"');
+                if (!named || SlotClass(e, slot) == cls)
+                    continue;
+                if (FreeSlot(e, slot))
+                    ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(pl, nullptr, cls, 1);
+                static int gave = 0;
+                if (gave++ < 20)
+                    Log("Metal Arena: player '%s' given %s (bought, not in the class's table)", String(F<int>(Vars(e), EV_NETNAME)), cls);
+            }
+    });
+}
+
 // the movement (botassist's frame for the bot): to its base and inside its circle; skills on enemies in sight
 static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
 {
@@ -992,27 +1316,6 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
                 }
             if (!known)
                 g_maContacts.push_back({ Origin(enemy), team, now, enemy });
-            if (now >= z.nextUse && z.cls)
-            {
-                z.nextUse = now + 4.0f + Rnd() * 4.0f;
-                // an active skill it has learned (the game checks the cooldown)
-                static const int actives[3][3] = { { 1, 3, -1 }, { 6, 7, -1 }, { 8, 9, 11 } };
-                int ci = z.cls == 'n' ? 0 : z.cls == 'h' ? 1 : 2;
-                unsigned char* pp = (unsigned char*)PrivateOf(bot);
-                int have[3], n = 0;
-                for (int k = 0; k < 3; k++)
-                {
-                    int sk = actives[ci][k];
-                    if (sk >= 0 && pp && (char)pp[0x2070 + (char)pp[0x2064 + sk]] > 0)
-                        have[n++] = sk;
-                }
-                if (n)
-                {
-                    char a[8];
-                    sprintf_s(a, "%d", have[rand() % n]);
-                    FakeCommand(bot, "pvpvesk", a);
-                }
-            }
         }
     }
     MaAssign();
@@ -1081,9 +1384,15 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     // hit the bot (350 u) and nearer than the player.
     bool minionFirst = z.minion && IsLivingMonster(z.minion) &&
                        (!fighting || (z.minionDist < 350.0f && z.minionDist < z.enemyDist));
+    if (z.minion && IsLivingMonster(z.minion))
+        z.minionAt = Origin(z.minion);
+    MaSkills(bot, z, now, me, team, fighting, inCircle);
+    // Going back (user, 2026-12-11: "they should go back to heal and get ammo, to the spawn zone where health and ammo
+    // are refilled, so they survive longer"): see MaBotThink. Enemies met on the way are fought only when close (500 u).
+    bool retreat = z.retreating && z.homeSet;
     if (!minionFirst)
         z.minion = fighting ? nullptr : z.minion;
-    if (fighting && !minionFirst && !inCircle)
+    if (fighting && !minionFirst && !inCircle && !(retreat && z.enemyDist > 500.0f))
     {
         // a fight with players: the game's AI (see above)
         z.aimOn = false;
@@ -1141,13 +1450,20 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     else
         z.aimOn = false;
     z.aimAt = now;
-    if (!b && !shooting)
+    if (!b && !shooting && !retreat)
         return false; // every base held and quiet: the game's AI hunts
     // Helping (user: "work as a team"): an enemy a teammate sees within 1100 u, the bot not defending and not in its
     // circle yet: it goes there, at most 2 bots for one enemy (3 made a crowd).
-    V3 goal = b ? b->pos : me;
+    V3 goal = retreat ? z.home : b ? b->pos : me;
     bool helping = false;
-    if (prio != 0 && !inCircle)
+    V3 hurt;
+    if (!retreat && !fighting && prio != 0 && MaHurtMate(bot, z, me, team, now, hurt))
+    {
+        goal = hurt; // an Alice whose spray is ready: to the hurt teammate (MaSkills sprays once near)
+        helping = true;
+        z.helping = nullptr;
+    }
+    else if (!retreat && prio != 0 && !inCircle)
     {
         const MaContact* best = nullptr;
         float bestD = 1100.0f;
@@ -1176,9 +1492,9 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     }
     else
         z.helping = nullptr;
-    if (!b && !helping)
+    if (!b && !helping && !retreat)
         return false; // nothing to go to but a robot to shoot: the game's AI moves, botassist aims (MaAim)
-    if (!helping && b)
+    if (!helping && b && !retreat)
     {
         // The way there (user: "they don't go different ways"): a new base, or a new life, far enough: 6 times in 10 a
         // detour point off the straight line first (halfway, 30-70% of the length off to a side), dropped once reached,
@@ -1221,7 +1537,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     // to take, a bot well ahead (500 u nearer the base) of a teammate going to the same base waits for it, up to 6 s, then
     // not again for 10 s; it waits where it is, shooting what it sees.
     bool waiting = false;
-    if (b && !helping && !inCircle && prio == 1 && !fighting && now - z.waitDone > 10.0f)
+    if (b && !helping && !retreat && !inCircle && prio == 1 && !fighting && now - z.waitDone > 10.0f)
     {
         float mine = Len2D(b->pos - me);
         for (auto& kv : g_maTask)
@@ -1311,6 +1627,11 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
                 viewYaw = z.aimYaw;
                 setView = true;
             }
+            else if (z.healFor && now < z.healUntil)
+            {
+                viewYaw = z.healYaw;
+                setView = true;
+            }
             return true;
         }
         wp = goal;
@@ -1390,6 +1711,15 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     if (shooting)
     {
         viewYaw = z.aimYaw;
+        setView = true;
+    }
+    else if (z.healFor && now < z.healUntil)
+    {
+        // turned to the teammate it sprays (GdmWalk's moves were made for the view it had: turned with it)
+        float d = (viewYaw - z.healYaw) / RAD, c = cosf(d), sn = sinf(d);
+        float f2 = fwd * c - side * sn, s2 = fwd * sn + side * c;
+        fwd = f2, side = s2;
+        viewYaw = z.healYaw;
         setView = true;
     }
     if (z.walk.stuckNow && z.walk.stuck >= 6)
@@ -1662,6 +1992,13 @@ static void MaWatch()
     MaUpdateBases(); // the bases and the robots (twice a second), with or without bots
     MaFreezeWatch();
     MaDeadWatch(Now());
+    __try
+    {
+        MaHumanExtras(Now());
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
     if (g_maSoundsMap.empty() || g_maSoundsMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
         return;
     float now = Now();
