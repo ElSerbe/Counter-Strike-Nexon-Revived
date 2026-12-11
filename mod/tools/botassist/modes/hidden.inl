@@ -52,11 +52,14 @@
 //   right next to it up to 2.8 s at 1000 u) and drains at half that pace when he isn't; it shoots only once full;
 // - HiddenWatch: the flashlight flag every frame on every human bot, and ten times a second a light (TE_DLIGHT) where
 //   its view meets a wall, up to 1000 u (the game draws another player's flashlight only around him).
+// Test 4 (2026-12-11, user): "the bots are now too blind, they take too long to react": awareness 0.45 s close to
+//   1.45 s at 1300 u (was 0.9-2.8 s at 1000 u), drains at a third of that pace, beam 30 degrees (was 22) and 1300 u,
+//   and the look-off sweep -10..50 degrees (was 15-75), so the beam crosses him more often.
 static const int MODE_HIDDEN = 10;
 static const int HD_JOKER = 0x2f58, HD_BETRAYER = 0x2167, HD_ACTIVE_ITEM = 0x101c, HD_KNIFE_SLOT = 3;
 static const float HD_REACH = 82.0f, HD_KNIFE_REACH = 64.0f, HD_FACE = 300.0f, HD_HUNT = 3000.0f, HD_CROWD = 420.0f, HD_RUN = 3.5f;
 static const int HD_EV_EFFECTS = 0x128, HD_EF_DIMLIGHT = 8, HD_EV_BUTTON = 0x1a4, HD_EV_MAXHEALTH = 0x1dc;
-static const float HD_EXTRA_HEALTH = 200.0f, HD_LIGHT_CONE = 22.0f, HD_LIGHT_RANGE = 1000.0f, HD_NEAR = 110.0f, HD_SPEED = 1.25f;
+static const float HD_EXTRA_HEALTH = 200.0f, HD_LIGHT_CONE = 30.0f, HD_LIGHT_RANGE = 1300.0f, HD_NEAR = 110.0f, HD_SPEED = 1.25f;
 static const float HD_CHANCE = 450.0f, HD_WATCHERS = 1200.0f, HD_KNIFE_OUT = 220.0f, HD_REACT = 0.35f;
 static const int HD_FL_NOTARGET = 0x80;
 
@@ -583,9 +586,9 @@ static bool HdHumanCmd(void* bot, float& yaw, float& pitch, unsigned short& butt
     bool los = d < 4000.0f && CanSee(bot, eye, j);
     float dt = u.lastAt < 0 || now < u.lastAt ? 0 : min(now - u.lastAt, 0.25f);
     u.lastAt = now;
-    // its awareness of him grows while he is seen, slower the further (0.9 s right next to it, 2.8 s at 1000 u), and
-    // drains at half that pace while he isn't
-    float full = 0.9f + 1.9f * min(d / HD_LIGHT_RANGE, 1.0f);
+    // its awareness of him grows while he is seen, slower the further (0.45 s right next to it, 1.45 s at 1300 u),
+    // and drains at a third of that pace while he isn't (test 5: 0.9-2.8 s was too blind)
+    float full = 0.45f + 1.0f * min(d / HD_LIGHT_RANGE, 1.0f);
     if (los && HdSeenBy(bot, j, eye, d))
     {
         u.aware = min(u.aware + dt / full, 1.0f);
@@ -597,7 +600,7 @@ static bool HdHumanCmd(void* bot, float& yaw, float& pitch, unsigned short& butt
         }
     }
     else
-        u.aware = max(u.aware - dt / (full * 2.0f), 0.0f);
+        u.aware = max(u.aware - dt / (full * 3.0f), 0.0f);
     buttons &= ~(IN_ATTACK | IN_ATTACK2); // nothing seen: nothing to shoot (the game's AI would, from afar)
     if (los)
     {
@@ -605,7 +608,7 @@ static bool HdHumanCmd(void* bot, float& yaw, float& pitch, unsigned short& butt
         if (fabsf(AngleDiff(yaw, toJ)) < 35.0f)
         {
             // the game's AI tracks him: it looks off him instead, its beam sweeping (now and then over him)
-            yaw = AngleDiff(toJ + u.side * (45.0f + 30.0f * sinf(now * 0.9f + u.phase)), 0.0f);
+            yaw = AngleDiff(toJ + u.side * (20.0f + 30.0f * sinf(now * 0.9f + u.phase)), 0.0f);
             pitch = 0;
             return true;
         }
