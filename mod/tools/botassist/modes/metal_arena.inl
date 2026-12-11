@@ -22,6 +22,161 @@ typedef void(__fastcall* ClPvpvePageFn)(void* part, void* edx, int scroll);
 static ClPvpveCheckFn g_clPvpveCheck = nullptr;
 static DWORD g_clPvpveDelta = 0;
 
+// Diagnosis (user, 2026-12-11: the menu shows as a dark panel with only the chosen weapon's picture, nothing can be
+// clicked, after a while the game picks the MP5): what the menu's children really are. vgui's IPanel (client.dll's
+// copy 0x03e3b390): SetPos +0x08 and SetSize +0x10 (0x02c84090), SetVisible +0x48 (0x02c84860), GetChildCount +0x54,
+// GetChild +0x58, GetPanel +0x104 with the module name 0x03e3b3a0 (FindChildByName 0x02c7f2a0); Panel: vfunc 0 its
+// VPANEL, +0x4c its name, +0xd0 its parent; Nexon's float rect at +0x74..+0x80. GetPos +0x0c, GetSize +0x14 and
+// IsVisible +0x4c are guesses from those, so each is called with ESP put back after it (a wrong guess can't unbalance
+// the stack).
+static int MaSafeCall(void* fn, void* self, int a1, int a2, int a3)
+{
+    int r = 0;
+    __asm {
+        mov esi, esp
+        push a3
+        push a2
+        push a1
+        mov ecx, self
+        call fn
+        mov esp, esi
+        mov r, eax
+    }
+    return r;
+}
+
+static void MaDumpPanel(void* panel, const char* what, int depth)
+{
+    void** ip = *(void***)(0x03e3b390 + g_clPvpveDelta);
+    const char* module = (const char*)(0x03e3b3a0 + g_clPvpveDelta);
+    if (!ip || !panel)
+        return;
+    void** ipvt = *(void***)ip;
+    int vp = MaSafeCall((*(void***)panel)[0], panel, 0, 0, 0);
+    int n = MaSafeCall(ipvt[0x54 / 4], ip, vp, 0, 0);
+    const char* name = (const char*)MaSafeCall((*(void***)panel)[0x4c / 4], panel, 0, 0, 0);
+    int x = -9999, y = -9999, w = -9999, h = -9999;
+    MaSafeCall(ipvt[0x0c / 4], ip, vp, (int)&x, (int)&y);
+    MaSafeCall(ipvt[0x14 / 4], ip, vp, (int)&w, (int)&h);
+    int vis = MaSafeCall(ipvt[0x4c / 4], ip, vp, 0, 0) & 0xff;
+    float* f = (float*)((unsigned char*)panel + 0x74);
+    Log("Metal Arena buy menu %s%*s'%s' vis %d pos %d,%d size %dx%d rect %.0f,%.0f %.0fx%.0f children %d vt %08X", what,
+        depth * 2, "", name && !IsBadStringPtrA(name, 64) ? name : "?", vis, x, y, w, h, f[0], f[1], f[2], f[3], n,
+        (DWORD)*(void**)panel - g_clPvpveDelta);
+    if (depth >= 2 || n <= 0 || n > 80)
+        return;
+    for (int i = 0; i < n; i++)
+    {
+        int cvp = MaSafeCall(ipvt[0x58 / 4], ip, vp, i, 0);
+        void* c = (void*)MaSafeCall(ipvt[0x104 / 4], ip, cvp, (int)module, 0);
+        if (c)
+            MaDumpPanel(c, what, depth + 1);
+        else
+            Log("Metal Arena buy menu %s%*s(child %d of another module)", what, depth * 2 + 2, "", i);
+    }
+}
+
+// The cause (dump of 2026-12-11): the .res's own entry "BuySubMenuPVPVEDlg" (ControlName Panel, 21,30 610x426) isn't
+// applied to the menu: it is made a child panel of that name, and the menu itself keeps the defaults (vgui 0,0 64x24,
+// Nexon rect 0,0 100x100). Nexon's panels draw and clip by that rect, so everything past 100 units was cut off - only
+// a corner of the primary slot with the MP5 showed, and no button could be reached. botassist gives the menu the frame's
+// size (rect 0,0 610x426, vgui size = rect x the frame's scale) and its code-made children (vgui still 0,0 64x24, rect
+// set by the game) their vgui place from their rect.
+static void MaSyncFromRect(void** ipvt, void* ip, void* panel, float scale, int depth, int& fixed)
+{
+    const char* module = (const char*)(0x03e3b3a0 + g_clPvpveDelta);
+    int vp = MaSafeCall((*(void***)panel)[0], panel, 0, 0, 0);
+    int n = MaSafeCall(ipvt[0x54 / 4], ip, vp, 0, 0);
+    if (n <= 0 || n > 120)
+        return;
+    for (int i = 0; i < n; i++)
+    {
+        int cvp = MaSafeCall(ipvt[0x58 / 4], ip, vp, i, 0);
+        void* c = (void*)MaSafeCall(ipvt[0x104 / 4], ip, cvp, (int)module, 0);
+        if (!c)
+            continue;
+        float* r = (float*)((unsigned char*)c + 0x74);
+        int x = -1, y = -1, w = -1, h = -1;
+        MaSafeCall(ipvt[0x0c / 4], ip, cvp, (int)&x, (int)&y);
+        MaSafeCall(ipvt[0x14 / 4], ip, cvp, (int)&w, (int)&h);
+        bool defaultRect = r[0] == 0 && r[1] == 0 && r[2] == 100 && r[3] == 100;
+        if (x == 0 && y == 0 && w == 64 && h == 24 && !defaultRect && r[2] > 0 && r[3] > 0)
+        {
+            MaSafeCall(ipvt[0x08 / 4], ip, cvp, (int)(r[0] * scale + 0.5f), (int)(r[1] * scale + 0.5f));
+            MaSafeCall(ipvt[0x10 / 4], ip, cvp, (int)(r[2] * scale + 0.5f), (int)(r[3] * scale + 0.5f));
+            fixed++;
+        }
+        if (depth < 2)
+            MaSyncFromRect(ipvt, ip, c, scale, depth + 1, fixed);
+    }
+}
+
+static void MaFixMenuSize(void* menu)
+{
+    __try
+    {
+        void** ip = *(void***)(0x03e3b390 + g_clPvpveDelta);
+        if (!ip)
+            return;
+        void** ipvt = *(void***)ip;
+        void* frame = (void*)MaSafeCall((*(void***)menu)[0xd0 / 4], menu, 0, 0, 0);
+        if (!frame)
+            return;
+        float* fr = (float*)((unsigned char*)frame + 0x74);
+        if (fr[2] < 1 || fr[3] < 1)
+            return;
+        // the scale from a control the .res placed (priBG: vgui width / rect width; the frame's own vgui size isn't
+        // updated yet when the menu opens)
+        void* bg = (void*)((int(__thiscall*)(void*, const char*, int))(0x02c7f2a0 + g_clPvpveDelta))(menu, "priBG", 0);
+        if (!bg)
+            return;
+        int bvp = MaSafeCall((*(void***)bg)[0], bg, 0, 0, 0);
+        int bw = 0, bh = 0;
+        MaSafeCall(ipvt[0x14 / 4], ip, bvp, (int)&bw, (int)&bh);
+        float* br = (float*)((unsigned char*)bg + 0x74);
+        if (br[2] < 1 || bw < 1)
+            return;
+        float scale = bw / br[2];
+        int fw = (int)(fr[2] * scale + 0.5f), fh = (int)(fr[3] * scale + 0.5f);
+        float* mr = (float*)((unsigned char*)menu + 0x74);
+        int mvp = MaSafeCall((*(void***)menu)[0], menu, 0, 0, 0);
+        bool was = mr[2] == 100 && mr[3] == 100;
+        mr[0] = 0, mr[1] = 0, mr[2] = fr[2], mr[3] = fr[3];
+        MaSafeCall(ipvt[0x08 / 4], ip, mvp, 0, 0);
+        MaSafeCall(ipvt[0x10 / 4], ip, mvp, fw, fh);
+        int fixed = 0;
+        MaSyncFromRect(ipvt, ip, menu, scale, 0, fixed);
+        static int told = 0;
+        if (told++ < 6)
+            Log("Metal Arena buy menu: menu given the frame's size %.0fx%.0f (was %s), scale %.2f, %d controls placed from their rect",
+                fr[2], fr[3], was ? "100x100" : "already set", scale, fixed);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("Metal Arena buy menu: fixing its size crashed (0x%08lX)", GetExceptionCode());
+    }
+}
+
+static void MaDumpMenu(void* menu)
+{
+    static int dumps = 0;
+    if (dumps >= 2)
+        return;
+    dumps++;
+    __try
+    {
+        void* parent = (void*)MaSafeCall((*(void***)menu)[0xd0 / 4], menu, 0, 0, 0);
+        if (parent)
+            MaDumpPanel(parent, "[frame]", 0);
+        else
+            MaDumpPanel(menu, "[menu]", 0);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("Metal Arena buy menu: listing its controls crashed (0x%08lX)", GetExceptionCode());
+    }
+}
+
 static void __fastcall HookedClPvpveCheck(void* self)
 {
     g_clPvpveCheck(self);
@@ -67,6 +222,8 @@ static void __fastcall HookedClPvpveCheck(void* self)
             reports++;
             Log("Metal Arena buy menu: %d weapons of the class, %d were not buyable (made buyable)", total, made);
         }
+        MaFixMenuSize(self);
+        MaDumpMenu(self);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
