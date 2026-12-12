@@ -108,6 +108,12 @@ namespace CsnzLauncher
             left.ForEach(p => p.Dispose());
             if (Close(game, log) == 0)
                 return;
+            if (Wine.Running)
+            {
+                // every program in a Wine prefix has the same rights: asking for administrator rights changes nothing
+                log("Couldn't close them all: they end with the prefix (Steam's Stop, or wineserver -k).");
+                return;
+            }
             // they run with administrator rights, like the game
             var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, $"--close-leftovers \"{game}\"")
             {

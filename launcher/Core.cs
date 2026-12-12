@@ -314,6 +314,10 @@ namespace CsnzLauncher
         // Steam's own folder, or null when Steam isn't installed
         public static string SteamDir()
         {
+            // Wine/Proton: Linux's Steam, outside the prefix (the prefix's own registry points at Proton's stand-in)
+            var linux = Wine.SteamDir();
+            if (linux != null)
+                return linux;
             foreach (var (hive, key, value) in new[] {
                 (Registry.CurrentUser, @"Software\Valve\Steam", "SteamPath"),
                 (Registry.LocalMachine, @"SOFTWARE\WOW6432Node\Valve\Steam", "InstallPath"),
@@ -346,7 +350,7 @@ namespace CsnzLauncher
                     {
                         var parts = line.Trim().Split('"');
                         if (parts.Length >= 4 && parts[1] == "path")
-                            libs.Add(parts[3].Replace(@"\\", @"\"));
+                            libs.Add(Wine.FromLinux(parts[3].Replace(@"\\", @"\"))); // Linux's Steam writes /home/deck/..., /run/media/... (SD card)
                     }
             }
             catch { }
@@ -665,6 +669,11 @@ namespace CsnzLauncher
         // or "--hosts remove", which calls Edit: no script and no hidden console.
         public static bool Run(string action, Logger log)
         {
+            if (Wine.Running)
+            {
+                log("hosts file: not used under Wine/Proton (names are looked up by Linux, and the patched game goes to this PC anyway): nothing to do.");
+                return true;
+            }
             var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--hosts " + (action == "remove" ? "remove" : "add"))
             {
                 UseShellExecute = true,
@@ -743,6 +752,11 @@ namespace CsnzLauncher
 
         public static bool Run(string action, Logger log)
         {
+            if (Wine.Running)
+            {
+                log("Windows Firewall: there is none under Wine/Proton (Linux's own firewall, if it has one, decides): nothing to do.");
+                return true;
+            }
             var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--firewall " + (action == "remove" ? "remove" : "add"))
             {
                 UseShellExecute = true,
@@ -965,7 +979,8 @@ namespace CsnzLauncher
             return p;
         }
 
-        // the game asks Windows for administrator rights itself; its built-in browser gets a closed proxy so it can't reach the internet
+        // the game asks Windows for administrator rights itself; its built-in browser gets a closed proxy so it can't reach the internet.
+        // Under Wine/Proton there's no prompt to show: the game starts as it is (Wine runs it with the rights it asks for).
         public static void StartGame(string game, Logger log)
         {
             var bin = Path.Combine(game, "Bin");
@@ -973,7 +988,7 @@ namespace CsnzLauncher
             {
                 WorkingDirectory = bin,
                 UseShellExecute = true,
-                Verb = "runas",
+                Verb = Wine.Running ? "" : "runas",
             };
             try { Process.Start(psi); }
             catch (System.ComponentModel.Win32Exception) { throw new Exception("The game didn't start (Windows' permission prompt was cancelled)."); }
@@ -981,8 +996,13 @@ namespace CsnzLauncher
         }
 
         // Steam's client is open (the game can use Valve's steam_api.dll, the bridge can use Steam)
+        // Under Wine/Proton: no. The "steam" process there is Proton's stand-in, which is always running, and Valve's
+        // steam_api.dll through Proton isn't tested with the mod yet: the game plays with the emulator's DLL, and online
+        // play goes through the online lobby (2026-12-12, #18).
         public static bool SteamOpen()
         {
+            if (Wine.Running)
+                return false;
             try { return Process.GetProcessesByName("steam").Length > 0; }
             catch { return false; }
         }
@@ -1179,7 +1199,8 @@ namespace CsnzLauncher
                 }
             }
             catch { }
-            return windows + (Environment.Is64BitOperatingSystem ? " 64-bit" : "");
+            // under Wine/Proton the registry is the prefix's: Wine's version and Linux's say where it really runs
+            return windows + (Environment.Is64BitOperatingSystem ? " 64-bit" : "") + (Wine.Running ? ", " + Wine.Describe() : "");
         }
 
         // botassist's notes on the game's crashes and hangs (Bin\botassist_crash.log) and its dumps (Bin\crash-*.dmp)
@@ -1205,7 +1226,7 @@ namespace CsnzLauncher
             bool hasGame = GameLocator.IsGame(game);
             sb.AppendLine("game: " + (hasGame ? game + ", Steam build " + GameLocator.BuildId(game) : "not found"));
             try { if (hasGame && File.Exists(Paths.PatchList)) sb.AppendLine("game state: " + Patcher.Check(game)); } catch (Exception ex) { sb.AppendLine("game state: " + ex.Message); }
-            try { sb.AppendLine("hosts block: " + (Hosts.HasBlock() ? "yes" : "no")); } catch { }
+            try { sb.AppendLine("hosts block: " + (Hosts.HasBlock() ? "yes" : "no") + (Wine.Running ? " (not used under Wine)" : "")); } catch { }
             try { if (hasGame) sb.AppendLine("game's steam_api.dll: " + (SteamApi.IsValves(SteamApi.InGame(game)) ? "Valve's" : "not Valve's (an emulator?)") + ", kept copy for the Steam bridge: " + (SteamApi.IsValves(SteamApi.Kept) ? "yes" : "no")); } catch { }
             sb.AppendLine("online play: " + (settings.OnlinePlay ? "on" : "off") + ", LAN play: " + (settings.LanPlay ? "on" : "off") +
                 ", LAN direct peers: " + Runner.CountPeers(settings.LanPeers) + ", detailed logs: " + (settings.DetailedLogs ? "on" : "off"));
