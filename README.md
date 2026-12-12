@@ -99,6 +99,31 @@ If you'd rather not use the launcher, these are the same steps by hand. You need
 To undo it: `py mod\tools\apply_patches.py "C:\...\Bin" revert` and take the lines back out of the hosts file.
 Updates are the same steps with the new release's zip.
 
+### Linux and Steam Deck
+
+The game, the local server and the bots are Windows programs that run under Proton. Install Counter-Strike Nexon:
+Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. The hosts block and
+administrator rights aren't needed on Linux: the patched game only talks to this PC.
+
+**With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
+Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
+Linux's Steam libraries (an SD card's too), and the game plays without Steam (online play goes through the online
+lobby; Steam itself isn't used under Proton yet).
+
+**Without the launcher.** Unzip `CSNZ-Revived-<version>.zip` into a folder, for example `~/csnz`, and put this in the
+game's Properties > General > Launch Options:
+
+```text
+bash ~/csnz/mod/tools/linux/csnz.sh %command%
+```
+
+Each start, `csnz.sh` patches the game if it isn't (Python 3, which SteamOS has), makes the server's certificate the
+first time (`openssl`), starts the local server in the game's Proton prefix and stops it when the game closes. Its log
+is `mod/logs/csnz-linux.log`. To undo it, empty the Launch Options and run
+`python3 ~/csnz/mod/tools/linux/csnz-patch.py revert <the game's Bin folder>` (`status` shows the game's state).
+
+The bots need a sound device (the game loads `botassist.asi` with its sound system), which a Steam Deck always has.
+
 ### Online play
 
 Online play goes through the real Steam client, with Spacewar, so Steam has to be open and any Steam account works. The
