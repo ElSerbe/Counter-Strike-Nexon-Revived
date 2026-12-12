@@ -1,2 +1,6 @@
 *.bin binary
 *.cso binary
+# the Linux scripts go into the release zip through git archive: LF even when it's built on Windows with core.autocrlf
+# (bash stops at a carriage return)
+*.sh text eol=lf
+mod/tools/linux/*.py text eol=lf
