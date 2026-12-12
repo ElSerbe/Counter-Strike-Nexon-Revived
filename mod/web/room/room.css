@@ -1,7 +1,11 @@
 /* the room's Extra Settings page (bots.css gives the colours, top bar, buttons and selects) */
-html, body { overflow: auto; }
-.room-main { height: auto; min-height: calc(100% - 56px - 64px); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; padding: 16px 20px; align-items: start; }
-.card { border: 1px solid var(--line); background: linear-gradient(var(--panel-2), var(--panel)); padding: 14px 16px 6px; min-width: 0; }
+/* the title bar stays; everything below it is one page that scrolls, so nothing covers anything */
+body { display: flex; flex-direction: column; }
+.topbar { flex: none; }
+.page { flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; }
+/* cards of any height in as many columns as fit; a card is never split between two */
+main.room-main { display: block; height: auto; padding: 14px 20px 0; -webkit-column-width: 360px; column-width: 360px; -webkit-column-gap: 14px; column-gap: 14px; }
+.card { display: inline-block; width: 100%; margin: 0 0 14px; vertical-align: top; -webkit-column-break-inside: avoid; break-inside: avoid; border: 1px solid var(--line); background: linear-gradient(var(--panel-2), var(--panel)); padding: 14px 16px 6px; }
 .card h2 { margin: 0; font-size: 14px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; color: var(--accent); }
 .card-help { margin: 4px 0 10px; font-size: 12px; color: var(--muted); }
 .rows { display: flex; flex-direction: column; }
@@ -20,9 +24,7 @@ html, body { overflow: auto; }
 .onoff button.on:disabled { background: #4b4630; border-color: #4b4630; color: #17140a; }
 .note { font-size: 11px; color: var(--t); }
 .warn { font-size: 11px; line-height: 1.4; color: #e8a33d; }
-.room-foot { position: sticky; bottom: 0; height: 64px; display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 0 20px; border-top: 1px solid var(--line); background: #0a0d10; }
-.defaults { display: flex; align-items: center; gap: 10px; }
+.defaults { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 20px; border-bottom: 1px solid var(--line); background: #0a0d10; }
 .defaults .small { padding: 8px 12px; }
 .defstate { font-size: 12px; color: var(--muted); }
-.foot-hint { font-size: 12px; color: var(--muted); text-align: right; }
-@media (max-width: 1000px) { .room-main { grid-template-columns: 1fr; } }
+.page-note { margin: 0; padding: 0 20px 16px; font-size: 12px; color: var(--muted); }

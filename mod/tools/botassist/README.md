@@ -611,6 +611,15 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   room's (x0.55 to x1.3, resource/BotZombieProfile.cso), never to the AI players' skill; the page offers those same
   eight steps and 150, 200 and 300 %. botassist.log "zombie health: ...".
 
+- The page also has the options of the game's room panel, so the game's own window isn't needed: win objective, score,
+  game and round time (GameModeList.csv "min|max|default|step"), difficulty (15, 53, 59), league rules, team switch,
+  starting cash, balls, All Star rule, arms and weapon type restrictions (the game's lists per mode and map, GameUI
+  FUN_105d9dd0 / FUN_105d9b10 over MapList.csv), no enhancement, the dead players' cameras (viewFlag: bits 0-1 enemies,
+  7 top-down, 5 3rd person, 6 death camera), zombie limit and bans, mutation limit and bans (45), permanent death's
+  grace period (58) and the room's AI difficulty. Values that depend on the mode are saved per mode ("modes" in
+  RoomDefaults.json). Left to the room panel: the custom weapon list, family battle and the map playlist.
+- Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
+
 ## Zombie modes: the room's T only picks the look (HumansStartMode)
 In the zombie modes where every player starts human (8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58) the room's AI
 players on T were added as terrorists: the zombies' side from the start, and the game took them out when the round

@@ -8567,10 +8567,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..0369400
+index 0000000..6c24899
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,365 @@
+@@ -0,0 +1,648 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -8578,8 +8578,11 @@ index 0000000..0369400
 +#include "interface/iuser.h"
 +#include "common/logger.h"
 +#include "definitions.h"
++#include "serverinstance.h"
++#include "manager/zsriftmanager.h"
 +
 +#include <fstream>
++#include <sstream>
 +#include <vector>
 +
 +using namespace std;
@@ -8609,41 +8612,74 @@ index 0000000..0369400
 +	}
 +	bool BombMode(int m) { return m == 0 || m == 3 || m == 23 || m == 42; }
 +
-+	// the game's own options of the Extra Settings window that the page shows
++	// the game's own options that the page shows: the ones of its Extra Settings window (GameUI FUN_105ad880) and of the
++	// room panel (FUN_105b0900)
 +	struct NativeOption
 +	{
 +		const char* key;
 +		const char* label;
 +		const char* help;
-+		int CRoomSettings::*field;
++		int CRoomSettings::*field; // NULL: part of a field (GetValue / SetValue)
 +		int group; // 0 low, 1 lowMid, 2 highMid
 +		int flag;
 +		bool toggle;
++		const char* section = "players"; // the page's card: match, weapons, players, camera, zombies, bots
++		bool perMode = false; // its values depend on the mode: the host's default is kept per mode
 +	};
++	// (an option whose choices depend on another one comes after it)
 +	const NativeOption NATIVE[] = {
-+		{ "freezeTime", "Freeze time", "Seconds everyone waits at the start of a round.", &CRoomSettings::freezeTime, 0, ROOM_LOW_FREEZETIME, false },
-+		{ "buyTime", "Buy time", "Seconds the buy menu stays open after a round starts.", &CRoomSettings::buyTime, 0, ROOM_LOW_BUYTIME, false },
-+		{ "hostageKillLimit", "Max hostage kill count", "Hostages a player can kill before being kicked (0: no limit).", &CRoomSettings::hostageKillLimit, 0, ROOM_LOW_HOSTAGEKILLLIMIT, false },
++		{ "teamSwitch", "Team switch", "Teams swap sides during the match.", &CRoomSettings::teamSwitch, 1, ROOM_LOWMID_TEAMSWITCH, true, "match" },
++		{ "leagueRule", "League rules", "The game's league rules for this mode.", &CRoomSettings::leagueRule, 1, ROOM_LOWMID_LEAGUERULE, true, "match", true },
++		{ "winLimit", "Win objective", "Rounds a team has to win to win the match.", &CRoomSettings::winLimit, 0, ROOM_LOW_WINLIMIT, false, "match", true },
++		{ "killLimit", "Score to win", "Kills or points that win the match.", &CRoomSettings::killLimit, 0, ROOM_LOW_KILLLIMIT, false, "match", true },
++		{ "gameTime", "Game time", "Minutes the whole match lasts.", &CRoomSettings::gameTime, 0, ROOM_LOW_GAMETIME, false, "match", true },
++		{ "roundTime", "Round time", "Minutes a round lasts.", &CRoomSettings::roundTime, 0, ROOM_LOW_ROUNDTIME, false, "match", true },
++		{ "zsDifficulty", "Difficulty", "How hard the mission is.", &CRoomSettings::zsDifficulty, 1, ROOM_LOWMID_ZSDIFFICULTY, false, "match", true },
++		{ "gameRule", "Game rule", "When players turn into an All Star.", &CRoomSettings::gameRule, 1, ROOM_LOWMID_GAMERULE, false, "match", true },
++		{ "ballNumber", "Number of balls", "Balls on the pitch.", &CRoomSettings::ballNumber, 1, ROOM_LOWMID_BALLNUMBER, false, "match", true },
++		{ "startingCash", "Starting cash", "Money everyone starts with.", &CRoomSettings::startingCash, 1, ROOM_LOWMID_STARTINGCASH, false, "match", true },
++		{ "weaponLimit", "Arms restriction", "Classic and New Classic keep only the classic weapons.", &CRoomSettings::weaponLimit, 0, ROOM_LOW_WEAPONLIMIT, false, "weapons", true },
++		{ "weaponRestrict", "Weapon type restriction", "Matches with only one kind of weapon, or without AWPs or flashbangs.", &CRoomSettings::weaponRestrict, 2, ROOM_HIGHMID_WEAPONRESTRICT, false, "weapons", true },
++		{ "enhanceRestrict", "No enhancement", "Weapon enhancements don't count.", &CRoomSettings::enhanceRestrict, 1, ROOM_LOWMID_ENHANCERESTRICT, true, "weapons", true },
++		{ "freezeTime", "Freeze time", "Seconds everyone waits at the start of a round.", &CRoomSettings::freezeTime, 0, ROOM_LOW_FREEZETIME, false, "match" },
++		{ "buyTime", "Buy time", "Seconds the buy menu stays open after a round starts.", &CRoomSettings::buyTime, 0, ROOM_LOW_BUYTIME, false, "match" },
++		{ "hostageKillLimit", "Max hostage kill count", "Hostages a player can kill before being kicked (0: no limit).", &CRoomSettings::hostageKillLimit, 0, ROOM_LOW_HOSTAGEKILLLIMIT, false, "match" },
 +		{ "displayNickname", "Display nickname", "Whose names show over their heads.", &CRoomSettings::displayNickname, 0, ROOM_LOW_DISPLAYNICKNAME, false },
 +		{ "mannerLimit", "Manner limit", "Manner level a player needs to join the room.", &CRoomSettings::mannerLimit, 1, ROOM_LOWMID_MANNERLIMIT, false },
-+		{ "teamBalance", "Team balance", "Moves players between teams when one has too many.", &CRoomSettings::teamBalance, 0, ROOM_LOW_TEAMBALANCE, true },
-+		{ "friendlyFire", "Friendly fire", "Shots hurt your own team.", &CRoomSettings::friendlyFire, 0, ROOM_LOW_FRIENDLYFIRE, true },
-+		{ "c4Timer", "C4 countdown", "The countdown sound of the C4.", &CRoomSettings::c4Timer, 1, ROOM_LOWMID_C4TIMER, true },
++		{ "teamBalance", "Team balance", "Moves players between teams when one has too many.", &CRoomSettings::teamBalance, 0, ROOM_LOW_TEAMBALANCE, true, "match" },
++		{ "friendlyFire", "Friendly fire", "Shots hurt your own team.", &CRoomSettings::friendlyFire, 0, ROOM_LOW_FRIENDLYFIRE, true, "match" },
++		{ "c4Timer", "C4 countdown", "The countdown sound of the C4.", &CRoomSettings::c4Timer, 1, ROOM_LOWMID_C4TIMER, true, "match" },
 +		{ "flashlight", "Allow flashlight", "Players can use the flashlight.", &CRoomSettings::flashlight, 0, ROOM_LOW_FLASHLIGHT, true },
 +		{ "voiceChat", "Voice chat", "Players can talk by voice.", &CRoomSettings::voiceChat, 0, ROOM_LOW_VOICECHAT, true },
-+		{ "kdRule", "Death > Kill rule", "The game's rule for a death that also gives a kill.", &CRoomSettings::kdRule, 1, ROOM_LOWMID_KDRULE, true },
-+		{ "changeShot", "Change shot", "Players can switch their weapon's firing mode.", &CRoomSettings::changeShot, 2, ROOM_HIGHMID_CHANGESHOT, true },
++		{ "kdRule", "Death > Kill rule", "The game's rule for a death that also gives a kill.", &CRoomSettings::kdRule, 1, ROOM_LOWMID_KDRULE, true, "match" },
++		{ "changeShot", "Change shot", "The trick of cancelling a melee weapon's delay by changing weapons works.", &CRoomSettings::changeShot, 2, ROOM_HIGHMID_CHANGESHOT, true, "weapons" },
 +		// the mode-only options of the game's room panel and Extra Settings window (the modes: CRoomSettings::CheckSettings)
-+		{ "teamSwitch", "Team switch", "Teams swap sides during the match.", &CRoomSettings::teamSwitch, 1, ROOM_LOWMID_TEAMSWITCH, true },
-+		{ "zbRespawn", "Zombies respawn", "Zombies always come back: no permanent zombie death (in Zombie Z it also takes away the Resuscitation mutation).", &CRoomSettings::zbRespawn, 1, ROOM_LOWMID_ZBRESPAWN, true },
-+		{ "zbBalance", "Automatic zombie balance", "The virus detox counter and the number of host zombies change with how each team is doing.", &CRoomSettings::zbBalance, 1, ROOM_LOWMID_ZBBALANCE, true },
-+		{ "zbRebalance", "Zombie rebalance", "The game's newer zombie balance for Zombie Hero.", &CRoomSettings::zbRebalance, 2, ROOM_HIGHMID_ZBREBALANCE, true },
-+		{ "zbAutoHunting", "Zombie auto play", "A zombie player who stays idle is played by the game.", &CRoomSettings::zbAutoHunting, 1, ROOM_LOWMID_ZBAUTOHUNTING, true },
-+		{ "fireBomb", "Fire bombs", "Players get fire bombs.", &CRoomSettings::fireBomb, 2, ROOM_HIGHMID_FIREBOMB, true },
-+		{ "integratedTeam", "Divide teams", "The game's own team split for this mode.", &CRoomSettings::integratedTeam, 1, ROOM_LOWMID_INTEGRATEDTEAM, true },
++		{ "zbRespawn", "Zombies respawn", "Zombies always come back: no permanent zombie death (in Zombie Z it also takes away the Resuscitation mutation).", &CRoomSettings::zbRespawn, 1, ROOM_LOWMID_ZBRESPAWN, true, "zombies" },
++		{ "zbBalance", "Automatic zombie balance", "The virus detox counter and the number of host zombies change with how each team is doing.", &CRoomSettings::zbBalance, 1, ROOM_LOWMID_ZBBALANCE, true, "zombies" },
++		{ "zbRebalance", "Zombie rebalance", "Enraged host zombies, stronger zombie skills, Brutus, Arachne and Draugr as hero zombies, and first aid kits.", &CRoomSettings::zbRebalance, 2, ROOM_HIGHMID_ZBREBALANCE, true, "zombies" },
++		{ "zbAutoHunting", "Zombie auto play", "A zombie player who stays idle is played by the game.", &CRoomSettings::zbAutoHunting, 1, ROOM_LOWMID_ZBAUTOHUNTING, true, "zombies" },
++		{ "fireBomb", "Fire Bomb skill", "Humans can use the Fire Bomb skill.", &CRoomSettings::fireBomb, 2, ROOM_HIGHMID_FIREBOMB, true, "zombies" },
++		{ "integratedTeam", "Separate integrated team", "The two teams stay as they are in the waiting room instead of one integrated team.", &CRoomSettings::integratedTeam, 1, ROOM_LOWMID_INTEGRATEDTEAM, true, "match" },
 +		{ "floatingDamageSkin", "Floating damage numbers", "The damage of each hit floats over the target.", &CRoomSettings::floatingDamageSkin, 2, ROOM_HIGHMID_FLOATINGDAMAGESKIN, true },
-+		{ "playerOneTeam", "Players on one team", "Every player plays on the same team, against the bots.", &CRoomSettings::playerOneTeam, 2, ROOM_HIGHMID_PLAYERONETEAM, true },
-+		{ "weaponBuyCoolTime", "Weapon buy cooldown", "A wait between weapon purchases.", &CRoomSettings::weaponBuyCoolTime, 2, ROOM_HIGHMID_WEAPONBUYCOOLTIME, true },
++		{ "playerOneTeam", "Players on one team", "Every player plays on the same team, against the bots.", &CRoomSettings::playerOneTeam, 2, ROOM_HIGHMID_PLAYERONETEAM, true, "match" },
++		{ "weaponBuyCoolTime", "Weapon buy cooldown", "A weapon you bought can't be bought again for some rounds, by its grade.", &CRoomSettings::weaponBuyCoolTime, 2, ROOM_HIGHMID_WEAPONBUYCOOLTIME, true, "weapons" },
++		{ "zombieReviveZHC", "Grace period for permanent death", "How long dead zombies keep coming back before their deaths are permanent.", &CRoomSettings::zombieReviveZHC, 2, ROOM_HIGHMID_ZOMBIEREVIVEZHC, false, "zombies", true },
++		{ "zbLimitFlag", "Zombie limit", "Which zombie classes can be used.", &CRoomSettings::zbLimitFlag, 1, ROOM_LOWMID_ZBLIMIT, false, "zombies", true },
++		{ "zbBan0", "Banned zombie 1", "", NULL, 1, ROOM_LOWMID_ZBLIMIT, false, "zombies", true },
++		{ "zbBan1", "Banned zombie 2", "", NULL, 1, ROOM_LOWMID_ZBLIMIT, false, "zombies", true },
++		{ "zbBan2", "Banned zombie 3", "", NULL, 1, ROOM_LOWMID_ZBLIMIT, false, "zombies", true },
++		{ "zbBan3", "Banned zombie 4", "", NULL, 1, ROOM_LOWMID_ZBLIMIT, false, "zombies", true },
++		{ "mutationLimit", "Mutations per player", "The most mutations a player can have.", &CRoomSettings::mutationLimit, 2, ROOM_HIGHMID_MUTATIONLIMIT, false, "zombies", true },
++		{ "mutationRestrict", "Mutation restrictions", "Mutations that nobody can get.", &CRoomSettings::mutationRestrict, 2, ROOM_HIGHMID_MUTATIONRESTRICT, true, "zombies", true },
++		{ "mutationBan0", "Banned mutation 1", "", NULL, 2, ROOM_HIGHMID_MUTATIONRESTRICT, false, "zombies", true },
++		{ "mutationBan1", "Banned mutation 2", "", NULL, 2, ROOM_HIGHMID_MUTATIONRESTRICT, false, "zombies", true },
++		{ "mutationBan2", "Banned mutation 3", "", NULL, 2, ROOM_HIGHMID_MUTATIONRESTRICT, false, "zombies", true },
++		{ "mutationBan3", "Banned mutation 4", "", NULL, 2, ROOM_HIGHMID_MUTATIONRESTRICT, false, "zombies", true },
++		{ "camEnemies", "Watch the enemies", "Dead players can watch everyone. Off: only their own team.", NULL, 0, ROOM_LOW_VIEWFLAG, true, "camera", true },
++		{ "camOverview", "Top-down view", "Dead players can use the top-down view.", NULL, 0, ROOM_LOW_VIEWFLAG, true, "camera", true },
++		{ "camThird", "3rd person view", "Dead players can watch in 3rd person.", NULL, 0, ROOM_LOW_VIEWFLAG, true, "camera", true },
++		{ "camDeath", "Death camera", "The camera that shows who killed you.", NULL, 0, ROOM_LOW_VIEWFLAG, true, "camera", true },
++		{ "botDifficulty", "Room AI difficulty", "The game's own difficulty for the AI players with no skill of their own.", &CRoomSettings::botDifficulty, 1, ROOM_LOWMID_BOT, false, "bots", true },
 +	};
 +
 +	bool InList(int m, std::initializer_list<int> modes)
@@ -8653,6 +8689,103 @@ index 0000000..0369400
 +				return true;
 +		return false;
 +	}
++
++	// the dead players' cameras: the bits of viewFlag that take each one away (GameUI FUN_105b96a0)
++	int CameraOff(const string& key)
++	{
++		return key == "camEnemies" ? 3 : key == "camOverview" ? 1 << 7 : key == "camThird" ? 1 << 5 : key == "camDeath" ? 1 << 6 : 0;
++	}
++	// "zbBan2" -> 2, "mutationBan0" -> 0, -1: not one of a list
++	int ListSlot(const string& key, const char* prefix)
++	{
++		return key.size() == strlen(prefix) + 1 && key.compare(0, strlen(prefix), prefix) == 0 ? key.back() - '0' : -1;
++	}
++
++	int GetValue(const NativeOption& o, const CRoomSettings* s)
++	{
++		string key = o.key;
++		if (int off = CameraOff(key))
++			return s->viewFlag & off ? 0 : 1;
++		int i = ListSlot(key, "zbBan");
++		if (i >= 0)
++			return i < (int)s->zbLimit.size() ? s->zbLimit[i] : 0;
++		i = ListSlot(key, "mutationBan");
++		if (i >= 0)
++			return i < (int)s->mutationRestrictList.size() ? s->mutationRestrictList[i] & 255 : 255;
++		return s->*(o.field);
++	}
++
++	// false: the value doesn't go with the others (the same zombie banned twice)
++	bool SetValue(const NativeOption& o, CRoomSettings* s, int v)
++	{
++		string key = o.key;
++		if (int off = CameraOff(key))
++		{
++			// (the game's own window uses bit 0 alone for "only allies")
++			s->viewFlag = v ? s->viewFlag & ~off : s->viewFlag | (off == 3 ? 1 : off);
++			return true;
++		}
++		int zb = ListSlot(key, "zbBan"), mut = ListSlot(key, "mutationBan");
++		if (zb >= 0 || mut >= 0)
++		{
++			vector<int>& list = zb >= 0 ? s->zbLimit : s->mutationRestrictList;
++			int none = zb >= 0 ? 0 : 255;
++			list.resize(4, none);
++			for (int i = 0; i < 4; i++)
++				if (i != max(zb, mut) && v != none && (list[i] & (zb >= 0 ? -1 : 255)) == v)
++					return false;
++			list[max(zb, mut)] = v;
++			return true;
++		}
++		s->*(o.field) = v;
++		return true;
++	}
++
++	// "min|max|default|step" of GameModeList.csv
++	vector<int> ModeRange(int mode, const char* column)
++	{
++		vector<int> out;
++		stringstream cell(g_pGameModeListTable->GetCell<string>(column, to_string(mode)));
++		string part;
++		while (getline(cell, part, '|'))
++			out.push_back(atoi(part.c_str()));
++		return out.size() == 4 ? out : vector<int>();
++	}
++	bool MapAllows(int mapId, const char* column)
++	{
++		return g_pMapListTable->GetCell<int>(column, to_string(mapId)) != 0;
++	}
++
++	// the modes whose weapons the game fixes: its room panel greys out the weapon restrictions (GameUI FUN_105b96a0)
++	bool FixedWeapons(int m) { return InList(m, { 10, 22, 31, 32, 34, 35, 36, 38, 39, 40, 41, 43, 48, 49, 51, 55, 56, 59, 60 }); }
++
++	const pair<int, const char*> ZOMBIES[] = { { 8138, "Normal Zombie" }, { 163, "Light Zombie" }, { 175, "Heavy Zombie" }, { 200, "Psycho Zombie" }, { 216, "Voodoo Zombie" },
++		{ 305, "Deimos" }, { 358, "Ganymede" }, { 388, "Jiangshi Zombie" }, { 390, "Banshee" }, { 391, "Stamper" }, { 459, "Venom Guard" }, { 460, "Venom Sting" },
++		{ 8079, "Chaser" }, { 8080, "Blotter" }, { 8115, "Rusty Wing" }, { 8222, "Yaksha" }, { 9569, "Soldier Zombie" } };
++	const pair<int, const char*> MUTATIONS[] = {
++		{ 29, "Adaptability" }, { 64, "Aggressive Investment" }, { 73, "Air Walk" }, { 10, "Ammo Creation" },
++		{ 2, "Ammo Reserves" }, { 38, "Armored Advance" }, { 53, "Bomb Defense" }, { 46, "Bomb Enhancement" },
++		{ 31, "Bomber's Pack" }, { 87, "Bonus" }, { 9, "Booster" }, { 70, "Busy Life" }, { 5, "Cheetah" },
++		{ 47, "Claw Enhancement" }, { 18, "Contact Infection" }, { 96, "Convenience Store" }, { 44, "Craftsmanship" },
++		{ 33, "Critical Strike" }, { 71, "Darkness" }, { 95, "Desperado" }, { 75, "Destroyer" }, { 58, "Discount Coupon" },
++		{ 86, "Diversity" }, { 62, "Double Impact" }, { 12, "Double Jump" }, { 28, "Drop Zone" }, { 61, "Early Adopter" },
++		{ 42, "Elite" }, { 67, "Emergency Escape" }, { 15, "Endurance" }, { 88, "Escape Artist" }, { 13, "Explosive Ammo" },
++		{ 36, "Explosive Reaction" }, { 26, "Fanatic" }, { 66, "Fetch" }, { 37, "Fireball" }, { 8, "Focused Breakthrough" },
++		{ 83, "Friend" }, { 39, "Frost Blaster" }, { 57, "Furiously Fast" }, { 14, "Gene Booster" }, { 69, "Glass Cannon" },
++		{ 17, "HP Boost" }, { 78, "Hazardous Sprint" }, { 25, "Heroic Presence" }, { 68, "Hook Bomb" },
++		{ 11, "Hunter's Instinct" }, { 40, "Icarus" }, { 16, "Incendiary Ammo" }, { 50, "Intellectual" }, { 6, "Kangaroo" },
++		{ 60, "Liberator" }, { 45, "Life Plunder" }, { 94, "Machine Gun Master" }, { 23, "Marksman" }, { 90, "Mature Savings" },
++		{ 1, "Melee Masher" }, { 0, "Money Grubber" }, { 56, "Mutant" }, { 63, "Net Round" }, { 54, "Painful Memories" },
++		{ 81, "Patience" }, { 41, "Penetrating Rounds" }, { 65, "Poisonous Cloud" }, { 74, "Power Glider" },
++		{ 43, "Purchasing Power" }, { 59, "Quick Change" }, { 77, "Rage Bomb" }, { 3, "Rapid Reloader" },
++		{ 35, "Rapid-Fire Ammo" }, { 7, "Regeneration Boost" }, { 19, "Resuscitation" }, { 52, "Revenge" },
++		{ 85, "Revival Chance" }, { 92, "Rifle Master" }, { 91, "SMG Master" }, { 84, "Self Progression" },
++		{ 93, "Shotgun Master" }, { 24, "Sixth Sense" }, { 48, "Skill Evolution" }, { 79, "Skill Expert" }, { 27, "Specialist" },
++		{ 21, "Speedy Crouch" }, { 4, "Stealth Reloader" }, { 20, "Steel Body" }, { 22, "Steel Head" }, { 49, "Steel Skin" },
++		{ 55, "Supply Looting" }, { 32, "Support Bombardment" }, { 72, "Sword Master" }, { 34, "Tempered Ammo" }, { 76, "Titan" },
++		{ 82, "Unlock Increase" }, { 30, "Vaccination Blaster" }, { 89, "Vampire" }, { 51, "Zombie Bomb Giveaway" },
++		{ 80, "Zombie Booster" },
++	};
 +
 +	// whether the room's mode has the option (the same modes the server accepts it in, CRoomSettings::CheckSettings)
 +	bool ModeHas(const string& key, CRoomSettings* s, int mode)
@@ -8668,12 +8801,25 @@ index 0000000..0369400
 +		if (key == "playerOneTeam") return InList(mode, { 3, 5 });
 +		if (key == "weaponBuyCoolTime") return s->IsWeaponBuyCoolTimeAllowed(mode);
 +		if (key == "changeShot") return mode == 58;
++		if (key == "leagueRule") return InList(mode, { 0, 32 });
++		if (key == "startingCash") return InList(mode, { 0, 3, 17, 50 });
++		if (key == "enhanceRestrict") return mode == 0;
++		if (key == "gameRule") return mode == 40;
++		if (key == "ballNumber") return mode == 16;
++		if (key == "zsDifficulty") return InList(mode, { 15, 53, 59 });
++		if (key == "weaponLimit" || key == "weaponRestrict") return !FixedWeapons(mode) && s->mapId != 254;
++		if (key == "zombieReviveZHC") return mode == 58;
++		if (key == "zbLimitFlag") return InList(mode, { 9, 14, 20, 45, 54, 58 });
++		if (ListSlot(key, "zbBan") >= 0) return ModeHas("zbLimitFlag", s, mode) && s->zbLimitFlag == 3;
++		if (key == "mutationLimit" || key == "mutationRestrict") return mode == 45;
++		if (ListSlot(key, "mutationBan") >= 0) return mode == 45 && s->mutationRestrict;
++		if (key == "botDifficulty") return s->GetDefaultBotAdd(mode) != 0;
 +		if (key == "c4Timer" || key == "hostageKillLimit") return BombMode(mode);
 +		return true;
 +	}
 +
 +	// the values one option takes in a mode (empty: not in this mode); `why` says why it can't change
-+	vector<pair<int, string>> Choices(const NativeOption& o, CRoomSettings* s, int mode, string& why)
++	vector<pair<int, string>> Choices(const NativeOption& o, CRoomSettings* s, int mode, string& why, IUser* host)
 +	{
 +		vector<pair<int, string>> out;
 +		string key = o.key;
@@ -8687,6 +8833,8 @@ index 0000000..0369400
 +				why = "This mode keeps its own friendly fire rule.";
 +			else if (key == "zbRespawn" && mode == 56)
 +				why = "Zombies always respawn in this mode.";
++			else if (key == "fireBomb" && s->zbLimitFlag == 1)
++				why = "\"Normal zombies only\" needs it.";
 +			return { { 0, "Off" }, { 1, "On" } };
 +		}
 +		if (key == "freezeTime")
@@ -8710,6 +8858,121 @@ index 0000000..0369400
 +			out = { { 0, "Do not display" }, { 1, "Display allies only" }, { 2, "Display all nicknames" } };
 +		else if (key == "mannerLimit")
 +			out = { { 0, "No limit" }, { 1, "Normal or above" }, { 2, "Good or above" } };
++		else if (key == "winLimit" || key == "killLimit" || key == "gameTime" || key == "roundTime")
++		{
++			const char* unit = key == "gameTime" || key == "roundTime" ? " min" : "";
++			if (key == "winLimit" && InList(mode, { 0, 3 }) && (s->leagueRule || s->teamSwitch))
++			{
++				for (int i = 6; i <= 16; i += 2)
++					out.push_back({ i, to_string(i) });
++				return out;
++			}
++			vector<int> r = ModeRange(mode, key == "winLimit" ? "mode_win_limit_id" : key == "killLimit" ? "mode_kill_limit_id" :
++				key == "gameTime" ? "mode_time_limit_id" : "mode_roundtime_id");
++			if (r.empty() || r[3] <= 0 || r[0] >= r[1])
++				return out; // (not used by the mode, or only one value)
++			for (int i = r[0]; i <= r[1]; i += r[3])
++				out.push_back({ i, to_string(i) + unit });
++			if (s->isZbCompetitive && (key == "winLimit" || key == "roundTime"))
++				why = "The competitive map keeps its own.";
++		}
++		else if (key == "zsDifficulty")
++		{
++			if (mode == 53)
++				return { { 1, "Easy" }, { 2, "Normal" }, { 3, "Hard 1" }, { 4, "Hard 2" } };
++			int top = mode == 59 ? (host ? g_ZSRiftManager.UnlockedDifficulty(host) : 1) : min(7, g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(s->mapId)));
++			for (int i = 1; i <= max(1, top); i++)
++				out.push_back({ i, mode == 59 ? "Stage " + to_string(i) : "Level " + to_string(i) + (i == 1 ? " (easy)" : i == 2 ? " (normal)" : "") });
++			if (mode == 59)
++				why = out.size() < 2 ? "Clear a stage to unlock the next one." : "";
++		}
++		else if (key == "gameRule")
++			out = { { 0, "Random transformation at spawn" }, { 1, "Transformation on reaching the kill goal" } };
++		else if (key == "ballNumber")
++		{
++			int top = s->GetMapSetting(s->mapId, "ball_max");
++			for (int i = 1; i <= top; i++)
++				out.push_back({ i, to_string(i) });
++		}
++		else if (key == "startingCash")
++		{
++			if (mode == 17)
++				out = { { 800, "$800" }, { 7500, "$7500" } };
++			else
++				out = { { 800, "$800" }, { 2400, "$2400" }, { 5000, "$5000" }, { 7500, "$7500" } };
++		}
++		else if (key == "weaponLimit")
++		{
++			// the game's list for the mode and map (GameUI FUN_105d9dd0, FUN_105c4420)
++			out.push_back({ 0, "None" });
++			if (mode == 58)
++				out.push_back({ 16, "New Classic (Zombie Hero)" });
++			else if (mode == 45)
++				out.push_back({ 9, "New Classic" });
++			else if (mode == 57 || (mode != 54 && MapAllows(s->mapId, "weapon_resctrict_classic")))
++			{
++				out.push_back({ 2, "Classic" });
++				out.push_back({ 9, "New Classic" });
++				out.push_back({ 14, "New Classic (Zombie)" });
++			}
++			if (s->weaponLimit == 18)
++				out.push_back({ 18, "Custom" }); // (its weapons are picked in the room panel)
++			if (out.size() < 2)
++				out.clear();
++		}
++		else if (key == "weaponRestrict")
++		{
++			// the game's list for the mode and map (GameUI FUN_105d9b10)
++			bool awp = MapAllows(s->mapId, "weapon_restrict_noawp"), noFlashMode = InList(mode, { 1, 2, 4, 5, 16, 19, 20, 21, 25, 27, 30, 57 });
++			bool flash = noFlashMode && (mode == 57 || MapAllows(s->mapId, "weapon_restrict_noflash"));
++			out.push_back({ 0, "None" });
++			if (mode != 45 && mode != 54)
++			{
++				static const struct { int value; const char* label; const char* column; } TYPES[] = { { 1, "AWP prohibited", "weapon_restrict_noawp" },
++					{ 7, "AWP match", "weapon_restrict_awp" }, { 3, "Sniper match", "weapon_restrict_sniper" }, { 13, "Shotgun battle", "weapon_restrict_shotgun" },
++					{ 4, "Pistol match", "weapon_restrict_pistol" }, { 5, "Knife match", "weapon_restrict_knife" }, { 8, "Grenade match", "weapon_restrict_fragonly" } };
++				if (mode != 57)
++					for (auto& x : TYPES)
++						if ((x.value != 8 || mode <= 3) && MapAllows(s->mapId, x.column))
++							out.push_back({ x.value, x.label });
++				if (flash)
++					out.push_back({ 6, "Flashbang prohibited" });
++				if (flash && awp && mode != 57)
++					out.push_back({ 10, "No AWP, no flashbang" });
++			}
++			if (out.size() < 2)
++				out.clear();
++		}
++		else if (key == "zombieReviveZHC")
++		{
++			out.push_back({ 0, "None" });
++			for (int i = 30; i <= 120; i += 15)
++				out.push_back({ i, to_string(i) + " s" });
++		}
++		else if (key == "zbLimitFlag")
++		{
++			out.push_back({ 0, "No restrictions" });
++			if (s->fireBomb || mode == 9)
++				out.push_back({ 1, "Normal zombies only" });
++			out.push_back({ 3, "Ban some zombies" });
++		}
++		else if (ListSlot(key, "zbBan") >= 0)
++		{
++			out.push_back({ 0, "-" });
++			for (auto& z : ZOMBIES)
++				out.push_back({ z.first, z.second });
++		}
++		else if (key == "mutationLimit")
++			for (int i = 20; i <= 40; i += 5)
++				out.push_back({ i, to_string(i) });
++		else if (ListSlot(key, "mutationBan") >= 0)
++		{
++			out.push_back({ 255, "-" });
++			for (auto& m : MUTATIONS)
++				out.push_back({ m.first, m.second });
++		}
++		else if (key == "botDifficulty")
++			out = { { 0, "Very easy" }, { 1, "Easy" }, { 2, "Normal" }, { 3, "Normal+" }, { 4, "Hard" }, { 5, "Hard+" }, { 6, "Very hard" }, { 7, "Expert" } };
 +		return out;
 +	}
 +
@@ -8721,7 +8984,7 @@ index 0000000..0369400
 +		return false;
 +	}
 +
-+	// the user's saved defaults (Data/RoomDefaults.json: {"<user id>": {native, options, weaponBalance, newBotSkill}})
++	// the user's saved defaults (Data/RoomDefaults.json: {"<user id>": {native, modes: {"<mode>": ...}, options, weaponBalance, newBotSkill}})
 +	json g_Defaults;
 +	bool g_DefaultsLoaded = false;
 +	json& Defaults()
@@ -8774,7 +9037,8 @@ index 0000000..0369400
 +			return 0;
 +		CRoomSettings* s = room->GetSettings();
 +		int mode = s->gameModeId;
-+		CRoomSettings change;
++		CRoomSettings change = *s; // (only the fields of the flags below are taken from it)
++		change.lowFlag = change.lowMidFlag = change.highMidFlag = change.highFlag = 0;
 +		int n = 0;
 +		for (auto& o : NATIVE)
 +		{
@@ -8782,14 +9046,24 @@ index 0000000..0369400
 +				continue;
 +			int v = values[o.key].get<int>();
 +			string why;
-+			auto choices = Choices(o, s, mode, why);
-+			if (choices.empty() || !why.empty() || !Allowed(choices, v))
++			auto choices = Choices(o, &change, mode, why, room->GetHostUser());
++			if (choices.empty() || !why.empty() || !Allowed(choices, v) || !SetValue(o, &change, v))
 +			{
 +				if (refused && !choices.empty())
 +					refused->push_back(o.key);
 +				continue;
 +			}
-+			change.*(o.field) = v;
++			string key = o.key;
++			if ((key == "teamSwitch" || key == "leagueRule") && InList(mode, { 0, 3 }))
++			{
++				// both play to their own win objectives (CRoomSettings::IsLeagueRuleWinLimitValid)
++				bool own = change.teamSwitch || change.leagueRule;
++				if (!own)
++					change.winLimit = change.GetGameModeDefaultSetting(mode, "mode_win_limit_id");
++				else if (!change.IsLeagueRuleWinLimitValid(change.winLimit))
++					change.winLimit = 6;
++				change.lowFlag |= ROOM_LOW_WINLIMIT;
++			}
 +			(o.group == 0 ? change.lowFlag : o.group == 1 ? change.lowMidFlag : change.highMidFlag) |= o.flag;
 +			n++;
 +		}
@@ -8811,14 +9085,14 @@ index 0000000..0369400
 +		for (auto& o : NATIVE)
 +		{
 +			string why;
-+			auto choices = Choices(o, s, mode, why);
++			auto choices = Choices(o, s, mode, why, room->GetHostUser());
 +			if (choices.empty())
 +				continue;
 +			json opts = json::array();
 +			for (auto& c : choices)
 +				opts.push_back({ { "value", c.first }, { "label", c.second } });
 +			native.push_back({ { "key", o.key }, { "label", o.label }, { "help", o.help }, { "toggle", o.toggle },
-+				{ "value", s->*(o.field) }, { "choices", opts }, { "locked", why } });
++				{ "section", o.section }, { "value", GetValue(o, s) }, { "choices", opts }, { "locked", why } });
 +		}
 +		bool host = room->GetHostUser() == user;
 +		json& d = Defaults();
@@ -8853,7 +9127,11 @@ index 0000000..0369400
 +		if (WeaponBalanceMode(room->GetSettings()->gameModeId))
 +			room->SetWeaponBalance(mine.value("weaponBalance", false));
 +	}
-+	int n = SetNative(room, mine.value("native", json::object()), NULL);
++	json values = mine.value("native", json::object());
++	string mode = to_string(room->GetSettings()->gameModeId);
++	if (mine.contains("modes") && mine["modes"].is_object() && mine["modes"].contains(mode) && mine["modes"][mode].is_object())
++		values.update(mine["modes"][mode]);
++	int n = SetNative(room, values, NULL);
 +	Logger().Info("Room options: room %d starts with %s's defaults (%s; %d game options)\n", room->GetID(),
 +		host->GetLogName(), created ? "bots' options, skill, weapon balance" : "mode change", n);
 +}
@@ -8882,14 +9160,19 @@ index 0000000..0369400
 +		// what the room has now: the game's options of its mode, the bots' options, skill, weapon balance
 +		CRoomSettings* s = room->GetSettings();
 +		json mine = Defaults().contains(key) && Defaults()[key].is_object() ? Defaults()[key] : json::object();
-+		json native = mine.value("native", json::object());
++		json native = mine.value("native", json::object()), modeValues = json::object();
 +		for (auto& o : NATIVE)
 +		{
-+			string why;
-+			if (!Choices(o, s, s->gameModeId, why).empty() && why.empty())
-+				native[o.key] = s->*(o.field); // (options this mode doesn't have keep their saved value)
++			string why, name = o.key;
++			if (name == "zsDifficulty" || name == "ballNumber")
++				continue; // (they go with the map and what the host has unlocked)
++			if (!Choices(o, s, s->gameModeId, why, user).empty() && why.empty())
++				(o.perMode ? modeValues : native)[o.key] = GetValue(o, s); // (options this mode doesn't have keep their saved value)
 +		}
 +		mine["native"] = native;
++		if (!mine.contains("modes") || !mine["modes"].is_object())
++			mine["modes"] = json::object();
++		mine["modes"][to_string(s->gameModeId)] = modeValues;
 +		mine["options"] = OptionsJson(room->GetOptions());
 +		mine["newBotSkill"] = room->GetNewBotSkill();
 +		if (WeaponBalanceMode(s->gameModeId))
@@ -17584,7 +17867,7 @@ index 13a4ee8..4195592 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..6a36b27 100644
+index 0ba9234..7353932 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -17640,6 +17923,15 @@ index 0ba9234..6a36b27 100644
  	teamSwitch = 0;
  	zbRespawn = 0;
  	zbBalance = 0;
+@@ -705,7 +735,7 @@ bool CRoomSettings::IsMutationLimitValid(int mutationLimit)
+ 
+ bool CRoomSettings::IsZombieReviveZHCValid(int zombieReviveZHC)
+ {
+-	switch (mutationLimit)
++	switch (zombieReviveZHC)
+ 	{
+ 		case 0:
+ 		case 30:
 @@ -775,14 +805,18 @@ int CRoomSettings::GetMapSetting(int mapId, const string& setting)
  	return g_pMapListTable->GetCell<int>(setting, to_string(mapId));
  }
@@ -17947,7 +18239,21 @@ index 0ba9234..6a36b27 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2364,12 +2474,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2330,8 +2440,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+ 					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use zombieReviveZHC, gameModeId: %d\n", user->GetLogName(), gameModeId);
+ 					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
+ 				}
+-				else if (zombieReviveZHC > 1)
+-					zombieReviveZHC = 1;
++				else if (!IsZombieReviveZHCValid(zombieReviveZHC))
++				{
++					Logger().Warn("User '%s' tried to update a room\'s settings with invalid zombieReviveZHC: %d\n", user->GetLogName(), zombieReviveZHC);
++					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
++				}
+ 			}
+ 		}
+ 
+@@ -2364,12 +2477,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -17962,7 +18268,7 @@ index 0ba9234..6a36b27 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2668,6 +2774,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2777,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  

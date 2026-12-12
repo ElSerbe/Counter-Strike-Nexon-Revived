@@ -23,14 +23,24 @@
     weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0 },
     defaults: null,
     native: [
-      { key: "freezeTime", label: "Freeze time", help: "Seconds everyone waits at the start of a round.", toggle: false, value: 0, locked: "", choices: [0, 1, 2, 3, 4, 5].map(i => ({ value: i, label: i + " s" })) },
-      { key: "buyTime", label: "Buy time", help: "Seconds the buy menu stays open after a round starts.", toggle: false, value: 90, locked: "", choices: [60, 90, 120].map(i => ({ value: i, label: i + " s" })) },
-      { key: "displayNickname", label: "Display nickname", help: "Whose names show over their heads.", toggle: false, value: 1, locked: "", choices: [{ value: 0, label: "Do not display" }, { value: 1, label: "Display allies only" }, { value: 2, label: "Display all nicknames" }] },
-      { key: "teamBalance", label: "Team balance", help: "Moves players between teams.", toggle: true, value: 1, locked: "This mode keeps its own team balance.", choices: [] },
-      { key: "friendlyFire", label: "Friendly fire", help: "Shots hurt your own team.", toggle: true, value: 0, locked: "", choices: [] },
-      { key: "flashlight", label: "Allow flashlight", help: "Players can use the flashlight.", toggle: true, value: 1, locked: "", choices: [] },
-      { key: "zbRespawn", label: "Zombies respawn", help: "Zombies always come back: no permanent zombie death.", toggle: true, value: 1, locked: "", choices: [] },
-      { key: "zbAutoHunting", label: "Zombie auto play", help: "A zombie player who stays idle is played by the game.", toggle: true, value: 0, locked: "", choices: [] }]
+      { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
+      { key: "gameTime", section: "match", label: "Game time", help: "Minutes the whole match lasts.", toggle: false, value: 150, locked: "", choices: [10, 30, 50, 70, 90, 110, 130, 150].map(i => ({ value: i, label: i + " min" })) },
+      { key: "roundTime", section: "match", label: "Round time", help: "Minutes a round lasts.", toggle: false, value: 3, locked: "", choices: [2, 3, 4].map(i => ({ value: i, label: i + " min" })) },
+      { key: "freezeTime", section: "match", label: "Freeze time", help: "Seconds everyone waits at the start of a round.", toggle: false, value: 0, locked: "", choices: [0, 1, 2, 3, 4, 5].map(i => ({ value: i, label: i + " s" })) },
+      { key: "buyTime", section: "match", label: "Buy time", help: "Seconds the buy menu stays open after a round starts.", toggle: false, value: 90, locked: "", choices: [60, 90, 120].map(i => ({ value: i, label: i + " s" })) },
+      { key: "teamBalance", section: "match", label: "Team balance", help: "Moves players between teams when one has too many.", toggle: true, value: 1, locked: "This mode keeps its own team balance.", choices: [] },
+      { key: "friendlyFire", section: "match", label: "Friendly fire", help: "Shots hurt your own team.", toggle: true, value: 0, locked: "", choices: [] },
+      { key: "weaponLimit", section: "weapons", label: "Arms restriction", help: "Classic and New Classic keep only the classic weapons.", toggle: false, value: 0, locked: "", choices: [{ value: 0, label: "None" }, { value: 2, label: "Classic" }, { value: 9, label: "New Classic" }] },
+      { key: "weaponBuyCoolTime", section: "weapons", label: "Weapon buy cooldown", help: "A weapon you bought can't be bought again for some rounds, by its grade.", toggle: true, value: 0, locked: "", choices: [] },
+      { key: "displayNickname", section: "players", label: "Display nickname", help: "Whose names show over their heads.", toggle: false, value: 1, locked: "", choices: [{ value: 0, label: "Do not display" }, { value: 1, label: "Display allies only" }, { value: 2, label: "Display all nicknames" }] },
+      { key: "flashlight", section: "players", label: "Allow flashlight", help: "Players can use the flashlight.", toggle: true, value: 1, locked: "", choices: [] },
+      { key: "camEnemies", section: "camera", label: "Watch the enemies", help: "Dead players can watch everyone. Off: only their own team.", toggle: true, value: 1, locked: "", choices: [] },
+      { key: "camDeath", section: "camera", label: "Death camera", help: "The camera that shows who killed you.", toggle: true, value: 1, locked: "", choices: [] },
+      { key: "zbRespawn", section: "zombies", label: "Zombies respawn", help: "Zombies always come back: no permanent zombie death.", toggle: true, value: 1, locked: "", choices: [] },
+      { key: "zbAutoHunting", section: "zombies", label: "Zombie auto play", help: "A zombie player who stays idle is played by the game.", toggle: true, value: 0, locked: "", choices: [] },
+      { key: "zbLimitFlag", section: "zombies", label: "Zombie limit", help: "Which zombie classes can be used.", toggle: false, value: 3, locked: "", choices: [{ value: 0, label: "No restrictions" }, { value: 1, label: "Normal zombies only" }, { value: 3, label: "Ban some zombies" }] },
+      { key: "zbBan0", section: "zombies", label: "Banned zombie 1", help: "", toggle: false, value: 0, locked: "", choices: [{ value: 0, label: "-" }, { value: 163, label: "Light Zombie" }] },
+      { key: "botDifficulty", section: "bots", label: "Room AI difficulty", help: "The game's own difficulty for the AI players with no skill of their own.", toggle: false, value: 2, locked: "", choices: SKILLS.map((s, i) => ({ value: i, label: s })) }]
   };
 
   function previewCall(body) {
@@ -72,16 +82,31 @@
 
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 
+  const SECTIONS = ["match", "weapons", "players", "camera", "zombies", "bots"];
+
+  function nativeRow(o, edit) {
+    const off = !edit || !!o.locked;
+    const control = o.toggle
+      ? `<span class="onoff" data-key="${o.key}"><button type="button" data-v="0"${off ? " disabled" : ""} class="${o.value ? "" : "on"}">Off</button><button type="button" data-v="1"${off ? " disabled" : ""} class="${o.value ? "on" : ""}">On</button></span>`
+      : `<select class="select" data-key="${o.key}"${off ? " disabled" : ""}>${o.choices.some(c => c.value === o.value) ? "" : `<option value="${o.value}" selected>${o.value}</option>`}${o.choices.map(c => `<option value="${c.value}"${c.value === o.value ? " selected" : ""}>${esc(c.label)}</option>`).join("")}</select>`;
+    return `<div class="row${o.locked ? " off" : ""}"><div class="row-text"><span class="row-name">${esc(o.label)}</span>` +
+      `<span class="row-help">${esc(o.help)}${o.locked ? ` <span class="note">${esc(o.locked)}</span>` : ""}</span></div>${control}</div>`;
+  }
+
+  // the game's options, each in its card; a card with none in this mode isn't shown
   function renderNative() {
     const edit = canEdit();
-    $("native").innerHTML = room.native.length ? room.native.map(o => {
-      const off = !edit || !!o.locked;
-      const control = o.toggle
-        ? `<span class="onoff" data-key="${o.key}"><button type="button" data-v="0"${off ? " disabled" : ""} class="${o.value ? "" : "on"}">Off</button><button type="button" data-v="1"${off ? " disabled" : ""} class="${o.value ? "on" : ""}">On</button></span>`
-        : `<select class="select" data-key="${o.key}"${off ? " disabled" : ""}>${o.choices.map(c => `<option value="${c.value}"${c.value === o.value ? " selected" : ""}>${esc(c.label)}</option>`).join("")}</select>`;
-      return `<div class="row${o.locked ? " off" : ""}"><div class="row-text"><span class="row-name">${esc(o.label)}</span>` +
-        `<span class="row-help">${esc(o.help)}${o.locked ? ` <span class="note">${esc(o.locked)}</span>` : ""}</span></div>${control}</div>`;
-    }).join("") : `<p class="card-help">This mode has no options to change here.</p>`;
+    for (const s of SECTIONS) {
+      const list = room.native.filter(o => (o.section || "players") === s);
+      const html = list.map(o => nativeRow(o, edit)).join("");
+      const box = $("native-" + s);
+      if (box.dataset.html !== html) { // (left alone when nothing changed: an open list or the scroll would jump)
+        box.innerHTML = html;
+        box.dataset.html = html;
+      }
+      const card = $("card-" + s);
+      if (card && s !== "weapons") card.classList.toggle("hidden", !list.length);
+    }
   }
 
   function render() {
@@ -127,7 +152,9 @@
     $("groupsrow").classList.toggle("hidden", !room.holdoutMode);
     $("walkersrow").classList.toggle("hidden", !room.holdoutMode);
     $("watchrow").classList.toggle("hidden", !room.watchBackMode);
-    $("zombiecard").classList.toggle("hidden", !(room.holdoutMode || room.watchBackMode || room.balanceMode || room.zombieHealthMode));
+    const zombies = room.holdoutMode || room.watchBackMode || room.balanceMode || room.zombieHealthMode || room.native.some(o => o.section === "zombies");
+    $("zombiecard").classList.toggle("hidden", !zombies);
+    $("nozombies").classList.toggle("hidden", !!zombies);
 
     $("forget").disabled = !room.defaults;
     $("defstate").textContent = room.defaults ? "New rooms you create start with your saved defaults." : "No saved defaults: new rooms start with the game's.";
@@ -154,12 +181,12 @@
   }
 
   // ---------------------------------------------------------------- events
-  $("native").addEventListener("change", e => {
+  document.addEventListener("change", e => {
     const key = e.target.dataset.key;
     if (key) send({ native: { [key]: +e.target.value } });
   });
-  $("native").addEventListener("click", e => {
-    const b = e.target.closest(".onoff button");
+  document.addEventListener("click", e => {
+    const b = e.target.closest(".onoff[data-key] button");
     if (!b || b.disabled) return;
     send({ native: { [b.parentElement.dataset.key]: +b.dataset.v } });
   });
