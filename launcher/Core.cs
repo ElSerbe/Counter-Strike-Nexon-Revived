@@ -815,13 +815,50 @@ namespace CsnzLauncher
             Directory.CreateDirectory(dir);
             using (var rsa = new RSACryptoServiceProvider(2048))
             {
-                var req = new CertificateRequest("CN=localhost", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
-                using (var c = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddYears(20)))
-                    File.WriteAllText(cert, Pem("CERTIFICATE", c.Export(X509ContentType.Cert)));
+                File.WriteAllText(cert, Pem("CERTIFICATE", SelfSigned(rsa, DateTime.UtcNow.AddDays(-1), DateTime.UtcNow.AddYears(20))));
                 File.WriteAllText(key, Pem("RSA PRIVATE KEY", Pkcs1(rsa.ExportParameters(true))));
             }
             log("Made the local server's certificate (self-signed, this PC only).");
         }
+
+        // The certificate is put together here byte by byte (DER), like the key below, instead of with .NET's
+        // CertificateRequest: Wine Mono (the .NET in a Wine or Proton prefix: Linux, Steam Deck, Winlator) doesn't have
+        // that class, and Play stopped at its first step with "Could not resolve type ... CertificateRequest" (#18, #189,
+        // 2026-12-12). Same certificate as before: X.509 v3, CN=localhost for issuer and subject, RSA 2048, SHA-256.
+        static readonly byte[] Sha256WithRsa = { 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x0B, 0x05, 0x00 }; // 1.2.840.113549.1.1.11, NULL
+        static readonly byte[] RsaEncryption = { 0x06, 0x09, 0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x01, 0x01, 0x05, 0x00 }; // 1.2.840.113549.1.1.1, NULL
+        static readonly byte[] CommonName = { 0x06, 0x03, 0x55, 0x04, 0x03 };                                                     // 2.5.4.3
+
+        static byte[] SelfSigned(RSA rsa, DateTime notBefore, DateTime notAfter)
+        {
+            var pub = rsa.ExportParameters(false);
+            // Name: CN=localhost (a UTF8String)
+            var name = DerTag(0x30, DerTag(0x31, DerTag(0x30, CommonName.Concat(DerTag(0x0C, Encoding.UTF8.GetBytes("localhost"))).ToArray())));
+            var serial = new byte[16];
+            using (var rng = RandomNumberGenerator.Create())
+                rng.GetBytes(serial);
+            serial[0] &= 0x7F; // positive
+            serial[0] |= 0x40; // and never shortened to fewer bytes
+            var tbs = DerTag(0x30, Concat(
+                DerTag(0xA0, DerInteger(new byte[] { 2 })),               // version: v3
+                DerInteger(serial),
+                DerTag(0x30, Sha256WithRsa),
+                name,
+                DerTag(0x30, Concat(DerTime(notBefore), DerTime(notAfter))),
+                name,
+                DerTag(0x30, Concat(                                       // SubjectPublicKeyInfo
+                    DerTag(0x30, RsaEncryption),
+                    DerBitString(DerTag(0x30, Concat(DerInteger(pub.Modulus), DerInteger(pub.Exponent))))))));
+            var signature = rsa.SignData(tbs, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            return DerTag(0x30, Concat(tbs, DerTag(0x30, Sha256WithRsa), DerBitString(signature)));
+        }
+
+        // UTCTime up to 2049, GeneralizedTime from 2050 (RFC 5280 4.1.2.5)
+        static byte[] DerTime(DateTime t) =>
+            t.Year < 2050 ? DerTag(0x17, Encoding.ASCII.GetBytes(t.ToString("yyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "Z"))
+                          : DerTag(0x18, Encoding.ASCII.GetBytes(t.ToString("yyyyMMddHHmmss", System.Globalization.CultureInfo.InvariantCulture) + "Z"));
+        static byte[] DerBitString(byte[] bytes) => DerTag(0x03, new byte[] { 0 }.Concat(bytes).ToArray());
+        static byte[] Concat(params byte[][] parts) => parts.SelectMany(p => p).ToArray();
 
         static string Pem(string label, byte[] der)
         {
