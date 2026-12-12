@@ -619,11 +619,18 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   grace period (58) and the room's AI difficulty. Values that depend on the mode are saved per mode ("modes" in
   RoomDefaults.json). Left to the room panel: the custom weapon list, family battle and the map playlist.
 - Fight Yard (31, modes/fight_yard.inl): `weaponRestrict` (/api/matchbots) is the weapon type its rounds' guns keep to: knives, AWPs,
-  snipers, shotguns, pistols. Its rooms start with the map's own (MapList weapon_restrict_deault; every other mode starts with
-  none), the host can pick another one, and it isn't saved in the defaults. `buyZones` (default off): the buy zones stay on. Off,
+  snipers, shotguns, pistols. Its rooms start with the map's own (MapList weapon_restrict_deault), the host can pick another one, and it isn't saved in the defaults. `buyZones` (default off): the buy zones stay on. Off,
   every func_buyzone is turned off (+0x158) and the match says it has zones (+0x2e0: else people buy near their spawns). Its maps
   are MapList column 96: every bot map but as_oilrig (VIP), bzm_assault_mini (one spawn), de_rats and fun_checkmate (no way on
   foot between the sides). Nobody gets the C4 and the hostages are hidden.
+- Maps of one weapon type (dm_moonlight and dm_champ knives, awp_greesia and awp_ruin AWPs, dm_trainfactory shotguns): two rows each in
+  MapList.csv, the game's own (column 12, the type; column 61, its icon and picture) and a free one (411-415), in modes 0-5 and 31.
+  Server: GetRoomDefaultWeaponRestrict. Bots: RoomAllowsWeapon checks the arms restriction and the type; room_weapon_type.inl sets the
+  game's bot_allow_* cvars in those matches (modes 0-5) and puts them back. Item Battle and All Star have one row: their own weapons.
+- Sudden Death (34, modes/sudden_death.inl), as the wiki has it: M4A1 at 20 s (the spawner's rows, +0xb4, and the clock's immediates
+  0x10852ee3, 0x10852f16, 0x10852f7c; the code had 30 s), a C4 (models/w_c4.mdl, precached by SdPrecache) in the middle from 40 s that
+  beeps and blows up at 60 s, when the game kills who is left (0x10851f90), one clip a gun (the box buys full ammo), the health kits put
+  back when an arena starts. Arena records: rules +0x27c, 0x30 bytes each, +0 in play, +0x18 spawner, +0x2c clock messages left.
 - Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)

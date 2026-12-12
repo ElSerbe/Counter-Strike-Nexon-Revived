@@ -2724,11 +2724,13 @@ static bool SniperRes(const std::string& res)
 }
 static std::map<int, int> g_topWeapons; // item id -> grade: botassist_weapon_grades.txt (weapon_grades.inl)
 static bool RoomGradeOk(int id);
+static bool TypeAllowsWeapon(int id, int limit);
 static bool RoomAllowsWeapon(int id)
 {
-    if (!RoomGradeOk(id))
-        return false;
-    int limit = (int)g_roomWeaponLimit;
+    return RoomGradeOk(id) && TypeAllowsWeapon(id, (int)g_roomWeaponLimit) && TypeAllowsWeapon(id, (int)g_roomWeaponType);
+}
+static bool TypeAllowsWeapon(int id, int limit)
+{
     if (id <= 0 || limit <= 0 || limit == 6 || limit == 9 || limit == 12)
         return true;
     auto m = cfg.weaponModel.find(id);
@@ -2842,6 +2844,8 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
     if (g_roomWeaponLimit)
         Log("room arms restriction %d: bots buy only weapons it allows", (int)g_roomWeaponLimit);
+    if (g_roomWeaponType)
+        Log("room weapon type %d: bots buy only weapons it allows", (int)g_roomWeaponType);
     SetRoomOptions(json);
     InterlockedExchange(&g_matchFetch, 2);
     Log("room AI players for this match: %d%s", (int)bots.size(), json.empty() ? " (server not reachable)" : "");
@@ -6649,6 +6653,7 @@ static void CommandFile()
 #include "modes/zombie_escape.inl"
 
 #include "modes/gun_deathmatch.inl"
+#include "room_weapon_type.inl" // the room's weapon type and the game's own bots
 #include "weapon_grades.inl" // the room option that bans the high-grade weapons
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
@@ -6965,6 +6970,7 @@ static void HookedStartFrame()
         int fm = GameMode();
         bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
         lastFrameMode = fm;
+        RoomTypeFrame(); // room_weapon_type.inl: the game's own bots in knife, AWP... matches
         if (runNonPvp)
         {
             ZSRiftWatch();
@@ -6981,6 +6987,7 @@ static void HookedStartFrame()
             PtnWatch();
             MaWatch(); // modes/metal_arena.inl: the bases, the robots' sounds
             SafeFyFrame(); // modes/fight_yard.inl: the guns each round starts with
+            SafeSdFrame(); // modes/sudden_death.inl: the clock, the C4, one clip a gun
             BeastWatch();
             ShelterWatch();
             ItemWatch();

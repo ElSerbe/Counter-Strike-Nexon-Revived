@@ -190,7 +190,17 @@ def install_into_play(zpath: Path, exe: Path):
 
 
 if __name__ == "__main__":
-    if "--play-only" in sys.argv:
+    if "--play-list" in sys.argv:
+        # only Play's list of what the launcher copies into the game: a build copied by hand needs it when there are new files
+        # (a .navtxt or a table that isn't in the list never reaches the game)
+        out = ROOT / "Play" / "mod" / "patches.json"
+        version = json.loads(out.read_text())["version"]
+        out.write_text(json.dumps(patch_list(version), indent=1), newline="\n")
+        print(f"{out}: {len(apply_patches.EXTRA_FILES)} files")
+        missing = [s for s, _, _ in apply_patches.EXTRA_FILES if not (ROOT / "Play" / s.relative_to(ROOT)).exists()]
+        for s in missing:
+            print(f"  not in Play: {s}")
+    elif "--play-only" in sys.argv:
         # the release already in dist/ into Play, without building it again
         v = (MOD / "VERSION").read_text().strip()
         install_into_play(DIST / f"CSNZ-Revived-{v}.zip", DIST / "CSNZ-Revived-Launcher.exe")

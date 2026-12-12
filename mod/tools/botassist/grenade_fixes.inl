@@ -38,6 +38,7 @@ static void SfHuntPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons
 static void SgPrecache(PrecacheFn model, PrecacheFn sound);    // studio_guns.inl
 static void CwPrecache(PrecacheFn model, PrecacheFn sound); // custom_weapons.inl
 static void MaPrecache(PrecacheFn sound); // modes/metal_arena.inl: the robots' sounds
+static void SdPrecache(PrecacheFn model); // modes/sudden_death.inl: the C4
 static GrenadeThrowFn g_grenadeThrow;
 static ThisFn g_heGrenadePrecache, g_detonateVxl;
 
@@ -106,6 +107,7 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
         IcPrecache(sound);           // the Ice Cream Blade's swing sounds (knife_fixes.inl)
         MaPrecache(sound);           // Metal Arena's robots' sounds (modes/metal_arena.inl)
+        SdPrecache(model);           // Sudden Death's C4 (modes/sudden_death.inl)
         g_drumsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
