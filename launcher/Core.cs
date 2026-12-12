@@ -671,7 +671,8 @@ namespace CsnzLauncher
         {
             if (Wine.Running)
             {
-                log("hosts file: not used under Wine/Proton (names are looked up by Linux, and the patched game goes to this PC anyway): nothing to do.");
+                log("hosts file: Windows' isn't used under Wine/Proton (Linux looks names up; the patched game's own servers are this PC). " +
+                    "To block the other Nexon addresses too, add the lines of mod\\tools\\hosts_block.txt to Linux's /etc/hosts.");
                 return true;
             }
             var psi = new ProcessStartInfo(System.Windows.Forms.Application.ExecutablePath, "--hosts " + (action == "remove" ? "remove" : "add"))

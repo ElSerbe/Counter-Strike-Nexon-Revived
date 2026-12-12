@@ -12,8 +12,9 @@ SteamOS ships with (#18, #73).
 Each patch place is original (the game's bytes), patched (this release's bytes first, the original ones after them),
 outdated (an older release's bytes, rewritten by apply) or different (neither: Steam updated the game, so nothing is
 written). Files whose places are all original are copied to mod/backup/original/Bin before the first write, as the
-launcher does, so the launcher and this script can undo each other's work. The lost maps' archive (Data/lostcso.nar,
-which the launcher downloads) isn't made here: the game plays without it.
+launcher does, so revert undoes the launcher's patches too. What else the launcher's Play does is the launcher's to undo
+(its Restore, or Steam's "Verify integrity of game files"): the lost maps' archive (Data/lostcso.nar, not made here; the
+game plays without it) and, under Proton, the Goldberg emulator's steam_api.dll in place of Valve's.
 """
 import argparse
 import json

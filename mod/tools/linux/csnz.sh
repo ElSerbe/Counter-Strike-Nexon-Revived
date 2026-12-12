@@ -2,7 +2,8 @@
 # Plays Counter-Strike Nexon: Revived on Linux / Steam Deck without the launcher (#18, #73): Steam starts the game with
 # Proton as usual, and this wrapper around Steam's command patches the game (csnz-patch.py, a no-op once done), makes
 # the server's certificate (once), starts the local server (CSNZ_Server.exe) in the game's own Proton prefix, starts
-# the game with the mod's argument and stops the server when the game closes. What the launcher's Play does on Windows.
+# the game with the mod's argument and stops the server when the game closes. The launcher's Play for offline play,
+# without the Steam bridge (online lobby, LAN) and the lost maps.
 #
 # Steam > Counter-Strike Nexon > Properties > General > Launch Options (the mod unzipped into ~/csnz, for example):
 #     bash ~/csnz/mod/tools/linux/csnz.sh %command%
@@ -93,7 +94,10 @@ if listening; then
 else
     # its console input stays open (it spins on the end of its input): a FIFO opened for reading and writing never ends
     fifo="$(mktemp -u "${XDG_RUNTIME_DIR:-/tmp}/csnz-server.XXXXXX")"
-    mkfifo "$fifo"
+    if ! mkfifo -m 600 "$fifo"; then
+        say "Couldn't make $fifo for the server's input: the game isn't started."
+        exit 1
+    fi
     (cd "$srv" && exec "${server_cmd[@]}" 0<>"$fifo") >"$mod/server/server.log" 2>&1 &
     server_pid=$!
     started=1
@@ -117,13 +121,18 @@ fi
 cd "$(dirname "$game_exe")" || exit 1
 "${game_cmd[@]}" --proxy-server=http://127.0.0.1:9 &
 game_pid=$!
-for _ in $(seq 600); do
+# (the prefix is up already, the server runs in it: the game shows up within seconds)
+for _ in $(seq 240); do
     [[ -n "$(win_pids cstrike-online.exe)" ]] && break
     kill -0 "$game_pid" 2>/dev/null || break
     sleep 0.5
 done
-while [[ -n "$(win_pids cstrike-online.exe)" ]]; do sleep 2; done
-say "The game was closed."
+if [[ -z "$(win_pids cstrike-online.exe)" ]]; then
+    say "The game didn't start (or closed at once): see the game's Bin/Error.log."
+else
+    while [[ -n "$(win_pids cstrike-online.exe)" ]]; do sleep 2; done
+    say "The game was closed."
+fi
 sleep 5 # the server saves the account after the client leaves
 stop_server
 wait "$game_pid"

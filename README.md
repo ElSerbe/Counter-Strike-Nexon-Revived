@@ -102,8 +102,10 @@ Updates are the same steps with the new release's zip.
 ### Linux and Steam Deck
 
 The game, the local server and the bots are Windows programs that run under Proton. Install Counter-Strike Nexon:
-Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. The hosts block and
-administrator rights aren't needed on Linux: the patched game only talks to this PC.
+Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. Administrator rights
+aren't needed, and the Windows hosts file isn't used: the patches send the game's own servers to this PC, and the other
+Nexon addresses (configuration, logs, statistics...) can be blocked by adding the lines of `mod/tools/hosts_block.txt` to Linux's
+`/etc/hosts` (as root).
 
 **With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
 Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
@@ -119,7 +121,8 @@ bash ~/csnz/mod/tools/linux/csnz.sh %command%
 
 Each start, `csnz.sh` patches the game if it isn't (Python 3, which SteamOS has), makes the server's certificate the
 first time (`openssl`), starts the local server in the game's Proton prefix and stops it when the game closes. Its log
-is `mod/logs/csnz-linux.log`. To undo it, empty the Launch Options and run
+is `mod/logs/csnz-linux.log`. It's offline play only: no online lobby or LAN (the Steam bridge), and no lost maps
+(Attack on Titan); the launcher has those. To undo it, empty the Launch Options and run
 `python3 ~/csnz/mod/tools/linux/csnz-patch.py revert <the game's Bin folder>` (`status` shows the game's state).
 
 The bots need a sound device (the game loads `botassist.asi` with its sound system), which a Steam Deck always has.

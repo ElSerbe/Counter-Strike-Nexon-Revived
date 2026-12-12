@@ -1,9 +1,9 @@
 // Wine and Proton (Linux, Steam Deck, #18, #73): the launcher runs in a Wine prefix as a Windows program, but some of
-// its Windows steps mean nothing there or fail. The hosts file of the prefix isn't read (Wine asks Linux for names, and
-// the mod's patches send the game to 127.0.0.1 anyway), Windows Firewall rules don't exist, every program in the prefix
-// already has the same rights (no "runas" prompt to show), Windows display scaling isn't Wine's, and Steam is Linux's,
-// with its libraries outside the prefix (drive Z: is Linux's /). Everything here is false and null on Windows, so its
-// behaviour doesn't change there.
+// its Windows steps mean nothing there or fail. The hosts file of the prefix isn't read (Wine asks Linux for names; the
+// patches send the game's own servers to 127.0.0.1, and Linux's /etc/hosts can block the rest of the hosts block's
+// addresses), Windows Firewall rules don't exist, every program in the prefix already has the same rights (no "runas"
+// prompt to show), Windows display scaling isn't Wine's, and Steam is Linux's, with its libraries outside the prefix
+// (drive Z: is Linux's /). Everything here is false and null on Windows, so its behaviour doesn't change there.
 using System;
 using System.IO;
 using System.Linq;
