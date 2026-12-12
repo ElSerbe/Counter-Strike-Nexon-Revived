@@ -12,6 +12,8 @@ so the way is there when the bots open, break or ride them (botassist's mode cod
 blocks of cells become one area; neighbours are linked by direction (one way for drops and jumps).
 
 Usage: python gen_nav.py <map.bsp> [more.bsp ...] -o <dir>     (writes <dir>/<map>.navtxt; --binary: <map>.nav)
+       with --gaps also <dir>/<map>.links: jumps over gaps (up to GAP_CELLS cells) where there is no short way around, in the
+       format of the drawn links (nav_tools.inl LinksLoad)
        python gen_nav.py --game ze_bloodcastle ze_skyline ... -o <dir>   (extracts the maps from the game first)
 """
 import argparse
@@ -28,6 +30,11 @@ JUMP_HEIGHT = 56.0       # a crouch jump onto a ledge
 MAX_DROP = 220.0         # deeper than this is a fall that hurts: not a way
 FLOOR_SEARCH = 2000.0   # a drop into water can be deep
 MIN_NORMAL_Z = 0.7
+GAP_CELLS = 7            # --gaps: a running jump lands at most this many cells ahead (112 units)
+GAP_RISE = 34.0          # ... a shorter one, onto something at most this much higher
+GAP_DROP = 100.0         # ... and at most this much lower
+GAP_AROUND = 640.0       # ... and only where walking around is longer than this
+GAP_APART = 128.0        # ... one link per this much edge
 MAX_CELLS = 600000
 MAX_AREA_CELLS = 16      # cells on a side of one area
 PLANE_TOLERANCE = 3.0
@@ -209,6 +216,13 @@ class NavBuilder:
             if e.get("classname") == "func_water" and e.get("model", "").startswith("*"):
                 m = bsp.models[int(e["model"][1:])]
                 self.water.append((m["mins"], m["maxs"]))
+        # what kills on touch: no floor there (Sudden Death's pits, one of them under water)
+        self.deadly = []
+        for e in bsp.entities:
+            if e.get("classname") == "trigger_hurt" and e.get("model", "").startswith("*") and float(e.get("dmg") or 0) >= 1000:
+                m = bsp.models[int(e["model"][1:])]
+                self.deadly.append((m["mins"], m["maxs"]))
+        self.gaps = None         # --gaps: [(key from, key to, direction)]
         self.cells = {}          # (ix, iy) -> list of cell dicts {z, crouch, edges: {(dir, key)}}
         self.index = {}          # key (ix, iy, n) -> cell
 
@@ -219,7 +233,11 @@ class NavBuilder:
         tr = self.ground.trace(HULL_CROUCH, a, (x, y, top + CROUCH_HALF - FLOOR_SEARCH), through=True)
         if tr.startsolid or tr.fraction >= 1.0 or tr.normal[2] < MIN_NORMAL_Z:
             return None
-        return tr.end[2] - CROUCH_HALF
+        z = tr.end[2] - CROUCH_HALF
+        for lo, hi in self.deadly:
+            if lo[0] - 16 <= x <= hi[0] + 16 and lo[1] - 16 <= y <= hi[1] + 16 and lo[2] - 72 <= z <= hi[2]:
+                return None
+        return z
 
     def water_top(self, x, y, fz):
         """the surface of the water the feet at (x, y, fz) are in, or None"""
@@ -349,7 +367,8 @@ class NavBuilder:
                     pts.append((cx + dx * ((x1 - x0) / 2 + 32), cy + dy * ((y1 - y0) / 2 + 32), top + 40))
         for e in self.bsp.entities:
             cls = e.get("classname", "")
-            if cls in ("info_player_start", "info_player_deathmatch", "zombiespawn", "info_teleport_destination") and "origin" in e:
+            if (cls in ("info_player_start", "info_player_deathmatch", "zombiespawn", "info_teleport_destination") or
+                    cls.startswith("info_sudden_death_spawn_") or cls == "weaponbox_spawner") and "origin" in e:  # (Sudden Death's eight arenas)
                 pts.append(tuple(float(v) for v in e["origin"].split()))
             elif e.get("model", "").startswith("*") and cls in ("ze_status", "ze_exit", "func_button", "ze_button",
                                                                  "func_rot_button", "ze_hotspot", "func_ladder", "trigger_once",
@@ -389,6 +408,13 @@ class NavBuilder:
                     target = self.jump(x, y, fz, nx, ny)
                     jump = target is not None
                 if target is None:
+                    over = self.gap(x, y, fz, dx, dy) if self.gaps is not None else None
+                    if over:
+                        k, gz = over
+                        nkey, new = self.cell_at(ix + dx * k, iy + dy * k, gz)
+                        self.gaps.append((key, nkey, d))
+                        if new:
+                            queue.append(nkey)
                     continue
                 nkey, new = self.cell_at(ix + dx, iy + dy, target)
                 c["edges"].add((d, nkey))
@@ -402,7 +428,13 @@ class NavBuilder:
         z = fz + STEP + CROUCH_HALF
         tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
         if tr.startsolid or tr.fraction < 1.0:
-            return None
+            # under something so low that a crouching body passes but not a step up: flat floor only
+            z = fz + CROUCH_HALF + 1
+            tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
+            if tr.startsolid or tr.fraction < 1.0:
+                return None
+            gz = self.floor(nx, ny, fz + 1)
+            return gz if gz is not None and abs(gz - fz) <= 1.0 else None
         gz = self.floor(nx, ny, fz + STEP)
         if gz is None or gz > fz + STEP + 0.5:
             return None
@@ -426,6 +458,97 @@ class NavBuilder:
         if gz is None or gz <= fz + STEP or gz > fz + height:
             return None
         return gz
+
+    def gap(self, x, y, fz, dx, dy):
+        """(cells ahead, floor) of where a running jump from (x, y, fz) lands, or None"""
+        if self.water_top(x, y, fz) is not None:
+            return None
+        z = fz + STEP + CROUCH_HALF
+        for k in range(2, GAP_CELLS + 1):
+            nx, ny = x + dx * GRID * k, y + dy * GRID * k
+            tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
+            if tr.startsolid or tr.fraction < 1.0:
+                break  # a wall, or a ledge to climb
+            gz = self.floor(nx, ny, fz + STEP)
+            if gz is None or gz < fz - GAP_DROP:
+                continue
+            # a cell further in, when the floor goes on: not the very edge
+            if k < GAP_CELLS:
+                further = self.floor(nx + dx * GRID, ny + dy * GRID, gz + STEP)
+                if further is None or abs(further - gz) > STEP:
+                    continue
+                return k + 1, further
+            return k, gz
+        # a shorter one onto something up to GAP_RISE higher
+        z = fz + GAP_RISE + CROUCH_HALF
+        tr = self.col.trace(HULL_CROUCH, (x, y, fz + CROUCH_HALF + 1), (x, y, z))
+        if tr.startsolid or tr.fraction < 1.0:
+            return None
+        for k in range(2, GAP_CELLS - 1):
+            nx, ny = x + dx * GRID * k, y + dy * GRID * k
+            tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
+            if tr.startsolid or tr.fraction < 1.0:
+                return None
+            gz = self.floor(nx, ny, fz + GAP_RISE)
+            if gz is None or gz <= fz + STEP:
+                continue
+            return k, gz
+        return None
+
+    def write_links(self, path):
+        """the gaps worth jumping: no way around shorter than GAP_AROUND, one per GAP_APART of edge"""
+        def around(a, b):
+            steps, seen = int(GAP_AROUND / GRID), {a}
+            edge = [a]
+            for _ in range(steps):
+                new = []
+                for k in edge:
+                    for _, nk in self.index[k]["edges"]:
+                        if nk == b:
+                            return True
+                        if nk not in seen:
+                            seen.add(nk)
+                            new.append(nk)
+                edge = new
+                if not edge:
+                    break
+            return False
+
+        # the middle of each stretch of edge first: the jumps next to a corner go last
+        runs = {}
+        for a, b, d in self.gaps:
+            line, along = (a[1], a[0]) if DIRS[d][0] == 0 else (a[0], a[1])
+            runs.setdefault((d, line, round(self.index[a]["z"] / 8)), []).append((along, a, b))
+        tries = []
+        for (d, line, z), items in runs.items():
+            items.sort(key=lambda i: i[0])
+            run = [items[0]]
+            for it in items[1:] + [(10 ** 9, None, None)]:
+                if it[0] - run[-1][0] > 1:
+                    lo, hi = run[0][0], run[-1][0]
+                    for al, a, b in run:
+                        margin = min(al - lo, hi - al)  # cells to the stretch's nearer end
+                        tries.append((-min(margin, 4), abs(al - (lo + hi) / 2), d, a, b))
+                    run = []
+                if it[1]:
+                    run.append(it)
+        tries.sort(key=lambda t: t[:3] + (t[3], t[4]))
+        kept = []
+        for _, _, d, a, b in tries:
+            za = self.index[a]["z"]
+            if any(kd == d and abs(ka[0] - a[0]) * GRID < GAP_APART and abs(ka[1] - a[1]) * GRID < GAP_APART and
+                   abs(self.index[ka]["z"] - za) < 64 for kd, ka, _ in kept):
+                continue
+            if not around(a, b):
+                kept.append((d, a, b))
+        with open(path, "w", newline="\n") as f:
+            f.write(f"; jumps over gaps of {os.path.basename(self.bsp.path)} (tools/botassist/gen_nav.py --gaps)\n")
+            for _, a, b in kept:
+                for k in (a, b):
+                    f.write("point %g %g %g\n" % (k[0] * GRID, k[1] * GRID, round(self.index[k]["z"], 2)))
+            for i in range(len(kept)):
+                f.write(f"link {2 * i} {2 * i + 1} jump oneway\n")
+        self.log(f"  {len(self.gaps)} edges to jump from, {len(kept)} links -> {path}")
 
     # ---- areas
     def areas(self):
@@ -668,6 +791,7 @@ def main():
     ap.add_argument("-o", "--out", required=True)
     ap.add_argument("--game", action="store_true", help="map names: extract maps/<name>.bsp from the game first")
     ap.add_argument("--binary", action="store_true", help="write the game's .nav instead of .navtxt")
+    ap.add_argument("--gaps", action="store_true", help="also jumps over gaps, as links (<map>.links)")
     a = ap.parse_args()
     sys.setrecursionlimit(10000)
     os.makedirs(a.out, exist_ok=True)
@@ -682,7 +806,11 @@ def main():
         name = os.path.splitext(os.path.basename(p))[0]
         print(name)
         b = NavBuilder(Bsp(p))
+        if a.gaps:
+            b.gaps = []
         b.build()
+        if a.gaps:
+            b.write_links(os.path.join(a.out, name + ".links"))
         b.write(os.path.join(a.out, name + (".nav" if a.binary else ".navtxt")), text=not a.binary)
 
 

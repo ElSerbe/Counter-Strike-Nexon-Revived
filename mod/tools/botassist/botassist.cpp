@@ -3920,6 +3920,8 @@ static void UpdateBuying(void* bot, BotState& st)
         st.buyAt = 0;
         if (GameMode() == 10 && HdJoker(bot))
             return; // Hidden: the Joker has his staff and nothing else (modes/hidden.inl)
+        if (GameMode() == 31 || GameMode() == 34)
+            return; // Fight Yard, Sudden Death: a knife, and the guns on the floor (modes/ground_guns.inl)
         if (!scenario)
         {
             // the room's choices only; checked again in a moment
@@ -6613,6 +6615,9 @@ static void CommandFile()
 
 #include "modes/gun_deathmatch.inl"
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
+#include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
+#include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
+#include "modes/sudden_death.inl" // Sudden Death (34): eight arenas, the gun in the middle
 
 #include "modes/super_soldier.inl"
 
@@ -8274,7 +8279,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
-                                  UnionMode(GameMode()) || GameMode() == MODE_HIDDEN))
+                                  UnionMode(GameMode()) || GameMode() == MODE_HIDDEN || GameMode() == MODE_FY || GameMode() == MODE_SD))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8283,6 +8288,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_BR   ? DriveBattleRush(fakeclient, st, y, p, f, sd, bt)
                         : UnionMode(GameMode())   ? DriveUnionBox(fakeclient, st, y, p, f, sd, bt) // modes/zombie_union.inl
                         : GameMode() == MODE_HIDDEN ? DriveHidden(fakeclient, st, y, p, f, sd, bt) // modes/hidden.inl
+                        : GameMode() == MODE_FY     ? DriveFightYard(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_SD     ? DriveSuddenDeath(fakeclient, st, y, p, f, sd, bt)
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
@@ -8335,7 +8342,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
-                                  GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA))
+                                  GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA || GameMode() == MODE_FY ||
+                                  GameMode() == MODE_SD))
                 {
                     if (GameMode() == MODE_ZCON)
                         ZConBotThink(fakeclient, st);
@@ -8351,6 +8359,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_ZWAR ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_MA   ? MaMove(fakeclient, st, y, setView, f, sd, bt)
+                        : GameMode() == MODE_FY   ? FyMove(fakeclient, st, y, setView, f, sd, bt)
+                        : GameMode() == MODE_SD   ? SdMove(fakeclient, st, y, setView, f, sd, bt)
                                                   : GdmMove(fakeclient, st, y, setView, f, sd, bt))
                     {
                         fwd = f;

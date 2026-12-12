@@ -81,7 +81,8 @@ EXTRA_FILES += [
 # botassist builds the .nav from them when the map loads (nav_tools.inl NavFromText)
 EXTRA_FILES += [
     (f, "botassist_nav/" + f.name, True)
-    for f in sorted((MOD / "tools" / "botassist" / "nav").glob("*.navtxt"))
+    for f in sorted((MOD / "tools" / "botassist" / "nav").glob("*.navtxt")) +
+    sorted((MOD / "tools" / "botassist" / "nav").glob("*.links"))  # and their jumps over gaps (gen_nav.py --gaps)
 ]
 
 # (file, va, expected original bytes, patched bytes, note)

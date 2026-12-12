@@ -1,0 +1,631 @@
+; jumps over gaps of fun_suddendeath.bsp (tools/botassist/gen_nav.py --gaps)
+point -3408 -1808 1984.03
+point -3408 -1920 1984.03
+point -3408 -1808 -2111.97
+point -3408 -1920 -2111.97
+point -3088 -2000 1984.03
+point -3088 -2112 1984.03
+point -2064 -3216 -2111.97
+point -2064 -3312 -2111.97
+point -2064 -2864 -2111.97
+point -2064 -2960 -2111.97
+point -2064 -1456 2048.03
+point -2064 -1552 1984.03
+point -2064 -1424 -2047.97
+point -2064 -1536 -2111.97
+point -2064 -1168 -2111.97
+point -2064 -1232 -2101.06
+point -2064 -816 -2111.97
+point -2064 -912 -2111.97
+point -1040 -2000 1984.03
+point -1040 -2112 1984.03
+point -1040 -1808 1984.03
+point -1040 -1872 1984.03
+point -720 -1808 1984.03
+point -720 -1920 1984.03
+point -3296 -2064 -2111.97
+point -3200 -2064 -2111.97
+point -2944 -2064 -2111.97
+point -2848 -2064 -2106.33
+point -2656 -2064 2048.03
+point -2560 -2064 1984.03
+point -2656 -2064 -2047.97
+point -2560 -2064 -2111.97
+point -2112 -3088 1984.03
+point -2000 -3088 1984.03
+point -2112 -1040 1984.03
+point -2000 -1040 1984.03
+point -1920 -3408 1984.03
+point -1808 -3408 1984.03
+point -1920 -3408 -2111.97
+point -1808 -3408 -2111.97
+point -1920 -720 1984.03
+point -1808 -720 1984.03
+point -1248 -2064 -2106.33
+point -1152 -2064 -2111.97
+point -896 -2064 -2111.97
+point -800 -2064 -2111.97
+point -3408 -1920 1984.03
+point -3408 -1808 1984.03
+point -3408 -1920 -2111.97
+point -3408 -1808 -2111.97
+point -3088 -2112 1984.03
+point -3088 -2000 1984.03
+point -2064 -3296 -2111.97
+point -2064 -3200 -2111.97
+point -2064 -2944 -2111.97
+point -2064 -2848 -2106.33
+point -2064 -2656 2048.03
+point -2064 -2560 1984.03
+point -2064 -2656 -2047.97
+point -2064 -2560 -2111.97
+point -2064 -1216 -2106.33
+point -2064 -1152 -2111.97
+point -2064 -896 -2111.97
+point -2064 -800 -2111.97
+point -1040 -2112 1984.03
+point -1040 -2000 1984.03
+point -720 -1920 1984.03
+point -720 -1808 1984.03
+point -3216 -2064 -2111.97
+point -3312 -2064 -2111.97
+point -2864 -2064 -2111.97
+point -2960 -2064 -2111.97
+point -2000 -3088 1984.03
+point -2112 -3088 1984.03
+point -2000 -1040 1984.03
+point -2112 -1040 1984.03
+point -1808 -3408 1984.03
+point -1920 -3408 1984.03
+point -1808 -3408 -2111.97
+point -1920 -3408 -2111.97
+point -1808 -1040 1984.03
+point -1872 -1040 1984.03
+point -1808 -720 1984.03
+point -1920 -720 1984.03
+point -1456 -2064 2048.03
+point -1552 -2064 1984.03
+point -1456 -2064 -2047.97
+point -1552 -2064 -2111.97
+point -1168 -2064 -2111.97
+point -1264 -2064 -2101.06
+point -816 -2064 -2111.97
+point -912 -2064 -2111.97
+point 2048 1840 1456.03
+point 2048 1792 1488.03
+point 2048 2304 1488.03
+point 2048 2240 1456.03
+point 1792 2048 1488.03
+point 1856 2048 1456.03
+point 2256 2048 1456.03
+point 2304 2048 1488.03
+point 2048 1792 1488.03
+point 2048 1856 1456.03
+point 2048 2256 1456.03
+point 2048 2304 1488.03
+point 1840 2048 1456.03
+point 1792 2048 1488.03
+point 2304 2048 1488.03
+point 2240 2048 1456.03
+point -2160 -3216 1984.03
+point -2160 -3312 1984.03
+point -2160 -2864 1984.03
+point -2160 -2960 1984.03
+point -2160 -1168 1984.03
+point -2160 -1264 1994.94
+point -2160 -816 1984.03
+point -2160 -912 1984.03
+point -1968 -3216 1984.03
+point -1968 -3312 1984.03
+point -1968 -2864 1984.03
+point -1968 -2960 1984.03
+point -1968 -1168 1984.03
+point -1968 -1264 1994.94
+point -1968 -816 1984.03
+point -1968 -912 1984.03
+point -3296 -2160 1984.03
+point -3200 -2160 1984.03
+point -3296 -1968 1984.03
+point -3200 -1968 1984.03
+point -2944 -2160 1984.03
+point -2848 -2160 1989.67
+point -2944 -1968 1984.03
+point -2848 -1968 1989.67
+point -1248 -2160 1989.67
+point -1152 -2160 1984.03
+point -1248 -1968 1989.67
+point -1152 -1968 1984.03
+point -896 -2160 1984.03
+point -800 -2160 1984.03
+point -896 -1968 1984.03
+point -800 -1968 1984.03
+point -2160 -3296 1984.03
+point -2160 -3200 1984.03
+point -2160 -2944 1984.03
+point -2160 -2848 1989.67
+point -2160 -1248 1989.67
+point -2160 -1152 1984.03
+point -2160 -896 1984.03
+point -2160 -800 1984.03
+point -1968 -3296 1984.03
+point -1968 -3200 1984.03
+point -1968 -2944 1984.03
+point -1968 -2848 1989.67
+point -1968 -1248 1989.67
+point -1968 -1152 1984.03
+point -1968 -896 1984.03
+point -1968 -800 1984.03
+point -3216 -2160 1984.03
+point -3312 -2160 1984.03
+point -3216 -1968 1984.03
+point -3312 -1968 1984.03
+point -2864 -2160 1984.03
+point -2960 -2160 1984.03
+point -2864 -1968 1984.03
+point -2960 -1968 1984.03
+point -1168 -2160 1984.03
+point -1264 -2160 1994.94
+point -1168 -1968 1984.03
+point -1264 -1968 1994.94
+point -816 -2160 1984.03
+point -912 -2160 1984.03
+point -816 -1968 1984.03
+point -912 -1968 1984.03
+point -2960 -2000 1984.03
+point -2960 -2112 1984.03
+point -1936 -3216 -2111.97
+point -1936 -3312 -2111.97
+point -1936 -2864 -2111.97
+point -1936 -2960 -2111.97
+point -1936 -1456 2048.03
+point -1936 -1552 1984.03
+point -1936 -1424 -2047.97
+point -1936 -1536 -2111.97
+point -1936 -1168 -2111.97
+point -1936 -1232 -2101.06
+point -1936 -816 -2111.97
+point -1936 -912 -2111.97
+point -912 -2000 1984.03
+point -912 -2112 1984.03
+point -912 -1808 1984.03
+point -912 -1872 1984.03
+point -3296 -1936 -2111.97
+point -3200 -1936 -2111.97
+point -2944 -1936 -2111.97
+point -2848 -1936 -2106.33
+point -2656 -1936 2048.03
+point -2560 -1936 1984.03
+point -2656 -1936 -2047.97
+point -2560 -1936 -2111.97
+point -2112 -2960 1984.03
+point -2000 -2960 1984.03
+point -2112 -912 1984.03
+point -2000 -912 1984.03
+point -1248 -1936 -2106.33
+point -1152 -1936 -2111.97
+point -896 -1936 -2111.97
+point -800 -1936 -2111.97
+point -2960 -2112 1984.03
+point -2960 -2000 1984.03
+point -1936 -3296 -2111.97
+point -1936 -3200 -2111.97
+point -1936 -2944 -2111.97
+point -1936 -2848 -2106.33
+point -1936 -2656 2048.03
+point -1936 -2560 1984.03
+point -1936 -2656 -2047.97
+point -1936 -2560 -2111.97
+point -1936 -1216 -2106.33
+point -1936 -1152 -2111.97
+point -1936 -896 -2111.97
+point -1936 -800 -2111.97
+point -912 -2112 1984.03
+point -912 -2000 1984.03
+point -3216 -1936 -2111.97
+point -3312 -1936 -2111.97
+point -2864 -1936 -2111.97
+point -2960 -1936 -2111.97
+point -2000 -2960 1984.03
+point -2112 -2960 1984.03
+point -2000 -912 1984.03
+point -2112 -912 1984.03
+point -1808 -912 1984.03
+point -1872 -912 1984.03
+point -1456 -1936 2048.03
+point -1552 -1936 1984.03
+point -1456 -1936 -2047.97
+point -1552 -1936 -2111.97
+point -1168 -1936 -2111.97
+point -1264 -1936 -2101.06
+point -816 -1936 -2111.97
+point -912 -1936 -2111.97
+point 1840 2000 1456.03
+point 1840 1920 1488.03
+point 1840 2176 1488.03
+point 1840 2080 1456.03
+point 2192 1888 1456.03
+point 2192 1840 1488.03
+point 2208 2240 1488.03
+point 2208 2176 1456.03
+point 1072 2816 1536.03
+point 1152 2816 1540.03
+point 1072 2816 -2559.97
+point 1152 2816 -2555.97
+point 1856 1888 1488.03
+point 1920 1888 1456.03
+point 1856 2208 1488.03
+point 1920 2208 1456.03
+point 2096 1840 1456.03
+point 2176 1840 1488.03
+point 2096 2256 1456.03
+point 2176 2256 1488.03
+point 1840 1920 1488.03
+point 1840 2016 1456.03
+point 1840 2096 1456.03
+point 1840 2176 1488.03
+point 2192 2208 1456.03
+point 2192 2256 1488.03
+point 2208 1856 1488.03
+point 2208 1920 1456.03
+point 1136 2816 1540.03
+point 1056 2816 1536.03
+point 1136 2816 -2555.97
+point 1056 2816 -2559.97
+point 1888 1904 1456.03
+point 1840 1904 1488.03
+point 1888 2192 1456.03
+point 1840 2192 1488.03
+point 2176 1840 1488.03
+point 2080 1840 1456.03
+point 2176 2256 1488.03
+point 2080 2256 1456.03
+point -2192 -3504 1984.03
+point -2192 -3600 1984.03
+point -2192 -3504 -2111.97
+point -2192 -3600 -2111.97
+point -2192 -528 1984.03
+point -2192 -624 1984.03
+point -2192 -528 -2111.97
+point -2192 -624 -2111.97
+point -1936 -3504 1984.03
+point -1936 -3600 1984.03
+point -1936 -3504 -2111.97
+point -1936 -3600 -2111.97
+point -1936 -528 1984.03
+point -1936 -624 1984.03
+point -1936 -528 -2111.97
+point -1936 -624 -2111.97
+point 1920 1872 1456.03
+point 1920 1840 1488.03
+point -3584 -2192 1984.03
+point -3488 -2192 1984.03
+point -3584 -2192 -2111.97
+point -3488 -2192 -2111.97
+point -3584 -1936 1984.03
+point -3488 -1936 1984.03
+point -3584 -1936 -2111.97
+point -3488 -1936 -2111.97
+point -608 -2192 1984.03
+point -512 -2192 1984.03
+point -608 -2192 -2111.97
+point -512 -2192 -2111.97
+point -608 -1936 1984.03
+point -512 -1936 1984.03
+point -608 -1936 -2111.97
+point -512 -1936 -2111.97
+point 2224 1920 1456.03
+point 2256 1920 1488.03
+point 2224 2176 1456.03
+point 2256 2176 1488.03
+point -2192 -3584 1984.03
+point -2192 -3488 1984.03
+point -2192 -3584 -2111.97
+point -2192 -3488 -2111.97
+point -2192 -608 1984.03
+point -2192 -512 1984.03
+point -2192 -608 -2111.97
+point -2192 -512 -2111.97
+point -1936 -3584 1984.03
+point -1936 -3488 1984.03
+point -1936 -3584 -2111.97
+point -1936 -3488 -2111.97
+point -1936 -608 1984.03
+point -1936 -512 1984.03
+point -1936 -608 -2111.97
+point -1936 -512 -2111.97
+point 1920 2224 1456.03
+point 1920 2256 1488.03
+point -3504 -2192 1984.03
+point -3600 -2192 1984.03
+point -3504 -2192 -2111.97
+point -3600 -2192 -2111.97
+point -3504 -1936 1984.03
+point -3600 -1936 1984.03
+point -3504 -1936 -2111.97
+point -3600 -1936 -2111.97
+point -528 -2192 1984.03
+point -624 -2192 1984.03
+point -528 -2192 -2111.97
+point -624 -2192 -2111.97
+point -528 -1936 1984.03
+point -624 -1936 1984.03
+point -528 -1936 -2111.97
+point -624 -1936 -2111.97
+point -3216 -2000 1984.03
+point -3216 -2112 1984.03
+point -2192 -3216 -2111.97
+point -2192 -3312 -2111.97
+point -2192 -2864 -2111.97
+point -2192 -2960 -2111.97
+point -2192 -1456 2048.03
+point -2192 -1552 1984.03
+point -2192 -1424 -2047.97
+point -2192 -1536 -2111.97
+point -2192 -1168 -2111.97
+point -2192 -1232 -2101.3
+point -2192 -816 -2111.97
+point -2192 -912 -2111.97
+point -1168 -2000 1984.03
+point -1168 -2112 1984.03
+point -1168 -1808 1984.03
+point -1168 -1872 1984.03
+point -3296 -2192 -2111.97
+point -3200 -2192 -2111.97
+point -2944 -2192 -2111.97
+point -2848 -2192 -2106.63
+point -2656 -2192 2048.03
+point -2560 -2192 1984.03
+point -2656 -2192 -2047.97
+point -2560 -2192 -2111.97
+point -2112 -3216 1984.03
+point -2000 -3216 1984.03
+point -2112 -1168 1984.03
+point -2000 -1168 1984.03
+point -1248 -2192 -2106.63
+point -1152 -2192 -2111.97
+point -896 -2192 -2111.97
+point -800 -2192 -2111.97
+point -3216 -2112 1984.03
+point -3216 -2000 1984.03
+point -2192 -3296 -2111.97
+point -2192 -3200 -2111.97
+point -2192 -2944 -2111.97
+point -2192 -2848 -2106.63
+point -2192 -2656 2048.03
+point -2192 -2560 1984.03
+point -2192 -2656 -2047.97
+point -2192 -2560 -2111.97
+point -2192 -1216 -2106.63
+point -2192 -1152 -2111.97
+point -2192 -896 -2111.97
+point -2192 -800 -2111.97
+point -1168 -2112 1984.03
+point -1168 -2000 1984.03
+point -3216 -2192 -2111.97
+point -3312 -2192 -2111.97
+point -2864 -2192 -2111.97
+point -2960 -2192 -2111.97
+point -2000 -3216 1984.03
+point -2112 -3216 1984.03
+point -2000 -1168 1984.03
+point -2112 -1168 1984.03
+point -1808 -1168 1984.03
+point -1872 -1168 1984.03
+point -1456 -2192 2048.03
+point -1552 -2192 1984.03
+point -1456 -2192 -2047.97
+point -1552 -2192 -2111.97
+point -1168 -2192 -2111.97
+point -1264 -2192 -2101.3
+point -816 -2192 -2111.97
+point -912 -2192 -2111.97
+link 0 1 jump oneway
+link 2 3 jump oneway
+link 4 5 jump oneway
+link 6 7 jump oneway
+link 8 9 jump oneway
+link 10 11 jump oneway
+link 12 13 jump oneway
+link 14 15 jump oneway
+link 16 17 jump oneway
+link 18 19 jump oneway
+link 20 21 jump oneway
+link 22 23 jump oneway
+link 24 25 jump oneway
+link 26 27 jump oneway
+link 28 29 jump oneway
+link 30 31 jump oneway
+link 32 33 jump oneway
+link 34 35 jump oneway
+link 36 37 jump oneway
+link 38 39 jump oneway
+link 40 41 jump oneway
+link 42 43 jump oneway
+link 44 45 jump oneway
+link 46 47 jump oneway
+link 48 49 jump oneway
+link 50 51 jump oneway
+link 52 53 jump oneway
+link 54 55 jump oneway
+link 56 57 jump oneway
+link 58 59 jump oneway
+link 60 61 jump oneway
+link 62 63 jump oneway
+link 64 65 jump oneway
+link 66 67 jump oneway
+link 68 69 jump oneway
+link 70 71 jump oneway
+link 72 73 jump oneway
+link 74 75 jump oneway
+link 76 77 jump oneway
+link 78 79 jump oneway
+link 80 81 jump oneway
+link 82 83 jump oneway
+link 84 85 jump oneway
+link 86 87 jump oneway
+link 88 89 jump oneway
+link 90 91 jump oneway
+link 92 93 jump oneway
+link 94 95 jump oneway
+link 96 97 jump oneway
+link 98 99 jump oneway
+link 100 101 jump oneway
+link 102 103 jump oneway
+link 104 105 jump oneway
+link 106 107 jump oneway
+link 108 109 jump oneway
+link 110 111 jump oneway
+link 112 113 jump oneway
+link 114 115 jump oneway
+link 116 117 jump oneway
+link 118 119 jump oneway
+link 120 121 jump oneway
+link 122 123 jump oneway
+link 124 125 jump oneway
+link 126 127 jump oneway
+link 128 129 jump oneway
+link 130 131 jump oneway
+link 132 133 jump oneway
+link 134 135 jump oneway
+link 136 137 jump oneway
+link 138 139 jump oneway
+link 140 141 jump oneway
+link 142 143 jump oneway
+link 144 145 jump oneway
+link 146 147 jump oneway
+link 148 149 jump oneway
+link 150 151 jump oneway
+link 152 153 jump oneway
+link 154 155 jump oneway
+link 156 157 jump oneway
+link 158 159 jump oneway
+link 160 161 jump oneway
+link 162 163 jump oneway
+link 164 165 jump oneway
+link 166 167 jump oneway
+link 168 169 jump oneway
+link 170 171 jump oneway
+link 172 173 jump oneway
+link 174 175 jump oneway
+link 176 177 jump oneway
+link 178 179 jump oneway
+link 180 181 jump oneway
+link 182 183 jump oneway
+link 184 185 jump oneway
+link 186 187 jump oneway
+link 188 189 jump oneway
+link 190 191 jump oneway
+link 192 193 jump oneway
+link 194 195 jump oneway
+link 196 197 jump oneway
+link 198 199 jump oneway
+link 200 201 jump oneway
+link 202 203 jump oneway
+link 204 205 jump oneway
+link 206 207 jump oneway
+link 208 209 jump oneway
+link 210 211 jump oneway
+link 212 213 jump oneway
+link 214 215 jump oneway
+link 216 217 jump oneway
+link 218 219 jump oneway
+link 220 221 jump oneway
+link 222 223 jump oneway
+link 224 225 jump oneway
+link 226 227 jump oneway
+link 228 229 jump oneway
+link 230 231 jump oneway
+link 232 233 jump oneway
+link 234 235 jump oneway
+link 236 237 jump oneway
+link 238 239 jump oneway
+link 240 241 jump oneway
+link 242 243 jump oneway
+link 244 245 jump oneway
+link 246 247 jump oneway
+link 248 249 jump oneway
+link 250 251 jump oneway
+link 252 253 jump oneway
+link 254 255 jump oneway
+link 256 257 jump oneway
+link 258 259 jump oneway
+link 260 261 jump oneway
+link 262 263 jump oneway
+link 264 265 jump oneway
+link 266 267 jump oneway
+link 268 269 jump oneway
+link 270 271 jump oneway
+link 272 273 jump oneway
+link 274 275 jump oneway
+link 276 277 jump oneway
+link 278 279 jump oneway
+link 280 281 jump oneway
+link 282 283 jump oneway
+link 284 285 jump oneway
+link 286 287 jump oneway
+link 288 289 jump oneway
+link 290 291 jump oneway
+link 292 293 jump oneway
+link 294 295 jump oneway
+link 296 297 jump oneway
+link 298 299 jump oneway
+link 300 301 jump oneway
+link 302 303 jump oneway
+link 304 305 jump oneway
+link 306 307 jump oneway
+link 308 309 jump oneway
+link 310 311 jump oneway
+link 312 313 jump oneway
+link 314 315 jump oneway
+link 316 317 jump oneway
+link 318 319 jump oneway
+link 320 321 jump oneway
+link 322 323 jump oneway
+link 324 325 jump oneway
+link 326 327 jump oneway
+link 328 329 jump oneway
+link 330 331 jump oneway
+link 332 333 jump oneway
+link 334 335 jump oneway
+link 336 337 jump oneway
+link 338 339 jump oneway
+link 340 341 jump oneway
+link 342 343 jump oneway
+link 344 345 jump oneway
+link 346 347 jump oneway
+link 348 349 jump oneway
+link 350 351 jump oneway
+link 352 353 jump oneway
+link 354 355 jump oneway
+link 356 357 jump oneway
+link 358 359 jump oneway
+link 360 361 jump oneway
+link 362 363 jump oneway
+link 364 365 jump oneway
+link 366 367 jump oneway
+link 368 369 jump oneway
+link 370 371 jump oneway
+link 372 373 jump oneway
+link 374 375 jump oneway
+link 376 377 jump oneway
+link 378 379 jump oneway
+link 380 381 jump oneway
+link 382 383 jump oneway
+link 384 385 jump oneway
+link 386 387 jump oneway
+link 388 389 jump oneway
+link 390 391 jump oneway
+link 392 393 jump oneway
+link 394 395 jump oneway
+link 396 397 jump oneway
+link 398 399 jump oneway
+link 400 401 jump oneway
+link 402 403 jump oneway
+link 404 405 jump oneway
+link 406 407 jump oneway
+link 408 409 jump oneway
+link 410 411 jump oneway
+link 412 413 jump oneway
+link 414 415 jump oneway
+link 416 417 jump oneway
+link 418 419 jump oneway
