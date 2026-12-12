@@ -86,6 +86,23 @@
     <h2>Zombie modes</h2>
     <p id="zombiehelp" class="card-help">Options for the zombie modes.</p>
     <div class="rows">
+      <div class="row" id="healthrow">
+        <div class="row-text"><span class="row-name">Zombie health</span><span class="row-help" id="healthhelp">How much health every zombie has, people and AI players alike. The skill of the AI players doesn't change it.</span></div>
+        <select id="zombiehealth" class="select">
+          <option value="0">The mode's own</option>
+          <option value="55">Very easy (55%)</option>
+          <option value="65">Easy (65%)</option>
+          <option value="85">Normal (85%)</option>
+          <option value="90">Normal+ (90%)</option>
+          <option value="100">Hard (100%)</option>
+          <option value="110">Hard+ (110%)</option>
+          <option value="120">Very hard (120%)</option>
+          <option value="130">Expert (130%)</option>
+          <option value="150">150%</option>
+          <option value="200">200%</option>
+          <option value="300">300%</option>
+        </select>
+      </div>
       <div class="row" id="balancerow">
         <div class="row-text"><span class="row-name">Weapon balance</span><span class="row-help">Weapon damage against zombies is evened out by weapon type: strong weapons do less, weak ones more.</span></div>
         <span class="onoff" id="balance"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>

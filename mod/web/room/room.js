@@ -19,8 +19,8 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true,
-    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false },
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true,
+    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0 },
     defaults: null,
     native: [
       { key: "freezeTime", label: "Freeze time", help: "Seconds everyone waits at the start of a round.", toggle: false, value: 0, locked: "", choices: [0, 1, 2, 3, 4, 5].map(i => ({ value: i, label: i + " s" })) },
@@ -114,6 +114,10 @@
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("notop"), room.options.noTopWeapons, edit);
 
+    pick("zombiehealth", room.options.zombieHealth, 0);
+    $("zombiehealth").options[0].textContent = room.mode === 24 ? "By the room's AI difficulty" : "The mode's own";
+    $("healthrow").classList.toggle("hidden", !room.zombieHealthMode);
+
     // only the options this mode has (the others keep their value for the modes that have them)
     onOff($("balance"), room.weaponBalance, edit && room.balanceMode);
     onOff($("groups"), room.options.groups, edit);
@@ -123,7 +127,7 @@
     $("groupsrow").classList.toggle("hidden", !room.holdoutMode);
     $("walkersrow").classList.toggle("hidden", !room.holdoutMode);
     $("watchrow").classList.toggle("hidden", !room.watchBackMode);
-    $("zombiecard").classList.toggle("hidden", !(room.holdoutMode || room.watchBackMode || room.balanceMode));
+    $("zombiecard").classList.toggle("hidden", !(room.holdoutMode || room.watchBackMode || room.balanceMode || room.zombieHealthMode));
 
     $("forget").disabled = !room.defaults;
     $("defstate").textContent = room.defaults ? "New rooms you create start with your saved defaults." : "No saved defaults: new rooms start with the game's.";
@@ -163,6 +167,7 @@
   $("ordercount").addEventListener("change", () => send({ options: { orderCount: +$("ordercount").value } }));
   $("obey").addEventListener("change", () => send({ options: { obey: +$("obey").value } }));
   $("farchance").addEventListener("change", () => send({ options: { farChance: +$("farchance").value } }));
+  $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   const flag = (id, make) => $(id).addEventListener("click", e => {
     const b = e.target.closest("button");

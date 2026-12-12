@@ -8567,10 +8567,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..ae8f61e
+index 0000000..0369400
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,352 @@
+@@ -0,0 +1,365 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -8593,6 +8593,15 @@ index 0000000..ae8f61e
 +	bool WatchBackMode(int m)
 +	{
 +		static const int modes[] = { 8, 9, 14, 20, 24, 29, 32, 35, 36, 37, 43, 44, 45, 54, 56, 57, 58 };
++		for (int x : modes)
++			if (x == m)
++				return true;
++		return false;
++	}
++	// the zombie modes where botassist can set the zombies' health (zombie_health.inl)
++	bool ZombieHealthMode(int m)
++	{
++		static const int modes[] = { 8, 9, 14, 20, 24, 29, 32, 35, 36, 43, 44, 45, 54, 56, 58 };
 +		for (int x : modes)
 +			if (x == m)
 +				return true;
@@ -8736,7 +8745,7 @@ index 0000000..ae8f61e
 +	json OptionsJson(const RoomOptions& o)
 +	{
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
-+			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons } };
++			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j)
 +	{
@@ -8750,6 +8759,9 @@ index 0000000..ae8f61e
 +		o.watchBack = j.value("watchBack", o.watchBack);
 +		o.advancedPvp = j.value("advancedPvp", o.advancedPvp);
 +		o.noTopWeapons = j.value("noTopWeapons", o.noTopWeapons);
++		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
++		if (o.zombieHealth)
++			o.zombieHealth = max(25, min(500, o.zombieHealth));
 +		string v = j.value("voices", o.voices);
 +		if (v == "radio" || v == "normal" || v == "off")
 +			o.voices = v;
@@ -8813,6 +8825,7 @@ index 0000000..ae8f61e
 +		string key = to_string(user->GetID());
 +		return { { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
++			{ "zombieHealthMode", ZombieHealthMode(mode) },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
 +			{ "newBotSkill", room->GetNewBotSkill() }, { "options", OptionsJson(room->GetOptions()) }, { "native", native },
 +			{ "defaults", d.contains(key) ? d[key] : json(nullptr) } };
@@ -17467,10 +17480,10 @@ index 616959e..46033a3 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..ec62df1 100644
+index 13a4ee8..4195592 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,60 @@ public:
+@@ -25,6 +25,61 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -17491,6 +17504,7 @@ index 13a4ee8..ec62df1 100644
 +	bool watchBack = true;       // human bots turn to the nearest zombie they see
 +	std::string voices = "radio"; // radio | normal | off
 +	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
++	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
 +	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
 +};
 +
@@ -17531,7 +17545,7 @@ index 13a4ee8..ec62df1 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +157,37 @@ public:
+@@ -103,11 +158,37 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

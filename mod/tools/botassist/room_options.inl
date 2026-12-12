@@ -16,6 +16,7 @@
 //    cover, grenades, corners, death spots, eco rounds). Much heavier on the CPU than the game's own AI, so it's off
 //    unless the room turns it on
 //  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
+//  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
 {
@@ -27,8 +28,15 @@ struct RoomOptions
     std::string voices;
     bool advancedPvp = false;
     bool noTopWeapons = false;
+    int zombieHealth = 0;
 };
 static RoomOptions g_roomOpts;
+
+// what the zombies' health is multiplied by in this room (1: the mode's own)
+static float ZombieHealthScale()
+{
+    return g_roomOpts.zombieHealth ? g_roomOpts.zombieHealth / 100.0f : 1.0f;
+}
 
 static void SetRoomOptions(const std::string& json)
 {
@@ -47,6 +55,9 @@ static void SetRoomOptions(const std::string& json)
         o.voices = JsonStr(obj, "voices");
         o.advancedPvp = JsonInt(obj, "advancedPvp", 0) != 0;
         o.noTopWeapons = JsonInt(obj, "noTopWeapons", 0) != 0;
+        o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
+        if (o.zombieHealth)
+            o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }
@@ -54,10 +65,10 @@ static void SetRoomOptions(const std::string& json)
     char orders[32];
     snprintf(orders, sizeof(orders), o.orderCount ? "the %d nearest bots" : "every bot", o.orderCount);
     Log("room options: orders reach %s (they obey %d%%, the others %d%%), holdout groups %s, walkers %s, watch their back %s, "
-        "voices %s, advanced AI %s, high-grade weapons %s", orders, o.obey, o.orderCount ? o.farChance : 0,
+        "voices %s, advanced AI %s, high-grade weapons %s, zombie health %d%% (0: the mode's own)", orders, o.obey, o.orderCount ? o.farChance : 0,
         o.groups ? "on" : "off (one spot)", o.walkers ? "on" : "off", o.watchBack ? "on" : "off",
         o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str(), o.advancedPvp ? "on" : "off",
-        o.noTopWeapons ? "banned" : "allowed");
+        o.noTopWeapons ? "banned" : "allowed", o.zombieHealth);
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's

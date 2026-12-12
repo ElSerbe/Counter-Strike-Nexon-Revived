@@ -92,8 +92,9 @@ static void __fastcall HookedZ4MakeZombie(void* rules, void* edx, void* player, 
         bool scaleArmor = !infector || infArmor * 0.5f < 500.0f;
         if (scaleHealth)
         {
-            *(float*)(p + 0x2e8c) = health * Z4_HEALTH_SCALE;
-            *(float*)(v + 0x178) = *(float*)(v + 0x178) * Z4_HEALTH_SCALE;
+            float k = Z4_HEALTH_SCALE * ZombieHealthScale(); // (and the room's zombie health)
+            *(float*)(p + 0x2e8c) = health * k;
+            *(float*)(v + 0x178) = *(float*)(v + 0x178) * k;
             *(float*)(v + 0x1dc) = *(float*)(p + 0x2e8c);
         }
         if (scaleArmor)

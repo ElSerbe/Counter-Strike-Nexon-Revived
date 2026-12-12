@@ -277,7 +277,9 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         return damage;
     WbWeapon& w = it->second;
     float maxHp = Readable(vpev + WB_EV_MAX_HEALTH, 4) ? *(float*)(vpev + WB_EV_MAX_HEALTH) : 0;
-    float hpScale = (std::max)(1.0f, (std::min)(WB_HP_MAX, maxHp / WB_HP_REF));
+    // (a player zombie's health before the room's zombie health option: it would undo part of it)
+    float classHp = vflags & FL_CLIENT ? maxHp / ZombieHealthScale() : maxHp;
+    float hpScale = (std::max)(1.0f, (std::min)(WB_HP_MAX, classHp / WB_HP_REF));
     if (!(vflags & FL_CLIENT) && maxHp >= WB_BOSS_HP)
     {
         // a boss (Zombie Scenario's: 3,000,000 health): no health factor and no weapon above its normal damage, then

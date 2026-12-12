@@ -606,6 +606,10 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   every bot the middle of each trait, which bends nothing, and the profiles get no traits. Every Shelter fighter raids
   on its own, with no help runs. `PvpMode()` is false, so the bots use the game's AI and HoldFire, with no death-spot
   costs and no eco rounds). botassist.log "room options: ...".
+- `zombieHealth` (zombie_health.inl): the zombies' health in percent of their class's, in modes 8, 9, 14, 20, 24, 29, 32,
+  35, 36, 43, 44, 45, 54, 56 and 58; 0 is the mode's own. Only Zombie with AI players (24) tied it to a difficulty, the
+  room's (x0.55 to x1.3, resource/BotZombieProfile.cso), never to the AI players' skill; the page offers those same
+  eight steps and 150, 200 and 300 %. botassist.log "zombie health: ...".
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)
 In the zombie modes where every player starts human (8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58) the room's AI

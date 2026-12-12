@@ -6633,6 +6633,7 @@ static void CommandFile()
 
 #include "modes/zombie_hero.inl"
 #include "weapon_balance.inl"
+#include "zombie_health.inl" // the room option for the zombies' health
 
 #include "modes/zombie_conquest.inl"
 
@@ -6948,6 +6949,7 @@ static void HookedStartFrame()
     __try
     {
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
+        ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();
         ConsoleFrame();
