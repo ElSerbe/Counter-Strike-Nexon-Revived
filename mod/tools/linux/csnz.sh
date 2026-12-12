@@ -62,19 +62,24 @@ export PROTON_VERB=run
 # the server listens on TCP 30002 (0x7532)
 listening() { grep -qE '^ *[0-9]+: [0-9A-F]{8}:7532 [0-9A-F]{8}:[0-9A-F]{4} 0A ' /proc/net/tcp 2>/dev/null; }
 
-started=0
-fifo=""
-# shellcheck disable=SC2329 # run by the EXIT trap below
-stop_server() {
-    [[ $started -eq 1 ]] || return 0
-    started=0
-    # the server's Windows process (its command line starts with its Windows path); Proton's wrappers end with it
+# the PIDs of a Windows program in the prefix: its command line starts with its own Windows path
+# ("Z:\...\CSNZ_Server.exe"); Proton's wrappers (python3 proton, steam.exe) only have it as an argument
+win_pids() {
     local p argv0
     for p in /proc/[0-9]*; do
         [[ -O "$p" ]] || continue
         argv0="$(tr '\0' '\n' <"$p/cmdline" 2>/dev/null | head -n 1)"
-        case "${argv0,,}" in *csnz_server.exe) kill "${p#/proc/}" 2>/dev/null ;; esac
+        case "${argv0,,}" in *"$1") echo "${p#/proc/}" ;; esac
     done
+}
+
+started=0
+fifo=""
+stop_server() {
+    [[ $started -eq 1 ]] || return 0
+    started=0
+    local p
+    for p in $(win_pids csnz_server.exe); do kill "$p" 2>/dev/null; done
     for _ in $(seq 20); do kill -0 "$server_pid" 2>/dev/null || break; sleep 0.5; done
     kill "$server_pid" 2>/dev/null
     [[ -n "$fifo" ]] && rm -f "$fifo"
@@ -106,10 +111,19 @@ else
 fi
 
 # 3. the game, from its Bin folder (it reads its files from there, as the launcher starts it); its built-in browser gets
-# a closed proxy so it can't reach the internet
+# a closed proxy so it can't reach the internet.
+# Proton's steam.exe, which started the game, waits for every program in the prefix to end before it returns, the server
+# too (Steam Deck, 2026-12-12): so the game's own process is watched, and the server is stopped once it's gone.
 cd "$(dirname "$game_exe")" || exit 1
-"${game_cmd[@]}" --proxy-server=http://127.0.0.1:9
-rc=$?
-say "The game was closed (exit code $rc)."
+"${game_cmd[@]}" --proxy-server=http://127.0.0.1:9 &
+game_pid=$!
+for _ in $(seq 600); do
+    [[ -n "$(win_pids cstrike-online.exe)" ]] && break
+    kill -0 "$game_pid" 2>/dev/null || break
+    sleep 0.5
+done
+while [[ -n "$(win_pids cstrike-online.exe)" ]]; do sleep 2; done
+say "The game was closed."
 sleep 5 # the server saves the account after the client leaves
-exit "$rc"
+stop_server
+wait "$game_pid"
