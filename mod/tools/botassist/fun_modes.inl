@@ -13,7 +13,7 @@ static void FunModeMapColumns(HMODULE ui)
     {
         int mode, column;
         const char* name;
-    } modes[] = { { 10, 95, "Hidden (hd_harlem)" }, { 31, 96, "Fight Yard (fy_iceworld)" }, { 34, 53, "Sudden Death (fun_suddendeath)" } };
+    } modes[] = { { 10, 95, "Hidden (hd_harlem)" }, { 31, 96, "Fight Yard" }, { 34, 53, "Sudden Death (fun_suddendeath)" } };
     for (auto& m : modes)
     {
         int* entry = (int*)(GAMEUI_MODE_MAP_COLUMNS - 0x10000000 + (DWORD)ui) + m.mode;

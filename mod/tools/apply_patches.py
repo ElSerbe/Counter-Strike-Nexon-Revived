@@ -31,6 +31,8 @@ EXTRA_FILES = [
     (MOD / "tools" / "botassist" / "botassist_balance.txt", "botassist_balance.txt", True),
     # in-game buy prices of the strongest weapons (botassist sets them in the item records each map)
     (MOD / "tools" / "botassist" / "botassist_prices.txt", "botassist_prices.txt", True),
+    # the weapons the room option "Ban high-grade weapons" keeps from being bought (gen_weapon_grades.py)
+    (MOD / "tools" / "botassist" / "botassist_weapon_grades.txt", "botassist_weapon_grades.txt", True),
     # weapons this client has no model for, and the base weapon shown instead (gen_model_aliases.py)
     (MOD / "tools" / "botassist" / "botassist_model_aliases.txt", "botassist_model_aliases.txt", True),
     # data tables botassist loads instead of the game's (gen_zsrift_waves.py: Zombie Disaster Zone's zombie mix)

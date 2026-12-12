@@ -2716,8 +2716,12 @@ static bool SniperRes(const std::string& res)
             return true;
     return false;
 }
+static std::map<int, int> g_topWeapons; // item id -> grade: botassist_weapon_grades.txt (weapon_grades.inl)
+static bool RoomGradeOk(int id);
 static bool RoomAllowsWeapon(int id)
 {
+    if (!RoomGradeOk(id))
+        return false;
     int limit = (int)g_roomWeaponLimit;
     if (id <= 0 || limit <= 0 || limit == 6 || limit == 9 || limit == 12)
         return true;
@@ -2753,6 +2757,29 @@ static int AllowedFrom(const std::vector<int>& list)
     return ok.empty() ? 0 : ok[rand() % ok.size()];
 }
 #include "room_options.inl"
+// the room option that bans the high-grade weapons (weapon_grades.inl has the purchases)
+static bool RoomGradeOk(int id)
+{
+    if (!g_roomOpts.noTopWeapons)
+        return true;
+    static bool read = false;
+    if (!read)
+    {
+        read = true;
+        char line[256];
+        int item, grade;
+        if (FILE* f = fopen((std::string(g_dir) + "botassist_weapon_grades.txt").c_str(), "r"))
+        {
+            while (fgets(line, sizeof(line), f))
+                if (sscanf(line, "%d %d", &item, &grade) == 2)
+                    g_topWeapons[item] = grade;
+            fclose(f);
+        }
+        if (g_topWeapons.empty())
+            Log("room options: botassist_weapon_grades.txt is missing: the high-grade weapons can't be told apart");
+    }
+    return !g_topWeapons.count(id);
+}
 
 static DWORD WINAPI FetchMatchBots(LPVOID)
 {
@@ -3814,7 +3841,7 @@ static void UpdateBuying(void* bot, BotState& st)
     };
     // a slot: the room's weapon, -1 for "None", else a random one from the bot's filter, else 0
     auto pick = [&](int fixed, const std::vector<int>& allow, bool gun) {
-        if (fixed != 0 && (!gun || gunListed(fixed)))
+        if (fixed != 0 && (gun ? gunListed(fixed) : RoomGradeOk(fixed)))
             return fixed;
         if (fixed != 0)
         {
@@ -3824,7 +3851,7 @@ static void UpdateBuying(void* bot, BotState& st)
         }
         std::vector<int> ok;
         for (int x : allow)
-            if (!gun || gunListed(x))
+            if (gun ? gunListed(x) : RoomGradeOk(x))
                 ok.push_back(x);
         return ok.empty() ? 0 : ok[rand() % ok.size()];
     };
@@ -6614,6 +6641,7 @@ static void CommandFile()
 #include "modes/zombie_escape.inl"
 
 #include "modes/gun_deathmatch.inl"
+#include "weapon_grades.inl" // the room option that bans the high-grade weapons
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
 #include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
@@ -6919,6 +6947,7 @@ static void HookedStartFrame()
     HitchWatch(gameStart, perfStart - gameStart);
     __try
     {
+        GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();
         ConsoleFrame();
@@ -6942,6 +6971,7 @@ static void HookedStartFrame()
             SSWatch();
             PtnWatch();
             MaWatch(); // modes/metal_arena.inl: the bases, the robots' sounds
+            SafeFyFrame(); // modes/fight_yard.inl: the guns each round starts with
             BeastWatch();
             ShelterWatch();
             ItemWatch();

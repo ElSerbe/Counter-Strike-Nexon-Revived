@@ -8567,10 +8567,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..289ea78
+index 0000000..ae8f61e
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,351 @@
+@@ -0,0 +1,352 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -8736,7 +8736,7 @@ index 0000000..289ea78
 +	json OptionsJson(const RoomOptions& o)
 +	{
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
-+			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp } };
++			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j)
 +	{
@@ -8749,6 +8749,7 @@ index 0000000..289ea78
 +		o.walkers = j.value("walkers", o.walkers);
 +		o.watchBack = j.value("watchBack", o.watchBack);
 +		o.advancedPvp = j.value("advancedPvp", o.advancedPvp);
++		o.noTopWeapons = j.value("noTopWeapons", o.noTopWeapons);
 +		string v = j.value("voices", o.voices);
 +		if (v == "radio" || v == "normal" || v == "off")
 +			o.voices = v;
@@ -17466,10 +17467,10 @@ index 616959e..46033a3 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..cc50d8b 100644
+index 13a4ee8..ec62df1 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,59 @@ public:
+@@ -25,6 +25,60 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -17489,6 +17490,7 @@ index 13a4ee8..cc50d8b 100644
 +	bool walkers = true;         // zombie modes: a few humans walk the map alone
 +	bool watchBack = true;       // human bots turn to the nearest zombie they see
 +	std::string voices = "radio"; // radio | normal | off
++	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
 +	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
 +};
 +
@@ -17529,7 +17531,7 @@ index 13a4ee8..cc50d8b 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +156,37 @@ public:
+@@ -103,11 +157,37 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
@@ -17568,7 +17570,7 @@ index 13a4ee8..cc50d8b 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..bc8f0e9 100644
+index 0ba9234..6a36b27 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -17735,7 +17737,7 @@ index 0ba9234..bc8f0e9 100644
  {
  	int botAdd = 0;
  
-@@ -1138,6 +1233,15 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
+@@ -1138,6 +1233,20 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
  	if (gameModeId == 38 || gameModeId == 39)
  		return mapId == 254;
  
@@ -17748,10 +17750,15 @@ index 0ba9234..bc8f0e9 100644
 +	if (gameModeId == 21)
 +		return g_pMapListTable->GetCell<int>("map_BattleRush", to_string(mapId)) != 0;
 +
++	// offline build: Fight Yard's maps are the ones with column 96 (GameUI's map list reads it too, botassist's fun_modes.inl):
++	// a map has one Fun_Subtype only
++	if (gameModeId == 31)
++		return g_pMapListTable->GetCell<int>(96, to_string(mapId)) != 0;
++
  	string gameModeName = GetGameModeNameByID(gameModeId);
  
  	if (gameModeName.empty())
-@@ -1416,7 +1520,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1416,7 +1525,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -17760,7 +17767,7 @@ index 0ba9234..bc8f0e9 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1425,7 +1529,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1425,7 +1534,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
  	enhanceRestrict = (gameModeId == 22 || gameModeId == 32) ? 1 : 0;
@@ -17771,7 +17778,7 @@ index 0ba9234..bc8f0e9 100644
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,7 +1544,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,7 +1549,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -17782,7 +17789,7 @@ index 0ba9234..bc8f0e9 100644
  	teamSwitch = 0;
  	zbRespawn = GetDefaultZbRespawn(gameModeId);
  	zbBalance = GetDefaultZbBalance(gameModeId);
-@@ -1530,7 +1638,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1643,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -17791,7 +17798,7 @@ index 0ba9234..bc8f0e9 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1676,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1681,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -17800,7 +17807,7 @@ index 0ba9234..bc8f0e9 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1706,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1711,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -17812,7 +17819,7 @@ index 0ba9234..bc8f0e9 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1724,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1729,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -17822,7 +17829,7 @@ index 0ba9234..bc8f0e9 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1766,12 +1880,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1885,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -17839,7 +17846,7 @@ index 0ba9234..bc8f0e9 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1919,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1924,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -17848,7 +17855,7 @@ index 0ba9234..bc8f0e9 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1829,7 +1941,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1946,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -17857,7 +17864,7 @@ index 0ba9234..bc8f0e9 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -2026,7 +2138,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2143,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -17866,7 +17873,7 @@ index 0ba9234..bc8f0e9 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,31 +2146,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,31 +2151,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -17911,7 +17918,7 @@ index 0ba9234..bc8f0e9 100644
  				}
  			}
  
-@@ -2094,11 +2197,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2202,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -17926,7 +17933,7 @@ index 0ba9234..bc8f0e9 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2364,12 +2469,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2364,12 +2474,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -17941,7 +17948,7 @@ index 0ba9234..bc8f0e9 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2668,6 +2769,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2774,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  

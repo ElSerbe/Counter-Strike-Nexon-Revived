@@ -20,7 +20,11 @@ struct GgBot
 static std::map<void*, GgBot> g_ggBots;
 static int g_ggLevel = -1;
 
-static bool GgPistol(int id) { return id == 1 || id == 10 || id == 11 || id == 16 || id == 17 || id == 26; }
+static bool GgPistol(int id)
+{
+    return id == 1 || id == 10 || id == 11 || id == 16 || id == 17 || id == 26 || id == 46 || id == 114 || id == 173 || id == 251 ||
+           id == 260 || id == 283 || id == 313; // (from 46: the Standard Issue pass's)
+}
 
 // the weapon of a box on the floor: its id, 0 for a dropped weapon (weaponbox: not known), -1 when it isn't one
 static int GgBoxId(void* e)
