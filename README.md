@@ -104,8 +104,12 @@ Updates are the same steps with the new release's zip.
 The game, the local server and the bots are Windows programs that run under Proton. Install Counter-Strike Nexon:
 Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. Administrator rights
 aren't needed, and the Windows hosts file isn't used: the patches send the game's own servers to this PC, and the other
-Nexon addresses (configuration, logs, statistics...) can be blocked by adding the lines of `mod/tools/hosts_block.txt` to Linux's
-`/etc/hosts` (as root).
+Nexon addresses (configuration, logs, statistics...) can be blocked by adding the lines of `mod/tools/hosts_block.txt`
+to Linux's `/etc/hosts` (as root).
+
+**Which Proton:** GE-Proton is the recommended one (a Steam Deck played lobby, online rooms and matches with bots on
+GE-Proton9-10). On a Steam Deck, install it in Desktop Mode with ProtonUp-Qt (from the Discover store), restart Steam
+and pick it in Properties > Compatibility. Proton 11.0 and Proton Experimental start the game too.
 
 **With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
 Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
