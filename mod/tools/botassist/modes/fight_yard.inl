@@ -7,8 +7,9 @@
 // Bots (user, 2026-12-12: "calmer, more tactical, everyone is dead in the first 30 seconds"): nothing is shared with Gun
 // Deathmatch or Metal Arena but the walking (GdmWalk). A bot takes a post out of the enemy's sight, waits there, leans out
 // of its corner now and then, and moves up from cover to cover. It only knows the enemies its team sees or hears. In a
-// fight it stops to shoot, steps back behind its corner, and goes for cover when hurt or reloading. The longer the round,
-// the shorter the waits, so that it ends.
+// fight it stops to shoot, steps back behind its corner, and goes for cover when hurt or reloading, its gun still on the
+// enemy. Second test (2026-12-12: "too defensive, the timer ends every round", half dead after 100 s of 128): each post is now
+// picked along the way to the enemy (FyAdvance), so that every move gains ground; short waits, none left after 80 s.
 static const int MODE_FY = 31;
 static const DWORD MP_FY_RULES_VT = 0x1179dfbc, MP_FY_RESTART = 0x1082d160, MP_BOX3_SET = 0x1152af70;
 static const int FY_RULES_GUNS = 0x284, FY_RULES_ID = 0x298, FY_ROW = 0x10, FY_VT_RESTART = 0xe4;
@@ -58,7 +59,7 @@ static V3 g_fyHome[3];
 static bool g_fyHomeSet[3];
 struct FyStats
 {
-    int posts = 0, fights = 0, backs = 0, start = 0;
+    int posts = 0, fights = 0, backs = 0, start = 0, left[3] = { 0, 0, 0 };
     float halfAt = 0;
 };
 static FyStats g_fyStats;
@@ -113,8 +114,8 @@ static void __fastcall HookedFyRestart(void* rules, void* edx)
     float now = Now();
     if (g_fyRound && now > g_fyRoundAt)
         Log("Fight Yard: round %d took %.0f s (half of its %d players dead after %.0f s); bots took %d posts, %d fights, %d went back "
-            "behind cover", g_fyRound, now - g_fyRoundAt, g_fyStats.start, g_fyStats.halfAt, g_fyStats.posts, g_fyStats.fights,
-            g_fyStats.backs);
+            "behind cover; left: %d against %d; the sides start %.0f u apart", g_fyRound, now - g_fyRoundAt, g_fyStats.start, g_fyStats.halfAt, g_fyStats.posts, g_fyStats.fights,
+            g_fyStats.backs, g_fyStats.left[1], g_fyStats.left[2], Len2D(g_fyHome[1] - g_fyHome[2]));
     g_fyStats = FyStats();
     g_fyRound++;
     g_fyRoundAt = now;
@@ -242,15 +243,15 @@ static void FyFrame()
             p.dueAt = now + 0.5f; // the game's own spawn first (knife, the survivors' guns kept)
         }
         p.seenAlive = now;
-        if (p.dueAt && now >= p.dueAt)
+        // (until the first round's start the game clears the floor: not at once)
+        if (p.dueAt && now >= p.dueAt && (g_fyRound || now - g_fyRoundAt > 3.0f))
         {
             p.dueAt = 0;
             due.push_back(e);
         }
     });
-    if (g_fyRound) // (before the first round's start the game clears what's on the floor)
-        for (void* e : due)
-            FyStartPlayer(e);
+    for (void* e : due)
+        FyStartPlayer(e);
     for (int t = 1; t <= 2; t++)
         if (!g_fyHomeSet[t] && n[t] && now - g_fyRoundAt > 0.4f)
         {
@@ -258,6 +259,8 @@ static void FyFrame()
             g_fyHomeSet[t] = true;
         }
     int alive = n[1] + n[2];
+    g_fyStats.left[1] = n[1];
+    g_fyStats.left[2] = n[2];
     if (now - g_fyRoundAt < 3.0f && alive > g_fyStats.start)
         g_fyStats.start = alive;
     if (!g_fyStats.halfAt && g_fyStats.start && alive * 2 <= g_fyStats.start)
@@ -296,14 +299,16 @@ struct FyBot
     float strafeAt = 0, watchYaw = 0, viewYaw = 0, sweep = 0, sweepAt = 0, frameAt = 0, gunAt = 0, reloadAt = 0;
     int strafe = 0, clip = 0, reserve = 0, full = 0;
     float calm = 1;
+    V3 via = { 0, 0, 0 }; // a place half way, its own: the team doesn't come down one lane
+    int viaState = 0;     // 0 not chosen, 1 going there, 2 done
 };
 static std::map<void*, FyBot> g_fyBots;
 
-// how long the waits are: 1 the first 50 s of the round, down to a quarter; shorter when the other side is half of theirs
+// how long the waits are: 1 the first 35 s of the round, none from 80 s on; shorter when the other side is half of theirs
 static float FyPatience(int team, float now)
 {
     float t = now - g_fyRoundAt;
-    float p = t < 50.0f ? 1.0f : max(0.25f, 1.0f - (t - 50.0f) / 90.0f);
+    float p = t < 35.0f ? 1.0f : max(0.0f, 1.0f - (t - 35.0f) / 45.0f);
     int mine = 0, theirs = 0;
     for (auto& kv : g_fyPlayers)
         if (now - kv.second.seenAlive < 0.5f)
@@ -341,6 +346,8 @@ static void FySee(void* bot, FyBot& b, V3 me, V3 eye, int team, float now)
             k.at = at + V3{ (Rnd() - 0.5f) * 260.0f, (Rnd() - 0.5f) * 260.0f, 0 }; // where the shots come from, more or less
             k.t = now;
         }
+        else if (now - k.t > 1.0f && Len(k.at - me) < 200.0f)
+            k.t = -100; // nobody there any more
     }
     if (seen)
     {
@@ -368,7 +375,7 @@ static std::vector<V3> FyThreats(int team, V3 me, float now, float& fresh)
     if (!out.empty())
         return out;
     float t = now - g_fyRoundAt;
-    if (t > 80.0f)
+    if (t > 40.0f)
     {
         // nobody met anybody for long: they look for each other, or the round wouldn't end
         float best = 1e9f;
@@ -397,17 +404,16 @@ static float FySight(void* bot, V3 eye, float yaw, float range)
     return tr.flFraction * range;
 }
 
-// a post: out of the enemies' sight, by a corner with a long view towards them, `gain` units nearer to them than now
-static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, float gain, float reach)
+// a post within `reach` of `around`: out of the enemies' sight, by a corner with a long view towards them
+static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, V3 around, float reach)
 {
     static const float kTurns[] = { 0.0f, 35.0f, -35.0f };
     float fresh;
     std::vector<V3> threats = FyThreats(team, me, now, fresh);
     V3 threat = threats[0];
-    float mine = Len2D(threat - me);
     std::vector<int> close;
     for (size_t i = 0; i < g_nav.areas.size() && i < g_navBaseAreas; i++)
-        if (!(g_nav.areas[i].attr & NAV_CROUCH) && Len(g_nav.areas[i].center - me) < reach)
+        if (!(g_nav.areas[i].attr & NAV_CROUCH) && Len(g_nav.areas[i].center - around) < reach)
             close.push_back((int)i);
     if (close.empty())
         return false;
@@ -432,7 +438,7 @@ static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, float ga
         if (PoiAvoidAt(c) || InHurtZone(c))
             continue;
         V3 body = c + V3{ 0, 0, 36 }, eye = c + V3{ 0, 0, 53 };
-        float d = Len(body - me), got = mine - Len2D(threat - c);
+        float d = Len(body - around);
         int hidden = 0;
         TraceResult tr;
         for (V3& t : threats)
@@ -462,8 +468,7 @@ static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, float ga
             }
         }
         p.hasPeek = lean >= 150.0f;
-        p.score = 420.0f * hidden / (float)threats.size() + (p.hasPeek ? 100.0f + min(lean, 700.0f) * 0.35f : 0.0f) - d * 0.2f -
-                  fabsf(got - gain) * 0.55f + Rnd() * 120.0f;
+        p.score = 420.0f * hidden / (float)threats.size() + (p.hasPeek ? 100.0f + min(lean, 700.0f) * 0.35f : 0.0f) - d * 0.45f + Rnd() * 120.0f;
         if (!p.hasPeek && sight < 200.0f)
             p.score -= 150.0f; // a blind hole
         bool mate = false;
@@ -490,7 +495,7 @@ static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, float ga
         V3 from = me;
         for (V3& q : path)
             len += Len(q - from), from = q;
-        if (len > reach * 2.5f + 200.0f)
+        if (len > (Len(around - me) + reach) * 1.7f + 200.0f)
             continue; // next to it through a wall, far on foot
         b.post = picks[i].at;
         b.peek = picks[i].peek;
@@ -504,6 +509,66 @@ static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, float ga
         return true;
     }
     return false;
+}
+
+// where it's going: the enemy its team knows of, else its own way to the enemies' side, else whoever is left
+static V3 FyGoal(FyBot& b, int team, V3 me, float now, const std::vector<V3>& threats, float fresh)
+{
+    int other = team == 1 ? 2 : 1;
+    if (fresh < 12.0f || now - g_fyRoundAt > 40.0f || !g_fyHomeSet[1] || !g_fyHomeSet[2])
+        return threats[0];
+    V3 home = g_fyHome[team], axis = g_fyHome[other] - home;
+    if (!b.viaState)
+    {
+        b.viaState = 2;
+        float all = max(Len2D(axis), 1.0f);
+        for (int k = 0; k < 24 && !g_nav.areas.empty(); k++)
+        {
+            V3 c = g_nav.areas[rand() % min(g_nav.areas.size(), (size_t)g_navBaseAreas)].center, d = c - home;
+            float at = (d.x * axis.x + d.y * axis.y) / (all * all);
+            std::vector<V3> path;
+            if (at > 0.35f && at < 0.6f && !PoiAvoidAt(c) && !InHurtZone(c) && FindPath(me, c + V3{ 0, 0, 36 }, path))
+            {
+                b.via = c + V3{ 0, 0, 36 };
+                b.viaState = 1;
+                break;
+            }
+        }
+    }
+    if (b.viaState == 1 && Len2D(b.via - me) < 300.0f)
+        b.viaState = 2;
+    return b.viaState == 1 ? b.via : g_fyHome[other];
+}
+
+// the next post of its way: `step` units further on foot, behind whatever cover there is around there
+static bool FyAdvance(void* bot, FyBot& b, V3 me, int team, float now, V3 goal, float step)
+{
+    std::vector<V3> path;
+    if (!FindPath(me, goal, path) || path.empty())
+        return false;
+    V3 at = path.back(), from = me;
+    float left = step;
+    for (V3& q : path)
+    {
+        float d = Len(q - from);
+        if (d >= left)
+        {
+            at = from + (q - from) * (left / d);
+            break;
+        }
+        left -= d;
+        from = q;
+    }
+    if (FyPickPost(bot, b, me, team, now, at, 260.0f))
+        return true;
+    b.post = b.peek = at; // nothing to hide behind: there all the same
+    b.hasPost = true;
+    b.hasPeek = b.arrived = b.peeking = false;
+    b.watchYaw = YawOf(goal - at);
+    b.postUntil = now + step / 110.0f + 4.0f;
+    b.posts++;
+    g_fyStats.posts++;
+    return true;
 }
 
 // its view turned to a yaw, its walk staying the same
@@ -590,7 +655,7 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     if (visible && !b.fighting)
     {
         b.fighting = true;
-        b.contactFor = 1.8f + Rnd() * 2.5f;
+        b.contactFor = b.anchor ? 1.5f + Rnd() * 1.5f : 0.5f + Rnd() * 1.2f;
         b.strafeAt = 0;
         g_fyStats.fights++;
     }
@@ -598,10 +663,12 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         b.fighting = false;
 
     // hurt, or an empty magazine with somebody in front: behind the nearest cover
-    if (visible && (hp < 40.0f || (b.clip <= 0 && b.reserve > 0)) && !b.back && now >= b.backAt)
+    if (visible && (hp < 35.0f || (b.clip <= 0 && b.reserve > 0)) && !b.back && now >= b.backAt)
     {
-        b.backAt = now + 7.0f;
-        if (FyPickPost(bot, b, me, team, now, -180.0f, 520.0f))
+        b.backAt = now + 12.0f;
+        V3 away = me - b.enemyAt;
+        away.z = 0;
+        if (FyPickPost(bot, b, me, team, now, me + away * (200.0f / max(Len2D(away), 1.0f)), 380.0f))
         {
             b.back = true;
             g_fyStats.backs++;
@@ -633,7 +700,7 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             {
                 b.strafe = rand() % 100 < 45 ? 0 : rand() % 2 ? 1 : -1;
                 b.crouch = !b.strafe && d > 450.0f && rand() % 100 < 45;
-                b.strafeAt = now + (b.strafe ? 0.35f + Rnd() * 0.45f : 0.5f + Rnd() * 0.7f);
+                b.strafeAt = now + (b.strafe ? 0.45f + Rnd() * 0.5f : 0.4f + Rnd() * 0.6f);
             }
         }
         bool no = false;
@@ -654,7 +721,9 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         }
         else
         {
-            GdmWalk(bot, st, z, me, now, toYaw + b.strafe * 90.0f, toYaw, ZCON_FREE_DROP, aimYaw, no, fwd, side, buttons);
+            // far away and in good health, the side steps also close in
+            float turn = hp > 50.0f && d > 600.0f && !b.anchor ? 50.0f : 90.0f;
+            GdmWalk(bot, st, z, me, now, toYaw + b.strafe * turn, toYaw, ZCON_FREE_DROP, aimYaw, no, fwd, side, buttons);
             FySpeed(190.0f, fwd, side);
         }
         return true;
@@ -678,16 +747,14 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     {
         b.pickAt = now + 0.5f;
         b.back = false;
-        float gain, reach = 900.0f;
-        if (hp < 40.0f)
-            gain = 0, reach = 500.0f; // hurt: it doesn't look for trouble
-        else if (!b.posts)
-            gain = b.anchor ? 60.0f : 260.0f; // the round's start: cover near its own side
-        else
-            gain = (b.anchor ? 160.0f : 330.0f) * (patience < 0.5f ? 1.6f : 1.0f);
-        gain = min(gain, Len2D(threats[0] - me) * 0.6f);
-        if (!FyPickPost(bot, b, me, team, now, gain, reach) && !FyPickPost(bot, b, me, team, now, gain * 0.5f, 1600.0f))
-            b.hasPost = false;
+        float step = b.anchor ? 350.0f + Rnd() * 150.0f : 500.0f + Rnd() * 250.0f;
+        if (!FyAdvance(bot, b, me, team, now, FyGoal(b, team, me, now, threats, fresh), step))
+        {
+            if (b.viaState == 1)
+                b.viaState = 2;
+            if (!FyPickPost(bot, b, me, team, now, me, 900.0f))
+                b.hasPost = false;
+        }
         toPost = b.hasPost ? Len2D(b.post - me) : 1e9f;
     }
     if (!b.hasPost)
@@ -702,22 +769,28 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
         {
             float moveYaw = viewYaw, aimYaw = viewYaw;
             GgWalk(bot, st, z, me, now, b.post, 0, aimYaw, fwd, side, buttons, moveYaw);
-            // near somebody it knows of: quiet steps, its gun towards him; else its eyes on the way
+            if (visible)
+            {
+                b.viewSet = false; // going back while it shoots: the game's AI keeps its gun on the enemy
+                return true;
+            }
+            // somebody it knows of: its gun towards him wherever it walks, slower when he's near; else its eyes on the way
             float danger = Len(threats[0] - me);
-            bool face = !b.back && fresh < 8.0f && danger < 1200.0f;
-            if (face && danger < 900.0f)
-                FySpeed(130.0f, fwd, side);
-            FyLook(b, face ? YawOf(threats[0] - me) : moveYaw, face ? 240.0f : 300.0f, dt, viewYaw, setView, fwd, side);
+            bool face = since < 4.0f || (fresh < 8.0f && danger < 1500.0f);
+            if (face && !b.back && danger < 700.0f && patience > 0.3f)
+                FySpeed(170.0f, fwd, side);
+            float to = since < 4.0f ? YawOf(b.enemyAt - me) : YawOf(threats[0] - me);
+            FyLook(b, face ? to : moveYaw, 300.0f, dt, viewYaw, setView, fwd, side);
             return true;
         }
         b.arrived = true;
-        float hold = (b.anchor ? 9.0f + Rnd() * 9.0f : 4.0f + Rnd() * 5.0f) * patience;
+        float hold = (b.anchor ? 3.5f + Rnd() * 4.0f : 1.0f + Rnd() * 2.5f) * patience;
+        if (b.posts <= 1)
+            hold += (b.anchor ? 4.0f : 1.0f) + Rnd() * 2.0f; // the round's first: the sides don't all start off together
         if (b.back)
-            hold = max(hold, 4.0f);
-        if (hp < 40.0f)
-            hold = max(hold, 8.0f * patience);
+            hold = max(hold, b.clip <= 0 ? 3.0f : 2.0f);
         b.holdUntil = now + hold;
-        b.peekAt = now + 1.2f + Rnd() * 2.0f;
+        b.peekAt = now + 0.5f + Rnd() * 0.8f;
         b.crouch = rand() % 100 < 40;
         b.back = false;
     }
@@ -725,7 +798,7 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     if (b.hasPeek && (now >= b.peekAt || b.peekAt - now > 12.0f))
     {
         b.peeking = !b.peeking;
-        b.peekAt = now + (b.peeking ? 0.9f + Rnd() * 1.0f : (2.2f + Rnd() * 3.0f) * max(0.5f, patience));
+        b.peekAt = now + (b.peeking ? 0.9f + Rnd() * 1.0f : 1.0f + Rnd() * 1.5f);
     }
     if (b.hasPeek)
         FyStep(st, me, b.peeking ? b.peek : b.post, now, 110.0f, viewYaw, fwd, side);
@@ -796,7 +869,7 @@ static bool DriveFightYard(void* bot, BotState& st, float& yaw, float& pitch, fl
     {
         f.pickAt = now + 1.0f;
         f.holdUntil = now + 14.0f;
-        FyPickPost(bot, f, me, z.team, now, 120.0f, 900.0f);
+        FyPickPost(bot, f, me, z.team, now, me, 900.0f);
     }
     if (wait && !f.hasPost && !z.target)
         return false;
