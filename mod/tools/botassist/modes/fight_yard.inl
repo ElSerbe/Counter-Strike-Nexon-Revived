@@ -10,6 +10,9 @@
 // fight it stops to shoot, steps back behind its corner, and goes for cover when hurt or reloading, its gun still on the
 // enemy. Second test (2026-12-12: "too defensive, the timer ends every round", half dead after 100 s of 128): each post is now
 // picked along the way to the enemy (FyAdvance), so that every move gains ground; short waits, none left after 80 s.
+// Third test (2026-12-12): on every map after the session's first one the bots stood or moved in jerks (DM_industry2): the
+// last map's players were still in the lists here and reading them failed each move (FyNewMap). And on dm_gallery teammates
+// going opposite ways met in a narrow way and jumped at each other (57 stuck reports in one spot): FyMates.
 static const int MODE_FY = 31;
 static const DWORD MP_FY_RULES_VT = 0x1179dfbc, MP_FY_RESTART = 0x1082d160, MP_BOX3_SET = 0x1152af70;
 static const int FY_RULES_GUNS = 0x284, FY_RULES_ID = 0x298, FY_ROW = 0x10, FY_VT_RESTART = 0xe4;
@@ -205,26 +208,19 @@ static void FyStartPlayer(void* e)
             gun.empty() ? "no gun" : gun.c_str(), c1 ? c1 : "?", c2 ? " and " : "", c2 ? c2 : "", ok ? "" : " - FAILED");
 }
 
+static void FyNewMap();
 // each frame of the mode: the rounds' guns, each side's home, how the round goes
 static void FyFrame()
 {
     if (GameMode() != MODE_FY)
         return;
     FyHook();
+    FyNewMap();
     float now = Now();
     static float nextAt = 0;
     if (now < nextAt && nextAt - now < 1.0f)
         return;
     nextAt = now + 0.1f;
-    if (g_fyLevel != g_nav.level)
-    {
-        g_fyLevel = g_nav.level;
-        g_fyPlayers.clear();
-        g_fyRound = 0;
-        g_fyRoundAt = now;
-        g_fyStats = FyStats();
-        g_fyHomeSet[1] = g_fyHomeSet[2] = false;
-    }
     V3 sum[3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
     int n[3] = { 0, 0, 0 };
     std::vector<void*> due;
@@ -301,8 +297,51 @@ struct FyBot
     float calm = 1;
     V3 via = { 0, 0, 0 }; // a place half way, its own: the team doesn't come down one lane
     int viaState = 0;     // 0 not chosen, 1 going there, 2 done
+    V3 jamPos = { 0, 0, 0 }; // FyMates: where it is held up by a teammate, since when
+    float jamAt = 0, jamSeen = -100, wantYaw = 0, wantAt = -100, giveYaw = 0, giveUntil = 0;
+    int gives = 0;
 };
 static std::map<void*, FyBot> g_fyBots;
+
+// another map (or match): nothing of the last one's players stays. They were freed with it, and the clock starts again, so
+// that "seen in the last half second" was true for every one of them
+static void FyNewMap()
+{
+    if (g_fyLevel == g_nav.level)
+        return;
+    g_fyLevel = g_nav.level;
+    g_fyPlayers.clear();
+    g_fyBots.clear();
+    g_fyIntel[1].clear();
+    g_fyIntel[2].clear();
+    g_gdmBots.clear(); // (its targets are the last map's players too)
+    g_fyRound = 0;
+    g_fyRoundAt = Now();
+    g_fyStats = FyStats();
+    g_fyHomeSet[1] = g_fyHomeSet[2] = false;
+}
+
+// is the way from an area to the next one clear of `ent` (something that never moves)? The mesh closes every link through its
+// box (NavBlockFixed), and dm_gallery has one func_wall with pieces all over the map: 284 links closed, nearly all of it, and
+// the bots went the few ways left through the same doors. Here its real shape is asked, for a body 32 wide. Only in this
+// mode: the others keep the mesh they were tuned on
+static bool FyLinkFree(void* ent, int from, int dir, int to)
+{
+    if (GameMode() != MODE_FY || !g_TraceModel)
+        return false;
+    V3 p[3] = { g_nav.areas[from].center, Portal(from, dir, to), g_nav.areas[to].center };
+    for (int k = 0; k < 2; k++)
+    {
+        float a[3] = { p[k].x, p[k].y, p[k].z + 38.0f }, b[3] = { p[k + 1].x, p[k + 1].y, p[k + 1].z + 38.0f };
+        TraceResult tr;
+        memset(&tr, 0, sizeof(tr));
+        tr.flFraction = 1.0f;
+        g_TraceModel(a, b, HULL_DUCK, ent, &tr);
+        if (tr.fStartSolid || tr.fAllSolid || tr.flFraction < 0.99f)
+            return false;
+    }
+    return true;
+}
 
 // how long the waits are: 1 the first 35 s of the round, none from 80 s on; shorter when the other side is half of theirs
 static float FyPatience(int team, float now)
@@ -471,6 +510,12 @@ static bool FyPickPost(void* bot, FyBot& b, V3 me, int team, float now, V3 aroun
         p.score = 420.0f * hidden / (float)threats.size() + (p.hasPeek ? 100.0f + min(lean, 700.0f) * 0.35f : 0.0f) - d * 0.45f + Rnd() * 120.0f;
         if (!p.hasPeek && sight < 200.0f)
             p.score -= 150.0f; // a blind hole
+        for (float o : { 0.0f, 90.0f })
+            if (FySight(bot, body, o, 120.0f) + FySight(bot, body, o + 180.0f, 120.0f) < 120.0f)
+            {
+                p.score -= 350.0f; // a doorway or a narrow way: the others have to pass
+                break;
+            }
         bool mate = false;
         for (auto& kv : g_fyBots)
             if (kv.first != bot && kv.second.hasPost && now - kv.second.lastAt < 0.5f && TeamOf(kv.first) == team)
@@ -606,7 +651,7 @@ static void FyStep(BotState& st, V3 me, V3 to, float now, float speed, float vie
 }
 
 // with a gun: the game's AI aims and shoots at who it sees, this walks and looks around
-static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
+static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
 {
     setView = false;
     if (GgDriven(bot) || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT))
@@ -815,9 +860,144 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     return true;
 }
 
+// Teammates in its way. They are solid, and the shared walking jumps and turns back when it gets nowhere, which in a narrow
+// way only made a heap. Here it goes round the one ahead (both on the same side), follows one that goes its way, and where
+// there is no room for two, the one going the "lower" way (the same for everybody, so that two lines don't mix) backs out.
+// Somebody at his post in the way is sent on
+static const float FY_MATE_LOOK = 78.0f, FY_MATE_WIDE = 37.0f;
+static void FyMates(void* bot, BotState& st, float viewYaw, float& fwd, float& side, unsigned short& buttons)
+{
+    float now = Now(), speed = sqrtf(fwd * fwd + side * side);
+    FyBot& b = g_fyBots[bot];
+    V3 me = Origin(bot);
+    auto go = [&](float yaw, float v) {
+        float rel = AngleDiff(yaw, viewYaw) / RAD;
+        fwd = cosf(rel) * v;
+        side = -sinf(rel) * v;
+        b.wantYaw = yaw;
+        b.wantAt = now;
+        buttons &= ~(IN_JUMP | IN_DUCK);
+        st.lastPos = st.navAnchor = me; // (it isn't the mesh's fault)
+        st.lastProgress = st.navAnchorAt = now;
+    };
+    bool ground = (F<int>(Vars(bot), EV_FLAGS) & 0x200) != 0;
+    if (now < b.giveUntil && b.giveUntil - now < 3.0f)
+    {
+        float safe;
+        if (ZConSafeYaw(bot, me, WalkYaw(bot, me, b.giveYaw, 40.0f), ZCON_FREE_DROP, safe))
+            go(safe, 230.0f);
+        return;
+    }
+    if (speed < 30.0f || !ground)
+        return;
+    float move = AngleDiff(viewYaw + atan2f(-side, fwd) * RAD, 0.0f);
+    V3 dir = YawDir(move);
+    b.wantYaw = move;
+    b.wantAt = now;
+    int team = TeamOf(bot);
+    void* mate = nullptr;
+    float along = FY_MATE_LOOK, lat = 0;
+    ForEntitiesNear(me, 110.0f, [&](void* e) {
+        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) != team)
+            return;
+        V3 o = Origin(e) - me;
+        float a = o.x * dir.x + o.y * dir.y, l = dir.x * o.y - dir.y * o.x;
+        if (fabsf(o.z) < 70.0f && a > 4.0f && a < along && fabsf(l) < FY_MATE_WIDE)
+            mate = e, along = a, lat = l;
+    });
+    if (!mate)
+        return;
+    if (now - b.jamSeen > 0.6f || now < b.jamSeen || Len2D(me - b.jamPos) > 40.0f)
+        b.jamPos = me, b.jamAt = now;
+    b.jamSeen = now;
+    float jam = now - b.jamAt;
+    if (along < 60.0f)
+        buttons &= ~(IN_JUMP | IN_DUCK);
+    auto it = g_fyBots.find(mate);
+    FyBot* o = it != g_fyBots.end() && now - it->second.lastAt < 0.5f && now >= it->second.lastAt ? &it->second : nullptr;
+    V3 vel = Vec((float*)(Vars(mate) + EV_VELOCITY));
+    bool walks = o ? now - o->wantAt < 0.3f : Len2D(vel) > 40.0f;
+    float his = o ? o->wantYaw : YawOf(vel), apart = walks ? fabsf(AngleDiff(his, move)) : 0.0f;
+    if (walks && apart < 60.0f)
+    {
+        // the same way: behind him
+        if (along < 52.0f)
+            go(move, min(speed, max(Len2D(vel), 70.0f)));
+        return;
+    }
+    // round him: on the side he leaves free, by the right when it's the middle (so does he, if he comes this way)
+    float first = lat < -10.0f ? 1.0f : -1.0f;
+    if (jam < 1.2f)
+        for (float s : { first, -first })
+        {
+            V3 past = Origin(mate) + V3{ -dir.y, dir.x, 0 } * (s * 44.0f);
+            float yaw = YawOf(past - me), safe;
+            if (along < 40.0f)
+                yaw = move + s * 80.0f; // (against him already: to the side first)
+            if (BodyStep(bot, me, yaw, 40.0f) && ZConSafeYaw(bot, me, yaw, ZCON_FREE_DROP, safe) && fabsf(AngleDiff(safe, yaw)) < 25.0f)
+            {
+                go(safe, speed);
+                return;
+            }
+        }
+    if (!walks)
+    {
+        if (o && jam > 0.5f && !o->fighting)
+            o->holdUntil = o->pickAt = 0, o->arrived = o->hasPost; // at his post, in the way: on to his next one
+        if (jam < 1.6f)
+        {
+            go(move, 60.0f);
+            return;
+        }
+    }
+    else if (dir.x + dir.y * 0.37f >= cosf(his / RAD) + sinf(his / RAD) * 0.37f && jam < 2.5f)
+    {
+        go(move, speed); // the other one backs out
+        return;
+    }
+    // out of the way: to a side with room for a body, else back
+    float best = -1.0f;
+    for (float t : { 90.0f, -90.0f, 135.0f, -135.0f, 180.0f })
+    {
+        float room = BodyRoom(bot, me, move + t, 130.0f) + (t == 180.0f ? 25.0f : 0.0f);
+        ForEntitiesNear(me, 100.0f, [&](void* e) {
+            if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && fabsf(AngleDiff(YawOf(Origin(e) - me), move + t)) < 35.0f)
+                room -= 70.0f;
+        });
+        if (room > best)
+            best = room, b.giveYaw = AngleDiff(move + t, 0.0f);
+    }
+    b.giveUntil = now + 0.6f + Rnd() * 0.5f;
+    b.jamAt = now;
+    st.nextRepath = 0;
+    st.navBackUntil = 0;
+    static int reports = 0, level = -1;
+    if (level != g_nav.level)
+        level = g_nav.level, reports = 0;
+    if (reports++ < 40)
+        Log("Fight Yard: bot '%s' makes way for '%s' at (%.0f %.0f %.0f), %.1f s held up", String(F<int>(Vars(bot), EV_NETNAME)),
+            String(F<int>(Vars(mate), EV_NETNAME)), me.x, me.y, me.z, jam);
+    if (++b.gives % 2 == 0)
+    {
+        b.hasPost = false; // twice: somewhere else then
+        b.viaState = 0;
+        b.pickAt = b.giveUntil;
+    }
+}
+
+static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
+{
+    FyNewMap();
+    if (!FyPlay(bot, st, viewYaw, setView, fwd, side, buttons))
+        return false;
+    FyMates(bot, st, viewYaw, fwd, side, buttons);
+    return true;
+}
+
 // no gun yet (or no round left): to one on the floor, or at an enemy near enough. false: it has a gun (FyMove)
 static bool DriveFightYard(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
+    FyNewMap();
     float now = Now();
     GgBot* bp = nullptr;
     if (!GgBegin(bot, st, bp, now))
@@ -888,5 +1068,7 @@ static bool DriveFightYard(void* bot, BotState& st, float& yaw, float& pitch, fl
         FyStand(st, me, now, fwd, side);
         buttons |= IN_DUCK;
     }
+    if (ok)
+        FyMates(bot, st, yaw, fwd, side, buttons);
     return ok;
 }

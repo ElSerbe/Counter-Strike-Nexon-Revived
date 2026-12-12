@@ -42,7 +42,7 @@ static const DWORD MP_EXECUTECOMMAND_CALL = 0x113167f7; // "call [g_engfuncs + 0
 static const DWORD MP_CLIENTCOMMAND = 0x113ebc60;       // void ClientCommand(edict_t *)
 // CBot::ClientCommand (0x113166e0) runs a command as a bot: argv[0..3] here, flag set while ClientCommand runs
 static const DWORD MP_FAKECMD_ARGS = 0x12182f8c, MP_FAKECMD_FLAG = 0x12182f9c;
-static const int ENG_FINDENTITYINSPHERE = 17, ENG_TRACELINE = 33, ENG_TRACEHULL = 36, ENG_CVARGETFLOAT = 62, ENG_CVARGETSTRING = 63,
+static const int ENG_FINDENTITYINSPHERE = 17, ENG_TRACELINE = 33, ENG_TRACEHULL = 36, ENG_TRACEMODEL = 37, ENG_CVARGETFLOAT = 62, ENG_CVARGETSTRING = 63,
     ENG_CVARSETSTRING = 65, ENG_SERVERCOMMAND = 42, ENG_MESSAGEBEGIN = 49, ENG_MESSAGEEND = 50, ENG_WRITEBYTE = 51,
     ENG_WRITESHORT = 53, ENG_WRITECOORD = 58, ENG_CMD_ARGV = 88, ENG_LOADFILE = 100, ENG_FREEFILE = 101, ENG_RUNPLAYERMOVE = 110;
 static const int PLAYER_TEAM = 0x6c; // CBasePlayer::m_iTeam (1 TR, 2 CT); CBaseEntity::pev is at +8
@@ -70,6 +70,7 @@ struct TraceResult
 typedef void* (*FindEntityInSphereFn)(void* start, const float* org, float radius);
 typedef void (*TraceLineFn)(const float* v1, const float* v2, int flags, void* skip, TraceResult* tr);
 typedef void (*TraceHullFn)(const float* v1, const float* v2, int flags, int hull, void* skip, TraceResult* tr);
+typedef void (*TraceModelFn)(const float* v1, const float* v2, int hull, void* ent, TraceResult* tr);
 typedef const char* (*CmdArgvFn)(int arg);
 typedef unsigned char* (*LoadFileFn)(const char* name, int* length);
 typedef void (*FreeFileFn)(void* buffer);
@@ -95,6 +96,7 @@ static WriteCoordFn g_WriteCoord;
 static WriteStringFn g_WriteString;
 static TraceLineFn g_TraceLine;
 static TraceHullFn g_TraceHull;
+static TraceModelFn g_TraceModel;
 static CmdArgvFn g_CmdArgv;
 static LoadFileFn g_LoadFile;
 static FreeFileFn g_FreeFile;
@@ -953,6 +955,7 @@ static bool NavFixedThing(void* ent)
 // every link of the mesh whose way between the two areas' middles crosses ent's box (16 u wider: a body), both ends
 // below its top (a link onto it, a ramp or a floor made of it, stays) and not passing under it, is blocked for the rest
 // of the map. report: one line for it (the map-load scan reports them all in one).
+static bool FyLinkFree(void* ent, int from, int dir, int to); // modes/fight_yard.inl
 static int NavBlockFixed(void* ent, bool report = true)
 {
     if (!g_navFixedDone.insert(ent).second)
@@ -976,6 +979,8 @@ static int NavBlockFixed(void* ent, bool report = true)
                     continue;
                 if (!SegmentCrossesBox2D(a, b, lo, hi))
                     continue;
+                if (FyLinkFree(ent, (int)i, dir, j))
+                    continue; // (Fight Yard: in its box, but not in its way)
                 if (g_navFixed.insert({ (int)i, j }).second)
                     added++;
                 g_navFixedFrom[i] = 1;
@@ -8946,6 +8951,7 @@ static bool Install(HMODULE mp)
     g_FindEntityInSphere = (FindEntityInSphereFn)table[ENG_FINDENTITYINSPHERE];
     g_TraceLine = (TraceLineFn)table[ENG_TRACELINE];
     g_TraceHull = (TraceHullFn)table[ENG_TRACEHULL];
+    g_TraceModel = (TraceModelFn)table[ENG_TRACEMODEL];
     g_CmdArgv = (CmdArgvFn)table[ENG_CMD_ARGV];
     NavHookFiles(table);
     g_CVarGetFloat = (CVarGetFloatFn)table[ENG_CVARGETFLOAT];
