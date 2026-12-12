@@ -1061,7 +1061,10 @@ namespace CsnzLauncher
                 return false;
             var game = settings.GamePath;
 
-            if (!Hosts.HasBlock())
+            // under Wine/Proton the prefix's hosts file isn't read: nothing to ask (Wine.cs)
+            if (Wine.Running)
+                Log("Wine/Proton (" + Wine.Describe() + "): the hosts file, administrator rights and Windows display scaling aren't used.");
+            else if (!Hosts.HasBlock())
             {
                 var answer = DarkBox.Show(this,
                     "The game still points at Nexon's servers. The launcher adds a block to the Windows hosts file that sends those addresses to this PC (127.0.0.1); Windows will ask for administrator rights.\n\nAdd it now?",
@@ -1091,7 +1094,8 @@ namespace CsnzLauncher
                 // online play off, or Steam closed: the game plays without Steam (the bridge then uses LAN and/or the online lobby)
                 bool steamOpen = Runner.SteamOpen();
                 if (online && !steamOpen)
-                    Log("Steam isn't open: the game starts without Steam, and online play goes through the online lobby" + (lan ? " and LAN." : "."));
+                    Log((Wine.Running ? "Wine/Proton: Steam isn't used yet" : "Steam isn't open") +
+                        ": the game starts without Steam, and online play goes through the online lobby" + (lan ? " and LAN." : "."));
                 SteamApi.ForPlayMode(game, online && steamOpen, Log);
                 Display.Write(game, settings, Log);        // field of view and frame rate for botassist
                 PlayData.Write(game, settings, Log);       // the player's play recorded only when he agreed
@@ -1333,6 +1337,8 @@ namespace CsnzLauncher
                 // --game <folder> tests on another copy of the game; --patch / --unpatch change it
                 int gi = Array.IndexOf(args, "--game");
                 var g = gi > 0 && gi + 1 < args.Length ? args[gi + 1] : GameLocator.Find();
+                lines.Add("wine: " + (Wine.Describe() ?? "no") + ", Steam folder " + (GameLocator.SteamDir() ?? "not found") +
+                    ", libraries " + string.Join("; ", GameLocator.Libraries()));
                 lines.Add("game: " + (g ?? "not found"));
                 lines.Add("installed: " + (Paths.InstalledVersion()?.ToString(3) ?? "nothing"));
                 try

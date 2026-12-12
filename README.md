@@ -99,6 +99,38 @@ If you'd rather not use the launcher, these are the same steps by hand. You need
 To undo it: `py mod\tools\apply_patches.py "C:\...\Bin" revert` and take the lines back out of the hosts file.
 Updates are the same steps with the new release's zip.
 
+### Linux and Steam Deck
+
+The game, the local server and the bots are Windows programs that run under Proton. Install Counter-Strike Nexon:
+Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. Administrator rights
+aren't needed, and the Windows hosts file isn't used: the patches send the game's own servers to this PC, and the other
+Nexon addresses (configuration, logs, statistics...) can be blocked by adding the lines of `mod/tools/hosts_block.txt`
+to Linux's `/etc/hosts` (as root).
+
+**Which Proton:** GE-Proton is the recommended one (a Steam Deck played lobby, online rooms and matches with bots on
+GE-Proton9-10). On a Steam Deck, install it in Desktop Mode with ProtonUp-Qt (from the Discover store), restart Steam
+and pick it in Properties > Compatibility. Proton 11.0 and Proton Experimental start the game too.
+
+**With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
+Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
+Linux's Steam libraries (an SD card's too), and the game plays without Steam (online play goes through the online
+lobby; Steam itself isn't used under Proton yet).
+
+**Without the launcher.** Unzip `CSNZ-Revived-<version>.zip` into a folder, for example `~/csnz`, and put this in the
+game's Properties > General > Launch Options:
+
+```text
+bash ~/csnz/mod/tools/linux/csnz.sh %command%
+```
+
+Each start, `csnz.sh` patches the game if it isn't (Python 3, which SteamOS has), makes the server's certificate the
+first time (`openssl`), starts the local server in the game's Proton prefix and stops it when the game closes. Its log
+is `mod/logs/csnz-linux.log`. It's offline play only: no online lobby or LAN (the Steam bridge), and no lost maps
+(Attack on Titan); the launcher has those. To undo it, empty the Launch Options and run
+`python3 ~/csnz/mod/tools/linux/csnz-patch.py revert <the game's Bin folder>` (`status` shows the game's state).
+
+The bots need a sound device (the game loads `botassist.asi` with its sound system), which a Steam Deck always has.
+
 ### Online play
 
 Online play goes through the real Steam client, with Spacewar, so Steam has to be open and any Steam account works. The
