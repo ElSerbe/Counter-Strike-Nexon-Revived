@@ -6652,10 +6652,19 @@ static void CommandFile()
 
 #include "modes/zombie_escape.inl"
 
+struct WtMove // weapon_tactics.inl (bots that fight by their weapon): where to walk, or to stand
+{
+    float yaw = 0, way = 0, drop = 120.0f; // way: to its goal, without the side steps
+    bool still = false, duck = false;
+};
+static bool WtOn();
+static int WtKindOf(void* bot);
+static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float now, WtMove& m);
 #include "modes/gun_deathmatch.inl"
 #include "room_weapon_type.inl" // the room's weapon type and the game's own bots
 #include "weapon_grades.inl" // the room option that bans the high-grade weapons
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
+#include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
 #include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
 #include "modes/sudden_death.inl" // Sudden Death (34): eight arenas, the gun in the middle
@@ -8384,7 +8393,14 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
+                {
                     st.pvpControl = false;
+                    if (!scenario && WtStep(fakeclient, st, aim, fwd, side, buttons, msec)) // weapon_tactics.inl
+                    {
+                        st.driven = true;
+                        PvpApplyView(v, aim);
+                    }
+                }
                 if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||

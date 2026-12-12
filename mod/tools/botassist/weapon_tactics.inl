@@ -1,0 +1,574 @@
+// ---------------------------------------------------------------- bots that fight by their weapon (room option weaponTactics)
+// User, 2026-12-12: a bot with a shotgun stood still shooting at somebody very far away; SMGs and shotguns should close in, rifles
+// keep their distance, snipers stay back and aim at the corners. Why they did that (mp.dll's AttackState::OnUpdate 0x112f34a0):
+//  - the game's bots have one combat range for every weapon (+0x37c0, some 375 u), and a bot of skill 0.66 or more doesn't even
+//    use it while it sees its enemy: it side steps, or stands ("Crouch and hold attack!");
+//  - "is it a shotgun" (0x11314cd0) only knows the M3 and the XM1014: no KSG-12, UTS-15... Snipers are asked to the weapon
+//    itself (vfunc 0x20c), all of them know: that's why they did use their scopes well.
+// Here: what the bot carries (WtKindOf), how near that wants to be (WT_STYLE) and how it moves while it fights (WtFootwork). The
+// sniper's waits: WtPost, a place with a long view of the way the nearest enemy would come by, its gun on the first corner of
+// that way it can see; after a while, another one nearer to them. The aim, the shots, the retreats and the reloads stay the
+// game's AI's (or the advanced AI's).
+// Used in: Original, Deathmatch, Team Deathmatch and their bot versions (0-7; WtStep here, and the advanced AI's footwork and
+// round roles), Gun Deathmatch and Super Soldier (GdmMove), Fight Yard (FyPlay, its own posts). Each of them as it was with
+// the option off. Not in the zombie and scenario modes, nor in Sudden Death (arenas of a room).
+enum WtKind
+{
+    WT_NONE, // no gun with rounds
+    WT_SHOTGUN,
+    WT_SMG,
+    WT_RIFLE,
+    WT_SNIPER,
+    WT_MG,
+    WT_PISTOL,
+    WT_KINDS
+};
+struct WtStyle
+{
+    const char* name;
+    float nearer, farther;   // backs off under the first, closes in over the second
+    float walk[2], shoot[2]; // closing in: seconds on the move and seconds stopped to shoot (0: never stops)
+    float strafe[2], stand[2]; // at its distance: side steps and stops
+    int duck;                // % of the stops crouched, over 500 u
+};
+static const WtStyle WT_STYLE[WT_KINDS] = {
+    { "none", 0, 0, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, 0 },
+    { "shotgun", 0, 240, { 9, 9 }, { 0, 0 }, { 0.5f, 1.0f }, { 0, 0 }, 0 },
+    { "SMG", 100, 420, { 1.3f, 2.2f }, { 0.3f, 0.6f }, { 0.5f, 1.0f }, { 0.2f, 0.5f }, 0 },
+    { "rifle", 220, 900, { 0.7f, 1.3f }, { 0.9f, 1.6f }, { 0.4f, 0.8f }, { 0.8f, 1.6f }, 35 },
+    { "sniper", 600, 1e9f, { 0, 0 }, { 0, 0 }, { 0.4f, 0.7f }, { 1.4f, 2.4f }, 45 },
+    { "machine gun", 300, 1200, { 0.6f, 1.0f }, { 1.6f, 2.6f }, { 0.4f, 0.7f }, { 1.6f, 3.0f }, 60 },
+    { "pistol", 130, 600, { 0.9f, 1.5f }, { 0.5f, 0.9f }, { 0.4f, 0.8f }, { 0.5f, 1.0f }, 10 }
+};
+static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
+static const int WT_ITEM_ID = 0xe4, WT_VT_SNIPER = 0x20c;
+
+struct WtBot
+{
+    float lastAt = -100, kindAt = 0;
+    int kind = WT_NONE, level = -1;
+    bool empty = false; // the clip of the gun in hand
+    // the fight
+    int fightKind = WT_NONE;
+    float foughtAt = -100, phaseUntil = 0, startDist = 0, bestDist = 0, scale = 1;
+    bool closing = false, backing = false, moving = false, duck = false;
+    int side = 1;
+    V3 enemyAt = { 0, 0, 0 };
+    void* enemy = nullptr;
+    float keep = 0; // how long it goes on aiming where it lost it
+    // the sniper's place
+    bool hasPost = false, arrived = false, postDuck = false, owned = false;
+    V3 post = { 0, 0, 0 }, watch = { 0, 0, 0 };
+    float holdUntil = 0, postUntil = 0, pickAt = 0, waited = 0, frameAt = 0, sweepAt = 0, sweep = 0, drawAt = 0;
+    int posts = 0;
+    float viewYaw = 0, viewPitch = 0, viewAt = -100;
+    GdmBot walk;
+};
+static std::map<void*, WtBot> g_wtBots;
+struct WtStats
+{
+    int fights[WT_KINDS] = {}, posts = 0, noPost = 0;
+    float start[WT_KINDS] = {}, best[WT_KINDS] = {};
+};
+static WtStats g_wtStats;
+
+// a bot's fight is over: for the report
+static void WtCount(WtBot& b)
+{
+    if (b.startDist <= 0)
+        return;
+    g_wtStats.fights[b.fightKind]++;
+    g_wtStats.start[b.fightKind] += b.startDist;
+    g_wtStats.best[b.fightKind] += b.bestDist;
+    b.startDist = 0;
+}
+
+static bool WtOn()
+{
+    return g_roomOpts.weaponTactics;
+}
+
+static int WtItemKind(unsigned char* item)
+{
+    int id = *(int*)(item + WT_ITEM_ID);
+    static std::map<int, int> known;
+    auto it = known.find(id);
+    if (it != known.end())
+        return it->second;
+    typedef int(__fastcall * SniperFn)(void* item, void* edx);
+    bool sniper = ((SniperFn)(*(void***)item)[WT_VT_SNIPER / 4])(item, nullptr) != 0;
+    auto m = cfg.weaponModel.find(id);
+    auto c = m != cfg.weaponModel.end() ? cfg.weaponCategory.find(m->second) : cfg.weaponCategory.end();
+    int cat = c != cfg.weaponCategory.end() ? c->second : 0;
+    sniper = sniper || (cat == 4 && m->second.size() > 9 && SniperRes(m->second.substr(9))); // ("models/p_")
+    int kind = sniper ? WT_SNIPER : cat == 1 ? WT_PISTOL : cat == 2 ? WT_SHOTGUN : cat == 3 ? WT_SMG : cat == 5 ? WT_MG : WT_RIFLE;
+    known[id] = kind;
+    return kind;
+}
+
+// the kind of its primary weapon while it has rounds (a sniper with its pistol out is still a sniper), else a pistol, else none
+static int WtReadKind(void* bot, bool& empty)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(bot);
+        unsigned char* held = pl ? ItemHandle(pl + PLAYER_ACTIVE_ITEM) : nullptr;
+        for (int slot = 1; pl && slot <= 2; slot++)
+        {
+            unsigned char* it = ItemHandle(pl + PLAYER_ITEMS + 16 * slot);
+            if (!it)
+                continue;
+            int type = *(int*)(it + 0x158), clip = *(int*)(it + 0x160);
+            int reserve = type > 0 && type < 0x102 ? *(int*)(pl + PLAYER_AMMO + 4 * type) : 0;
+            if (clip <= 0 && reserve <= 0)
+                continue;
+            empty = held == it && clip <= 0;
+            return slot == 2 ? WT_PISTOL : WtItemKind(it);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return WT_NONE;
+}
+
+static WtBot& WtOf(void* bot)
+{
+    float now = Now();
+    if (g_wtBots.size() && g_wtBots.begin()->second.level != g_nav.level)
+        g_wtBots.clear(); // another match: the players of the last one are gone
+    WtBot& b = g_wtBots[bot];
+    if (b.level < 0 || now - b.lastAt > 1.5f || now < b.lastAt)
+    {
+        WtCount(b);
+        b = WtBot(); // a new life
+        b.level = g_nav.level;
+        b.scale = 0.85f + Rnd() * 0.3f; // not all of them at the same distance
+        b.side = rand() % 2 ? 1 : -1;
+    }
+    b.lastAt = now;
+    return b;
+}
+
+static int WtKindOf(void* bot)
+{
+    WtBot& b = WtOf(bot);
+    float now = Now();
+    if (now >= b.kindAt || b.kindAt - now > 1.0f)
+    {
+        b.kindAt = now + 0.2f;
+        b.empty = false;
+        b.kind = WtReadKind(bot, b.empty);
+    }
+    return b.kind;
+}
+
+static float WtBetween(const float (&r)[2])
+{
+    return r[0] + Rnd() * (r[1] - r[0]);
+}
+
+// could it still see that place crouched?
+static bool WtDuckSees(void* bot, V3 me, V3 at)
+{
+    TraceResult tr;
+    return Trace(me + V3{ 0, 0, -6 }, at, bot, 1, tr);
+}
+
+static void WtReport(float now)
+{
+    static float next = 0;
+    if (now < next && next - now < 90.0f)
+        return;
+    bool first = next <= 0;
+    next = now + 60.0f;
+    std::string s;
+    for (int k = 1; k < WT_KINDS; k++)
+        if (int n = g_wtStats.fights[k])
+        {
+            char t[96];
+            snprintf(t, sizeof(t), "%s%s %d (seen at %.0f u, nearest %.0f)", s.empty() ? "" : ", ", WT_STYLE[k].name, n,
+                     g_wtStats.start[k] / n, g_wtStats.best[k] / n);
+            s += t;
+        }
+    if (!first && (!s.empty() || g_wtStats.posts))
+        Log("fight by weapon: the last minute's fights, on average: %s; snipers took %d places (%d times none was found)", s.c_str(),
+            g_wtStats.posts, g_wtStats.noPost);
+    g_wtStats = WtStats();
+}
+
+// The steps of a fight with an enemy in sight: closing in, backing off, or side steps and stops at its weapon's distance.
+// false: nothing to say (no gun)
+static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float now, WtMove& m)
+{
+    int kind = WtKindOf(bot);
+    if (kind == WT_NONE)
+        return false;
+    WtBot& b = WtOf(bot);
+    const WtStyle& w = WT_STYLE[kind];
+    float d = Len(at - me), hp = F<float>(Vars(bot), EV_HEALTH);
+    if (now - b.foughtAt > 3.0f || now < b.foughtAt || b.enemy != enemy)
+    {
+        WtCount(b);
+        b.fightKind = kind;
+        b.startDist = b.bestDist = d;
+        b.closing = b.backing = false;
+        b.phaseUntil = 0;
+        b.keep = kind == WT_SNIPER ? 3.5f + Rnd() * 3.0f : 1.2f + Rnd() * 1.5f;
+    }
+    WtReport(now);
+    b.foughtAt = now;
+    b.enemy = enemy;
+    b.enemyAt = at;
+    b.bestDist = min(b.bestDist, d);
+    float farther = w.farther * b.scale, nearer = w.nearer * b.scale;
+    bool brave = kind == WT_SHOTGUN || kind == WT_SMG;
+    bool closing = d > farther * (b.closing ? 0.8f : 1.0f) && (brave || hp > 40.0f);
+    bool backing = !closing && (d < nearer * (b.backing ? 1.3f : 1.0f) || (b.empty && d < 700.0f));
+    if (closing != b.closing || backing != b.backing)
+        b.phaseUntil = 0;
+    b.closing = closing;
+    b.backing = backing;
+    if (now >= b.phaseUntil || b.phaseUntil - now > 10.0f)
+    {
+        b.moving = !b.moving;
+        if (closing && w.shoot[1] <= 0)
+            b.moving = true;
+        if (!closing && !backing && w.stand[1] <= 0)
+            b.moving = true;
+        if (b.moving)
+            b.side = kind == WT_SNIPER ? -b.side : rand() % 3 ? -b.side : b.side; // (a sniper: out of its corner and back)
+        float len = closing ? (b.moving ? (w.shoot[1] <= 0 ? 0.5f + Rnd() * 0.5f : WtBetween(w.walk)) : WtBetween(w.shoot))
+                  : backing ? (b.moving ? 0.7f + Rnd() * 0.5f : kind == WT_SNIPER ? 0.5f + Rnd() * 0.4f : 0.25f + Rnd() * 0.3f)
+                            : (b.moving ? WtBetween(w.strafe) : WtBetween(w.stand));
+        b.phaseUntil = now + len;
+        b.duck = !b.moving && !backing && d > 500.0f && rand() % 100 < w.duck && WtDuckSees(bot, me, at + V3{ 0, 0, 17 });
+    }
+    m.still = m.duck = false;
+    float to = YawOf(at - me);
+    m.yaw = to + 85.0f * b.side;
+    m.way = to;
+    m.drop = ZCON_FREE_DROP;
+    if (b.empty && !closing)
+    {
+        // an empty gun with somebody in front: never still
+        m.yaw = to + (d < 400.0f ? 130.0f : 90.0f) * b.side;
+        return true;
+    }
+    if (!b.moving)
+    {
+        m.still = true;
+        m.duck = b.duck;
+        return true;
+    }
+    if (closing)
+    {
+        V3 wp;
+        if (!NextWaypoint(bot, st, me, at, 60.0f, wp))
+            wp = at;
+        m.way = m.yaw = YawOf(wp - me);
+        if (me.z - 4.0f - wp.z > m.drop)
+            m.drop = min(me.z - 4.0f - wp.z, HURT_DROP_MAX);
+        if (Len2D(wp - me) > 160.0f && d > 300.0f)
+            m.yaw += 28.0f * b.side; // not in a straight line at his gun
+        return true;
+    }
+    if (backing)
+    {
+        m.yaw = to + 180.0f - 35.0f * b.side;
+        if (BodyRoom(bot, me, m.yaw, 90.0f) < 60.0f)
+        {
+            m.yaw = to + 180.0f + 35.0f * b.side;
+            if (BodyRoom(bot, me, m.yaw, 90.0f) < 60.0f)
+                m.yaw = to + 90.0f * b.side; // no room behind
+        }
+    }
+    return true;
+}
+
+// ---- a sniper's place
+static bool WtEnemies(void* bot, void* e, int team)
+{
+    if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
+        return false;
+    int mode = GameMode(), t = TeamOf(e);
+    return mode == 1 || mode == 4 ? true : (t == 1 || t == 2) && t != team;
+}
+
+static bool WtPickPost(void* bot, WtBot& b, V3 me, int team, float now)
+{
+    void* enemy = nullptr;
+    float best = 1e9f;
+    ForEntitiesNear(me, 1e6f, [&](void* e) {
+        if (WtEnemies(bot, e, team) && Len(Origin(e) - me) < best)
+            best = Len(Origin(e) - me), enemy = e;
+    });
+    std::vector<V3> path;
+    if (!enemy || !FindPath(Origin(enemy), me, path) || path.empty())
+        return false;
+    // the way he would come, every 90 u from his end, at the height of a chest
+    std::vector<V3> way;
+    V3 from = Origin(enemy);
+    float left = 0, total = 0;
+    for (V3& q : path)
+    {
+        V3 to = q + V3{ 0, 0, 36 };
+        float len = Len(to - from);
+        for (; left < len; left += 90.0f)
+            way.push_back(from + (to - from) * (left / len));
+        left -= len;
+        total += len;
+        from = to;
+    }
+    if (way.size() < 6)
+        return false; // he's on it already
+    // the first one near where it is, the next ones further along that way: it follows its team
+    float step = b.posts ? 250.0f + 150.0f * min(b.posts, 4) : 0.0f;
+    size_t back = (size_t)(min(step, total * 0.4f) / 90.0f);
+    V3 around = way[way.size() - 1 - min(back, way.size() - 1)];
+    float reach = 850.0f;
+    std::vector<int> close;
+    for (size_t i = 0; i < g_nav.areas.size() && i < g_navBaseAreas; i++)
+        if (!(g_nav.areas[i].attr & NAV_CROUCH) && Len(g_nav.areas[i].center - around) < reach)
+            close.push_back((int)i);
+    if (close.empty())
+        return false;
+    struct Pick
+    {
+        float score;
+        V3 at, watch;
+    };
+    std::vector<Pick> picks;
+    TraceResult tr;
+    size_t jump = max((size_t)1, way.size() / 14);
+    for (int k = 0; k < 14; k++)
+    {
+        const NavArea& a = g_nav.areas[close[rand() % close.size()]];
+        V3 c = a.center;
+        if (PoiAvoidAt(c) || InHurtZone(c) || Len(c - Origin(enemy)) < 650.0f)
+            continue;
+        V3 body = c + V3{ 0, 0, 36 }, eye = body + V3{ 0, 0, 17 };
+        Pick p;
+        p.at = body;
+        float sight = 0;
+        for (size_t i = 0; i < way.size(); i += jump)
+            if (Trace(eye, way[i], bot, 1, tr)) // the first corner he'd show at
+            {
+                p.watch = way[i];
+                sight = Len(way[i] - eye);
+                // (the samples are far apart: the corner itself is a bit before)
+                for (size_t j = i; j > 0 && j + jump > i; j--)
+                    if (Trace(eye, way[j - 1], bot, 1, tr))
+                        p.watch = way[j - 1];
+                    else
+                        break;
+                break;
+            }
+        if (sight < 350.0f)
+            continue;
+        p.score = min(sight, 1700.0f) * 0.4f - Len(c - me) * 0.25f + Rnd() * 120.0f;
+        if (!Trace(Eye(enemy), eye, bot, 1, tr))
+            p.score += 180.0f; // he doesn't see it now
+        float yaw = YawOf(p.watch - body), room = 0;
+        for (float s : { 90.0f, -90.0f })
+        {
+            V3 q = body + V3{ cosf((yaw + s) / RAD) * 60.0f, sinf((yaw + s) / RAD) * 60.0f, 0 };
+            if (!Trace(body, q, bot, 1, tr))
+                room += 1;
+        }
+        p.score += room == 1 ? 130.0f : room == 2 ? -300.0f : 0.0f; // a wall at one side; at both, a door the others use
+        for (auto& kv : g_wtBots)
+            if (kv.first != bot && kv.second.hasPost && now - kv.second.lastAt < 0.5f && Len(kv.second.post - body) < 180.0f)
+                p.score -= 400.0f;
+        picks.push_back(p);
+    }
+    std::sort(picks.begin(), picks.end(), [](const Pick& x, const Pick& y) { return x.score > y.score; });
+    for (size_t i = 0; i < picks.size() && i < 3; i++)
+    {
+        if (!FindPath(me, picks[i].at, path))
+            continue;
+        float len = 0;
+        V3 last = me;
+        for (V3& q : path)
+            len += Len(q - last), last = q;
+        if (len > (Len(picks[i].at - me) + 400.0f) * 2.0f)
+            continue;
+        b.post = picks[i].at;
+        b.watch = picks[i].watch;
+        b.hasPost = true;
+        b.arrived = false;
+        b.postUntil = now + len / 110.0f + 4.0f;
+        b.posts++;
+        g_wtStats.posts++;
+        return true;
+    }
+    return false;
+}
+
+// Nobody in sight: a sniper's wait. m.yaw: where it walks (or m.still), look: where it aims. false: the game's AI goes on
+static bool WtPost(void* bot, BotState& st, V3 me, V3 eye, int team, float now, WtMove& m, V3& look, bool& looking)
+{
+    if (WtKindOf(bot) != WT_SNIPER || !g_nav.ok)
+        return false;
+    WtBot& b = WtOf(bot);
+    float dt = now > b.frameAt && now - b.frameAt < 0.1f ? now - b.frameAt : 0.016f;
+    b.frameAt = now;
+    int mode = GameMode();
+    if (mode == 0 || mode == 3 || mode == 6 || mode == 7)
+    {
+        // rounds with something to do: the bomb's carrier, a planted bomb, hostages following it and the last one of its team
+        // play on, and nobody waits for the whole round
+        unsigned char* p = (unsigned char*)PrivateOf(bot);
+        bool busy = !g_meBombs.empty() || b.waited > 40.0f || !SlotClass(bot, 5).empty() || (p && Readable(p, 0x5aa0) && p[WT_ESCORTS]);
+        if (!busy)
+        {
+            int mates = 0;
+            ForEntitiesNear(me, 1e6f, [&](void* e) {
+                if (e != bot && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e) && TeamOf(e) == team)
+                    mates++;
+            });
+            busy = !mates;
+        }
+        if (busy)
+        {
+            b.hasPost = false;
+            return false;
+        }
+    }
+    bool late = b.hasPost && !b.arrived && now >= b.postUntil;
+    if (!b.hasPost || late || (b.arrived && now >= b.holdUntil))
+    {
+        if (now < b.pickAt && b.pickAt - now < 10.0f)
+            return false;
+        b.pickAt = now + 1.0f;
+        if (!WtPickPost(bot, b, me, team, now))
+        {
+            b.hasPost = false;
+            b.pickAt = now + 4.0f; // the game's AI meanwhile
+            g_wtStats.noPost++;
+            return false;
+        }
+    }
+    float left = Len2D(b.post - me);
+    looking = false;
+    m.still = m.duck = false;
+    m.drop = ZCON_FREE_DROP;
+    if (!b.arrived && (left >= 30.0f || fabsf(b.post.z - me.z) >= 44.0f))
+    {
+        V3 wp;
+        if (!NextWaypoint(bot, st, me, b.post, 24.0f, wp))
+            wp = b.post;
+        m.way = m.yaw = YawOf(wp - me);
+        if (me.z - 4.0f - wp.z > m.drop)
+            m.drop = min(me.z - 4.0f - wp.z, HURT_DROP_MAX);
+        return true;
+    }
+    if (!b.arrived)
+    {
+        b.arrived = true;
+        b.holdUntil = now + 6.0f + Rnd() * 7.0f;
+        b.postDuck = rand() % 100 < 50 && WtDuckSees(bot, me, b.watch);
+    }
+    b.waited += dt;
+    m.still = true;
+    m.duck = b.postDuck;
+    if (now >= b.sweepAt || b.sweepAt - now > 5.0f)
+    {
+        b.sweepAt = now + 1.0f + Rnd() * 1.8f;
+        b.sweep = (Rnd() - 0.5f) * 10.0f;
+    }
+    V3 to = b.watch - eye;
+    float y = (YawOf(to) + b.sweep) / RAD, r = Len2D(to);
+    look = eye + V3{ cosf(y) * r, sinf(y) * r, to.z };
+    looking = true;
+    return true;
+}
+
+// a move of this file as the bot's command (the view stays the caller's)
+static void WtWalk(void* bot, BotState& st, WtBot& b, V3 me, float now, const WtMove& m, float viewYaw, float& fwd, float& side,
+                   unsigned short& buttons)
+{
+    buttons &= ~(IN_JUMP | IN_DUCK);
+    if (m.still)
+    {
+        fwd = side = 0;
+        st.lastPos = me;
+        st.lastProgress = now;
+        if (m.duck)
+            buttons |= IN_DUCK;
+        return;
+    }
+    bool no = false;
+    float yaw = viewYaw;
+    b.walk.lastSeen = now; // (GdmWalk leaves the view alone)
+    GdmWalk(bot, st, b.walk, me, now, m.yaw, m.way, m.drop, yaw, no, fwd, side, buttons);
+}
+
+// modes 0-7 with the game's own AI. true: the view is this file's too
+static bool WtStep(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons, unsigned char msec)
+{
+    int mode = GameMode();
+    if (!WtOn() || mode < 0 || mode > 7 || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT))
+        return false;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    int flags = F<int>(Vars(bot), EV_FLAGS);
+    WtBot& b = WtOf(bot);
+    float now = Now(), dt = msec ? msec / 1000.0f : 0.016f;
+    auto release = [&]() {
+        if (b.owned)
+            st.path.clear(); // (the game's AI walks its own)
+        b.owned = false;
+        return false;
+    };
+    if (!p || !Readable(p, 0x5aa0) || (buttons & 32 /* IN_USE: a bomb, a hostage */) || (flags & FL_FROZEN) ||
+        F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY /* on a ladder */)
+        return release();
+    int kind = WtKindOf(bot), team = TeamOf(bot);
+    const char* held = MaHeldClass(bot);
+    std::string hand = held ? held : "";
+    bool gun = !hand.empty() && (hand == SlotClass(bot, 1) || hand == SlotClass(bot, 2));
+    V3 me = Origin(bot), eye = Eye(bot);
+    unsigned char* foe = ItemHandle(p + WT_ENEMY);
+    unsigned char* foeVars = foe ? *(unsigned char**)(foe + 8) : nullptr;
+    void* enemy = foeVars && Readable(foeVars, 0x23c) ? *(void**)(foeVars + 0x238) : nullptr;
+    bool fights = p[WT_ATTACKING] && p[WT_ENEMY_SEEN] && enemy && Alive(enemy);
+    WtMove m;
+    if (fights)
+    {
+        if (!gun || !WtFootwork(bot, st, enemy, me, Origin(enemy), now, m))
+            return release();
+        b.owned = true;
+        WtWalk(bot, st, b, me, now, m, aim[1], fwd, side, buttons);
+        return false;
+    }
+    if (kind != WT_SNIPER && kind != WT_MG)
+        return release(); // the game's AI goes after whom it lost, or around the map
+    V3 look;
+    bool looking = false;
+    if (now >= b.foughtAt && now - b.foughtAt < b.keep && b.enemy && Alive(b.enemy))
+    {
+        look = b.enemyAt + V3{ 0, 0, 14 }; // where it lost him: he'll lean out again
+        looking = m.still = true;
+        m.duck = b.duck;
+    }
+    else if (!WtPost(bot, st, me, eye, team, now, m, look, looking))
+        return release();
+    b.owned = true;
+    buttons &= ~IN_ATTACK;
+    if (looking && !gun && now >= b.drawAt)
+    {
+        b.drawAt = now + 1.5f;
+        std::string cls = SlotClass(bot, 1);
+        if (!cls.empty() && SlotClass(bot, 4) != hand)
+            FakeCommand(bot, cls.c_str());
+    }
+    if (now - b.viewAt > 0.3f || now < b.viewAt)
+        b.viewYaw = aim[1], b.viewPitch = aim[0];
+    b.viewAt = now;
+    b.viewYaw = AngleDiff(Approach(b.viewYaw, looking ? YawOf(look - eye) : m.way, 280.0f * dt), 0.0f);
+    b.viewPitch = Approach(b.viewPitch, looking ? PitchOf(look - eye) : 0.0f, 120.0f * dt);
+    aim[1] = b.viewYaw;
+    aim[0] = b.viewPitch < -80.0f ? -80.0f : b.viewPitch > 80.0f ? 80.0f : b.viewPitch;
+    WtWalk(bot, st, b, me, now, m, aim[1], fwd, side, buttons);
+    return true;
+}

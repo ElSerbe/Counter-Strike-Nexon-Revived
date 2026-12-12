@@ -670,7 +670,25 @@ static bool GdmMove(void* bot, BotState& st, float& viewYaw, bool& setView, floa
         z.lastSeen = now;
     float wantYaw, wayYaw;
     float maxDrop = ZCON_FREE_DROP;
-    if (seen && d < GDM_CLOSE && fabsf(at.z - me.z) < 60.0f)
+    WtMove wt;
+    if (seen && WtOn() && WtFootwork(bot, st, z.target, me, at, now, wt)) // the room's option: by its weapon
+    {
+        if (wt.still)
+        {
+            fwd = side = 0;
+            st.lastPos = me;
+            st.lastProgress = now;
+            buttons &= ~(IN_JUMP | IN_DUCK);
+            if (wt.duck)
+                buttons |= IN_DUCK;
+            return true;
+        }
+        buttons &= ~IN_DUCK;
+        wantYaw = wt.yaw;
+        wayYaw = wt.way;
+        maxDrop = wt.drop;
+    }
+    else if (seen && d < GDM_CLOSE && fabsf(at.z - me.z) < 60.0f)
     {
         // close: round it, without standing still (nearer when far, away when almost touching)
         if (now >= z.strafeAt)

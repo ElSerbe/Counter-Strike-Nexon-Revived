@@ -384,6 +384,8 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
     {
         ownMove = true;
         float tDist = Len(AimPoint(target) - Eye(bot));
+        WtMove wt;
+        bool byWeapon = WtOn() && GameMode() != 10 && WtFootwork(bot, st, target, me, Origin(target), now, wt); // weapon_tactics.inl
         if (ps.archetype == PS_RUSHER && tier >= 1 && tDist < 750.0f &&
             now - st.targetSince < 0.12f && now > mood.swingUntil + 1.5f)
         {
@@ -395,7 +397,18 @@ static void PvpApplyCoverAndFootwork(void* bot, BotState& st, PvpBot& b, const P
         bool closeStrafe = tier >= 1 && ps.archetype != PS_ANCHOR &&
                            ((tDist < 260.0f && ps.aggression >= 0.45f) ||
                             (tDist < 650.0f && fmodf(now + (float)(st.slot % 5) * 0.23f, 1.0f) < 0.38f));
-        if (wideSwing)
+        if (byWeapon)
+        {
+            still = wt.still;
+            duck = wt.duck;
+            mood.strafing = !wt.still;
+            mood.holdingAngle = wt.still && ps.archetype == PS_ANCHOR;
+            float safe = wt.yaw;
+            if (!still && !ZConSafeYaw(bot, me, WalkYaw(bot, me, wt.yaw, 40.0f), wt.drop, safe))
+                still = true;
+            myYaw = safe;
+        }
+        else if (wideSwing)
         {
             myYaw = ClearYaw(bot, me, st.yaw + 90.0f * mood.swingSide, 64.0f);
             mood.strafing = true;
@@ -594,6 +607,27 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         bool usedRole = PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw,
                                      holdDuck, walkQuiet);
         g_pvpCarefulTeam = 0;
+        if (!usedRole)
+        {
+            // a sniper with nothing to do waits with a long view (weapon_tactics.inl)
+            WtMove wt;
+            V3 look;
+            bool looking = false;
+            if (WtOn() && GameMode() != 10 && WtPost(bot, st, Origin(bot), eye, team, now, wt, look, looking))
+            {
+                usedRole = true;
+                fwd = side = 0;
+                holdDuck = wt.duck;
+                if (looking)
+                    holdAim = true, holdYaw = YawOf(look - eye);
+                float safe;
+                if (!wt.still && ZConSafeYaw(bot, Origin(bot), WalkYaw(bot, Origin(bot), wt.yaw, 40.0f), wt.drop, safe))
+                {
+                    fwd = cosf((safe - aim[1]) / RAD) * 250.0f;
+                    side = -sinf((safe - aim[1]) / RAD) * 250.0f;
+                }
+            }
+        }
         if (!usedRole && !st.path.empty())
             st.path.clear();
         if (usedRole && fabsf(fwd) < 1.0f && fabsf(side) < 1.0f)

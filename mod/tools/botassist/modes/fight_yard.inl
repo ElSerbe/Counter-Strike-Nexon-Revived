@@ -767,6 +767,17 @@ static void FyStep(BotState& st, V3 me, V3 to, float now, float speed, float vie
 }
 
 // with a gun: the game's AI aims and shoots at who it sees, this walks and looks around
+// the room's "Fight by weapon" (weapon_tactics.inl), on top of what each bot drew for itself: shotguns and SMGs never hold their
+// ground and make longer moves, snipers and machine guns hold it, make shorter ones and wait longer
+static int FyKind(void* bot)
+{
+    switch (WtOn() ? WtKindOf(bot) : 0)
+    {
+    case 1: case 2: return 1;  // shotgun, SMG
+    case 4: case 5: return -1; // sniper, machine gun
+    }
+    return 0;
+}
 static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
 {
     setView = false;
@@ -800,6 +811,9 @@ static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float
     z.team = team;
     z.lastSeen = now; // (GdmWalk leaves the view to this file)
     float hp = F<float>(Vars(bot), EV_HEALTH);
+    int push = FyKind(bot); // 1 its gun wants to be near, -1 far, 0 neither (or the option off)
+    if (push)
+        b.anchor = push < 0;
     buttons &= ~(IN_JUMP | IN_DUCK);
     if (now >= b.gunAt || b.gunAt - now > 1.0f)
     {
@@ -817,6 +831,8 @@ static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float
     {
         b.fighting = true;
         b.contactFor = b.anchor ? 1.5f + Rnd() * 1.5f : 0.5f + Rnd() * 1.2f;
+        if (push)
+            b.contactFor *= push > 0 ? 0.5f : 1.6f;
         b.strafeAt = 0;
         g_fyStats.fights++;
     }
@@ -850,6 +866,21 @@ static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float
         // the fight: at its corner, out to shoot and in again; in the open, short steps and stops (a shot standing still hits)
         b.viewSet = false;
         float d = Len(b.enemyAt - me), toYaw = YawOf(b.enemyAt - me);
+        // a shotgun or an SMG goes to him; a sniper keeps him away
+        WtMove wt;
+        if ((push > 0 || (push < 0 && !corner && d < 500.0f)) && WtFootwork(bot, st, b.enemy, me, b.enemyAt, now, wt))
+        {
+            bool no = false;
+            float aimYaw = viewYaw;
+            b.arrived = false; // (its corner is behind it)
+            if (push > 0)
+                b.hasPost = false;
+            if (wt.still)
+                FyStand(st, me, now, fwd, side);
+            else
+                GdmWalk(bot, st, z, me, now, wt.yaw, wt.way, wt.drop, aimYaw, no, fwd, side, buttons);
+            return true;
+        }
         if (now >= b.strafeAt || b.strafeAt - now > 3.0f)
         {
             if (corner)
@@ -909,6 +940,8 @@ static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float
         b.pickAt = now + 0.5f;
         b.back = false;
         float step = b.anchor ? 350.0f + Rnd() * 150.0f : 500.0f + Rnd() * 250.0f;
+        if (push > 0)
+            step += 150.0f;
         if (!FyAdvance(bot, b, me, team, now, FyGoal(b, team, me, now, threats, fresh), step))
         {
             if (b.viaState == 1)
@@ -946,6 +979,8 @@ static bool FyPlay(void* bot, BotState& st, float& viewYaw, bool& setView, float
         }
         b.arrived = true;
         float hold = (b.anchor ? 3.5f + Rnd() * 4.0f : 1.0f + Rnd() * 2.5f) * patience;
+        if (push)
+            hold *= push > 0 ? 0.6f : 1.3f;
         if (b.posts <= 1)
             hold += (b.anchor ? 4.0f : 1.0f) + Rnd() * 2.0f; // the round's first: the sides don't all start off together
         if (b.back)
