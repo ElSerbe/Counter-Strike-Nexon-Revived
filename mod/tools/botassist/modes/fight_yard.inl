@@ -13,9 +13,14 @@
 // Third test (2026-12-12): on every map after the session's first one the bots stood or moved in jerks (DM_industry2): the
 // last map's players were still in the lists here and reading them failed each move (FyNewMap). And on dm_gallery teammates
 // going opposite ways met in a narrow way and jumped at each other (57 stuck reports in one spot): FyMates.
+// Fourth round (2026-12-12): the room's weapon type (the map's own one, "Knife match" on dm_moonlight, or the host's choice on the
+// Extra Settings page) is kept to: FyAllowed. Nobody can buy unless the room turns it on (buyZones). The de_ and cs_ maps too:
+// nobody gets the bomb and the hostages are taken away.
 static const int MODE_FY = 31;
 static const DWORD MP_FY_RULES_VT = 0x1179dfbc, MP_FY_RESTART = 0x1082d160, MP_BOX3_SET = 0x1152af70;
-static const int FY_RULES_GUNS = 0x284, FY_RULES_ID = 0x298, FY_ROW = 0x10, FY_VT_RESTART = 0xe4;
+static const int FY_RULES_GUNS = 0x284, FY_RULES_ID = 0x298, FY_ROW = 0x10, FY_VT_RESTART = 0xe4, FY_VT_BOMB = 0x224;
+static const DWORD MP_FY_BOMB = 0x1142e5a0, MP_FY_MATCH = 0x121d3ec4, MP_FY_FIND_CLASS = 0x11515cc0;
+static const int FY_ZONE_ON = 0x158, FY_MATCH_HAS_ZONES = 0x2e0;
 
 // the guns of the tables, and the Standard Issue pass's (Warbonds.json ID 12; in-game ids, Item.csv)
 static const int FY_CLASSIC[] = { 5, 7, 8, 18, 19, 20, 21, 22, 23, 27, 28, 30 };
@@ -26,28 +31,76 @@ static const int FY_PASS[] = { 38, 36, 95, 332, 254, 261, 282,                  
                                41, 147, 45, 115, 79, 308, 322, 330, 253, 230 }; // machine guns
 static const int FY_PISTOLS[] = { 46, 173, 114, 251, 260, 283, 313, 26 };
 
-static bool FyClassic(int id)
+static const int FY_SNIPERS[] = { 3, 13, 24, 18, 35, 40, 208, 103, 47, 57, 53, 98, 119, 122, 166, 167, 287 }; // (the first three: Sniper match only)
+static const int FY_SHOTGUNS[] = { 5, 21, 39, 90, 121, 58, 186 };
+static const int FY_OLD_PISTOLS[] = { 10, 11, 16, 17 }; // Counter-Strike's: Pistol match only
+
+template <size_t N> static bool FyIn(const int (&list)[N], int id)
 {
-    for (int x : FY_CLASSIC)
+    for (int x : list)
         if (x == id)
             return true;
     return false;
 }
-// a random gun the game knows, none of `had`
+static bool FyClassic(int id)
+{
+    return FyIn(FY_CLASSIC, id);
+}
+// the room's weapon type (CRoomSettings::weaponRestrict, the values of CSO_WeaponRestrictType_<n>)
+static int FyType()
+{
+    return (int)g_roomWeaponType;
+}
+static bool FyKnives()
+{
+    return FyType() == 5 || FyType() == 8;
+}
+// only one kind of gun: no pistol next to it
+static bool FyOneKind()
+{
+    int t = FyType();
+    return t == 3 || t == 4 || t == 7 || t == 13;
+}
+static bool FyAllowed(int id)
+{
+    switch (FyType())
+    {
+    case 1: case 10: return id != 18; // no AWP
+    case 3: return FyIn(FY_SNIPERS, id);
+    case 4: return GgPistol(id);
+    case 5: case 8: return false;
+    case 7: return id == 18;
+    case 13: return FyIn(FY_SHOTGUNS, id);
+    }
+    return true;
+}
+// a random gun the game knows and the room allows, none of `had` while there are others; 0: none
 static int FyDraw(bool pistol, std::set<int>& had)
 {
-    const int n = (int)(sizeof(FY_CLASSIC) / sizeof(int)), m = (int)(sizeof(FY_PASS) / sizeof(int));
-    for (int tries = 0; tries < 60; tries++)
+    std::vector<int> pool, fresh;
+    auto add = [&](const int* list, size_t n) {
+        for (size_t i = 0; i < n; i++)
+            if (FyAllowed(list[i]) && MaWeaponClass(list[i]))
+                pool.push_back(list[i]);
+    };
+    if (pistol || FyType() == 4)
+        add(FY_PISTOLS, sizeof(FY_PISTOLS) / sizeof(int));
+    else
     {
-        int k = rand() % (n + m);
-        int id = pistol ? FY_PISTOLS[rand() % (sizeof(FY_PISTOLS) / sizeof(int))] : k < n ? FY_CLASSIC[k] : FY_PASS[k - n];
-        if ((!had.count(id) || tries > 40) && MaWeaponClass(id))
-        {
-            had.insert(id);
-            return id;
-        }
+        add(FY_CLASSIC, sizeof(FY_CLASSIC) / sizeof(int));
+        add(FY_PASS, sizeof(FY_PASS) / sizeof(int));
     }
-    return pistol ? 26 : 22;
+    if (FyType() == 4)
+        add(FY_OLD_PISTOLS, sizeof(FY_OLD_PISTOLS) / sizeof(int));
+    if (FyType() == 3)
+        add(FY_SNIPERS, 3);
+    for (int id : pool)
+        if (!had.count(id))
+            fresh.push_back(id);
+    const std::vector<int>& from = fresh.empty() ? pool : fresh;
+    int id = from.empty() ? 0 : from[rand() % from.size()];
+    had.insert(id);
+    return id;
 }
 
 struct FyPlayer
@@ -83,10 +136,10 @@ static void FyDrawTable(unsigned char* rules)
     std::map<int, int> to;
     std::set<int> had;
     for (int id : original)
-        if (FyClassic(id) && !to.count(id))
+        if ((FyClassic(id) || !FyAllowed(id)) && !to.count(id))
         {
-            int drawn = FyDraw(to.size() == 5, had); // (one of them a pistol)
-            to[id] = drawn;
+            int drawn = FyDraw(to.size() == 5 && !FyOneKind(), had); // (one of them a pistol)
+            to[id] = drawn ? drawn : id;
         }
     written.clear();
     for (int i = 0; i < n; i++)
@@ -108,12 +161,56 @@ static void SafeFyDrawTable(void* rules)
     }
 }
 
+// A match of the mode without its maps' own business. Buying: the round's start turns every func_buyzone on (+0x158, BuyTouch asks
+// for it) and a map without zones lets people buy near their spawns (the match's "has buy zones" byte). Hostages: they stand in the
+// ways; CHostageManager keeps pointers to them, so they aren't removed but made dead, unseen and passable
+static void FyMapThings()
+{
+    __try
+    {
+        typedef unsigned char*(__cdecl * FindFn)(void* after, const char* cls);
+        FindFn find = (FindFn)(MP_FY_FIND_CLASS + g_mpDelta);
+        unsigned char* match = *(unsigned char**)(MP_FY_MATCH + g_mpDelta);
+        if (!g_roomOpts.buyZones)
+        {
+            for (unsigned char* e = find(nullptr, "func_buyzone"); e; e = find(e, "func_buyzone"))
+                e[FY_ZONE_ON] = 0;
+            if (match)
+                match[FY_MATCH_HAS_ZONES] = 1;
+        }
+        for (unsigned char* e = find(nullptr, "hostage_entity"); e; e = find(e, "hostage_entity"))
+        {
+            unsigned char* v = *(unsigned char**)(e + 8);
+            if (!v || *(int*)(v + 0x194) == 2)
+                continue;
+            *(int*)(v + 0x194) = 2;      // deadflag: DEAD_DEAD
+            *(float*)(v + 0x190) = 0;    // takedamage
+            *(int*)(v + 0x11c) = 0;      // solid: not
+            *(int*)(v + 0x118) = 0;      // movetype: none
+            *(float*)(v + 0x114) = 0;    // nextthink
+            *(int*)(v + 0x128) |= 0x80;  // effects: EF_NODRAW
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+static void __fastcall FyNoBomb(void*, void*)
+{
+}
+
 typedef void(__fastcall* FyRestartFn)(void* rules, void* edx);
 static FyRestartFn g_fyRestart = nullptr;
 static void __fastcall HookedFyRestart(void* rules, void* edx)
 {
     SafeFyDrawTable(rules);
+    int* count = (int*)((unsigned char*)rules + FY_RULES_GUNS);
+    int guns = *count;
+    if (FyKnives())
+        *count = 0; // (a Knife match: none on the floor)
     g_fyRestart(rules, edx);
+    *count = guns;
+    FyMapThings();
     float now = Now();
     if (g_fyRound && now > g_fyRoundAt)
         Log("Fight Yard: round %d took %.0f s (half of its %d players dead after %.0f s); bots took %d posts, %d fights, %d went back "
@@ -142,6 +239,14 @@ static void FyHook()
     *slot = (void*)HookedFyRestart;
     VirtualProtect(slot, 4, old, &old);
     Log("Fight Yard: the rounds' start hooked (the guns on the floor)");
+    void** bomb = (void**)(MP_FY_RULES_VT + FY_VT_BOMB + g_mpDelta); // gives the C4 to a terrorist on the de_ maps
+    if (Readable(bomb, 4) && *bomb == (void*)(MP_FY_BOMB + g_mpDelta) && VirtualProtect(bomb, 4, PAGE_READWRITE, &old))
+    {
+        *bomb = (void*)FyNoBomb;
+        VirtualProtect(bomb, 4, old, &old);
+    }
+    else
+        Log("Fight Yard: the rules' bomb entry isn't the expected one: de_ maps keep their bomb");
 }
 
 // a gun on the floor where a player stands: an empty slot takes it at once (the box's touch)
@@ -191,13 +296,17 @@ static void FyFillAmmo(void* e)
 }
 static void FyStartPlayer(void* e)
 {
+    if (FyKnives())
+        return;
     std::string gun = SlotClass(e, 1), pistol = SlotClass(e, 2);
     if (!gun.empty() || !pistol.empty())
         FyFillAmmo(e);
     if (g_fyTableGuns > 0)
         return; // the map has its rows of guns
     std::set<int> had;
-    int id = FyDraw(false, had), id2 = pistol.empty() ? FyDraw(true, had) : 0;
+    int id = FyDraw(false, had), id2 = pistol.empty() && !FyOneKind() ? FyDraw(true, had) : 0;
+    if (!id)
+        return;
     const char *c1 = MaWeaponClass(id), *c2 = id2 ? MaWeaponClass(id2) : nullptr;
     bool ok = FyPutGun(e, id);
     if (id2)
@@ -217,10 +326,15 @@ static void FyFrame()
     FyHook();
     FyNewMap();
     float now = Now();
-    static float nextAt = 0;
+    static float nextAt = 0, thingsAt = 0;
     if (now < nextAt && nextAt - now < 1.0f)
         return;
     nextAt = now + 0.1f;
+    if (now >= thingsAt || thingsAt - now > 2.0f)
+    {
+        thingsAt = now + 1.0f;
+        FyMapThings(); // (before the first round too)
+    }
     V3 sum[3] = { { 0, 0, 0 }, { 0, 0, 0 }, { 0, 0, 0 } };
     int n[3] = { 0, 0, 0 };
     std::vector<void*> due;
@@ -319,6 +433,8 @@ static void FyNewMap()
     g_fyRoundAt = Now();
     g_fyStats = FyStats();
     g_fyHomeSet[1] = g_fyHomeSet[2] = false;
+    Log("Fight Yard: a new map; the room's weapon type %d (0 any, 3 sniper, 4 pistol, 5 knife, 7 AWP, 13 shotgun), buying %s", FyType(),
+        g_roomOpts.buyZones ? "on" : "off");
 }
 
 // is the way from an area to the next one clear of `ent` (something that never moves)? The mesh closes every link through its
@@ -994,6 +1110,75 @@ static bool FyMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
     return true;
 }
 
+// a Knife match: up from cover to cover with the team, and at whoever comes near enough. The whole command is botassist's
+static bool FyKnifeMatch(void* bot, BotState& st, GgBot& b, V3 me, V3 eye, float now, float& yaw, float& pitch, float& fwd, float& side,
+                         unsigned short& buttons)
+{
+    GdmBot& z = g_gdmBots[bot];
+    int team = z.team;
+    if (team != 1 && team != 2)
+        return false;
+    FyBot& f = g_fyBots[bot];
+    if (f.round != g_fyRound || now - f.lastAt > 1.5f || now < f.lastAt)
+    {
+        f = FyBot();
+        f.round = g_fyRound;
+        f.anchor = rand() % 100 < 35;
+        f.calm = 0.75f + Rnd() * 0.6f;
+        if (now - g_fyRoundAt < 1.0f)
+            g_fyIntel[team].clear();
+    }
+    f.lastAt = now;
+    FySee(bot, f, me, eye, team, now);
+    void* enemy = now - f.enemySeenAt < 1.5f && f.enemy && Alive(f.enemy) ? f.enemy : nullptr;
+    bool seen = enemy && now - f.enemySeenAt < 0.35f;
+    float d = enemy ? Len(Origin(enemy) - me) : 1e9f, fresh;
+    if (seen && !f.fighting)
+        g_fyStats.fights++;
+    f.fighting = enemy != nullptr;
+    if (enemy && d < (f.anchor ? 420.0f : 600.0f))
+    {
+        f.hasPost = false;
+        GgKnifeRun(bot, st, b, me, now, Origin(enemy), enemy, seen, yaw, pitch, fwd, side, buttons);
+        return true;
+    }
+    std::vector<V3> threats = FyThreats(team, me, now, fresh);
+    if ((!f.hasPost || (f.arrived ? now >= f.holdUntil : now >= f.postUntil)) && now >= f.pickAt)
+    {
+        f.pickAt = now + 0.5f;
+        if (!FyAdvance(bot, f, me, team, now, FyGoal(f, team, me, now, threats, fresh), 450.0f + Rnd() * 250.0f))
+        {
+            if (f.viaState == 1)
+                f.viaState = 2;
+            if (!FyPickPost(bot, f, me, team, now, me, 900.0f))
+                f.hasPost = false;
+        }
+    }
+    if (f.hasPost && (Len2D(f.post - me) >= 26.0f || fabsf(f.post.z - me.z) >= 40.0f))
+    {
+        f.arrived = false;
+        GgKnifeRun(bot, st, b, me, now, f.post, enemy, seen, yaw, pitch, fwd, side, buttons);
+        return true;
+    }
+    if (f.hasPost && !f.arrived)
+    {
+        f.arrived = true;
+        f.holdUntil = now + (f.anchor ? 2.5f + Rnd() * 3.0f : 0.6f + Rnd() * 1.8f) * FyPatience(team, now) * f.calm;
+    }
+    // at its post, its eyes on where they come from
+    float dt = GgFrame(b, now);
+    buttons &= ~(IN_ATTACK | IN_JUMP | IN_DUCK);
+    GgDraw(bot, b, "weapon_knife", now);
+    if (!b.viewSet)
+        b.viewYaw = yaw, b.viewSet = true;
+    b.viewYaw = Approach(b.viewYaw, YawOf(threats[0] - me), 200.0f * dt);
+    yaw = AngleDiff(b.viewYaw, 0.0f);
+    pitch = 0;
+    FyStand(st, me, now, fwd, side);
+    b.driveAt = now;
+    return true;
+}
+
 // no gun yet (or no round left): to one on the floor, or at an enemy near enough. false: it has a gun (FyMove)
 static bool DriveFightYard(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
@@ -1019,6 +1204,13 @@ static bool DriveFightYard(void* bot, BotState& st, float& yaw, float& pitch, fl
         b.viewSet = false;
         GgDraw(bot, b, SlotClass(bot, slot).c_str(), now);
         return false;
+    }
+    if (FyKnives())
+    {
+        if (!FyKnifeMatch(bot, st, b, me, eye, now, yaw, pitch, fwd, side, buttons))
+            return false;
+        FyMates(bot, st, yaw, fwd, side, buttons);
+        return true;
     }
     if (g_fyTableGuns <= 0 && now - g_fyRoundAt < 1.5f)
         return false; // its gun is about to be at its feet

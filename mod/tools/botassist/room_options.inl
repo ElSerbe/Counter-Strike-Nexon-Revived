@@ -17,6 +17,7 @@
 //    unless the room turns it on
 //  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
+//  - buyZones: Fight Yard, weapons can be bought at the sides' buy zones (modes/fight_yard.inl); off unless the room turns it on
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
 {
@@ -29,6 +30,7 @@ struct RoomOptions
     bool advancedPvp = false;
     bool noTopWeapons = false;
     int zombieHealth = 0;
+    bool buyZones = false;
 };
 static RoomOptions g_roomOpts;
 
@@ -55,6 +57,7 @@ static void SetRoomOptions(const std::string& json)
         o.voices = JsonStr(obj, "voices");
         o.advancedPvp = JsonInt(obj, "advancedPvp", 0) != 0;
         o.noTopWeapons = JsonInt(obj, "noTopWeapons", 0) != 0;
+        o.buyZones = JsonInt(obj, "buyZones", 0) != 0;
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));

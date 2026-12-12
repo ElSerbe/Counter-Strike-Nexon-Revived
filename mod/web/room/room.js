@@ -19,8 +19,8 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true,
-    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0 },
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true,
+    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false },
     defaults: null,
     native: [
       { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
@@ -138,6 +138,8 @@
     $("voices").disabled = !edit;
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("notop"), room.options.noTopWeapons, edit);
+    onOff($("buyzones"), room.options.buyZones, edit);
+    $("buyrow").classList.toggle("hidden", !room.buyZonesMode);
 
     pick("zombiehealth", room.options.zombieHealth, 0);
     $("zombiehealth").options[0].textContent = room.mode === 24 ? "By the room's AI difficulty" : "The mode's own";
@@ -205,6 +207,7 @@
   flag("walkers", on => ({ options: { walkers: on } }));
   flag("watchback", on => ({ options: { watchBack: on } }));
   flag("notop", on => ({ options: { noTopWeapons: on } }));
+  flag("buyzones", on => ({ options: { buyZones: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 
   $("save").addEventListener("click", async () => {

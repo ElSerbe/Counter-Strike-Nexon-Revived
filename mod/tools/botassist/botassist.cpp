@@ -2711,6 +2711,7 @@ static void WbSetMatch(int on); // weapon_balance.inl: the room's weapon balance
 // 12 New Classic (no flash), 13 Shotgun Battle. New Classic isn't known (left open); pistols and melee stay in the
 // Sniper, AWP and Shotgun matches.
 static volatile LONG g_roomWeaponLimit = 0;
+static volatile LONG g_roomWeaponType = 0; // "weaponRestrict", the map's own or the host's (modes/fight_yard.inl keeps its guns to it)
 static bool SniperRes(const std::string& res)
 {
     static const char* const kSnipers[] = { "awp", "svd", "m95", "m24", "m40", "m82", "as50", "sl8", "sg550", "g3sg1", "scout",
@@ -2838,6 +2839,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     LeaveCriticalSection(&g_matchLock);
     WbSetMatch(JsonInt(json, "weaponBalance", 0));
     InterlockedExchange(&g_roomWeaponLimit, JsonInt(json, "weaponLimit", 0));
+    InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
     if (g_roomWeaponLimit)
         Log("room arms restriction %d: bots buy only weapons it allows", (int)g_roomWeaponLimit);
     SetRoomOptions(json);

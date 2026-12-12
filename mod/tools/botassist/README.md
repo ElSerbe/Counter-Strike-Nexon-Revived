@@ -618,6 +618,12 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   7 top-down, 5 3rd person, 6 death camera), zombie limit and bans, mutation limit and bans (45), permanent death's
   grace period (58) and the room's AI difficulty. Values that depend on the mode are saved per mode ("modes" in
   RoomDefaults.json). Left to the room panel: the custom weapon list, family battle and the map playlist.
+- Fight Yard (31, modes/fight_yard.inl): `weaponRestrict` (/api/matchbots) is the weapon type its rounds' guns keep to: knives, AWPs,
+  snipers, shotguns, pistols. Its rooms start with the map's own (MapList weapon_restrict_deault; every other mode starts with
+  none), the host can pick another one, and it isn't saved in the defaults. `buyZones` (default off): the buy zones stay on. Off,
+  every func_buyzone is turned off (+0x158) and the match says it has zones (+0x2e0: else people buy near their spawns). Its maps
+  are MapList column 96: every bot map but as_oilrig (VIP), bzm_assault_mini (one spawn), de_rats and fun_checkmate (no way on
+  foot between the sides). Nobody gets the C4 and the hostages are hidden.
 - Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)
