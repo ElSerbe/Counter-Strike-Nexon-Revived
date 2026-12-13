@@ -12,7 +12,6 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 
 namespace CsnzLauncher
 {
@@ -49,7 +48,7 @@ namespace CsnzLauncher
                 using (var cts = new CancellationTokenSource(TimeSpan.FromSeconds(30)))
                 {
                     var json = await (await c.GetAsync("https://archive.org/metadata/" + Item, cts.Token)).Content.ReadAsStringAsync();
-                    var meta = new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
+                    var meta = MiniJson.Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
                     if (meta.TryGetValue("files", out var files) && files is System.Collections.ArrayList list)
                         foreach (System.Collections.Generic.Dictionary<string, object> f in list)
                         {

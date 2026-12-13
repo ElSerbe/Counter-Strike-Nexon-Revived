@@ -10,7 +10,6 @@ using System.Linq;
 using System.Net.Http;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace CsnzLauncher
@@ -32,7 +31,7 @@ namespace CsnzLauncher
             try
             {
                 if (File.Exists(CacheFile))
-                    return new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<List<NewsItem>>(File.ReadAllText(CacheFile)) ?? new List<NewsItem>();
+                    return MiniJson.Deserialize<List<NewsItem>>(File.ReadAllText(CacheFile)) ?? new List<NewsItem>();
             }
             catch { }
             return new List<NewsItem>();
@@ -47,7 +46,7 @@ namespace CsnzLauncher
                 c.DefaultRequestHeaders.Accept.ParseAdd("application/vnd.github+json");
                 var text = await c.GetStringAsync($"https://api.github.com/repos/{GitHub.Owner}/{GitHub.Repo}/releases?per_page={Count + 4}");
                 var list = new List<NewsItem>();
-                foreach (Dictionary<string, object> r in new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<object[]>(text))
+                foreach (Dictionary<string, object> r in MiniJson.Deserialize<object[]>(text))
                 {
                     if (r.TryGetValue("draft", out var d) && d is bool db && db) continue;
                     if (r.TryGetValue("prerelease", out var p) && p is bool pb && pb) continue;
@@ -65,7 +64,7 @@ namespace CsnzLauncher
                     list.Add(item);
                     if (list.Count == Count) break;
                 }
-                try { File.WriteAllText(CacheFile, new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Serialize(list)); } catch { }
+                try { File.WriteAllText(CacheFile, MiniJson.Serialize(list)); } catch { }
                 return list;
             }
         }

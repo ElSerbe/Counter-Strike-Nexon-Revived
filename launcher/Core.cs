@@ -16,7 +16,6 @@ using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using System.Web.Script.Serialization;
 using Microsoft.Win32;
 
 namespace CsnzLauncher
@@ -72,15 +71,13 @@ namespace CsnzLauncher
         public bool PlayDataOn;              // More > Share my play data: botassist records the player's play (PlayData.cs); off by default
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
 
-        static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
-
         public static Settings Load()
         {
             try
             {
                 if (File.Exists(Paths.SettingsFile))
                 {
-                    var s = Json.Deserialize<Settings>(File.ReadAllText(Paths.SettingsFile)) ?? new Settings();
+                    var s = MiniJson.Deserialize<Settings>(File.ReadAllText(Paths.SettingsFile)) ?? new Settings();
                     if (!s.DetailedLogsDefaulted)
                     {
                         s.DetailedLogs = true; // the user's call (2026-11-24): bug reports need them
@@ -93,7 +90,7 @@ namespace CsnzLauncher
             catch { }
             return new Settings();
         }
-        public void Save() => File.WriteAllText(Paths.SettingsFile, Json.Serialize(this));
+        public void Save() => File.WriteAllText(Paths.SettingsFile, MiniJson.Serialize(this));
 
         public string Token
         {
@@ -193,7 +190,7 @@ namespace CsnzLauncher
                     return await Latest("");
                 }
                 res.EnsureSuccessStatusCode();
-                var json = new JavaScriptSerializer().Deserialize<Dictionary<string, object>>(await res.Content.ReadAsStringAsync());
+                var json = MiniJson.Deserialize<Dictionary<string, object>>(await res.Content.ReadAsStringAsync());
                 var info = new ReleaseInfo { Tag = json["tag_name"] as string, Notes = json.ContainsKey("body") ? json["body"] as string : "" };
                 info.Version = Paths.ParseVersion(info.Tag);
                 foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)json["assets"])
@@ -445,7 +442,7 @@ namespace CsnzLauncher
         public List<Patch> patches = new List<Patch>();
         public List<Extra> files = new List<Extra>();
 
-        public static PatchList Load() => new JavaScriptSerializer { MaxJsonLength = int.MaxValue }.Deserialize<PatchList>(File.ReadAllText(Paths.PatchList));
+        public static PatchList Load() => MiniJson.Deserialize<PatchList>(File.ReadAllText(Paths.PatchList));
     }
 
     public static class Patcher

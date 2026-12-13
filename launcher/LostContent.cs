@@ -4,7 +4,6 @@ using System.IO;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Security.Cryptography;
-using System.Web.Script.Serialization;
 
 namespace CsnzLauncher
 {
@@ -66,7 +65,7 @@ namespace CsnzLauncher
         static Manifest Load()
         {
             var path = Path.Combine(DataDir, "lostcso.json");
-            return File.Exists(path) ? new JavaScriptSerializer().Deserialize<Manifest>(File.ReadAllText(path)) : null;
+            return File.Exists(path) ? MiniJson.Deserialize<Manifest>(File.ReadAllText(path)) : null;
         }
 
         static string Md5Of(string path)
