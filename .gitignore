@@ -61,6 +61,7 @@ dist/
 launcher/bin/
 launcher/obj/
 launcher.json
+launcher-news.json
 launcher-check.txt
 # Steam bridge: build output and runtime files
 mod/tools/steambridge/out/

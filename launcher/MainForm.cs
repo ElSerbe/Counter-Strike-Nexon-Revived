@@ -1,5 +1,6 @@
 // The launcher's window: the game's folder, the installed and the latest version, Update, Play and a few tools.
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
@@ -14,7 +15,12 @@ namespace CsnzLauncher
         readonly Settings settings = Settings.Load();
         readonly Header header = new Header { Dock = DockStyle.Top, Height = 214 };
         readonly Card gameCard = new Card { Title = "Game" };
-        readonly Card logCard = new Card { Title = "Activity" };
+        readonly Card logCard = new Card(); // its title is the two tabs: News (the default) and Activity
+        readonly CardTab newsTab = new CardTab { Text = "News", Selected = true };
+        readonly CardTab logTab = new CardTab { Text = "Activity" };
+        readonly NewsList newsList = new NewsList();
+        readonly RichTextBox newsBox = new RichTextBox { ReadOnly = true, BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.Vertical, DetectUrls = false, TabStop = false };
+        readonly LinkLabel newsLink = new LinkLabel { Text = "Full notes on GitHub ›", AutoSize = true };
         readonly TextBox gameBox = new TextBox { ReadOnly = true };
         readonly Label versionLabel = new Label { AutoSize = true };
         // its right end is the automatic updates switch (green ON / red OFF)
@@ -115,12 +121,34 @@ namespace CsnzLauncher
 
             // the log
             logCard.SetBounds(24, 468, 932, 178);
-            logBox.SetBounds(16, 40, 900, 124);
             Theme.Dark(logBox);
             logBox.BorderStyle = BorderStyle.None;
             logBox.BackColor = Theme.Panel;
             logBox.ForeColor = Color.FromArgb(170, 184, 184);
+            logBox.SetBounds(16, 52, 900, 114);
             logCard.Controls.Add(logBox);
+            // the tabs: News shows the last releases' notes, Activity the log (Play, Update and Patch go to it)
+            newsTab.SetBounds(16, 10, newsTab.PreferredWidth(), 30);
+            logTab.SetBounds(newsTab.Right + 4, 10, logTab.PreferredWidth(), 30);
+            newsTab.Click += (s, e) => ShowNews(true);
+            logTab.Click += (s, e) => ShowNews(false);
+            newsList.SetBounds(16, 52, 196, 114);
+            newsBox.SetBounds(228, 52, 688, 114);
+            newsBox.BackColor = Theme.Panel;
+            newsBox.ForeColor = Color.FromArgb(170, 184, 184);
+            newsBox.HandleCreated += (s, e) => { try { SetWindowTheme(newsBox.Handle, "DarkMode_Explorer", null); } catch { } };
+            newsList.SelectedChanged += (s, e) => ShowNewsItem();
+            newsLink.LinkColor = newsLink.ActiveLinkColor = newsLink.VisitedLinkColor = Theme.Accent;
+            newsLink.BackColor = Theme.Panel;
+            newsLink.Font = Theme.UiFont(12);
+            newsLink.LinkClicked += (s, e) =>
+            {
+                var n = newsList.SelectedIndex >= 0 && newsList.SelectedIndex < newsList.Items.Count ? newsList.Items[newsList.SelectedIndex] : null;
+                try { Process.Start(n?.Url ?? GitHub.PageUrl + "/releases"); } catch { }
+            };
+            logCard.Controls.AddRange(new Control[] { newsTab, logTab, newsList, newsBox, newsLink });
+            newsLink.Location = new Point(916 - newsLink.PreferredWidth, 18);
+            ShowNews(true);
 
             Controls.AddRange(new Control[] { gameCard, playButton, updateButton, patchButton, moreButton, logsButton, picturesButton, logCard, header });
             picturesButton.Click += (s, e) => PicturesClicked();
@@ -314,6 +342,70 @@ namespace CsnzLauncher
                 Log("No music: the game's Bin\\CSOnline.mp3 wasn't found or Windows can't play it (" + Music.LastError + ").");
         }
 
+        // ------------------------------------------------------------ news (the bottom card's News tab)
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string app, string idList);
+
+        void ShowNews(bool news)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke(new Action(() => ShowNews(news)));
+                return;
+            }
+            newsTab.Selected = news;
+            logTab.Selected = !news;
+            newsTab.Invalidate();
+            logTab.Invalidate();
+            logBox.Visible = !news;
+            newsList.Visible = newsBox.Visible = newsLink.Visible = news;
+            if (!news)
+            {
+                logBox.SelectionStart = logBox.TextLength;
+                logBox.ScrollToCaret();
+            }
+        }
+
+        void ShowNewsItem()
+        {
+            int i = newsList.SelectedIndex;
+            News.Render(newsBox, i >= 0 && i < newsList.Items.Count ? newsList.Items[i] : null);
+        }
+
+        void SetNews(List<NewsItem> items)
+        {
+            if (items == null)
+                return;
+            newsList.SetItems(items, Paths.InstalledVersion());
+            RefreshNewsBadge();
+            ShowNewsItem();
+        }
+
+        void RefreshNewsBadge()
+        {
+            newsList.Installed = Paths.InstalledVersion();
+            newsList.Invalidate();
+            newsTab.Badge = newsList.Items.Count(n => newsList.IsNew(n));
+            newsTab.Width = newsTab.PreferredWidth();
+            logTab.Left = newsTab.Right + 4;
+            newsTab.Invalidate();
+        }
+
+        // the saved notes at once, then GitHub's (quietly: offline, the saved ones stay)
+        async Task LoadNews()
+        {
+            SetNews(News.Cached());
+            try
+            {
+                SetNews(await News.Fetch());
+            }
+            catch (Exception ex)
+            {
+                if (newsList.Items.Count == 0)
+                    Log("News: GitHub can't be reached right now (" + ex.Message + ").");
+            }
+        }
+
         // ------------------------------------------------------------ helpers
         void Log(string line)
         {
@@ -341,6 +433,8 @@ namespace CsnzLauncher
         void SetBusy(bool on)
         {
             busy = on;
+            if (on)
+                ShowNews(false);
             updateButton.Enabled = playButton.Enabled = moreButton.Enabled = patchButton.Enabled = picturesButton.Enabled = !on;
             UseWaitCursor = on;
         }
@@ -375,6 +469,7 @@ namespace CsnzLauncher
             if (latest?.Version != null)
                 text += "    Latest on GitHub: v" + latest.Version.ToString(3) + (installed == null || latest.Version > installed ? "  (update available)" : "  (up to date)");
             versionLabel.Text = text + "    Launcher v" + Paths.LauncherVersion.ToString(3);
+            RefreshNewsBadge();
             updateButton.Text = latest != null && (installed == null || latest.Version > installed || latest.Version > Paths.LauncherVersion) ?
                 (installed == null ? "Install" : "Update") : "Check updates";
             RefreshGameState();
@@ -433,6 +528,7 @@ namespace CsnzLauncher
         async Task Startup()
         {
             Log($"Launcher v{Paths.LauncherVersion.ToString(3)} in {Paths.Root}");
+            _ = LoadNews();
             // the previous launcher, renamed by an update (SwapLauncher)
             try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
             // ... and the copy under the old name that moved to this one (MoveToCurrentName)
@@ -1042,6 +1138,7 @@ namespace CsnzLauncher
         {
             if (busy)
                 return false;
+            ShowNews(false); // the log shows what Play does
             if (Paths.InstalledVersion() == null || !File.Exists(Paths.PatchList))
             {
                 DarkBox.Show(this, "The mod isn't installed yet: press Install first.", Text);
