@@ -17034,7 +17034,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..9cf645f 100644
+index 65418d8..d7eb306 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -17044,7 +17044,7 @@ index 65418d8..9cf645f 100644
  #include "serverconfig.h"
  #include "manager/questmanager.h"
  #include "manager/packetmanager.h"
-@@ -6,9 +8,19 @@
+@@ -6,9 +8,21 @@
  #include "manager/itemmanager.h"
  #include "manager/hostmanager.h"
  #include "manager/userdatabase.h"
@@ -17056,6 +17056,8 @@ index 65418d8..9cf645f 100644
 +#include "manager/familynet.h"
 +#include "manager/missionmanager.h"
 +#include "manager/channelmanager.h"
++
++int64_t LevelStepExp(int level); // user.cpp: the EXP from a level to the next
  
  #include "user/userinventoryitem.h"
  
@@ -17064,7 +17066,7 @@ index 65418d8..9cf645f 100644
  using namespace std;
  
  CGameMatchUserStat::CGameMatchUserStat()
-@@ -19,6 +31,7 @@ CGameMatchUserStat::CGameMatchUserStat()
+@@ -19,6 +33,7 @@ CGameMatchUserStat::CGameMatchUserStat()
  	m_nDeaths = 0;
  	m_nPointsEarned = 0;
  	m_nBonusPointsEarned = 0;
@@ -17072,7 +17074,7 @@ index 65418d8..9cf645f 100644
  	m_nExpEarned = 0;
  	m_nBonusExpEarned = 0;
  	m_nItemBonusPoints = 0;
-@@ -209,6 +222,7 @@ void CGameMatch::Connect(IUser* user)
+@@ -209,6 +224,7 @@ void CGameMatch::Connect(IUser* user)
  	{
  		CGameMatchUserStat* userStat = new CGameMatchUserStat();
  		userStat->m_pUser = user;
@@ -17080,7 +17082,7 @@ index 65418d8..9cf645f 100644
  
  		m_UserStats.push_back(userStat);
  	}
-@@ -220,6 +234,18 @@ void CGameMatch::Disconnect(IUser* user)
+@@ -220,6 +236,18 @@ void CGameMatch::Disconnect(IUser* user)
  	if (stat)
  	{
  		g_QuestManager.OnGameMatchLeave(user, stat->m_TempQuestProgress, stat->m_TempQuestEventProgress);
@@ -17099,7 +17101,7 @@ index 65418d8..9cf645f 100644
  
  		delete stat;
  		m_UserStats.erase(remove(begin(m_UserStats), end(m_UserStats), stat), end(m_UserStats));
-@@ -271,6 +297,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
+@@ -271,6 +299,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
  	if (stat)
  	{
  		stat->UpdateKillsCount(kills);
@@ -17108,7 +17110,7 @@ index 65418d8..9cf645f 100644
  	}
  }
  
-@@ -292,7 +320,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -292,7 +322,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  
  	// don't count player suicide
  	if (killEvent.killerUserID != killEvent.victimUserID)
@@ -17124,7 +17126,7 @@ index 65418d8..9cf645f 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -315,23 +351,75 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -315,23 +353,75 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
@@ -17210,7 +17212,7 @@ index 65418d8..9cf645f 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +428,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +430,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -17300,7 +17302,7 @@ index 65418d8..9cf645f 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,6 +527,10 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,6 +529,10 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -17311,7 +17313,7 @@ index 65418d8..9cf645f 100644
  	g_QuestManager.OnBombExplode(stat, this);
  }
  
-@@ -365,6 +540,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,6 +542,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -17324,7 +17326,7 @@ index 65418d8..9cf645f 100644
  	g_QuestManager.OnBombDefuse(stat, this);
  }
  
-@@ -374,6 +555,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,6 +557,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -17332,7 +17334,7 @@ index 65418d8..9cf645f 100644
  	g_QuestManager.OnHostageEscape(stat, this);
  }
  
-@@ -383,14 +565,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +567,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -17378,7 +17380,7 @@ index 65418d8..9cf645f 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +618,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +620,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -17449,7 +17451,7 @@ index 65418d8..9cf645f 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -430,10 +702,81 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -430,10 +704,81 @@ void CGameMatch::OnKiteKill(IUser* user)
  
  void CGameMatch::OnGameMatchEnd()
  {
@@ -17531,7 +17533,7 @@ index 65418d8..9cf645f 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +875,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +877,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -17539,7 +17541,7 @@ index 65418d8..9cf645f 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +883,30 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +885,30 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -17572,7 +17574,7 @@ index 65418d8..9cf645f 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +965,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +967,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -17583,7 +17585,34 @@ index 65418d8..9cf645f 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +991,14 @@ void CGameMatch::ApplyGameResult()
+ 		}
++
++		// offline build: the high levels. A level step grows to millions of EXP (106 -> 107 is 3.4 million) while a
++		// match gives at most 9999 (the result's EXP is 16 bits) plus its bonuses, so from about level 70 a level took
++		// hundreds of matches and players thought it stuck (#211). Past 25 full matches' worth a level, the match's EXP
++		// grows with the step, as bonus EXP (32 bits on the result screen): a level in about 25 matches like this one.
++		if (user)
++		{
++			const int64_t perLevel = 9999LL * 25;
++			int level = user->GetCharacter(UFLAG_LOW_LEVEL).level;
++			int64_t step = LevelStepExp(level);
++			if (step > perLevel)
++			{
++				int64_t total = (int64_t)stat->m_nExpEarned + stat->m_nBonusExpEarned;
++				int64_t extra = (int64_t)((double)total * ((double)step / perLevel - 1.0));
++				if (extra > 0)
++				{
++					int64_t bonus = (int64_t)stat->m_nBonusExpEarned + extra;
++					stat->m_nBonusExpEarned = (int)(bonus > 2000000000LL ? 2000000000LL : bonus);
++					Logger().Info("GameMatch: user %d level %d (next level in %lld EXP): EXP x%.1f, %lld -> %lld\n", user->GetID(), level,
++						(long long)step, (double)step / perLevel, (long long)total, (long long)total + extra);
++				}
++			}
++		}
+ 		if (stat->m_nPointsEarned > 9999)
+ 		{
+ 			stat->m_nPointsEarned = 9999;
+@@ -623,9 +1016,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -18985,7 +19014,7 @@ index d15aa0c..dd80aea 160000
 -Subproject commit d15aa0c3789fdd6765b010886a09e9eac021b06f
 +Subproject commit dd80aeab4293d1e11e31af20fabfd538d88625ef-dirty
 diff --git a/src/user/user.cpp b/src/user/user.cpp
-index 079d40e..a07c3a1 100644
+index 079d40e..80a210d 100644
 --- a/src/user/user.cpp
 +++ b/src/user/user.cpp
 @@ -2,6 +2,7 @@
@@ -19039,7 +19068,7 @@ index 079d40e..a07c3a1 100644
  	character.titles[slot] = titleID;
  
  	g_UserDatabase.UpdateCharacter(m_nID, character);
-@@ -434,10 +444,32 @@ void CUser::UpdateChatColor(int chatColorID)
+@@ -434,10 +444,41 @@ void CUser::UpdateChatColor(int chatColorID)
  	UpdateClientUserInfo(character);
  }
  
@@ -19049,6 +19078,15 @@ index 079d40e..a07c3a1 100644
 +int64_t CUser::MaxLevelExp()
 +{
 +	return ExpToLvlUp().back();
++}
++
++// offline build: the EXP from a level to the next one (0 at the last level); GameMatch scales the high levels' EXP
++int64_t LevelStepExp(int level)
++{
++	const vector<int64_t>& t = ExpToLvlUp(); // level n is reached at t[n - 2]
++	if (level < 1 || level - 1 >= (int)t.size())
++		return 0;
++	return t[level - 1] - (level >= 2 ? t[level - 2] : 0);
 +}
 +
  int CUser::CheckForLvlUp(int64_t exp)
@@ -19073,7 +19111,7 @@ index 079d40e..a07c3a1 100644
  	{
  		100, 250, 572, 1179, 2000, 3000, 4200, 6073, 8692, 11491, 14488, 17692, 21112, 24775, 28762,
  		33109, 37852, 43018, 48652, 54790, 61477, 68767, 76714, 85381, 94822, 105118, 116341, 128572, 141901, 156562,
-@@ -464,16 +496,7 @@ int CUser::CheckForLvlUp(int64_t exp)
+@@ -464,16 +505,7 @@ int CUser::CheckForLvlUp(int64_t exp)
  		1001794253, 1014147369, 1026624017, 1039225430, 1051952858, 1064807561, 1077790810, 1090903892, 1104148104,
  		1117524759, 1131035180, 1144680706, 1158462686, 1172382487
  	};
