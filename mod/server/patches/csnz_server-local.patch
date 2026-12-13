@@ -1392,11 +1392,12 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..4220e5d 100644
+index 35561e8..70c079d 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
-@@ -1,4 +1,9 @@
+@@ -1,4 +1,10 @@
  #include "channelmanager.h"
++#include <set>
 +#include "transfer.h"
 +#include "roomoptions.h"
 +#include "redeemcodes.h"
@@ -1405,7 +1406,7 @@ index 35561e8..4220e5d 100644
  
  #include "itemmanager.h"
  #include "packetmanager.h"
-@@ -8,6 +13,7 @@
+@@ -8,6 +14,7 @@
  #include "dedicatedservermanager.h"
  
  #include "user/userinventoryitem.h"
@@ -1413,7 +1414,7 @@ index 35561e8..4220e5d 100644
  
  #include "csvtable.h"
  #include "serverconfig.h"
-@@ -21,7 +27,7 @@ using namespace std;
+@@ -21,7 +28,7 @@ using namespace std;
  CChannelManager g_ChannelManager;
  
  // TODO: Should we implement multi channels?
@@ -1422,7 +1423,7 @@ index 35561e8..4220e5d 100644
  {
  }
  
-@@ -83,6 +89,203 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
+@@ -83,6 +90,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
  	return true;
  }
  
@@ -1443,8 +1444,19 @@ index 35561e8..4220e5d 100644
 +	time_t at;
 +};
 +static std::vector<PendingQuickStart> g_PendingQuickStarts;
++static std::set<int> g_TutorialRooms; // rooms the Tutorial window's Zombie button made
 +static const int QUICKSTART_PLAYERS = 10;       // the player and its AI players, at most the mode's maximum
 +static const int QUICKSTART_START_DELAY = 3;    // seconds in the room before the match starts
++
++bool CChannelManager::IsTutorialRoom(int roomID, bool take)
++{
++	auto it = g_TutorialRooms.find(roomID);
++	if (it == g_TutorialRooms.end())
++		return false;
++	if (take)
++		g_TutorialRooms.erase(it);
++	return true;
++}
 +
 +bool CChannelManager::OnQuickStartPacket(CReceivePacket* msg, IExtendedSocket* socket)
 +{
@@ -1566,7 +1578,7 @@ index 35561e8..4220e5d 100644
 +	settings->winLimit = 0;
 +	settings->killLimit = 0;
 +	settings->LoadDefaultSettings(mode, mapId);
-+	settings->roomName = "Quick Start";
++	settings->roomName = ownRoom ? "Zombie Tutorial" : "Quick Start";
 +	settings->password = "";
 +
 +	IRoom* room = channel->CreateRoom(user, settings);
@@ -1593,6 +1605,10 @@ index 35561e8..4220e5d 100644
 +		bots++;
 +	}
 +
++	if (ownRoom)
++		g_TutorialRooms.insert(room->GetID());
++	else
++		g_TutorialRooms.erase(room->GetID()); // a room ID used again
 +	g_PendingQuickStarts.push_back({ user->GetID(), room->GetID(), time(NULL) + QUICKSTART_START_DELAY });
 +	g_QuickStartAt[user->GetID()] = time(NULL);
 +	Logger().Info("Quick Start: '%s' got a new room %d, mode %d, map %d, %d AI players; the match starts in %d s\n",
@@ -1626,7 +1642,7 @@ index 35561e8..4220e5d 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -118,10 +321,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+@@ -118,10 +337,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
  	case InRoomType::UserInviteRequest:
  		return OnUserInviteRequest(msg, user);
  	case InRoomType::RoomListRequest:
@@ -1700,7 +1716,7 @@ index 35561e8..4220e5d 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +644,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +660,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -1714,7 +1730,7 @@ index 35561e8..4220e5d 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +713,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +729,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -1773,7 +1789,7 @@ index 35561e8..4220e5d 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -1246,6 +1568,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1584,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -1783,7 +1799,7 @@ index 35561e8..4220e5d 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1595,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1611,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -1880,7 +1896,7 @@ index 35561e8..4220e5d 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1704,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1720,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -1936,7 +1952,7 @@ index 35561e8..4220e5d 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1855,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1871,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -1946,7 +1962,7 @@ index 35561e8..4220e5d 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1912,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1928,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -1969,7 +1985,7 @@ index 35561e8..4220e5d 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +1979,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +1995,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -1980,7 +1996,7 @@ index 35561e8..4220e5d 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2187,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2203,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2025,7 +2041,7 @@ index 35561e8..4220e5d 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2300,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2316,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2033,7 +2049,7 @@ index 35561e8..4220e5d 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2309,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2325,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2044,7 +2060,7 @@ index 35561e8..4220e5d 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2439,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2455,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2058,7 +2074,7 @@ index 35561e8..4220e5d 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2612,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2628,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -2068,7 +2084,7 @@ index 35561e8..4220e5d 100644
  	rooms.erase(
  		remove_if(
 diff --git a/src/manager/channelmanager.h b/src/manager/channelmanager.h
-index ab4039d..9e2b075 100644
+index ab4039d..a123042 100644
 --- a/src/manager/channelmanager.h
 +++ b/src/manager/channelmanager.h
 @@ -18,6 +18,8 @@ public:
@@ -2080,7 +2096,7 @@ index ab4039d..9e2b075 100644
  	bool OnRoomListPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnLobbyMessage(CReceivePacket* msg, IExtendedSocket* socket, IUser* user);
  	bool OnWhisperMessage(CReceivePacket* msg, IUser* user);
-@@ -27,13 +29,18 @@ public:
+@@ -27,13 +29,22 @@ public:
  
  	class CChannelServer* GetServerByIndex(int index);
  	void JoinChannel(IUser* user, int channelServerID, int channelID, bool transfer);
@@ -2095,12 +2111,16 @@ index ab4039d..9e2b075 100644
 +	// offline build: public, the room's chat and botassist's /api/chatcommand (a match's chat) use it too
  	bool OnCommandHandler(IExtendedSocket* socket, IUser* user, const std::string& message);
  
++	// offline build: a room the Tutorial window's Zombie button made (room request 26); its match counts for the
++	// tutorial's "Zombie Experience". Taken (forgotten) when asked with take = true.
++	bool IsTutorialRoom(int roomID, bool take = false);
++
 +private:
 +
  	bool OnNewRoomRequest(CReceivePacket* msg, IUser* user);
  	bool OnJoinRoomRequest(CReceivePacket* msg, IUser* user);
  	bool OnLeaveRoomRequest(IUser* user);
-@@ -49,6 +56,7 @@ private:
+@@ -49,6 +60,7 @@ private:
  	bool OnRoomKickClanRequest(CReceivePacket* msg, IUser* user);
  	bool OnRoomNoticeClanRequest(CReceivePacket* msg, IUser* user);
  	bool OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user);
@@ -17014,7 +17034,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..49d8d5b 100644
+index 65418d8..9cf645f 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -17024,7 +17044,7 @@ index 65418d8..49d8d5b 100644
  #include "serverconfig.h"
  #include "manager/questmanager.h"
  #include "manager/packetmanager.h"
-@@ -6,9 +8,18 @@
+@@ -6,9 +8,19 @@
  #include "manager/itemmanager.h"
  #include "manager/hostmanager.h"
  #include "manager/userdatabase.h"
@@ -17035,6 +17055,7 @@ index 65418d8..49d8d5b 100644
 +#include "manager/guestprofile.h"
 +#include "manager/familynet.h"
 +#include "manager/missionmanager.h"
++#include "manager/channelmanager.h"
  
  #include "user/userinventoryitem.h"
  
@@ -17043,7 +17064,7 @@ index 65418d8..49d8d5b 100644
  using namespace std;
  
  CGameMatchUserStat::CGameMatchUserStat()
-@@ -19,6 +30,7 @@ CGameMatchUserStat::CGameMatchUserStat()
+@@ -19,6 +31,7 @@ CGameMatchUserStat::CGameMatchUserStat()
  	m_nDeaths = 0;
  	m_nPointsEarned = 0;
  	m_nBonusPointsEarned = 0;
@@ -17051,7 +17072,7 @@ index 65418d8..49d8d5b 100644
  	m_nExpEarned = 0;
  	m_nBonusExpEarned = 0;
  	m_nItemBonusPoints = 0;
-@@ -209,6 +221,7 @@ void CGameMatch::Connect(IUser* user)
+@@ -209,6 +222,7 @@ void CGameMatch::Connect(IUser* user)
  	{
  		CGameMatchUserStat* userStat = new CGameMatchUserStat();
  		userStat->m_pUser = user;
@@ -17059,7 +17080,7 @@ index 65418d8..49d8d5b 100644
  
  		m_UserStats.push_back(userStat);
  	}
-@@ -220,6 +233,18 @@ void CGameMatch::Disconnect(IUser* user)
+@@ -220,6 +234,18 @@ void CGameMatch::Disconnect(IUser* user)
  	if (stat)
  	{
  		g_QuestManager.OnGameMatchLeave(user, stat->m_TempQuestProgress, stat->m_TempQuestEventProgress);
@@ -17078,7 +17099,7 @@ index 65418d8..49d8d5b 100644
  
  		delete stat;
  		m_UserStats.erase(remove(begin(m_UserStats), end(m_UserStats), stat), end(m_UserStats));
-@@ -271,6 +296,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
+@@ -271,6 +297,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
  	if (stat)
  	{
  		stat->UpdateKillsCount(kills);
@@ -17087,7 +17108,7 @@ index 65418d8..49d8d5b 100644
  	}
  }
  
-@@ -292,7 +319,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -292,7 +320,15 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  
  	// don't count player suicide
  	if (killEvent.killerUserID != killEvent.victimUserID)
@@ -17103,7 +17124,7 @@ index 65418d8..49d8d5b 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -315,23 +350,75 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -315,23 +351,75 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
@@ -17189,7 +17210,7 @@ index 65418d8..49d8d5b 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +427,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +428,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -17279,7 +17300,7 @@ index 65418d8..49d8d5b 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,6 +526,10 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,6 +527,10 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -17290,7 +17311,7 @@ index 65418d8..49d8d5b 100644
  	g_QuestManager.OnBombExplode(stat, this);
  }
  
-@@ -365,6 +539,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,6 +540,12 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -17303,7 +17324,7 @@ index 65418d8..49d8d5b 100644
  	g_QuestManager.OnBombDefuse(stat, this);
  }
  
-@@ -374,6 +554,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,6 +555,7 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -17311,7 +17332,7 @@ index 65418d8..49d8d5b 100644
  	g_QuestManager.OnHostageEscape(stat, this);
  }
  
-@@ -383,14 +564,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +565,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -17357,7 +17378,7 @@ index 65418d8..49d8d5b 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +617,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +618,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -17428,7 +17449,7 @@ index 65418d8..49d8d5b 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -430,10 +701,78 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -430,10 +702,81 @@ void CGameMatch::OnKiteKill(IUser* user)
  
  void CGameMatch::OnGameMatchEnd()
  {
@@ -17442,7 +17463,10 @@ index 65418d8..49d8d5b 100644
  
 +	// offline build: the Zombie Scenario tutorial (zs_zombieux, map 144) won: the tutorial window's "Zombie
 +	// Experience" (bit 0) for everyone who played it
-+	if (m_nMapID == 144 && m_nCtWinCount > 0)
++	// The Tutorial window's Zombie button gives a Zombie match with AI players (mode 24, room request 26): finishing
++	// it counts too, won or not (#155)
++	bool tutorialRoom = m_pParentRoom && g_ChannelManager.IsTutorialRoom(m_pParentRoom->GetID(), true);
++	if ((m_nMapID == 144 && m_nCtWinCount > 0) || tutorialRoom)
 +		for (auto stat : m_UserStats)
 +			if (stat->m_pUser)
 +				g_MissionManager.OnTutorialUpdate(stat->m_pUser, 1 << 0);
@@ -17507,7 +17531,7 @@ index 65418d8..49d8d5b 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +871,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +875,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -17515,7 +17539,7 @@ index 65418d8..49d8d5b 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +879,30 @@ void CGameMatch::CalculateGameResult()
+@@ -541,8 +883,30 @@ void CGameMatch::CalculateGameResult()
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
  
@@ -17548,7 +17572,7 @@ index 65418d8..49d8d5b 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,6 +961,10 @@ void CGameMatch::CalculateGameResult()
+@@ -601,6 +965,10 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -17559,7 +17583,7 @@ index 65418d8..49d8d5b 100644
  		if (stat->m_nExpEarned > 9999)
  		{
  			stat->m_nExpEarned = 9999;
-@@ -623,9 +987,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +991,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
