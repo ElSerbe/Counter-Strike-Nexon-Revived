@@ -57,6 +57,8 @@ namespace CsnzLauncher
 
         public static void DpiAware(string game, Logger log)
         {
+            if (Wine.Running)
+                return; // Wine doesn't scale the game's picture this way (and the flag is the prefix's registry, not Linux's)
             var exe = GameExe(game);
             try
             {
