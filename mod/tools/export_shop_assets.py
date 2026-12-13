@@ -417,7 +417,10 @@ def export_models(items, wanted, available, tmp):
             skin_textures[name] = textures
             index[key] = {"weapon": name}
         else:
-            print(f"skin {res}: no texture found for {base} with prefix {prefix}")
+            # (one known case: y24s1nataknife has no prefixed textures in any copy of the game, issue #130; the plain
+            # model is used. Only shown with --verbose)
+            if "--verbose" in sys.argv:
+                print(f"skin {res}: no texture found for {base} with prefix {prefix}")
     # CSO keeps the real pictures of "#WWWHHH..." textures in models/texture/
     external = {f"models/texture/{t['name']}" for m, _ in models.values() for t in mdl_export.textures(m) if t["external"]}
     # (asked for even when not in the .nar index: packs have no file list)
@@ -650,7 +653,9 @@ def main():
     print(f"{len(model_index['items'])} items with a 3D model -> {MODEL_DIR}")
     print(f"{promos} promotional pictures -> {PROMO_DIR}")
     missing = [i for i in wanted if i not in icon_paths]
-    if missing:
+    # (items that have no picture in any copy of the game: the shop draws its placeholder. Only shown with --verbose,
+    # issue #130: players took it for an error)
+    if missing and "--verbose" in sys.argv:
         print("no icon in the game files for:", missing[:40])
 
 
