@@ -21,14 +21,28 @@ body:
     validations:
       required: true
 
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Where do you play?
+      description: Linux and the Steam Deck run the game through Wine/Proton, which can behave differently from Windows.
+      options:
+        - Windows
+        - Linux (Wine/Proton)
+        - Steam Deck (Proton)
+        - Other (say which below)
+    validations:
+      required: true
+
   - type: textarea
     id: details
     attributes:
-      label: Versions, Windows, game mode and map
-      description: Filled in by the launcher (launcher and mod version, Windows, where the game came from, the last match).
+      label: Versions, system, game mode and map
+      description: Filled in by the launcher (launcher and mod version, Windows or Wine/Proton, where the game came from, the last match).
       placeholder: |
         Launcher v1.1.45, mod 1.1.45
         Windows 10.0.19045 (64-bit)
+        Runs on: Windows
         Last match: mode 15, map de_dust2
 
   - type: textarea

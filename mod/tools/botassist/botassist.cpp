@@ -9930,7 +9930,9 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         if (slash)
             slash[1] = 0;
         LoadSettings();
-        Log("botassist loaded (%s)", cfg.enabled ? "enabled" : "disabled in botassist.ini");
+        char platform[160];
+        PlatformText(platform, sizeof(platform)); // Windows, or Wine/Proton (Linux, Steam Deck): for problem reports
+        Log("botassist loaded (%s), %s", cfg.enabled ? "enabled" : "disabled in botassist.ini", platform);
         CreateThread(NULL, 0, Watcher, NULL, 0, NULL);
         if (cfg.enabled)
         {

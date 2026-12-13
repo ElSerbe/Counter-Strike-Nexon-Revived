@@ -44,6 +44,13 @@ namespace CsnzLauncher
             return text;
         }
 
+        // a Steam Deck: SteamOS's Steam sets SteamDeck=1 for the games and programs it starts
+        public static bool SteamDeck => Running && Environment.GetEnvironmentVariable("SteamDeck") == "1";
+
+        // for problem reports and logs: "Windows", or "Linux through Wine/Proton (...)", with the Steam Deck said
+        public static string Platform() =>
+            !Running ? "Windows" : (SteamDeck ? "Steam Deck" : "Linux") + " through Wine/Proton (" + Describe() + ")";
+
         // a Linux path as the prefix sees it: drive Z: is Linux's root in Wine and Proton
         public static string FromLinux(string path) => path.StartsWith("/") ? "Z:" + path.Replace('/', '\\') : path;
 

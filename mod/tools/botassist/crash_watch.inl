@@ -620,6 +620,30 @@ static void CrashWatchTick()
     }
 }
 
+// Where the game runs, for the logs and problem reports: "Windows", or Wine/Proton on Linux (a Steam Deck, Winlator...).
+// Wine's ntdll.dll has exports Windows' doesn't (wine_get_version); SteamOS's Steam sets SteamDeck=1 on a Deck.
+static void PlatformText(char* out, int size)
+{
+    typedef const char* (__cdecl* WineVersionFn)();
+    typedef void (__cdecl* WineHostFn)(const char**, const char**);
+    HMODULE nt = GetModuleHandleA("ntdll.dll");
+    WineVersionFn ver = nt ? (WineVersionFn)GetProcAddress(nt, "wine_get_version") : nullptr;
+    if (!ver)
+    {
+        wnsprintfA(out, size, "Windows");
+        return;
+    }
+    const char* sys = "?";
+    const char* rel = "?";
+    WineHostFn host = (WineHostFn)GetProcAddress(nt, "wine_get_host_version");
+    if (host)
+        host(&sys, &rel);
+    char deck[8] = "";
+    GetEnvironmentVariableA("SteamDeck", deck, sizeof(deck));
+    wnsprintfA(out, size, "Wine/Proton %s on %s %s%s", ver(), sys ? sys : "?", rel ? rel : "?",
+               deck[0] == '1' ? " (Steam Deck)" : "");
+}
+
 static void InstallGameCrashWatch()
 {
     static bool done = false;
@@ -633,9 +657,10 @@ static void InstallGameCrashWatch()
     g_prevFilter = SetUnhandledExceptionFilter(GameCrashFilter);
     SYSTEMTIME t;
     GetLocalTime(&t);
-    char line[160];
-    wnsprintfA(line, sizeof(line), "\r\n[%04d-%02d-%02d %02d:%02d:%02d] ===== game started, crash watch on (botassist %s)\r\n",
-               t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, __DATE__);
+    char line[320], platform[160];
+    PlatformText(platform, sizeof(platform));
+    wnsprintfA(line, sizeof(line), "\r\n[%04d-%02d-%02d %02d:%02d:%02d] ===== game started, crash watch on (botassist %s, %s)\r\n",
+               t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, __DATE__, platform);
     CrashWrite(line);
     Log("crash watch: the game's crashes and hangs go to botassist_crash.log%s", g_miniDump ? " (with dumps)" : "");
 }

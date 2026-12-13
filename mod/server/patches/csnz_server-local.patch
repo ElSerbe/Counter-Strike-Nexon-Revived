@@ -18773,18 +18773,21 @@ index d2a28c1..77b560e 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..61b064f 100644
+index b7b0aaa..8bfa4fd 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
-@@ -1,4 +1,7 @@
+@@ -1,4 +1,10 @@
 +#include <chrono>
 +#include <thread>
++#ifdef _WIN32
++#include <windows.h>
++#endif
  #include "serverinstance.h"
 +#include "manager/transfer.h"
  
  #include "manager/packetmanager.h"
  #include "manager/usermanager.h"
-@@ -11,6 +14,8 @@
+@@ -11,6 +17,8 @@
  #include "manager/dedicatedservermanager.h"
  #include "manager/questmanager.h"
  #include "manager/minigamemanager.h"
@@ -18793,7 +18796,7 @@ index b7b0aaa..61b064f 100644
  #include "manager/clanmanager.h"
  #include "manager/rankmanager.h"
  #include "manager/voxelmanager.h"
-@@ -100,7 +105,7 @@ bool CServerInstance::Init()
+@@ -100,13 +108,32 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -18802,7 +18805,32 @@ index b7b0aaa..61b064f 100644
  	Logger().Info("Server build: %s, %s\n", build_number(),
  #ifdef PUBLIC_RELEASE
  		"Public Release");
-@@ -222,11 +227,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+ #else
+ 		"Private Release");
+ #endif
++#ifdef _WIN32
++	// offline build: Windows, or Wine/Proton (Linux, Steam Deck): for problem reports (Wine's ntdll.dll has wine_get_version)
++	{
++		typedef const char* (__cdecl* WineVersionFn)();
++		typedef void (__cdecl* WineHostFn)(const char**, const char**);
++		HMODULE nt = GetModuleHandleA("ntdll.dll");
++		WineVersionFn ver = nt ? (WineVersionFn)(void*)GetProcAddress(nt, "wine_get_version") : nullptr;
++		WineHostFn host = nt ? (WineHostFn)(void*)GetProcAddress(nt, "wine_get_host_version") : nullptr;
++		const char* sys = "?";
++		const char* rel = "?";
++		if (ver && host)
++			host(&sys, &rel);
++		const char* deck = getenv("SteamDeck");
++		if (ver)
++			Logger().Info("Runs on: Wine/Proton %s on %s %s%s\n", ver(), sys ? sys : "?", rel ? rel : "?", deck && deck[0] == '1' ? " (Steam Deck)" : "");
++		else
++			Logger().Info("Runs on: Windows\n");
++	}
++#endif
+ 
+ 	m_bIsServerActive = true;
+ 
+@@ -222,11 +249,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -18814,7 +18842,7 @@ index b7b0aaa..61b064f 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +238,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +260,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -18826,7 +18854,7 @@ index b7b0aaa..61b064f 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +252,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +274,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -18843,7 +18871,7 @@ index b7b0aaa..61b064f 100644
  	}
  }
  
-@@ -305,7 +310,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +332,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -18858,7 +18886,7 @@ index b7b0aaa..61b064f 100644
  
  		// TODO: ignore empty line?
  
-@@ -351,6 +362,12 @@ void CServerInstance::OnEvent()
+@@ -351,6 +384,12 @@ void CServerInstance::OnEvent()
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
@@ -18871,7 +18899,7 @@ index b7b0aaa..61b064f 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +379,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +401,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -18881,7 +18909,7 @@ index b7b0aaa..61b064f 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +394,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +416,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -18891,7 +18919,7 @@ index b7b0aaa..61b064f 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +422,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +444,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -18902,7 +18930,7 @@ index b7b0aaa..61b064f 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +441,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +463,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;

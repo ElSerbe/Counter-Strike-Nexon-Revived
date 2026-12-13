@@ -63,6 +63,7 @@ namespace CsnzLauncher
             {
                 "Launcher v" + Paths.LauncherVersion.ToString(3) + ", mod " + (Paths.InstalledVersion()?.ToString(3) ?? "not installed"),
                 LogBundle.WindowsName(),
+                "Runs on: " + Wine.Platform(),
             };
             if (GameLocator.IsGame(game))
                 lines.Add("Game: " + (string.IsNullOrEmpty(GameLocator.BuildId(game)) ? "archive.org copy" : "Steam, build " + GameLocator.BuildId(game)));

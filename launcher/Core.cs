@@ -1220,6 +1220,7 @@ namespace CsnzLauncher
             sb.AppendLine("Counter-Strike Nexon: Revived - logs of the last session, " + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
             sb.AppendLine("launcher v" + Paths.LauncherVersion.ToString(3) + ", mod " + (Paths.InstalledVersion()?.ToString(3) ?? "not installed") +
                 ", " + WindowsName());
+            sb.AppendLine("runs on: " + Wine.Platform());
             var game = settings.GamePath;
             bool hasGame = GameLocator.IsGame(game);
             sb.AppendLine("game: " + (hasGame ? game + ", Steam build " + GameLocator.BuildId(game) : "not found"));
