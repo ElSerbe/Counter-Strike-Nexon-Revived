@@ -65,7 +65,7 @@ Handy extras in the launcher:
   game (which asks for administrator rights itself), and stops the server when the game closes.
 - **Store assets:** runs the mod's Python scripts on your game's files. Without Python, it offers to download the newest
   installer from python.org (checked to be signed by the Python Software Foundation) and installs it for your Windows
-  user only, then adds the `pefile` package.
+  user only. The asset exporter does not need pip or any extra Python packages.
 - **Under the game's folder** it shows the game's state (original, patched, or not matching this release) and a
   **Patch the game** / **Unpatch (original game)** button: unpatching puts the original files back and takes the
   mod's files out of `Bin` (keeping your `botassist.ini`). If a backup is missing it offers Steam's *Verify integrity
@@ -114,7 +114,8 @@ and pick it in Properties > Compatibility. Proton 11.0 and Proton Experimental s
 **With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
 Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
 Linux's Steam libraries (an SD card's too), and the game plays without Steam (online play goes through the online
-lobby; Steam itself isn't used under Proton yet).
+lobby; Steam itself isn't used under Proton yet). **Store assets** uses Python in the launcher's Proton prefix so it can
+run the Windows archive reader there. It does not need pip.
 
 **Without the launcher.** Unzip `CSNZ-Revived-<version>.zip` into a folder, for example `~/csnz`, and put this in the
 game's Properties > General > Launch Options:

@@ -1723,6 +1723,9 @@ namespace CsnzLauncher
 
         public static bool HasPython() => FindPython(out _) != null;
 
+        // Older mod releases still import pefile; the current exporter uses only the standard library.
+        static bool NeedsPefile() => !File.Exists(Path.Combine(Paths.Mod, "tools", "pe_image.py"));
+
         // the newest Python 3 with a Windows installer on python.org (newer folders can hold only previews)
         public static (Version version, string url) LatestPython()
         {
@@ -1785,8 +1788,9 @@ namespace CsnzLauncher
                 throw new Exception("The Python installer isn't signed by the Python Software Foundation" + (signer != null ? " (" + signer + ")" : "") + ": not run.");
             }
             log($"Installing Python {version} for your Windows user (a minute or two, no window)...");
+            int includePip = !Wine.Running || NeedsPefile() ? 1 : 0;
             var psi = new ProcessStartInfo(file, "/quiet InstallAllUsers=0 PrependPath=1 Include_launcher=1 InstallLauncherAllUsers=0 " +
-                                                 "Include_pip=1 Include_test=0 Include_doc=0 Shortcuts=0") { UseShellExecute = false, CreateNoWindow = true };
+                                                 $"Include_pip={includePip} Include_test=0 Include_doc=0 Shortcuts=0") { UseShellExecute = false, CreateNoWindow = true };
             using (var p = Process.Start(psi))
             {
                 p.WaitForExit();
@@ -1806,7 +1810,7 @@ namespace CsnzLauncher
                 throw new Exception("Python 3 isn't installed: press Store assets to let the launcher install it, or get it from https://www.python.org/downloads/.\n" +
                                     "Without these pictures the in-game shop and profile pages show no item images; everything else works.");
             log("Python: " + py);
-            if (Run(py, pre + "-c \"import pefile\"", _ => { }) != 0)
+            if (NeedsPefile() && Run(py, pre + "-c \"import pefile\"", _ => { }) != 0)
             {
                 log("Installing the Python package pefile...");
                 if (Run(py, pre + "-m pip install --user --disable-pip-version-check pefile", log) != 0)

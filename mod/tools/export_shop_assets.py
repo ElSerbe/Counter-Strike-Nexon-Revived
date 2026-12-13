@@ -31,6 +31,7 @@ import zlib
 
 import mdl_export
 import nar_index
+from pe_image import read_pe32
 
 MOD = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # the game folder (the one with Bin and Data): CSNZ_GAME, set by the launcher, or the developer's install
@@ -208,12 +209,7 @@ def weapon_anim_extensions():
     """{"models/p_x.mdl": "rifle", ...}: the player animation each weapon uses, read from mp.dll. Every weapon's
     Deploy calls DefaultDeploy(v_model, p_model, anim, anim_extension, ...), so the extension string is pushed
     right before the p_ model path."""
-    import pefile
-    pe = pefile.PE(os.path.join(GAME, "Bin", "mp.dll"), fast_load=True)
-    base = pe.OPTIONAL_HEADER.ImageBase
-    img = pe.get_memory_mapped_image()
-    text = next(sec for sec in pe.sections if sec.Name.startswith(b".text"))
-    code = img[text.VirtualAddress:text.VirtualAddress + text.Misc_VirtualSize]
+    base, img, code = read_pe32(os.path.join(GAME, "Bin", "mp.dll"))
     cache = {}
 
     def string_at(va):
@@ -283,10 +279,7 @@ def skin_redirects():
     """hw.dll's weapon skin table: virtual model -> (base model, texture prefix), e.g.
     models/p_y19s4tar21.mdl -> (models/p_tar21.mdl, "@y19s4tar21_"). The game loads the base model and swaps each
     texture for models/texture/<prefix><texture name> when that file exists."""
-    import pefile
-    pe = pefile.PE(os.path.join(GAME, "Bin", "hw.dll"), fast_load=True)
-    base = pe.OPTIONAL_HEADER.ImageBase
-    img = pe.get_memory_mapped_image()
+    base, img, _ = read_pe32(os.path.join(GAME, "Bin", "hw.dll"))
 
     def string_at(va):
         o = va - base
