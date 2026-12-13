@@ -5935,6 +5935,19 @@ index 0000000..b5024a4
 +	CUserCharacter character = user->GetCharacter(UFLAG_LOW_UNK15);
 +	g_PacketManager.SendUserUpdateInfo(user->GetExtendedSocket(), user, character);
 +}
+diff --git a/src/manager/luckyitemmanager.cpp b/src/manager/luckyitemmanager.cpp
+index 793b939..8144403 100644
+--- a/src/manager/luckyitemmanager.cpp
++++ b/src/manager/luckyitemmanager.cpp
+@@ -355,6 +355,8 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+ 		Randomer randomDuration{ rate.duration.size() - 1 };
+ 		int itemID = rate.items[randomItem()];
+ 		int duration = rate.duration[randomDuration()];
++		if (duration < 0)
++			duration = 0; // ItemBox.json's -1 (one group of the Transcendence decoder): AddItem made it permanent, but the results window said "-1 Days" (issue #184)
+ 
+ 		int status = g_ItemManager.AddItem(user->GetID(), user, itemID, 1, duration);
+ 		if (status < 0)
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
 index 0000000..684e63f
