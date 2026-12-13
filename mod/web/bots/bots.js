@@ -389,10 +389,21 @@
   }
 
   let codeAction = null;
+  // the game's browser can't copy or paste with the keyboard: these go through the server, which uses this PC's clipboard
+  async function clipboard(text) {
+    const r = await fetch("/api/clipboard", text === undefined ? {} :
+      { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw new Error(j.error || "The clipboard didn't answer: try again.");
+    return j.text;
+  }
+
   function codeBox(title, text, onOk) {
     $("codetitle").textContent = title;
     $("code").value = text;
     $("code").readOnly = !onOk;
+    $("codecopy").classList.toggle("hidden", !!onOk);
+    $("codepaste").classList.toggle("hidden", !onOk);
     codeAction = onOk;
     $("codebox").classList.remove("hidden");
     $("code").focus();
@@ -636,6 +647,10 @@
     if (codeAction) codeAction($("code").value);
   });
   $("codecancel").addEventListener("click", () => $("codebox").classList.add("hidden"));
+  $("codecopy").addEventListener("click", () => clipboard($("code").value)
+    .then(() => toast("Copied: paste it anywhere with Ctrl+V."), e => toast(e.message, true)));
+  $("codepaste").addEventListener("click", () => clipboard()
+    .then(t => { $("code").value = (t || "").trim(); if (!t) toast("The clipboard is empty.", true); }, e => toast(e.message, true)));
 
   fetch("catalog.json").then(r => (r.ok ? r.json() : null)).then(c => {
     if (c) {

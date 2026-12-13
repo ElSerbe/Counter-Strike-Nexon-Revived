@@ -14182,10 +14182,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..190e3bf
+index 0000000..e7797ea
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1505 @@
+@@ -0,0 +1,1530 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14373,6 +14373,9 @@ index 0000000..190e3bf
 +	}
 +}
 +
++bool ClipboardSet(const std::string& text);
++bool ClipboardGet(std::string& text);
++
 +// runs with g_ServerCriticalSection held; leaves it
 +WebResponse CWarbondManager::HandleApiRequest(const WebRequest& req)
 +{
@@ -14458,6 +14461,28 @@ index 0000000..190e3bf
 +		json body = json::parse(req.body, nullptr, false);
 +		ServerTransfer::ExpectFallback(body.is_object() ? body.value("host", string("The other player")) : string("The other player"));
 +		result = { { "ok", true } };
++	}
++	else if (req.path == "/api/clipboard" && (req.method == "GET" || req.method == "POST"))
++	{
++		// the game's pages can't copy or paste (CEF): their buttons use this PC's clipboard through the server
++		// (serverinstance.cpp); only for pages opened on this PC, never for another PC on the network
++		if (req.clientIP != "127.0.0.1" && req.clientIP != "::1")
++		{
++			resp.status = 403;
++			result = { { "error", "The clipboard works only on this PC." } };
++		}
++		else if (req.method == "GET")
++		{
++			string text;
++			bool ok = ClipboardGet(text);
++			result = { { "ok", ok }, { "text", text } };
++		}
++		else
++		{
++			json body = json::parse(req.body, nullptr, false);
++			string text = body.is_object() ? body.value("text", string()) : string();
++			result = { { "ok", text.size() <= 65536 && ClipboardSet(text) } };
++		}
 +	}
 +	else if (!user)
 +	{
@@ -18802,21 +18827,89 @@ index d2a28c1..77b560e 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..8bfa4fd 100644
+index b7b0aaa..a32e6b4 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
-@@ -1,4 +1,10 @@
+@@ -1,5 +1,78 @@
 +#include <chrono>
 +#include <thread>
 +#ifdef _WIN32
 +#include <windows.h>
 +#endif
  #include "serverinstance.h"
-+#include "manager/transfer.h"
  
++// The game's web pages (CEF) can't copy or paste: their Copy and Paste buttons ask the server, which runs on the same
++// PC, to use the Windows clipboard (warbondmanager.cpp, /api/clipboard, only for requests from this PC).
++#ifdef _WIN32
++// another program (clipboard history, a manager) often holds it open for a moment right after a change
++static bool OpenClipboardRetry()
++{
++	for (int i = 0; i < 25; i++)
++	{
++		if (OpenClipboard(nullptr))
++			return true;
++		Sleep(20);
++	}
++	return false;
++}
++#endif
++bool ClipboardSet(const std::string& text)
++{
++#ifdef _WIN32
++	int wlen = MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), nullptr, 0);
++	HGLOBAL mem = GlobalAlloc(GMEM_MOVEABLE, (wlen + 1) * sizeof(wchar_t));
++	if (!mem)
++		return false;
++	wchar_t* w = (wchar_t*)GlobalLock(mem);
++	MultiByteToWideChar(CP_UTF8, 0, text.c_str(), (int)text.size(), w, wlen);
++	w[wlen] = 0;
++	GlobalUnlock(mem);
++	if (!OpenClipboardRetry())
++	{
++		GlobalFree(mem);
++		return false;
++	}
++	EmptyClipboard();
++	bool ok = SetClipboardData(CF_UNICODETEXT, mem) != nullptr;
++	CloseClipboard();
++	if (!ok)
++		GlobalFree(mem);
++	return ok;
++#else
++	return false;
++#endif
++}
++
++bool ClipboardGet(std::string& text)
++{
++	text.clear();
++#ifdef _WIN32
++	if (!OpenClipboardRetry())
++		return false;
++	HANDLE h = GetClipboardData(CF_UNICODETEXT);
++	const wchar_t* w = h ? (const wchar_t*)GlobalLock(h) : nullptr;
++	if (w)
++	{
++		int len = WideCharToMultiByte(CP_UTF8, 0, w, -1, nullptr, 0, nullptr, nullptr);
++		if (len > 1 && len < 1 << 20)
++		{
++			text.resize(len - 1);
++			WideCharToMultiByte(CP_UTF8, 0, w, -1, &text[0], len, nullptr, nullptr);
++		}
++		GlobalUnlock(h);
++	}
++	CloseClipboard();
++	return w != nullptr;
++#else
++	return false;
++#endif
++}
++#include "manager/transfer.h"
++
  #include "manager/packetmanager.h"
  #include "manager/usermanager.h"
-@@ -11,6 +17,8 @@
+ #include "manager/userdatabase.h"
+@@ -11,6 +84,8 @@
  #include "manager/dedicatedservermanager.h"
  #include "manager/questmanager.h"
  #include "manager/minigamemanager.h"
@@ -18825,7 +18918,7 @@ index b7b0aaa..8bfa4fd 100644
  #include "manager/clanmanager.h"
  #include "manager/rankmanager.h"
  #include "manager/voxelmanager.h"
-@@ -100,13 +108,32 @@ bool CServerInstance::Init()
+@@ -100,13 +175,32 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -18859,7 +18952,7 @@ index b7b0aaa..8bfa4fd 100644
  
  	m_bIsServerActive = true;
  
-@@ -222,11 +249,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -222,11 +316,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -18871,7 +18964,7 @@ index b7b0aaa..8bfa4fd 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +260,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +327,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -18883,7 +18976,7 @@ index b7b0aaa..8bfa4fd 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +274,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +341,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -18900,7 +18993,7 @@ index b7b0aaa..8bfa4fd 100644
  	}
  }
  
-@@ -305,7 +332,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +399,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -18915,7 +19008,7 @@ index b7b0aaa..8bfa4fd 100644
  
  		// TODO: ignore empty line?
  
-@@ -351,6 +384,12 @@ void CServerInstance::OnEvent()
+@@ -351,6 +451,12 @@ void CServerInstance::OnEvent()
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
@@ -18928,7 +19021,7 @@ index b7b0aaa..8bfa4fd 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +401,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +468,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -18938,7 +19031,7 @@ index b7b0aaa..8bfa4fd 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +416,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +483,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -18948,7 +19041,7 @@ index b7b0aaa..8bfa4fd 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +444,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +511,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -18959,7 +19052,7 @@ index b7b0aaa..8bfa4fd 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +463,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +530,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;

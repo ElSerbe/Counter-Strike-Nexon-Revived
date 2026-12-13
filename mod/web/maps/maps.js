@@ -186,7 +186,12 @@
     }
   }
 
-  function copy(text) {
+  async function copy(text) {
+    try {
+      const r = await fetch("/api/clipboard", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+      const j = await r.json();
+      if (r.ok && j.ok) { toast("Copied " + text, "ok"); return; }
+    } catch (e) { /* the browser's own copy below */ }
     const input = document.createElement("input");
     input.value = text;
     document.body.appendChild(input);
@@ -196,6 +201,15 @@
     input.remove();
     toast(ok ? "Copied " + text : "Share code: " + text, ok ? "ok" : "");
   }
+
+  document.getElementById("paste").addEventListener("click", async () => {
+    try {
+      const j = await (await fetch("/api/clipboard")).json();
+      const t = (j.text || "").trim();
+      if (!j.ok || !t) { toast("The clipboard has no code.", "error"); return; }
+      document.getElementById("code").value = t.slice(0, 12);
+    } catch (e) { toast("The clipboard didn't answer: try again.", "error"); }
+  });
 
   function close() {
     location.href = "http://127.0.0.1:1/"; // the game closes its browser window on a failed load

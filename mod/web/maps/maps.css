@@ -6,6 +6,7 @@ a.back { text-decoration: none; }
 .code-form input:focus { border-color: var(--accent); }
 .code-form button { background: var(--accent); color: #17140a; border: none; padding: 6px 14px; font-size: 12px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; }
 .code-form button:hover { filter: brightness(1.1); }
+.code-form #paste { background: #1a1f25; color: var(--text); border: 1px solid var(--line-strong); border-right: none; }
 .steam { font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
 .steam::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #4a525b; }
 .steam.on { color: var(--owned); }
