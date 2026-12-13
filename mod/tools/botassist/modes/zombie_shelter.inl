@@ -1890,18 +1890,26 @@ static bool ShPlanBuild(unsigned char* rules, void* bot, V3 home, float now, ShP
                     continue;
                 const ShBuildRow* have = cur >= 0 ? ShRow(cur) : nullptr;
                 const ShBuildRow* best = nullptr;
+                const ShBuildRow* top = nullptr; // the highest tier allowed here, affordable or not
                 for (auto& r : kBuild)
                 {
                     if (r.spot != type || r.id == 0 || (have && r.tier <= have->tier) || !ShRowAllowed(bot, r, tier, byRow) ||
-                        ShBanned(r.id, s.id, now) || (best && r.tier <= best->tier))
+                        ShBanned(r.id, s.id, now))
                         continue;
                     // (a generator only while power is short for the next step: four went up at once with its iron)
                     bool essential = (goal && r.id == goal->id) || (type == 6 && ShPowerFree(rules, team) < (goal ? goal->power : 0) + 10);
                     if ((pass == 0) != essential)
                         continue;
-                    if (ShCanAfford(rules, bot, team, r, !essential))
+                    if (!top || r.tier > top->tier)
+                        top = &r;
+                    if ((!best || r.tier > best->tier) && ShCanAfford(rules, bot, team, r, !essential))
                         best = &r;
                 }
+                // a spot with a building on it goes straight to the highest tier allowed: the team saves for it rather
+                // than spending on each tier in between (issue #178: generators and towers went up 19 -> 20 -> 21 -> 33
+                // one by one); an empty spot still gets the best the team can pay now
+                if (best && have && top && best->tier < top->tier && !(goal && best->id == goal->id))
+                    best = nullptr;
                 if (best)
                 {
                     plan = ShPlan{ 1, best->id, s.id, V3{ s.at.x, s.at.y, home.z } };
