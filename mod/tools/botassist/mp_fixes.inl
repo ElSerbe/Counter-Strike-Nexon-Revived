@@ -604,3 +604,67 @@ static void GuardTimerCalls(DWORD delta)
     FlushInstructionCache(GetCurrentProcess(), site, sizeof(patch));
     Log("timers: timed callbacks are guarded (a gone giant's skill timer no longer crashes)");
 }
+
+// ---------------------------------------------------------------- a list of objects with a broken one in it
+// A Zombie Scenario match (Pursuit: Total War, Inferno) crashed calling address 0 (issue #173, crash log 2026-12-05):
+// 0x110974d0 walks a list (its +4: a circular list, each node's +0xc an object) and calls each object's vfunc 0x78,
+// and one object's vtable slot was empty (a freed object still in the list). The function is replaced by the same
+// walk that calls only objects whose vtable and slot point into a loaded module; a bad one is skipped and logged.
+static const DWORD MP_OBJLIST_CALL78 = 0x110974d0;
+
+static bool CodePointerInModule(const void* p)
+{
+    HMODULE m = nullptr;
+    return p && GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                   (LPCSTR)p, &m) && m;
+}
+
+static void __fastcall GuardedListCall78(unsigned char* self)
+{
+    static int reports = 0;
+    typedef void(__fastcall * Fn)(void* obj, void* edx);
+    __try
+    {
+        unsigned char* head = *(unsigned char**)(self + 4);
+        int guard = 0;
+        for (unsigned char* node = *(unsigned char**)head; node != head && guard < 100000; node = *(unsigned char**)node, guard++)
+        {
+            void* obj = *(void**)(node + 0xc);
+            void** vt = Readable(obj, 4) ? *(void***)obj : nullptr;
+            void* fn = vt && Readable(vt, 0x7c) ? vt[0x78 / 4] : nullptr;
+            if (!CodePointerInModule(vt) || !CodePointerInModule(fn))
+            {
+                if (reports++ < 20)
+                    Log("list 0x110974d0: object 0x%08lx has no valid vfunc 0x78 (vtable 0x%08lx): skipped (no crash)",
+                        (DWORD)obj, (DWORD)vt);
+                continue;
+            }
+            ((Fn)fn)(obj, nullptr);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        if (reports++ < 20)
+            Log("list 0x110974d0: exception 0x%08lX walking it: stopped (no crash)", GetExceptionCode());
+    }
+}
+
+static void GuardObjectListCall(DWORD delta)
+{
+    unsigned char* fn = (unsigned char*)(MP_OBJLIST_CALL78 + delta);
+    // push ebp; mov ebp, esp; sub esp, 8; push esi; push edi; mov edi, [ecx+4]
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08, 0x56, 0x57, 0x8b, 0x79, 0x04 };
+    if (!Readable(fn, sizeof(code)) || memcmp(fn, code, sizeof(code)))
+    {
+        Log("list 0x110974d0: unexpected code: NOT guarded");
+        return;
+    }
+    unsigned char patch[5] = { 0xe9 };
+    *(int*)(patch + 1) = (int)((unsigned char*)GuardedListCall78 - (fn + 5)); // jmp: the whole function is ours
+    DWORD old;
+    VirtualProtect(fn, 5, PAGE_EXECUTE_READWRITE, &old);
+    memcpy(fn, patch, 5);
+    VirtualProtect(fn, 5, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), fn, 5);
+    Log("list 0x110974d0: objects without a valid vfunc 0x78 are skipped (no crash)");
+}

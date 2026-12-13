@@ -6010,6 +6010,7 @@ static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
     GuardTimerCalls(delta);
+    GuardObjectListCall(delta);
     FixScenarioDropBoxes(delta);
     FixArcanaII(delta);
     InstallCrashWatch();
