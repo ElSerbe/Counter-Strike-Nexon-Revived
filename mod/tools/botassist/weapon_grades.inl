@@ -34,7 +34,7 @@ static bool GradeRefuses(void* player, const char* cmd)
 {
     __try
     {
-        if (!g_roomOpts.noTopWeapons || !cmd || !player || ((unsigned char*)player)[0x18b4])
+        if ((!g_roomOpts.noTopWeapons && g_filterBanned.empty()) || !cmd || !player || ((unsigned char*)player)[0x18b4])
             return false;
         int item = GradeItemOf(cmd);
         if (item <= 0 || RoomGradeOk(item))
@@ -45,11 +45,12 @@ static bool GradeRefuses(void* player, const char* cmd)
             return false;
         unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
         void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        bool filter = g_filterBanned.count(item) != 0;
         if (edict && IsHuman(edict))
-            ShPrint(edict, "This room doesn't allow Unique, Transcendence or Epic weapons");
+            ShPrint(edict, filter ? "This room's weapon filter doesn't allow that weapon" : "This room doesn't allow Unique, Transcendence or Epic weapons");
         static int reports = 0;
         if (reports++ < 40)
-            Log("room options: '%s' can't buy %s (a high-grade weapon)", edict ? String(F<int>(Vars(edict), EV_NETNAME)) : "?", cmd);
+            Log("room options: '%s' can't buy %s (%s)", edict ? String(F<int>(Vars(edict), EV_NETNAME)) : "?", cmd, filter ? "the room's weapon filter" : "a high-grade weapon");
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -62,21 +63,77 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
     return GradeRefuses(player, cmd) ? 0 : g_buyItem(player, cmd);
 }
 
+// the item id of the pistol somebody carries, 0: none
+static int FilterPistolOf(void* e)
+{
+    __try
+    {
+        unsigned char* pl = (unsigned char*)PrivateOf(e);
+        unsigned char* it = pl ? ItemHandle(pl + PLAYER_ITEMS + 16 * 2) : nullptr;
+        return it ? *(int*)(it + 0xe4) : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
 // the detour goes in with the first room that has the option
 static void GradeHookFrame()
 {
     static DWORD done = 0;
-    if (done == g_mpDelta + 1 || !g_roomOpts.noTopWeapons)
+    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty()))
         return;
     done = g_mpDelta + 1;
     unsigned char* fn = (unsigned char*)(MP_BUY_ITEM + g_mpDelta);
     const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }; // push ebp; mov ebp, esp; push -1; push imm32
     if (!Readable(fn, 10) || memcmp(fn, code, sizeof(code)))
     {
-        Log("room options: the buy function has unexpected code: the high-grade weapons can be bought");
+        Log("room options: the buy function has unexpected code: the room's banned weapons can be bought");
         return;
     }
     RoomGradeOk(0); // (reads the list)
     g_buyItem = (BuyItemFn)DetourCdecl(fn, 10, (void*)HookedBuyItem);
-    Log("room options: no Unique, Transcendence or Epic weapon is sold in this room (%d of them)", (int)g_topWeapons.size());
+    Log("room options: the room's banned weapons aren't sold (%d by grade, %d by filter)", (int)g_topWeapons.size(), (int)g_filterBanned.size());
+}
+
+// the room's weapon filter and the pistol everyone starts with, in the modes where people buy (0-7): one the filter leaves out is
+// taken away once, right after the spawn
+static void FilterFrame()
+{
+    struct Life { float seen = -100, checkAt = 0; };
+    static std::map<void*, Life> lives;
+    static int level = -1;
+    static float nextAt = 0;
+    int mode = GameMode();
+    if (g_filterBanned.empty() || mode < 0 || mode > 7)
+        return;
+    float now = Now();
+    if (level != g_nav.level)
+        level = g_nav.level, lives.clear(), nextAt = 0;
+    if (now < nextAt && nextAt - now < 1.0f)
+        return;
+    nextAt = now + 0.1f;
+    std::vector<void*> due;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || (TeamOf(e) != 1 && TeamOf(e) != 2))
+            return;
+        Life& l = lives[e];
+        if (now - l.seen > 0.5f)
+            l.checkAt = now + 0.3f;
+        l.seen = now;
+        if (l.checkAt && now >= l.checkAt)
+            l.checkAt = 0, due.push_back(e);
+    });
+    for (void* e : due)
+    {
+        int id = FilterPistolOf(e);
+        if (id <= 0 || !g_filterBanned.count(id))
+            continue;
+        std::string had = SlotClass(e, 2);
+        bool gone = FreeSlot(e, 2);
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("room weapon filter: '%s' starts without %s (item %d)%s", String(F<int>(Vars(e), EV_NETNAME)), had.c_str(), id, gone ? "" : " - it stayed");
+    }
 }

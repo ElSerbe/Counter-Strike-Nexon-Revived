@@ -2765,9 +2765,12 @@ static int AllowedFrom(const std::vector<int>& list)
     return ok.empty() ? 0 : ok[rand() % ok.size()];
 }
 #include "room_options.inl"
+#include "weapon_filter.inl" // the room's weapon filters: only these weapons, or all but these
 // the room option that bans the high-grade weapons (weapon_grades.inl has the purchases)
 static bool RoomGradeOk(int id)
 {
+    if (g_filterBanned.count(id))
+        return false; // (weapon_filter.inl)
     if (!g_roomOpts.noTopWeapons)
         return true;
     static bool read = false;
@@ -2847,6 +2850,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     if (g_roomWeaponType)
         Log("room weapon type %d: bots buy only weapons it allows", (int)g_roomWeaponType);
     SetRoomOptions(json);
+    SetRoomFilter(json);
     InterlockedExchange(&g_matchFetch, 2);
     Log("room AI players for this match: %d%s", (int)bots.size(), json.empty() ? " (server not reachable)" : "");
     for (auto& m : bots)
@@ -6970,6 +6974,7 @@ static void HookedStartFrame()
     __try
     {
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
+        FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();

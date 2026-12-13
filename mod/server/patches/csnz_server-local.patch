@@ -8567,10 +8567,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..b4096ae
+index 0000000..4efacaf
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,664 @@
+@@ -0,0 +1,680 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -8580,6 +8580,7 @@ index 0000000..b4096ae
 +#include "definitions.h"
 +#include "serverinstance.h"
 +#include "manager/zsriftmanager.h"
++#include "manager/warbondmanager.h"
 +
 +#include <fstream>
 +#include <sstream>
@@ -9020,9 +9021,9 @@ index 0000000..b4096ae
 +	{
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
-+			{ "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics } };
++			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics } };
 +	}
-+	void ReadOptions(RoomOptions& o, const json& j)
++	void ReadOptions(RoomOptions& o, const json& j, int owner)
 +	{
 +		if (!j.is_object())
 +			return;
@@ -9034,6 +9035,10 @@ index 0000000..b4096ae
 +		o.watchBack = j.value("watchBack", o.watchBack);
 +		o.advancedPvp = j.value("advancedPvp", o.advancedPvp);
 +		o.noTopWeapons = j.value("noTopWeapons", o.noTopWeapons);
++		if (o.filterOwner != owner)
++			o.allowFilter = o.banFilter = 0, o.filterOwner = owner; // (another host's filters)
++		o.allowFilter = max(0, j.value("allowFilter", o.allowFilter));
++		o.banFilter = max(0, j.value("banFilter", o.banFilter));
 +		o.buyZones = j.value("buyZones", o.buyZones);
 +		o.weaponTactics = j.value("weaponTactics", o.weaponTactics);
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
@@ -9111,11 +9116,22 @@ index 0000000..b4096ae
 +		bool host = room->GetHostUser() == user;
 +		json& d = Defaults();
 +		string key = to_string(user->GetID());
-+		return { { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
++		// the host's weapon filters; a filter that is gone, or another host's, shows as none
++		int hostID = room->GetHostUser() ? room->GetHostUser()->GetID() : 0;
++		json filters = g_WarbondManager.WeaponFilterList(hostID), options = OptionsJson(room->GetOptions());
++		for (const char* k : { "allowFilter", "banFilter" })
++		{
++			bool there = false;
++			for (auto& f : filters)
++				there = there || f["id"] == options[k];
++			if (!there || room->GetOptions().filterOwner != hostID)
++				options[k] = 0;
++		}
++		return { { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
 +			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
-+			{ "newBotSkill", room->GetNewBotSkill() }, { "options", OptionsJson(room->GetOptions()) }, { "native", native },
++			{ "newBotSkill", room->GetNewBotSkill() }, { "options", options }, { "native", native },
 +			{ "defaults", d.contains(key) ? d[key] : json(nullptr) } };
 +	}
 +}
@@ -9136,7 +9152,7 @@ index 0000000..b4096ae
 +	const json& mine = d[key];
 +	if (created)
 +	{
-+		ReadOptions(room->GetOptions(), mine.value("options", json::object()));
++		ReadOptions(room->GetOptions(), mine.value("options", json::object()), host->GetID());
 +		room->SetNewBotSkill(mine.value("newBotSkill", room->GetNewBotSkill()));
 +		if (WeaponBalanceMode(room->GetSettings()->gameModeId))
 +			room->SetWeaponBalance(mine.value("weaponBalance", false));
@@ -9222,7 +9238,7 @@ index 0000000..b4096ae
 +		return { { "error", "The match already started." } };
 +	}
 +	if (body.contains("options"))
-+		ReadOptions(room->GetOptions(), body["options"]);
++		ReadOptions(room->GetOptions(), body["options"], user->GetID());
 +	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer())
 +		room->SetNewBotSkill(body["newBotSkill"].get<int>());
 +	if (body.contains("weaponBalance") && body["weaponBalance"].is_boolean() && WeaponBalanceMode(room->GetSettings()->gameModeId))
@@ -13943,10 +13959,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..2ccbf65
+index 0000000..5022e64
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1402 @@
+@@ -0,0 +1,1503 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14173,6 +14189,9 @@ index 0000000..2ccbf65
 +			if (kv.value().is_boolean())
 +				kv.value() = kv.value().get<bool>() ? 1 : 0;
 +		result["options"] = opts;
++		// the room's weapon filters: what can't be bought
++		bool mine = g_LastMatchOptions.filterOwner == g_LastMatchHostID;
++		result["weaponFilter"] = WeaponFilterMatch(g_LastMatchHostID, mine ? g_LastMatchOptions.allowFilter : 0, mine ? g_LastMatchOptions.banFilter : 0);
 +	}
 +	else if (req.method == "GET" && req.path == "/api/questtexts")
 +	{
@@ -14649,6 +14668,104 @@ index 0000000..2ccbf65
 +			SaveBotPresets();
 +	}
 +	return presets;
++}
++
++json CWarbondManager::WeaponFilterList(int userID)
++{
++	json out = json::array();
++	for (auto& p : BotPresets(userID))
++	{
++		json f = { { "id", p.value("id", 0) }, { "name", p.value("name", "") } };
++		for (const char* slot : { "primary", "secondary", "melee" })
++		{
++			int n = 0;
++			bool none = false;
++			for (auto& v : p.value(slot, json::array()))
++				v == -1 ? none = true : n++ >= 0;
++			f[slot] = n ? n : none ? -1 : 0; // (-1: None, 0: nothing chosen)
++		}
++		out.push_back(f);
++	}
++	return out;
++}
++
++// Only these: in each slot, the filter's weapons are the only ones left; a slot where it has nothing chosen isn't limited
++// (as for the bots), and None leaves the slot without any. Banned: the filter's weapons, whatever the slot
++json CWarbondManager::WeaponFilterMatch(int userID, int allowID, int banID)
++{
++	json out = { { "banned", json::array() }, { "allowPrimary", json::array() }, { "allowSecondary", json::array() }, { "none", 0 } };
++	json *allow = NULL, *ban = NULL;
++	for (auto& p : BotPresets(userID))
++	{
++		if (allowID && p.value("id", 0) == allowID)
++			allow = &p;
++		if (banID && p.value("id", 0) == banID)
++			ban = &p;
++	}
++	const char* SLOTS[] = { "primary", "secondary", "melee" };
++	set<int> banned, only[3];
++	bool limited[3] = { false, false, false };
++	for (int s = 0; s < 3; s++)
++	{
++		if (ban)
++			for (auto& v : ban->value(SLOTS[s], json::array()))
++				if (v.is_number_integer() && v.get<int>() > 0)
++					banned.insert(v.get<int>());
++		if (allow)
++			for (auto& v : allow->value(SLOTS[s], json::array()))
++				if (v.is_number_integer())
++				{
++					limited[s] = true;
++					if (v.get<int>() > 0)
++						only[s].insert(v.get<int>());
++				}
++	}
++	if (limited[0] || limited[1] || limited[2])
++		for (auto& id : g_pItemTable->GetRowNames())
++		{
++			if (id.empty() || !isdigit((unsigned char)id[0]))
++				continue;
++			try
++			{
++				string cls = g_pItemTable->GetCell<string>("ClassName", id);
++				if (cls != "Equipment" && cls != "PeriodicItem")
++					continue;
++				int cat = g_pItemTable->GetCell<int>("Category", id), slot = cat == 1 ? 1 : cat >= 2 && cat <= 5 ? 0 : cat == 11 ? 2 : -1;
++				if (slot < 0 || !limited[slot] || only[slot].count(atoi(id.c_str())))
++					continue;
++				// the tools some modes give (Studio's, Zombie Shelter's, bare hands) stay, and the default knife
++				string res = g_pItemTable->GetCell<string>("recourcename", id);
++				for (char& c : res)
++					c = (char)tolower((unsigned char)c);
++				bool tool = res == "knife" || res.find("toolbox") != string::npos || res.find("firstaid") != string::npos;
++				for (const char* p : { "vxl", "zhe", "standalone", "zsh_", "zbs", "monkeywpnset", "hand", "dummy" })
++					tool = tool || res.compare(0, strlen(p), p) == 0;
++				if (!tool)
++					banned.insert(atoi(id.c_str()));
++			}
++			catch (exception&)
++			{
++				// (a row without a category: not a weapon)
++			}
++		}
++	int none = 0;
++	for (int s = 0; s < 3; s++)
++	{
++		bool left = !limited[s];
++		for (int id : only[s])
++			if (!banned.count(id))
++			{
++				left = true;
++				if (s < 2)
++					out[s ? "allowSecondary" : "allowPrimary"].push_back(id);
++			}
++		if (!left)
++			none |= 1 << s;
++	}
++	out["none"] = none;
++	for (int id : banned)
++		out["banned"].push_back(id);
++	return out;
 +}
 +
 +void CWarbondManager::SaveBotPresets()
@@ -15351,10 +15468,10 @@ index 0000000..2ccbf65
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..4e458a3
+index 0000000..949c526
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,138 @@
+@@ -0,0 +1,143 @@
 +#pragma once
 +
 +#include <string>
@@ -15456,6 +15573,11 @@ index 0000000..4e458a3
 +	bool MakePermanent(IUser* user, int itemID);
 +	// battle passes whose every item (supplies aside) the player owns or has unlocked
 +	int CompletedPasses(IUser* user);
++
++	// the host's weapon filters (the AI players page's): for the room's options, their names and how many weapons they have
++	nlohmann::json WeaponFilterList(int userID);
++	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, none: bits}
++	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID);
 +
 +private:
 +	bool LoadConfig();
@@ -17781,10 +17903,10 @@ index 616959e..7d63596 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..a8aac96 100644
+index 13a4ee8..c61e54f 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,64 @@ public:
+@@ -25,6 +25,67 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -17807,6 +17929,9 @@ index 13a4ee8..a8aac96 100644
 +	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
 +	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
 +	bool buyZones = false;       // Fight Yard: weapons can be bought at the buy zones
++	int allowFilter = 0;         // the weapon filter (id of one of the host's, /api/botpresets) whose weapons are the only ones sold; 0: none
++	int banFilter = 0;           // the one whose weapons aren't sold; 0: none
++	int filterOwner = 0;         // the account those two belong to: with another host they count as none
 +	bool weaponTactics = true;   // bots fight by the weapon they carry: shotguns close in, snipers wait behind (weapon_tactics.inl)
 +	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
 +};
@@ -17849,7 +17974,7 @@ index 13a4ee8..a8aac96 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +161,37 @@ public:
+@@ -103,11 +164,37 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

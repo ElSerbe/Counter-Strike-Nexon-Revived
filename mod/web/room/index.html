@@ -78,6 +78,14 @@
         <span class="onoff" id="buyzones"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
       <div class="row">
+        <div class="row-text"><span class="row-name">Only these weapons</span><span class="row-help">One of your weapon filters: people and AI players can only buy what it has. A slot with nothing chosen in the filter isn't limited; None leaves it empty. Modes that hand out their own weapons keep them.</span><span class="note" id="allowinfo"></span></div>
+        <select class="select" id="allowfilter"></select>
+      </div>
+      <div class="row">
+        <div class="row-text"><span class="row-name">Banned weapons</span><span class="row-help">One of your weapon filters: nobody can buy what it has. It can be used together with the one above.</span><span class="note" id="baninfo"></span></div>
+        <select class="select" id="banfilter"></select>
+      </div>
+      <div class="row">
         <div class="row-text"><span class="row-name">Ban high-grade weapons</span><span class="row-help">Nobody in the room can buy Unique, Transcendence or Epic weapons, AI players included: they get other weapons instead.</span></div>
         <span class="onoff" id="notop"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>

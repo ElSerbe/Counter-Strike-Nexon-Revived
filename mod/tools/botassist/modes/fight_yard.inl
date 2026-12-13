@@ -67,6 +67,8 @@ static bool FyOneKind()
 }
 static bool FyAllowed(int id)
 {
+    if (g_filterBanned.count(id))
+        return false; // the room's weapon filter (weapon_filter.inl)
     switch (FyType())
     {
     case 1: case 10: return id != 18; // no AWP
@@ -87,7 +89,12 @@ static int FyDraw(bool pistol, std::set<int>& had)
             if (FyAllowed(list[i]) && MaWeaponClass(list[i]))
                 pool.push_back(list[i]);
     };
-    if (pistol || FyType() == 4)
+    const std::vector<int>& only = pistol || FyType() == 4 ? g_filterPistol : g_filterPrimary;
+    if (!only.empty())
+        add(only.data(), only.size()); // the room's "only these weapons", also those that aren't in the lists here
+    if (!pool.empty())
+        ;
+    else if (pistol || FyType() == 4)
         add(FY_PISTOLS, sizeof(FY_PISTOLS) / sizeof(int));
     else
     {
@@ -311,6 +318,8 @@ static void FyStartPlayer(void* e)
         return; // the map has its rows of guns
     std::set<int> had;
     int id = FyDraw(false, had), id2 = pistol.empty() && !FyOneKind() ? FyDraw(true, had) : 0;
+    if (!id)
+        std::swap(id, id2); // (a weapon filter without primaries: the pistol)
     if (!id)
         return;
     const char *c1 = MaWeaponClass(id), *c2 = id2 ? MaWeaponClass(id2) : nullptr;

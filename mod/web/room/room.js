@@ -20,7 +20,8 @@
   const PREVIEW = location.port !== "30080";
   const mock = {
     host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true,
-    weaponBalance: false, newBotSkill: -2, options: { orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true },
+    filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
+    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true },
     defaults: null,
     native: [
       { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
@@ -109,6 +110,24 @@
     }
   }
 
+  // a choice of the host's weapon filters, and what the chosen one has
+  function filterRow(id, info, value, edit, ban) {
+    const list = room.filters || [];
+    const html = `<option value="0">No filter</option>` + list.map(f => `<option value="${f.id}">${esc(f.name || "Filter " + f.id)}</option>`).join("");
+    const el = $(id);
+    if (el.dataset.html !== html) {
+      el.innerHTML = html;
+      el.dataset.html = html;
+    }
+    el.value = String(value || 0);
+    el.disabled = !edit || !list.length;
+    const f = list.find(x => x.id === value);
+    const part = (n, word) => n > 0 ? `${n} ${word}` : ban ? "" : n < 0 ? `no ${word}` : `any ${word}`;
+    const text = f ? [part(f.primary, "primary"), part(f.secondary, "secondary"), part(f.melee, "melee")].filter(x => x).join(", ") : "";
+    $(info).textContent = !list.length ? "You have no weapon filters yet: make one in the room's AI settings, Weapon filters."
+      : f ? (ban ? `Banned: ${text || "nothing, the filter has no weapons"}` : `Allowed: ${text}`) : "";
+  }
+
   function render() {
     const edit = canEdit();
     $("roominfo").textContent = !room.host ? "Only the host can change these" : room.waiting === false ? "The match is running" : "Changes apply at once";
@@ -140,6 +159,8 @@
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
     $("tacticsrow").classList.toggle("hidden", !room.weaponTacticsMode);
     onOff($("notop"), room.options.noTopWeapons, edit);
+    filterRow("allowfilter", "allowinfo", room.options.allowFilter, edit, false);
+    filterRow("banfilter", "baninfo", room.options.banFilter, edit, true);
     onOff($("buyzones"), room.options.buyZones, edit);
     $("buyrow").classList.toggle("hidden", !room.buyZonesMode);
 
@@ -199,6 +220,8 @@
   $("obey").addEventListener("change", () => send({ options: { obey: +$("obey").value } }));
   $("farchance").addEventListener("change", () => send({ options: { farChance: +$("farchance").value } }));
   $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
+  $("allowfilter").addEventListener("change", () => send({ options: { allowFilter: +$("allowfilter").value } }));
+  $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   const flag = (id, make) => $(id).addEventListener("click", e => {
     const b = e.target.closest("button");
