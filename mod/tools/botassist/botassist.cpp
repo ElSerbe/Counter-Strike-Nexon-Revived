@@ -6718,6 +6718,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "weapon_filter_menu.inl" // the room's weapon filters in the buy menu
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
+#include "endless_rounds.inl" // the room option: the match goes on round after round (issue #212)
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
 #include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
 #include "modes/sudden_death.inl" // Sudden Death (34): eight arenas, the gun in the middle
@@ -7026,6 +7027,7 @@ static void HookedStartFrame()
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
+        EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();
         ConsoleFrame();

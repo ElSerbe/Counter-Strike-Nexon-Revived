@@ -19,9 +19,9 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, endlessMode: true,
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
-    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true },
+    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, endless: false },
     defaults: null,
     native: [
       { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
@@ -106,7 +106,7 @@
         box.dataset.html = html;
       }
       const card = $("card-" + s);
-      if (card && s !== "weapons") card.classList.toggle("hidden", !list.length);
+      if (card && s !== "weapons") card.classList.toggle("hidden", !list.length && !(s === "match" && room.endlessMode));
     }
   }
 
@@ -158,6 +158,8 @@
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
     $("tacticsrow").classList.toggle("hidden", !room.weaponTacticsMode);
+    onOff($("endless"), !!room.options.endless, edit);
+    $("endlessrow").classList.toggle("hidden", !room.endlessMode);
     onOff($("notop"), room.options.noTopWeapons, edit);
     filterRow("allowfilter", "allowinfo", room.options.allowFilter, edit, false);
     filterRow("banfilter", "baninfo", room.options.banFilter, edit, true);
@@ -234,6 +236,7 @@
   flag("notop", on => ({ options: { noTopWeapons: on } }));
   flag("buyzones", on => ({ options: { buyZones: on } }));
   flag("weapontactics", on => ({ options: { weaponTactics: on } }));
+  flag("endless", on => ({ options: { endless: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 
   $("save").addEventListener("click", async () => {
