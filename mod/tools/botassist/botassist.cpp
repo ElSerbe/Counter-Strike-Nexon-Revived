@@ -7966,8 +7966,15 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
         float halfWide = thinX ? (l.hi.y - l.lo.y) * 0.5f : (l.hi.x - l.lo.x) * 0.5f;
         float lateral = thinX ? pos.y - mid.y : pos.x - mid.x;
-        V3 face = thinX ? V3{ l.bottomPoint.x >= mid.x ? 1.0f : -1.0f, 0, 0 } : V3{ 0, l.bottomPoint.y >= mid.y ? 1.0f : -1.0f, 0 };
         float halfThin = thinX ? (l.hi.x - l.lo.x) * 0.5f : (l.hi.y - l.lo.y) * 0.5f;
+        // its front: the side of the floor it starts from. When that floor runs under the ladder (zs_chaser2's sewer,
+        // #211) its nearest point is the ladder's middle and says nothing: the side away from where it leads at the top
+        // then, or failing that the bot's own side. (A tie picked the wall's side: the bot turned its back on the ladder.)
+        auto sideOf = [&](V3 p) { return thinX ? p.x - mid.x : p.y - mid.y; };
+        float front = sideOf(l.bottomPoint);
+        if (fabsf(front) < halfThin + 4.0f)
+            front = fabsf(sideOf(l.topPoint)) >= halfThin + 4.0f ? -sideOf(l.topPoint) : sideOf(pos);
+        V3 face = thinX ? V3{ front >= 0 ? 1.0f : -1.0f, 0, 0 } : V3{ 0, front >= 0 ? 1.0f : -1.0f, 0 };
         bool aligning = false;
         if (up && !onLadder)
         {
