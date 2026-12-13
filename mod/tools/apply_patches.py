@@ -186,6 +186,18 @@ PATCHES = [
         b"\xe9" + _rel32(0x23ECB27, 0x23ECB48),  # jmp to: push 6; jmp error handler
         "Web downloads (promotion images from Nexon S3) always fail locally, nothing is fetched",
     ),
+    # A lost connection to the match server ("server connection timeout", 0x23bd0f0's check) ended in a crash
+    # (issue #186, a Human Scenario match's end, crash log 2026-12-07: C++ exception from hw.dll+0x2ff75d): after the
+    # timeout the game calls 0x1fff180(cls.servername) to report "connectfail" with the session to Nexon, which
+    # splits the address at ':' and std::stoi's the port; an address without a numeric port throws and nothing
+    # catches it. The report is Nexon telemetry: not called (cdecl, its argument is popped by the add esp after it).
+    (
+        "hw.dll",
+        0x23BD3B9,
+        b"\xe8" + _rel32(0x23BD3BE, 0x1FFF180),  # call 0x1fff180 (the connectfail report)
+        b"\x90" * 5,
+        "A lost match server connection no longer crashes (Nexon's connectfail report, std::stoi of the port, not called)",
+    ),
     (
         "NGClient.aes",
         0x5E5CE0C0,
