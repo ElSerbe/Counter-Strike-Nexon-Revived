@@ -7784,7 +7784,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..81b85a6 100644
+index 0defb02..b6158c5 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,15 @@
@@ -7829,7 +7829,35 @@ index 0defb02..81b85a6 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -568,6 +581,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -381,8 +394,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+ 	socket->Send(msg);
+ }
+ 
+-void CPacketManager::SendUMsgExpiryNotice(IExtendedSocket* socket, const vector<int>& expiryItems)
++void CPacketManager::SendUMsgExpiryNotice(IExtendedSocket* socket, const vector<int>& noticeItems)
+ {
++	// only items the game's item table knows: another id (a removed or lost-content item, a pseudo item) shows a
++	// popup with a blank item, "not found item for itemtable" on hover (issue #151)
++	vector<int> expiryItems;
++	for (int item : noticeItems)
++	{
++		if (item > 0 && item <= 0xFFFF && g_pItemTable->GetRowIdx(to_string(item)) >= 0)
++		{
++			if (find(expiryItems.begin(), expiryItems.end(), item) == expiryItems.end())
++				expiryItems.push_back(item);
++		}
++		else
++			Logger().Info("Expiry notice: item %d is not in the item table, not shown\n", item);
++	}
++	if (expiryItems.empty())
++		return;
++	if (expiryItems.size() > 255)
++		expiryItems.resize(255);
++
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
+ 	msg->BuildHeader();
+ 
+@@ -568,6 +599,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -7851,7 +7879,7 @@ index 0defb02..81b85a6 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -577,18 +605,39 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
+@@ -577,18 +623,39 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -7893,7 +7921,7 @@ index 0defb02..81b85a6 100644
  		msg->WriteUInt16(0); // items count
  
  		for (int i = itemStart; i < itemsToSend; i++)
-@@ -671,7 +720,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -671,7 +738,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  			buf.clear();
  		}
  
@@ -7902,7 +7930,7 @@ index 0defb02..81b85a6 100644
  		msg->SetOverride(true);
  		msg->WriteUInt16(itemSent);
  		msg->SetOverride(false);
-@@ -696,6 +745,24 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
+@@ -696,6 +763,24 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
  		msg->WriteUInt8(0);
  	}
  	socket->Send(msg);
@@ -7927,7 +7955,7 @@ index 0defb02..81b85a6 100644
  }
  
  void CPacketManager::SendVersion(IExtendedSocket* socket, int result)
-@@ -892,7 +959,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +977,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -7936,7 +7964,7 @@ index 0defb02..81b85a6 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +1001,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +1019,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -7969,7 +7997,7 @@ index 0defb02..81b85a6 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1625,7 +1711,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1729,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -7978,7 +8006,7 @@ index 0defb02..81b85a6 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1905,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1923,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8062,7 +8090,7 @@ index 0defb02..81b85a6 100644
  
  	socket->Send(msg);
  }
-@@ -2036,6 +2142,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2160,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -8075,7 +8103,7 @@ index 0defb02..81b85a6 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2231,26 +2343,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2361,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	}
  }
  
@@ -8165,7 +8193,7 @@ index 0defb02..81b85a6 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2900,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2918,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -8174,7 +8202,7 @@ index 0defb02..81b85a6 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3102,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3120,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -8183,7 +8211,7 @@ index 0defb02..81b85a6 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3140,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3158,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -8192,7 +8220,7 @@ index 0defb02..81b85a6 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3212,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3230,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -8255,7 +8283,7 @@ index 0defb02..81b85a6 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3337,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3355,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -8284,7 +8312,7 @@ index 0defb02..81b85a6 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3382,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3400,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -8297,7 +8325,7 @@ index 0defb02..81b85a6 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3409,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3427,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -8319,7 +8347,7 @@ index 0defb02..81b85a6 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3882,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3900,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -8345,7 +8373,7 @@ index 0defb02..81b85a6 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3927,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +3945,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -8354,15 +8382,15 @@ index 0defb02..81b85a6 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,7 +6337,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6355,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
 +	msg->WriteUInt8(0); // read by the client too (Packet_Title type 0: u16 title, u8), passed to its listeners
-+
-+	socket->Send(msg);
-+}
-+
+ 
+ 	socket->Send(msg);
+ }
+ 
 +// offline build: the medals as the client's honor quests (hw.dll Packet_Quest type 1, the full quest list): they are
 +// what My Info's Medals tab shows, with a gauge per requirement. Quest ID = 2000 + title ID.
 +void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints)
@@ -8427,17 +8455,20 @@ index 0defb02..81b85a6 100644
 +		}
 +		socket->Send(msg);
 +	}
- 
++
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Steam);
 +	msg->BuildHeader();
 +	msg->WriteUInt8(1);
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
- 	socket->Send(msg);
- }
- 
-@@ -6186,9 +6526,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
++	socket->Send(msg);
++}
++
+ void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
+@@ -6186,9 +6544,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -9703,10 +9734,10 @@ index 0000000..49ba713
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..fefa970
+index 0000000..15daa5c
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,961 @@
+@@ -0,0 +1,1007 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -9719,6 +9750,7 @@ index 0000000..fefa970
 +#include "usermanager.h"
 +#include "common/logger.h"
 +#include "common/utils.h"
++#include "room/roomsettings.h"
 +
 +#include <fstream>
 +#include <sstream>
@@ -10037,11 +10069,28 @@ index 0000000..fefa970
 +		f << "answer: " << resp.body.substr(0, 2048) << "\n";
 +}
 +
++// a text part of a multipart body (name="<name>"), "" when there is none
++static string MultipartField(const string& body, const string& boundary, const string& name)
++{
++	size_t at = body.find("name=\"" + name + "\"");
++	if (at == string::npos)
++		return "";
++	size_t start = body.find("\r\n\r\n", at);
++	if (start == string::npos)
++		return "";
++	start += 4;
++	size_t end = body.find("\r\n" + boundary, start);
++	if (end == string::npos || end - start > 64)
++		return "";
++	return body.substr(start, end - start);
++}
++
 +// POST /v4/upload/resources/... and /v4/upload/images/...: multipart (boundary "098765voxelboundary567890")
 +// or a raw body. The file is kept under a new id, which the answer gives back.
 +WebResponse CVoxelManager::StoreUpload(const WebRequest& req, bool image)
 +{
 +	string data = req.body;
++	string fieldMode, fieldMaxPlayer;
 +	size_t b = req.contentType.find("boundary=");
 +	if (b != string::npos)
 +	{
@@ -10054,6 +10103,9 @@ index 0000000..fefa970
 +		size_t part = req.body.find("filename=");
 +		if (part == string::npos)
 +			part = req.body.find(boundary);
++		// a map upload also carries the map's game mode and player count, set in the editor (issue #192)
++		fieldMode = MultipartField(req.body, boundary, "mode");
++		fieldMaxPlayer = MultipartField(req.body, boundary, "max_player");
 +		size_t start = part == string::npos ? string::npos : req.body.find("\r\n\r\n", part);
 +		if (start != string::npos)
 +		{
@@ -10080,6 +10132,31 @@ index 0000000..fefa970
 +		return JsonAnswer(nullptr, false);
 +	}
 +	Logger().Info("Studio: stored %s %s (%d bytes)\n", image ? "image" : "map", id.c_str(), (int)data.size());
++
++	// the map's game mode (Zombie Escape, Gun Deathmatch...): kept with the map, so a room playing it plays that mode
++	// (CRoomSettings::ParseSlotDetails). Only a mode the Studio map (254) can be played in; 38 is the editor itself.
++	auto pending = m_PendingUploads.find(id);
++	ordered_json* slot = image || pending == m_PendingUploads.end() ? NULL : FindSlot(pending->second);
++	if (slot && !fieldMode.empty())
++	{
++		int mode = atoi(fieldMode.c_str());
++		CRoomSettings probe;
++		if (mode != 38 && (mode == 39 || probe.IsMapValid(mode, 254)))
++		{
++			if (slot->value("resource_mode", 0) != mode)
++				Logger().Info("Studio: map %s plays mode %d (was %d)\n", slot->value("id", "").c_str(), mode, slot->value("resource_mode", 0));
++			(*slot)["resource_mode"] = mode;
++		}
++		else
++			Logger().Info("Studio: map %s: mode '%s' from the editor isn't played on a Studio map, kept %d\n",
++				slot->value("id", "").c_str(), fieldMode.c_str(), slot->value("resource_mode", 0));
++		int maxPlayer = atoi(fieldMaxPlayer.c_str());
++		if (maxPlayer >= 1 && maxPlayer <= 32)
++			(*slot)["resource_max_player"] = maxPlayer;
++	}
++	else if (!image)
++		Logger().Info("Studio: map upload %s: mode '%s', max players '%s'%s\n", id.c_str(), fieldMode.c_str(), fieldMaxPlayer.c_str(),
++			slot ? "" : " (no map waits for it)");
 +
 +	ordered_json result;
 +	result["id"] = id;
