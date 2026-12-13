@@ -1,4 +1,17 @@
-; where recorded players held out against the zombies on cs_assault (tools/botassist/gen_trails.py)
+; what recorded players teach about cs_assault (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
 hold -924 1171 256 338
 hold -341 2465 528 84
 hold 11 2469 436 59
+vantage 722 2222 393 21 44
+vantage -4 2232 436 14 52
+vantage -1004 1471 0 13 54
+vantage 811 1630 0 10 46
+vantage -417 2141 499 13 34
+vantage -973 1009 0 7 26
+vantage -529 1840 463 7 25
+vantage -675 2202 423 7 24
+vantage -602 1959 0 7 21
+vantage -223 1078 0 6 22
+vantage 590 778 512 8 9
+vantage -518 1977 446 6 13

@@ -41,6 +41,7 @@ static const WtStyle WT_STYLE[WT_KINDS] = {
     { "machine gun", 300, 1000, { 1.0f, 1.6f }, { 0.9f, 1.5f }, { 0.5f, 0.9f }, { 0.8f, 1.6f }, 40 },
     { "pistol", 130, 550, { 1.2f, 2.0f }, { 0.3f, 0.6f }, { 0.5f, 1.0f }, { 0.3f, 0.6f }, 10 }
 };
+static const float WT_LEARNED = 220.0f; // a post where recorded players shot from: this much better
 static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
 static const int WT_ITEM_ID = 0xe4, WT_VT_SNIPER = 0x20c;
 
@@ -342,10 +343,16 @@ static bool WtPickPost(void* bot, WtBot& b, V3 me, int team, float now)
     std::vector<Pick> picks;
     TraceResult tr;
     size_t jump = max((size_t)1, way.size() / 14);
-    for (int k = 0; k < 14; k++)
+    // 14 places of the mesh around, and the places recorded players shot from that are in reach (2026-12-14, the play
+    // data: WT_LEARNED more for one of those, so with a view of his way it wins)
+    std::vector<V3> learned;
+    for (int i = 0; i < LearnedSpotCount(); i++)
+        if (Len(LearnedSpotAt(i) - around) < reach * 1.5f)
+            learned.push_back(LearnedSpotAt(i));
+    for (int k = 0; k < 14 + (int)learned.size(); k++)
     {
-        const NavArea& a = g_nav.areas[close[rand() % close.size()]];
-        V3 c = a.center;
+        bool known = k >= 14;
+        V3 c = known ? learned[k - 14] : g_nav.areas[close[rand() % close.size()]].center;
         if (PoiAvoidAt(c) || InHurtZone(c) || Len(c - Origin(enemy)) < 650.0f)
             continue;
         V3 body = c + V3{ 0, 0, 36 }, eye = body + V3{ 0, 0, 17 };
@@ -367,7 +374,7 @@ static bool WtPickPost(void* bot, WtBot& b, V3 me, int team, float now)
             }
         if (sight < 350.0f)
             continue;
-        p.score = min(sight, 1700.0f) * 0.4f - Len(c - me) * 0.25f + Rnd() * 120.0f;
+        p.score = min(sight, 1700.0f) * 0.4f - Len(c - me) * 0.25f + Rnd() * 120.0f + (known ? WT_LEARNED : 0.0f);
         if (!Trace(Eye(enemy), eye, bot, 1, tr))
             p.score += 180.0f; // he doesn't see it now
         float yaw = YawOf(p.watch - body), room = 0;

@@ -1,0 +1,5 @@
+; what recorded players teach about dm_outletstore (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+vantage 361 195 1045 3 4
+vantage -149 -11 960 3 3
+vantage -635 82 960 2 3

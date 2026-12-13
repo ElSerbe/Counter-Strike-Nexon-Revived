@@ -1,0 +1,7 @@
+; what recorded players teach about de_fastline_cz (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+vantage -238 802 0 4 14
+vantage 634 1084 0 4 11
+vantage 167 922 0 2 12
+vantage 784 -552 0 1 6
+vantage -819 618 -128 1 5

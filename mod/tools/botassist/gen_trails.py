@@ -14,6 +14,11 @@ For each map played in a zombie mode where players are the zombies (Original, Mu
                     (within SPOT_RADIUS for SPOT_MIN_STAY s or more, with zombies about), the longest held first. The
                     human bots' groups take these before the spots botassist picks from the mesh (zombie_holdout.inl).
 
+For each map played in a mode fought with guns (Original, Deathmatch, Team Deathmatch, Gun Deathmatch, Fight Yard...):
+                    "vantage x y z kills hits" lines in the same nav/<map>.spots: where recorded players stood when they
+                    hit and killed from VANTAGE_FAR or further. The bots' snipers take their posts there first
+                    (weapon_tactics.inl WtPickPost) and the roaming bots go there among their other places.
+
 Usage: python gen_trails.py <folder with play_*.jsonl, searched in depth> [--maps ze_] [--nav nav] [--dry]
 
 A link is only made when: the player was alive 3 s later, walked it himself (not carried by a train or a boat: his own
@@ -156,6 +161,43 @@ def spots(all_stays):
     groups = [g for g in groups if g[3] >= SPOT_MIN_TOTAL]
     groups.sort(key=lambda g: -g[3])
     return groups[:SPOT_MAX]
+
+
+GUN_MODES = {0, 1, 2, 3, 4, 5, 6, 7, 22, 31}
+VANTAGE_FAR = 300.0    # a hit from this far or further counts
+VANTAGE_MERGE = 180.0
+VANTAGE_MAX = 12
+
+
+def vantage_events(path):
+    """(x, y, feet z, kill?) of each hit and kill the player made from afar in a recording"""
+    out, last = [], None
+    for line in open(path, encoding="utf-8", errors="replace"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        if o.get("k") == "s":
+            last = o
+        elif o.get("k") == "e" and o["ev"] in ("hit", "kill") and last and o.get("dist", 0) >= VANTAGE_FAR and o["t"] - last["t"] < 0.6:
+            out.append((last["x"], last["y"], last["z"] - (18.0 if last["duck"] else HULL), o["ev"] == "kill"))
+    return out
+
+
+def vantages(events):
+    groups = []   # [x, y, z, kills, hits]
+    for x, y, z, kill in events:
+        for g in groups:
+            if math.dist((x, y), (g[0], g[1])) < VANTAGE_MERGE and abs(z - g[2]) < 60:
+                n = g[3] + g[4]
+                g[0], g[1] = (g[0] * n + x) / (n + 1), (g[1] * n + y) / (n + 1)
+                g[3 if kill else 4] += 1
+                break
+        else:
+            groups.append([x, y, z, 1 if kill else 0, 0 if kill else 1])
+    groups = [g for g in groups if g[3] >= 2 or g[3] * 3 + g[4] >= 8]
+    groups.sort(key=lambda g: -(g[3] * 3 + g[4]))
+    return groups[:VANTAGE_MAX]
 
 
 def lives(path):
@@ -323,9 +365,11 @@ def main():
     ap.add_argument("--nav", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "nav"))
     ap.add_argument("--dry", action="store_true", help="tell what would be written, write nothing")
     a = ap.parse_args()
-    by_map, held = {}, {}
+    by_map, held, shot_from = {}, {}, {}
     for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
         mp, mode, ls = lives(f)
+        if mp and mode in GUN_MODES:
+            shot_from.setdefault(mp.lower(), []).extend(vantage_events(f))
         if mp and mode in ZOMBIE_MODES:
             for life in ls:
                 held.setdefault(mp.lower(), []).extend(stays(life))
@@ -375,15 +419,20 @@ def main():
                 f.write("point %.1f %.1f %.1f\npoint %.1f %.1f %.1f\n" % (*p, *q))
             for i, (p, q, k) in enumerate(links):
                 f.write(f"link {base + 2 * i} {base + 2 * i + 1} {k} oneway\n")
-    for mp, st in sorted(held.items()):
-        sp = spots(st)
-        print(f"{mp}: {len(st)} stays, {len(sp)} holdout spots: " + ", ".join("(%.0f %.0f %.0f) %.0f s in %d" % tuple(g) for g in sp))
-        if a.dry or not sp:
+    for mp in sorted(set(held) | set(shot_from)):
+        sp = spots(held.get(mp, []))
+        va = vantages(shot_from.get(mp, []))
+        print(f"{mp}: {len(sp)} holdout spots: " + ", ".join("(%.0f %.0f %.0f) %.0f s in %d" % tuple(g) for g in sp) +
+              f"; {len(va)} vantage points: " + ", ".join("(%.0f %.0f %.0f) %d kills %d hits" % tuple(g) for g in va))
+        if a.dry or not (sp or va):
             continue
         with open(os.path.join(a.nav, mp + ".spots"), "w", encoding="utf-8", newline="\n") as f:
-            f.write(f"; where recorded players held out against the zombies on {mp} (tools/botassist/gen_trails.py)\n")
+            f.write(f"; what recorded players teach about {mp} (tools/botassist/gen_trails.py): where they held out against\n"
+                    f"; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)\n")
             for g in sp:
                 f.write("hold %.0f %.0f %.0f %.0f\n" % tuple(g[:4]))
+            for g in va:
+                f.write("vantage %.0f %.0f %.0f %d %d\n" % tuple(g))
 
 
 if __name__ == "__main__":

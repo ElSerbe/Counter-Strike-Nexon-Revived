@@ -842,6 +842,8 @@ static float PvpDeathAreaCost(int area); // Phase 8: careful PvP bots avoid rece
 static float PoiAreaCost(int area);
 static bool PoiAvoidAt(V3 at);
 static int PoiSpotCount();
+static int LearnedSpotCount(); // where recorded players shot from (nav_tools.inl)
+static V3 LearnedSpotAt(int i);
 static V3 PoiSpotAt(int i);
 // extra cost per nav area of the path being found, null for none (Zombie Conquest: each bot's own way, see ZConNewRoute)
 static const std::vector<float>* g_navRouteCost = nullptr;

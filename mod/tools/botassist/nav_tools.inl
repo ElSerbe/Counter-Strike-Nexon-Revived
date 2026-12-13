@@ -336,12 +336,39 @@ static std::vector<V3> g_poiSpots;
 static std::vector<float> g_poiAreaCost;
 static bool g_poiShow = false;
 
+// where recorded players shot from on this map (2026-12-14: Bin\botassist_nav\<map>.spots, "vantage x y z kills hits"
+// lines, the best first; tools/botassist/gen_trails.py makes them from the play data shared in the project's thread).
+// They join the map's points of interest (the places the roaming bots go to), and the snipers' posts take them first
+// (weapon_tactics.inl WtPickPost).
+static std::vector<V3> g_learnedSpots;
+static int LearnedSpotCount() { return (int)g_learnedSpots.size(); }
+static V3 LearnedSpotAt(int i) { return g_learnedSpots[i]; }
+static void LearnedSpotsLoad(const std::string& map)
+{
+    g_learnedSpots.clear();
+    std::string path = NavToolsDir() + map + ".spots";
+    FILE* f = fopen(path.c_str(), "r");
+    if (!f)
+        return;
+    char line[128];
+    V3 p;
+    while (fgets(line, sizeof(line), f))
+        if (sscanf(line, "vantage %f %f %f", &p.x, &p.y, &p.z) == 3)
+            g_learnedSpots.push_back(p);
+    fclose(f);
+    if (!g_learnedSpots.empty())
+        Log("%s: %d places recorded players shot from (points of interest, snipers' posts)", path.c_str(), (int)g_learnedSpots.size());
+}
+
 static void PoiRebuild()
 {
     g_poiSpots.clear();
     for (auto& p : g_pois)
         if (!p.avoid)
             g_poiSpots.push_back(p.pos);
+    for (auto& p : g_learnedSpots)
+        if (!PoiAvoidAt(p))
+            g_poiSpots.push_back(p);
     g_poiAreaCost.assign(g_nav.areas.size(), 0.0f);
     for (size_t i = 0; i < g_nav.areas.size(); i++)
     {
@@ -363,6 +390,7 @@ static void LinksLoad(const std::string& map);
 static void PoiLoad(const std::string& map)
 {
     LinksLoad(map);
+    LearnedSpotsLoad(map);
     g_pois.clear();
     FILE* f = fopen(PoiFileOf(map).c_str(), "r");
     if (f)

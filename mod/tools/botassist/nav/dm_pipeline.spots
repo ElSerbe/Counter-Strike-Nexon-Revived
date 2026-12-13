@@ -1,0 +1,14 @@
+; what recorded players teach about dm_pipeline (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+vantage -852 446 0 9 61
+vantage 829 341 -84 7 50
+vantage -799 41 0 6 22
+vantage -593 -387 0 1 25
+vantage 256 -667 0 3 18
+vantage 807 -476 -91 3 11
+vantage 539 -600 -28 2 10
+vantage 700 291 -16 1 9
+vantage -324 -651 0 1 8
+vantage -646 644 4 1 8
+vantage -904 801 0 1 8
+vantage -1035 288 0 2 2

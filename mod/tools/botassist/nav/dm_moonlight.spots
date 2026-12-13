@@ -1,0 +1,6 @@
+; what recorded players teach about dm_moonlight (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+vantage -481 -232 -452 6 8
+vantage -194 258 -452 5 5
+vantage -354 -709 -408 4 4
+vantage -732 202 -408 3 4

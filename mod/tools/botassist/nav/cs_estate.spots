@@ -1,0 +1,9 @@
+; what recorded players teach about cs_estate (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+vantage 337 -521 -376 124 141
+vantage 93 -1480 -576 71 81
+vantage 154 -1177 -576 18 23
+vantage -335 -1521 -576 3 4
+vantage -853 -1455 -576 3 3
+vantage -194 -1116 -576 2 2
+vantage 438 -1258 -576 2 2

@@ -1,2 +1,3 @@
-; where recorded players held out against the zombies on zm_italy (tools/botassist/gen_trails.py)
+; what recorded players teach about zm_italy (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
 hold -1514 150 8 67
