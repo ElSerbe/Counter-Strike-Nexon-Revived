@@ -25,6 +25,10 @@
 //                      mon, pos, speed, yaw, duck, hp, weapon, distance, isee / seesme / looks, exp (how much of the
 //                      player that enemy's eyes reach: 1 head, 2 chest, 4 feet: 1 alone is a head over cover), ae (how
 //                      far off it the crosshair is, degrees)
+//   {"k":"m",...}      movement tech (the user: "teach the bots the movement tech people do: ladders climbed twice as
+//                      fast, jumping on the way up, strafing with the inertia"): in the air, on a ladder and for 0.3 s
+//                      after landing, up to 30 times a second: t, p (pos), v (speed), a (yaw, pitch), btn (the keys),
+//                      f (1 on the ground, 2 ducking, 4 on a ladder)
 //   {"k":"b",...}      once a second, every bot of the room (name, team, pos, yaw, hp, weapon, buttons, duck, ground):
 //                      where bots go and stand beside where the person does, on the same map and round
 //   {"k":"e",...}      events: spawn, death (by whom, from where, with what, whether the player saw him), fire / cease,
@@ -410,6 +414,17 @@ static void PlayRecFrame()
                     -airMinVz, PrGround(me).c_str());
         if (wasAlive && ladder != wasLadder)
             PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"ladder\",\"on\":%d,\"x\":%.0f,\"y\":%.0f,\"z\":%.0f}\n", now, ladder, o.x, o.y, o.z);
+    }
+    // movement tech: in the air, on a ladder and just after landing, a short row up to 30 times a second (the keys and
+    // the turns of a strafe jump, a bunny hop or a fast climb fit between two state rows)
+    static float nextTech = 0, landedAt = -100;
+    if (meAlive && wasAlive && !wasGround && ground)
+        landedAt = now;
+    if (meAlive && (!ground || ladder || now - landedAt < 0.3f) && (now >= nextTech || now < nextTech - 1.0f))
+    {
+        nextTech = now + 0.033f;
+        PrWrite("{\"k\":\"m\",\"t\":%.3f,\"p\":[%.1f,%.1f,%.1f],\"v\":[%.0f,%.0f,%.0f],\"a\":[%.1f,%.1f],\"btn\":%d,\"f\":%d}\n", now, o.x,
+                o.y, o.z, vel.x, vel.y, vel.z, yaw, pitch, buttons & 0xffff, (ground ? 1 : 0) | (duck ? 2 : 0) | (ladder ? 4 : 0));
     }
     wasGround = ground;
     wasLadder = ladder;

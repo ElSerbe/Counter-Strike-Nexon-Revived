@@ -128,7 +128,7 @@ static const DWORD MP_ZOMBIEBOSSPLAYER_VT = 0x11958834;
 static const DWORD MP_ALLSTARPLAYER_VT = 0x11958ab0; // All Star's fake players (modes/all_star.inl) use this file's machinery too
 static const int ENG_CREATEFAKECLIENT = 108, ENG_FREEENTPRIVATEDATA = 70;
 static const int ZG_GIANT_TYPE = 0x3710; // ZombieBossPlayer: 1, 2, 4, 6 giants; 0, 3, 5 humans
-static const int IN_ATTACK2 = 0x800, IN_USE = 0x20, IN_FORWARD = 0x8, IN_BACK = 0x10, IN_MOVELEFT = 0x200, IN_MOVERIGHT = 0x400;
+static const int IN_ATTACK2 = 0x800, IN_USE = 0x20, IN_BACK = 0x10; // (IN_FORWARD, IN_MOVELEFT, IN_MOVERIGHT: botassist.cpp)
 static const int PLAYER_LAST_MOVEMENT = 0xccc;
 // Joining players get maxspeed 1 (ClientPutInServer, like Counter-Strike's freeze) until the game gives them their
 // real speed; in this mode the bots and fake players never got it (speed 0..1 while walking). pev->maxspeed is at

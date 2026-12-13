@@ -105,6 +105,10 @@ struct ZeBot
     int passSide = 1;
     float fleeUntil = 0, fleeYaw = 0, fleeCheck = 0;
     bool toldFlee = false;
+    // the knife to run (ZeKnifeRun)
+    float calmSince = 0, knifeAt = 0, knifedAt = -100;
+    bool knifeOurs = false;
+    int knifeUndone = 0, gunTries = 0;
     // what it sees, kept ZE_SIGHT_KEEP: humans asked "a zombie in sight?" up to 3 times a move and zombies looked for
     // their prey every move, a sight line for each player in range each time (up to 200 ms a second with a full room,
     // frame drops on slower PCs; reports 2026-11-27)
@@ -970,6 +974,54 @@ static bool ZeLowAhead(void* bot, V3 me, float yaw)
     return !tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f;
 }
 
+// The knife in hand to run (2026-12-14, the user: "a method for Zombie Escape so they behave like people: copy what the
+// player does with his movement, like going with the knife whenever they can"; a player with the knife out runs at the
+// game's top speed, a heavy gun slows him). A human bot on its way (the route, following, the exit, a button) with no
+// zombie in sight nor within ZE_KNIFE_CLEAR for ZE_KNIFE_AFTER takes its knife out; a zombie in sight or near, or work
+// for its gun (a barrier, a breakable, holding a door), and it takes the gun back ("lastinv", then "slot1"). Where the
+// game's AI puts the gun back by itself each time with nothing to shoot, the bot stops trying after 3 times.
+static const float ZE_KNIFE_CLEAR = 900.0f, ZE_KNIFE_AFTER = 2.5f;
+static void ZeKnifeRun(void* bot, ZeBot& z, V3 eye, float now, bool respawned)
+{
+    if (respawned)
+    {
+        z.calmSince = now;
+        z.knifeOurs = false;
+        z.knifeUndone = 0;
+    }
+    bool danger = ZeZombieInSight(bot, eye) || ZeZombieClose(bot, eye, ZE_KNIFE_CLEAR);
+    bool busy = z.task == 2 || z.task == 3 || z.task == 6 || z.task == 7;
+    if (danger || busy)
+        z.calmSince = now;
+    const char* m = String(F<int>(Vars(bot), EV_WEAPONMODEL));
+    bool knife = m && strstr(m, "knife");
+    if (!knife && z.knifeOurs)
+    {
+        // its gun again: by our hand, or the game's AI's with nothing to shoot
+        z.knifeOurs = false;
+        if (!danger && !busy && now - z.knifedAt < 4.0f && ++z.knifeUndone == 3)
+            Log("ZE: bot %d: the game's AI keeps taking its gun back: no more knife runs this life", g_IndexOfEdict ? g_IndexOfEdict(bot) : 0);
+    }
+    if (now < z.knifeAt)
+        return;
+    if (!knife && !danger && !busy && now - z.calmSince > ZE_KNIFE_AFTER && z.knifeUndone < 3)
+    {
+        FakeCommand(bot, "weapon_knife");
+        z.knifeAt = now + 1.0f;
+        z.knifedAt = now;
+        z.knifeOurs = true;
+        z.gunTries = 0;
+        static int told = 0;
+        if (told++ < 20)
+            Log("ZE: bot %d runs with its knife out (no zombie near)", g_IndexOfEdict ? g_IndexOfEdict(bot) : 0);
+    }
+    else if (knife && z.knifeOurs && (danger || busy))
+    {
+        FakeCommand(bot, (z.gunTries++ & 1) ? "slot1" : "lastinv");
+        z.knifeAt = now + 0.4f;
+    }
+}
+
 static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bool& setView, float& fwd, float& side,
                    unsigned short& buttons)
 {
@@ -1003,6 +1055,8 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         return false;
     }
     z.zone = g_zeZone.count(bot) ? g_zeZone[bot] : 0;
+    if (!zombie)
+        ZeKnifeRun(bot, z, eye, now, respawned); // (z.task: what it was doing a moment ago)
 
     V3 goal{};
     float arrive = 40.0f;

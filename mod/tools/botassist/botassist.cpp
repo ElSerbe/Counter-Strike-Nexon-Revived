@@ -53,6 +53,8 @@ static const int EV_WEAPONMODEL = 0xd0, EV_CLASSNAME = 0x0, EV_ORIGIN = 0x8, EV_
 static const int GV_TIME = 0x0, GV_MAPNAME = 0xc, GV_STRINGBASE = 0x98;
 static const int FL_CLIENT = 0x8, FL_INWATER = 0x10, FL_MONSTER = 0x20, FL_FROZEN = 0x1000, FL_FAKECLIENT = 0x2000;
 static const int IN_ATTACK = 1, IN_JUMP = 2, IN_DUCK = 4, IN_RELOAD = 0x2000;
+static const int IN_FORWARD = 8, IN_MOVELEFT = 0x200, IN_MOVERIGHT = 0x400;
+static const float LADDER_TECH_TURN = 63.4f, LADDER_TECH_SLOW = 150.0f; // the fast climb (NavTraverse's ladders)
 static const float RAD = 57.29578f;
 
 struct TraceResult
@@ -1777,6 +1779,9 @@ static const char* OrderName(Order o)
 struct BotState
 {
     void* edict = nullptr;
+    float ladderTechSince = 0;   // climbing a ladder the fast way since (0: not), and given up on this ladder until
+    float ladderPlainUntil = 0;
+    int ladderTechSide = 0;
     float fireAt = -100;         // HoldFire: the last time the stock AI pressed attack
     float holdLog = -100;
     int slot = 0;                // place in the formation
@@ -8010,13 +8015,51 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         }
         else
             pitch = up ? -20.0f : 30.0f;
+        // The players' fast climb (2026-12-14, from the shared play data: recorded people went up ladders at 258 u/s holding
+        // forward and at 349 holding forward and a side key, turned part of the way from the ladder; the user: "teach the
+        // bots the movement tech people do, like going up ladders twice as fast"). On a ladder the game adds what the
+        // forward key gives along the view and what the side key gives along its right (200 each), and turns all that
+        // goes into the ladder into climbing: looking up 60 degrees, turned LADDER_TECH_TURN from the ladder with the side
+        // key towards it, both keys push into it and their sideways parts cancel (tan(turn) = 1 / cos(pitch)): 397 u/s
+        // against the 273 of forward alone. Only going up, on the ladder, under its top; a climb that gets slow that way
+        // (a ladder whose front was guessed wrong) goes on the plain way.
+        bool tech = false;
+        if (up && onLadder && !aligning && feet.z <= l.hi.z - 24.0f && now >= st.ladderPlainUntil)
+        {
+            if (!st.ladderTechSide)
+                st.ladderTechSide = (st.slot & 1) ? 1 : -1;
+            if (st.ladderTechSince == 0)
+                st.ladderTechSince = now;
+            if (now - st.ladderTechSince > 0.7f && F<float>(v, EV_VELOCITY + 8) < LADDER_TECH_SLOW)
+            {
+                st.ladderPlainUntil = now + 8.0f;
+                static int slow = 0;
+                if (slow++ < 20)
+                    Log("bot %d: the fast climb is slow on the ladder at (%.0f %.0f %.0f): the plain way", st.slot, pos.x, pos.y, pos.z);
+            }
+            else
+            {
+                tech = true;
+                yaw = YawOf(V3{ -face.x, -face.y, 0 }) + LADDER_TECH_TURN * st.ladderTechSide; // (turned left: the ladder at its right)
+            }
+        }
+        else if (!onLadder || !up)
+            st.ladderTechSince = 0;
         aim[0] = va[0] = pitch;
         aim[1] = va[1] = AngleDiff(yaw, 0.0f);
         va[2] = 0;
         ang[0] = pitch / -3.0f;
         ang[1] = va[1];
         fwd = 250.0f;
-        side = 0;
+        side = tech ? 250.0f * st.ladderTechSide : 0.0f;
+        if (tech)
+        {
+            buttons |= IN_FORWARD | (st.ladderTechSide > 0 ? IN_MOVERIGHT : IN_MOVELEFT);
+            static int told = 0;
+            if (now - st.ladderTechSince < 0.05f && told++ < 30)
+                Log("bot %d climbs the ladder at (%.0f %.0f %.0f) the fast way (forward and a side key, turned %.0f degrees)", st.slot,
+                    pos.x, pos.y, pos.z, LADDER_TECH_TURN);
+        }
         buttons &= ~(IN_JUMP | IN_DUCK);
         st.duckUntil = 0;
         static int reports = 0, reportLevel = -1;
@@ -8034,6 +8077,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         return;
     }
     st.climbing = false;
+    st.ladderTechSince = 0;
     if (onLadder)
         return;
     int here = AreaAt(pos);

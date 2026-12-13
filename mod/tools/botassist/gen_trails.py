@@ -19,6 +19,10 @@ For each map played in a mode fought with guns (Original, Deathmatch, Team Death
                     hit and killed from VANTAGE_FAR or further. The bots' snipers take their posts there first
                     (weapon_tactics.inl WtPickPost) and the roaming bots go there among their other places.
 
+Movement tech (--tech): what the recordings show of how people move, for the bots' own moves: how fast they climb
+ladders and with which keys (NavTraverse's fast climb comes from it), how often a jump gains speed in the air, how
+often they land and jump again at once, and on Zombie Escape how much they run with the knife out.
+
 Usage: python gen_trails.py <folder with play_*.jsonl, searched in depth> [--maps ze_] [--nav nav] [--dry]
 
 A link is only made when: the player was alive 3 s later, walked it himself (not carried by a train or a boat: his own
@@ -200,6 +204,63 @@ def vantages(events):
     return groups[:VANTAGE_MAX]
 
 
+def tech(files):
+    """prints what the recordings show of the players' movement tech"""
+    climbs, jumps, hops, ze = [], [], [0, 0], {"run": 0, "knife": 0}
+    for f in files:
+        mode, prev, run, air, landed = -1, None, [], [], None
+        for line in open(f, encoding="utf-8", errors="replace"):
+            try:
+                o = json.loads(line)
+            except ValueError:
+                continue
+            k = o.get("k")
+            if k == "start":
+                mode, prev = o["mode"], None
+            if k == "e" and o["ev"] == "land":
+                landed = o["t"]
+            if k == "e" and o["ev"] == "jump":
+                hops[1] += 1
+                hops[0] += 1 if landed is not None and 0 <= o["t"] - landed < 0.12 else 0
+            if k != "s" or o["hp"] <= 0 or o["wpn"] == "":
+                continue
+            sp = math.hypot(o["vx"], o["vy"])
+            if mode == 20 and sp > 150:
+                ze["run"] += 1
+                ze["knife"] += "knife" in o["wpn"]
+            # a climb: on a ladder (version 2 says so; before it: off the ground, rising steadily, hardly moving sideways)
+            on = o["mt"] == 5 if "mt" in o else (not o["ground"] and 120 < o["vz"] < 420 and sp < 120 and prev is not None
+                                               and not prev["ground"] and abs(prev["vz"] - o["vz"]) < 25)
+            if on and o["vz"] > 60:
+                run.append(o)
+            else:
+                if len(run) >= 6:
+                    keys = max(set(r["btn"] & 0x608 for r in run), key=[r["btn"] & 0x608 for r in run].count)
+                    climbs.append((sum(r["vz"] for r in run) / len(run), keys, sum(r["pitch"] for r in run) / len(run)))
+                run = []
+            if not o["ground"]:
+                air.append(sp)
+            else:
+                if len(air) >= 3 and air[0] > 200:
+                    jumps.append(max(air) - air[0])
+                air = []
+            prev = o
+    names = {8: "forward", 0x208: "forward + left", 0x408: "forward + right", 0x200: "left", 0x400: "right", 0: "no key"}
+    print(f"movement tech, {len(files)} recordings")
+    for keys in sorted(set(c[1] for c in climbs)):
+        v = sorted(c[0] for c in climbs if c[1] == keys)
+        pitch = sum(c[2] for c in climbs if c[1] == keys) / len(v)
+        print("  ladders, %-16s %3d climbs: %.0f u/s (median %.0f, best %.0f), looking %.0f degrees up" %
+              (names.get(keys, hex(keys)) + ":", len(v), sum(v) / len(v), v[len(v) // 2], v[-1], -pitch))
+    if jumps:
+        print("  running jumps: %d, %.0f%% gained more than 15 u/s in the air (strafing)" %
+              (len(jumps), 100 * sum(1 for j in jumps if j > 15) / len(jumps)))
+    if hops[1]:
+        print("  jumps right after landing (bunny hops): %d of %d" % (hops[0], hops[1]))
+    if ze["run"]:
+        print("  Zombie Escape: running with the knife out %.0f%% of the time" % (100 * ze["knife"] / ze["run"]))
+
+
 def lives(path):
     """the samples of each life of the player in a recording, as a human: lists of dicts with the feet's place"""
     out, cur, mp, mode = [], [], None, -1
@@ -364,7 +425,11 @@ def main():
     ap.add_argument("--maps", default="ze_", help="only maps whose name starts with this")
     ap.add_argument("--nav", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "nav"))
     ap.add_argument("--dry", action="store_true", help="tell what would be written, write nothing")
+    ap.add_argument("--tech", action="store_true", help="only tell the movement tech the recordings show")
     a = ap.parse_args()
+    if a.tech:
+        tech(sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))))
+        return
     by_map, held, shot_from = {}, {}, {}
     for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
         mp, mode, ls = lives(f)
