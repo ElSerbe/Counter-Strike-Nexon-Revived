@@ -41,7 +41,7 @@
 			"Message": "Thank you for 1000 downloads! Transcendence Decoders, weapons, characters, coupons, medical kits and Double UP added to your inventory.",
 			"Items": [
 				{ "ItemID": 8292, "Count": 10 },            // Transcendence Decoder
-				{ "ItemID": 408, "Count": 1 },              // AK47L (AK-47 60R / "AK47 Custom")
+				{ "ItemID": 8319, "Count": 1 },             // AK47L (AK-47 60R / "AK47 Custom"; 408 is in the skills' category)
 				{ "ItemID": 608, "Count": 1 },              // M2
 				{ "ItemID": 728, "Count": 1 },              // Brick Piece V2
 				{ "ItemID": 425, "Count": 1 },              // Natasha (Casual)

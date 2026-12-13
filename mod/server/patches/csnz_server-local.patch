@@ -104,7 +104,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..6f2d610 100644
+index e96eb5f..65fcd89 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -154,7 +154,7 @@ index e96eb5f..6f2d610 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +459,10 @@ struct DefaultUser
+@@ -442,6 +459,13 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
@@ -162,10 +162,13 @@ index e96eb5f..6f2d610 100644
 +	// offline build: items taken out of the game again (ServerConfig DefaultUser.RetiredItems {"id": replacement}): removed
 +	// from every inventory at login, and a loadout slot holding one gets the replacement (0: empty)
 +	std::vector<std::pair<int, int>> retiredItems;
++	// offline build: broken copies of a weapon swapped for its working copy (ServerConfig DefaultUser.ReplacedItems
++	// {"id": replacement}): at login an owned one becomes the replacement, with the time it had left, and so do loadouts
++	std::vector<std::pair<int, int>> replacedItems;
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -835,6 +856,8 @@ enum RoomStatus
+@@ -835,6 +859,8 @@ enum RoomStatus
  #define	UFLAG_LOW_EXP				(1<<5)
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
@@ -174,7 +177,7 @@ index e96eb5f..6f2d610 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1441,6 +1464,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1467,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -245,7 +248,7 @@ index e96eb5f..6f2d610 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1807,7 @@ struct RandomWeapon
+@@ -1720,6 +1810,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -5222,7 +5225,7 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..df184cc 100644
+index ad8d88a..9ecf5e2 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,12 @@
@@ -5477,7 +5480,7 @@ index ad8d88a..df184cc 100644
  
  	return true;
  }
-@@ -2859,6 +2915,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2915,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -5524,6 +5527,58 @@ index ad8d88a..df184cc 100644
 +		Logger().Warn("Retired item %d for %s: failed (%s), left as it is\n", retired.first, user->GetUsername().c_str(), e.what());
 +	}
 +
++	// broken copies of a weapon (ServerConfig DefaultUser.ReplacedItems, 2026-12-13: the AK47 Custom 408 sits in the
++	// passive skills' category, the SVD Custom 250 and Poison Launcher 461 rows are switched off, so a bought one can't be
++	// used): each owned one becomes the working copy (8319, 8315, 8322) with the days it had left, loadouts follow
++	for (auto& replaced : g_pServerConfig->defUser.replacedItems)
++	try
++	{
++		vector<CUserInventoryItem> owned;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), replaced.first, owned);
++		int now = (int)g_pServerInstance->GetCurrentTime(), given = 0;
++		// an account that already has the working copy for good only loses the broken one (no second copy)
++		vector<CUserInventoryItem> working;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), replaced.second, working);
++		bool forGood = false;
++		for (auto& item : working)
++			forGood |= item.m_nSlot > 0 && item.m_nExpiryDate == 0;
++		for (auto& item : owned)
++		{
++			if (item.m_nSlot <= 0)
++				continue;
++			int days = 0; // 0: for good
++			if (item.m_nExpiryDate > 0 && item.m_nExpiryDate < 100000)
++				days = item.m_nExpiryDate; // not started yet: it holds its days
++			else if (item.m_nExpiryDate > 0)
++				days = item.m_nExpiryDate > now ? (item.m_nExpiryDate - now + CSO_24_HOURS_IN_MINUTES - 1) / CSO_24_HOURS_IN_MINUTES : -1;
++			item.Reset();
++			g_UserDatabase.UpdateInventoryItem(user->GetID(), item, UITEM_FLAG_ALL);
++			if (days < 0 || forGood)
++				continue;
++			if (AddItem(user->GetID(), NULL, replaced.second, 1, days) == ITEM_ADD_SUCCESS)
++				given++;
++			forGood |= days == 0;
++		}
++		vector<vector<CUserLoadout>> loadouts;
++		int slots = 0;
++		if (g_UserDatabase.GetLoadouts(user->GetID(), loadouts))
++			for (int group = 0; group < (int)loadouts.size(); group++)
++				for (int loadout = 0; loadout < (int)loadouts[group].size(); loadout++)
++					for (int slot = 0; slot < (int)loadouts[group][loadout].items.size(); slot++)
++						if (loadouts[group][loadout].items[slot] == replaced.first)
++						{
++							g_UserDatabase.UpdateLoadout(user->GetID(), group, loadout, slot, replaced.second);
++							slots++;
++						}
++		if (!owned.empty() || slots)
++			Logger().Info("Replaced item %d for %s: %d of %d became item %d, %d loadout slots\n", replaced.first,
++				user->GetUsername().c_str(), given, (int)owned.size(), replaced.second, slots);
++	}
++	catch (const std::exception& e)
++	{
++		Logger().Warn("Replaced item %d for %s: failed (%s), left as it is\n", replaced.first, user->GetUsername().c_str(), e.what());
++	}
++
 +	const int ALWAYS_OWNED_COUNT = 99;
 +	for (int itemID : g_pServerConfig->defUser.alwaysOwnedItems)
 +	{
@@ -5557,7 +5612,7 @@ index ad8d88a..df184cc 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3003,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3055,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -18793,7 +18848,7 @@ index 69a1cd9..fc7d981 100644
  	std::string voxel_id;
  	std::string voxel_resource_id;
 diff --git a/src/serverconfig.cpp b/src/serverconfig.cpp
-index d2a28c1..77b560e 100644
+index d2a28c1..6035306 100644
 --- a/src/serverconfig.cpp
 +++ b/src/serverconfig.cpp
 @@ -53,7 +53,7 @@ const char* defaultServerConfig = R"(
@@ -18814,7 +18869,7 @@ index d2a28c1..77b560e 100644
  			"StartDate": 0,
  			"EndDate": 0
  		}
-@@ -1108,6 +1108,11 @@ bool CServerConfig::Load()
+@@ -1108,6 +1108,15 @@ bool CServerConfig::Load()
  			defUser.mileagePoints = jDefUser.value("MileagePoints", 0);
  			defUser.defaultItems = jDefUser.value("DefaultItems", defUser.defaultItems);
  			defUser.pseudoDefaultItems = jDefUser.value("PseudoDefaultItems", defUser.pseudoDefaultItems);
@@ -18823,6 +18878,10 @@ index d2a28c1..77b560e 100644
 +			if (jDefUser.contains("RetiredItems") && jDefUser["RetiredItems"].is_object())
 +				for (auto& retired : jDefUser["RetiredItems"].items())
 +					defUser.retiredItems.push_back({ atoi(retired.key().c_str()), retired.value().get<int>() });
++			defUser.replacedItems.clear();
++			if (jDefUser.contains("ReplacedItems") && jDefUser["ReplacedItems"].is_object())
++				for (auto& replaced : jDefUser["ReplacedItems"].items())
++					defUser.replacedItems.push_back({ atoi(replaced.key().c_str()), replaced.value().get<int>() });
  
  			if (jDefUser.contains("Loadouts"))
  			{

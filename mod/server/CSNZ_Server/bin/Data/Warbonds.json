@@ -450,7 +450,7 @@
 					{ "ItemID": 47, "Cost": 90 }
 				] },
 				{ "Unlock": 90, "Items": [
-					{ "ItemID": 408, "Cost": 90 }, { "ItemID": 960, "Cost": 75 }
+					{ "ItemID": 8319, "Cost": 90 }, { "ItemID": 960, "Cost": 75 }
 				] }
 			]
 		},
@@ -495,7 +495,7 @@
 					{ "ItemID": 801, "Cost": 90 }, { "ItemID": 802, "Cost": 90 }
 				] },
 				{ "Unlock": 90, "Items": [
-					{ "ItemID": 463, "Cost": 100 }, { "ItemID": 250, "Cost": 100 }
+					{ "ItemID": 463, "Cost": 100 }, { "ItemID": 8315, "Cost": 100 }
 				] }
 			]
 		},
@@ -976,7 +976,7 @@
 					{ "ItemID": 845, "Cost": 225 }, { "ItemID": 8148, "Cost": 300 }, { "ItemID": 8333, "Cost": 225 }, { "ItemID": 8104, "Cost": 225 }
 				] },
 				{ "Unlock": 350, "Items": [
-					{ "ItemID": 761, "Cost": 300 }, { "ItemID": 589, "Cost": 225 }, { "ItemID": 844, "Cost": 360 }, { "ItemID": 461, "Cost": 100 }
+					{ "ItemID": 761, "Cost": 300 }, { "ItemID": 589, "Cost": 225 }, { "ItemID": 844, "Cost": 360 }, { "ItemID": 8322, "Cost": 100 }
 				] },
 				{ "Unlock": 670, "Items": [
 					{ "ItemID": 530, "Cost": 225 }, { "ItemID": 339, "Cost": 100 }, { "ItemID": 417, "Cost": 120 }, { "ItemID": 753, "Cost": 120 }
