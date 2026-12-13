@@ -6006,6 +6006,35 @@ static void UnionPlayerCommand(void* player, const std::string& c); // modes/zom
 #include "studio_guns.inl" // Studio's rifle, pistol and minigun outside Studio: exploding objects and blocks
 #include "modes/zombie_union_texts.inl" // Zombie Union's Korean pictures, in English
 
+// CSOZBBotManager's update (vtable slot 13: 0x1155d9e0, the voxel variant's 0x1156a800) keeps each player's nav area
+// at +0x1c (one per player, gpGlobals->maxClients) and next frame asks that area whether the player is still on it.
+// The nav editor's bot_nav_delete / merge / split / splice free areas without telling it: the next update read a freed
+// area and the game crashed (mp.dll+0x1321ae0, address 0x8, issue #213). When the mesh's area count changes the
+// cache is emptied first: an empty entry is looked up again (0x11326da0).
+static const DWORD MP_ZBBOTMGR_UPDATE[] = { 0x1155d9e0, 0x1156a800 };
+static const int ZBBOTMGR_AREAS = 0x1c, ZBBOTMGR_UPDATE_SLOT = 13;
+static const DWORD MP_NAV_AREAS_NOW = 0x121836d4; // the mesh's area count (nav_tools.inl's MP_NAV_AREA_COUNT)
+typedef void(__fastcall* ZbUpdateFn)(void* self, void* edx);
+static ZbUpdateFn g_ZbUpdate[2];
+static void ZbAreaCacheCheck(void* self)
+{
+    static int lastCount = -1;
+    int count = *(int*)(MP_NAV_AREAS_NOW + g_mpDelta);
+    if (count == lastCount)
+        return;
+    bool changed = lastCount != -1;
+    lastCount = count;
+    int players = g_pGlobals && *g_pGlobals ? *(int*)((DWORD)*g_pGlobals + 0x90) : 32;
+    if (players < 1 || players > 64)
+        players = 32;
+    if (Readable((char*)self + ZBBOTMGR_AREAS, players * 4))
+        memset((char*)self + ZBBOTMGR_AREAS, 0, players * 4);
+    if (changed)
+        Log("nav mesh changed (%d areas): the bot manager's player areas looked up again", count);
+}
+static void __fastcall HookedZbUpdate0(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[0](self, edx); }
+static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[1](self, edx); }
+
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
@@ -6069,6 +6098,23 @@ static void HookBotManager(DWORD delta)
         DWORD old;
         VirtualProtect(slot, 4, PAGE_READWRITE, &old);
         *slot = (void*)HookedAddBot;
+        VirtualProtect(slot, 4, old, &old);
+    }
+    for (int i = 0; i < 2; i++)
+    {
+        void** slot = (void**)(MP_ZBBOTMGR_VTABLES[i] + delta) + ZBBOTMGR_UPDATE_SLOT;
+        void* hook = i == 0 ? (void*)HookedZbUpdate0 : (void*)HookedZbUpdate1;
+        if (!Readable(slot, 4) || *slot == hook)
+            continue;
+        if (*slot != (void*)(MP_ZBBOTMGR_UPDATE[i] + delta))
+        {
+            Log("bot manager vtable 0x%08lX: unexpected update, its nav area cache not guarded", MP_ZBBOTMGR_VTABLES[i]);
+            continue;
+        }
+        g_ZbUpdate[i] = (ZbUpdateFn)*slot;
+        DWORD old;
+        VirtualProtect(slot, 4, PAGE_READWRITE, &old);
+        *slot = hook;
         VirtualProtect(slot, 4, old, &old);
     }
     if (g_AddBot)
