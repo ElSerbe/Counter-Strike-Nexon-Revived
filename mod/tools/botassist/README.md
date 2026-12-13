@@ -623,6 +623,8 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   every func_buyzone is turned off (+0x158) and the match says it has zones (+0x2e0: else people buy near their spawns). Its maps
   are MapList column 96: every bot map but as_oilrig (VIP), bzm_assault_mini (one spawn), de_rats and fun_checkmate (no way on
   foot between the sides). Nobody gets the C4 and the hostages are hidden.
+  Its bots run while no enemy is within some 1100 u, then go from cover to cover with short waits (none after 45 s of round); the
+  "Fight Yard: round N took" line has the round's times, the bots' average speed and how long they stood.
 - Maps of one weapon type (dm_moonlight and dm_champ knives, awp_greesia and awp_ruin AWPs, dm_trainfactory shotguns): two rows each in
   MapList.csv, the game's own (column 12, the type; column 61, its icon and picture) and a free one (411-415), in modes 0-5 and 31.
   Server: GetRoomDefaultWeaponRestrict. Bots: RoomAllowsWeapon checks the arms restriction and the type; room_weapon_type.inl sets the

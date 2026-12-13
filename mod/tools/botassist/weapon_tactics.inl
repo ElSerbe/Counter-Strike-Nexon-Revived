@@ -31,14 +31,15 @@ struct WtStyle
     float strafe[2], stand[2]; // at its distance: side steps and stops
     int duck;                // % of the stops crouched, over 500 u
 };
+// (2026-12-13, after the first test, "they move very slowly": longer moves and shorter stops for all of them)
 static const WtStyle WT_STYLE[WT_KINDS] = {
     { "none", 0, 0, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, 0 },
     { "shotgun", 0, 240, { 9, 9 }, { 0, 0 }, { 0.5f, 1.0f }, { 0, 0 }, 0 },
-    { "SMG", 100, 420, { 1.3f, 2.2f }, { 0.3f, 0.6f }, { 0.5f, 1.0f }, { 0.2f, 0.5f }, 0 },
-    { "rifle", 220, 900, { 0.7f, 1.3f }, { 0.9f, 1.6f }, { 0.4f, 0.8f }, { 0.8f, 1.6f }, 35 },
-    { "sniper", 600, 1e9f, { 0, 0 }, { 0, 0 }, { 0.4f, 0.7f }, { 1.4f, 2.4f }, 45 },
-    { "machine gun", 300, 1200, { 0.6f, 1.0f }, { 1.6f, 2.6f }, { 0.4f, 0.7f }, { 1.6f, 3.0f }, 60 },
-    { "pistol", 130, 600, { 0.9f, 1.5f }, { 0.5f, 0.9f }, { 0.4f, 0.8f }, { 0.5f, 1.0f }, 10 }
+    { "SMG", 100, 420, { 1.5f, 2.5f }, { 0.2f, 0.4f }, { 0.5f, 1.0f }, { 0.15f, 0.35f }, 0 },
+    { "rifle", 220, 750, { 1.0f, 1.8f }, { 0.5f, 0.9f }, { 0.6f, 1.1f }, { 0.4f, 0.9f }, 20 },
+    { "sniper", 600, 1e9f, { 0, 0 }, { 0, 0 }, { 0.5f, 0.9f }, { 1.0f, 1.7f }, 35 },
+    { "machine gun", 300, 1000, { 1.0f, 1.6f }, { 0.9f, 1.5f }, { 0.5f, 0.9f }, { 0.8f, 1.6f }, 40 },
+    { "pistol", 130, 550, { 1.2f, 2.0f }, { 0.3f, 0.6f }, { 0.5f, 1.0f }, { 0.3f, 0.6f }, 10 }
 };
 static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
 static const int WT_ITEM_ID = 0xe4, WT_VT_SNIPER = 0x20c;
@@ -466,7 +467,7 @@ static bool WtPost(void* bot, BotState& st, V3 me, V3 eye, int team, float now, 
     if (!b.arrived)
     {
         b.arrived = true;
-        b.holdUntil = now + 6.0f + Rnd() * 7.0f;
+        b.holdUntil = now + 4.0f + Rnd() * 5.0f;
         b.postDuck = rand() % 100 < 50 && WtDuckSees(bot, me, b.watch);
     }
     b.waited += dt;
