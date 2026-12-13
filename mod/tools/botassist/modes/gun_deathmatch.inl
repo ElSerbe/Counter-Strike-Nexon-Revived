@@ -202,13 +202,20 @@ static void* __fastcall HookedGdmGive(void* rules, void* edx, unsigned char* pla
 // zombie and scenario modes, vfunc 0x188 then 0x1065e7f0 at 0x114042ab): there the damage falls by only 30% to the
 // blast's edge, elsewhere all the way to nothing, so a rocket a little off hurt a GDM bot ~26 of the RPG-7's 147. The
 // call is redirected here: in GDM the answer is "yes", the soft falloff; every other mode gets the game's own answer.
-static const DWORD MP_BLAST_SOFT_SITE = 0x114042ab, MP_MODE_IN_LIST = 0x1065e7f0;
+// The soft path's factor (mulss by [0x11770838] = 0.3 at 0x114042ec) reads g_blastFalloff instead, set just before:
+// 0.6 in GDM (user, 2026-12-13: "at most 60%"), the game's 0.3 elsewhere.
+static const DWORD MP_BLAST_SOFT_SITE = 0x114042ab, MP_MODE_IN_LIST = 0x1065e7f0, MP_BLAST_FACTOR_MUL = 0x114042ec,
+                   MP_BLAST_FACTOR = 0x11770838;
+static const float GDM_BLAST_FALLOFF = 0.6f;
 typedef bool(__cdecl* ModeInListFn)(int);
 static ModeInListFn g_modeInList;
+static float g_blastFalloff = 0.3f;
 static bool __cdecl GdmBlastSoftFalloff(int listed)
 {
     bool soft = g_modeInList(listed);
-    return soft || GameMode() == MODE_GDM;
+    bool gdm = GameMode() == MODE_GDM;
+    g_blastFalloff = gdm ? GDM_BLAST_FALLOFF : *(float*)(MP_BLAST_FACTOR + g_mpDelta);
+    return soft || gdm;
 }
 static void GdmHookFalloff()
 {
@@ -226,13 +233,27 @@ static void GdmHookFalloff()
         warned = g_mpDelta + 1;
         return;
     }
+    unsigned char* mul = (unsigned char*)(MP_BLAST_FACTOR_MUL + g_mpDelta);
+    static const unsigned char kMul[] = { 0xf3, 0x0f, 0x59, 0x0d }; // mulss xmm1, [abs32]
+    if (!Readable(mul, 8) || memcmp(mul, kMul, 4) || *(DWORD*)(mul + 4) != MP_BLAST_FACTOR + g_mpDelta)
+    {
+        if (warned != g_mpDelta + 1)
+            Log("GDM: RadiusDamage has unexpected code: explosions keep the game's falloff");
+        warned = g_mpDelta + 1;
+        return;
+    }
+    g_blastFalloff = *(float*)(MP_BLAST_FACTOR + g_mpDelta);
     g_modeInList = (ModeInListFn)target;
     DWORD old;
+    VirtualProtect(mul + 4, 4, PAGE_EXECUTE_READWRITE, &old);
+    *(float**)(mul + 4) = &g_blastFalloff;
+    VirtualProtect(mul + 4, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), mul + 4, 4);
     VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
     *(int*)(site + 1) = (int)((unsigned char*)GdmBlastSoftFalloff - (site + 5));
     VirtualProtect(site, 5, old, &old);
     FlushInstructionCache(GetCurrentProcess(), site, 5);
-    Log("GDM: explosions fall off softly (30%% to the edge, as in the zombie modes)");
+    Log("GDM: explosions fall off softly (%.0f%% at most, at the edge; the zombie modes keep 30%%)", GDM_BLAST_FALLOFF * 100.0f);
 }
 
 static void GdmHookGive()
