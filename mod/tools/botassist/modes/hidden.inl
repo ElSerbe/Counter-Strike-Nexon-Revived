@@ -154,7 +154,8 @@ static void* HdPickVictim(void* bot, V3 me, V3 eye, bool betrayer)
     void* best = nullptr;
     float bestScore = 1e9f;
     ForEntitiesNear(me, HD_HUNT, [&](void* e) {
-        if (e == bot || !HdLivePlayer(e) || HdJoker(e) || (betrayer && HdBetrayer(e)))
+        // (the Betrayer is on the Joker's side: neither goes for him, #214)
+        if (e == bot || !HdLivePlayer(e) || HdJoker(e) || HdBetrayer(e))
             return;
         V3 o = Origin(e);
         float d = Len(o - me);
@@ -664,7 +665,9 @@ static void HiddenWatch()
                 set = ms * HD_SPEED;
                 F<float>(v, EV_MAXSPEED) = set;
             }
-            if (F<int>(v, HD_EV_BUTTON) & (IN_ATTACK | IN_ATTACK2))
+            // a swing shows him only when it could land, a human within 200 u: a person holding the button while he
+            // runs about showed all the time (#214, 2026-12-13)
+            if ((F<int>(v, HD_EV_BUTTON) & (IN_ATTACK | IN_ATTACK2)) && HdHumansNear(e, Origin(e), 200.0f, nullptr) > 0)
                 g_hdStruckAt[e] = now;
             if (!boosted[e])
             {
