@@ -104,10 +104,19 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..4b9aabf 100644
+index e96eb5f..6f2d610 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
-@@ -162,7 +162,9 @@ enum HostPacketType
+@@ -6,6 +6,8 @@
+ #include <vector>
+ 
+ #define CSO_24_HOURS_IN_MINUTES 1440
++// expiry values from here up are dates (minutes since 1970); below, a duration in days of an item not started yet
++#define CSO_EXPIRY_DATE_MIN 1000000
+ #define CSO_24_HOURS_IN_SECONDS 86400
+ 
+ //#define LOG_PACKET Console().SetLastPacket(__FUNCTION__);
+@@ -162,7 +164,9 @@ enum HostPacketType
  	OnUpdateClass = 14,
  	OnUserSpawn = 16, // Spawn Location
  	OnChangeMap = 20,
@@ -118,7 +127,7 @@ index e96eb5f..4b9aabf 100644
  	UseScenItem = 100,
  	SetInventory = 101,
  	FlyerFlock = 102,
-@@ -290,6 +292,7 @@ enum ItemPacketType
+@@ -290,6 +294,7 @@ enum ItemPacketType
  	SwitchInUse = 23,
  	WeaponPaintSwitchReq = 24,
  	LockItem = 26,
@@ -126,7 +135,7 @@ index e96eb5f..4b9aabf 100644
  };
  
  enum UMsgPacketType
-@@ -355,6 +358,18 @@ struct RewardItem
+@@ -355,6 +360,18 @@ struct RewardItem
  	int eventFlag;
  	int lockStatus;
  };
@@ -145,7 +154,7 @@ index e96eb5f..4b9aabf 100644
  struct RewardItemRandomDuration
  {
  	int chance;
-@@ -442,6 +457,10 @@ struct DefaultUser
+@@ -442,6 +459,10 @@ struct DefaultUser
  	int mileagePoints;
  	std::vector<int> defaultItems;
  	std::vector<int> pseudoDefaultItems;
@@ -156,7 +165,7 @@ index e96eb5f..4b9aabf 100644
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -835,6 +854,8 @@ enum RoomStatus
+@@ -835,6 +856,8 @@ enum RoomStatus
  #define	UFLAG_LOW_EXP				(1<<5)
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
@@ -165,7 +174,7 @@ index e96eb5f..4b9aabf 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1441,6 +1462,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1464,70 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -236,7 +245,7 @@ index e96eb5f..4b9aabf 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1805,7 @@ struct RandomWeapon
+@@ -1720,6 +1807,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -5142,7 +5151,7 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..db93253 100644
+index ad8d88a..df184cc 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,12 @@
@@ -5275,7 +5284,15 @@ index ad8d88a..db93253 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -738,10 +799,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +773,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+ 		return ITEM_ADD_DB_ERROR;
+ 
+ 	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
++	int durationDays = duration; // what an item that isn't started yet (status 0) keeps, issue #209
+ 
+ 	if (itemWithSameID.m_nItemID)
+ 	{
+@@ -738,10 +800,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -5287,18 +5304,59 @@ index ad8d88a..db93253 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -1364,8 +1424,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -761,8 +822,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+ 
+ 			CUserInventoryItem item;
+ 
+-			// push item to vector after adding item to db!
+-			item.PushItem(items, itemID, count, itemStatus, itemInUse, currentTimestamp, duration, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
++			// push item to vector after adding item to db! Not started yet (status 0): its duration in days, made a date
++			// when it's used (UseItem). The date here showed as ~29,900,000 days (issue #209: EXP UP, Point UP...).
++			item.PushItem(items, itemID, count, itemStatus, itemInUse, currentTimestamp, durationDays, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
+ 
+ 			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
+ 				return ITEM_ADD_DB_ERROR;
+@@ -944,8 +1006,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+ 	CUserInventoryItem item;
+ 	vector<CUserInventoryItem> items;
+ 
+-	// push new item
+-	item.PushItem(items, itemID, count, itemStatus, itemInUse, currentTimestamp, duration, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
++	// push new item; one not started (status 0, a costume whose slot is taken) keeps its days: wearing it starts it
++	// (OnCostumeEquip converts status 0 items), issue #209
++	item.PushItem(items, itemID, count, itemStatus, itemInUse, currentTimestamp, itemStatus ? duration : durationDays, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
+ 
+ 	// add new item to db
+ 	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
+@@ -1043,6 +1106,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+ 
+ 		if (duration < 0)
+ 			duration = 0;
++		int durationDays = duration; // kept by an item not started yet (status 0), issue #209
+ 
+ 		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
+ 		if (itemID == 166) // PasswordBox
+@@ -1135,7 +1199,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+ 				itemInUse = 1;
+ 
+ 				CUserInventoryItem item;
+-				item.PushItem(insertedItems, itemID, count, itemStatus, itemInUse, currentTimestamp, duration, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
++				item.PushItem(insertedItems, itemID, count, itemStatus, itemInUse, currentTimestamp, durationDays, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory (not started: its days, issue #209)
+ 			}
+ 
+ 			continue;
+@@ -1364,8 +1428,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
 -		CUserInventoryItem item;
 -		item.PushItem(insertedItems, itemID, count, itemStatus, itemInUse, currentTimestamp, duration, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
 +		CUserInventoryItem itemPush;
-+		itemPush.PushItem(insertedItems, itemID, count, itemStatus, itemInUse, currentTimestamp, duration, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
++		itemPush.PushItem(insertedItems, itemID, count, itemStatus, itemInUse, currentTimestamp, itemStatus ? duration : durationDays, 0, 0, 0, 0, 0, {}, 0, 0, lockStatus); // push new items to inventory
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1510,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1514,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -5307,7 +5365,18 @@ index ad8d88a..db93253 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1942,7 +2004,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1798,8 +1864,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+ 		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
+ 		item.m_nExpiryDate += addontialTime;
+ 	}
+-	else if (duration && item.m_nInUse == 0)
+-		item.m_nExpiryDate += newExpiryDate;
++	else if (duration && item.m_nExpiryDate < CSO_EXPIRY_DATE_MIN) // not started yet: days (was inUse == 0, but a
++		item.m_nExpiryDate += newExpiryDate;                       // costume taken off keeps its date), issue #209
+ 	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
+ 		item.m_nExpiryDate = 0;
+ 	else
+@@ -1942,7 +2008,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -5316,7 +5385,7 @@ index ad8d88a..db93253 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,18 +2101,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,18 +2105,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -5337,7 +5406,7 @@ index ad8d88a..db93253 100644
  
  	return true;
  }
-@@ -2859,6 +2911,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2915,79 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -5417,7 +5486,7 @@ index ad8d88a..db93253 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +2999,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3003,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -12196,7 +12265,7 @@ index ee72a34..61a9799 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..2ab7bd8 100644
+index ed5fefb..161833e 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -12208,7 +12277,7 @@ index ed5fefb..2ab7bd8 100644
  #endif
  
  using namespace std;
-@@ -49,7 +51,7 @@ bool CUserDatabaseSQLite::Init()
+@@ -49,19 +51,59 @@ bool CUserDatabaseSQLite::Init()
  		m_Database.exec(OBFUSCATE("PRAGMA synchronous=OFF"));
  		m_Database.exec(OBFUSCATE("PRAGMA foreign_keys=ON"));
  
@@ -12217,7 +12286,59 @@ index ed5fefb..2ab7bd8 100644
  			return false;
  
  		DropSessions();
-@@ -2085,6 +2087,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+ 
+ 		ExecuteOnce();
+ 
++		RepairUnstartedDurations();
++
+ 		m_bInited = true;
+ 	}
+ 
+ 	return true;
+ }
+ 
++// issue #209: items not started yet (status 0: a costume whose slot was taken, EXP UP and the other periodic items
++// before they're used) were given the date they'd end instead of their days, so the game showed ~29,900,000 days.
++// Such items get their days back: what was left of them, at least 1.
++void CUserDatabaseSQLite::RepairUnstartedDurations()
++{
++	try
++	{
++		int now = (int)g_pServerInstance->GetCurrentTime();
++		SQLite::Statement query(m_Database, OBFUSCATE("SELECT userID, slot, itemID, inUse, expiryDate FROM UserInventory WHERE status = 0 AND expiryDate >= 1000000"));
++		vector<array<int, 3>> fix;
++		while (query.executeStep())
++		{
++			int itemID = query.getColumn(2);
++			int inUse = query.getColumn(3);
++			int expiry = query.getColumn(4);
++			// in use with status 0 and a date is a second copy put to use (OnSwitchInUseRequest): that one is a date
++			if (inUse && !g_ItemManager.IsCountableItem(itemID))
++				continue;
++			int days = max(1, (expiry - now + CSO_24_HOURS_IN_MINUTES - 1) / CSO_24_HOURS_IN_MINUTES);
++			fix.push_back({ (int)query.getColumn(0), (int)query.getColumn(1), days });
++		}
++		for (auto& f : fix)
++		{
++			SQLite::Statement upd(m_Database, OBFUSCATE("UPDATE UserInventory SET expiryDate = ? WHERE userID = ? AND slot = ?"));
++			upd.bind(1, f[2]);
++			upd.bind(2, f[0]);
++			upd.bind(3, f[1]);
++			upd.exec();
++		}
++		if (!fix.empty())
++			Logger().Info("Items not started yet with a date instead of their days: %d repaired (issue #209)\n", (int)fix.size());
++	}
++	catch (exception& e)
++	{
++		Logger().Error(OBFUSCATE("CUserDatabaseSQLite::RepairUnstartedDurations: database internal error: %s, %d\n"), e.what(), m_Database.getErrorCode());
++	}
++}
++
+ // check if tables we need exist, if not create them
+ bool CUserDatabaseSQLite::CheckForTables()
+ {
+@@ -2085,6 +2127,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
  			if (character.lowFlag & UFLAG_LOW_POINTS)
  			{
  				character.points = statement.getColumn(index++);
@@ -12226,7 +12347,7 @@ index ed5fefb..2ab7bd8 100644
  			}
  			if (character.lowFlag & UFLAG_LOW_STAT)
  			{
-@@ -2203,6 +2207,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
+@@ -2203,6 +2247,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
  		}
  		if (character.lowFlag & UFLAG_LOW_POINTS)
  		{
@@ -12235,7 +12356,7 @@ index ed5fefb..2ab7bd8 100644
  			statement.bind(index++, character.points);
  		}
  		if (character.lowFlag & UFLAG_LOW_STAT)
-@@ -3010,7 +3016,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
+@@ -3010,7 +3056,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
  {
  	try
  	{
@@ -12244,7 +12365,7 @@ index ed5fefb..2ab7bd8 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -4101,6 +4107,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4101,6 +4147,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -12911,7 +13032,7 @@ index ed5fefb..2ab7bd8 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4864,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4904,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -12920,7 +13041,7 @@ index ed5fefb..2ab7bd8 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4874,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4914,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -12929,7 +13050,17 @@ index ed5fefb..2ab7bd8 100644
  			{
  				return 0;
  			}
-@@ -5900,19 +6566,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5891,7 +6597,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+ 	{
+ 		// process inventory
+ 		{
+-			SQLite::Statement query(m_Database, OBFUSCATE("SELECT userID, slot, itemID, status, inUse FROM UserInventory WHERE expiryDate != 0 AND inUse = 1 AND expiryDate < ?"));
++			// expiryDate >= CSO_EXPIRY_DATE_MIN: a date; below it, the days of an item not started yet (issue #209)
++			SQLite::Statement query(m_Database, OBFUSCATE("SELECT userID, slot, itemID, status, inUse FROM UserInventory WHERE expiryDate >= 1000000 AND inUse = 1 AND expiryDate < ?"));
+ 			query.bind(1, curTime);
+ 
+ 			while (query.executeStep())
+@@ -5900,19 +6607,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -12968,7 +13099,7 @@ index ed5fefb..2ab7bd8 100644
  			}
  
  			query.reset();
-@@ -6437,7 +7112,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7153,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
@@ -12978,7 +13109,7 @@ index ed5fefb..2ab7bd8 100644
  				std::vector<int> data;
  				std::stringstream ss(column);
 diff --git a/src/manager/userdatabase_sqlite.h b/src/manager/userdatabase_sqlite.h
-index 0e1d7d2..16df016 100644
+index 0e1d7d2..ab074ea 100644
 --- a/src/manager/userdatabase_sqlite.h
 +++ b/src/manager/userdatabase_sqlite.h
 @@ -109,6 +109,24 @@ public:
@@ -13006,6 +13137,14 @@ index 0e1d7d2..16df016 100644
  	int GetUsersAssociatedWithHWID(const std::vector<unsigned char>& hwid, std::vector<CUserData>& userData);
  
  	// clan related
+@@ -192,6 +210,7 @@ private:
+ 	bool CheckForTables();
+ 	bool UpgradeDatabase(int& currentDatabaseVer);
+ 	bool ExecuteOnce();
++	void RepairUnstartedDurations();
+ 
+ 	SQLite::Database m_Database;
+ 	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
 index b426874..268a36f 100644
 --- a/src/manager/usermanager.cpp
@@ -18824,4 +18963,20 @@ index 9f27b1c..828eb8c 100644
 +	static int64_t MaxLevelExp(); // offline build: the EXP of the game's last level (250)
  
  	void OnTick();
+ 
+diff --git a/src/user/userinventoryitem.cpp b/src/user/userinventoryitem.cpp
+index 2f381cc..3fdd4f8 100644
+--- a/src/user/userinventoryitem.cpp
++++ b/src/user/userinventoryitem.cpp
+@@ -70,6 +70,11 @@ void CUserInventoryItem::PushItem(std::vector<CUserInventoryItem>& vec, CUserInv
+ 
+ void CUserInventoryItem::ConvertDurationToExpiryDate()
+ {
++	// an item not started yet (status 0) keeps its duration in days; once started it holds the date it ends (minutes
++	// since 1970, about 29,900,000 in 2026). A value already past CSO_EXPIRY_DATE_MIN is a date: converting it again
++	// gave items lasting tens of millions of days (issue #209)
++	if (m_nExpiryDate >= CSO_EXPIRY_DATE_MIN)
++		return;
+ 	m_nExpiryDate = m_nExpiryDate > 0 ? (int)g_pServerInstance->GetCurrentTime() + m_nExpiryDate * CSO_24_HOURS_IN_MINUTES : 0;
+ }
  

@@ -6009,6 +6009,7 @@ static void UnionPlayerCommand(void* player, const std::string& c); // modes/zom
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
+    GuardTimerCalls(delta);
     FixScenarioDropBoxes(delta);
     FixArcanaII(delta);
     InstallCrashWatch();

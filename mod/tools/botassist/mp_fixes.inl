@@ -522,3 +522,85 @@ static void TutorAmmoNoticeFrame()
         st.lastAlive = alive;
     }
 }
+
+// ---------------------------------------------------------------- timed callbacks of a player who is gone
+// The game crashed in Zombie Giant rooms with many AI players (issues #198, #206, 2026-12-10 and 2026-12-12 crash
+// logs): mp.dll's timer list (0x10967e90, run every frame) calls each due entry's handler object (0x10967f2e:
+// mov ecx, [group+4]; push [entry+0x10]; call [[ecx]]). The giants' skills and death animations (handlers
+// 0x1091cbf0, 0x1091d290 "death_loop"/"death_end", 0x1091d850 Revenant fireballs) keep their player at +0x18,
+// and the engine frees a player's entity without destroying the objects it owns, so a timer of a giant that left
+// called into freed memory (pev 0x107c at 0x113d61a3, a null model at hw.dll+0x75b69e). The call now goes through
+// GuardedTimerCall: a giant handler whose player isn't a live entity any more is skipped, and any handler that
+// faults is caught (the entry still counts as done, so it isn't called again).
+static const DWORD MP_TIMER_CALL_SITE = 0x10967f2e;
+static const DWORD MP_ZG_HANDLER_LO = 0x1091a000, MP_ZG_HANDLER_HI = 0x10922000;
+static DWORD g_timerDelta;
+
+static bool TimerOwnerAlive(unsigned char* owner)
+{
+    __try
+    {
+        if (!Readable(owner, 12))
+            return false;
+        unsigned char* pev = *(unsigned char**)(owner + 8);
+        if (!Readable(pev, 0x23c))
+            return false;
+        unsigned char* edict = *(unsigned char**)(pev + 0x238);
+        if (!Readable(edict, 4) || *(int*)edict != 0) // edict_t.free
+            return false;
+        return Vars(edict) == pev && PrivateOf(edict) == owner;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void __stdcall GuardedTimerCall(unsigned char* group, unsigned char* entry)
+{
+    static int reports = 0;
+    unsigned char* obj = nullptr;
+    DWORD fn = 0;
+    __try
+    {
+        obj = *(unsigned char**)(group + 4);
+        int id = *(int*)(entry + 0x10);
+        fn = **(DWORD**)obj;
+        DWORD rel = fn - g_timerDelta;
+        if (rel >= MP_ZG_HANDLER_LO && rel < MP_ZG_HANDLER_HI && !TimerOwnerAlive(*(unsigned char**)(obj + 0x18)))
+        {
+            if (reports++ < 20)
+                Log("timers: a Zombie Giant skill timer (handler 0x%08lx) of a player who is gone: skipped (no crash)", rel);
+            return;
+        }
+        typedef void(__fastcall * HandlerFn)(void* self, void* edx, int id);
+        ((HandlerFn)fn)(obj, nullptr, id);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        if (reports++ < 20)
+            Log("timers: handler 0x%08lx (object 0x%08lx) faulted: skipped (no crash)", fn ? fn - g_timerDelta : 0,
+                (DWORD)obj);
+    }
+}
+
+static void GuardTimerCalls(DWORD delta)
+{
+    unsigned char* site = (unsigned char*)(MP_TIMER_CALL_SITE + delta);
+    static const unsigned char code[] = { 0x8b, 0x4b, 0x04, 0xff, 0x76, 0x10, 0x8b, 0x01, 0xff, 0x10 };
+    if (!Readable(site, sizeof(code)) || memcmp(site, code, sizeof(code)))
+    {
+        Log("timers: unexpected code at the timer call: NOT guarded");
+        return;
+    }
+    g_timerDelta = delta;
+    // push esi (entry); push ebx (group); call GuardedTimerCall (stdcall, pops both); 3 nops
+    unsigned char patch[10] = { 0x56, 0x53, 0xe8, 0, 0, 0, 0, 0x90, 0x90, 0x90 };
+    *(int*)(patch + 3) = (int)((unsigned char*)GuardedTimerCall - (site + 7));
+    DWORD old;
+    VirtualProtect(site, sizeof(patch), PAGE_EXECUTE_READWRITE, &old);
+    memcpy(site, patch, sizeof(patch));
+    VirtualProtect(site, sizeof(patch), old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, sizeof(patch));
+    Log("timers: timed callbacks are guarded (a gone giant's skill timer no longer crashes)");
+}

@@ -101,7 +101,7 @@ def condition(key, children):
         return {"type": "play", "modes": modes, "members": 16 if m.group(2) == "group" else 2}
     m = re.match(r"zbs_(hard|normal|easy)s$", k)
     if m:
-        return {"type": "win", "modes": SCENARIO, "difficulty": {"easy": 0, "normal": 2, "hard": 4}[m.group(1)]}
+        return {"type": "win", "modes": SCENARIO, "difficulty": {"easy": 0, "normal": 2, "hard": 3}[m.group(1)]  # room levels 1 easy, 2 normal, 3 hard (issue #201)}
     m = re.match(r"zbs_(\w+)$", k)
     if m:
         return {"type": "win", "modes": SCENARIO + [33], "map": SCEN_MAPS.get(m.group(1), "zs_" + m.group(1)), "members": 10}
@@ -146,7 +146,7 @@ def describe(cond, target):
     if t == "win" and cond.get("map"):
         return "Clear the mission with your family" + who
     if t == "win" and "difficulty" in cond:
-        return "Clear Zombie Scenario on %s or harder %s time%s" % ({0: "any difficulty", 2: "Normal", 4: "Hard"}[cond["difficulty"]], n, "" if target == 1 else "s")
+        return "Clear Zombie Scenario on %s or harder %s time%s" % ({0: "any difficulty", 2: "Normal", 3: "Hard"}[cond["difficulty"]], n, "" if target == 1 else "s")
     if t == "win":
         return "Win %s %s time%s%s%s" % (name, n, "" if target == 1 else "s", team, who)
     if t == "play":
