@@ -1,0 +1,4 @@
+; where recorded players held out against the zombies on cs_assault (tools/botassist/gen_trails.py)
+hold -924 1171 256 338
+hold -341 2465 528 84
+hold 11 2469 436 59

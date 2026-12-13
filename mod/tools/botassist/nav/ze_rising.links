@@ -1,0 +1,34 @@
+; learned from players' recordings (tools/botassist/gen_trails.py)
+point 1713.4 -3130.2 -96.0
+point 1925.0 -3032.0 -416.0
+point 769.5 -470.6 -416.0
+point 763.0 -456.0 -640.0
+point 2497.1 422.6 -203.0
+point 2421.0 428.0 -150.0
+point 2421.0 428.0 -150.0
+point 2347.0 431.0 -150.0
+point 2347.0 431.0 -150.0
+point 2231.0 496.0 -208.0
+point 2336.8 863.0 704.0
+point 2336.4 882.0 762.0
+point 1335.0 1248.0 928.0
+point 1288.0 1305.0 928.0
+point 1969.0 900.0 275.0
+point 2004.0 949.0 324.0
+point 2019.0 1008.0 659.0
+point 2019.0 1008.0 676.0
+point 1687.4 -3104.1 -102.0
+point 1771.0 -2989.0 -384.0
+point 2026.0 963.0 349.0
+point 2049.0 1000.0 409.0
+link 0 1 drop oneway
+link 2 3 drop oneway
+link 4 5 jump oneway
+link 6 7 walk oneway
+link 8 9 walk oneway
+link 10 11 jump oneway
+link 12 13 crouch oneway
+link 14 15 walk oneway
+link 16 17 walk oneway
+link 18 19 drop oneway
+link 20 21 walk oneway

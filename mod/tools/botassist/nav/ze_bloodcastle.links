@@ -1,0 +1,64 @@
+; learned from players' recordings (tools/botassist/gen_trails.py)
+point 984.0 209.0 512.0
+point 1028.0 210.0 368.0
+point 120.0 378.0 296.0
+point 46.0 373.0 296.0
+point -105.0 585.0 256.0
+point 95.0 822.0 -64.0
+point -1105.0 2100.4 144.0
+point -1024.0 2103.7 144.0
+point -612.4 1103.4 336.0
+point -650.0 945.0 241.0
+point -756.0 543.0 192.0
+point -805.0 531.0 192.0
+point 1311.9 280.9 160.0
+point 1360.0 278.0 200.0
+point 1360.0 278.0 200.0
+point 1437.0 283.0 200.0
+point 1437.0 283.0 200.0
+point 1555.0 226.0 160.0
+point 2080.3 1423.0 128.0
+point 2069.8 1597.1 108.0
+point -1122.1 2231.4 144.0
+point -975.0 2224.0 144.0
+point 2015.0 1580.0 126.0
+point 2058.0 1703.0 108.0
+point 1343.3 -9.8 368.0
+point 1333.0 -22.0 160.0
+point 144.9 376.7 256.0
+point 115.0 370.0 296.0
+point -993.0 2220.0 144.0
+point -984.0 2216.0 144.0
+point 575.6 -117.8 32.0
+point 597.0 -121.0 96.0
+point 597.0 -121.0 96.0
+point 662.0 -124.0 96.0
+point 1683.1 1348.4 256.0
+point 1872.0 1468.0 32.0
+point 1896.0 1460.0 128.0
+point 1971.0 1617.0 140.0
+point 932.0 199.0 512.0
+point 1007.0 196.0 512.0
+point 2116.0 1657.0 142.0
+point 2078.0 1648.0 108.0
+link 0 1 drop oneway
+link 2 3 crouch oneway
+link 4 5 drop oneway
+link 6 7 jump oneway
+link 8 9 drop oneway
+link 10 11 crouch oneway
+link 12 13 jump oneway
+link 14 15 crouch oneway
+link 16 17 walk oneway
+link 18 19 jump oneway
+link 20 21 jump oneway
+link 22 23 walk oneway
+link 24 25 drop oneway
+link 26 27 jump oneway
+link 28 29 walk oneway
+link 30 31 jump oneway
+link 32 33 walk oneway
+link 34 35 drop oneway
+link 36 37 jump oneway
+link 38 39 crouch oneway
+link 40 41 walk oneway

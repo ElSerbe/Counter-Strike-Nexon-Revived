@@ -16,6 +16,7 @@
 static const int HOLD_SPOTS = 8, HOLD_GROUP = 4, HOLD_ROAM_PER = 8, HOLD_ROAM_FROM = 6;
 static const float HOLD_ROAM_MIN = 700.0f, HOLD_ROAM_MAX = 2500.0f, HOLD_ROAM_TIME = 25.0f;
 static const float HOLD_SEPARATION = 900.0f, HOLD_RADIUS = 220.0f, HOLD_FLEE = 170.0f, HOLD_MIN_SIZE = 40.0f;
+static const float HOLD_LEARNED_NEAR = 260.0f, HOLD_LEARNED_APART = 300.0f; // a players' spot: to its area; between two
 static const float HOLD_PLACE_GAP = 72.0f; // between two places of a spot (crowding.inl's SpreadPoints)
 // the places come from points this far apart inside the spot's areas, this far from their edges (crowding.inl's
 // GridPoints); a spot keeps at most HOLD_PLACES_MAX
@@ -132,13 +133,54 @@ static void HoldPickSpots()
                       (std::max)(-1.0f, (std::min)(2.0f, height / 120.0f)) - around / 12.0f;
         cands.push_back({ (int)i, score });
     }
+    // where recorded players held out on this map (2026-12-14: Bin\botassist_nav\<map>.spots, "hold x y z seconds" lines,
+    // the longest held first; tools/botassist/gen_trails.py makes them from the play data shared in the project's
+    // thread): the area nearest each one goes before every spot picked from the mesh's shape, in the file's order, so
+    // the first groups hold where people do. One the mesh's main part doesn't reach (a box only a jump leads onto) is
+    // left out.
+    int learned = 0, learnedRead = 0;
+    {
+        std::string path = NavToolsDir() + g_nav.map + ".spots";
+        if (FILE* f = fopen(path.c_str(), "r"))
+        {
+            char line[128];
+            V3 p;
+            float secs;
+            while (fgets(line, sizeof(line), f))
+            {
+                if (sscanf(line, "hold %f %f %f %f", &p.x, &p.y, &p.z, &secs) != 4)
+                    continue;
+                Cand* nearest = nullptr;
+                float nearestD = HOLD_LEARNED_NEAR;
+                for (Cand& c : cands)
+                {
+                    V3 at = g_nav.areas[c.area].center;
+                    float d = Len2D(at - p);
+                    if (d < nearestD && fabsf(at.z - p.z) < 70.0f && c.score < 50.0f)
+                    {
+                        nearestD = d;
+                        nearest = &c;
+                    }
+                }
+                if (nearest)
+                {
+                    nearest->score = 100.0f - (float)learnedRead; // before the mesh's own, in the file's order
+                    learned++;
+                }
+                learnedRead++;
+            }
+            fclose(f);
+            Log("holdout: %s: %d of %d places where players held out are on the mesh; the bots' groups take them first",
+                path.c_str(), learned, learnedRead);
+        }
+    }
     std::sort(cands.begin(), cands.end(), [](const Cand& x, const Cand& y) { return x.score > y.score; });
     for (const Cand& c : cands)
     {
         V3 at = g_nav.areas[c.area].center;
         bool apart = true;
         for (auto& s : g_holdSpots)
-            apart = apart && Len2D(s.at - at) >= HOLD_SEPARATION;
+            apart = apart && Len2D(s.at - at) >= (c.score >= 50.0f ? HOLD_LEARNED_APART : HOLD_SEPARATION);
         if (!apart)
             continue;
         HoldSpot s;

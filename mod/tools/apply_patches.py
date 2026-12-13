@@ -84,7 +84,9 @@ EXTRA_FILES += [
 EXTRA_FILES += [
     (f, "botassist_nav/" + f.name, True)
     for f in sorted((MOD / "tools" / "botassist" / "nav").glob("*.navtxt")) +
-    sorted((MOD / "tools" / "botassist" / "nav").glob("*.links"))  # and their jumps over gaps (gen_nav.py --gaps)
+    sorted((MOD / "tools" / "botassist" / "nav").glob("*.links")) +  # and their jumps over gaps (gen_nav.py --gaps)
+    sorted((MOD / "tools" / "botassist" / "nav").glob("*.trail")) +  # where recorded players walked (gen_trails.py)
+    sorted((MOD / "tools" / "botassist" / "nav").glob("*.spots"))    # and where they held out against the zombies
 ]
 
 # (file, va, expected original bytes, patched bytes, note)

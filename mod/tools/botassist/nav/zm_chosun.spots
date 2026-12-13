@@ -1,0 +1,4 @@
+; where recorded players held out against the zombies on zm_chosun (tools/botassist/gen_trails.py)
+hold -570 -993 0 95
+hold 57 1227 240 93
+hold 688 -202 302 66

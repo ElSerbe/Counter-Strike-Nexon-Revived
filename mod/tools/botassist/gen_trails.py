@@ -1,0 +1,390 @@
+#!/usr/bin/env python3
+"""botassist: what recorded players teach the bots (the play data of play_record.inl, shared in the project's thread).
+
+For each map with a mesh in nav/<map>.navtxt and recordings of people playing it:
+  nav/<map>.trail   where people walked, a point every TRAIL_STEP u ("p x y z" lines). Zombie Escape's bots prefer the
+                    mesh near it (modes/zombie_escape.inl ZeRouteCost), so they take the players' way, not any way.
+  nav/<map>.links   the ways the mesh lacks that a player took: a jump over a gap, a drop off a ledge, a walk over
+                    something the mesh has no floor for. The same file as the links drawn in game with wp_add / wp_link
+                    (nav_tools.inl), all one way (the way the player went). A file with links from elsewhere (gen_nav.py
+                    --gaps, drawn ones) keeps them: ours go between the "; learned" line and the end.
+
+For each map played in a zombie mode where players are the zombies (Original, Mutation, Hero...):
+  nav/<map>.spots   where the recorded humans held out: "hold x y z seconds" lines, the places a player stayed at
+                    (within SPOT_RADIUS for SPOT_MIN_STAY s or more, with zombies about), the longest held first. The
+                    human bots' groups take these before the spots botassist picks from the mesh (zombie_holdout.inl).
+
+Usage: python gen_trails.py <folder with play_*.jsonl, searched in depth> [--maps ze_] [--nav nav] [--dry]
+
+A link is only made when: the player was alive 3 s later, walked it himself (not carried by a train or a boat: his own
+speed explains the move), didn't teleport, and the mesh has no way from one end to the other about as short.
+"""
+import argparse, glob, heapq, json, math, os, sys
+
+TRAIL_STEP = 64.0      # between two trail points
+REACH_FACTOR = 3.0     # the mesh's way may be this much longer than the player's before a link is made
+REACH_EXTRA = 300.0
+SAME = 110.0           # two links of a kind whose ends are both this close are one
+JUMP_MAX = 190.0       # the longest jump kept, edge to edge
+TELEPORT = 420.0       # further than this between two samples: a teleport (or a new life)
+CHAIN_STEP = 72.0      # between two points of a chain over ground the mesh lacks
+HULL = 36.0            # origin above the feet (18 crouched)
+
+
+class Mesh:
+    def __init__(self, path):
+        self.areas = []   # x0 y0 z0 x1 y1 z1 neZ swZ
+        self.ids = {}
+        self.out = []
+        raw = []
+        rides = []
+        for line in open(path, encoding="utf-8"):
+            w = line.split()
+            if not w or w[0] in ("#", "version"):
+                continue
+            if w[0] == "ride":
+                rides.append((int(w[2]), int(w[3])))
+                continue
+            if not w[0].isdigit():
+                continue
+            self.ids[int(w[0])] = len(self.areas)
+            self.areas.append([float(x) for x in w[2:10]])
+            raw.append(w[10:14])
+        for r in raw:
+            s = set()
+            for d in r:
+                if d != "-":
+                    s.update(int(x) for x in d.split(","))
+            self.out.append(s)
+        self.out = [{self.ids[i] for i in s if i in self.ids} for s in self.out]
+        for a, b in rides:
+            if a in self.ids and b in self.ids:
+                self.out[self.ids[a]].add(self.ids[b])
+        # a grid over the areas, to find the one under a point
+        self.cell = 128.0
+        self.grid = {}
+        for i, a in enumerate(self.areas):
+            for gx in range(int(math.floor((a[0] - 1) / self.cell)), int(math.floor((a[3] + 1) / self.cell)) + 1):
+                for gy in range(int(math.floor((a[1] - 1) / self.cell)), int(math.floor((a[4] + 1) / self.cell)) + 1):
+                    self.grid.setdefault((gx, gy), []).append(i)
+
+    def z_at(self, a, x, y):
+        w, h = a[3] - a[0], a[4] - a[1]
+        u = min(max((x - a[0]) / w, 0), 1) if w > 0 else 0
+        v = min(max((y - a[1]) / h, 0), 1) if h > 0 else 0
+        north = a[2] + u * (a[6] - a[2])
+        south = a[7] + u * (a[5] - a[7])
+        return north + v * (south - north)
+
+    def area_at(self, x, y, z, up=24.0, down=24.0):
+        """the area whose floor is at the feet (z): within `down` under them or `up` over them"""
+        best = None
+        for i in self.grid.get((int(math.floor(x / self.cell)), int(math.floor(y / self.cell))), ()):
+            a = self.areas[i]
+            if a[0] - 1 <= x <= a[3] + 1 and a[1] - 1 <= y <= a[4] + 1:
+                dz = z - self.z_at(a, x, y)
+                if -up <= dz <= down and (best is None or abs(dz) < best[0]):
+                    best = (abs(dz), i)
+        return best[1] if best else None
+
+    def center(self, i):
+        a = self.areas[i]
+        return ((a[0] + a[3]) / 2, (a[1] + a[4]) / 2, (a[2] + a[5]) / 2)
+
+    def reach(self, a, b, limit):
+        """whether the mesh leads from area a to b within about `limit` u"""
+        if a == b or b in self.out[a]:
+            return True
+        ca = self.center(a)
+        dist = {a: 0.0}
+        heap = [(0.0, a)]
+        while heap:
+            d, cur = heapq.heappop(heap)
+            if cur == b:
+                return True
+            if d > dist.get(cur, 1e18):
+                continue
+            c0 = self.center(cur)
+            for nb in self.out[cur]:
+                c1 = self.center(nb)
+                nd = d + math.dist(c0, c1)
+                if nd < dist.get(nb, 1e18) and nd <= limit + math.dist(ca, c0) * 0:
+                    dist[nb] = nd
+                    heapq.heappush(heap, (nd, nb))
+        return False
+
+
+ZOMBIE_MODES = {8, 9, 11, 14, 24, 44, 45, 54, 58}
+SPOT_RADIUS = 140.0    # a stay: within this of where it began
+SPOT_MIN_STAY = 20.0   # for this long
+SPOT_MERGE = 320.0     # stays this close are one spot
+SPOT_MIN_TOTAL = 40.0  # a spot is kept from this many seconds, all stays together
+SPOT_MAX = 6
+
+
+def stays(life):
+    """(x, y, z, seconds) of each stay of a life with zombies about"""
+    out = []
+    i, n = 0, len(life)
+    while i < n:
+        a = life[i]
+        j = i
+        zombies = 0
+        while j + 1 < n and math.dist((life[j + 1]["x"], life[j + 1]["y"]), (a["x"], a["y"])) < SPOT_RADIUS and abs(life[j + 1]["fz"] - a["fz"]) < 70:
+            j += 1
+            zombies += 1 if life[j].get("enemies") else 0
+        t = life[j]["t"] - a["t"]
+        if t >= SPOT_MIN_STAY and zombies > (j - i) / 2:
+            k = life[i:j + 1]
+            out.append((sum(s["x"] for s in k) / len(k), sum(s["y"] for s in k) / len(k), sorted(s["fz"] for s in k)[len(k) // 2], t))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def spots(all_stays):
+    groups = []   # [x, y, z, seconds, stays]
+    for x, y, z, t in sorted(all_stays, key=lambda s: -s[3]):
+        for g in groups:
+            if math.dist((x, y), (g[0], g[1])) < SPOT_MERGE and abs(z - g[2]) < 90:
+                g[3] += t
+                g[4] += 1
+                break
+        else:
+            groups.append([x, y, z, t, 1])
+    groups = [g for g in groups if g[3] >= SPOT_MIN_TOTAL]
+    groups.sort(key=lambda g: -g[3])
+    return groups[:SPOT_MAX]
+
+
+def lives(path):
+    """the samples of each life of the player in a recording, as a human: lists of dicts with the feet's place"""
+    out, cur, mp, mode = [], [], None, -1
+    def close():
+        nonlocal cur
+        if len(cur) > 20:
+            out.append(cur)
+        cur = []
+    for line in open(path, encoding="utf-8", errors="replace"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        k = o.get("k")
+        if k == "start":
+            mp, mode = o["map"], o["mode"]
+        elif k == "e" and o["ev"] in ("death", "spawn", "end"):
+            close()
+        elif k == "s":
+            if o["hp"] <= 0 or o["wpn"] == "":   # dead, or a zombie (no weapon model)
+                close()
+                continue
+            o["fz"] = o["z"] - (18.0 if o["duck"] else HULL)
+            if cur and (o["t"] < cur[-1]["t"] or o["t"] - cur[-1]["t"] > 2.0):
+                close()
+            cur.append(o)
+    close()
+    return mp, mode, out
+
+
+def edge(mesh, p, q, up):
+    """p moved toward q as far as the mesh's floor goes at p's height (the edge a jump or a drop starts from), 8 u back"""
+    flat = math.dist(p[:2], q[:2])
+    if flat < 1:
+        return p
+    ux, uy = (q[0] - p[0]) / flat, (q[1] - p[1]) / flat
+    t, best = 0.0, 0.0
+    while t <= flat:
+        if mesh.area_at(p[0] + ux * t, p[1] + uy * t, p[2], up=up, down=24.0) is None:
+            break
+        best = t
+        t += 4.0
+    best = max(0.0, min(best, flat - 8.0) - 8.0) if best > 0 else 0.0
+    return (p[0] + ux * best, p[1] + uy * best, p[2])
+
+
+def add(links, stats, p, q, kind):
+    """a link, unless one of its kind already joins about the same two places"""
+    for a, b, k in links:
+        if k == kind and math.dist(a, p) < SAME and math.dist(b, q) < SAME:
+            return
+    links.append((p, q, kind))
+
+
+def learn(mesh, life, links, stats):
+    """the links one life teaches, added to links: (from, to, kind)"""
+    n = len(life)
+    area = [mesh.area_at(s["x"], s["y"], s["fz"], up=24.0, down=24.0 if s["ground"] else 80.0) for s in life]
+    last = None   # index of the last sample on the mesh, on the ground
+    i = 0
+    while i < n:
+        s = life[i]
+        if area[i] is None or not s["ground"]:
+            i += 1
+            continue
+        if last is None:
+            last = i
+            i += 1
+            continue
+        a, b = area[last], area[i]
+        p, q = life[last], s
+        walked = sum(math.dist((life[j]["x"], life[j]["y"]), (life[j + 1]["x"], life[j + 1]["y"])) for j in range(last, i))
+        if a != b and not mesh.reach(a, b, walked * REACH_FACTOR + REACH_EXTRA):
+            ok = True
+            why = ""
+            # teleported, or carried by something that moves (his own speed doesn't explain the move)
+            carried = 0
+            for j in range(last, i):
+                u, v = life[j], life[j + 1]
+                step = math.dist((u["x"], u["y"], u["z"]), (v["x"], v["y"], v["z"]))
+                dt = max(v["t"] - u["t"], 0.05)
+                if step > TELEPORT:
+                    ok, why = False, "teleport"
+                own = max(math.hypot(u["vx"], u["vy"], u["vz"]), math.hypot(v["vx"], v["vy"], v["vz"]))
+                if step > 24 and step / dt > own * 1.6 + 60:
+                    carried += 1
+            if ok and carried > max(1, (i - last) // 4):
+                ok, why = False, "carried"
+            # alive 3 s later
+            if ok and not any(life[j]["t"] - s["t"] >= 3.0 for j in range(i, n)):
+                ok, why = False, "end of life"
+            if not ok:
+                stats[why] = stats.get(why, 0) + 1
+            else:
+                # the chain: the mesh's last point, what he stood on between (off the mesh, on the ground), the mesh again
+                chain = [last]
+                for j in range(last + 1, i):
+                    u = life[j]
+                    if u["ground"] and area[j] is None and math.dist((u["x"], u["y"], u["fz"]), (life[chain[-1]]["x"], life[chain[-1]]["y"], life[chain[-1]]["fz"])) >= CHAIN_STEP:
+                        chain.append(j)
+                chain.append(i)
+                for c0, c1 in zip(chain, chain[1:]):
+                    u, v = life[c0], life[c1]
+                    dz = v["fz"] - u["fz"]
+                    between = life[c0:c1 + 1]
+                    air = any(not w["ground"] for w in between)
+                    jumped = any(w["btn"] & 2 for w in between) or (air and max(w["vz"] for w in between) > 120)
+                    duck = sum(1 for w in between if w["duck"]) > len(between) / 2
+                    flat = math.dist((u["x"], u["y"]), (v["x"], v["y"]))
+                    if dz > 70 and flat < 60 and not jumped:
+                        continue   # a ladder: botassist finds the map's ladders itself (BuildLadders)
+                    elif dz < -64:
+                        kind = "drop"
+                    elif jumped and dz > -64:
+                        kind = "jump"
+                    elif duck:
+                        kind = "crouch"
+                    else:
+                        kind = "walk"
+                    if kind == "jump" and dz > 70:
+                        stats["jump too high"] = stats.get("jump too high", 0) + 1
+                        continue   # a boost, a push or a ladder taken jumping: not a jump a bot makes
+                    p, q = (u["x"], u["y"], u["fz"]), (v["x"], v["y"], v["fz"])
+                    if kind in ("jump", "drop"):
+                        # from the mesh's edge to where the mesh begins again (the samples are up to 70 u apart)
+                        if area[c0] is not None:
+                            p = edge(mesh, p, q, 24.0)
+                        if kind == "jump" and area[c1] is not None:
+                            q = edge(mesh, q, p, 24.0)
+                        if kind == "jump" and math.dist(p[:2], q[:2]) > JUMP_MAX:
+                            stats["jump too long"] = stats.get("jump too long", 0) + 1
+                            continue   # a push, a speed boost: further than a bot jumps
+                    if math.dist(p, q) < 6:
+                        continue
+                    add(links, stats, p, q, kind)
+        last = i
+        i += 1
+
+
+def trail(lifes):
+    pts = []
+    seen = set()
+    for life in lifes:
+        lastp = None
+        for s in life:
+            if not s["ground"]:
+                continue
+            p = (s["x"], s["y"], s["fz"])
+            if lastp and math.dist(p, lastp) < TRAIL_STEP:
+                continue
+            lastp = p
+            key = (round(p[0] / TRAIL_STEP), round(p[1] / TRAIL_STEP), round(p[2] / TRAIL_STEP))
+            if key not in seen:
+                seen.add(key)
+                pts.append(p)
+    return pts
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("data")
+    ap.add_argument("--maps", default="ze_", help="only maps whose name starts with this")
+    ap.add_argument("--nav", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "nav"))
+    ap.add_argument("--dry", action="store_true", help="tell what would be written, write nothing")
+    a = ap.parse_args()
+    by_map, held = {}, {}
+    for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
+        mp, mode, ls = lives(f)
+        if mp and mode in ZOMBIE_MODES:
+            for life in ls:
+                held.setdefault(mp.lower(), []).extend(stays(life))
+        if mp and mp.lower().startswith(a.maps) and ls:
+            by_map.setdefault(mp.lower(), []).extend(ls)
+    for mp, ls in sorted(by_map.items()):
+        navtxt = os.path.join(a.nav, mp + ".navtxt")
+        if not os.path.exists(navtxt):
+            print(f"{mp}: no mesh ({navtxt}), skipped")
+            continue
+        mesh = Mesh(navtxt)
+        links, stats = [], {}
+        for life in ls:
+            learn(mesh, life, links, stats)
+        pts = trail(ls)
+        kinds = {}
+        for _, _, k in links:
+            kinds[k] = kinds.get(k, 0) + 1
+        print(f"{mp}: {len(ls)} lives, {sum(len(l) for l in ls)} samples, trail {len(pts)} points, links {kinds}, not learned {stats}")
+        for p, q, k in links:
+            print("   %-6s (%.0f %.0f %.0f) -> (%.0f %.0f %.0f)  %.0f u, %+.0f up" % (k, *p, *q, math.dist(p[:2], q[:2]), q[2] - p[2]))
+        if a.dry:
+            continue
+        with open(os.path.join(a.nav, mp + ".trail"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"; where players walked on {mp} (tools/botassist/gen_trails.py, from shared play data)\n")
+            for p in pts:
+                f.write("p %.0f %.0f %.0f\n" % p)
+        lpath = os.path.join(a.nav, mp + ".links")
+        keep_pts, keep_links = [], []
+        if os.path.exists(lpath):
+            for line in open(lpath, encoding="utf-8"):
+                if line.startswith("; learned"):
+                    break
+                if line.startswith("point"):
+                    keep_pts.append(line.rstrip("\n"))
+                elif line.strip():
+                    keep_links.append(line.rstrip("\n"))
+        if not links and not keep_pts:
+            continue
+        with open(lpath, "w", encoding="utf-8", newline="\n") as f:
+            # the file's points are numbered in their order, whatever lines are between them
+            for line in keep_pts + keep_links:
+                f.write(line + "\n")
+            f.write(f"; learned from players' recordings (tools/botassist/gen_trails.py)\n")
+            base = len(keep_pts)
+            for i, (p, q, k) in enumerate(links):
+                f.write("point %.1f %.1f %.1f\npoint %.1f %.1f %.1f\n" % (*p, *q))
+            for i, (p, q, k) in enumerate(links):
+                f.write(f"link {base + 2 * i} {base + 2 * i + 1} {k} oneway\n")
+    for mp, st in sorted(held.items()):
+        sp = spots(st)
+        print(f"{mp}: {len(st)} stays, {len(sp)} holdout spots: " + ", ".join("(%.0f %.0f %.0f) %.0f s in %d" % tuple(g) for g in sp))
+        if a.dry or not sp:
+            continue
+        with open(os.path.join(a.nav, mp + ".spots"), "w", encoding="utf-8", newline="\n") as f:
+            f.write(f"; where recorded players held out against the zombies on {mp} (tools/botassist/gen_trails.py)\n")
+            for g in sp:
+                f.write("hold %.0f %.0f %.0f %.0f\n" % tuple(g[:4]))
+
+
+if __name__ == "__main__":
+    main()

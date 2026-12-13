@@ -608,14 +608,63 @@ static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
 }
 
 // what a way costs more on Zombie Escape's meshes: jumping up (a car, a crate) and crouching, so flat ground round them wins
+// The players' way (2026-12-14, from the play data shared in the project's thread): Bin\botassist_nav\<map>.trail holds
+// where recorded players walked on the map, a point every 64 u (tools/botassist/gen_trails.py). Mesh further than
+// ZE_TRAIL_NEAR from all of it costs more, the further the more (up to ZE_TRAIL_COST an area), so of two ways the bots
+// take the one people take: a report of Rhyzome said they went over the bridge at the start and got stuck there, where
+// players go round. Nothing is forbidden: with no other way they still leave the trail. The ways the mesh lacked and
+// players took (jumps, drops) come as drawn links in <map>.links, from the same tool.
+static const float ZE_TRAIL_NEAR = 200.0f, ZE_TRAIL_COST = 90.0f, ZE_TRAIL_FLOOR = 120.0f;
 static std::vector<float> g_zeCost;
+static int g_zeCostLevel = -1;
+static std::vector<V3> g_zeTrail;
+static int g_zeTrailLevel = -1;
 static const std::vector<float>* ZeRouteCost()
 {
-    if (g_zeCost.size() != g_nav.areas.size())
+    if (g_zeTrailLevel != g_nav.level)
     {
+        g_zeTrailLevel = g_nav.level;
+        g_zeTrail.clear();
+        std::string path = NavToolsDir() + g_nav.map + ".trail";
+        if (FILE* f = fopen(path.c_str(), "r"))
+        {
+            char line[128];
+            V3 p;
+            while (fgets(line, sizeof(line), f))
+                if (sscanf(line, "p %f %f %f", &p.x, &p.y, &p.z) == 3)
+                    g_zeTrail.push_back(p);
+            fclose(f);
+            Log("ZE: %s: the players' way, %d points (the bots prefer the mesh near it)", path.c_str(), (int)g_zeTrail.size());
+        }
+    }
+    if (g_zeCost.size() != g_nav.areas.size() || g_zeCostLevel != g_nav.level)
+    {
+        g_zeCostLevel = g_nav.level;
         g_zeCost.assign(g_nav.areas.size(), 0.0f);
+        int off = 0;
         for (size_t i = 0; i < g_nav.areas.size(); i++)
+        {
             g_zeCost[i] = ((g_nav.areas[i].attr & NAV_JUMP) ? 150.0f : 0.0f) + ((g_nav.areas[i].attr & NAV_CROUCH) ? 80.0f : 0.0f);
+            if (g_zeTrail.empty())
+                continue;
+            V3 c = g_nav.areas[i].center;
+            float best = 1e9f;
+            for (auto& p : g_zeTrail)
+            {
+                if (fabsf(p.z - c.z) > ZE_TRAIL_FLOOR)
+                    continue;
+                float d = Len2D(p - c);
+                if (d < best)
+                    best = d;
+            }
+            if (best > ZE_TRAIL_NEAR)
+            {
+                g_zeCost[i] += (std::min)(ZE_TRAIL_COST, (best - ZE_TRAIL_NEAR) * 0.5f);
+                off++;
+            }
+        }
+        if (!g_zeTrail.empty())
+            Log("ZE: %d of %d areas are off the players' way", off, (int)g_nav.areas.size());
     }
     return &g_zeCost;
 }
