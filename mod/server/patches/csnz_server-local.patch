@@ -2237,6 +2237,29 @@ index e4e7c83..7aa17ed 100644
  	g_PacketManager.SendClanUpdate(user->GetExtendedSocket(), 0, loggedInUser.memberGrade, clan);
  }
 \ No newline at end of file
+diff --git a/src/manager/classmodmanager.cpp b/src/manager/classmodmanager.cpp
+index 530382d..11669c6 100644
+--- a/src/manager/classmodmanager.cpp
++++ b/src/manager/classmodmanager.cpp
+@@ -208,6 +208,18 @@ bool CClassModManager::ApplyMod(IUser* user, int itemslot, int category, int slo
+ 	if (categories[category]->itemId[slot] == -1)
+ 		return false;
+ 
++	// offline build: the same mod (a pairing weapon, a passive skill...) in two slots of one category crashed the
++	// client's class window (GameUI.dll+0x2cbb97, issue #195; upstream's own note above OnApplyMod): refused
++	for (int i = 0; i < 5; i++)
++	{
++		if (i != slot && modItem > 0 && categories[category]->itemId[i] == modItem)
++		{
++			Logger().Warn("[User '%s'] class mod %d is already in slot %d of category %d: not applied to slot %d too\n",
++				user->GetLogName(), modItem, i, category, slot);
++			return false;
++		}
++	}
++
+ 	categories[category]->itemId[slot] = modItem;
+ 
+ 	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
 index 0000000..5ad3946
