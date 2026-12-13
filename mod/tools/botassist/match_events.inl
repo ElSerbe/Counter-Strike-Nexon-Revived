@@ -171,8 +171,98 @@ static void BombRoundEnd(int status, bool ending)
     g_meBombs.clear();
 }
 
+// ---- who won the match in the plain modes (issues #191, #204)
+// The server decided who won from the game's win counter, which isn't what the game shows: an Original match the
+// player won 9-8 as a CT arrived as CT 2, T 8 (#204), Team Deathmatch sent 2-0 or 1-1 whoever won, Deathmatch 0-0 so
+// nobody ever won (#191). This sends what the game itself shows, POST /api/teamscore, on a change and every 30 s:
+//  - Original, Bot, Official, Tie Break (0, 3, 6, 7): the rounds each side won (game rules +0x278 CT, +0x27a T);
+//  - Team Deathmatch, Bot TDM (2, 5): the teams' kills (CSO rules +0x280 CT, +0x282 T: the kill code 0x114b98f0 adds
+//    one for the killer's team);
+//  - Deathmatch, Bot DM (1, 4): the person (not bot) with the most kills when nobody has more, {"leader":"<name>"},
+//    else "" (a bot or a tie leads). Kills: pev->frags (+0x17c, what the scoreboard shows).
+static const int ME_EV_FRAGS = 0x17c;
+
+static int MeScoreKind(int mode)
+{
+    if (mode == 0 || mode == 3 || mode == 6 || mode == 7)
+        return 1; // rounds
+    if (mode == 2 || mode == 5)
+        return 2; // team kills
+    if (mode == 1 || mode == 4)
+        return 3; // the leader
+    return 0;
+}
+
+static void MatchScoreFrame()
+{
+    static int level = -1, lastA = -1, lastB = -1;
+    static std::string lastLeader = "\x01";
+    static float next = 0, resend = 0;
+    int kind = MeScoreKind(GameMode());
+    if (!kind)
+        return;
+    float now = Now();
+    int lv = CheckClock();
+    if (lv != level)
+        level = lv, lastA = lastB = -1, lastLeader = "\x01", next = resend = 0;
+    if (now < next && next - now <= 1.0f)
+        return;
+    next = now + 0.5f;
+    int a = 0, b = 0;
+    std::string leader;
+    if (kind == 1)
+    {
+        unsigned char* rules = *(unsigned char**)(MP_GAMERULES_PTR + g_mpDelta);
+        if (!rules || !Readable(rules, RULES_T_WINS + 2))
+            return;
+        a = *(short*)(rules + RULES_CT_WINS), b = *(short*)(rules + RULES_T_WINS);
+    }
+    else if (kind == 2)
+    {
+        unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+        if (!cso || !Readable(cso, 0x290))
+            return;
+        a = *(short*)(cso + CSO_SCORE_CT), b = *(short*)(cso + CSO_SCORE_T);
+    }
+    else
+    {
+        float best = -1e9f;
+        int bestCount = 0;
+        void* bestEnt = nullptr;
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+                return;
+            float f = F<float>(Vars(e), ME_EV_FRAGS);
+            if (f > best)
+                best = f, bestCount = 1, bestEnt = e;
+            else if (f == best)
+                bestCount++;
+        });
+        const char* name = bestCount == 1 ? MePersonName(bestEnt) : nullptr;
+        leader = name ? name : "";
+    }
+    if (a < 0 || b < 0)
+        return;
+    bool changed = kind == 3 ? leader != lastLeader : (a != lastA || b != lastB);
+    if (!changed && now < resend && resend - now <= 30.0f)
+        return;
+    resend = now + 30.0f;
+    lastA = a, lastB = b, lastLeader = leader;
+    if (kind == 3)
+    {
+        if (changed)
+            Log("match score: the leader is %s", leader.empty() ? "a bot or a tie" : leader.c_str());
+        MePostAsync(L"/api/teamscore", "{\"leader\":" + MeJsonString(leader.c_str()) + "}");
+        return;
+    }
+    if (changed)
+        Log("match score (%s): CT %d, T %d", kind == 1 ? "rounds" : "team kills", a, b);
+    MePostAsync(L"/api/teamscore", "{\"ct\":" + std::to_string(a) + ",\"t\":" + std::to_string(b) + "}");
+}
+
 static void MatchEventsFrame()
 {
     SoccerScoreFrame();
+    MatchScoreFrame();
     BombFrame();
 }
