@@ -6719,6 +6719,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
 #include "endless_rounds.inl" // the room option: the match goes on round after round (issue #212)
+#include "zombie_weapons.inl" // the room option: the zombie modes' melee and grenades in every mode
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
 #include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
 #include "modes/sudden_death.inl" // Sudden Death (34): eight arenas, the gun in the middle
@@ -9963,6 +9964,8 @@ static DWORD WINAPI Watcher(LPVOID)
         if (cfg.enabled)
             DecoderDiag();
         SgClientAmmoTick(); // studio_guns.inl: the Studio guns' rounds on this client's HUD
+        if (cfg.enabled)
+            ZombieWeaponsTick(); // zombie_weapons.inl: the zombie modes' melee and grenades in every mode
         // until the file system is hooked: every 10 ms, so the hook is in before the client's HUD loads its pictures
         // (Zombie Union's team panels are loaded once, at the start: a late hook left them in Korean)
         Sleep(g_fsOpen ? 500 : 10);
