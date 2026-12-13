@@ -6667,6 +6667,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/gun_deathmatch.inl"
 #include "room_weapon_type.inl" // the room's weapon type and the game's own bots
 #include "weapon_grades.inl" // the room option that bans the high-grade weapons
+#include "weapon_filter_menu.inl" // the room's weapon filters in the buy menu
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
@@ -6975,6 +6976,7 @@ static void HookedStartFrame()
     {
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
+        FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();

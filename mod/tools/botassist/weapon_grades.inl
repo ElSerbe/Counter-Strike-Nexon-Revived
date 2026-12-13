@@ -29,38 +29,111 @@ static int GradeItemOf(const char* cmd)
     return item ? (**(ItemIdFn**)item)(item, nullptr) & 0xffff : 0;
 }
 
-// whether that purchase isn't allowed here
-static bool GradeRefuses(void* player, const char* cmd)
+// whether that purchase isn't allowed here (0 it is, 1 the high-grade ban, 2 the room's filter; *slot: the item's, 1 primary,
+// 2 pistol, 3 melee, 0 other)
+static int GradeRefuses(void* player, const char* cmd, int* slot)
 {
+    *slot = 0;
     __try
     {
         if ((!g_roomOpts.noTopWeapons && g_filterBanned.empty()) || !cmd || !player || ((unsigned char*)player)[0x18b4])
             return false;
         int item = GradeItemOf(cmd);
         if (item <= 0 || RoomGradeOk(item))
-            return false;
+            return 0;
         // (texts written in mp.dll itself are the mode giving a weapon: in its read-only image; the typed commands aren't)
         MEMORY_BASIC_INFORMATION m;
         if (VirtualQuery(cmd, &m, sizeof(m)) && m.Type == MEM_IMAGE && !(m.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE)))
-            return false;
+            return 0;
         unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
         void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
         bool filter = g_filterBanned.count(item) != 0;
-        if (edict && IsHuman(edict))
-            ShPrint(edict, filter ? "This room's weapon filter doesn't allow that weapon" : "This room doesn't allow Unique, Transcendence or Epic weapons");
+        if (filter)
+        {
+            auto m = cfg.weaponModel.find(item);
+            auto c = m != cfg.weaponModel.end() ? cfg.weaponCategory.find(m->second) : cfg.weaponCategory.end();
+            int cat = c != cfg.weaponCategory.end() ? c->second : 0;
+            *slot = cat == 1 ? 2 : cat >= 2 && cat <= 5 ? 1 : cat == 11 ? 3 : 0;
+        }
+        if (edict && IsHuman(edict) && !filter)
+            ShPrint(edict, "This room doesn't allow Unique, Transcendence or Epic weapons");
         static int reports = 0;
         if (reports++ < 40)
             Log("room options: '%s' can't buy %s (%s)", edict ? String(F<int>(Vars(edict), EV_NETNAME)) : "?", cmd, filter ? "the room's weapon filter" : "a high-grade weapon");
-        return true;
+        return filter ? 2 : 1;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
-        return false;
+        return 0;
     }
 }
+
+// the item id of what somebody carries in a slot (1 primary, 2 pistol, 3 melee), 0: nothing
+static int FilterSlotItem(void* player, int slot)
+{
+    __try
+    {
+        unsigned char* it = ItemHandle((unsigned char*)player + PLAYER_ITEMS + 16 * slot);
+        return it ? *(int*)(it + 0xe4) : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
+// A purchase the room's filter refuses (a saved set, the buy menu's rebuy...): the player gets one of the weapons "Only these
+// weapons" has for that slot instead, unless they already carry one it allows (user, 2026-12-13: people spawned without the
+// weapon). Weapons the player doesn't have or can't pay for are refused by the game: the next one is tried.
+static bool g_filterSwapping = false;
+static bool FilterSwap(void* player, int slot)
+{
+    const std::vector<int>& list = slot == 1 ? g_filterPrimary : slot == 2 ? g_filterPistol : g_filterMelee;
+    int have = FilterSlotItem(player, slot);
+    if (list.empty() || (have > 0 && !g_filterBanned.count(have)))
+        return false;
+    std::vector<int> order = list;
+    for (size_t i = order.size(); i > 1; i--)
+        std::swap(order[i - 1], order[rand() % i]);
+    g_filterSwapping = true;
+    bool got = false;
+    char cmd[32];
+    for (size_t i = 0; i < order.size() && i < 8 && !got; i++)
+    {
+        snprintf(cmd, sizeof(cmd), "item_%d", order[i]);
+        got = g_buyItem(player, cmd) != 0;
+    }
+    g_filterSwapping = false;
+    return got;
+}
+
 static int __cdecl HookedBuyItem(void* player, const char* cmd)
 {
-    return GradeRefuses(player, cmd) ? 0 : g_buyItem(player, cmd);
+    if (g_filterSwapping)
+        return g_buyItem(player, cmd);
+    int slot = 0, why = GradeRefuses(player, cmd, &slot);
+    if (!why)
+        return g_buyItem(player, cmd);
+    if (why == 2)
+    {
+        bool swapped = slot && FilterSwap(player, slot);
+        __try
+        {
+            unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
+            void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+            if (edict && IsHuman(edict))
+                ShPrint(edict, swapped ? "This room's weapon filter doesn't allow that weapon: you get one it allows"
+                                       : "This room's weapon filter doesn't allow that weapon");
+            static int reports = 0;
+            if (swapped && reports++ < 40)
+                Log("room weapon filter: '%s' gets weapon %d of the filter instead of %s", edict ? String(F<int>(Vars(edict), EV_NETNAME)) : "?",
+                    FilterSlotItem(player, slot), cmd);
+        }
+        __except (EXCEPTION_EXECUTE_HANDLER)
+        {
+        }
+    }
+    return 0;
 }
 
 // the item id of the pistol somebody carries, 0: none

@@ -645,6 +645,14 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   (/api/matchbots "weaponFilter"); a slot with nothing chosen isn't limited, None leaves it empty, the modes' tools and the default
   knife stay. weapon_filter.inl: RoomGradeOk refuses them (every purchase, the bots' draws), Fight Yard draws its guns from them, and in
   modes 0-7 a starting pistol the filter leaves out is taken away. Guns a mode gives by itself (Gun Deathmatch...) aren't touched.
+  The buy menu (weapon_filter_menu.inl; user, 2026-12-13: every weapon was shown, and a saved set with a banned one spawned the
+  player without it): hw.dll's IGBuyMenuMgr +0x50 (0x02542fd0, a weapon's state: 1 = greyed, "Cannotuse" on the sets) and +0x54
+  (0x02543440, on the lists at all) answer for the filter, except to mp.dll; the lists are made again (+0x38, after -1 at mgr +0x1a63c)
+  when the filter changes, which is read at the first server frame of each map. The recommended set (hw.dll PopularInfoMgr,
+  [0x03a83cd8]: +0x40 add, +0x44 list, +0x48 empty, +0x50/+0x54 the one chosen) gets the filter's weapons the player has after the
+  menus fill it (client.dll vfunc +0x320: CBuySubMenu 0x0293f4f0, CBuySubMenu_DM 0x0294f520), "allowMelee" too. A purchase the
+  filter refuses gives one of "Only these weapons" for that slot instead (FilterSwap), unless the player has an allowed one there.
+  Only where this PC's game runs the match (a server frame in the last 4 s): guests and the lobby keep the game's menus.
 - Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)

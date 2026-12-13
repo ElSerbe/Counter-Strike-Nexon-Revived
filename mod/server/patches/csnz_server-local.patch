@@ -13959,10 +13959,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..5022e64
+index 0000000..ea5f57f
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1503 @@
+@@ -0,0 +1,1502 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14693,7 +14693,7 @@ index 0000000..5022e64
 +// (as for the bots), and None leaves the slot without any. Banned: the filter's weapons, whatever the slot
 +json CWarbondManager::WeaponFilterMatch(int userID, int allowID, int banID)
 +{
-+	json out = { { "banned", json::array() }, { "allowPrimary", json::array() }, { "allowSecondary", json::array() }, { "none", 0 } };
++	json out = { { "banned", json::array() }, { "allowPrimary", json::array() }, { "allowSecondary", json::array() }, { "allowMelee", json::array() }, { "none", 0 } };
 +	json *allow = NULL, *ban = NULL;
 +	for (auto& p : BotPresets(userID))
 +	{
@@ -14756,8 +14756,7 @@ index 0000000..5022e64
 +			if (!banned.count(id))
 +			{
 +				left = true;
-+				if (s < 2)
-+					out[s ? "allowSecondary" : "allowPrimary"].push_back(id);
++				out[s == 0 ? "allowPrimary" : s == 1 ? "allowSecondary" : "allowMelee"].push_back(id);
 +			}
 +		if (!left)
 +			none |= 1 << s;
@@ -15468,7 +15467,7 @@ index 0000000..5022e64
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..949c526
+index 0000000..cf236cf
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
 @@ -0,0 +1,143 @@
@@ -15576,7 +15575,7 @@ index 0000000..949c526
 +
 +	// the host's weapon filters (the AI players page's): for the room's options, their names and how many weapons they have
 +	nlohmann::json WeaponFilterList(int userID);
-+	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, none: bits}
++	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, allowMelee, none: bits}
 +	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID);
 +
 +private:
