@@ -22,6 +22,7 @@
 //  - endless: the match never ends by itself, round after round until the players leave (endless_rounds.inl); off
 //  - zombieWeapons: the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades can be bought in every mode
 //    (zombie_weapons.inl); on unless the room turns it off
+//  - flashlights: Hidden, the human bots' flashlights (modes/hidden.inl): 0 off, 1 when alert (the default), 2 always on
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
 {
@@ -38,6 +39,7 @@ struct RoomOptions
     bool weaponTactics = true;
     bool endless = false;
     bool zombieWeapons = true;
+    int flashlights = 1;
 };
 static RoomOptions g_roomOpts;
 
@@ -68,6 +70,7 @@ static void SetRoomOptions(const std::string& json)
         o.weaponTactics = JsonInt(obj, "weaponTactics", 1) != 0;
         o.endless = JsonInt(obj, "endless", 0) != 0;
         o.zombieWeapons = JsonInt(obj, "zombieWeapons", 1) != 0;
+        o.flashlights = (std::max)(0, (std::min)(2, JsonInt(obj, "flashlights", 1)));
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
@@ -79,11 +82,12 @@ static void SetRoomOptions(const std::string& json)
     snprintf(orders, sizeof(orders), o.orderCount ? "the %d nearest bots" : "every bot", o.orderCount);
     Log("room options: orders reach %s (they obey %d%%, the others %d%%), holdout groups %s, walkers %s, watch their back %s, "
         "voices %s, advanced AI %s, high-grade weapons %s, zombie health %d%% (0: the mode's own), "
-        "fight by weapon %s, endless rounds %s, zombie weapons %s", orders, o.obey, o.orderCount ? o.farChance : 0,
+        "fight by weapon %s, endless rounds %s, zombie weapons %s, Hidden flashlights %s", orders, o.obey, o.orderCount ? o.farChance : 0,
         o.groups ? "on" : "off (one spot)", o.walkers ? "on" : "off", o.watchBack ? "on" : "off",
         o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str(), o.advancedPvp ? "on" : "off",
         o.noTopWeapons ? "banned" : "allowed", o.zombieHealth, o.weaponTactics ? "on" : "off", o.endless ? "on" : "off",
-        o.zombieWeapons ? "in every mode" : "zombie modes only");
+        o.zombieWeapons ? "in every mode" : "zombie modes only",
+        o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's

@@ -55,13 +55,23 @@
 // Test 4 (2026-12-11, user): "the bots are now too blind, they take too long to react": awareness 0.45 s close to
 //   1.45 s at 1300 u (was 0.9-2.8 s at 1000 u), drains at a third of that pace, beam 30 degrees (was 22) and 1300 u,
 //   and the look-off sweep -10..50 degrees (was 15-75), so the beam crosses him more often.
+// yL, 2026-12-14 (Discord): "giving the flashlight to bots is kinda powerful, they spot me easily even if I don't do
+// anything; players use it against invisible enemies; maybe an option to turn it off"; the user: an option, and bots
+// that turn their flashlight on and off, on when something happens, seeing worse with it off.
+// - the room option "Bots' flashlights" (flashlights: 0 off, 1 when alert, the default, 2 always on as before);
+// - when alert (HdLightWatch): a bot lights when a human dies within 1500 u, the Joker swings within 1200 u, it hears
+//   him run within 500 u (on the ground, faster than 150 u/s), it gets hurt, or it half-saw him (awareness over 0.25);
+//   it keeps the light 6-16 s after the last of those, and now and then lights a few seconds for a look (every
+//   12-35 s); with the light off HdSeenBy sees him only right next to it or while he strikes, as before;
+// - one "Hidden: flashlights:" line every 30 s in the debug log (how many human bots have it on).
 static const int MODE_HIDDEN = 10;
 static const int HD_JOKER = 0x2f58, HD_BETRAYER = 0x2167, HD_ACTIVE_ITEM = 0x101c, HD_KNIFE_SLOT = 3;
 static const float HD_REACH = 82.0f, HD_KNIFE_REACH = 64.0f, HD_FACE = 300.0f, HD_HUNT = 3000.0f, HD_CROWD = 420.0f, HD_RUN = 3.5f;
 static const int HD_EV_EFFECTS = 0x128, HD_EF_DIMLIGHT = 8, HD_EV_BUTTON = 0x1a4, HD_EV_MAXHEALTH = 0x1dc;
 static const float HD_EXTRA_HEALTH = 200.0f, HD_LIGHT_CONE = 30.0f, HD_LIGHT_RANGE = 1300.0f, HD_NEAR = 110.0f, HD_SPEED = 1.25f;
 static const float HD_CHANCE = 450.0f, HD_WATCHERS = 1200.0f, HD_KNIFE_OUT = 220.0f, HD_REACT = 0.35f;
-static const int HD_FL_NOTARGET = 0x80;
+static const int HD_FL_NOTARGET = 0x80, HD_FL_ONGROUND = 0x200;
+static const float HD_ALERT_DEATH = 1500.0f, HD_ALERT_SWING = 1200.0f, HD_ALERT_STEPS = 500.0f, HD_STEPS_SPEED = 150.0f;
 
 struct HdBot
 {
@@ -82,6 +92,7 @@ struct HdHuman
     float seenSince = -1, lastSeen = -100, knowSeen = -1, phase = 0, aware = 0, lastAt = -1;
     int side = 0;
     void* knows = nullptr; // the Betrayer it saw kill
+    float lightUntil = -1, nextLook = -1, lastHp = -1; // its flashlight (room option flashlights 1: when alert)
 };
 static std::unordered_map<void*, HdHuman> g_hdHumans;
 
@@ -617,6 +628,58 @@ static bool HdHumanCmd(void* bot, float& yaw, float& pitch, unsigned short& butt
     return false;
 }
 
+static float HdRand(float a, float b)
+{
+    return a + (b - a) * (rand() % 1000) * 0.001f;
+}
+
+// something happened at `at` within `range`: the human bots there light their flashlight for a while (when alert)
+static void HdAlertNear(const std::vector<void*>& players, V3 at, float range, float minSecs, float maxSecs)
+{
+    float now = Now();
+    for (void* w : players)
+    {
+        if (!Alive(w) || HdJoker(w) || !(F<int>(Vars(w), EV_FLAGS) & FL_FAKECLIENT) || Len(Origin(w) - at) > range)
+            continue;
+        HdHuman& u = g_hdHumans[w];
+        u.lightUntil = max(u.lightUntil, now + HdRand(minSecs, maxSecs));
+    }
+}
+
+// is this human bot's flashlight on now? The room's choice: off, always, or when alert (what it saw, heard or felt,
+// and a look now and then)
+static bool HdLightWatch(void* e, void* joker)
+{
+    int mode = g_roomOpts.flashlights;
+    if (mode != 1)
+        return mode == 2;
+    HdHuman& u = g_hdHumans[e];
+    float now = Now();
+    if (u.lightUntil > now + 60.0f || u.nextLook > now + 60.0f) // (a new map: the clock went back)
+        u.lightUntil = u.nextLook = -1;
+    float hp = F<float>(Vars(e), EV_HEALTH);
+    if (u.lastHp > 0 && hp < u.lastHp - 0.5f)
+        u.lightUntil = max(u.lightUntil, now + HdRand(10.0f, 16.0f)); // hurt
+    u.lastHp = hp;
+    if (u.aware > 0.25f)
+        u.lightUntil = max(u.lightUntil, now + HdRand(6.0f, 10.0f)); // it half-saw him
+    if (joker && HdLivePlayer(joker))
+    {
+        unsigned char* jv = Vars(joker);
+        if ((F<int>(jv, EV_FLAGS) & HD_FL_ONGROUND) && Len2D(Vec((float*)(jv + EV_VELOCITY))) > HD_STEPS_SPEED &&
+            Len(Origin(joker) - Origin(e)) < HD_ALERT_STEPS)
+            u.lightUntil = max(u.lightUntil, now + HdRand(6.0f, 10.0f)); // it hears him run
+    }
+    if (u.nextLook < 0)
+        u.nextLook = now + HdRand(3.0f, 20.0f);
+    if (now >= u.nextLook)
+    {
+        u.nextLook = now + HdRand(12.0f, 35.0f);
+        u.lightUntil = max(u.lightUntil, now + HdRand(3.0f, 7.0f)); // a look around
+    }
+    return now < u.lightUntil;
+}
+
 // every frame in Hidden: the Joker's extra health once a life and speed, his swings (he shows), the human bots'
 // flashlights, deaths (the Betrayer's kills seen)
 static void HiddenWatch()
@@ -641,6 +704,7 @@ static void HiddenWatch()
     if (spots)
         lightAt = now;
     void* joker = nullptr;
+    int humans = 0, lit = 0;
     for (void* e : players)
     {
         unsigned char* v = Vars(e);
@@ -650,7 +714,10 @@ static void HiddenWatch()
         if (!alive)
         {
             if (was && (F<int>(v, EV_FLAGS) & FL_CLIENT) && !HdJoker(e))
+            {
                 HdDeath(e, players);
+                HdAlertNear(players, Origin(e), HD_ALERT_DEATH, 10.0f, 16.0f); // a scream, a body
+            }
             boosted[e] = false;
             continue;
         }
@@ -668,7 +735,12 @@ static void HiddenWatch()
             // a swing shows him only when it could land, a human within 200 u: a person holding the button while he
             // runs about showed all the time (#214, 2026-12-13)
             if ((F<int>(v, HD_EV_BUTTON) & (IN_ATTACK | IN_ATTACK2)) && HdHumansNear(e, Origin(e), 200.0f, nullptr) > 0)
+            {
+                auto st = g_hdStruckAt.find(e);
+                if (st == g_hdStruckAt.end() || now - st->second > 1.0f || now < st->second)
+                    HdAlertNear(players, Origin(e), HD_ALERT_SWING, 8.0f, 14.0f); // the staff's swish, a scream
                 g_hdStruckAt[e] = now;
+            }
             if (!boosted[e])
             {
                 boosted[e] = true;
@@ -687,6 +759,13 @@ static void HiddenWatch()
         }
         if (F<int>(v, EV_FLAGS) & FL_FAKECLIENT)
         {
+            humans++;
+            if (!HdLightWatch(e, g_hdJoker))
+            {
+                *(int*)(v + HD_EV_EFFECTS) &= ~HD_EF_DIMLIGHT; // its flashlight off: it sees him only right next to it
+                continue;
+            }
+            lit++;
             *(int*)(v + HD_EV_EFFECTS) |= HD_EF_DIMLIGHT; // the flashlight on (the Joker shows in its beam)
             if (spots && g_MessageBegin)
             {
@@ -716,4 +795,11 @@ static void HiddenWatch()
         }
     }
     g_hdJoker = joker;
+    static float reportAt = -1;
+    if (humans && (now < reportAt || now - reportAt >= 30.0f))
+    {
+        reportAt = now;
+        DLog("Hidden: flashlights: %d of %d human bots have it on (%s)", lit, humans,
+             g_roomOpts.flashlights == 0 ? "off" : g_roomOpts.flashlights == 2 ? "always on" : "when alert");
+    }
 }

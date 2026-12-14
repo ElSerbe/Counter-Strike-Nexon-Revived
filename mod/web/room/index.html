@@ -164,6 +164,14 @@
           <option value="off">Silent</option>
         </select>
       </div>
+      <div class="row" id="flashrow">
+        <div class="row-text"><span class="row-name">Bots' flashlights</span><span class="row-help">Hidden: the Joker shows only in a flashlight's beam. When alert: each bot turns its flashlight on when something happens (a scream, a body, footsteps, a hit) and now and then, and off again after a while; with it off it sees much less. Always on: every bot lights all the time. Off: no bot uses one.</span></div>
+        <select id="flashlights" class="select">
+          <option value="1">When alert</option>
+          <option value="2">Always on</option>
+          <option value="0">Off</option>
+        </select>
+      </div>
       <div class="row" id="tacticsrow">
         <div class="row-text"><span class="row-name">Fight by weapon</span><span class="row-help">Bots fight the way their weapon asks for: shotguns and SMGs close in, rifles keep a middle distance and stop to shoot, machine guns hold their ground, and snipers stay back, aim at the corners people come from and change places. Off: the mode's usual AI.</span></div>
         <span class="onoff" id="weapontactics"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
