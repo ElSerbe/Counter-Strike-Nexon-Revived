@@ -17,6 +17,6 @@ ID,name,"apply(0=off, 1=on)"
 15,Pass,0
 16,Flying,0
 17,Aksha,0
-18,Tyrant,0
-19,Arachne,0
-20,Draugr,0
+18,Tyrant,1
+19,Arachne,1
+20,Draugr,1

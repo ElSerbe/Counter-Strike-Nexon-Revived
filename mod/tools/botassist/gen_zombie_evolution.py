@@ -10,9 +10,13 @@ overrides); with no rows the virus level getter 0x1079ec50 reads [table + level 
 - SpecialZombieProb: which zombie classes can come as the special zombie (column 2: 1 on; the loader 0x1079ef27 puts the
   rows with 0 in one set and the ones with 1 in another).
 
-The rows are Nexon's, from JusicP/Launcher_CSNZ (GPL-3.0, https://github.com/JusicP/Launcher_CSNZ, DediCsv.h), with one
-change: their special zombies are Tyrant, Arachne and Draugr (classes 18-20), which this client doesn't have (no files,
-and mp.dll's class skill table 0x1093da60 sends 18-20 to its "no class" case), so they are off here (NO_CLASS).
+The rows are Nexon's, from JusicP/Launcher_CSNZ (GPL-3.0, https://github.com/JusicP/Launcher_CSNZ, DediCsv.h). Their
+special zombies are Tyrant (Brutus), Arachne and Draugr (classes 18-20). They were off here at first (NO_CLASS), thought
+missing; with them off an evolution gave a normal zombie (#187). The client has them: models/player/zombi_meatwall,
+zombi_spider and zombi_deathknight (and _trans), their bombs and sounds, all precached by mp.dll (0x11438bf0), and
+mp.dll has their own code (the spider's web 0x107f7500, the meatwall's egg 0x107f8cc0, the Draugr's shield and
+charge sprites). mp.dll's G-key skill table 0x1093da60 has no entry for 18-20 (their skills are those other functions),
+so they are on again (2026-12-14; untested in game: if an evolution closes the game, put 18-20 back in NO_CLASS).
 
 Usage: python gen_zombie_evolution.py
 """
@@ -20,7 +24,7 @@ import os
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "tables", "resource", "zombi5")
-NO_CLASS = {18, 19, 20}  # zombie classes this client has no code or models for
+NO_CLASS = set()  # zombie classes to keep off (Tyrant, Arachne, Draugr were: 18, 19, 20)
 
 TABLES = {
     "HumanAbilityData_Dedi.csv": """\
