@@ -18560,7 +18560,7 @@ index 13a4ee8..8d1312f 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..9b34e86 100644
+index 0ba9234..7546805 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -18669,7 +18669,7 @@ index 0ba9234..9b34e86 100644
 +bool CRoomSettings::OneTeamCoop(int gameModeId, int mapId)
 +{
 +	int m = gameModeId;
-+	if (m != 15 && m != 17 && m != 28 && m != 52 && m != 53 && m != 59)
++	if (m != 15 && m != 17 && m != 28 && m != 33 && m != 52 && m != 53 && m != 59) // (33 Zombie Files: botassist's companions)
 +		return false;
 +	if (m == 28 && mapId > 0)
 +	{

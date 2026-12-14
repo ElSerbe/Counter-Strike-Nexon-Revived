@@ -4,7 +4,7 @@
 (function () {
   "use strict";
 
-  const COOP_MODES = [15, 17, 28, 52, 53, 59]; // CT spawns only: no team choice
+  const COOP_MODES = [15, 17, 28, 33, 52, 53, 59]; // CT spawns only: no team choice
   // zombie modes where everyone starts human: T or CT only picks the bot's look (botassist HumansStartMode)
   const LOOK_ONLY_MODES = [8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58];
   const SKILLS = ["Very easy", "Easy", "Normal", "Normal+", "Hard", "Hard+", "Very hard", "Expert"];

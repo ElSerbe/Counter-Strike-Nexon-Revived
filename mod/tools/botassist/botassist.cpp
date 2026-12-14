@@ -140,7 +140,7 @@ static struct
     float extremeThreat = 160.0f;  // a monster this close takes over from the current target
     std::unordered_map<std::string, int> weaponCategory; // "p_<res>.mdl" -> 1 pistol .. 5 machine gun
     std::unordered_map<int, std::string> weaponModel;     // item id -> "models/p_<res>.mdl"
-    std::vector<int> coopModes{ 15, 17, 28, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
+    std::vector<int> coopModes{ 15, 17, 28, 33, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
     bool roam = true;
     float objectiveRange = 1500.0f; // bots shoot objectives (breakables the players must destroy) this close
     float leash = 420.0f;
@@ -243,10 +243,14 @@ static void LoadSettings()
     cfg.objectiveRange = (float)GetPrivateProfileIntA("BotAssist", "ObjectiveRange", 1500, ini);
     cfg.leash = (float)GetPrivateProfileIntA("BotAssist", "Leash", 420, ini);
     cfg.apiPort = GetPrivateProfileIntA("BotAssist", "ApiPort", 30080, ini);
-    GetPrivateProfileStringA("BotAssist", "CoopModes", "15,17,28,52,53,59", buf, sizeof(buf), ini);
+    GetPrivateProfileStringA("BotAssist", "CoopModes", "15,17,28,33,52,53,59", buf, sizeof(buf), ini);
     cfg.coopModes.clear();
     for (char* tok = strtok(buf, ", "); tok; tok = strtok(NULL, ", "))
         cfg.coopModes.push_back(atoi(tok));
+    // Zombie Files (33) is played as a co-op mode by its own code (modes/zombie_files.inl): the players' botassist.ini
+    // is kept on updates, so one written before it came still lists the old modes
+    if (std::find(cfg.coopModes.begin(), cfg.coopModes.end(), 33) == cfg.coopModes.end())
+        cfg.coopModes.push_back(33);
     cfg.buyAnyWeapon = GetPrivateProfileIntA("BotAssist", "BuyAnyWeapon", 1, ini) != 0;
     cfg.zombieFlee = GetPrivateProfileIntA("BotAssist", "ZombieFlee", 1, ini) != 0;
     cfg.zombieFleeDistance = (float)GetPrivateProfileIntA("BotAssist", "ZombieFleeDistance", 450, ini);
@@ -402,6 +406,9 @@ struct BotState;
 static bool ShelterFriendlyClass(const char* cls);
 static bool ShelterActive();
 static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
+static bool ZfActive(); // modes/zombie_files.inl
+static bool ZfGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
+static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons);
 static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitch);
 static int ShelterSwing(void* bot, BotState& st, float yaw, float pitch); // 0, IN_ATTACK or IN_ATTACK2
 static void ShelterBotThink(void* bot, BotState& st);
@@ -3158,6 +3165,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     }
     else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && ShelterGoal(bot, st, pos, goal, arrive, wantMove))
         ; // Zombie Shelter: the mode's own tasks (gathering, warehouse, repairs...)
+    else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && ZfGoal(bot, st, pos, goal, arrive, wantMove))
+        ; // Zombie Files: a weapon box to fetch (modes/zombie_files.inl)
     else
     switch (st.order)
     {
@@ -6831,6 +6840,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/soccer.inl"
 
 #include "modes/zombie_shelter.inl"
+#include "modes/zombie_files.inl"
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
@@ -8485,7 +8495,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 DebugCensus(fakeclient);
                 // take the bots over only in the scenario modes (monsters); elsewhere they play normally
                 bool scenario = CoopMode();
-                bool monsters = scenario && (MonsterMap() || ShelterActive()); // the shelter: its tasks even with no zombie around
+                // (the shelter: its tasks even with no zombie around; Zombie Files: its zombies come by script, the bots follow before)
+                bool monsters = scenario && (MonsterMap() || ShelterActive() || ZfActive());
                 if (scenario && !monsters && Now() >= st.nextScan)
                 {
                     ScanMonsters(fakeclient, st, Eye(fakeclient));
@@ -8782,6 +8793,19 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     // bots run with pev->fixangle set, so the engine ignores the command's view angles and keeps
                     // pev->v_angle (what the stock AI chose): that is where the bot looks and shoots. Write ours there,
                     // like CBot::ExecuteCommand does with its own (model angles: pitch / -3)
+                    float* va = (float*)(v + EV_VANGLE);
+                    float* ang = (float*)(v + EV_ANGLES);
+                    va[0] = aim[0];
+                    va[1] = aim[1];
+                    va[2] = 0;
+                    ang[0] = aim[0] / -3.0f;
+                    ang[1] = aim[1];
+                    ang[2] = 0;
+                }
+                if (monsters && ZfUse(fakeclient, aim, fwd, side, buttons))
+                {
+                    // Zombie Files: E at a weapon box (modes/zombie_files.inl), over the companion's driving
+                    st.driven = true;
                     float* va = (float*)(v + EV_VANGLE);
                     float* ang = (float*)(v + EV_ANGLES);
                     va[0] = aim[0];
