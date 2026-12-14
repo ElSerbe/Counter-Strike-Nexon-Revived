@@ -114,11 +114,38 @@ static void __fastcall ErGoToIntermission(void* rules, void* edx)
         ((ErIntermissionFn)(MP_BASE_GOTO_INTERMISSION + g_mpDelta))(rules, edx); // (not ours: the base one)
 }
 
-// each frame, with the option on: the rules' class gets our GoToIntermission (once per vtable)
+// Some modes show the match's end before they call GoToIntermission: Zombie Union's game-over check (vfunc +0x100,
+// 0x11460410 -> 0x11498440) calls the rules' round end with a winner (vfunc +0x20c, 0x1141a700), which shows the win,
+// starts the game's match-end sequence (0x114915f0) and only then ends. Stopping GoToIntermission there left the win
+// on screen and no next round (#221). So, with the option on, the limits are moved out of reach from the start of the
+// match too (once a second, since the game sets them when the match starts): no check ever finds the match over.
+// GoToIntermission's hook stays for any other way to the end.
+static void ErKeepLimitsAway()
+{
+    static DWORD lastAt;
+    DWORD now = GetTickCount();
+    if (now - lastAt < 1000)
+        return;
+    lastAt = now;
+    unsigned char* match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!match || !Readable(match, ER_END_FRAGS + 4))
+        return;
+    __try
+    {
+        ErPushLimits(match);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+// each frame, with the option on: the limits kept out of reach, and the rules' class gets our GoToIntermission (once
+// per vtable)
 static void EndlessFrame()
 {
     if (!g_mpDelta || !EndlessOn())
         return;
+    ErKeepLimitsAway();
     unsigned char* rules = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
     if (!rules || !Readable(rules, 4))
         return;
