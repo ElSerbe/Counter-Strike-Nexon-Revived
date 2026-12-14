@@ -6082,6 +6082,7 @@ static void UnionPlayerCommand(void* player, const std::string& c); // modes/zom
 #include "lost_content.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
+#include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"

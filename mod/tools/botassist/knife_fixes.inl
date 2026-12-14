@@ -364,11 +364,13 @@ static void FixShellKnives(DWORD delta)
 static void PrismSwordFrame();
 static void AscalonFrame();
 static void MurasameFrame();
+static void WarFanFrame(); // war_fan.inl
 static void KnifeFixFrame()
 {
     PrismSwordFrame();
     AscalonFrame();
     MurasameFrame();
+    WarFanFrame();
     // the instrument that found the Flail: every player's knife type (+0x2194) and every helper lookup,
     // logged while it isn't understood yet (22:48: the alias at 127 took, but the given weapon still
     // came up empty - so something else asks for its helper, or by another index)
