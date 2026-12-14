@@ -101,36 +101,53 @@ Updates are the same steps with the new release's zip.
 
 ### Linux and Steam Deck
 
-The game, the local server and the bots are Windows programs that run under Proton. Install Counter-Strike Nexon:
-Zombies in Steam as usual (Properties > Compatibility: a Proton version), then either way below. Administrator rights
-aren't needed, and the Windows hosts file isn't used: the patches send the game's own servers to this PC, and the other
-Nexon addresses (configuration, logs, statistics...) can be blocked by adding the lines of `mod/tools/hosts_block.txt`
-to Linux's `/etc/hosts` (as root).
+The game, the local server and the bots are Windows programs that run under Proton. No administrator rights are
+needed, and Linux's own files aren't changed unless you choose to (step 6).
 
-**Which Proton:** GE-Proton is the recommended one (a Steam Deck played lobby, online rooms and matches with bots on
-GE-Proton9-10). On a Steam Deck, install it in Desktop Mode with ProtonUp-Qt (from the Discover store), restart Steam
-and pick it in Properties > Compatibility. Proton 11.0 and Proton Experimental start the game too.
+**1. Install the game.** In Steam, install *Counter-Strike Nexon: Zombies* (it's free), open its Properties >
+Compatibility, tick *Force the use of a specific Steam Play compatibility tool* and pick a Proton version.
 
-**With the launcher.** Steam > *Add a Non-Steam Game* > `CSNZ-Revived-Launcher.exe` (in a folder of its own), then its
-Properties > Compatibility > a Proton version. Install and Play work as on Windows. The launcher finds the game in
-Linux's Steam libraries (an SD card's too), and the game plays without Steam (online play goes through the online
-lobby; Steam itself isn't used under Proton yet). **Store assets** uses Python in the launcher's Proton prefix so it can
-run the Windows archive reader there. It does not need pip.
+**2. Pick a Proton.** GE-Proton is the recommended one: a Steam Deck played the lobby, online rooms and matches with
+bots on GE-Proton9-10. Proton 11.0 and Proton Experimental start the game too. To get GE-Proton on a Steam Deck:
+Desktop Mode > the Discover store > install **ProtonUp-Qt** > open it > *Add version* > GE-Proton > restart Steam, then
+pick it in step 1.
 
-**Without the launcher.** Unzip `CSNZ-Revived-<version>.zip` into a folder, for example `~/csnz`, and put this in the
-game's Properties > General > Launch Options:
+**3. Get the launcher.** Download `CSNZ-Revived-Launcher.exe` from the
+[latest release](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/releases/latest) and put it in a folder of
+its own, for example `~/csnz`.
 
-```text
-bash ~/csnz/mod/tools/linux/csnz.sh %command%
-```
+**4. Add it to Steam.** Steam > *Games* > *Add a Non-Steam Game to My Library* > *Browse* > the launcher's `.exe`
+(choose *All files* if it isn't listed). Then the launcher's Properties > Compatibility > the same Proton as the game.
 
-Each start, `csnz.sh` patches the game if it isn't (Python 3, which SteamOS has), makes the server's certificate the
-first time (`openssl`), starts the local server in the game's Proton prefix and stops it when the game closes. Its log
-is `mod/logs/csnz-linux.log`. It's offline play only: no online lobby or LAN (the Steam bridge), and no lost maps
-(Attack on Titan); the launcher has those. To undo it, empty the Launch Options and run
-`python3 ~/csnz/mod/tools/linux/csnz-patch.py revert <the game's Bin folder>` (`status` shows the game's state).
+**5. Install and play.** Start the launcher from Steam (on a Steam Deck, from Gaming Mode's library too). It finds the
+game in Linux's Steam libraries, an SD card's included. Press **Install**, then **Play**, as on Windows. Under Proton
+the game plays without Steam: online play goes through the online lobby. **Store assets** works too: it installs
+Python inside the launcher's Proton prefix and needs nothing else (no pip).
 
-The bots need a sound device (the game loads `botassist.asi` with its sound system), which a Steam Deck always has.
+**6. Optional: block Nexon's other addresses.** The patches already send the game's own servers to this PC. To also
+block the rest (configuration, logs, statistics), add the lines of `mod/tools/hosts_block.txt` to Linux's `/etc/hosts`
+(as root, for example `sudo nano /etc/hosts`). Windows' hosts file isn't used under Proton.
+
+**Without the launcher (offline only).** For a setup with nothing but Steam:
+
+1. Unzip `CSNZ-Revived-<version>.zip` from the latest release into a folder, for example `~/csnz`.
+2. In the game's Properties > General > Launch Options, put:
+
+   ```text
+   bash ~/csnz/mod/tools/linux/csnz.sh %command%
+   ```
+
+3. Press Play in Steam. Each start, `csnz.sh` patches the game if it isn't (with Python 3, which SteamOS has), makes
+   the server's certificate the first time (`openssl`), starts the local server in the game's Proton prefix and stops
+   it when the game closes. Its log is `mod/logs/csnz-linux.log`.
+
+This way has no online lobby or LAN (the Steam bridge) and no lost maps (Attack on Titan): the launcher has those. To
+undo it, empty the Launch Options and run `python3 ~/csnz/mod/tools/linux/csnz-patch.py revert <the game's Bin
+folder>` (`status` instead of `revert` shows the game's state).
+
+**If something goes wrong:** the bots need a sound device (the game loads `botassist.asi` with its sound system),
+which a Steam Deck always has. Report problems with the launcher's **Logs > Report a problem on GitHub**, and say that
+you play on Linux or Steam Deck and with which Proton.
 
 ### Online play
 
