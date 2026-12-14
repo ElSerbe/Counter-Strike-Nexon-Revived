@@ -1,12 +1,82 @@
 ; learned from players' recordings (tools/botassist/gen_trails.py)
+point 309.0 -272.0 104.0
+point 316.0 -409.0 137.0
+point 316.0 -409.0 137.0
+point 314.0 -434.0 192.0
+point 453.0 -844.0 32.0
+point 437.0 -845.0 70.0
+point 437.0 -845.0 70.0
+point 418.0 -849.0 192.0
+point 813.3 -650.6 15.0
+point 798.0 -646.0 54.0
+point 798.0 -646.0 54.0
+point 770.0 -632.0 192.0
+point 778.0 -650.0 192.0
+point 747.0 -650.0 192.0
+point 596.0 -83.0 20.0
+point 621.0 -69.0 41.0
+point 1631.0 -283.5 72.0
+point 1609.0 -286.0 -368.0
+point -463.0 1095.0 -352.0
+point -403.0 1024.0 -352.0
+point -333.8 692.4 -352.0
+point -464.2 666.6 -316.0
+point -494.4 638.7 -316.0
+point -406.0 512.7 -352.0
+point -363.0 1024.3 -340.0
+point -445.8 1185.2 -352.0
+point 3227.6 -3507.0 -3232.0
+point 3227.0 -3491.0 -3196.0
+point 3227.0 -3491.0 -3196.0
+point 3240.0 -3467.0 -3096.0
+point 3147.4 -1746.5 -3096.0
+point 3014.0 -1420.0 -3232.0
+point 2861.9 15.9 -3184.0
+point 2860.0 60.0 -3139.0
+point 2860.0 60.0 -3139.0
+point 2848.0 73.0 -3076.0
+point 2914.0 1832.0 -3232.0
+point 2912.0 1915.0 -3232.0
+point 2859.0 1987.0 -3232.0
+point 2819.0 2058.0 -3232.0
+point 420.0 -860.0 192.0
+point 413.0 -856.0 192.0
+point 261.0 -625.0 192.0
+point 292.0 -627.0 192.0
+point 1577.5 -232.2 -368.0
+point 1620.0 -227.0 -322.0
+point 1620.0 -227.0 -322.0
+point 1591.0 -201.0 72.0
+point -110.9 1156.1 -540.0
+point -103.0 1170.0 -497.0
+point -103.0 1170.0 -497.0
+point -92.0 1196.0 -352.0
+point -460.4 665.0 -316.0
+point -341.3 799.0 -352.0
+point -367.2 799.9 -340.0
+point -460.1 673.9 -316.0
+point 3150.7 -394.2 -3096.0
+point 2943.0 -304.0 -3232.0
+point 2820.0 2110.0 -3232.0
+point 2826.0 2189.0 -3227.0
+point 2921.0 2479.0 -3096.0
+point 2921.0 2553.0 -3096.0
+point 2921.0 2630.0 -3096.0
+point 2921.0 2724.0 -3096.0
+point 2921.0 2724.0 -3096.0
+point 3066.0 3466.0 -3296.0
+point 3152.4 -171.5 -3096.0
+point 2956.0 -66.0 -3184.0
+point 2962.0 58.0 -3150.0
+point 2988.0 81.0 -3079.0
+point 2941.0 2483.0 -3104.0
+point 3109.0 2829.0 -3296.0
+point 3070.5 -235.7 -3232.0
+point 2994.1 -187.4 -3232.0
+point 2987.5 2487.7 -3096.0
+point 3099.0 2569.0 -3296.0
 point 620.0 -859.0 192.0
 point 638.0 -852.0 192.0
-point 1609.0 -296.0 72.0
-point 1586.0 -274.0 -368.0
-point -464.0 1097.0 -352.0
-point -405.0 1024.0 -352.0
-point -336.9 674.7 -352.0
-point -466.1 654.3 -316.0
 point 2910.3 1102.0 -3136.0
 point 2914.0 1216.0 -3084.0
 point 2914.0 1216.0 -3084.0
@@ -19,14 +89,8 @@ point 2913.0 1534.0 -3050.0
 point 2912.0 1609.0 -3050.0
 point 2911.0 1698.0 -3070.0
 point 2932.0 1916.0 -3232.0
-point 2932.0 1916.0 -3232.0
 point 2981.0 1974.0 -3232.0
 point 3008.0 2045.0 -3232.0
-point 3015.0 2121.0 -3232.0
-point 416.0 -859.0 192.0
-point 402.0 -855.0 192.0
-point 3071.5 -231.0 -3232.0
-point 2993.0 -195.0 -3232.0
 point -82.0 1198.0 -352.0
 point -88.0 1208.0 -352.0
 point 2901.0 1658.0 -3070.0
@@ -35,21 +99,68 @@ point 3073.2 -1697.3 -3232.0
 point 2991.0 -1657.5 -3232.0
 point 2904.0 1384.0 -3050.0
 point 2912.0 1520.0 -3074.0
-link 0 1 walk oneway
-link 2 3 drop oneway
-link 4 5 walk oneway
-link 6 7 jump oneway
+point 3012.0 2083.0 -3232.0
+point 3011.0 2163.0 -3232.0
+point 337.0 -819.0 196.0
+point 205.0 -751.0 0.0
+point -558.0 1048.0 60.0
+point -521.0 1165.0 86.0
+point 793.0 -774.0 224.0
+point 847.0 -787.0 64.0
+point 2902.0 305.0 -3050.0
+point 2931.0 354.0 -3250.0
+link 0 1 jump oneway
+link 2 3 ladder oneway
+link 4 5 jump oneway
+link 6 7 ladder oneway
 link 8 9 jump oneway
-link 10 11 jump oneway
+link 10 11 ladder oneway
 link 12 13 walk oneway
-link 14 15 jump oneway
-link 16 17 walk oneway
-link 18 19 drop oneway
-link 20 21 walk oneway
-link 22 23 walk oneway
-link 24 25 walk oneway
+link 14 15 walk oneway
+link 16 17 drop oneway
+link 18 19 walk oneway
+link 20 21 jump oneway
+link 22 23 jump oneway
+link 24 25 jump oneway
 link 26 27 jump oneway
-link 28 29 walk oneway
-link 30 31 walk oneway
+link 28 29 ladder oneway
+link 30 31 drop oneway
 link 32 33 jump oneway
-link 34 35 walk oneway
+link 34 35 ladder oneway
+link 36 37 walk oneway
+link 38 39 walk oneway
+link 40 41 walk oneway
+link 42 43 walk oneway
+link 44 45 jump oneway
+link 46 47 ladder oneway
+link 48 49 jump oneway
+link 50 51 ladder oneway
+link 52 53 jump oneway
+link 54 55 jump oneway
+link 56 57 drop oneway
+link 58 59 walk oneway
+link 60 61 walk oneway
+link 62 63 walk oneway
+link 64 65 drop oneway
+link 66 67 drop oneway
+link 68 69 ladder oneway
+link 70 71 drop oneway
+link 72 73 jump oneway speed 253
+link 74 75 drop oneway
+link 76 77 walk oneway
+link 78 79 jump oneway
+link 80 81 jump oneway
+link 82 83 walk oneway
+link 84 85 jump oneway
+link 86 87 walk oneway
+link 88 89 drop oneway
+link 90 91 walk oneway
+link 92 93 walk oneway
+link 94 95 walk oneway
+link 96 97 jump oneway
+link 98 99 walk oneway
+link 100 101 walk oneway
+link 102 103 jump oneway speed 261
+link 104 105 jump oneway speed 250
+link 106 107 jump oneway speed 90
+link 108 109 jump oneway speed 260

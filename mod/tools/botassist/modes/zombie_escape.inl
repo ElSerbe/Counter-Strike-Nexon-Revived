@@ -266,6 +266,50 @@ static bool ZeSpotIn(const V3& lo, const V3& hi, V3& out)
 // nearest within ZE_PRESS_REACH of the eyes). Those buttons are pressed from where the player stood, the next one in
 // the players' order is gone for wherever the route is, and a button no player pressed is left alone (a map with none
 // keeps the old way: buttons by the route boxes).
+// The raised things the room's bots got stuck on in the recordings while the players walked past (2026-12-14,
+// Sandallama's ze_hitchhiking hour: 15 bots stood 2 hours in all on a police car's bonnet at (1282 1072), 28 u up, the
+// road around it free): "avoid x y feet radius seconds bots" lines of the .spots (gen_trails.py). The mesh's areas on it
+// (within the radius, their floor from 12 u under the feet to 48 u over them: not the road beside it) get no way into
+// them (GoneArea), so the paths go round. A bot's own goal in one is still reached (FindPath's goal is never skipped).
+static void ZeLoadAvoid()
+{
+    g_areaAvoid.assign(g_nav.areas.size(), 0);
+    g_areaAvoidLevel = g_nav.level;
+    std::string path = NavToolsDir() + g_nav.map + ".spots";
+    FILE* f = fopen(path.c_str(), "r");
+    if (!f)
+        return;
+    char line[160];
+    int places = 0, areas = 0;
+    while (fgets(line, sizeof(line), f))
+    {
+        V3 at;
+        float r, secs;
+        int bots;
+        if (sscanf(line, "avoid %f %f %f %f %f %d", &at.x, &at.y, &at.z, &r, &secs, &bots) != 6)
+            continue;
+        places++;
+        AreasNear(at, r, [&](int i) {
+            if (i < 0 || i >= (int)g_areaAvoid.size() || g_areaAvoid[i])
+                return;
+            const NavArea& a = g_nav.areas[i];
+            float px = at.x < a.lo[0] ? a.lo[0] : at.x > a.hi[0] ? a.hi[0] : at.x;
+            float py = at.y < a.lo[1] ? a.lo[1] : at.y > a.hi[1] ? a.hi[1] : at.y;
+            if (Len2D(V3{ px - at.x, py - at.y, 0 }) > r)
+                return;
+            float z = AreaZ(a, px, py);
+            if (z < at.z - 12.0f || z > at.z + 48.0f)
+                return;
+            g_areaAvoid[i] = 1;
+            areas++;
+        });
+    }
+    fclose(f);
+    if (places)
+        Log("ZE: %s: %d places the recorded bots got stuck on: %d mesh areas on them kept out of the paths", g_nav.map.c_str(),
+            places, areas);
+}
+
 static const float ZE_PRESS_REACH = 80.0f, ZE_PRESS_FROM = 28.0f, ZE_PRESS_NEXT = 2500.0f;
 static float ZeBoxDist(V3 p, V3 lo, V3 hi);
 static void ZeLearnPresses()
@@ -525,6 +569,7 @@ static void ZeLoad()
     for (auto& x : g_ze.exits)
         spots += (x.hasSpot = ZeSpotIn(x.lo, x.hi, x.spot)) ? 1 : 0;
     ZeLearnPresses();
+    ZeLoadAvoid();
     g_ze.loaded = true;
     Log("ZE: %s: %d route boxes, %d exits, %d buttons, %d breakables that open the way, %d defence counters; %d of them on "
         "the navigation mesh (%d areas)", g_nav.map.c_str(), (int)g_ze.zones.size(), (int)g_ze.exits.size(),

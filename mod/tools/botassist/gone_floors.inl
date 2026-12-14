@@ -36,7 +36,15 @@ static int g_goneLevel = -1;
 static size_t g_goneLinksAt = 0;     // g_links' size when they were made (the file loaded again: made again)
 static float g_goneNext = 0;
 
-static bool GoneArea(int i) { return i >= 0 && i < (int)g_areaGone.size() && g_areaGone[i]; }
+// areas a mode keeps the bots off as well (Zombie Escape: the raised things the recorded bots got stuck on, a police
+// car's bonnet: modes/zombie_escape.inl ZeLoadAvoid), for the level they were made for
+static std::vector<char> g_areaAvoid;
+static int g_areaAvoidLevel = -1;
+static bool GoneArea(int i)
+{
+    return i >= 0 && ((i < (int)g_areaGone.size() && g_areaGone[i]) ||
+                      (g_areaAvoidLevel == g_nav.level && i < (int)g_areaAvoid.size() && g_areaAvoid[i]));
+}
 
 static float GoneDropMax(); // modes/zombie_escape.inl: more on Zombie Escape (1000 health), else HURT_DROP_MAX
 

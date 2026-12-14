@@ -351,6 +351,9 @@ def lives(path):
             mp, mode = o["map"], o["mode"]
         elif k == "e" and o["ev"] in ("death", "spawn", "end"):
             close()
+        elif k == "e" and o["ev"] == "ladder" and o.get("on") == 1 and cur and "x" in o:
+            # where he got onto a ladder, kept on the sample before (a ladder reached by a jump: learn())
+            cur[-1]["grab"] = (o["x"], o["y"], o["z"] - HULL)
         elif k == "s":
             if o["hp"] <= 0 or o["wpn"] == "":   # dead, or a zombie (no weapon model)
                 close()
@@ -455,8 +458,19 @@ def learn(mesh, life, links, stats):
                     else:
                         kind = "walk"
                     if kind == "jump" and dz > 70:
+                        # a ladder whose foot is out of reach, taken with a jump (ze_hitchhiking's gate ladders start 120 u
+                        # up: players climb a tractor and jump onto them): the jump to where he caught it, then the climb.
+                        # (Caught at the height he jumped from: a ladder with its foot on the floor, BuildLadders' business)
+                        grab = next((w["grab"] for w in between if "grab" in w), None)
+                        if grab and 24 <= grab[2] - u["fz"] <= 64 and math.dist((u["x"], u["y"]), grab[:2]) <= JUMP_MAX:
+                            p0 = (u["x"], u["y"], u["fz"])
+                            if area[c0] is not None:
+                                p0 = edge(mesh, p0, grab, 24.0)
+                            add(links, stats, p0, grab, "jump")
+                            add(links, stats, grab, (v["x"], v["y"], v["fz"]), "ladder")
+                            continue
                         stats["jump too high"] = stats.get("jump too high", 0) + 1
-                        continue   # a boost, a push or a ladder taken jumping: not a jump a bot makes
+                        continue   # a boost, a push: not a jump a bot makes
                     p, q = (u["x"], u["y"], u["fz"]), (v["x"], v["y"], v["fz"])
                     if kind in ("jump", "drop"):
                         # from the mesh's edge to where the mesh begins again (the samples are up to 70 u apart)
@@ -541,6 +555,84 @@ def shortcuts(mesh, jumps, links, stats):
         stats["shortcut jumps"] = stats.get("shortcut jumps", 0) + 1
 
 
+BOT_STUCK_SECS = 12.0    # a bot of the recording that stood within BOT_STUCK_MOVE this long, alive, on its side: stuck
+BOT_STUCK_MOVE = 40.0
+BOT_STUCK_MERGE = 150.0  # stuck places this close are one
+BOT_STUCK_BOTS = 3       # a place is kept when this many bots got stuck there
+BOT_STUCK_TOTAL = 300.0  # for this many seconds, all of them together
+BOT_STUCK_RAISED = 20.0  # standing this much above the lowest floor nearby (on a car, a crate): not a corridor's floor
+BOT_STUCK_RAISED_MAX = 80.0  # (and not more: higher up it's a platform or a walkway, a way of its own)
+AVOID_RADIUS = 96.0      # botassist avoids the raised areas this close to it (modes/zombie_escape.inl ZeLoadAvoid)
+AVOID_KEEP_OFF = 250.0   # never near a learned link's ends (the tractor a ladder is reached from is climbed, not avoided)
+
+
+def bot_stuck_events(path):
+    """Zombie Escape recordings: where the room's human bots stood stuck ("b" rows, once a second): (x, y, feet, secs, bot)"""
+    hist = {}
+    for line in open(path, encoding="utf-8", errors="replace"):
+        if not line.startswith('{"k":"b"'):
+            continue
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        for b in o.get("bots", []):
+            if len(b) >= 7:
+                hist.setdefault(b[0], []).append((o["t"], b[1], b[2], b[3], b[4] - HULL, b[6]))
+    out = []
+    for name, h in hist.items():
+        i = 0
+        while i < len(h):
+            t, team, x, y, z, hp = h[i]
+            if hp <= 0 or team != 2:
+                i += 1
+                continue
+            j = i
+            while j + 1 < len(h) and h[j + 1][0] - h[j][0] < 3 and h[j + 1][1] == team and h[j + 1][5] > 0 and \
+                    math.dist(h[j + 1][2:5], (x, y, z)) < BOT_STUCK_MOVE:
+                j += 1
+            if h[j][0] - t >= BOT_STUCK_SECS:
+                out.append((x, y, z, h[j][0] - t, name))
+            i = j + 1
+    return out
+
+
+def avoids(mesh, events, links):
+    """the raised places where several bots got stuck for long (Sandallama's ze_hitchhiking: 15 bots on a police car's
+    bonnet, the ground around it free): (x, y, feet, bot-seconds, bots)"""
+    groups = []
+    for x, y, z, secs, name in events:
+        for g in groups:
+            if math.dist(g["at"][:2], (x, y)) < BOT_STUCK_MERGE and abs(g["at"][2] - z) < 48:
+                g["secs"] += secs
+                g["bots"].add(name)
+                g["pts"].append((x, y, z, secs))
+                break
+        else:
+            groups.append({"at": (x, y, z), "secs": secs, "bots": {name}, "pts": [(x, y, z, secs)]})
+    ends = [p for a, b, _, _ in links for p in (a, b)]
+    out = []
+    for g in groups:
+        if len(g["bots"]) < BOT_STUCK_BOTS or g["secs"] < BOT_STUCK_TOTAL:
+            continue
+        at = max(g["pts"], key=lambda p: p[3])[:3]   # where the longest of them stood
+        if any(math.dist(at[:2], e[:2]) < AVOID_KEEP_OFF for e in ends):
+            continue
+        # the lowest floor near it: stuck on something standing on that floor, or in a corridor (left alone)
+        low = None
+        for i in mesh.grid.get((int(math.floor(at[0] / mesh.cell)), int(math.floor(at[1] / mesh.cell))), ()):
+            a = mesh.areas[i]
+            if a[0] - 96 <= at[0] <= a[3] + 96 and a[1] - 96 <= at[1] <= a[4] + 96:
+                z = min(a[2], a[5], a[6], a[7])
+                if z > at[2] - 200 and (low is None or z < low):
+                    low = z
+        if low is None or not BOT_STUCK_RAISED <= at[2] - low <= BOT_STUCK_RAISED_MAX:
+            continue
+        out.append((at[0], at[1], at[2], g["secs"], len(g["bots"])))
+    out.sort(key=lambda g: -g[3])
+    return out
+
+
 def trail(lifes):
     pts = []
     seen = set()
@@ -571,12 +663,13 @@ def main():
     if a.tech:
         tech(sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))))
         return
-    by_map, held, shot_from, pressed, jumped = {}, {}, {}, {}, {}
+    by_map, held, shot_from, pressed, jumped, stuck, learned = {}, {}, {}, {}, {}, {}, {}
     for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
         mp, mode, ls = lives(f)
         if mp and mode == ZE_MODE:
             # (rounds of different recordings kept apart)
             pressed.setdefault(mp.lower(), []).extend(((f, e[0]),) + e[1:] for e in press_events(f))
+            stuck.setdefault(mp.lower(), []).extend(bot_stuck_events(f))
         if mp and mode in GUN_MODES:
             shot_from.setdefault(mp.lower(), []).extend(vantage_events(f))
         if mp and mode in ZOMBIE_MODES:
@@ -595,6 +688,7 @@ def main():
         for life in ls:
             learn(mesh, life, links, stats)
         shortcuts(mesh, jumped.get(mp, []), links, stats)
+        learned[mp] = links
         pts = trail(ls)
         kinds = {}
         for _, _, k, _ in links:
@@ -635,21 +729,27 @@ def main():
         sp = spots(held.get(mp, []))
         va = vantages(shot_from.get(mp, []))
         pr = presses(pressed.get(mp, []))
+        navtxt = os.path.join(a.nav, mp + ".navtxt")
+        av = avoids(Mesh(navtxt), stuck[mp], learned.get(mp, [])) if stuck.get(mp) and os.path.exists(navtxt) else []
         print(f"{mp}: {len(sp)} holdout spots: " + ", ".join("(%.0f %.0f %.0f) %.0f s in %d" % tuple(g) for g in sp) +
               f"; {len(va)} vantage points: " + ", ".join("(%.0f %.0f %.0f) %d kills %d hits" % tuple(g) for g in va) +
-              f"; {len(pr)} presses: " + ", ".join("(%.0f %.0f %.0f) in %d rounds at %.0f s" % (g[0], g[1], g[2], g[5], g[6]) for g in pr))
-        if a.dry or not (sp or va or pr):
+              f"; {len(pr)} presses: " + ", ".join("(%.0f %.0f %.0f) in %d rounds at %.0f s" % (g[0], g[1], g[2], g[5], g[6]) for g in pr) +
+              f"; {len(av)} places the bots got stuck on: " + ", ".join("(%.0f %.0f %.0f) %.0f s, %d bots" % g for g in av))
+        if a.dry or not (sp or va or pr or av):
             continue
         with open(os.path.join(a.nav, mp + ".spots"), "w", encoding="utf-8", newline="\n") as f:
             f.write(f"; what recorded players teach about {mp} (tools/botassist/gen_trails.py): where they held out against\n"
                     f"; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they\n"
-                    f"; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)\n")
+                    f"; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where\n"
+                    f"; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)\n")
             for g in sp:
                 f.write("hold %.0f %.0f %.0f %.0f\n" % tuple(g[:4]))
             for g in va:
                 f.write("vantage %.0f %.0f %.0f %d %d\n" % tuple(g))
             for g in pr:
                 f.write("press %.0f %.0f %.0f %.0f %.0f %d %.0f\n" % g)
+            for g in av:
+                f.write("avoid %.0f %.0f %.0f %.0f %.0f %d\n" % (g[0], g[1], g[2], AVOID_RADIUS, g[3], g[4]))
 
 
 if __name__ == "__main__":
