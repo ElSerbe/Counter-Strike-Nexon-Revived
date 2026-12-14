@@ -1815,6 +1815,9 @@ struct BotState
     float gapJumpAt = -100;      // NavTraverse: the last jump over a gap or onto a ledge
     float rideUntil = 0;         // NavRideStep: waiting for or on a lift, train or teleport: no repath, not stuck
     bool climbing = false;       // NavTraverse: on its way up or down a ladder
+    int climbLadder = -1;        // the ladder it is climbing (g_ladders) and which way, since: kept to the end of the climb
+    bool climbUp = false;
+    float climbSince = 0;
     float ladderWaitSince = -1, ladderWaitLast = -100; // LadderQueueWait: waiting for its turn at a ladder since
     float ladderWaitUntil = 0;   // waiting: no repath, not stuck (NextWaypoint, NavProgress)
     int ladderSkip = -1;         // a ladder it gave up waiting for: taken without waiting till ladderSkipUntil
@@ -2388,7 +2391,18 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         return true;
     }
     bool ladderWait = now < st.ladderWaitUntil; // (waiting for its turn at a ladder: the path through it stays)
-    if (!riding && (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f))
+    // climbing a ladder, or getting on one (at most LADDER_HOLD): the path through it stays too. A new path every second
+    // started again at the waypoint before the ladder: at its foot the bot walked back to it and "took the ladder" again
+    // (ze_bloodcastle, 2026-12-14: one bot 8 times in 10 s, the rest in a line behind it till the zombies came), and one
+    // made on the ladder could lead off it, so the bot let go halfway up and fell (the user)
+    // (on it at most LADDER_HOLD_ON: one stuck there gets a new path)
+    const float LADDER_HOLD = 4.0f, LADDER_HOLD_ON = 15.0f;
+    bool onLadderNow = F<int>(Vars(bot), 0x118 /* movetype */) == 5 /* MOVETYPE_FLY */;
+    float climbFor = now - st.climbSince;
+    bool climbHold = st.climbing && !st.path.empty() && climbFor >= 0 &&
+                     climbFor < (onLadderNow ? LADDER_HOLD_ON : LADDER_HOLD);
+    if (!riding && !climbHold &&
+        (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f))
     {
         g_navAvoid = &st.navAvoid;
         if (!FindPath(pos, goal, st.path, partial))
@@ -2407,11 +2421,17 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     }
     // close to this one: on to the next, unless that's round a corner the body wouldn't clear from here (or the end of a ladder
     // it hasn't climbed yet: right above or below it, the ladder still has to be climbed)
-    while (st.pathIndex + 1 < st.path.size() && Len2D(st.path[st.pathIndex] - pos) < 48.0f)
+    // (the next one the top or foot of a ladder: no straight walk there to check, it's climbed, and the foot point counts
+    // as passed within 80 u: the bot lines up in front of the ladder, away from it)
+    auto ladderNext = [&]() {
+        int nf = st.pathIndex + 1 < st.pathFlags.size() ? st.pathFlags[st.pathIndex + 1] : 0;
+        return nf > 0 && nf <= (int)g_ladders.size();
+    };
+    while (st.pathIndex + 1 < st.path.size() && Len2D(st.path[st.pathIndex] - pos) < (ladderNext() ? 80.0f : 48.0f))
     {
         if (st.pathIndex < st.pathFlags.size() && st.pathFlags[st.pathIndex] && fabsf(pos.z - 36.0f - st.path[st.pathIndex].z) > 24.0f)
             break;
-        if (Len2D(st.path[st.pathIndex] - pos) >= 20.0f && !BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)))
+        if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && !BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)))
             break;
         st.pathIndex++;
     }
@@ -7961,7 +7981,20 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     // ---- a ladder someone else is using, or will first: wait for the turn
     if (!onLadder && LadderQueueWait(bot, st, pos, feet, aim, fwd, side, buttons, now))
         return;
-    // ---- a ladder
+    // ---- a ladder. On one it started climbing, whatever the waypoint now says (a path made again, a waypoint passed), it
+    // climbs on to that ladder's end: never let go halfway (the user, 2026-12-14: bots fell off ladders where getting
+    // off brought them nothing)
+    if (onLadder && st.climbing && st.climbLadder >= 0 && st.climbLadder < (int)g_ladders.size() &&
+        !(flag > 0 && flag <= (int)g_ladders.size()) && g_ladders[st.climbLadder].bottom >= 0)
+    {
+        const NavLadder& l = g_ladders[st.climbLadder];
+        flag = st.climbLadder + 1;
+        wp = st.climbUp ? l.topPoint : l.bottomPoint;
+        static int kept = 0;
+        if (kept++ < 30)
+            Log("bot %d keeps climbing ladder %d %s to its end (its waypoint had moved off it)", st.slot, st.climbLadder,
+                st.climbUp ? "up" : "down");
+    }
     if (flag > 0 && flag <= (int)g_ladders.size() && fabsf(feet.z - wp.z) > 24.0f)
     {
         const NavLadder& l = g_ladders[flag - 1];
@@ -8065,10 +8098,13 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         static int reports = 0, reportLevel = -1;
         if (reportLevel != g_nav.level)
             reportLevel = g_nav.level, reports = 0;
-        if (!st.climbing)
+        if (!st.climbing || st.climbLadder != flag - 1)
         {
             g_ladderCounts[0]++;
             AiLadderStart(bot, st, flag - 1, up, pos, wp);
+            st.climbLadder = flag - 1;
+            st.climbUp = up;
+            st.climbSince = now;
         }
         if (!st.climbing && reports++ < 60)
             Log("bot %d takes a ladder %s at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", st.slot, up ? "up" : "down", pos.x, pos.y, pos.z,
@@ -8077,6 +8113,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         return;
     }
     st.climbing = false;
+    st.climbLadder = -1;
     st.ladderTechSince = 0;
     if (onLadder)
         return;
