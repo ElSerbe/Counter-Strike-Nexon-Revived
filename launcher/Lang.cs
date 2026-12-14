@@ -20,7 +20,8 @@ namespace CsnzLauncher
     {
         public static readonly (string Code, string Name)[] LauncherLanguages =
         {
-            ("en", "English"), ("es", "Español"), ("vi", "Tiếng Việt"),
+            ("en", "English"), ("es", "Español"), ("ru", "Русский"), ("vi", "Tiếng Việt"),
+            ("zh", "简体中文"), ("ja", "日本語"), ("ko", "한국어"),
         };
 
         public static readonly (string Code, string Name)[] GameLanguages =

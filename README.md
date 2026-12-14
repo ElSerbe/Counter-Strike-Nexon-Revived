@@ -41,6 +41,10 @@ the launcher shows when it can't find the game.
 
 Handy extras in the launcher:
 
+- **Language** (the button under *More*): the launcher in English, Español, Русский, Tiếng Việt, 简体中文, 日本語 or
+  한국어 (by default Windows' own language), and the game's language: Steam's, or English, Deutsch, Español, Français,
+  Русский, Türkçe, Bahasa Indonesia (Português, Italiano and Polski with older texts). The game has no Vietnamese,
+  Chinese, Japanese or Korean texts. Translations live in `launcher/lang/<code>.json`: fixes are welcome.
 - **More > Create a desktop shortcut that starts the game**: one double click and you're in the game.
 - **Store assets**: extracts the item pictures and 3D previews for the in-game shop and pages (it asks once). The
   shop shows a small note when they're missing.

@@ -35,9 +35,18 @@ namespace CsnzLauncher
                 try { return new FontFamily(n); } catch { }
             return FontFamily.GenericSansSerif;
         }
-        public static readonly FontFamily Condensed = Family("Bahnschrift Condensed", "Bahnschrift", "Impact", "Segoe UI");
-        public static readonly FontFamily Ui = Family("Bahnschrift", "Segoe UI");
+        // Bahnschrift has Latin, Cyrillic and Vietnamese; Chinese, Japanese and Korean take Windows' own UI font for them
+        // (chosen on first use, after Main has loaded the launcher's language)
+        static string[] Cjk() => Lang.Code == "zh" ? new[] { "Microsoft YaHei UI", "Microsoft YaHei" }
+                               : Lang.Code == "ja" ? new[] { "Yu Gothic UI", "Meiryo UI", "MS UI Gothic" }
+                               : Lang.Code == "ko" ? new[] { "Malgun Gothic" } : null;
+        static FontFamily condensed, ui;
+        public static FontFamily Condensed => condensed ?? (condensed = Cjk() is string[] c ? Family(c) : Family("Bahnschrift Condensed", "Bahnschrift", "Impact", "Segoe UI"));
+        public static FontFamily Ui => ui ?? (ui = Cjk() is string[] c ? Family(c) : Family("Bahnschrift", "Segoe UI"));
         public static Font Display(float px, FontStyle style = FontStyle.Bold) => new Font(Condensed, px, style, GraphicsUnit.Pixel);
+        // the title and the logo's line stay in Bahnschrift in every language (they're Latin letters)
+        static FontFamily latin;
+        public static Font Title(float px) => new Font(latin ?? (latin = Family("Bahnschrift Condensed", "Bahnschrift", "Impact", "Segoe UI")), px, FontStyle.Bold, GraphicsUnit.Pixel);
         public static Font UiFont(float px, FontStyle style = FontStyle.Regular) => new Font(Ui, px, style, GraphicsUnit.Pixel);
 
         public static Image Logo()
@@ -533,10 +542,10 @@ namespace CsnzLauncher
                 g.FillRectangle(fade, 0, h - 60, w, 61);
 
             // the title
-            using (var f = Theme.Display(84))
+            using (var f = Theme.Title(84))
             using (var b = new SolidBrush(Color.FromArgb(236, 240, 240)))
                 g.DrawString("COUNTER-STRIKE", f, b, 26, 44);
-            using (var f = Theme.Display(26))
+            using (var f = Theme.Title(26))
             using (var b = new SolidBrush(Theme.Accent))
                 g.DrawString("NEXON: REVIVED", f, b, 32, 134);
             using (var f = Theme.UiFont(12))
@@ -559,7 +568,7 @@ namespace CsnzLauncher
                     g.DrawImage(logo, logoBox);
                     g.Clip = old;
                 }
-                using (var f = Theme.Display(14))
+                using (var f = Theme.Title(14))
                 using (var b = new SolidBrush(Theme.Text))
                 {
                     var sf = new StringFormat { Alignment = StringAlignment.Center };

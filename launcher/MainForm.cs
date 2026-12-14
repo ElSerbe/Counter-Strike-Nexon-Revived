@@ -27,6 +27,9 @@ namespace CsnzLauncher
         readonly FlatButton updateButton = new FlatButton { Text = "Check updates", SegmentWidth = 46 };
         readonly FlatButton playButton = new FlatButton { Text = "Play", Primary = true, Sub = "Starts the local server and the game" };
         readonly FlatButton moreButton = new FlatButton { Text = "More  \u25BE" };
+        // under More: the launcher's language, shown in itself; its menu also has the game's
+        readonly FlatButton langButton = new FlatButton();
+        readonly ContextMenuStrip langMenu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.UiFont(13) };
         readonly FlatButton logsButton = new FlatButton { Text = "Logs  \u25BE" };
         readonly FlatButton picturesButton = new FlatButton { Text = "Store assets" };
         readonly ToolTip tips = new ToolTip();
@@ -114,11 +117,14 @@ namespace CsnzLauncher
             moreButton.SetBounds(648, 384, 98, 44);
             logsButton.SetBounds(753, 384, 98, 44);
             picturesButton.SetBounds(858, 384, 98, 44);
+            langButton.SetBounds(648, 434, 98, 26);
             tips.SetToolTip(picturesButton, "Exports the shop's item pictures and 3D previews, the medal icons and the mission pictures from your game\n" +
                                             "for the in-game web pages. Installs Python for your Windows user first if it isn't there.");
             foreach (var bt in new[] { updateButton, patchButton, moreButton, logsButton, picturesButton })
                 bt.Font = Theme.Display(16);
             updateButton.Font = Theme.Display(15);
+            langButton.Font = Theme.Display(13);
+            langButton.Text = Array.Find(Lang.LauncherLanguages, l => l.Code == Lang.Code).Name + "  \u25BE";
             RefreshAutoButton();
 
             // the log
@@ -152,7 +158,7 @@ namespace CsnzLauncher
             newsLink.Location = new Point(916 - newsLink.PreferredWidth, 18);
             ShowNews(true);
 
-            Controls.AddRange(new Control[] { gameCard, playButton, updateButton, patchButton, moreButton, logsButton, picturesButton, logCard, header });
+            Controls.AddRange(new Control[] { gameCard, playButton, updateButton, patchButton, moreButton, logsButton, picturesButton, langButton, logCard, header });
             picturesButton.Click += (s, e) => PicturesClicked();
             onlineBox.Checked = settings.OnlinePlay;
             onlineBox.CheckedChanged += (s, e) => { settings.OnlinePlay = onlineBox.Checked; settings.Save(); onlineBox.Invalidate(); };
@@ -211,19 +217,15 @@ namespace CsnzLauncher
             more.Items.Add("Join the Discord", null, (s, e) => Process.Start(DiscordUrl));
             more.Items.Add("Support the project on Patreon", null, (s, e) => Process.Start(PatreonUrl));
             more.Items.Add(new ToolStripSeparator());
-            // the launcher's language (Lang.cs; a new one restarts the launcher) and the game's (-lang at Play)
-            var launcherLangItem = new ToolStripMenuItem("Launcher language");
+            // the language button under More: the launcher's languages (Lang.cs; a new one restarts the launcher), each
+            // in its own words, and the game's (-lang at Play)
+            langMenu.Items.Add(new ToolStripMenuItem("Launcher language") { Enabled = false });
             foreach (var (code, name) in Lang.LauncherLanguages)
             {
                 var c = code;
-                launcherLangItem.DropDownItems.Add(new ToolStripMenuItem(name, null, (s, e) => SetLauncherLanguage(c)) { Tag = c });
+                langMenu.Items.Add(new ToolStripMenuItem(name, null, (s, e) => SetLauncherLanguage(c)) { Tag = c, Checked = c == Lang.Code });
             }
-            launcherLangItem.DropDownOpening += (s, e) =>
-            {
-                foreach (ToolStripMenuItem i in launcherLangItem.DropDownItems)
-                    i.Checked = (string)i.Tag == Lang.Code;
-            };
-            more.Items.Add(launcherLangItem);
+            langMenu.Items.Add(new ToolStripSeparator());
             var gameLangItem = new ToolStripMenuItem("Game language");
             foreach (var (code, name) in Lang.GameLanguages)
             {
@@ -240,8 +242,9 @@ namespace CsnzLauncher
                 foreach (ToolStripMenuItem i in gameLangItem.DropDownItems)
                     i.Checked = (string)i.Tag == (settings.GameLanguage ?? "");
             };
-            more.Items.Add(gameLangItem);
-            more.Items.Add(new ToolStripSeparator());
+            langMenu.Items.Add(gameLangItem);
+            langMenu.Opening += (s, e) => Lang.Apply(langMenu.Items);
+            langButton.Click += (s, e) => langMenu.Show(langButton, new Point(0, langButton.Height));
             // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
             var fovItem = new ToolStripMenuItem("Field of view");
             foreach (int fov in new[] { 0, 100, 110, 120 })
