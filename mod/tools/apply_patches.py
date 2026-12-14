@@ -637,6 +637,15 @@ PATCHES += [
 ]
 
 
+# Room window player counts (0x105c36e0): for modes 32, 35, 36 and 43 the game offers 8, 10 or 12 players whatever the
+# tables say (0x105c37e7: start 7, max 12, step 2), so Zombie War stayed at 12 after its mode_maxplayer went to 32 (#187).
+# Mode 32 is taken out of that list (its 0x20 becomes 0x23, already in it): it gets the usual counts, 2 up to
+# min(map max_player, mode_maxplayer) (0x105d7f10). Modes 35, 36 and 43 keep theirs.
+PATCHES += [
+    ("GameUI.dll", 0x105C37D6, bytes.fromhex("6a20"), bytes.fromhex("6a23"), "Room window: Zombie War offers up to 32 players (#187)"),
+]
+
+
 # Scenario loading screen (CSO_LoadingDialog_Scen.res): its board (the paper on the wall) is a 1024x768 picture the dialog
 # stretches to the screen with image->SetSize(screen w, screen h) (vtable +0x18; 0x10569663 does it with the screen size the
 # map info function 0x105694d0 keeps at [ebp-0x978] / [ebp-0x974]). After reading the map's rewards that function swaps the
