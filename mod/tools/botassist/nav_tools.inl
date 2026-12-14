@@ -458,7 +458,8 @@ static void* NavToolsPlayer()
 }
 
 // ---------------------------------------------------------------- drawn links (see g_links in botassist.cpp)
-// Bin\botassist_nav\<map>.links: "point x y z" lines (numbered from 0 in their order), then "link a b kind [oneway]".
+// Bin\botassist_nav\<map>.links: "point x y z" lines (numbered from 0 in their order), then "link a b kind [oneway] [speed n]"
+// (speed: a jump learned from a player, his speed when he took off: gen_trails.py).
 static const char* const LINK_NAMES[LINK_KINDS] = { "walk", "jump", "crouch", "ladder", "drop" };
 static const float LINK_SHOW_RADIUS = 2500.0f, LINK_FIND_RADIUS = 256.0f;
 static int g_linkLast = -1, g_linkPrev = -1; // the two points added last (wp_link with no numbers joins them)
@@ -505,6 +506,8 @@ static void LinksLoad(const std::string& map)
                  k.a >= 0 && k.b >= 0 && k.a < (int)g_linkPoints.size() && k.b < (int)g_linkPoints.size() && k.a != k.b)
         {
             k.oneway = !_stricmp(extra, "oneway");
+            if (const char* sp = strstr(line, " speed "))
+                k.speed = (float)atof(sp + 7);
             g_links.push_back(k);
         }
     }
@@ -523,10 +526,23 @@ static bool LinksSave()
         Con("Can't write %s\n", path.c_str());
         return false;
     }
-    for (auto& p : g_linkPoints)
-        fprintf(f, "point %.1f %.1f %.1f\n", p.pos.x, p.pos.y, p.pos.z);
+    // (botassist's own points and links, the ways over floors that went this match, stay out: the points left are numbered again)
+    std::vector<int> number(g_linkPoints.size(), -1);
+    int n = 0;
+    for (size_t i = 0; i < g_linkPoints.size(); i++)
+        if (!g_linkPoints[i].made)
+        {
+            number[i] = n++;
+            fprintf(f, "point %.1f %.1f %.1f\n", g_linkPoints[i].pos.x, g_linkPoints[i].pos.y, g_linkPoints[i].pos.z);
+        }
     for (auto& k : g_links)
-        fprintf(f, "link %d %d %s%s\n", k.a, k.b, LINK_NAMES[k.kind], k.oneway ? " oneway" : "");
+        if (!k.made && number[k.a] >= 0 && number[k.b] >= 0)
+        {
+            fprintf(f, "link %d %d %s%s", number[k.a], number[k.b], LINK_NAMES[k.kind], k.oneway ? " oneway" : "");
+            if (k.speed > 0)
+                fprintf(f, " speed %.0f", k.speed);
+            fprintf(f, "\n");
+        }
     fclose(f);
     return true;
 }

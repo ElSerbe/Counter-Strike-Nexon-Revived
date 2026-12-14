@@ -105,7 +105,7 @@ link 4 5 walk oneway
 link 6 7 drop oneway
 link 8 9 drop oneway
 link 10 11 jump oneway
-link 12 13 jump oneway
+link 12 13 jump oneway speed 257
 link 14 15 walk oneway
 link 16 17 walk oneway
 link 18 19 jump oneway
@@ -139,11 +139,11 @@ link 72 73 walk oneway
 link 74 75 jump oneway
 link 76 77 drop oneway
 link 78 79 walk oneway
-link 80 81 jump oneway
+link 80 81 jump oneway speed 242
 link 82 83 walk oneway
 link 84 85 walk oneway
 link 86 87 drop oneway
-link 88 89 jump oneway
+link 88 89 jump oneway speed 250
 link 90 91 jump oneway
 link 92 93 walk oneway
 link 94 95 drop oneway

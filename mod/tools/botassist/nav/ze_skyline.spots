@@ -2,7 +2,7 @@
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
 press -596 2555 548 4 19 4 30
-press 201 2563 548 -54 17 8 36
+press 202 2562 548 -54 17 9 36
 press 205 2623 586 -59 39 1 39
 press -495 2566 564 -172 23 1 51
 press -132 2118 612 -83 14 1 58

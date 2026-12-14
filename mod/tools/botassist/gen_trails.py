@@ -8,6 +8,9 @@ For each map with a mesh in nav/<map>.navtxt and recordings of people playing it
                     something the mesh has no floor for. The same file as the links drawn in game with wp_add / wp_link
                     (nav_tools.inl), all one way (the way the player went). A file with links from elsewhere (gen_nav.py
                     --gaps, drawn ones) keeps them: ours go between the "; learned" line and the end.
+                    Also the jumps that cut a way the mesh has only much longer (SHORTCUT_FACTOR): a gap jumped instead of
+                    the stairs round it, a roof's corner cut. Those start where the player left the ground and end where he
+                    landed, with his speed then ("speed n": the run-up the bot takes before it, botassist.cpp NavTraverse).
 
 For each map played in a zombie mode where players are the zombies (Original, Mutation, Hero...):
   nav/<map>.spots   where the recorded humans held out: "hold x y z seconds" lines, the places a player stayed at
@@ -45,6 +48,11 @@ JUMP_MAX = 190.0       # the longest jump kept, edge to edge
 TELEPORT = 420.0       # further than this between two samples: a teleport (or a new life)
 CHAIN_STEP = 72.0      # between two points of a chain over ground the mesh lacks
 HULL = 36.0            # origin above the feet (18 crouched)
+SHORTCUT_MIN = 48.0    # a jump this long or more (flat) may be a shortcut
+SHORTCUT_FACTOR = 2.0  # when the mesh's way between its two ends is longer than this many times the jump
+SHORTCUT_EXTRA = 160.0 # plus this
+SHORTCUT_DROP = 200.0  # landing at most this much lower (more is a drop, learned as one)
+SHORTCUT_ALIVE = 3.0   # and the player still alive this long after landing
 
 
 class Mesh:
@@ -371,12 +379,14 @@ def edge(mesh, p, q, up):
     return (p[0] + ux * best, p[1] + uy * best, p[2])
 
 
-def add(links, stats, p, q, kind):
-    """a link, unless one of its kind already joins about the same two places"""
-    for a, b, k in links:
+def add(links, stats, p, q, kind, speed=0.0):
+    """a link, unless one of its kind already joins about the same two places (a jump: the fastest run-up of them kept)"""
+    for i, (a, b, k, sp) in enumerate(links):
         if k == kind and math.dist(a, p) < SAME and math.dist(b, q) < SAME:
+            if speed > sp:
+                links[i] = (a, b, k, speed)
             return
-    links.append((p, q, kind))
+    links.append((p, q, kind, speed))
 
 
 def learn(mesh, life, links, stats):
@@ -464,6 +474,73 @@ def learn(mesh, life, links, stats):
         i += 1
 
 
+def jump_events(path):
+    """every jump a living human made and where it landed: (takeoff feet, landing feet, speed at takeoff, ducked in the air,
+    seconds in the air), only when he was still alive SHORTCUT_ALIVE s later and didn't teleport on the way"""
+    out, last, jump, mode = [], None, None, -1
+    rows = []
+    for line in open(path, encoding="utf-8", errors="replace"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        rows.append(o)
+    for i, o in enumerate(rows):
+        k = o.get("k")
+        if k == "start":
+            mode = o["mode"]
+        elif k == "s":
+            if last and (math.dist((o["x"], o["y"]), (last["x"], last["y"])) > TELEPORT * 2 or o["hp"] <= 0):
+                jump = None
+            last = o
+        elif k == "e" and o.get("ev") == "jump" and last and last["hp"] > 0 and last["wpn"] and (mode != ZE_MODE or last["team"] == 2):
+            jump = (o, last)
+        elif k == "e" and o.get("ev") == "land" and jump:
+            j, before = jump
+            jump = None
+            air = o["t"] - j["t"]
+            if not 0.15 <= air <= 1.6:
+                continue
+            # alive and in the same life a while later
+            alive = False
+            for r in rows[i + 1:]:
+                if r.get("k") != "s":
+                    continue
+                if r["hp"] <= 0 or math.dist((r["x"], r["y"]), (o["x"], o["y"])) > TELEPORT * 2:
+                    break
+                if r["t"] - o["t"] >= SHORTCUT_ALIVE:
+                    alive = True
+                    break
+            if not alive:
+                continue
+            ducked = bool(j.get("duck")) or bool(j.get("btn", 0) & 4)
+            hull = 18.0 if j.get("duck") else HULL
+            p = (j["x"], j["y"], j["z"] - hull)
+            q = (o["x"], o["y"], o["z"] - HULL)
+            out.append((p, q, math.hypot(j["vx"], j["vy"]), ducked, air))
+    return out
+
+
+def shortcuts(mesh, jumps, links, stats):
+    """the jumps that take a way the mesh only has much longer (or not at all): a gap jumped instead of the stairs around it,
+    a corner of a roof cut, a rail hopped. The link starts where the player left the ground and ends where he landed, so the
+    bot takes off at the same place with the same run-up (its speed then is kept on the link)."""
+    for p, q, speed, ducked, air in jumps:
+        flat = math.dist(p[:2], q[:2])
+        dz = q[2] - p[2]
+        if flat < SHORTCUT_MIN or flat > JUMP_MAX or dz > 64 or dz < -SHORTCUT_DROP:
+            continue
+        a = mesh.area_at(*p, up=24.0, down=40.0)
+        b = mesh.area_at(*q, up=24.0, down=40.0)
+        if a is None or b is None or a == b:
+            stats["jump off the mesh"] = stats.get("jump off the mesh", 0) + 1
+            continue
+        if mesh.reach(a, b, flat * SHORTCUT_FACTOR + SHORTCUT_EXTRA):
+            continue   # the mesh's way is about as short: walking it is as good
+        add(links, stats, p, q, "jump", speed)
+        stats["shortcut jumps"] = stats.get("shortcut jumps", 0) + 1
+
+
 def trail(lifes):
     pts = []
     seen = set()
@@ -494,7 +571,7 @@ def main():
     if a.tech:
         tech(sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))))
         return
-    by_map, held, shot_from, pressed = {}, {}, {}, {}
+    by_map, held, shot_from, pressed, jumped = {}, {}, {}, {}, {}
     for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
         mp, mode, ls = lives(f)
         if mp and mode == ZE_MODE:
@@ -507,6 +584,7 @@ def main():
                 held.setdefault(mp.lower(), []).extend(stays(life))
         if mp and mp.lower().startswith(a.maps) and ls:
             by_map.setdefault(mp.lower(), []).extend(ls)
+            jumped.setdefault(mp.lower(), []).extend(jump_events(f))
     for mp, ls in sorted(by_map.items()):
         navtxt = os.path.join(a.nav, mp + ".navtxt")
         if not os.path.exists(navtxt):
@@ -516,13 +594,15 @@ def main():
         links, stats = [], {}
         for life in ls:
             learn(mesh, life, links, stats)
+        shortcuts(mesh, jumped.get(mp, []), links, stats)
         pts = trail(ls)
         kinds = {}
-        for _, _, k in links:
+        for _, _, k, _ in links:
             kinds[k] = kinds.get(k, 0) + 1
         print(f"{mp}: {len(ls)} lives, {sum(len(l) for l in ls)} samples, trail {len(pts)} points, links {kinds}, not learned {stats}")
-        for p, q, k in links:
-            print("   %-6s (%.0f %.0f %.0f) -> (%.0f %.0f %.0f)  %.0f u, %+.0f up" % (k, *p, *q, math.dist(p[:2], q[:2]), q[2] - p[2]))
+        for p, q, k, sp in links:
+            print("   %-6s (%.0f %.0f %.0f) -> (%.0f %.0f %.0f)  %.0f u, %+.0f up%s" % (k, *p, *q, math.dist(p[:2], q[:2]), q[2] - p[2],
+                                                                            ", run-up %.0f u/s" % sp if sp else ""))
         if a.dry:
             continue
         with open(os.path.join(a.nav, mp + ".trail"), "w", encoding="utf-8", newline="\n") as f:
@@ -547,10 +627,10 @@ def main():
                 f.write(line + "\n")
             f.write(f"; learned from players' recordings (tools/botassist/gen_trails.py)\n")
             base = len(keep_pts)
-            for i, (p, q, k) in enumerate(links):
+            for i, (p, q, k, sp) in enumerate(links):
                 f.write("point %.1f %.1f %.1f\npoint %.1f %.1f %.1f\n" % (*p, *q))
-            for i, (p, q, k) in enumerate(links):
-                f.write(f"link {base + 2 * i} {base + 2 * i + 1} {k} oneway\n")
+            for i, (p, q, k, sp) in enumerate(links):
+                f.write(f"link {base + 2 * i} {base + 2 * i + 1} {k} oneway" + (f" speed {sp:.0f}" if sp else "") + "\n")
     for mp in sorted(set(held) | set(shot_from) | set(pressed)):
         sp = spots(held.get(mp, []))
         va = vantages(shot_from.get(mp, []))

@@ -50,6 +50,10 @@
 //       zombies, towards the other humans, a little forward; never off a drop or into a wall.
 // The map's boxes come from its .bsp (the entity lump and the model bounds), read through the engine's file system.
 static const int MODE_ZE = 20;
+
+// how far a bot may drop where a floor went (gone_floors.inl): Zombie Escape's humans have 1000 health, a fall of 1200 u
+// costs them about 180 (Skyline's broken bridge: 513 u, 83). Other modes: HURT_DROP_MAX.
+static float GoneDropMax() { return GameMode() == MODE_ZE ? 1200.0f : HURT_DROP_MAX; }
 static const float ZE_HEAR = 600.0f, ZE_BUTTON_NEAR = 700.0f, ZE_BUTTON_ZONE_PAD = 350.0f, ZE_BREAK_AHEAD = 140.0f;
 static const float ZE_ZOMBIE_SEEN = 1500.0f, ZE_TRIGGER_NEAR = 260.0f, ZE_TRIGGER_BACK = 520.0f, ZE_BARRIER_SAFE = 600.0f;
 

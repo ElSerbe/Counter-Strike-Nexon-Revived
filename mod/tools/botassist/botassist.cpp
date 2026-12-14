@@ -1352,12 +1352,19 @@ struct NavLinkPoint
 {
     V3 pos{};       // on the floor
     int area = -1;  // BuildLinkAreas
+    bool made = false; // botassist's own (gone_floors.inl), not the file's: never saved
 };
 struct NavLink
 {
     int a = -1, b = -1, kind = LINK_WALK;
     bool oneway = false; // only from a to b (a drop always)
+    float speed = 0;     // a jump learned from a player: his speed when he took off (the run-up it needs), 0 unknown
+    float cost = 0;      // FindPath's cost over its length, 0: the usual 16
+    int fails = 0;       // jumps along it that fell short (NavTraverse): from LINK_JUMP_FAILS on, the other ways first
+    bool off = false;    // not taken now (a way over a floor that came back)
+    bool made = false;   // botassist's own (gone_floors.inl): never saved
 };
+static const int LINK_JUMP_FAILS = 2;
 static std::vector<NavLinkPoint> g_linkPoints;
 static std::vector<NavLink> g_links;
 
@@ -1455,6 +1462,8 @@ static void BuildLinkAreas()
 
 // getting off a ladder halfway: jumps back and steps to the side found for each ladder, ways in FindPath
 #include "ladder_exits.inl"
+// floors that go (a bridge that breaks under the first player, a floor that falls): no way over them, a jump across or a drop
+#include "gone_floors.inl"
 
 // one entry per func_ladder of the map, in the map's order (FindPath's flags point into it), linked or not; a ladder whose top
 // has no floor yet is looked at again every 20 s (built later)
@@ -1606,6 +1615,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
     BuildLadders();
     float pathNow = Now();
     NavBlockPrune(pathNow);
+    GoneFloorsUpdate(pathNow);
     size_t n = g_nav.areas.size();
     std::vector<float> cost(n, 1e30f);
     std::vector<int> parent(n, -1), parentDir(n, -1);
@@ -1628,7 +1638,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         for (int d = 0; d < 4; d++)
             for (int nb : g_nav.areas[cur].adj[d])
             {
-                if (closed[nb] || (NavAreaHurts(nb) && nb != goal))
+                if (closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                     continue;
                 // dropping down: the height between the two floors at their shared edge
                 V3 edge = Portal(cur, d, nb);
@@ -1674,10 +1684,11 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 const NavLinkPoint& p = g_linkPoints[back ? k.b : k.a];
                 const NavLinkPoint& q = g_linkPoints[back ? k.a : k.b];
                 int nb = q.area;
-                if (p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal))
+                if (k.off || p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                     continue;
-                float c = cost[cur] + Len(q.pos - p.pos) + 16.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
-                          PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
+                float c = cost[cur] + Len(q.pos - p.pos) + (k.cost > 0 ? k.cost : 16.0f) + NavAvoidCost(nb, pathNow) +
+                          PoiAreaCost(nb) + PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow) +
+                          (k.kind == LINK_JUMP && k.fails >= LINK_JUMP_FAILS ? NAV_BLOCK_COST : 0.0f);
                 if (c < cost[nb])
                 {
                     cost[nb] = c;
@@ -1694,7 +1705,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (l.bottom < 0)
                 continue;
             int nb = l.bottom == cur ? l.top : l.top == cur ? l.bottom : -1;
-            if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal))
+            if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                 continue;
             float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                       PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
@@ -1845,6 +1856,10 @@ struct BotState
     int climbLadder = -1;        // the ladder it is climbing (g_ladders) and which way, since: kept to the end of the climb
     int exitDone = 0;            // LadderExitStep: off a ladder halfway by this path flag, when; its path stays till then
     float exitAt = 0, exitHoldUntil = 0;
+    int jumpLink = -1;           // NavTraverse: the link it jumped along (g_links), to the far point's height: fell short?
+    float jumpLinkZ = 0;
+    float linkHoldUntil = 0;     // in the air (or falling) along a link: the path stays till it lands
+    float runupUntil = 0;        // backing off for a run-up before a long jump
     bool climbUp = false;
     float climbSince = 0;
     float ladderWaitSince = -1, ladderWaitLast = -100; // LadderQueueWait: waiting for its turn at a ladder since
@@ -2431,6 +2446,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     bool climbHold = st.climbing && !st.path.empty() && climbFor >= 0 &&
                      climbFor < (onLadderNow ? LADDER_HOLD_ON : LADDER_HOLD);
     climbHold = climbHold || (now < st.exitHoldUntil && !st.path.empty()); // (off a ladder halfway, till it lands)
+    climbHold = climbHold || (now < st.linkHoldUntil && !st.path.empty()); // (jumping or dropping along a link)
     if (!riding && !climbHold &&
         (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f))
     {
@@ -7942,6 +7958,24 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     bool onLadder = F<int>(v, NAV_EV_MOVETYPE) == NAV_MOVETYPE_FLY;
     if (now - st.jumpAt > 0.1f && now - st.jumpAt < 0.5f && !onLadder)
         buttons |= IN_DUCK; // tucked legs: a crouch jump
+    // landed after a jump along a link: well below where it leads, it fell short (from LINK_JUMP_FAILS on, other ways first)
+    if (st.jumpLink >= 0 && (((flags & FL_ONGROUND) && now - st.jumpAt > 0.25f) || now - st.jumpAt > 3.0f || now < st.jumpAt))
+    {
+        float feetZ = Origin(bot).z - ((flags & FL_DUCKING) ? 18.0f : 36.0f);
+        if (st.jumpLink < (int)g_links.size() && feetZ < st.jumpLinkZ - 48.0f)
+        {
+            NavLink& k = g_links[st.jumpLink];
+            k.fails++;
+            st.linkHoldUntil = 0;
+            st.nextRepath = 0;
+            static int reports = 0;
+            if (reports++ < 60)
+                Log("bot %d fell short of the jump to (%.0f %.0f %.0f): landed %.0f u lower (%d of %d before the other ways go first)",
+                    st.slot, g_linkPoints[k.b].pos.x, g_linkPoints[k.b].pos.y, g_linkPoints[k.b].pos.z, st.jumpLinkZ - feetZ,
+                    k.fails, LINK_JUMP_FAILS);
+        }
+        st.jumpLink = -1;
+    }
     if (!g_nav.ok || st.path.empty() || st.pathIndex >= st.path.size() || now - st.navLastCall > 0.3f || now < st.navLastCall)
         return;
     V3 pos = Origin(bot);
@@ -8004,15 +8038,56 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             buttons |= IN_DUCK;
             st.duckUntil = now + 0.3f;
         }
+        if (kind == LINK_DROP && !(flags & FL_ONGROUND))
+            st.linkHoldUntil = now + 0.3f; // falling: the same path till it lands
         if (kind == LINK_JUMP && (flags & FL_ONGROUND) && now - st.jumpAt > 0.8f)
         {
-            // at the near point (or just past it, on the way), or against the ledge it leads up to
             V3 ab = wp - from, ap = pos - from;
             float abl = Len2D(ab), along = abl > 1.0f ? (ap.x * ab.x + ap.y * ab.y) / abl : 0.0f;
-            bool takeoff = Len2D(ap) < 32.0f || (along > 0.0f && along < abl * 0.5f && Len2D(ap) < 80.0f);
-            bool ledge = wp.z > feet.z + 16.0f && Len2D(wp - pos) < 72.0f;
-            if (takeoff || ledge)
-                NavJump(st, buttons, now, "along a drawn link", pos);
+            bool upJump = wp.z > from.z + 18.0f;
+            // a long jump needs a run-up: the player's speed when he took off (a learned one), else most of a run's
+            float speed = Len2D(Vec((float*)(v + EV_VELOCITY))), maxSpeed = F<float>(v, EV_MAXSPEED);
+            float need = k.speed > 0.0f ? (k.speed < 250.0f ? k.speed : 250.0f) * 0.85f : abl > 96.0f ? 190.0f : 0.0f;
+            if (maxSpeed > 1.0f && need > maxSpeed * 0.9f)
+                need = maxSpeed * 0.9f; // (a heavy gun: as fast as it goes)
+            if (!upJump && need > 0.0f && speed < need && Len2D(ap) < 56.0f && now >= st.runupUntil + 0.6f)
+            {
+                st.runupUntil = now + 0.45f; // standing at the take-off: back off along the link, then run at it
+                static int reports = 0;
+                if (reports++ < 40)
+                    Log("bot %d backs off for a run-up (%.0f u/s, the jump wants %.0f) at (%.0f %.0f %.0f)", st.slot, speed, need,
+                        pos.x, pos.y, pos.z);
+            }
+            if (now < st.runupUntil && now >= st.runupUntil - 1.0f)
+            {
+                float backRel = AngleDiff(YawOf(from - wp), aim[1]) / RAD;
+                fwd = cosf(backRel) * 250.0f;
+                side = -sinf(backRel) * 250.0f;
+                buttons &= ~IN_JUMP;
+                return;
+            }
+            bool takeoff;
+            if (upJump)
+                // at the near point (or just past it, on the way), or against the ledge it leads up to
+                takeoff = Len2D(ap) < 32.0f || (along > 0.0f && along < abl * 0.5f && Len2D(ap) < 80.0f) ||
+                          (wp.z > feet.z + 16.0f && Len2D(wp - pos) < 72.0f);
+            else
+            {
+                // across or down: at the edge (no floor just ahead), or once past the take-off point. Jumping 32 u early,
+                // as a jump up does, falls short of a gap a run carries over (the user: Skyline's broken bridge)
+                bool hurts = false;
+                float fz = FloorUnder(bot, pos + YawDir(YawOf(ab)) * 20.0f, 36.0f + 40.0f, hurts);
+                bool edgeAhead = fz < -1e8f || fz < feet.z - 24.0f;
+                takeoff = (edgeAhead && along > -32.0f) || (along >= 0.0f && along < abl * 0.5f && Len2D(ap) < 80.0f);
+            }
+            if (takeoff && (upJump || need <= 0.0f || speed >= need * 0.8f))
+            {
+                NavJump(st, buttons, now, k.made ? "across a floor that went" : k.speed > 0.0f ? "where players jump" :
+                        "along a drawn link", pos);
+                st.jumpLink = (flag - NAV_LINK_FLAG) / 2;
+                st.jumpLinkZ = wp.z;
+                st.linkHoldUntil = now + 1.5f;
+            }
         }
         return;
     }
