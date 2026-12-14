@@ -1453,6 +1453,9 @@ static void BuildLinkAreas()
             (int)g_linkPoints.size(), (int)g_links.size(), made);
 }
 
+// getting off a ladder halfway: jumps back and steps to the side found for each ladder, ways in FindPath
+#include "ladder_exits.inl"
+
 // one entry per func_ladder of the map, in the map's order (FindPath's flags point into it), linked or not; a ladder whose top
 // has no floor yet is looked at again every 20 s (built later)
 static float g_laddersRetry = 0;
@@ -1527,6 +1530,7 @@ static void BuildLadders()
             l.bottom = l.top = -1; // the two floors are about level: no climbing there
     });
     BuildLinkAreas();
+    BuildLadderExits();
     g_navGen++; // the areas after the mesh's were made again
     int linked = 0;
     for (auto& l : g_ladders)
@@ -1702,6 +1706,19 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 open.push({ c + Len(g_nav.areas[nb].center - to), nb });
             }
         }
+        // a way off a ladder halfway (ladder_exits.inl: parentDir 3000 + 2 x exit, + 1 from the top)
+        LadderExitEdges(cur, cost, [&](int nb, float c, int dir) {
+            if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal))
+                return;
+            c += NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) + PvpDeathAreaCost(nb);
+            if (c < cost[nb])
+            {
+                cost[nb] = c;
+                parent[nb] = cur;
+                parentDir[nb] = dir;
+                open.push({ c + Len(g_nav.areas[nb].center - to), nb });
+            }
+        });
     }
     bool reached = parent[goal] >= 0;
     if (!reached)
@@ -1730,6 +1747,16 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         {
             out.push_back(Portal(parent[chain[i]], d, chain[i]));
             g_pathFlagsOut.push_back(0);
+            continue;
+        }
+        if (d >= 3000)
+        {
+            const NavLadderExit& x = g_ladderExits[(d - 3000) / 2];
+            const NavLadder& l = g_ladders[x.ladder];
+            out.push_back((d - 3000) % 2 ? l.topPoint : l.bottomPoint); // where to step on
+            g_pathFlagsOut.push_back(0);
+            out.push_back(x.land); // where it lands
+            g_pathFlagsOut.push_back(NAV_EXIT_FLAG + (d - 3000));
             continue;
         }
         if (d >= 2000)
@@ -1816,6 +1843,8 @@ struct BotState
     float rideUntil = 0;         // NavRideStep: waiting for or on a lift, train or teleport: no repath, not stuck
     bool climbing = false;       // NavTraverse: on its way up or down a ladder
     int climbLadder = -1;        // the ladder it is climbing (g_ladders) and which way, since: kept to the end of the climb
+    int exitDone = 0;            // LadderExitStep: off a ladder halfway by this path flag, when; its path stays till then
+    float exitAt = 0, exitHoldUntil = 0;
     bool climbUp = false;
     float climbSince = 0;
     float ladderWaitSince = -1, ladderWaitLast = -100; // LadderQueueWait: waiting for its turn at a ladder since
@@ -2401,6 +2430,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     float climbFor = now - st.climbSince;
     bool climbHold = st.climbing && !st.path.empty() && climbFor >= 0 &&
                      climbFor < (onLadderNow ? LADDER_HOLD_ON : LADDER_HOLD);
+    climbHold = climbHold || (now < st.exitHoldUntil && !st.path.empty()); // (off a ladder halfway, till it lands)
     if (!riding && !climbHold &&
         (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f))
     {
@@ -2425,7 +2455,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     // as passed within 80 u: the bot lines up in front of the ladder, away from it)
     auto ladderNext = [&]() {
         int nf = st.pathIndex + 1 < st.pathFlags.size() ? st.pathFlags[st.pathIndex + 1] : 0;
-        return nf > 0 && nf <= (int)g_ladders.size();
+        return (nf > 0 && nf <= (int)g_ladders.size()) || (nf >= NAV_EXIT_FLAG && (nf - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size());
     };
     while (st.pathIndex + 1 < st.path.size() && Len2D(st.path[st.pathIndex] - pos) < (ladderNext() ? 80.0f : 48.0f))
     {
@@ -7739,6 +7769,13 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
             up = st.path[k].z > feet.z;
             break;
         }
+        if (f >= NAV_EXIT_FLAG && (f - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size())
+        {
+            // a way off it halfway: the same ladder, climbed from its foot or its top
+            ladder = g_ladderExits[(f - NAV_EXIT_FLAG) / 2].ladder;
+            up = ((f - NAV_EXIT_FLAG) & 1) == 0;
+            break;
+        }
         if (f)
             break; // a ride or a drawn link comes first
     }
@@ -7895,6 +7932,8 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
     return true;
 }
 
+#include "ladder_exits_move.inl" // off a ladder halfway: LadderExitStep
+
 static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
 {
     unsigned char* v = Vars(bot);
@@ -7978,9 +8017,22 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         return;
     }
     st.onLink = 0;
+    // ---- off a ladder halfway (ladder_exits_move.inl): climbed to its height first, by the ladder climb below
+    bool toExit = flag >= NAV_EXIT_FLAG && (flag - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size();
+    if (!toExit)
+        st.exitDone = 0;
     // ---- a ladder someone else is using, or will first: wait for the turn
-    if (!onLadder && LadderQueueWait(bot, st, pos, feet, aim, fwd, side, buttons, now))
+    if (!onLadder && st.exitDone != flag && LadderQueueWait(bot, st, pos, feet, aim, fwd, side, buttons, now))
         return;
+    if (toExit)
+    {
+        int ladderFlag = 0;
+        V3 climbTo{};
+        if (LadderExitStep(bot, st, flag, pos, feet, onLadder, aim, fwd, side, buttons, ladderFlag, climbTo))
+            return;
+        flag = ladderFlag;
+        wp = climbTo;
+    }
     // ---- a ladder. On one it started climbing, whatever the waypoint now says (a path made again, a waypoint passed), it
     // climbs on to that ladder's end: never let go halfway (the user, 2026-12-14: bots fell off ladders where getting
     // off brought them nothing)
