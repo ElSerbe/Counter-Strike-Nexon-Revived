@@ -17888,7 +17888,7 @@ index 68a4dc7..66b4bf8 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..e1a4b1a 100644
+index 616959e..64ea208 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,4 +1,5 @@
@@ -18179,8 +18179,8 @@ index 616959e..e1a4b1a 100644
 +	g_LastMatchHostID = m_pHostUser ? m_pHostUser->GetID() : 0;
 +	g_LastMatchWeaponBalance = m_bWeaponBalance && WeaponBalanceMode(m_pSettings->gameModeId);
 +	g_LastMatchWeaponLimit = m_pSettings->weaponLimit;
-+	// the room's AI difficulty only where the room shows it (modes the game fills with its AI players); botassist
-+	// had the engine's bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy (issue #217)
++	// the room's AI difficulty (every mode has it here: GetDefaultBotAdd is 1 for all); botassist had the engine's
++	// bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy whatever the room said (issue #217)
 +	g_LastMatchBotDifficulty = m_pSettings->GetDefaultBotAdd(m_pSettings->gameModeId) != 0 ? m_pSettings->botDifficulty : -1;
 +	g_LastMatchWeaponRestrict = m_pSettings->weaponRestrict;
 +	g_LastMatchOptions = m_Options;

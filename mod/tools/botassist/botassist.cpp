@@ -2786,7 +2786,8 @@ static void WbSetMatch(int on); // weapon_balance.inl: the room's weapon balance
 static volatile LONG g_roomWeaponLimit = 0;
 // The room's AI difficulty (/api/matchbots "botDifficulty", 0..7), -1 where the mode's room has none. Bots on "the
 // room's difficulty" took the engine's bot_difficulty, which is always 0 here: they played Very easy whatever the
-// room said (issue #217). Without a room difficulty they play Hard (ROOM_DIFFICULTY_NONE).
+// room said (issue #217). Every mode's room has one (the server's GetDefaultBotAdd is 1 for all); without the server's
+// answer they play Hard (ROOM_DIFFICULTY_NONE).
 static volatile LONG g_roomDifficulty = -1;
 static const int ROOM_DIFFICULTY_NONE = 4;
 static volatile LONG g_roomWeaponType = 0; // "weaponRestrict", the map's own or the host's (modes/fight_yard.inl keeps its guns to it)
@@ -6816,6 +6817,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/bazooka.inl"
 #include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
 #include "modes/hidden.inl" // Hidden (10): the Joker and the Betrayer played by bots
+#include "respawn_buys.inl" // Hidden (10), Battle Rush (25): the loadout sent while dead bought at the respawn (#218)
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/all_star.inl"
@@ -7130,6 +7132,7 @@ static void HookedStartFrame()
             ZWarWatch();
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
             HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
+            RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush)
             UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map
             GdmWatch();
             SSWatch();
@@ -8923,6 +8926,7 @@ static bool OnPlayerCommand(void* player)
     if (SoccerPlayerCommand(player, c)) // Soccer: the orders menu
         return true;
     UnionPlayerCommand(player, c); // modes/zombie_union.inl: a bought gun with its whole ammo
+    RespawnBuysCommand(player, c); // respawn_buys.inl: Hidden and Battle Rush keep the loadout sent while dead
     if (c == "joinclass")
     {
         // what a player's character choice looks like, next to what botassist gives the bots
