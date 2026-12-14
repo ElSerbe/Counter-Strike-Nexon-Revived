@@ -1,0 +1,16 @@
+; what recorded players teach about ze_exodus (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+press -2412 2866 164 44 -4 1 24
+press -3577 1777 -136 99 -20 1 47
+press -3593 1871 -136 87 6 1 48
+press -3637 2090 -140 115 23 2 50
+press -3138 1958 -156 -28 23 2 53
+press -3096 2130 -156 96 23 2 54
+press -3030 1052 36 -159 19 2 90
+press -2580 -222 36 -155 0 2 139
+press -2358 1218 -140 15 16 2 250
+press 838 2057 644 -11 37 1 277
+press 2302 6 932 -89 14 1 309
+press 701 -2424 759 -6 -12 1 412
+press 2347 -4 80 6 18 1 445

@@ -19,6 +19,13 @@ For each map played in a mode fought with guns (Original, Deathmatch, Team Death
                     hit and killed from VANTAGE_FAR or further. The bots' snipers take their posts there first
                     (weapon_tactics.inl WtPickPost) and the roaming bots go there among their other places.
 
+For each Zombie Escape map:
+                    "press x y z yaw pitch rounds seconds" lines in the same nav/<map>.spots: where recorded humans
+                    stood and looked when they pressed the use key (the map's buttons: gates, lifts, the radio), in how
+                    many rounds, and when in the round (the middle of them). The human bots press those buttons first and
+                    from there (modes/zombie_escape.inl ZeLearnedPresses); on a map with them, a button no player
+                    pressed is left alone.
+
 Movement tech (--tech): what the recordings show of how people move, for the bots' own moves: how fast they climb
 ladders and with which keys (NavTraverse's fast climb comes from it), how often a jump gains speed in the air, how
 often they land and jump again at once, and on Zombie Escape how much they run with the knife out.
@@ -261,6 +268,63 @@ def tech(files):
         print("  Zombie Escape: running with the knife out %.0f%% of the time" % (100 * ze["knife"] / ze["run"]))
 
 
+ZE_MODE = 20
+IN_USE = 32
+PRESS_MERGE = 72.0       # presses this close are the same button
+PRESS_AGAIN = 4.0        # the same press held or repeated within this many seconds counts once
+
+
+def press_events(path):
+    """Zombie Escape: (round, seconds into it, x, y, z, yaw, pitch) of each press of the use key as a human"""
+    out, mode, prev, last, rnd, start = [], -1, 0, None, 0, None
+    for line in open(path, encoding="utf-8", errors="replace"):
+        try:
+            o = json.loads(line)
+        except ValueError:
+            continue
+        k = o.get("k")
+        if k == "start":
+            mode = o["mode"]
+            continue
+        if k != "s" or mode != ZE_MODE:
+            continue
+        human = o["hp"] > 0 and o.get("team") == 2 and o["wpn"] != ""
+        # a new round: the human back far from where it was (the start), alive with full health
+        if last is None or (human and math.dist((o["x"], o["y"]), (last["x"], last["y"])) > 600 and o["t"] - last["t"] < 30):
+            rnd += 1
+            start = o["t"]
+        b = o.get("btn", 0)
+        if human and b & IN_USE and not prev & IN_USE:
+            p = (rnd, o["t"] - start, o["x"], o["y"], o["z"], o.get("yaw", 0.0), o.get("pitch", 0.0))
+            if not (out and out[-1][0] == rnd and p[1] - out[-1][1] < PRESS_AGAIN and math.dist(p[2:5], out[-1][2:5]) < PRESS_MERGE):
+                out.append(p)
+        prev, last = b, o
+    return out
+
+
+def presses(events):
+    """the presses grouped by place: (x, y z, yaw, pitch, rounds, seconds into the round), in the order of the round"""
+    groups = []
+    for e in events:
+        for g in groups:
+            if math.dist(e[2:5], g["at"]) < PRESS_MERGE:
+                g["ev"].append(e)
+                break
+        else:
+            groups.append({"at": e[2:5], "ev": [e]})
+    out = []
+    for g in groups:
+        ev = g["ev"]
+        n = len(ev)
+        x, y, z = (sum(e[i] for e in ev) / n for i in (2, 3, 4))
+        # the view of the press nearest the middle (yaws don't average)
+        mid = min(ev, key=lambda e: math.dist(e[2:5], (x, y, z)))
+        secs = sorted(e[1] for e in ev)[n // 2]
+        out.append((x, y, z, mid[5], mid[6], len({e[0] for e in ev}), secs))
+    out.sort(key=lambda g: g[6])
+    return out
+
+
 def lives(path):
     """the samples of each life of the player in a recording, as a human: lists of dicts with the feet's place"""
     out, cur, mp, mode = [], [], None, -1
@@ -430,9 +494,12 @@ def main():
     if a.tech:
         tech(sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))))
         return
-    by_map, held, shot_from = {}, {}, {}
+    by_map, held, shot_from, pressed = {}, {}, {}, {}
     for f in sorted(set(glob.glob(os.path.join(a.data, "**", "*.jsonl"), recursive=True))):
         mp, mode, ls = lives(f)
+        if mp and mode == ZE_MODE:
+            # (rounds of different recordings kept apart)
+            pressed.setdefault(mp.lower(), []).extend(((f, e[0]),) + e[1:] for e in press_events(f))
         if mp and mode in GUN_MODES:
             shot_from.setdefault(mp.lower(), []).extend(vantage_events(f))
         if mp and mode in ZOMBIE_MODES:
@@ -484,20 +551,25 @@ def main():
                 f.write("point %.1f %.1f %.1f\npoint %.1f %.1f %.1f\n" % (*p, *q))
             for i, (p, q, k) in enumerate(links):
                 f.write(f"link {base + 2 * i} {base + 2 * i + 1} {k} oneway\n")
-    for mp in sorted(set(held) | set(shot_from)):
+    for mp in sorted(set(held) | set(shot_from) | set(pressed)):
         sp = spots(held.get(mp, []))
         va = vantages(shot_from.get(mp, []))
+        pr = presses(pressed.get(mp, []))
         print(f"{mp}: {len(sp)} holdout spots: " + ", ".join("(%.0f %.0f %.0f) %.0f s in %d" % tuple(g) for g in sp) +
-              f"; {len(va)} vantage points: " + ", ".join("(%.0f %.0f %.0f) %d kills %d hits" % tuple(g) for g in va))
-        if a.dry or not (sp or va):
+              f"; {len(va)} vantage points: " + ", ".join("(%.0f %.0f %.0f) %d kills %d hits" % tuple(g) for g in va) +
+              f"; {len(pr)} presses: " + ", ".join("(%.0f %.0f %.0f) in %d rounds at %.0f s" % (g[0], g[1], g[2], g[5], g[6]) for g in pr))
+        if a.dry or not (sp or va or pr):
             continue
         with open(os.path.join(a.nav, mp + ".spots"), "w", encoding="utf-8", newline="\n") as f:
             f.write(f"; what recorded players teach about {mp} (tools/botassist/gen_trails.py): where they held out against\n"
-                    f"; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)\n")
+                    f"; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they\n"
+                    f"; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)\n")
             for g in sp:
                 f.write("hold %.0f %.0f %.0f %.0f\n" % tuple(g[:4]))
             for g in va:
                 f.write("vantage %.0f %.0f %.0f %d %d\n" % tuple(g))
+            for g in pr:
+                f.write("press %.0f %.0f %.0f %.0f %.0f %d %.0f\n" % g)
 
 
 if __name__ == "__main__":

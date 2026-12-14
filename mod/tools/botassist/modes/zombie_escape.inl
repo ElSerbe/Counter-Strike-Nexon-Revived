@@ -70,6 +70,12 @@ struct ZeButton
     V3 ang{};             // and its angles (a valve turns in place)
     float usedSince = 0;  // a bot first used it (0: nobody yet); 2 s of use: pressed
     float skipUntil = 0;  // given up (no way closer): nobody goes for it until then
+    // pressed by recorded players (ZeLearnPresses): from where (their origin), looking how, in how many rounds, which
+    // in the round's order of presses
+    bool learned = false;
+    V3 from{};
+    float fromYaw = 0, fromPitch = 0;
+    int rounds = 0, order = -1;
 };
 // a breakable that opens the way when it breaks: what it fires (through multi_managers and relays) turns off walls or
 // opens doors, the blockers
@@ -127,6 +133,7 @@ static struct
     std::vector<ZeBox> zones, exits;
     std::vector<V3> counters;
     std::vector<ZeButton> buttons;
+    int learnedButtons = 0;  // of them pressed by recorded players (on a map with some, only those are pressed)
     std::vector<ZeTrigger> triggers;
     int leadZone = 0;
     V3 leadPos{};
@@ -245,6 +252,112 @@ static bool ZeSpotIn(const V3& lo, const V3& hi, V3& out)
         }
     }
     return found;
+}
+
+// The players' buttons (2026-12-14, from the play data: the user played ze_skyline 5 rounds, "there are buttons to press
+// for things that need waiting, and I always press the same ones, so they can be found"; with the shared recordings
+// the same 7 buttons came up in 10 to 12 of 12 rounds, always in the same order). Bin\botassist_nav\<map>.spots has a
+// "press x y z yaw pitch rounds seconds" line for each place recorded humans pressed the use key, in the order of the
+// round (tools/botassist/gen_trails.py). Each is matched to the map's button the player's view ray ran into (or the
+// nearest within ZE_PRESS_REACH of the eyes). Those buttons are pressed from where the player stood, the next one in
+// the players' order is gone for wherever the route is, and a button no player pressed is left alone (a map with none
+// keeps the old way: buttons by the route boxes).
+static const float ZE_PRESS_REACH = 80.0f, ZE_PRESS_FROM = 28.0f, ZE_PRESS_NEXT = 2500.0f;
+static float ZeBoxDist(V3 p, V3 lo, V3 hi);
+static void ZeLearnPresses()
+{
+    g_ze.learnedButtons = 0;
+    std::string path = NavToolsDir() + g_nav.map + ".spots";
+    FILE* f = fopen(path.c_str(), "r");
+    if (!f)
+        return;
+    char line[160];
+    int lines = 0, matched = 0, order = 0;
+    while (fgets(line, sizeof(line), f))
+    {
+        V3 o;
+        float yaw, pitch, secs;
+        int rounds;
+        if (sscanf(line, "press %f %f %f %f %f %d %f", &o.x, &o.y, &o.z, &yaw, &pitch, &rounds, &secs) != 7)
+            continue;
+        lines++;
+        V3 eye = o + V3{ 0, 0, 17.0f };
+        V3 dir{ cosf(yaw / RAD) * cosf(pitch / RAD), sinf(yaw / RAD) * cosf(pitch / RAD), -sinf(pitch / RAD) };
+        ZeButton* best = nullptr;
+        float bestD = 1e9f;
+        for (auto& b : g_ze.buttons)
+        {
+            // along the view ray first (a little off it counts), else the nearest to the eyes
+            float d = 1e9f;
+            for (float t = 0; t <= ZE_PRESS_REACH; t += 4.0f)
+                d = (std::min)(d, ZeBoxDist(eye + dir * t, b.lo, b.hi));
+            d = d < 16.0f ? d : 16.0f + ZeBoxDist(eye, b.lo, b.hi);
+            if (d < bestD)
+                bestD = d, best = &b;
+        }
+        if (!best || bestD > 16.0f)
+        {
+            // none on the view ray: whatever else is used there (a door opened with the use key, a lever), the entity
+            // with a box the ray runs into
+            void* hit = nullptr;
+            float hitT = 1e9f;
+            ForEntitiesNear(eye, ZE_PRESS_REACH + 64.0f, [&](void* e) {
+                const char* c = ClassName(e);
+                if (!c || (strncmp(c, "func_", 5) && strncmp(c, "momentary_", 10) && strncmp(c, "ze_", 3)) ||
+                    !strcmp(c, "func_wall") || !strcmp(c, "func_illusionary") || !strcmp(c, "func_ladder") ||
+                    !strcmp(c, "func_water") || !strcmp(c, "func_breakable") || !strncmp(c, "func_vehicle", 12))
+                    return;
+                V3 lo = Vec((float*)(Vars(e) + EV_ABSMIN)), hi = Vec((float*)(Vars(e) + EV_ABSMAX));
+                for (float t = 0; t <= ZE_PRESS_REACH; t += 4.0f)
+                    if (ZeBoxDist(eye + dir * t, lo, hi) < 4.0f)
+                    {
+                        if (t < hitT)
+                            hitT = t, hit = e;
+                        break;
+                    }
+            });
+            if (hit)
+            {
+                ZeButton b;
+                b.lo = Vec((float*)(Vars(hit) + EV_ABSMIN));
+                b.hi = Vec((float*)(Vars(hit) + EV_ABSMAX));
+                b.cls = ClassName(hit);
+                g_ze.buttons.push_back(b);
+                best = &g_ze.buttons.back();
+                bestD = 0;
+            }
+            else if (best && bestD <= 16.0f + ZE_PRESS_REACH)
+                ; // the nearest button to the eyes, off the ray
+            else
+            {
+                Log("ZE: players pressed at (%.0f %.0f %.0f) in %d rounds: nothing to use there", o.x, o.y, o.z, rounds);
+                continue;
+            }
+        }
+        matched++;
+        if (!best->learned)
+        {
+            g_ze.learnedButtons++;
+            best->order = order++;
+        }
+        if (rounds > best->rounds)
+        {
+            best->from = o;
+            best->fromYaw = yaw, best->fromPitch = pitch;
+        }
+        best->rounds += rounds;
+        best->learned = true;
+    }
+    fclose(f);
+    Log("ZE: %s: %d places where players pressed the use key, %d at a button: %d buttons the bots press, in the players' order",
+        path.c_str(), lines, matched, g_ze.learnedButtons);
+    for (auto& b : g_ze.buttons)
+        if (b.learned)
+        {
+            V3 m = (b.lo + b.hi) * 0.5f;
+            Log("ZE:   %d. the %s at (%.0f %.0f %.0f), pressed from (%.0f %.0f %.0f) in %d rounds", b.order + 1, b.cls.c_str(), m.x,
+                m.y, m.z, b.from.x, b.from.y, b.from.z, b.rounds);
+        }
 }
 
 static void ZeLoad()
@@ -407,6 +520,7 @@ static void ZeLoad()
         spots += (z.hasSpot = ZeSpotIn(z.lo, z.hi, z.spot)) ? 1 : 0;
     for (auto& x : g_ze.exits)
         spots += (x.hasSpot = ZeSpotIn(x.lo, x.hi, x.spot)) ? 1 : 0;
+    ZeLearnPresses();
     g_ze.loaded = true;
     Log("ZE: %s: %d route boxes, %d exits, %d buttons, %d breakables that open the way, %d defence counters; %d of them on "
         "the navigation mesh (%d areas)", g_nav.map.c_str(), (int)g_ze.zones.size(), (int)g_ze.exits.size(),
@@ -1139,14 +1253,29 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         const ZeBox* here = z.zone > 0 && z.zone <= (int)g_ze.zones.size() ? &g_ze.zones[z.zone - 1] : nullptr;
         ZeButton* button = nullptr;
         float bestButton = ZE_BUTTON_NEAR;
+        // the players' next button: the first in their order after the last one pressed (ZeLearnPresses)
+        int pressedOrder = -1, nextOrder = -1;
+        if (g_ze.learnedButtons)
+        {
+            for (auto& b : g_ze.buttons)
+                if (b.learned && b.pressed)
+                    pressedOrder = (std::max)(pressedOrder, b.order);
+            for (auto& b : g_ze.buttons)
+                if (b.learned && !b.pressed && now >= b.skipUntil && b.order > pressedOrder && (nextOrder < 0 || b.order < nextOrder))
+                    nextOrder = b.order;
+        }
         for (auto& b : g_ze.buttons)
         {
             if (b.pressed || now < b.skipUntil || (b.claimedBy && b.claimedBy != bot && now < b.claimUntil))
                 continue;
+            if (g_ze.learnedButtons && !b.learned)
+                continue; // no player pressed it
             V3 mid = (b.lo + b.hi) * 0.5f;
             bool byRoute = (target && ZeBoxDist(mid, target->lo, target->hi) < ZE_BUTTON_ZONE_PAD) ||
                            (here && ZeBoxDist(mid, here->lo, here->hi) < ZE_BUTTON_ZONE_PAD) || z.task == 5;
             float d = Len(mid - me);
+            if (b.learned && b.order == nextOrder && d < ZE_PRESS_NEXT)
+                byRoute = true, d = (std::min)(d, ZE_BUTTON_NEAR - 1.0f); // the players' next: wherever the route is
             if (byRoute && d < bestButton)
             {
                 bestButton = d;
@@ -1194,7 +1323,8 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             button->claimUntil = now + 3.0f;
             V3 mid = (button->lo + button->hi) * 0.5f;
             z.task = 1;
-            if (ZeBoxDist(eye, button->lo, button->hi) < 56.0f)
+            bool atFrom = button->learned && Len2D(me - button->from) < ZE_PRESS_FROM && fabsf(me.z - button->from.z) < 40.0f;
+            if (atFrom || ZeBoxDist(eye, button->lo, button->hi) < 56.0f)
             {
                 // close enough: aim at it and use it
                 V3 d = mid - eye;
@@ -1217,6 +1347,11 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             goal = mid;
             goal.z = button->lo.z;
             arrive = 24.0f;
+            if (button->learned)
+            {
+                goal = button->from; // where the players stood to press it
+                arrive = 16.0f;
+            }
         }
         // a defence on near it: to its spot, and there facing the way the zombies come (the stock AI shoots them)
         if (z.task != 1 && g_zeDef.on && Len(me - g_zeDef.at) < ZE_DEF_JOIN)

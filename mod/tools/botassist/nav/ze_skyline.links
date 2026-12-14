@@ -69,6 +69,36 @@ point 2668.0 1148.0 0.0
 point 2662.0 1118.0 0.0
 point 3509.0 689.0 416.0
 point 3459.0 317.0 -28.0
+point -136.9 2927.0 576.0
+point -142.0 2755.0 568.0
+point -142.0 2755.0 568.0
+point -123.0 2676.0 568.0
+point -138.2 2191.9 576.0
+point -128.0 2372.0 568.0
+point 3246.9 498.0 416.0
+point 3241.0 218.0 -128.0
+point 1260.0 -594.0 416.0
+point 1292.0 -602.0 416.0
+point 1567.0 1179.8 384.0
+point 1713.0 1175.6 385.0
+point 3392.0 -16.0 61.0
+point 3425.0 68.0 61.0
+point 3412.0 -12.0 61.0
+point 3374.0 -75.0 61.0
+point 3341.0 -154.0 61.0
+point 3237.0 -318.0 -128.0
+point 141.4 2417.1 576.0
+point 91.3 2496.0 568.0
+point -385.2 2652.2 528.0
+point -280.0 2696.0 568.0
+point -280.0 2696.0 568.0
+point -198.0 2683.0 568.0
+point 1305.0 -190.0 322.0
+point 1328.0 -162.0 256.0
+point 3304.0 53.0 61.0
+point 3301.0 -24.0 61.0
+point 3301.0 -24.0 61.0
+point 3224.0 -210.0 -128.0
 link 0 1 drop oneway
 link 2 3 jump oneway
 link 4 5 walk oneway
@@ -104,3 +134,18 @@ link 62 63 drop oneway
 link 64 65 walk oneway
 link 66 67 walk oneway
 link 68 69 drop oneway
+link 70 71 jump oneway
+link 72 73 walk oneway
+link 74 75 jump oneway
+link 76 77 drop oneway
+link 78 79 walk oneway
+link 80 81 jump oneway
+link 82 83 walk oneway
+link 84 85 walk oneway
+link 86 87 drop oneway
+link 88 89 jump oneway
+link 90 91 jump oneway
+link 92 93 walk oneway
+link 94 95 drop oneway
+link 96 97 walk oneway
+link 98 99 drop oneway

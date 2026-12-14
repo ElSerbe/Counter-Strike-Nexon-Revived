@@ -1,0 +1,16 @@
+; what recorded players teach about ze_skyline (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+press -596 2555 548 4 19 4 30
+press 201 2563 548 -54 17 8 36
+press 205 2623 586 -59 39 1 39
+press -495 2566 564 -172 23 1 51
+press -132 2118 612 -83 14 1 58
+press 1526 -123 420 173 26 12 107
+press 1973 -104 -92 122 8 11 131
+press 514 -112 580 -101 6 1 180
+press 502 -206 580 89 19 12 181
+press 445 933 548 92 22 12 199
+press 3405 -1491 8 -139 20 1 224
+press 3354 -1483 8 -87 32 10 232
+press 3090 -2023 -44 179 12 12 244

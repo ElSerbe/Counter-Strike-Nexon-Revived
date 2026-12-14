@@ -1,0 +1,15 @@
+; what recorded players teach about ze_hitchhiking (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+press 2949 411 -3196 21 12 6 27
+press 2921 2109 -3068 -95 23 6 42
+press 493 -552 228 -43 7 3 67
+press 557 -558 228 -134 9 2 71
+press 1702 -1278 116 16 17 6 98
+press 476 158 -332 95 -52 4 111
+press 902 169 -332 81 -34 2 113
+press 874 613 -332 57 4 6 115
+press -235 1350 -319 148 13 6 124
+press -143 30 -332 -34 20 6 143
+press -404 18 -332 -170 15 6 143
+press -6 -1382 -268 148 10 6 157

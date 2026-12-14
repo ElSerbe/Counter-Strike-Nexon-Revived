@@ -8086,6 +8086,13 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             if (!aligning)
                 yaw = YawOf(V3{ -face.x, -face.y, 0 });
         }
+        else if (!up && !onLadder)
+        {
+            // going down, not on it yet: over its face, past the edge. Walking at its middle, the bot stood on the floor
+            // above the ladder and never took hold (ze_skyline, 2026-12-14: 21 turns lost at one ladder, 4 bots on top of it)
+            V3 over = mid + face * (halfThin + 20.0f);
+            yaw = Len2D(over - pos) > 8.0f ? YawOf(over - pos) : YawOf(face);
+        }
         if (aligning)
             pitch = 0.0f;
         else if (onLadder || gap < 40.0f)

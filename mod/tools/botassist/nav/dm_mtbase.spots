@@ -1,5 +1,6 @@
 ; what recorded players teach about dm_mtbase (tools/botassist/gen_trails.py): where they held out against
-; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
 vantage 388 -323 -124 34 155
 vantage -1576 1003 -320 4 11
 vantage -1734 756 -253 0 9

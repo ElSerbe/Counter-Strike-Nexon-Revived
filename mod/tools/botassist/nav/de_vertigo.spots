@@ -1,3 +1,4 @@
 ; what recorded players teach about de_vertigo (tools/botassist/gen_trails.py): where they held out against
-; the zombies (hold x y z seconds) and where they shot from (vantage x y z kills hits)
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
 hold -1075 975 0 66
