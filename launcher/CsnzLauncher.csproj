@@ -35,6 +35,8 @@
   <ItemGroup>
     <!-- ItsYuri's logo, drawn in the header -->
     <EmbeddedResource Include="logo.png" LogicalName="CsnzLauncher.logo.png" />
+    <!-- the launcher's translations (Lang.cs): English text -> translated text -->
+    <EmbeddedResource Include="lang\*.json" LogicalName="CsnzLauncher.lang.%(Filename).json" />
   </ItemGroup>
 
 </Project>

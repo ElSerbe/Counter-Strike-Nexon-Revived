@@ -54,6 +54,7 @@ namespace CsnzLauncher
         // be downloaded again (the latest release isn't older than the installed one)
         public AntivirusForm(string[] missing, string gamePath, bool offerDownload)
         {
+            Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             bool removed = missing != null && missing.Length > 0;
             Text = removed ? "Your antivirus removed part of the mod" : "About antivirus warnings";
             FormBorderStyle = FormBorderStyle.FixedDialog;
@@ -105,7 +106,7 @@ namespace CsnzLauncher
                 box.SetBounds(Pad + 120, y + 2, W - 2 * Pad - 120 - 78, 26);
                 var copy = new FlatButton { Text = "Copy", Enabled = path != null };
                 copy.SetBounds(W - Pad - 70, y, 70, 30);
-                copy.Click += (s, e) => { try { Clipboard.SetText(path); copy.Text = "Copied"; } catch { } };
+                copy.Click += (s, e) => { try { Clipboard.SetText(path); copy.Text = Lang.T("Copied"); } catch { } };
                 Controls.AddRange(new Control[] { l, box, copy });
                 y += 38;
             }

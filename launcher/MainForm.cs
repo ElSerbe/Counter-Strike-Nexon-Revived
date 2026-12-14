@@ -42,13 +42,15 @@ namespace CsnzLauncher
         const string PatreonUrl = "https://patreon.com/ltsYuri";
         readonly Music music = new Music();
         readonly bool autoPlay;
+        readonly bool preview; // --preview-main: drawn only, Startup doesn't run
         ReleaseInfo latest;
         bool busy;
 
         // autoPlay (--play, the desktop shortcut): plays as soon as the checks are done and closes with the game
-        public MainForm(bool autoPlay = false)
+        public MainForm(bool autoPlay = false, bool preview = false)
         {
             this.autoPlay = autoPlay;
+            this.preview = preview;
             Text = "Counter-Strike Nexon: Revived";
             FormBorderStyle = FormBorderStyle.None;
             ClientSize = new Size(980, 668);
@@ -209,6 +211,37 @@ namespace CsnzLauncher
             more.Items.Add("Join the Discord", null, (s, e) => Process.Start(DiscordUrl));
             more.Items.Add("Support the project on Patreon", null, (s, e) => Process.Start(PatreonUrl));
             more.Items.Add(new ToolStripSeparator());
+            // the launcher's language (Lang.cs; a new one restarts the launcher) and the game's (-lang at Play)
+            var launcherLangItem = new ToolStripMenuItem("Launcher language");
+            foreach (var (code, name) in Lang.LauncherLanguages)
+            {
+                var c = code;
+                launcherLangItem.DropDownItems.Add(new ToolStripMenuItem(name, null, (s, e) => SetLauncherLanguage(c)) { Tag = c });
+            }
+            launcherLangItem.DropDownOpening += (s, e) =>
+            {
+                foreach (ToolStripMenuItem i in launcherLangItem.DropDownItems)
+                    i.Checked = (string)i.Tag == Lang.Code;
+            };
+            more.Items.Add(launcherLangItem);
+            var gameLangItem = new ToolStripMenuItem("Game language");
+            foreach (var (code, name) in Lang.GameLanguages)
+            {
+                var c = code;
+                gameLangItem.DropDownItems.Add(new ToolStripMenuItem(name, null, (s, e) =>
+                {
+                    settings.GameLanguage = c;
+                    settings.Save();
+                    Log("Game language: " + (c == "" ? "Steam's language" : name) + ", from the next Play.");
+                }) { Tag = c });
+            }
+            gameLangItem.DropDownOpening += (s, e) =>
+            {
+                foreach (ToolStripMenuItem i in gameLangItem.DropDownItems)
+                    i.Checked = (string)i.Tag == (settings.GameLanguage ?? "");
+            };
+            more.Items.Add(gameLangItem);
+            more.Items.Add(new ToolStripSeparator());
             // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
             var fovItem = new ToolStripMenuItem("Field of view");
             foreach (int fov in new[] { 0, 100, 110, 120 })
@@ -281,6 +314,9 @@ namespace CsnzLauncher
                 autoItem.Text = "Install updates automatically: " + (settings.AutoUpdate ? "on" : "off");
                 autoItem.Enabled = settings.AutoCheckUpdates;
             };
+            // the menus' texts in the launcher's language (after the handlers above set them)
+            more.Opening += (s, e) => Lang.Apply(more.Items);
+            logsMenu.Opening += (s, e) => Lang.Apply(logsMenu.Items);
             // a new release while the launcher stays open (the game isn't running: Play keeps the launcher busy)
             var updateTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
             updateTimer.Tick += async (s, e) => await AutoUpdateTick();
@@ -293,8 +329,31 @@ namespace CsnzLauncher
             playButton.Click += (s, e) => PlayClicked();
             patchButton.Click += (s, e) => PatchClicked();
             getGame.LinkClicked += (s, e) => GetGame();
-            Shown += async (s, e) => await Startup();
+            Load += (s, e) =>
+            {
+                Lang.Apply(this, tips);
+                // the translated tabs and link take their own widths
+                newsTab.SetBounds(16, 10, newsTab.PreferredWidth(), 30);
+                logTab.SetBounds(newsTab.Right + 4, 10, logTab.PreferredWidth(), 30);
+                newsLink.Location = new Point(916 - newsLink.PreferredWidth, 18);
+            };
+            Shown += async (s, e) => { if (!preview) await Startup(); };
             FormClosing += (s, e) => { if (busy && e.CloseReason == CloseReason.UserClosing && DarkBox.Show(this, "Something is still running. Close anyway?", Text, MessageBoxButtons.YesNo) == DialogResult.No) e.Cancel = true; };
+        }
+
+        // a new launcher language: saved, and the launcher starts again in it (its windows are built in the old one)
+        void SetLauncherLanguage(string code)
+        {
+            if (code == Lang.Code)
+                return;
+            settings.LauncherLanguage = code;
+            settings.Save();
+            if (busy || Runner.GameRunning())
+            {
+                Log("Launcher language saved: it shows the next time the launcher starts.");
+                return;
+            }
+            Application.Restart();
         }
 
         // a thin frame around the borderless window
@@ -414,7 +473,7 @@ namespace CsnzLauncher
                 BeginInvoke(new Action(() => Log(line)));
                 return;
             }
-            logBox.AppendText(line + Environment.NewLine);
+            logBox.AppendText(Lang.T(line) + Environment.NewLine); // (launcher.log keeps the English, for bug reports)
             try
             {
                 Directory.CreateDirectory(Paths.LogDir);
@@ -465,13 +524,13 @@ namespace CsnzLauncher
         void RefreshVersion()
         {
             var installed = Paths.InstalledVersion();
-            var text = "Installed: " + (installed != null ? "v" + installed.ToString(3) : "nothing yet");
+            var text = Lang.T("Installed:") + " " + (installed != null ? "v" + installed.ToString(3) : Lang.T("nothing yet"));
             if (latest?.Version != null)
-                text += "    Latest on GitHub: v" + latest.Version.ToString(3) + (installed == null || latest.Version > installed ? "  (update available)" : "  (up to date)");
-            versionLabel.Text = text + "    Launcher v" + Paths.LauncherVersion.ToString(3);
+                text += "    " + Lang.T("Latest on GitHub:") + " v" + latest.Version.ToString(3) + "  " + Lang.T(installed == null || latest.Version > installed ? "(update available)" : "(up to date)");
+            versionLabel.Text = text + "    " + Lang.T("Launcher") + " v" + Paths.LauncherVersion.ToString(3);
             RefreshNewsBadge();
-            updateButton.Text = latest != null && (installed == null || latest.Version > installed || latest.Version > Paths.LauncherVersion) ?
-                (installed == null ? "Install" : "Update") : "Check updates";
+            updateButton.Text = Lang.T(latest != null && (installed == null || latest.Version > installed || latest.Version > Paths.LauncherVersion) ?
+                (installed == null ? "Install" : "Update") : "Check updates");
             RefreshGameState();
         }
 
@@ -482,9 +541,9 @@ namespace CsnzLauncher
             getGame.Visible = !has;
             if (!has)
             {
-                gameState.Text = "Game: not found";
+                gameState.Text = Lang.T("Game: not found");
                 gameState.ForeColor = Theme.Bad;
-                patchButton.Text = "Patch game";
+                patchButton.Text = Lang.T("Patch game");
                 patchButton.Enabled = false;
                 return Patcher.GameState.NoMod;
             }
@@ -494,32 +553,32 @@ namespace CsnzLauncher
             switch (st)
             {
                 case Patcher.GameState.NoMod:
-                    gameState.Text = "Game: found (install the mod to patch it)";
+                    gameState.Text = Lang.T("Game: found (install the mod to patch it)");
                     gameState.ForeColor = Theme.Text;
                     break;
                 case Patcher.GameState.Original:
-                    gameState.Text = "Game: original (Steam's files, not patched)";
+                    gameState.Text = Lang.T("Game: original (Steam's files, not patched)");
                     gameState.ForeColor = Theme.Text;
                     break;
                 case Patcher.GameState.Patched:
-                    gameState.Text = "Game: patched for offline play";
+                    gameState.Text = Lang.T("Game: patched for offline play");
                     gameState.ForeColor = Theme.Good;
                     break;
                 case Patcher.GameState.Outdated:
-                    gameState.Text = "Game: patched by an older release (Patch or Play updates it)";
+                    gameState.Text = Lang.T("Game: patched by an older release (Patch or Play updates it)");
                     gameState.ForeColor = Theme.Warn;
                     break;
                 case Patcher.GameState.Partly:
-                    gameState.Text = "Game: partly patched";
+                    gameState.Text = Lang.T("Game: partly patched");
                     gameState.ForeColor = Theme.Warn;
                     break;
                 default:
-                    gameState.Text = "Game: doesn't match this mod (Steam updated it?)";
+                    gameState.Text = Lang.T("Game: doesn't match this mod (Steam updated it?)");
                     gameState.ForeColor = Theme.Bad;
                     break;
             }
             bool unpatch = st == Patcher.GameState.Patched || st == Patcher.GameState.Partly || st == Patcher.GameState.Mismatch;
-            patchButton.Text = unpatch ? "Unpatch game" : "Patch game";
+            patchButton.Text = Lang.T(unpatch ? "Unpatch game" : "Patch game");
             patchButton.Enabled = !busy && st != Patcher.GameState.NoMod;
             return st;
         }
@@ -1207,7 +1266,7 @@ namespace CsnzLauncher
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
-                    Runner.StartGame(game, Log);
+                    Runner.StartGame(game, Log, settings.GameLanguage);
                     Runner.WaitForGame();
                     crashed = ReportForm.GameCrashed(game);
                     Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
@@ -1553,6 +1612,25 @@ namespace CsnzLauncher
                 return;
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            // the launcher's language (--lang <code> for the previews below)
+            int la = Array.IndexOf(args, "--lang");
+            Lang.Load(Lang.Pick(la >= 0 && la + 1 < args.Length ? args[la + 1] : Settings.Load().LauncherLanguage));
+            int pm = Array.IndexOf(args, "--preview-main");
+            if (pm >= 0 && pm + 1 < args.Length)
+            {
+                // the main window drawn into a .png, off screen (a language's layout): nothing starts
+                using (var f = new MainForm(false, true) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
+                {
+                    f.Show();
+                    Application.DoEvents();
+                    using (var bmp = new Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        bmp.Save(args[pm + 1]);
+                    }
+                }
+                return;
+            }
             int pd = Array.IndexOf(args, "--preview-dialog");
             if (pd >= 0)
             {

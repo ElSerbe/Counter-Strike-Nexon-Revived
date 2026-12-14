@@ -223,8 +223,8 @@ namespace CsnzLauncher
             using (var big = Theme.Display(16))
             using (var tb = new SolidBrush(dark))
             {
-                g.DrawString(SegmentLabel, small, tb, new Rectangle(box.X, 5, box.Width, 14), sf);
-                g.DrawString(SegmentOn ? "ON" : "OFF", big, tb, new Rectangle(box.X, 16, box.Width, Height - 20), sf);
+                g.DrawString(Lang.T(SegmentLabel), small, tb, new Rectangle(box.X, 5, box.Width, 14), sf);
+                g.DrawString(Lang.T(SegmentOn ? "ON" : "OFF"), big, tb, new Rectangle(box.X, 16, box.Width, Height - 20), sf);
             }
             main = new Rectangle(0, 0, sx - slant, Height);
         }
@@ -586,11 +586,11 @@ namespace CsnzLauncher
             // a small line under the icons asking for support, clickable like the Patreon button
             using (var f = Theme.UiFont(12, hot == 3 ? FontStyle.Underline : FontStyle.Regular))
             {
-                var ts = g.MeasureString(PatreonLine, f);
+                var ts = g.MeasureString(Lang.T(PatreonLine), f);
                 int right = IconBox(2).Right - 14;
                 patreonText = new Rectangle(right - (int)ts.Width, IconBox(0).Bottom + 4, (int)ts.Width + 2, (int)ts.Height);
                 using (var b = new SolidBrush(hot == 3 ? Color.FromArgb(120, 240, 200) : Color.FromArgb(225, 200, 236, 226)))
-                    g.DrawString(PatreonLine, f, b, patreonText.Location);
+                    g.DrawString(Lang.T(PatreonLine), f, b, patreonText.Location);
             }
         }
     }

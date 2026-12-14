@@ -271,7 +271,7 @@ namespace CsnzLauncher
                         using (var b = new SolidBrush(Theme.Accent))
                             g.FillRectangle(b, br);
                         using (var b = new SolidBrush(Theme.AccentText))
-                            g.DrawString("NEW", nf, b, br, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
+                            g.DrawString(Lang.T("NEW"), nf, b, br, new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center });
                     }
                 }
             if (Items.Count > Rows)

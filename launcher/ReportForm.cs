@@ -20,6 +20,7 @@ namespace CsnzLauncher
 
         public ReportForm(string game, bool crashed)
         {
+            Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             this.game = game;
             Text = "Report a problem";
             BackColor = Theme.Panel;

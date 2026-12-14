@@ -16,6 +16,8 @@ namespace CsnzLauncher
 
         DarkBox(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, string[] names = null)
         {
+            text = Lang.T(text);
+            caption = Lang.T(caption);
             title = string.IsNullOrEmpty(caption) ? "Counter-Strike Nexon: Revived" : caption;
             stripe = icon == MessageBoxIcon.Warning ? Theme.Warn : icon == MessageBoxIcon.Error ? Theme.Bad : Theme.Accent;
             Text = title;
@@ -49,6 +51,7 @@ namespace CsnzLauncher
             int x = ClientSize.Width - Pad;
             for (int i = labels.Length - 1; i >= 0; i--)
             {
+                labels[i] = Lang.T(labels[i]);
                 var b = new FlatButton { Text = labels[i], DialogResult = results[i], Primary = i == 0 };
                 b.Size = new Size(Math.Max(i == 0 ? 110 : 96, TextRenderer.MeasureText(labels[i].ToUpperInvariant(), b.Font).Width + 32), 36);
                 x -= b.Width;
@@ -151,6 +154,8 @@ namespace CsnzLauncher
 
         public DarkPrompt(string text, string caption, string initial)
         {
+            text = Lang.T(text);
+            caption = Lang.T(caption);
             title = string.IsNullOrEmpty(caption) ? "Counter-Strike Nexon: Revived" : caption;
             Text = title;
             FormBorderStyle = FormBorderStyle.None;
@@ -171,10 +176,10 @@ namespace CsnzLauncher
             input.Text = initial ?? "";
 
             ClientSize = new Size(TextWidth + 2 * Pad, input.Bottom + 22 + 36 + Pad);
-            var cancel = new FlatButton { Text = "Cancel", DialogResult = DialogResult.Cancel };
+            var cancel = new FlatButton { Text = Lang.T("Cancel"), DialogResult = DialogResult.Cancel };
             cancel.Size = new Size(96, 36);
             cancel.Location = new Point(ClientSize.Width - Pad - cancel.Width, ClientSize.Height - Pad - cancel.Height);
-            var save = new FlatButton { Text = "Save", DialogResult = DialogResult.OK, Primary = true };
+            var save = new FlatButton { Text = Lang.T("Save"), DialogResult = DialogResult.OK, Primary = true };
             save.Size = new Size(110, 36);
             save.Location = new Point(cancel.Left - 10 - save.Width, cancel.Top);
 

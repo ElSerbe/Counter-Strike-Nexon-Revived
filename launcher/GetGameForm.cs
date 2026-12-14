@@ -32,6 +32,7 @@ namespace CsnzLauncher
         // would find the game at once and close the window.
         public GetGameForm(bool preview = false, Logger log = null, string current = null)
         {
+            Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             this.log = log ?? (l => { });
             manual = current != null;
             Text = "Get Counter-Strike Nexon";
@@ -143,9 +144,9 @@ namespace CsnzLauncher
 
             watch.Tick += (s, e) => Look();
             if (manual)
-                status.Text = "You have the game in " + current + ". Here you can install it again or get another copy.";
+                status.Text = Lang.F("You have the game in {0}. Here you can install it again or get another copy.", current);
             else if (preview)
-                status.Text = "Waiting for the game: this window closes by itself once Steam has installed it.";
+                status.Text = Lang.T("Waiting for the game: this window closes by itself once Steam has installed it.");
             else
                 Shown += (s, e) => { Look(); watch.Start(); };
             FormClosing += (s, e) =>
@@ -167,8 +168,8 @@ namespace CsnzLauncher
             try
             {
                 long have = ArchiveGame.Started(folderBox.Text);
-                return have < 0 ? "The download is complete in this folder: Download unpacks it."
-                     : have > 0 ? $"{Gb(have)} of 12.9 GB already downloaded in this folder: Download goes on from there."
+                return have < 0 ? Lang.T("The download is complete in this folder: Download unpacks it.")
+                     : have > 0 ? Lang.F("{0} of 12.9 GB already downloaded in this folder: Download goes on from there.", Gb(have))
                      : "";
             }
             catch { return ""; }
@@ -197,7 +198,7 @@ namespace CsnzLauncher
             }
             watch.Stop();
             download.Enabled = false;
-            progressText.Text = "Asking archive.org about the download...";
+            progressText.Text = Lang.T("Asking archive.org about the download...");
             zipInfo = zipInfo ?? await ArchiveGame.Info();
             download.Enabled = true;
             long need = ArchiveGame.SpaceNeeded(folder, zipInfo), free = ArchiveGame.FreeSpace(folder);
@@ -210,7 +211,7 @@ namespace CsnzLauncher
                 return;
             }
             cancel = new CancellationTokenSource();
-            download.Text = "Stop";
+            download.Text = Lang.T("Stop");
             folderBox.Enabled = folderButton.Enabled = false;
             log($"Getting the game from archive.org ({ArchiveGame.Item}) into {folder}");
             try
@@ -225,7 +226,7 @@ namespace CsnzLauncher
                 if (IsDisposed)
                     return;
                 log("archive.org download stopped (it goes on from there next time).");
-                progressText.Text = "Stopped. " + DownloadedSoFar();
+                progressText.Text = Lang.T("Stopped.") + " " + DownloadedSoFar();
             }
             catch (Exception ex)
             {
@@ -240,7 +241,7 @@ namespace CsnzLauncher
                 cancel = null;
                 if (!IsDisposed && DialogResult != DialogResult.OK)
                 {
-                    download.Text = "Download from archive.org";
+                    download.Text = Lang.T("Download from archive.org");
                     folderBox.Enabled = folderButton.Enabled = true;
                     if (!manual)
                         watch.Start();

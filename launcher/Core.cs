@@ -70,6 +70,8 @@ namespace CsnzLauncher
         public bool AutoUpdate = true;       // ...and a new release is installed by itself when nothing of ours runs (More)
         public bool PlayDataOn;              // More > Share my play data: botassist records the player's play (PlayData.cs); off by default
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
+        public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
+        public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
 
         public static Settings Load()
         {
@@ -979,10 +981,12 @@ namespace CsnzLauncher
 
         // the game asks Windows for administrator rights itself; its built-in browser gets a closed proxy so it can't reach the internet.
         // Under Wine/Proton there's no prompt to show: the game starts as it is (Wine runs it with the rights it asks for).
-        public static void StartGame(string game, Logger log)
+        // language: "na_xx" for the game's -lang (hw.dll 0x0262b180: it then loads cso_na_xx.txt), empty for Steam's
+        public static void StartGame(string game, Logger log, string language = "")
         {
             var bin = Path.Combine(game, "Bin");
-            var psi = new ProcessStartInfo(Path.Combine(bin, "cstrike-online.exe"), "--proxy-server=http://127.0.0.1:9")
+            var args = "--proxy-server=http://127.0.0.1:9" + (string.IsNullOrEmpty(language) ? "" : " -lang " + language);
+            var psi = new ProcessStartInfo(Path.Combine(bin, "cstrike-online.exe"), args)
             {
                 WorkingDirectory = bin,
                 UseShellExecute = true,
@@ -990,7 +994,7 @@ namespace CsnzLauncher
             };
             try { Process.Start(psi); }
             catch (System.ComponentModel.Win32Exception) { throw new Exception("The game didn't start (Windows' permission prompt was cancelled)."); }
-            log("Game started.");
+            log(string.IsNullOrEmpty(language) ? "Game started." : "Game started (language " + language + ").");
         }
 
         // Steam's client is open (the game can use Valve's steam_api.dll, the bridge can use Steam)
