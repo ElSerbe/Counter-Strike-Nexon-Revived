@@ -2784,6 +2784,11 @@ static void WbSetMatch(int on); // weapon_balance.inl: the room's weapon balance
 // 12 New Classic (no flash), 13 Shotgun Battle. New Classic isn't known (left open); pistols and melee stay in the
 // Sniper, AWP and Shotgun matches.
 static volatile LONG g_roomWeaponLimit = 0;
+// The room's AI difficulty (/api/matchbots "botDifficulty", 0..7), -1 where the mode's room has none. Bots on "the
+// room's difficulty" took the engine's bot_difficulty, which is always 0 here: they played Very easy whatever the
+// room said (issue #217). Without a room difficulty they play Hard (ROOM_DIFFICULTY_NONE).
+static volatile LONG g_roomDifficulty = -1;
+static const int ROOM_DIFFICULTY_NONE = 4;
 static volatile LONG g_roomWeaponType = 0; // "weaponRestrict", the map's own or the host's (modes/fight_yard.inl keeps its guns to it)
 static bool SniperRes(const std::string& res)
 {
@@ -2918,6 +2923,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     WbSetMatch(JsonInt(json, "weaponBalance", 0));
     InterlockedExchange(&g_roomWeaponLimit, JsonInt(json, "weaponLimit", 0));
     InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
+    InterlockedExchange(&g_roomDifficulty, JsonInt(json, "botDifficulty", -1));
     if (g_roomWeaponLimit)
         Log("room arms restriction %d: bots buy only weapons it allows", (int)g_roomWeaponLimit);
     if (g_roomWeaponType)
@@ -4585,9 +4591,12 @@ static void UpdateCvars(void* anyPlayer)
     if (now < g_nextCvarCheck && now >= g_nextCvarCheck - 10.0f)
         return;
     g_nextCvarCheck = now + 3.0f;
-    float difficulty = g_CVarGetFloat("bot_difficulty");
+    float engine = g_CVarGetFloat("bot_difficulty");
+    LONG room = g_roomDifficulty;
+    float difficulty = room >= 0 ? (float)room : engine > 0 ? engine : (float)ROOM_DIFFICULTY_NONE;
     if (difficulty != g_difficulty)
-        Log("bot_difficulty %.0f", difficulty);
+        Log("bots on the room's difficulty play skill %.0f of 7 (%s)", difficulty,
+            room >= 0 ? "the room's AI difficulty" : engine > 0 ? "bot_difficulty" : "no room difficulty in this mode: Hard");
     g_difficulty = difficulty;
     const std::string& voices = Voices();
     const char* want = voices == "off" || GameMode() == MODE_ZHE ? "off" : voices == "normal" ? "normal" : "radio";

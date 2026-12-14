@@ -8806,7 +8806,7 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..2b47179
+index 0000000..307d5d0
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
 @@ -0,0 +1,701 @@
@@ -9499,8 +9499,8 @@ index 0000000..2b47179
 +	}
 +	if (body.contains("options"))
 +		ReadOptions(room->GetOptions(), body["options"], user->GetID());
-+	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer())
-+		room->SetNewBotSkill(body["newBotSkill"].get<int>());
++	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer() && body["newBotSkill"].get<int>() != room->GetNewBotSkill())
++		room->ApplySkillToBots(body["newBotSkill"].get<int>());
 +	if (body.contains("weaponBalance") && body["weaponBalance"].is_boolean() && WeaponBalanceMode(room->GetSettings()->gameModeId))
 +		room->SetWeaponBalance(body["weaponBalance"].get<bool>());
 +	vector<string> refused;
@@ -14335,10 +14335,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..e7797ea
+index 0000000..4700eef
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1530 @@
+@@ -0,0 +1,1531 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14561,7 +14561,8 @@ index 0000000..e7797ea
 +			bots.push_back(bot);
 +		}
 +		result = { { "mode", g_LastMatchMode }, { "hostTeam", g_LastMatchHostTeam }, { "bots", bots },
-+			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict } };
++			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
++			{ "botDifficulty", g_LastMatchBotDifficulty } };
 +		// the room's options for its bots (Extra Settings page), as numbers: botassist reads them with JsonInt
 +		json opts = RoomOptionsPage::MatchJson();
 +		for (auto& kv : opts.items())
@@ -14932,7 +14933,7 @@ index 0000000..e7797ea
 +		if (action == "newSkill")
 +		{
 +			// the skill of the AI players added from now on (the top bar's list; also on the Extra Settings page)
-+			room->SetNewBotSkill(body.value("skill", BOT_SKILL_RANDOM));
++			room->ApplySkillToBots(body.value("skill", BOT_SKILL_RANDOM));
 +			return RoomBotsJson(room, host);
 +		}
 +		auto read = [&](RoomBot& b) {
@@ -17887,7 +17888,7 @@ index 68a4dc7..66b4bf8 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..7d63596 100644
+index 616959e..e1a4b1a 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,4 +1,5 @@
@@ -17919,7 +17920,7 @@ index 616959e..7d63596 100644
  }
  
  int CRoom::GetFreeSlots()
-@@ -239,6 +241,361 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +241,374 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -17952,6 +17953,7 @@ index 616959e..7d63596 100644
 +int g_LastMatchHostID = 0;
 +bool g_LastMatchWeaponBalance = false;
 +int g_LastMatchWeaponLimit = 0;
++int g_LastMatchBotDifficulty = -1;
 +int g_LastMatchWeaponRestrict = 0;
 +RoomOptions g_LastMatchOptions;
 +
@@ -17963,6 +17965,15 @@ index 616959e..7d63596 100644
 +	if (skill == BOT_SKILL_RANDOM)
 +		skill = m_pSettings->gameModeId == 56 ? -1 : rand() % 8; // Zombie Conquest: botassist plays the room's skill high
 +	return skill >= -1 && skill <= 7 ? skill : -1;
++}
++
++// Issue #217: Expert chosen in the top bar after the bots were added left them on their old (random) skills, so they
++// played easy. A new choice there is the room's skill: every AI player takes it (a random one draws again).
++void CRoom::ApplySkillToBots(int skill)
++{
++	SetNewBotSkill(skill);
++	for (auto& b : m_Bots)
++		b.skill = ResolveBotSkill(BOT_SKILL_ROOM_DEFAULT);
 +}
 +
 +bool WeaponBalanceMode(int mode)
@@ -18168,6 +18179,9 @@ index 616959e..7d63596 100644
 +	g_LastMatchHostID = m_pHostUser ? m_pHostUser->GetID() : 0;
 +	g_LastMatchWeaponBalance = m_bWeaponBalance && WeaponBalanceMode(m_pSettings->gameModeId);
 +	g_LastMatchWeaponLimit = m_pSettings->weaponLimit;
++	// the room's AI difficulty only where the room shows it (modes the game fills with its AI players); botassist
++	// had the engine's bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy (issue #217)
++	g_LastMatchBotDifficulty = m_pSettings->GetDefaultBotAdd(m_pSettings->gameModeId) != 0 ? m_pSettings->botDifficulty : -1;
 +	g_LastMatchWeaponRestrict = m_pSettings->weaponRestrict;
 +	g_LastMatchOptions = m_Options;
 +	if (m_Bots.empty())
@@ -18281,7 +18295,7 @@ index 616959e..7d63596 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +921,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +934,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -18295,7 +18309,7 @@ index 616959e..7d63596 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +939,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +952,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -18305,7 +18319,7 @@ index 616959e..7d63596 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -703,11 +1070,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -703,11 +1083,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		else if (!message.find("/help"))
  		{
  			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Available commands: /help, /changegm, /changemap, /changebotscount, /changemaxplayers");
@@ -18323,7 +18337,7 @@ index 616959e..7d63596 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -1052,6 +1425,8 @@ void CRoom::HostStartGame()
+@@ -1052,6 +1438,8 @@ void CRoom::HostStartGame()
  		return;
  	}
  
@@ -18332,7 +18346,7 @@ index 616959e..7d63596 100644
  	SendStartMatch(m_pHostUser);
  
  	OnGameStart();
-@@ -1092,10 +1467,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1480,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -18349,7 +18363,7 @@ index 616959e..7d63596 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1223,7 +1604,7 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,7 +1617,7 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -18359,10 +18373,10 @@ index 616959e..7d63596 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..fcbf70b 100644
+index 13a4ee8..8355537 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,69 @@ public:
+@@ -25,6 +25,70 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -18422,6 +18436,7 @@ index 13a4ee8..fcbf70b 100644
 +extern int g_LastMatchHostID;
 +extern bool g_LastMatchWeaponBalance; // the room's weapon balance was on, in a mode it applies to
 +extern int g_LastMatchWeaponLimit; // the room's arms restriction (CSO_WeaponRestrictType_<n>), for botassist's buying
++extern int g_LastMatchBotDifficulty; // the room's AI difficulty (0..7) in a mode that has one, else -1 (issue #217)
 +extern int g_LastMatchWeaponRestrict; // the room's weapon type (knives, shotguns...: the map's own, else the host's), for Fight Yard's guns
 +extern RoomOptions g_LastMatchOptions;
 +
@@ -18432,7 +18447,7 @@ index 13a4ee8..fcbf70b 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +166,37 @@ public:
+@@ -103,11 +167,39 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
@@ -18457,6 +18472,8 @@ index 13a4ee8..fcbf70b 100644
 +	int GetNewBotSkill() { return m_nNewBotSkill; }
 +	void SetNewBotSkill(int skill) { m_nNewBotSkill = skill >= BOT_SKILL_RANDOM && skill <= 7 ? skill : BOT_SKILL_RANDOM; }
 +	int ResolveBotSkill(int skill);
++	// the room's skill chosen again (AI players page's top bar, Extra Settings): the bots already there take it too
++	void ApplySkillToBots(int skill);
 +
  private:
  	IUser* m_pHostUser;

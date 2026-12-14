@@ -78,7 +78,7 @@
         mock.bots.push({ id: Date.now() + i, name: NAMES[mock.bots.length % NAMES.length], level: 20, team: body.team || 2, primary: 0, secondary: 0, melee: 0, character: 0, skill: body.skill === undefined ? -1 : body.skill, preset: body.preset || 0 });
     }
     if (body && body.action === "balance") mock.weaponBalance = !!body.on;
-    if (body && body.action === "newSkill") mock.newSkill = body.skill;
+    if (body && body.action === "newSkill") { mock.newSkill = body.skill; mock.bots.forEach(b => { b.skill = body.skill === RANDOM_SKILL ? Math.floor(Math.random() * 8) : body.skill; }); }
     if (body && body.action === "update") Object.assign(mock.bots.find(b => b.id === body.id), body, { action: undefined });
     if (body && body.action === "remove") mock.bots = mock.bots.filter(b => b.id !== body.id);
     if (body && body.action === "move") {
@@ -512,6 +512,9 @@
     newSkill = +$("newskill").value;
     try {
       room = await api({ action: "newSkill", skill: newSkill });
+      lastJson = JSON.stringify(room);
+      renderList(); // (every bot takes the new skill: issue #217)
+      renderEditor();
     } catch (e) {
       toast(e.message, true);
     }
