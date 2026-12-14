@@ -407,6 +407,7 @@ static bool ShelterFriendlyClass(const char* cls);
 static bool ShelterActive();
 static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfActive(); // modes/zombie_files.inl
+static void ChFrame(); // modes/challenge.inl
 static bool ZfGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons);
 static bool ShelterLook(void* bot, BotState& st, V3 eye, float& yaw, float& pitch);
@@ -7161,6 +7162,7 @@ static void HookedStartFrame()
             ZgFrame();
             SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
             BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
+            ChFrame(); // modes/challenge.inl: the person's runs of the course
         }
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         NavToolsFrame();
@@ -8442,6 +8444,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
+#include "modes/challenge.inl" // Challenge (12): the bots follow the fastest run of the course (after play_record: PrIsMe)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
@@ -8640,7 +8643,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
-                                  UnionMode(GameMode()) || GameMode() == MODE_HIDDEN || GameMode() == MODE_FY || GameMode() == MODE_SD))
+                                  UnionMode(GameMode()) || GameMode() == MODE_HIDDEN || GameMode() == MODE_FY || GameMode() == MODE_SD ||
+                                  GameMode() == MODE_CHALLENGE))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8651,6 +8655,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_HIDDEN ? DriveHidden(fakeclient, st, y, p, f, sd, bt) // modes/hidden.inl
                         : GameMode() == MODE_FY     ? DriveFightYard(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_SD     ? DriveSuddenDeath(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_CHALLENGE ? DriveChallenge(fakeclient, st, y, p, f, sd, bt) // modes/challenge.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
                         aim[0] = p;
