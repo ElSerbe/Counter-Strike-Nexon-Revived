@@ -1,0 +1,6 @@
+{
+ "_comment": "Inventory space per kind (manager/inventorylimits.cpp). weapons = guns, grenades/equipment and melee; characters; costumes; items = everything else (consumables, materials, boxes, sprays...). Each Inventory Expansion item held adds perExpansion slots to its kind; the items are sold in the Supply Depot. ServerConfig InventorySlotMax stays as a ceiling for the whole account.",
+ "base": { "weapons": 1000, "characters": 200, "costumes": 500, "items": 2500 },
+ "perExpansion": 100,
+ "expansionItems": { "weapons": 9909, "characters": 9910, "costumes": 9911, "items": 9912 }
+}

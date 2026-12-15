@@ -227,6 +227,22 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
                 return o;
             }
     }
+    // the offline build's Inventory Expansion items (server Item.csv 9909-9912, resource invenexpand_<kind>) have no
+    // pictures of their own: any of their files is the game's "Unlock Slot" material's (classmod_item_addslot)
+    if (!h && name && options && options[0] == 'r')
+        if (const char* at = strstr(name, "invenexpand_"))
+        {
+            const char* rest = at + 12;
+            while (*rest && *rest != '.' && *rest != '_' && *rest != '/')
+                rest++;
+            std::string other = std::string(name, at - name) + "classmod_item_addslot" + rest;
+            void* o = g_fsOpen(self, edx, other.c_str(), options, pathID);
+            static int told = 0;
+            if (told++ < 8)
+                Log("inventory expansion picture: %s -> %s%s", name, other.c_str(), o ? "" : " (not there either)");
+            if (o)
+                return o;
+        }
     std::string alias = ModelAlias(name);
     if (alias.empty())
         return h;

@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..95ed2f1 100644
+index b5e72be..bdf4a91 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,21 @@ endif()
+@@ -38,6 +38,22 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -18,13 +18,14 @@ index b5e72be..95ed2f1 100644
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/skillperks.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/crafting.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/inventorylimits.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familynet.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +71,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +72,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -33,7 +34,7 @@ index b5e72be..95ed2f1 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +91,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +92,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -42,7 +43,7 @@ index b5e72be..95ed2f1 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +167,8 @@ if (MSVC)
+@@ -148,6 +168,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -1396,11 +1397,12 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..70c079d 100644
+index 35561e8..368802e 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
-@@ -1,4 +1,10 @@
+@@ -1,4 +1,11 @@
  #include "channelmanager.h"
++#include "inventorylimits.h"
 +#include <set>
 +#include "transfer.h"
 +#include "roomoptions.h"
@@ -1410,7 +1412,7 @@ index 35561e8..70c079d 100644
  
  #include "itemmanager.h"
  #include "packetmanager.h"
-@@ -8,6 +14,7 @@
+@@ -8,6 +15,7 @@
  #include "dedicatedservermanager.h"
  
  #include "user/userinventoryitem.h"
@@ -1418,7 +1420,7 @@ index 35561e8..70c079d 100644
  
  #include "csvtable.h"
  #include "serverconfig.h"
-@@ -21,7 +28,7 @@ using namespace std;
+@@ -21,7 +29,7 @@ using namespace std;
  CChannelManager g_ChannelManager;
  
  // TODO: Should we implement multi channels?
@@ -1427,7 +1429,7 @@ index 35561e8..70c079d 100644
  {
  }
  
-@@ -83,6 +90,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
+@@ -83,6 +91,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
  	return true;
  }
  
@@ -1646,7 +1648,7 @@ index 35561e8..70c079d 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -118,10 +337,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+@@ -118,10 +338,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
  	case InRoomType::UserInviteRequest:
  		return OnUserInviteRequest(msg, user);
  	case InRoomType::RoomListRequest:
@@ -1720,7 +1722,7 @@ index 35561e8..70c079d 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +660,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +661,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -1734,7 +1736,7 @@ index 35561e8..70c079d 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +729,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +730,58 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -1793,7 +1795,32 @@ index 35561e8..70c079d 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -1246,6 +1584,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -468,14 +807,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+ 			}
+ 			else if (args[0] == (char*)OBFUSCATE("/getfreeslots"))
+ 			{
+-				int inventoryItemsCount = g_UserDatabase.GetInventoryItemsCount(user->GetID());
+-
+-				if (inventoryItemsCount < 0)
+-					g_PacketManager.SendUMsgNoticeMessageInChat(socket, va("Couldn't get free slots due to database error."));
+-				else if (g_pServerConfig->inventorySlotMax - inventoryItemsCount > 0)
+-					g_PacketManager.SendUMsgNoticeMessageInChat(socket, va("You have %d free slots.", g_pServerConfig->inventorySlotMax - inventoryItemsCount));
+-				else
+-					g_PacketManager.SendUMsgNoticeMessageInChat(socket, va("You have no free slots."));
++				// offline build: the space of each kind (inventorylimits.h)
++				InventoryLimits::Counts used = InventoryLimits::Used(user->GetID());
++				const char* kinds[] = { "Weapons", "Characters", "Costumes", "Items" };
++				string text = "Free inventory slots:";
++				for (int k = 0; k < InventoryLimits::KindCount; k++)
++				{
++					int limit = InventoryLimits::Limit(user->GetID(), k);
++					text += va(" %s %d of %d%s", kinds[k], max(0, limit - used[k]), limit, k + 1 < InventoryLimits::KindCount ? "," : ".");
++				}
++				g_PacketManager.SendUMsgNoticeMessageInChat(socket, text);
+ 
+ 				return true;
+ 			}
+@@ -1246,6 +1587,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -1803,7 +1830,7 @@ index 35561e8..70c079d 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1611,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1614,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -1900,7 +1927,7 @@ index 35561e8..70c079d 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1720,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1723,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -1956,7 +1983,7 @@ index 35561e8..70c079d 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1871,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1874,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -1966,7 +1993,7 @@ index 35561e8..70c079d 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1928,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1931,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -1989,7 +2016,7 @@ index 35561e8..70c079d 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +1995,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +1998,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2000,7 +2027,7 @@ index 35561e8..70c079d 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2203,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2206,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2045,7 +2072,7 @@ index 35561e8..70c079d 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2316,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2319,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2053,7 +2080,7 @@ index 35561e8..70c079d 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2325,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2328,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2064,7 +2091,7 @@ index 35561e8..70c079d 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2455,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2458,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2078,7 +2105,7 @@ index 35561e8..70c079d 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2628,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2631,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -6406,14 +6433,161 @@ index 691d0c7..056f0a4 100644
  	bool OnChangeMap(CReceivePacket* msg, IRoom* room);
  };
  
+diff --git a/src/manager/inventorylimits.cpp b/src/manager/inventorylimits.cpp
+new file mode 100644
+index 0000000..7317127
+--- /dev/null
++++ b/src/manager/inventorylimits.cpp
+@@ -0,0 +1,111 @@
++#include "inventorylimits.h"
++#include "userdatabase.h"
++#include "csvtable.h"
++#include "user/userinventoryitem.h"
++#include "main.h"
++#include "nlohmann/json.hpp"
++
++#include <fstream>
++#include <string>
++#include <vector>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const char* kNames[InventoryLimits::KindCount] = { "weapons", "characters", "costumes", "items" };
++	int g_Base[InventoryLimits::KindCount] = { 1000, 200, 500, 2500 };
++	int g_Expansion[InventoryLimits::KindCount] = { 9909, 9910, 9911, 9912 };
++	int g_PerExpansion = 100;
++
++	int Cell(int itemID, const char* column)
++	{
++		string key = to_string(itemID);
++		if (g_pItemTable->GetRowIdx(key) < 0)
++			return -1;
++		return g_pItemTable->GetCell<int>(column, key);
++	}
++}
++
++void InventoryLimits::Load()
++{
++	ifstream f("Data/InventoryLimits.json");
++	json cfg = json::parse(f, nullptr, false, true);
++	if (cfg.is_object())
++	{
++		g_PerExpansion = cfg.value("perExpansion", g_PerExpansion);
++		json base = cfg.value("base", json::object()), items = cfg.value("expansionItems", json::object());
++		for (int k = 0; k < KindCount; k++)
++		{
++			g_Base[k] = base.value(kNames[k], g_Base[k]);
++			g_Expansion[k] = items.value(kNames[k], g_Expansion[k]);
++		}
++	}
++	Logger().Info("Inventory limits: weapons %d, characters %d, costumes %d, other items %d (+%d per expansion)\n",
++		g_Base[0], g_Base[1], g_Base[2], g_Base[3], g_PerExpansion);
++}
++
++int InventoryLimits::KindOf(int itemID)
++{
++	string key = to_string(itemID);
++	if (g_pItemTable->GetRowIdx(key) < 0)
++		return Items;
++	int category = g_pItemTable->GetCell<int>("Category", key);
++	string cls = g_pItemTable->GetCell<string>("ClassName", key);
++	if (cls == "Class" || category == 7)
++		return Characters;
++	if (category == 12)
++		return Costumes;
++	if (cls == "Equipment" && ((category >= 1 && category <= 6) || category == 11))
++		return Weapons;
++	return Items;
++}
++
++bool InventoryLimits::IsExpansion(int itemID)
++{
++	for (int k = 0; k < KindCount; k++)
++		if (g_Expansion[k] == itemID)
++			return true;
++	return false;
++}
++
++InventoryLimits::Counts InventoryLimits::Used(int userID)
++{
++	Counts used{};
++	vector<CUserInventoryItem> items;
++	g_UserDatabase.GetInventoryItems(userID, items);
++	for (auto& i : items)
++		if (i.m_nItemID && !IsExpansion(i.m_nItemID))
++			used[KindOf(i.m_nItemID)]++;
++	return used;
++}
++
++int InventoryLimits::Limit(int userID, int kind)
++{
++	if (kind < 0 || kind >= KindCount)
++		return 0;
++	int owned = 0;
++	vector<CUserInventoryItem> items;
++	g_UserDatabase.GetInventoryItemsByID(userID, g_Expansion[kind], items);
++	for (auto& i : items)
++		owned += max(1, i.m_nCount);
++	return g_Base[kind] + owned * g_PerExpansion;
++}
++
++bool InventoryLimits::Full(int userID, int itemID, const Counts& used)
++{
++	if (IsExpansion(itemID))
++		return false;
++	int kind = KindOf(itemID);
++	int limit = Limit(userID, kind);
++	if (used[kind] < limit)
++		return false;
++	Logger().Info("Inventory limits: user %d, no room for item %d (%s %d of %d)\n", userID, itemID, kNames[kind], used[kind], limit);
++	return true;
++}
++
++bool InventoryLimits::Full(int userID, int itemID)
++{
++	return Full(userID, itemID, Used(userID));
++}
+diff --git a/src/manager/inventorylimits.h b/src/manager/inventorylimits.h
+new file mode 100644
+index 0000000..db6d7f1
+--- /dev/null
++++ b/src/manager/inventorylimits.h
+@@ -0,0 +1,23 @@
++#pragma once
++
++#include <array>
++
++// Offline build: inventory space per kind (Data/InventoryLimits.json). The game's client keeps no limit of its own
++// (hw.dll stores the inventory in a map keyed by slot, fine up to slot 32767; every "inventory full" is the server's),
++// so the space is split here: weapons, characters, costumes, and everything else (consumables, materials, boxes...).
++// Each kind has a base size and grows by "perExpansion" for every Inventory Expansion item of that kind the account
++// holds (sold in the Supply Depot). Accounts already past a limit keep everything; only new slots of that kind stop.
++namespace InventoryLimits
++{
++	enum Kind { Weapons, Characters, Costumes, Items, KindCount };
++	using Counts = std::array<int, KindCount>;
++
++	void Load();
++	int KindOf(int itemID);
++	bool IsExpansion(int itemID);
++	Counts Used(int userID);                 // items of each kind in the account (expansions not counted)
++	int Limit(int userID, int kind);
++	// would one more slot for this item go past its kind's limit? (used: Used(), kept up to date by the caller)
++	bool Full(int userID, int itemID, const Counts& used);
++	bool Full(int userID, int itemID);
++}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..80a6112 100644
+index ad8d88a..6f412ee 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
-@@ -1,9 +1,13 @@
+@@ -1,9 +1,14 @@
 +#include "bingomanager.h"
 +#include "skillperks.h"
 +#include "crafting.h"
++#include "inventorylimits.h"
  #include "itemmanager.h"
  
  #include "serverinstance.h"
@@ -6424,7 +6598,7 @@ index ad8d88a..80a6112 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -18,6 +22,7 @@ using namespace std;
+@@ -18,6 +23,7 @@ using namespace std;
  #define ITEM_REWARDS_VERSION 1
  #define WEAPON_PAINTS_VERSION 1
  
@@ -6432,16 +6606,17 @@ index ad8d88a..80a6112 100644
  CItemManager g_ItemManager;
  
  CItemManager::CItemManager() : CBaseManager("ItemManager", true, true)
-@@ -50,6 +55,8 @@ bool CItemManager::Init()
+@@ -50,6 +56,9 @@ bool CItemManager::Init()
  		return false;
  	}
  
 +	LoadEnhanceExpTable();
++	InventoryLimits::Load();
 +
  	return true;
  }
  
-@@ -162,13 +169,31 @@ bool CItemManager::LoadRewards()
+@@ -162,13 +171,31 @@ bool CItemManager::LoadRewards()
  								rewardItem.selectID = rewardSelectID++;
  
  							rewardItem.itemID = stoi(iItem.key());
@@ -6474,7 +6649,7 @@ index ad8d88a..80a6112 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +436,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +438,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -6498,7 +6673,7 @@ index ad8d88a..80a6112 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,15 +654,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,15 +656,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -6518,7 +6693,7 @@ index ad8d88a..80a6112 100644
  		break;
  	}
  	case ItemPacketType::ReqTattooEquip:
-@@ -658,14 +703,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -658,14 +705,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	case ItemPacketType::LockItem:
  		OnLockItemRequest(user, msg);
  		break;
@@ -6551,7 +6726,7 @@ index ad8d88a..80a6112 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +746,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +748,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -6566,7 +6741,7 @@ index ad8d88a..80a6112 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -712,6 +783,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +785,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		return ITEM_ADD_DB_ERROR;
  
  	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
@@ -6574,9 +6749,14 @@ index ad8d88a..80a6112 100644
  
  	if (itemWithSameID.m_nItemID)
  	{
-@@ -738,10 +810,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -737,11 +811,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+ 	else if (duration)
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
++	// offline build: space per kind (inventorylimits.h); a countable item joining its stack takes no new slot
++	if (!(IsCountableItem(itemID) && itemWithSameID.m_nItemID) && InventoryLimits::Full(userID, itemID))
++		return ITEM_ADD_INVENTORY_FULL;
++
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
 -	int useType = g_pItemTable->GetCell<int>(OBFUSCATE("UseType"), to_string(itemID));
  	int category = g_pItemTable->GetCell<int>("Category", to_string(itemID));
@@ -6586,7 +6766,7 @@ index ad8d88a..80a6112 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -761,8 +832,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -761,8 +838,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  			CUserInventoryItem item;
  
@@ -6598,7 +6778,7 @@ index ad8d88a..80a6112 100644
  
  			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
  				return ITEM_ADD_DB_ERROR;
-@@ -944,8 +1016,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -944,8 +1022,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	CUserInventoryItem item;
  	vector<CUserInventoryItem> items;
  
@@ -6610,7 +6790,39 @@ index ad8d88a..80a6112 100644
  
  	// add new item to db
  	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
-@@ -1043,6 +1116,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1020,13 +1099,31 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+ 
+ 	g_UserDatabase.CreateTransaction();
+ 
++	// offline build: space per kind (inventorylimits.h), counted once and kept up to date by the new slots below
++	InventoryLimits::Counts kindsUsed = InventoryLimits::Used(userID);
++	size_t insertedBefore = 0;
++	int previousItem = 0;
+ 	for (auto& item : items)
+ 	{
++		if (previousItem && insertedItems.size() > insertedBefore && !InventoryLimits::IsExpansion(previousItem))
++			kindsUsed[InventoryLimits::KindOf(previousItem)] += (int)(insertedItems.size() - insertedBefore);
++		insertedBefore = insertedItems.size();
++		previousItem = item.itemID;
+ 		if (inventoryItemsCount + insertedItems.size() >= g_pServerConfig->inventorySlotMax)
+ 		{
+ 			result = ITEM_ADD_INVENTORY_FULL;
+ 			break;
+ 		}
++		if (InventoryLimits::Full(userID, item.itemID, kindsUsed))
++		{
++			// a countable item joining a stack it already has takes no slot
++			vector<CUserInventoryItem> have;
++			if (!IsCountableItem(item.itemID) || (g_UserDatabase.GetInventoryItemsByID(userID, item.itemID, have), have.empty()))
++			{
++				result = ITEM_ADD_INVENTORY_FULL;
++				break;
++			}
++		}
+ 
+ 		int itemStatus = 1;
+ 		int itemInUse = 1;
+@@ -1043,6 +1140,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  		if (duration < 0)
  			duration = 0;
@@ -6618,7 +6830,7 @@ index ad8d88a..80a6112 100644
  
  		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  		if (itemID == 166) // PasswordBox
-@@ -1135,7 +1209,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1135,7 +1233,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  				itemInUse = 1;
  
  				CUserInventoryItem item;
@@ -6627,7 +6839,7 @@ index ad8d88a..80a6112 100644
  			}
  
  			continue;
-@@ -1364,8 +1438,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1462,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -6638,7 +6850,7 @@ index ad8d88a..80a6112 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1524,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1548,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -6647,7 +6859,7 @@ index ad8d88a..80a6112 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1798,8 +1874,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1798,8 +1898,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -6658,7 +6870,7 @@ index ad8d88a..80a6112 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2018,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2042,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -6667,7 +6879,7 @@ index ad8d88a..80a6112 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,27 +2115,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2139,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -6806,7 +7018,7 @@ index ad8d88a..80a6112 100644
  		int totalExp = 0;
  
  		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
-@@ -2068,40 +2243,16 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+@@ -2068,40 +2267,16 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
  
  		for (auto& i : items)
  		{
@@ -6853,7 +7065,7 @@ index ad8d88a..80a6112 100644
  		if (targetItem.m_nEnhancementExp > 0)
  		{
  			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
-@@ -2366,7 +2517,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2366,7 +2541,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  		for (int i = 0; i < EXPMaterialCount; i++)
  		{
  			CUserInventoryItem item;
@@ -6862,7 +7074,7 @@ index ad8d88a..80a6112 100644
  			if (!item.m_nSlot)
  			{
  				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
-@@ -2378,52 +2529,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2378,52 +2553,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  			int unk = msg->ReadUInt8();
  		}
  
@@ -6916,7 +7128,7 @@ index ad8d88a..80a6112 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2779,6 +2885,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2779,6 +2909,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
  		break;
  	}
@@ -6926,7 +7138,7 @@ index ad8d88a..80a6112 100644
  	default:
  		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
  		break;
-@@ -2859,6 +2968,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +2992,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -7058,7 +7270,7 @@ index ad8d88a..80a6112 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3108,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3132,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);

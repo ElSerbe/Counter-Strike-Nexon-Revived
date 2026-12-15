@@ -6,7 +6,7 @@
 	"MaxPlayers": 100,
 	"WelcomeMessage": "",
 	"RestartOnCrash": false,
-	"InventorySlotMax": 4000,
+	"InventorySlotMax": 30000,
 	"CheckClientBuild": false,
 	"AllowedClientTimestamp": 0,
 	"AllowedLauncherVersion": 67,

@@ -30,5 +30,13 @@
 	"CSO_GameMode_Fun": "FUN",
 	"CSO_GameMode_Fun_Tooltip": "Football? Bazookas? Races? Invisible deadly clowns? FUN mode offers a wide variety of ways to play.",
 	"CSO_Item_Name_teleport": "Lilith",
-	"CSO_Item_Desc_teleport": "A zombie that warps: it marks a spot and comes back to it in an instant. Chosen from the zombie class menu."
+	"CSO_Item_Desc_teleport": "A zombie that warps: it marks a spot and comes back to it in an instant. Chosen from the zombie class menu.",
+	"CSO_Item_Name_invenexpand_weapon": "Inventory Expansion: Weapons",
+	"CSO_Item_Desc_invenexpand_weapon": "Adds 100 weapon slots to your inventory (guns, equipment and melee) for as long as you keep it. Each one you hold adds 100 more.",
+	"CSO_Item_Name_invenexpand_character": "Inventory Expansion: Characters",
+	"CSO_Item_Desc_invenexpand_character": "Adds 100 character slots to your inventory for as long as you keep it. Each one you hold adds 100 more.",
+	"CSO_Item_Name_invenexpand_costume": "Inventory Expansion: Costumes",
+	"CSO_Item_Desc_invenexpand_costume": "Adds 100 costume slots to your inventory for as long as you keep it. Each one you hold adds 100 more.",
+	"CSO_Item_Name_invenexpand_item": "Inventory Expansion: Items",
+	"CSO_Item_Desc_invenexpand_item": "Adds 100 slots for consumables, materials and other items to your inventory for as long as you keep it. Each one you hold adds 100 more."
 }

@@ -202,6 +202,12 @@
 				{ "Unlock": 0, "Title": "Scenario supplies", "Items": [
 					{ "ItemID": 258, "Cost": 2, "Repeatable": true, "Days": 0 }, { "ItemID": 259, "Cost": 3, "Repeatable": true, "Days": 0 }, { "ItemID": 260, "Cost": 3, "Repeatable": true, "Days": 0 }, { "ItemID": 334, "Cost": 4, "Repeatable": true, "Days": 0 }
 				] },
+				{ "Unlock": 0, "Title": "Inventory space", "Items": [
+					{ "ItemID": 9909, "Cost": 250, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9910, "Cost": 250, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9911, "Cost": 250, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9912, "Cost": 250, "Repeatable": true, "Days": 0 }
+				] },
 				{ "Unlock": 0, "Title": "Zombie Disaster Zone", "Items": [
 					{ "ItemID": 9634, "Cost": 3, "Repeatable": true, "Days": 0 }
 				] },
