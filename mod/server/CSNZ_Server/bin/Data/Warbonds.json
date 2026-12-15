@@ -206,7 +206,9 @@
 					{ "ItemID": 9909, "Cost": 250, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 9910, "Cost": 250, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 9911, "Cost": 250, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 9912, "Cost": 250, "Repeatable": true, "Days": 0 }
+					{ "ItemID": 9912, "Cost": 250, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9913, "Cost": 250, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9914, "Cost": 250, "Repeatable": true, "Days": 0 }
 				] },
 				{ "Unlock": 0, "Title": "Zombie Disaster Zone", "Items": [
 					{ "ItemID": 9634, "Cost": 3, "Repeatable": true, "Days": 0 }

@@ -379,5 +379,102 @@
     10
    ]
   ]
+ },
+ "weaponBlueprints": {
+  "_comment": "Event weapon blueprints, used from the inventory (the game's texts): with one weapon of the pair you get the other; with neither you get the first; with both you get another copy of the second (the game let you choose). Permanent.",
+  "pairs": [
+   {
+    "item": 2710,
+    "weapons": [
+     8474,
+     8825
+    ]
+   },
+   {
+    "item": 2731,
+    "weapons": [
+     8530,
+     8901
+    ]
+   },
+   {
+    "item": 2776,
+    "weapons": [
+     8699,
+     9007
+    ]
+   },
+   {
+    "item": 2821,
+    "weapons": [
+     8787,
+     9098
+    ]
+   },
+   {
+    "item": 2853,
+    "weapons": [
+     8876,
+     9286
+    ]
+   },
+   {
+    "item": 2918,
+    "weapons": [
+     8965,
+     9506
+    ]
+   },
+   {
+    "item": 7208,
+    "weapons": [
+     9051,
+     9709
+    ]
+   }
+  ]
+ },
+ "weaponComponents": {
+  "_comment": "Event crafting chains: 'exchanges' turn N of a material into 1 component; 'crafts' need 1 of every component and give the weapon (using any of them crafts it). Permanent.",
+  "exchanges": [
+   {
+    "item": 2673,
+    "count": 200,
+    "gives": 2671
+   },
+   {
+    "item": 2674,
+    "count": 30,
+    "gives": 2672
+   },
+   {
+    "item": 2689,
+    "count": 500,
+    "gives": 2687
+   },
+   {
+    "item": 2690,
+    "count": 75,
+    "gives": 2688
+   }
+  ],
+  "crafts": [
+   {
+    "components": [
+     2670,
+     2671,
+     2672
+    ],
+    "weapon": 8663
+   },
+   {
+    "components": [
+     2686,
+     2687,
+     2688
+    ],
+    "weapon": 8709
+   }
+  ]
  }
 }

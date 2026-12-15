@@ -1,6 +1,6 @@
 {
- "_comment": "Inventory space per kind (manager/inventorylimits.cpp). weapons = guns, grenades/equipment and melee; characters; costumes; items = everything else (consumables, materials, boxes, sprays...). Each Inventory Expansion item held adds perExpansion slots to its kind; the items are sold in the Supply Depot. ServerConfig InventorySlotMax stays as a ceiling for the whole account.",
- "base": { "weapons": 1000, "characters": 200, "costumes": 500, "items": 2500 },
+ "_comment": "Inventory space per kind (manager/inventorylimits.cpp): the client's own kinds (Item.csv InventoryType), the six bars of the Disassemble tab, whose maxima the server sends. weapons = 1, parts = 15, materials = 3 (enhancement materials and the like), characters = 16, costumes = 8, items = 17 and everything else. Each Inventory Expansion held adds perExpansion slots to its kind (Supply Depot). ServerConfig InventorySlotMax stays as a ceiling for the whole account; a maximum can't pass 65535.",
+ "base": { "weapons": 1200, "parts": 300, "materials": 500, "characters": 300, "costumes": 600, "items": 2500 },
  "perExpansion": 100,
- "expansionItems": { "weapons": 9909, "characters": 9910, "costumes": 9911, "items": 9912 }
+ "expansionItems": { "weapons": 9909, "parts": 9913, "materials": 9914, "characters": 9910, "costumes": 9911, "items": 9912 }
 }
