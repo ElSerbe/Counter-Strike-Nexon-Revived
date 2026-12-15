@@ -196,6 +196,156 @@ static void HookZsrKillMoney()
     Log("ZSRift: %s", g_ZsrMonsterKilled ? "each monster kill pays its killer" : "kill money NOT hooked (unexpected code)");
 }
 
+// The bots' traits. The rules keep every player's 9 trait levels (Health, Armor, Attack Damage, Ammo, Health
+// Regeneration, Critical Hits, Boss Damage, Starting Money, Round Money) in the std::map at +0x288, keyed by the
+// player's user ID (pev +0x2d8, read by 0x114b7f00): the server sends the people's (Packet_Host 14 -> mp event 0x15
+// -> 0x10767e80, thiscall rules, id, levels[9]: sets them and tells the clients the totals). Bots have no user ID of
+// their own, so they had none. The 9 places in mp.dll that read the ID to look a player's levels up there (all in
+// the rift's rules, 0x10762730-0x10768dbc: health, armor, regeneration, damage, money) call ZsrUserId instead: a bot
+// gets an ID of its own (0x7E000000 + its edict index); everyone else keeps theirs. Each bot gets as many levels as
+// the host has in all (the user's rule, 2026-12-15), spread at random over the 9 traits (20 at most in one), set again
+// when the host's total changes.
+static const DWORD MP_ZSR_USER_ID = 0x114b7f00, MP_ZSR_SET_LEVELS = 0x10767e80;
+static const DWORD ZSR_ID_SITES[] = { 0x1076277e, 0x1076280e, 0x1076335a, 0x1076749a, 0x10767536,
+                                      0x10767818, 0x10768905, 0x10768bbd, 0x10768c2c };
+static const int ZSR_BOT_ID = 0x7E000000, ZSR_STATS = 9, ZSR_MAX_LEVEL = 20, ZSR_USER_ID = 0x2d8;
+static bool g_zsrIdsHooked = false;
+
+static int __fastcall ZsrUserId(unsigned char* player)
+{
+    unsigned char* pev = player ? *(unsigned char**)(player + 8) : nullptr;
+    if (!pev)
+        return 0;
+    if ((*(int*)(pev + EV_FLAGS) & FL_FAKECLIENT) && g_IndexOfEdict)
+    {
+        void* ed = *(void**)(pev + EV_CONTAINING_ENTITY);
+        if (ed)
+            return ZSR_BOT_ID + g_IndexOfEdict(ed);
+    }
+    return *(int*)(pev + ZSR_USER_ID);
+}
+
+static void HookZsrUserIds()
+{
+    static bool tried = false;
+    if (tried)
+        return;
+    tried = true;
+    unsigned char* target = (unsigned char*)(MP_ZSR_USER_ID + g_mpDelta);
+    // the function must be the expected one: mov eax,[ecx+8]; test eax,eax; jnz; ret; mov eax,[eax+0x2d8]; ret
+    static const unsigned char want[] = { 0x8b, 0x41, 0x08, 0x85, 0xc0, 0x75, 0x01, 0xc3, 0x8b, 0x80, 0xd8, 0x02, 0x00, 0x00, 0xc3 };
+    if (!Readable(target, sizeof(want)) || memcmp(target, want, sizeof(want)))
+    {
+        Log("ZSRift: bots' traits NOT hooked (the user ID function isn't the expected code)");
+        return;
+    }
+    int n = 0;
+    for (DWORD site : ZSR_ID_SITES)
+    {
+        unsigned char* c = (unsigned char*)(site + g_mpDelta);
+        if (!Readable(c, 5) || c[0] != 0xe8 || c + 5 + *(int*)(c + 1) != target)
+            continue;
+        DWORD old;
+        VirtualProtect(c, 5, PAGE_EXECUTE_READWRITE, &old);
+        *(int*)(c + 1) = (int)((unsigned char*)&ZsrUserId - (c + 5));
+        VirtualProtect(c, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), c, 5);
+        n++;
+    }
+    g_zsrIdsHooked = n > 0;
+    Log("ZSRift: bots' traits: %d of %d trait lookups give bots IDs of their own", n, (int)(sizeof(ZSR_ID_SITES) / 4));
+}
+
+// a player's 9 levels in the rules' map (false: none)
+static bool ZsrLevelsOf(unsigned char* rules, int id, int* out)
+{
+    __try
+    {
+        unsigned char* head = *(unsigned char**)(rules + 0x288);
+        unsigned char* node = *(unsigned char**)(head + 4); // the root
+        while (node && !node[0xd])
+        {
+            int key = *(int*)(node + 0x10);
+            if (key == id)
+            {
+                memcpy(out, node + 0x14, ZSR_STATS * 4);
+                return true;
+            }
+            node = *(unsigned char**)(node + (id < key ? 0 : 8)); // left, right
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return false;
+}
+
+static bool ZsrSetLevels(unsigned char* rules, int id, int* levels)
+{
+    __try
+    {
+        typedef void(__thiscall * SetLevelsFn)(void* rules, int id, int* levels);
+        ((SetLevelsFn)(MP_ZSR_SET_LEVELS + g_mpDelta))(rules, id, levels);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void ZsrBotTraits(unsigned char* rules)
+{
+    static unsigned char* forRules = nullptr;
+    static std::map<int, int> given; // bot edict index -> the total it was given
+    if (rules != forRules)
+        forRules = rules, given.clear();
+    HookZsrUserIds();
+    if (!g_zsrIdsHooked || !g_IndexOfEdict)
+        return;
+    void* host = nullptr;
+    std::vector<void*> bots;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int f = F<int>(Vars(e), EV_FLAGS);
+        if (!(f & FL_CLIENT))
+            return;
+        if (f & FL_FAKECLIENT)
+            bots.push_back(e);
+        else if (g_IndexOfEdict(e) == 1)
+            host = e;
+    });
+    int lv[ZSR_STATS] = { 0 };
+    if (!host || !ZsrLevelsOf(rules, F<int>(Vars(host), ZSR_USER_ID), lv))
+        return; // the host's levels haven't come yet
+    int total = 0;
+    for (int i = 0; i < ZSR_STATS; i++)
+        total += lv[i] > 0 ? lv[i] : 0;
+    total = total > ZSR_STATS * ZSR_MAX_LEVEL ? ZSR_STATS * ZSR_MAX_LEVEL : total;
+    for (void* b : bots)
+    {
+        int index = g_IndexOfEdict(b);
+        auto g = given.find(index);
+        if (g != given.end() && g->second == total)
+            continue;
+        int mine[ZSR_STATS] = { 0 };
+        for (int k = 0; k < total; k++)
+        {
+            int i = rand() % ZSR_STATS;
+            for (int tries = 0; mine[i] >= ZSR_MAX_LEVEL && tries < ZSR_STATS; tries++)
+                i = (i + 1) % ZSR_STATS;
+            mine[i]++;
+        }
+        bool ok = ZsrSetLevels(rules, ZSR_BOT_ID + index, mine);
+        given[index] = total;
+        if (ok)
+            Log("ZSRift: bot '%s' gets %d trait levels like the host: %d %d %d %d %d %d %d %d %d",
+                String(F<int>(Vars(b), EV_NETNAME)), total, mine[0], mine[1], mine[2], mine[3], mine[4], mine[5],
+                mine[6], mine[7], mine[8]);
+        else
+            Log("ZSRift: setting bot '%s' trait levels FAILED", String(F<int>(Vars(b), EV_NETNAME)));
+    }
+}
+
 static std::string ZSRiftDeadState(void* e)
 {
     unsigned char* v = Vars(e);
@@ -275,6 +425,7 @@ static void ZSRiftWatch()
     if (!r || !Readable(r, 0x2d0) || !cso || !Readable(cso, 0x560))
         return;
     HookZsrKillMoney();
+    ZsrBotTraits(r);
     int monsters = 0, players = 0;
     std::map<std::string, int> classes;
     std::string health;
