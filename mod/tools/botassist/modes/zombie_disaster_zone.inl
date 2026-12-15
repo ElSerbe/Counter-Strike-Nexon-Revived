@@ -408,6 +408,74 @@ static DWORD WINAPI ReportZSRiftClear(LPVOID)
     return 0;
 }
 
+// The rift's stage hazards. Each round the rules draw their events (round start 0x10768dc0 builds them from
+// maps/ZBS_ENC_<map>_dedi.json into the std::list at rules +0x290: node next +0, value +8). An environment event is
+// an object with its own vtable: [0] destructor, [1] start (sets its first time: the info's ActiveDelay after obj
+// +4, the round's start time; the rules call it from 0x1076a2f0 with +4 = now), [2] think (0x1076f4d0 Hurricane,
+// 0x1076f580 Magnetic field, 0x1076f730 Petrified figure, 0x1076f260 Fire bomb, 0x1076f200 Airstrike, 0x1076f7e0
+// Vigilant eye: on their timers they spawn zsrift_hurricane / zsrift_magneticfield / statues / zsrift_firebomb /
+// zsrift_airstrikemissile inside the round's trigger_playerzone, open and close the eye, hurt the players), [3] a
+// player's think (High gravity sets pev->gravity there, from the players' code 0x10768050, once its think 0x1076f480
+// has turned it on). Nothing
+// in this mp.dll calls [2] - Nexon's dedicated servers did, from code that isn't here - so the hazards were drawn
+// and shown on the scoreboard and never happened. botassist calls each event's think every frame while the round
+// runs, and its start first if the rules haven't (its +4 still 0).
+static void ZsrEventsFrame()
+{
+    static unsigned char* lastHead = nullptr;
+    static int told = 0;
+    if (!g_mpDelta || GameMode() != 59)
+        return;
+    __try
+    {
+        unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+        unsigned char* r = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
+        if (!r || !cso || *(DWORD*)r != 0x1178504C + g_mpDelta || cso[0x27c] != 1 || cso[0x27d])
+            return;
+        unsigned char* head = *(unsigned char**)(r + 0x290);
+        if (!head)
+            return;
+        float now = Now();
+        int n = 0;
+        char names[256];
+        size_t len = 0;
+        names[0] = 0;
+        for (unsigned char* node = *(unsigned char**)head; node && node != head && n < 32; node = *(unsigned char**)node, n++)
+        {
+            unsigned char* obj = *(unsigned char**)(node + 8);
+            if (!obj)
+                continue;
+            void** vt = *(void***)obj;
+            DWORD v = (DWORD)vt - g_mpDelta;
+            if (head != lastHead && len < sizeof(names) - 24)
+                len += snprintf(names + len, sizeof(names) - len, " 0x%lX", v);
+            // only the environment hazards' vtables (0x11785bcc .. 0x11785c44, 0x14 apart)
+            if (v < 0x11785BCC || v > 0x11785C44 || (v - 0x11785BCC) % 0x14)
+                continue;
+            typedef void(__thiscall * EvFn)(void*);
+            if (*(float*)(obj + 4) == 0.0f)
+            {
+                *(float*)(obj + 4) = now;
+                ((EvFn)vt[1])(obj);
+            }
+            ((EvFn)vt[2])(obj);
+        }
+        if (head != lastHead)
+        {
+            lastHead = head;
+            if (told++ < 200)
+                Log("ZSRift: %d round events running (vtables%s; 0x11785BCC hurricane, BE0 magnetic field, BF4 high "
+                    "gravity, C08 petrified figure, C1C fire bomb, C30 airstrike, C44 vigilant eye; others: zombies, "
+                    "monster changes)", n, names);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        if (told++ < 200)
+            Log("ZSRift: the round events' think FAILED");
+    }
+}
+
 static void ZSRiftWatch()
 {
     static float next = 0;
@@ -416,6 +484,7 @@ static void ZSRiftWatch()
     static int clears = 0;              // rounds this match cleared (botassist clears every one of them)
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || GameMode() != 59)
         return;
+    ZsrEventsFrame();
     float now = Now();
     if (now >= next - 10.0f && now < next)
         return;
