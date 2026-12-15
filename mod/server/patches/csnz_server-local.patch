@@ -5075,7 +5075,7 @@ index 0000000..21b1ebe
 +	void Tick(time_t now);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..7c9741d 100644
+index 24d1ccc..80ce2bf 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
 @@ -1,10 +1,12 @@
@@ -5115,7 +5115,85 @@ index 24d1ccc..7c9741d 100644
  	vector<CUserInventoryItem> inGameItems = g_UserManager.GetDefaultInventoryItems();
  	g_UserDatabase.GetInventoryItems(userID, inGameItems);
  
-@@ -259,7 +271,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
+@@ -205,34 +217,56 @@ bool CHostManager::OnSetUserInventory(CReceivePacket* msg, IExtendedSocket* sock
+ 	g_PacketManager.SendHostUserInventory(socket, userID, inGameItems);
+ 
+ 
+-	// retain only classes
+-	inGameItems.erase(
+-		remove_if(
+-			inGameItems.begin(),
+-			inGameItems.end(),
+-			[](const CUserInventoryItem& item) -> bool {
+-				int category = g_pItemTable->GetCell<int>("Category", to_string(item.m_nItemID));
+-				return category != 7;
+-			}
+-		),
+-		inGameItems.end()
+-	);
++	// Class Awakening (#194): every owned class, not only the in-game items sent above. Most classes (Natasha, Ritsuka,
++	// Gerrard, the classic ones...) have InGameItem 0 in Item.csv, so they were dropped and mp.dll found no record for
++	// them: base max stats and no awakened traits in Zombie Scenario. Default items use the class mod slot the lobby
++	// saves them under (game slot - number of default items, see CUserManager::OnEnableSlot).
++	std::vector<CUserInventoryItem> classItems;
++	const vector<CUserInventoryItem>& defaultItems = g_UserManager.GetDefaultInventoryItems();
++	int defaultCount = (int)defaultItems.size();
++	for (const CUserInventoryItem& item : defaultItems)
++	{
++		CUserInventoryItem c = item;
++		c.m_nSlot = item.m_nSlot - defaultCount;
++		classItems.push_back(c);
++	}
++	g_UserDatabase.GetInventoryItems(userID, classItems);
+ 
+ 	std::vector<ClassModInfo_t> infos;
+-	infos.reserve(inGameItems.size());
+-
+-	for (auto& item : inGameItems)
++	std::vector<bool> infoHasMod;
++	for (auto& item : classItems)
+ 	{
+-		if (g_ClassModManager.HasClassMod(destUser, item.m_nSlot))
+-		{
+-			ClassModInfo_t info = g_ClassModManager.GetClassModBySlot(destUser, item.m_nSlot);
+-			info.slotId = item.m_nItemID;
+-			infos.push_back(info);
++		if (!item.m_nItemID || g_pItemTable->GetCell<int>("Category", to_string(item.m_nItemID)) != 7)
+ 			continue;
++
++		bool hasMod = g_ClassModManager.HasClassMod(destUser, item.m_nSlot);
++		ClassModInfo_t info;
++		try
++		{
++			info = hasMod ? g_ClassModManager.GetClassModBySlot(destUser, item.m_nSlot) : g_ClassModManager.GetClassModPresetById(item.m_nItemID);
++		}
++		catch (const std::exception&)
++		{
++			continue; // class without a row in ClassModPreset.csv / ZBS_class.csv
+ 		}
+-		ClassModInfo_t info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+ 		info.slotId = item.m_nItemID;
++
++		// one record per class: the game takes the first one with the class id; keep the awakened copy
++		size_t i = 0;
++		for (; i < infos.size(); i++)
++			if (infos[i].slotId == info.slotId)
++				break;
++		if (i < infos.size())
++		{
++			if (hasMod && !infoHasMod[i])
++			{
++				infos[i] = info;
++				infoHasMod[i] = true;
++			}
++			continue;
++		}
+ 		infos.push_back(info);
++		infoHasMod.push_back(hasMod);
+ 	}
+ 	g_PacketManager.SendUserClassModInventory(socket, userID, infos);
+ 
+@@ -259,7 +293,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
  	if (!g_UserDatabase.GetInventoryItemsByID(destUser->GetID(), itemID, items))
  		return false;
  
@@ -5127,7 +5205,7 @@ index 24d1ccc..7c9741d 100644
  
  	g_PacketManager.SendHostOnItemUse(socket, userID, items[0].m_nItemID);
  
-@@ -292,6 +307,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
+@@ -292,6 +329,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
  	int status = msg->ReadUInt8();
  	if (status == 1)
  	{
@@ -5143,7 +5221,7 @@ index 24d1ccc..7c9741d 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
-@@ -481,6 +505,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+@@ -481,6 +527,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
  		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
  		gameMatch->OnDropBoxPickup(destUser, rewardID);
  	}
@@ -5154,7 +5232,7 @@ index 24d1ccc..7c9741d 100644
  	else if (type == 35) // round restart
  	{
  	}
-@@ -575,10 +603,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -575,10 +625,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
