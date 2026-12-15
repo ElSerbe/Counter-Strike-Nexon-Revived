@@ -188,6 +188,7 @@ namespace CsnzLauncher
             var more = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.UiFont(13) };
             more.Items.Add("Create a desktop shortcut that starts the game", null, (s, e) => CreateShortcut());
             more.Items.Add("Verify the game's files with Steam", null, (s, e) => OpenSteam(GameLocator.VerifyCommand));
+            more.Items.Add("Verify the mod's files", null, async (s, e) => await VerifyMod());
             more.Items.Add("Download the game (Steam or archive.org)...", null, (s, e) => GetGame());
             more.Items.Add("Antivirus warnings: is this safe?", null, (s, e) => ShowAntivirusInfo());
             more.Items.Add(new ToolStripSeparator());
@@ -1125,6 +1126,66 @@ namespace CsnzLauncher
             Installer.InstallZip(tmp, Log);
             File.Delete(tmp);
             Log($"Mod installed: {latest.Tag}.");
+        }
+
+        // More > Verify the mod's files (#161): the installed files against the release's list (Verify.cs); Repair takes the
+        // missing and changed ones out of the release's zip again
+        async Task VerifyMod()
+        {
+            if (busy)
+                return;
+            ModVerifier.Result r = null;
+            Log("Verifying the mod's files...");
+            if (!await Run("Verify", () => r = ModVerifier.Check(Log)))
+                return;
+            if (r == null)
+            {
+                Log("This install has no list of the mod's files (releases have one from v1.1.79). Update the mod first.");
+                return;
+            }
+            if (r.Count == 0)
+            {
+                Log($"The mod's files are all right ({r.Checked} checked).");
+                return;
+            }
+            Log($"{r.Missing.Count} files missing and {r.Changed.Count} changed out of {r.Checked}:");
+            foreach (var n in r.Missing.Take(40))
+                Log("   missing: " + n);
+            foreach (var n in r.Changed.Take(40))
+                Log("   changed: " + n);
+            if (r.Count > 80)
+                Log($"   ... and {r.Count - 80} more.");
+            if (latest == null)
+                await CheckLatest(false);
+            var installed = Paths.InstalledVersion();
+            if (latest?.Version == null || installed == null || latest.Version != installed)
+            {
+                Log(latest?.Version != null && installed != null && latest.Version > installed
+                    ? $"{latest.Tag} is out: Update installs all of the mod's files again."
+                    : "The release of this version can't be found on GitHub to repair them.");
+                return;
+            }
+            if (DarkBox.Show(this, $"{r.Missing.Count} of the mod's files are missing and {r.Changed.Count} are changed (the list is in the log).\n\n" +
+                                   "Repair downloads the mod's package again and puts back only those files. Your accounts, settings and progress stay.",
+                             Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question, new[] { "Repair", "Not now" }) != DialogResult.Yes)
+                return;
+            if (!CloseRunning("Repairing the mod"))
+                return;
+            var token = GitHub.FindToken(settings, out _);
+            var broken = r.Broken.ToList();
+            await Run("Repair", () =>
+            {
+                var zip = latest.Find(n => n.StartsWith("CSNZ-Revived-", StringComparison.OrdinalIgnoreCase) && n.EndsWith(".zip", StringComparison.OrdinalIgnoreCase));
+                if (zip == null)
+                    throw new Exception("The release has no mod package (.zip).");
+                var tmp = Path.Combine(Path.GetTempPath(), zip.Name);
+                Log($"Downloading {zip.Name} ({zip.Size / 1048576} MB)...");
+                GitHub.Download(zip, token, tmp, Log).GetAwaiter().GetResult();
+                ModVerifier.Restore(tmp, broken, Log);
+                File.Delete(tmp);
+                var again = ModVerifier.Check(Log);
+                Log(again != null && again.Count == 0 ? "The mod's files are all right now." : $"Still wrong after the repair: {again?.Count} files (an antivirus?).");
+            });
         }
 
         // ------------------------------------------------------------ antivirus

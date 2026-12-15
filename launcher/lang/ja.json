@@ -111,6 +111,7 @@
  "Report a problem on GitHub...": "GitHub で問題を報告...",
  "Create a desktop shortcut that starts the game": "ゲームを起動するショートカットをデスクトップに作成",
  "Verify the game's files with Steam": "Steam でゲームファイルを検証",
+ "Verify the mod's files": "MODのファイルを検証",
  "Download the game (Steam or archive.org)...": "ゲームをダウンロード（Steam または archive.org）...",
  "Antivirus warnings: is this safe?": "ウイルス対策の警告：安全？",
  "Add the hosts block": "hosts ブロックを追加",

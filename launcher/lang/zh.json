@@ -111,6 +111,7 @@
  "Report a problem on GitHub...": "在 GitHub 上报告问题...",
  "Create a desktop shortcut that starts the game": "在桌面创建启动游戏的快捷方式",
  "Verify the game's files with Steam": "用 Steam 验证游戏文件",
+ "Verify the mod's files": "验证模组文件",
  "Download the game (Steam or archive.org)...": "下载游戏（Steam 或 archive.org）...",
  "Antivirus warnings: is this safe?": "杀毒软件警告：安全吗？",
  "Add the hosts block": "添加 hosts 屏蔽",

@@ -28,6 +28,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import hashlib
 import zipfile
 from pathlib import Path
 
@@ -112,18 +113,24 @@ def main():
     tar = subprocess.run(["git", "-C", str(ROOT), "archive", "--format=tar", "HEAD", "mod"], check=True, capture_output=True).stdout
     zpath = DIST / f"CSNZ-Revived-{version}.zip"
     count = 0
+    hashes = {} # the launcher's More > Verify the mod's files (#161): mod/files.json
     with zipfile.ZipFile(zpath, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z, tarfile.open(fileobj=io.BytesIO(tar)) as t:
         for m in t.getmembers():
             if not m.isfile() or m.name in LEAVE_OUT or m.name == "mod/VERSION":
                 continue
-            z.writestr(m.name, t.extractfile(m).read())
+            data = t.extractfile(m).read()
+            z.writestr(m.name, data)
+            if verified(m.name):
+                hashes[m.name] = hashlib.sha256(data).hexdigest()
             count += 1
         for b in BINARIES:
             z.write(MOD / b, "mod/" + b)
+            hashes["mod/" + b] = hashlib.sha256((MOD / b).read_bytes()).hexdigest()
             count += 1
         z.writestr("mod/patches.json", json.dumps(patch_list(version), indent=1))
         z.writestr("mod/VERSION", version + "\n")
-    print(f"{zpath.name}: {count + 2} files, {zpath.stat().st_size / 1048576:.1f} MB")
+        z.writestr("mod/files.json", json.dumps({"version": version, "files": dict(sorted(hashes.items()))}, indent=0))
+    print(f"{zpath.name}: {count + 3} files ({len(hashes)} in files.json), {zpath.stat().st_size / 1048576:.1f} MB")
     # (until v1.1.40 the same zip went out a second time as CSNZ-Offline-Revived-<v>-for-old-launchers.zip, for launchers
     # up to v1.1.30; the user's decision (2026-11-22): one zip, those players download the new launcher by hand)
     for old in DIST.glob(f"{LEGACY_PREFIX}*.zip"):
@@ -148,6 +155,24 @@ KEEP_IF_PRESENT = {
     "mod/server/CSNZ_Server/bin/Data/BingoState.json",
     "mod/server/CSNZ_Server/bin/Data/ZSRiftState.json",
 }
+
+
+# left out of mod/files.json: what the server, the launcher or the player change on purpose. The tables next to the server
+# (ServerConfig.json, Shop.json, ItemBox.json... the server and the launcher save them), the player's state in Data
+# (*State.json and the rest of KEEP_IF_PRESENT) and Studio's folder (the server writes the maps there)
+SERVER_BIN = "mod/server/CSNZ_Server/bin/"
+
+
+def verified(name: str) -> bool:
+    if name in KEEP_IF_PRESENT or name == "mod/patches.json":
+        return False
+    if name.startswith(SERVER_BIN):
+        rest = name[len(SERVER_BIN):]
+        if "/" not in rest and rest.endswith(".json"):
+            return False
+        if rest.startswith("Data/Studio/") or (rest.startswith("Data/") and rest.endswith("State.json")):
+            return False
+    return True
 
 
 def install_into_play(zpath: Path, exe: Path):
