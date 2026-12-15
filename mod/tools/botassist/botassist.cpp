@@ -254,16 +254,21 @@ static void LoadSettings()
     if (std::find(cfg.coopModes.begin(), cfg.coopModes.end(), 33) == cfg.coopModes.end())
         cfg.coopModes.push_back(33);
     cfg.buyAnyWeapon = GetPrivateProfileIntA("BotAssist", "BuyAnyWeapon", 1, ini) != 0;
-    cfg.buyDelayMin = IniFloat(ini, "BuyDelayMin", "0.2");
-    cfg.buyDelayMax = IniFloat(ini, "BuyDelayMax", "1.5");
-    cfg.buyDelayCoopMin = IniFloat(ini, "BuyDelayCoopMin", "1.5");
-    cfg.buyDelayCoopMax = IniFloat(ini, "BuyDelayCoopMax", "4.0");
-    if (cfg.buyDelayMin < 0.0f)
-        cfg.buyDelayMin = 0.0f;
+    auto clampDelay = [](float v, float def) {
+        if (!isfinite(v))
+            return def;
+        if (v < 0.0f)
+            return 0.0f;
+        if (v > 30.0f)
+            return 30.0f;
+        return v;
+    };
+    cfg.buyDelayMin = clampDelay(IniFloat(ini, "BuyDelayMin", "0.2"), 0.2f);
+    cfg.buyDelayMax = clampDelay(IniFloat(ini, "BuyDelayMax", "1.5"), 1.5f);
+    cfg.buyDelayCoopMin = clampDelay(IniFloat(ini, "BuyDelayCoopMin", "1.5"), 1.5f);
+    cfg.buyDelayCoopMax = clampDelay(IniFloat(ini, "BuyDelayCoopMax", "4.0"), 4.0f);
     if (cfg.buyDelayMax < cfg.buyDelayMin)
         cfg.buyDelayMax = cfg.buyDelayMin;
-    if (cfg.buyDelayCoopMin < 0.0f)
-        cfg.buyDelayCoopMin = 0.0f;
     if (cfg.buyDelayCoopMax < cfg.buyDelayCoopMin)
         cfg.buyDelayCoopMax = cfg.buyDelayCoopMin;
     cfg.zombieFlee = GetPrivateProfileIntA("BotAssist", "ZombieFlee", 1, ini) != 0;
@@ -3886,8 +3891,19 @@ static void InstallBeastBotClass(DWORD delta);
 
 static bool InBuyZoneAt(V3 o);
 
+static void EnsureRngSeeded()
+{
+    static thread_local bool seeded = false;
+    if (!seeded)
+    {
+        seeded = true;
+        srand(GetTickCount() ^ GetCurrentThreadId());
+    }
+}
+
 static float BuyRand(float lo, float hi)
 {
+    EnsureRngSeeded();
     if (hi <= lo)
         return lo;
     return lo + ((float)rand() / (float)RAND_MAX) * (hi - lo);
@@ -3920,7 +3936,8 @@ static bool LeavingBuyZone(void* bot)
     if (Len2D(vel) <= 10.0f)
         return false;
     V3 o = Origin(bot);
-    return InBuyZoneAt(o) && !InBuyZoneAt(o + vel * 0.3f);
+    V3 step = { vel.x * 0.3f, vel.y * 0.3f, 0.0f };
+    return InBuyZoneAt(o) && !InBuyZoneAt(o + step);
 }
 
 static void UpdateBuying(void* bot, BotState& st)
@@ -4116,7 +4133,7 @@ static void UpdateBuying(void* bot, BotState& st)
     }
     if (scenario && (!cfg.buyAnyWeapon || cfg.primaries.empty()) && !chosen)
         return;
-    if (st.buyAt > now && now >= st.buyEdgeCheck)
+    if (st.buyTries == 0 && st.loadoutBuys == 0 && st.buyAt > now && now >= st.buyEdgeCheck)
     {
         st.buyEdgeCheck = now + 0.05f;
         if (LeavingBuyZone(bot))
@@ -10325,7 +10342,7 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         HMODULE pinned;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&DllMain, &pinned);
         DisableThreadLibraryCalls(self);
-        srand(GetTickCount());
+        EnsureRngSeeded();
         InitializeCriticalSection(&g_logLock);
         InitializeCriticalSection(&g_matchLock);
         InitializeCriticalSection(&g_clockLock);
