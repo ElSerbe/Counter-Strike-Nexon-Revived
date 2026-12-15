@@ -1,0 +1,111 @@
+name: Problem on Linux or Steam Deck
+description: Something doesn't work, crashes or looks wrong when you play under Proton or Wine (Linux, Steam Deck, Lutris, Bottles...).
+title: "[Linux] "
+labels: ["bug", "linux"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting it! Under Linux the game runs through Wine/Proton, so the Proton version, your distribution
+        and your graphics card matter a lot. Two ways to fill this form in for you:
+
+        - **With the launcher:** *More > Report a problem on GitHub...*. It opens this form and a folder with your logs.
+        - **Without the launcher** (`csnz.sh` in the Launch Options): run this in a terminal (Desktop Mode on a Steam Deck):
+
+          ```
+          bash ~/csnz/mod/tools/linux/csnz-report.sh
+          ```
+
+          It collects the logs and your system's details into one file in `mod/logs`, and opens this form with them
+          filled in. Then drag that file into the **Logs** box.
+
+        For a crash at start, a Proton log helps a lot: put `PROTON_LOG=1` in front of the Launch Options
+        (`PROTON_LOG=1 bash ~/csnz/mod/tools/linux/csnz.sh %command%`), play until it fails, then run `csnz-report.sh`.
+        It picks up `~/steam-273110.log` too.
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and how can it happen again?
+      description: What went wrong, and the steps to make it happen again, as exactly as you can. Screenshots or a short video help (drag them here).
+      placeholder: |
+        The game closes when a match loads (Zombie Scenario, 4 bots).
+        1. Start the launcher from Steam in Gaming Mode
+        2. Create a Zombie Scenario room and press Start
+    validations:
+      required: true
+
+  - type: dropdown
+    id: device
+    attributes:
+      label: Where do you play?
+      options:
+        - Steam Deck (SteamOS)
+        - Linux desktop or laptop
+        - Other handheld (ROG Ally, Legion Go... with Linux)
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: how
+    attributes:
+      label: How do you start the game?
+      options:
+        - The launcher, added to Steam as a non-Steam game (Proton)
+        - csnz.sh in the game's Launch Options (no launcher)
+        - Lutris, Bottles, Heroic or plain Wine
+        - Other (say which below)
+    validations:
+      required: true
+
+  - type: input
+    id: proton
+    attributes:
+      label: Proton or Wine version
+      description: The one picked in Properties > Compatibility, for the game and for the launcher (they should be the same).
+      placeholder: GE-Proton9-10 / Proton 11.0 / Proton Experimental / Wine 9.0
+    validations:
+      required: true
+
+  - type: dropdown
+    id: when
+    attributes:
+      label: When does it go wrong?
+      options:
+        - Installing or patching (launcher Install, csnz-patch.py)
+        - The game doesn't start, or closes at once
+        - At the login or in the lobby (menus, shop, inventory)
+        - Loading a match, or during a match
+        - Online play (lobby, rooms of other players, LAN)
+        - Sound, graphics, controls or performance
+        - Something else
+    validations:
+      required: true
+
+  - type: textarea
+    id: details
+    attributes:
+      label: System, versions and the last match
+      description: Filled in by the launcher or by csnz-report.sh (distribution, kernel, graphics card and driver, Proton, mod version, the last match).
+      placeholder: |
+        Mod 1.1.80, launcher v1.1.80
+        SteamOS 3.6.19 (Holo), Linux 6.5.0-valve22-1
+        GPU: AMD Custom GPU 0405 (Mesa 24.1)
+        Proton: GE-Proton9-10
+        Last match: mode 15, map de_dust2
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drag the file csnz-report.sh made (mod/logs/linux-report-....zip or .tar.gz), or the files from the folder the launcher opened, into this box.
+      placeholder: Drop linux-report-....zip, or game-Error.log.txt, server.log.txt, launcher.log.txt, botassist.log.txt... here
+
+  - type: checkboxes
+    id: windows
+    attributes:
+      label: Before sending
+      options:
+        - label: I tried another Proton (GE-Proton is the recommended one), or I say above that I didn't.
+          required: false

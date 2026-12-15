@@ -7,7 +7,7 @@
 #
 # Steam > Counter-Strike Nexon > Properties > General > Launch Options (the mod unzipped into ~/csnz, for example):
 #     bash ~/csnz/mod/tools/linux/csnz.sh %command%
-# The wrapper's log: mod/logs/csnz-linux.log; the server's: mod/server/server.log.
+# The wrapper's log: mod/logs/csnz-linux.log; the server's: mod/server/server.log. Problems: bash csnz-report.sh.
 #
 # Steam's command is the Steam Linux Runtime and Proton with the verb "waitforexitandrun" and the game's exe, roughly
 #     .../SteamLinuxRuntime_4/_v2-entry-point --verb=waitforexitandrun -- .../proton waitforexitandrun .../cstrike-online.exe
@@ -37,6 +37,8 @@ if [[ -z "$game_exe" ]]; then
     exec "$@"
 fi
 say "=== Play: $*"
+# for csnz-report.sh: where the game is
+dirname "$game_exe" >"$mod/logs/csnz-linux-game.txt" 2>/dev/null
 
 # 1. the patches (Steam's "Verify integrity" or a game update undoes them) and the certificate
 if ! python3 "$here/csnz-patch.py" apply "$(dirname "$game_exe")" >>"$log" 2>&1; then
@@ -132,6 +134,10 @@ if [[ -z "$(win_pids cstrike-online.exe)" ]]; then
 else
     while [[ -n "$(win_pids cstrike-online.exe)" ]]; do sleep 2; done
     say "The game was closed."
+fi
+# the game's own log says when it closes normally ("Log File Closed" after its last "Log File Opened")
+if ! tac "Error.log" 2>/dev/null | grep -am1 -E 'Log File (Opened|Closed)' | grep -q Closed; then
+    say "The game didn't close normally. To report it: bash $here/csnz-report.sh (it collects the logs and opens GitHub's form)."
 fi
 sleep 5 # the server saves the account after the client leaves
 stop_server

@@ -150,8 +150,17 @@ undo it, empty the Launch Options and run `python3 ~/csnz/mod/tools/linux/csnz-p
 folder>` (`status` instead of `revert` shows the game's state).
 
 **If something goes wrong:** the bots need a sound device (the game loads `botassist.asi` with its sound system),
-which a Steam Deck always has. Report problems with the launcher's **Logs > Report a problem on GitHub**, and say that
-you play on Linux or Steam Deck and with which Proton.
+which a Steam Deck always has. To report a problem:
+
+- **With the launcher:** *More > Report a problem on GitHub*. Under Proton it opens the
+  [Linux form](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/new?template=linux_report.yml) with your
+  Proton filled in, and a folder with your logs to drag into it.
+- **Without the launcher**, or when it doesn't start: run `bash ~/csnz/mod/tools/linux/csnz-report.sh` in a terminal
+  (Desktop Mode on a Steam Deck). It puts the logs and your system's details (distribution, graphics card and driver,
+  Proton) into one file in `mod/logs` and opens the Linux form with them filled in. Your home folder and user name are
+  left out. Nothing is sent: you drag the file into the form.
+- **The game crashes at start?** Put `PROTON_LOG=1 ` in front of the Launch Options, play until it fails, then run
+  `csnz-report.sh`: it adds Proton's log (`~/steam-273110.log`).
 
 ### Online play
 

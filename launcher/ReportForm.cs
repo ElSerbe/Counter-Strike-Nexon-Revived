@@ -139,17 +139,22 @@ namespace CsnzLauncher
         void Send()
         {
             var text = what.Text.Trim();
-            var title = "[Problem] " + (text.Length == 0 ? "" : text.Split('\n')[0].Trim());
+            // under Wine/Proton: the Linux form (.github/ISSUE_TEMPLATE/linux_report.yml), which asks for the Proton,
+            // the device and how the game is started
+            bool linux = Wine.Running;
+            var title = (linux ? "[Linux] " : "[Problem] ") + (text.Length == 0 ? "" : text.Split('\n')[0].Trim());
             if (title.Length > 90)
                 title = title.Substring(0, 90) + "...";
             if (text.Length > 4000)
                 text = text.Substring(0, 4000);
             string dir = null;
             try { dir = CollectLogs(); } catch { }
-            var url = GitHub.PageUrl + "/issues/new?template=bug_report.yml" +
+            var url = GitHub.PageUrl + "/issues/new?template=" + (linux ? "linux_report.yml" : "bug_report.yml") +
                 "&title=" + Uri.EscapeDataString(title) +
                 "&what=" + Uri.EscapeDataString(text) +
                 "&details=" + Uri.EscapeDataString(Details());
+            if (linux)
+                url += "&proton=" + Uri.EscapeDataString(Wine.Describe() ?? "");
             try
             {
                 if (dir != null)

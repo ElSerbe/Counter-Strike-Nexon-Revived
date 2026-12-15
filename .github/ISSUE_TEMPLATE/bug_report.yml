@@ -9,6 +9,9 @@ body:
         Thanks for reporting it! The launcher fills this form in for you: **More > Report a problem on GitHub...**,
         or the window it shows when the game closes unexpectedly. It also opens a folder with your logs.
 
+        **On Linux or Steam Deck?** The [Linux form](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/new?template=linux_report.yml)
+        asks for what matters there (Proton, device, how you start the game), and `mod/tools/linux/csnz-report.sh` fills it in.
+
   - type: textarea
     id: what
     attributes:
