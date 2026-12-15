@@ -27,6 +27,7 @@ namespace CsnzLauncher
         readonly FlatButton updateButton = new FlatButton { Text = "Check updates", SegmentWidth = 46 };
         readonly FlatButton playButton = new FlatButton { Text = "Play", Primary = true, Sub = "Starts the local server and the game" };
         readonly FlatButton moreButton = new FlatButton { Text = "More  \u25BE" };
+        internal readonly MorePanel more = new MorePanel();
         // under More: the launcher's language, shown in itself; its menu also has the game's
         readonly FlatButton langButton = new FlatButton();
         readonly ContextMenuStrip langMenu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.UiFont(13) };
@@ -185,17 +186,44 @@ namespace CsnzLauncher
             logsMenu.Items.Add("Report a problem on GitHub...", null, (s, e) => ReportProblem());
             logsButton.Click += (s, e) => logsMenu.Show(logsButton, new Point(0, logsButton.Height));
 
-            var more = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.UiFont(13) };
-            more.Items.Add("Create a desktop shortcut that starts the game", null, (s, e) => CreateShortcut());
-            more.Items.Add("Verify the game's files with Steam", null, (s, e) => OpenSteam(GameLocator.VerifyCommand));
-            more.Items.Add("Verify the mod's files", null, async (s, e) => await VerifyMod());
-            more.Items.Add("Download the game (Steam or archive.org)...", null, (s, e) => GetGame());
-            more.Items.Add("Antivirus warnings: is this safe?", null, (s, e) => ShowAntivirusInfo());
-            more.Items.Add(new ToolStripSeparator());
-            more.Items.Add("Add the hosts block", null, (s, e) => _ = Run("hosts", () => Hosts.Run("add", Log)));
-            more.Items.Add("Remove the hosts block", null, (s, e) => _ = Run("hosts", () => Hosts.Run("remove", Log)));
-            more.Items.Add(new ToolStripSeparator());
-            more.Items.Add("LAN direct IP hosts...", null, (s, e) =>
+            // More: a panel from the left with every option, each with a line saying what it does (MorePanel.cs)
+            more.SetBounds(0, 0, 560, ClientSize.Height);
+            more.Owner = moreButton;
+            more.Heading("Game and mod");
+            more.Add("Create a desktop shortcut that starts the game", "A shortcut on your desktop that opens the launcher and goes straight into the game.", CreateShortcut);
+            more.Add("Verify the game's files with Steam", "Steam checks the game's files and downloads again the ones that are broken or missing.",
+                     () => OpenSteam(GameLocator.VerifyCommand));
+            more.Add("Verify the mod's files", "Checks the mod's files against this version's list and repairs the missing or changed ones.", async () => await VerifyMod());
+            more.Add("Download the game (Steam or archive.org)...", "Get Counter-Strike Nexon from Steam, or the same build from archive.org if Steam doesn't offer it.", GetGame);
+            more.Add("Antivirus warnings: is this safe?", "Why some antivirus programs warn about the mod, and what to do when one removes its files.", ShowAntivirusInfo);
+            more.Add("Open the mod's folder", "The folder with the mod, its local server and its logs.", () => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
+            more.Add("Clean up old database backups...", "Deletes old copies of your accounts' database to free space. Close the game first.", CleanDatabaseBackups,
+                     () => Runner.OursRunning().Length == 0);
+
+            more.Heading("Game settings");
+            // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
+            more.Add(() => "Field of view: " + (settings.Fov == 0 ? "90 (the game's)" : settings.Fov.ToString()),
+                     "How wide the view is in the game. Click to change it: 90, 100, 110 or 120. From the next Play.", () =>
+            {
+                int[] fovs = { 0, 100, 110, 120 };
+                int f = fovs[(Array.IndexOf(fovs, settings.Fov) + 1) % fovs.Length];
+                settings.Fov = f;
+                settings.Save();
+                Log("Field of view: " + (f == 0 ? "the game's own (90)" : f.ToString()) + ", from the next Play (in game: default_fov in the console).");
+            });
+            more.Add(() => "Uncapped frame rate: " + (settings.FpsUncapped ? "on" : "off"),
+                     "Off: the game's own limit (101 FPS). On: up to 1000 FPS. From the next Play.", () =>
+            {
+                settings.FpsUncapped = !settings.FpsUncapped;
+                settings.Save();
+                Log(settings.FpsUncapped ? "Frame rate uncapped (fps_max 1000) from the next Play." : "Frame rate capped as the game does (fps_max 101) from the next Play.");
+            });
+
+            more.Heading("Network");
+            more.Add("Add the hosts block", "Points the game's Nexon addresses at this PC in Windows' hosts file, so it uses the local server. Windows asks for administrator rights.",
+                     () => _ = Run("hosts", () => Hosts.Run("add", Log)));
+            more.Add("Remove the hosts block", "Takes those lines out of Windows' hosts file again.", () => _ = Run("hosts", () => Hosts.Run("remove", Log)));
+            more.Add("LAN direct IP hosts...", "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).", () =>
             {
                 var value = DarkBox.Prompt(this,
                     "Optional comma-separated IP addresses for LAN/VPN hosts when UDP broadcast doesn't cross subnets (e.g. 192.168.1.50, 100.64.0.5:30201). Leave empty for automatic LAN discovery only.",
@@ -208,16 +236,61 @@ namespace CsnzLauncher
                 Log(count == 0 ? "LAN direct IP hosts cleared (automatic LAN discovery only)." :
                                  $"LAN direct IP hosts saved ({count} host{(count == 1 ? "" : "s")}); takes effect on the next Play.");
             });
-            more.Items.Add("Allow LAN play in Windows Firewall", null, (s, e) => _ = Run("firewall", () => Firewall.Run("add", Log)));
-            more.Items.Add("Remove LAN firewall rules", null, (s, e) => _ = Run("firewall", () => Firewall.Run("remove", Log)));
-            more.Items.Add(new ToolStripSeparator());
-            more.Items.Add("Open the mod's folder", null, (s, e) => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
-            var cleanDbItem = more.Items.Add("Clean up old database backups...", null, (s, e) => CleanDatabaseBackups());
-            more.Items.Add("Open the project on GitHub", null, (s, e) => Process.Start(GitHub.PageUrl));
-            more.Items.Add("Report a problem on GitHub...", null, (s, e) => ReportProblem());
-            more.Items.Add("Join the Discord", null, (s, e) => Process.Start(DiscordUrl));
-            more.Items.Add("Support the project on Patreon", null, (s, e) => Process.Start(PatreonUrl));
-            more.Items.Add(new ToolStripSeparator());
+            more.Add("Allow LAN play in Windows Firewall", "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.",
+                     () => _ = Run("firewall", () => Firewall.Run("add", Log)));
+            more.Add("Remove LAN firewall rules", "Takes those firewall rules out again.", () => _ = Run("firewall", () => Firewall.Run("remove", Log)));
+
+            more.Heading("Bots and play data");
+            // play data: the player's play recorded to improve the bots, with consent asked once (PlayData.cs)
+            more.Add(() => "Share my play data to improve the bots: " + (settings.PlayDataOn ? "on" : "off"),
+                     "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.",
+                     () => SetPlayData(!settings.PlayDataOn));
+            more.Add("Open the play data folder", "The folder with your recordings.", () =>
+            {
+                var dir = PlayData.Folder(Game());
+                Directory.CreateDirectory(dir);
+                Process.Start("explorer.exe", "\"" + dir + "\"");
+            });
+
+            more.Heading("Launcher");
+            more.Add(() => settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off",
+                     "The music the launcher plays from the game's files. The speaker at the top only stops it for now.", () =>
+            {
+                settings.MusicOff = !settings.MusicOff;
+                settings.Save();
+                if (settings.MusicOff)
+                {
+                    music.Stop();
+                    Log("Launcher music turned off: it won't play any more (More turns it back on).");
+                }
+                else
+                {
+                    Log("Launcher music turned on.");
+                    StartMusic();
+                }
+            });
+            more.Add(() => "Check for updates automatically: " + (settings.AutoCheckUpdates ? "on" : "off"),
+                     "Asks GitHub for a new version when the launcher starts and every hour.", () =>
+            {
+                settings.AutoCheckUpdates = !settings.AutoCheckUpdates;
+                settings.Save();
+                Log(settings.AutoCheckUpdates ? "Updates: checked automatically (on start and every hour)." :
+                                                "Updates: not checked automatically any more (Check for updates does it).");
+                RefreshAutoButton();
+                if (settings.AutoCheckUpdates)
+                    _ = AutoUpdateTick();
+            });
+            more.Add(() => "Install updates automatically: " + (settings.AutoUpdate ? "on" : "off"),
+                     "Installs a new version by itself once the game is closed. Needs the automatic check.", () => SetAutoUpdates(!settings.AutoUpdate),
+                     () => settings.AutoCheckUpdates);
+
+            more.Heading("Community");
+            more.Add("Open the project on GitHub", "The project's page: its code, the releases and the reported problems.", () => Process.Start(GitHub.PageUrl));
+            more.Add("Report a problem on GitHub...", "Collects your logs and opens a bug report on GitHub.", ReportProblem);
+            more.Add("Join the Discord", "Talk with other players and the developers.", () => Process.Start(DiscordUrl));
+            more.Add("Support the project on Patreon", "Helps keep the development going.", () => Process.Start(PatreonUrl));
+            Controls.Add(more);
+
             // the language button under More: the launcher's languages (Lang.cs; a new one restarts the launcher), each
             // in its own words, and the game's (-lang at Play)
             langMenu.Items.Add(new ToolStripMenuItem("Launcher language") { Enabled = false });
@@ -246,86 +319,12 @@ namespace CsnzLauncher
             langMenu.Items.Add(gameLangItem);
             langMenu.Opening += (s, e) => Lang.Apply(langMenu.Items);
             langButton.Click += (s, e) => langMenu.Show(langButton, new Point(0, langButton.Height));
-            // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
-            var fovItem = new ToolStripMenuItem("Field of view");
-            foreach (int fov in new[] { 0, 100, 110, 120 })
-            {
-                int f = fov;
-                var item = new ToolStripMenuItem(f == 0 ? "90 (the game's)" : f.ToString(), null, (s, e) =>
-                {
-                    settings.Fov = f;
-                    settings.Save();
-                    Log("Field of view: " + (f == 0 ? "the game's own (90)" : f.ToString()) + ", from the next Play (in game: default_fov in the console).");
-                });
-                fovItem.DropDownItems.Add(item);
-            }
-            fovItem.DropDownOpening += (s, e) =>
-            {
-                foreach (ToolStripMenuItem i in fovItem.DropDownItems)
-                    i.Checked = i.Text.StartsWith(settings.Fov == 0 ? "90" : settings.Fov.ToString());
-            };
-            more.Items.Add(fovItem);
-            var fpsItem = more.Items.Add("", null, (s, e) =>
-            {
-                settings.FpsUncapped = !settings.FpsUncapped;
-                settings.Save();
-                Log(settings.FpsUncapped ? "Frame rate uncapped (fps_max 1000) from the next Play." : "Frame rate capped as the game does (fps_max 101) from the next Play.");
-            });
-            more.Opening += (s, e) => fpsItem.Text = "Uncapped frame rate: " + (settings.FpsUncapped ? "on" : "off");
-            more.Items.Add(new ToolStripSeparator());
-            // play data: the player's play recorded to improve the bots, with consent asked once (PlayData.cs)
-            var playDataItem = more.Items.Add("", null, (s, e) => SetPlayData(!settings.PlayDataOn));
-            more.Items.Add("Open the play data folder", null, (s, e) =>
-            {
-                var dir = PlayData.Folder(Game());
-                Directory.CreateDirectory(dir);
-                Process.Start("explorer.exe", "\"" + dir + "\"");
-            });
-            more.Opening += (s, e) => playDataItem.Text = "Share my play data to improve the bots: " + (settings.PlayDataOn ? "on" : "off");
-            more.Items.Add(new ToolStripSeparator());
-            var musicItem = more.Items.Add("", null, (s, e) =>
-            {
-                settings.MusicOff = !settings.MusicOff;
-                settings.Save();
-                if (settings.MusicOff)
-                {
-                    music.Stop();
-                    Log("Launcher music turned off: it won't play any more (More turns it back on).");
-                }
-                else
-                {
-                    Log("Launcher music turned on.");
-                    StartMusic();
-                }
-            });
-            more.Items.Add(new ToolStripSeparator());
-            var checkItem = more.Items.Add("", null, (s, e) =>
-            {
-                settings.AutoCheckUpdates = !settings.AutoCheckUpdates;
-                settings.Save();
-                Log(settings.AutoCheckUpdates ? "Updates: checked automatically (on start and every hour)." :
-                                                "Updates: not checked automatically any more (Check for updates does it).");
-                RefreshAutoButton();
-                if (settings.AutoCheckUpdates)
-                    _ = AutoUpdateTick();
-            });
-            var autoItem = more.Items.Add("", null, (s, e) => SetAutoUpdates(!settings.AutoUpdate));
-            more.Opening += (s, e) =>
-            {
-                cleanDbItem.Enabled = Runner.OursRunning().Length == 0;
-                musicItem.Text = settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off";
-                checkItem.Text = "Check for updates automatically: " + (settings.AutoCheckUpdates ? "on" : "off");
-                autoItem.Text = "Install updates automatically: " + (settings.AutoUpdate ? "on" : "off");
-                autoItem.Enabled = settings.AutoCheckUpdates;
-            };
-            // the menus' texts in the launcher's language (after the handlers above set them)
-            more.Opening += (s, e) => Lang.Apply(more.Items);
             logsMenu.Opening += (s, e) => Lang.Apply(logsMenu.Items);
             // a new release while the launcher stays open (the game isn't running: Play keeps the launcher busy)
             var updateTimer = new System.Windows.Forms.Timer { Interval = 60 * 60 * 1000 };
             updateTimer.Tick += async (s, e) => await AutoUpdateTick();
             updateTimer.Start();
-            moreButton.Click += (s, e) => more.Show(moreButton, new Point(0, moreButton.Height));
+            moreButton.Click += (s, e) => more.Toggle();
 
             browseButton.Click += (s, e) => BrowseGame();
             updateButton.Click += (s, e) => UpdateClicked();
@@ -1686,10 +1685,16 @@ namespace CsnzLauncher
                 using (var f = new MainForm(false, true) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
                 {
                     f.Show();
+                    if (args.Contains("--more"))
+                        f.more.Open(true); // the More panel open
+                    if (args.Contains("--more-end"))
+                        f.more.ScrollToEnd();
                     Application.DoEvents();
                     using (var bmp = new Bitmap(f.Width, f.Height))
                     {
                         f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        if (f.more.Visible) // (DrawToBitmap draws the children in the wrong order: the panel goes on top by itself)
+                            f.more.DrawToBitmap(bmp, f.more.Bounds);
                         bmp.Save(args[pm + 1]);
                     }
                 }

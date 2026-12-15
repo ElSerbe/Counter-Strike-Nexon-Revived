@@ -593,12 +593,12 @@ namespace CsnzLauncher
             IconButton(g, 2, DiscordGlyph);
 
             // a small line under the icons asking for support, clickable like the Patreon button
-            using (var f = Theme.UiFont(12, hot == 3 ? FontStyle.Underline : FontStyle.Regular))
+            using (var f = Theme.UiFont(12, FontStyle.Underline)) // underlined and bright: it reads as the link it is
             {
                 var ts = g.MeasureString(Lang.T(PatreonLine), f);
                 int right = IconBox(2).Right - 14;
                 patreonText = new Rectangle(right - (int)ts.Width, IconBox(0).Bottom + 4, (int)ts.Width + 2, (int)ts.Height);
-                using (var b = new SolidBrush(hot == 3 ? Color.FromArgb(120, 240, 200) : Color.FromArgb(225, 200, 236, 226)))
+                using (var b = new SolidBrush(hot == 3 ? Color.FromArgb(140, 255, 215) : Color.FromArgb(244, 255, 250)))
                     g.DrawString(Lang.T(PatreonLine), f, b, patreonText.Location);
             }
         }
