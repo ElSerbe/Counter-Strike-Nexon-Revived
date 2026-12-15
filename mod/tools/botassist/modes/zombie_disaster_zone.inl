@@ -476,6 +476,117 @@ static void ZsrEventsFrame()
     }
 }
 
+// The route choice after each round ("Select Route": CNextMapSelectDlg in client.dll). The rules' Think runs the vote
+// (0x10769950) from rules +0x224 = 1: at +0x230 it opens it (message 9, 0: show the window) for the vote time (the
+// value 0x1071ee50 returns from 0x11e439e8), counts the players' "zsrift_nextmap <n>" (their entries in the std::map
+// at rules +0x244, user ID -> choice, 0 = no vote yet; ClientCommand 0x10769080 only fills entries that are there),
+// sends the progress each second (9, seconds), ends it when more than half voted or the time is up (10), picks the
+// route most voted (ties at random, 1 or 2) and shows it (11), then sets the round's restart time (round +0x240). It
+// stops if a restart is due (0x1149a300: round +0x240 set and passed). Two things only Nexon's servers did: starting
+// it (the voters' entries, state 1) and message 8, which sets the window up (float end time, byte vote seconds, byte
+// 1 if the next round is the boss's). botassist does them when it clears a round that isn't the last: it takes the
+// round's restart away (the vote sets it again) and starts the vote 2 s later. The route picked is the game's: the
+// next zone is still drawn by the round manager (0x1135cef0), as it always was offline.
+static const DWORD MP_ZSR_VOTE_TIME = 0x1071ee50, MP_ZSR_VOTE_TIME_OBJ = 0x11e439e8, MP_ZSR_MAP_AT = 0x1073a800,
+                   MP_ZSR_MSG_ID = 0x121d2a90, MP_ENG_MSG_BEGIN = 0x121d3b1c, MP_ENG_MSG_END = 0x121d3b20,
+                   MP_ENG_WRITE_BYTE = 0x121d3b24, MP_ENG_WRITE_FLOAT = 0x121d3b38;
+
+static float ZsrVoteSeconds();
+static float g_zsrVoteStarted = 0; // when botassist started the last vote (0: none to watch)
+
+// the vote must give the round its restart: if it hasn't long after its time, the round restarts anyway
+static void ZsrWatchRouteVote(unsigned char* rules, unsigned char* cso)
+{
+    if (!g_zsrVoteStarted)
+        return;
+    float now = Now();
+    if (*(float*)(cso + 0x240) != 0.0f)
+    {
+        g_zsrVoteStarted = 0; // the vote set it
+        return;
+    }
+    if (now - g_zsrVoteStarted < ZsrVoteSeconds() + 20.0f && now >= g_zsrVoteStarted)
+        return;
+    *(float*)(cso + 0x240) = now + 3.0f;
+    Log("ZSRift: the route vote didn't end (vote state %d): the next round starts anyway", *(int*)(rules + 0x224));
+    *(int*)(rules + 0x224) = 0;
+    g_zsrVoteStarted = 0;
+}
+
+static float ZsrVoteSeconds()
+{
+    __try
+    {
+        typedef float(__thiscall * TimeFn)(void*);
+        float t = ((TimeFn)(MP_ZSR_VOTE_TIME + g_mpDelta))((void*)(MP_ZSR_VOTE_TIME_OBJ + g_mpDelta));
+        return t > 1.0f && t < 120.0f ? t : 15.0f;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 15.0f;
+    }
+}
+
+static bool ZsrAddVoter(unsigned char* rules, int id)
+{
+    __try
+    {
+        typedef int*(__thiscall * AtFn)(void* map, int* key);
+        int* v = ((AtFn)(MP_ZSR_MAP_AT + g_mpDelta))(rules + 0x244, &id);
+        if (v)
+            *v = 0;
+        return v != nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static bool ZsrStartRouteVote(unsigned char* rules, unsigned char* cso, bool boss)
+{
+    int state = *(int*)(rules + 0x224);
+    if (state >= 1 && state <= 3)
+        return false; // one running (4: the last one is over)
+    float now = Now(), secs = ZsrVoteSeconds();
+    int voters = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int f = F<int>(Vars(e), EV_FLAGS);
+        if ((f & FL_CLIENT) && !(f & FL_FAKECLIENT) && ZsrAddVoter(rules, F<int>(Vars(e), ZSR_USER_ID)))
+            voters++;
+    });
+    if (!voters)
+        return false;
+    __try
+    {
+        typedef void (*BeginFn)(int, int, const float*, void*);
+        typedef void (*EndFn)();
+        typedef void (*ByteFn)(int);
+        typedef void (*FloatFn)(float);
+        BeginFn begin = *(BeginFn*)(MP_ENG_MSG_BEGIN + g_mpDelta);
+        EndFn end = *(EndFn*)(MP_ENG_MSG_END + g_mpDelta);
+        ByteFn byte = *(ByteFn*)(MP_ENG_WRITE_BYTE + g_mpDelta);
+        FloatFn flt = *(FloatFn*)(MP_ENG_WRITE_FLOAT + g_mpDelta);
+        begin(2 /* MSG_ALL */, *(int*)(MP_ZSR_MSG_ID + g_mpDelta), nullptr, nullptr);
+        byte(8);
+        flt(now + 2.0f + secs);
+        byte((int)secs);
+        byte(boss ? 1 : 0);
+        end();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("ZSRift: the route window's setup message FAILED");
+        return false;
+    }
+    *(float*)(cso + 0x240) = 0.0f; // no restart until the vote sets it
+    *(float*)(rules + 0x230) = now + 2.0f;
+    *(int*)(rules + 0x224) = 1;
+    g_zsrVoteStarted = now;
+    Log("ZSRift: route vote for the next round%s: %d voters, %.0f s", boss ? " (the boss's)" : "", voters, secs);
+    return true;
+}
+
 static void ZSRiftWatch()
 {
     static float next = 0;
@@ -550,6 +661,9 @@ static void ZSRiftWatch()
         int total = *(int*)(zsm + 0x290);
         Log("ZSRift: round %d cleared (%d of %d kills; %d rounds played of %d; %d cleared)%s", *(short*)(zsm + 0x288),
             *(int*)(r + 0x284), target, *(int*)(cso + 0x4cc), total, clears, ok ? "" : " - FAILED");
+        // the next round: the players choose the route (the boss's before the last one)
+        if (ok && total > 0 && clears < total)
+            ZsrStartRouteVote(r, cso, clears == total - 1);
         // the boss round was the last one: the rift is cleared
         if (ok && total > 0 && clears == total && InterlockedCompareExchange(&g_zsrClearSending, 1, 0) == 0)
         {
@@ -562,6 +676,7 @@ static void ZSRiftWatch()
                 InterlockedExchange(&g_zsrClearSending, 0);
         }
     }
+    ZsrWatchRouteVote(r, cso);
     if (cso[0x27c] == 1)
         ZSRiftRespawnBots(now);
     char buf[1024];
