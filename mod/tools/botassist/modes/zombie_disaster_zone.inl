@@ -587,6 +587,47 @@ static bool ZsrStartRouteVote(unsigned char* rules, unsigned char* cso, bool bos
     return true;
 }
 
+// The surrender (ESC > Surrender: GameUI "GameGiveUp" sends "zsrift_gamevote"). The rules run it themselves: their
+// ClientCommand (0x10769080) starts a vote of the people in the match (alone, they surrender at once; allowed 420 s
+// after the match began (0x10761e00) and not in a round's first seconds (0x10761d40), messages 0x12..0x18 to the
+// window) and their Think (0x10762010) counts it: more than half yes -> rules +0x219 = 1 and CheckWinConditions
+// (vfunc 0x100), a stub here (0x10658290: return 1), so the match went on. botassist ends it as the round manager's
+// RoundEnd (0x1135f190) ends a cleared rift: game over (round +0x27d), each player's record (0x1146d940, thiscall
+// on the manager's +0x1378, the player), the rules' match end (vfunc 0x27c), TerminateRound(5 s, 2: the zombies won).
+static const DWORD MP_ZSR_PLAYER_RECORD = 0x1146d940;
+static bool ZsrEndSurrenderedSeh(unsigned char* rules, unsigned char* cso, void* rec, void** players, int n)
+{
+    __try
+    {
+        cso[0x27d] = 1;
+        typedef void(__thiscall * RecordFn)(void*, void*);
+        for (int i = 0; rec && i < n; i++)
+            ((RecordFn)(MP_ZSR_PLAYER_RECORD + g_mpDelta))(rec, players[i]);
+        typedef void(__thiscall * EndFn)(void*);
+        ((EndFn)(*(DWORD*)(*(DWORD*)rules + 0x27c)))(rules);
+        typedef void(__cdecl * TerminateFn)(float, int);
+        ((TerminateFn)(MP_TERMINATE_ROUND + g_mpDelta))(5.0f, 2);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static bool ZsrEndSurrendered(unsigned char* rules, unsigned char* cso, unsigned char* zsm)
+{
+    void* players[64];
+    int n = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        void* p = PrivateOf(e);
+        if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && p && n < 64)
+            players[n++] = p;
+    });
+    void* rec = zsm && Readable(zsm + 0x1378, 4) ? *(void**)(zsm + 0x1378) : nullptr;
+    return ZsrEndSurrenderedSeh(rules, cso, rec, players, n);
+}
+
 // The result screen at the match's end (CGameClearInfo in client.dll: "Stage Clear" or "Failed" with the time). The
 // rules' vote think (0x10769950) sends it once the match is over (round +0x27d) and rules +0x220 is 1: message 14,
 // byte rules +0x219 (0 cleared, else failed: the surrender sets it), float rules +0x214 (the time, seconds); then
@@ -679,6 +720,13 @@ static void ZSRiftWatch()
     // clear the round once its kills reach the target
     unsigned char* zsm = *(unsigned char**)(cso + 0xc);
     int target = zsm && Readable(zsm, 0x1300) ? ZSRiftTarget(zsm) : -1;
+    // the surrender vote passed (rules +0x219), but the game's CheckWinConditions is a stub: the match ends here
+    if (r[0x219] && cso[0x27c] == 1 && !cso[0x27d] && *(DWORD*)r == 0x1178504C + g_mpDelta)
+    {
+        bool ok = ZsrEndSurrendered(r, cso, zsm && Readable(zsm, 0x1380) ? zsm : nullptr);
+        ZsrResultScreen(r, cso, false, matchStart);
+        Log("ZSRift: the players surrendered: match over%s", ok ? "" : " - FAILED");
+    }
     if (cso[0x27c] == 1 && !cso[0x27d] && !*(int*)(cso + 4) && *(DWORD*)r == 0x1178504C + g_mpDelta && target > 0 &&
         *(int*)(r + 0x284) >= target && !zsm[0x12c8])
     {
