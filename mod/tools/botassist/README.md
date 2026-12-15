@@ -199,7 +199,9 @@ automatic ones join CT. No more kicks in co-op modes.
   `joinclass` from anyone is refused unless the class menu is open (m_iMenu +0xe10 == 3). botassist detours it
   (6-byte prologue) and swaps in the room AI player's character, only while the game's AddBot runs.
 - Buying: the item_<id> handler first asks g_pGameRules (0x121cac30) vfunc 0x2b8 (player, command), thiscall
-  bool. botassist logs that answer for each room loadout purchase (other modes buy 0.2 s after spawning).
+  bool. botassist logs that answer for each room loadout purchase (bots stagger buys over a randomized per-bot
+  window: `BuyDelayMin`..`BuyDelayMax`, `BuyDelayCoopMin`..`BuyDelayCoopMax`, scaling up to freeze time when frozen,
+  and buying immediately if about to leave a buy zone).
 
 - client.dll crash while loading a match (c0000409, stack cookie): the scoreboard builder (RVA 0x1100e20) loops
   over teams 1..[this+8] (records of 0x2c bytes at this+0x2c*i: +0x34 name, +0x38 score, +0x3c/+0x40 counts) and

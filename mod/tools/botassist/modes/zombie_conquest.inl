@@ -154,7 +154,7 @@ static const int ZCON_SETS[24][4] = {
 
 struct ZConBot
 {
-    float buyAt = 0, nextSkill = 0, nextSpecial = 0, nextCheck = 0, zombieSince = 0;
+    float buyAt = 0, buyEdgeCheck = 0, nextSkill = 0, nextSpecial = 0, nextCheck = 0, zombieSince = 0;
     int buyTries = 0, set = -1;
     bool wasZombie = false, picked = false;
     // ZConMove
@@ -220,7 +220,8 @@ static void ZConBotThink(void* bot, BotState& st)
         z.wasZombie = zombie;
         z.zombieSince = now;
         z.picked = false;
-        z.buyAt = zombie ? 0 : now + 0.3f;
+        z.buyAt = zombie ? 0 : now + RandomBuyDelay(bot, false);
+        z.buyEdgeCheck = now + 0.1f;
         z.buyTries = 0;
         z.nextSkill = now + 5.0f;
         z.nextSpecial = now + 10.0f;
@@ -239,11 +240,17 @@ static void ZConBotThink(void* bot, BotState& st)
                 Log("ZCon: zombie bot '%s' draws a class: now class %d", name, (signed char)p[0x218e]);
         }
     }
+    if (!zombie && z.buyAt > now && now >= z.buyEdgeCheck)
+    {
+        z.buyEdgeCheck = now + 0.05f;
+        if (LeavingBuyZone(bot))
+            z.buyAt = now;
+    }
     if (!zombie && z.buyAt && now >= z.buyAt)
     {
         ZConBase base;
         ZConBuySet(bot, p, z, ZConActiveBase(base) ? base.level : 0);
-        z.buyAt = ++z.buyTries < 3 && SlotClass(bot, 1).empty() ? now + 2.0f : 0;
+        z.buyAt = ++z.buyTries < 3 && SlotClass(bot, 1).empty() ? now + BuyRand(1.6f, 2.6f) : 0;
     }
     if (now < z.nextCheck)
         return;

@@ -73,7 +73,7 @@ static void ZWarWatch()
 struct ZWarBot
 {
     int round = -1, tries = 0;
-    float buyAt = 0;
+    float buyAt = 0, buyEdgeCheck = 0;
 };
 static std::map<void*, ZWarBot> g_zwarBots;
 
@@ -92,7 +92,14 @@ static void ZWarBuyPick(void* bot)
     {
         z.round = round;
         z.tries = 0;
-        z.buyAt = now;
+        z.buyAt = now + RandomBuyDelay(bot, false);
+        z.buyEdgeCheck = now + 0.1f;
+    }
+    if (z.tries < 3 && z.buyAt > now && now >= z.buyEdgeCheck)
+    {
+        z.buyEdgeCheck = now + 0.05f;
+        if (LeavingBuyZone(bot))
+            z.buyAt = now;
     }
     if (z.tries >= 3 || now < z.buyAt)
         return;
@@ -101,7 +108,7 @@ static void ZWarBuyPick(void* bot)
         if (ZWarEntryPlayer(sup, i) == bot)
             item = (*(short**)(sup + 0x30))[i * 2 + 1];
     z.tries++;
-    z.buyAt = now + 2.0f;
+    z.buyAt = now + BuyRand(1.6f, 2.6f);
     if (item <= 0)
         return;
     std::string held = SlotClass(bot, 1);

@@ -242,9 +242,6 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
 {
     if (md.suppliedRound == md.roundStart)
         return;
-    float age = now - md.roundStart;
-    if (age < 0.3f)
-        return;
     bool flash = ps.aggression >= 0.5f || PsBold(ps) >= 0.2f;
     bool smoke = ps.caution >= 0.55f || ps.teamwork >= 0.65f;
     bool want[4] = { false, true, flash, smoke };
@@ -265,9 +262,26 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
 
     if (!md.supplyBought)
     {
+        if (md.supplyRound != md.roundStart)
+        {
+            md.supplyRound = md.roundStart;
+            md.supplyAt = md.roundStart + RandomBuyDelay(bot, false);
+            md.supplyEdgeCheck = md.roundStart + 0.1f;
+        }
+        if (now < md.supplyAt)
+        {
+            bool leaving = false;
+            if (now >= md.supplyEdgeCheck)
+            {
+                md.supplyEdgeCheck = now + 0.05f;
+                leaving = LeavingBuyZone(bot);
+            }
+            if (!leaving)
+                return;
+        }
         if (!InBuyZone(bot))
         {
-            if (age > 4.0f)
+            if (now > md.supplyAt + 4.0f)
                 md.suppliedRound = md.roundStart;
             return;
         }
@@ -307,10 +321,11 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
             return;
         }
         md.nadeMaskAt = -100;
+        md.supplyAt = now;
         md.supplyBought = true;
         return;
     }
-    if (age < 0.7f)
+    if (now - md.supplyAt < 0.4f)
         return;
     md.suppliedRound = md.roundStart;
     md.supplyBought = false;
