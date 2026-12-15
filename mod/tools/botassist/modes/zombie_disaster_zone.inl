@@ -649,6 +649,199 @@ static void ZsrResultScreen(unsigned char* rules, unsigned char* cso, bool clear
         (int)t % 60);
 }
 
+// The players' health on the mode's HUD (the party panel at the top left, CPlayerStateGroup) and the scoreboard's HP
+// column: both read client.dll's player table (0x03de9230 + index * 0x298, byte +0x74), which only the "HPInfo"
+// message fills (client 0x02a5d670: byte player index, byte health %; 0 = "Dead"). Other modes' player modules send
+// it (mp 0x108b0fd0: health / max health * 100); the rift never did. botassist sends it for everyone, on a change
+// and every 3 s.
+static const DWORD MP_HPINFO_MSG = 0x121d29f0, MP_ENG_WRITE_SHORT = 0x121d3b2c, MP_ENG_WRITE_LONG = 0x121d3b30;
+static void ZsrSendHp(int index, int pct)
+{
+    __try
+    {
+        typedef void (*BeginFn)(int, int, const float*, void*);
+        typedef void (*EndFn)();
+        typedef void (*ByteFn)(int);
+        int id = *(int*)(MP_HPINFO_MSG + g_mpDelta);
+        if (id <= 0)
+            return;
+        (*(BeginFn*)(MP_ENG_MSG_BEGIN + g_mpDelta))(2 /* MSG_ALL */, id, nullptr, nullptr);
+        (*(ByteFn*)(MP_ENG_WRITE_BYTE + g_mpDelta))(index);
+        (*(ByteFn*)(MP_ENG_WRITE_BYTE + g_mpDelta))(pct);
+        (*(EndFn*)(MP_ENG_MSG_END + g_mpDelta))();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void ZsrHealthInfo()
+{
+    static int last[33];
+    static float full = 0;
+    float now = Now();
+    bool all = now >= full || now < full - 10.0f;
+    if (all)
+        full = now + 3.0f;
+    bool sent[33] = { false };
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        unsigned char* v = Vars(e);
+        if (!(F<int>(v, EV_FLAGS) & FL_CLIENT) || !g_IndexOfEdict)
+            return;
+        int i = g_IndexOfEdict(e);
+        if (i < 1 || i > 32)
+            return;
+        float hp = F<float>(v, EV_HEALTH), max = F<float>(v, 0x1dc);
+        int pct = F<int>(v, EV_DEADFLAG) != 0 || hp <= 0 ? 0 : (int)(hp / (max > 0 ? max : 100.0f) * 100.0f + 0.5f);
+        pct = pct < 0 ? 0 : pct > 100 ? 100 : pct;
+        if (pct == 0 && hp > 0 && F<int>(v, EV_DEADFLAG) == 0)
+            pct = 1; // alive is never "Dead"
+        sent[i] = true;
+        if (!all && last[i] == pct + 1)
+            return;
+        last[i] = pct + 1;
+        ZsrSendHp(i, pct);
+    });
+    for (int i = 1; i <= 32; i++)
+        if (!sent[i])
+            last[i] = 0; // a slot that comes back is sent again
+}
+
+// The scoreboard's "Trait Level": client.dll looks a player up (0x028dfb30) by the user ID of its player info
+// (0x03de89b8 + index * 0x18, from the engine) in the levels message 0x10 (byte count, then u32 ID + u16 sum of the 9
+// levels) that the rules send whenever levels change (0x10767e80). Bots are in the rules' map under botassist's own
+// IDs (ZsrUserId), which the client doesn't know: every 3 s botassist sends the message again with each bot under the
+// ID the client has for it (when it has one of its own), so their levels show.
+static const DWORD CL_PLAYER_INFO = 0x03de89b8, CL_IMAGE_BASE = 0x1900000;
+static void ZsrSendLevelRows(const int* ids, const int* sums, int n)
+{
+    __try
+    {
+        typedef void (*BeginFn)(int, int, const float*, void*);
+        typedef void (*EndFn)();
+        typedef void (*IntFn)(int);
+        IntFn byte = *(IntFn*)(MP_ENG_WRITE_BYTE + g_mpDelta), shrt = *(IntFn*)(MP_ENG_WRITE_SHORT + g_mpDelta),
+              lng = *(IntFn*)(MP_ENG_WRITE_LONG + g_mpDelta);
+        (*(BeginFn*)(MP_ENG_MSG_BEGIN + g_mpDelta))(2, *(int*)(MP_ZSR_MSG_ID + g_mpDelta), nullptr, nullptr);
+        byte(0x10);
+        byte(n);
+        for (int k = 0; k < n; k++)
+        {
+            lng(ids[k]);
+            shrt(sums[k]);
+        }
+        (*(EndFn*)(MP_ENG_MSG_END + g_mpDelta))();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void ZsrScoreboardLevels(unsigned char* rules)
+{
+    static float next = 0;
+    float now = Now();
+    if (now < next && now > next - 10.0f)
+        return;
+    next = now + 3.0f;
+    HMODULE client = GetModuleHandleA("client.dll");
+    if (!client || !g_IndexOfEdict)
+        return;
+    DWORD cl = (DWORD)client - CL_IMAGE_BASE;
+    struct Row { int id, sum; };
+    std::vector<Row> rows;
+    bool needed = false;
+    static std::string reported;
+    std::string seen;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        unsigned char* v = Vars(e);
+        int f = F<int>(v, EV_FLAGS);
+        if (!(f & FL_CLIENT))
+            return;
+        int i = g_IndexOfEdict(e);
+        if (i < 1 || i > 32)
+            return;
+        bool bot = (f & FL_FAKECLIENT) != 0;
+        int key = bot ? ZSR_BOT_ID + i : F<int>(v, ZSR_USER_ID);
+        int lv[ZSR_STATS] = { 0 };
+        if (!ZsrLevelsOf(rules, key, lv))
+            return;
+        int sum = 0;
+        for (int k = 0; k < ZSR_STATS; k++)
+            sum += lv[k] > 0 ? lv[k] : 0;
+        int clientId = Readable((void*)(cl + CL_PLAYER_INFO + i * 0x18), 4) ? *(int*)(cl + CL_PLAYER_INFO + i * 0x18) : 0;
+        if (bot)
+        {
+            char b[48];
+            snprintf(b, sizeof(b), " %d:%d", i, clientId);
+            seen += b;
+        }
+        bool dup = false;
+        for (auto& r : rows)
+            dup |= r.id == clientId;
+        if (bot && clientId != 0 && !dup && clientId != key)
+        {
+            needed = true;
+            key = clientId;
+        }
+        rows.push_back({ key, sum });
+    });
+    if (seen != reported)
+    {
+        reported = seen;
+        Log("ZSRift: the client's IDs for the bots (index:ID):%s", seen.c_str());
+    }
+    if (!needed || rows.empty() || rows.size() > 255)
+        return;
+    int ids[255], sums[255], n = 0;
+    for (auto& r : rows)
+        ids[n] = r.id, sums[n++] = r.sum;
+    ZsrSendLevelRows(ids, sums, n);
+}
+
+// Bots' ammo: what they buy comes with one magazine here (the "primammo" they buy after it doesn't take), so after a
+// few seconds of shooting the game's bot AI draws the knife. Every 4 s each living bot gets its ammo back as the
+// game's own buy gives it (0x113f21a0 under the player's own-buy flag +0x18b4, money put back after).
+static const DWORD MP_ZSR_BUY_ITEM = 0x113f21a0;
+static void ZsrFillAmmo(unsigned char* pl)
+{
+    __try
+    {
+        typedef int(__cdecl * BuyFn)(void*, const char*);
+        BuyFn buy = (BuyFn)(MP_ZSR_BUY_ITEM + g_mpDelta);
+        int* money = (int*)(pl + 0xca8);
+        int had = *money;
+        unsigned char was = pl[0x18b4];
+        pl[0x18b4] = 1;
+        *money = 16000;
+        for (int k = 0; k < 3; k++)
+        {
+            buy(pl, "primammo");
+            buy(pl, "secammo");
+        }
+        *money = had;
+        pl[0x18b4] = was;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void ZsrBotsAmmo()
+{
+    static float next = 0;
+    float now = Now();
+    if (now < next && now > next - 10.0f)
+        return;
+    next = now + 4.0f;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int f = F<int>(Vars(e), EV_FLAGS);
+        unsigned char* pl = (unsigned char*)PrivateOf(e);
+        if ((f & FL_CLIENT) && (f & FL_FAKECLIENT) && pl && Alive(e) && Readable(pl + 0x18b4, 1))
+            ZsrFillAmmo(pl);
+    });
+}
+
 static void ZSRiftWatch()
 {
     static float next = 0;
@@ -670,6 +863,12 @@ static void ZSRiftWatch()
         return;
     HookZsrKillMoney();
     ZsrBotTraits(r);
+    if (cso[0x27c] == 1)
+    {
+        ZsrHealthInfo();
+        ZsrScoreboardLevels(r);
+        ZsrBotsAmmo();
+    }
     static bool wasOver = false;
     if (r != startRules || (wasOver && !cso[0x27d]))
         startRules = r, matchStart = 0; // a new map, or a new match after the last one
