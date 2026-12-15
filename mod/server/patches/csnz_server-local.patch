@@ -5075,7 +5075,7 @@ index 0000000..21b1ebe
 +	void Tick(time_t now);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..159640a 100644
+index 24d1ccc..7c9741d 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
 @@ -1,10 +1,12 @@
@@ -5104,7 +5104,18 @@ index 24d1ccc..159640a 100644
  	case 15:
  	{
  		int unk1 = msg->ReadUInt32();
-@@ -259,7 +267,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
+@@ -168,6 +176,10 @@ bool CHostManager::OnSetUserInventory(CReceivePacket* msg, IExtendedSocket* sock
+ 
+ 	gameMatch->Connect(destUser);
+ 
++	// Zombie Disaster Zone: today's Emergency Revival items first (a player can stay logged in past midnight)
++	if (room->GetSettings()->gameModeId == 59)
++		g_ZSRiftManager.DailyRevivals(destUser);
++
+ 	vector<CUserInventoryItem> inGameItems = g_UserManager.GetDefaultInventoryItems();
+ 	g_UserDatabase.GetInventoryItems(userID, inGameItems);
+ 
+@@ -259,7 +271,10 @@ bool CHostManager::OnUseInGameItem(CReceivePacket* msg, IExtendedSocket* socket,
  	if (!g_UserDatabase.GetInventoryItemsByID(destUser->GetID(), itemID, items))
  		return false;
  
@@ -5116,7 +5127,7 @@ index 24d1ccc..159640a 100644
  
  	g_PacketManager.SendHostOnItemUse(socket, userID, items[0].m_nItemID);
  
-@@ -292,6 +303,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
+@@ -292,6 +307,15 @@ bool CHostManager::OnUpdateUserStatus(CReceivePacket* msg, IExtendedSocket* sock
  	int status = msg->ReadUInt8();
  	if (status == 1)
  	{
@@ -5132,7 +5143,7 @@ index 24d1ccc..159640a 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
-@@ -481,6 +501,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+@@ -481,6 +505,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
  		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
  		gameMatch->OnDropBoxPickup(destUser, rewardID);
  	}
@@ -5143,7 +5154,7 @@ index 24d1ccc..159640a 100644
  	else if (type == 35) // round restart
  	{
  	}
-@@ -575,10 +599,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -575,10 +603,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
@@ -16030,10 +16041,10 @@ index 0000000..cf236cf
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..a9c58b6
+index 0000000..f957994
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,583 @@
+@@ -0,0 +1,615 @@
 +#include "zsriftmanager.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -16116,6 +16127,7 @@ index 0000000..a9c58b6
 +	}
 +	ZSRiftRules r;
 +	r.dailyExpMax = cfg.value("DailyExpMax", r.dailyExpMax);
++	r.dailyRevivals = max(0, min(cfg.value("DailyRevivals", r.dailyRevivals), 99));
 +	r.maxLevel = cfg.value("MaxLevel", r.maxLevel);
 +	r.costBase = cfg.value("CostBase", r.costBase);
 +	r.costRate = cfg.value("CostRate", r.costRate);
@@ -16251,6 +16263,37 @@ index 0000000..a9c58b6
 +		return;
 +	SendRules(user);
 +	SendTraits(user);
++	DailyRevivals(user);
++}
++
++static const int kRevivalItem = 9634; // rift_respawn, "Emergency Revival"
++
++void CZSRiftManager::DailyRevivals(IUser* user)
++{
++	if (!user || m_Rules.dailyRevivals <= 0)
++		return;
++	json& st = State(user);
++	int day = DayNumber();
++	if (st.value("revivalDay", 0) == day)
++		return;
++	vector<CUserInventoryItem> items;
++	g_UserDatabase.GetInventoryItemsByID(user->GetID(), kRevivalItem, items);
++	int have = 0;
++	for (auto& i : items)
++		have += i.m_nCount;
++	int give = m_Rules.dailyRevivals - have;
++	if (give > 0 && g_ItemManager.AddItem(user->GetID(), user, kRevivalItem, give, 0) != ITEM_ADD_SUCCESS)
++		return; // inventory full: another try at the next login or match
++	st["revivalDay"] = day;
++	Save();
++	if (give <= 0)
++		return;
++	Logger().Info("ZSRiftManager: user %d got %d Emergency Revival (had %d)\n", user->GetID(), give, have);
++	RewardNotice notice = {};
++	notice.status = true;
++	g_PacketManager.SendUMsgRewardNotice(user->GetExtendedSocket(), notice, "Disaster Zone Resupply",
++		va("You received %d Emergency Revival item%s (up to %d every day). Press R when you die in Zombie Disaster Zone "
++		   "to revive at once.", give, give == 1 ? "" : "s", m_Rules.dailyRevivals), false);
 +}
 +
 +void CZSRiftManager::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
@@ -16619,10 +16662,10 @@ index 0000000..a9c58b6
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..dac2bc2
+index 0000000..579a6ad
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,95 @@
+@@ -0,0 +1,99 @@
 +#pragma once
 +
 +#include <string>
@@ -16649,6 +16692,9 @@ index 0000000..dac2bc2
 +	// the Rift Exchange: exchangeStock cosmetics a day for each player; holding one keeps it for one more day for
 +	// holdCostPercent of its price (at least holdMinCost), up to maxHoldDays after the first hold, maxHolds at once
 +	int exchangeStock = 9, holdCostPercent = 0, holdMinCost = 2, maxHoldDays = 7, maxHolds = 3;
++	// Emergency Revival (item 9634: R when dead respawns at once, the match's own code): each day a player with fewer
++	// gets up to dailyRevivals of them, as the game's "Disaster Zone Resupply" did at midnight
++	int dailyRevivals = 3;
 +};
 +
 +// Data/ZSRift.json "ScenarioTickets": Rift Tickets for finishing a match of another mode (Zombie Scenario, Human
@@ -16684,6 +16730,7 @@ index 0000000..dac2bc2
 +	virtual std::vector<int> Levels(IUser* user);
 +	virtual int MaxDifficulty();
 +	virtual int UnlockedDifficulty(IUser* user);
++	void DailyRevivals(IUser* user); // at login and before every Zombie Disaster Zone match (Host SetInventory)
 +
 +	// web API (CWarbondManager routes it): POST /api/zsrift/clear from botassist.asi when the last round is cleared;
 +	// GET / POST /api/riftexchange {action: buy|hold (itemID)}

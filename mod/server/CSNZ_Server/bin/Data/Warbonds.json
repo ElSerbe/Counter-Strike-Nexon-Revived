@@ -202,6 +202,9 @@
 				{ "Unlock": 0, "Title": "Scenario supplies", "Items": [
 					{ "ItemID": 258, "Cost": 2, "Repeatable": true, "Days": 0 }, { "ItemID": 259, "Cost": 3, "Repeatable": true, "Days": 0 }, { "ItemID": 260, "Cost": 3, "Repeatable": true, "Days": 0 }, { "ItemID": 334, "Cost": 4, "Repeatable": true, "Days": 0 }
 				] },
+				{ "Unlock": 0, "Title": "Zombie Disaster Zone", "Items": [
+					{ "ItemID": 9634, "Cost": 3, "Repeatable": true, "Days": 0 }
+				] },
 				{ "Unlock": 0, "Title": "Soccer shots", "Items": [
 					{ "ItemID": 314, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 315, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 693, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 694, "Cost": 3, "Repeatable": true, "Days": 7 }, { "ItemID": 695, "Cost": 3, "Repeatable": true, "Days": 7 }
 				] },
