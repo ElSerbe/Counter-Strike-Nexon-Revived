@@ -587,12 +587,35 @@ static bool ZsrStartRouteVote(unsigned char* rules, unsigned char* cso, bool bos
     return true;
 }
 
+// The result screen at the match's end (CGameClearInfo in client.dll: "Stage Clear" or "Failed" with the time). The
+// rules' vote think (0x10769950) sends it once the match is over (round +0x27d) and rules +0x220 is 1: message 14,
+// byte rules +0x219 (0 cleared, else failed: the surrender sets it), float rules +0x214 (the time, seconds); then
+// +0x220 = 2. Nothing here set +0x220 or the time (Nexon's servers did): botassist does when the rift is cleared
+// (botassist clears its last round) or when the match ends without it (everyone dead, the time up, a surrender).
+static void ZsrResultScreen(unsigned char* rules, unsigned char* cso, bool cleared, float start)
+{
+    if (*(int*)(rules + 0x220) != 0)
+        return; // already set (or shown)
+    float now = Now();
+    float t = start > 0 && now > start ? now - start : 0.0f;
+    *(float*)(rules + 0x214) = t;
+    if (cleared)
+        rules[0x219] = 0;
+    else if (!rules[0x219])
+        rules[0x219] = 1;
+    *(int*)(rules + 0x220) = 1;
+    Log("ZSRift: result screen: %s in %d:%02d", cleared ? "cleared" : rules[0x219] ? "failed" : "?", (int)t / 60,
+        (int)t % 60);
+}
+
 static void ZSRiftWatch()
 {
     static float next = 0;
     static std::string last;
     static void* clearsRules = nullptr; // the rules object the count below belongs to (a new one each map)
     static int clears = 0;              // rounds this match cleared (botassist clears every one of them)
+    static void* startRules = nullptr;  // the rules object the match start below belongs to
+    static float matchStart = 0;        // when its first round began (the result screen's time)
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || GameMode() != 59)
         return;
     ZsrEventsFrame();
@@ -606,6 +629,14 @@ static void ZSRiftWatch()
         return;
     HookZsrKillMoney();
     ZsrBotTraits(r);
+    static bool wasOver = false;
+    if (r != startRules || (wasOver && !cso[0x27d]))
+        startRules = r, matchStart = 0; // a new map, or a new match after the last one
+    wasOver = cso[0x27d] != 0;
+    if (!matchStart && cso[0x27c] == 1 && !cso[0x27d])
+        matchStart = now;
+    if (cso[0x27d] && matchStart)
+        ZsrResultScreen(r, cso, false, matchStart); // over without the rift cleared (no-op once it is set)
     int monsters = 0, players = 0;
     std::map<std::string, int> classes;
     std::string health;
@@ -665,6 +696,8 @@ static void ZSRiftWatch()
         if (ok && total > 0 && clears < total)
             ZsrStartRouteVote(r, cso, clears == total - 1);
         // the boss round was the last one: the rift is cleared
+        if (ok && total > 0 && clears == total)
+            ZsrResultScreen(r, cso, true, matchStart);
         if (ok && total > 0 && clears == total && InterlockedCompareExchange(&g_zsrClearSending, 1, 0) == 0)
         {
             g_zsrClearDifficulty = v214;
