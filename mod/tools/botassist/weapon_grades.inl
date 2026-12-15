@@ -210,3 +210,69 @@ static void FilterFrame()
             Log("room weapon filter: '%s' starts without %s (item %d)%s", String(F<int>(Vars(e), EV_NETNAME)), had.c_str(), id, gone ? "" : " - it stayed");
     }
 }
+
+// The melee of the player's weapon set is handed over at the spawn without the buy function (issue #225: Hauteclere, a
+// Unique melee, in the zombie modes with the ban on; switching to another melee and back was refused as it should). Right
+// after each spawn a melee the room bans is swapped: for one of "Only these weapons" for melee, else the default knife.
+static bool GradeTryMelee(void* pl, int item, int had)
+{
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "item_%d", item);
+    __try
+    {
+        return g_buyItem(pl, cmd) != 0 && FilterSlotItem(pl, 3) != had;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static void GradeMeleeFrame()
+{
+    struct Life { float seen = -100, checkAt = 0; };
+    static std::map<void*, Life> lives;
+    static int level = -1;
+    static float nextAt = 0;
+    if ((!g_roomOpts.noTopWeapons && g_filterBanned.empty()) || !g_buyItem)
+        return;
+    float now = Now();
+    if (level != g_nav.level)
+        level = g_nav.level, lives.clear(), nextAt = 0;
+    if (now < nextAt && nextAt - now < 1.0f)
+        return;
+    nextAt = now + 0.1f;
+    std::vector<void*> due;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || (TeamOf(e) != 1 && TeamOf(e) != 2))
+            return;
+        Life& l = lives[e];
+        if (now - l.seen > 0.5f)
+            l.checkAt = now + 0.3f;
+        l.seen = now;
+        if (l.checkAt && now >= l.checkAt)
+            l.checkAt = 0, due.push_back(e);
+    });
+    for (void* e : due)
+    {
+        void* pl = PrivateOf(e);
+        int id = pl ? FilterSlotItem(pl, 3) : 0;
+        if (id <= 0 || RoomGradeOk(id))
+            continue;
+        std::vector<int> order = g_filterMelee;
+        for (size_t i = order.size(); i > 1; i--)
+            std::swap(order[i - 1], order[rand() % i]);
+        order.push_back(161); // the default knife
+        bool got = false;
+        g_filterSwapping = true;
+        for (size_t i = 0; i < order.size() && i < 9 && !got; i++)
+            got = GradeTryMelee(pl, order[i], id);
+        g_filterSwapping = false;
+        if (got && IsHuman(e))
+            ShPrint(e, "This room doesn't allow that melee weapon: you get another one");
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("room options: '%s' spawned with melee %d, which the room bans: %s %d", String(F<int>(Vars(e), EV_NETNAME)), id,
+                got ? "swapped for" : "no other melee could be given, still", FilterSlotItem(pl, 3));
+    }
+}

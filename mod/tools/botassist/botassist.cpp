@@ -2980,6 +2980,20 @@ static void Rename(void* bot, const std::string& name)
 }
 
 static int TeamOf(void* e);
+
+// an order (follow, hold...) ends when the bot and whoever gave it are no longer on one team: a bot infected while it held a
+// spot stayed there as a zombie (issue #227)
+static void OrderTeamCheck(void* bot, BotState& st)
+{
+    if (!st.ordered || st.order == ORDER_INDEPENDENT || !st.commander || TeamOf(st.commander) == TeamOf(bot))
+        return;
+    st.ordered = false;
+    st.order = ORDER_INDEPENDENT;
+    st.path.clear();
+    static int reports = 0;
+    if (reports++ < 40)
+        Log("order: '%s' changed team: its order ends", String(F<int>(Vars(bot), EV_NETNAME)));
+}
 static bool HdJoker(void* e);  // modes/hidden.inl
 static bool HdOwns(void* bot); // modes/hidden.inl
 static void HiddenWatch();     // modes/hidden.inl
@@ -3068,6 +3082,7 @@ struct Command
 
 static void Drive(void* bot, BotState& st, Command& cmd, float dt)
 {
+    OrderTeamCheck(bot, st);
     unsigned char* v = Vars(bot);
     float now = Now();
     V3 pos = Origin(bot), eye = Eye(bot);
@@ -7122,6 +7137,7 @@ static void HookedStartFrame()
     {
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
+        GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
@@ -7290,6 +7306,7 @@ static void InstallRadioFilter(DWORD delta)
 // the view the game's AI chose this command.
 static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, float& side, unsigned short& buttons)
 {
+    OrderTeamCheck(bot, st);
     if (!st.ordered || st.order == ORDER_INDEPENDENT)
         return false;
     V3 pos = Origin(bot);
