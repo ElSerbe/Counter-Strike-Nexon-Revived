@@ -5314,7 +5314,7 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..9ecf5e2 100644
+index ad8d88a..b6073ec 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,12 @@
@@ -5330,7 +5330,24 @@ index ad8d88a..9ecf5e2 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -162,13 +165,31 @@ bool CItemManager::LoadRewards()
+@@ -18,6 +21,7 @@ using namespace std;
+ #define ITEM_REWARDS_VERSION 1
+ #define WEAPON_PAINTS_VERSION 1
+ 
++static void LoadEnhanceExpTable();
+ CItemManager g_ItemManager;
+ 
+ CItemManager::CItemManager() : CBaseManager("ItemManager", true, true)
+@@ -50,6 +54,8 @@ bool CItemManager::Init()
+ 		return false;
+ 	}
+ 
++	LoadEnhanceExpTable();
++
+ 	return true;
+ }
+ 
+@@ -162,13 +168,31 @@ bool CItemManager::LoadRewards()
  								rewardItem.selectID = rewardSelectID++;
  
  							rewardItem.itemID = stoi(iItem.key());
@@ -5363,7 +5380,7 @@ index ad8d88a..9ecf5e2 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +432,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +435,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -5387,7 +5404,7 @@ index ad8d88a..9ecf5e2 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,14 +650,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,14 +653,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -5405,7 +5422,7 @@ index ad8d88a..9ecf5e2 100644
  		OnDisassembleRequest(user, msg);
  		break;
  	}
-@@ -658,14 +699,26 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -658,14 +702,26 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	case ItemPacketType::LockItem:
  		OnLockItemRequest(user, msg);
  		break;
@@ -5432,7 +5449,7 @@ index ad8d88a..9ecf5e2 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +736,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +739,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -5447,7 +5464,7 @@ index ad8d88a..9ecf5e2 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -712,6 +773,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +776,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		return ITEM_ADD_DB_ERROR;
  
  	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
@@ -5455,7 +5472,7 @@ index ad8d88a..9ecf5e2 100644
  
  	if (itemWithSameID.m_nItemID)
  	{
-@@ -738,10 +800,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -738,10 +803,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -5467,7 +5484,7 @@ index ad8d88a..9ecf5e2 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -761,8 +822,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -761,8 +825,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  			CUserInventoryItem item;
  
@@ -5479,7 +5496,7 @@ index ad8d88a..9ecf5e2 100644
  
  			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
  				return ITEM_ADD_DB_ERROR;
-@@ -944,8 +1006,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -944,8 +1009,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	CUserInventoryItem item;
  	vector<CUserInventoryItem> items;
  
@@ -5491,7 +5508,7 @@ index ad8d88a..9ecf5e2 100644
  
  	// add new item to db
  	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
-@@ -1043,6 +1106,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1043,6 +1109,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  		if (duration < 0)
  			duration = 0;
@@ -5499,7 +5516,7 @@ index ad8d88a..9ecf5e2 100644
  
  		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  		if (itemID == 166) // PasswordBox
-@@ -1135,7 +1199,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1135,7 +1202,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  				itemInUse = 1;
  
  				CUserInventoryItem item;
@@ -5508,7 +5525,7 @@ index ad8d88a..9ecf5e2 100644
  			}
  
  			continue;
-@@ -1364,8 +1428,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1431,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -5519,7 +5536,7 @@ index ad8d88a..9ecf5e2 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1514,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1517,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -5528,7 +5545,7 @@ index ad8d88a..9ecf5e2 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1798,8 +1864,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1798,8 +1867,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -5539,7 +5556,7 @@ index ad8d88a..9ecf5e2 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2008,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2011,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -5548,12 +5565,35 @@ index ad8d88a..9ecf5e2 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,18 +2105,8 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2108,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
 -	switch (requestID)
--	{
++	// offline build: Login Supplies (0: the calendar, 1: the window's button collects today's item)
++	g_MissionManager.OnLoginSuppliesRequest(user, requestID);
++
++	return true;
++}
++
++// Enhancement EXP of each material, as the game's Enhance window works it out (GameUI FUN_102d6010) from the
++// table the server sends it (Data/Metadata_ReinforceItemsExp.bin, metadata 30):
++//  - materials with a fixed EXP (Normal/Special ENH Material, Perfect materials and parts, EXP 50/100/200);
++//  - weapon materials ("Crimson Hunter Exclusive Enhancement Material"...) count as their weapon: the grade's EXP,
++//    doubled when the weapon being enhanced is that weapon;
++//  - any other item: its grade's EXP, x (grade % / 100 x its own enhancement level) when enhanced, then doubled
++//    when it is the same weapon as the one being enhanced.
++struct EnhGradeExp { int exp = 0, perLevel = 0, sameItem = 0; };
++static std::vector<EnhGradeExp> s_EnhGradeExp;
++static std::map<int, int> s_EnhItemExp;
++static std::map<int, std::vector<int>> s_EnhWeaponMaterials; // material -> weapons it counts as
++
++static void LoadEnhanceExpTable()
++{
++	s_EnhGradeExp.clear(); s_EnhItemExp.clear(); s_EnhWeaponMaterials.clear();
++	FILE* f = fopen("Data/Metadata_ReinforceItemsExp.bin", "rb");
++	if (!f)
+ 	{
 -	case 0:
 -		Logger().Info("CItemManager::OnDailyRewardsRequest: received type 0\n");
 -		break;
@@ -5563,13 +5603,218 @@ index ad8d88a..9ecf5e2 100644
 -	default:
 -		Logger().Warn("CItemManager::OnDailyRewardsRequest: unknown request: %d\n", requestID);
 -		break;
--	}
-+	// offline build: Login Supplies (0: the calendar, 1: the window's button collects today's item)
-+	g_MissionManager.OnLoginSuppliesRequest(user, requestID);
++		Logger().Warn("Enhancement: Data/Metadata_ReinforceItemsExp.bin is missing, materials give no EXP\n");
++		return;
++	}
++	std::vector<unsigned char> b;
++	unsigned char buf[4096];
++	size_t n;
++	while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
++		b.insert(b.end(), buf, buf + n);
++	fclose(f);
++
++	size_t p = 1; // byte 0 is the metadata type
++	auto u8 = [&](int& v) { if (p + 1 > b.size()) return false; v = b[p]; p += 1; return true; };
++	auto u16 = [&](int& v) { if (p + 2 > b.size()) return false; v = b[p] | (b[p + 1] << 8); p += 2; return true; };
++	auto u32 = [&](int& v) { if (p + 4 > b.size()) return false; v = (int)(b[p] | (b[p + 1] << 8) | (b[p + 2] << 16) | ((unsigned)b[p + 3] << 24)); p += 4; return true; };
++	int count;
++	if (!u8(count))
++		return;
++	for (int i = 0; i < count; i++)
++	{
++		EnhGradeExp g;
++		if (!u32(g.exp) || !u16(g.perLevel) || !u16(g.sameItem))
++			return;
++		s_EnhGradeExp.push_back(g);
++	}
++	if (!u8(count))
++		return;
++	for (int i = 0; i < count; i++)
++	{
++		int id, exp;
++		if (!u16(id) || !u32(exp))
++			return;
++		s_EnhItemExp[id] = exp;
++	}
++	if (!u8(count))
++		return;
++	for (int i = 0; i < count; i++)
++	{
++		int weapon, material;
++		if (!u16(weapon) || !u16(material))
++			return;
++		s_EnhWeaponMaterials[material].push_back(weapon);
+ 	}
++	Logger().Info("Enhancement: %d grades, %d materials with a fixed EXP, %d weapon materials\n", (int)s_EnhGradeExp.size(), (int)s_EnhItemExp.size(), (int)s_EnhWeaponMaterials.size());
++}
  
- 	return true;
+-	return true;
++static int ItemGradeOf(int itemID)
++{
++	return g_pItemTable->GetCell<int>("ItemGrade", to_string(itemID));
++}
++
++static int EnhanceMaterialExp(const CUserInventoryItem& target, const CUserInventoryItem& material)
++{
++	auto fixed = s_EnhItemExp.find(material.m_nItemID);
++	if (fixed != s_EnhItemExp.end())
++		return fixed->second;
++
++	auto grade = [](int g) { return g >= 0 && g < (int)s_EnhGradeExp.size() ? s_EnhGradeExp[g] : EnhGradeExp(); };
++	double exp;
++
++	auto weapons = s_EnhWeaponMaterials.find(material.m_nItemID);
++	if (weapons != s_EnhWeaponMaterials.end())
++	{
++		// the weapon being enhanced if the material is made for it, else its best weapon
++		int weapon = 0;
++		bool same = false;
++		for (int w : weapons->second)
++		{
++			if (w == target.m_nItemID)
++			{
++				weapon = w;
++				same = true;
++				break;
++			}
++			if (!weapon || ItemGradeOf(w) > ItemGradeOf(weapon))
++				weapon = w;
++		}
++		EnhGradeExp g = grade(ItemGradeOf(weapon));
++		exp = g.exp;
++		if (same)
++			exp = (int)(exp * (g.sameItem / 100.0));
++		return (int)(exp + 0.5);
++	}
++
++	EnhGradeExp g = grade(ItemGradeOf(material.m_nItemID));
++	exp = g.exp;
++	if (material.m_nEnhancementLevel > 0)
++		exp = (int)(g.perLevel / 100.0 * material.m_nEnhancementLevel * exp);
++	if (material.m_nItemID == target.m_nItemID)
++		exp = (int)(exp * (g.sameItem / 100.0));
++	return (int)(exp + 0.5);
  }
-@@ -2859,6 +2915,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+ 
+ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector<CUserInventoryItem>& items)
+ {
+ 	if (!items.empty())
+ 	{
+-		static vector<int> itemsExp{0, 10, 20, 50, 100, 200, 500};
+ 		int totalExp = 0;
+ 
+ 		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
+@@ -2068,40 +2236,16 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+ 
+ 		for (auto& i : items)
+ 		{
+-			int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(i.m_nItemID));
+-			switch (i.m_nItemID)
+-			{
+-			case 8481: // WeaponReinforceExp100
+-				grade = 4;
+-				break;
+-			case 8482: // WeaponReinforceExp200
+-				grade = 5;
+-				break;
+-			case 8566: // WeaponReinforceExp50
+-				grade = 3;
+-				break;
+-			}
+-
+-			if (!grade)
+-			{
+-				string targetItemName = g_pItemTable->GetCell<string>("Name", to_string(targetItem.m_nItemID));
+-				string enhName = g_pItemTable->GetCell<string>("Name", to_string(i.m_nItemID));
+-				if (enhName.find("Enh") == 0)
+-				{
+-					g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), "this material is under dev");
+-					// TODO: get itemID of original weapon from enhance material (like Enhbuffm4 -> buffm4 -> 809)
+-					//grade = g_pItemTable->GetRowValueByItemName<int>("Grade", enhName.substr(3));
+-				}
+-			}
+-
+-			totalExp += (int)(i.m_nEnhancementLevel ? itemsExp[grade] * i.m_nEnhancementLevel * 1.4 : itemsExp[grade]);
+-			if (targetItem.m_nItemID == i.m_nItemID)
+-				totalExp *= 2; // multiply by 2 exp if target item and material item are the same
++			int exp = EnhanceMaterialExp(targetItem, i);
++			Logger().Info("Enhancement: material %d (+%d) gives %d EXP to %d\n", i.m_nItemID, i.m_nEnhancementLevel, exp, targetItem.m_nItemID);
++			totalExp += exp;
+ 
+ 			OnItemUse(user, i); // used as exp for target item
+ 		}
+ 
+-		targetItem.m_nEnhancementExp += totalExp > expToUpgrade ? expToUpgrade : totalExp; // wrong???
++		targetItem.m_nEnhancementExp += totalExp;
++		if (targetItem.m_nEnhancementExp > expToUpgrade)
++			targetItem.m_nEnhancementExp = expToUpgrade;
+ 		if (targetItem.m_nEnhancementExp > 0)
+ 		{
+ 			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
+@@ -2366,7 +2510,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+ 		for (int i = 0; i < EXPMaterialCount; i++)
+ 		{
+ 			CUserInventoryItem item;
+-			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(msg->ReadUInt16()), targetItem);
++			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(msg->ReadUInt16()), item);
+ 			if (!item.m_nSlot)
+ 			{
+ 				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
+@@ -2378,52 +2522,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+ 			int unk = msg->ReadUInt8();
+ 		}
+ 
+-		if (items.size())
+-		{
+-			static vector<int> itemsExp{0, 10, 20, 50, 100, 200, 500};
+-			int totalExp = 0;
+-			for (auto& i : items)
+-			{
+-				int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(i.m_nItemID));
+-				if (!grade)
+-				{
+-					switch (i.m_nItemID)
+-					{
+-					case 8481: // WeaponReinforceExp100
+-						grade = 4;
+-						break;
+-					case 8482: // WeaponReinforceExp200
+-						grade = 5;
+-						break;
+-					case 8566: // WeaponReinforceExp50
+-						grade = 3;
+-						break;
+-					}
+-				}
+-
+-				totalExp += (int)(i.m_nEnhancementLevel ? itemsExp[grade] * i.m_nEnhancementLevel * 1.4 : itemsExp[grade]);
+-				if (targetItem.m_nItemID == i.m_nItemID)
+-					totalExp *= 2; // multiply by 2 exp if target item and material item are the same
+-
+-				OnItemUse(user, i); // used as exp for target item
+-			}
+-
+-			int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
+-			vector<int> row = m_pReinforceMaxExpTable->GetRow<int>(to_string(targetItem.m_nEnhancementLevel));
+-			int expToUpgrade = row[grade];
+-
+-			targetItem.m_nEnhancementExp += totalExp > expToUpgrade ? expToUpgrade : totalExp; // wrong???
+-			if (targetItem.m_nEnhancementExp > 0)
+-			{
+-				g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
+-
+-				vector<CUserInventoryItem> items;
+-				targetItem.PushItem(items, targetItem);
+-
+-				// update client inventory
+-				g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
+-			}
+-		}
++		InsertExp(user, targetItem, items);
+ 
+ 		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
+ 
+@@ -2859,6 +2958,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -5701,7 +5946,7 @@ index ad8d88a..9ecf5e2 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3055,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3098,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
