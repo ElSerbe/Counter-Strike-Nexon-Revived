@@ -16619,7 +16619,7 @@ index 0000000..a9c58b6
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..7215c2e
+index 0000000..dac2bc2
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
 @@ -0,0 +1,95 @@
@@ -16635,7 +16635,7 @@ index 0000000..7215c2e
 +// Data/ZSRift.json
 +struct ZSRiftRules
 +{
-+	int dailyExpMax = 1500;
++	int dailyExpMax = 4500;
 +	int maxLevel = 20;
 +	// cost of a trait's next level, as the client computes it: round(costBase * (costRate / 1000) ^ level / 10) * 10
 +	// with level the one bought (1 for the first): 952 / 1050 make the first one 1000, then about 5% more each
