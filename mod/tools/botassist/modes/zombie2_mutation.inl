@@ -13,7 +13,8 @@
 //     classes the player owns (player +0x2171 + class, 27 flags): a new player owns only 0, 12, 13 and 18..21 and the
 //     draw leaves out 12, 13, 18..20 and 22..26, so bots were always Regular or class 21. Bots get every flag first
 //     (the draw still applies the mode's own rules: FUN_1144cb30 and vfunc 0x4cc), once the zombie skill table has
-//     rows (LoadZombieSkillTable: without it some classes' skills crashed the game);
+//     rows (LoadZombieSkillTable: without it some classes' skills crashed the game); 2 picks in 19 ask for Lilith or
+//     Metatron by name instead (issue #224);
 //   - a zombie bot with a human in sight within 700 u uses its skill now and then (G; sometimes its second one, which
 //     only some classes have, at some evolution levels);
 //   - a human bot with a zombie within 350 u uses its first skill (sprint where the mode has it) now and then.
@@ -124,7 +125,21 @@ static void ZB2BotThink(void* bot)
         {
             if (g_zbSkillRows)
                 memset(p + 0x2171, 1, 27);
-            FakeCommand(bot, "selzmb", "random");
+            // Lilith (class 13) and Metatron (12), issue #224: "random" never draws them, so a bot sometimes asks for
+            // one by name (hw.dll's class list has them once apply_patches.py ran; without that the name isn't found,
+            // the game keeps the class and marks the pick as made: the pick is undone and "random" sent instead)
+            int special = g_zbSkillRows && rand() % 19 < 2 ? 13 - rand() % 2 : 0;
+            if (special)
+            {
+                FakeCommand(bot, "selzmb", special == 13 ? "teleportzb" : "revivalzb");
+                if ((signed char)p[0x218e] != special)
+                {
+                    p[0x2e39] = 0;
+                    special = 0;
+                }
+            }
+            if (!special)
+                FakeCommand(bot, "selzmb", "random");
             static int reports = 0;
             if (reports++ < 40)
                 Log("ZB2: zombie bot '%s' picks a random class: now class %d", name, (signed char)p[0x218e]);

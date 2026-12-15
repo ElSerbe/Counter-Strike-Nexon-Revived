@@ -1184,6 +1184,50 @@ PATCHES += [
     ),
 ]
 
+# Lilith (teleportzb, class 13) and Metatron (revivalzb, class 12) in the zombie class menu (issue #224). hw.dll's
+# class list (entries of 9 dwords: ordinal, #name, image key, model key, command, 1, item id, class, lock) holds 18
+# entries at 0x2e28c90 (count 0x2e28f60), "random" last; Lilith and Metatron sit right after it as a list of their own
+# (0x2e28f18, count 0x2e28f64, read only through 0x254e850) with no command and no item. The menu (client.dll
+# 0x280dbe1) lists entries 0..count-2 (the random button comes first, from 0x2806f60) whose item the player owns, and
+# sends "selzmb <command>"; mp.dll finds the class by that command in the same list (vfunc 0x84) and needs only its
+# owned flag (classes 12 and 13 are owned from the start). Now: Lilith and Metatron are entries 17 and 18 with their
+# image key as command (as "random" has) and items 9907/9908 (Item.csv, owned by everyone: DefaultItems), random is
+# entry 19, count 20; 0x254e850 points at entries 17-18, so the small list keeps its two entries. Pointers keep their
+# relocation slots (every pointer field of the three entries has one).
+_ZCLASS_ENTRIES = 0x2E28EF4
+PATCHES += [
+    (
+        "hw.dll",
+        _ZCLASS_ENTRIES,
+        bytes.fromhex("12000000b818c00264f7b502cc18c00264f7b502010000000000000000000000ff000000"    # 17 random
+                      "01000000d818c002f00bbf02f418c0025b23cd0201000000000000000d000000ff000000"    # 18 teleportzb
+                      "020000000019c002cc0bbf021c19c0025b23cd0201000000000000000c000000ff000000"    # 19 revivalzb
+                      "12000000"),                                                                  # count 18
+        bytes.fromhex("01000000d818c002f00bbf02f418c002f00bbf0201000000b32600000d000000ff000000"    # 17 teleportzb
+                      "020000000019c002cc0bbf021c19c002cc0bbf0201000000b42600000c000000ff000000"    # 18 revivalzb
+                      "12000000b818c00264f7b502cc18c00264f7b502010000000000000000000000ff000000"    # 19 random
+                      "14000000"),                                                                  # count 20
+        "Zombie classes: Lilith and Metatron in the class list (commands, items 9907/9908), random last",
+    ),
+    (
+        "hw.dll",
+        0x0254E859,
+        bytes.fromhex("8d0485188fe202"),        # lea eax,[eax*4+0x2e28f18]
+        bytes.fromhex("8d0485f48ee202"),        # lea eax,[eax*4+0x2e28ef4]
+        "Zombie classes: the Lilith/Metatron list follows them to entries 17-18",
+    ),
+    # mp.dll 0x1144d170 (rules vfunc 0x184, from the player's spawn) turned a player of class 12, 13, 18-20 or 22-26
+    # back into class 1 (or 0) unless the mode allows those: a Lilith or Metatron zombie respawned as a Light zombie.
+    # Classes 12 and 13 now stay (18-20 and 22-26 still go back).
+    (
+        "mp.dll",
+        0x1144D2BD,
+        bytes.fromhex("74163c0c7412"),          # je reset (13); cmp al,0xc; je reset (12)
+        bytes.fromhex("90903c0c9090"),
+        "Zombie classes: Lilith and Metatron stay after a respawn",
+    ),
+]
+
 # Random Rule's Big Head Mode (rule 28) closed the game on a listen server: the server (mp.dll 0x10794fb6, 0x1079835d)
 # puts each player's head size in SharedDataMgr's list (vfunc 0x634, hw.dll 0x25b5ef0: ids 0x455eb00, sizes 0x455ea00,
 # count 0x455ec00; emptied when a round's rules are set, vfunc 0x628 -> 0x62c). hw.dll's hitbox test 0x2461720 grows
