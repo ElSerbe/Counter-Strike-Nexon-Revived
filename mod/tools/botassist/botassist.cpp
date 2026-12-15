@@ -9563,6 +9563,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 
 #include "room_settings_button.inl"
 #include "family_button.inl"
+#include "craft_page.inl"
 #include "shop_redirect.inl"
 
 // "call <page manager>" in the button's branch becomes "jmp stub"; the stub jumps back past the page call
@@ -10199,6 +10200,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookAiSettingsButton(ui);
             HookExtraSettingsButton();
             HookViewBenefitsButton();
+            HookMakePage();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");

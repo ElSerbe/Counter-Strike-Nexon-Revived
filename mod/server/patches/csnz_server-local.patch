@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..2a57b32 100644
+index b5e72be..95ed2f1 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,20 @@ endif()
+@@ -38,6 +38,21 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -17,13 +17,14 @@ index b5e72be..2a57b32 100644
 +target_sources(PROJECTNAME PRIVATE "manager/supplyboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/skillperks.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/crafting.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familynet.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +70,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +71,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -32,7 +33,7 @@ index b5e72be..2a57b32 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +90,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +91,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -41,7 +42,7 @@ index b5e72be..2a57b32 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +166,8 @@ if (MSVC)
+@@ -148,6 +167,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -2311,6 +2312,1098 @@ index 530382d..11669c6 100644
  	categories[category]->itemId[slot] = modItem;
  
  	SaveClassModInfo(user, itemslot, info);
+diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
+new file mode 100644
+index 0000000..10d4eec
+--- /dev/null
++++ b/src/manager/crafting.cpp
+@@ -0,0 +1,1034 @@
++// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
++#include "crafting.h"
++#include "itemmanager.h"
++#include "userdatabase.h"
++#include "warbondmanager.h"
++#include "serverinstance.h"
++#include "csvtable.h"
++#include "interface/iuser.h"
++#include "user/userinventoryitem.h"
++#include "main.h"
++#include "packetmanager.h"
++#include "common/utils.h"
++
++#include <fstream>
++#include <random>
++#include <map>
++#include <vector>
++#include <array>
++#include <sstream>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	struct Durable { int item = 0, minDays = 1, maxDays = 1, fee = 0, permanentPercent = 0; };
++
++	struct Rules
++	{
++		int firstBlueprint = 5015;
++		vector<string> ranks{ "s", "a", "b", "c", "d", "e" };
++		vector<int> successPercent{ 100, 90, 75, 60, 45, 30 };
++		map<int, vector<int>> weapons; // grade 1-6 -> weapon item ids
++		vector<Durable> durables;
++		int luckyItem = 5201, luckyBonus = 20, recycleItem = 5202;
++		int combineCount = 3, combineFee = 0;
++		// disassembly: blueprint ranks S..E weighted by the item's ItemGrade (0-8), Durable tiers weighted by kind
++		map<int, vector<int>> rankWeights;
++		vector<int> durablePermanent{ 0, 10, 30, 30, 20, 10 }, durablePeriod{ 40, 35, 20, 5, 0, 0 }, durableOther{ 60, 30, 10, 0, 0, 0 };
++		struct PartsTier { int tier = 0, min = 3; double success = 0; vector<double> bonus; };
++		vector<PartsTier> partsTiers;
++		map<int, int> partTier;                 // part item -> weaponparts.csv tier
++		map<int, vector<int>> partsOfTier;      // tier -> part items that exist in Item.csv
++		struct Recipe { int id = 0, result = 0, count = 1, days = 0; vector<array<int, 3>> materials; };
++		map<int, Recipe> recipes;               // Data/Synthesis.csv
++		struct AscendRow { int item = 0, chain = 0, material = 0, level = 0, polishMax = 0, polishCount = 0, type = 1; };
++		map<int, AscendRow> ascend;             // Data/WeaponAscend.csv
++		map<int, vector<int>> ascendMaxExp;     // Metadata_Unk57.bin: type -> EXP to ascend from each level
++		vector<int> polishMaxExp;               // EXP for a polishing step, by the sum of attribute levels
++		vector<pair<int, int>> ascendExpRolls{ { 10, 40 }, { 20, 30 }, { 30, 20 }, { 50, 10 } };
++		int normalEnh = 5203, specialEnh = 5204, enhPercent = 25, specialEnhPercent = 25, otherBlueprintPercent = 50;
++		bool loaded = false;
++	} g_Rules;
++
++	mt19937& Rng()
++	{
++		static mt19937 rng(random_device{}());
++		return rng;
++	}
++
++	int Roll(int lo, int hi)
++	{
++		if (hi < lo)
++			swap(lo, hi);
++		return uniform_int_distribution<int>(lo, hi)(Rng());
++	}
++
++	// blueprint item -> grade (1-6) and rank index (0 = S ... 5 = E), or false
++	bool BlueprintOf(int itemID, int& grade, int& rank)
++	{
++		int n = itemID - g_Rules.firstBlueprint;
++		int ranks = (int)g_Rules.ranks.size();
++		if (n < 0 || n >= 6 * ranks)
++			return false;
++		grade = n / ranks + 1;
++		rank = n % ranks;
++		return true;
++	}
++
++	int BlueprintItem(int grade, int rank)
++	{
++		return g_Rules.firstBlueprint + (grade - 1) * (int)g_Rules.ranks.size() + rank;
++	}
++
++	int DurableIndex(int itemID)
++	{
++		for (size_t i = 0; i < g_Rules.durables.size(); i++)
++			if (g_Rules.durables[i].item == itemID)
++				return (int)i;
++		return -1;
++	}
++
++	// the player's stacks of an item and how many they hold in all
++	int Owned(IUser* user, int itemID, vector<CUserInventoryItem>* stacks = nullptr)
++	{
++		vector<CUserInventoryItem> items;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), itemID, items);
++		int count = 0;
++		for (auto& i : items)
++			count += max(1, i.m_nCount);
++		if (stacks)
++			*stacks = items;
++		return count;
++	}
++
++	// uses up `count` of an item (stack by stack); a single item (no count) is removed
++	bool Consume(IUser* user, int itemID, int count)
++	{
++		vector<CUserInventoryItem> stacks;
++		if (Owned(user, itemID, &stacks) < count)
++			return false;
++		for (auto& s : stacks)
++		{
++			if (count <= 0)
++				break;
++			if (s.m_nCount <= 0)
++			{
++				g_ItemManager.RemoveItem(user->GetID(), user, s);
++				count--;
++				continue;
++			}
++			int take = min(count, s.m_nCount);
++			if (g_ItemManager.OnItemUse(user, s, take))
++				count -= take;
++		}
++		return count <= 0;
++	}
++
++	int Points(IUser* user)
++	{
++		return (int)user->GetCharacter(UFLAG_LOW_POINTS).points;
++	}
++
++	json ItemJson(int itemID, int count = -1)
++	{
++		json j = { { "id", itemID }, { "name", g_WarbondManager.ItemName(itemID) } };
++		if (count >= 0)
++			j["count"] = count;
++		return j;
++	}
++
++
++	// an index picked by weights (all 0: -1)
++	int Weighted(const vector<int>& w)
++	{
++		int total = 0;
++		for (int x : w)
++			total += max(0, x);
++		if (total <= 0)
++			return -1;
++		int r = Roll(1, total);
++		for (size_t i = 0; i < w.size(); i++)
++		{
++			r -= max(0, w[i]);
++			if (r <= 0)
++				return (int)i;
++		}
++		return -1;
++	}
++
++	int ItemCell(int itemID, const char* column)
++	{
++		string key = to_string(itemID);
++		if (g_pItemTable->GetRowIdx(key) < 0)
++			return 0;
++		return g_pItemTable->GetCell<int>(column, key);
++	}
++
++	string ItemClassName(int itemID)
++	{
++		string key = to_string(itemID);
++		if (g_pItemTable->GetRowIdx(key) < 0)
++			return "";
++		return g_pItemTable->GetCell<string>("ClassName", key);
++	}
++
++	void AddReward(map<int, int>& rewards, int itemID, int count = 1)
++	{
++		if (itemID > 0 && count > 0)
++			rewards[itemID] += count;
++	}
++
++	// what one disassembled item (or one batch of a countable item) gives
++	void DisassemblyRewards(const CUserInventoryItem& item, map<int, int>& rewards)
++	{
++		int category = ItemCell(item.m_nItemID, "Category");
++		int grade = min(8, max(0, ItemCell(item.m_nItemID, "ItemGrade")));
++		string cls = ItemClassName(item.m_nItemID);
++		bool weapon = cls == "Equipment" && ((category >= 1 && category <= 6) || category == 11);
++		bool permanent = item.m_nExpiryDate == 0;
++		auto blueprint = [&](int g) {
++			auto w = g_Rules.rankWeights.find(g);
++			int rank = Weighted(w != g_Rules.rankWeights.end() ? w->second : vector<int>{ 0, 0, 10, 30, 30, 30 });
++			if (rank >= 0)
++				AddReward(rewards, BlueprintItem(Roll(1, 6), rank));
++		};
++		auto durable = [&](const vector<int>& weights) {
++			int tier = Weighted(weights);
++			if (tier >= 0 && tier < (int)g_Rules.durables.size())
++				AddReward(rewards, g_Rules.durables[tier].item);
++		};
++		if (weapon)
++		{
++			blueprint(grade);
++			durable(permanent ? g_Rules.durablePermanent : g_Rules.durablePeriod);
++			if (Roll(1, 100) <= g_Rules.enhPercent)
++				AddReward(rewards, g_Rules.normalEnh);
++			if (grade >= 4 && Roll(1, 100) <= g_Rules.specialEnhPercent)
++				AddReward(rewards, g_Rules.specialEnh);
++		}
++		else if (category == 7 || category == 12)
++		{
++			// characters and costumes
++			durable(permanent ? g_Rules.durablePeriod : g_Rules.durableOther);
++			if (Roll(1, 100) <= g_Rules.otherBlueprintPercent)
++				blueprint(min(grade, 2));
++		}
++		else if (category == 13)
++			AddReward(rewards, g_Rules.normalEnh); // weapon parts
++		else if (Roll(1, 100) <= 50)
++			durable(g_Rules.durableOther);
++		else
++			AddReward(rewards, g_Rules.normalEnh);
++	}
++
++	json Build(IUser* user)
++	{
++		json blueprints = json::array();
++		for (int grade = 1; grade <= 6; grade++)
++			for (int rank = 0; rank < (int)g_Rules.ranks.size(); rank++)
++			{
++				int id = BlueprintItem(grade, rank);
++				int n = Owned(user, id);
++				json b = ItemJson(id, n);
++				b["grade"] = grade;
++				b["rank"] = g_Rules.ranks[rank];
++				b["success"] = rank < (int)g_Rules.successPercent.size() ? g_Rules.successPercent[rank] : 0;
++				blueprints.push_back(b);
++			}
++		json durables = json::array();
++		for (auto& d : g_Rules.durables)
++		{
++			json j = ItemJson(d.item, Owned(user, d.item));
++			j["minDays"] = d.minDays;
++			j["maxDays"] = d.maxDays;
++			j["fee"] = d.fee;
++			j["permanentPercent"] = d.permanentPercent;
++			durables.push_back(j);
++		}
++		json weapons = json::object();
++		for (auto& w : g_Rules.weapons)
++		{
++			json list = json::array();
++			for (int id : w.second)
++				list.push_back(ItemJson(id));
++			weapons[to_string(w.first)] = list;
++		}
++		return {
++			{ "points", Points(user) },
++			{ "blueprints", blueprints },
++			{ "durables", durables },
++			{ "weapons", weapons },
++			{ "lucky", ItemJson(g_Rules.luckyItem, Owned(user, g_Rules.luckyItem)) },
++			{ "luckyBonus", g_Rules.luckyBonus },
++			{ "recycle", ItemJson(g_Rules.recycleItem, Owned(user, g_Rules.recycleItem)) },
++			{ "combineCount", g_Rules.combineCount },
++			{ "combineFee", g_Rules.combineFee },
++		};
++	}
++
++	json Craft(IUser* user, const json& in, int& status)
++	{
++		auto fail = [&](int code, const string& message) { status = code; return json{ { "error", message } }; };
++		int blueprint = in.value("blueprint", 0), durable = in.value("durable", 0);
++		bool lucky = in.value("lucky", false), recycle = in.value("recycle", false);
++		int grade, rank;
++		if (!BlueprintOf(blueprint, grade, rank))
++			return fail(400, "Pick a Combat Blueprint.");
++		int di = DurableIndex(durable);
++		if (di < 0)
++			return fail(400, "Pick a Durable.");
++		const Durable& d = g_Rules.durables[di];
++		auto weapons = g_Rules.weapons.find(grade);
++		if (weapons == g_Rules.weapons.end() || weapons->second.empty())
++			return fail(500, "This blueprint has no weapons.");
++		if (Owned(user, blueprint) < 1)
++			return fail(409, "You don't have this blueprint.");
++		if (Owned(user, durable) < 1)
++			return fail(409, "You don't have this Durable.");
++		if (lucky && Owned(user, g_Rules.luckyItem) < 1)
++			return fail(409, "You don't have a Lucky Craftsman recipe.");
++		if (recycle && Owned(user, g_Rules.recycleItem) < 1)
++			return fail(409, "You don't have a Recycling recipe.");
++		if (Points(user) < d.fee)
++			return fail(409, "Not enough points.");
++
++		int chance = rank < (int)g_Rules.successPercent.size() ? g_Rules.successPercent[rank] : 0;
++		if (lucky)
++			chance = min(100, chance + g_Rules.luckyBonus);
++		bool success = Roll(1, 100) <= chance;
++
++		int weapon = 0, days = 0;
++		if (success)
++		{
++			weapon = weapons->second[Roll(0, (int)weapons->second.size() - 1)];
++			days = d.permanentPercent > 0 && Roll(1, 100) <= d.permanentPercent ? 0 : Roll(d.minDays, d.maxDays);
++			int added = g_ItemManager.AddItem(user->GetID(), user, weapon, 1, days);
++			if (added == ITEM_ADD_INVENTORY_FULL)
++				return fail(409, "Your inventory is full.");
++			if (added != ITEM_ADD_SUCCESS)
++				return fail(500, "Couldn't add the weapon.");
++		}
++
++		// the recipes are used either way; the blueprint and the Durable come back after a failure with Recycling
++		if (lucky)
++			Consume(user, g_Rules.luckyItem, 1);
++		if (recycle)
++			Consume(user, g_Rules.recycleItem, 1);
++		bool returned = !success && recycle;
++		if (!returned)
++		{
++			Consume(user, blueprint, 1);
++			Consume(user, durable, 1);
++		}
++		if (d.fee)
++			user->UpdatePoints(-d.fee);
++
++		Logger().Info("Crafting: user %d, blueprint %d (grade %d, %d%%) + durable %d%s%s -> %s %d for %d days, fee %d\n",
++			user->GetID(), blueprint, grade, chance, durable, lucky ? " + lucky" : "", recycle ? " + recycle" : "",
++			success ? "weapon" : "failed", weapon, days, d.fee);
++
++		json out = Build(user);
++		out["result"] = { { "success", success }, { "chance", chance }, { "returned", returned } };
++		if (success)
++		{
++			out["result"]["item"] = ItemJson(weapon);
++			out["result"]["days"] = days;
++		}
++		return out;
++	}
++
++	json Combine(IUser* user, const json& in, int& status)
++	{
++		auto fail = [&](int code, const string& message) { status = code; return json{ { "error", message } }; };
++		int item = in.value("item", 0), next = 0;
++		int grade, rank;
++		if (BlueprintOf(item, grade, rank))
++		{
++			if (rank == 0)
++				return fail(409, "[S] blueprints are the best rank already.");
++			next = BlueprintItem(grade, rank - 1);
++		}
++		else
++		{
++			int di = DurableIndex(item);
++			if (di < 0)
++				return fail(400, "Only blueprints and Durables can be combined.");
++			if (di + 1 >= (int)g_Rules.durables.size())
++				return fail(409, "This Durable is the best one already.");
++			next = g_Rules.durables[di + 1].item;
++		}
++		if (Owned(user, item) < g_Rules.combineCount)
++			return fail(409, "You need " + to_string(g_Rules.combineCount) + " of them.");
++		if (Points(user) < g_Rules.combineFee)
++			return fail(409, "Not enough points.");
++		int added = g_ItemManager.AddItem(user->GetID(), user, next, 1, 0);
++		if (added == ITEM_ADD_INVENTORY_FULL)
++			return fail(409, "Your inventory is full.");
++		if (added != ITEM_ADD_SUCCESS)
++			return fail(500, "Couldn't add the item.");
++		Consume(user, item, g_Rules.combineCount);
++		if (g_Rules.combineFee)
++			user->UpdatePoints(-g_Rules.combineFee);
++		Logger().Info("Crafting: user %d combined %d x %d -> %d\n", user->GetID(), g_Rules.combineCount, item, next);
++		json out = Build(user);
++		out["result"] = { { "success", true }, { "item", ItemJson(next) } };
++		return out;
++	}
++}
++
++bool Crafting::Load()
++{
++	ifstream f("Data/Crafting.json");
++	json cfg = json::parse(f, nullptr, false);
++	if (!cfg.is_object())
++	{
++		Logger().Warn("Crafting: couldn't load Data/Crafting.json, crafting is off\n");
++		return false;
++	}
++	Rules r;
++	json bp = cfg.value("blueprints", json::object());
++	r.firstBlueprint = bp.value("firstItem", r.firstBlueprint);
++	if (bp.contains("ranks"))
++		r.ranks = bp["ranks"].get<vector<string>>();
++	if (bp.contains("successPercent"))
++		r.successPercent = bp["successPercent"].get<vector<int>>();
++	json weaponLists = cfg.value("weapons", json::object());
++	for (auto& w : weaponLists.items())
++		r.weapons[atoi(w.key().c_str())] = w.value().get<vector<int>>();
++	json durables = cfg.value("durables", json::array());
++	for (auto& d : durables)
++		r.durables.push_back({ d.value("item", 0), d.value("minDays", 1), d.value("maxDays", 1), d.value("fee", 0), d.value("permanentPercent", 0) });
++	r.luckyItem = cfg.value("luckyItem", r.luckyItem);
++	r.luckyBonus = cfg.value("luckyBonusPercent", r.luckyBonus);
++	r.recycleItem = cfg.value("recycleItem", r.recycleItem);
++	json combine = cfg.value("combine", json::object());
++	r.combineCount = max(2, combine.value("count", r.combineCount));
++	r.combineFee = combine.value("fee", r.combineFee);
++	json dis = cfg.value("disassemble", json::object());
++	json rankWeights = dis.value("rankWeightsByGrade", json::object());
++	for (auto& w : rankWeights.items())
++		r.rankWeights[atoi(w.key().c_str())] = w.value().get<vector<int>>();
++	if (dis.contains("durablePermanent"))
++		r.durablePermanent = dis["durablePermanent"].get<vector<int>>();
++	if (dis.contains("durablePeriod"))
++		r.durablePeriod = dis["durablePeriod"].get<vector<int>>();
++	if (dis.contains("durableOther"))
++		r.durableOther = dis["durableOther"].get<vector<int>>();
++	r.normalEnh = dis.value("normalEnhItem", r.normalEnh);
++	r.specialEnh = dis.value("specialEnhItem", r.specialEnh);
++	r.enhPercent = dis.value("normalEnhPercent", r.enhPercent);
++	r.specialEnhPercent = dis.value("specialEnhPercent", r.specialEnhPercent);
++	r.otherBlueprintPercent = dis.value("costumeBlueprintPercent", r.otherBlueprintPercent);
++	json parts = cfg.value("partsCombine", json::object());
++	json tiers = parts.value("tiers", json::array());
++	for (auto& t : tiers)
++	{
++		Rules::PartsTier pt;
++		pt.tier = t.value("tier", 0);
++		pt.min = t.value("min", 3);
++		pt.success = t.value("successPercent", 0.0);
++		if (t.contains("bonusPercent"))
++			pt.bonus = t["bonusPercent"].get<vector<double>>();
++		r.partsTiers.push_back(pt);
++	}
++	auto csvRows = [](const char* path) {
++		vector<vector<string>> rows;
++		ifstream f(path);
++		string line;
++		while (getline(f, line))
++		{
++			if (line.empty() || line[0] == ';')
++				continue;
++			if (!line.empty() && line.back() == '\r')
++				line.pop_back();
++			// fields: commas outside quotes
++			vector<string> cells;
++			string cell;
++			bool quoted = false;
++			for (char ch : line)
++			{
++				if (ch == '"')
++					quoted = !quoted;
++				else if (ch == ',' && !quoted)
++				{
++					cells.push_back(cell);
++					cell.clear();
++				}
++				else
++					cell += ch;
++			}
++			cells.push_back(cell);
++			rows.push_back(cells);
++		}
++		return rows;
++	};
++	for (auto& row : csvRows("Data/weaponparts.csv"))
++	{
++		if (row.size() < 2 || !atoi(row[0].c_str()) || !atoi(row[1].c_str()))
++			continue;
++		int id = atoi(row[0].c_str()), tier = atoi(row[1].c_str());
++		r.partTier[id] = tier;
++		if (g_pItemTable->GetRowIdx(to_string(id)) >= 0)
++			r.partsOfTier[tier].push_back(id);
++	}
++	for (auto& row : csvRows("Data/WeaponAscend.csv"))
++	{
++		if (row.size() < 7 || !atoi(row[0].c_str()))
++			continue;
++		Rules::AscendRow a;
++		a.item = atoi(row[0].c_str());
++		a.chain = atoi(row[1].c_str());
++		a.material = atoi(row[2].c_str());
++		a.level = atoi(row[3].c_str());
++		a.polishMax = atoi(row[4].c_str());
++		a.polishCount = atoi(row[5].c_str());
++		a.type = atoi(row[6].c_str());
++		r.ascend[a.item] = a;
++	}
++	{
++		// u8 57, u8 n types x {u8 type, u16 n, n x u32 EXP}, u16 m, m x u32 polishing EXP (hw FUN_02652b60 case 0x39)
++		ifstream f("Data/Metadata_Unk57.bin", ios::binary);
++		vector<unsigned char> d((istreambuf_iterator<char>(f)), istreambuf_iterator<char>());
++		size_t o = 0;
++		auto u8 = [&]() { return o < d.size() ? d[o++] : 0; };
++		auto u16 = [&]() { int v = u8(); return v | (u8() << 8); };
++		auto u32 = [&]() { int v = u16(); return v | (u16() << 16); };
++		if (u8() == 57)
++		{
++			int types = u8();
++			for (int t = 0; t < types && o < d.size(); t++)
++			{
++				int type = u8(), n = u16();
++				for (int i = 0; i < n; i++)
++					r.ascendMaxExp[type].push_back(u32());
++			}
++			int m = u16();
++			for (int i = 0; i < m && o < d.size(); i++)
++				r.polishMaxExp.push_back(u32());
++		}
++	}
++	json asc = cfg.value("ascend", json::object());
++	if (asc.contains("expRolls"))
++	{
++		r.ascendExpRolls.clear();
++		json rolls = asc["expRolls"];
++		for (auto& x : rolls)
++			r.ascendExpRolls.push_back({ x[0].get<int>(), x[1].get<int>() });
++	}
++	for (auto& row : csvRows("Data/Synthesis.csv"))
++	{
++		if (row.size() < 4 || !atoi(row[0].c_str()))
++			continue;
++		Rules::Recipe rec;
++		rec.id = atoi(row[0].c_str());
++		rec.result = atoi(row[1].c_str());
++		rec.count = max(1, atoi(row[2].c_str()));
++		rec.days = atoi(row[3].c_str());
++		for (size_t i = 4; i + 2 < row.size() + 1 && i + 1 < row.size(); i += 3)
++		{
++			int id = atoi(row[i].c_str()), n = atoi(row[i + 1].c_str());
++			int single = i + 2 < row.size() ? atoi(row[i + 2].c_str()) : 1;
++			if (id && n)
++				rec.materials.push_back({ id, n, single });
++		}
++		if (rec.result && !rec.materials.empty())
++			r.recipes[rec.id] = rec;
++	}
++	r.loaded = true;
++	g_Rules = r;
++	size_t weapons = 0;
++	for (auto& w : r.weapons)
++		weapons += w.second.size();
++	Logger().Info("Crafting: %d blueprint grades (%d weapons), %d Durables, %d synthesis recipes, %d part grades, %d ascend weapons (%d EXP tables)\n", (int)r.weapons.size(), (int)weapons, (int)r.durables.size(), (int)r.recipes.size(), (int)r.partsOfTier.size(), (int)r.ascend.size(), (int)r.ascendMaxExp.size());
++	return true;
++}
++
++json Crafting::Api(IUser* user, const string& method, const string& body, int& status)
++{
++	if (!g_Rules.loaded)
++	{
++		status = 503;
++		return { { "error", "Crafting is off (Data/Crafting.json is missing)." } };
++	}
++	if (method != "POST")
++		return Build(user);
++	json in = json::parse(body, nullptr, false);
++	if (!in.is_object())
++	{
++		status = 400;
++		return { { "error", "Invalid request." } };
++	}
++	string action = in.value("action", "");
++	if (action == "craft")
++		return Craft(user, in, status);
++	if (action == "combine")
++		return Combine(user, in, status);
++	status = 400;
++	return { { "error", "Unknown action." } };
++}
++
++void Crafting::OnDisassembleRequest(IUser* user, CReceivePacket* msg)
++{
++	int count = msg->ReadUInt16();
++	map<int, int> rewards;
++	int done = 0;
++	for (int i = 0; i < count && i < 200; i++)
++	{
++		int inventoryType = msg->ReadUInt8();
++		int slot = msg->ReadUInt16();
++		int quantity = (int)msg->ReadUInt32();
++
++		CUserInventoryItem item;
++		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(slot), item);
++		if (!item.m_nSlot || !item.m_nItemID)
++		{
++			Logger().Warn("Disassembly: user %d, no item in slot %d (type %d)\n", user->GetID(), slot, inventoryType);
++			continue;
++		}
++		int minimum = max(1, ItemCell(item.m_nItemID, "DisReward1"));
++		if (!ItemCell(item.m_nItemID, "DisReward1") || item.m_nLockStatus || item.m_nInUse)
++		{
++			Logger().Warn("Disassembly: user %d, item %d in slot %d can't be disassembled\n", user->GetID(), item.m_nItemID, slot);
++			continue;
++		}
++
++		int batches = 1;
++		if (item.m_nCount > 0)
++		{
++			// a stack: the quantity asked for, in batches of the item's minimum
++			quantity = min(max(quantity, 1), item.m_nCount);
++			batches = quantity / minimum;
++			if (batches <= 0)
++				continue;
++			quantity = batches * minimum;
++			if (!g_ItemManager.OnItemUse(user, item, quantity))
++				continue;
++		}
++		else if (!g_ItemManager.RemoveItem(user->GetID(), user, item))
++			continue;
++
++		for (int b = 0; b < batches && b < 100; b++)
++			DisassemblyRewards(item, rewards);
++		done++;
++		Logger().Info("Disassembly: user %d took apart item %d (slot %d, %d batch%s)\n", user->GetID(), item.m_nItemID, slot, batches, batches == 1 ? "" : "es");
++	}
++
++	RewardNotice notice = {};
++	notice.status = true;
++	string list;
++	for (auto& r : rewards)
++	{
++		if (g_ItemManager.AddItem(user->GetID(), user, r.first, r.second, 0) != ITEM_ADD_SUCCESS)
++		{
++			Logger().Warn("Disassembly: user %d couldn't get %d x %d (inventory full?)\n", user->GetID(), r.second, r.first);
++			continue;
++		}
++		notice.items.push_back({ 0, r.first, r.second, 0, 0, 0, 0 });
++		list += va(" %dx%d", r.second, r.first);
++	}
++	Logger().Info("Disassembly: user %d, %d item%s ->%s\n", user->GetID(), done, done == 1 ? "" : "s", list.c_str());
++	if (done)
++		g_PacketManager.SendUMsgRewardNotice(user->GetExtendedSocket(), notice, "Disassembly",
++			rewards.empty() ? "Nothing came out of it." : "You received the following items from disassembly. Use Combat Blueprints and Durables on the Craft page (Use on a blueprint in your inventory).", false);
++}
++
++void Crafting::OnSynthesisRequest(IUser* user, CReceivePacket* msg)
++{
++	int recipeID = msg->ReadUInt8();
++	int n = msg->ReadUInt8();
++	vector<int> slots;
++	for (int i = 0; i < n && i < 32; i++)
++	{
++		msg->ReadUInt8(); // inventory type
++		slots.push_back(msg->ReadUInt16());
++	}
++	auto fail = [&](int error, const char* why) {
++		Logger().Warn("Synthesis: user %d, recipe %d: %s\n", user->GetID(), recipeID, why);
++		g_PacketManager.SendItemSynthesisResult(user->GetExtendedSocket(), 0, error);
++	};
++	auto it = g_Rules.recipes.find(recipeID);
++	if (it == g_Rules.recipes.end())
++		return fail(1, "no such recipe");
++	const Rules::Recipe& rec = it->second;
++
++	// every material: enough of it (a "duplicates only" material needs one more than it uses: the player keeps one)
++	for (auto& m : rec.materials)
++	{
++		int need = m[1] + (m[2] == 0 ? 1 : 0);
++		if (Owned(user, m[0]) < need)
++			return fail(1, "not enough materials");
++	}
++	int added = g_ItemManager.AddItem(user->GetID(), user, rec.result, rec.count, rec.days);
++	if (added == ITEM_ADD_INVENTORY_FULL)
++		return fail(2, "inventory full");
++	if (added != ITEM_ADD_SUCCESS)
++		return fail(1, "couldn't add the item");
++
++	for (auto& m : rec.materials)
++	{
++		// a weapon used as a material: one that isn't equipped, the client's pick first
++		int left = m[1];
++		for (int slot : slots)
++		{
++			if (left <= 0)
++				break;
++			CUserInventoryItem item;
++			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(slot), item);
++			if (item.m_nItemID != m[0] || item.m_nCount > 0)
++				continue;
++			if (g_ItemManager.RemoveItem(user->GetID(), user, item))
++				left--;
++		}
++		if (left > 0)
++			Consume(user, m[0], left);
++	}
++	Logger().Info("Synthesis: user %d made %d x %d (recipe %d)\n", user->GetID(), rec.count, rec.result, recipeID);
++	g_PacketManager.SendItemSynthesisResult(user->GetExtendedSocket(), 1, 0);
++}
++
++void Crafting::OnPartsCombineRequest(IUser* user, CReceivePacket* msg)
++{
++	int n = msg->ReadUInt8();
++	vector<int> slots;
++	for (int i = 0; i < n && i < 16; i++)
++		slots.push_back(msg->ReadUInt16());
++	int repeat = max(1, min(50, (int)msg->ReadUInt8()));
++
++	vector<pair<int, int>> results;
++	// the parts for one combination: the client's picks the first time, then the same count of that grade
++	vector<CUserInventoryItem> parts;
++	for (int slot : slots)
++	{
++		CUserInventoryItem item;
++		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(slot), item);
++		if (item.m_nItemID && g_Rules.partTier.count(item.m_nItemID))
++			parts.push_back(item);
++	}
++	if (parts.empty())
++	{
++		Logger().Warn("Parts combine: user %d sent no parts\n", user->GetID());
++		return;
++	}
++	int tier = 99;
++	for (auto& p : parts)
++		tier = min(tier, g_Rules.partTier[p.m_nItemID]);
++	const Rules::PartsTier* rule = nullptr;
++	for (auto& t : g_Rules.partsTiers)
++		if (t.tier == tier)
++			rule = &t;
++	int count = (int)parts.size();
++
++	for (int round = 0; round < repeat && rule; round++)
++	{
++		if (round > 0)
++		{
++			// the next round: parts of the same grade from the inventory (not equipped, not locked)
++			parts.clear();
++			vector<CUserInventoryItem> all;
++			for (int id : g_Rules.partsOfTier[tier])
++			{
++				vector<CUserInventoryItem> items;
++				g_UserDatabase.GetInventoryItemsByID(user->GetID(), id, items);
++				for (auto& i : items)
++					if (!i.m_nLockStatus && !i.m_nInUse && (int)parts.size() < count)
++						parts.push_back(i);
++			}
++			if ((int)parts.size() < count)
++				break;
++		}
++		int sameTier = 0;
++		double chance = rule->success;
++		for (auto& p : parts)
++		{
++			int t = g_Rules.partTier[p.m_nItemID];
++			if (t > tier)
++				continue; // can't happen: the grade is the lowest one
++			if (t == tier && sameTier < rule->min)
++			{
++				sameTier++;
++				continue;
++			}
++			if (t >= 1 && t <= (int)rule->bonus.size())
++				chance += rule->bonus[t - 1];
++		}
++		if (sameTier < rule->min)
++		{
++			Logger().Warn("Parts combine: user %d, only %d parts of grade %d\n", user->GetID(), sameTier, tier);
++			break;
++		}
++		bool success = uniform_real_distribution<double>(0, 100)(Rng()) < chance;
++		int rewardTier = success ? tier + 1 : tier;
++		auto pool = g_Rules.partsOfTier.find(rewardTier);
++		if (pool == g_Rules.partsOfTier.end() || pool->second.empty())
++			break;
++		int reward = pool->second[Roll(0, (int)pool->second.size() - 1)];
++
++		for (auto& p : parts)
++		{
++			if (p.m_nCount > 1)
++				g_ItemManager.OnItemUse(user, p, 1);
++			else
++				g_ItemManager.RemoveItem(user->GetID(), user, p);
++		}
++		if (g_ItemManager.AddItem(user->GetID(), user, reward, 1, 0) != ITEM_ADD_SUCCESS)
++		{
++			Logger().Warn("Parts combine: user %d couldn't get part %d (inventory full?)\n", user->GetID(), reward);
++			break;
++		}
++		// the game slot of the new part: the newest copy of that item
++		vector<CUserInventoryItem> got;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), reward, got);
++		int slot = 0, best = -1;
++		for (auto& g : got)
++			if (g.m_nSlot > best)
++			{
++				best = g.m_nSlot;
++				slot = g.GetGameSlot();
++			}
++		results.push_back({ success ? 6 : 7, slot });
++		Logger().Info("Parts combine: user %d, %d parts of grade %d (%.2f%%) -> %s, part %d\n", user->GetID(), count, tier, chance, success ? "success" : "failure", reward);
++	}
++	if (results.empty())
++	{
++		// "PARTS_SYSTEM_ERROR0" style answer: nothing was combined
++		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), 0, 0);
++		return;
++	}
++	g_PacketManager.SendItemPartsCombineResult(user->GetExtendedSocket(), results);
++}
++
++// ---------------------------------------------------------------- Weapon Ascend
++namespace
++{
++	// Data/WeaponAscendState.json: {"<user>": {"<slot>": [item, exp, polish]}}; the item id guards against a slot reused
++	json g_AscendState;
++	bool g_AscendLoaded = false;
++	const char* kAscendStateFile = "Data/WeaponAscendState.json";
++
++	json& AscendState()
++	{
++		if (!g_AscendLoaded)
++		{
++			g_AscendLoaded = true;
++			ifstream f(kAscendStateFile);
++			g_AscendState = json::parse(f, nullptr, false);
++			if (!g_AscendState.is_object())
++				g_AscendState = json::object();
++		}
++		return g_AscendState;
++	}
++
++	void SaveAscendState()
++	{
++		ofstream f(kAscendStateFile);
++		f << AscendState().dump(1);
++	}
++
++	void GetAscend(int userID, const CUserInventoryItem& item, int& exp, int& polish)
++	{
++		exp = polish = 0;
++		json& st = AscendState();
++		string u = to_string(userID), s = to_string(item.m_nSlot);
++		if (!st.contains(u) || !st[u].contains(s))
++			return;
++		json& e = st[u][s];
++		if (!e.is_array() || e.size() < 3 || e[0].get<int>() != item.m_nItemID)
++			return;
++		exp = e[1].get<int>();
++		polish = e[2].get<int>();
++	}
++
++	void SetAscend(int userID, const CUserInventoryItem& item, int exp, int polish)
++	{
++		json& st = AscendState();
++		string u = to_string(userID), s = to_string(item.m_nSlot);
++		if (!exp && !polish)
++		{
++			if (st.contains(u))
++				st[u].erase(s);
++		}
++		else
++			st[u][s] = { item.m_nItemID, exp, polish };
++		SaveAscendState();
++	}
++
++	int PolishSum(int polish, int count)
++	{
++		int sum = 0;
++		for (int i = 0; i < count && i < 8; i++)
++			sum += (polish >> (4 * i)) & 0xf;
++		return sum;
++	}
++
++	// the EXP this weapon needs for its next step (ascend, or polishing at the last stage); 0 = nothing left to do
++	int AscendNeed(const Rules::AscendRow& row, int polish)
++	{
++		if (row.polishMax >= 1)
++		{
++			int sum = PolishSum(polish, row.polishCount);
++			if (sum >= row.polishMax * row.polishCount || sum >= (int)g_Rules.polishMaxExp.size())
++				return 0;
++			return g_Rules.polishMaxExp[sum];
++		}
++		auto t = g_Rules.ascendMaxExp.find(row.type);
++		if (t == g_Rules.ascendMaxExp.end() || row.level < 0 || row.level >= (int)t->second.size())
++			return 0;
++		return t->second[row.level];
++	}
++
++	// the inventory item at a game slot, refreshed to the client
++	void Resend(IUser* user, const CUserInventoryItem& item)
++	{
++		vector<CUserInventoryItem> items{ item };
++		g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
++	}
++
++	int NewestSlotOf(IUser* user, int itemID, CUserInventoryItem* out = nullptr)
++	{
++		vector<CUserInventoryItem> got;
++		g_UserDatabase.GetInventoryItemsByID(user->GetID(), itemID, got);
++		int slot = 0, best = -1;
++		for (auto& g : got)
++			if (g.m_nSlot > best)
++			{
++				best = g.m_nSlot;
++				slot = g.GetGameSlot();
++				if (out)
++					*out = g;
++			}
++		return slot;
++	}
++}
++
++void Crafting::AscendValues(int userID, const CUserInventoryItem& item, int& exp, int& polish)
++{
++	exp = polish = 0;
++	if (!userID || !g_Rules.ascend.count(item.m_nItemID))
++		return;
++	GetAscend(userID, item, exp, polish);
++}
++
++void Crafting::OnAscendRequest(IUser* user, CReceivePacket* msg)
++{
++	int type = msg->ReadUInt8();
++	auto socket = user->GetExtendedSocket();
++	if (type == 3)
++	{
++		// history: u16 from, u16 to -> sub 6: u16 n (none kept), u16 total
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Item);
++		reply->BuildHeader();
++		reply->WriteUInt8(0x1c);
++		reply->WriteUInt8(6);
++		reply->WriteUInt16(0);
++		reply->WriteUInt16(0);
++		socket->Send(reply);
++		return;
++	}
++	int errorSub = type == 0 ? 1 : type == 1 ? 3 : 5;
++	msg->ReadUInt8(); // inventory type
++	int weaponSlot = msg->ReadUInt16();
++	CUserInventoryItem weapon;
++	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), weapon.GameSlotToSlot(weaponSlot), weapon);
++	auto rowIt = g_Rules.ascend.find(weapon.m_nItemID);
++	auto fail = [&](const char* why) {
++		Logger().Warn("Weapon Ascend: user %d, type %d, weapon %d (slot %d): %s\n", user->GetID(), type, weapon.m_nItemID, weaponSlot, why);
++		g_PacketManager.SendItemAscendReply(socket, errorSub, 0);
++	};
++	if (!weapon.m_nItemID || rowIt == g_Rules.ascend.end())
++		return fail("not an ascend weapon");
++	const Rules::AscendRow& row = rowIt->second;
++	int exp, polish;
++	GetAscend(user->GetID(), weapon, exp, polish);
++	int need = AscendNeed(row, polish);
++
++	if (type == 0)
++	{
++		msg->ReadUInt8();
++		int materialSlot = msg->ReadUInt16();
++		int count = msg->ReadUInt16();
++		CUserInventoryItem material;
++		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), material.GameSlotToSlot(materialSlot), material);
++		if (!material.m_nItemID || material.m_nItemID != row.material)
++		{
++			// the client's slot may be any stack of the material: use what the player owns
++			if (Owned(user, row.material) <= 0)
++				return fail("no material");
++		}
++		if (!need)
++			return fail("nothing left to gain");
++		count = min(max(count, 1), Owned(user, row.material));
++		vector<int> gains;
++		vector<int> weights;
++		for (auto& r : g_Rules.ascendExpRolls)
++			weights.push_back(r.second);
++		int before = exp;
++		for (int i = 0; i < count && exp < need; i++)
++		{
++			int pick = Weighted(weights);
++			int gain = pick >= 0 ? g_Rules.ascendExpRolls[pick].first : 10;
++			gains.push_back(gain);
++			exp = min(need, exp + gain);
++		}
++		if (gains.empty())
++			return fail("no EXP gained");
++		Consume(user, row.material, (int)gains.size());
++		SetAscend(user->GetID(), weapon, exp, polish);
++		Resend(user, weapon);
++		Logger().Info("Weapon Ascend: user %d, weapon %d: %d material%s %d -> %d EXP (of %d)\n", user->GetID(), weapon.m_nItemID, (int)gains.size(), gains.size() == 1 ? "" : "s", before, exp, need);
++		g_PacketManager.SendItemAscendExp(socket, before, exp, row.material, gains);
++		return;
++	}
++
++	if (type == 1)
++	{
++		if (row.polishMax >= 1 || !need || exp < need)
++			return fail("not enough EXP to ascend");
++		const Rules::AscendRow* next = nullptr;
++		for (auto& a : g_Rules.ascend)
++			if (a.second.chain == row.chain && a.second.level == row.level + 1)
++				next = &a.second;
++		if (!next)
++			return fail("no next stage");
++		int days = 0;
++		if (weapon.m_nExpiryDate)
++			days = weapon.m_nExpiryDate < CSO_EXPIRY_DATE_MIN ? weapon.m_nExpiryDate // days, not started yet
++				: max(1, (weapon.m_nExpiryDate - (int)g_pServerInstance->GetCurrentTime()) / 1440 + 1); // minutes
++		if (g_ItemManager.AddItem(user->GetID(), user, next->item, 1, days) != ITEM_ADD_SUCCESS)
++			return fail("couldn't add the next weapon (inventory full?)");
++		SetAscend(user->GetID(), weapon, 0, 0);
++		g_ItemManager.RemoveItem(user->GetID(), user, weapon);
++		int slot = NewestSlotOf(user, next->item);
++		Logger().Info("Weapon Ascend: user %d ascended %d -> %d (stage %d, slot %d, %d days)\n", user->GetID(), weapon.m_nItemID, next->item, next->level, slot, days);
++		g_PacketManager.SendItemAscendReply(socket, 2, slot);
++		return;
++	}
++
++	if (type == 2)
++	{
++		if (row.polishMax < 1 || !need || exp < need)
++			return fail("not enough EXP to polish");
++		vector<int> open;
++		for (int i = 0; i < row.polishCount && i < 8; i++)
++			if (((polish >> (4 * i)) & 0xf) < row.polishMax)
++				open.push_back(i);
++		if (open.empty())
++			return fail("fully polished");
++		int attr = open[Roll(0, (int)open.size() - 1)];
++		int before = polish;
++		polish += 1 << (4 * attr);
++		SetAscend(user->GetID(), weapon, 0, polish);
++		Resend(user, weapon);
++		Logger().Info("Weapon Ascend: user %d polished %d: attribute %d, %08x -> %08x\n", user->GetID(), weapon.m_nItemID, attr, before, polish);
++		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Item);
++		reply->BuildHeader();
++		reply->WriteUInt8(0x1c);
++		reply->WriteUInt8(4);
++		reply->WriteUInt32(before);
++		reply->WriteUInt32(polish);
++		socket->Send(reply);
++		return;
++	}
++	fail("unknown request");
++}
+diff --git a/src/manager/crafting.h b/src/manager/crafting.h
+new file mode 100644
+index 0000000..2eac61d
+--- /dev/null
++++ b/src/manager/crafting.h
+@@ -0,0 +1,46 @@
++#pragma once
++
++#include "nlohmann/json.hpp"
++#include <string>
++#include <vector>
++
++class IUser;
++class CReceivePacket;
++class CUserInventoryItem;
++
++// Offline build: the classic Craft (manager/crafting.cpp, Data/Crafting.json, page web/craft).
++// This client has no Crafting or Material Assembly tab any more: GameUI.dll's ItemFarm builds only Enhance, Ascend,
++// Class Modding, Synthesis, Parts, Parts Combine, Paint and Disassemble, and hw.dll's two senders (its interface
++// vtable 0x2c02000 slots 49/50, FUN_025594a0 / FUN_02559490) were emptied to "ret 4". So both live in the web page:
++//  - craft: 1 Combat Blueprint FabPlan<grade 1-6><rank S-E> (5015-5050) + 1 Durable (5101-5106) + optional
++//    Lucky Craftsman (5201, better odds) and Recycling (5202, materials back on failure) + a points fee ->
++//    a random weapon of the blueprint's grade for the Durable's days (S never fails);
++//  - combine: 3 blueprints of a grade and rank -> 1 of the next rank (E->D->...->S); 3 Durables -> 1 of the next tier.
++namespace Crafting
++{
++	bool Load();
++
++	// /api/craft: GET -> what the player owns and the rules; POST {"action": "craft", "blueprint", "durable",
++	// "lucky", "recycle"} or {"action": "combine", "item"}
++	nlohmann::json Api(IUser* user, const std::string& method, const std::string& body, int& status);
++
++	// Item 7 from the inventory's Disassemble tab (CItemDisAssemDlgV2, GameUI FUN_10549960): u16 count, then per item
++	// u8 inventory type, u16 game slot, u32 quantity. The dialog waits for nothing: it refreshes from the inventory,
++	// so the items go, the rewards come (Data/Crafting.json "disassemble") and a reward notice lists them.
++	void OnDisassembleRequest(IUser* user, CReceivePacket* msg);
++
++	// Item 0x1d from the Synthesis tab (CItemSynthesisDlg, GameUI FUN_1054a3f0): u8 recipe (Data/Synthesis.csv), u8 n,
++	// n x {u8 inventory type, u16 game slot} (the slots of the materials, no counts). Reply Item 0x1d u8 result, u8 error.
++	void OnSynthesisRequest(IUser* user, CReceivePacket* msg);
++
++	// Item 21 sub 3 from the Combine Parts tab (CWeaponPartsCombineDlg, GameUI FUN_1054ba20): u8 n, n x u16 part game slot,
++	// u8 repeat count. Reply: Item 21 list of {u8 6 success / 7 failure, u16 slot of the part received, string}.
++	void OnPartsCombineRequest(IUser* user, CReceivePacket* msg);
++
++	// Item 0x1c from the Weapon Ascend tab (CWeaponAscendDlg): u8 type (0 materials -> EXP, 1 ascend, 2 polishing,
++	// 3 history), then for 0-2 u8 inventory type + u16 weapon game slot, and for 0 u8 + u16 material slot + u16 count.
++	void OnAscendRequest(IUser* user, CReceivePacket* msg);
++
++	// the two trailing u32 of an inventory item: ascend EXP and polishing levels (0 for every other item)
++	void AscendValues(int userID, const CUserInventoryItem& item, int& exp, int& polish);
++}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
 index 0000000..5ad3946
@@ -5314,12 +6407,13 @@ index 691d0c7..056f0a4 100644
  };
  
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..b6073ec 100644
+index ad8d88a..80a6112 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
-@@ -1,9 +1,12 @@
+@@ -1,9 +1,13 @@
 +#include "bingomanager.h"
 +#include "skillperks.h"
++#include "crafting.h"
  #include "itemmanager.h"
  
  #include "serverinstance.h"
@@ -5330,7 +6424,7 @@ index ad8d88a..b6073ec 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -18,6 +21,7 @@ using namespace std;
+@@ -18,6 +22,7 @@ using namespace std;
  #define ITEM_REWARDS_VERSION 1
  #define WEAPON_PAINTS_VERSION 1
  
@@ -5338,7 +6432,7 @@ index ad8d88a..b6073ec 100644
  CItemManager g_ItemManager;
  
  CItemManager::CItemManager() : CBaseManager("ItemManager", true, true)
-@@ -50,6 +54,8 @@ bool CItemManager::Init()
+@@ -50,6 +55,8 @@ bool CItemManager::Init()
  		return false;
  	}
  
@@ -5347,7 +6441,7 @@ index ad8d88a..b6073ec 100644
  	return true;
  }
  
-@@ -162,13 +168,31 @@ bool CItemManager::LoadRewards()
+@@ -162,13 +169,31 @@ bool CItemManager::LoadRewards()
  								rewardItem.selectID = rewardSelectID++;
  
  							rewardItem.itemID = stoi(iItem.key());
@@ -5380,7 +6474,7 @@ index ad8d88a..b6073ec 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +435,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +436,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -5404,7 +6498,7 @@ index ad8d88a..b6073ec 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,14 +653,17 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,15 +654,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -5418,16 +6512,24 @@ index ad8d88a..b6073ec 100644
  		break;
  	case ItemPacketType::Disassemble:
  	{
+-		OnDisassembleRequest(user, msg);
 +		LogItemPacketBytes("disassembly (type 7)", msg);
- 		OnDisassembleRequest(user, msg);
++		Crafting::OnDisassembleRequest(user, msg); // offline build: rewards (manager/crafting.cpp)
  		break;
  	}
-@@ -658,14 +702,26 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+ 	case ItemPacketType::ReqTattooEquip:
+@@ -658,14 +703,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	case ItemPacketType::LockItem:
  		OnLockItemRequest(user, msg);
  		break;
 +	case ItemPacketType::SkillPerkEquip: // offline build: the perk window / perk tab (skillperks.h)
 +		SkillPerks::OnEquipRequest(user, msg);
++		break;
++	case 28: // offline build: Weapon Ascend tab (crafting.h)
++		Crafting::OnAscendRequest(user, msg);
++		break;
++	case 29: // offline build: Item Synthesis tab (crafting.h)
++		Crafting::OnSynthesisRequest(user, msg);
 +		break;
  	default:
  		Logger().Warn("Packet_Item type %d is not implemented\n", type);
@@ -5449,7 +6551,7 @@ index ad8d88a..b6073ec 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +739,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +746,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -5464,7 +6566,7 @@ index ad8d88a..b6073ec 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -712,6 +776,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +783,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		return ITEM_ADD_DB_ERROR;
  
  	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
@@ -5472,7 +6574,7 @@ index ad8d88a..b6073ec 100644
  
  	if (itemWithSameID.m_nItemID)
  	{
-@@ -738,10 +803,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -738,10 +810,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
  	// Category: 1 - pistols, 2 - shotguns, 3 - SMG, 4 - rifle, 5 - machine guns, 6 - equipment,  7 - class, 12 - costume, 13 - weapon parts, 
@@ -5484,7 +6586,7 @@ index ad8d88a..b6073ec 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -761,8 +825,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -761,8 +832,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  			CUserInventoryItem item;
  
@@ -5496,7 +6598,7 @@ index ad8d88a..b6073ec 100644
  
  			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
  				return ITEM_ADD_DB_ERROR;
-@@ -944,8 +1009,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -944,8 +1016,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	CUserInventoryItem item;
  	vector<CUserInventoryItem> items;
  
@@ -5508,7 +6610,7 @@ index ad8d88a..b6073ec 100644
  
  	// add new item to db
  	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
-@@ -1043,6 +1109,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1043,6 +1116,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  		if (duration < 0)
  			duration = 0;
@@ -5516,7 +6618,7 @@ index ad8d88a..b6073ec 100644
  
  		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  		if (itemID == 166) // PasswordBox
-@@ -1135,7 +1202,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1135,7 +1209,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  				itemInUse = 1;
  
  				CUserInventoryItem item;
@@ -5525,7 +6627,7 @@ index ad8d88a..b6073ec 100644
  			}
  
  			continue;
-@@ -1364,8 +1431,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1438,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -5536,7 +6638,7 @@ index ad8d88a..b6073ec 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1450,6 +1517,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,6 +1524,8 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -5545,7 +6647,7 @@ index ad8d88a..b6073ec 100644
  	case 676:
  	{
  		CUserInventoryItem targetItem;
-@@ -1798,8 +1867,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1798,8 +1874,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -5556,7 +6658,7 @@ index ad8d88a..b6073ec 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2011,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2018,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -5565,7 +6667,7 @@ index ad8d88a..b6073ec 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,27 +2108,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2115,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -5605,7 +6707,7 @@ index ad8d88a..b6073ec 100644
 -		break;
 +		Logger().Warn("Enhancement: Data/Metadata_ReinforceItemsExp.bin is missing, materials give no EXP\n");
 +		return;
-+	}
+ 	}
 +	std::vector<unsigned char> b;
 +	unsigned char buf[4096];
 +	size_t n;
@@ -5644,7 +6746,7 @@ index ad8d88a..b6073ec 100644
 +		if (!u16(weapon) || !u16(material))
 +			return;
 +		s_EnhWeaponMaterials[material].push_back(weapon);
- 	}
++	}
 +	Logger().Info("Enhancement: %d grades, %d materials with a fixed EXP, %d weapon materials\n", (int)s_EnhGradeExp.size(), (int)s_EnhItemExp.size(), (int)s_EnhWeaponMaterials.size());
 +}
  
@@ -5704,7 +6806,7 @@ index ad8d88a..b6073ec 100644
  		int totalExp = 0;
  
  		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
-@@ -2068,40 +2236,16 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+@@ -2068,40 +2243,16 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
  
  		for (auto& i : items)
  		{
@@ -5751,7 +6853,7 @@ index ad8d88a..b6073ec 100644
  		if (targetItem.m_nEnhancementExp > 0)
  		{
  			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
-@@ -2366,7 +2510,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2366,7 +2517,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  		for (int i = 0; i < EXPMaterialCount; i++)
  		{
  			CUserInventoryItem item;
@@ -5760,7 +6862,7 @@ index ad8d88a..b6073ec 100644
  			if (!item.m_nSlot)
  			{
  				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
-@@ -2378,52 +2522,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2378,52 +2529,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  			int unk = msg->ReadUInt8();
  		}
  
@@ -5814,7 +6916,17 @@ index ad8d88a..b6073ec 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2859,6 +2958,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2779,6 +2885,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+ 		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
+ 		break;
+ 	}
++	case 3: // offline build: the Combine Parts tab (crafting.h)
++		Crafting::OnPartsCombineRequest(user, msg);
++		break;
+ 	default:
+ 		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
+ 		break;
+@@ -2859,6 +2968,131 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -5946,7 +7058,7 @@ index ad8d88a..b6073ec 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3098,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3108,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -8118,13 +9230,14 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..b6158c5 100644
+index 0defb02..35ecd16 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
-@@ -1,10 +1,15 @@
+@@ -1,10 +1,16 @@
 +#include <map>
 +#include <set>
  #include "packetmanager.h"
++#include "crafting.h"
 +#include "usermanager.h"
 +#include "transfer.h"
  #include "serverinstance.h"
@@ -8137,7 +9250,7 @@ index 0defb02..b6158c5 100644
  
  #include "common/net/netdefs.h"
  #include "common/utils.h"
-@@ -313,8 +318,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+@@ -313,8 +319,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
  	socket->Send(msg);
  }
  
@@ -8154,7 +9267,7 @@ index 0defb02..b6158c5 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
-@@ -372,7 +385,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -372,7 +386,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -8163,7 +9276,7 @@ index 0defb02..b6158c5 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -381,8 +394,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -381,8 +395,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  	socket->Send(msg);
  }
  
@@ -8191,7 +9304,7 @@ index 0defb02..b6158c5 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  
-@@ -568,6 +599,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +600,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8213,7 +9326,7 @@ index 0defb02..b6158c5 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -577,18 +623,39 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
+@@ -577,18 +624,41 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8237,6 +9350,8 @@ index 0defb02..b6158c5 100644
 +
 +void CPacketManager::SendInventoryItems(IExtendedSocket* socket, int packetID, const vector<CUserInventoryItem>& items, int curSlot)
 +{
++	IUser* ascendUserPtr = g_UserManager.GetUserBySocket(socket);
++	int ascendUser = ascendUserPtr ? ascendUserPtr->GetID() : 0;
 +	// Inventory (154) starts with a u32 the client reads only for that packet
 +	bool lead = packetID == PacketId::Inventory;
  	int itemsToSend = (int)items.size();
@@ -8255,7 +9370,23 @@ index 0defb02..b6158c5 100644
  		msg->WriteUInt16(0); // items count
  
  		for (int i = itemStart; i < itemsToSend; i++)
-@@ -671,7 +738,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -654,9 +724,12 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+ 					buf.writeUInt16_LE(0);
+ 				}
+ 
+-				// more unk shit
+-				buf.writeUInt32_LE(0); // unk
+-				buf.writeUInt32_LE(0); // unk
++				// offline build: Weapon Ascend EXP (hw item record +0x84, GameUI item vfunc 0x168) and polishing levels
++				// (+0x88, vfunc 0x16c: 4 bits per attribute), kept in Data/WeaponAscendState.json (manager/crafting.cpp)
++				int ascendExp = 0, polish = 0;
++				Crafting::AscendValues(ascendUser, item, ascendExp, polish);
++				buf.writeUInt32_LE(ascendExp);
++				buf.writeUInt32_LE(polish);
+ 			}
+ 
+ 			if ((buf.getBuffer().size() + msg->GetData().getBuffer().size()) > PACKET_MAX_SIZE)
+@@ -671,7 +744,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  			buf.clear();
  		}
  
@@ -8264,7 +9395,7 @@ index 0defb02..b6158c5 100644
  		msg->SetOverride(true);
  		msg->WriteUInt16(itemSent);
  		msg->SetOverride(false);
-@@ -696,6 +763,24 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
+@@ -696,6 +769,24 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
  		msg->WriteUInt8(0);
  	}
  	socket->Send(msg);
@@ -8289,7 +9420,7 @@ index 0defb02..b6158c5 100644
  }
  
  void CPacketManager::SendVersion(IExtendedSocket* socket, int result)
-@@ -892,7 +977,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +983,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8298,7 +9429,7 @@ index 0defb02..b6158c5 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +1019,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +1025,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -8331,7 +9462,7 @@ index 0defb02..b6158c5 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1625,7 +1729,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1735,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8340,7 +9471,7 @@ index 0defb02..b6158c5 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1923,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1929,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -8424,7 +9555,72 @@ index 0defb02..b6158c5 100644
  
  	socket->Send(msg);
  }
-@@ -2036,6 +2160,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -1974,6 +2104,64 @@ void CPacketManager::SendItemPartCheck(IExtendedSocket* socket, int slot, int pa
+ 	socket->Send(msg);
+ }
+ 
++// Item 0x1d (Item Synthesis, GameUI CItemSynthesisDlg listener slot 7 FUN_1054e780): u8 result (1 = made), u8 error
++// (2 = inventory full, else a general error)
++void CPacketManager::SendItemSynthesisResult(IExtendedSocket* socket, int result, int error)
++{
++	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
++	msg->BuildHeader();
++	msg->WriteUInt8(0x1d);
++	msg->WriteUInt8(result);
++	msg->WriteUInt8(error);
++	socket->Send(msg);
++}
++
++// Item 21 list (Parts Combine, CWeaponPartsCombineDlg listener slot 3 FUN_105507a0): u8 n, n x {u8 code (6 success,
++// 7 failure), u16 game slot of the part received, string}; the client looks the part up in its inventory
++void CPacketManager::SendItemPartsCombineResult(IExtendedSocket* socket, const std::vector<std::pair<int, int>>& codeAndSlot)
++{
++	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
++	msg->BuildHeader();
++	msg->WriteUInt8(21);
++	msg->WriteUInt8((int)codeAndSlot.size());
++	for (auto& r : codeAndSlot)
++	{
++		msg->WriteUInt8(r.first);
++		msg->WriteUInt16(r.second);
++		msg->WriteString("");
++	}
++	socket->Send(msg);
++}
++
++// Item 0x1c sub 0 (Weapon Ascend, EXP from materials, listener slot 4 FUN_10550d30): u32 EXP before, u32 after,
++// u16 material item, u16 n, n x u8 EXP each material gave
++void CPacketManager::SendItemAscendExp(IExtendedSocket* socket, int expBefore, int expAfter, int materialItemID, const std::vector<int>& expPerMaterial)
++{
++	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
++	msg->BuildHeader();
++	msg->WriteUInt8(0x1c);
++	msg->WriteUInt8(0);
++	msg->WriteUInt32(expBefore);
++	msg->WriteUInt32(expAfter);
++	msg->WriteUInt16(materialItemID);
++	msg->WriteUInt16((int)expPerMaterial.size());
++	for (int e : expPerMaterial)
++		msg->WriteUInt8(e);
++	socket->Send(msg);
++}
++
++// Item 0x1c other subs: 2 = ascended (u16 the new weapon), 1/3/5/7 = #CSO_WeaponAscend_Error_<sub> (no body)
++void CPacketManager::SendItemAscendReply(IExtendedSocket* socket, int sub, int value)
++{
++	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
++	msg->BuildHeader();
++	msg->WriteUInt8(0x1c);
++	msg->WriteUInt8(sub);
++	if (sub == 2)
++		msg->WriteUInt16(value);
++	socket->Send(msg);
++}
++
+ void CPacketManager::SendItemGachapon(IExtendedSocket* socket, int gachaponItem)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
+@@ -2036,6 +2224,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -8437,7 +9633,7 @@ index 0defb02..b6158c5 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2231,26 +2361,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2425,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	}
  }
  
@@ -8527,7 +9723,7 @@ index 0defb02..b6158c5 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +2918,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +2982,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -8536,7 +9732,7 @@ index 0defb02..b6158c5 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3120,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3184,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -8545,7 +9741,7 @@ index 0defb02..b6158c5 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3158,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3222,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -8554,7 +9750,7 @@ index 0defb02..b6158c5 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3230,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3294,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -8617,7 +9813,7 @@ index 0defb02..b6158c5 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3355,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3419,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -8646,7 +9842,7 @@ index 0defb02..b6158c5 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3400,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3464,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -8659,7 +9855,7 @@ index 0defb02..b6158c5 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3427,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3491,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -8681,7 +9877,7 @@ index 0defb02..b6158c5 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +3900,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +3964,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -8707,7 +9903,7 @@ index 0defb02..b6158c5 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +3945,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4009,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -8716,7 +9912,7 @@ index 0defb02..b6158c5 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6355,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6419,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -8802,7 +9998,7 @@ index 0defb02..b6158c5 100644
  void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6544,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+@@ -6186,9 +6608,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -8818,7 +10014,7 @@ index 0defb02..b6158c5 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..ad1068c 100644
+index b9ca2f3..518508c 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
 @@ -66,11 +66,13 @@ public:
@@ -8853,7 +10049,7 @@ index b9ca2f3..ad1068c 100644
  
  	void SendGameMatchInfo(IExtendedSocket* socket);
  	void SendGameMatchUnk(IExtendedSocket* socket);
-@@ -141,8 +143,8 @@ public:
+@@ -141,11 +143,16 @@ public:
  	void SendItemUnk1(IExtendedSocket* socket);
  	void SendItemUnk3(IExtendedSocket* socket);
  	void SendItemEquipTattoo(IExtendedSocket* socket);
@@ -8864,7 +10060,15 @@ index b9ca2f3..ad1068c 100644
  	void SendItemOpenDecoderResult(IExtendedSocket* socket, const ItemBoxOpenResult& result);
  	void SendItemOpenDecoderErrorReply(IExtendedSocket* socket, ItemBoxError code);
  	void SendItemEnhanceResult(IExtendedSocket* socket, const EnhResult& result);
-@@ -155,6 +157,7 @@ public:
++	// offline build: ItemFarm replies (manager/crafting.cpp)
++	void SendItemSynthesisResult(IExtendedSocket* socket, int result, int error);
++	void SendItemPartsCombineResult(IExtendedSocket* socket, const std::vector<std::pair<int, int>>& codeAndSlot);
++	void SendItemAscendExp(IExtendedSocket* socket, int expBefore, int expAfter, int materialItemID, const std::vector<int>& expPerMaterial);
++	void SendItemAscendReply(IExtendedSocket* socket, int sub, int value);
+ 	void SendItemWeaponPaintReply(IExtendedSocket* socket);
+ 	void SendItemPartCheck(IExtendedSocket* socket, int slot, int partNum);
+ 	void SendItemGachapon(IExtendedSocket* socket, int gachaponItem);
+@@ -155,6 +162,7 @@ public:
  	void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user);
  
  	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
@@ -8872,7 +10076,7 @@ index b9ca2f3..ad1068c 100644
  	void SendRoomListAdd(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListRemove(IExtendedSocket* socket, int roomID);
-@@ -174,6 +177,8 @@ public:
+@@ -174,6 +182,8 @@ public:
  	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
  	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
  	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
@@ -8881,7 +10085,7 @@ index b9ca2f3..ad1068c 100644
  	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
  	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
  	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
-@@ -193,6 +198,7 @@ public:
+@@ -193,6 +203,7 @@ public:
  	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
  	void SendHostGameStart(IExtendedSocket* socket, int userId);
  	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
@@ -8889,7 +10093,7 @@ index b9ca2f3..ad1068c 100644
  	void SendHostJoin(IExtendedSocket* socket, IUser* host);
  	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
  	void SendHostAdBalloon(IExtendedSocket* socket);
-@@ -232,6 +238,8 @@ public:
+@@ -232,6 +243,8 @@ public:
  	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
  
  	void SendTitle(IExtendedSocket* socket, int id);
@@ -8898,7 +10102,7 @@ index b9ca2f3..ad1068c 100644
  
  	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
  
-@@ -345,4 +353,9 @@ private:
+@@ -345,4 +358,9 @@ private:
  	CBinMetadata* m_pUnk64;
  };
  
@@ -14878,10 +16082,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..4700eef
+index 0000000..352dde1
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1531 @@
+@@ -0,0 +1,1538 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -14906,6 +16110,7 @@ index 0000000..4700eef
 +#include "missionmanager.h"
 +#include "roomoptions.h"
 +#include "familymanager.h"
++#include "crafting.h"
 +
 +#include <fstream>
 +#include <set>
@@ -14932,6 +16137,7 @@ index 0000000..4700eef
 +		return false;
 +	ModeRewards::Load();
 +	Family::Load();
++	Crafting::Load();
 +
 +	// offline Studio: the voxel REST API (VoxelConfigList.json points the game here)
 +	m_WebServer.SetStudioHandler([](const WebRequest& req) { return g_VoxelManager.OnHttp(req); });
@@ -15326,6 +16532,11 @@ index 0000000..4700eef
 +	else if (req.path == "/api/riftexchange")
 +	{
 +		result = g_ZSRiftManager.ExchangeApi(user, req.method, req.body, resp.status);
++	}
++	else if (req.path == "/api/craft")
++	{
++		// the Craft page (web/craft): Combat Blueprints + Durables -> weapons, and combining them (manager/crafting.cpp)
++		result = Crafting::Api(user, req.method, req.body, resp.status);
 +	}
 +	else if (req.path == "/api/studio")
 +	{

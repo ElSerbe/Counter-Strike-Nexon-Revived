@@ -1,0 +1,383 @@
+{
+ "_comment": "Crafting with Combat Blueprints and Durables (the classic Craft tab, which this client no longer has: web/craft). Blueprints FabPlan<grade 1-6><rank s/a/b/c/d/e> = items 5015-5050 (grade picks the weapon list, rank the success rate); Durables 5101-5106 pick the weapon's days (0 = permanent). Weapon lists: CSN:Z Combat Blueprint grades 1-6 (CSO wiki). Fees are in points (the medals of this build).",
+ "blueprints": {
+  "firstItem": 5015,
+  "ranks": [
+   "s",
+   "a",
+   "b",
+   "c",
+   "d",
+   "e"
+  ],
+  "successPercent": [
+   100,
+   90,
+   75,
+   60,
+   45,
+   30
+  ]
+ },
+ "weapons": {
+  "1": [
+   33,
+   213,
+   233,
+   262,
+   343,
+   371,
+   385,
+   407,
+   431,
+   446,
+   482,
+   577,
+   585,
+   673,
+   682,
+   715,
+   716,
+   812
+  ],
+  "2": [
+   35,
+   211,
+   237,
+   242,
+   337,
+   384,
+   427,
+   444,
+   463,
+   466,
+   509,
+   579,
+   587,
+   684,
+   714,
+   721,
+   725,
+   733,
+   776,
+   833
+  ],
+  "3": [
+   32,
+   36,
+   39,
+   157,
+   248,
+   271,
+   345,
+   357,
+   443,
+   493,
+   517,
+   538,
+   562,
+   588,
+   697,
+   711,
+   713,
+   722,
+   764,
+   787
+  ],
+  "4": [
+   34,
+   37,
+   322,
+   344,
+   355,
+   356,
+   363,
+   382,
+   389,
+   413,
+   417,
+   436,
+   437,
+   448,
+   469,
+   532,
+   723,
+   726,
+   804,
+   834
+  ],
+  "5": [
+   38,
+   158,
+   197,
+   307,
+   367,
+   370,
+   372,
+   400,
+   422,
+   445,
+   449,
+   504,
+   553,
+   595,
+   608,
+   683,
+   752,
+   816
+  ],
+  "6": [
+   149,
+   187,
+   255,
+   261,
+   304,
+   308,
+   327,
+   414,
+   442,
+   447,
+   486,
+   554,
+   556,
+   598,
+   698,
+   753,
+   784
+  ]
+ },
+ "durables": [
+  {
+   "item": 5101,
+   "minDays": 1,
+   "maxDays": 1,
+   "fee": 50,
+   "permanentPercent": 0
+  },
+  {
+   "item": 5102,
+   "minDays": 2,
+   "maxDays": 3,
+   "fee": 100,
+   "permanentPercent": 0
+  },
+  {
+   "item": 5103,
+   "minDays": 8,
+   "maxDays": 10,
+   "fee": 200,
+   "permanentPercent": 0
+  },
+  {
+   "item": 5104,
+   "minDays": 24,
+   "maxDays": 30,
+   "fee": 400,
+   "permanentPercent": 0
+  },
+  {
+   "item": 5105,
+   "minDays": 72,
+   "maxDays": 90,
+   "fee": 800,
+   "permanentPercent": 0
+  },
+  {
+   "item": 5106,
+   "minDays": 72,
+   "maxDays": 120,
+   "fee": 1500,
+   "permanentPercent": 10
+  }
+ ],
+ "luckyItem": 5201,
+ "luckyBonusPercent": 20,
+ "recycleItem": 5202,
+ "combine": {
+  "_comment": "3 of a kind -> 1 of the next: blueprints E->D->C->B->A->S of the same grade, Durables up a tier",
+  "count": 3,
+  "fee": 0
+ },
+ "disassemble": {
+  "_comment": "What the inventory's Disassemble tab gives. Weapons: 1 Combat Blueprint (random grade 1-6, rank S,A,B,C,D,E weighted by the weapon's ItemGrade 0-8) + 1 Durable (tiers 1 day..72 day-permanent weighted: permanent weapon / weapon with days) + a chance of ENH materials. Characters and costumes: 1 Durable + a chance of a low blueprint. Weapon parts: 1 Normal ENH Material. Other items: a 1-3 day Durable or a Normal ENH Material. A stack is taken apart in batches of its Item.csv DisReward1.",
+  "rankWeightsByGrade": {
+   "0": [
+    0,
+    0,
+    10,
+    30,
+    30,
+    30
+   ],
+   "1": [
+    0,
+    0,
+    10,
+    30,
+    30,
+    30
+   ],
+   "2": [
+    0,
+    5,
+    20,
+    35,
+    25,
+    15
+   ],
+   "3": [
+    0,
+    10,
+    30,
+    30,
+    20,
+    10
+   ],
+   "4": [
+    5,
+    20,
+    35,
+    25,
+    15,
+    0
+   ],
+   "5": [
+    10,
+    30,
+    35,
+    25,
+    0,
+    0
+   ],
+   "6": [
+    20,
+    40,
+    30,
+    10,
+    0,
+    0
+   ],
+   "7": [
+    20,
+    40,
+    30,
+    10,
+    0,
+    0
+   ],
+   "8": [
+    30,
+    40,
+    30,
+    0,
+    0,
+    0
+   ]
+  },
+  "durablePermanent": [
+   0,
+   10,
+   30,
+   30,
+   20,
+   10
+  ],
+  "durablePeriod": [
+   40,
+   35,
+   20,
+   5,
+   0,
+   0
+  ],
+  "durableOther": [
+   60,
+   30,
+   10,
+   0,
+   0,
+   0
+  ],
+  "normalEnhItem": 5203,
+  "specialEnhItem": 5204,
+  "normalEnhPercent": 25,
+  "specialEnhPercent": 25,
+  "costumeBlueprintPercent": 50
+ },
+ "partsCombine": {
+  "_comment": "Combine Parts tab (the client's resource/weaponparts/weaponpartsCombine.csv): at least 3 parts of a grade (weaponparts.csv tier); success gives a random part of the next grade, failure a random part of the same grade; each extra part adds bonusPercent[its grade - 1]. All parts used are destroyed.",
+  "tiers": [
+   {
+    "tier": 1,
+    "min": 3,
+    "successPercent": 60,
+    "bonusPercent": [
+     20
+    ]
+   },
+   {
+    "tier": 2,
+    "min": 3,
+    "successPercent": 50,
+    "bonusPercent": [
+     5.33333,
+     16
+    ]
+   },
+   {
+    "tier": 3,
+    "min": 3,
+    "successPercent": 40,
+    "bonusPercent": [
+     1.44444,
+     4.33333,
+     13
+    ]
+   },
+   {
+    "tier": 4,
+    "min": 3,
+    "successPercent": 30,
+    "bonusPercent": [
+     0.37037,
+     1.11111,
+     3.33333,
+     10
+    ]
+   },
+   {
+    "tier": 5,
+    "min": 3,
+    "successPercent": 20,
+    "bonusPercent": [
+     0.08272,
+     0.24814,
+     0.74444,
+     2.23333,
+     6.7
+    ]
+   }
+  ]
+ },
+ "ascend": {
+  "_comment": "Weapon Ascend tab. Each Ascension Material (5900-5902, WeaponAscend.csv says which one a stage needs) gives one of these EXP amounts (weights in %; the game's text: up to 50 EXP per material at set rates); EXP needed per stage and per polishing step come from Metadata_Unk57.bin (the same table the client's gauge shows). Ascending gives the next weapon of the chain with the same days left; polishing raises one random attribute by 1.",
+  "expRolls": [
+   [
+    10,
+    40
+   ],
+   [
+    20,
+    30
+   ],
+   [
+    30,
+    20
+   ],
+   [
+    50,
+    10
+   ]
+  ]
+ }
+}

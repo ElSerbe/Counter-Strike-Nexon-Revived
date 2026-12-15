@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Craft</title>
+<link rel="stylesheet" href="../bots/bots.css">
+<link rel="stylesheet" href="craft.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Craft</h1>
+  <div class="tabs" id="tabs">
+    <button type="button" data-tab="craft" class="on">Crafting</button>
+    <button type="button" data-tab="combine">Combine materials</button>
+  </div>
+  <div class="points" id="points"></div>
+  <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
+</header>
+
+<main id="craftview" class="craft-main">
+  <section class="card">
+    <h2>1. Combat Blueprint</h2>
+    <p class="card-help">The grade (1-6) picks the weapons you can get, the rank the success rate: [S] never fails, then [A], [B], [C], [D], [E].</p>
+    <div id="blueprints" class="pick-grid"></div>
+  </section>
+
+  <section class="card">
+    <h2>2. Durable</h2>
+    <p class="card-help">How long the crafted weapon lasts. The 72 Day-Permanent Durable can make it permanent.</p>
+    <div id="durables" class="pick-list"></div>
+
+    <h2 class="sub">3. Recipes (optional)</h2>
+    <label class="check"><input type="checkbox" id="lucky"> <span id="luckylabel"></span></label>
+    <label class="check"><input type="checkbox" id="recycle"> <span id="recyclelabel"></span></label>
+  </section>
+
+  <section class="card summary">
+    <h2>Result</h2>
+    <div id="summary" class="sum"></div>
+    <button id="craft" class="cta" type="button" disabled>Start crafting</button>
+    <h2 class="sub">Weapons of this blueprint</h2>
+    <div id="weapons" class="weapons"></div>
+  </section>
+</main>
+
+<main id="combineview" class="combine-main hidden">
+  <section class="card wide">
+    <h2>Combine materials</h2>
+    <p class="card-help" id="combinehelp"></p>
+    <div id="combinelist" class="combine-list"></div>
+  </section>
+</main>
+
+<div id="result" class="result hidden">
+  <div class="result-box">
+    <div class="result-title" id="resulttitle"></div>
+    <div class="result-art" id="resultart"></div>
+    <div class="result-text" id="resulttext"></div>
+    <button id="resultok" class="cta" type="button">OK</button>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+<script src="craft.js"></script>
+</body>
+</html>
