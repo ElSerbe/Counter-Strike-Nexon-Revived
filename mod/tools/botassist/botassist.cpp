@@ -6860,6 +6860,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
+#include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
@@ -7179,6 +7180,7 @@ static void HookedStartFrame()
             SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
             BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
             ChFrame(); // modes/challenge.inl: the person's runs of the course
+            SsmFrame(); // modes/scenario_stuck_monsters.inl: monsters frozen in a corner moved out (#160)
         }
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         NavToolsFrame();
