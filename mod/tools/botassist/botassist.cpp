@@ -3572,8 +3572,11 @@ static void FakeCommand(void* bot, const char* cmd, const char* a1 = nullptr)
     *flag = 0;
 }
 
+static bool EcoAllowBuy(void* bot, int item); // classic_economy.inl
 static void BuyAs(void* bot, int item)
 {
+    if (!EcoAllowBuy(bot, item))
+        return;
     char cmd[32];
     snprintf(cmd, sizeof(cmd), "item_%d", item);
     FakeCommand(bot, cmd);
@@ -3923,6 +3926,8 @@ static bool LeavingBuyZone(void* bot)
     return InBuyZoneAt(o) && !InBuyZoneAt(o + vel * 0.3f);
 }
 
+#include "classic_economy.inl" // Original/Official modes: bots buy what their money pays
+static void BombToPlayersThink(void* bot, bool newLife); // bomb_to_players.inl
 static void UpdateBuying(void* bot, BotState& st)
 {
     if (BrOwnWeapons(bot))
@@ -3956,6 +3961,8 @@ static void UpdateBuying(void* bot, BotState& st)
         st.buyTries = 0;
     }
     st.wasAlive = alive;
+    EcoSettle(bot);
+    BombToPlayersThink(bot, st.newLife);
     if (!alive || !g_ClientCommandTrampoline)
         return;
     // a zombie (player +0x2166, every zombie mode) carries no guns: nothing to buy
@@ -4144,6 +4151,8 @@ static void UpdateBuying(void* bot, BotState& st)
                 st.noneSecondary = st.loadoutSecondary < 0;
             }
             st.loadoutBuys++;
+            if (st.loadoutBuys == 1)
+                EcoPlanLoadout(bot, st.loadoutPrimary, st.loadoutSecondary, st.loadoutMelee, rb->allowPrimary);
             {
                 int item = st.loadoutPrimary > 0 ? st.loadoutPrimary : st.loadoutSecondary > 0 ? st.loadoutSecondary
                                                                                                  : st.loadoutMelee;
@@ -4196,6 +4205,7 @@ static void UpdateBuying(void* bot, BotState& st)
                     pl[0x18b4] = wasInternal;
                 return;
             }
+            EcoBegin(bot);
             FakeCommand(bot, "client_buy_open");
             if (buyPrimary)
                 BuyAs(bot, st.loadoutPrimary);
@@ -4206,6 +4216,7 @@ static void UpdateBuying(void* bot, BotState& st)
             FakeCommand(bot, "primammo"); // full ammo for what it bought
             FakeCommand(bot, "primammo");
             FakeCommand(bot, "secammo");
+            EcoEnd(bot);
             FakeCommand(bot, "client_buy_close");
             if (pl)
                 pl[0x18b4] = wasInternal;
@@ -4248,6 +4259,9 @@ static void UpdateBuying(void* bot, BotState& st)
         st.buyTries++;
         if (st.buyTries == 1)
             ZsrBotMoney(bot);
+        if (st.buyTries == 1)
+            st.boughtPrimary = EcoPlanPrimary(bot, st.boughtPrimary);
+        EcoBegin(bot);
         FakeCommand(bot, "client_buy_open");
         if (st.boughtPrimary > 0)
             BuyAs(bot, st.boughtPrimary);
@@ -4261,10 +4275,12 @@ static void UpdateBuying(void* bot, BotState& st)
         int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, cfg.melees, false) : 0;
         if (roomMelee > 0)
             BuyAs(bot, roomMelee);
-        FakeCommand(bot, "item_28"); // kevlar + helmet
+        if (!EcoActive(bot))
+            FakeCommand(bot, "item_28"); // kevlar + helmet (classic economy: EcoEnd, if the money pays it)
         FakeCommand(bot, "primammo");
         FakeCommand(bot, "primammo");
         FakeCommand(bot, "secammo");
+        EcoEnd(bot);
         FakeCommand(bot, "client_buy_close");
         st.fireTime = 0;
         FakeCommand(bot, "slot1");
@@ -6176,6 +6192,7 @@ static void UnionPlayerCommand(void* player, const std::string& c); // modes/zom
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"
 #include "scifi_weapons.inl"
+#include "bomb_to_players.inl" // bomb modes: the round's C4 goes to a player, not a bot
 #include "studio_guns.inl" // Studio's rifle, pistol and minigun outside Studio: exploding objects and blocks
 #include "modes/zombie_union_texts.inl" // Zombie Union's Korean pictures, in English
 

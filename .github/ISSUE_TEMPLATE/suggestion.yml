@@ -1,0 +1,32 @@
+name: Suggestion
+description: An idea for the mod, something you'd like the bots to do, or a feature of the original game you miss.
+title: "[Suggestion] "
+labels: ["suggestion"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the idea! If something is broken instead, the **Problem report** form (or the Linux one) asks for
+        the logs we need to fix it.
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like?
+      description: The idea, and how it would work in game. If it's something from the original game, say how it worked there (videos and screenshots help).
+      placeholder: In Bomb Defusal the bomb should always go to a player, not a bot. Players can drop it for a bot if they want.
+    validations:
+      required: true
+
+  - type: input
+    id: mode
+    attributes:
+      label: Game mode, map or menu
+      description: Where it applies, if somewhere in particular.
+      placeholder: Original (Bomb Defusal), de_dust2
+
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What it would fix or make better for you.
