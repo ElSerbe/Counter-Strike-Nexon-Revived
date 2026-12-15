@@ -9570,7 +9570,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..7b32f3c 100644
+index 0defb02..369eb3c 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,17 @@
@@ -9591,12 +9591,27 @@ index 0defb02..7b32f3c 100644
  
  #include "common/net/netdefs.h"
  #include "common/utils.h"
-@@ -313,8 +320,16 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+@@ -313,8 +320,31 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
  	socket->Send(msg);
  }
  
 +std::vector<std::string>* g_ChatNoticeCapture = NULL;
 +IExtendedSocket* g_ChatNoticeCaptureSocket = NULL;
++
++// offline build: Zombie Disaster Zone's result screen values (hw Packet_UMsg 0x2676530 case 0x56 -> SharedDataMgr vfunc
++// 0x8f0 -> client 0x28e1120, CGameClearInfo): u32 trait EXP gained ("+ N"), u16 the difficulty level ("Stage %d" under
++// Difficulty Unlocked), u16 levels newly unlocked ("(+N)" in green, 0 a grey "(-)"). Nexon's servers sent it at the end
++// of the match; without it the screen kept its placeholders "0Level (+4)" and "+ 0000000".
++void CPacketManager::SendUMsgZSRiftResult(IExtendedSocket* socket, int exp, int stage, int unlocked)
++{
++	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
++	msg->BuildHeader();
++	msg->WriteUInt8(86);
++	msg->WriteUInt32(max(0, exp));
++	msg->WriteUInt16(max(0, stage));
++	msg->WriteUInt16(max(0, unlocked));
++	socket->Send(msg);
++}
 +
  void CPacketManager::SendUMsgNoticeMessageInChat(IExtendedSocket* socket, const string& text)
  {
@@ -9608,7 +9623,7 @@ index 0defb02..7b32f3c 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
-@@ -372,7 +387,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -372,7 +402,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -9617,7 +9632,7 @@ index 0defb02..7b32f3c 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -381,8 +396,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -381,8 +411,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  	socket->Send(msg);
  }
  
@@ -9645,7 +9660,7 @@ index 0defb02..7b32f3c 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  
-@@ -568,6 +601,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +616,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -9667,7 +9682,7 @@ index 0defb02..7b32f3c 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -577,18 +625,51 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
+@@ -577,18 +640,51 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -9721,7 +9736,7 @@ index 0defb02..7b32f3c 100644
  		msg->WriteUInt16(0); // items count
  
  		for (int i = itemStart; i < itemsToSend; i++)
-@@ -654,9 +735,12 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -654,9 +750,12 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  					buf.writeUInt16_LE(0);
  				}
  
@@ -9737,7 +9752,7 @@ index 0defb02..7b32f3c 100644
  			}
  
  			if ((buf.getBuffer().size() + msg->GetData().getBuffer().size()) > PACKET_MAX_SIZE)
-@@ -671,7 +755,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -671,7 +770,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  			buf.clear();
  		}
  
@@ -9746,7 +9761,7 @@ index 0defb02..7b32f3c 100644
  		msg->SetOverride(true);
  		msg->WriteUInt16(itemSent);
  		msg->SetOverride(false);
-@@ -696,6 +780,42 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
+@@ -696,6 +795,42 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
  		msg->WriteUInt8(0);
  	}
  	socket->Send(msg);
@@ -9789,7 +9804,7 @@ index 0defb02..7b32f3c 100644
  }
  
  void CPacketManager::SendVersion(IExtendedSocket* socket, int result)
-@@ -892,7 +1012,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +1027,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -9798,7 +9813,7 @@ index 0defb02..7b32f3c 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +1054,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +1069,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -9831,7 +9846,7 @@ index 0defb02..7b32f3c 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1241,6 +1380,22 @@ void CPacketManager::SendMetadataZBCompetitive(IExtendedSocket* socket)
+@@ -1241,6 +1395,22 @@ void CPacketManager::SendMetadataZBCompetitive(IExtendedSocket* socket)
  
  void CPacketManager::SendMetadataUnk43(IExtendedSocket* socket)
  {
@@ -9854,7 +9869,7 @@ index 0defb02..7b32f3c 100644
  	if (!m_pUnk43)
  		return;
  
-@@ -1625,7 +1780,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1795,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -9863,7 +9878,7 @@ index 0defb02..7b32f3c 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +1974,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +1989,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -9947,7 +9962,7 @@ index 0defb02..7b32f3c 100644
  
  	socket->Send(msg);
  }
-@@ -1974,6 +2149,64 @@ void CPacketManager::SendItemPartCheck(IExtendedSocket* socket, int slot, int pa
+@@ -1974,6 +2164,64 @@ void CPacketManager::SendItemPartCheck(IExtendedSocket* socket, int slot, int pa
  	socket->Send(msg);
  }
  
@@ -10012,7 +10027,7 @@ index 0defb02..7b32f3c 100644
  void CPacketManager::SendItemGachapon(IExtendedSocket* socket, int gachaponItem)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
-@@ -2036,6 +2269,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2284,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -10025,7 +10040,7 @@ index 0defb02..7b32f3c 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2231,26 +2470,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2485,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	}
  }
  
@@ -10115,7 +10130,7 @@ index 0defb02..7b32f3c 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +3027,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +3042,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -10124,7 +10139,7 @@ index 0defb02..7b32f3c 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3229,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3244,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -10133,7 +10148,7 @@ index 0defb02..7b32f3c 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3267,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3282,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -10142,7 +10157,7 @@ index 0defb02..7b32f3c 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3339,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3354,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -10205,7 +10220,7 @@ index 0defb02..7b32f3c 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3464,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3479,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -10234,7 +10249,7 @@ index 0defb02..7b32f3c 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3509,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3524,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -10247,7 +10262,7 @@ index 0defb02..7b32f3c 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3536,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3551,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -10269,7 +10284,7 @@ index 0defb02..7b32f3c 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +4009,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +4024,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -10295,7 +10310,7 @@ index 0defb02..7b32f3c 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +4054,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4069,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -10304,7 +10319,7 @@ index 0defb02..7b32f3c 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6464,85 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6479,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -10349,10 +10364,10 @@ index 0defb02..7b32f3c 100644
 +	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
 +	msg->WriteUInt16(1);
 +	msg->WriteUInt32(honorPoints);
- 
- 	socket->Send(msg);
- }
- 
++
++	socket->Send(msg);
++}
++
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
 +// Only for clients started through Steam: the game has no ISteamUserStats otherwise.
@@ -10377,20 +10392,17 @@ index 0defb02..7b32f3c 100644
 +		}
 +		socket->Send(msg);
 +	}
-+
+ 
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Steam);
 +	msg->BuildHeader();
 +	msg->WriteUInt8(1);
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
-+	socket->Send(msg);
-+}
-+
- void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
- {
- 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6653,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+ 	socket->Send(msg);
+ }
+ 
+@@ -6186,9 +6668,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -10406,10 +10418,18 @@ index 0defb02..7b32f3c 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..518508c 100644
+index b9ca2f3..4d86cae 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
-@@ -66,11 +66,13 @@ public:
+@@ -58,6 +58,7 @@ public:
+ 
+ 	void SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const std::string& text);
+ 	void SendUMsgNoticeMessageInChat(IExtendedSocket* socket, const std::string& text);
++	void SendUMsgZSRiftResult(IExtendedSocket* socket, int exp, int stage, int unlocked); // offline build: UMsg 86
+ 	void SendUMsgSystemReply(IExtendedSocket* socket, int type, const std::string& msg, const std::vector<std::string>& additionalText = {});
+ 	void SendUMsgUserMessage(IExtendedSocket* socket, int type, const std::string& senderName, const std::string& text, int whisperType = 0);
+ 	void SendUMsgNotice(IExtendedSocket* socket, const Notice_s& notice, bool unk = 1);
+@@ -66,11 +67,13 @@ public:
  	void SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward);
  
  	void SendServerList(IExtendedSocket* socket);
@@ -10423,7 +10443,7 @@ index b9ca2f3..518508c 100644
  
  	void SendDefaultItems(IExtendedSocket* socket, const std::vector<CUserInventoryItem>& items);
  
-@@ -96,7 +98,7 @@ public:
+@@ -96,7 +99,7 @@ public:
  	void SendMetadataReinforceMaxEXP(IExtendedSocket* socket);
  	void SendMetadataUnk8(IExtendedSocket* socket);
  	void SendMetadataProgressUnlock(IExtendedSocket* socket);
@@ -10432,7 +10452,7 @@ index b9ca2f3..518508c 100644
  	void SendMetadataUnk3(IExtendedSocket* socket);
  	void SendMetadataReinforceItemsExp(IExtendedSocket* socket);
  	void SendMetadataItemExpireTime(IExtendedSocket* socket);
-@@ -129,7 +131,7 @@ public:
+@@ -129,7 +132,7 @@ public:
  	void SendMetadataVoxelList(IExtendedSocket* socket);
  	void SendMetadataVoxelItem(IExtendedSocket* socket);
  	void SendMetadataUnk64(IExtendedSocket* socket);
@@ -10441,7 +10461,7 @@ index b9ca2f3..518508c 100644
  
  	void SendGameMatchInfo(IExtendedSocket* socket);
  	void SendGameMatchUnk(IExtendedSocket* socket);
-@@ -141,11 +143,16 @@ public:
+@@ -141,11 +144,16 @@ public:
  	void SendItemUnk1(IExtendedSocket* socket);
  	void SendItemUnk3(IExtendedSocket* socket);
  	void SendItemEquipTattoo(IExtendedSocket* socket);
@@ -10460,7 +10480,7 @@ index b9ca2f3..518508c 100644
  	void SendItemWeaponPaintReply(IExtendedSocket* socket);
  	void SendItemPartCheck(IExtendedSocket* socket, int slot, int partNum);
  	void SendItemGachapon(IExtendedSocket* socket, int gachaponItem);
-@@ -155,6 +162,7 @@ public:
+@@ -155,6 +163,7 @@ public:
  	void SendLobbyUserLeft(IExtendedSocket* socket, IUser* user);
  
  	void SendRoomListFull(IExtendedSocket* socket, const std::vector<IRoom*>& rooms);
@@ -10468,7 +10488,7 @@ index b9ca2f3..518508c 100644
  	void SendRoomListAdd(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListUpdate(IExtendedSocket* socket, IRoom* room);
  	void SendRoomListRemove(IExtendedSocket* socket, int roomID);
-@@ -174,6 +182,8 @@ public:
+@@ -174,6 +183,8 @@ public:
  	void SendRoomSetPlayerReady(IExtendedSocket* socket, IUser* user, RoomReadyStatus readyStatus);
  	void SendRoomSetHost(IExtendedSocket* socket, IUser* user);
  	void SendRoomPlayerLeave(IExtendedSocket* socket, int userId);
@@ -10477,7 +10497,7 @@ index b9ca2f3..518508c 100644
  	void SendRoomPlayerLeaveIngame(IExtendedSocket* socket);
  	void SendRoomInviteUserList(IExtendedSocket* socket, IUser* user);
  	void SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CGameMatch* match);
-@@ -193,6 +203,7 @@ public:
+@@ -193,6 +204,7 @@ public:
  	void SendHostUserInventory(IExtendedSocket* socket, int userId, const std::vector<CUserInventoryItem>& items);
  	void SendHostGameStart(IExtendedSocket* socket, int userId);
  	void SendHostZBAddon(IExtendedSocket* socket, int userID, const std::vector<int>& addons);
@@ -10485,7 +10505,7 @@ index b9ca2f3..518508c 100644
  	void SendHostJoin(IExtendedSocket* socket, IUser* host);
  	void SendHostFlyerFlock(IExtendedSocket* socket, int type);
  	void SendHostAdBalloon(IExtendedSocket* socket);
-@@ -232,6 +243,8 @@ public:
+@@ -232,6 +244,8 @@ public:
  	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
  
  	void SendTitle(IExtendedSocket* socket, int id);
@@ -10494,7 +10514,7 @@ index b9ca2f3..518508c 100644
  
  	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);
  
-@@ -345,4 +358,9 @@ private:
+@@ -345,4 +359,9 @@ private:
  	CBinMetadata* m_pUnk64;
  };
  
@@ -16474,10 +16494,10 @@ index c7d2bdb..75d0ee9 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..352dde1
+index 0000000..2e1a9a0
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1538 @@
+@@ -0,0 +1,1543 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -16920,6 +16940,11 @@ index 0000000..352dde1
 +	{
 +		// botassist.asi: the last round of this computer's Zombie Disaster Zone match was cleared
 +		result = g_ZSRiftManager.OnRiftClear(user, req.body, resp.status);
++	}
++	else if (req.method == "POST" && req.path == "/api/zsrift/result")
++	{
++		// botassist.asi: this computer's Zombie Disaster Zone result screen is showing (its values: UMsg 86)
++		result = g_ZSRiftManager.OnRiftResult(user, req.body, resp.status);
 +	}
 +	else if (req.path == "/api/riftexchange")
 +	{
@@ -18167,10 +18192,10 @@ index 0000000..cf236cf
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..f957994
+index 0000000..56ca2c1
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,668 @@
 +#include "zsriftmanager.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -18493,6 +18518,16 @@ index 0000000..f957994
 +	if (!user)
 +		return;
 +	PayScenarioTickets(user, gameMode, won);
++	// the result screen paid this match's EXP already (OnRiftResult)
++	CRoom* room = static_cast<CRoom*>(user->GetCurrentRoom());
++	CGameMatch* match = room ? room->GetGameMatch() : NULL;
++	if (gameMode == 59 && match && match->m_bZSRiftExpPaid)
++		return;
++	PayMatchExp(user, kills, won);
++}
++
++int CZSRiftManager::PayMatchExp(IUser* user, int kills, bool won)
++{
 +	json& st = State(user);
 +	int today = st.value("today", 0);
 +	int gain = m_Rules.matchExp + m_Rules.killExp * max(kills, 0) + (won ? m_Rules.winExp : 0);
@@ -18517,6 +18552,48 @@ index 0000000..f957994
 +	}
 +	if (gain > 0)
 +		SendTraits(user);
++	return gain;
++}
++
++// The result screen is showing (botassist, at the match's end): its values come from the server (UMsg 86), so the
++// match's trait EXP is paid now (kills so far: monster kills, as the match result counts them) and each player gets
++// what it gave, the difficulty level and the levels the clear unlocked (OnRiftClear runs before the screen).
++json CZSRiftManager::OnRiftResult(IUser* user, const string& body, int& status)
++{
++	CRoom* room = static_cast<CRoom*>(user->GetCurrentRoom());
++	CGameMatch* match = room ? room->GetGameMatch() : NULL;
++	if (!match || room->GetSettings()->gameModeId != 59)
++	{
++		status = 409;
++		return { { "error", "Not in a Zombie Disaster Zone match." } };
++	}
++	if (match->m_bZSRiftExpPaid)
++		return { { "ok", true }, { "already", true } };
++	match->m_bZSRiftExpPaid = true;
++	bool cleared = match->m_bZSRiftCleared;
++	json b = json::parse(body, nullptr, false);
++	if (b.is_object() && b.value("cleared", 0))
++		cleared = true;
++	int level = max(1, (int)room->GetSettings()->zsDifficulty);
++	for (IUser* u : room->GetUsers())
++	{
++		int kills = 0;
++		if (CGameMatchUserStat* stat = match->GetGameUserStat(u))
++		{
++			kills = stat->m_nKills;
++			auto mk = stat->m_Counters.find("MonsterKills");
++			if (mk != stat->m_Counters.end() && mk->second > kills)
++				kills = (int)mk->second;
++		}
++		int gain = PayMatchExp(u, kills, cleared);
++		int unlocked = cleared ? m_UnlockGain[u->GetID()] : 0;
++		m_UnlockGain.erase(u->GetID());
++		int stage = cleared ? max(level, UnlockedDifficulty(u)) : level;
++		g_PacketManager.SendUMsgZSRiftResult(u->GetExtendedSocket(), gain, stage, unlocked);
++		Logger().Info("ZSRiftManager: user %d result screen: +%d trait EXP, level %d (+%d unlocked)%s\n", u->GetID(), gain,
++			stage, unlocked, cleared ? "" : ", not cleared");
++	}
++	return { { "ok", true } };
 +}
 +
 +// ---------------------------------------------------------------- Rift Tickets and the Rift Exchange
@@ -18612,6 +18689,7 @@ index 0000000..f957994
 +		int unlocked = UnlockedDifficulty(u);
 +		json& st = State(u);
 +		st["bestClear"] = max(st.value("bestClear", 0), level);
++		m_UnlockGain[u->GetID()] = max(0, UnlockedDifficulty(u) - unlocked);
 +		if (UnlockedDifficulty(u) > unlocked)
 +		{
 +			SendTraits(u); // the client's difficulty list grows
@@ -18788,11 +18866,13 @@ index 0000000..f957994
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..9929000
+index 0000000..990ec96
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,107 @@
 +#pragma once
++
++#include <map>
 +
 +#include <string>
 +#include <vector>
@@ -18861,6 +18941,9 @@ index 0000000..9929000
 +	// web API (CWarbondManager routes it): POST /api/zsrift/clear from botassist.asi when the last round is cleared;
 +	// GET / POST /api/riftexchange {action: buy|hold (itemID)}
 +	nlohmann::json OnRiftClear(IUser* user, const std::string& body, int& status);
++	// POST /api/zsrift/result {cleared} from botassist.asi when the result screen shows: pays the room's trait EXP now
++	// and sends each player the screen's values (UMsg 86)
++	nlohmann::json OnRiftResult(IUser* user, const std::string& body, int& status);
 +	nlohmann::json ExchangeApi(IUser* user, const std::string& method, const std::string& body, int& status);
 +
 +private:
@@ -18883,6 +18966,9 @@ index 0000000..9929000
 +	nlohmann::json BuildExchange(IUser* user);
 +	int ClearTickets(int level); // Rift Tickets for clearing the rift at that level (before the sv_cheats cut)
 +	void PayScenarioTickets(IUser* user, int gameMode, bool won);
++	int PayMatchExp(IUser* user, int kills, bool won); // the trait EXP of a match (daily maximum), reported in chat
++
++	std::map<int, int> m_UnlockGain; // user ID -> difficulty levels the last rift clear unlocked (for the result screen)
 +
 +	ZSRiftRules m_Rules;
 +	std::vector<ScenarioTicketRule> m_Scenarios;
@@ -20047,7 +20133,7 @@ index 65418d8..880b259 100644
  }
  
 diff --git a/src/room/gamematch.h b/src/room/gamematch.h
-index 68a4dc7..562fd4d 100644
+index 68a4dc7..2153dfb 100644
 --- a/src/room/gamematch.h
 +++ b/src/room/gamematch.h
 @@ -57,6 +57,29 @@ public:
@@ -20106,7 +20192,7 @@ index 68a4dc7..562fd4d 100644
  	void CalculateFirstPlace();
  	void CalculateGameResult();
  	void ApplyGameResult();
-@@ -102,6 +129,25 @@ public:
+@@ -102,6 +129,26 @@ public:
  
  	int m_nGameMode;
  	int m_nMapID;
@@ -20128,6 +20214,7 @@ index 68a4dc7..562fd4d 100644
 +	// bomb went off, so a planted bomb that was defused didn't count for "plant or defuse" orders and missions
 +	void OnBombReport(const std::string& gameName, bool defuse);
 +	bool m_bCheats = false; // offline build: sv_cheats was on (botassist.asi tells the web API): medals are cut
++	bool m_bZSRiftExpPaid = false; // offline build: the result screen (POST /api/zsrift/result) paid the trait EXP
 +	bool m_bZSRiftCleared = false; // offline build: Zombie Disaster Zone's last round cleared, Rift Tickets paid
  	int m_nCtWinCount;
  	int m_nTerWinCount;

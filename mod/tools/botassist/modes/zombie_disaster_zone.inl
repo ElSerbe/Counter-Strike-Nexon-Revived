@@ -633,6 +633,31 @@ static bool ZsrEndSurrendered(unsigned char* rules, unsigned char* cso, unsigned
 // byte rules +0x219 (0 cleared, else failed: the surrender sets it), float rules +0x214 (the time, seconds); then
 // +0x220 = 2. Nothing here set +0x220 or the time (Nexon's servers did): botassist does when the rift is cleared
 // (botassist clears its last round) or when the match ends without it (everyone dead, the time up, a surrender).
+// Its level and trait EXP ("Difficulty Unlocked", "Trait EXP Obtained") come from CSNZ_Server (UMsg 86): POST
+// /api/zsrift/result {cleared} has it pay the match's trait EXP and send them (manager/zsriftmanager.cpp OnRiftResult).
+static volatile LONG g_zsrResultSending = 0;
+static int g_zsrResultCleared = 0;
+static DWORD WINAPI ReportZSRiftResult(LPVOID)
+{
+    char body[32];
+    snprintf(body, sizeof(body), "{\"cleared\":%d}", g_zsrResultCleared);
+    // after the rift clear's report (its unlocked levels are part of the screen)
+    for (int i = 0; i < 40 && g_zsrClearSending; i++)
+        Sleep(100);
+    for (int attempt = 0; attempt < 3; attempt++)
+    {
+        std::string reply;
+        if (HttpPost(L"/api/zsrift/result", body, &reply))
+        {
+            Log("ZSRift: result screen values asked for (%s)", reply.substr(0, 200).c_str());
+            break;
+        }
+        Sleep(1000);
+    }
+    InterlockedExchange(&g_zsrResultSending, 0);
+    return 0;
+}
+
 static void ZsrResultScreen(unsigned char* rules, unsigned char* cso, bool cleared, float start)
 {
     if (*(int*)(rules + 0x220) != 0)
@@ -645,6 +670,14 @@ static void ZsrResultScreen(unsigned char* rules, unsigned char* cso, bool clear
     else if (!rules[0x219])
         rules[0x219] = 1;
     *(int*)(rules + 0x220) = 1;
+    if (InterlockedCompareExchange(&g_zsrResultSending, 1, 0) == 0)
+    {
+        g_zsrResultCleared = cleared ? 1 : 0;
+        if (HANDLE h = CreateThread(nullptr, 0, ReportZSRiftResult, nullptr, 0, nullptr))
+            CloseHandle(h);
+        else
+            InterlockedExchange(&g_zsrResultSending, 0);
+    }
     Log("ZSRift: result screen: %s in %d:%02d", cleared ? "cleared" : rules[0x219] ? "failed" : "?", (int)t / 60,
         (int)t % 60);
 }
