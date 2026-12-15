@@ -147,6 +147,8 @@ static struct
     int apiPort = 30080;            // CSNZ_Server's web API (the room's AI players: GET /api/matchbots)           // in follow mode, never farther than this from you (fighting or not)              // bots spread out around you instead of all following to the same place
     int debug = 1;             // 1: botassist_debug.log (what bots look at / shoot, entities around you); 2: also laser beams
     bool buyAnyWeapon = true;  // bots buy random weapons from the whole game (botassist_weapons.txt)
+    float buyDelayMin = 0.2f, buyDelayMax = 1.5f;
+    float buyDelayCoopMin = 1.5f, buyDelayCoopMax = 4.0f;
     bool zombieFlee = true;    // PvP zombie modes: human bots back off from zombies close by (modes/zombie_humans.inl)
     float zombieFleeDistance = 450.0f;
     std::vector<int> primaries, pistols, melees;
@@ -252,6 +254,18 @@ static void LoadSettings()
     if (std::find(cfg.coopModes.begin(), cfg.coopModes.end(), 33) == cfg.coopModes.end())
         cfg.coopModes.push_back(33);
     cfg.buyAnyWeapon = GetPrivateProfileIntA("BotAssist", "BuyAnyWeapon", 1, ini) != 0;
+    cfg.buyDelayMin = IniFloat(ini, "BuyDelayMin", "0.2");
+    cfg.buyDelayMax = IniFloat(ini, "BuyDelayMax", "1.5");
+    cfg.buyDelayCoopMin = IniFloat(ini, "BuyDelayCoopMin", "1.5");
+    cfg.buyDelayCoopMax = IniFloat(ini, "BuyDelayCoopMax", "4.0");
+    if (cfg.buyDelayMin < 0.0f)
+        cfg.buyDelayMin = 0.0f;
+    if (cfg.buyDelayMax < cfg.buyDelayMin)
+        cfg.buyDelayMax = cfg.buyDelayMin;
+    if (cfg.buyDelayCoopMin < 0.0f)
+        cfg.buyDelayCoopMin = 0.0f;
+    if (cfg.buyDelayCoopMax < cfg.buyDelayCoopMin)
+        cfg.buyDelayCoopMax = cfg.buyDelayCoopMin;
     cfg.zombieFlee = GetPrivateProfileIntA("BotAssist", "ZombieFlee", 1, ini) != 0;
     cfg.zombieFleeDistance = (float)GetPrivateProfileIntA("BotAssist", "ZombieFleeDistance", 450, ini);
     cfg.skill = GetPrivateProfileIntA("BotAssist", "Skill", -1, ini);
@@ -1918,7 +1932,7 @@ struct BotState
     float buyingSeen = 0, buyingHealth = 0; // respawns without a dead frame (UpdateBuying)
     V3 buyingOrigin = { 0, 0, 0 };
     bool newLife = false;
-    float buyAt = 0, checkBuyAt = 0;
+    float buyAt = 0, checkBuyAt = 0, buyEdgeCheck = 0;
     int boughtPrimary = 0, buyTries = 0;
     std::string modelBeforeBuy;
     void* lastTarget = nullptr;
@@ -3870,6 +3884,45 @@ static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_h
 static bool HeroIsHero(void* bot);
 static void InstallBeastBotClass(DWORD delta);
 
+static bool InBuyZoneAt(V3 o);
+
+static float BuyRand(float lo, float hi)
+{
+    if (hi <= lo)
+        return lo;
+    return lo + ((float)rand() / (float)RAND_MAX) * (hi - lo);
+}
+
+static float RandomBuyDelay(void* bot, bool coop)
+{
+    float lo = coop ? cfg.buyDelayCoopMin : cfg.buyDelayMin;
+    float hi = coop ? cfg.buyDelayCoopMax : cfg.buyDelayMax;
+    if (!coop && hi > lo && HeldStill(bot) && g_CVarGetFloat)
+    {
+        float ft = g_CVarGetFloat("mp_freezetime");
+        if (ft > 1.0f)
+        {
+            float cap = ft - 0.5f;
+            if (cap > 5.0f)
+                cap = 5.0f;
+            if (cap > hi)
+                hi = cap;
+        }
+    }
+    return BuyRand(lo, hi);
+}
+
+static bool LeavingBuyZone(void* bot)
+{
+    if (HeldStill(bot))
+        return false;
+    V3 vel = Vec((float*)(Vars(bot) + EV_VELOCITY));
+    if (Len2D(vel) <= 10.0f)
+        return false;
+    V3 o = Origin(bot);
+    return InBuyZoneAt(o) && !InBuyZoneAt(o + vel * 0.3f);
+}
+
 static void UpdateBuying(void* bot, BotState& st)
 {
     if (BrOwnWeapons(bot))
@@ -3897,8 +3950,9 @@ static void UpdateBuying(void* bot, BotState& st)
     st.newLife = alive && (!st.wasAlive || respawned);
     if (st.newLife)
     {
-        // other modes: right away, while the bot is still in its spawn's buy zone
-        st.buyAt = now + (CoopMode() ? 1.5f : 0.2f);
+        // stagger buys across a random window per bot (bots about to leave a buy zone buy immediately)
+        st.buyAt = now + RandomBuyDelay(bot, CoopMode());
+        st.buyEdgeCheck = now + 0.1f;
         st.buyTries = 0;
     }
     st.wasAlive = alive;
@@ -4044,7 +4098,7 @@ static void UpdateBuying(void* bot, BotState& st)
     // other modes: the bot must hold the room's primary (or carry it: checked when a primary is in its hands)
     if (!scenario && rb && st.loadoutPrimary > 0 && !st.buyAt && st.nextLoadoutCheck && now >= st.nextLoadoutCheck)
     {
-        st.nextLoadoutCheck = now + 2.5f;
+        st.nextLoadoutCheck = now + BuyRand(2.2f, 3.2f);
         const char* m = String(F<int>(Vars(bot), EV_WEAPONMODEL));
         std::string held = m ? m : "";
         for (auto& ch : held)
@@ -4062,6 +4116,12 @@ static void UpdateBuying(void* bot, BotState& st)
     }
     if (scenario && (!cfg.buyAnyWeapon || cfg.primaries.empty()) && !chosen)
         return;
+    if (st.buyAt > now && now >= st.buyEdgeCheck)
+    {
+        st.buyEdgeCheck = now + 0.05f;
+        if (LeavingBuyZone(bot))
+            st.buyAt = now;
+    }
     if (st.buyAt && now >= st.buyAt)
     {
         st.buyAt = 0;
@@ -4073,7 +4133,7 @@ static void UpdateBuying(void* bot, BotState& st)
         {
             // the room's choices only; checked again in a moment
             st.buyTries = 99;
-            st.nextLoadoutCheck = now + 1.0f;
+            st.nextLoadoutCheck = now + BuyRand(0.9f, 1.5f);
             // a new life: new random weapons from the filter; buying again (the game's AI changed it): the same
             if (st.loadoutBuys == 0)
             {
@@ -4227,9 +4287,9 @@ static void UpdateBuying(void* bot, BotState& st)
         if (failed && !scenario && GameMode() == 30 && st.boughtPrimary > 0 && GiveRoomPrimary(bot, st.boughtPrimary))
             st.nextLoadoutCheck = now + 1.0f;
         else if (failed && !scenario && st.loadoutBuys < 4 && g_dropFailLevel != g_nav.level)
-            st.buyAt = now + 0.4f; // the same loadout again
+            st.buyAt = now + BuyRand(0.3f, 0.7f); // the same loadout again
         else if (failed && scenario && st.buyTries < 4)
-            st.buyAt = now + 0.3f;
+            st.buyAt = now + BuyRand(0.25f, 0.65f);
     }
 }
 
@@ -4478,10 +4538,9 @@ static void RemoveWrongTeamBot(void* bot, BotState& st)
     }
 }
 
-// a buy zone around the bot: a func_buyzone it stands in, or a spawn point close by (CS's fallback zones)
-static bool InBuyZone(void* bot)
+// a buy zone around a point: a func_buyzone it stands in, or a spawn point close by (CS's fallback zones)
+static bool InBuyZoneAt(V3 o)
 {
-    V3 o = Origin(bot);
     bool in = false;
     ForEntitiesNear(o, 400.0f, [&](void* e) {
         if (in)
@@ -4500,6 +4559,11 @@ static bool InBuyZone(void* bot)
             in = Len(Origin(e) - o) < 250.0f;
     });
     return in;
+}
+
+static bool InBuyZone(void* bot)
+{
+    return InBuyZoneAt(Origin(bot));
 }
 
 // about half the ammo spent (estimated from the time spent firing) or little armor: refill in a buy zone
@@ -10261,6 +10325,7 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         HMODULE pinned;
         GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (LPCWSTR)&DllMain, &pinned);
         DisableThreadLibraryCalls(self);
+        srand(GetTickCount());
         InitializeCriticalSection(&g_logLock);
         InitializeCriticalSection(&g_matchLock);
         InitializeCriticalSection(&g_clockLock);

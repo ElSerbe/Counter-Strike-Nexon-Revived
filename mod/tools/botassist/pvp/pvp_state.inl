@@ -90,6 +90,7 @@ struct PvpMood
     float blindUntil = 0, nextHearPlan = 0, nextSearch = 0;
     int nadeKind = 0, nadeStage = 0;
     float nadeStageAt = 0, nadePitch = 0, nadeYaw = 0, nextThrow = 0, suppliedRound = -100;
+    float supplyRound = -100, supplyAt = 0, supplyEdgeCheck = 0;
     bool supplyBought = false;
     unsigned char nadeMask = 0;
     float nadeMaskAt = -100;
