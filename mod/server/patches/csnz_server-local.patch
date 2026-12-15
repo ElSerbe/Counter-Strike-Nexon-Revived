@@ -13481,7 +13481,7 @@ index 0e1d7d2..ab074ea 100644
  	SQLite::Database m_Database;
  	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..268a36f 100644
+index b426874..2b2ccf3 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
 @@ -1,3 +1,9 @@
@@ -13779,7 +13779,41 @@ index b426874..268a36f 100644
  			SendGuestUserPacket(socket);
  
  		data.isGuest = true;
-@@ -623,11 +884,267 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
+@@ -408,6 +669,9 @@ bool CUserManager::OnFavoriteSetBookmark(CReceivePacket* msg, IUser* user)
+ 	return true;
+ }
+ 
++static bool ClassModPresetOf(const CUserInventoryItem& item, ClassModInfo_t& info);
++static void ClassModClasses(IUser* user, std::vector<CUserInventoryItem>& items);
++
+ void CUserManager::SendUserInventory(IUser* user)
+ {
+ 	vector<CUserInventoryItem> items;
+@@ -416,6 +680,10 @@ void CUserManager::SendUserInventory(IUser* user)
+ 	g_PacketManager.SendDefaultItems(user->GetExtendedSocket(), m_DefaultItems);
+ 	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
+ 
++	// Class Awakening's list: the default classes too (#194)
++	items.clear();
++	ClassModClasses(user, items);
++
+ 	
+ 	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
+ 		if (item.m_nItemID == 0)
+@@ -435,9 +703,9 @@ void CUserManager::SendUserInventory(IUser* user)
+ 			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
+ 			continue;
+ 		}
+-		ClassModInfo_t info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-		infos.push_back(info);
++		ClassModInfo_t info;
++		if (ClassModPresetOf(item, info))
++			infos.push_back(info);
+ 	}
+ 
+ 	// LoadOut Need GameSlot
+@@ -623,11 +891,267 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
  	return m_DefaultItems;
  }
  
@@ -14048,7 +14082,7 @@ index b426874..268a36f 100644
  }
  
  void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
-@@ -650,16 +1167,26 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -650,16 +1174,26 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  
  	SendMetadata(socket);
  
@@ -14082,7 +14116,7 @@ index b426874..268a36f 100644
  
  	if (g_pServerConfig->activeMiniGamesFlag & kEventFlag_WeaponRelease)
  		g_MiniGameManager.SendWeaponReleaseUpdate(user);
-@@ -673,19 +1200,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -673,19 +1207,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  	g_PacketManager.SendShopPopularProducts(socket, g_ShopManager.GetPopularProducts());
  
  	// CN: 欢迎来到CSN服务器! 我们的服务器是非商业性的, 不要相信任何人说的售卖CSOL私服的信息.\n官方Discord: https://discord.gg/EvUAY6D \n
@@ -14116,7 +14150,7 @@ index b426874..268a36f 100644
  
  	g_PacketManager.SendLeaguePacket(socket);
  
-@@ -749,7 +1281,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
+@@ -749,7 +1288,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
  	if (flag & kMetadataFlag_PPSystem)
  		g_PacketManager.SendMetadataPPSystem(socket);
  	if (flag & kMetadataFlag_Item)
@@ -14132,7 +14166,7 @@ index b426874..268a36f 100644
  	if (flag & kMetadataFlag_VoxelList)
  		g_PacketManager.SendMetadataVoxelList(socket);
  	if (flag & kMetadataFlag_VoxelItem)
-@@ -877,8 +1417,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
+@@ -877,8 +1424,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
  	g_ItemManager.OnUserLogin(user);
  	g_ClanManager.OnUserLogin(user);
  	g_QuestManager.OnUserLogin(user);
@@ -14143,7 +14177,7 @@ index b426874..268a36f 100644
  
  	return true;
  }
-@@ -951,7 +1493,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -951,7 +1500,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
  	case UpdateInfoPacketType::RequestUpdateTutorial:
  	{
  		int tutorial = msg->ReadUInt8();
@@ -14152,7 +14186,7 @@ index b426874..268a36f 100644
  
  		break;
  	}
-@@ -989,6 +1531,16 @@ void CUserManager::OnSecondTick(time_t curTime)
+@@ -989,6 +1538,16 @@ void CUserManager::OnSecondTick(time_t curTime)
  {
  	for (auto u : m_Users)
  		u->OnTick();
@@ -14169,7 +14203,7 @@ index b426874..268a36f 100644
  }
  
  void CUserManager::SendNoticeMessageToAll(const string& msg)
-@@ -1003,6 +1555,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
+@@ -1003,6 +1562,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(u->GetExtendedSocket(), msg);
  }
  
@@ -14193,7 +14227,7 @@ index b426874..268a36f 100644
  int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, const string& password)
  {
  	UserBan ban = {};
-@@ -1049,6 +1618,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1049,6 +1625,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  	}
  
  	Logger().Info(OBFUSCATE("User logged in (IP: %s, UID: %d, Username: %s)\n"), newUser->GetNetworkConfig().m_szExternalIpAddress.c_str(), userID, userName.c_str());
@@ -14202,7 +14236,7 @@ index b426874..268a36f 100644
  
  	// Update last login time, last IP and last HWID
  	CUserData data = newUser->GetUser(UDATA_FLAG_FIRSTLOGONTIME);
-@@ -1080,8 +1651,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1080,8 +1658,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		g_ItemManager.OnUserLogin(newUser);
  		g_ClanManager.OnUserLogin(newUser);
  		g_QuestManager.OnUserLogin(newUser);
@@ -14213,7 +14247,7 @@ index b426874..268a36f 100644
  	}
  
  	return LOGIN_OK;
-@@ -1197,6 +1770,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
+@@ -1197,6 +1777,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
  
  bool CUserManager::RemoveUserInternal(IUser* user)
  {
@@ -14223,7 +14257,7 @@ index b426874..268a36f 100644
  	m_Users.erase(remove(begin(m_Users), end(m_Users), user), end(m_Users));
  
  	CleanUpUser(user);
-@@ -1285,7 +1861,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -1285,7 +1868,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
  
  	IUser* user = GetUserBySocket(socket);
  	if (user == NULL)
@@ -14232,6 +14266,172 @@ index b426874..268a36f 100644
  
  	int type = msg->ReadUInt8();
  	switch (type)
+@@ -1645,6 +2228,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
+ 
+ }
+ 
++// Class Awakening: the class a class mod slot belongs to. A default class (ServerConfig DefaultItems, not in the
++// database) has a negative slot: game slot - number of default items. A class without a preset row (ClassModPreset.csv,
++// ZBS_class.csv) has no awakening: the lookup throws, which used to take the server down.
++static bool ClassItemOfSlot(IUser* user, int dbslot, CUserInventoryItem& item)
++{
++	if (dbslot < 0)
++	{
++		const vector<CUserInventoryItem>& defaults = g_UserManager.GetDefaultInventoryItems();
++		int index = dbslot + (int)defaults.size();
++		if (index < 0 || index >= (int)defaults.size())
++			return false;
++		item = defaults[index];
++		item.m_nSlot = dbslot;
++		return item.m_nItemID != 0;
++	}
++	return g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item) && item.m_nItemID != 0;
++}
++
++static bool ClassModPresetOf(const CUserInventoryItem& item, ClassModInfo_t& info)
++{
++	try
++	{
++		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
++	}
++	catch (const std::exception&)
++	{
++		return false;
++	}
++	info.slotId = item.GetGameSlot();
++	return true;
++}
++
++static bool ClassModBaseOf(IUser* user, int dbslot, ClassModInfo_t& info)
++{
++	CUserInventoryItem item;
++	if (!ClassItemOfSlot(user, dbslot, item) || !ClassModPresetOf(item, info))
++	{
++		Logger().Warn("[User '%s'] Class Awakening: no class with a preset in slot %d\n", user->GetLogName(), dbslot);
++		return false;
++	}
++	return true;
++}
++
++// the classes the Class Awakening tab lists: the default ones (negative slots) and the owned ones
++static void ClassModClasses(IUser* user, std::vector<CUserInventoryItem>& items)
++{
++	const vector<CUserInventoryItem>& defaults = g_UserManager.GetDefaultInventoryItems();
++	for (const CUserInventoryItem& d : defaults)
++	{
++		CUserInventoryItem c = d;
++		c.m_nSlot = d.m_nSlot - (int)defaults.size();
++		items.push_back(c);
++	}
++	g_UserDatabase.GetInventoryItems(user->GetID(), items);
++}
++
+ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
+ {
+ 	int unk1 = msg->ReadUInt8(); // 16
+@@ -1655,13 +2294,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
+ 	ClassModInfo_t info;
+ 	if (g_ClassModManager.HasClassMod(user, dbslot))
+ 		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
+-	else
+-	{
+-		CUserInventoryItem item;
+-		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item);
+-		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-	}
++	else if (!ClassModBaseOf(user, dbslot, info))
++		return;
+ 	int enabledSlot = -1;
+ 	if (g_ClassModManager.EnableSlot(user, dbslot, category, enabledSlot, info))
+ 	{
+@@ -1688,13 +2322,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
+ 	ClassModInfo_t info;
+ 	if (g_ClassModManager.HasClassMod(user, dbslot))
+ 		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
+-	else
+-	{
+-		CUserInventoryItem item;
+-		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item);
+-		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-	}
++	else if (!ClassModBaseOf(user, dbslot, info))
++		return;
+ 	CUserInventoryItem applyitem;
+ 	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), newdbslot, applyitem);
+ 
+@@ -1719,13 +2348,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
+ 	ClassModInfo_t info;
+ 	if (g_ClassModManager.HasClassMod(user, dbslot))
+ 		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
+-	else
+-	{
+-		CUserInventoryItem item;
+-		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item);
+-		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-	}
++	else if (!ClassModBaseOf(user, dbslot, info))
++		return;
+ 	if (g_ClassModManager.RemoveMod(user, dbslot, category, slot, info))
+ 	{
+ 		std::vector<ClassModInfo_t> v;
+@@ -1747,13 +2371,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
+ 	ClassModInfo_t info;
+ 	if (g_ClassModManager.HasClassMod(user, dbslot))
+ 		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
+-	else
+-	{
+-		CUserInventoryItem item;
+-		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item);
+-		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-	}
++	else if (!ClassModBaseOf(user, dbslot, info))
++		return;
+ 	if (g_ClassModManager.InterchangeMod(user, dbslot, category, oldslot, newslot, info))
+ 	{
+ 		std::vector<ClassModInfo_t> v;
+@@ -1772,13 +2391,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
+ 	ClassModInfo_t info;
+ 	if (g_ClassModManager.HasClassMod(user, dbslot))
+ 		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
+-	else
+-	{
+-		CUserInventoryItem item;
+-		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), dbslot, item);
+-		info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-	}
++	else if (!ClassModBaseOf(user, dbslot, info))
++		return;
+ 	if (g_ClassModManager.ChangeStats(user, dbslot, info))
+ 	{
+ 		std::vector<ClassModInfo_t> v;
+@@ -1804,7 +2418,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
+ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+ {
+ 	std::vector<CUserInventoryItem> items;
+-	g_UserDatabase.GetInventoryItems(user->GetID(), items);
++	ClassModClasses(user, items);
+ 	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
+ 		if (item.m_nItemID == 0)
+ 			return true;
+@@ -1823,9 +2437,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+ 			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
+ 			continue;
+ 		}
+-		ClassModInfo_t info = g_ClassModManager.GetClassModPresetById(item.m_nItemID);
+-		info.slotId = item.GetGameSlot();
+-		infos.push_back(info);
++		ClassModInfo_t info;
++		if (ClassModPresetOf(item, info))
++			infos.push_back(info);
+ 	}
+ 	g_PacketManager.SendClassModLoadOut(user->GetExtendedSocket(), infos);
+ }
+\ No newline at end of file
 diff --git a/src/manager/usermanager.h b/src/manager/usermanager.h
 index 3054001..2253f1d 100644
 --- a/src/manager/usermanager.h
