@@ -80,6 +80,7 @@ mod/server/CSNZ_Server/bin/Data/GuestBackups/
 mod/server/CSNZ_Server/bin/Data/SteamBridge.stop
 # the online lobby id and its secret (the bridge makes them on each PC)
 mod/server/CSNZ_Server/bin/Data/CloudIdentity.json
+mod/server/CSNZ_Server/bin/Data/CloudIdentity.old.json
 # the online lobby worker's npm packages and local state
 mod/tools/lobby-worker/node_modules/
 mod/tools/lobby-worker/.wrangler/

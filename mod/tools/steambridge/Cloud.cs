@@ -67,6 +67,19 @@ namespace SteamBridge
 
         // ------------------------------------------------------------ this PC's id
         // Players without Steam get a random id with the top byte 0x02: never a Steam ID (individual Steam IDs start 0x0110)
+        // a new id for this PC (another PC on the LAN had the same one): the old file is kept as CloudIdentity.old.json
+        public static void NewIdentity(string dataDir, Action<string> log)
+        {
+            var path = Path.Combine(dataDir, "CloudIdentity.json");
+            try
+            {
+                if (File.Exists(path))
+                    File.Copy(path, Path.Combine(dataDir, "CloudIdentity.old.json"), true);
+                File.Delete(path);
+            }
+            catch (Exception ex) { log("Couldn't replace the id: " + ex.Message); }
+        }
+
         public static void LoadIdentity(string dataDir, ulong steamID, out ulong id, out string secret, Action<string> log)
         {
             var path = Path.Combine(dataDir, "CloudIdentity.json");

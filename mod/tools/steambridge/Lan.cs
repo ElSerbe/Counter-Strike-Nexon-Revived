@@ -43,6 +43,26 @@ namespace SteamBridge
 
         public readonly ulong MyID;
         readonly string version;
+        // this run's own mark, sent with the id: a beacon with this PC's id and another mark comes from another PC that
+        // has the same CloudIdentity.json (a copied mod folder or a cloned disk: issue #216, LAN found nothing)
+        public readonly string Inst = Guid.NewGuid().ToString("N").Substring(0, 12);
+        // set when this PC has to take a new id (the other PC with the same id keeps it); the bridge restarts with one
+        public volatile bool IdClash;
+        bool idClashLogged;
+
+        void SameId(IPAddress from, string inst)
+        {
+            if (string.IsNullOrEmpty(inst) || inst == Inst || IdClash)
+                return;
+            bool mine = string.CompareOrdinal(inst, Inst) < 0; // the larger mark takes a new id, so only one PC changes
+            if (!idClashLogged || mine)
+                log("Another PC on the local network (" + from + ") has this PC's id: the mod folder was copied from one PC to the other (" +
+                    "or they come from the same disk image), so LAN play can't tell them apart. " +
+                    (mine ? "This PC takes a new id now (CloudIdentity.json) and LAN play starts again." : "That PC takes a new id."));
+            idClashLogged = true;
+            if (mine)
+                IdClash = true;
+        }
         readonly int discoveryPort, requestedTcpPort, requestedUdpPort;
         readonly Action<string> log, detail;
 
@@ -315,7 +335,7 @@ namespace SteamBridge
                 name = myName;
             var payload = Encoding.UTF8.GetBytes(Json.Serialize(new Dictionary<string, object> {
                 { "proto", (int)Proto }, { "id", MyID.ToString() }, { "name", name }, { "ver", version },
-                { "tcp", TcpPort }, { "udp", UdpPort } }));
+                { "tcp", TcpPort }, { "udp", UdpPort }, { "inst", Inst } }));
             return MakeFrame(FrameHello, payload);
         }
 
@@ -556,7 +576,7 @@ namespace SteamBridge
             }
             var body = Encoding.UTF8.GetBytes(Json.Serialize(new Dictionary<string, object> {
                 { "id", MyID.ToString() }, { "name", name }, { "ver", version },
-                { "tcp", TcpPort }, { "udp", UdpPort }, { "rev", rev } }));
+                { "tcp", TcpPort }, { "udp", UdpPort }, { "rev", rev }, { "inst", Inst } }));
             var pkt = new byte[5 + body.Length];
             pkt[0] = (byte)'C'; pkt[1] = (byte)'Z'; pkt[2] = (byte)'L'; pkt[3] = (byte)'N'; pkt[4] = Proto;
             Buffer.BlockCopy(body, 0, pkt, 5, body.Length);
@@ -582,8 +602,13 @@ namespace SteamBridge
                 try
                 {
                     var d = Json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(buf, 5, n - 5));
-                    if (!ulong.TryParse(d.TryGetValue("id", out var iv) ? iv?.ToString() : "", out ulong id) || id == 0 || id == MyID)
+                    if (!ulong.TryParse(d.TryGetValue("id", out var iv) ? iv?.ToString() : "", out ulong id) || id == 0)
                         continue;
+                    if (id == MyID)
+                    {
+                        SameId(((IPEndPoint)from).Address, d.TryGetValue("inst", out var mv) ? mv?.ToString() : null);
+                        continue;
+                    }
                     int tcp = d.TryGetValue("tcp", out var tv) ? Convert.ToInt32(tv) : 0;
                     int udp = d.TryGetValue("udp", out var uv) ? Convert.ToInt32(uv) : 0;
                     if (tcp <= 0 || tcp > 65535)
@@ -734,8 +759,13 @@ namespace SteamBridge
                     return;
                 var h = Json.Deserialize<Dictionary<string, object>>(Encoding.UTF8.GetString(payload));
                 int proto = h.TryGetValue("proto", out var pv) ? Convert.ToInt32(pv) : 0;
-                if (proto != Proto || !ulong.TryParse(h.TryGetValue("id", out var iv) ? iv?.ToString() : "", out peerId) || peerId == 0 || peerId == MyID)
+                if (proto != Proto || !ulong.TryParse(h.TryGetValue("id", out var iv) ? iv?.ToString() : "", out peerId) || peerId == 0)
                     return;
+                if (peerId == MyID)
+                {
+                    SameId(remoteIp, h.TryGetValue("inst", out var mv) ? mv?.ToString() : null);
+                    return;
+                }
                 if (expectedId != 0 && peerId != expectedId)
                     return;
 

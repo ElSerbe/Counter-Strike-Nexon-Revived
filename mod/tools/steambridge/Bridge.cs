@@ -2266,46 +2266,57 @@ namespace SteamBridge
                 return 1;
             }
 
-            CloudNet cloud = null;
-            LanNet lan = null;
-            ulong myID = steam?.MySteamID ?? 0;
-            string myName = steam?.MyName;
-            string secret = null;
-            if (lobbyUrl != null || (useLan && myID == 0))
-            {
-                CloudNet.LoadIdentity(dataDir, myID, out ulong loadedId, out secret, Log);
-                myID = loadedId;
-                if (myName == null)
-                    myName = "Player " + (myID & 0xFFFF).ToString("X4");
-            }
-            if (lobbyUrl != null)
-            {
-                cloud = new CloudNet(lobbyUrl, myID, secret, Bridge.ModVersionText, Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
-                cloud.NoDirect = args.Contains("--no-direct");
-            }
-            if (useLan)
-            {
-                int.TryParse(Arg("--lan-discovery-port"), out int lanDiscPort);
-                int.TryParse(Arg("--lan-port"), out int lanTcpPort);
-                int.TryParse(Arg("--lan-udp-port"), out int lanUdpPort);
-                var lanPeerList = LanNet.ParsePeerList(Arg("--lan-peers"));
-                lan = new LanNet(myID, myName, Bridge.ModVersionText, lanDiscPort, lanTcpPort, lanUdpPort, lanPeerList,
-                    Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
-            }
-
             bool running = true;
             Console.CancelKeyPress += (s, e) => { e.Cancel = true; running = false; };
             // stops by itself when the stop file appears (the launcher's way to end it cleanly)
             var stopFile = Path.Combine(dataDir, "SteamBridge.stop");
             try { File.Delete(stopFile); } catch { }
-            var bridge = new Bridge(steam, cloud, lan, myID, myName, dataDir, Arg("--api", "http://127.0.0.1:30080"), args.Contains("--loopback"), Log) { Verbose = args.Contains("--verbose") };
-            try
+            // another PC on the LAN with this PC's id (a copied mod folder, issue #216): this PC takes a new id and starts again
+            while (true)
             {
-                bridge.Run(() => running && !File.Exists(stopFile));
-            }
-            catch (Exception ex)
-            {
-                Log("Bridge error: " + ex);
+                CloudNet cloud = null;
+                LanNet lan = null;
+                ulong myID = steam?.MySteamID ?? 0;
+                string myName = steam?.MyName;
+                string secret = null;
+                if (lobbyUrl != null || (useLan && myID == 0))
+                {
+                    CloudNet.LoadIdentity(dataDir, myID, out ulong loadedId, out secret, Log);
+                    myID = loadedId;
+                    if (myName == null)
+                        myName = "Player " + (myID & 0xFFFF).ToString("X4");
+                }
+                if (lobbyUrl != null)
+                {
+                    cloud = new CloudNet(lobbyUrl, myID, secret, Bridge.ModVersionText, Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
+                    cloud.NoDirect = args.Contains("--no-direct");
+                }
+                if (useLan)
+                {
+                    int.TryParse(Arg("--lan-discovery-port"), out int lanDiscPort);
+                    int.TryParse(Arg("--lan-port"), out int lanTcpPort);
+                    int.TryParse(Arg("--lan-udp-port"), out int lanUdpPort);
+                    var lanPeerList = LanNet.ParsePeerList(Arg("--lan-peers"));
+                    lan = new LanNet(myID, myName, Bridge.ModVersionText, lanDiscPort, lanTcpPort, lanUdpPort, lanPeerList,
+                        Log, line => { if (args.Contains("--verbose")) Log("detail: " + line); });
+                }
+                var bridge = new Bridge(steam, cloud, lan, myID, myName, dataDir, Arg("--api", "http://127.0.0.1:30080"), args.Contains("--loopback"), Log) { Verbose = args.Contains("--verbose") };
+                try
+                {
+                    bridge.Run(() => running && !File.Exists(stopFile) && !(steam == null && lan != null && lan.IdClash));
+                }
+                catch (Exception ex)
+                {
+                    Log("Bridge error: " + ex);
+                }
+                if (steam == null && lan != null && lan.IdClash && running && !File.Exists(stopFile))
+                {
+                    CloudNet.NewIdentity(dataDir, Log);
+                    Thread.Sleep(2000); // the old run's threads and sockets close
+                    Log("LAN play starts again with a new id for this PC.");
+                    continue;
+                }
+                break;
             }
             try { File.Delete(stopFile); } catch { }
             if (steam != null && steam.IsAlive())
