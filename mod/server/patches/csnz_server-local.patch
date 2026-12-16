@@ -18192,10 +18192,10 @@ index 0000000..cf236cf
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..56ca2c1
+index 0000000..5596b3c
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,668 @@
+@@ -0,0 +1,671 @@
 +#include "zsriftmanager.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -18278,6 +18278,7 @@ index 0000000..56ca2c1
 +	}
 +	ZSRiftRules r;
 +	r.dailyExpMax = cfg.value("DailyExpMax", r.dailyExpMax);
++	r.matchExpMax = max(0, cfg.value("MatchExpMax", r.matchExpMax));
 +	r.dailyRevivals = max(0, min(cfg.value("DailyRevivals", r.dailyRevivals), 99));
 +	r.maxLevel = cfg.value("MaxLevel", r.maxLevel);
 +	r.costBase = cfg.value("CostBase", r.costBase);
@@ -18531,6 +18532,8 @@ index 0000000..56ca2c1
 +	json& st = State(user);
 +	int today = st.value("today", 0);
 +	int gain = m_Rules.matchExp + m_Rules.killExp * max(kills, 0) + (won ? m_Rules.winExp : 0);
++	if (m_Rules.matchExpMax > 0)
++		gain = min(gain, m_Rules.matchExpMax);
 +	gain = max(0, min(gain, m_Rules.dailyExpMax - today));
 +	if (gain > 0)
 +	{
@@ -18866,10 +18869,10 @@ index 0000000..56ca2c1
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..990ec96
+index 0000000..95932e5
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,108 @@
 +#pragma once
 +
 +#include <map>
@@ -18885,6 +18888,7 @@ index 0000000..990ec96
 +struct ZSRiftRules
 +{
 +	int dailyExpMax = 9000;
++	int matchExpMax = 5000; // most one match gives (a long match with many kills could give the whole day's)
 +	int maxLevel = 20;
 +	// cost of a trait's next level, as the client computes it: round(costBase * (costRate / 1000) ^ level / 10) * 10
 +	// with level the one bought (1 for the first): 952 / 1050 make the first one 1000, then about 5% more each
