@@ -2341,10 +2341,10 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..30f1c23
+index 0000000..ea41c72
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1175 @@
+@@ -0,0 +1,1187 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -2974,24 +2974,36 @@ index 0000000..30f1c23
 +		int minimum = max(1, ItemCell(item.m_nItemID, "DisReward1"));
 +		if (!ItemCell(item.m_nItemID, "DisReward1") || item.m_nLockStatus || item.m_nInUse)
 +		{
-+			Logger().Warn("Disassembly: user %d, item %d in slot %d can't be disassembled\n", user->GetID(), item.m_nItemID, slot);
++			Logger().Warn("Disassembly: user %d, item %d in slot %d can't be disassembled (DisReward1 %d, locked %d, in use %d)\n", user->GetID(),
++				item.m_nItemID, slot, ItemCell(item.m_nItemID, "DisReward1"), item.m_nLockStatus, item.m_nInUse);
 +			continue;
 +		}
 +
 +		int batches = 1;
-+		if (item.m_nCount > 0)
++		// a stack: the quantity asked for, in batches of the item's minimum (DisReward1: 1, 5, 20). Only for countable
++		// items: a weapon, costume or class has a count of 1 and DisReward1 240/480, so as a "stack" it made no batch
++		// and nothing happened (#233)
++		if (CItemManager::IsCountableItem(item.m_nItemID) && item.m_nCount > 0)
 +		{
-+			// a stack: the quantity asked for, in batches of the item's minimum
 +			quantity = min(max(quantity, 1), item.m_nCount);
 +			batches = quantity / minimum;
 +			if (batches <= 0)
++			{
++				Logger().Warn("Disassembly: user %d, item %d: %d of them, at least %d needed\n", user->GetID(), item.m_nItemID, quantity, minimum);
 +				continue;
++			}
 +			quantity = batches * minimum;
 +			if (!g_ItemManager.OnItemUse(user, item, quantity))
++			{
++				Logger().Warn("Disassembly: user %d, item %d: couldn't use %d of them\n", user->GetID(), item.m_nItemID, quantity);
 +				continue;
++			}
 +		}
 +		else if (!g_ItemManager.RemoveItem(user->GetID(), user, item))
++		{
++			Logger().Warn("Disassembly: user %d, item %d in slot %d couldn't be removed\n", user->GetID(), item.m_nItemID, slot);
 +			continue;
++		}
 +
 +		for (int b = 0; b < batches && b < 100; b++)
 +			DisassemblyRewards(item, rewards);
