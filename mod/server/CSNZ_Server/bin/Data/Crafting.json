@@ -478,7 +478,7 @@
   ]
  },
  "parts": {
-  "_comment": "Weapon parts by weapon quality (Item.csv ItemGrade). tierLimitGrade and better (5 Transcendence, 6 Epic, 8 special) take parts up to maxTier only; so do the Unique (4) weapons in tierLimitWeapons, the ones that had no part slots in the game (Item.csv WeaponPart 0 before this build gave every weapon parts). noBloodsuckingGrade and better can't take lifesteal parts (weapons with damage over time made their carrier unkillable). A part that no longer fits comes off at login and goes back to the inventory.",
+  "_comment": "Weapon parts by weapon quality (Item.csv ItemGrade). tierLimitGrade and better (5 Transcendence, 6 Epic, 8 special) take parts up to maxTier only; so do the Unique (4) weapons in tierLimitWeapons, the ones that had no part slots in the game (Item.csv WeaponPart 0 before this build gave every weapon parts). noBloodsuckingGrade and better, and the weapons in tierLimitWeapons, can't take lifesteal parts (weapons with damage over time made their carrier unkillable). A part that no longer fits comes off at login and goes back to the inventory.",
   "tierLimitGrade": 5,
   "maxTier": 2,
   "noBloodsuckingGrade": 6,

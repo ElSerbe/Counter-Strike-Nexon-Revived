@@ -1,8 +1,11 @@
 // ---------------------------------------------------------------- weapon parts by weapon quality
 // The user's rule (2026-12-16): a weapon part is weaker on a better weapon, so weak guns get the most out of their
 // parts and the "meta" weapons still get a bonus (no 10,000 HP back from one sniper shot). The part's numbers are
-// multiplied by its weapon's quality factor: Normal 100%, Advanced 90%, Premium 75%, Unique 55%, Transcendence 45%,
-// Epic and the special ones 35% (botassist.ini [BotAssist] PartScale = the % for ItemGrade 0..8; PartScaling=0 off).
+// multiplied by its weapon's own factor (botassist_weapon_quality.txt, gen_weapon_grades.py; user, 2026-12-16): 100%
+// on the weapons that had part slots in the game, and on the ones this build gave parts to a cut by quality and damage
+// (Normal 10% ... Epic 80%, plus up to 20% for the hardest hitters of their kind, 90% for the top ones), down to 10%.
+// A weapon not in the list: its quality's factor (botassist.ini [BotAssist] PartScale = the % for ItemGrade 0..8).
+// PartScaling=0 turns it off. Lifesteal does nothing on the added Unique weapons and on Epic and better.
 // (The server also keeps parts above tier 2 off gold weapons and better: crafting.h PartFits.)
 //
 // mp.dll reads every part effect through two collectors (thiscall player, (vector<record>* out, int type,
@@ -54,13 +57,18 @@ static void PartLoad()
     if (FILE* f = fopen(path, "r"))
     {
         char line[256], res[128];
-        int id, grade;
+        int id, grade, keep, lifesteal;
         while (fgets(line, sizeof(line), f))
-            if (line[0] != ';' && sscanf(line, "%d %d %127s", &id, &grade, res) == 3)
+        {
+            keep = -1, lifesteal = 1;
+            if (line[0] != ';' && sscanf(line, "%d %d %127s %d %d", &id, &grade, res, &keep, &lifesteal) >= 3)
             {
-                g_partGradeById[id] = grade;
-                g_partGradeByRes.emplace(res, grade);
+                // packed: grade | (% its parts keep + 1) << 8 (0 = by grade, PartScale) | no lifesteal << 16
+                int packed = (grade & 0xff) | ((keep >= 0 && keep <= 200 ? keep + 1 : 0) << 8) | (lifesteal ? 0 : 1 << 16);
+                g_partGradeById[id] = packed;
+                g_partGradeByRes.emplace(res, packed);
             }
+        }
         fclose(f);
     }
     snprintf(path, sizeof(path), "%sbotassist_weapons.txt", g_dir);
@@ -78,8 +86,8 @@ static void PartLoad()
         g_partScale[5] * 100, g_partScale[6] * 100, g_partScale[8] * 100, (int)g_partGradeById.size());
 }
 
-// the weapon's quality (ItemGrade), -1 when unknown
-static int PartWeaponGrade(unsigned char* w)
+// the weapon's line of botassist_weapon_quality.txt, packed (PartLoad), -1 when unknown
+static int PartWeaponPacked(unsigned char* w)
 {
     int id = Readable(w + WPN_ITEM_ID, 4) ? *(int*)(w + WPN_ITEM_ID) : 0;
     auto a = g_partGradeById.find(id);
@@ -97,6 +105,13 @@ static int PartWeaponGrade(unsigned char* w)
             return c->second;
     }
     return -1;
+}
+
+// the weapon's quality (ItemGrade), -1 when unknown
+static int PartWeaponGrade(unsigned char* w)
+{
+    int packed = PartWeaponPacked(w);
+    return packed < 0 ? -1 : packed & 0xff;
 }
 
 static bool PartHas(unsigned char* w, int part)
@@ -178,7 +193,8 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
             break;
         int part = *(int*)rec;
         unsigned char* w = weapon ? weapon : PartFindWeapon(player, part);
-        int grade = w ? PartWeaponGrade(w) : -1;
+        int packed = w ? PartWeaponPacked(w) : -1;
+        int grade = packed < 0 ? -1 : packed & 0xff;
         if (grade < 0 || grade > 8)
         {
             if (told < 12)
@@ -189,10 +205,14 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
             }
             continue;
         }
-        float f = g_partScale[grade];
+        // the weapon's own % (gen_weapon_grades.py: 100 for the weapons that had part slots in the game, down to 10 for
+        // the ones this build gave parts to, by quality and damage), else the quality's (PartScale)
+        int keep = (packed >> 8) & 0xff;
+        float f = keep > 0 ? (keep - 1) / 100.0f : g_partScale[grade];
         // (user, 2026-12-16: weapons with damage over time kept lifesteal up and their carrier couldn't die; the
         // server keeps lifesteal parts off them too)
-        if (*(int*)(rec + PART_REC_TYPE) == PART_BLOODSUCKING && g_partNoLifestealGrade > 0 && grade >= g_partNoLifestealGrade)
+        if (*(int*)(rec + PART_REC_TYPE) == PART_BLOODSUCKING &&
+            ((packed >> 16) & 1 || (g_partNoLifestealGrade > 0 && grade >= g_partNoLifestealGrade)))
             f = 0.0f;
         if (told < 12)
         {

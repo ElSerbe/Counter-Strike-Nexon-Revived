@@ -2341,10 +2341,10 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..17f4319
+index 0000000..9241b1a
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1209 @@
+@@ -0,0 +1,1211 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3507,6 +3507,8 @@ index 0000000..17f4319
 +	int grade = ItemCell(weaponItemID, "ItemGrade");
 +	if (g_Rules.bloodsuckingParts.count(partItemID) && grade >= g_Rules.noBloodsuckingGrade)
 +		return "Epic weapons and better can't take lifesteal parts.";
++	if (g_Rules.bloodsuckingParts.count(partItemID) && g_Rules.tierLimitWeapons.count(weaponItemID))
++		return "This weapon had no part slots in the game: it can't take lifesteal parts.";
 +	auto t = g_Rules.partTier.find(partItemID);
 +	if (t != g_Rules.partTier.end() && t->second > g_Rules.maxTier && (grade >= g_Rules.tierLimitGrade || g_Rules.tierLimitWeapons.count(weaponItemID)))
 +		return grade >= g_Rules.tierLimitGrade ? "Transcendence weapons and better take weapon parts of tier 1 and 2 only."
@@ -3556,7 +3558,7 @@ index 0000000..17f4319
 +}
 diff --git a/src/manager/crafting.h b/src/manager/crafting.h
 new file mode 100644
-index 0000000..ffb7688
+index 0000000..bc5b20e
 --- /dev/null
 +++ b/src/manager/crafting.h
 @@ -0,0 +1,59 @@
@@ -3612,7 +3614,7 @@ index 0000000..ffb7688
 +
 +	// weapon parts by weapon quality (user, 2026-12-16, Crafting.json "parts"): Transcendence weapons and better
 +	// (ItemGrade >= 5), and the Unique ones that had no part slots in the game, take parts of tier 1 and 2 only; Epic
-+	// and better take no lifesteal part. PartFits: may this part go on this weapon; PartRefusal: why not (or null).
++	// and better, and those Unique ones, take no lifesteal part. PartFits: may this part go on this weapon; PartRefusal: why not (or null).
 +	// FixPartTiers (at login, before the inventory is sent): a part above the limit on such a weapon comes off and goes
 +	// back to the inventory.
 +	bool PartFits(int weaponItemID, int partItemID);
