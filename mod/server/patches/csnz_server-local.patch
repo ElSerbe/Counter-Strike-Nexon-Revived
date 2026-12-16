@@ -2341,10 +2341,10 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..9241b1a
+index 0000000..cebdc81
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1211 @@
+@@ -0,0 +1,1235 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -2391,6 +2391,7 @@ index 0000000..9241b1a
 +		map<int, int> partTier;                 // part item -> weaponparts.csv tier
 +		map<int, vector<int>> partsOfTier;      // tier -> part items that exist in Item.csv
 +		set<int> bloodsuckingParts;             // weaponparts.csv func bloodsucking
++		map<int, string> partKind;              // part item -> weaponparts.csv func (damage, bloodsucking...)
 +		// Crafting.json "parts": the tier limit by weapon quality, and lifesteal off on the best weapons
 +		int tierLimitGrade = 5, maxTier = 2, noBloodsuckingGrade = 6;
 +		set<int> tierLimitWeapons;
@@ -2868,6 +2869,8 @@ index 0000000..9241b1a
 +		r.partTier[id] = tier;
 +		if (row.size() > 5 && row[5] == "bloodsucking")
 +			r.bloodsuckingParts.insert(id);
++		if (row.size() > 5 && !row[5].empty())
++			r.partKind[id] = row[5];
 +		if (g_pItemTable->GetRowIdx(to_string(id)) >= 0)
 +			r.partsOfTier[tier].push_back(id);
 +	}
@@ -3516,6 +3519,16 @@ index 0000000..9241b1a
 +	return nullptr;
 +}
 +
++bool Crafting::SamePartKind(int partA, int partB)
++{
++	if (!partA || !partB)
++		return false;
++	auto a = g_Rules.partKind.find(partA), b = g_Rules.partKind.find(partB);
++	if (a == g_Rules.partKind.end() || b == g_Rules.partKind.end())
++		return partA == partB;
++	return a->second == b->second;
++}
++
 +bool Crafting::PartFits(int weaponItemID, int partItemID)
 +{
 +	return !PartRefusal(weaponItemID, partItemID);
@@ -3547,6 +3560,17 @@ index 0000000..9241b1a
 +					user->GetUsername().c_str(), partID, g_Rules.partTier[partID], weapon.m_nItemID, ItemCell(weapon.m_nItemID, "ItemGrade"),
 +					PartRefusal(weapon.m_nItemID, partID));
 +			}
++			// two parts of one kind on a weapon (two lifesteal parts...): the second one comes off
++			if (SamePartKind(weapon.m_nPartSlot1, weapon.m_nPartSlot2))
++			{
++				int partID = weapon.m_nPartSlot2;
++				weapon.m_nPartSlot2 = 0;
++				flags |= UITEM_FLAG_PARTSLOT2;
++				if (g_ItemManager.AddItem(user->GetID(), NULL, partID, 1, 0) == ITEM_ADD_SUCCESS)
++					moved++;
++				Logger().Info("Weapon parts: %s's part %d came off weapon %d and went back to the inventory (a second part of the same kind)\n",
++					user->GetUsername().c_str(), partID, weapon.m_nItemID);
++			}
 +			if (flags)
 +				g_UserDatabase.UpdateInventoryItem(user->GetID(), weapon, flags);
 +		}
@@ -3558,10 +3582,10 @@ index 0000000..9241b1a
 +}
 diff --git a/src/manager/crafting.h b/src/manager/crafting.h
 new file mode 100644
-index 0000000..bc5b20e
+index 0000000..7a32e5c
 --- /dev/null
 +++ b/src/manager/crafting.h
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,61 @@
 +#pragma once
 +
 +#include "nlohmann/json.hpp"
@@ -3619,6 +3643,8 @@ index 0000000..bc5b20e
 +	// back to the inventory.
 +	bool PartFits(int weaponItemID, int partItemID);
 +	const char* PartRefusal(int weaponItemID, int partItemID);
++	// one part of each kind on a weapon (user, 2026-12-16): are these two parts of the same kind (weaponparts.csv func)
++	bool SamePartKind(int partA, int partB);
 +	void FixPartTiers(IUser* user);
 +}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
@@ -6773,7 +6799,7 @@ index 0000000..42a49c4
 +	const char* KindName(int kind);
 +}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..d9bd442 100644
+index ad8d88a..fcf5a09 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,14 @@
@@ -7137,7 +7163,7 @@ index ad8d88a..d9bd442 100644
 -		break;
 +		Logger().Warn("Enhancement: Data/Metadata_ReinforceItemsExp.bin is missing, materials give no EXP\n");
 +		return;
- 	}
++	}
 +	std::vector<unsigned char> b;
 +	unsigned char buf[4096];
 +	size_t n;
@@ -7176,7 +7202,7 @@ index ad8d88a..d9bd442 100644
 +		if (!u16(weapon) || !u16(material))
 +			return;
 +		s_EnhWeaponMaterials[material].push_back(weapon);
-+	}
+ 	}
 +	Logger().Info("Enhancement: %d grades, %d materials with a fixed EXP, %d weapon materials\n", (int)s_EnhGradeExp.size(), (int)s_EnhItemExp.size(), (int)s_EnhWeaponMaterials.size());
 +}
  
@@ -7346,7 +7372,7 @@ index ad8d88a..d9bd442 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2751,6 +2891,13 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2751,7 +2891,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		if (weaponCategory != 11 && (weaponCategory < 1 || weaponCategory > 6) || partCategory != 13)
  			return false;
  
@@ -7358,9 +7384,17 @@ index ad8d88a..d9bd442 100644
 +		}
 +
  		int partID = msg->ReadUInt8();
++		// offline build: one part of each kind on a weapon (two lifesteal parts made a minigun heal on every bullet)
++		int otherPart = partID == 0 ? weapon.m_nPartSlot2 : weapon.m_nPartSlot1;
++		if (Crafting::SamePartKind(otherPart, part.m_nItemID))
++		{
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), "This weapon already has a part of this kind: one of each kind per weapon.");
++			return false;
++		}
  		switch (partID)
  		{
-@@ -2779,6 +2926,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+ 		case 0:
+@@ -2779,6 +2933,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
  		break;
  	}
@@ -7370,7 +7404,7 @@ index ad8d88a..d9bd442 100644
  	default:
  		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
  		break;
-@@ -2859,6 +3009,133 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +3016,133 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -7504,7 +7538,7 @@ index ad8d88a..d9bd442 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3151,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3158,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
