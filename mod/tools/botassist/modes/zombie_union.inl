@@ -521,12 +521,53 @@ static void UnionRefillWatch()
     }
 }
 
+// Endless rounds in Zombie Union (#232): the match is one round with a clock, and when the clock runs out the game
+// gives the win to the side with more points (rules vfunc +0x114, 0x11460750 -> round end with a winner, the win screen),
+// a way past endless_rounds.inl's limits. With the option on, the clock gets UNION_ENDLESS_ADD more seconds shortly before
+// it runs out, the way the game itself adds time (0x10808c40's last soldier: CHalfLifeMultiplay round time +0x250 (s,
+// from the round start +0x248) grows, then MSG_ALL RoundTime (message id at 0x121d28c8) with the seconds left).
+static const DWORD MP_MSG_ROUND_TIME = 0x121d28c8;
+static const int UNION_ENDLESS_ADD = 600;
+
+static void UnionEndlessClock()
+{
+    if (!g_roomOpts.endless || !g_MessageBegin || !g_WriteShort || !g_MessageEnd)
+        return;
+    unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!cso || !Readable(cso, 0x280))
+        return;
+    float now = Now();
+    int& roundTime = *(int*)(cso + 0x250);
+    float start = *(float*)(cso + 0x248);
+    float left = (float)roundTime + start - now;
+    if (roundTime <= 0 || left > 5.0f || left < -2.0f || roundTime > 1000000)
+        return;
+    roundTime += UNION_ENDLESS_ADD;
+    int id = *(int*)(MP_MSG_ROUND_TIME + g_mpDelta);
+    if (id > 0)
+    {
+        g_MessageBegin(2 /* MSG_ALL */, id, nullptr, nullptr);
+        g_WriteShort((int)((float)roundTime + start - now));
+        g_MessageEnd();
+    }
+    static int told = 0;
+    if (told++ < 20)
+        Log("Zombie Union: endless rounds: the clock ran out, %d s more (no win at the time limit)", UNION_ENDLESS_ADD);
+}
+
 static void UnionWatch()
 {
     UnionBuyAnywhere();
     UnionRefillWatch();
     if (GameMode() != 11)
         return;
+    __try
+    {
+        UnionEndlessClock();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
     unsigned char* cso = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
     if (!cso || !Readable(cso, CSO_WIN_LIMIT + 4))
         return;
