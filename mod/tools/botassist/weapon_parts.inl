@@ -26,6 +26,7 @@ static PartCollectFn g_partActiveTramp, g_partPassiveTramp;
 static int g_partOn = -1;
 // PartStackKeep (the stacked parts rule, below): the % the strongest keeps, by the quality of its weapon (0..8)
 static float g_partStackKeep[9] = { 0.75f, 0.75f, 0.55f, 0.4f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
+static int g_partNoLifestealGrade = 6; // PartNoLifestealGrade: lifesteal does nothing on Epic weapons and better
 static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
 static std::map<int, int> g_partGradeById, g_partGradeByInGame;
 static std::map<std::string, int> g_partGradeByRes;
@@ -42,6 +43,7 @@ static void PartLoad()
     int k = 0;
     for (char* p = strtok(list, ", "); p && k < 9; p = strtok(nullptr, ", "), k++)
         g_partScale[k] = (std::max)(0.0f, (std::min)(2.0f, (float)atof(p) / 100.0f));
+    g_partNoLifestealGrade = GetPrivateProfileIntA("BotAssist", "PartNoLifestealGrade", 6, ini);
     char keep[256];
     GetPrivateProfileStringA("BotAssist", "PartStackKeep", "", keep, sizeof(keep), ini);
     k = 0;
@@ -188,6 +190,10 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
             continue;
         }
         float f = g_partScale[grade];
+        // (user, 2026-12-16: weapons with damage over time kept lifesteal up and their carrier couldn't die; the
+        // server keeps lifesteal parts off them too)
+        if (*(int*)(rec + PART_REC_TYPE) == PART_BLOODSUCKING && g_partNoLifestealGrade > 0 && grade >= g_partNoLifestealGrade)
+            f = 0.0f;
         if (told < 12)
         {
             told++;

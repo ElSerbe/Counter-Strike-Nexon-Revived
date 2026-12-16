@@ -2341,10 +2341,10 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..ea41c72
+index 0000000..17f4319
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1187 @@
+@@ -0,0 +1,1209 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -2365,6 +2365,7 @@ index 0000000..ea41c72
 +#include <array>
 +#include <algorithm>
 +#include <sstream>
++#include <set>
 +
 +using namespace std;
 +using json = nlohmann::json;
@@ -2389,6 +2390,10 @@ index 0000000..ea41c72
 +		vector<PartsTier> partsTiers;
 +		map<int, int> partTier;                 // part item -> weaponparts.csv tier
 +		map<int, vector<int>> partsOfTier;      // tier -> part items that exist in Item.csv
++		set<int> bloodsuckingParts;             // weaponparts.csv func bloodsucking
++		// Crafting.json "parts": the tier limit by weapon quality, and lifesteal off on the best weapons
++		int tierLimitGrade = 5, maxTier = 2, noBloodsuckingGrade = 6;
++		set<int> tierLimitWeapons;
 +		struct Recipe { int id = 0, result = 0, count = 1, days = 0; vector<array<int, 3>> materials; };
 +		map<int, Recipe> recipes;               // Data/Synthesis.csv
 +		struct AscendRow { int item = 0, chain = 0, material = 0, level = 0, polishMax = 0, polishCount = 0, type = 1; };
@@ -2775,6 +2780,13 @@ index 0000000..ea41c72
 +	for (auto& d : durables)
 +		r.durables.push_back({ d.value("item", 0), d.value("minDays", 1), d.value("maxDays", 1), d.value("fee", 0), d.value("permanentPercent", 0) });
 +	r.luckyItem = cfg.value("luckyItem", r.luckyItem);
++	json partRules = cfg.value("parts", json::object());
++	r.tierLimitGrade = partRules.value("tierLimitGrade", r.tierLimitGrade);
++	r.maxTier = partRules.value("maxTier", r.maxTier);
++	r.noBloodsuckingGrade = partRules.value("noBloodsuckingGrade", r.noBloodsuckingGrade);
++	for (auto& w : partRules.value("tierLimitWeapons", json::array()))
++		if (w.is_number_integer())
++			r.tierLimitWeapons.insert(w.get<int>());
 +	r.luckyBonus = cfg.value("luckyBonusPercent", r.luckyBonus);
 +	r.recycleItem = cfg.value("recycleItem", r.recycleItem);
 +	json combine = cfg.value("combine", json::object());
@@ -2854,6 +2866,8 @@ index 0000000..ea41c72
 +			continue;
 +		int id = atoi(row[0].c_str()), tier = atoi(row[1].c_str());
 +		r.partTier[id] = tier;
++		if (row.size() > 5 && row[5] == "bloodsucking")
++			r.bloodsuckingParts.insert(id);
 +		if (g_pItemTable->GetRowIdx(to_string(id)) >= 0)
 +			r.partsOfTier[tier].push_back(id);
 +	}
@@ -3488,14 +3502,21 @@ index 0000000..ea41c72
 +	return false;
 +}
 +
-+static const int PART_LIMIT_GRADE = 4, PART_LIMIT_TIER = 2;
++const char* Crafting::PartRefusal(int weaponItemID, int partItemID)
++{
++	int grade = ItemCell(weaponItemID, "ItemGrade");
++	if (g_Rules.bloodsuckingParts.count(partItemID) && grade >= g_Rules.noBloodsuckingGrade)
++		return "Epic weapons and better can't take lifesteal parts.";
++	auto t = g_Rules.partTier.find(partItemID);
++	if (t != g_Rules.partTier.end() && t->second > g_Rules.maxTier && (grade >= g_Rules.tierLimitGrade || g_Rules.tierLimitWeapons.count(weaponItemID)))
++		return grade >= g_Rules.tierLimitGrade ? "Transcendence weapons and better take weapon parts of tier 1 and 2 only."
++			: "This weapon had no part slots in the game: it takes weapon parts of tier 1 and 2 only.";
++	return nullptr;
++}
 +
 +bool Crafting::PartFits(int weaponItemID, int partItemID)
 +{
-+	auto t = g_Rules.partTier.find(partItemID);
-+	if (t == g_Rules.partTier.end() || t->second <= PART_LIMIT_TIER)
-+		return true;
-+	return ItemCell(weaponItemID, "ItemGrade") < PART_LIMIT_GRADE;
++	return !PartRefusal(weaponItemID, partItemID);
 +}
 +
 +void Crafting::FixPartTiers(IUser* user)
@@ -3520,8 +3541,9 @@ index 0000000..ea41c72
 +				flags |= k == 0 ? UITEM_FLAG_PARTSLOT1 : UITEM_FLAG_PARTSLOT2;
 +				if (g_ItemManager.AddItem(user->GetID(), NULL, partID, 1, 0) == ITEM_ADD_SUCCESS)
 +					moved++;
-+				Logger().Info("Weapon parts: %s's part %d (tier %d) came off weapon %d (grade %d) and went back to the inventory\n",
-+					user->GetUsername().c_str(), partID, g_Rules.partTier[partID], weapon.m_nItemID, ItemCell(weapon.m_nItemID, "ItemGrade"));
++				Logger().Info("Weapon parts: %s's part %d (tier %d) came off weapon %d (grade %d) and went back to the inventory (%s)\n",
++					user->GetUsername().c_str(), partID, g_Rules.partTier[partID], weapon.m_nItemID, ItemCell(weapon.m_nItemID, "ItemGrade"),
++					PartRefusal(weapon.m_nItemID, partID));
 +			}
 +			if (flags)
 +				g_UserDatabase.UpdateInventoryItem(user->GetID(), weapon, flags);
@@ -3534,10 +3556,10 @@ index 0000000..ea41c72
 +}
 diff --git a/src/manager/crafting.h b/src/manager/crafting.h
 new file mode 100644
-index 0000000..9b5e768
+index 0000000..ffb7688
 --- /dev/null
 +++ b/src/manager/crafting.h
-@@ -0,0 +1,57 @@
+@@ -0,0 +1,59 @@
 +#pragma once
 +
 +#include "nlohmann/json.hpp"
@@ -3588,11 +3610,13 @@ index 0000000..9b5e768
 +	// the two trailing u32 of an inventory item: ascend EXP and polishing levels (0 for every other item)
 +	void AscendValues(int userID, const CUserInventoryItem& item, int& exp, int& polish);
 +
-+	// weapon parts by weapon quality (user, 2026-12-16): gold weapons and better (Item.csv ItemGrade >= 4: Unique,
-+	// Transcendence, Epic, the special ones) take parts of tier 1 and 2 only. PartFits: may this part go on this weapon.
++	// weapon parts by weapon quality (user, 2026-12-16, Crafting.json "parts"): Transcendence weapons and better
++	// (ItemGrade >= 5), and the Unique ones that had no part slots in the game, take parts of tier 1 and 2 only; Epic
++	// and better take no lifesteal part. PartFits: may this part go on this weapon; PartRefusal: why not (or null).
 +	// FixPartTiers (at login, before the inventory is sent): a part above the limit on such a weapon comes off and goes
 +	// back to the inventory.
 +	bool PartFits(int weaponItemID, int partItemID);
++	const char* PartRefusal(int weaponItemID, int partItemID);
 +	void FixPartTiers(IUser* user);
 +}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
@@ -6747,7 +6771,7 @@ index 0000000..42a49c4
 +	const char* KindName(int kind);
 +}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..95a772e 100644
+index ad8d88a..d9bd442 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,14 @@
@@ -7324,10 +7348,10 @@ index ad8d88a..95a772e 100644
  		if (weaponCategory != 11 && (weaponCategory < 1 || weaponCategory > 6) || partCategory != 13)
  			return false;
  
-+		// offline build: gold weapons and better take parts of tier 1-2 only (crafting.h PartFits)
-+		if (!Crafting::PartFits(weapon.m_nItemID, part.m_nItemID))
++		// offline build: parts by weapon quality (crafting.h PartFits)
++		if (const char* why = Crafting::PartRefusal(weapon.m_nItemID, part.m_nItemID))
 +		{
-+			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), "Gold weapons and better take weapon parts of tier 1 and 2 only.");
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), why);
 +			return false;
 +		}
 +
@@ -7359,7 +7383,7 @@ index ad8d88a..95a772e 100644
 +	// A retired item has no row in Item.csv any more, so it isn't removed through RemoveItem (its Item.csv lookups throw
 +	// for a missing row: every login of an account that had it stopped the server, 2026-11-29): its inventory slot is
 +	// emptied directly. Nothing here may stop a login.
-+	Crafting::FixPartTiers(user); // gold weapons and better: parts of tier 1-2 only, the others back to the inventory
++	Crafting::FixPartTiers(user); // parts that no longer fit their weapon (crafting.h PartFits) back to the inventory
 +
 +	for (auto& retired : g_pServerConfig->defUser.retiredItems)
 +	try
