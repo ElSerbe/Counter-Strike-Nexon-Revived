@@ -284,6 +284,59 @@ static void NavHookFiles(void** table)
 typedef int (*SaveNavFn)(char* path); // (a bool in al)
 static SaveNavFn g_SaveNavTramp;
 
+// Place names (#230: painting places with bot_nav_toggle_place_mode / bot_nav_toggle_place_painting, then saving,
+// crashed the game). SaveNavigationMap writes each area's place (CNavArea +0x30, a place ID) by its name, from
+// TheBotPhrases (0x121826f4) IDToName (0x112ff1b0, thiscall phrases, id), and reads the name without checking it: an ID
+// with no name there (0 back) crashed at 0x1132c623. Before the game saves, such places are taken off their areas
+// (the area stays, with no place). The areas: the list TheNavAreaList (head node 0x121836d0, node +8 = the area).
+static const DWORD MP_BOT_PHRASES = 0x121826f4, MP_PHRASE_ID_TO_NAME = 0x112ff1b0, MP_NAV_AREA_LIST_HEAD = 0x121836d0;
+static const int NAV_AREA_PLACE = 0x30;
+typedef const char*(__fastcall* PhraseIdToNameFn)(void* phrases, void* edx, unsigned id);
+
+static int NavDropUnnamedPlaces()
+{
+    void* phrases = *(void**)(MP_BOT_PHRASES + g_mpDelta);
+    unsigned char** head = *(unsigned char***)(MP_NAV_AREA_LIST_HEAD + g_mpDelta);
+    if (!head || !Readable(head, 12))
+        return 0;
+    PhraseIdToNameFn idToName = (PhraseIdToNameFn)(MP_PHRASE_ID_TO_NAME + g_mpDelta);
+    int dropped = 0, guard = 0;
+    for (unsigned char** node = (unsigned char**)head[0]; node && node != head && guard < 200000; node = (unsigned char**)node[0], guard++)
+    {
+        if (!Readable(node, 12))
+            break;
+        unsigned char* area = node[2];
+        if (!area || !Readable(area + NAV_AREA_PLACE, 4))
+            continue;
+        unsigned& place = *(unsigned*)(area + NAV_AREA_PLACE);
+        if (!place)
+            continue;
+        const char* name = phrases ? idToName(phrases, nullptr, place) : nullptr;
+        if (!name || !Readable((void*)name, 1))
+        {
+            if (dropped < 5)
+                Log("navigation mesh: area %u has place %u with no name: the place is taken off before saving",
+                    *(unsigned*)(area + 4), place);
+            place = 0;
+            dropped++;
+        }
+    }
+    return dropped;
+}
+
+static int NavDropUnnamedPlacesSafe()
+{
+    __try
+    {
+        return NavDropUnnamedPlaces();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("navigation mesh: the places couldn't be checked (exception)");
+        return 0;
+    }
+}
+
 static int HookedSaveNav(char* /* <game dir>\maps\<map>.nav */)
 {
     std::string map = CurrentMap(), target = NavFileOf(map);
@@ -293,6 +346,12 @@ static int HookedSaveNav(char* /* <game dir>\maps\<map>.nav */)
         Con("No mesh to save: %s stays as it was.\n", map.c_str());
         Log("navigation mesh of %s: nothing to save", map.c_str());
         return 0;
+    }
+    int dropped = NavDropUnnamedPlacesSafe();
+    if (dropped)
+    {
+        Con("%d areas had a place with no name (the game would have crashed): their place was removed.\n", dropped);
+        Log("navigation mesh of %s: %d areas' places had no name, taken off", map.c_str(), dropped);
     }
     CreateDirectoryA(NavToolsDir().c_str(), nullptr);
     if (FileThere(target))
