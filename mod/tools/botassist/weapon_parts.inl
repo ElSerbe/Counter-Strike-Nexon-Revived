@@ -24,6 +24,7 @@ enum { PART_DAMAGE = 1, PART_MAXHEALTH = 2, PART_KNOCKBACK = 6, PART_FLINCH = 7,
 typedef void(__fastcall* PartCollectFn)(void* player, void* edx, void* out, int type, void* weapon);
 static PartCollectFn g_partActiveTramp, g_partPassiveTramp;
 static int g_partOn = -1;
+static float g_partStackKeep = 0.2f; // PartStackKeep (the stacked parts rule, below)
 static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
 static std::map<int, int> g_partGradeById, g_partGradeByInGame;
 static std::map<std::string, int> g_partGradeByRes;
@@ -35,6 +36,7 @@ static void PartLoad()
     char ini[MAX_PATH];
     snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
     g_partOn = GetPrivateProfileIntA("BotAssist", "PartScaling", 1, ini) != 0;
+    g_partStackKeep = (std::max)(0, (std::min)(100, (int)GetPrivateProfileIntA("BotAssist", "PartStackKeep", 20, ini))) / 100.0f;
     char list[256];
     GetPrivateProfileStringA("BotAssist", "PartScale", "", list, sizeof(list), ini);
     int k = 0;
@@ -193,21 +195,67 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
     }
 }
 
+// Stacked parts (user, 2026-12-16): the parts of one kind add up (both slots of a weapon, and a passive one on every
+// carried weapon: two Health Up parts, two Power Up parts...). When a collection holds two or more of one kind, the
+// strongest of them keeps PartStackKeep % (botassist.ini, default 20: 80% weaker), the others stay as they are.
+// mp's sums collect the active parts and then the passive ones into the same vector, so the rule looks at the whole
+// vector each time: the record it weakened the time before is put back first, then the strongest is picked again.
+static struct { void* out; int type; int idx; double orig[3]; } g_partStack = { nullptr, 0, -1 };
+
+static double PartStrength(unsigned char* rec)
+{
+    double a = *(double*)(rec + PART_REC_ARGS);
+    return *(int*)(rec + PART_REC_TYPE) == PART_MAXHEALTH ? a - 1.0 : fabs(a);
+}
+
+static void PartStackRule(unsigned char* begin, int count, int countBefore, void* out, int type)
+{
+    if (countBefore == 0 || g_partStack.out != out || g_partStack.type != type)
+        g_partStack.idx = -1; // a new collection
+    else if (g_partStack.idx >= 0 && g_partStack.idx < count)
+        memcpy(begin + g_partStack.idx * PART_REC_SIZE + PART_REC_ARGS, g_partStack.orig, sizeof(g_partStack.orig));
+    g_partStack.out = out;
+    g_partStack.type = type;
+    g_partStack.idx = -1;
+    if (count < 2 || type == PART_SELFDAMAGE || g_partStackKeep >= 1.0f)
+        return;
+    int best = 0;
+    for (int i = 1; i < count; i++)
+        if (PartStrength(begin + i * PART_REC_SIZE) > PartStrength(begin + best * PART_REC_SIZE))
+            best = i;
+    unsigned char* rec = begin + best * PART_REC_SIZE;
+    memcpy(g_partStack.orig, rec + PART_REC_ARGS, sizeof(g_partStack.orig));
+    g_partStack.idx = best;
+    PartScaleRecord(rec, g_partStackKeep);
+    static int told = 0;
+    if (told < 12)
+    {
+        told++;
+        Log("weapon parts: %d parts of type %d stack: the strongest (part %d, arg1 %.3f) now %.3f", count, type,
+            *(int*)rec, g_partStack.orig[0], *(double*)(rec + PART_REC_ARGS));
+    }
+}
+
 static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* out, int type, void* weapon)
 {
     unsigned char* o = (unsigned char*)out;
     bool track = g_partOn > 0 && o && Readable(o, 12);
-    unsigned char* before = track ? *(unsigned char**)(o + 4) : nullptr;
+    int countBefore = track && *(unsigned char**)o ? (int)((*(unsigned char**)(o + 4) - *(unsigned char**)o) / PART_REC_SIZE) : 0;
     tramp(player, nullptr, out, type, weapon);
     if (!track)
         return;
     __try
     {
         unsigned char* begin = *(unsigned char**)o;
-        // a vector that grew into new storage: the old end no longer points into it
-        if (!before || before < begin)
-            before = begin;
-        PartScaleNew((unsigned char*)player, o, before, (unsigned char*)weapon, passive);
+        unsigned char* end = *(unsigned char**)(o + 4);
+        if (!begin || end < begin)
+            return;
+        int count = (int)((end - begin) / PART_REC_SIZE);
+        if (countBefore > count)
+            countBefore = 0;
+        // (counted, not the old end pointer: a vector that grew moved into new storage)
+        PartScaleNew((unsigned char*)player, o, begin + countBefore * PART_REC_SIZE, (unsigned char*)weapon, passive);
+        PartStackRule(begin, count, countBefore, out, type);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
