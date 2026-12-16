@@ -1,0 +1,253 @@
+// ---------------------------------------------------------------- weapon parts by weapon quality
+// The user's rule (2026-12-16): a weapon part is weaker on a better weapon, so weak guns get the most out of their
+// parts and the "meta" weapons still get a bonus (no 10,000 HP back from one sniper shot). The part's numbers are
+// multiplied by its weapon's quality factor: Normal 100%, Advanced 90%, Premium 75%, Unique 55%, Transcendence 45%,
+// Epic and the special ones 35% (botassist.ini [BotAssist] PartScale = the % for ItemGrade 0..8; PartScaling=0 off).
+// (The server also keeps parts above tier 2 off gold weapons and better: crafting.h PartFits.)
+//
+// mp.dll reads every part effect through two collectors (thiscall player, (vector<record>* out, int type,
+// CBasePlayerWeapon* w), ret 0xc): 0x114b7990 the active parts, 0x114b86b0 the passive ones. Each appends copies of
+// the weaponparts.csv records (0x40 bytes: +0 part id, +4 tier, +8 passive, +0x1c type, +0x20/+0x28/+0x30 arg1-3 as
+// doubles) of the parts in the weapon's two slots (weapon +0x1f4, +0x1f8) that fit the type and the mode; w 0 = the
+// active weapon (player +0x1018, an EHANDLE) or, passive, every carried weapon (slots player +0xfc8, stride 0x10, and
+// the list from +0xffc through weapon +0xdc). The sums (0x114b95f0, 0x114b9700: damage, knockback, flinch, boss
+// damage, evolution gauge, money, bloodsucking) and the direct readers (critical, max health, airbag) all use them, so
+// scaling the appended copies changes every effect. The weapon of a copy: w, else the carried weapon with that part.
+// Its quality: the weapon's item id (+0x1fc, checked against Item.csv ids and InGameIDs), else its class weapon_<res>.
+static const DWORD MP_PART_ACTIVE = 0x114b7990, MP_PART_PASSIVE = 0x114b86b0;
+static const int WPN_PART_SLOTS = 0x1f4, WPN_ITEM_ID = 0x1fc, PL_ACTIVE_HANDLE = 0x1018, PL_WEAPON_SLOTS = 0xfc8,
+    PL_WEAPON_LIST_HANDLE = 0xff8, PL_WEAPON_LIST = 0xffc, WPN_NEXT_IN_LIST = 0xdc;
+static const int PART_REC_SIZE = 0x40, PART_REC_TYPE = 0x1c, PART_REC_ARGS = 0x20;
+enum { PART_DAMAGE = 1, PART_MAXHEALTH = 2, PART_KNOCKBACK = 6, PART_FLINCH = 7, PART_CRITICAL = 8, PART_BLOODSUCKING = 9,
+    PART_SLOW = 11, PART_SELFDAMAGE = 17 };
+
+typedef void(__fastcall* PartCollectFn)(void* player, void* edx, void* out, int type, void* weapon);
+static PartCollectFn g_partActiveTramp, g_partPassiveTramp;
+static int g_partOn = -1;
+static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
+static std::map<int, int> g_partGradeById, g_partGradeByInGame;
+static std::map<std::string, int> g_partGradeByRes;
+
+static void PartLoad()
+{
+    if (g_partOn >= 0)
+        return;
+    char ini[MAX_PATH];
+    snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
+    g_partOn = GetPrivateProfileIntA("BotAssist", "PartScaling", 1, ini) != 0;
+    char list[256];
+    GetPrivateProfileStringA("BotAssist", "PartScale", "", list, sizeof(list), ini);
+    int k = 0;
+    for (char* p = strtok(list, ", "); p && k < 9; p = strtok(nullptr, ", "), k++)
+        g_partScale[k] = (std::max)(0.0f, (std::min)(2.0f, (float)atof(p) / 100.0f));
+    char path[MAX_PATH];
+    snprintf(path, sizeof(path), "%sbotassist_weapon_quality.txt", g_dir);
+    if (FILE* f = fopen(path, "r"))
+    {
+        char line[256], res[128];
+        int id, grade;
+        while (fgets(line, sizeof(line), f))
+            if (line[0] != ';' && sscanf(line, "%d %d %127s", &id, &grade, res) == 3)
+            {
+                g_partGradeById[id] = grade;
+                g_partGradeByRes.emplace(res, grade);
+            }
+        fclose(f);
+    }
+    snprintf(path, sizeof(path), "%sbotassist_weapons.txt", g_dir);
+    if (FILE* f = fopen(path, "r"))
+    {
+        char line[256];
+        int id, cat, ingame;
+        while (fgets(line, sizeof(line), f))
+            if (line[0] != ';' && sscanf(line, "%d %d %d", &id, &cat, &ingame) == 3 && ingame > 0 && g_partGradeById.count(id))
+                g_partGradeByInGame.emplace(ingame, g_partGradeById[id]);
+        fclose(f);
+    }
+    Log("weapon parts: strength by weapon quality %s (%.0f/%.0f/%.0f/%.0f/%.0f/%.0f/%.0f%% for grades 1-6, 8), %d weapons",
+        g_partOn ? "on" : "off", g_partScale[1] * 100, g_partScale[2] * 100, g_partScale[3] * 100, g_partScale[4] * 100,
+        g_partScale[5] * 100, g_partScale[6] * 100, g_partScale[8] * 100, (int)g_partGradeById.size());
+}
+
+// the weapon's quality (ItemGrade), -1 when unknown
+static int PartWeaponGrade(unsigned char* w)
+{
+    int id = Readable(w + WPN_ITEM_ID, 4) ? *(int*)(w + WPN_ITEM_ID) : 0;
+    auto a = g_partGradeById.find(id);
+    if (a != g_partGradeById.end())
+        return a->second;
+    auto b = g_partGradeByInGame.find(id);
+    if (b != g_partGradeByInGame.end())
+        return b->second;
+    unsigned char* pev = Readable(w + 4, 4) ? *(unsigned char**)(w + 4) : nullptr;
+    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    if (cls && !strncmp(cls, "weapon_", 7))
+    {
+        auto c = g_partGradeByRes.find(cls + 7);
+        if (c != g_partGradeByRes.end())
+            return c->second;
+    }
+    return -1;
+}
+
+static bool PartHas(unsigned char* w, int part)
+{
+    return w && Readable(w + WPN_PART_SLOTS, 8) && part && (*(int*)(w + WPN_PART_SLOTS) == part || *(int*)(w + WPN_PART_SLOTS + 4) == part);
+}
+
+static unsigned char* PartEntityOfHandle(unsigned char* handle)
+{
+    if (!Readable(handle, 4))
+        return nullptr;
+    void* edict = *(void**)handle;
+    if (!edict || !Readable(edict, 8) || !*(int*)((unsigned char*)edict + 4))
+        return nullptr;
+    return (unsigned char*)PrivateOf(edict);
+}
+
+// the carried weapon with this part (the active one first)
+static unsigned char* PartFindWeapon(unsigned char* player, int part)
+{
+    unsigned char* w = PartEntityOfHandle(player + PL_ACTIVE_HANDLE);
+    if (PartHas(w, part))
+        return w;
+    for (int s = 0; s < 3; s++)
+    {
+        w = PartEntityOfHandle(player + PL_WEAPON_SLOTS + s * 0x10);
+        if (PartHas(w, part))
+            return w;
+    }
+    if (PartEntityOfHandle(player + PL_WEAPON_LIST_HANDLE))
+    {
+        int guard = 0;
+        for (w = Readable(player + PL_WEAPON_LIST, 4) ? *(unsigned char**)(player + PL_WEAPON_LIST) : nullptr;
+             w && guard < 64 && Readable(w + WPN_NEXT_IN_LIST, 4); w = *(unsigned char**)(w + WPN_NEXT_IN_LIST), guard++)
+            if (PartHas(w, part))
+                return w;
+    }
+    return nullptr;
+}
+
+static void PartScaleRecord(unsigned char* rec, float f)
+{
+    int type = *(int*)(rec + PART_REC_TYPE);
+    double* a = (double*)(rec + PART_REC_ARGS);
+    switch (type)
+    {
+    case PART_SELFDAMAGE: // a threshold, not a strength
+        return;
+    case PART_MAXHEALTH: // a multiplier (1.04 = +4%): its bonus scales
+        if (a[0] > 1.0)
+            a[0] = 1.0 + (a[0] - 1.0) * f;
+        return;
+    case PART_CRITICAL: // arg1 the chance, arg2 the damage multiplier: the chance scales
+        a[0] *= f;
+        return;
+    case PART_KNOCKBACK:
+    case PART_FLINCH:
+    case PART_BLOODSUCKING: // arg2 too: the knockback/flinch the damage code reads, the heal cap (% of max health)
+        a[0] *= f;
+        a[1] *= f;
+        return;
+    case PART_SLOW: // arg1 the chance, arg3 how much slower
+        a[0] *= f;
+        a[2] *= f;
+        return;
+    default: // damage, speed, evolution gauge, armor break, boss damage, money, airbag, knife reach, block heal...
+        a[0] *= f;
+        return;
+    }
+}
+
+static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned char* before, unsigned char* weapon, bool passive)
+{
+    unsigned char* end = *(unsigned char**)(out + 4);
+    static int told = 0;
+    for (unsigned char* rec = before; rec && rec + PART_REC_SIZE <= end; rec += PART_REC_SIZE)
+    {
+        if (!Readable(rec, PART_REC_SIZE))
+            break;
+        int part = *(int*)rec;
+        unsigned char* w = weapon ? weapon : PartFindWeapon(player, part);
+        int grade = w ? PartWeaponGrade(w) : -1;
+        if (grade < 0 || grade > 8)
+        {
+            if (told < 12)
+            {
+                told++;
+                Log("weapon parts: part %d (type %d) on weapon item %d: quality unknown, kept as it is", part,
+                    *(int*)(rec + PART_REC_TYPE), w && Readable(w + WPN_ITEM_ID, 4) ? *(int*)(w + WPN_ITEM_ID) : -1);
+            }
+            continue;
+        }
+        float f = g_partScale[grade];
+        if (told < 12)
+        {
+            told++;
+            Log("weapon parts: part %d (type %d, %s, arg1 %.3f) on weapon item %d (grade %d): x%.2f", part,
+                *(int*)(rec + PART_REC_TYPE), passive ? "passive" : "active", *(double*)(rec + PART_REC_ARGS),
+                *(int*)(w + WPN_ITEM_ID), grade, f);
+        }
+        if (f != 1.0f)
+            PartScaleRecord(rec, f);
+    }
+}
+
+static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* out, int type, void* weapon)
+{
+    unsigned char* o = (unsigned char*)out;
+    bool track = g_partOn > 0 && o && Readable(o, 12);
+    unsigned char* before = track ? *(unsigned char**)(o + 4) : nullptr;
+    tramp(player, nullptr, out, type, weapon);
+    if (!track)
+        return;
+    __try
+    {
+        unsigned char* begin = *(unsigned char**)o;
+        // a vector that grew into new storage: the old end no longer points into it
+        if (!before || before < begin)
+            before = begin;
+        PartScaleNew((unsigned char*)player, o, before, (unsigned char*)weapon, passive);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static bool said;
+        if (!said)
+        {
+            said = true;
+            Log("weapon parts: scaling failed (exception), parts work as the game makes them");
+        }
+    }
+}
+
+static void __fastcall PartActiveHook(void* player, void* edx, void* out, int type, void* weapon)
+{
+    PartCollect(g_partActiveTramp, false, player, out, type, weapon);
+}
+
+static void __fastcall PartPassiveHook(void* player, void* edx, void* out, int type, void* weapon)
+{
+    PartCollect(g_partPassiveTramp, true, player, out, type, weapon);
+}
+
+static void PartInstallHooks()
+{
+    if (g_partActiveTramp || !g_mpDelta)
+        return;
+    PartLoad();
+    // both start: push ebp; mov ebp, esp; sub esp, imm8
+    static const unsigned char active[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+    static const unsigned char passive[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x10 };
+    unsigned char* a = (unsigned char*)(MP_PART_ACTIVE + g_mpDelta);
+    unsigned char* p = (unsigned char*)(MP_PART_PASSIVE + g_mpDelta);
+    if (!Readable(a, 6) || memcmp(a, active, 6) || !Readable(p, 6) || memcmp(p, passive, 6))
+    {
+        Log("weapon parts: the part collectors aren't the expected code: strength by quality off");
+        g_partActiveTramp = (PartCollectFn)1; // (don't try again)
+        g_partOn = 0;
+        return;
+    }
+    g_partActiveTramp = (PartCollectFn)DetourCdecl(a, 6, (void*)PartActiveHook);
+    g_partPassiveTramp = (PartCollectFn)DetourCdecl(p, 6, (void*)PartPassiveHook);
+    Log("weapon parts: collectors hooked (%s)", g_partActiveTramp && g_partPassiveTramp ? "ok" : "FAILED");
+}

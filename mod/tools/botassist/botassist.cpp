@@ -5730,6 +5730,8 @@ static void* DetourCdecl(unsigned char* fn, int len, void* hook)
     return tramp;
 }
 
+#include "weapon_parts.inl" // weapon parts' strength by weapon quality
+
 #include "modes/zombie_giant.inl"
 
 #include "modes/manhunt.inl"
@@ -6257,6 +6259,7 @@ static void HookBotManager(DWORD delta)
     FixHuntGrenade();
     FixGunPrices();
     SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
+    PartInstallHooks(); // weapon_parts.inl: weapon parts weaker on better weapons
     FixGrenades();
     FixStudioGuns();
     FixPrismSwordAnims(delta);
