@@ -9533,6 +9533,8 @@ static void OpenWebView(const char* view)
 static void __cdecl OnVipButton() { OpenWebView("profile"); }
 static void __cdecl OnMissionsButton() { OpenWebView("missions"); }
 
+#include "web_window.inl" // the browser window's own Close button (#226)
+
 static __declspec(naked) void VipStub()
 {
     __asm {
@@ -10299,6 +10301,7 @@ static DWORD WINAPI Watcher(LPVOID)
         {
             uiHooked = ui;
             HookAiSettingsButton(ui);
+            HookWebDlgClose(); // web_window.inl: a Close button on the browser window (#226)
             HookExtraSettingsButton();
             HookViewBenefitsButton();
             HookMakePage();
