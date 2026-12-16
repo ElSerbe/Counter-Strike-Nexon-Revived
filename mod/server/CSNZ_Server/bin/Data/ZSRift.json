@@ -12,6 +12,8 @@
 	"WinExp": 100,
 	// the most EXP one match gives (0 = no limit), before the daily maximum
 	"MatchExpMax": 5000,
+	// the most character EXP (the level, not the traits) one match gives, before its bonuses (0 = only the game's 9999)
+	"CharacterExpMax": 5000,
 	// highest rift level (room difficulty, 1..100); monsters get stronger and more random events come each round as
 	// it rises (how much stronger: botassist.ini, ZSRiftMonster*)
 	"MaxDifficulty": 20,

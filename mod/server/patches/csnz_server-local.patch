@@ -18260,10 +18260,10 @@ index 0000000..cf236cf
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..5596b3c
+index 0000000..f076f9d
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,671 @@
+@@ -0,0 +1,672 @@
 +#include "zsriftmanager.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -18347,6 +18347,7 @@ index 0000000..5596b3c
 +	ZSRiftRules r;
 +	r.dailyExpMax = cfg.value("DailyExpMax", r.dailyExpMax);
 +	r.matchExpMax = max(0, cfg.value("MatchExpMax", r.matchExpMax));
++	r.characterExpMax = max(0, cfg.value("CharacterExpMax", r.characterExpMax));
 +	r.dailyRevivals = max(0, min(cfg.value("DailyRevivals", r.dailyRevivals), 99));
 +	r.maxLevel = cfg.value("MaxLevel", r.maxLevel);
 +	r.costBase = cfg.value("CostBase", r.costBase);
@@ -18937,10 +18938,10 @@ index 0000000..5596b3c
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..95932e5
+index 0000000..c193ae9
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,108 @@
+@@ -0,0 +1,110 @@
 +#pragma once
 +
 +#include <map>
@@ -18957,6 +18958,7 @@ index 0000000..95932e5
 +{
 +	int dailyExpMax = 9000;
 +	int matchExpMax = 5000; // most one match gives (a long match with many kills could give the whole day's)
++	int characterExpMax = 5000; // most character EXP one match gives (every monster is a kill: a match gave 9999)
 +	int maxLevel = 20;
 +	// cost of a trait's next level, as the client computes it: round(costBase * (costRate / 1000) ^ level / 10) * 10
 +	// with level the one bought (1 for the first): 952 / 1050 make the first one 1000, then about 5% more each
@@ -19007,6 +19009,7 @@ index 0000000..95932e5
 +	virtual void OnMatchResult(IUser* user, int gameMode, int kills, bool won);
 +	virtual std::vector<int> Levels(IUser* user);
 +	virtual int MaxDifficulty();
++	int CharacterExpMax() { return m_Rules.characterExpMax; }
 +	virtual int UnlockedDifficulty(IUser* user);
 +	void DailyRevivals(IUser* user); // at login and before every Zombie Disaster Zone match (Host SetInventory)
 +
@@ -19553,7 +19556,7 @@ index 4c688f4..c1e0b2a 100644
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..880b259 100644
+index 65418d8..64c304a 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -19563,7 +19566,7 @@ index 65418d8..880b259 100644
  #include "serverconfig.h"
  #include "manager/questmanager.h"
  #include "manager/packetmanager.h"
-@@ -6,9 +8,22 @@
+@@ -6,9 +8,23 @@
  #include "manager/itemmanager.h"
  #include "manager/hostmanager.h"
  #include "manager/userdatabase.h"
@@ -19576,6 +19579,7 @@ index 65418d8..880b259 100644
 +#include "manager/missionmanager.h"
 +#include "manager/channelmanager.h"
 +#include "manager/roomoptions.h"
++#include "manager/zsriftmanager.h"
 +
 +int64_t LevelStepExp(int level); // user.cpp: the EXP from a level to the next
  
@@ -19586,7 +19590,7 @@ index 65418d8..880b259 100644
  using namespace std;
  
  CGameMatchUserStat::CGameMatchUserStat()
-@@ -19,6 +34,7 @@ CGameMatchUserStat::CGameMatchUserStat()
+@@ -19,6 +35,7 @@ CGameMatchUserStat::CGameMatchUserStat()
  	m_nDeaths = 0;
  	m_nPointsEarned = 0;
  	m_nBonusPointsEarned = 0;
@@ -19594,7 +19598,7 @@ index 65418d8..880b259 100644
  	m_nExpEarned = 0;
  	m_nBonusExpEarned = 0;
  	m_nItemBonusPoints = 0;
-@@ -209,6 +225,7 @@ void CGameMatch::Connect(IUser* user)
+@@ -209,6 +226,7 @@ void CGameMatch::Connect(IUser* user)
  	{
  		CGameMatchUserStat* userStat = new CGameMatchUserStat();
  		userStat->m_pUser = user;
@@ -19602,7 +19606,7 @@ index 65418d8..880b259 100644
  
  		m_UserStats.push_back(userStat);
  	}
-@@ -217,9 +234,28 @@ void CGameMatch::Connect(IUser* user)
+@@ -217,9 +235,28 @@ void CGameMatch::Connect(IUser* user)
  void CGameMatch::Disconnect(IUser* user)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
@@ -19631,7 +19635,7 @@ index 65418d8..880b259 100644
  
  		delete stat;
  		m_UserStats.erase(remove(begin(m_UserStats), end(m_UserStats), stat), end(m_UserStats));
-@@ -271,6 +307,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
+@@ -271,6 +308,8 @@ void CGameMatch::OnUpdateKillCounter(IUser* user, int kills)
  	if (stat)
  	{
  		stat->UpdateKillsCount(kills);
@@ -19640,7 +19644,7 @@ index 65418d8..880b259 100644
  	}
  }
  
-@@ -290,9 +328,26 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -290,9 +329,26 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	if (!stat)
  		return;
  
@@ -19667,7 +19671,7 @@ index 65418d8..880b259 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -315,23 +370,76 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -315,23 +371,76 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
@@ -19754,7 +19758,7 @@ index 65418d8..880b259 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +448,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +449,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -19844,7 +19848,7 @@ index 65418d8..880b259 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,7 +547,12 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,7 +548,12 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -19858,7 +19862,7 @@ index 65418d8..880b259 100644
  }
  
  void CGameMatch::OnBombDefuse(IUser* user)
-@@ -365,7 +561,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,7 +562,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -19874,7 +19878,7 @@ index 65418d8..880b259 100644
  }
  
  void CGameMatch::OnHostageEscape(IUser* user)
-@@ -374,7 +577,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,7 +578,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -19885,7 +19889,7 @@ index 65418d8..880b259 100644
  }
  
  void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
-@@ -383,14 +588,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +589,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -19931,7 +19935,7 @@ index 65418d8..880b259 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +641,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +642,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -20002,7 +20006,7 @@ index 65418d8..880b259 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -428,12 +723,104 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -428,12 +724,104 @@ void CGameMatch::OnKiteKill(IUser* user)
  	g_QuestManager.OnKiteKill(stat, this);
  }
  
@@ -20107,7 +20111,7 @@ index 65418d8..880b259 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +919,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +920,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -20115,12 +20119,19 @@ index 65418d8..880b259 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -541,8 +927,30 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +927,36 @@ void CGameMatch::CalculateGameResult()
+ 
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
- 
+-
 -		// calc points
 -		stat->m_nPointsEarned = stat->m_nKills > 0 ? pointsCoef * stat->m_nKills : pointsCoef;
++		// offline build: Zombie Disaster Zone counts every monster as a kill, so a match gave the most (9999) while
++		// other modes give a few thousand: its character EXP stops at ZSRift.json CharacterExpMax (5000), before
++		// the bonuses (HelveticaPl, #228)
++		if (m_nGameMode == 59 && g_ZSRiftManager.CharacterExpMax() > 0 && stat->m_nExpEarned > g_ZSRiftManager.CharacterExpMax())
++			stat->m_nExpEarned = g_ZSRiftManager.CharacterExpMax();
++
 +		// offline build: points are medals now (see CWarbondManager::OnMatchResult, which also advances orders)
 +		bool won = PlayerWon(stat); // (the zombie PvP modes: more rounds won than lost)
 +		stat->m_bWon = won;
@@ -20148,7 +20159,7 @@ index 65418d8..880b259 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1009,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +1015,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -20186,7 +20197,7 @@ index 65418d8..880b259 100644
  		if (stat->m_nPointsEarned > 9999)
  		{
  			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1058,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1064,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
