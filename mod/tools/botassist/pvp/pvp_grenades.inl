@@ -242,6 +242,14 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
 {
     if (md.suppliedRound == md.roundStart)
         return;
+    if (md.supplyRound != md.roundStart)
+    {
+        md.supplyRound = md.roundStart;
+        md.supplyBought = false;
+        md.supplyWant = 0;
+        md.supplyAt = md.roundStart + RandomBuyDelay(bot, false);
+        md.supplyEdgeCheck = md.roundStart + 0.1f;
+    }
     bool flash = ps.aggression >= 0.5f || PsBold(ps) >= 0.2f;
     bool smoke = ps.caution >= 0.55f || ps.teamwork >= 0.65f;
     bool want[4] = { false, true, flash, smoke };
@@ -262,11 +270,12 @@ static void PvpNadeSupply(void* bot, PvpMood& md, const Personality& ps, int tie
 
     if (!md.supplyBought)
     {
-        if (md.supplyRound != md.roundStart)
+        BotState& st = StateFor(bot);
+        if (st.buyAt > 0.0f && st.buyTries == 0 && st.loadoutBuys == 0)
         {
-            md.supplyRound = md.roundStart;
-            md.supplyAt = md.roundStart + RandomBuyDelay(bot, false);
-            md.supplyEdgeCheck = md.roundStart + 0.1f;
+            if (md.supplyAt < st.buyAt + 0.1f)
+                md.supplyAt = st.buyAt + BuyRand(0.1f, 0.35f);
+            return;
         }
         if (now < md.supplyAt)
         {

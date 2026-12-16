@@ -95,7 +95,7 @@ static void ZWarBuyPick(void* bot)
         z.buyAt = now + RandomBuyDelay(bot, false);
         z.buyEdgeCheck = now + 0.1f;
     }
-    if (z.tries < 3 && z.buyAt > now && now >= z.buyEdgeCheck)
+    if (z.tries == 0 && z.buyAt > now && now >= z.buyEdgeCheck)
     {
         z.buyEdgeCheck = now + 0.05f;
         if (LeavingBuyZone(bot))

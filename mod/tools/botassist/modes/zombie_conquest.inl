@@ -240,7 +240,7 @@ static void ZConBotThink(void* bot, BotState& st)
                 Log("ZCon: zombie bot '%s' draws a class: now class %d", name, (signed char)p[0x218e]);
         }
     }
-    if (!zombie && z.buyAt > now && now >= z.buyEdgeCheck)
+    if (!zombie && z.buyTries == 0 && z.buyAt > now && now >= z.buyEdgeCheck)
     {
         z.buyEdgeCheck = now + 0.05f;
         if (LeavingBuyZone(bot))
