@@ -24,7 +24,8 @@ enum { PART_DAMAGE = 1, PART_MAXHEALTH = 2, PART_KNOCKBACK = 6, PART_FLINCH = 7,
 typedef void(__fastcall* PartCollectFn)(void* player, void* edx, void* out, int type, void* weapon);
 static PartCollectFn g_partActiveTramp, g_partPassiveTramp;
 static int g_partOn = -1;
-static float g_partStackKeep = 0.2f; // PartStackKeep (the stacked parts rule, below)
+// PartStackKeep (the stacked parts rule, below): the % the strongest keeps, by the quality of its weapon (0..8)
+static float g_partStackKeep[9] = { 0.75f, 0.75f, 0.55f, 0.4f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
 static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
 static std::map<int, int> g_partGradeById, g_partGradeByInGame;
 static std::map<std::string, int> g_partGradeByRes;
@@ -36,12 +37,16 @@ static void PartLoad()
     char ini[MAX_PATH];
     snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
     g_partOn = GetPrivateProfileIntA("BotAssist", "PartScaling", 1, ini) != 0;
-    g_partStackKeep = (std::max)(0, (std::min)(100, (int)GetPrivateProfileIntA("BotAssist", "PartStackKeep", 20, ini))) / 100.0f;
     char list[256];
     GetPrivateProfileStringA("BotAssist", "PartScale", "", list, sizeof(list), ini);
     int k = 0;
     for (char* p = strtok(list, ", "); p && k < 9; p = strtok(nullptr, ", "), k++)
         g_partScale[k] = (std::max)(0.0f, (std::min)(2.0f, (float)atof(p) / 100.0f));
+    char keep[256];
+    GetPrivateProfileStringA("BotAssist", "PartStackKeep", "", keep, sizeof(keep), ini);
+    k = 0;
+    for (char* p = strtok(keep, ", "); p && k < 9; p = strtok(nullptr, ", "), k++)
+        g_partStackKeep[k] = (std::max)(0.0f, (std::min)(1.0f, (float)atof(p) / 100.0f));
     char path[MAX_PATH];
     snprintf(path, sizeof(path), "%sbotassist_weapon_quality.txt", g_dir);
     if (FILE* f = fopen(path, "r"))
@@ -197,7 +202,8 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
 
 // Stacked parts (user, 2026-12-16): the parts of one kind add up (both slots of a weapon, and a passive one on every
 // carried weapon: two Health Up parts, two Power Up parts...). When a collection holds two or more of one kind, the
-// strongest of them keeps PartStackKeep % (botassist.ini, default 20: 80% weaker), the others stay as they are.
+// strongest of them keeps PartStackKeep % by its weapon's quality (user, 2026-12-16: 25% weaker on a Normal weapon,
+// 45% Advanced, 60% Premium, 80% on gold weapons and better), the others stay as they are.
 // mp's sums collect the active parts and then the passive ones into the same vector, so the rule looks at the whole
 // vector each time: the record it weakened the time before is put back first, then the strongest is picked again.
 static struct { void* out; int type; int idx; double orig[3]; } g_partStack = { nullptr, 0, -1 };
@@ -208,7 +214,7 @@ static double PartStrength(unsigned char* rec)
     return *(int*)(rec + PART_REC_TYPE) == PART_MAXHEALTH ? a - 1.0 : fabs(a);
 }
 
-static void PartStackRule(unsigned char* begin, int count, int countBefore, void* out, int type)
+static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned char* begin, int count, int countBefore, void* out, int type)
 {
     if (countBefore == 0 || g_partStack.out != out || g_partStack.type != type)
         g_partStack.idx = -1; // a new collection
@@ -217,22 +223,27 @@ static void PartStackRule(unsigned char* begin, int count, int countBefore, void
     g_partStack.out = out;
     g_partStack.type = type;
     g_partStack.idx = -1;
-    if (count < 2 || type == PART_SELFDAMAGE || g_partStackKeep >= 1.0f)
+    if (count < 2 || type == PART_SELFDAMAGE)
         return;
     int best = 0;
     for (int i = 1; i < count; i++)
         if (PartStrength(begin + i * PART_REC_SIZE) > PartStrength(begin + best * PART_REC_SIZE))
             best = i;
     unsigned char* rec = begin + best * PART_REC_SIZE;
+    unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)rec);
+    int grade = w ? PartWeaponGrade(w) : -1;
+    float keep = g_partStackKeep[grade >= 0 && grade <= 8 ? grade : 4]; // (unknown: as a gold one)
+    if (keep >= 1.0f)
+        return;
     memcpy(g_partStack.orig, rec + PART_REC_ARGS, sizeof(g_partStack.orig));
     g_partStack.idx = best;
-    PartScaleRecord(rec, g_partStackKeep);
+    PartScaleRecord(rec, keep);
     static int told = 0;
     if (told < 12)
     {
         told++;
-        Log("weapon parts: %d parts of type %d stack: the strongest (part %d, arg1 %.3f) now %.3f", count, type,
-            *(int*)rec, g_partStack.orig[0], *(double*)(rec + PART_REC_ARGS));
+        Log("weapon parts: %d parts of type %d stack: the strongest (part %d, weapon grade %d, arg1 %.3f) keeps %.0f%%: %.3f", count,
+            type, *(int*)rec, grade, g_partStack.orig[0], keep * 100, *(double*)(rec + PART_REC_ARGS));
     }
 }
 
@@ -255,7 +266,7 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
             countBefore = 0;
         // (counted, not the old end pointer: a vector that grew moved into new storage)
         PartScaleNew((unsigned char*)player, o, begin + countBefore * PART_REC_SIZE, (unsigned char*)weapon, passive);
-        PartStackRule(begin, count, countBefore, out, type);
+        PartStackRule((unsigned char*)player, (unsigned char*)weapon, begin, count, countBefore, out, type);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
