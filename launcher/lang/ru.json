@@ -295,5 +295,18 @@
  "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Рисуйте и исправляйте в 3D пути ботов на любой карте: заполняйте пробелы, добавляйте прыжки, делитесь сетками. Открывается в браузере.",
  "Navigation mesh editor": "Редактор навигационных сеток",
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "Файлы редактора отсутствуют: проверьте файлы мода или обновите мод.",
- "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Редактор навигационных сеток открыт в браузере. Не закрывайте лаунчер, пока работаете в нём."
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Редактор навигационных сеток открыт в браузере. Не закрывайте лаунчер, пока работаете в нём.",
+ "Save my profile to a file...": "Сохранить мой профиль в файл...",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "Ваши аккаунты, инвентарь, прогресс, настройки и карты Studio в одном файле: для сохранности или переноса на другой ПК. Сначала закройте игру.",
+ "Load a profile from a file...": "Загрузить профиль из файла...",
+ "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "Заменяет профиль этого ПК сохранённым. Прежний остаётся в папке резервных копий мода. Сначала закройте игру.",
+ "Launch options:": "Параметры запуска:",
+ "none": "нет",
+ "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "Дополнительные параметры командной строки игры, например -debug или -nomutex. Со следующего запуска.",
+ "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "Дополнительные параметры, добавляемые к командной строке игры при нажатии «Играть», через пробел (например: -debug -nomutex). Оставьте пустым, если не нужны.",
+ "Launch options": "Параметры запуска",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "Профиль этого ПК (аккаунты, инвентарь, прогресс, настройки и карты Studio) будет заменён профилем из файла. Текущий сохранится в папке резервных копий мода.",
+ "This isn't a profile saved by the launcher.": "Это не профиль, сохранённый лаунчером.",
+ "The accounts' database in this file is damaged.": "База данных аккаунтов в этом файле повреждена.",
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "Профиля пока нет: сначала сыграйте один раз (базы данных аккаунтов не существует)."
 }

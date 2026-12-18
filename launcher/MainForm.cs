@@ -200,7 +200,24 @@ namespace CsnzLauncher
             more.Add("Clean up old database backups...", "Deletes old copies of your accounts' database to free space. Close the game first.", CleanDatabaseBackups,
                      () => Runner.OursRunning().Length == 0);
 
+            more.Add("Save my profile to a file...", "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.",
+                     SaveProfile, () => Runner.OursRunning().Length == 0);
+            more.Add("Load a profile from a file...", "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.",
+                     LoadProfile, () => Runner.OursRunning().Length == 0);
+
             more.Heading("Game settings");
+            more.Add(() => "Launch options: " + (string.IsNullOrWhiteSpace(settings.LaunchArgs) ? "none" : settings.LaunchArgs),
+                     "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.", () =>
+            {
+                var value = DarkBox.Prompt(this,
+                    "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.",
+                    "Launch options", settings.LaunchArgs);
+                if (value == null)
+                    return;
+                settings.LaunchArgs = Runner.CleanArgs(value);
+                settings.Save();
+                Log(settings.LaunchArgs.Length == 0 ? "Launch options cleared." : "Launch options saved, from the next Play: " + settings.LaunchArgs);
+            });
             // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
             more.Add(() => "Field of view: " + (settings.Fov == 0 ? "90 (the game's)" : settings.Fov.ToString()),
                      "How wide the view is in the game. Click to change it: 90, 100, 110 or 120. From the next Play.", () =>
@@ -924,6 +941,63 @@ namespace CsnzLauncher
                 Log($"Cleaned up {deleted} old database backup(s) ({LogCleaner.Size(bytes)} freed, kept the {DatabaseCleaner.AutoKeepCount} newest).");
         }
 
+        // More > Save my profile to a file / Load a profile from a file (SaveFile.cs)
+        void SaveProfile()
+        {
+            if (Runner.OursRunning().Length > 0)
+            {
+                Log("Close the game and the local server before saving your profile.");
+                return;
+            }
+            using (var d = new SaveFileDialog { Title = Lang.T("Save my profile to a file..."), FileName = SaveFile.DefaultName(),
+                                                Filter = "CSNZ Revived profile (*.csnzsave)|*.csnzsave", OverwritePrompt = true })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK)
+                    return;
+                try
+                {
+                    var bin = GameLocator.IsGame(settings.GamePath) ? Path.Combine(settings.GamePath, "Bin") : null;
+                    Log("Profile saved to " + d.FileName + " (" + SaveFile.Export(d.FileName, bin) + "). Load it on another PC with More > Load a profile from a file.");
+                }
+                catch (Exception e)
+                {
+                    Log("The profile wasn't saved: " + e.Message);
+                    DarkBox.Show(this, e.Message, "Save my profile to a file...", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
+        void LoadProfile()
+        {
+            if (Runner.OursRunning().Length > 0)
+            {
+                Log("Close the game and the local server before loading a profile.");
+                return;
+            }
+            using (var d = new OpenFileDialog { Title = Lang.T("Load a profile from a file..."), Filter = "CSNZ Revived profile (*.csnzsave)|*.csnzsave" })
+            {
+                if (d.ShowDialog(this) != DialogResult.OK)
+                    return;
+                try
+                {
+                    var what = SaveFile.Describe(d.FileName);
+                    if (DarkBox.Show(this,
+                            Lang.T("This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.") +
+                            "\n\n" + Path.GetFileName(d.FileName) + ": " + what,
+                            "Load a profile from a file...", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                        return;
+                    var bin = GameLocator.IsGame(settings.GamePath) ? Path.Combine(settings.GamePath, "Bin") : null;
+                    var kept = SaveFile.Import(d.FileName, bin);
+                    Log("Profile loaded from " + d.FileName + " (" + what + "). This PC's previous profile is in " + kept);
+                }
+                catch (Exception e)
+                {
+                    Log("The profile wasn't loaded: " + e.Message);
+                    DarkBox.Show(this, e.Message, "Load a profile from a file...", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+        }
+
         void CleanDatabaseBackups()
         {
             if (Runner.OursRunning().Length > 0)
@@ -1344,7 +1418,7 @@ namespace CsnzLauncher
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
-                    Runner.StartGame(game, Log, settings.GameLanguage);
+                    Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
                     Runner.WaitForGame();
                     crashed = ReportForm.GameCrashed(game);
                     Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");

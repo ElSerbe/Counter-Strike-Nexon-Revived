@@ -1267,7 +1267,12 @@ and `noFallDamage` (Extra Settings > Studio map):
 - Hotspot Blocks are the bot manager's zones: mp 0x11308b50 (CCSBotManager's map check) sets scenario 4 (`+0x2f0`) and copies
   them into the classic `m_zone[4]` (0x74 each from `+0x2f4`, count `+0x4c4`: bomb sites and rescue zones use the same table),
   each with a nav area of its own made from the block's box; mp 0x11573e90 keeps a second list, also cut at 4. More than 4
-  needs that table moved (49 uses of the count alone) or the 4 slots rotated among the blocks: not done.
+  needs that table moved (49 uses of the count alone), so the 4 slots are shared instead: `studio_hotspots.inl` raises the
+  editor's limit to 16 (hw 0x2130c39 / 0x2130c49) and, on a Studio map with more than 4, writes 4 of them drawn at random
+  into the slots 6 s after the map starts and at each round's end (`HookedTerminateRound`). The game's own four keep their
+  zone bytes; a block the game left out gets its box from the adapter (vfunc 0x84) and the nearest area of the game's mesh
+  (within 240 units; none: left out of the draw). Nothing is written unless all four slots match blocks of the map. Log:
+  `Studio hotspots: ...`. Untested in game.
 
 ### Studio maps (2026-12-18, the editor part tested in the browser; in game untested)
 

@@ -169,6 +169,20 @@ Steam bridge always uses Valve's own `steam_api.dll`: if the game's `Bin` has an
 uses a copy kept in `mod\tools\steambridge\out`, or downloads that one file from the archive.org copy of the game.
 Leaving a room on another player's server takes you back to your own (as `/home` in the lobby chat does).
 
+### Your save, and taking it to another PC
+
+Everything of yours lives in the launcher's folder, not in the game's: the accounts with their inventory and progress
+are `mod\server\CSNZ_Server\bin\UserDatabase.db3`, the rest is next to it in `Data` (your Studio maps in
+`Data\Studio`). Deleting the launcher's folder deletes them; updating or uninstalling the game on Steam doesn't.
+
+**More > Save my profile to a file...** writes all of it into one `.csnzsave` file (accounts, inventory, progress,
+room and bot settings, Studio maps and their bots' meshes, your game settings). **More > Load a profile from a
+file...** on another PC, or after installing again, puts it back; the profile that was there is kept in
+`mod\backup\saves`. Close the game first. Each PC keeps its own online identity, so the same profile isn't meant to
+be online from two PCs at once.
+
+**More > Launch options** adds your own parameters to the game's command line (for example `-debug`).
+
 ### Studio maps
 
 Studio (Create, the editor and its game rooms) works offline. Every map has a **share code** (like `ZQAH-Y6Y9`),
@@ -188,6 +202,9 @@ for humans, each life), **No fall damage** (everyone), and in the editor **1-per
 **Lua Project** only opens in a room for one player, and this makes the room one. **Build Marker area** lets the
 editor's Build Marker copy up to 40 x 40 x 40 blocks instead of 10 x 10 x 10 (the game allows 40 only in 1-person
 creation).
+
+The editor takes up to 16 **Hotspot Blocks** instead of 4. The game's bots only know four at a time, so on a map with
+more, four of them are drawn at random for each round.
 
 ### Navigation mesh editor
 

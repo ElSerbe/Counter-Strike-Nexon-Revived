@@ -296,5 +296,18 @@
  "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.",
  "Navigation mesh editor": "Navigation mesh editor",
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "The editor's files are missing: use Verify the mod's files, or update the mod.",
- "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Navigation mesh editor opened in your browser. Keep the launcher open while you use it."
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.",
+ "Save my profile to a file...": "Save my profile to a file...",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.",
+ "Load a profile from a file...": "Load a profile from a file...",
+ "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.",
+ "Launch options:": "Launch options:",
+ "none": "none",
+ "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.",
+ "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.",
+ "Launch options": "Launch options",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.",
+ "This isn't a profile saved by the launcher.": "This isn't a profile saved by the launcher.",
+ "The accounts' database in this file is damaged.": "The accounts' database in this file is damaged.",
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "There is no profile yet: play once first (the accounts' database doesn't exist)."
 }

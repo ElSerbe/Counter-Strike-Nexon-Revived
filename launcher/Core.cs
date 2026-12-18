@@ -72,6 +72,7 @@ namespace CsnzLauncher
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
         public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
         public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
+        public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()
         {
@@ -993,10 +994,16 @@ namespace CsnzLauncher
         // the game asks Windows for administrator rights itself; its built-in browser gets a closed proxy so it can't reach the internet.
         // Under Wine/Proton there's no prompt to show: the game starts as it is (Wine runs it with the rights it asks for).
         // language: "na_xx" for the game's -lang (hw.dll 0x0262b180: it then loads cso_na_xx.txt), empty for Steam's
-        public static void StartGame(string game, Logger log, string language = "")
+        // extra: the player's own parameters (More > Launch options), after ours
+        public static string CleanArgs(string s) =>
+            string.Join(" ", (s ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
+
+        public static void StartGame(string game, Logger log, string language = "", string extra = "")
         {
             var bin = Path.Combine(game, "Bin");
-            var args = "--proxy-server=http://127.0.0.1:9" + (string.IsNullOrEmpty(language) ? "" : " -lang " + language);
+            extra = CleanArgs(extra);
+            var args = "--proxy-server=http://127.0.0.1:9" + (string.IsNullOrEmpty(language) ? "" : " -lang " + language) +
+                       (extra.Length == 0 ? "" : " " + extra);
             var psi = new ProcessStartInfo(Path.Combine(bin, "cstrike-online.exe"), args)
             {
                 WorkingDirectory = bin,
@@ -1006,6 +1013,8 @@ namespace CsnzLauncher
             try { Process.Start(psi); }
             catch (System.ComponentModel.Win32Exception) { throw new Exception("The game didn't start (Windows' permission prompt was cancelled)."); }
             log(string.IsNullOrEmpty(language) ? "Game started." : "Game started (language " + language + ").");
+            if (extra.Length > 0)
+                log("Launch options: " + extra);
         }
 
         // Steam's client is open (the game can use Valve's steam_api.dll, the bridge can use Steam)

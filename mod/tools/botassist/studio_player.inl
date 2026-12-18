@@ -112,6 +112,7 @@ static void StudioMarkerFrame()
 static void StudioPlayerFrame()
 {
     StudioMarkerFrame();
+    StudioHotspotFrame(); // studio_hotspots.inl
     int health = g_roomOpts.playerHealth, armor = g_roomOpts.playerArmor;
     if ((!health && !armor) || !g_FindEntityInSphere || !StudioRoom())
         return;

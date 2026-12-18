@@ -293,5 +293,18 @@
  "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "모든 맵에서 봇이 다니는 길을 3D로 그리고 고칩니다. 빈 곳을 채우고, 점프를 추가하고, 메시를 공유하세요. 브라우저에서 열립니다.",
  "Navigation mesh editor": "내비게이션 메시 편집기",
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "편집기 파일이 없습니다. 모드 파일을 확인하거나 모드를 업데이트하세요.",
- "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "내비게이션 메시 편집기를 브라우저에서 열었습니다. 사용하는 동안 런처를 켜 두세요."
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "내비게이션 메시 편집기를 브라우저에서 열었습니다. 사용하는 동안 런처를 켜 두세요.",
+ "Save my profile to a file...": "내 프로필을 파일로 저장...",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "계정, 인벤토리, 진행 상황, 설정, Studio 맵을 파일 하나에 담아 보관하거나 다른 PC로 옮길 수 있습니다. 먼저 게임을 닫으세요.",
+ "Load a profile from a file...": "파일에서 프로필 불러오기...",
+ "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "저장한 프로필로 이 PC의 프로필을 바꿉니다. 기존 프로필은 모드의 백업 폴더에 보관됩니다. 먼저 게임을 닫으세요.",
+ "Launch options:": "실행 옵션:",
+ "none": "없음",
+ "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "게임 명령줄에 추가할 매개변수(예: -debug, -nomutex). 다음 플레이부터 적용됩니다.",
+ "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "플레이를 누를 때 게임 명령줄에 추가할 매개변수를 공백으로 구분해 입력하세요(예: -debug -nomutex). 사용하지 않으려면 비워 두세요.",
+ "Launch options": "실행 옵션",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "이 PC의 프로필(계정, 인벤토리, 진행 상황, 설정, Studio 맵)을 파일의 프로필로 바꿉니다. 현재 프로필은 모드의 백업 폴더에 보관됩니다.",
+ "This isn't a profile saved by the launcher.": "런처가 저장한 프로필이 아닙니다.",
+ "The accounts' database in this file is damaged.": "이 파일의 계정 데이터베이스가 손상되었습니다.",
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "아직 프로필이 없습니다. 먼저 한 번 플레이하세요(계정 데이터베이스가 없습니다)."
 }

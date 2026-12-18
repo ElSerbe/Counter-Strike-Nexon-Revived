@@ -296,5 +296,18 @@
  "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "以 3D 方式绘制和修复机器人在任意地图上的路线：填补空缺、添加跳跃点、分享你的网格。在浏览器中打开。",
  "Navigation mesh editor": "导航网格编辑器",
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "缺少编辑器文件：请验证模组文件或更新模组。",
- "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "导航网格编辑器已在浏览器中打开。使用期间请保持启动器开启。"
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "导航网格编辑器已在浏览器中打开。使用期间请保持启动器开启。",
+ "Save my profile to a file...": "将我的档案保存到文件...",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "把你的账号、仓库、进度、设置和 Studio 地图存成一个文件，便于备份或带到另一台电脑。请先关闭游戏。",
+ "Load a profile from a file...": "从文件载入档案...",
+ "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "用保存的档案替换这台电脑上的档案。原有档案会保留在模组的备份文件夹中。请先关闭游戏。",
+ "Launch options:": "启动选项:",
+ "none": "无",
+ "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "游戏命令行的额外参数，例如 -debug 或 -nomutex。下次开始游戏时生效。",
+ "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "点击开始游戏时附加到游戏命令行的额外参数，用空格分隔（例如：-debug -nomutex）。留空表示不使用。",
+ "Launch options": "启动选项",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "这会用文件中的档案替换这台电脑的档案（账号、仓库、进度、设置和 Studio 地图）。现有档案会保留在模组的备份文件夹中。",
+ "This isn't a profile saved by the launcher.": "这不是启动器保存的档案。",
+ "The accounts' database in this file is damaged.": "此文件中的账号数据库已损坏。",
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "还没有档案：请先玩一次（账号数据库不存在）。"
 }

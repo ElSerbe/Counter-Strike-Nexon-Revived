@@ -6899,6 +6899,7 @@ static void CommandFile()
 #include "modes/zombie4_darkness.inl"
 
 #include "modes/zombie_humans.inl"
+#include "studio_hotspots.inl" // Studio maps: more than 4 Hotspot Blocks, four drawn for the bots each round
 #include "round_end.inl" // the zombie rounds' winner and each player's side, for the server's rounds won
 #include "match_events.inl" // Soccer's score and bombs planted / defused, for the server's orders and missions
 #include "weaponbox_list.inl" // the game's list of weapons on the ground emptied at each map (issues #35, #37)

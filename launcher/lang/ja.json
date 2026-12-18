@@ -292,5 +292,18 @@
  "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "どのマップでもボットの通り道を3Dで描いて直せます。穴を埋め、ジャンプを追加し、メッシュを共有できます。ブラウザーで開きます。",
  "Navigation mesh editor": "ナビメッシュエディター",
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "エディターのファイルがありません。MODのファイルを確認するか、MODを更新してください。",
- "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "ナビメッシュエディターをブラウザーで開きました。使用中はランチャーを開いたままにしてください。"
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "ナビメッシュエディターをブラウザーで開きました。使用中はランチャーを開いたままにしてください。",
+ "Save my profile to a file...": "プロフィールをファイルに保存...",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "アカウント、インベントリ、進行状況、設定、Studio マップを 1 つのファイルにまとめ、保管したり別の PC に移したりできます。先にゲームを閉じてください。",
+ "Load a profile from a file...": "ファイルからプロフィールを読み込む...",
+ "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "保存したプロフィールでこの PC のプロフィールを置き換えます。元のものは MOD のバックアップフォルダーに残ります。先にゲームを閉じてください。",
+ "Launch options:": "起動オプション:",
+ "none": "なし",
+ "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "ゲームのコマンドラインに追加するパラメーター（例: -debug、-nomutex）。次回のプレイから有効です。",
+ "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "プレイを押したときにゲームのコマンドラインへ追加するパラメーターを、スペース区切りで入力します（例: -debug -nomutex）。不要なら空欄にしてください。",
+ "Launch options": "起動オプション",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "この PC のプロフィール（アカウント、インベントリ、進行状況、設定、Studio マップ）をファイルのものに置き換えます。現在のものは MOD のバックアップフォルダーに残ります。",
+ "This isn't a profile saved by the launcher.": "これはランチャーが保存したプロフィールではありません。",
+ "The accounts' database in this file is damaged.": "このファイル内のアカウントデータベースが破損しています。",
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "プロフィールがまだありません。先に一度プレイしてください（アカウントデータベースがありません）。"
 }

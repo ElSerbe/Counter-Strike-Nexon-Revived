@@ -114,6 +114,8 @@ static void __cdecl HookedTerminateRound(float delay, int status)
     g_TerminateRoundTramp(delay, status);
     __try
     {
+        if (!ending)
+            StudioHotspotRoundEnd(); // studio_hotspots.inl: another four Hotspot Blocks for the next round
         OnRoundTerminated(status, ending, rules);
         if (!ending)
             BotEmoteRoundEnd(status);
