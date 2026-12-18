@@ -210,6 +210,39 @@
 				{ "ItemID": 809, "Count": 1 },                  // M4A1 Dark Knight, permanent
 				{ "ItemID": 1030, "Count": 15 }                 // Point Coupon Lv. 1 (100 points)
 			]
+		},
+		// Christmas 2026 (user, 2026-12-18): Christmas accessories, 5 Point Coupons, 10 Rare Decoders, 15 Weapon Paint Decoders
+		"HAPPYHOLIDAYS": {
+			"Message": "Happy Holidays! A Christmas Hat Set, Christmas Stocking, Snowman Mask and Snowflake Hat, 5 Point Coupons, 10 Rare Decoders and 15 Weapon Paint Decoders added to your inventory.",
+			"Items": [
+				{ "ItemID": 1030, "Count": 5 },                 // Point Coupon Lv. 1 (100 points)
+				{ "ItemID": 8310, "Count": 10 },                // Rare Decoder
+				{ "ItemID": 9084, "Count": 15 },                // Weapon Paint Decoder
+				{ "ItemID": 508, "Count": 1 },                  // Christmas Hat Set (head)
+				{ "ItemID": 506, "Count": 1 },                  // Christmas Stocking (back)
+				{ "ItemID": 505, "Count": 1 },                  // Snowman Mask (head)
+				{ "ItemID": 9671, "Count": 1 }                  // Snowflake Hat (head)
+			]
+		},
+		"PATREON6": {
+			"Hash": "67ddde2c1b429a4d1031e30dec7b144ef6c27763f3a9dc6e8d7f990e70247417", // the code is secret (given on Patreon)
+			"Message": "Happy Holidays, and thank you for your support! Christmas accessories (the Wonder Tree set, snowman and snowflake pieces, a Christmas Nameplate), 5 Point Coupons, 10 Rare Decoders and 15 Weapon Paint Decoders added to your inventory.",
+			"Items": [
+				{ "ItemID": 1030, "Count": 5 },                 // Point Coupon Lv. 1 (100 points)
+				{ "ItemID": 8310, "Count": 10 },                // Rare Decoder
+				{ "ItemID": 9084, "Count": 15 },                // Weapon Paint Decoder
+				{ "ItemID": 508, "Count": 1 },                  // Christmas Hat Set (head)
+				{ "ItemID": 506, "Count": 1 },                  // Christmas Stocking (back)
+				{ "ItemID": 505, "Count": 1 },                  // Snowman Mask (head)
+				{ "ItemID": 9671, "Count": 1 },                // Snowflake Hat (head)
+				{ "ItemID": 9628, "Count": 1 },                 // Wonder Tree Star Crown (head)
+				{ "ItemID": 9629, "Count": 1 },                 // Wonder Tree Twinkle Belt (pelvis)
+				{ "ItemID": 9630, "Count": 1 },                 // Wonder Tree Sparkle Back (back)
+				{ "ItemID": 8467, "Count": 1 },                 // Snowman Helmet (head)
+				{ "ItemID": 8466, "Count": 1 },                 // Snowman Sprite (pet)
+				{ "ItemID": 8468, "Count": 1 },                 // Enchanted Snowflake (back)
+				{ "ItemID": 8608, "Count": 1 }                  // Christmas Nameplate
+			]
 		}
 	}
 }
