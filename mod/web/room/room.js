@@ -19,7 +19,7 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, endlessMode: true, zombieWeaponsMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true,
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
     weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true },
     defaults: null,
@@ -171,6 +171,12 @@
     onOff($("buyzones"), room.options.buyZones, edit);
     $("buyrow").classList.toggle("hidden", !room.buyZonesMode);
 
+    pick("playerhealth", room.options.playerHealth || 0, 0);
+    pick("playerarmor", room.options.playerArmor || 0, 0);
+    onOff($("nofall"), !!room.options.noFallDamage, edit);
+    $("studiocard").classList.toggle("hidden", !room.studioMode);
+    onOff($("solo"), !!room.solo, edit);
+    $("solorow").classList.toggle("hidden", !room.editorMode);
     pick("zombiehealth", room.options.zombieHealth, 0);
     $("zombiehealth").options[0].textContent = room.mode === 24 ? "By the room's AI difficulty" : "The mode's own";
     $("healthrow").classList.toggle("hidden", !room.zombieHealthMode);
@@ -227,6 +233,8 @@
   $("obey").addEventListener("change", () => send({ options: { obey: +$("obey").value } }));
   $("farchance").addEventListener("change", () => send({ options: { farChance: +$("farchance").value } }));
   $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
+  $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
+  $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
   $("allowfilter").addEventListener("change", () => send({ options: { allowFilter: +$("allowfilter").value } }));
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
@@ -243,6 +251,8 @@
   flag("buyzones", on => ({ options: { buyZones: on } }));
   flag("weapontactics", on => ({ options: { weaponTactics: on } }));
   flag("endless", on => ({ options: { endless: on } }));
+  flag("nofall", on => ({ options: { noFallDamage: on } }));
+  flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 

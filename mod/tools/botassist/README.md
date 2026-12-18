@@ -1237,6 +1237,22 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
 - `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
 
+### Studio rooms: health, armor, falls, Lua (2026-12-18, untested in game)
+
+`studio_player.inl`, only on a Studio map (`vxl_...`), from the room options `playerHealth` (100-1000), `playerArmor` (1-1000)
+and `noFallDamage` (Extra Settings > Studio map):
+- health and armor are set once a life on humans (not `+0x2166` zombies): a spawn is someone who was dead or away a moment
+  ago, or whose pev `max_health` (0x1dc) is no longer the room's while at full health (the game's Spawn puts it back; a round's
+  survivors spawn again without dying). Health goes to pev health, max_health and the player's base `+0x2e8c`; armor is
+  `item_assaultsuit` by GiveNamedItem (so the armor counts) and pev armorvalue. Log: `Studio room: '<name>' spawns with...`.
+- falls: `DMG_FALL` dropped in `weapon_balance.inl`'s TakeDamage hook on players (as Attack on Titan does), zombies too.
+- Lua: the editor's Lua Project (quick menu) answers `#CSO_Script_OnlySingle` unless (client.dll 0x2b1d6f5) GameOptionManager's
+  vfunc 0x8c == 1 and the room's user list (engine object of 0x25fecc0, vfunc 0x58: a vector's count) == 1. 0x8c is the byte
+  `+0x19` of the settings (hw 0x25f8b30), the room's player limit (0x25f8900 adds the spectators to it). So "1-Person Creation"
+  is a room for one player with one player in it: the page's **1-person creation (Lua)** sets `maxPlayers` to 1 on a mode 38
+  room (`roomoptions.cpp`, POST `{"solo": true}`) and puts it back when turned off. Not checked: what the Lua project does
+  after that (creating, testing, `[script]` in the saved map).
+
 ### Studio maps (2026-12-18, the editor part tested in the browser; in game untested)
 
 Every Studio map loads as `vxl_empty` (a 5120-byte empty box), and its blocks come from the map's `.vxl` (hw.dll `CVoxelWorld`).

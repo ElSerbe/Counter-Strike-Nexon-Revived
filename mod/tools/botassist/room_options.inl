@@ -16,6 +16,7 @@
 //    cover, grenades, corners, death spots, eco rounds). Much heavier on the CPU than the game's own AI, so it's off
 //    unless the room turns it on
 //  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
+//  - playerHealth, playerArmor, noFallDamage: Studio maps only (studio_player.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
 //  - buyZones: Fight Yard, weapons can be bought at the sides' buy zones (modes/fight_yard.inl); off unless the room turns it on
 //  - weaponTactics: the bots fight by the weapon they carry (weapon_tactics.inl); on unless the room turns it off
@@ -35,6 +36,8 @@ struct RoomOptions
     bool advancedPvp = false;
     bool noTopWeapons = false;
     int zombieHealth = 0;
+    int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
+    bool noFallDamage = false;             // Studio maps: nobody is hurt by a fall (studio_player.inl)
     bool buyZones = false;
     bool weaponTactics = true;
     bool endless = false;
@@ -74,6 +77,11 @@ static void SetRoomOptions(const std::string& json)
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
+        o.playerHealth = JsonInt(obj, "playerHealth", 0);
+        if (o.playerHealth)
+            o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));
+        o.playerArmor = (std::max)(0, (std::min)(1000, JsonInt(obj, "playerArmor", 0)));
+        o.noFallDamage = JsonInt(obj, "noFallDamage", 0) != 0;
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }
@@ -88,6 +96,9 @@ static void SetRoomOptions(const std::string& json)
         o.noTopWeapons ? "banned" : "allowed", o.zombieHealth, o.weaponTactics ? "on" : "off", o.endless ? "on" : "off",
         o.zombieWeapons ? "in every mode" : "zombie modes only",
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
+    if (o.playerHealth || o.playerArmor || o.noFallDamage)
+        Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own), fall damage %s", o.playerHealth, o.playerArmor,
+            o.noFallDamage ? "off" : "on");
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's

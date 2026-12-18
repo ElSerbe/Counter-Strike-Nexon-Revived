@@ -10896,10 +10896,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..0abb5f1
+index 0000000..768330d
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,707 @@
+@@ -0,0 +1,739 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -11368,7 +11368,8 @@ index 0000000..0abb5f1
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
-+			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights } };
++			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights },
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
 +	{
@@ -11394,6 +11395,11 @@ index 0000000..0abb5f1
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
 +		if (o.zombieHealth)
 +			o.zombieHealth = max(25, min(500, o.zombieHealth));
++		o.playerHealth = j.value("playerHealth", o.playerHealth);
++		if (o.playerHealth)
++			o.playerHealth = max(100, min(1000, o.playerHealth));
++		o.playerArmor = max(0, min(1000, j.value("playerArmor", o.playerArmor)));
++		o.noFallDamage = j.value("noFallDamage", o.noFallDamage);
 +		string v = j.value("voices", o.voices);
 +		if (v == "radio" || v == "normal" || v == "off")
 +			o.voices = v;
@@ -11481,6 +11487,8 @@ index 0000000..0abb5f1
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
 +			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "endlessMode", EndlessMode(mode) },
 +			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 },
++			{ "studioMode", mode == 38 || mode == 39 || !room->GetSettings()->voxel_id.empty() },
++			{ "editorMode", mode == 38 }, { "solo", room->GetSettings()->maxPlayers == 1 },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
 +			{ "newBotSkill", room->GetNewBotSkill() }, { "options", options }, { "native", native },
 +			{ "defaults", d.contains(key) ? d[key] : json(nullptr) } };
@@ -11602,6 +11610,30 @@ index 0000000..0abb5f1
 +	vector<string> refused;
 +	if (body.contains("native"))
 +		SetNative(room, body["native"], &refused);
++	if (body.contains("solo") && body["solo"].is_boolean() && room->GetSettings()->gameModeId == 38)
++	{
++		// The Studio editor's Lua Project is only there in "1-person creation": a room for one player with one player in
++		// it (client 0x2b1d6f5: GameOptionManager's player limit == 1 and one user in the room; else #CSO_Script_OnlySingle).
++		CRoomSettings* s = room->GetSettings();
++		bool on = body["solo"].get<bool>();
++		if (on && (room->GetUsers().size() > 1 || !room->GetBots().empty()))
++		{
++			status = 409;
++			return { { "error", "1-person creation needs you alone in the room: no other players and no AI players." } };
++		}
++		if (on != (s->maxPlayers == 1))
++		{
++			RoomOptions& o = room->GetOptions();
++			if (on)
++				o.soloBefore = s->maxPlayers;
++			s->maxPlayers = on ? 1 : (o.soloBefore > 1 ? o.soloBefore : 8);
++			for (auto u : room->GetUsers())
++				room->SendUpdateRoomSettings(u, s, ROOM_LOW_MAXPLAYERS, 0, 0, 0);
++			if (room->GetParentChannel())
++				room->GetParentChannel()->SendUpdateRoomList(room);
++			Logger().Info("Room %d: Studio editor %s (player limit %d)\n", room->GetID(), on ? "in 1-person creation, for Lua projects" : "back to several players", s->maxPlayers);
++		}
++	}
 +	json out = PageJson(room, user);
 +	if (!refused.empty())
 +		out["refused"] = refused;
@@ -21181,10 +21213,10 @@ index 616959e..864f754 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..c1a9449 100644
+index 13a4ee8..ff214bf 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,72 @@ public:
+@@ -25,6 +25,76 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -21206,6 +21238,10 @@ index 13a4ee8..c1a9449 100644
 +	std::string voices = "radio"; // radio | normal | off
 +	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
 +	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
++	int playerHealth = 0;        // Studio maps: a human's health at the spawn, 100-1000 (0: the mode's own)
++	int playerArmor = 0;         // Studio maps: a human's armor at the spawn, 1-1000 (0: the mode's own)
++	bool noFallDamage = false;   // Studio maps: nobody is hurt by a fall
++	int soloBefore = 0;          // Studio editor: the room's player limit before "1-person creation" set it to 1 (0: not set by it)
 +	bool buyZones = false;       // Fight Yard: weapons can be bought at the buy zones
 +	int allowFilter = 0;         // the weapon filter (id of one of the host's, /api/botpresets) whose weapons are the only ones sold; 0: none
 +	int banFilter = 0;           // the one whose weapons aren't sold; 0: none
@@ -21257,7 +21293,7 @@ index 13a4ee8..c1a9449 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +169,39 @@ public:
+@@ -103,11 +173,39 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

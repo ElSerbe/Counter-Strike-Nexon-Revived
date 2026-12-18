@@ -325,13 +325,14 @@ static void SafeGdmOnDamage(void* victim, void* attacker, float damage); // mode
 static float SafeSfOnDamage(void* victimPriv, void* attackerPev, float damage); // scifi_weapons.inl: shields, moves
 static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage); // modes/attack_on_titan.inl: napes
 static bool SafeAotNoFall(void* self, int bits); // modes/attack_on_titan.inl: no fall damage for the gear's users
+static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the Studio rooms without fall damage
 
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
     if (it == g_wbOrig.end())
         return 0; // can't happen: only hooked vtables get here
-    if (SafeAotNoFall(self, bits))
+    if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);

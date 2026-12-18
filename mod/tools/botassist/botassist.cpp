@@ -6910,6 +6910,7 @@ static void CommandFile()
 #include "modes/zombie_hero.inl"
 #include "weapon_balance.inl"
 #include "zombie_health.inl" // the room option for the zombies' health
+#include "studio_player.inl" // Studio maps: the room options for the players' health, armor and falls
 
 #include "modes/zombie_conquest.inl"
 
@@ -7246,6 +7247,7 @@ static void HookedStartFrame()
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
+        StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();

@@ -183,6 +183,10 @@ its bots' mesh into one `.csnzmap` file (the **Map files** tab shows the folder,
 server). Send the file any way you like; whoever gets it puts it in their own folder and presses **Add to this PC**
 in the same tab. The map keeps its share code.
 
+A room on a Studio map has its own card in **Extra Settings**: **Player health** and **Player armor** (up to 1000,
+for humans, each life), **No fall damage** (everyone), and in the editor **1-person creation (Lua)**: the editor's
+**Lua Project** only opens in a room for one player, and this makes the room one.
+
 ### Navigation mesh editor
 
 Bots only walk where a map's navigation mesh says there is floor. When a map's mesh has holes, or its parts aren't
