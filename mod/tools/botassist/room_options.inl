@@ -44,6 +44,7 @@ struct RoomOptions
     bool endless = false;
     bool zombieWeapons = true;
     int flashlights = 1;
+    int shelterCraft = 1; // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 };
 static RoomOptions g_roomOpts;
 
@@ -75,6 +76,7 @@ static void SetRoomOptions(const std::string& json)
         o.endless = JsonInt(obj, "endless", 0) != 0;
         o.zombieWeapons = JsonInt(obj, "zombieWeapons", 1) != 0;
         o.flashlights = (std::max)(0, (std::min)(2, JsonInt(obj, "flashlights", 1)));
+        o.shelterCraft = (std::max)(0, (std::min)(2, JsonInt(obj, "shelterCraft", 1)));
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));

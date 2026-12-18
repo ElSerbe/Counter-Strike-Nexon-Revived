@@ -1187,6 +1187,12 @@ with the best row of its family the tier allows, via the same take-down-and-buil
 Blueprints: orders 8 or "/blueprints". Seven families (turret, wall, gate, trap, medical, storage, alarm) at the ground where the player
 aims, with the view's angle rounded to 90. The builder builds the best affordable row of the family where none stands within 100 u.
 They're kept by map in Bin/botassist_shelter_blueprints.txt. With turret blueprints, no turrets are placed at random.
+The storage and the bots' crafts (players' report, 2026-12-19: the iron was gone by day 2): the room's option `shelterCraft`
+(Extra Settings, "Bots at the Worktable": 0 nothing, 1 the job's tool and a pistol, the default, 2 everything) says what `ShCraft`
+makes. Every craft leaves the next step's cost and two fifths of the storage's room; the pistol, which used to skip that and came
+again every minute for a bot whose guns were out of ammo, now needs no gun in either slot, ten minutes since the last and two a
+match at most. A bot carrying a kind the next step waits for takes it home at half pockets (or at what's missing).
+
 Crafts: the skill-up's "one craft skill" check (0x10844970) is jumped over in memory (`ShOpenCrafts`: eb 28 -> 0x1084499a), so players and
 bots can learn all three. Bots craft at a finished Workroom (`ShCraft`, "zsht_worktable <n>": 0 Machete, 1 Gunbarrel, 2 Pistol, 3 Crowbar,
 4 Fuse, 5 Sensor, 6 Claw Hammer, 7 Turret Component, 8 Public Resource System; column skill 27/28/29 via rules vfunc 0x490; cost from tables

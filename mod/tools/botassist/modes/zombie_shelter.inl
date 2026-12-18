@@ -235,7 +235,8 @@ struct ShBot
     // the Worktable: what it crafted (bits by craft number), tries, next look
     int crafted = 0;
     int craftTries[9] = {};
-    float nextCraft = 0, pistolAt = -100;
+    float nextCraft = 0, pistolAt = -1000;
+    int pistols = 0; // pistols crafted this match
     // where its axe touches what it hits (ShHitPoint, zombie_shelter_combat.inl): found by tracing, kept a moment
     void* hitObj = nullptr;
     V3 hitPt{};
@@ -2905,6 +2906,15 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
     // returning home for full pockets trapped bots ping-ponging across the 260 u home ring, issue #81)
     bool canDeposit = (carried[0] && room[0]) || (carried[1] && room[1]);
     full = canDeposit && ((fullT[0] && room[0]) || (fullT[1] && room[1]) || (fullT[0] && fullT[1]));
+    // the shelter's next step waits for a kind this bot carries: it takes it home now rather than when its pockets are full
+    // (players: "the iron stays in the bots' inventory")
+    const int stepNeeds[2] = { g_shReserve.wood, g_shReserve.iron };
+    for (int t = 0; t < 2 && !full; t++)
+    {
+        int missing = stepNeeds[t] - ShStorage(rules, team, t);
+        if (missing > 0 && room[t] && carried[t] >= (std::min)(missing, (std::max)(3, ShCarryMax(rules, bot, t) / 2)))
+            full = true;
+    }
     bool building = b.plan.kind != 0 && (b.task == SH_BUILD || b.sent);
     if (atHome && carries && !building)
     {
@@ -3589,12 +3599,18 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
 // team has a finished Workroom: the Public Resource System (once each), the upgrades, and a pistol when they have no gun.
 // And the melee tool of its job (the resources take any melee tool's hits): the crowbar for gathering, the claw hammer for
 // building, the machete for fighting; one each.
+// Players' report (2026-12-19): the team's iron was gone by day 2. The pistol was crafted again every minute by a bot whose
+// guns had no ammo left (ShBestGun counts ammo), and it didn't leave the next step's cost in the storage. Now: a pistol only
+// with no gun in either slot, twice a match at most and ten minutes apart; every craft leaves the step's cost and two fifths
+// of the storage's room; and the room's option shelterCraft says what they craft at all (0 nothing, 1 the job's tool and
+// the pistol, the default, 2 everything).
 static const char* const g_shCraftNames[] = { "Machete", "Enhanced Gunbarrel", "Pistol", "Crowbar", "Enhanced Fuse", "Inductive Sensor",
                                              "Claw Hammer", "Enhanced Turret Component", "Public Resource System" };
 
 static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 me, V3 home, float now)
 {
-    if (now < b.nextCraft || ShNight(rules) || Len2D(me - home) > SH_HOME_RADIUS * 1.5f)
+    int crafts = g_roomOpts.shelterCraft;
+    if (crafts <= 0 || now < b.nextCraft || ShNight(rules) || Len2D(me - home) > SH_HOME_RADIUS * 1.5f)
         return;
     b.nextCraft = now + 5.0f;
     int team = TeamOf(bot);
@@ -3608,9 +3624,12 @@ static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 m
         return;
     int tool = role == SHR_BUILDER ? 6 : role == SHR_GATHERER ? 3 : 0;
     const int order[] = { 8, tool, 1, 7, 4, 5, 2 };
+    bool anyGun = ShGunInSlotRaw(bot, 1) || ShGunInSlotRaw(bot, 2);
     for (int n : order)
     {
-        if (n == 2 ? (b.gunOwned || now - b.pistolAt < 60.0f) : (b.crafted & (1 << n)) || b.craftTries[n] >= 3)
+        if (crafts < 2 && n != tool && n != 2)
+            continue;
+        if (n == 2 ? (anyGun || b.pistols >= 2 || now - b.pistolAt < 600.0f) : (b.crafted & (1 << n)) || b.craftTries[n] >= 3)
             continue;
         if (ShSkillLevel(bot, 27 + n / 3) <= 0)
             continue;
@@ -3620,10 +3639,11 @@ static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 m
         int wood = *(int*)(row + 4), iron = *(int*)(row + 8);
         if (wood < 0 || wood > 300 || iron < 0 || iron > 300)
             return;
-        // the shelter's next step keeps its cost in the storage: a craft uses what it carries and what's above that (the
-        // pistol, when it has no gun, goes ahead)
-        int spareW = ShStorage(rules, team, 0) - g_shReserve.wood, spareI = ShStorage(rules, team, 1) - g_shReserve.iron;
-        if (n != 2 && (ShCarried(rules, bot, 0) + (spareW > 0 ? spareW : 0) < wood || ShCarried(rules, bot, 1) + (spareI > 0 ? spareI : 0) < iron))
+        // the shelter's next step keeps its cost in the storage, and so do two fifths of the storage's room (for what the
+        // players want to build): a craft uses what it carries and what's above that, the pistol too
+        int keepW = (std::max)(g_shReserve.wood, ShStorageMax(rules, team, 0) * 2 / 5), keepI = (std::max)(g_shReserve.iron, ShStorageMax(rules, team, 1) * 2 / 5);
+        int spareW = ShStorage(rules, team, 0) - keepW, spareI = ShStorage(rules, team, 1) - keepI;
+        if (ShCarried(rules, bot, 0) + (spareW > 0 ? spareW : 0) < wood || ShCarried(rules, bot, 1) + (spareI > 0 ? spareI : 0) < iron)
             continue;
         if (ShCarried(rules, bot, 0) < wood || ShCarried(rules, bot, 1) < iron)
             ShWithdraw(rules, bot, wood, iron);
@@ -3638,7 +3658,10 @@ static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 m
         int after = ShCarried(rules, bot, 0) + ShCarried(rules, bot, 1) + ShStorage(rules, team, 0) + ShStorage(rules, team, 1);
         bool ok = after < before || (wood == 0 && iron == 0);
         if (n == 2)
+        {
             b.pistolAt = now;
+            b.pistols += ok;
+        }
         else if (ok)
             b.crafted |= 1 << n;
         else

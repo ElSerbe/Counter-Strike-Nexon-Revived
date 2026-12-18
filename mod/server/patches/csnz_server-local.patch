@@ -10896,10 +10896,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..43b52b7
+index 0000000..57d0015
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,742 @@
+@@ -0,0 +1,743 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -11368,7 +11368,7 @@ index 0000000..43b52b7
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
-+			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights },
++			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
@@ -11392,6 +11392,7 @@ index 0000000..43b52b7
 +		o.endless = j.value("endless", o.endless);
 +		o.zombieWeapons = j.value("zombieWeapons", o.zombieWeapons);
 +		o.flashlights = max(0, min(2, j.value("flashlights", o.flashlights)));
++		o.shelterCraft = max(0, min(2, j.value("shelterCraft", o.shelterCraft)));
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
 +		if (o.zombieHealth)
 +			o.zombieHealth = max(25, min(500, o.zombieHealth));
@@ -11489,7 +11490,7 @@ index 0000000..43b52b7
 +		return { { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
 +			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "endlessMode", EndlessMode(mode) },
-+			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 },
++			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 }, { "shelterMode", mode == 28 || mode == 52 },
 +			{ "studioMode", mode == 38 || mode == 39 || !room->GetSettings()->voxel_id.empty() },
 +			{ "editorMode", mode == 38 }, { "solo", room->GetSettings()->maxPlayers == 1 },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
@@ -21216,10 +21217,10 @@ index 616959e..864f754 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..0bb0804 100644
+index 13a4ee8..de6adb6 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,77 @@ public:
+@@ -25,6 +25,78 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -21252,6 +21253,7 @@ index 13a4ee8..0bb0804 100644
 +	int filterOwner = 0;         // the account those two belong to: with another host they count as none
 +	bool weaponTactics = true;   // bots fight by the weapon they carry: shotguns close in, snipers wait behind (weapon_tactics.inl)
 +	bool endless = false;        // the match never ends by itself, round after round (botassist's endless_rounds.inl, issue #212)
++	int shelterCraft = 1;        // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 +	int flashlights = 1;         // Hidden: the human bots' flashlights, 0 off, 1 when alert, 2 always on (botassist's modes/hidden.inl)
 +	bool zombieWeapons = true;   // the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades in every mode (zombie_weapons.inl)
 +	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
@@ -21297,7 +21299,7 @@ index 13a4ee8..0bb0804 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +174,39 @@ public:
+@@ -103,11 +175,39 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

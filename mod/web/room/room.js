@@ -19,7 +19,7 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true,
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
     weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true },
     defaults: null,
@@ -158,6 +158,9 @@
     $("flashlights").value = String(room.options.flashlights ?? 1);
     $("flashlights").disabled = !edit;
     $("flashrow").classList.toggle("hidden", !room.flashlightsMode);
+    $("sheltercraft").value = String(room.options.shelterCraft ?? 1);
+    $("sheltercraft").disabled = !edit;
+    $("craftrow").classList.toggle("hidden", !room.shelterMode);
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
     $("tacticsrow").classList.toggle("hidden", !room.weaponTacticsMode);
@@ -242,6 +245,7 @@
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   $("flashlights").addEventListener("change", () => send({ options: { flashlights: Number($("flashlights").value) } }));
+  $("sheltercraft").addEventListener("change", () => send({ options: { shelterCraft: Number($("sheltercraft").value) } }));
   const flag = (id, make) => $(id).addEventListener("click", e => {
     const b = e.target.closest("button");
     if (b && !b.disabled) send(make(b.dataset.v === "1"));
