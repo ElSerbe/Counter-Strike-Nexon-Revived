@@ -60,3 +60,8 @@ body.with-requests main { height: calc(100% - 56px - 41px); }
 .edit .row { display: flex; gap: 6px; }
 
 .empty { border: 1px dashed var(--line-strong); color: var(--muted); padding: 30px; text-align: center; font-size: 14px; line-height: 1.6; }
+
+/* the folder of the map files */
+.folder { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 16px; padding: 10px 12px; border: 1px solid rgba(255,255,255,.12); border-radius: 6px; }
+.folder .label { opacity: .6; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.folder code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; font-size: 13px; }

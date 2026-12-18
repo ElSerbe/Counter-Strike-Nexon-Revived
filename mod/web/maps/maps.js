@@ -82,6 +82,7 @@
       tag = m.empty ? `<span class="tag private">Not saved yet</span>` : pub ? `<span class="tag online">Online for everyone</span>` : `<span class="tag private">Code only</span>`;
       actions = `<button class="btn ${pub ? "" : "main"}" data-act="publish" data-id="${esc(m.id)}" data-on="${pub ? 0 : 1}" ${m.empty ? "disabled" : ""}>${pub ? "Unpublish" : "Publish online"}</button>
         <button class="btn" data-act="edit" data-id="${esc(m.id)}">Rename</button>
+        <button class="btn" data-act="export" data-id="${esc(m.id)}" ${m.empty ? "disabled" : ""} title="The map and its bots' mesh in one file, to send to anyone">Save as a file</button>
         <button class="btn danger ${armed === "delete:" + m.id ? "armed" : ""}" data-act="delete" data-id="${esc(m.id)}">${armed === "delete:" + m.id ? "Click again to delete" : "Delete"}</button>`;
     } else if (kind === "online") {
       by = `By ${esc(m.creator_nickname || "?")}${m.ownerName ? " &middot; " + esc(m.ownerName) + " (Steam)" : ""}`;
@@ -92,6 +93,7 @@
     } else {
       by = `By ${esc(m.creator_nickname || "?")} &middot; downloaded ${when(m.fetched)}`;
       actions = `<button class="btn" data-act="copy" data-id="${esc(m.id)}">Make an editable copy</button>
+        <button class="btn" data-act="export" data-id="${esc(m.id)}" title="The map and its bots' mesh in one file, to send to anyone">Save as a file</button>
         <button class="btn danger ${armed === "delete:" + m.id ? "armed" : ""}" data-act="delete" data-id="${esc(m.id)}">${armed === "delete:" + m.id ? "Click again to remove" : "Remove"}</button>`;
     }
     const edit = editing === m.id ? `<form class="edit" data-id="${esc(m.id)}">
@@ -107,6 +109,20 @@
       <div class="facts"><span>Mode <b>${esc(mode(m.resource_mode))}</b></span><span>Players <b>${m.resource_max_player || "--"}</b></span><span>Size <b>${size(m.size)}</b></span></div>
       ${edit}
       <div class="actions">${actions}${tag}</div>
+    </div>`;
+  }
+
+  function fileCard(f) {
+    if (f.bad)
+      return `<div class="map"><div class="top">${cube("?")}<div class="what"><div class="title">${esc(f.file)}</div>
+        <div class="by">This file isn't a Studio map of this mod, or it's damaged.</div></div></div></div>`;
+    return `<div class="map">
+      <div class="top">${cube(f.title)}
+        <div class="what"><div class="title">${esc(f.title || "Untitled")}</div><div class="by">By ${esc(f.creator_nickname || "?")} &middot; ${esc(f.file)}</div>
+          ${f.description && f.description.trim() ? `<div class="desc">${esc(f.description)}</div>` : ""}</div>
+        ${codeButton(f.code)}</div>
+      <div class="facts"><span>Mode <b>${esc(mode(f.resource_mode))}</b></span><span>Players <b>${f.resource_max_player || "--"}</b></span><span>Size <b>${size(f.size)}</b></span><span>Bots' mesh <b>${f.mesh ? "yes" : "no"}</b></span></div>
+      <div class="actions"><button class="btn main" data-act="import" data-file="${esc(f.file)}">${f.have ? "Add again (update)" : "Add to this PC"}</button>${f.have ? `<span class="tag have">On this PC</span>` : ""}</div>
     </div>`;
   }
 
@@ -136,6 +152,16 @@
       else
         html += data.online.length ? `<div class="maps">${data.online.map(m => mapCard(m, "online")).join("")}</div>`
           : `<div class="empty">Nobody online has published a map yet. Publish one of yours in My maps!</div>`;
+    } else if (tab === "files") {
+      const files = data.files || [];
+      html = `<p class="intro"><span class="count">${files.length} files</span>
+        A map as one file (<b>.csnzmap</b>), with its bots' mesh: nobody has to be online. <b>Save as a file</b> on any of your
+        maps writes it to the folder below; send the file however you like. To add a map somebody sent you, put its file in
+        the same folder and it shows up here.</p>
+        <div class="folder"><span class="label">Folder</span><code>${esc(data.folder || "")}</code>
+          <button class="btn" data-act="folder">Open the folder</button><button class="btn" data-copy="${esc(data.folder || "")}">Copy its path</button></div>`;
+      html += files.length ? `<div class="maps">${files.map(fileCard).join("")}</div>`
+        : `<div class="empty">No map files in the folder yet.</div>`;
     } else {
       html = `<p class="intro"><span class="count">${data.downloaded.length} maps</span>
         Maps you got from other players. They're in the game's Studio browser lists. <b>Make an editable copy</b> puts one in your
@@ -250,6 +276,18 @@
       act({ action: "delete", id }, "Deleted.");
     }
     else if (a === "get") getMap(b.dataset.code);
+    else if (a === "export") {
+      act({ action: "export", id }).then(r => {
+        if (!r) return;
+        toast(`Saved as "${r.file}"${r.mesh ? ", with its bots' mesh" : " (no bots' mesh: make one in the launcher's mesh editor)"}. It's in the Map files tab.`, "ok");
+      });
+    }
+    else if (a === "import") {
+      act({ action: "import", file: b.dataset.file }).then(r => {
+        if (r) toast(r.own ? `"${r.title}" is one of your own maps: nothing was changed.` : `"${r.title}" is on this PC now: it's in the Downloaded tab and in the game's Studio browser.`, "ok");
+      });
+    }
+    else if (a === "folder") act({ action: "folder" });
     else if (a === "copy") act({ action: "copy", id }, "Copied into My maps: edit it in the game (Studio > My studio).");
   });
 
@@ -257,7 +295,9 @@
   let preview = null;
   function previewApi(body) {
     if (!preview) {
-      preview = { steam: true, max: 20, requests: [],
+      preview = { steam: true, max: 20, requests: [], folder: "C:\\Games\\CSNZ Revived\\mod\\server\\CSNZ_Server\\bin\\Data\\Studio\\files",
+        files: [{ file: "Mine Escape M1N3-CR4F.csnzmap", id: "b2", code: "M1N3-CR4F", title: "Mine Escape", description: "Run from the zombies through the mine.", creator_nickname: "Toni", resource_mode: 20, resource_max_player: 24, size: 2140000, mesh: true, have: true },
+          { file: "broken.csnzmap", bad: true, size: 10 }],
         mine: [
           { id: "a1", code: "7K2Q-M9XD", title: "Dust Blocks", description: "A blocky remake of a classic, two bomb sites.", creator_nickname: "Player", resource_mode: 39, resource_max_player: 16, updated: 1794070696, created: 1794000000, size: 48211, published: true },
           { id: "a2", code: "Q4TB-1ZR8", title: "Zombie Tower", description: "", creator_nickname: "Player", resource_mode: 24, resource_max_player: 12, updated: 1794110696, created: 1794100000, size: 1240211, published: false },

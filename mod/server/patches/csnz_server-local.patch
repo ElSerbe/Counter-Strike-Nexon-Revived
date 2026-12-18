@@ -12867,10 +12867,10 @@ index 0000000..15daa5c
 +}
 diff --git a/src/manager/studionet.cpp b/src/manager/studionet.cpp
 new file mode 100644
-index 0000000..a9b7c96
+index 0000000..6e4584c
 --- /dev/null
 +++ b/src/manager/studionet.cpp
-@@ -0,0 +1,905 @@
+@@ -0,0 +1,1113 @@
 +// Studio maps between PCs: share codes, the online catalog and maps sent over Steam.
 +//
 +// Share code: 8 letters/digits made from the map's slot id (ShareCode), so every PC finds the same map for the same code
@@ -12898,6 +12898,8 @@ index 0000000..a9b7c96
 +#include "command.h"
 +
 +#include <fstream>
++#include <functional>
++#include <algorithm>
 +#include <cstring>
 +#include <sstream>
 +#include <ctime>
@@ -12905,6 +12907,10 @@ index 0000000..a9b7c96
 +#include <thread>
 +#include <sys/stat.h>
 +#include <direct.h>
++#include <dirent.h>
++#include <stdlib.h>
++#include <windows.h>
++#include <shellapi.h>
 +
 +using namespace std;
 +using json = nlohmann::json;
@@ -13564,6 +13570,140 @@ index 0000000..a9b7c96
 +}
 +
 +// ---------------------------------------------------------------------------------------------------------------
++// Maps as files: a map with its bots' mesh in one .csnzmap file ({"csnzmap": 1, "slot", "vxl", "nav"}, what
++// /studio/net/export sends), written to and read from Data/Studio/files. For sharing a map with nobody online: the
++// file goes wherever files go, and whoever puts it in their folder finds it in the page's Map files tab.
++static const char* FILES_DIR = "Data/Studio/files";
++static const char* FILE_EXT = ".csnzmap";
++static const size_t FILE_MAX = 48 * 1024 * 1024;
++
++static string FilesFolder()
++{
++	char full[1024];
++	return _fullpath(full, FILES_DIR, sizeof(full)) ? string(full) : string(FILES_DIR);
++}
++
++// a file name somebody typed or sent: one of the folder's own, nothing that leaves it
++static bool SafeFileName(const string& name)
++{
++	size_t ext = strlen(FILE_EXT);
++	if (name.size() <= ext || name.size() > 120 || name.compare(name.size() - ext, ext, FILE_EXT) != 0 || name[0] == '.')
++		return false;
++	for (unsigned char c : name)
++		if (c < 32 || strchr("/\\:*?\"<>|", c))
++			return false;
++	return name.find("..") == string::npos;
++}
++
++static string FileNameFor(const string& title, const string& code)
++{
++	string name;
++	for (unsigned char c : title)
++		name += (isalnum(c) || c == '-' || c == '_') ? (char)c : (c == ' ' && !name.empty() && name.back() != ' ') ? ' ' : '\0';
++	name.erase(remove(name.begin(), name.end(), '\0'), name.end());
++	while (!name.empty() && name.back() == ' ')
++		name.pop_back();
++	if (name.empty())
++		name = "Studio map";
++	return name.substr(0, 60) + " " + code + FILE_EXT;
++}
++
++static json FilesList(CVoxelManager* studio, function<bool(const string&)> have)
++{
++	json list = json::array();
++	DIR* d = opendir(FILES_DIR);
++	if (!d)
++		return list;
++	while (dirent* e = readdir(d))
++	{
++		string name = e->d_name;
++		struct stat st;
++		if (!SafeFileName(name) || stat((string(FILES_DIR) + "/" + name).c_str(), &st) != 0 || (size_t)st.st_size > FILE_MAX || list.size() >= 60)
++			continue;
++		json j = json::parse(ReadFile(string(FILES_DIR) + "/" + name), nullptr, false);
++		json m = { { "file", name }, { "size", (long long)st.st_size }, { "saved", (long long)st.st_mtime } };
++		if (j.is_discarded() || !j.is_object() || !j.contains("slot") || !j["slot"].is_object() || !j.contains("vxl"))
++			m["bad"] = true;
++		else
++		{
++			const json& s = j["slot"];
++			string id = s.value("id", "");
++			m["id"] = id;
++			m["code"] = CVoxelManager::ShareCode(id);
++			m["title"] = s.value("title", "");
++			m["description"] = s.value("description", "").substr(0, 160);
++			m["creator_nickname"] = s.value("creator_nickname", "");
++			m["resource_mode"] = s.value("resource_mode", 39);
++			m["resource_max_player"] = s.value("resource_max_player", 16);
++			m["mesh"] = j.contains("nav") && j["nav"].is_object() && j["nav"].contains("nav");
++			m["have"] = have(id);
++		}
++		list.push_back(m);
++	}
++	closedir(d);
++	return list;
++}
++
++// the map and its mesh in one file of the folder; its name, or "" and why not
++string CVoxelManager::ExportFile(const string& key, bool& mesh, string& error)
++{
++	lock_guard<recursive_mutex> lock(m_StudioMutex);
++	ordered_json* s = FindSlotByKey(key);
++	string id = s ? s->value("id", "") : "";
++	string vxlPath = s ? string(STUDIO_DIR) + "/resources/" + s->value("resource_id", "") + ".vxl" : "";
++	string vxl = s ? ReadFile(vxlPath) : "";
++	if (!s || vxl.empty() || id.rfind("tmpl_", 0) == 0)
++	{
++		error = s ? "That map has nothing saved yet: save it in the editor first (ESC > Save)." : "That map isn't on this PC.";
++		return "";
++	}
++	ordered_json slot = MapEntry(*s, false);
++	slot["description"] = s->value("description", "");
++	ordered_json out;
++	out["csnzmap"] = 1;
++	out["slot"] = slot;
++	out["vxl"] = Base64Encode(vxl);
++	ordered_json nav;
++	mesh = NavOut(id, vxlPath, nav);
++	if (mesh)
++		out["nav"] = nav;
++	_mkdir(FILES_DIR);
++	string name = FileNameFor(s->value("title", ""), ShareCode(id));
++	if (!WriteFile(string(FILES_DIR) + "/" + name, out.dump(-1, ' ', false, json::error_handler_t::replace)))
++	{
++		error = "Couldn't write the file.";
++		return "";
++	}
++	return name;
++}
++
++// a file of the folder becomes a map of this PC (one it got from somebody: Downloaded)
++bool CVoxelManager::ImportFile(const string& name, string& title, bool& own, string& error)
++{
++	string text = SafeFileName(name) ? ReadFile(string(FILES_DIR) + "/" + name) : "";
++	json j = text.empty() || text.size() > FILE_MAX ? json() : json::parse(text, nullptr, false);
++	string vxl, why;
++	if (j.is_discarded() || !j.is_object() || !j.contains("slot") || !j["slot"].is_object() || !j.contains("vxl") || !j["vxl"].is_string()
++		|| !Base64Decode(j["vxl"].get<string>(), vxl))
++	{
++		error = "That file isn't a Studio map of this mod, or it's damaged.";
++		return false;
++	}
++	lock_guard<recursive_mutex> lock(m_StudioMutex);
++	ordered_json slot = ordered_json::parse(j["slot"].dump());
++	if (!ImportMap(slot, vxl, "a file", why))
++	{
++		error = "The map couldn't be added: " + why + ".";
++		return false;
++	}
++	title = slot.value("title", "");
++	own = g_ImportedOwn;
++	if (!own && j.contains("nav"))
++		NavIn(slot.value("id", ""), j["nav"], "a file");
++	return true;
++}
++
++// ---------------------------------------------------------------------------------------------------------------
 +// /api/studio: the Studio maps page (web/maps). Runs under g_ServerCriticalSection: never waits for the bridge.
 +json CVoxelManager::MapsApi(IUser* user, const string& method, const string& query, const string& body, int& status)
 +{
@@ -13603,6 +13743,11 @@ index 0000000..a9b7c96
 +			e["outdated"] = e["have"].get<bool>() && local->value("resource_id", "") != m.value("resource_id", "");
 +			out["online"].push_back(e);
 +		}
++		out["folder"] = FilesFolder();
++		out["files"] = FilesList(this, [this](const string& id) {
++			ordered_json* local = FindSlot(id);
++			return local != NULL && !local->value("deleted", false) && !local->value("resource_id", "").empty();
++		});
 +		out["requests"] = json::array();
 +		{
 +			lock_guard<mutex> nl(g_NetMutex);
@@ -13623,6 +13768,41 @@ index 0000000..a9b7c96
 +	ordered_json* s = id.empty() ? NULL : FindSlot(id);
 +	bool mine = s && s->value("owner", 0) == user->GetID() && !s->value("deleted", false);
 +
++	if (action == "export")
++	{
++		if (!s || (!mine && !s->value("remote", false)))
++		{
++			status = 404;
++			return { { "error", "That map isn't on this PC." } };
++		}
++		bool mesh = false;
++		string error, name = ExportFile(id, mesh, error);
++		if (name.empty())
++		{
++			status = 409;
++			return { { "error", error } };
++		}
++		Logger().Info("Studio: %s saved map %s as the file %s\n", user->GetUsername().c_str(), id.c_str(), name.c_str());
++		return { { "ok", true }, { "file", name }, { "folder", FilesFolder() }, { "mesh", mesh } };
++	}
++	if (action == "import")
++	{
++		string title, error;
++		bool own = false;
++		if (!ImportFile(b.value("file", ""), title, own, error))
++		{
++			status = 400;
++			return { { "error", error } };
++		}
++		return { { "ok", true }, { "own", own }, { "title", title } };
++	}
++	if (action == "folder")
++	{
++		// the folder of the map files, in the PC's file browser
++		_mkdir(FILES_DIR);
++		ShellExecuteA(NULL, "open", FilesFolder().c_str(), NULL, NULL, SW_SHOWNORMAL);
++		return { { "ok", true }, { "folder", FilesFolder() } };
++	}
 +	if (action == "get")
 +	{
 +		string text = b.value("code", "");
@@ -13776,6 +13956,34 @@ index 0000000..a9b7c96
 +	}).detach();
 +}
 +static CCommand studiofetch("studiofetch", "Fetch a Studio map from the other PCs (Steam bridge)", "studiofetch <code>", StudioFetch);
++
++// Console: studioexport <share code | slot id>, studioimport <file name in Data/Studio/files>: what the page's Map files tab does.
++static void StudioExport(CCommand*, const vector<string>& args)
++{
++	if (args.size() < 2)
++	{
++		Logger().Info("studioexport <share code | slot id>\n");
++		return;
++	}
++	string key = CVoxelManager::NormalizeCode(args[1]), error;
++	bool mesh = false;
++	string name = g_VoxelManager.ExportFile(key.empty() ? args[1] : key, mesh, error);
++	Logger().Info(name.empty() ? "studioexport: %s%s\n" : "studioexport: wrote Data/Studio/files/%s%s\n", name.empty() ? error.c_str() : name.c_str(), name.empty() ? "" : mesh ? " (with its bots' mesh)" : " (no mesh)");
++}
++static CCommand studioexport("studioexport", "Save a Studio map and its mesh as a file", "studioexport <code>", StudioExport);
++
++static void StudioImport(CCommand*, const vector<string>& args)
++{
++	string name, title, error;
++	for (size_t i = 1; i < args.size(); i++)
++		name += (i > 1 ? " " : "") + args[i];
++	bool own = false;
++	if (g_VoxelManager.ImportFile(name, title, own, error))
++		Logger().Info("studioimport: '%s' %s\n", title.c_str(), own ? "is this PC's own map, nothing changed" : "added");
++	else
++		Logger().Info("studioimport: %s\n", error.c_str());
++}
++static CCommand studioimport("studioimport", "Add a Studio map from a file in Data/Studio/files", "studioimport <file>", StudioImport);
 diff --git a/src/manager/supplyboxes.cpp b/src/manager/supplyboxes.cpp
 new file mode 100644
 index 0000000..01b9bc2
@@ -16668,7 +16876,7 @@ index 01aa7a6..88ad8fe 100644
  	if (serverId >= m_VoxelConfigList.size())
  	{
 diff --git a/src/manager/voxelmanager.h b/src/manager/voxelmanager.h
-index c7d2bdb..75d0ee9 100644
+index c7d2bdb..9e3a3b8 100644
 --- a/src/manager/voxelmanager.h
 +++ b/src/manager/voxelmanager.h
 @@ -2,6 +2,10 @@
@@ -16682,7 +16890,7 @@ index c7d2bdb..75d0ee9 100644
  
  class IExtendedSocket;
  class CReceivePacket;
-@@ -21,8 +25,56 @@ public:
+@@ -21,8 +25,58 @@ public:
  	bool OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	std::string GetSlotDetails(const std::string& slotId, int serverId);
  
@@ -16694,6 +16902,8 @@ index c7d2bdb..75d0ee9 100644
 +	// (Data/StudioNet.json) and the maps fetched from them over Steam.
 +	static std::string ShareCode(const std::string& slotId); // "ABCD-EFGH", the same on every PC
 +	static std::string NormalizeCode(const std::string& text); // "ABCD-EFGH" or "" when it isn't a code
++	std::string ExportFile(const std::string& key, bool& mesh, std::string& error); // map + mesh -> Data/Studio/files/<name>.csnzmap
++	bool ImportFile(const std::string& name, std::string& title, bool& own, std::string& error);
 +	static std::string DescriptionWithCode(const nlohmann::ordered_json& slot); // "Share code: ABCD-EFGH  -  <description>"
 +	WebResponse OnNetHttp(const WebRequest& req); // /studio/net/... for the Steam bridge
 +	int NetRequestPublic(const std::string& key) { return NetRequest(key); } // the studiofetch console test

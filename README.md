@@ -178,6 +178,11 @@ while you're online. **Publish online** on that page lists the map for every pla
 in the game's Studio browser and in the page's Online maps tab. A map someone downloaded can be passed on by their PC
 too, and a Studio room on another player's server downloads its map by itself.
 
+A map can also travel as a file, with nobody online: **Save as a file** on the Studio maps page writes the map and
+its bots' mesh into one `.csnzmap` file (the **Map files** tab shows the folder, `Data\Studio\files` in the mod's
+server). Send the file any way you like; whoever gets it puts it in their own folder and presses **Add to this PC**
+in the same tab. The map keeps its share code.
+
 ### Navigation mesh editor
 
 Bots only walk where a map's navigation mesh says there is floor. When a map's mesh has holes, or its parts aren't
