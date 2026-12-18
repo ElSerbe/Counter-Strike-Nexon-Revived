@@ -173,6 +173,8 @@
 
     pick("playerhealth", room.options.playerHealth || 0, 0);
     pick("playerarmor", room.options.playerArmor || 0, 0);
+    pick("markersize", room.options.markerSize || 0, 0);
+    $("markerrow").classList.toggle("hidden", !room.editorMode);
     onOff($("nofall"), !!room.options.noFallDamage, edit);
     $("studiocard").classList.toggle("hidden", !room.studioMode);
     onOff($("solo"), !!room.solo, edit);
@@ -235,6 +237,7 @@
   $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
+  $("markersize").addEventListener("change", () => send({ options: { markerSize: +$("markersize").value } }));
   $("allowfilter").addEventListener("change", () => send({ options: { allowFilter: +$("allowfilter").value } }));
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));

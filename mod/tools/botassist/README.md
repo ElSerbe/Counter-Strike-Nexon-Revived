@@ -1253,6 +1253,22 @@ and `noFallDamage` (Extra Settings > Studio map):
   room (`roomoptions.cpp`, POST `{"solo": true}`) and puts it back when turned off. Not checked: what the Lua project does
   after that (creating, testing, `[script]` in the saved map).
 
+### Studio editor: Build Marker area, Hotspot Blocks (2026-12-18, untested in game)
+
+- Build Marker (`weapon_vxlmarker`, CVxlMarker): the second marker is kept within 9 blocks of the first on each axis, or 0x27
+  when GameOptionManager vfunc 0x8c == 1 and the room has one user (the same test as Lua: 1-person creation). The clamp is
+  twice: mp.dll 0x11258cbd `mov ecx, 9` (FUN_11258af0, the weapon) and hw.dll 0x21508c5 `mov eax, 9` (FUN_02150750, the area
+  drawn). Room option `markerSize` (10-40) writes reach = size - 1 into both (`StudioMarkerFrame` in `studio_player.inl`, on
+  the host: a guest's drawn area stays at 10, the server's answer is what counts). Copy/fill (mp 0x10a8d410, 0x10a8dba0)
+  have no size test of their own.
+- Placing limits: hw.dll 0x2130bd0 (CVoxelAdapter vtable 0x2b99774, vfunc 0x1b0) by entity class: 0x33 Hotspot Block max 4,
+  0x44 soccer goal max 4, 0x65 max 30; over it mp answers `#CSO_Voxel_BlockCountOver`. The adapter's vfunc 0xe8(class) gives
+  the list of a class's blocks (+4: count).
+- Hotspot Blocks are the bot manager's zones: mp 0x11308b50 (CCSBotManager's map check) sets scenario 4 (`+0x2f0`) and copies
+  them into the classic `m_zone[4]` (0x74 each from `+0x2f4`, count `+0x4c4`: bomb sites and rescue zones use the same table),
+  each with a nav area of its own made from the block's box; mp 0x11573e90 keeps a second list, also cut at 4. More than 4
+  needs that table moved (49 uses of the count alone) or the 4 slots rotated among the blocks: not done.
+
 ### Studio maps (2026-12-18, the editor part tested in the browser; in game untested)
 
 Every Studio map loads as `vxl_empty` (a 5120-byte empty box), and its blocks come from the map's `.vxl` (hw.dll `CVoxelWorld`).

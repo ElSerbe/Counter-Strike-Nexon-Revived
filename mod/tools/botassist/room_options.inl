@@ -38,6 +38,7 @@ struct RoomOptions
     int zombieHealth = 0;
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
     bool noFallDamage = false;             // Studio maps: nobody is hurt by a fall (studio_player.inl)
+    int markerSize = 0;                    // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own)
     bool buyZones = false;
     bool weaponTactics = true;
     bool endless = false;
@@ -82,6 +83,9 @@ static void SetRoomOptions(const std::string& json)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));
         o.playerArmor = (std::max)(0, (std::min)(1000, JsonInt(obj, "playerArmor", 0)));
         o.noFallDamage = JsonInt(obj, "noFallDamage", 0) != 0;
+        o.markerSize = JsonInt(obj, "markerSize", 0);
+        if (o.markerSize)
+            o.markerSize = (std::max)(10, (std::min)(40, o.markerSize));
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }

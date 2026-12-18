@@ -185,7 +185,9 @@ in the same tab. The map keeps its share code.
 
 A room on a Studio map has its own card in **Extra Settings**: **Player health** and **Player armor** (up to 1000,
 for humans, each life), **No fall damage** (everyone), and in the editor **1-person creation (Lua)**: the editor's
-**Lua Project** only opens in a room for one player, and this makes the room one.
+**Lua Project** only opens in a room for one player, and this makes the room one. **Build Marker area** lets the
+editor's Build Marker copy up to 40 x 40 x 40 blocks instead of 10 x 10 x 10 (the game allows 40 only in 1-person
+creation).
 
 ### Navigation mesh editor
 

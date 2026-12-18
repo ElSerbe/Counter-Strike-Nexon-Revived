@@ -74,8 +74,44 @@ static void StudioPlayerApply(void* e, int health, int armor)
 }
 
 // every frame (the frame hook)
+// The Build Marker (weapon_vxlmarker) keeps its second marker within 9 blocks of the first on each axis (a 10x10x10
+// area), or within 0x27 (40x40x40) in "1-person creation" (a room for one player with one player in it). The same
+// clamp is twice in the game: mp.dll 0x11258cbd `mov ecx, 9` (the weapon, FUN_11258af0) and hw.dll 0x21508c5
+// `mov eax, 9` (the area drawn while aiming, FUN_02150750). The room option markerSize (10-40) writes its reach into
+// both; 40 is the most the game itself ever uses.
+static void StudioMarkerFrame()
+{
+    static int applied = 9;
+    static float nextAt = 0;
+    float now = Now();
+    if (now < nextAt && nextAt - now < 2.0f)
+        return;
+    nextAt = now + 1.0f;
+    int reach = g_roomOpts.markerSize >= 10 ? (std::min)(40, g_roomOpts.markerSize) - 1 : 9;
+    if (reach == applied)
+        return;
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    unsigned char* site[2] = { (unsigned char*)(0x11258cbd + g_mpDelta), hw ? (unsigned char*)hw + (0x21508c5 - 0x1d00000) : nullptr };
+    const unsigned char op[2] = { 0xB9, 0xB8 };
+    int done = 0;
+    for (int i = 0; i < 2; i++)
+    {
+        unsigned char* s = site[i];
+        DWORD old;
+        if (!s || !Readable(s, 5) || s[0] != op[i] || *(int*)(s + 1) != applied || !VirtualProtect(s, 5, PAGE_EXECUTE_READWRITE, &old))
+            continue;
+        *(int*)(s + 1) = reach;
+        VirtualProtect(s, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), s, 5);
+        done++;
+    }
+    Log("Studio room: the Build Marker's area is %dx%dx%d blocks (%d of 2 places set)", reach + 1, reach + 1, reach + 1, done);
+    applied = reach;
+}
+
 static void StudioPlayerFrame()
 {
+    StudioMarkerFrame();
     int health = g_roomOpts.playerHealth, armor = g_roomOpts.playerArmor;
     if ((!health && !armor) || !g_FindEntityInSphere || !StudioRoom())
         return;

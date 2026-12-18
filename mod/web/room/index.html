@@ -96,8 +96,17 @@
         <div class="row-text"><span class="row-name">No fall damage</span><span class="row-help">Nobody is hurt by a fall, humans and zombies alike: for tall maps and for testing in the editor.</span></div>
         <span class="onoff" id="nofall"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
+      <div class="row" id="markerrow">
+        <div class="row-text"><span class="row-name">Build Marker area</span><span class="row-help">How far apart the Build Marker's two markers can be. The game allows 10 blocks a side, and 40 only in 1-person creation.</span></div>
+        <select id="markersize" class="select">
+          <option value="0">The game's own (10)</option>
+          <option value="20">20 x 20 x 20</option>
+          <option value="30">30 x 30 x 30</option>
+          <option value="40">40 x 40 x 40</option>
+        </select>
+      </div>
       <div class="row" id="solorow">
-        <div class="row-text"><span class="row-name">1-person creation (Lua)</span><span class="row-help">The editor's Lua Project (quick menu) only opens in a room for one player. On: nobody else can join this room, and scripting works. You have to be alone in the room, with no AI players.</span></div>
+        <div class="row-text"><span class="row-name">1-person creation (Lua)</span><span class="row-help">The editor's Lua Project (quick menu) only opens in a room for one player. On: nobody else can join this room, scripting works, and the Build Marker reaches 40 blocks. You have to be alone in the room, with no AI players.</span></div>
         <span class="onoff" id="solo"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
     </div>
