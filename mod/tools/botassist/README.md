@@ -1250,8 +1250,18 @@ From hw.dll: the world is 384 x 384 x 192 blocks (ints at 0x2df915c) of 40 units
   `geometry()` with faces joined along rows) and a `Collision` of boxes (point, standing, crouching). What a block is comes from the
   game's `resource/voxel/voxel_list.csv`, which the launcher hands over (`/api/nav/blocks`; Nexon's file isn't in the mod): category
   0 with attribute 8 (step) or 9 (slope) counts as half a block high, 10 (upside-down slope) and the rest of categories 0 and 1 as
-  cubes, attribute 2 (liquid) and categories 2 and 3 (monsters, devices) as nothing. The `[entity]` section isn't read: doors,
-  pistons, portals and spawns placed as devices are unknown to the mesh (a `PLAYER_SPAWN` block, 81, in the grid is a start).
+  cubes, attribute 2 (liquid) and categories 2 and 3 (monsters, devices) as nothing, but the devices named like blocks (PISTON,
+  ..CLIP, UNBREAKABLE, ..BREAK.., ..SURF.., CUSTOM_NORMAL_BLOCK, BARRICADE: cubes). A `PLAYER_SPAWN` block (81) is a start.
+- Devices (2026-12-18, from the code; no map saved by the game with devices was at hand to check against): a device is a block of
+  its kind in the grid plus a record in `[entity]`, written by `C_VoxelEntity`'s save (hw.dll 0x221b310, the same for every
+  kind): u32 place (`x | y << 10 | (z | 0x400) << 20`, 0x1ecb4c0), a byte (vfunc 0xc: door 2, portal 1, piston 0), 5 x u32 links
+  when vfunc 0x10 says so (door and portal yes, piston no; this + 0x1c, the places of the devices it is linked to with the
+  connector), a u32 0, then the kind's fields. mp.dll keeps the links at + 0xa4 and the ones coming in at + 0xb8 (`CVoxelPortal`
+  vtable 0x117f1ef0; the kinds are made by number in the factory around 0x10aa65d0's file, 0xd piston, 0xe portal).
+  `vxl.js` `readDevices`: PORTAL blocks become `trigger_teleport` + `info_teleport_destination` towards each portal they link to,
+  so `gen.js` makes rides of kind 2 as on a `.bsp`; doors (names with DOOR, PORTCULLIS, TURNSTILE, CROSSGATE, POLICE_B_GATE;
+  touching blocks of one kind are one door) and pistons are boxes with a name in the editor. Not read: which way a piston pushes
+  and how far, a door's state, what sends them signals.
 - `gen.js` on a Studio map: grid of 20 units (half a block, so the middle of a one-block passage is on it), up to 2 million cells,
   starting from the top of a block every six blocks and the first top of each level of each chunk (islands nobody can reach get a
   mesh too). The mesh's header says 5120 (the size of `vxl_empty.bsp`), or the game would warn that the mesh is for another map.

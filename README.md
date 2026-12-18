@@ -197,8 +197,10 @@ browser. It shows the map in 3D with its mesh on top.
 **Studio maps** have no mesh until you make one. The editor's first screen lists the Studio maps on your PC (the
 ones you built and the ones you got from other players): open one, press **Generate**, then **Save**. Save the map
 in Studio before you open it here, and generate again after you change its blocks. Each Studio map keeps its own
-mesh. Doors, pistons and other devices aren't read yet: where a device opens the way, join the two sides with
-**Jumps**. A mesh doesn't travel with a map you share yet: send it with **Export**.
+mesh. Doors, pistons and portals show by name: the mesh goes through doors as if they were open, **Generate** adds a
+teleport from each portal to the portal it's linked to, and a piston is a solid block where the map has it. Where
+a piston or another device opens or closes the way, fix it by hand with **Jumps** or by deleting areas. A mesh
+doesn't travel with a map you share yet: send it with **Export**.
 
 Keep the launcher open while you edit.
 

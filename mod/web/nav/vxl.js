@@ -10,7 +10,14 @@
 // sizes at 0x2df915c, the corner = -size * 40 / 2), so block (0, 0, 0) starts at -7680 -7680 -3840.
 // What a kind of block is comes from the game's resource/voxel/voxel_list.csv (the launcher hands it over): cubes,
 // steps and slopes (taken as half a block high: a body gets up them with a hop either way), water and the devices
-// (spawns, areas, gates: nothing a body runs into). The devices' own section isn't read yet.
+// (spawns, areas, gates: nothing a body runs into).
+// Devices: a device is a block of its kind in the grid plus a record in [entity] (hw.dll CVoxelWorld::Load 0x2247990,
+// the record written by C_VoxelEntity's save 0x221b310): u32 place (x | y << 10 | (z | 0x400) << 20), a byte, then for
+// the kinds that send signals 5 x u32, the places of the devices it is linked to (0 = none), a u32 0 and the kind's
+// own fields. Read here:
+//   - portals (PORTAL): a body that walks into one comes out at the portal it is linked to: a teleport of the mesh;
+//   - doors (the ..DOOR.. blocks, gates, turnstiles): open to a body, as the mesh has to cross them; shown by name;
+//   - pistons (PISTON): a solid block, shown by name (what it pushes when it gets a signal isn't worked out).
 "use strict";
 (function (root) {
   const BLOCK = 40, NX = 384, NY = 384, NZ = 192, X0 = -7680, Y0 = -7680, Z0 = -3840;
@@ -19,6 +26,10 @@
   const AIR = 0, CUBE = 1, LOW = 2;
   const MAP_BSP_SIZE = 5120; // maps/vxl_empty.bsp, what the game loads for every Studio map: the size a mesh's header has to say
   const SPAWN_BLOCK = 81; // PLAYER_SPAWN
+  const DOOR = 1, PISTON = 2, PORTAL = 3;
+  const DOOR_NAMES = /DOOR|PORTCULLIS|TURNSTILE|CROSSGATE|POLICE_B_GATE/, NOT_DOORS = /DOORTRAP/;
+  // devices that are a block to a body (the others are places, switches, lights and the like)
+  const SOLID_DEVICES = /^PISTON$|CLIP$|UNBREAKABLE|BREAK|WEAKBOX|STRONGBOX|CUSTOM_NORMAL_BLOCK|BARRICADE|_SURF|SURF\d/;
 
   // ---- LZMA (the reference decoder), one stream of a known size
   function lzma(props, src, pos, size) {
@@ -212,19 +223,23 @@
     [/BLACK|DARK|COAL/, [0.25, 0.25, 0.28]], [/WHITE|MARBLE/, [0.86, 0.86, 0.84]], [/WOOD|BOARD|BOX|BRIDGE/, [0.58, 0.44, 0.3]],
     [/IRON|METAL|STEEL|SPACE/, [0.55, 0.58, 0.63]], [/BRICK|TOWN/, [0.66, 0.42, 0.36]], [/GROUND|DIRT|MUD/, [0.52, 0.44, 0.34]]];
   function kinds(csv) {
-    const solid = new Uint8Array(4096), tone = new Float32Array(4096 * 3).fill(0.62);
+    const solid = new Uint8Array(4096), tone = new Float32Array(4096 * 3).fill(0.62), role = new Uint8Array(4096);
     solid.fill(CUBE);
     solid[0] = AIR;
-    if (!csv) return { solid, tone, known: false };
+    if (!csv) return { solid, tone, role, known: false };
     for (const line of csv.split(/\r?\n/).slice(1)) {
       // (the first eight columns have no quoted commas)
       const c = line.split(","), id = parseInt(c[0], 10), category = parseInt(c[2], 10), attribute = parseInt(c[7], 10);
       if (!(id > 0 && id < 4096)) continue;
-      solid[id] = category >= 2 || attribute === 2 ? AIR : category === 0 && (attribute === 8 || attribute === 9) ? LOW : CUBE;
       const name = (c[1] || "").toUpperCase(), t = TONES.find((x) => x[0].test(name)), v = 0.92 + ((id * 37) % 17) / 100;
+      solid[id] = category >= 2 || attribute === 2 ? AIR : category === 0 && (attribute === 8 || attribute === 9) ? LOW : CUBE;
+      if (category === 3) {
+        role[id] = name === "PORTAL" ? PORTAL : name === "PISTON" ? PISTON : DOOR_NAMES.test(name) && !NOT_DOORS.test(name) ? DOOR : 0;
+        if (SOLID_DEVICES.test(name) && attribute !== 2) solid[id] = CUBE;
+      }
       for (let k = 0; k < 3; k++) tone[id * 3 + k] = (t ? t[1][k] : 0.62) * v;
     }
-    return { solid, tone, known: true };
+    return { solid, tone, role, known: true };
   }
 
   class World {
@@ -244,6 +259,84 @@
       this.bounds();
       this.entities = [{ classname: "worldspawn" }];
       for (const [x, y, z] of this.spawns) this.entities.push({ classname: "info_player_start", origin: x + " " + y + " " + z });
+      this.readDevices(body);
+    }
+
+    // doors, pistons and portals, as bsp.js would have a map's brush entities (a box each, in models)
+    readDevices(body) {
+      const role = this.kinds.role, cells = new Map(), key = (x, y, z) => x | (y << 10) | (z << 20);
+      for (const [ck, data] of this.chunks) {
+        const cx = (ck % 24) * 16, cy = (((ck / 24) | 0) % 24) * 16, cz = ((ck / 576) | 0) * 16;
+        for (let i = 0; i < 4096; i++) if (role[data[i]]) cells.set(key(cx + (i & 15), cy + ((i >> 4) & 15), cz + (i >> 8)), data[i]);
+      }
+      this.devices = { doors: 0, pistons: 0, portals: 0, linked: 0 };
+      if (!cells.size) return;
+      const box = (lo, hi) => {
+        this.models.push({ mins: [X0 + lo[0] * BLOCK, Y0 + lo[1] * BLOCK, Z0 + lo[2] * BLOCK], maxs: [X0 + (hi[0] + 1) * BLOCK, Y0 + (hi[1] + 1) * BLOCK, Z0 + (hi[2] + 1) * BLOCK], head: [0, 0, 0, 0], firstFace: 0, faces: 0 });
+        return "*" + (this.models.length - 1);
+      };
+      const xyz = (k) => [k & 0x3ff, (k >> 10) & 0x3ff, (k >> 20) & 0x3ff];
+      // a door of several blocks is one door: the blocks of one kind that touch
+      const seen = new Set();
+      for (const [k, id] of cells) {
+        if (seen.has(k) || role[id] === PORTAL) continue;
+        const lo = xyz(k), hi = xyz(k), todo = [k];
+        seen.add(k);
+        while (todo.length) {
+          const c = xyz(todo.pop());
+          for (let q = 0; q < 3; q++) {
+            lo[q] = Math.min(lo[q], c[q]);
+            hi[q] = Math.max(hi[q], c[q]);
+          }
+          for (const [dx, dy, dz] of [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]]) {
+            const n = key(c[0] + dx, c[1] + dy, c[2] + dz);
+            if (role[id] === DOOR && cells.get(n) === id && !seen.has(n)) {
+              seen.add(n);
+              todo.push(n);
+            }
+          }
+        }
+        const door = role[id] === DOOR;
+        this.devices[door ? "doors" : "pistons"]++;
+        this.entities.push({ classname: door ? "vxl_door" : "vxl_piston", model: box(lo, hi) });
+      }
+      // the portals' links, from their records
+      const links = new Map();
+      const dv = new DataView(body.buffer, body.byteOffset, body.byteLength);
+      let p = -1;
+      for (let i = 0; i + 9 <= body.length; i++)
+        if (body[i] === 0x5b && body[i + 1] === 0x65 && String.fromCharCode(...body.subarray(i, i + 9)) === "[entity]\n" && (i === 0 || body[i - 1] === 0x0a)) p = i + 9;
+      while (p >= 0 && p < body.length && body[p] !== 0x5b) {
+        let k = p;
+        while (k < body.length && body[k] !== 0x3a && body[k] !== 0x3d && body[k] !== 0x0a) k++;
+        if (k >= body.length) break;
+        if (body[k] !== 0x3a) {
+          while (k < body.length && body[k] !== 0x0a) k++;
+          p = k + 1;
+          continue;
+        }
+        const n = dv.getUint32(k + 1, true), b = k + 5;
+        p = b + n + 1;
+        if (n < 25 || b + n > body.length) continue;
+        const at = dv.getUint32(b, true) & 0x3fffffff;
+        if (role[cells.get(at)] !== PORTAL) continue;
+        const out = [];
+        for (let j = 0; j < 5; j++) {
+          const to = dv.getUint32(b + 5 + j * 4, true) & 0x3fffffff;
+          if (dv.getUint32(b + 5 + j * 4, true) && to !== at && role[cells.get(to)] === PORTAL) out.push(to);
+        }
+        links.set(at, out);
+      }
+      for (const [k, id] of cells) {
+        if (role[id] !== PORTAL) continue;
+        this.devices.portals++;
+        const c = xyz(k), out = links.get(k) || [];
+        this.entities.push({ classname: "info_teleport_destination", targetname: "portal" + k, origin: [X0 + (c[0] + 0.5) * BLOCK, Y0 + (c[1] + 0.5) * BLOCK, Z0 + (c[2] + 0.5) * BLOCK].join(" ") });
+        if (out.length) this.devices.linked++;
+        // (one teleport for each portal it leads to; the first one carries the name)
+        if (!out.length) this.entities.push({ classname: "vxl_portal", model: box(c, c) });
+        for (const to of out) this.entities.push({ classname: "trigger_teleport", model: box(c, c), target: "portal" + to });
+      }
     }
 
     readChunks(body) {
@@ -332,8 +425,16 @@
       this.models = [{ mins: lo.map((v, k) => org[k] + v * BLOCK), maxs: hi.map((v, k) => org[k] + v * BLOCK + (k === 2 ? 120 : 0)), head: [0, 0, 0, 0], firstFace: 0, faces: 0 }];
     }
 
-    modelOf() { return 0; }
-    boxOf() { return null; }
+    modelOf(e) {
+      const m = e.model || "";
+      if (m[0] !== "*") return 0;
+      const i = parseInt(m.slice(1), 10);
+      return i > 0 && i < this.models.length ? i : 0;
+    }
+    boxOf(e) {
+      const i = this.modelOf(e);
+      return i ? { lo: this.models[i].mins.slice(), hi: this.models[i].maxs.slice() } : null;
+    }
     makeCollision() { return new Collision(this); }
 
     // where a mesh can start besides the spawns: the top of a block every few blocks, all over the map

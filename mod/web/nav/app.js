@@ -140,6 +140,10 @@
     if (links) Object.assign(doc, M.readLinks(text(links)));
     if (poi) doc.pois = M.readPoi(text(poi));
     $("source").textContent = (mine && mine.title ? mine.title + " · " : "") + from + (m ? " · " + plural(doc.areas.size, "area") : "");
+    if (studio && bsp.devices) {
+      const d = bsp.devices, list = [d.doors && plural(d.doors, "door"), d.pistons && plural(d.pistons, "piston"), d.portals && plural(d.portals, "portal") + (d.linked < d.portals ? " (" + d.linked + " linked)" : "")].filter(Boolean);
+      if (list.length) $("source").textContent += " · " + list.join(", ");
+    }
     if (studio && blocks === null) toast("The game's list of blocks couldn't be read: every block counts as a full cube.", true);
     $("source").classList.toggle("warn", warn);
     $("map").value = name;
@@ -202,7 +206,11 @@
       else if (c === "func_bomb_target" && b) add("goal", "Bomb site", mid, b);
       else if (c === "func_hostage_rescue" && b) add("goal", "Rescue zone", mid, b);
       else if (c === "hostage_entity" && at) add("goal", "Hostage", at);
-      else if (c === "trigger_teleport" && b) add("door", "Teleport", mid, b);
+      else if (c === "trigger_teleport" && b) add("door", bsp.voxels ? "Portal" : "Teleport", mid, b);
+      // a Studio map's devices (vxl.js)
+      else if (c === "vxl_door" && b) add("door", "Door", mid, b);
+      else if (c === "vxl_piston" && b) add("door", "Piston", mid, b);
+      else if (c === "vxl_portal" && b) add("door", "Portal with no link", mid, b);
     }
     zones.sort((a, b) => a.n - b.n);
     for (const z of zones) places.push({ kind: "zone", n: z.n, label: "Zone " + z.n, at: z.at, box: z.box });
