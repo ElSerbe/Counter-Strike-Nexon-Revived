@@ -1273,8 +1273,14 @@ From hw.dll: the world is 384 x 384 x 192 blocks (ints at 0x2df915c) of 40 units
   for `maps/vxl_empty.nav`) and `CurrentMap()` use it, so the `.nav`, `.rides`, `.links`, `.poi` and the live view go by map.
   `nav_generate` says to use the launcher on a Studio map (the game's generator restarts a `.bsp`).
 - Not known yet: whether the game's own bots load a mesh on a Studio map (mp.dll has a `ZBBotNavPathVxl` profile name and a voxel
-  bot manager, vtable 0x119400e8), and how botassist's bots behave there. Not done: the mesh travelling with a shared map
-  (`studionet.cpp`), devices, `.vxl` import by file.
+  bot manager, vtable 0x119400e8), and how botassist's bots behave there. Not done: `.vxl` import by file.
+- The mesh travels with a shared map (2026-12-18; the server's two ends tested with HTTP calls on one PC, not between two PCs):
+  the launcher starts the server with `CSNZ_NAV_DIR` = `<game>\Bin\botassist_nav`. `/studio/net/export` adds
+  `"nav": {"nav", "rides", "links", "poi"}` (base64) when `studio_<id>.nav` is there and not older than the `.vxl`; the bridge
+  passes the answer on as it is. `/studio/net/result` writes them for a map that isn't this PC's own, unless there is a
+  `.nav` already without `studio_<id>.shared` next to it (that file marks a mesh that came this way; the editor's Save
+  deletes it). Checked before writing: the `.nav`'s magic and size (8 MB), the others text only (512 KB). A map this PC
+  already has with the same resource id isn't asked for again, so a mesh made later doesn't reach it.
 
 ## Getting around (every mode)
 

@@ -12867,10 +12867,10 @@ index 0000000..15daa5c
 +}
 diff --git a/src/manager/studionet.cpp b/src/manager/studionet.cpp
 new file mode 100644
-index 0000000..62948ed
+index 0000000..a9b7c96
 --- /dev/null
 +++ b/src/manager/studionet.cpp
-@@ -0,0 +1,796 @@
+@@ -0,0 +1,905 @@
 +// Studio maps between PCs: share codes, the online catalog and maps sent over Steam.
 +//
 +// Share code: 8 letters/digits made from the map's slot id (ShareCode), so every PC finds the same map for the same code
@@ -12885,6 +12885,11 @@ index 0000000..62948ed
 +// PCs that have the map for it (GET /studio/net/export on theirs) and posts what comes back to /studio/net/result; the
 +// map is kept in Data/Studio like this PC's own (a slot with "remote": true, owned by nobody here).
 +// None of this runs without the bridge: offline play stays as it was.
++//
++// The bots' mesh travels with the map (NavOut, NavIn): the files the launcher's mesh editor keeps for it in the game's
++// Bin\botassist_nav (studio_<slot id>.nav, .rides, .links, .poi) go in the export as "nav", and the PC that gets the map
++// writes them next to its own. The launcher tells the server where that folder is (CSNZ_NAV_DIR); without it, maps travel
++// without a mesh, as before.
 +#include "voxelmanager.h"
 +#include "usermanager.h"
 +#include "common/logger.h"
@@ -12893,11 +12898,13 @@ index 0000000..62948ed
 +#include "command.h"
 +
 +#include <fstream>
++#include <cstring>
 +#include <sstream>
 +#include <ctime>
 +#include <condition_variable>
 +#include <thread>
 +#include <sys/stat.h>
++#include <direct.h>
 +
 +using namespace std;
 +using json = nlohmann::json;
@@ -13027,6 +13034,97 @@ index 0000000..62948ed
 +		}
 +	}
 +	return true;
++}
++
++// ---------------------------------------------------------------------------------------------------------------
++// the mesh that goes with a map
++static const char* NAV_KINDS[] = { "nav", "rides", "links", "poi" };
++static const size_t NAV_MAX = 8 * 1024 * 1024, NAV_TEXT_MAX = 512 * 1024;
++
++static string NavBase(const string& id)
++{
++	const char* dir = getenv("CSNZ_NAV_DIR");
++	if (!dir || !*dir || !SafeId(id))
++		return "";
++	return string(dir) + "/studio_" + id;
++}
++
++static bool NavFileOk(const string& kind, const string& data)
++{
++	if (kind == "nav")
++		return data.size() >= 16 && data.size() <= NAV_MAX && memcmp(data.data(), "\xCE\xFA\xED\xFE", 4) == 0;
++	if (data.size() > NAV_TEXT_MAX)
++		return false;
++	for (unsigned char c : data) // lines of text, nothing else
++		if (c < 9 || (c > 13 && c < 32))
++			return false;
++	return true;
++}
++
++// the mesh of a map of this PC, when it has one that isn't older than the map as it is now
++static bool NavOut(const string& id, const string& vxlPath, ordered_json& out)
++{
++	string base = NavBase(id);
++	struct stat nav, vxl;
++	if (base.empty() || stat((base + ".nav").c_str(), &nav) != 0 || stat(vxlPath.c_str(), &vxl) != 0 || nav.st_mtime < vxl.st_mtime)
++		return false;
++	ordered_json files;
++	for (const char* kind : NAV_KINDS)
++	{
++		string data = ReadFile(base + "." + kind);
++		if (data.empty())
++			continue;
++		if (!NavFileOk(kind, data))
++		{
++			if (!strcmp(kind, "nav"))
++				return false;
++			continue;
++		}
++		files[kind] = Base64Encode(data);
++	}
++	if (!files.contains("nav"))
++		return false;
++	out = files;
++	return true;
++}
++
++// The mesh that came with a map. It never replaces one made on this PC: only a mesh that came the same way before
++// (studio_<id>.shared marks those; the launcher's editor removes the mark when the player saves their own).
++static void NavIn(const string& id, const json& files, const string& from)
++{
++	string base = NavBase(id);
++	if (base.empty() || !files.is_object())
++		return;
++	struct stat st;
++	if (stat((base + ".nav").c_str(), &st) == 0 && stat((base + ".shared").c_str(), &st) != 0)
++	{
++		Logger().Info("Studio: map %s came with a mesh, this PC's own is kept\n", id.c_str());
++		return;
++	}
++	string nav;
++	if (!files.contains("nav") || !files["nav"].is_string() || !Base64Decode(files["nav"].get<string>(), nav) || !NavFileOk("nav", nav))
++	{
++		Logger().Info("Studio: the mesh that came with map %s is damaged, left out\n", id.c_str());
++		return;
++	}
++	_mkdir(getenv("CSNZ_NAV_DIR"));
++	// the other files first: botassist reads them when it sees the new mesh
++	for (const char* kind : NAV_KINDS)
++	{
++		if (!strcmp(kind, "nav"))
++			continue;
++		string data;
++		if (files.contains(kind) && files[kind].is_string() && Base64Decode(files[kind].get<string>(), data) && !data.empty() && NavFileOk(kind, data))
++			WriteFile(base + "." + kind, data);
++		else
++			remove((base + "." + kind).c_str());
++	}
++	if (!WriteFile(base + ".shared", "from " + from + "\n") || !WriteFile(base + ".nav", nav))
++	{
++		Logger().Info("Studio: couldn't write the mesh of map %s (is the game's folder there?)\n", id.c_str());
++		return;
++	}
++	Logger().Info("Studio: map %s came with its bots' mesh (%d bytes)\n", id.c_str(), (int)nav.size());
 +}
 +
 +// ---------------------------------------------------------------------------------------------------------------
@@ -13269,8 +13367,11 @@ index 0000000..62948ed
 +	return it != g_NetRequests.end() && it->second.status == "done";
 +}
 +
++static bool g_ImportedOwn; // ImportMap's last map was this PC's own: nothing of it was touched
++
 +bool CVoxelManager::ImportMap(const ordered_json& in, const string& vxl, const string& from, string& error)
 +{
++	g_ImportedOwn = false;
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	string id = in.value("id", ""), rid = in.value("resource_id", "");
 +	if (!SafeId(id) || !SafeId(rid) || id.rfind("tmpl_", 0) == 0 || rid.rfind("tmpl_", 0) == 0)
@@ -13285,7 +13386,10 @@ index 0000000..62948ed
 +	}
 +	ordered_json* s = FindSlot(id);
 +	if (s && !s->value("remote", false) && !s->value("deleted", false))
++	{
++		g_ImportedOwn = true;
 +		return true; // this PC's own map
++	}
 +	if (!WriteFile(string(STUDIO_DIR) + "/resources/" + rid + ".vxl", vxl))
 +	{
 +		error = "can't write the map file";
@@ -13402,6 +13506,8 @@ index 0000000..62948ed
 +			ordered_json slot = body.contains("slot") && body["slot"].is_object() ? ordered_json::parse(body["slot"].dump()) : ordered_json::object();
 +			ok = Base64Decode(body.value("vxl", ""), vxl) && ImportMap(slot, vxl, from, error);
 +			slotId = slot.value("id", "");
++			if (ok && !g_ImportedOwn && body.contains("nav"))
++				NavIn(slotId, body["nav"], from);
 +			if (!ok && error.empty())
 +				error = "the map arrived damaged";
 +		}
@@ -13439,8 +13545,11 @@ index 0000000..62948ed
 +			out["ok"] = true;
 +			out["slot"] = slot;
 +			out["vxl"] = Base64Encode(vxl);
-+			Logger().Info("Studio: sending map %s '%s' (%d bytes) to another player's PC\n", slot["id"].get<string>().c_str(),
-+				slot["title"].get<string>().c_str(), (int)vxl.size());
++			ordered_json nav;
++			if (NavOut(s->value("id", ""), string(STUDIO_DIR) + "/resources/" + s->value("resource_id", "") + ".vxl", nav))
++				out["nav"] = nav;
++			Logger().Info("Studio: sending map %s '%s' (%d bytes%s) to another player's PC\n", slot["id"].get<string>().c_str(),
++				slot["title"].get<string>().c_str(), (int)vxl.size(), out.contains("nav") ? ", with its bots' mesh" : "");
 +			resp.body = out.dump(-1, ' ', false, json::error_handler_t::replace);
 +			return resp;
 +		}

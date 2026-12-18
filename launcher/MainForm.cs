@@ -1339,7 +1339,7 @@ namespace CsnzLauncher
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
-                    server = Runner.StartServer(Log, verbose);
+                    server = Runner.StartServer(Log, verbose, game);
                 if (online || lan)
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try

@@ -284,6 +284,8 @@ namespace CsnzLauncher
                     { "name", name }, { "title", (title as string ?? "").Trim() }, { "mesh", File.Exists(nav) },
                     // saved in the Studio after its mesh was made
                     { "changed", File.Exists(nav) && File.GetLastWriteTimeUtc(file) > File.GetLastWriteTimeUtc(nav) },
+                    // came with the map from another player, not touched here yet
+                    { "shared", File.Exists(nav) && File.Exists(Path.Combine(NavDir, name + ".shared")) },
                 });
             }
             return maps;
@@ -384,6 +386,8 @@ namespace CsnzLauncher
                     if (nav.Length < 16 || BitConverter.ToUInt32(nav, 0) != 0xFEEDFACE)
                         throw new Exception("That isn't a navigation mesh.");
                     Put(map, "nav", nav);
+                    // a mesh that came with a shared Studio map is the player's own from here on (the server won't replace it)
+                    try { File.Delete(Path.Combine(NavDir, map + ".shared")); } catch { }
                 }
             }
             log("Navigation mesh of " + map + " saved (Bin\\botassist_nav).");

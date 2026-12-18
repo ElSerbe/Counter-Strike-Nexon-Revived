@@ -954,7 +954,7 @@ namespace CsnzLauncher
         }
 
         // CSNZ_Server with its console input kept open (it spins when the input hits its end), output in server\server.log
-        public static Process StartServer(Logger log, bool verbose = false)
+        public static Process StartServer(Logger log, bool verbose = false, string game = null)
         {
             var exe = Path.Combine(Paths.ServerBin, "CSNZ_Server.exe");
             var psi = new ProcessStartInfo(exe, verbose ? "--verbose" : "")
@@ -966,6 +966,9 @@ namespace CsnzLauncher
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             };
+            // where the bots' meshes are: a Studio map shared with other players takes its mesh along (studionet.cpp)
+            if (!string.IsNullOrEmpty(game))
+                psi.EnvironmentVariables["CSNZ_NAV_DIR"] = Path.Combine(game, "Bin", "botassist_nav");
             var p = Process.Start(psi);
             var logFile = Path.Combine(Paths.Mod, "server", "server.log");
             var writer = new StreamWriter(logFile, false, Encoding.UTF8) { AutoFlush = true };

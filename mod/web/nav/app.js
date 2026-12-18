@@ -1008,7 +1008,7 @@
     $("studio").append(el("h3", {}, "Your Studio maps"));
     if (studioMaps.length)
       $("studio").append(...studioMaps.map((m) => el("button", { type: "button", className: "btn", onclick: () => openMap(m.name) },
-        el("b", {}, m.title || "No name"), el("span", {}, m.changed ? "changed since its mesh" : m.mesh ? "has a mesh" : "no mesh yet"))));
+        el("b", {}, m.title || "No name"), el("span", {}, m.changed ? "changed since its mesh" : m.shared ? "mesh from its author" : m.mesh ? "has a mesh" : "no mesh yet"))));
     else $("studio").append(el("p", {}, "None yet. The maps you save in Studio, and the ones you get from other players, show up here."));
     const q = new URLSearchParams(location.search).get("map");
     if (q) {

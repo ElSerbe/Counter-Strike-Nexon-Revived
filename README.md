@@ -199,8 +199,11 @@ ones you built and the ones you got from other players): open one, press **Gener
 in Studio before you open it here, and generate again after you change its blocks. Each Studio map keeps its own
 mesh. Doors, pistons and portals show by name: the mesh goes through doors as if they were open, **Generate** adds a
 teleport from each portal to the portal it's linked to, and a piston is a solid block where the map has it. Where
-a piston or another device opens or closes the way, fix it by hand with **Jumps** or by deleting areas. A mesh
-doesn't travel with a map you share yet: send it with **Export**.
+a piston or another device opens or closes the way, fix it by hand with **Jumps** or by deleting areas. 
+
+The mesh travels with the map: whoever gets your map by its share code or from the online list gets its mesh too,
+as long as you saved the mesh after the last time you saved the map in Studio. A mesh that arrives this way never
+replaces one the other player made themselves, and a map they already have isn't fetched again just for its mesh.
 
 Keep the launcher open while you edit.
 
