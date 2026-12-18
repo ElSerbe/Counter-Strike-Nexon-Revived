@@ -24,6 +24,11 @@
 //     ground (the nearest two straight onto it), then with the carrier to the goal; the carrier doesn't chase humans and
 //     strikes the goal when it gets there. Humans: at the carrier, or onto a dropped flag to bring it home, or around
 //     the flag's home.
+//   - Zombie classes: the rules' HumanToZombie (0x108797a0) gives a bot RANDOM_LONG(0, 26) as its class. 22-26 are
+//     Zombie 4's five, whose models this mode never precaches: the bot's next spawn sets one, the engine answers
+//     "no precache: models/player/z4_humpback/z4_humpback.mdl" (Host_Error), and its jump out of CBasePlayer::Spawn ends
+//     in "NUM_FOR_EDICT: bad pointer" (the first test, 2026-12-18). The call is wrapped (ZtdToZombie): a bot's class is
+//     drawn again from the ones the rules' own picker takes (0x10877ae0) whose three models the engine has loaded.
 static const int MODE_ZTD = 46, MODE_ZTD_SEASON = 47;
 static const DWORD MP_ZTD_BREAK_VT = 0x117bd834; // CZTDBreak: +0xc Spawn, +0x14 Restart, +0x44 TakeDamage
 static const int ZTD_FLAG_LOOSE = 0xd8, ZTD_FLAG_CARRIER = 0xdc, ZTD_AREA_PICKUP = 0xf4;
@@ -82,6 +87,97 @@ static struct
 } g_ztd;
 
 static ThisFn g_ztdBreakSpawn, g_ztdBreakRestart;
+
+// ---- the bots' zombie classes ----
+static const DWORD MP_ZTD_TOZOMBIE = 0x108797a0, MP_ZTD_TOZOMBIE_SLOT = 0x117abe68; // rules' HumanToZombie, its vtable slot
+static const DWORD MP_ZOMBIE_MODELS = 0x11d3c6e8; // 22 classes x 3 model names (origin, host, the third)
+static const DWORD HW_MODEL_LOADED = 0x025c22e0;  // cdecl (name): the precached model's index, -1 when it isn't
+static const int ZTD_CLASS = 0x218e;
+typedef int(__cdecl* ZtdModelIndexFn)(const char* name);
+typedef void(__fastcall* ZtdToZombieFn)(void* rules, void* edx, void* player, DWORD other, DWORD cls);
+static ZtdToZombieFn g_ztdToZombie;
+
+// a class a bot may be: one the rules' own picker takes, with its models loaded on this map
+static bool ZtdClassOk(int cls)
+{
+    static const unsigned char never[] = { 9, 12, 13, 18, 19, 20 };
+    if (cls < 0 || cls > 21)
+        return false;
+    for (unsigned char n : never)
+        if (cls == n)
+            return false;
+    if (!g_hwLo)
+        ModuleRange("hw.dll", g_hwLo, g_hwHi);
+    unsigned char* fn = g_hwLo ? (unsigned char*)(g_hwLo + HW_MODEL_LOADED - HW_BASE) : nullptr;
+    const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x8b, 0x55, 0x08, 0x83, 0xec, 0x0c, 0x53, 0x85, 0xd2 };
+    if (!fn || !Readable(fn, sizeof(code)) || memcmp(fn, code, sizeof(code)))
+        return cls == 0; // (the engine can't be asked: the normal zombie, which every zombie mode loads)
+    const char** names = (const char**)(MP_ZOMBIE_MODELS + g_mpDelta) + cls * 3;
+    if (!Readable((unsigned char*)names, 12))
+        return false;
+    for (int i = 0; i < 3; i++)
+        if (!names[i] || !Readable((unsigned char*)names[i], 16) || ((ZtdModelIndexFn)fn)(names[i]) < 0)
+            return false;
+    return true;
+}
+
+static void ZtdFixClass(void* player)
+{
+    __try
+    {
+        unsigned char* p = (unsigned char*)player;
+        unsigned char* pev = p && Readable(p, 0x2190) ? *(unsigned char**)(p + 8) : nullptr;
+        if (!pev || !Readable(pev, 0x240) || !(F<int>(pev, EV_FLAGS) & FL_FAKECLIENT))
+            return;
+        int was = (signed char)p[ZTD_CLASS];
+        if (ZtdClassOk(was))
+            return;
+        int ok[32], count = 0;
+        for (int c = 0; c <= 21; c++)
+            if (ZtdClassOk(c))
+                ok[count++] = c;
+        int now = count ? ok[rand() % count] : 0;
+        p[ZTD_CLASS] = (unsigned char)now;
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("Zombie Touchdown: bot '%s' drew zombie class %d, which this mode has no model for: class %d instead (%d "
+                "classes loaded)",
+                String(F<int>(pev, EV_NETNAME)), was, now, count);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int reports = 0;
+        if (reports++ < 5)
+            Log("Zombie Touchdown: exception 0x%08lX checking a bot's zombie class", GetExceptionCode());
+    }
+}
+
+static void __fastcall ZtdToZombie(void* rules, void* edx, void* player, DWORD other, DWORD cls)
+{
+    g_ztdToZombie(rules, edx, player, other, cls);
+    ZtdFixClass(player);
+}
+
+static void ZtdHookClass()
+{
+    static DWORD done = 0;
+    if (done == g_mpDelta + 1)
+        return;
+    void** slot = (void**)(MP_ZTD_TOZOMBIE_SLOT + g_mpDelta);
+    if (!Readable((unsigned char*)slot, 4) || *slot != (void*)(MP_ZTD_TOZOMBIE + g_mpDelta))
+    {
+        Log("Zombie Touchdown: the rules' HumanToZombie isn't where it was: the bots' zombie classes aren't checked");
+        return;
+    }
+    DWORD old;
+    if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old))
+        return;
+    g_ztdToZombie = (ZtdToZombieFn)*slot;
+    *slot = (void*)ZtdToZombie;
+    VirtualProtect(slot, 4, old, &old);
+    done = g_mpDelta + 1;
+    Log("Zombie Touchdown: the bots' zombie classes are checked (no class whose model the mode doesn't load)");
+}
 
 static bool ZtdGoalThere()
 {
@@ -164,14 +260,18 @@ static void ZtdPrecache(PrecacheFn model)
     g_ztd.placed = g_ztd.failed = false;
     g_ztd.tries = 0;
     g_ztd.nextTry = 0;
-    if (!ZtdMode() || !ZtdHookGoal())
+    if (!ZtdMode())
+        return;
+    ZtdHookClass();
+    if (!ZtdHookGoal())
         return;
     model(ZTD_GOAL_MODEL);
     float o[3] = { 0, 0, -4000.0f }, zero[3] = { 0, 0, 0 };
     void* obj = ((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))(ZTD_CLASS_BREAK, o, zero, nullptr, 0);
     unsigned char* pev = obj && Readable((unsigned char*)obj, 12) ? *(unsigned char**)((unsigned char*)obj + 8) : nullptr;
     void* edict = pev && Readable(pev, 0x240) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
-    if (!edict || PrivateOf(edict) != obj)
+    // (PrivateOf can't be asked here: the edict's offsets are only learned once a player is in, after this)
+    if (!edict || !Readable((unsigned char*)edict, 0x90) || *(int*)edict != 0)
     {
         Log("Zombie Touchdown: the game made no goal (ztdbreak): the zombies can't score on this map");
         return;
