@@ -565,7 +565,7 @@ dropped (the cell shows no picture). botassist.log: "GameUI: an image panel was 
 
 ## Weapon balance (zombie modes, the room's option; weapon_balance.inl)
 Some weapons do many times the damage of others of their type. The room's host turns the weapon balance on or off
-(off by default) with the **Weapon balance** button of the AI Players page or `/balance` (`/balance on|off`) in the
+(off by default; on in Zombie Touchdown, `WeaponBalanceDefault`) with the **Weapon balance** button of the AI Players page or `/balance` (`/balance on|off`) in the
 room's chat; players who join are told in the chat whether it's on, and the room's name shows `[Balanced] `. It only
 applies to the zombie modes (CSNZ_Server `WeaponBalanceMode`: the PvP zombie modes, Zombie Scenario, Zombie Shelter,
 Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with it on.
@@ -640,7 +640,8 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   the flag's home (ztdspawn) half way from the T spawns to the CT spawns and the goal (ztdbreak, made a box with a model of the
   game) a little before the CT spawns, opens the three missing models as models the game has, makes the T bots zombies (the
   rules only do it for people) and moves the bots: zombies fetch the flag and take it to the goal, humans stand in the
-  carrier's way and bring a dropped flag home. Never seen running before 2026-12-18: untested.
+  carrier's way and bring a dropped flag home. First match 2026-12-18 (dm_chapel): flag, goal, rounds and side swaps work; the
+  zombies' 10000 health was far too much for ordinary guns, so the weapon balance is on there unless the host turns it off.
 - "Fight by weapon" (`weaponTactics`, default on; weapon_tactics.inl): modes 0-7, Gun Deathmatch, Super Soldier and Fight Yard. The
   game's AttackState (0x112f34a0) has one combat range for every gun (CCSBot +0x37c0), unused from skill 0.66 up while the enemy is
   in sight, and only knows the M3 and XM1014 as shotguns (0x11314cd0); snipers are asked to the weapon (item vfunc 0x20c). WtKindOf

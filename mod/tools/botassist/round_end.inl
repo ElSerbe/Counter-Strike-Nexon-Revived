@@ -20,7 +20,7 @@ static void BotEmoteRoundEnd(int status);           // bot_emotes.inl: some winn
 
 static bool RoundZombieModeBa(int mode)
 {
-    static const int modes[] = { 8, 9, 14, 20, 24, 29, 30, 32, 35, 36, 37, 43, 44, 45, 51, 54, 56, 57, 58 }; // (= server)
+    static const int modes[] = { 8, 9, 14, 20, 24, 29, 30, 32, 35, 36, 37, 43, 44, 45, 46, 47, 51, 54, 56, 57, 58 }; // (= server)
     for (int m : modes)
         if (m == mode)
             return true;
