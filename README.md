@@ -267,7 +267,8 @@ with `/redeem <code>` in the lobby chat, in any case and with or without spaces.
 - **5000DOWNLOADS** (thank you!): Tiger Tattoo, Corps 1 Armband, CSO Pendant, a Transcendence Decoder Supply Box
   (30 days), an Epic Decoder Ticket (15 days), Paint Reset Blueprints, Fernando, Criss, Point Coupons, PP-19 Bizon
   Splash, JANUS-3, Infinity Black and 40 random decoders.
-- **HAPPYHOLIDAYS** (Christmas 2026): a Christmas Hat Set, Christmas Stocking, Snowman Mask and Snowflake Hat, 5 Point
+- **HAPPYHOLIDAYS** (Christmas 2026): M95 Xmas Edition, Winchester M1887 Xmas Edition, the Santa Light and Heavy Zombie
+  skins, a Christmas Hat Set, Christmas Stocking, Snowman Mask and Snowflake Hat, 5 Point
   Coupons (100 points each), 10 Rare Decoders and 15 Weapon Paint Decoders.
 - **10000DOWNLOADS** (thank you!): 5 All-Star Decoders, 10 Weapon Paint Decoders, 5 Rare Decoders, 10 Top 50
   Premium Decoders, 5 of every Zombie Scenario add-on, Dominique, an Epic Decoder Ticket (15 days), Norse Sting Finger,
