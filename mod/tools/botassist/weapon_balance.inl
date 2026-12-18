@@ -3,7 +3,9 @@
 // Players page or /balance in the room's chat; off by default; CSNZ_Server says it in /api/matchbots only for the
 // modes it applies to), the damage a human's weapon does to a zombie is scaled so that weapon's damage per second
 // comes near the top of its group (botassist_balance.txt: its type, and fast or slow firing; WB_TARGET of the group
-// does less): the weak ones do more, only the strongest less, between WeaponBalanceMin and WeaponBalanceMax times.
+// does less): the weak ones do more, only the strongest less, between WeaponBalanceLeast (0.1) and WeaponBalanceMost (12) times
+// (0.5 and 4 until 2026-12-18: measured, the Scout stayed at 276 a second and the strongest at 25000, the user saw weapons
+// that did nothing beside others; the ini's old WeaponBalanceMin / Max aren't read any more).
 // Zombies with a lot of health (Zombie War: 22500-37500) take more besides: health / WB_HP_REF times, at most
 // WB_HP_MAX. Off, nothing changes. (Until 2026-11-20 the target was the group's median, x0.25-2 and no health factor:
 // the user saw zombies nearly immortal, 200-400 damage a second against 30000 health.)
@@ -325,6 +327,8 @@ static void SafeGdmOnDamage(void* victim, void* attacker, float damage); // mode
 static float SafeSfOnDamage(void* victimPriv, void* attackerPev, float damage); // scifi_weapons.inl: shields, moves
 static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage); // modes/attack_on_titan.inl: napes
 static bool SafeAotNoFall(void* self, int bits); // modes/attack_on_titan.inl: no fall damage for the gear's users
+static bool PwOn(); // play_weapons.inl: the play data is being recorded
+static void SafePwOnDamage(void* victimPev, void* inflictor, void* attacker, float raw, float bal, float before);
 static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the Studio rooms without fall damage
 
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
@@ -334,10 +338,15 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // can't happen: only hooked vtables get here
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
+    unsigned char* pev = PwOn() && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
+    float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);
     damage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
-    return it->second(self, edx, inflictor, attacker, damage, bits, extra);
+    int done = it->second(self, edx, inflictor, attacker, damage, bits, extra);
+    if (pev)
+        SafePwOnDamage(pev, inflictor, attacker, raw, damage, before);
+    return done;
 }
 
 static void WbHookVtable(void* entityPrivate)

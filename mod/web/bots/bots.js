@@ -48,7 +48,7 @@
 
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
-  const mock = { host: true, mode: 14, maxPlayers: 10, players: 3, weaponBalance: false, balanceMode: true, waiting: true, bots: [
+  const mock = { host: true, mode: 14, maxPlayers: 10, players: 3, people: { ct: 1, t: 0 }, weaponBalance: false, balanceMode: true, waiting: true, bots: [
     { id: 1, name: "Mike", level: 30, team: 2, primary: 0, secondary: 0, melee: 0, character: 0, skill: -1, preset: 0 },
     { id: 2, name: "Ana", level: 18, team: 1, primary: 0, secondary: 0, melee: 0, character: 0, skill: 5, preset: 0 }] };
   let mockPresets = [];
@@ -112,7 +112,7 @@
     const count = Math.max(1, Math.min(+$("count").value || 1, room.maxPlayers - room.players || 1));
     $("add").disabled = !room.host || full;
     $("fill").disabled = !room.host || full;
-    $("scramble").disabled = !room.host || room.bots.length < 2 || scrambling;
+    $("scramble").disabled = !room.host || !room.bots.length || scrambling;
     $("scramble").classList.toggle("hidden", isCoop());
     $("newteam").classList.toggle("hidden", isCoop());
     $("newteam").title = room && LOOK_ONLY_MODES.includes(room.mode)
@@ -434,28 +434,33 @@
     renderEditor();
   }
 
-  // shuffles the AI players between CT and T, half on each team (an odd one goes to either at random); a chosen
+  // shuffles the AI players between CT and T so that both teams have as many players as they can: the people count where they
+  // are and don't move (an odd player goes to either team at random); a chosen
   // character of the other team goes back to random, like a team change in the editor
   let scrambling = false;
   async function scramble() {
-    if (scrambling || !room || !room.host || isCoop() || room.bots.length < 2) return;
+    if (scrambling || !room || !room.host || isCoop() || !room.bots.length) return;
+    scrambling = true;
+    $("scramble").disabled = true;
+    try { room = await api(); } catch (e) { /* (the list on screen then) */ } // somebody may have changed team since
     const ids = room.bots.map(b => b.id);
     for (let i = ids.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [ids[i], ids[j]] = [ids[j], ids[i]];
     }
-    const ct = Math.floor(ids.length / 2) + (ids.length % 2 && Math.random() < 0.5 ? 1 : 0);
+    const people = room.people || { ct: 0, t: 0 };
+    const total = ids.length + people.ct + people.t;
+    const ctAll = Math.floor(total / 2) + (total % 2 && Math.random() < 0.5 ? 1 : 0);
+    const ct = Math.max(0, Math.min(ids.length, ctAll - people.ct)); // AI players on CT
     const teamOf = new Map(ids.map((id, i) => [id, i < ct ? 2 : 1]));
     const moves = room.bots.filter(b => b.team !== teamOf.get(b.id)).map(b => {
       const team = teamOf.get(b.id), ch = byId[b.character];
       return Object.assign({ action: "update", id: b.id, team }, ch && ch.team && ch.team !== team ? { character: 0 } : {});
     });
-    scrambling = true;
-    $("scramble").disabled = true;
     try {
       for (const m of moves) room = await api(m);
       lastJson = JSON.stringify(room);
-      toast(`Teams scrambled: ${ct} CT, ${ids.length - ct} T.`);
+      toast(`Teams scrambled: ${ct + people.ct} CT, ${ids.length - ct + people.t} T` + (people.ct + people.t ? " (people counted)." : "."));
     } catch (e) {
       toast(e.message, true);
     }

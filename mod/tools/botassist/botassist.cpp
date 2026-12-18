@@ -159,7 +159,7 @@ static struct
     float refillAfter = 6.0f;  // seconds of firing that empty about half of the ammo: then buy ammo in a buy zone
     float minArmor = 50.0f;    // below this armor, buy kevlar + helmet in a buy zone
     float wbBoss = 0.5f; // weapon balance on a boss: its share of a weapon's normal damage (botassist.ini WeaponBalanceBoss)
-    float wbMin = 0.5f, wbMax = 4.0f; // weapon balance (weapon_balance.inl): the least and most a weapon's damage is scaled
+    float wbMin = 0.1f, wbMax = 12.0f; // weapon balance (weapon_balance.inl): the least and most a weapon's damage is scaled
     bool sameTeam = true;      // where there are monsters, every bot joins the human team (no enemy bots under the map)
     std::vector<int> characters[3]; // by team: [1] TR, [2] CT
     std::unordered_map<int, int> characterTeam; // class item id -> team
@@ -347,8 +347,8 @@ static void LoadSettings()
             cfg.weaponCategory.emplace(a.model, a.cat);
     }
     cfg.followDistance = IniFloat(ini, "FollowDistance", "180");
-    cfg.wbMin = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceMin", "0.5"));
-    cfg.wbMax = (std::max)(cfg.wbMin, IniFloat(ini, "WeaponBalanceMax", "4"));
+    cfg.wbMin = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceLeast", "0.1"));
+    cfg.wbMax = (std::max)(cfg.wbMin, IniFloat(ini, "WeaponBalanceMost", "12"));
     cfg.wbBoss = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceBoss", "0.5"));
     cfg.zgPlayers = GetPrivateProfileIntA("BotAssist", "ZombieGiantPlayers", -1, ini);
     cfg.zsrEventDivisor = IniFloat(ini, "ZSRiftEventDivisor", "3");
@@ -8578,6 +8578,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
+#include "play_weapons.inl" // ...the weapons of the player, the bots and the monsters and their damage, for the balance
 #include "modes/challenge.inl" // Challenge (12): the bots follow the fastest run of the course (after play_record: PrIsMe)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 

@@ -573,7 +573,7 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   also the zombie monsters' classes) of every class it sees. A human player's hit on a zombie (player +0x2166) or such a
   monster is scaled by the weapon in hand (its entity class, `weapon_<res>`): its estimated damage per second against
   the top of its group (85% of the group does less; `botassist_balance.txt`: type x 10, +1 for slow guns), between
-  `WeaponBalanceMin` (0.5) and `WeaponBalanceMax` (4); zombies with more than 10000 health take health / 10000 times
+  `WeaponBalanceLeast` (0.1) and `WeaponBalanceMost` (12; 0.5 and 4 until 2026-12-18); zombies with more than 10000 health take health / 10000 times
   more besides (at most x3: Zombie War's 22500-37500). Bosses (monsters with 100000 health or more, Zombie Scenario's
   3,000,000) the other way round: no health factor, no weapon above its normal damage, and `WeaponBalanceBoss` (0.5) of
   that (with x3 and up to x4 a boss went down in moments). Grenades and mode weapons (hero's, Shelter's...) aren't touched.
@@ -582,6 +582,9 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   FiringSpeed bar), scaled to the measured numbers and corrected by what's measured in every zombie match, balance on
   or off (runs of hits, gaps under 2.5 s, the first moment left out; `botassist_weapon_dps.txt`, at most 600 s per
   weapon). Until a weapon has 30 s measured its scale stays within 0.75-2.
+- The play data (play_weapons.inl, only with the player's consent) has what every weapon of the player, the bots and the
+  monsters does: shots, seconds firing, hits, damage before and after the balance, health taken. `weapon_report.py <recordings>`
+  makes a table per weapon of them.
 - botassist.log: "weapon balance: ON/off for this match", "TakeDamage of vtable ... hooked", "<weapon> does x0.62 to
   zombies (group 40, 85 s measured)".
 
@@ -641,7 +644,8 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   game) a little before the CT spawns, opens the three missing models as models the game has, makes the T bots zombies (the
   rules only do it for people) and moves the bots: zombies fetch the flag and take it to the goal, humans stand in the
   carrier's way and bring a dropped flag home. First match 2026-12-18 (dm_chapel): flag, goal, rounds and side swaps work; the
-  zombies' 10000 health was far too much for ordinary guns, so the weapon balance is on there unless the host turns it off.
+  zombies' 10000 health was far too much for ordinary guns, so the weapon balance is on there unless the host turns it off and they have
+  40% of that health (`ZTD_ZOMBIE_HEALTH`) unless the room's Zombie health says otherwise.
 - "Fight by weapon" (`weaponTactics`, default on; weapon_tactics.inl): modes 0-7, Gun Deathmatch, Super Soldier and Fight Yard. The
   game's AttackState (0x112f34a0) has one combat range for every gun (CCSBot +0x37c0), unused from skill 0.66 up while the enemy is
   in sight, and only knows the M3 and XM1014 as shotguns (0x11314cd0); snipers are asked to the weapon (item vfunc 0x20c). WtKindOf

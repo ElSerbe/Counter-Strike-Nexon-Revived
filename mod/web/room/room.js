@@ -183,7 +183,8 @@
     onOff($("solo"), !!room.solo, edit);
     $("solorow").classList.toggle("hidden", !room.editorMode);
     pick("zombiehealth", room.options.zombieHealth, 0);
-    $("zombiehealth").options[0].textContent = room.mode === 24 ? "By the room's AI difficulty" : "The mode's own";
+    $("zombiehealth").options[0].textContent = room.mode === 24 ? "By the room's AI difficulty"
+      : room.mode === 46 || room.mode === 47 ? "The mode's own (40%)" : "The mode's own"; // (botassist: ZTD_ZOMBIE_HEALTH)
     $("healthrow").classList.toggle("hidden", !room.zombieHealthMode);
 
     // only the options this mode has (the others keep their value for the modes that have them)

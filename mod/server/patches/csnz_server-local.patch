@@ -17018,10 +17018,10 @@ index c7d2bdb..9e3a3b8 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..f002cfd
+index 0000000..e78708b
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1543 @@
+@@ -0,0 +1,1551 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -17699,8 +17699,16 @@ index 0000000..f002cfd
 +		bots.push_back({ { "id", b.id }, { "name", b.name }, { "level", b.level }, { "team", b.team }, { "primary", b.primary },
 +			{ "secondary", b.secondary }, { "melee", b.melee }, { "character", b.character }, { "skill", b.skill },
 +			{ "preset", b.preset } });
++	// the people on each team, for Scramble teams (they count, only the AI players move)
++	int ct = 0, t = 0;
++	for (auto u : room->GetUsers())
++	{
++		RoomTeamNum team = room->GetUserTeam(u);
++		ct += team == RoomTeamNum::CounterTerrorist;
++		t += team == RoomTeamNum::Terrorist;
++	}
 +	int mode = room->GetSettings()->gameModeId;
-+	return { { "host", host }, { "mode", mode }, { "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) },
++	return { { "host", host }, { "people", { { "ct", ct }, { "t", t } } }, { "mode", mode }, { "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) },
 +		{ "maxPlayers", room->GetSettings()->maxPlayers },
 +		{ "players", room->GetNumOfPlayers() }, { "bots", bots }, { "weaponBalance", room->GetWeaponBalance() },
 +		{ "balanceMode", WeaponBalanceMode(mode) }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING },

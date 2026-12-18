@@ -54,6 +54,8 @@ static float ZombieHealthScale()
     return g_roomOpts.zombieHealth ? g_roomOpts.zombieHealth / 100.0f : 1.0f;
 }
 
+static int ZtdZombieHealth(int mode); // modes/zombie_touchdown.inl: that mode's own zombie health (%), 0 elsewhere
+
 static void SetRoomOptions(const std::string& json)
 {
     RoomOptions o;
@@ -80,6 +82,8 @@ static void SetRoomOptions(const std::string& json)
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
+        else
+            o.zombieHealth = ZtdZombieHealth(JsonInt(json, "mode", -1));
         o.playerHealth = JsonInt(obj, "playerHealth", 0);
         if (o.playerHealth)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));

@@ -25,7 +25,7 @@ namespace CsnzLauncher
             "Share my play data to improve the bots\n\n" +
             "While you play, the game will record how you play: where you go on the map, where you aim, when you shoot, " +
             "crouch or jump, how you take cover, your health and weapon, and the bots around you (where they are, whether " +
-            "you see each other, whom you hit and who hits you).\n\n" +
+            "you see each other, whom you hit and who hits you), and the weapons you and the bots carry, their shots and the damage they do.\n\n" +
             "It does NOT record your name (you are \"me\", other people \"player2\"...), chat, your account, your IP or " +
             "anything outside the game. Other people in your online rooms are never recorded.\n\n" +
             "The recordings stay on this PC (Bin\\botassist_playdata). Nothing is sent by itself: after each session the " +

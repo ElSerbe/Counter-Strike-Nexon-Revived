@@ -10,7 +10,8 @@
 // get all that's needed to improve how the bots take cover, how they pick and aim at enemies and how they shoot; my main
 // goal is that they learn to move over ground people cross far better than they do, and to show them the maps' vantage
 // and cover points, for more variety in where they go and how they fight"):
-//   {"k":"start",...}  v 2, map, mode, date, the players and bots in the room
+//   {"k":"l"/"w"/"d",...}  version 3 (2026-12-18): the weapons carried, their use and the damage they do: play_weapons.inl
+//   {"k":"start",...}  v 3, map, mode, date, the players and bots in the room
 //   {"k":"s",...}      ten times a second, the player: t, pos, vel, yaw/pitch, hp, armor, team, weapon (model), buttons
 //                      (bits: 1 attack, 2 jump, 4 duck, 8 forward, 16 back, 32 use, 512 left, 1024 right, 2048 attack2,
 //                      4096 run/walk, 8192 reload), duck/ground flags, aim (what the crosshair is on, distance)
@@ -58,10 +59,15 @@ static void PrWrite(const char* fmt, ...)
         g_prBytes += n;
 }
 
+static void PwFlush(); // play_weapons.inl: the weapons' use and damage
+static void PwReset();
+static void PwFrame(float now, const std::vector<void*>& players);
+
 static void PrClose(const char* why)
 {
     if (!g_prFile)
         return;
+    PwFlush();
     PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"end\",\"why\":\"%s\"}\n", Now(), why);
     fclose(g_prFile);
     g_prFile = nullptr;
@@ -126,7 +132,7 @@ static void PrOpen()
         Log("play record: can't write %s", path);
         return;
     }
-    PrWrite("{\"k\":\"start\",\"v\":2,\"map\":\"%s\",\"mode\":%d,\"date\":\"%04d-%02d-%02d %02d:%02d:%02d\",\"t\":%.2f}\n",
+    PrWrite("{\"k\":\"start\",\"v\":3,\"map\":\"%s\",\"mode\":%d,\"date\":\"%04d-%02d-%02d %02d:%02d:%02d\",\"t\":%.2f}\n",
             g_prMap.c_str(), GameMode(), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, Now());
     Log("play record: recording the player's play to botassist_playdata (map %s)", g_prMap.c_str());
 }
@@ -273,6 +279,7 @@ static void PlayRecFrame()
     {
         g_prMap = g_nav.map;
         PrOpen();
+        PwReset();
         health.clear();
         alive.clear();
         firing = false;
@@ -290,6 +297,8 @@ static void PlayRecFrame()
         PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"room\",\"people\":%d,\"bots\":%d,\"monsters\":%d,\"navareas\":%d}\n", now, people, bots,
                 (int)monsters.size(), (int)g_nav.areas.size());
     }
+
+    PwFrame(now, players);
 
     unsigned char* v = Vars(me);
     bool meAlive = Alive(me);

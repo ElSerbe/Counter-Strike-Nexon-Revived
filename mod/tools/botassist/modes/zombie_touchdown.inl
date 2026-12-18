@@ -44,6 +44,15 @@ static bool ZtdMode()
     return m == MODE_ZTD || m == MODE_ZTD_SEASON;
 }
 
+// The zombies' health there unless the room sets one (Extra Settings > Zombie health), in percent of their class's: 10000
+// was far too much (user, 2026-12-18). Measured in that match, weapon balance on: a human bot took about 100 health a second
+// from them, so three needed over 30 s for one zombie, and a round is over in 30-60 s. (zombie_health.inl applies it.)
+static const int ZTD_ZOMBIE_HEALTH = 40;
+static int ZtdZombieHealth(int mode)
+{
+    return mode == MODE_ZTD || mode == MODE_ZTD_SEASON ? ZTD_ZOMBIE_HEALTH : 0;
+}
+
 // the three models the rules precache, as files the game still has ("" for any other name): the flag (also shown over
 // its carrier), the ring on the ground around a dropped flag, the glow on the humans bringing it home
 static const char* ZtdModelAlias(const char* name)
