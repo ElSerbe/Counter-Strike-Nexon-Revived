@@ -29,6 +29,7 @@
     <div id="welcome" class="welcome">
       <h2>Open a map to start</h2>
       <p>Type a map's name above. Its current mesh loads with it: yours if you have one, the mod's, or the game's.</p>
+      <div id="studio" class="studio"></div>
     </div>
     <div id="busy" class="busy hidden"><span></span></div>
     <div id="status" class="status"></div>
@@ -67,6 +68,8 @@
           <li>Try it with <b>Route</b>: click the start and the end.</li>
           <li><b>Save</b>. Bots in a running match use it at once; the game's own zombies and bots, from the next match.</li>
         </ol>
+        <h3>Studio maps</h3>
+        <p>The maps you build in Studio have no mesh until you make one here: open the map from the first screen, press <b>Generate</b> and <b>Save</b>. Save the map in Studio first, and generate again after you change its blocks. Doors, pistons and other devices aren't read yet: join what they open with <b>Jumps</b>.</p>
       </div>
     </div>
     <button type="button" id="helpClose" class="btn main">Close</button>
@@ -75,6 +78,7 @@
 <div id="toast" class="toast hidden" role="status"></div>
 <input id="file" type="file" class="hidden" multiple accept=".nav,.navtxt,.navpack,.links,.poi,.bsp">
 <script src="bsp.js"></script>
+<script src="vxl.js"></script>
 <script src="gen.js"></script>
 <script src="mesh.js"></script>
 <script src="view.js"></script>

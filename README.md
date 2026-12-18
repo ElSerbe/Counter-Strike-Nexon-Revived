@@ -194,7 +194,13 @@ browser. It shows the map in 3D with its mesh on top.
   once.
 - **Export** makes one `.navpack` file to share; **Import** (or dropping the file on the page) loads one.
 
-Keep the launcher open while you edit. Studio maps aren't supported yet.
+**Studio maps** have no mesh until you make one. The editor's first screen lists the Studio maps on your PC (the
+ones you built and the ones you got from other players): open one, press **Generate**, then **Save**. Save the map
+in Studio before you open it here, and generate again after you change its blocks. Each Studio map keeps its own
+mesh. Doors, pistons and other devices aren't read yet: where a device opens the way, join the two sides with
+**Jumps**. A mesh doesn't travel with a map you share yet: send it with **Export**.
+
+Keep the launcher open while you edit.
 
 ### What each mode gives
 

@@ -20,6 +20,12 @@ static const float POI_AVOID_RADIUS = 128.0f, POI_AVOID_COST = 3000.0f, POI_SAME
 static std::string CurrentMap()
 {
     const char* m = g_pGlobals && *g_pGlobals ? String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)) : nullptr;
+    return m ? NavNameOf(m) : ""; // (a Studio map: studio_<its id>, studio_nav.inl)
+}
+// the map's name as the game has it ("vxl_empty" for every Studio map)
+static std::string GameMapName()
+{
+    const char* m = g_pGlobals && *g_pGlobals ? String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)) : nullptr;
     return m ? m : "";
 }
 static std::string NavToolsDir() { return std::string(g_dir) + "botassist_nav\\"; }
@@ -207,6 +213,7 @@ static unsigned char* HookedLoadFile(const char* name, int* length)
         const char* a = strrchr(name, '\\'), *b = strrchr(name, '/');
         const char* base = a && b ? max(a, b) + 1 : a ? a + 1 : b ? b + 1 : name;
         std::string map(base, dot - base);
+        map = NavNameOf(map, true); // the game asks for vxl_empty.nav on every Studio map: that map's own (studio_nav.inl)
         if (g_gen.state != GEN_OFF && !_stricmp(map.c_str(), g_gen.map.c_str()))
         {
             if (length)
@@ -922,6 +929,12 @@ static void CmdNavGenerate()
         Con("Already generating. Leaving the match cancels it.\n");
         return;
     }
+    if (StudioMapName(GameMapName()))
+    {
+        // (the game's generator learns a .bsp by restarting it; a Studio map's blocks aren't one)
+        Con("A Studio map's mesh is made in the launcher: More > Navigation mesh editor, open the map there, Generate and Save.\n");
+        return;
+    }
     g_gen = {};
     g_gen.state = GEN_RESTARTING;
     g_gen.map = CurrentMap();
@@ -948,7 +961,8 @@ static void CmdNavRestore()
     Con("Back to the game's mesh (yours stays in %s.old). The map restarts.\n", path.c_str());
     Log("nav_restore: %s", map.c_str());
     g_nav.map.clear();
-    RestartMap(map);
+    if (!StudioMapName(GameMapName()))
+        RestartMap(map);
 }
 
 static void CmdNavInfo()

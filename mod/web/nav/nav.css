@@ -32,6 +32,11 @@ main { display: grid; grid-template-columns: 92px minmax(0, 1fr) 320px; }
 .welcome { position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%); width: min(420px, 80%); text-align: center; pointer-events: none; }
 .welcome h2 { margin: 0 0 8px; font-weight: 600; font-size: 22px; }
 .welcome p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.55; }
+.studio { margin-top: 22px; pointer-events: auto; display: flex; flex-direction: column; gap: 6px; max-height: 40vh; overflow-y: auto; }
+.studio h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+.studio .btn { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; text-align: left; }
+.studio .btn span { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.studio .btn b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(9, 11, 14, .6); }
 .busy span { background: var(--panel); border: 1px solid var(--line-strong); padding: 14px 22px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .status { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 18px; padding: 6px 12px; background: rgba(9, 11, 14, .8); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; min-height: 27px; }

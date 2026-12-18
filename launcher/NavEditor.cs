@@ -1,7 +1,8 @@
 // More > Navigation mesh editor: the page mod\web\nav in the player's browser, where the bots' way around a map is drawn and
 // fixed. This is its other half: a small web server (Windows' own, HttpListener), for this PC only (localhost) and only for the page
 // this launcher opened (a key made each time goes in its address), that
-//   - takes a map out of the game's archives (nartool, kept in %TEMP%\csnz_nav),
+//   - takes a map out of the game's archives (nartool, kept in %TEMP%\csnz_nav), or a Studio map out of this PC's server
+//     (Data\Studio: slots.json and resources\<id>.vxl; its mesh is "studio_<the map's id>", what botassist looks for),
 //   - reads and writes the map's files in <game>\Bin\botassist_nav: .nav (the mesh), .rides (lifts, trains, teleports),
 //     .links (drawn links) and .poi (points of interest); the copy before each save stays as .bak,
 //   - tells where the player and the bots are in a running match (botassist writes _where.txt while _editor is fresh) and
@@ -162,11 +163,15 @@ namespace CsnzLauncher
             {
                 case "GET /api/nav/state": return State();
                 case "GET /api/nav/where": return Where();
+                case "GET /api/nav/blocks": return FromGame("resource/voxel/voxel_list.csv", "The game's list of Studio blocks is missing.", query);
             }
             if (map == null)
                 return Answer.Error(404, "Unknown request.");
             switch (request)
             {
+                case "GET /api/nav/vxl":
+                    var vxl = StudioFile(map);
+                    return vxl == null ? Answer.Error(404, "There's no Studio map like that on this PC.") : Answer.Bytes(File.ReadAllBytes(vxl));
                 case "GET /api/nav/bsp": return FromGame("maps/" + map + ".bsp", "The game has no map called " + map + ".", query);
                 case "GET /api/nav/gamenav": return FromGame("maps/" + map + ".nav", "The game has no mesh for " + map + ".", query);
                 case "GET /api/nav/file":
@@ -224,7 +229,64 @@ namespace CsnzLauncher
             var maps = new List<object>();
             foreach (var n in names)
                 maps.Add(new Dictionary<string, object> { { "name", n }, { "files", files.TryGetValue(n, out var l) ? l : new List<object>() } });
-            return Answer.Json(new Dictionary<string, object> { { "maps", maps }, { "folder", NavDir } });
+            return Answer.Json(new Dictionary<string, object> { { "maps", maps }, { "studio", StudioMaps() }, { "folder", NavDir } });
+        }
+
+        // ---- Studio maps: the ones this PC's server keeps (made here, or fetched from other players)
+        const string StudioPrefix = "studio_";
+        static string StudioDir => Path.Combine(Paths.ServerBin, "Data", "Studio");
+
+        static List<Dictionary<string, object>> StudioSlots()
+        {
+            var slots = new List<Dictionary<string, object>>();
+            var f = Path.Combine(StudioDir, "slots.json");
+            if (!File.Exists(f))
+                return slots;
+            try
+            {
+                var root = MiniJson.Parse(File.ReadAllText(f, Encoding.UTF8)) as Dictionary<string, object>;
+                if (root != null && root.TryGetValue("slots", out var list) && list is System.Collections.IEnumerable l && !(list is string))
+                    foreach (var o in l)
+                        if (o is Dictionary<string, object> s && s.TryGetValue("id", out var id) && id is string text && Regex.IsMatch(text, "^[A-Za-z0-9_\\-]{1,48}$"))
+                            slots.Add(s);
+            }
+            catch { } // (the server is writing it: the next look finds it whole)
+            return slots;
+        }
+
+        // the .vxl of "studio_<id>", null when this PC has no such map
+        static string StudioFile(string map)
+        {
+            if (map == null || !map.StartsWith(StudioPrefix))
+                return null;
+            foreach (var s in StudioSlots())
+                if ((string)s["id"] == map.Substring(StudioPrefix.Length) && s.TryGetValue("resource_id", out var r) && r is string res && Regex.IsMatch(res, "^[A-Za-z0-9_\\-]{1,64}$"))
+                {
+                    var f = Path.Combine(StudioDir, "resources", res + ".vxl");
+                    return File.Exists(f) ? f : null;
+                }
+            return null;
+        }
+
+        static List<object> StudioMaps()
+        {
+            var maps = new List<object>();
+            foreach (var s in StudioSlots())
+            {
+                var name = StudioPrefix + (string)s["id"];
+                var file = StudioFile(name);
+                if (file == null)
+                    continue; // (a slot with nothing saved in it yet)
+                var nav = Path.Combine(NavDir, name + ".nav");
+                s.TryGetValue("title", out var title);
+                maps.Add(new Dictionary<string, object>
+                {
+                    { "name", name }, { "title", (title as string ?? "").Trim() }, { "mesh", File.Exists(nav) },
+                    // saved in the Studio after its mesh was made
+                    { "changed", File.Exists(nav) && File.GetLastWriteTimeUtc(file) > File.GetLastWriteTimeUtc(nav) },
+                });
+            }
+            return maps;
         }
 
         static string lastName;

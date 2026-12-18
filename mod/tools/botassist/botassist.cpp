@@ -608,12 +608,14 @@ static void PoiLoad(const std::string& map); // points of interest: see nav_tool
 static void PoiRebuild();
 
 static void LoadRides(const std::string& map); // nav_tools.inl: the lifts, trains and teleports of a .navtxt mesh
+#include "studio_nav.inl"
 static void LoadNav()
 {
     std::string map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     int levels = CheckClock();
     bool restarted = levels != g_nav.level;
     g_nav.level = levels;
+    map = NavNameOf(map, restarted); // a Studio map: studio_<its id> (studio_nav.inl)
     if (map.empty() || (map == g_nav.map && !restarted))
         return;
     if (map == g_nav.map)

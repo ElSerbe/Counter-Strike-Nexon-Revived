@@ -31,6 +31,9 @@
   const options = { colour: "kind", places: true, through: false, light: true, cut: 1, kind: "jump", oneway: false, avoid: false, radius: 128, name: "", fillRadius: 0 };
   let live = null, liveTimer = 0, dirtyAreas = true, dirtyOverlay = true, ways = null, parts = null, jobs = 0;
   const waiting = new Map(), keys = new Set();
+  // Studio maps (the voxel worlds players build): "studio_<the map's id>", read by vxl.js instead of bsp.js
+  const isStudio = (name) => /^studio_/i.test(name || "");
+  let studioMaps = [], blocks; // this PC's Studio maps; the game's list of blocks (voxel_list.csv)
 
   // ---------------------------------------------------------------- talking to the launcher
   async function api(path, opts) {
@@ -106,18 +109,24 @@
     name = (name || "").trim().replace(/\.bsp$/i, "");
     if (!name) return;
     if (doc && doc.dirty && !confirm("The changes to " + doc.map + " aren't saved. Open " + name + " anyway?")) return;
-    busy("Reading " + name + " from the game's files…");
-    const data = await bytes("bsp?map=" + encodeURIComponent(name));
+    const studio = isStudio(name), mine = studioMaps.find((m) => m.name.toLowerCase() === name.toLowerCase());
+    busy(studio ? "Reading the Studio map…" : "Reading " + name + " from the game's files…");
+    const data = await bytes((studio ? "vxl" : "bsp") + "?map=" + encodeURIComponent(name));
+    if (studio && blocks === undefined) {
+      const list = await maybe("blocks");
+      blocks = list ? new TextDecoder("latin1").decode(list) : null;
+    }
     await setMap(name, data);
     const at = (kind) => maybe(`file?map=${encodeURIComponent(name)}&kind=${kind}`);
     const [nav, navtxt, rides, links, poi] = await Promise.all(["nav", "navtxt", "rides", "links", "poi"].map(at));
-    const game = nav || navtxt ? null : await maybe("gamenav?map=" + encodeURIComponent(name));
+    const game = nav || navtxt || studio ? null : await maybe("gamenav?map=" + encodeURIComponent(name));
     let m = null, from = "There's no mesh for this map yet: press Generate.", warn = true;
     if (nav) {
       m = M.readNav(nav);
       if (rides) Object.assign(m, M.readRides(text(rides)));
-      from = "Your mesh";
-      warn = false;
+      // a Studio map saved again after its mesh was made: the blocks may not be where the mesh says
+      warn = !!(mine && mine.changed);
+      from = warn ? "Your mesh, from before the map was last saved in Studio: check it or press Generate" : "Your mesh";
     } else if (navtxt) {
       m = M.readNavtxt(text(navtxt));
       from = "The mod's mesh";
@@ -130,7 +139,8 @@
     if (m) doc.load(m);
     if (links) Object.assign(doc, M.readLinks(text(links)));
     if (poi) doc.pois = M.readPoi(text(poi));
-    $("source").textContent = from + (m ? " · " + plural(doc.areas.size, "area") : "");
+    $("source").textContent = (mine && mine.title ? mine.title + " · " : "") + from + (m ? " · " + plural(doc.areas.size, "area") : "");
+    if (studio && blocks === null) toast("The game's list of blocks couldn't be read: every block counts as a full cube.", true);
     $("source").classList.toggle("warn", warn);
     $("map").value = name;
     history.replaceState(null, "", "?map=" + encodeURIComponent(name) + "#" + key);
@@ -140,7 +150,8 @@
   });
 
   async function setMap(name, data) {
-    bsp = new NavBsp.Bsp(data);
+    const studio = isStudio(name);
+    bsp = studio ? new NavVxl.World(data, blocks) : new NavBsp.Bsp(data);
     phys = new NavGen.Builder(bsp);
     if (worker) worker.terminate();
     worker = new Worker("gen.js");
@@ -157,7 +168,7 @@
       for (const j of waiting.values()) j.no(new Error("The generator stopped: " + e.message));
       waiting.clear();
     };
-    worker.postMessage({ bsp: data });
+    worker.postMessage(studio ? { vxl: data, blocks } : { bsp: data });
     view.setMap(bsp.geometry());
     doc = new M.Doc(name);
     doc.bspSize = bsp.size;
@@ -982,7 +993,15 @@
   guard(async () => {
     start();
     const s = await (await api("state")).json();
-    $("maps").append(...s.maps.map((m) => el("option", { value: m.name, label: m.files.includes("nav") ? "your mesh" : "" })));
+    studioMaps = s.studio || [];
+    const named = new Set(studioMaps.map((m) => m.name));
+    $("maps").append(...s.maps.filter((m) => !named.has(m.name)).map((m) => el("option", { value: m.name, label: m.files.includes("nav") ? "your mesh" : "" })));
+    $("maps").append(...studioMaps.map((m) => el("option", { value: m.name, label: "Studio: " + (m.title || "no name") })));
+    $("studio").append(el("h3", {}, "Your Studio maps"));
+    if (studioMaps.length)
+      $("studio").append(...studioMaps.map((m) => el("button", { type: "button", className: "btn", onclick: () => openMap(m.name) },
+        el("b", {}, m.title || "No name"), el("span", {}, m.changed ? "changed since its mesh" : m.mesh ? "has a mesh" : "no mesh yet"))));
+    else $("studio").append(el("p", {}, "None yet. The maps you save in Studio, and the ones you get from other players, show up here."));
     const q = new URLSearchParams(location.search).get("map");
     if (q) {
       $("map").value = q;

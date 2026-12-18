@@ -70,7 +70,8 @@ def global_data():
 # The world is 24 x 24 x 12 chunks (z is up) of 16^3 blocks. A chunk blob: u16 0, u16 size, u8 x, y, z,
 # u8 encoding (0 = all air, 7 = raw: 4096 x u16, index z*256 + y*16 + x (the height is the slow index: blocks a player
 # put on the floor show it), block id in the low 12 bits, 0 = air; 9 = runs: [u32 air count][u16 n][n x u16 blocks]...
-# ending with an air count, as the game saves sparse chunks; 8 = another packed form). The game saves every chunk, with
+# ending with an air count, as the game saves sparse chunks; 8 = the raw 8192 bytes packed by QuickLZ 1.5 level 3, what the game
+# writes for most chunks: web/nav/vxl.js reads it). The game saves every chunk, with
 # z the fastest of the chunk coordinates.
 CHUNKS_X, CHUNKS_Y, CHUNKS_Z = 24, 24, 12
 

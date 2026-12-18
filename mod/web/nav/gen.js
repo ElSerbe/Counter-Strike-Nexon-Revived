@@ -3,12 +3,15 @@
 // blocks of cells on one plane become areas, linked by direction (one way for drops and jumps). New here: filling only a
 // hole (from a point the mapper clicked), stopping at the areas already there and joining them.
 "use strict";
-if (typeof importScripts === "function") importScripts("bsp.js");
+if (typeof importScripts === "function") importScripts("bsp.js", "vxl.js");
 (function (root) {
   const { Bsp, Collision, SOLID_ENTITIES, FLOOR_ENTITIES, HULL_STAND, HULL_CROUCH, CROUCH_HALF, STAND_HALF, SOLID, vec } = root.NavBsp;
-  const GRID = 16, STEP = 18, JUMP_HEIGHT = 56, MAX_DROP = 220, FLOOR_SEARCH = 2000, MIN_NZ = 0.7;
+  // the grid: 16 units on a GoldSrc map, 20 (half a block) on a Studio map; set by the map a Builder is made for
+  let GRID = 16;
+  const STEP = 18, JUMP_HEIGHT = 56, MAX_DROP = 220, FLOOR_SEARCH = 2000, MIN_NZ = 0.7;
   const GAP_CELLS = 7, GAP_RISE = 34, GAP_DROP = 100, GAP_AROUND = 640, GAP_APART = 128;
-  const MAX_CELLS = 600000, MAX_AREA = 16, TOLERANCE = 3;
+  let MAX_CELLS = 600000; // (a Studio map's world is far bigger: 2 million)
+  const MAX_AREA = 16, TOLERANCE = 3;
   const CROUCH = 1, JUMP = 2;
   const DX = [0, 1, 0, -1], DY = [-1, 0, 1, 0]; // north -y, east +x, south +y, west -x
   const clamp = (v, lo, hi) => Math.min(Math.max(v, lo), hi);
@@ -31,9 +34,12 @@ if (typeof importScripts === "function") importScripts("bsp.js");
     constructor(bsp, opts) {
       this.bsp = bsp;
       this.opts = opts || {};
-      this.col = new Collision(bsp);
+      GRID = bsp.grid || 16;
+      MAX_CELLS = bsp.voxels ? 2000000 : 600000;
+      const collision = (classes, skip) => (bsp.makeCollision ? bsp.makeCollision() : new Collision(bsp, classes, skip));
+      this.col = collision();
       this.movers = this.findMovers();
-      this.ground = new Collision(bsp, new Set([...SOLID_ENTITIES, ...FLOOR_ENTITIES]), new Set(this.movers.map((m) => m.model)));
+      this.ground = collision(new Set([...SOLID_ENTITIES, ...FLOOR_ENTITIES]), new Set(this.movers.map((m) => m.model)));
       this.water = [];
       this.deadly = [];
       for (const e of bsp.entities) {
@@ -154,6 +160,7 @@ if (typeof importScripts === "function") importScripts("bsp.js");
 
     seeds() {
       const pts = [], bsp = this.bsp;
+      if (bsp.seeds) pts.push(...bsp.seeds()); // a Studio map: the tops of its blocks
       for (const m of this.movers)
         for (const [x0, y0, x1, y1, top] of m.stops)
           for (let d = 0; d < 4; d++) pts.push([(x0 + x1) / 2 + DX[d] * ((x1 - x0) / 2 + 32), (y0 + y1) / 2 + DY[d] * ((y1 - y0) / 2 + 32), top + 40]);
@@ -508,16 +515,16 @@ if (typeof importScripts === "function") importScripts("bsp.js");
     }
   }
 
-  root.NavGen = { Builder, zAt, GRID, STEP, JUMP_HEIGHT, MAX_DROP, CROUCH, JUMP, DX, DY };
+  root.NavGen = { Builder, zAt, STEP, JUMP_HEIGHT, MAX_DROP, CROUCH, JUMP, DX, DY };
 
-  // the worker: { bsp: ArrayBuffer } once, then { id, opts, existing }
+  // the worker: { bsp: ArrayBuffer } (or { vxl: ArrayBuffer, blocks: the game's list of blocks } for a Studio map) once, then { id, opts, existing }
   if (typeof WorkerGlobalScope !== "undefined" && root instanceof WorkerGlobalScope) {
     let bsp = null;
     root.onmessage = (ev) => {
       const m = ev.data;
       try {
-        if (m.bsp) {
-          bsp = new Bsp(m.bsp);
+        if (m.bsp || m.vxl) {
+          bsp = m.vxl ? new root.NavVxl.World(m.vxl, m.blocks) : new Bsp(m.bsp);
           return;
         }
         const b = new Builder(bsp, m.opts);

@@ -1237,6 +1237,35 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
 - `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
 
+### Studio maps (2026-12-18, the editor part tested in the browser; in game untested)
+
+Every Studio map loads as `vxl_empty` (a 5120-byte empty box), and its blocks come from the map's `.vxl` (hw.dll `CVoxelWorld`).
+From hw.dll: the world is 384 x 384 x 192 blocks (ints at 0x2df915c) of 40 units (float 0x2b53e70) in 24 x 24 x 12 chunks of 16^3
+(0x2ba9de8), and its corner is minus half its size (static initialiser 0x1dc5a80 -> 0x2f20dbc): block (0, 0, 0) starts at
+-7680 -7680 -3840. `CVoxelChunk` bounds = chunk index x 640 + that corner (0x213c490).
+
+- `.vxl` chunks (see `tools/gen_vxl.py`): packing 0 none, 7 raw (4096 u16, index z x 256 + y x 16 + x), 9 runs, and **8 = QuickLZ 1.5
+  level 3** of the raw 8192 bytes (header 0x4f, u32 packed size, u32 8192), which is what the game writes for most chunks it saves.
+- `mod/web/nav/vxl.js`: LZMA and QuickLZ readers, the blocks as a `World` with the same face as `bsp.js`' `Bsp` (entities, bounds,
+  `geometry()` with faces joined along rows) and a `Collision` of boxes (point, standing, crouching). What a block is comes from the
+  game's `resource/voxel/voxel_list.csv`, which the launcher hands over (`/api/nav/blocks`; Nexon's file isn't in the mod): category
+  0 with attribute 8 (step) or 9 (slope) counts as half a block high, 10 (upside-down slope) and the rest of categories 0 and 1 as
+  cubes, attribute 2 (liquid) and categories 2 and 3 (monsters, devices) as nothing. The `[entity]` section isn't read: doors,
+  pistons, portals and spawns placed as devices are unknown to the mesh (a `PLAYER_SPAWN` block, 81, in the grid is a start).
+- `gen.js` on a Studio map: grid of 20 units (half a block, so the middle of a one-block passage is on it), up to 2 million cells,
+  starting from the top of a block every six blocks and the first top of each level of each chunk (islands nobody can reach get a
+  mesh too). The mesh's header says 5120 (the size of `vxl_empty.bsp`), or the game would warn that the mesh is for another map.
+- Launcher (`NavEditor.cs`): `state` lists `studio` maps from the server's `Data/Studio/slots.json` (`name` = `studio_<slot id>`,
+  `title`, `mesh`, `changed` when the `.vxl` is newer than the `.nav`), `vxl?map=studio_<id>` sends the slot's
+  `resources/<resource_id>.vxl`.
+- Game (`studio_nav.inl`): the server's `/api/matchbots` has `"studio"`, the slot id of the room the host started (`room.cpp`
+  `g_LastMatchStudio` = the room's `voxel_id`). `NavNameOf("vxl_...")` = `studio_<id>`: `LoadNav`, `HookedLoadFile` (the game asking
+  for `maps/vxl_empty.nav`) and `CurrentMap()` use it, so the `.nav`, `.rides`, `.links`, `.poi` and the live view go by map.
+  `nav_generate` says to use the launcher on a Studio map (the game's generator restarts a `.bsp`).
+- Not known yet: whether the game's own bots load a mesh on a Studio map (mp.dll has a `ZBBotNavPathVxl` profile name and a voxel
+  bot manager, vtable 0x119400e8), and how botassist's bots behave there. Not done: the mesh travelling with a shared map
+  (`studionet.cpp`), devices, `.vxl` import by file.
+
 ## Getting around (every mode)
 
 A shared change, because bots got caught on corners in every mode: `FindPath`, `NextWaypoint`, `WalkYaw`, `ClearYaw`, `FormationSpot`, `AreaAt`.
