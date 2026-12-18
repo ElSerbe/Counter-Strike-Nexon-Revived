@@ -1362,6 +1362,9 @@ def apply(bin_dir: Path) -> None:
         if dst.exists() and not overwrite:
             print(f"[skip] {name} already present")
             continue
+        if dst.exists() and name.startswith("botassist_nav/") and name.endswith(".links") and dst.with_suffix(".nav").exists():
+            print(f"[skip] {name}: the player's own, with his mesh of that map (the navigation mesh editor)")
+            continue
         dst.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(src, dst)
         print(f"[ok]   {name} copied")

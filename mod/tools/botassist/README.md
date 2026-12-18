@@ -1227,6 +1227,16 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
   off the mesh`.
 - Points of interest: `poi_add spot [name]`, `poi_add avoid [radius] [name]`, `poi_list`, `poi_del [number]`, `poi_clear`, `poi_show`. An avoid costs its areas 3000 in `FindPath`, blocks shortcuts through it (`FloorAlong`) and `PickSpot`. A spot comes first in `PickSpot` (skipping `OpenDirections`: somebody chose it) and half of the tries of `GdmPickVia`'s random places (Gun Deathmatch, Super Soldier and the modes on its routes). Other modes choose their goals themselves and only feel the avoids.
 
+## Navigation mesh editor (launcher + browser)
+
+`launcher/NavEditor.cs` serves `mod/web/nav` on `http://localhost:30090` (next free port up to 30099) with `HttpListener`, for this PC only, and only to the page it opened (a key per launcher run, in the address after `#`, sent as `X-Nav-Key`). A hand-made socket server was tried first: Avast held or cut its answers (it inspects every connection of an unsigned program that listens). `--nav-editor <game folder> [key]` runs it without the launcher's window (address in `launcher-nav.txt`).
+
+- API (`/api/nav/`): `state` (maps from `MapList.csv` + files in `botassist_nav`), `bsp?map=` and `gamenav?map=` (nartool, parts of 512 KB with `from=`, total in `X-Total`), `file?map=&kind=nav|navtxt|rides|links|poi`, `save` (POST JSON: nav in base64, rides, links, poi; the file before stays as `.bak`), `restore` (`.nav` and `.rides` to `.old`), `where` (touches `_editor`, returns `_where.txt`), `trouble?map=` (the `stuck:` and `blocked:` places of botassist.log since the map's mesh was last loaded).
+- Page: `bsp.js` (BSP v30: hull 0 for drawing with the light maps, clip hulls 1 and 3 for collisions as the engine does them), `gen.js` (gen_nav.py in JavaScript, same output line by line on ze_exodus, 2 s instead of 3 min; also fills only a hole and joins it to the mesh around), `mesh.js` (the mesh, its files, edits with undo, parts, routes, checks), `view.js` (WebGL), `app.js` (tools and panels).
+- Saves `<map>.nav` (version 5; hiding spots kept, approach and encounter data only where its areas still exist), `<map>.rides` (the `.navtxt`'s `deck` and `ride` lines, after a `version 5 bspsize N areas N` line: `LoadRides` reads it when the map has a `.nav` and the area count matches), `<map>.links`, `<map>.poi`. A `.navpack` (Export) is JSON with the four.
+- The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
+- `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
+
 ## Getting around (every mode)
 
 A shared change, because bots got caught on corners in every mode: `FindPath`, `NextWaypoint`, `WalkYaw`, `ClearYaw`, `FormationSpot`, `AreaAt`.

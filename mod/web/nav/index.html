@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Navigation Mesh Editor</title>
+<link rel="stylesheet" href="../shop/style.css">
+<link rel="stylesheet" href="nav.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Nav Mesh</h1>
+  <input id="map" type="text" list="maps" placeholder="Map name, like ze_exodus" spellcheck="false" autocomplete="off" aria-label="Map">
+  <datalist id="maps"></datalist>
+  <button id="open" type="button" class="btn">Open</button>
+  <span id="source" class="source"></span>
+  <span class="gap"></span>
+  <button id="undo" type="button" class="btn" title="Ctrl+Z" disabled>Undo</button>
+  <button id="redo" type="button" class="btn" title="Ctrl+Y" disabled>Redo</button>
+  <button id="live" type="button" class="btn" title="Shows you and the bots while you play this map">Live: off</button>
+  <button id="helpButton" type="button" class="btn">Help</button>
+  <button id="save" type="button" class="btn main" title="Ctrl+S" disabled>Save</button>
+</header>
+<main>
+  <nav id="tools" class="tools" aria-label="Tools"></nav>
+  <div id="stage" class="stage">
+    <canvas id="view" tabindex="0"></canvas>
+    <div id="labels" class="labels"></div>
+    <div id="box" class="box hidden"></div>
+    <div id="welcome" class="welcome">
+      <h2>Open a map to start</h2>
+      <p>Type a map's name above. Its current mesh loads with it: yours if you have one, the mod's, or the game's.</p>
+    </div>
+    <div id="busy" class="busy hidden"><span></span></div>
+    <div id="status" class="status"></div>
+  </div>
+  <aside id="panel" class="panel"></aside>
+</main>
+<div id="help" class="help hidden">
+  <div class="sheet">
+    <h2>How it works</h2>
+    <div class="cols">
+      <div>
+        <h3>Moving</h3>
+        <dl>
+          <dt>Right button + mouse</dt><dd>Look around</dd>
+          <dt>W A S D, Q E</dt><dd>Fly, down and up (Shift: faster)</dd>
+          <dt>Wheel</dt><dd>Closer and farther</dd>
+          <dt>Middle button + mouse</dt><dd>Slide</dd>
+          <dt>F</dt><dd>Go to what's selected</dd>
+        </dl>
+        <h3>Editing</h3>
+        <dl>
+          <dt>1 to 8</dt><dd>The tools</dd>
+          <dt>Shift + click, Shift + drag</dt><dd>Select several areas</dd>
+          <dt>Delete</dt><dd>Delete what's selected</dd>
+          <dt>Ctrl+Z, Ctrl+Y, Ctrl+S</dt><dd>Undo, redo, save</dd>
+        </dl>
+      </div>
+      <div>
+        <h3>What the bots see</h3>
+        <p>The mesh is a set of <b>areas</b>: flat rectangles where a bot can stand. A bot walks from one area to another only where they are <b>linked</b>. Floor with no area doesn't exist for them.</p>
+        <h3>A map with holes</h3>
+        <ol>
+          <li>Press <b>Generate</b> to make the whole mesh again, or use <b>Fill</b> and click the floor that has none.</li>
+          <li>Press <b>Check</b>: it lists the parts nothing joins, the links that go through walls and where the bots got stuck.</li>
+          <li>Join separate parts with <b>Jumps</b>: a jump, a drop, a ladder.</li>
+          <li>Try it with <b>Route</b>: click the start and the end.</li>
+          <li><b>Save</b>. Bots in a running match use it at once; the game's own zombies and bots, from the next match.</li>
+        </ol>
+      </div>
+    </div>
+    <button type="button" id="helpClose" class="btn main">Close</button>
+  </div>
+</div>
+<div id="toast" class="toast hidden" role="status"></div>
+<input id="file" type="file" class="hidden" multiple accept=".nav,.navtxt,.navpack,.links,.poi,.bsp">
+<script src="bsp.js"></script>
+<script src="gen.js"></script>
+<script src="mesh.js"></script>
+<script src="view.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

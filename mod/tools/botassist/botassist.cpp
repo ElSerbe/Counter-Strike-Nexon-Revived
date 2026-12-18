@@ -6582,6 +6582,7 @@ static bool IsEmptyHandler(void (*fn)())
 }
 
 #include "nav_tools.inl"
+#include "nav_live.inl"
 #include "sf_effects.inl"
 
 // ---------------------------------------------------------------- console: bot_stop, bot_resume, bot_team, bot_scramble
@@ -7287,6 +7288,7 @@ static void HookedStartFrame()
         }
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         NavToolsFrame();
+        NavLiveFrame();
         GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
         WbFrame();
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand

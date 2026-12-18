@@ -178,6 +178,24 @@ while you're online. **Publish online** on that page lists the map for every pla
 in the game's Studio browser and in the page's Online maps tab. A map someone downloaded can be passed on by their PC
 too, and a Studio room on another player's server downloads its map by itself.
 
+### Navigation mesh editor
+
+Bots only walk where a map's navigation mesh says there is floor. When a map's mesh has holes, or its parts aren't
+joined, you can fix it yourself: in the launcher, **More > Navigation mesh editor...** opens the editor in your
+browser. It shows the map in 3D with its mesh on top.
+
+- **Generate** makes the whole mesh again in a few seconds. **Fill** makes mesh only where you click.
+- **Draw**, **Split**, **Connect** and **Select** change areas by hand. **Jumps** adds jumps, drops and ladders
+  between parts. **Points** marks places the bots like or avoid.
+- **Check** lists the parts nothing joins, the places with no mesh under them and where the bots got stuck the last
+  time you played the map. **Route** shows the way a bot would take between two points.
+- **Save** writes to `Bin\botassist_nav` in the game's folder; the game's own files aren't touched, and **Back to the
+  original** undoes it. With **Live** on, you see yourself and the bots while you play, and bots use a saved mesh at
+  once.
+- **Export** makes one `.navpack` file to share; **Import** (or dropping the file on the page) loads one.
+
+Keep the launcher open while you edit. Studio maps aren't supported yet.
+
 ### What each mode gives
 
 Every finished match gives EXP and medals, and advances orders, bingo and Zombie Disaster Zone traits. On top of that

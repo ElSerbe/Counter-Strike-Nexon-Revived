@@ -288,5 +288,10 @@
  "The project's page: its code, the releases and the reported problems.": "프로젝트 페이지: 코드, 릴리스, 보고된 문제.",
  "Collects your logs and opens a bug report on GitHub.": "로그를 모아 GitHub에 버그 보고서를 엽니다.",
  "Talk with other players and the developers.": "다른 플레이어, 개발자와 이야기하세요.",
- "Helps keep the development going.": "개발을 이어 가는 데 도움이 됩니다."
+ "Helps keep the development going.": "개발을 이어 가는 데 도움이 됩니다.",
+ "Navigation mesh editor...": "내비게이션 메시 편집기...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "모든 맵에서 봇이 다니는 길을 3D로 그리고 고칩니다. 빈 곳을 채우고, 점프를 추가하고, 메시를 공유하세요. 브라우저에서 열립니다.",
+ "Navigation mesh editor": "내비게이션 메시 편집기",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "편집기 파일이 없습니다. 모드 파일을 확인하거나 모드를 업데이트하세요.",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "내비게이션 메시 편집기를 브라우저에서 열었습니다. 사용하는 동안 런처를 켜 두세요."
 }

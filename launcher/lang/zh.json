@@ -291,5 +291,10 @@
  "The project's page: its code, the releases and the reported problems.": "项目主页：代码、版本发布和已报告的问题。",
  "Collects your logs and opens a bug report on GitHub.": "收集你的日志并在 GitHub 上提交错误报告。",
  "Talk with other players and the developers.": "与其他玩家和开发者交流。",
- "Helps keep the development going.": "帮助开发持续进行。"
+ "Helps keep the development going.": "帮助开发持续进行。",
+ "Navigation mesh editor...": "导航网格编辑器...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "以 3D 方式绘制和修复机器人在任意地图上的路线：填补空缺、添加跳跃点、分享你的网格。在浏览器中打开。",
+ "Navigation mesh editor": "导航网格编辑器",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "缺少编辑器文件：请验证模组文件或更新模组。",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "导航网格编辑器已在浏览器中打开。使用期间请保持启动器开启。"
 }

@@ -288,5 +288,10 @@
  "The project's page: its code, the releases and the reported problems.": "Trang dự án: mã nguồn, các bản phát hành và các vấn đề đã báo.",
  "Collects your logs and opens a bug report on GitHub.": "Thu thập nhật ký và mở báo cáo lỗi trên GitHub.",
  "Talk with other players and the developers.": "Trò chuyện với người chơi khác và nhà phát triển.",
- "Helps keep the development going.": "Giúp việc phát triển tiếp tục."
+ "Helps keep the development going.": "Giúp việc phát triển tiếp tục.",
+ "Navigation mesh editor...": "Trình sửa lưới di chuyển...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Vẽ và sửa đường đi của bot trên mọi bản đồ ở dạng 3D: lấp chỗ trống, thêm điểm nhảy, chia sẻ lưới của bạn. Mở trong trình duyệt.",
+ "Navigation mesh editor": "Trình sửa lưới di chuyển",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "Thiếu tệp của trình sửa: hãy kiểm tra tệp của mod hoặc cập nhật mod.",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Trình sửa lưới di chuyển đã mở trong trình duyệt. Hãy để launcher mở khi dùng."
 }

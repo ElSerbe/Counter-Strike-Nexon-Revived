@@ -252,6 +252,21 @@ namespace CsnzLauncher
                 Process.Start("explorer.exe", "\"" + dir + "\"");
             });
 
+            more.Add("Navigation mesh editor...", "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.", () =>
+            {
+                try
+                {
+                    var g = Game();
+                    if (!GameLocator.IsGame(g))
+                        throw new Exception(Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."));
+                    if (!NavEditor.Available)
+                        throw new Exception(Lang.T("The editor's files are missing: use Verify the mod's files, or update the mod."));
+                    Process.Start(NavEditor.Start(g, Log));
+                    Log("Navigation mesh editor opened in your browser. Keep the launcher open while you use it.");
+                }
+                catch (Exception ex) { Log(ex.Message); DarkBox.Show(this, ex.Message, "Navigation mesh editor"); }
+            });
+
             more.Heading("Launcher");
             more.Add(() => settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off",
                      "The music the launcher plays from the game's files. The speaker at the top only stops it for now.", () =>
@@ -1549,6 +1564,12 @@ namespace CsnzLauncher
             // (Leftovers.CloseAfterGame starts it)
             if (args.Length == 2 && args[0] == "--close-leftovers")
                 Environment.Exit(Leftovers.Close(args[1], null) == 0 ? 0 : 1);
+            // the navigation mesh editor alone: --nav-editor <game folder> [key], its address in launcher-nav.txt
+            if (args.Length > 1 && args[0] == "--nav-editor")
+            {
+                File.WriteAllText(Path.Combine(Paths.Root, "launcher-nav.txt"), NavEditor.Start(args[1], null, args.Length > 2 ? args[2] : null));
+                System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+            }
             if (args.Length > 0 && args[0] == "--check")
             {
                 // a test without the window (written to launcher-check.txt): the game's folder, the patches' state and the latest release

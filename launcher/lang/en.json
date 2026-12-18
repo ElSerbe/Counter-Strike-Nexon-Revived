@@ -291,5 +291,10 @@
  "No": "No",
  "Logs  ▾": "Logs  ▾",
  "ON": "ON",
- "OFF": "OFF"
+ "OFF": "OFF",
+ "Navigation mesh editor...": "Navigation mesh editor...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.",
+ "Navigation mesh editor": "Navigation mesh editor",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "The editor's files are missing: use Verify the mod's files, or update the mod.",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Navigation mesh editor opened in your browser. Keep the launcher open while you use it."
 }

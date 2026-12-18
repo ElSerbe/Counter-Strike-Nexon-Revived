@@ -554,6 +554,14 @@ namespace CsnzLauncher
             return GameState.Partly;
         }
 
+        // a map's drawn links (botassist_nav\<map>.links) once the player has saved a mesh of his own for it with the navigation
+        // mesh editor (<map>.nav): they go with that mesh, so the mod's copy doesn't replace them and unpatching leaves them
+        static bool PlayersOwn(string bin, PatchList.Extra x)
+        {
+            return x.dst.StartsWith("botassist_nav/") && x.dst.EndsWith(".links") &&
+                   File.Exists(Path.Combine(bin, Path.ChangeExtension(x.dst.Replace('/', '\\'), ".nav")));
+        }
+
         public static void Apply(string game, Logger log)
         {
             var bin = Path.Combine(game, "Bin");
@@ -587,7 +595,7 @@ namespace CsnzLauncher
                 var kept = Path.Combine(Paths.KeptSettings, x.dst.Replace('/', '\\'));
                 if (!x.overwrite && !File.Exists(dst) && File.Exists(kept))
                     src = kept; // the player's settings from before an unpatch
-                if (!File.Exists(src) || (File.Exists(dst) && !x.overwrite))
+                if (!File.Exists(src) || (File.Exists(dst) && (!x.overwrite || PlayersOwn(bin, x))))
                     continue;
                 Directory.CreateDirectory(Path.GetDirectoryName(dst));
                 File.Copy(src, dst, true);
@@ -635,7 +643,7 @@ namespace CsnzLauncher
             foreach (var x in list.files)
             {
                 var dst = Path.Combine(bin, x.dst.Replace('/', '\\'));
-                if (!File.Exists(dst))
+                if (!File.Exists(dst) || PlayersOwn(bin, x))
                     continue;
                 if (!x.overwrite)
                 {

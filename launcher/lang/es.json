@@ -286,5 +286,10 @@
  "The project's page: its code, the releases and the reported problems.": "La página del proyecto: su código, las versiones y los problemas informados.",
  "Collects your logs and opens a bug report on GitHub.": "Reúne tus logs y abre un informe de fallo en GitHub.",
  "Talk with other players and the developers.": "Habla con otros jugadores y con los desarrolladores.",
- "Helps keep the development going.": "Ayuda a que el desarrollo siga adelante."
+ "Helps keep the development going.": "Ayuda a que el desarrollo siga adelante.",
+ "Navigation mesh editor...": "Editor de mallas de navegación...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Dibuja y arregla en 3D por dónde van los bots en cualquier mapa: rellena huecos, añade saltos y comparte tus mallas. Se abre en el navegador.",
+ "Navigation mesh editor": "Editor de mallas de navegación",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "Faltan los archivos del editor: usa Verificar los archivos del mod o actualiza el mod.",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Editor de mallas de navegación abierto en tu navegador. Deja el launcher abierto mientras lo uses."
 }

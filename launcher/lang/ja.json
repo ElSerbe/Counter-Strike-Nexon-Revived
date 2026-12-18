@@ -287,5 +287,10 @@
  "The project's page: its code, the releases and the reported problems.": "プロジェクトのページ：コード、リリース、報告された問題。",
  "Collects your logs and opens a bug report on GitHub.": "ログを集めてGitHubにバグ報告を作成します。",
  "Talk with other players and the developers.": "他のプレイヤーや開発者と話せます。",
- "Helps keep the development going.": "開発の継続を支えます。"
+ "Helps keep the development going.": "開発の継続を支えます。",
+ "Navigation mesh editor...": "ナビメッシュエディター...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "どのマップでもボットの通り道を3Dで描いて直せます。穴を埋め、ジャンプを追加し、メッシュを共有できます。ブラウザーで開きます。",
+ "Navigation mesh editor": "ナビメッシュエディター",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "エディターのファイルがありません。MODのファイルを確認するか、MODを更新してください。",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "ナビメッシュエディターをブラウザーで開きました。使用中はランチャーを開いたままにしてください。"
 }

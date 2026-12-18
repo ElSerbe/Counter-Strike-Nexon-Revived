@@ -1,0 +1,31 @@
+; jumps over gaps of ze_exodus.bsp (tools/botassist/gen_nav.py --gaps)
+point -3808 -496 38.03
+point -3808 -528 63.03
+point -3744 -848 38.03
+point -3744 -880 63.03
+point -3616 -640 38.03
+point -3616 -672 70.03
+point -3392 -672 38.03
+point -3392 -704 63.03
+point -3744 -848 38.03
+point -3712 -848 63.03
+point -3392 -784 38.03
+point -3360 -784 63.03
+point -3392 -784 38.03
+point -3392 -752 57.15
+point -3392 -608 38.03
+point -3392 -576 63.03
+point -3440 -832 38.03
+point -3440 -864 63.03
+point -3376 -880 38.03
+point -3408 -880 63.03
+link 0 1 jump oneway
+link 2 3 jump oneway
+link 4 5 jump oneway
+link 6 7 jump oneway
+link 8 9 jump oneway
+link 10 11 jump oneway
+link 12 13 jump oneway
+link 14 15 jump oneway
+link 16 17 jump oneway
+link 18 19 jump oneway

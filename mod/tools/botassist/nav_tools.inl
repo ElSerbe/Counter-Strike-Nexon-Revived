@@ -127,14 +127,14 @@ static bool NavFromText(const std::string& path, std::vector<unsigned char>& out
     return header && written == count && count > 0;
 }
 
-// The rides of a .navtxt mesh (its "deck" and "ride" lines, see FindPath), when the mesh loaded is that file's: not when the
-// map has a .nav in botassist_nav (saved with the game's editor: other areas), nor when the area count differs.
+// The rides of a .navtxt mesh (its "deck" and "ride" lines, see FindPath), when the mesh loaded is that file's: not when the area
+// count differs. A map with a .nav in botassist_nav has its rides in <map>.rides, the same lines (the launcher's mesh editor).
 static void LoadRides(const std::string& map)
 {
     g_navDecks.clear();
     g_navRides.clear();
-    std::string path = NavToolsDir() + map + ".navtxt";
-    if (FileThere(NavFileOf(map)) || !FileThere(path))
+    std::string path = NavToolsDir() + map + (FileThere(NavFileOf(map)) ? ".rides" : ".navtxt");
+    if (!FileThere(path))
         return;
     FILE* f = fopen(path.c_str(), "r");
     if (!f)
@@ -188,7 +188,7 @@ static void LoadRides(const std::string& map)
     fclose(f);
     if (!same)
     {
-        Log("%s: rides not loaded (the mesh isn't the .navtxt's: %u areas there, %u loaded)", path.c_str(), count,
+        Log("%s: rides not loaded (made for another mesh: %u areas there, %u loaded)", path.c_str(), count,
             (unsigned)g_navBaseAreas);
         return;
     }
@@ -365,7 +365,11 @@ static int HookedSaveNav(char* /* <game dir>\maps\<map>.nav */)
     if (ok)
     {
         if (g_gen.state != GEN_OFF)
+        {
             g_gen.state = GEN_OFF;
+            std::string rides = NavToolsDir() + map + ".rides"; // the mesh before's
+            MoveFileExA(rides.c_str(), (rides + ".bak").c_str(), MOVEFILE_REPLACE_EXISTING);
+        }
         g_nav.map.clear(); // the companions walk the new one from now on
     }
     return ok;

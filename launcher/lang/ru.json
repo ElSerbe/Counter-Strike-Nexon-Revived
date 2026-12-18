@@ -290,5 +290,10 @@
  "The project's page: its code, the releases and the reported problems.": "Страница проекта: код, версии и сообщения о проблемах.",
  "Collects your logs and opens a bug report on GitHub.": "Собирает ваши логи и открывает отчёт об ошибке на GitHub.",
  "Talk with other players and the developers.": "Общайтесь с другими игроками и разработчиками.",
- "Helps keep the development going.": "Помогает продолжать разработку."
+ "Helps keep the development going.": "Помогает продолжать разработку.",
+ "Navigation mesh editor...": "Редактор навигационных сеток...",
+ "Draw and fix the bots' way around any map, in 3D: fill the holes, add jumps, share your meshes. Opens in your browser.": "Рисуйте и исправляйте в 3D пути ботов на любой карте: заполняйте пробелы, добавляйте прыжки, делитесь сетками. Открывается в браузере.",
+ "Navigation mesh editor": "Редактор навигационных сеток",
+ "The editor's files are missing: use Verify the mod's files, or update the mod.": "Файлы редактора отсутствуют: проверьте файлы мода или обновите мод.",
+ "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Редактор навигационных сеток открыт в браузере. Не закрывайте лаунчер, пока работаете в нём."
 }
