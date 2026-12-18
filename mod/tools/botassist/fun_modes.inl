@@ -6,18 +6,22 @@
 // map_FunMode, which every fun map has, so each mode would list every fun map (the server refuses the wrong ones:
 // CRoomSettings::IsMapValid wants Fun_Subtype == the mode). Each gets a column of its own that nothing else reads, set
 // only on its map in MapList.csv: 95 (map_zombietouchdown) and 96 (season touchdown), Touchdown's (modes 46/47, no row,
-// no maps left), and 53 (ExtraInfo, empty everywhere).
+// no maps left), and 53 (ExtraInfo, empty everywhere). Zombie Touchdown (46, back 2026-12-18 on ordinary maps: see
+// modes/zombie_touchdown.inl) lists column 70 (map_ZombieShelter, which no mode uses; the game gave it 95).
 static void FunModeMapColumns(HMODULE ui)
 {
     static const struct
     {
         int mode, column;
         const char* name;
-    } modes[] = { { 10, 95, "Hidden (hd_harlem)" }, { 31, 96, "Fight Yard" }, { 34, 53, "Sudden Death (fun_suddendeath)" } };
+    } modes[] = { { 10, 95, "Hidden (hd_harlem)" },
+                  { 31, 96, "Fight Yard" },
+                  { 34, 53, "Sudden Death (fun_suddendeath)" },
+                  { 46, 70, "Zombie Touchdown" } };
     for (auto& m : modes)
     {
         int* entry = (int*)(GAMEUI_MODE_MAP_COLUMNS - 0x10000000 + (DWORD)ui) + m.mode;
-        if (!Readable(entry, 4) || (*entry != 62 && *entry != m.column))
+        if (!Readable(entry, 4) || (*entry != 62 && *entry != m.column && !(m.mode == 46 && *entry == 95)))
         {
             Log("FUN modes: GameUI's map column table isn't the expected one: mode %d's map list left as it is", m.mode);
             continue;

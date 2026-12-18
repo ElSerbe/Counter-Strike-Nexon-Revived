@@ -635,6 +635,12 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   0x10852ee3, 0x10852f16, 0x10852f7c; the code had 30 s), a C4 (models/w_c4.mdl, precached by SdPrecache) in the middle from 40 s that
   beeps and blows up at 60 s, when the game kills who is left (0x10851f90), one clip a gun (the box buys full ammo), the health kits put
   back when an arena starts. Arena records: rules +0x27c, 0x30 bytes each, +0 in play, +0x18 spawner, +0x2c clock messages left.
+- Zombie Touchdown (46, modes/zombie_touchdown.inl): the rules, the entities and the HUD's code are still in the game; its maps,
+  the flag's models, its sounds and the HUD's pictures are not. It plays on ordinary maps (MapList column 70): botassist puts
+  the flag's home (ztdspawn) half way from the T spawns to the CT spawns and the goal (ztdbreak, made a box with a model of the
+  game) a little before the CT spawns, opens the three missing models as models the game has, makes the T bots zombies (the
+  rules only do it for people) and moves the bots: zombies fetch the flag and take it to the goal, humans stand in the
+  carrier's way and bring a dropped flag home. Never seen running before 2026-12-18: untested.
 - "Fight by weapon" (`weaponTactics`, default on; weapon_tactics.inl): modes 0-7, Gun Deathmatch, Super Soldier and Fight Yard. The
   game's AttackState (0x112f34a0) has one combat range for every gun (CCSBot +0x37c0), unused from skill 0.66 up while the enemy is
   in sight, and only knows the M3 and XM1014 as shotguns (0x11314cd0); snipers are asked to the weapon (item vfunc 0x20c). WtKindOf

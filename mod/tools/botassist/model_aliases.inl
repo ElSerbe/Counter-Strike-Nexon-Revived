@@ -52,6 +52,7 @@ static void LoadFileOverrides()
 // copy, a native handle for the engine's own Seek/Tell/Size/Close. (Open slot 12, Close +0x34, Size +0x44, Read +0x5c
 // - nartool.cpp.)
 static void* g_fsSelf = nullptr;
+static const char* ZtdModelAlias(const char* name); // modes/zombie_touchdown.inl: the flag's models, gone from the game
 static void* HookedFsOpenForward(void* self, const char* name);
 typedef void(__fastcall* FsCloseFn)(void* self, void* edx, void* h);
 typedef unsigned int(__fastcall* FsSizeFn)(void* self, void* edx, void* h);
@@ -244,6 +245,8 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
                 return o;
         }
     std::string alias = ModelAlias(name);
+    if (alias.empty())
+        alias = ZtdModelAlias(name);
     if (alias.empty())
         return h;
     h = g_fsOpen(self, edx, alias.c_str(), options, pathID);

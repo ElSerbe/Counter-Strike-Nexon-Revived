@@ -5472,7 +5472,7 @@ static int RoomBotQuota(int team, const char* which)
     // the side asked for (RoomBotOf takes any free AI player), the emptier one when the game doesn't say.
     // (Partner: PtnWatch asks for each side itself)
     if (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_SS || GameMode() == MODE_PTN ||
-        GameMode() == MODE_BEAST || GameMode() == MODE_ITEM)
+        GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == 46 || GameMode() == 47)
     {
         int total = 0;
         EnterCriticalSection(&g_matchLock);
@@ -5484,7 +5484,9 @@ static int RoomBotQuota(int team, const char* which)
             return -1;
         // (Super Soldier keeps asking for CT while the list lasts: there the sides are simply kept even)
         // (Beast and Item Battle too: their bot manager asks for each side, and the room's list has them all on one)
-        bool even = GameMode() == MODE_SS || GameMode() == MODE_BEAST || GameMode() == MODE_ITEM;
+        // (Zombie Touchdown, 46/47: its "Bot" command asks for both sides until each has half the room)
+        bool even = GameMode() == MODE_SS || GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == 46 ||
+                    GameMode() == 47;
         int t = !even && team == 0 ? 1 : !even && team == 1 ? 2 : g_matchAdded[1] <= g_matchAdded[2] ? 1 : 2;
         g_matchAdded[t]++;
         Log("the game adds a bot (%s): %s, %d T and %d CT of %d", which, t == 1 ? "T (zombies)" : "CT (humans)",
@@ -6917,6 +6919,8 @@ static void CommandFile()
 
 #include "modes/zombie_war.inl"
 
+#include "modes/zombie_touchdown.inl" // Zombie Touchdown (46/47): the flag and the goal on ordinary maps, the bots
+
 #include "modes/zombie_escape.inl"
 
 struct WtMove // weapon_tactics.inl (bots that fight by their weapon): where to walk, or to stand
@@ -7267,6 +7271,7 @@ static void HookedStartFrame()
             ZB2Watch();
             ZConWatch();
             ZWarWatch();
+            ZtdWatch(); // modes/zombie_touchdown.inl: the flag's home and the goal placed, T bots made zombies
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
             HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
             RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush)
@@ -8845,7 +8850,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
                                   GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA || GameMode() == MODE_FY ||
-                                  GameMode() == MODE_SD))
+                                  GameMode() == MODE_SD || ZtdMode()))
                 {
                     if (GameMode() == MODE_ZCON)
                         ZConBotThink(fakeclient, st);
@@ -8859,6 +8864,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     bool setView = false, moved = false;
                     if (GameMode() == MODE_ZCON   ? ZConMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_ZWAR ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
+                        : ZtdMode()               ? ZtdMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_MA   ? MaMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_FY   ? FyMove(fakeclient, st, y, setView, f, sd, bt)

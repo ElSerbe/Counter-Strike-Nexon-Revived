@@ -135,7 +135,7 @@ static bool ZombieFleeMode()
 {
     int m = GameMode();
     return cfg.zombieFlee && ZombieMode(m) && !CoopMode() && m != MODE_ZOMBIE_GIANT && m != MODE_ZHE && m != MODE_ZCON &&
-           m != MODE_ZWAR && m != 11 && m != 13; // not Zombie Union: both teams have zombies and humans, so a zombie may
+           m != MODE_ZWAR && m != 46 && m != 47 && m != 11 && m != 13; // (Zombie Touchdown: ZtdMove) not Zombie Union: both teams have zombies and humans, so a zombie may
     // be a teammate (test 2026-12-11: bots backed into corners from their own zombies and shot at them); the stock
     // AI's team check plays it
 }
@@ -436,7 +436,7 @@ static bool ZombieCloaked(void* e, unsigned char* q)
 static bool ZombieCloakAimOnly(void* bot, float* aim, unsigned short& buttons)
 {
     int m = GameMode();
-    if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || m == MODE_ZWAR)))
+    if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || m == MODE_ZWAR || m == 46 || m == 47)))
         return false;
     unsigned char* p = (unsigned char*)PrivateOf(bot);
     if (!p || !Readable(p, 0x2170) || p[0x2166])
@@ -621,7 +621,7 @@ static bool ZombieCloakAim(void* bot, float* aim, unsigned short& buttons)
     if (ZombieCloakAimOnly(bot, aim, buttons))
         return true;
     int m = GameMode();
-    if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || m == MODE_ZWAR)))
+    if (!ZombieFleeMode() && !(cfg.zombieFlee && (m == MODE_ZCON || m == MODE_ZWAR || m == 46 || m == 47)))
         return false;
     ZombieStareFire(bot, aim, buttons);
     if (!g_roomOpts.watchBack)
