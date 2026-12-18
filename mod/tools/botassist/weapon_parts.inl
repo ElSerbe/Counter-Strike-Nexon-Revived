@@ -29,6 +29,7 @@ static PartCollectFn g_partActiveTramp, g_partPassiveTramp;
 static int g_partOn = -1;
 // PartStackKeep (the stacked parts rule, below): the % the strongest keeps, by the quality of its weapon (0..8)
 static float g_partStackKeep[9] = { 0.75f, 0.75f, 0.55f, 0.4f, 0.2f, 0.2f, 0.2f, 0.2f, 0.2f };
+static float g_partStackAddedKeep = 0.05f; // PartStackAddedKeep: an added weapon's part next to an original weapon's
 static int g_partNoLifestealGrade = 6; // PartNoLifestealGrade: lifesteal does nothing on Epic weapons and better
 static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
 static std::map<int, int> g_partGradeById, g_partGradeByInGame;
@@ -52,6 +53,7 @@ static void PartLoad()
     k = 0;
     for (char* p = strtok(keep, ", "); p && k < 9; p = strtok(nullptr, ", "), k++)
         g_partStackKeep[k] = (std::max)(0.0f, (std::min)(1.0f, (float)atof(p) / 100.0f));
+    g_partStackAddedKeep = (std::max)(0, (std::min)(100, (int)GetPrivateProfileIntA("BotAssist", "PartStackAddedKeep", 5, ini))) / 100.0f;
     char path[MAX_PATH];
     snprintf(path, sizeof(path), "%sbotassist_weapon_quality.txt", g_dir);
     if (FILE* f = fopen(path, "r"))
@@ -226,13 +228,18 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
     }
 }
 
-// Stacked parts (user, 2026-12-16): the parts of one kind add up (both slots of a weapon, and a passive one on every
-// carried weapon: two Health Up parts, two Power Up parts...). When a collection holds two or more of one kind, the
-// strongest of them keeps PartStackKeep % by its weapon's quality (user, 2026-12-16: 25% weaker on a Normal weapon,
-// 45% Advanced, 60% Premium, 80% on gold weapons and better), the others stay as they are.
+// Stacked parts (user, 2026-12-16, changed 2026-12-18): the parts of one kind add up (both slots of a weapon, and a
+// passive one on every carried weapon: two Health Up parts, two Power Up parts...). When a collection holds two or
+// more of one kind:
+//  - parts on weapons that had part slots in the game (100 in botassist_weapon_quality.txt) are never touched: the
+//    first rule weakened them too, which a player pointed out wasn't what the notes promised;
+//  - next to such a part, the parts on weapons this build gave slots to keep PartStackAddedKeep % of the part's full
+//    strength (5: the user's "95% less"), so an added weapon can't be carried just to double an original one's part;
+//  - when every one is on an added weapon, the old rule: the strongest keeps PartStackKeep % by its weapon's quality
+//    (25% weaker on a Normal weapon, 45% Advanced, 60% Premium, 80% on gold weapons and better), the others stay.
 // mp's sums collect the active parts and then the passive ones into the same vector, so the rule looks at the whole
-// vector each time: the record it weakened the time before is put back first, then the strongest is picked again.
-static struct { void* out; int type; int idx; double orig[3]; } g_partStack = { nullptr, 0, -1 };
+// vector each time: the records it weakened the time before are put back first, then it decides again.
+static struct { void* out; int type; int n; int idx[16]; double orig[16][3]; } g_partStack = { nullptr, 0, 0 };
 
 static double PartStrength(unsigned char* rec)
 {
@@ -240,36 +247,78 @@ static double PartStrength(unsigned char* rec)
     return *(int*)(rec + PART_REC_TYPE) == PART_MAXHEALTH ? a - 1.0 : fabs(a);
 }
 
+static void PartStackWeaken(unsigned char* begin, int i, float f)
+{
+    if (g_partStack.n >= 16 || f >= 1.0f)
+        return;
+    unsigned char* rec = begin + i * PART_REC_SIZE;
+    g_partStack.idx[g_partStack.n] = i;
+    memcpy(g_partStack.orig[g_partStack.n], rec + PART_REC_ARGS, sizeof(g_partStack.orig[0]));
+    g_partStack.n++;
+    PartScaleRecord(rec, f);
+}
+
 static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned char* begin, int count, int countBefore, void* out, int type)
 {
-    if (countBefore == 0 || g_partStack.out != out || g_partStack.type != type)
-        g_partStack.idx = -1; // a new collection
-    else if (g_partStack.idx >= 0 && g_partStack.idx < count)
-        memcpy(begin + g_partStack.idx * PART_REC_SIZE + PART_REC_ARGS, g_partStack.orig, sizeof(g_partStack.orig));
+    if (countBefore != 0 && g_partStack.out == out && g_partStack.type == type)
+        for (int k = 0; k < g_partStack.n; k++) // the same collection, longer now: as it was first
+            if (g_partStack.idx[k] < count)
+                memcpy(begin + g_partStack.idx[k] * PART_REC_SIZE + PART_REC_ARGS, g_partStack.orig[k], sizeof(g_partStack.orig[0]));
     g_partStack.out = out;
     g_partStack.type = type;
-    g_partStack.idx = -1;
-    if (count < 2 || type == PART_SELFDAMAGE)
+    g_partStack.n = 0;
+    if (count < 2 || count > 64 || type == PART_SELFDAMAGE)
         return;
+    // each part's weapon: its quality, and whether it had part slots in the game (its parts keep 100%)
+    int packed[64], originals = 0;
+    for (int i = 0; i < count; i++)
+    {
+        unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)(begin + i * PART_REC_SIZE));
+        packed[i] = w ? PartWeaponPacked(w) : -1;
+        if (packed[i] >= 0 && ((packed[i] >> 8) & 0xff) == 101)
+            originals++;
+    }
+    static int told = 0;
+    if (originals == count)
+        return; // every one on a weapon that always had parts: as the game made them
+    if (originals > 0)
+    {
+        int cut = 0;
+        for (int i = 0; i < count; i++)
+        {
+            int keep = packed[i] < 0 ? 0 : (packed[i] >> 8) & 0xff;
+            if (keep == 101)
+                continue;
+            // the part already holds its weapon's own % (PartScaleNew): down to PartStackAddedKeep of the whole part
+            int grade = packed[i] < 0 ? 4 : packed[i] & 0xff;
+            float own = keep > 0 ? (keep - 1) / 100.0f : g_partScale[grade >= 0 && grade <= 8 ? grade : 4];
+            if (own > g_partStackAddedKeep)
+                PartStackWeaken(begin, i, g_partStackAddedKeep / own), cut++;
+        }
+        if (told < 12 && cut)
+        {
+            told++;
+            Log("weapon parts: %d parts of type %d stack, %d on weapons that always had parts (untouched): the %d on added weapons keep "
+                "%.0f%% of the part", count, type, originals, cut, g_partStackAddedKeep * 100);
+        }
+        return;
+    }
     int best = 0;
     for (int i = 1; i < count; i++)
         if (PartStrength(begin + i * PART_REC_SIZE) > PartStrength(begin + best * PART_REC_SIZE))
             best = i;
     unsigned char* rec = begin + best * PART_REC_SIZE;
-    unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)rec);
-    int grade = w ? PartWeaponGrade(w) : -1;
+    int grade = packed[best] < 0 ? -1 : packed[best] & 0xff;
     float keep = g_partStackKeep[grade >= 0 && grade <= 8 ? grade : 4]; // (unknown: as a gold one)
     if (keep >= 1.0f)
         return;
-    memcpy(g_partStack.orig, rec + PART_REC_ARGS, sizeof(g_partStack.orig));
-    g_partStack.idx = best;
-    PartScaleRecord(rec, keep);
-    static int told = 0;
+    double before = *(double*)(rec + PART_REC_ARGS);
+    PartStackWeaken(begin, best, keep);
     if (told < 12)
     {
         told++;
-        Log("weapon parts: %d parts of type %d stack: the strongest (part %d, weapon grade %d, arg1 %.3f) keeps %.0f%%: %.3f", count,
-            type, *(int*)rec, grade, g_partStack.orig[0], keep * 100, *(double*)(rec + PART_REC_ARGS));
+        Log("weapon parts: %d parts of type %d stack, all on added weapons: the strongest (part %d, weapon grade %d, arg1 %.3f) keeps "
+            "%.0f%%: %.3f", count, type, *(int*)rec, grade, before, keep * 100, *(double*)(rec + PART_REC_ARGS));
     }
 }
 
