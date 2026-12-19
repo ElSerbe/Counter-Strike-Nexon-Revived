@@ -19,8 +19,8 @@ namespace CsnzLauncher
 {
     static class Catalog
     {
-        // empty until the list's repository exists: the launcher shows nothing of this then
-        static readonly string Owner = "", Repo = "mods";
+        // the list's repository (with no owner the launcher shows nothing of this)
+        static readonly string Owner = "ItsYuriil", Repo = "csnz-revived-mods";
         // for trying it without GitHub: a list on this PC (http://127.0.0.1:<port>/index.json)
         static readonly string Local = LocalList();
         public static bool Open => Owner.Length > 0 || Local != null;

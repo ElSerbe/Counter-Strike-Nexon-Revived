@@ -251,6 +251,9 @@ share. Changes are taken the next time you press Play; `Mods\README.txt` explain
 - **Maps made with Hammer** (3.5), J.A.C.K. or TrenchBroom: **More > Mods... > Map editor...** gets the game's textures and
   its own entities (`csnz.fgd`) ready for the editor, and compiles a `.map` into one of your mods with the compile tools you
   put in `<game>\MapEditor\tools` (VHLT, for example; not included).
+- **Mods by other players**: **More > Mods... > Get more mods...** has the ones players share. Getting a mod subscribes you
+  to it, so the launcher installs its new versions when it opens. To share yours, follow
+  [the guide](https://github.com/ItsYuriil/csnz-revived-mods/blob/main/GUIDE.md).
 - A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mod.
 
 ### Navigation mesh editor

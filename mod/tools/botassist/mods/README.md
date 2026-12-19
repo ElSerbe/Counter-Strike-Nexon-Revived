@@ -66,4 +66,4 @@ While your knife carries a custom weapon, the weapon selection shows its `name` 
 
 ## Files
 
-Today the models and sounds must already be in the game's files: the game's own, or the lost content (`Data\lostcso.nar`). The game reads no loose files, only `.nar` archives. Packing a mod's own files into a `.nar` that loads with it is the next step, and so are guns (hitscan and projectiles), shop items and scripts.
+A mod in `<game>\Mods` brings its own models, sounds and sprites in the folders `models`, `sound` and `sprites`: the launcher packs them for the game each time you press Play. They add to the game's files and never replace them. The game's own files and the lost content (`Data\lostcso.nar`) can be used too. Guns (hitscan and projectiles), shop items and scripts aren't possible yet.
