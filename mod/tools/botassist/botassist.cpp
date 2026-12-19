@@ -431,6 +431,7 @@ static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive
 static bool ZfActive(); // modes/zombie_files.inl
 static bool HideoutBossRoom(); // modes/hideout.inl
 static bool HideoutRefusesBot(const char* which); // modes/hideout.inl
+static bool TxRefusesBot(const char* which); // modes/scenario_tx.inl
 static void ChFrame(); // modes/challenge.inl
 static bool ZfGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons);
@@ -5470,7 +5471,7 @@ static int RoomBotQuota(int team, const char* which)
         return team;
     }
     LoadNav();
-    if (HideoutRefusesBot(which))
+    if (HideoutRefusesBot(which) || TxRefusesBot(which))
         return -1;
     UpdateMatchBots();
     FixUnionZombieRows(); // modes/zombie_union.inl: before a bot spawns as a zombie class the table lacks
@@ -6980,6 +6981,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 
 #include "modes/zombie_shelter.inl"
 #include "modes/zombie_files.inl"
+#include "modes/scenario_tx.inl" // Scenario TX (53): the room's AI players as players of the mode, their own paths on the blocks
 #include "modes/hideout.inl" // Hide-Out (41, 48, 55): the targets left alone, companions for the boss room
 
 static void GiveOrder(Order order, void* by); // (below)
@@ -7288,6 +7290,7 @@ static void HookedStartFrame()
             ZtdWatch(); // modes/zombie_touchdown.inl: the flag's home and the goal placed, T bots made zombies
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
             PhFrame();     // modes/prop_hunt.inl: the round, the hiders' choice of a prop
+            TxFrame();     // modes/scenario_tx.inl: the AI players join and play
             HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
             RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush)
             UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map

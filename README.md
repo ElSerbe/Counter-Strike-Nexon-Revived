@@ -207,6 +207,8 @@ map; you get your own copy to change.
 
 Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
 
+**Scenario TX** (new, please report how it goes): up to four players against monsters on a Studio map, with levels, gold, loot and skills that are kept between matches. It is in Create Room again and plays one of two maps of ours, Burnt City or Underground Lab, which are also samples to start a Studio map from. The room's AI players join as players and go with you.
+
 **Prop Hunt on the game's own maps** (new, please report how it goes): create a Prop Hunt room on Dust, Dust 2, Inferno, Aztec,
 Nuke, Train, Cobblestone, Italy, Office, Assault, Militia or Estate. The match plays on the real map, with crates, drums,
 chairs and other Studio props spread over it to hide among. They are also in the Studio map list and the sample maps as
