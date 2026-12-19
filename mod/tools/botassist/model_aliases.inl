@@ -247,6 +247,11 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
     std::string alias = ModelAlias(name);
     if (alias.empty())
         alias = ZtdModelAlias(name);
+    // the HUD's portrait is resource/Hud/Portrait/hud_<player model>, and the game has none for the VIP (model vip): an
+    // empty corner (#241). The only VIP's picture it has is the Scenario VIP's, scvip.
+    if (alias.empty() && name)
+        if (const char* at = strstr(name, "Portrait/hud_vip."))
+            alias = std::string(name, at - name) + "Portrait/hud_scvip." + (at + 17);
     if (alias.empty())
         return h;
     h = g_fsOpen(self, edx, alias.c_str(), options, pathID);

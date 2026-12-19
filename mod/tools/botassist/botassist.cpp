@@ -8608,6 +8608,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 }
 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
+#include "modes/zombie_pile.inl" // ...and climb on each other to a human they can't reach (human_ladder.inl: the moves)
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
@@ -8946,7 +8947,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
-                if (!scenario && ZombieBombMode(GameMode()))
+                if (!scenario && !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) && ZombieBombMode(GameMode()))
                     ZombieBombStep(fakeclient, st, v, aim, fwd, side, buttons);
                 if (monsters)
                 {
@@ -10247,8 +10248,16 @@ static void DecoderDiag()
         unsigned char** b = *(unsigned char***)(reg + 4);
         unsigned char** e = *(unsigned char***)(reg + 8);
         int n = b && e > b ? (int)(e - b) : 0;
-        if (n == last)
+        // only a list that is whole and has stopped growing: this runs on our own thread, and while the game was still
+        // filling it an empty entry threw (caught, but it took the session's crash dump from the real crash, #243)
+        static int seen = -1;
+        bool settled = n == seen;
+        seen = n;
+        if (n == last || !settled)
             return;
+        for (int i = 0; i < n; i++)
+            if (!b[i] || !*(void**)b[i])
+                return;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {

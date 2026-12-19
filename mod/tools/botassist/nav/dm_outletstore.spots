@@ -2,6 +2,12 @@
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
-vantage 361 195 1045 3 4
-vantage -149 -11 960 3 3
+vantage 361 195 1045 6 8
+vantage -152 1 960 6 7
+vantage -419 945 960 2 4
+vantage 245 566 960 2 4
+vantage 606 124 1138 2 4
+vantage 598 270 1031 2 4
+vantage -149 1194 968 2 4
 vantage -635 82 960 2 3
+vantage -407 1262 960 2 2

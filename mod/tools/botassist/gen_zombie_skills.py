@@ -10,7 +10,7 @@ evolution level, round), maps modes 0x18/0x29/0x2c/0x37 to 14 and 0x23/0x24/0x2b
 round 0, mode 14, mode 14 round 0 and finally mode 14 / level 0 / round 0. So rows for mode 14, round 0 and levels
 0..2 serve every zombie mode. Every column below must exist (a missing one throws and the game closes); Mode, Round,
 EvolveType and Trap's NumTrap are integers, the rest numbers. Columns come from the row converters (hw 0x26b0050..):
-times in seconds, distances in units, "...ReduceRate" a fraction taken off (0 none, 0.3 = 30 % less; buff field
+times in seconds, distances in units except the ones of METRES below, "...ReduceRate" a fraction taken off (0 none, 0.3 = 30 % less; buff field
 +0x104, clamped 0..1).
 
 Which class uses which skill (mp 0x1093da60, class: G skill [second skill]): 0 Regular: Crazy (berserk) - 1 Light:
@@ -19,6 +19,15 @@ Cloacking [JumpBuff] - 2 Heavy: Trap [ArmorUp] - 3 Psycho: Smoke [Heal] - 4 Vood
 Stiffen [Heal] - 10 Boomer: SelfDestruct [ArmorUp] - 11 Sting Finger: Penetration [JumpBuff] - 12 Revival
 [ShieldBuf] - 13 Telleport [ShieldBuf] - 14 Booster: Boost [JumpBuff] - 15 Bomb carrier: BombCreate [Crazy] -
 16 Flying: Flying [Crazy] - 17 Aksha: Fireball [Heal] - 21: Shield [Crazy].
+METRES: some columns are in metres, mp.dll multiplies them by 39.37 (0x1176e8c4) or divides the distance by it. They were
+written in units here until 2026-12-19, so those skills reached the whole map: Arachne's web held every human wherever it
+landed (#253: 200 m), her thread never pulled her (it ends within WireCloseMeter of the anchor: 50 m), Brutus held whom
+he caught 50 m ahead of him and his dogs bit from 60 m. Found by reading each skill's code: WebBomb 0x107f7fd0 /
+0x107fe9e0, WebShooter 0x107f78c0 / 0x107ff830, ViolentRush 0x107f82c0, DogShoot 0x107f7bb0 / 0x107feb40, ChargeSlash
+0x107fa210, Pile 0x1152afc0, Fireball 0x10924a30, and the touch damage of Crazy, Cloacking, Stiffen and Revival
+0x109468f0 (off here: 0).
+SlowSpeed (WebBomb) is a speed, not a share of one: the trap's own default is 100 (0x107ffee0).
+
 Nexon's values are unknown: these follow the wiki where it says something and are moderate guesses elsewhere.
 Usage: python gen_zombie_skills.py
 """
@@ -148,7 +157,7 @@ SKILLS = {
     "Rush": {"Cooltime": 15, "Endtime": 5, "Damage": 0, "DamageRadius": 0, "DamageHeight": 0, "HealthReduction": 0},
     # a coffin wall that slows humans around it
     "Pile": {"Cooltime": 15, "Lifetime": 15, "HP": (1000, 1500, 2000), "StompRange": 200, "StompSlow": 0.6,
-             "ArmorHealAmount": 100, "ArmorHealTick": 1, "ArmorHealRadius": 200, "TickSlow": 0.8,
+             "ArmorHealAmount": 100, "ArmorHealTick": 1, "ArmorHealRadius": 5, "TickSlow": 0.8,
              "KnockbackPower": 300},
     # a bat that grabs a human and pulls them in
     "Bat": {"Cooltime": 15, "Lifetime": 4, "PullPower": 350, "Speed": 600, "Radius": 40, "DamageTouch": 0},
@@ -168,24 +177,25 @@ SKILLS = {
     "BombCreate": {"CreateHP": 1000, "DropLimit": 3, "Damage": 0},
     "Flying": {"Cooltime": 15, "WingHP": 1000, "FlyingPower": 300, "FlyingPower2": 200, "JumpEnd": 3,
                "FlyGravity": 0.5, "FlySpeed": 300, "DiveSpeed": 800, "DiveLimit": 2, "DiveIgnoreKnockback": 1},
-    "Fireball": {"Cooltime": 15, "HP": 500, "Speed": 900, "Damage": 50, "DmgNeed": 0, "DmgDist": 150,
+    "Fireball": {"Cooltime": 15, "HP": 500, "Speed": 900, "Damage": 50, "DmgNeed": 0, "DmgDist": 4,
                  "KnockbackPower": 300, "KnockbackRatio": 1, "BuffEndTime": 3},
     "DogShoot": {"Cooltime": 20, "ShootAngle": 30, "ShootSpeed": 600, "ShootDelay": 0.5, "DogHealth": 500,
-                 "DogArmor": 0, "DogMoveSpeed": 300, "DogGravity": 1, "DogDamage": 20, "DogDamageDist": 60,
-                 "DogCycleTime": 1, "DogDuration": 10, "DogDetectRadius": 600, "DogActiveRadius": 400,
-                 "DogWaitRadius": 100, "BuffEndTime": 3},
-    "ViolentRush": {"Cooltime": 20, "Duration": 2, "RushSpeed": 600, "RushDamage": 50, "KnockBackMeter": 100,
-                    "KnockBackDamage": 20, "KnockBackPushPower": 500, "KnockBackUpPower": 200, "AirborneMeter": 100,
-                    "AirbornePower": 300, "FixMeter": 50, "StopAngle": 60, "CorrectRate": 0.5, "HoldAngle": 45,
-                    "HoldMeter": 50},
+                 "DogArmor": 0, "DogMoveSpeed": 300, "DogGravity": 1, "DogDamage": 20, "DogDamageDist": 1.8,
+                 "DogCycleTime": 1, "DogDuration": 10, "DogDetectRadius": 15, "DogActiveRadius": 20,
+                 "DogWaitRadius": 2.5, "BuffEndTime": 3},
+    "ViolentRush": {"Cooltime": 20, "Duration": 2, "RushSpeed": 600, "RushDamage": 50, "KnockBackMeter": 3,
+                    "KnockBackDamage": 20, "KnockBackPushPower": 500, "KnockBackUpPower": 200, "AirborneMeter": 3,
+                    "AirbornePower": 300, "FixMeter": 1.2, "StopAngle": 60, "CorrectRate": 0.5, "HoldAngle": 45,
+                    "HoldMeter": 1.8},
     "WebShooter": {"Cooltime": 15, "ShootDuration": 1, "ShootSpeed": 1500, "WireDuration": 3, "WireSpeed": 800,
-                   "WireCloseMeter": 50, "WireReduceMeter": 50, "WireReduceRatio": 0.5, "MaxMeter": 1000},
-    "WebBomb": {"Cooltime": 15, "ShootSpeed": 900, "ExplodeRadius": 200, "ExplodeDamage": 20, "SlowRadius": 200,
-                "SlowSpeed": 0.5, "SlowGravity": 1, "SlowDuration": 3, "BuffEndTime": 3},
+                   "WireCloseMeter": 1.5, "WireReduceMeter": 5, "WireReduceRatio": 0.5, "MaxMeter": 40},
+    # (3.8 m: the size of the web on the floor, models/zb5_za_webtrap.mdl, 150 units)
+    "WebBomb": {"Cooltime": 15, "ShootSpeed": 900, "ExplodeRadius": 3.8, "ExplodeDamage": 20, "SlowRadius": 3.8,
+                "SlowSpeed": 100, "SlowGravity": 1, "SlowDuration": 3, "BuffEndTime": 3},
     "Protect": {"Cooltime": 15, "GaugeMax": 100, "GaugeStart": 100, "GaugeUseTickTime": 0.1, "GaugeUsePerTick": 2,
                 "GaugeAddDelayTime": 2, "GaugeAddTickTime": 0.1, "GaugeAddPerTick": 1, "DamageReduceRate": 0.5,
                 "BuffEndTime": 3},
-    "ChargeSlash": {"Cooltime": 15, "UseDelay": 0.5, "MaxDistMeter": 300, "PullRadius": 200, "Damage": 50,
+    "ChargeSlash": {"Cooltime": 15, "UseDelay": 0.5, "MaxDistMeter": 8, "PullRadius": 4, "Damage": 50,
                     "PullPowerXY": 400, "PullPowerZ": 200, "EndDelay": 0.5, "BuffEndTime": 3},
     "Claw": {"Cooltime": 15, "FlyVel": 1200, "KillTime": 2, "Damage": 50, "Size": 1, "StartOffset": 20},
     "Confuse": {"Cooltime": 15, "Confusetime": 3, "ShootSpeed": 900, "ConfuseSequenceRunRadius": 200,
