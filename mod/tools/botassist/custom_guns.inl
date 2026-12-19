@@ -2,7 +2,7 @@
 // Guns of a mod's mod.json (custom_weapons.inl reads it), each riding on one of the classic guns, its "carrier". Unlike
 // the knives, the game keeps firing, reloading and drawing: the view models made for Counter-Strike 1.6 have their
 // animations in the same order as the game's own, so server and client play them by number as they are. What changes
-// while a player who chose the gun holds its carrier:
+// while a player holds the gun:
 //   - the models (pev viewmodel and weaponmodel), put back when the choice is undone;
 //   - the sound of the shots: client.dll plays the carrier's by name through the engine's event API (hw.dll's table,
 //     its PlaySound at +4: entity, origin, channel, sample, volume, attenuation, flags, pitch), replaced by ours. On the
@@ -14,9 +14,11 @@
 //     the game's throw and only changes what flies;
 //   - its "script": rules in mod.json (an event, conditions, actions), see mods/README.md. Data, not code: a mod can't run
 //     anything of its own.
-// Nothing is replaced for anyone else: a player chooses a gun (chat: /guns, /gun <id>; console: cw_give <id>) and from then
-// on the carriers they hold are that gun, until they choose another or the game's own.
-// Untested in game (2026-12-19).
+// A gun is an addition, never a change of the game's: what makes one is a mark on that weapon alone (g_cgTags, by its entity),
+// put when it's bought (the buy menu, a weapon set, /guns) or given (cw_give). So an AK-105 and an AK-47 are two weapons: buying one
+// with the other in hand drops it (the game sells no second weapon of the same in-game number, CgSwap), and a mod's gun stays what it
+// is when it's dropped and somebody else picks it up. A weapon nobody bought as a mod's is the game's own.
+// Untested in game (2026-12-20).
 struct CgCarrier
 {
     const char* name; // in mod.json
@@ -85,23 +87,32 @@ struct CgDef
     std::vector<CgRule> rules;
     CsShotPtr shot[2]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets
     float reloadTime = 0;
-    std::string reloadName;
+    std::string reloadName, world; // world: its model on the ground
     int reloadAnim = -1;
 };
 static std::vector<CgDef> g_cgDefs;
-static bool g_miKeep = false; // a purchase of ours (mod_items.inl): the choice stays
+static int g_cgWant = -1; // the gun a purchase of ours is for (mod_items.inl): one that isn't an item
+
+// the weapons that are a mod's, by their entity. "": one of the game's, looked at already
+struct CgTag
+{
+    int serial = 0;
+    std::string id;
+    bool filled = false;  // its first magazine was made ours
+    void* box = nullptr;  // the box on the ground whose model was set
+};
+static std::unordered_map<void*, CgTag> g_cgTags;
 
 struct CgPlayer
 {
-    std::string name;                // whose choices these are
-    std::string choice[CG_CARRIERS]; // by carrier: the gun's id ("": the game's own)
-    bool item[CG_CARRIERS] = {};     // chosen by buying its item (mod_items.inl): buying the plain carrier undoes it
+    std::string name;                // who this is
     int def = -1;                    // the custom gun in hand now
+    bool alive = false;
+    float aliveAt = -100;
     void* weapon = nullptr;
     int clip = -1, reload = 0;
     float punch[3] = {};
-    std::string ownView, ownPlayer;            // the carrier's models, as the game set them
-    std::vector<std::pair<void*, int>> filled; // the weapons whose first magazine was made ours (and their edict's serial)
+    std::string ownView, ownPlayer; // the carrier's models, as the game set them
     std::map<const CgRule*, int> count;
     std::map<const CgRule*, float> last;
     float nextShot[2] = {}, reloadEnd = 0, idleAt = 0; // a gun with its own shots
@@ -228,6 +239,9 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.shot[0] = CsRead(w.get("shot"), d.id, 0);
     g.shot[1] = CsRead(w.get("altShot"), d.id, 0);
     g.reloadTime = CgNum(s, "reloadTime", 0, 0, 20);
+    g.world = w.str("worldModel");
+    for (auto& ch : g.world)
+        ch = ch == '\\' ? '/' : ch;
     std::vector<std::string> reload = CwStrings(w.get("reload"));
     g.reloadName = reload.empty() ? "" : reload[0];
     for (auto& old : g_cgDefs)
@@ -254,16 +268,6 @@ static bool CgOn()
     return !g_cgDefs.empty();
 }
 
-// all but the choices, which last until the game is closed
-static void CgForget(CgPlayer& p)
-{
-    CgPlayer fresh;
-    fresh.name = p.name;
-    for (int i = 0; i < CG_CARRIERS; i++)
-        fresh.choice[i] = p.choice[i];
-    p = fresh;
-}
-
 // the mods are read again: nothing may keep pointing into the old list
 static void CgClear()
 {
@@ -271,7 +275,7 @@ static void CgClear()
     g_cgLater.clear();
     g_cgFires.clear();
     for (auto& p : g_cgPlayers)
-        CgForget(p);
+        p = CgPlayer();
 }
 
 static std::vector<std::vector<std::string>*> CgSounds(CgDef& g)
@@ -327,6 +331,8 @@ static void CgReadAnims(CgDef& g)
 static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again)
 {
     int ready = 0;
+    if (!again)
+        g_cgTags.clear(); // (a new map: no weapon of the last one is left)
     for (auto& g : g_cgDefs)
     {
         CwDef& d = g.base;
@@ -346,6 +352,12 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
                 Log("custom guns: '%s': %s isn't in the game's files (others see the %s)", d.id.c_str(), d.playerModel.c_str(),
                     d.carrier.c_str());
                 d.playerModel.clear();
+            }
+            if (!g.world.empty() && !GameFileExists(g.world.c_str()))
+            {
+                Log("custom guns: '%s': %s isn't in the game's files (on the ground it looks like the %s)", d.id.c_str(), g.world.c_str(),
+                    d.carrier.c_str());
+                g.world.clear();
             }
             for (auto* list : CgSounds(g))
                 for (size_t k = 0; k < list->size();)
@@ -369,6 +381,8 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
         model(CwIntern(d.viewModel));
         if (!d.playerModel.empty())
             model(CwIntern(d.playerModel));
+        if (!g.world.empty())
+            model(CwIntern(g.world));
         for (auto* list : CgSounds(g))
             for (auto& s : *list)
                 sound(CwIntern(s));
@@ -386,24 +400,107 @@ static int CgSerial(void* edict)
     return edict && Readable((unsigned char*)edict + 4, 4) ? *(int*)((unsigned char*)edict + 4) : 0;
 }
 
-// the custom gun that `weapon` is in the hands of player index i (-1: none)
+static void* CgEdict(unsigned char* weapon)
+{
+    unsigned char* pev = weapon && Readable(weapon + 8, 4) ? *(unsigned char**)(weapon + 8) : nullptr;
+    return pev && Readable(pev + EV_CONTAINING_ENTITY, 4) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+}
+
+static CgTag* CgTagOf(void* edict)
+{
+    auto it = edict ? g_cgTags.find(edict) : g_cgTags.end();
+    return it != g_cgTags.end() && it->second.serial == CgSerial(edict) ? &it->second : nullptr;
+}
+
+static void CgMark(unsigned char* weapon, const std::string& id)
+{
+    if (void* e = CgEdict(weapon))
+    {
+        CgTag t;
+        t.serial = CgSerial(e);
+        t.id = id;
+        g_cgTags[e] = t;
+    }
+}
+
+// whether a weapon is of a carrier's class (all the game's grenades are of one: the HE only)
+static bool CgIsCarrier(unsigned char* weapon, int carrier)
+{
+    unsigned char* pev = weapon && Readable(weapon + 8, 4) ? *(unsigned char**)(weapon + 8) : nullptr;
+    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    return cls && !strcmp(cls, g_cgCarriers[carrier].cls) &&
+        (g_cgCarriers[carrier].slot != 4 || (Readable(weapon + WPN_GREN_TYPE, 4) && *(int*)(weapon + WPN_GREN_TYPE) == GREN_HE));
+}
+
+// the custom gun that `weapon` is (-1: none)
 static int CgDefOf(int i, unsigned char* weapon)
 {
     if (i < 1 || i > 64 || !weapon || !CgOn())
         return -1;
-    unsigned char* pev = Readable(weapon + 8, 4) ? *(unsigned char**)(weapon + 8) : nullptr;
-    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
-    if (!cls)
-        return -1;
-    for (int c = 0; c < CG_CARRIERS; c++)
-        if (!g_cgPlayers[i].choice[c].empty() && !strcmp(cls, g_cgCarriers[c].cls))
-        {
-            if (g_cgCarriers[c].slot == 4 && (!Readable(weapon + WPN_GREN_TYPE, 4) || *(int*)(weapon + WPN_GREN_TYPE) != GREN_HE))
-                return -1; // another of the game's grenades: they're all of this class
-            int d = CgFind(g_cgPlayers[i].choice[c]);
-            return d >= 0 && g_cgDefs[d].base.ready && g_cgDefs[d].carrier == c ? d : -1;
-        }
-    return -1;
+    CgTag* t = CgTagOf(CgEdict(weapon));
+    int d = t && !t->id.empty() ? CgFind(t->id) : -1;
+    return d >= 0 && g_cgDefs[d].base.ready && CgIsCarrier(weapon, g_cgDefs[d].carrier) ? d : -1;
+}
+
+// what somebody carries of a carrier's class
+static unsigned char* CgHeld(void* e, int carrier)
+{
+    unsigned char* p = e ? (unsigned char*)PrivateOf(e) : nullptr;
+    unsigned char* w = p && Readable(p, 0x2170) ? ItemHandle(p + PLAYER_ITEMS + 16 * g_cgCarriers[carrier].slot) : nullptr;
+    for (int n = 0; w && n < 16; n++, w = ItemHandle(w + ITEM_NEXT))
+        if (CgIsCarrier(w, carrier))
+            return w;
+    return nullptr;
+}
+
+// Would the game sell that in-game weapon to this player now? What its own purchase asks (mp.dll 0x113eb3a0), before anything is
+// dropped for it: the buy zone and time (0x114b2c10, which tells the player why not), the weapon, the money.
+static const DWORD MP_CAN_BUY = 0x114b2c10, MP_CAN_HAVE = 0x114b2670, MP_MONEY_OF = 0x114b76d0;
+static bool CgWouldSell(void* player, int weapon, bool* poor)
+{
+    typedef int(__fastcall * AskFn)(void* player, void* edx, int);
+    typedef int(__fastcall * MoneyFn)(void* player, void* edx);
+    typedef int(__fastcall * PriceFn)(void* rules, void* edx, void* player, int weapon);
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec };
+    *poor = false;
+    __try
+    {
+        for (DWORD fn : { MP_CAN_BUY, MP_CAN_HAVE })
+            if (!Readable((void*)(fn + g_mpDelta), 3) || memcmp((void*)(fn + g_mpDelta), code, 3))
+                return false;
+        void* rules = *(void**)(MP_GAMERULES + g_mpDelta);
+        if (!rules || !(((AskFn)(MP_CAN_BUY + g_mpDelta))(player, nullptr, 1) & 0xff) ||
+            !(((AskFn)(MP_CAN_HAVE + g_mpDelta))(player, nullptr, weapon) & 0xff))
+            return false;
+        if (((unsigned char*)player)[0x18b4]) // (a weapon set, or the mode gives it: free)
+            return true;
+        int price = (*(PriceFn*)(*(char**)rules + 0x400))(rules, nullptr, player, weapon);
+        *poor = ((MoneyFn)(MP_MONEY_OF + g_mpDelta))(player, nullptr) < price;
+        return !*poor;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+// The game refuses a second weapon of the same in-game number ("you already own that weapon"), and a mod's gun has its carrier's. So
+// the one carried is dropped first, as the game does with any other. False: it stays, and nothing is sold
+static bool CgSwap(void* e, int carrier, int weapon)
+{
+    void* p = PrivateOf(e);
+    bool poor = false;
+    if (!p || g_dropFailLevel == g_nav.level)
+        return false;
+    if (!CgWouldSell(p, weapon, &poor))
+    {
+        if (poor)
+            ShPrintAs(e, 3, "You don't have enough money.\n");
+        return false;
+    }
+    if (!CallDropSlot(p, g_cgCarriers[carrier].slot))
+        g_dropFailLevel = g_nav.level;
+    return !CgHeld(e, carrier);
 }
 
 // what a reload fills up to: ours for a custom gun's holder
@@ -862,14 +959,12 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     s.ownView.clear();
     s.ownPlayer.clear();
     s.reload = *(int*)(w + CG_WPN_IN_RELOAD);
-    std::pair<void*, int> key(w, CgSerial(*(void**)(*(unsigned char**)(w + 8) + EV_CONTAINING_ENTITY)));
-    if (g.magazine > 0 && std::find(s.filled.begin(), s.filled.end(), key) == s.filled.end())
+    CgTag* tag = CgTagOf(CgEdict(w));
+    if (g.magazine > 0 && tag && !tag->filled)
     {
         if (clip == CgOwnMaxClip(w)) // a new one: its first magazine is ours too
             clip = g.magazine;
-        if (s.filled.size() >= 16)
-            s.filled.erase(s.filled.begin());
-        s.filled.push_back(key);
+        tag->filled = true;
     }
     s.clip = clip;
     s.reloadEnd = 0;
@@ -887,6 +982,58 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     if (reports++ < 40)
         Log("custom guns: '%s' holds the %s (on %s, clip %d)", String(F<int>(Vars(e), EV_NETNAME)), g.base.name.c_str(),
             g_cgCarriers[g.carrier].cls, clip);
+}
+
+// A weapon nobody marked is the game's own. But for a primary weapon that comes with the spawn when the last one bought was a mod's
+// (player +0x1c1c): a mode that gives it back by its class.
+static std::string MiGunOf(int item);
+static void CgLookAt(void* e, int i, unsigned char* p)
+{
+    CgPlayer& s = g_cgPlayers[i];
+    bool alive = Alive(e);
+    if (alive && !s.alive)
+        s.aliveAt = Now();
+    s.alive = alive;
+    unsigned char* w = alive ? ItemHandle(p + PLAYER_ITEMS + 16) : nullptr;
+    void* it = CgEdict(w);
+    if (!it || CgTagOf(it))
+        return;
+    std::string id;
+    if (Now() - s.aliveAt < 2)
+        id = MiGunOf(*(int*)(p + 0x1c1c));
+    int d = id.empty() ? -1 : CgFind(id);
+    bool back = d >= 0 && g_cgDefs[d].base.ready && CgIsCarrier(w, g_cgDefs[d].carrier);
+    CgMark(w, back ? id : "");
+    if (back)
+        Log("custom guns: '%s' has the %s back", s.name.c_str(), g_cgDefs[d].base.name.c_str());
+}
+
+// the mods' guns on the ground: their own model, on the box that holds them
+static void CgGroundFrame()
+{
+    for (auto it = g_cgTags.begin(); it != g_cgTags.end();)
+    {
+        void* e = it->first;
+        CgTag& t = it->second;
+        if (CgSerial(e) != t.serial || !PrivateOf(e))
+        {
+            it = g_cgTags.erase(it);
+            continue;
+        }
+        ++it;
+        int d = t.id.empty() ? -1 : CgFind(t.id);
+        if (d < 0 || g_cgDefs[d].world.empty())
+            continue;
+        void* owner = F<void*>(Vars(e), 0x1bc);
+        const char* cls = owner && Readable(owner, 4) && PrivateOf(owner) ? ClassName(owner) : nullptr;
+        if (!cls || strcmp(cls, "weaponbox"))
+            t.box = nullptr;
+        else if (t.box != owner)
+        {
+            t.box = owner;
+            (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(owner, CwIntern(g_cgDefs[d].world));
+        }
+    }
 }
 
 static void CgPlayerFrame(void* e, int i)
@@ -1013,8 +1160,9 @@ static void CgFrame()
         CgPlayer& s = g_cgPlayers[i];
         if (!e)
         {
-            s.def = -1; // (the choices stay for when they're back on the next map)
+            s.def = -1;
             s.weapon = nullptr;
+            s.alive = false;
             continue;
         }
         const char* name = String(F<int>(Vars(e), EV_NETNAME));
@@ -1023,10 +1171,13 @@ static void CgFrame()
             s = CgPlayer();
             s.name = name;
         }
+        unsigned char* p = (unsigned char*)PrivateOf(e);
+        if (!Readable(p, 0x2170))
+            continue;
+        CgLookAt(e, i, p);
         CgPlayerFrame(e, i);
         if (e != you)
             continue;
-        unsigned char* p = (unsigned char*)PrivateOf(e);
         for (int slot : { 1, 2, 4 })
         {
             unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * slot);
@@ -1036,6 +1187,7 @@ static void CgFrame()
         }
     }
     CgScriptsFrame();
+    CgGroundFrame();
 }
 
 static void SafeCgFrame()
@@ -1055,42 +1207,39 @@ static void SafeCgFrame()
 
 // ---- choosing one
 // buy: as bought in the game (its buy zone, time and money); else given at once (cw_give, to try it)
+static int MiNumberOf(const std::string& id); // mod_items.inl: the gun's item, 0 when it isn't one
 static void CgChoose(void* e, int d, bool buy)
 {
     int i = CwIndex(e);
-    if (!i)
+    if (!i || !Alive(e))
         return;
-    const CgDef& g = g_cgDefs[d];
-    const CgCarrier& c = g_cgCarriers[g.carrier];
-    const char* who = String(F<int>(Vars(e), EV_NETNAME));
-    if (who && g_cgPlayers[i].name != who)
+    std::string id = g_cgDefs[d].base.id, title = g_cgDefs[d].base.name;
+    int k = g_cgDefs[d].carrier;
+    const CgCarrier& c = g_cgCarriers[k];
+    unsigned char* had = CgHeld(e, k);
+    if (had && CgDefOf(i, had) == d)
     {
-        g_cgPlayers[i] = CgPlayer();
-        g_cgPlayers[i].name = who;
-    }
-    g_cgPlayers[i].choice[g.carrier] = g.base.id;
-    g_cgPlayers[i].item[g.carrier] = false;
-    bool has = SlotClass(e, c.slot) == c.cls;
-    if (!has && Alive(e))
-    {
-        if (buy)
-        {
-            g_miKeep = true; // (the carrier itself, for this gun)
-            BuyAs(e, c.item);
-            g_miKeep = false;
-        }
-        else if (c.slot == 4 || FreeSlot(e, c.slot))
-            GiveItem(PrivateOf(e), c.cls);
-        has = SlotClass(e, c.slot) == c.cls;
-    }
-    if (has)
         FakeCommand(e, c.cls); // in hand
-    std::string own = c.name;
-    for (auto& ch : own)
-        ch = (char)toupper((unsigned char)ch);
-    ShPrintAs(e, 3, ("From now on, every " + own + " you carry is the " + g.base.name + "." +
-                     (has ? "" : " You don't have one yet: buy it, or choose it again in a buy zone.") + "\n").c_str());
-    Log("custom guns: '%s' chooses %s (%s)", who ? who : "", g.base.id.c_str(), has ? "carries it" : "not bought");
+        return;
+    }
+    if (buy) // (mod_items.inl, MiBefore: the one carried is dropped when it has to, and the new one marked)
+    {
+        int item = MiNumberOf(id);
+        g_cgWant = d;
+        BuyAs(e, item ? item : c.item);
+        g_cgWant = -1;
+    }
+    else if (c.slot == 4 ? !had : FreeSlot(e, c.slot))
+        GiveItem(PrivateOf(e), c.cls);
+    unsigned char* w = CgHeld(e, k);
+    if (w && w != had && CgDefOf(i, w) != d) // (given, or the purchase's hook isn't in)
+        CgMark(w, id);
+    bool has = w && CgDefOf(i, w) == d;
+    if (has)
+        FakeCommand(e, c.cls);
+    else if (!buy && c.slot == 4 && had)
+        ShPrintAs(e, 3, "Throw the grenade you carry first.\n");
+    Log("custom guns: '%s' chooses %s (%s)", String(F<int>(Vars(e), EV_NETNAME)), id.c_str(), has ? "carries it" : "not bought");
 }
 
 static std::vector<int> CgList(int group)
@@ -1106,7 +1255,7 @@ static std::vector<int> CgList(int group)
 static void CgMenu(void* e, CgPlayer& s)
 {
     std::string t;
-    int keys = (1 << 9) | (1 << 8);
+    int keys = 1 << 9;
     s.menu = true;
     if (CgList(-1).size() > 7 && s.group < 0)
     {
@@ -1137,19 +1286,13 @@ static void CgMenu(void* e, CgPlayer& s)
             keys |= 1 << 7;
         }
     }
-    t += "\n9. The game's own guns\n0. Close";
+    t += "\n0. Close";
     ShMenuText(e, keys, t.c_str());
 }
 
 static void CgMenuKey(void* player, CgPlayer& s, int key)
 {
-    if (key == 9)
-    {
-        for (auto& x : s.choice)
-            x.clear();
-        ShPrintAs(player, 3, "Your guns are the game's own again.\n");
-    }
-    else if (CgList(-1).size() > 7 && s.group < 0)
+    if (CgList(-1).size() > 7 && s.group < 0)
     {
         if (key >= 1 && key <= 7)
         {

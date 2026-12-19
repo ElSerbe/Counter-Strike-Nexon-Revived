@@ -8,6 +8,7 @@
 static const DWORD MP_BUY_ITEM = 0x113f21a0;
 typedef int(__cdecl* BuyItemFn)(void* player, const char* cmd);
 static BuyItemFn g_buyItem = nullptr;
+static bool CgOn(); // custom_guns.inl
 static bool MiAny(); // mod_items.inl: the weapons of the mods, sold as what they ride on
 static int MiBuy(void* player, const char* cmd);
 static int MiCarried(void* e, int slot, int weapon, int item);
@@ -176,7 +177,7 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
 static void GradeHookFrame()
 {
     static DWORD done = 0;
-    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty() && !MiAny()))
+    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty() && !MiAny() && !CgOn()))
         return;
     done = g_mpDelta + 1;
     unsigned char* fn = (unsigned char*)(MP_BUY_ITEM + g_mpDelta);

@@ -1675,14 +1675,14 @@ namespace CsnzLauncher
                 File.WriteAllText(Path.Combine(Paths.Root, "launcher-nav.txt"), NavEditor.Start(args[1], null, args.Length > 2 ? args[2] : null));
                 System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
             }
-            // the mods alone: --mods <game folder> [file to install, or a 1.6 skin [name]], what it said in launcher-mods.txt
+            // the mods alone: --mods <game folder> [file to install, or a 1.6 skin [name [replace]]], what it said in launcher-mods.txt
             if (args.Length > 1 && args[0] == "--mods")
             {
                 var said = new System.Collections.Generic.List<string>();
                 try
                 {
                     if (args.Length > 2 && Mods.IsSkin(args[2]))
-                        Mods.ImportSkin(args[1], args[2], args.Length > 3 ? args[3] : Mods.SkinName(args[2]), said.Add);
+                        Mods.ImportSkin(args[1], args[2], args.Length > 3 ? args[3] : Mods.SkinName(args[2]), said.Add, args.Length > 4 && args[4] == "replace");
                     else if (args.Length > 2)
                         Mods.Install(args[1], args[2], said.Add);
                     Mods.Pack(args[1], said.Add);

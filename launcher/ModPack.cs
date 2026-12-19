@@ -14,12 +14,13 @@ namespace CsnzLauncher
     // ------------------------------------------------------------ what the game and the server get from the mods (Mods.cs)
     // The game reads nothing loose, only .nar archives, so before the server starts Pack() puts the mods' files (all but the
     // music) in <game>\Data\custommods.nar, which botassist mounts after the game's folders (custom_files.inl): the game's own
-    // files win, a mod adds and never replaces. The files go stored, not compressed; the format is in mod/tools/nar_index.py.
+    // files win, a mod adds. One that wants to change how something of the game looks or sounds says so in its mod.json ("replace"),
+    // and botassist gives the game that file instead: the game's archives are never touched. The files go stored, not compressed; the format is in mod/tools/nar_index.py.
     // The maps' rows for the room window, their names and their numbers go to the server's Data\CustomMaps.json
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 2; // raised when what Pack writes changes
+        const int PackVersion = 3; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -80,6 +81,7 @@ namespace CsnzLauncher
                 CheckWads(game, items, maps, log);
                 foreach (var map in maps)
                     Dress(map, items);
+                PackSwaps(mods, items, log);
                 bool listed = true;
                 try { PackItems(game, mods, items, log); } // ModItems.cs: their weapons and looks, in the inventory
                 catch (Exception ex)
@@ -156,6 +158,37 @@ namespace CsnzLauncher
                 }
                 items[name] = item;
             }
+        }
+
+        // ---- "replace" in mod.json: { "models/v_ak47.mdl": "models/mods/x/v_ak47.mdl" }, the game's file and the one shown instead
+        static bool SwapFile(string file, string with) =>
+            new[] { file, with }.All(n => Regex.IsMatch(n, @"^[ -~]{1,120}$") && !n.Contains("..") && Roots.TryGetValue(n.Split('/')[0], out var kinds) &&
+                n.Split('/')[0] != "maps" && kinds.Contains(Path.GetExtension(n))) && Path.GetExtension(file) == Path.GetExtension(with) && file != with;
+
+        static void PackSwaps(List<Mod> mods, Dictionary<string, Item> items, Logger log)
+        {
+            var swaps = new Dictionary<string, string>();
+            foreach (var m in mods)
+            {
+                if (!m.Json.TryGetValue("replace", out var all) || !(all is Dictionary<string, object> list))
+                    continue;
+                foreach (var kv in list)
+                {
+                    string file = Slash(kv.Key).ToLowerInvariant(), with = Slash(kv.Value as string ?? "").ToLowerInvariant();
+                    if (!SwapFile(file, with))
+                        log("Mod " + m.Name + ": \"replace\" can't show " + with + " in place of " + file + ".");
+                    else if (swaps.ContainsKey(file))
+                        log("Mod " + m.Name + ": another mod replaces " + file + " too, that one is used.");
+                    else
+                        swaps[file] = with;
+                }
+            }
+            if (swaps.Count == 0)
+                return;
+            var files = swaps.Select(s => (object)new Dictionary<string, object> { { "file", s.Key }, { "with", s.Value } }).ToList();
+            items["csnzmods/replace.json"] = new Item
+            { Name = "csnzmods/replace.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "files", files } })) };
+            log("Mods: " + swaps.Count + " of the game's files are shown as the mods' have them.");
         }
 
         static MapInfo ReadMap(Mod m, Item item, HashSet<string> official, Logger log, out string why)

@@ -9,12 +9,17 @@
 // Several mods with songs for the same track: all of them take turns. The game's files aren't touched; the folders are
 // read again each time a track starts.
 // The rest (maps, models, sounds...): the launcher packs it into Data\custommods.nar (launcher/Mods.cs), mounted as
-// /custommods/ after the game's folders, like the lost content's (lost_content.inl): the game's own files win.
+// /custommods/ after the game's folders, like the lost content's (lost_content.inl): the game's own files win. A mod that wants
+// to change one of the game's says so in mod.json ("replace": { "models/v_ak47.mdl": "models/mods/x/v_ak47.mdl" }); the launcher
+// gathers them in csnzmods/replace.json and the file system's Open gives the mod's instead (g_fileSwaps, model_aliases.inl).
 typedef int(__fastcall* FsMp3ThereFn)(void*, void*, const char*);
 typedef const char*(__fastcall* FsLocalPathFn)(void*, void*, const char*, char*, int);
 static FsMp3ThereFn g_fsThere = nullptr;
 static FsLocalPathFn g_fsLocalPath = nullptr;
 static volatile LONG g_customMounted = 0;
+static std::unordered_map<std::string, std::string> g_fileSwaps; // the game's file -> the mod's. Filled once, before g_fileSwapsRead
+static volatile LONG g_fileSwapsRead = 0;
+static void ReadFileSwaps(); // custom_weapons.inl (it has the reader)
 
 static std::string GameRootDir()
 {
@@ -35,7 +40,10 @@ static void MountCustomMods(void* fs)
     if (DWORD code = NarMountCalls(fs, nar.c_str(), "/custommods/", dir.c_str()))
         Log("mods: mounting Data\\custommods.nar crashed (0x%08lX)", code);
     else
+    {
         Log("mods: Data\\custommods.nar mounted as /custommods/");
+        ReadFileSwaps();
+    }
 }
 
 static std::vector<std::string> Mp3sIn(const std::string& dir)

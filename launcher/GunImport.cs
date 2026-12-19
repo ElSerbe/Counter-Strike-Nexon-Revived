@@ -14,7 +14,8 @@ namespace CsnzLauncher
     // Here they become weapons of their own, next to the game's: each v_ model gets its id, its files get names nobody else has
     // (models\mods\<id>\, sound\weapons\mods\<id>\; the names of the sounds written inside the model too) and mod.json a weapon
     // carried by the classic gun it was made for (mod\tools\botassist\custom_guns.inl; the knife: custom_weapons.inl). mod.json is
-    // written with notes, for its owner to go on from there.
+    // written with notes, for its owner to go on from there. Or, when the player prefers it, the skin does what it was made for: its
+    // files are shown in place of the game's (mod.json's "replace"), which stay as they are.
     public static partial class Mods
     {
         class Carrier
@@ -159,7 +160,7 @@ namespace CsnzLauncher
         static string[] Words(string s) => s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         static string List(IEnumerable<string> names) => "[" + string.Join(", ", names.Select(n => MiniJson.Serialize(n))) + "]";
 
-        public static Mod ImportSkin(string game, string from, string name, Logger log)
+        public static Mod ImportSkin(string game, string from, string name, Logger log, bool replace = false)
         {
             EnsureFolder(game);
             var part = Path.Combine(Folder(game), "_installing-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -167,17 +168,22 @@ namespace CsnzLauncher
             {
                 Directory.CreateDirectory(part);
                 var characters = new List<string>();
-                var weapons = WithSkin(from, files => ImportFiles(files, part, name, game, log, characters));
-                if (weapons.Count + characters.Count == 0)
+                var swaps = new List<string>();
+                var weapons = replace ? new List<string>() : WithSkin(from, files => ImportFiles(files, part, name, game, log, characters));
+                if (replace)
+                    swaps = WithSkin(from, files => ReplaceFiles(files, part, name, log));
+                if (weapons.Count + characters.Count + swaps.Count == 0)
                     throw new Exception(Lang.T("There's no weapon or player model of Counter-Strike 1.6 in there (models\\v_ak47.mdl, models\\player\\terror\\terror.mdl...)."));
                 File.WriteAllText(Path.Combine(part, "mod.json"), ("{\n  \"name\": " + MiniJson.Serialize(name) + ",\n" +
                     "  \"author\": \"\",          // who made the models and sounds: their work, ask them before you share it\n" +
                     "  \"version\": \"1.0\",\n  \"description\": \"\",\n  \"created\": \"" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) +
-                    "\",\n  \"tags\": [],\n\n" +
+                    "\",\n  \"tags\": [],\n\n" + (replace ?
+                    "  // The game's files on the left are shown as the mod's on the right while the mod is on. The game's own aren't changed.\n" +
+                    "  \"replace\": {\n" + string.Join(",\n", swaps) + "\n  }" :
                     "  // In a match: /mods in the chat, or /gun <id>. Every setting is explained in mod\\tools\\botassist\\mods\\README.md\n" +
                     "  // (the launcher's folder). This file is read again at each map; new models or sounds, when you press Play.\n" +
                     string.Join(",\n", new[] { ("weapons", weapons), ("characters", characters) }.Where(x => x.Item2.Count > 0)
-                        .Select(x => "  \"" + x.Item1 + "\": [\n" + string.Join(",\n", x.Item2) + "\n  ]")) + "\n}\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
+                        .Select(x => "  \"" + x.Item1 + "\": [\n" + string.Join(",\n", x.Item2) + "\n  ]"))) + "\n}\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
                 string dir;
                 lock (Gate)
                 {
@@ -185,13 +191,61 @@ namespace CsnzLauncher
                     Directory.Move(part, dir);
                     try { File.Delete(StampFile(game)); } catch { }
                 }
-                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + weapons.Count + " weapons, " + characters.Count + " characters).");
+                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + (replace ? swaps.Count + " files in place of the game's" : weapons.Count + " weapons, " + characters.Count + " characters") + ").");
                 return All(game).FirstOrDefault(m => m.Folder.Equals(dir, StringComparison.OrdinalIgnoreCase));
             }
             finally
             {
                 try { if (Directory.Exists(part)) Directory.Delete(part, true); } catch { }
             }
+        }
+
+        // the files of a skin under names of their own, each with the game's file it's shown in place of: lines of "replace"
+        static List<string> ReplaceFiles(List<SkinFile> files, string to, string modName, Logger log)
+        {
+            if (files.Count > 20000 || files.Sum(f => f.Size) > 2L << 30)
+                throw new Exception(Lang.T("The file holds too much for a mod."));
+            var lines = new List<string>();
+            var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var twice = new List<string>();
+            var slug = Slug(modName, new HashSet<string>());
+            long total = 0;
+            foreach (var f in files.Where(f => f.Size <= MaxSkinFile).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase))
+            {
+                // where the game has it: from its "models", "sound"... on; a weapon's or a player's model alone, in models
+                var at = Regex.Match(f.Path, @"(?:^|/)((?:models|sound|sprites|gfx)/.+)$", RegexOptions.IgnoreCase);
+                var key = at.Success ? at.Groups[1].Value : IsPlayer(f) ? "models/player/" + string.Join("/", f.Path.Split('/').Reverse().Take(2).Reverse()) :
+                    Regex.IsMatch(f.Name, @"^[vpw]_\w+\.mdl$", RegexOptions.IgnoreCase) ? "models/" + f.Name : null;
+                if (key == null)
+                    continue;
+                key = key.ToLowerInvariant();
+                var slash = key.IndexOf('/');
+                var own = key.Substring(0, slash) + "/mods/" + slug + key.Substring(slash);
+                if (!SwapFile(key, own))
+                    continue;
+                if (!done.Add(key))
+                {
+                    if (key.EndsWith(".mdl"))
+                        twice.Add(f.Path);
+                    continue;
+                }
+                var bytes = f.Read();
+                if ((total += bytes.Length) > 2L << 30)
+                    throw new Exception(Lang.T("The file holds too much for a mod."));
+                if (key.EndsWith(".mdl") && (bytes.Length < 244 || Encoding.ASCII.GetString(bytes, 0, 2) != "ID" || BitConverter.ToInt32(bytes, 4) != 10))
+                {
+                    log(f.Path + " isn't a model of Counter-Strike 1.6.");
+                    done.Remove(key);
+                    continue;
+                }
+                var file = Path.Combine(to, own.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                File.WriteAllBytes(file, bytes);
+                lines.Add("    " + MiniJson.Serialize(key) + ": " + MiniJson.Serialize(own));
+            }
+            if (twice.Count > 0)
+                log("Left out, another model here replaces the same one: " + string.Join(", ", twice));
+            return lines;
         }
 
         static List<string> ImportFiles(List<SkinFile> files, string to, string modName, string game, Logger log, List<string> characters)
@@ -242,6 +296,9 @@ namespace CsnzLauncher
                         return null;
                     var head = "weapons/mods/" + id + "/";
                     var stem = Regex.Replace(Path.GetFileNameWithoutExtension(f.Name).ToLowerInvariant(), "[^a-z0-9_-]+", "_");
+                    var was = v.Name.Substring(2, v.Name.Length - 6).ToLowerInvariant(); // ("ak47-1" of the AK-105: "ak105-1")
+                    if (carrier.Name != "knife" && carrier.Name != "hegrenade" && stem.StartsWith(was, StringComparison.Ordinal))
+                        stem = id + stem.Substring(was.Length);
                     stem = stem.Substring(0, Math.Min(stem.Length, 56 - head.Length));
                     var at = head + stem + ".wav";
                     for (int i = 2; written.ContainsValue(at); i++)
@@ -259,16 +316,20 @@ namespace CsnzLauncher
                 {
                     var view = "models/mods/" + id + "/v_" + id + ".mdl";
                     Write(view, Model(v));
-                    string player = null;
+                    string player = null, world = null;
                     foreach (var f in files.Where(f => f.Dir.Equals(v.Dir, StringComparison.OrdinalIgnoreCase)))
                     {
-                        var m = Regex.Match(f.Name, @"^([vp])_" + Regex.Escape(v.Name.Substring(2, v.Name.Length - 6)) + @"(t?)\.mdl$", RegexOptions.IgnoreCase);
-                        if (!m.Success || f == v)
+                        var m = Regex.Match(f.Name, @"^([vpw])_" + Regex.Escape(v.Name.Substring(2, v.Name.Length - 6)) + @"(t?)\.mdl$", RegexOptions.IgnoreCase);
+                        if (!m.Success || f == v || (m.Groups[1].Value.ToLowerInvariant() == "w" && (carrier.Name == "knife" || carrier.Name == "hegrenade")))
                             continue;
                         bool textures = m.Groups[2].Length > 0; // ("v_ak47T.mdl": the model's textures apart)
                         var path = "models/mods/" + id + "/" + m.Groups[1].Value.ToLowerInvariant() + "_" + id + (textures ? "T" : "") + ".mdl";
                         Write(path, textures ? f.Read() : Model(f));
-                        if (!textures)
+                        if (textures)
+                            continue;
+                        if (m.Groups[1].Value.ToLowerInvariant() == "w")
+                            world = path;
+                        else
                             player = path;
                     }
                     string Thrown() // a grenade's: what flies
@@ -283,7 +344,7 @@ namespace CsnzLauncher
                     string[] Shots(string names) => Words(names).Select(n => Sound("weapons/" + n + ".wav")).Where(n => n != null).ToArray();
                     made.Add(carrier.Name == "knife" ? KnifeJson(id, title, view, player, Sound) :
                         carrier.Name == "hegrenade" ? GrenadeJson(id, title, view, player, Thrown()) :
-                        GunJson(id, title, carrier.Name, view, player, Shots(carrier.Shots), Shots(carrier.Quiet)));
+                        GunJson(id, title, carrier.Name, view, player, world, Shots(carrier.Shots), Shots(carrier.Quiet)));
                 }
                 catch (Exception ex) when (!(ex is IOException) && views.Count > 1)
                 {
@@ -334,14 +395,16 @@ namespace CsnzLauncher
             return n.Length > 40 ? n.Substring(0, 40).Trim() : n;
         }
 
-        static string GunJson(string id, string name, string carrier, string view, string player, string[] shots, string[] quiet)
+        static string GunJson(string id, string name, string carrier, string view, string player, string world, string[] shots, string[] quiet)
         {
             var b = new StringBuilder("    {\n");
             b.Append("      \"id\": \"" + id + "\",\n      \"name\": " + MiniJson.Serialize(name) + ",\n");
-            b.Append("      \"carrier\": \"" + carrier + "\",       // the game's gun it works on: its price, animations and ammunition\n");
+            b.Append("      \"carrier\": \"" + carrier + "\",       // the game's gun it works like: its price, animations and ammunition. That one stays as it is\n");
             b.Append("      \"viewModel\": \"" + view + "\",\n");
             if (player != null)
                 b.Append("      \"playerModel\": \"" + player + "\",\n");
+            if (world != null)
+                b.Append("      \"worldModel\": \"" + world + "\",\n");
             if (shots.Length > 0)
                 b.Append("      \"fireSounds\": " + List(shots) + ",\n");
             if (quiet.Length > 0)

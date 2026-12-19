@@ -1,13 +1,13 @@
 # Weapons, characters, accessories and pets (mods)
 
-A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed, and nothing of the game is replaced.
+A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
 - `<game>\Mods\<mod>\mod.json`: your own mods.
 - `<game>\Bin\botassist_mods\<mod>\mod.json`: the ones that ship with CSNZ Revived (this folder, copied by the patcher).
 
 **The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories and a pet, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
 
-**Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher makes a mod of it, with a `mod.json` ready to change. Ask their authors before you share that mod: the models and sounds are their work.
+**Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher asks whether to add them as new weapons (an AK-105 next to the AK-47) or to show them in place of the game's, and makes a mod of it, with a `mod.json` ready to change. In a pack with a folder for each weapon, each takes the name in brackets of its folder: `AK47 (Krebs KTR08)` is the Krebs KTR08. Ask their authors before you share that mod: the models and sounds are their work.
 
 ## In the inventory
 
@@ -15,7 +15,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 
 | Here | In the game |
 | --- | --- |
-| a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set. You carry it or its carrier, not both |
+| a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set |
 | a knife | a melee weapon |
 | a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; `"class": "sas"` picks another |
 | an accessory | a costume for the head, the back or the pelvis (`place`) |
@@ -48,7 +48,7 @@ Everyone in the room needs the same mod to see its models.
 
 ## Guns
 
-The game only holds weapons of its own kinds, so a custom gun works on one of the classic ones, its **carrier**. You buy the carrier (or choose the gun from the menu in a buy zone), and it's your gun from then on. Its ammunition and price are the carrier's.
+A custom gun is a weapon of its own, with its name, models, sounds and numbers. The game only knows how to fire weapons of its own kinds, so each works like one of the classic ones, its **carrier**: it has its ammunition, its price and its way of firing. The carrier stays as it is: an AK-47 is still an AK-47, for you and for everyone else. Drop your gun and it's still your gun for whoever picks it up.
 
 ```json
 {
@@ -60,6 +60,7 @@ The game only holds weapons of its own kinds, so a custom gun works on one of th
       "carrier": "ak47",
       "viewModel": "models/mods/myak/v_myak.mdl",  // first person
       "playerModel": "models/mods/myak/p_myak.mdl",// third person (optional)
+      "worldModel": "models/mods/myak/w_myak.mdl", // on the ground (optional)
       "fireSounds": ["weapons/mods/myak/fire.wav"],// one at random; inside "sound\"
       "silencedSounds": [],                        // usp and m4a1 with the silencer on
       "maps": ["de_dust2", "zm_*"],                // optional: only on these maps
@@ -271,9 +272,24 @@ It follows its owner at `distance`, walking or with `"fly": true` next to their 
 }
 ```
 
+## Replacing something of the game's
+
+To change how something of the game looks or sounds, instead of adding something new:
+
+```json
+"replace": {
+  "models/v_ak47.mdl": "models/mods/myskin/v_ak47.mdl",
+  "sound/weapons/ak47-1.wav": "sound/mods/myskin/ak47-1.wav"
+}
+```
+
+On the left, the game's file; on the right, yours (or another of the game's), of the same kind: models, sounds, sprites and pictures. While the mod is on, the game shows yours. Its own files aren't touched: turn the mod off and everything is back. Only you see it, and the weapon works the same. With two mods that replace the same file, the first one by its folder's name is used.
+
+A replaced view model needs its animations in the same order as the game's.
+
 ## Files
 
-A mod brings its files in the folders `models`, `sound` and `sprites`, as in Counter-Strike 1.6; the launcher packs them for the game each time you press Play. They add to the game's files and never replace them, so give yours names nobody else has: `models\mods\<your mod>\...` works well. The game's own files can be used too, as the Examples do. Sounds are written without the `sound/` in front. What isn't there is left out, and `Bin\botassist.log` says so.
+A mod brings its files in the folders `models`, `sound` and `sprites`, as in Counter-Strike 1.6; the launcher packs them for the game each time you press Play. They add to the game's files, and with the same name the game's is the one used, so give yours names nobody else has: `models\mods\<your mod>\...` works well. The game's own files can be used too, as the Examples do. Sounds are written without the `sound/` in front. What isn't there is left out, and `Bin\botassist.log` says so.
 
 ## For developers
 

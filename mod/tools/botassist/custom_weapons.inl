@@ -510,6 +510,23 @@ static bool GameFileRead(const char* name, std::string& out)
     return true;
 }
 
+// what the mods show in place of the game's files (custom_files.inl)
+static void ReadFileSwaps()
+{
+    std::string text;
+    Jv root;
+    if (!GameFileRead("csnzmods/replace.json", text))
+        return;
+    const char* p = text.c_str();
+    if (JvParse(p, text.c_str() + text.size(), root, 0))
+        if (const Jv* list = root.get("files"))
+            for (auto& j : list->a)
+                if (!j.str("file").empty() && !j.str("with").empty())
+                    g_fileSwaps[j.str("file")] = j.str("with");
+    Log("mods: %d of the game's files are shown as the mods'", (int)g_fileSwaps.size());
+    InterlockedExchange(&g_fileSwapsRead, 1);
+}
+
 static void CwReadSequences(CwDef& d)
 {
     d.seqTime.clear();

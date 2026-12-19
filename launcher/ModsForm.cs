@@ -168,10 +168,14 @@ namespace CsnzLauncher
                     Mods.Mod m;
                     if (Mods.IsSkin(f)) // a weapon of Counter-Strike 1.6: made into a mod (GunImport.cs)
                     {
-                        var name = DarkBox.Prompt(this, "These were made for Counter-Strike 1.6. They'll be a mod of yours, next to the game's own weapons and characters: in a match, type /mods in the chat. The mod's name:", "Made for Counter-Strike 1.6", Mods.SkinName(f));
+                        var how = DarkBox.Show(this, Lang.T("These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?"),
+                            Lang.T("Made for Counter-Strike 1.6"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, new[] { Lang.T("Add as new"), Lang.T("Replace") });
+                        if (how == DialogResult.Cancel)
+                            return;
+                        var name = DarkBox.Prompt(this, "The mod's name:", "Made for Counter-Strike 1.6", Mods.SkinName(f));
                         if (string.IsNullOrWhiteSpace(name))
                             return;
-                        m = Mods.ImportSkin(game, f, name.Trim(), log);
+                        m = Mods.ImportSkin(game, f, name.Trim(), log, how == DialogResult.No);
                     }
                     else
                         m = Mods.Install(game, f, log);

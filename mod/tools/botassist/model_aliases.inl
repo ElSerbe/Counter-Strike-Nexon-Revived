@@ -173,6 +173,16 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
         MountLostContent(self); // lost_content.inl: Data/lostcso.nar, once
     if (!g_customMounted)
         MountCustomMods(self); // custom_files.inl: Data/custommods.nar, once
+    if (g_fileSwapsRead && !g_fileSwaps.empty() && name && options && options[0] == 'r')
+    {
+        std::string n = name;
+        for (auto& ch : n)
+            ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
+        auto it = g_fileSwaps.find(n);
+        if (it != g_fileSwaps.end())
+            if (void* o = g_fsOpen(self, edx, it->second.c_str(), options, pathID))
+                return o;
+    }
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {
         std::string path = SgHudFile(self, name, pathID); // the Studio guns' HUD with an ammo line
