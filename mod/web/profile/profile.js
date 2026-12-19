@@ -188,11 +188,74 @@
         <td>${hours(c.Seconds).replace(/<\/?small>/g, "")}</td></tr>`).join("")}</tbody></table></div>`;
   }
 
+  // ---------------------------------------------------------------- characters (#237)
+  // another character without closing the game: the server reconnects the game with it (CSNZ_Server accountswitch.cpp)
+  let chars = null;
+  let switching = false;
+
+  async function loadCharacters() {
+    try {
+      if (PREVIEW) {
+        chars = { blocked: "", characters: [{ account: "a", name: data.name, level: data.level, current: true },
+          { account: "b", name: "SecondPlayer", level: 12 }, { account: "c", name: "WWWWWWWWWWWWWWWW", level: 250 }] };
+      } else {
+        const res = await fetch("/api/characters");
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.error) throw new Error(json.error || "The server didn't answer.");
+        chars = json;
+      }
+    } catch (e) {
+      chars = { characters: [], blocked: e.message };
+    }
+    if (tab === "characters") renderCharacters();
+  }
+
+  function renderCharacters() {
+    if (!chars) {
+      view.innerHTML = `<div class="message">Loading...</div>`;
+      return;
+    }
+    const off = chars.blocked || switching ? " disabled" : "";
+    view.innerHTML = `<div class="pane chars">
+      ${chars.blocked ? `<div class="chars-note">${esc(chars.blocked)}</div>` : ""}
+      <div class="chars-list">${chars.characters.map(c => `<div class="char${c.current ? " current" : ""}">
+        <div class="rank">${num(c.level)}</div>
+        <div class="who"><div class="nm">${esc(c.name)}</div><div class="label">Level ${num(c.level)}</div></div>
+        ${c.current ? `<span class="playing">Playing now</span>` : `<button type="button" class="char-btn" data-account="${esc(c.account)}"${off}>Play</button>`}</div>`).join("")}</div>
+      <form id="newchar" class="char-new">
+        <label class="label" for="newname">New character</label>
+        <input id="newname" type="text" maxlength="16" autocomplete="off" spellcheck="false" placeholder="Name: 4 to 16 letters or numbers"${off}>
+        <button type="submit" class="char-btn"${off}>Create and play</button>
+      </form>
+      <p class="chars-help">The game stays open and goes back to the lobby with the character you pick. Each one has its own level, inventory, medals and missions. To delete one, use the list shown when the game starts.</p>
+    </div>`;
+  }
+
+  async function switchCharacter(body) {
+    if (switching) return;
+    switching = true;
+    document.querySelectorAll(".char-btn, #newname").forEach(b => { b.disabled = true; });
+    try {
+      if (!PREVIEW) {
+        const res = await fetch("/api/characters", { method: "POST", body: JSON.stringify(body) });
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || json.error) throw new Error(json.error || "The server didn't answer.");
+      }
+      toast("Switching characters...", "ok");
+      setTimeout(close, 300); // (the server waits a second before it reconnects the game)
+    } catch (e) {
+      switching = false;
+      document.querySelectorAll(".char-btn, #newname").forEach(b => { b.disabled = false; });
+      toast(e.message, "error");
+    }
+  }
+
   function render() {
     $("currency").textContent = num(data.medals);
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
     if (tab === "medals") renderMedals();
     else if (tab === "modes") renderModes();
+    else if (tab === "characters") { renderCharacters(); loadCharacters(); }
     else renderOverview();
   }
 
@@ -206,7 +269,15 @@
     const b = e.target.closest("[data-tab]");
     if (b && data) { tab = b.dataset.tab; render(); }
   });
+  view.addEventListener("submit", e => {
+    e.preventDefault();
+    const name = $("newname").value.trim();
+    if (!/^[A-Za-z0-9]{4,16}$/.test(name)) { toast("The name needs 4 to 16 English letters or numbers.", "error"); return; }
+    switchCharacter({ action: "create", name });
+  });
   view.addEventListener("click", e => {
+    const c = e.target.closest("[data-account]");
+    if (c) { switchCharacter({ action: "switch", account: c.dataset.account }); return; }
     const g = e.target.closest("[data-group]");
     if (g) { group = g.dataset.group; renderMedals(); return; }
     const m = e.target.closest(".mtile");

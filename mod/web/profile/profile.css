@@ -83,3 +83,21 @@
   .medal-detail .big { width: 96px; height: 96px; }
   .modes-table td, .modes-table th { padding: 7px 6px; }
 }
+
+/* ---------- characters ---------- */
+.chars { display: flex; flex-direction: column; gap: 16px; }
+.chars-note { border: 1px solid var(--danger); color: #ff9a86; padding: 10px 14px; font-size: 13px; }
+.chars-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 10px; }
+.char { display: flex; align-items: center; gap: 14px; border: 1px solid var(--line); background: var(--panel); padding: 12px 14px; min-width: 0; }
+.char.current { border-color: var(--accent-dim); background: linear-gradient(180deg, #1b1a10, var(--panel)); }
+.char .rank { width: 52px; height: 52px; font-size: 18px; }
+.char .who { flex: 1; min-width: 0; }
+.char .nm { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.playing { color: var(--accent); font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; }
+.char-btn { background: none; border: 1px solid var(--accent-dim); color: var(--accent); padding: 8px 16px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; white-space: nowrap; }
+.char-btn:hover:not(:disabled) { border-color: var(--accent); }
+.char-btn:disabled { opacity: .4; }
+.char-new { display: flex; align-items: center; gap: 12px; border: 1px solid var(--line); background: var(--panel); padding: 12px 14px; }
+.char-new input { flex: 1; max-width: 340px; min-width: 0; background: #0d1014; border: 1px solid var(--line-strong); color: var(--text); padding: 8px 10px; font: inherit; font-size: 13px; }
+.char-new input:focus { outline: none; border-color: var(--accent); }
+.chars-help { margin: 0; color: var(--muted); font-size: 12px; line-height: 1.6; }

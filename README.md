@@ -169,6 +169,9 @@ Steam bridge always uses Valve's own `steam_api.dll`: if the game's `Bin` has an
 uses a copy kept in `mod\tools\steambridge\out`, or downloads that one file from the archive.org copy of the game.
 Leaving a room on another player's server takes you back to your own (as `/home` in the lobby chat does).
 
+To play another of your characters, or make a new one, without closing the game: VIP button > Characters, or
+`/character <name>` in the lobby chat (not while you are in a room).
+
 ### Your save, and taking it to another PC
 
 Everything of yours lives in the launcher's folder, not in the game's: the accounts with their inventory and progress
