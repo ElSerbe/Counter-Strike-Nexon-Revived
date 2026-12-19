@@ -589,6 +589,8 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   zombies (group 40, 85 s measured)".
 
 ## The room's Extra Settings page (room_settings_button.inl, room_options.inl)
+- `playerNames` ("Player-like names", default off) is the server's alone (room/botnames.h): the AI players it names take theirs from
+  `Data/botnames.txt` (the game's own bots' from TestBotProfile.db, ours, the player's), read each time; names the host typed stay.
 - The room's Extra Settings button (GameUI command "DetailSetting", CRoomPanel OnCommand: the dialog code at
   0x105b87ab, `8b 8f e4 01 00 00`) jumps to a stub: POST /api/openview {"view":"room"} and the game's browser window
   (OpenWebEvent, like AI settings), then out through the branch's own end (0x105b8802). Holding Shift, or the server

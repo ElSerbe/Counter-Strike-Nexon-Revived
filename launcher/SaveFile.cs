@@ -3,7 +3,7 @@
 // the whole folder along. A .csnzsave is a zip:
 //   csnzsave.json                     {"csnzsave":1,"mod":"<version>","saved":"<UTC>"}
 //   server/UserDatabase.db3[-wal...]  the accounts: inventory, medals, missions, families, settings
-//   server/Data/*State.json, BotPresets.json, RoomDefaults.json   bingo, rift, ascended weapons, bot presets, room defaults
+//   server/Data/*State.json, BotPresets.json, RoomDefaults.json, botnames.txt   bingo, rift, ascended weapons, bot presets, room defaults, bot names
 //   server/Data/Studio/...            the Studio maps
 //   game/botassist.ini, autoexec.cfg, mapstart.cfg, botassist_nav/studio_*   the game-side settings, the Studio maps' meshes
 // Left out on purpose: the server's certificate and CloudIdentity.json (each PC has its own), logs, the database's
@@ -20,7 +20,7 @@ namespace CsnzLauncher
     static class SaveFile
     {
         public const string Extension = ".csnzsave";
-        static readonly string[] DataFiles = { "BotPresets.json", "RoomDefaults.json" };
+        static readonly string[] DataFiles = { "BotPresets.json", "RoomDefaults.json", "botnames.txt" };
         static readonly string[] GameFiles = { "botassist.ini", "autoexec.cfg", "mapstart.cfg" };
 
         static bool IsDatabase(string name) =>

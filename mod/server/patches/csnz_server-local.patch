@@ -10897,10 +10897,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..8fa416b
+index 0000000..7d35b54
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,770 @@
+@@ -0,0 +1,778 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -11370,7 +11370,8 @@ index 0000000..8fa416b
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft },
-+			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize } };
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
++			{ "playerNames", o.playerNames } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
 +	{
@@ -11390,6 +11391,7 @@ index 0000000..8fa416b
 +		o.banFilter = max(0, j.value("banFilter", o.banFilter));
 +		o.buyZones = j.value("buyZones", o.buyZones);
 +		o.weaponTactics = j.value("weaponTactics", o.weaponTactics);
++		o.playerNames = j.value("playerNames", o.playerNames);
 +		o.endless = j.value("endless", o.endless);
 +		o.zombieWeapons = j.value("zombieWeapons", o.zombieWeapons);
 +		o.flashlights = max(0, min(2, j.value("flashlights", o.flashlights)));
@@ -11545,6 +11547,7 @@ index 0000000..8fa416b
 +	if (created)
 +	{
 +		ReadOptions(room->GetOptions(), mine.value("options", json::object()), host->GetID());
++		room->RenameBots();
 +		room->SetNewBotSkill(mine.value("newBotSkill", room->GetNewBotSkill()));
 +	}
 +	json values = mine.value("native", json::object());
@@ -11634,7 +11637,12 @@ index 0000000..8fa416b
 +		return { { "error", "The match already started." } };
 +	}
 +	if (body.contains("options"))
++	{
++		bool names = room->GetOptions().playerNames;
 +		ReadOptions(room->GetOptions(), body["options"], user->GetID());
++		if (room->GetOptions().playerNames != names)
++			room->RenameBots();
++	}
 +	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer() && body["newBotSkill"].get<int>() != room->GetNewBotSkill())
 +		room->ApplySkillToBots(body["newBotSkill"].get<int>());
 +	if (body.contains("weaponBalance") && body["weaponBalance"].is_boolean() && WeaponBalanceMode(room->GetSettings()->gameModeId))
@@ -20717,6 +20725,110 @@ index 4c688f4..c1e0b2a 100644
  	WOLFSSL* m_pSSL;
 +	bool m_bWouldBlock; // last read hit WOLFSSL_ERROR_WANT_READ/WRITE (non-blocking SSL, retry on next poll)
  };
+diff --git a/src/room/botnames.h b/src/room/botnames.h
+new file mode 100644
+index 0000000..1f907f1
+--- /dev/null
++++ b/src/room/botnames.h
+@@ -0,0 +1,98 @@
++#pragma once
++
++// offline build: the names of the room's AI players: plain first names, or (room option "playerNames", Extra Settings) the ones of
++// Data/botnames.txt, one a line: the game's own bots' (TestBotProfile.db), ours, and what the player adds.
++
++#include <cstdlib>
++#include <cstring>
++#include <fstream>
++#include <string>
++#include <vector>
++
++namespace BotNames
++{
++	inline const std::vector<std::string>& Plain()
++	{
++		static const std::vector<std::string> names = {
++			"Mike", "Ana", "Viktor", "Kenji", "Lucia", "Omar", "Sasha", "Diego", "Mei", "Hans", "Nadia", "Raul", "Yuki",
++			"Bruno", "Elena", "Tariq", "Ivan", "Chloe", "Marco", "Aiko", "Pablo", "Ingrid", "Dmitri", "Rosa", "Felix",
++			"Leila", "Hugo", "Sora", "Mateo", "Freya", "Kofi", "Carmen", "Axel", "Nina", "Joon", "Vera", "Emil", "Iris",
++			"Santi", "Greta"
++		};
++		return names;
++	}
++
++	inline bool In(const std::vector<std::string>& list, const std::string& name)
++	{
++		for (auto& n : list)
++			if (n == name)
++				return true;
++		return false;
++	}
++
++	// a line of botnames.txt as a name: without the characters the game changes, cut at 24 bytes between characters; empty:
++	// a note, or not UTF-8 (the web pages' JSON takes nothing else)
++	inline std::string Clean(std::string s)
++	{
++		if (s.compare(0, 3, "\xEF\xBB\xBF") == 0)
++			s.erase(0, 3);
++		std::string out;
++		for (size_t i = 0; i < s.size();)
++		{
++			unsigned char c = (unsigned char)s[i];
++			size_t n = c < 0x80 ? 1 : c >= 0xC2 && c < 0xE0 ? 2 : c >= 0xE0 && c < 0xF0 ? 3 : c >= 0xF0 && c < 0xF5 ? 4 : 0;
++			if (!n || i + n > s.size())
++				return "";
++			for (size_t k = 1; k < n; k++)
++				if (((unsigned char)s[i + k] & 0xC0) != 0x80)
++					return "";
++			unsigned char d = n > 1 ? (unsigned char)s[i + 1] : 0;
++			if ((c == 0xE0 && d < 0xA0) || (c == 0xED && d > 0x9F) || (c == 0xF0 && d < 0x90) || (c == 0xF4 && d > 0x8F))
++				return "";
++			bool skip = n == 1 && (c < 32 || c == 127 || strchr("%&#\"\\;~<>", c) || (c == ' ' && out.empty()) ||
++				(c == '.' && !out.empty() && out.back() == '.')); // (the engine refuses ".." in a name)
++			if (!skip)
++			{
++				if (out.size() + n > 24)
++					break;
++				out.append(s, i, n);
++			}
++			i += n;
++		}
++		while (!out.empty() && out.back() == ' ')
++			out.pop_back();
++		return out.compare(0, 2, "//") == 0 ? "" : out;
++	}
++
++	// the names in the file, each once
++	inline std::vector<std::string> Read(const char* path)
++	{
++		std::vector<std::string> names;
++		std::ifstream f(path);
++		std::string line;
++		while (names.size() < 5000 && std::getline(f, line))
++		{
++			std::string n = Clean(line);
++			if (!n.empty() && !In(names, n))
++				names.push_back(n);
++		}
++		return names;
++	}
++
++	// a random name that isn't in `used`; empty: every one is taken
++	inline std::string Pick(const std::vector<std::string>& names, const std::vector<std::string>& used)
++	{
++		std::vector<std::string> free;
++		for (auto& n : names)
++			if (!In(used, n))
++				free.push_back(n);
++		return free.empty() ? std::string() : free[rand() % free.size()];
++	}
++
++	// `playerLike`: botnames.txt's (the first names once it has none left, or isn't there)
++	inline std::string New(bool playerLike, const std::vector<std::string>& used)
++	{
++		std::string n = playerLike ? Pick(Read("Data/botnames.txt"), used) : std::string();
++		return n.empty() ? Pick(Plain(), used) : n;
++	}
++}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
 index 65418d8..d70ad23 100644
 --- a/src/room/gamematch.cpp
@@ -21465,18 +21577,19 @@ index 68a4dc7..2153dfb 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..f8bdc4c 100644
+index 616959e..cf5e943 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
-@@ -1,5 +1,7 @@
+@@ -1,5 +1,8 @@
  #include "room.h"
++#include "room/botnames.h"
 +#include "manager/guestprofile.h"
  #include "manager/channelmanager.h"
 +#include "manager/roomoptions.h"
  #include "manager/packetmanager.h"
  #include "manager/dedicatedservermanager.h"
  #include "manager/userdatabase.h"
-@@ -7,6 +9,8 @@
+@@ -7,6 +10,8 @@
  #include "common/utils.h"
  
  #include "user/userinventoryitem.h"
@@ -21485,7 +21598,7 @@ index 616959e..f8bdc4c 100644
  
  using namespace std;
  
-@@ -57,11 +61,10 @@ void CRoom::Shutdown()
+@@ -57,11 +62,10 @@ void CRoom::Shutdown()
  
  int CRoom::GetNumOfPlayers()
  {
@@ -21499,7 +21612,7 @@ index 616959e..f8bdc4c 100644
  }
  
  int CRoom::GetFreeSlots()
-@@ -239,6 +242,397 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +243,419 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -21627,12 +21740,6 @@ index 616959e..f8bdc4c 100644
 +}
 +
 +static int g_nNextBotID = 0x40000000;
-+static const char* const s_BotNames[] = {
-+	"Mike", "Ana", "Viktor", "Kenji", "Lucia", "Omar", "Sasha", "Diego", "Mei", "Hans", "Nadia", "Raul", "Yuki",
-+	"Bruno", "Elena", "Tariq", "Ivan", "Chloe", "Marco", "Aiko", "Pablo", "Ingrid", "Dmitri", "Rosa", "Felix",
-+	"Leila", "Hugo", "Sora", "Mateo", "Freya", "Kofi", "Carmen", "Axel", "Nina", "Joon", "Vera", "Emil", "Iris",
-+	"Santi", "Greta"
-+};
 +
 +const vector<RoomBot>& CRoom::GetBots()
 +{
@@ -21672,16 +21779,13 @@ index 616959e..f8bdc4c 100644
 +	if (bot.name.empty())
 +	{
 +		// a random name no other bot of the room has
-+		vector<string> free;
-+		for (auto n : s_BotNames)
-+		{
-+			bool used = false;
-+			for (auto& b : m_Bots)
-+				used |= b.name == n;
-+			if (!used)
-+				free.push_back(n);
-+		}
-+		bot.name = free.empty() ? "Bot" + to_string(m_Bots.size() + 1) : free[rand() % free.size()];
++		vector<string> used;
++		for (auto& b : m_Bots)
++			used.push_back(b.name);
++		bot.name = BotNames::New(m_Options.playerNames, used);
++		bot.autoName = true;
++		if (bot.name.empty())
++			bot.name = "Bot" + to_string(m_Bots.size() + 1);
 +	}
 +	if (bot.name.size() > 24)
 +		bot.name.resize(24);
@@ -21723,6 +21827,7 @@ index 616959e..f8bdc4c 100644
 +		return false;
 +	RoomBot was = *cur;
 +	*cur = bot;
++	cur->autoName = was.autoName && was.name == cur->name;
 +	cur->skill = ResolveBotSkill(cur->skill);
 +	if (cur->name.empty())
 +		cur->name = "Bot";
@@ -21741,6 +21846,36 @@ index 616959e..f8bdc4c 100644
 +		SendBotTo(u, *cur, m_pHostUser ? m_pHostUser : u);
 +	}
 +	return true;
++}
++
++// the room's "Player-like names" option changed: the AI players get new names; the ones the host named keep theirs
++void CRoom::RenameBots()
++{
++	vector<string> used;
++	for (auto& b : m_Bots)
++		used.push_back(b.name);
++	int renamed = 0;
++	for (auto& b : m_Bots)
++	{
++		if (!b.autoName)
++			continue;
++		string name = BotNames::New(m_Options.playerNames, used);
++		if (name.empty())
++			break;
++		b.name = name;
++		used.push_back(name);
++		renamed++;
++	}
++	if (!renamed)
++		return;
++	// the list keeps the join order: every bot again, once
++	for (auto u : m_Users)
++	{
++		for (auto& b : m_Bots)
++			g_PacketManager.SendRoomPlayerLeave(u->GetExtendedSocket(), b.id);
++		SendBots(u);
++	}
++	Logger().Info("Room %d: %d AI players renamed (player-like names %s)\n", m_nID, renamed, m_Options.playerNames ? "on" : "off");
 +}
 +
 +bool CRoom::MoveBot(int id, int newIndex)
@@ -21897,7 +22032,7 @@ index 616959e..f8bdc4c 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +958,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +981,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -21911,7 +22046,7 @@ index 616959e..f8bdc4c 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +976,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +999,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -21921,7 +22056,7 @@ index 616959e..f8bdc4c 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -703,11 +1107,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -703,11 +1130,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		else if (!message.find("/help"))
  		{
  			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Available commands: /help, /changegm, /changemap, /changebotscount, /changemaxplayers");
@@ -21939,7 +22074,7 @@ index 616959e..f8bdc4c 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -1052,6 +1462,8 @@ void CRoom::HostStartGame()
+@@ -1052,6 +1485,8 @@ void CRoom::HostStartGame()
  		return;
  	}
  
@@ -21948,7 +22083,7 @@ index 616959e..f8bdc4c 100644
  	SendStartMatch(m_pHostUser);
  
  	OnGameStart();
-@@ -1092,10 +1504,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1527,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -21965,7 +22100,7 @@ index 616959e..f8bdc4c 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1223,7 +1641,7 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,7 +1664,7 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -21975,10 +22110,10 @@ index 616959e..f8bdc4c 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..a5b6b70 100644
+index 13a4ee8..65d3dcf 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,80 @@ public:
+@@ -25,6 +25,82 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -22014,6 +22149,7 @@ index 13a4ee8..a5b6b70 100644
 +	int shelterCraft = 1;        // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 +	int flashlights = 1;         // Hidden: the human bots' flashlights, 0 off, 1 when alert, 2 always on (botassist's modes/hidden.inl)
 +	bool zombieWeapons = true;   // the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades in every mode (zombie_weapons.inl)
++	bool playerNames = false;    // the AI players have over-the-top nicknames like people online (Data/botnames.txt), not first names
 +	bool advancedPvp = false;    // botassist's advanced AI: personalities everywhere, mixed control in modes 0-7 (heavy on the CPU)
 +};
 +
@@ -22023,6 +22159,7 @@ index 13a4ee8..a5b6b70 100644
 +{
 +	int id = 0;
 +	std::string name;
++	bool autoName = false; // the server named it: "Player-like names" may give it another one
 +	int level = 0;
 +	int team = 2;          // RoomTeamNum
 +	int primary = 0;       // item IDs, 0: random
@@ -22059,7 +22196,7 @@ index 13a4ee8..a5b6b70 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +177,43 @@ public:
+@@ -103,11 +179,44 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
@@ -22068,6 +22205,7 @@ index 13a4ee8..a5b6b70 100644
 +	bool RemoveBot(int id);
 +	RoomBot* FindBot(int id);
 +	bool UpdateBot(const RoomBot& bot);
++	void RenameBots();
 +	bool MoveBot(int id, int newIndex);
 +	void SendBots(IUser* user);
 +	void ApplyBotsToSettings();

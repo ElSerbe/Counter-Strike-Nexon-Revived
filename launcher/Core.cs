@@ -266,6 +266,7 @@ namespace CsnzLauncher
             "mod/server/CSNZ_Server/bin/Data/BotPresets.json",
             "mod/server/CSNZ_Server/bin/Data/BingoState.json",
             "mod/server/CSNZ_Server/bin/Data/ZSRiftState.json",
+            "mod/server/CSNZ_Server/bin/Data/botnames.txt",
         };
 
         public static void InstallZip(string zip, Logger log)
