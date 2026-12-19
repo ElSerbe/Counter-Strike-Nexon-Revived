@@ -127,7 +127,8 @@
      "Counter": "Matches",
      "Target": 2000
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 53,
@@ -209,7 +210,8 @@
     {
      "Medals": 25
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 92,
@@ -450,7 +452,8 @@
     {
      "Points": 2000
     }
-   ]
+   ],
+   "NoName": true
   },
   {
    "ID": 248,
@@ -618,7 +621,8 @@
      "Counter": "TopPlayer",
      "Target": 400
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 124,
@@ -632,7 +636,8 @@
      "Counter": "TopPlayer",
      "Target": 1500
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 125,
@@ -789,6 +794,20 @@
    ]
   },
   {
+   "ID": 264,
+   "Resource": "leaguediamond",
+   "Name": "Diamond League",
+   "Group": "Ranking",
+   "Lore": "A medal granted to players who maintained a Diamond Rank when the league ended.",
+   "Text": "Win 3,000 matches",
+   "Conditions": [
+    {
+     "Counter": "Wins",
+     "Target": 3000
+    }
+   ]
+  },
+  {
    "ID": 3,
    "Resource": "Headhunter",
    "Name": "Head Hunter",
@@ -847,7 +866,7 @@
   {
    "ID": 34,
    "Resource": "300Kite",
-   "Name": "Killer K",
+   "Name": "Kite Assassin",
    "Group": "Combat",
    "Lore": "A medal given to those who knock down kites flying in the cold winter sky.",
    "Text": "Score 3,000 rifle kills",
@@ -870,7 +889,8 @@
      "Counter": "Headshots",
      "Target": 5000
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 56,
@@ -1013,9 +1033,9 @@
   {
    "ID": 120,
    "Resource": "adballoon",
-   "Name": "Killer B",
+   "Name": "Balloon Popper",
    "Group": "Combat",
-   "Lore": "The one who silently took care of the floating balloons, Killer B",
+   "Lore": "The one who silently took care of the floating balloons, the Balloon Popper.",
    "Text": "Score 2,000 SMG kills",
    "Conditions": [
     {
@@ -2499,7 +2519,7 @@
   {
    "ID": 70,
    "Resource": "FireFighter",
-   "Name": "Decoy",
+   "Name": "Firefighter",
    "Group": "Scenario",
    "Lore": "A medal given to a person who successfully kill Revenant through its relentless attacks of fire.",
    "Text": "Win 40 matches in scenario modes",
@@ -2750,7 +2770,8 @@
       59
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 94,
@@ -2772,7 +2793,8 @@
       59
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 96,
@@ -2962,7 +2984,8 @@
       59
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 122,
@@ -2984,7 +3007,8 @@
       59
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 155,
@@ -3028,7 +3052,7 @@
   {
    "ID": 231,
    "Resource": "thisismine",
-   "Name": "Mechanical Engineer",
+   "Name": "I Made This",
    "Group": "Scenario",
    "Lore": "A medal awarded to those who defeated Colossus 100 times.",
    "Text": "Win 330 matches in scenario modes",
@@ -3322,7 +3346,8 @@
       16
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 197,
@@ -3805,7 +3830,7 @@
    "Resource": "whatthez",
    "Name": "Such Potential",
    "Group": "Zombie Z",
-   "Lore": "A medal awarded to those who had less than 15 mutations activated while having the maximum number of mutations.",
+   "Lore": "A medal awarded to those who had less than 20 mutations activated while having the maximum number of mutations.",
    "Text": "Die 15 times in Zombie Z",
    "Conditions": [
     {
@@ -4029,7 +4054,7 @@
    "Resource": "bestguide",
    "Name": "Excellent Guide Creator",
    "Group": "Studio",
-   "Lore": "A medal awarded to CSers who actively created exceptionally excellent guides.",
+   "Lore": "A medal awarded to users who actively created exceptionally excellent guides.",
    "Text": "Play for 50 hours in Studio modes",
    "Conditions": [
     {
@@ -4040,7 +4065,8 @@
       39
      ]
     }
-   ]
+   ],
+   "NotInGame": true
   },
   {
    "ID": 23,

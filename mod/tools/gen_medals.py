@@ -357,6 +357,14 @@ NAMES = {"timeattack1": "Time Attack", "timeattack2": "Time Attack Pro", "ex_tim
          "richking": "Rich King"}
 
 
+# medals the game's title.csv had and this version's hasn't (no name nor picture in the client): players keep them in the
+# profile page, CMedalManager leaves them out of the game's own Medals tab (NotInGame)
+OLD_TITLES = {49: "Ace", 50: "Veteran", 79: "Csofriends", 93: "timeattack1", 94: "timeattack2", 95: "forward", 121: "ex_timeattack1",
+              122: "ex_timeattack2", 123: "ex_rookie", 124: "ex_champ", 252: "bestguide"}
+# pictures of medals that have none: another medal's (the client's, botassist model_aliases.inl)
+ICON_OF = {"richking": "gold"}
+
+
 def fmt(n):
     return f"{n:,}"
 
@@ -390,11 +398,13 @@ def main():
     esa.run_nartool(["resource/title/title.csv", "resource/cso_na_en.txt"], WORK)
     raw = open(os.path.join(WORK, "resource", "cso_na_en.txt"), "rb").read()
     text = raw.decode("utf-16") if raw[:2] in (b"\xff\xfe", b"\xfe\xff") else raw.decode("utf-8", "replace")
-    strings = {k.lower(): v for k, v in re.findall(r'"([^"]+)"\s+"([^"]*)"', text)}
+    strings = {k.lower(): v for k, v in re.findall(r'"([^"]+)"\s*"([^"]*)"', text)}
     titles = []
     for row in csv.reader(open(os.path.join(WORK, "resource", "title", "title.csv"), encoding="cp949", errors="replace")):
         if row and row[0].strip().isdigit():
             titles.append((int(row[0]), row[1].strip()))
+    in_game = {t[0] for t in titles}
+    titles += [t for t in OLD_TITLES.items() if t[0] not in in_game]
 
     items = []
     for row in csv.reader(open(ITEM_CSV, encoding="latin1")):
@@ -433,6 +443,10 @@ def main():
         medals.append({"ID": mid, "Resource": res, "Name": name, "Group": group, "Lore": lore,
                        "Text": "; ".join(describe(r, sets, cond.get("Count")) for r, cond in zip(reqs, conds)),
                        "Conditions": conds})
+        if mid not in in_game:
+            medals[-1]["NotInGame"] = True
+        elif f"cso_quest{2000 + mid}_name" not in strings:
+            medals[-1]["NoName"] = True  # the game's texts lack it: CMedalManager::QuestTexts gives it
     medals.sort(key=lambda m: (GROUP_ORDER.index(m["Group"]), m["ID"]))
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump({"Version": 1, "Groups": GROUP_ORDER, "Medals": medals}, f, indent=1, ensure_ascii=False)
@@ -448,11 +462,13 @@ def main():
     os.makedirs(OUT_ICONS, exist_ok=True)
     paths = []
     for m in medals:
-        paths += [f"resource/title/{m['Resource'].lower()}_l.tga", f"resource/title/{m['Resource'].lower()}.tga"]
+        res = ICON_OF.get(m["Resource"], m["Resource"]).lower()
+        paths += [f"resource/title/{res}_l.tga", f"resource/title/{res}.tga"]
     esa.run_nartool(paths, WORK)
     made = 0
     for m in medals:
-        for name in (f"{m['Resource'].lower()}_l.tga", f"{m['Resource'].lower()}.tga"):
+        res = ICON_OF.get(m["Resource"], m["Resource"]).lower()
+        for name in (f"{res}_l.tga", f"{res}.tga"):
             p = os.path.join(WORK, "resource", "title", name)
             if os.path.exists(p):
                 try:

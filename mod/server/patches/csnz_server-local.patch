@@ -107,7 +107,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..65fcd89 100644
+index e96eb5f..3580f8c 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -180,7 +180,7 @@ index e96eb5f..65fcd89 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1441,6 +1467,70 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1467,71 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -220,6 +220,7 @@ index e96eb5f..65fcd89 100644
 +	int titleID = 0;
 +	int category = 0;  // tab: 1 Scenario, 2 Fun, 3 Zombie, 4 Killer, 5 Family, 6 Worker, 7 Writer
 +	bool done = false;
++	int honor = 0;     // honor points the medal gives
 +	std::vector<std::pair<long long, long long>> tasks; // one per requirement: goal, progress
 +};
 +
@@ -251,7 +252,7 @@ index e96eb5f..65fcd89 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1810,7 @@ struct RandomWeapon
+@@ -1720,6 +1811,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -8011,10 +8012,10 @@ index 793b939..8144403 100644
  		if (status < 0)
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
-index 0000000..b8dbbc5
+index 0000000..b28df18
 --- /dev/null
 +++ b/src/manager/medalmanager.cpp
-@@ -0,0 +1,536 @@
+@@ -0,0 +1,580 @@
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
 +#include "userdatabase.h"
@@ -8070,6 +8071,29 @@ index 0000000..b8dbbc5
 +	return cond;
 +}
 +
++static long long Target(const MedalCondition& cond);
++
++// The honor points of a medal: the original values came from Nexon's server and aren't in the client, so they go by how much
++// the medal asks for, 5 (a few kills) to 50 (Data/Medals.json's "Honor" sets another number)
++static int HonorOf(const Medal& m)
++{
++	int most = 0;
++	for (auto& c : m.conditions)
++	{
++		double n = (double)max(1LL, Target(c));
++		if (c.counter == "Seconds")
++			n /= 36;                        // an hour: 100
++		else if (c.level)
++			n = pow(10.0, n / 18);          // level 10: 4, level 72: 10000
++		else if (c.counter.find("Kills") == string::npos && c.counter != "Infections")
++			n *= 15;                        // matches, wins, days, items, other medals...
++		else if (c.counter == "BestKills")
++			n *= 20;                        // in a single match
++		most = max(most, 5 * (int)floor(2 * log10(max(1.0, n)) + 0.5));
++	}
++	return min(50, max(5, most + 5 * ((int)m.conditions.size() - 1)));
++}
++
 +bool CMedalManager::LoadConfig()
 +{
 +	ifstream f("Data/Medals.json");
@@ -8094,6 +8118,9 @@ index 0000000..b8dbbc5
 +			medal.text = m.value("Text", "");
 +			for (auto& c : m.value("Conditions", json::array()))
 +				medal.conditions.push_back(ParseCondition(c));
++			medal.inGame = !m.value("NotInGame", false);
++			medal.noName = m.value("NoName", false);
++			medal.honor = m.value("Honor", HonorOf(medal));
 +			if (medal.id > 0 && medal.id < 1024 && !medal.conditions.empty())
 +				m_Medals.push_back(medal);
 +		}
@@ -8376,7 +8403,8 @@ index 0000000..b8dbbc5
 +			ctx.earned.insert(m.id);
 +			changed = true;
 +			user->UpdateAchievementList(m.id);
-+			g_PacketManager.SendTitle(user->GetExtendedSocket(), m.id);
++			if (m.inGame)
++				g_PacketManager.SendTitle(user->GetExtendedSocket(), m.id);
 +			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), va("Medal earned: %s", m.name.c_str()));
 +			Logger().Info("MedalManager: user %d earned medal %d (%s)\n", user->GetID(), m.id, m.resource.c_str());
 +		}
@@ -8403,12 +8431,19 @@ index 0000000..b8dbbc5
 +void CMedalManager::SendHonorQuests(IUser* user, MedalContext& ctx)
 +{
 +	vector<HonorQuest_s> quests;
++	int honor = 0, all = 0;
 +	for (auto& m : m_Medals)
 +	{
++		if (!m.inGame)
++			continue; // a medal the client has no name nor picture for
 +		HonorQuest_s q;
++		q.honor = m.honor;
++		all += m.honor;
 +		q.titleID = m.id;
 +		q.category = HonorCategory(m.group);
 +		q.done = ctx.earned.count(m.id) > 0;
++		if (q.done)
++			honor += m.honor;
 +		for (auto& cond : m.conditions)
 +		{
 +			long long need = max(1LL, Target(cond));
@@ -8416,7 +8451,12 @@ index 0000000..b8dbbc5
 +		}
 +		quests.push_back(q);
 +	}
-+	g_PacketManager.SendHonorQuests(user->GetExtendedSocket(), quests, (int)ctx.points);
++	g_PacketManager.SendHonorQuests(user->GetExtendedSocket(), quests, honor, all ? (float)honor / all : 0.0f);
++
++	// the total goes by the medals the player has, also those earned before medals gave points (#234)
++	int had = user->GetCharacter(UFLAG_LOW_ACHIEVEMENT).honorPoints;
++	if (had != honor)
++		user->UpdateHonorPoints(honor - had);
 +}
 +
 +bool CMedalManager::SetSteamClient(IExtendedSocket* socket, bool steam)
@@ -8500,6 +8540,11 @@ index 0000000..b8dbbc5
 +	{
 +		string key = "CSO_Quest" + to_string(2000 + m.id);
 +		texts[key + "_Desc1"] = m.text;
++		if (m.noName)
++		{
++			texts[key + "_Name"] = m.name;
++			texts["CSO_Title_Name_" + m.resource] = m.name;
++		}
 +		// one text per requirement (the game's "Cond" lines), from the medal's text "a; b; c"
 +		vector<string> parts;
 +		size_t start = 0;
@@ -8553,10 +8598,10 @@ index 0000000..b8dbbc5
 +}
 diff --git a/src/manager/medalmanager.h b/src/manager/medalmanager.h
 new file mode 100644
-index 0000000..e7aef07
+index 0000000..227ebbc
 --- /dev/null
 +++ b/src/manager/medalmanager.h
-@@ -0,0 +1,111 @@
+@@ -0,0 +1,114 @@
 +#pragma once
 +
 +#include <string>
@@ -8593,6 +8638,9 @@ index 0000000..e7aef07
 +	int id;
 +	std::string resource, name, group, lore, text;
 +	std::vector<MedalCondition> conditions;
++	int honor = 0;          // honor points (My Info's Medals tab)
++	bool inGame = true;     // the client has this medal (its title.csv)
++	bool noName = false;    // the client's texts lack its name
 +};
 +
 +// a Steam achievement of the game (Data/SteamAchievements.json, tools/gen_steam_achievements.py): unlocked with a
@@ -9719,7 +9767,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..369eb3c 100644
+index 0defb02..d3531ad 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,17 @@
@@ -10468,7 +10516,7 @@ index 0defb02..369eb3c 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,7 +6479,82 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6479,89 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -10479,7 +10527,7 @@ index 0defb02..369eb3c 100644
 +
 +// offline build: the medals as the client's honor quests (hw.dll Packet_Quest type 1, the full quest list): they are
 +// what My Info's Medals tab shows, with a gauge per requirement. Quest ID = 2000 + title ID.
-+void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints)
++void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints, float completion)
 +{
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Quest);
 +	msg->BuildHeader();
@@ -10508,11 +10556,18 @@ index 0defb02..369eb3c 100644
 +			msg->WriteUInt32((unsigned int)min(q.tasks[i].first, 0x7fffffffLL));
 +			msg->WriteUInt32((unsigned int)min(q.tasks[i].second, 0x7fffffffLL));
 +		}
-+		msg->WriteUInt8(0); // no rewards
++		// the reward: flag 1 present, 0x20 honor points (0x80: achievement points, the orange badge)
++		msg->WriteUInt8(1);
++		msg->WriteUInt8(0);
++		msg->WriteUInt8(0x1 | 0x20);
++		msg->WriteUInt32(q.honor);
 +	}
-+	// quest stat: flag 1 = honor points (the Medals tab's "Honor Points": the medals currency here)
-+	msg->WriteUInt16(1);
++	// quest stat: flag 1 = honor points, 0x1000 = the Medals tab's "Honor Point Completion", a float from 0 to 1
++	msg->WriteUInt16(0x1 | 0x1000);
 +	msg->WriteUInt32(honorPoints);
++	unsigned int bits;
++	memcpy(&bits, &completion, sizeof(bits));
++	msg->WriteUInt32(bits);
 +
 +	socket->Send(msg);
 +}
@@ -10551,7 +10606,7 @@ index 0defb02..369eb3c 100644
  	socket->Send(msg);
  }
  
-@@ -6186,9 +6668,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+@@ -6186,9 +6675,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -10567,7 +10622,7 @@ index 0defb02..369eb3c 100644
  
  	for (int i = 0; i < 2; i++)
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
-index b9ca2f3..4d86cae 100644
+index b9ca2f3..4c54aa7 100644
 --- a/src/manager/packetmanager.h
 +++ b/src/manager/packetmanager.h
 @@ -58,6 +58,7 @@ public:
@@ -10658,7 +10713,7 @@ index b9ca2f3..4d86cae 100644
  	void SendUpdateInfoNicknameChangeReply(IExtendedSocket* socket, int replyCode);
  
  	void SendTitle(IExtendedSocket* socket, int id);
-+	void SendHonorQuests(IExtendedSocket* socket, const std::vector<HonorQuest_s>& quests, int honorPoints);
++	void SendHonorQuests(IExtendedSocket* socket, const std::vector<HonorQuest_s>& quests, int honorPoints, float completion);
 +	void SendSteamStats(IExtendedSocket* socket, const std::vector<SteamStat_s>& stats, const std::vector<std::string>& achievements);
  
  	void SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const std::string& ipAddress, int port);

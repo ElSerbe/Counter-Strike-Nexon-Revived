@@ -252,6 +252,10 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
     if (alias.empty() && name)
         if (const char* at = strstr(name, "Portrait/hud_vip."))
             alias = std::string(name, at - name) + "Portrait/hud_scvip." + (at + 17);
+    // the medal Rich King is in the game's title.csv without a picture (#234): the Gold medal's (gen_medals.py ICON_OF)
+    if (alias.empty() && name)
+        if (const char* at = strstr(name, "itle/richking"))
+            alias = std::string(name, at - name) + "itle/gold" + (at + 13);
     if (alias.empty())
         return h;
     h = g_fsOpen(self, edx, alias.c_str(), options, pathID);
