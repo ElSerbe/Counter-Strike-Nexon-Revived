@@ -116,3 +116,5 @@ mod/tools/lsg_props.json
 /Counter-Strike Nexon Zombies (Sep 23, 2014 prototype).zip
 mod/server/CSNZ_Server/bin/Data/WeaponAscendState.json
 /launcher-nav.txt
+# Scenario TX: the players' levels, gold and items
+mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*

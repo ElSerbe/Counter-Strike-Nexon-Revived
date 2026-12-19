@@ -30,6 +30,21 @@ TALL = {552: 4, 512: 4, 535: 4, 736: 4, 830: 4, 506: 4}  # fridge, cabinet, phon
 FRIDGE, TALL_CABINET, PHONE, LOCKER, ARCADE, CASH = TALL
 
 
+# props of several blocks: size, and the block of each cell (x fastest, then y, then z; None = left as it is).
+# B = __FAKE_BOX (solid), E = __FAKE_EMPTY; the named one carries the model
+B, E = BOX_TOP, EMPTY_TOP
+NEST, SHOP, MINISHOP, GACHA, SPECIALIST = 1748, 1749, 1750, 1751, 1752  # Scenario TX's things
+PROPS = {
+    NEST: ((2, 2, 3), [B, B, NEST] + [B] * 9), SHOP: ((1, 1, 2), [SHOP, E]), SPECIALIST: ((1, 1, 2), [SPECIALIST, B]),
+    MINISHOP: ((3, 1, 3), [B, MINISHOP] + [B] * 7), GACHA: ((3, 1, 3), [B, GACHA] + [B] * 7),
+    1772: ((1, 1, 2), [1772, 360]), 1775: ((4, 2, 2), [B] * 6 + [1775, B, E, 360, 360, E, E, 360, 360, E]),
+    1780: ((3, 1, 2), [B, 1780, B, B, B, B]), 1784: ((2, 1, 2), [B, 1784, B, B]), 1796: ((3, 1, 1), [B, 1796, B]),
+    1805: ((1, 1, 4), [1805, B, B, B]), 1826: ((11, 3, 4), [B] * 27 + [1826] + [B] * 104), 1827: ((2, 1, 2), [B, 1827, E, B]),
+    1791: ((3, 3, 1), [None] * 7 + [1791, None]), 1777: ((3, 3, 1), [None] * 7 + [1777, None]),
+}
+DRUM, CAR, BROKEN_WALL, GASBOX, LONG_DESK, BURNT_TREE, BUS, MOTORBIKE, ASHES, RUBBLE = 1772, 1775, 1780, 1784, 1796, 1805, 1826, 1827, 1791, 1777
+
+
 class Map:
     def __init__(self):
         self.b = {}
@@ -68,11 +83,20 @@ class Map:
                 for h in range(i + 1):
                     self.set(px, py, z + h, block)
 
+    def prop(self, x, y, z, prop):
+        (w, d, h), cells = PROPS[prop]
+        assert len(cells) == w * d * h, prop
+        for i, block in enumerate(cells):
+            at = x + i % w, y + i // w % d, z + i // w // d
+            if block:
+                assert at not in self.b, (prop, at, self.b[at])
+                self.b[at] = block
+
     def spawn(self, x, y, z):
         self.set(x, y, z, SPAWN)
         self.set(x, y, z + 1, EMPTY_TOP)
 
-    def save(self, name):
+    def save(self, name, mode=39, players=10):
         xs, ys, zs = zip(*self.b)
         assert min(zs) >= 0 and max(zs) < 190
         ox = (gen_vxl.CHUNKS_X * 16 - (max(xs) + min(xs))) // 2
@@ -82,7 +106,7 @@ class Map:
             x, y, z = x + ox, y + oy, z + 1
             c = chunks.setdefault((x // 16, y // 16, z // 16), [0] * 4096)
             c[z % 16 * 256 + y % 16 * 16 + x % 16] = block
-        body = gen_vxl.world([gen_vxl.chunk(*at, c) for at, c in sorted(chunks.items())])
+        body = gen_vxl.world([gen_vxl.chunk(*at, c) for at, c in sorted(chunks.items())], mode, players)
         raw = gen_vxl.pack(body)
         assert gen_vxl.unpack(raw) == body
         (STUDIO / "resources" / f"tmpl_{name}.vxl").write_bytes(raw)
@@ -333,14 +357,132 @@ def maze():
     m.save("maze")
 
 
+def tx_check(m, start, least=12):
+    """Scenario TX: everything can be walked to from the start, and there are enough nests (the mode wants 10 for a prize)"""
+    solid = {at for at, block in m.b.items() if block not in (SPAWN, EMPTY_TOP, ASHES, RUBBLE, LAMP)}
+    seen, todo = {start}, [start]
+    while todo:
+        x, y = todo.pop()
+        for at in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)):
+            if at not in seen and at + (0,) in m.b and at + (1,) not in solid and at + (2,) not in solid:
+                seen.add(at)
+                todo.append(at)
+    places = {}
+    for (x, y, z), block in m.b.items():
+        if block in (NEST, SHOP, MINISHOP, GACHA, SPECIALIST, SPAWN):
+            assert any((x + a, y + b) in seen for a in range(-2, 3) for b in range(-2, 3)), (block, x, y)
+            places[block] = places.get(block, 0) + 1
+    assert places[NEST] >= least and len(places) == 6, places
+    print(f"  {places[NEST]} nests, {len(seen)} blocks of open ground")
+
+
+def tx_city():
+    """Scenario TX (four players against monsters): the streets of a burnt city, nests in its houses and crossings."""
+    m, rng = Map(), random.Random(53)
+    w, d = 120, 86
+    m.fill(0, 0, 0, w, d, 0, 1755)
+    m.walls(0, 0, 1, w, d, 9, 1761)
+    blocks = [(8 + i * 28, 8 + j * 27) for j in range(3) for i in range(4)]
+    walls, floors = (1762, 1763, 1766, 1767, 1770, 1771), (1753, 1756, 1757, 1758)
+    for n, (x, y) in enumerate(blocks):
+        m.fill(x - 1, y - 1, 0, x + 17, y + 15, 0, 1754)  # the pavement
+        if n == 0:
+            continue  # the square where they start
+        wall = walls[n % len(walls)]
+        if n in (2, 9):  # ruins: low walls, open to the sky
+            m.walls(x, y, 1, x + 16, y + 14, 2, wall)
+            for at in range(x + 1, x + 16, 5):
+                m.fill(at, y, 2, at + 1, y, 3, wall)
+        else:
+            m.walls(x, y, 1, x + 16, y + 14, 8, wall)
+            m.fill(x, y, 9, x + 16, y + 14, 9, 1760)
+            for wx in range(x + 2, x + 14, 5):  # broken windows upstairs
+                m.fill(wx, y, 6, wx + 1, y, 7, 0)
+                m.fill(wx, y + 14, 6, wx + 1, y + 14, 7, 0)
+            for lx, ly in ((x + 4, y + 4), (x + 12, y + 10)):
+                m.set(lx, ly, 8, LAMP)
+        m.fill(x + 1, y + 1, 0, x + 15, y + 13, 0, floors[n % len(floors)])
+        m.door(x + 7, y, 1, True, 3, 4)
+        m.door(x + 7, y + 14, 1, True, 3, 4)
+        m.door(x if n % 4 else x + 16, y + 6, 1, False, 3, 4)
+        m.prop(x + 8, y + 7, 1, NEST)
+        m.prop(x + 2, y + 2, 1, rng.choice((DRUM, GASBOX, LONG_DESK)))
+        m.prop(x + 12, y + 11, 1, rng.choice((DRUM, GASBOX, LONG_DESK)))
+        m.prop(x + 2, y + 10, 1, rng.choice((ASHES, RUBBLE)))
+    for x, y in ((57, 29), (86, 56), (30, 56)):  # nests at the crossings
+        m.prop(x, y, 1, NEST)
+    for x, y, what in ((42, 2, CAR), (70, 27, BUS), (98, 30, CAR), (14, 55, CAR), (60, 82, CAR), (30, 40, MOTORBIKE),
+                       (112, 20, CAR), (112, 60, MOTORBIKE), (88, 2, BROKEN_WALL), (2, 45, BROKEN_WALL), (100, 82, BROKEN_WALL)):
+        m.prop(x, y, 1, what)
+    for x, y in ((4, 30), (29, 4), (57, 4), (85, 24), (116, 4), (116, 82), (4, 82), (57, 82), (85, 80)):
+        m.prop(x, y, 1, BURNT_TREE)
+    x, y = blocks[0]
+    m.prop(x + 2, y, 1, SHOP)
+    m.prop(x + 6, y, 1, MINISHOP)
+    m.prop(x + 11, y, 1, GACHA)
+    m.prop(x + 15, y, 1, SPECIALIST)
+    for i in range(4):
+        m.spawn(x + 4 + i * 3, y + 7, 1)
+    tx_check(m, (x + 4, y + 6))
+    m.save("tx_city", 53, 4)
+
+
+def tx_lab():
+    """Scenario TX: the rooms of an underground laboratory, one after another, a nest in each."""
+    m, rng = Map(), random.Random(11)
+    cols, rows, rw, rd = 4, 4, 24, 20
+    w, d = cols * rw, rows * rd
+    m.fill(0, 0, 0, w, d, 0, TILE)
+    m.walls(0, 0, 1, w, d, 6, METAL)
+    m.fill(0, 0, 7, w, d, 7, CONCRETE)
+    for i in range(1, cols):
+        m.fill(i * rw, 1, 1, i * rw, d - 1, 6, METAL)
+    for j in range(1, rows):
+        m.fill(1, j * rd, 1, w - 1, j * rd, 6, METAL)
+    for j in range(rows):
+        for i in range(cols - 1):
+            m.door((i + 1) * rw, j * rd + 8, 1, False, 4, 4)
+    for j in range(rows - 1):  # the ways between rows: two, at the ends in turn, so there's a round to make
+        for i in ((0, 3) if j % 2 else (1, 3)):
+            m.door(i * rw + 10, (j + 1) * rd, 1, True, 4, 4)
+    floors = (1753, 1756, 1757, 1758, 1759, TILE)
+    for j in range(rows):
+        for i in range(cols):
+            x, y = i * rw, j * rd
+            m.fill(x + 2, y + 2, 0, x + rw - 2, y + rd - 2, 0, floors[(i + j * 3) % len(floors)])
+            for lx, ly in ((x + 6, y + 5), (x + 18, y + 5), (x + 6, y + 15), (x + 18, y + 15)):
+                m.set(lx, ly, 6, LAMP)
+            if (i, j) == (0, 0):
+                m.prop(x + 4, y + 1, 1, SHOP)
+                m.prop(x + 8, y + 1, 1, MINISHOP)
+                m.prop(x + 13, y + 1, 1, GACHA)
+                m.prop(x + 19, y + 1, 1, SPECIALIST)
+                for s in range(4):
+                    m.spawn(x + 6 + s * 3, y + 10, 1)
+                continue
+            m.prop(x + 11, y + 9, 1, NEST)
+            for px, py in ((x + 3, y + 3), (x + 18, y + 3), (x + 3, y + 16), (x + 18, y + 16)):
+                m.prop(px, py, 1, rng.choice((DRUM, GASBOX, LONG_DESK, LONG_DESK)))
+            if (i + j) % 3 == 0:  # pillars
+                for px in (x + 6, x + 17):
+                    m.fill(px, y + 7, 1, px, y + 7, 5, CONCRETE)
+                    m.fill(px, y + 13, 1, px, y + 13, 5, CONCRETE)
+    tx_check(m, (6, 9))
+    m.save("tx_lab", 53, 4)
+
+
+# the samples of another mode than Studio's free one (39): {sample: (mode, players)}
+MODES = {"tx_city": (53, 4), "tx_lab": (53, 4)}
 TITLES = [("empty", "flat", "Flat map"), ("warehouse", "warehouse", "Warehouse"), ("town", "town", "Town"), ("fortress", "fortress", "Fortress"),
-          ("escape", "escape", "Escape"), ("maze", "maze", "Maze"), ("jumps", "jumps", "Jumps")]
+          ("escape", "escape", "Escape"), ("maze", "maze", "Maze"), ("jumps", "jumps", "Jumps"),
+          ("tx_city", "tx_city", "Burnt City"), ("tx_lab", "tx_lab", "Underground Lab")]
 
 
 def main():
-    for make in (warehouse, town, fortress, escape, maze, jumps):
+    for make in (warehouse, town, fortress, escape, maze, jumps, tx_city, tx_lab):
         make()
-    rows = [json.dumps({"id": f"tmpl_{i}", "title": t, "resource_id": f"tmpl_{r}", "resource_mode": 39, "resource_max_player": 16,
+    rows = [json.dumps({"id": f"tmpl_{i}", "title": t, "resource_id": f"tmpl_{r}", "resource_mode": MODES.get(i, (39, 16))[0],
+                        "resource_max_player": MODES.get(i, (39, 16))[1],
                         "creator_nickname": "Studio"}).replace("{", "{ ").replace("}", " }") for i, r, t in TITLES]
     (STUDIO / "templates.json").write_text('{\n\t"templates": [\n\t\t' + ",\n\t\t".join(rows) + "\n\t]\n}\n", encoding="utf-8", newline="\n")
 

@@ -6,6 +6,8 @@
 		{ "id": "tmpl_fortress", "title": "Fortress", "resource_id": "tmpl_fortress", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
 		{ "id": "tmpl_escape", "title": "Escape", "resource_id": "tmpl_escape", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
 		{ "id": "tmpl_maze", "title": "Maze", "resource_id": "tmpl_maze", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
-		{ "id": "tmpl_jumps", "title": "Jumps", "resource_id": "tmpl_jumps", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" }
+		{ "id": "tmpl_jumps", "title": "Jumps", "resource_id": "tmpl_jumps", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_tx_city", "title": "Burnt City", "resource_id": "tmpl_tx_city", "resource_mode": 53, "resource_max_player": 4, "creator_nickname": "Studio" },
+		{ "id": "tmpl_tx_lab", "title": "Underground Lab", "resource_id": "tmpl_tx_lab", "resource_mode": 53, "resource_max_player": 4, "creator_nickname": "Studio" }
 	]
 }

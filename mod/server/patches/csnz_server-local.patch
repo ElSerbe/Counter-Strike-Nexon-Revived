@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..bdf4a91 100644
+index b5e72be..5b4c8a2 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,22 @@ endif()
+@@ -38,6 +38,23 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -17,6 +17,7 @@ index b5e72be..bdf4a91 100644
 +target_sources(PROJECTNAME PRIVATE "manager/supplyboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/skillperks.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/scenariotx.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/crafting.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/inventorylimits.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
@@ -25,7 +26,7 @@ index b5e72be..bdf4a91 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +72,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +73,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -34,7 +35,7 @@ index b5e72be..bdf4a91 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +92,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +93,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -43,7 +44,7 @@ index b5e72be..bdf4a91 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +168,8 @@ if (MSVC)
+@@ -148,6 +169,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -11705,6 +11706,592 @@ index 0000000..2add06c
 +	// the room plays this mode with "Endless rounds" on: nobody can win, so the match gives no rewards (CGameMatch)
 +	bool EndlessMatch(IRoom* room, int mode);
 +}
+diff --git a/src/manager/scenariotx.cpp b/src/manager/scenariotx.cpp
+new file mode 100644
+index 0000000..6b242fa
+--- /dev/null
++++ b/src/manager/scenariotx.cpp
+@@ -0,0 +1,563 @@
++// Offline build: Scenario TX's players (mode 53, packet 178). Layouts read from hw.dll: the requests in the methods of ScenarioTXMgr
++// (vtable 0x2b824d8), the answers in Packet_ScenarioTX (0x20b8700). Never tested against Nexon's server.
++//
++// Every answer is: u8 request, the player (the name for 2, 6, 8, 10, 11, 13, 14; the u32 user id for the rest), u8 error (0 = fine), data.
++//   8   class chosen: name, u32 class -> u32 class, u32 exp, u32 level, u32 specialist. mp.dll only spawns the player ("joinclass") when
++//       this arrives, which is why the mode got stuck at the class menu.
++//   9   every class played: uid -> u16 n, n x {u32 class, u32 exp, u32 level, u32 specialist}. 8's exp is ignored by the match, which takes
++//       it from here, so 9 goes out before every 8.
++//   6   gold: name -> u64 gold
++//   10  save: name, u32 class, u32 exp, u32 level, u32 specialist, u8 slot -> u32 class. 13 the same with u64 gold before the slot.
++//       2 leaves the match: name, u64 gold, u8 slot
++//   4   items: uid -> u32 version, u16 part, u8 last part, u16 n, n x {u64 id, u32 index1, u64 time, u16 index2, u32 item, u8 level,
++//       u8 grade, string attributes (JSON)}. index1 says where it is: the class (+250000, +500000... for its other bags) or 1, the
++//       storage all classes share; index2 is the slot.
++//   0   new item: uid, u32 index1, u64 time, u16 index2, u32 item, u8 level, u8 grade, string -> u64 id, u32 index1, u16 index2
++//   1   item gone: uid, u64 id -> u64 id          3   item moved: uid, u64 id, u32 index1, u16 index2 -> the same
++//   11  item changed: name, u64 id, u8 level, u8 grade, string, u8 slot -> u64 id
++//   12  item to another player: u32 from, u32 to, u64 id, u32 index1, u16 index2 -> (to) u64 id, u32 index1, u16 index2
++//   15  two items swap places: uid, u64, u64 -> the same
++//   16  gamble: uid, u16 3, 3 x u64 (items paid), u16 1, {u32 index1, u64 time, u16 index2, u32 item, u8, u8, string}, u64 gold
++//       -> u16 3, 3 x u64, u16 1, {u64 id, u32 index1, u16 index2}, u64 gold
++//   19  storage put in order: uid, u32, u16 n, n x {u64 id, u32 index1, u16 index2} -> u32
++//   5   uid -> u32 (kept in the record at +0x38; what for isn't known), 17 uid and 18 uid, u32 version: acknowledged
++//   100-102 statistics for Nexon: no answer needed
++//
++// botassist's AI players (modes/scenario_tx.inl) go through the same requests with ids from kFirstBotID and names no account has: they get
++// the level of the best player in the room, and nothing of theirs is kept.
++#include "scenariotx.h"
++#include "packetmanager.h"
++#include "usermanager.h"
++#include "serverinstance.h"
++#include "interface/iuser.h"
++#include "interface/iroom.h"
++#include "user/userinventoryitem.h"
++#include "nlohmann/json.hpp"
++#include "main.h"
++
++#include <algorithm>
++#include <fstream>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const char* kStateFile = "Data/ScenarioTXState.json"; // {"nextItem": n, "players": {"<user>": {"gold", "classes", "items"}}}
++	const uint32_t kFirstBotID = 0x70000000;
++	const int kMaxLevel = 30; // the match's own limit (0x108b1720)
++	const size_t kItemsPerPart = 80;
++
++	struct TxItem
++	{
++		uint64_t id = 0, time = 0;
++		uint32_t index1 = 0, item = 0;
++		int index2 = 0, level = 0, grade = 0;
++		string attributes;
++	};
++
++	json g_State;
++	bool g_Loaded = false;
++
++	json& State()
++	{
++		if (!g_Loaded)
++		{
++			g_Loaded = true;
++			ifstream f(kStateFile);
++			if (f)
++				g_State = json::parse(f, nullptr, false);
++			if (!g_State.is_object())
++			{
++				if (f.is_open())
++				{
++					// never write over a file that can't be read: it's somebody's progress
++					f.close();
++					string kept = string(kStateFile) + ".bad";
++					remove(kept.c_str());
++					rename(kStateFile, kept.c_str());
++					Logger().Error("Scenario TX: %s can't be read, kept as %s\n", kStateFile, kept.c_str());
++				}
++				g_State = json::object();
++			}
++		}
++		return g_State;
++	}
++
++	void Save()
++	{
++		string temp = string(kStateFile) + ".tmp";
++		{
++			ofstream f(temp);
++			f << State().dump(1, ' ', false, json::error_handler_t::replace);
++			if (!f)
++			{
++				Logger().Error("Scenario TX: can't write %s\n", temp.c_str());
++				return;
++			}
++		}
++		remove(kStateFile);
++		if (rename(temp.c_str(), kStateFile))
++			Logger().Error("Scenario TX: can't write %s\n", kStateFile);
++	}
++
++	json& Player(int userID)
++	{
++		json& p = State()["players"][to_string(userID)];
++		if (!p.is_object())
++			p = { { "gold", 0 }, { "classes", json::object() }, { "items", json::array() } };
++		return p;
++	}
++
++	uint64_t NewItemID()
++	{
++		uint64_t id = max<uint64_t>(State().value("nextItem", (uint64_t)1), 1);
++		State()["nextItem"] = id + 1;
++		return id;
++	}
++
++	json* FindItem(int userID, uint64_t id)
++	{
++		for (auto& i : Player(userID)["items"])
++			if (i.value("id", (uint64_t)0) == id)
++				return &i;
++		return nullptr;
++	}
++
++	void EraseItem(int userID, uint64_t id)
++	{
++		json& items = Player(userID)["items"];
++		for (size_t i = 0; i < items.size(); i++)
++			if (items[i].value("id", (uint64_t)0) == id)
++			{
++				items.erase(i);
++				return;
++			}
++	}
++
++	void AddItem(int userID, const TxItem& i)
++	{
++		Player(userID)["items"].push_back({ { "id", i.id }, { "bag", i.index1 }, { "slot", i.index2 }, { "time", i.time },
++			{ "item", i.item }, { "level", i.level }, { "grade", i.grade }, { "attributes", i.attributes } });
++	}
++
++	// u32 index1, u64 time, u16 index2, u32 item, u8 level, u8 grade, string
++	TxItem ReadItem(CReceivePacket* msg)
++	{
++		TxItem i;
++		i.index1 = msg->ReadUInt32();
++		i.time = msg->ReadUInt64();
++		i.index2 = msg->ReadUInt16();
++		i.item = msg->ReadUInt32();
++		i.level = msg->ReadUInt8();
++		i.grade = msg->ReadUInt8();
++		i.attributes = msg->ReadString();
++		return i;
++	}
++
++	CSendPacket* Answer(IExtendedSocket* socket, int request)
++	{
++		CSendPacket* msg = g_PacketManager.CreatePacket(socket, PacketId::ScenarioTX);
++		msg->BuildHeader();
++		msg->WriteUInt8(request);
++		return msg;
++	}
++
++	CSendPacket* Answer(IExtendedSocket* socket, int request, uint32_t userID, int error = 0)
++	{
++		CSendPacket* msg = Answer(socket, request);
++		msg->WriteUInt32(userID);
++		msg->WriteUInt8(error);
++		return msg;
++	}
++
++	CSendPacket* Answer(IExtendedSocket* socket, int request, const string& name, int error = 0)
++	{
++		CSendPacket* msg = Answer(socket, request);
++		msg->WriteString(name);
++		msg->WriteUInt8(error);
++		return msg;
++	}
++
++	// who the request is about: the player asking or, when the room's host asks, someone in the same room
++	IUser* Allowed(IUser* from, IUser* about)
++	{
++		if (!about || about == from)
++			return about;
++		IRoom* room = from->GetCurrentRoom();
++		return room && room == about->GetCurrentRoom() && room->GetHostUser() == from ? about : nullptr;
++	}
++
++	IUser* ByName(IUser* from, const string& name)
++	{
++		if (IRoom* room = from->GetCurrentRoom())
++			for (IUser* u : room->GetUsers())
++				if (u->GetCharacter(UFLAG_LOW_GAMENAME).gameName == name || u->GetUsername() == name)
++					return Allowed(from, u);
++		return Allowed(from, g_UserManager.GetUserByNickname(name));
++	}
++
++	json& ClassOf(int userID, uint32_t classID)
++	{
++		json& c = Player(userID)["classes"][to_string(classID)];
++		if (!c.is_object())
++			c = { { "level", 1 }, { "exp", 0 }, { "specialist", 0 } };
++		return c;
++	}
++
++	// the level of the room's best player: what the AI players get
++	int BotLevel(IUser* from)
++	{
++		int level = 1;
++		if (IRoom* room = from->GetCurrentRoom())
++			for (IUser* u : room->GetUsers())
++			{
++				json& p = Player(u->GetID());
++				string last = to_string(p.value("lastClass", 0u));
++				if (p["classes"].contains(last))
++					level = max(level, p["classes"][last].value("level", 1));
++			}
++		return min(level, kMaxLevel);
++	}
++
++	void SendClasses(IExtendedSocket* socket, uint32_t userID)
++	{
++		json classes = userID < kFirstBotID ? Player(userID)["classes"] : json::object();
++		CSendPacket* msg = Answer(socket, 9, userID);
++		msg->WriteUInt16(classes.size());
++		for (auto& c : classes.items())
++		{
++			msg->WriteUInt32(strtoul(c.key().c_str(), nullptr, 10));
++			msg->WriteUInt32(c.value().value("exp", 0u));
++			msg->WriteUInt32(c.value().value("level", 1));
++			msg->WriteUInt32(c.value().value("specialist", 0));
++		}
++		socket->Send(msg);
++	}
++
++	void SendItems(IExtendedSocket* socket, uint32_t userID)
++	{
++		json items = userID < kFirstBotID ? Player(userID)["items"] : json::array();
++		size_t at = 0;
++		int part = 0;
++		do
++		{
++			size_t n = min(items.size() - at, kItemsPerPart);
++			CSendPacket* msg = Answer(socket, 4, userID);
++			msg->WriteUInt32(1); // version
++			msg->WriteUInt16(part++);
++			msg->WriteUInt8(at + n >= items.size());
++			msg->WriteUInt16(n);
++			for (size_t end = at + n; at < end; at++)
++			{
++				json& i = items[at];
++				msg->WriteUInt64(i.value("id", (uint64_t)0));
++				msg->WriteUInt32(i.value("bag", 0u));
++				msg->WriteUInt64(i.value("time", (uint64_t)0));
++				msg->WriteUInt16(i.value("slot", 0));
++				msg->WriteUInt32(i.value("item", 0u));
++				msg->WriteUInt8(i.value("level", 0));
++				msg->WriteUInt8(i.value("grade", 0));
++				msg->WriteString(i.value("attributes", string("[]")));
++			}
++			socket->Send(msg);
++		} while (at < items.size());
++	}
++
++	void SaveClass(IUser* user, uint32_t classID, uint32_t exp, int level, int specialist)
++	{
++		json& c = ClassOf(user->GetID(), classID);
++		c["exp"] = exp;
++		c["level"] = max(1, min(level, kMaxLevel));
++		c["specialist"] = specialist;
++		Player(user->GetID())["lastClass"] = classID;
++	}
++
++	// requests that name the player
++	void ByNameRequest(int request, CReceivePacket* msg, IUser* from, IExtendedSocket* socket)
++	{
++		string name = msg->ReadString();
++		IUser* user = ByName(from, name); // nullptr: an AI player
++		switch (request)
++		{
++		case 8:
++		{
++			uint32_t classID = msg->ReadUInt32();
++			int level = BotLevel(from), specialist = 0;
++			uint32_t exp = 0;
++			if (user)
++			{
++				json& c = ClassOf(user->GetID(), classID);
++				level = c.value("level", 1);
++				exp = c.value("exp", 0u);
++				specialist = c.value("specialist", 0);
++				Player(user->GetID())["lastClass"] = classID;
++				Save();
++				SendClasses(socket, user->GetID());
++			}
++			Logger().Info("Scenario TX: '%s' plays class %u at level %d%s\n", name.c_str(), classID, level, user ? "" : " (AI player)");
++			CSendPacket* out = Answer(socket, request, name);
++			out->WriteUInt32(classID);
++			out->WriteUInt32(exp);
++			out->WriteUInt32(level);
++			out->WriteUInt32(specialist);
++			socket->Send(out);
++			break;
++		}
++		case 6:
++		{
++			CSendPacket* out = Answer(socket, request, name);
++			out->WriteUInt64(user ? Player(user->GetID()).value("gold", (uint64_t)0) : 0);
++			socket->Send(out);
++			break;
++		}
++		case 10:
++		case 13:
++		{
++			uint32_t classID = msg->ReadUInt32(), exp = msg->ReadUInt32();
++			int level = msg->ReadUInt32(), specialist = msg->ReadUInt32();
++			if (user)
++			{
++				SaveClass(user, classID, exp, level, specialist);
++				if (request == 13)
++					Player(user->GetID())["gold"] = msg->ReadUInt64();
++				Save();
++			}
++			CSendPacket* out = Answer(socket, request, name);
++			out->WriteUInt32(classID);
++			socket->Send(out);
++			break;
++		}
++		case 2:
++			if (user)
++			{
++				Player(user->GetID())["gold"] = msg->ReadUInt64();
++				Save();
++			}
++			socket->Send(Answer(socket, request, name));
++			break;
++		case 11:
++		{
++			uint64_t id = msg->ReadUInt64();
++			int level = msg->ReadUInt8(), grade = msg->ReadUInt8();
++			string attributes = msg->ReadString();
++			if (json* item = user ? FindItem(user->GetID(), id) : nullptr)
++			{
++				(*item)["level"] = level;
++				(*item)["grade"] = grade;
++				(*item)["attributes"] = attributes;
++				Save();
++			}
++			CSendPacket* out = Answer(socket, request, name);
++			out->WriteUInt64(id);
++			socket->Send(out);
++			break;
++		}
++		}
++	}
++}
++
++void ScenarioTXStore::OnPacket(CReceivePacket* msg, IExtendedSocket* socket)
++{
++	IUser* from = g_UserManager.GetUserBySocket(socket);
++	if (!from)
++		return;
++
++	int request = msg->ReadUInt8();
++	if (request == 2 || request == 6 || request == 8 || request == 10 || request == 11 || request == 13)
++	{
++		ByNameRequest(request, msg, from, socket);
++		return;
++	}
++	if (request >= 100)
++		return;
++
++	uint32_t userID = msg->ReadUInt32();
++	bool bot = userID >= kFirstBotID; // its requests are answered and forgotten
++	if (!bot && !Allowed(from, g_UserManager.GetUserById(userID)))
++	{
++		Logger().Warn("Scenario TX: request %d from '%s' about user %u, who isn't in the room\n", request, from->GetUsername().c_str(), userID);
++		return;
++	}
++
++	switch (request)
++	{
++	case 0:
++	{
++		TxItem item = ReadItem(msg);
++		item.id = NewItemID();
++		if (!bot)
++			AddItem(userID, item);
++		Save();
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt64(item.id);
++		out->WriteUInt32(item.index1);
++		out->WriteUInt16(item.index2);
++		socket->Send(out);
++		break;
++	}
++	case 1:
++	{
++		uint64_t id = msg->ReadUInt64();
++		if (!bot)
++		{
++			EraseItem(userID, id);
++			Save();
++		}
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt64(id);
++		socket->Send(out);
++		break;
++	}
++	case 3:
++	{
++		uint64_t id = msg->ReadUInt64();
++		uint32_t index1 = msg->ReadUInt32();
++		int index2 = msg->ReadUInt16();
++		if (json* item = bot ? nullptr : FindItem(userID, id))
++		{
++			(*item)["bag"] = index1;
++			(*item)["slot"] = index2;
++			Save();
++		}
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt64(id);
++		out->WriteUInt32(index1);
++		out->WriteUInt16(index2);
++		socket->Send(out);
++		break;
++	}
++	case 4:
++		SendItems(socket, userID);
++		break;
++	case 5:
++	{
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt32(0);
++		socket->Send(out);
++		break;
++	}
++	case 9:
++		SendClasses(socket, userID);
++		break;
++	case 12:
++	{
++		uint32_t to = msg->ReadUInt32();
++		uint64_t id = msg->ReadUInt64();
++		uint32_t index1 = msg->ReadUInt32();
++		int index2 = msg->ReadUInt16();
++		bool toBot = to >= kFirstBotID;
++		if (!toBot && !Allowed(from, g_UserManager.GetUserById(to)))
++			return;
++		json* item = bot ? nullptr : FindItem(userID, id);
++		int error = item || bot ? 0 : 1;
++		if (item)
++		{
++			json moved = *item;
++			EraseItem(userID, id);
++			moved["bag"] = index1;
++			moved["slot"] = index2;
++			if (!toBot)
++				Player(to)["items"].push_back(moved);
++			Save();
++		}
++		CSendPacket* out = Answer(socket, request, to, error);
++		if (!error)
++		{
++			out->WriteUInt64(id);
++			out->WriteUInt32(index1);
++			out->WriteUInt16(index2);
++		}
++		socket->Send(out);
++		break;
++	}
++	case 15:
++	{
++		uint64_t a = msg->ReadUInt64(), b = msg->ReadUInt64();
++		json *first = bot ? nullptr : FindItem(userID, a), *second = bot ? nullptr : FindItem(userID, b);
++		if (first && second)
++		{
++			swap((*first)["bag"], (*second)["bag"]);
++			swap((*first)["slot"], (*second)["slot"]);
++			Save();
++		}
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt64(a);
++		out->WriteUInt64(b);
++		socket->Send(out);
++		break;
++	}
++	case 16:
++	{
++		vector<uint64_t> paid;
++		for (int n = msg->ReadUInt16(); n > 0 && msg->CanReadBytes(8); n--)
++			paid.push_back(msg->ReadUInt64());
++		TxItem won;
++		bool any = msg->ReadUInt16() == 1 && paid.size() == 3; // the client only takes an answer with three and one
++		if (any)
++			won = ReadItem(msg);
++		uint64_t gold = any ? msg->ReadUInt64() : 0;
++		if (any)
++		{
++			won.id = NewItemID();
++			if (!bot)
++			{
++				for (uint64_t id : paid)
++					EraseItem(userID, id);
++				AddItem(userID, won);
++				Player(userID)["gold"] = gold;
++			}
++			Save();
++		}
++		CSendPacket* out = Answer(socket, request, userID, any ? 0 : 1);
++		if (any)
++		{
++			out->WriteUInt16(paid.size());
++			for (uint64_t id : paid)
++				out->WriteUInt64(id);
++			out->WriteUInt16(1);
++			out->WriteUInt64(won.id);
++			out->WriteUInt32(won.index1);
++			out->WriteUInt16(won.index2);
++			out->WriteUInt64(gold);
++		}
++		socket->Send(out);
++		break;
++	}
++	case 17:
++		socket->Send(Answer(socket, request, userID));
++		break;
++	case 18:
++	{
++		uint32_t version = msg->ReadUInt32();
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt32(version);
++		socket->Send(out);
++		break;
++	}
++	case 19:
++	{
++		uint32_t unknown = msg->ReadUInt32();
++		for (int n = msg->ReadUInt16(); n > 0 && msg->CanReadBytes(14); n--)
++		{
++			uint64_t id = msg->ReadUInt64();
++			uint32_t index1 = msg->ReadUInt32();
++			int index2 = msg->ReadUInt16();
++			if (json* item = bot ? nullptr : FindItem(userID, id))
++			{
++				(*item)["bag"] = index1;
++				(*item)["slot"] = index2;
++			}
++		}
++		if (!bot)
++			Save();
++		CSendPacket* out = Answer(socket, request, userID);
++		out->WriteUInt32(unknown);
++		socket->Send(out);
++		break;
++	}
++	default:
++		Logger().Info("Scenario TX: request %d not handled\n", request);
++		break;
++	}
++}
+diff --git a/src/manager/scenariotx.h b/src/manager/scenariotx.h
+new file mode 100644
+index 0000000..ab346a0
+--- /dev/null
++++ b/src/manager/scenariotx.h
+@@ -0,0 +1,11 @@
++#pragma once
++
++class CReceivePacket;
++class IExtendedSocket;
++
++// Offline build: Scenario TX (mode 53, packet 178; manager/scenariotx.cpp). The match host asks the server for each player's
++// class, level, gold and items, and saves them there; without an answer nobody gets past the class menu.
++namespace ScenarioTXStore
++{
++	void OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
++}
 diff --git a/src/manager/shopmanager.cpp b/src/manager/shopmanager.cpp
 index b9bdc08..e767461 100644
 --- a/src/manager/shopmanager.cpp
@@ -11919,10 +12506,10 @@ index 0000000..49ba713
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..1ff303c
+index 0000000..4f39b7d
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,1087 @@
+@@ -0,0 +1,1106 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -12100,7 +12687,14 @@ index 0000000..1ff303c
 +		m_Studio["slots"] = ordered_json::array();
 +
 +	// the real maps are slots of nobody's, like the ones fetched from other players: listed, played, copied, never saved over
-+	for (auto& r : RealMaps())
++	// so are the samples made for Scenario TX (gen_templates.py), which its rooms play (ModeMapSlot)
++	ordered_json given = RealMaps();
++	for (auto& t : Templates())
++	{
++		if (t.value("resource_mode", 0) == 53)
++			given.push_back(t);
++	}
++	for (auto& r : given)
 +	{
 +		ordered_json* s = FindSlot(r.value("id", ""));
 +		if (!s)
@@ -12245,6 +12839,18 @@ index 0000000..1ff303c
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	ordered_json* s = FindSlot("real_" + map);
 +	return s && StudioBaseOf(*s) == map ? s->value("id", "") : "";
++}
++
++// one of the mod's own maps for a Studio mode, any of them; "" when there's none
++string CVoxelManager::ModeMapSlot(int mode)
++{
++	vector<string> maps;
++	for (auto& t : Templates())
++	{
++		if (t.value("resource_mode", 0) == mode)
++			maps.push_back(t.value("id", ""));
++	}
++	return maps.empty() ? "" : maps[rand() % maps.size()];
 +}
 +
 +// For CRoomSettings::ParseSlotDetails (room with a Studio map): same JSON as GET /v6/slots/detail/<id>
@@ -17029,7 +17635,7 @@ index 01aa7a6..88ad8fe 100644
  	if (serverId >= m_VoxelConfigList.size())
  	{
 diff --git a/src/manager/voxelmanager.h b/src/manager/voxelmanager.h
-index c7d2bdb..847334b 100644
+index c7d2bdb..2c9fbfe 100644
 --- a/src/manager/voxelmanager.h
 +++ b/src/manager/voxelmanager.h
 @@ -2,6 +2,10 @@
@@ -17043,7 +17649,7 @@ index c7d2bdb..847334b 100644
  
  class IExtendedSocket;
  class CReceivePacket;
-@@ -21,8 +25,60 @@ public:
+@@ -21,8 +25,61 @@ public:
  	bool OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	std::string GetSlotDetails(const std::string& slotId, int serverId);
  
@@ -17062,6 +17668,7 @@ index c7d2bdb..847334b 100644
 +	int NetRequestPublic(const std::string& key) { return NetRequest(key); } // the studiofetch console test
 +	std::string StudioBase(const std::string& slotId); // the game's map under a Studio map's blocks, "" for none
 +	std::string RealMapSlot(const std::string& map); // "real_<map>": Prop Hunt on one of the game's maps, "" when there's none
++	std::string ModeMapSlot(int mode); // one of the mod's own maps for a Studio mode (Scenario TX), "" when there's none
 +	bool NetWaitPublic(int id, int ms) { return NetWait(id, ms); }
 +	nlohmann::json MapsApi(class IUser* user, const std::string& method, const std::string& query, const std::string& body, int& status); // /api/studio (the Studio maps page)
 +
@@ -21497,7 +22104,7 @@ index 13a4ee8..a5b6b70 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..c476ddd 100644
+index 0ba9234..54511b8 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -21939,7 +22546,7 @@ index 0ba9234..c476ddd 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2510,9 +2633,41 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2510,9 +2633,44 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	}
  }
  
@@ -21953,12 +22560,15 @@ index 0ba9234..c476ddd 100644
 +	return g_VoxelManager.RealMapSlot(g_pMapListTable->GetCell<string>("map_filename", to_string(mapId)));
 +}
 +
-+bool CRoomSettings::PropHuntMap(int& map)
++// Scenario TX (53) is a Studio mode too: the map the menu has for it is only a name (an Italy without the block world its
++// monsters' nests are part of), so its rooms play one of the mod's maps for it (tools/gen_templates.py), any of them.
++bool CRoomSettings::PropHuntMap(int mode, int& map)
 +{
-+	string slot = RealMapSlotOf(map);
++	bool tx = mode == 53;
++	string slot = tx ? g_VoxelManager.ModeMapSlot(53) : RealMapSlotOf(map);
 +	if (slot.empty())
 +		return false;
-+	Logger().Info("Prop Hunt on map %d: the Studio map %s\n", map, slot.c_str());
++	Logger().Info("%s on map %d: the Studio map %s\n", tx ? "Scenario TX" : "Prop Hunt", map, slot.c_str());
 +	map = 254;
 +	lowFlag |= ROOM_LOW_MAPID;
 +	lowMidFlag |= ROOM_LOWMID_VOXEL;
@@ -21970,7 +22580,7 @@ index 0ba9234..c476ddd 100644
  bool CRoomSettings::CheckSettings(IUser* user)
  {
 -	if (mapId == 254)
-+	if (gameModeId == 49 && mapId != 254 && PropHuntMap(mapId))
++	if (NeedsStudioMap(gameModeId) && mapId != 254 && PropHuntMap(gameModeId, mapId))
 +	{
 +		int players = maxPlayers; // (the room's, not the Studio map's)
 +		if (!ParseSlotDetails(voxel_id, voxel_server_id))
@@ -21982,7 +22592,7 @@ index 0ba9234..c476ddd 100644
  	{
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
-@@ -2668,6 +2823,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2826,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -21993,13 +22603,14 @@ index 0ba9234..c476ddd 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
-@@ -2703,7 +2862,18 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2703,7 +2865,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
  
  bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
  {
 -	if (mapId == 254 && voxel_id != roomSettings->voxel_id)
 +	int newMap = lowFlag & ROOM_LOW_MAPID ? mapId : roomSettings->mapId;
-+	if ((lowFlag & ROOM_LOW_GAMEMODEID ? gameModeId : roomSettings->gameModeId) == 49 && newMap != 254 && PropHuntMap(newMap))
++	int newMode = lowFlag & ROOM_LOW_GAMEMODEID ? gameModeId : roomSettings->gameModeId;
++	if (NeedsStudioMap(newMode) && newMap != 254 && PropHuntMap(newMode, newMap))
 +	{
 +		mapId = newMap;
 +		bool players = (lowFlag & ROOM_LOW_MAXPLAYERS) != 0;
@@ -22014,7 +22625,7 @@ index 0ba9234..c476ddd 100644
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
 diff --git a/src/room/roomsettings.h b/src/room/roomsettings.h
-index 69a1cd9..4bfb44a 100644
+index 69a1cd9..c1959f3 100644
 --- a/src/room/roomsettings.h
 +++ b/src/room/roomsettings.h
 @@ -27,6 +27,7 @@ public:
@@ -22051,12 +22662,13 @@ index 69a1cd9..4bfb44a 100644
  	int voxelFlag;
  	std::string voxel_id;
  	std::string voxel_resource_id;
-@@ -161,6 +167,8 @@ public:
+@@ -161,6 +167,9 @@ public:
  	int voxel_unk22;
  	int voxel_unk23;
  	int voxel_server_id;
 +	static std::string RealMapSlotOf(int mapId);
-+	bool PropHuntMap(int& mapId);
++	bool PropHuntMap(int mode, int& mapId);
++	static bool NeedsStudioMap(int gameModeId) { return gameModeId == 49 || gameModeId == 53; }
  	int unk63;
  	std::vector<int> unk63_vec;
  	int unk64;
@@ -22099,10 +22711,10 @@ index d2a28c1..6035306 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..a32e6b4 100644
+index b7b0aaa..b4f9a90 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
-@@ -1,5 +1,78 @@
+@@ -1,5 +1,79 @@
 +#include <chrono>
 +#include <thread>
 +#ifdef _WIN32
@@ -22177,11 +22789,12 @@ index b7b0aaa..a32e6b4 100644
 +#endif
 +}
 +#include "manager/transfer.h"
++#include "manager/scenariotx.h"
 +
  #include "manager/packetmanager.h"
  #include "manager/usermanager.h"
  #include "manager/userdatabase.h"
-@@ -11,6 +84,8 @@
+@@ -11,6 +85,8 @@
  #include "manager/dedicatedservermanager.h"
  #include "manager/questmanager.h"
  #include "manager/minigamemanager.h"
@@ -22190,7 +22803,7 @@ index b7b0aaa..a32e6b4 100644
  #include "manager/clanmanager.h"
  #include "manager/rankmanager.h"
  #include "manager/voxelmanager.h"
-@@ -100,13 +175,32 @@ bool CServerInstance::Init()
+@@ -100,13 +176,32 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -22224,7 +22837,7 @@ index b7b0aaa..a32e6b4 100644
  
  	m_bIsServerActive = true;
  
-@@ -222,11 +316,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -222,11 +317,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -22236,7 +22849,7 @@ index b7b0aaa..a32e6b4 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +327,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +328,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -22248,7 +22861,7 @@ index b7b0aaa..a32e6b4 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +341,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +342,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -22265,7 +22878,7 @@ index b7b0aaa..a32e6b4 100644
  	}
  }
  
-@@ -305,7 +399,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +400,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -22280,7 +22893,7 @@ index b7b0aaa..a32e6b4 100644
  
  		// TODO: ignore empty line?
  
-@@ -351,6 +451,12 @@ void CServerInstance::OnEvent()
+@@ -351,6 +452,12 @@ void CServerInstance::OnEvent()
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
@@ -22293,7 +22906,7 @@ index b7b0aaa..a32e6b4 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +468,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +469,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -22303,7 +22916,7 @@ index b7b0aaa..a32e6b4 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +483,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +484,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -22313,18 +22926,21 @@ index b7b0aaa..a32e6b4 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +511,10 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +512,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
 +		g_BingoManager.OnPacket(msg, s);
++		break;
++	case PacketId::ScenarioTX: // offline build: Scenario TX's levels, gold and items
++		ScenarioTXStore::OnPacket(msg, s);
 +		break;
 +	case PacketId::ZSRift:
 +		g_ZSRiftManager.OnPacket(msg, s);
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +530,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +534,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;

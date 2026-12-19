@@ -43,14 +43,14 @@ def pack(body):
 
 
 # world settings as the game's editor writes them for a new map (VoxelGlobalData)
-def global_data():
+def global_data(mode=39, players=10):
     h = bytes.fromhex
     return [
         text("version", 20151013), text("skyname", "vostok"),
         binary("fog_color", h("00005d4300005f4300006643")), binary("day_light", h("ffffff")),
-        binary("inv_light", h("0080ff")), binary("gamemode", struct.pack("<I", 39)),
+        binary("inv_light", h("0080ff")), binary("gamemode", struct.pack("<I", mode)),
         binary("playtime", struct.pack("<I", 20)), binary("respawn", b"\x01"), binary("weather", b"\x00"),
-        binary("maxplayernum", struct.pack("<I", 10)), binary("fog_density.v2", h("0000803e")),
+        binary("maxplayernum", struct.pack("<I", players)), binary("fog_density.v2", h("0000803e")),
         binary("vis_dist", h("0000c845")), binary("reset_trigger", b"\x00"), binary("friendly_fire", b"\x01"),
         binary("player_collision", b"\x01"), binary("enable_tps", b"\x00"),
         binary("minplayernum", struct.pack("<I", 1)), binary("end_rule", struct.pack("<I", 0)),
@@ -88,9 +88,9 @@ def chunk_lines(blobs):
     return lines
 
 
-def world(blobs):
+def world(blobs, mode=39, players=10):
     return build([
-        ("global_data", global_data()),
+        ("global_data", global_data(mode, players)),
         ("chunk", chunk_lines(blobs)),
         ("entity", [text("version", 20151003)]),
         ("water", [text("version", 20151008), text("frontier_count", 0)]),
