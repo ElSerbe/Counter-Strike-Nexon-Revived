@@ -594,6 +594,11 @@
     const have = slot => CLASSIC[slot].filter(id => byId[id]);
     fmCreate({ name: "Counter-Strike classic", primary: have("primary"), secondary: have("secondary"), melee: have("melee"), character: have("character") });
   });
+  // (the game numbers its items in the order they came out: 8000 starts about 2016)
+  $("fmolder").addEventListener("click", () => {
+    const old = slot => catalog[slot].map(x => x.id).filter(id => id < 8000);
+    fmCreate({ name: "Weapons up to 2015", primary: old("primary"), secondary: old("secondary"), melee: old("melee"), character: [], equipment: old("equipment") });
+  });
   $("fmimport").addEventListener("click", () => codeBox("Paste a weapon filter code", "", text => {
     try { fmCreate(decode(text)); } catch (e) { toast(e.message, true); }
   }));

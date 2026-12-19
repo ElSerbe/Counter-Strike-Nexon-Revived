@@ -19,6 +19,16 @@
   <button id="forget" class="small" type="button">Forget my defaults</button>
   <span id="defstate" class="defstate"></span>
 </div>
+<div class="defaults templates">
+  <span class="bar-name" title="A template keeps this page's options and the AI players of the room under a name. The map and the mode stay as they are.">Templates</span>
+  <select id="preset" class="select"></select>
+  <button id="preset-load" class="small" type="button">Load</button>
+  <button id="preset-delete" class="small" type="button">Delete</button>
+  <span class="bar-gap"></span>
+  <input id="preset-name" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name">
+  <button id="preset-save" class="small" type="button">Save this room</button>
+  <span id="presetstate" class="defstate"></span>
+</div>
 
 <main class="room-main">
   <section class="card" id="zombiecard">
@@ -60,6 +70,26 @@
       </div>
     </div>
     <div id="native-zombies" class="rows"></div>
+  </section>
+
+  <section class="card" id="bosscard">
+    <h2>Bosses</h2>
+    <p class="card-help">The big bosses of the mode: the ones at the end of a map, and the giants on the way.</p>
+    <div class="rows">
+      <div class="row">
+        <div class="row-text"><span class="row-name">Boss health</span><span class="row-help">How much health they have. Lower it for the bosses that never seem to end, such as the Bio Scorpion. Ordinary zombies don't change.</span></div>
+        <select id="bosshealth" class="select">
+          <option value="0">Their own (100%)</option>
+          <option value="10">10%</option>
+          <option value="25">25%</option>
+          <option value="50">50%</option>
+          <option value="75">75%</option>
+          <option value="150">150%</option>
+          <option value="200">200%</option>
+          <option value="300">300%</option>
+        </select>
+      </div>
+    </div>
   </section>
 
   <section class="card" id="studiocard">
@@ -176,6 +206,10 @@
       <div class="row">
         <div class="row-text"><span class="row-name">Player-like names</span><span class="row-help">The bots get over-the-top nicknames like the ones people use online (xX_HeadHunter_Xx, GrandmaWithAK47) instead of first names. The bots already in the room change too; names you typed yourself stay. Add your own in mod\server\CSNZ_Server\bin\Data\botnames.txt, one a line.</span></div>
         <span class="onoff" id="playernames"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
+      </div>
+      <div class="row">
+        <div class="row-text"><span class="row-name">Accessories</span><span class="row-help">The bots wear accessories: hats, wings, pets... Off: only their character. People keep theirs.</span></div>
+        <span class="onoff" id="botcostumes"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
       <div class="row">
         <div class="row-text"><span class="row-name">Bots that follow orders</span><span class="row-help">Who obeys your radio, chat and C-menu orders: every bot of your team, or only the ones nearest to you. Zombie Shelter's job orders always reach every bot.</span></div>

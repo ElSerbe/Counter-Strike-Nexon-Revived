@@ -219,6 +219,7 @@ static void SoFollower(void* player)
     }
     pick->order = ORDER_ESCORT;
     pick->ordered = true;
+    HoldGiven(pick->edict, *pick);
     pick->commander = player;
     pick->path.clear();
     const char* name = String(F<int>(Vars(pick->edict), EV_NETNAME));

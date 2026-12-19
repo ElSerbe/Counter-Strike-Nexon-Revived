@@ -170,15 +170,15 @@
 		},
 		{
 			"ID": 22, "Name": "Daily Armory", "Type": "Daily", "Cost": 0,
-			"Description": "Free for everyone. Eight random weapons from all the battle passes, new every day at midnight. You don't need their battle pass or its pages, but they cost twice as much.",
+			"Description": "Free for everyone. Eight random weapons from all the battle passes, new every six hours. You don't need their battle pass or its pages, but they cost twice as much.",
 			"Image": "", "Theme": ["#1f1a08", "#ffd34f"],
-			// Rotation: Count random weapons of the other passes each day, at PriceFactor x their price (rounded up to 5)
+			// Rotation: Count random weapons of the other passes every six hours, at PriceFactor x their price (rounded up to 5)
 			"Rotation": { "Count": 8, "PriceFactor": 2 },
 			"Pages": []
 		},
 		{
 			"ID": 21, "Name": "Supply Depot", "Type": "Supply", "Cost": 0,
-			"Description": "Every consumable of the game: boosters, tools, room host options and supplies you can buy again and again. Pick how many you want. Damage Display, Killer Display, Minimap Improvement, Retry, Round Retry and Advanced Body Armor are yours for good, free.",
+			"Description": "Every consumable of the game: boosters, tools, room host options and supplies you can buy again and again, and every decoder, at a very high price. Pick how many you want. Damage Display, Killer Display, Minimap Improvement, Retry, Round Retry and Advanced Body Armor are yours for good, free.",
 			"Image": "", "Theme": ["#0c1a1c", "#3fd0c9"],
 			"Pages": [
 				{ "Unlock": 0, "Title": "Boosters", "Items": [
@@ -209,6 +209,22 @@
 					{ "ItemID": 9912, "Cost": 250, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 9913, "Cost": 250, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 9914, "Cost": 250, "Repeatable": true, "Days": 0 }
+				] },
+				// every decoder, extremely expensive on purpose: a match gives some 10-40 medals, and 10,000 is the most anyone can hold
+				{ "Unlock": 0, "Title": "Decoders", "Items": [
+					{ "ItemID": 165, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 173, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 396, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 533, "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 552, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 555, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 576, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 774, "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 803, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8453, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 872, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 9330, "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 985, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8310, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8311, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8617, "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 806, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 955, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 956, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 957, "Cost": 2500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8097, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8312, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8261, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9184, "Cost": 2500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9144, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9633, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9084, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8308, "Cost": 2500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9707, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8616, "Cost": 2500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 871, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 886, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 958, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 975, "Cost": 4000, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 976, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 8309, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 8898, "Name": "Transcendence Decoder E1", "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 9116, "Name": "Transcendence Decoder E2", "Cost": 4000, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9053, "Name": "All-in-one Transcendence Decoder", "Cost": 4000, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8293, "Cost": 6000, "Repeatable": true, "Days": 0 }, { "ItemID": 2198, "Cost": 6000, "Repeatable": true, "Days": 0 }, { "ItemID": 2599, "Cost": 6000, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8292, "Cost": 9000, "Repeatable": true, "Days": 0 }, { "ItemID": 9706, "Cost": 9000, "Repeatable": true, "Days": 0 }
 				] },
 				{ "Unlock": 0, "Title": "Zombie Disaster Zone", "Items": [
 					{ "ItemID": 9634, "Cost": 3, "Repeatable": true, "Days": 0 }

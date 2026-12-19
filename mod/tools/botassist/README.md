@@ -77,6 +77,14 @@ Chat: `/follower`, `/focus`, `/lines`. Bots ordered to follow or cover follow th
 followed the nearest player).
 Bots fire only when the real line of fire (view + recoil) meets a monster first, never a wall or a teammate.
 
+"Hold position" is remembered from round to round (hold_orders.inl): an order still ends when the bot and whoever gave it
+stop being on one team, but a "hold" comes back once both are again what they were when it was given (alive, one team,
+humans or zombies; in modes 0-7 also the same side). Log: "order: 'x' goes back to hold its position".
+
+Room options of their own: `bossHealth` (boss_health.inl: monsters with 20,000 health or more in modes 15, 48, 50, 53 and
+59, scaled once) and `botCostumes` (bot_costumes.inl: the ten accessory ids of a bot are emptied before 0x113f6f60 tells
+everyone about them).
+
 ## Debugging (`Debug=` in botassist.ini)
 
 `botassist_debug.log`: every second per bot, the angles the stock AI asked for, the angles botassist sent, the
@@ -575,7 +583,7 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   the top of its group (85% of the group does less; `botassist_balance.txt`: type x 10, +1 for slow guns), between
   `WeaponBalanceLeast` (0.1) and `WeaponBalanceMost` (12; 0.5 and 4 until 2026-12-18); zombies with more than 10000 health take health / 10000 times
   more besides (at most x3: Zombie War's 22500-37500). Bosses (monsters with 100000 health or more, Zombie Scenario's
-  3,000,000) the other way round: no health factor, no weapon above its normal damage, and `WeaponBalanceBoss` (0.5) of
+  3,000,000) the other way round: no health factor, no weapon above its normal damage, and `WeaponBalanceBosses` (0.75) of
   that (with x3 and up to x4 a boss went down in moments). Grenades and mode weapons (hero's, Shelter's...) aren't touched.
   (The first version aimed at the median, x0.25-2: zombies were nearly immortal.)
 - The estimates: a guess from the shop's numbers (gen_weapon_balance.py: zombie_damage x shots per second read from the

@@ -9707,11 +9707,12 @@ index 0000000..227ebbc
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..66a55cf
+index 0000000..109a33c
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,604 @@
+@@ -0,0 +1,606 @@
 +#include "missionmanager.h"
++#include "stockperiod.h"
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
 +#include "userdatabase.h"
@@ -9870,7 +9871,7 @@ index 0000000..66a55cf
 +	return true;
 +}
 +
-+// local calendar day (requests and the Black Market change at midnight) and week (events change on Monday)
++// local calendar day (requests change at midnight, the Black Market every six hours: stockperiod.h) and week (events change on Monday)
 +int CMissionManager::Today()
 +{
 +	time_t now = time(NULL);
@@ -9922,12 +9923,13 @@ index 0000000..66a55cf
 +	return offers;
 +}
 +
-+vector<const MarketItem*> CMissionManager::Stock(int day)
++// the Black Market of one stock period (StockPeriod: six hours)
++vector<const MarketItem*> CMissionManager::Stock(int period)
 +{
 +	vector<const MarketItem*> weapons, costumes;
 +	for (auto& m : m_Market)
 +		(m.kind == "Costume" ? costumes : weapons).push_back(&m);
-+	mt19937 rng((unsigned)(day * 2654435761u));
++	mt19937 rng((unsigned)(period * 2654435761u));
 +	shuffle(weapons.begin(), weapons.end(), rng);
 +	shuffle(costumes.begin(), costumes.end(), rng);
 +	weapons.resize(min((int)weapons.size(), m_MarketWeapons));
@@ -10128,10 +10130,10 @@ index 0000000..66a55cf
 +			{ "bonusClaimed", missions.count(base + ".B") > 0 }, { "endsIn", secondsLeft } };
 +	}
 +
-+	// the Black Market of the day
++	// the Black Market now
 +	set<int> owned = g_WarbondManager.OwnedItems(user);
 +	json stock = json::array();
-+	for (auto* item : Stock(day))
++	for (auto* item : Stock(StockPeriod::Now()))
 +		stock.push_back({ { "itemID", item->itemID }, { "name", item->name }, { "kind", item->kind }, { "price", item->price },
 +			{ "owned", owned.count(item->itemID) > 0 } });
 +
@@ -10155,7 +10157,7 @@ index 0000000..66a55cf
 +		{ "family", m_AddonFamilyChance }, { "count", { m_AddonMin, m_AddonMax } }, { "smallCount", { m_AddonSmallMin, m_AddonSmallMax } },
 +		{ "list", addonList } };
 +
-+	return { { "badges", badges }, { "medals", ch.points }, { "refreshIn", SecondsToMidnight() },
++	return { { "badges", badges }, { "medals", ch.points }, { "refreshIn", SecondsToMidnight() }, { "marketRefreshIn", StockPeriod::SecondsLeft() },
 +		{ "requests", { { "slots", m_RequestSlots }, { "active", active }, { "offers", offers } } },
 +		{ "event", event }, { "market", stock }, { "login", LoginJson(user) }, { "decoders", decoders },
 +		{ "addons", addons } };
@@ -10288,11 +10290,11 @@ index 0000000..66a55cf
 +	{
 +		int itemID = in.value("itemID", 0);
 +		const MarketItem* item = NULL;
-+		for (auto* m : Stock(day))
++		for (auto* m : Stock(StockPeriod::Now()))
 +			if (m->itemID == itemID)
 +				item = m;
 +		if (!item)
-+			return fail(404, "That item isn't on sale today.");
++			return fail(404, "That item isn't on sale now.");
 +		if (g_WarbondManager.OwnedItems(user).count(itemID))
 +			return fail(409, "You already own this item.");
 +		long long badges = 0;
@@ -10317,7 +10319,7 @@ index 0000000..66a55cf
 +}
 diff --git a/src/manager/missionmanager.h b/src/manager/missionmanager.h
 new file mode 100644
-index 0000000..ee93ea1
+index 0000000..0a03a10
 --- /dev/null
 +++ b/src/manager/missionmanager.h
 @@ -0,0 +1,163 @@
@@ -10447,7 +10449,7 @@ index 0000000..ee93ea1
 +	static int ThisWeek();
 +	static long long Total(const std::vector<UserCounter_s>& counters, const MissionRequirement& req);
 +	std::vector<int> Offers(int userID, int day, const std::map<std::string, UserMission_s>& missions);
-+	std::vector<const MarketItem*> Stock(int day);
++	std::vector<const MarketItem*> Stock(int period);
 +	const MissionEvent* CurrentEvent();
 +	nlohmann::json Progress(const std::vector<MissionRequirement>& reqs, const std::string& prefix,
 +		const std::vector<UserCounter_s>& counters, const std::map<std::string, UserMission_s>& missions, bool& done);
@@ -11973,10 +11975,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..7d35b54
+index 0000000..a5e6043
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,778 @@
+@@ -0,0 +1,926 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -11987,6 +11989,7 @@ index 0000000..7d35b54
 +#include "serverinstance.h"
 +#include "manager/zsriftmanager.h"
 +#include "manager/warbondmanager.h"
++#include "manager/packetmanager.h"
 +
 +#include <fstream>
 +#include <sstream>
@@ -12038,6 +12041,8 @@ index 0000000..7d35b54
 +				return true;
 +		return false;
 +	}
++	// the modes with big bosses (boss_health.inl): Zombie Scenario, the Hide-Out's summoned boss, Partner, Scenario TX, Rift
++	bool BossHealthMode(int m) { return m == 15 || m == 48 || m == 50 || m == 53 || m == 59; }
 +	bool BombMode(int m) { return m == 0 || m == 3 || m == 23 || m == 42; }
 +
 +	// the game's own options that the page shows: the ones of its Extra Settings window (GameUI FUN_105ad880) and of the
@@ -12447,7 +12452,7 @@ index 0000000..7d35b54
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
-+			{ "playerNames", o.playerNames } };
++			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
 +	{
@@ -12475,6 +12480,10 @@ index 0000000..7d35b54
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
 +		if (o.zombieHealth)
 +			o.zombieHealth = max(25, min(500, o.zombieHealth));
++		o.bossHealth = j.value("bossHealth", o.bossHealth);
++		if (o.bossHealth)
++			o.bossHealth = max(10, min(300, o.bossHealth));
++		o.botCostumes = j.value("botCostumes", o.botCostumes);
 +		o.playerHealth = j.value("playerHealth", o.playerHealth);
 +		if (o.playerHealth)
 +			o.playerHealth = max(100, min(1000, o.playerHealth));
@@ -12535,6 +12544,120 @@ index 0000000..7d35b54
 +		return n;
 +	}
 +
++	// what the room has now, put on top of `mine`: the player's defaults, or a template from nothing
++	json Capture(CRoom* room, IUser* user, json mine)
++	{
++		// what the room has now: the game's options of its mode, the bots' options, skill, weapon balance
++		CRoomSettings* s = room->GetSettings();
++		json native = mine.value("native", json::object()), modeValues = json::object();
++		for (auto& o : NATIVE)
++		{
++			string why, name = o.key;
++			if (name == "zsDifficulty" || name == "ballNumber")
++				continue; // (they go with the map and what the host has unlocked)
++			if (name == "weaponRestrict" && s->gameModeId == 31)
++				continue; // (Fight Yard: the map's own, see GetRoomDefaultWeaponRestrict)
++			if (!Choices(o, s, s->gameModeId, why, user).empty() && why.empty())
++				(o.perMode ? modeValues : native)[o.key] = GetValue(o, s); // (options this mode doesn't have keep their saved value)
++		}
++		mine["native"] = native;
++		if (!mine.contains("modes") || !mine["modes"].is_object())
++			mine["modes"] = json::object();
++		mine["modes"][to_string(s->gameModeId)] = modeValues;
++		mine["options"] = OptionsJson(room->GetOptions());
++		mine["newBotSkill"] = room->GetNewBotSkill();
++		if (WeaponBalanceDefault(s->gameModeId))
++		{
++			if (!mine.contains("weaponBalanceModes") || !mine["weaponBalanceModes"].is_object())
++				mine["weaponBalanceModes"] = json::object();
++			mine["weaponBalanceModes"][to_string(s->gameModeId)] = room->GetWeaponBalance();
++		}
++		else if (WeaponBalanceMode(s->gameModeId))
++			mine["weaponBalance"] = room->GetWeaponBalance();
++		return mine;
++	}
++
++	// Room templates: a whole room under a name (its options and its AI players), {"_presets": {"<user id>": [...]}} of the
++	// same file. The room's mode and map stay: a template loaded in another mode changes what that mode has.
++	const int MAX_PRESETS = 20;
++	json& Presets(int userID)
++	{
++		json& all = Defaults()["_presets"];
++		if (!all.is_object())
++			all = json::object();
++		json& list = all[to_string(userID)];
++		if (!list.is_array())
++			list = json::array();
++		return list;
++	}
++	json PresetList(int userID)
++	{
++		json out = json::array();
++		json& d = Defaults();
++		if (d.contains("_presets") && d["_presets"].is_object() && d["_presets"].contains(to_string(userID)))
++			for (auto& p : Presets(userID))
++				out.push_back({ { "name", p.value("name", "") }, { "mode", p.value("mode", -1) },
++					{ "bots", p.contains("bots") && p["bots"].is_array() ? (int)p["bots"].size() : 0 } });
++		return out;
++	}
++	string PresetName(const json& body)
++	{
++		string name = body.contains("name") && body["name"].is_string() ? body["name"].get<string>() : "";
++		while (!name.empty() && isspace((unsigned char)name.back()))
++			name.pop_back();
++		while (!name.empty() && isspace((unsigned char)name[0]))
++			name.erase(0, 1);
++		return name.size() > 40 ? "" : name;
++	}
++	json BotsJson(CRoom* room)
++	{
++		json out = json::array();
++		for (auto& b : room->GetBots())
++			out.push_back({ { "name", b.autoName ? "" : b.name }, { "level", b.level }, { "team", b.team }, { "primary", b.primary },
++				{ "secondary", b.secondary }, { "melee", b.melee }, { "character", b.character }, { "skill", b.skill }, { "preset", b.preset } });
++		return out;
++	}
++	int LoadPreset(CRoom* room, IUser* user, const json& p, vector<string>* refused, int& left)
++	{
++		int mode = room->GetSettings()->gameModeId;
++		ReadOptions(room->GetOptions(), p.value("options", json::object()), user->GetID());
++		json native = p.value("native", json::object()); // (the options of its own mode only go to a room of that mode)
++		string m = to_string(mode);
++		if (p.contains("modes") && p["modes"].is_object() && p["modes"].contains(m) && p["modes"][m].is_object())
++			native.update(p["modes"][m]);
++		SetNative(room, native, refused);
++		room->SetNewBotSkill(p.value("newBotSkill", room->GetNewBotSkill()));
++		if (WeaponBalanceMode(mode) && p.contains("balance") && p["balance"].is_boolean())
++			room->SetWeaponBalance(p["balance"].get<bool>());
++		vector<int> ids;
++		for (auto& b : room->GetBots())
++			ids.push_back(b.id);
++		for (int id : ids)
++			room->RemoveBot(id);
++		int added = 0;
++		left = 0;
++		for (auto& j : p.value("bots", json::array()))
++		{
++			RoomBot b;
++			b.name = j.value("name", "");
++			b.level = j.value("level", 0);
++			b.team = j.value("team", 0);
++			b.primary = j.value("primary", 0);
++			b.secondary = j.value("secondary", 0);
++			b.melee = j.value("melee", 0);
++			b.character = j.value("character", 0);
++			b.skill = j.value("skill", b.skill);
++			b.preset = j.value("preset", 0);
++			if (left || !room->AddBot(b))
++				left++; // (the room is smaller, or fuller, than the one it was saved from)
++			else
++				added++;
++		}
++		for (auto u : room->GetUsers()) // (the room's panel: the AI difficulty shown depends on the bots' skills)
++			g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), room->GetSettings(), 0, ROOM_LOWMID_BOT);
++		return added;
++	}
++
 +	json PageJson(CRoom* room, IUser* user)
 +	{
 +		CRoomSettings* s = room->GetSettings();
@@ -12568,7 +12691,7 @@ index 0000000..7d35b54
 +		}
 +		return { { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
-+			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "endlessMode", EndlessMode(mode) },
++			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "bossHealthMode", BossHealthMode(mode) }, { "presets", PresetList(user->GetID()) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "endlessMode", EndlessMode(mode) },
 +			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 }, { "shelterMode", mode == 28 || mode == 52 },
 +			{ "studioMode", mode == 38 || mode == 39 || !room->GetSettings()->voxel_id.empty() },
 +			{ "editorMode", mode == 38 }, { "solo", room->GetSettings()->maxPlayers == 1 },
@@ -12656,34 +12779,7 @@ index 0000000..7d35b54
 +	string key = to_string(user->GetID());
 +	if (action == "saveDefaults")
 +	{
-+		// what the room has now: the game's options of its mode, the bots' options, skill, weapon balance
-+		CRoomSettings* s = room->GetSettings();
-+		json mine = Defaults().contains(key) && Defaults()[key].is_object() ? Defaults()[key] : json::object();
-+		json native = mine.value("native", json::object()), modeValues = json::object();
-+		for (auto& o : NATIVE)
-+		{
-+			string why, name = o.key;
-+			if (name == "zsDifficulty" || name == "ballNumber")
-+				continue; // (they go with the map and what the host has unlocked)
-+			if (name == "weaponRestrict" && s->gameModeId == 31)
-+				continue; // (Fight Yard: the map's own, see GetRoomDefaultWeaponRestrict)
-+			if (!Choices(o, s, s->gameModeId, why, user).empty() && why.empty())
-+				(o.perMode ? modeValues : native)[o.key] = GetValue(o, s); // (options this mode doesn't have keep their saved value)
-+		}
-+		mine["native"] = native;
-+		if (!mine.contains("modes") || !mine["modes"].is_object())
-+			mine["modes"] = json::object();
-+		mine["modes"][to_string(s->gameModeId)] = modeValues;
-+		mine["options"] = OptionsJson(room->GetOptions());
-+		mine["newBotSkill"] = room->GetNewBotSkill();
-+		if (WeaponBalanceDefault(s->gameModeId))
-+		{
-+			if (!mine.contains("weaponBalanceModes") || !mine["weaponBalanceModes"].is_object())
-+				mine["weaponBalanceModes"] = json::object();
-+			mine["weaponBalanceModes"][to_string(s->gameModeId)] = room->GetWeaponBalance();
-+		}
-+		else if (WeaponBalanceMode(s->gameModeId))
-+			mine["weaponBalance"] = room->GetWeaponBalance();
++		json mine = Capture(room, user, Defaults().contains(key) && Defaults()[key].is_object() ? Defaults()[key] : json::object());
 +		Defaults()[key] = mine;
 +		SaveDefaults();
 +		Logger().Info("Room options: %s saved their defaults for new rooms\n", user->GetLogName());
@@ -12697,7 +12793,45 @@ index 0000000..7d35b54
 +		SaveDefaults();
 +		return PageJson(room, user);
 +	}
-+	if (action != "set")
++	if (action == "savePreset" || action == "deletePreset")
++	{
++		string name = PresetName(body);
++		if (name.empty())
++		{
++			status = 400;
++			return { { "error", "Give the template a name (40 letters at most)." } };
++		}
++		json& list = Presets(user->GetID());
++		size_t at = 0;
++		while (at < list.size() && list[at].value("name", "") != name)
++			at++;
++		if (action == "deletePreset")
++		{
++			if (at < list.size())
++				list.erase(list.begin() + at);
++		}
++		else
++		{
++			if (at == list.size() && (int)list.size() >= MAX_PRESETS)
++			{
++				status = 409;
++				return { { "error", "You can keep " + to_string(MAX_PRESETS) + " templates. Delete one first." } };
++			}
++			json p = Capture(room, user, json::object());
++			p["name"] = name;
++			p["mode"] = room->GetSettings()->gameModeId;
++			p["balance"] = room->GetWeaponBalance();
++			p["bots"] = BotsJson(room);
++			if (at < list.size())
++				list[at] = p;
++			else
++				list.push_back(p);
++			Logger().Info("Room options: %s saved the template \"%s\" (%d AI players)\n", user->GetLogName(), name.c_str(), (int)p["bots"].size());
++		}
++		SaveDefaults();
++		return PageJson(room, user);
++	}
++	if (action != "set" && action != "loadPreset")
 +	{
 +		status = 400;
 +		return { { "error", "Unknown action." } };
@@ -12711,6 +12845,22 @@ index 0000000..7d35b54
 +	{
 +		status = 409;
 +		return { { "error", "The match already started." } };
++	}
++	if (action == "loadPreset")
++	{
++		string name = PresetName(body);
++		for (auto& p : Presets(user->GetID()))
++		{
++			if (name.empty() || p.value("name", "") != name)
++				continue;
++			int left = 0, added = LoadPreset(room, user, json(p), NULL, left);
++			Logger().Info("Room options: %s loaded the template \"%s\" (%d AI players, %d didn't fit)\n", user->GetLogName(), name.c_str(), added, left);
++			json out = PageJson(room, user);
++			out["loaded"] = { { "bots", added }, { "left", left } };
++			return out;
++		}
++		status = 404;
++		return { { "error", "That template is gone." } };
 +	}
 +	if (body.contains("options"))
 +	{
@@ -13587,6 +13737,41 @@ index 0000000..49ba713
 +	// Item 27: u16 game slot of the perk, u8 (0 from the perk window, 19 from the inventory's perk tab); equips the perk,
 +	// or takes it out of use if it is in use
 +	bool OnEquipRequest(IUser* user, CReceivePacket* msg);
++}
+diff --git a/src/manager/stockperiod.h b/src/manager/stockperiod.h
+new file mode 100644
+index 0000000..64c9c4d
+--- /dev/null
++++ b/src/manager/stockperiod.h
+@@ -0,0 +1,29 @@
++#pragma once
++#include <ctime>
++
++// The shops that change their stock by themselves (the Daily Armory, the Black Market, the Rift Exchange) do it every six
++// hours, at 0:00, 6:00, 12:00 and 18:00 of the PC's clock (players asked for more than one a day). What belongs to a day
++// (mission requests, daily orders, holding an item) still goes by the day.
++namespace StockPeriod
++{
++	const int HOURS = 6;
++
++	// the number of the period now: the local day * 4 + the quarter of the day
++	inline int Now()
++	{
++		time_t now = time(NULL);
++		tm local = *localtime(&now);
++		int hour = local.tm_hour;
++		local.tm_hour = 12; // (noon of the day: safe against the clock change)
++		local.tm_min = local.tm_sec = 0;
++		local.tm_isdst = -1;
++		return (int)(mktime(&local) / 86400) * (24 / HOURS) + hour / HOURS;
++	}
++
++	inline int SecondsLeft()
++	{
++		time_t now = time(NULL);
++		tm local = *localtime(&now);
++		return HOURS * 3600 - ((local.tm_hour % HOURS) * 3600 + local.tm_min * 60 + local.tm_sec);
++	}
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
@@ -18930,11 +19115,12 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..267f15a
+index 0000000..f2da3f8
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1619 @@
+@@ -0,0 +1,1694 @@
 +#include "supplyboxes.h"
++#include "stockperiod.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
@@ -19509,6 +19695,19 @@ index 0000000..267f15a
 +			result = UnlockPass(user, body.value("warbond", 0), resp.status);
 +		}
 +	}
++	else if (req.method == "POST" && req.path == "/api/unlockpage")
++	{
++		json body = json::parse(req.body, nullptr, false);
++		if (body.is_discarded() || !body.is_object())
++		{
++			resp.status = 400;
++			result = { { "error", "Invalid request." } };
++		}
++		else
++		{
++			result = UnlockPage(user, body.value("warbond", 0), body.value("page", -1), body.value("total", -1), resp.status);
++		}
++	}
 +	else
 +	{
 +		resp.status = 404;
@@ -20064,15 +20263,15 @@ index 0000000..267f15a
 +
 +// A rotating pass ("Rotation" in Warbonds.json): its one page holds Count weapons picked at random from the other
 +// passes' items (weapons, melee and equipment; no characters, costumes or supplies), at PriceFactor x their price there,
-+// rounded up to 5. The pick is made from the day only, so it's the same for everyone all day and a purchase never
-+// changes it; at local midnight a new one is made.
++// rounded up to 5. The pick is made from the period only (six hours, stockperiod.h), so it's the same for everyone and a
++// purchase never changes it.
 +const Warbond& CWarbondManager::Today(const Warbond& w)
 +{
 +	if (w.rotateCount <= 0)
 +		return w;
-+	int day = CurrentPeriodStart("Daily");
++	int period = StockPeriod::Now();
 +	auto& cached = m_Rotations[w.id];
-+	if (cached.first == day && !cached.second.pages.empty())
++	if (cached.first == period && !cached.second.pages.empty())
 +		return cached.second;
 +
 +	vector<WarbondItem> pool;
@@ -20094,14 +20293,14 @@ index 0000000..267f15a
 +			}
 +	}
 +	sort(pool.begin(), pool.end(), [](const WarbondItem& a, const WarbondItem& b) { return a.itemID < b.itemID; });
-+	mt19937 rng((unsigned)(day / 86400) * 2654435761u + (unsigned)w.id);
++	mt19937 rng((unsigned)period * 2654435761u + (unsigned)w.id);
 +	shuffle(pool.begin(), pool.end(), rng);
 +
 +	Warbond today = w;
 +	today.pages.clear();
 +	WarbondPage page;
 +	page.unlockSpent = 0;
-+	page.title = "Today's weapons";
++	page.title = "Weapons on sale now";
 +	for (int i = 0; i < w.rotateCount && i < (int)pool.size(); i++)
 +	{
 +		WarbondItem item = pool[i];
@@ -20109,12 +20308,12 @@ index 0000000..267f15a
 +		page.items.push_back(item);
 +	}
 +	today.pages.push_back(page);
-+	cached = { day, today };
++	cached = { period, today };
 +
 +	string list;
 +	for (auto& item : page.items)
 +		list += " " + to_string(item.itemID) + "(" + to_string(item.cost) + ")";
-+	Logger().Info("WarbondManager: %s today (%d weapons in the pool):%s\n", w.name.c_str(), (int)pool.size(), list.c_str());
++	Logger().Info("WarbondManager: %s now (%d weapons in the pool):%s\n", w.name.c_str(), (int)pool.size(), list.c_str());
 +	return cached.second;
 +}
 +
@@ -20168,7 +20367,7 @@ index 0000000..267f15a
 +		if (w.theme.size() == 2)
 +			jw["theme"] = w.theme;
 +		if (w.rotateCount > 0)
-+			jw["resetsIn"] = max(0, CurrentPeriodStart("Daily") + 86400 - (int)time(NULL)); // new stock at midnight
++			jw["resetsIn"] = StockPeriod::SecondsLeft(); // (until the next stock)
 +		int total = 0, have = 0;
 +		jw["pages"] = json::array();
 +		for (size_t p = 0; p < w.pages.size(); p++)
@@ -20299,6 +20498,67 @@ index 0000000..267f15a
 +	AdvanceOrders(user, -1, { { "Unlocks", 1 }, { "TotalUnlocks", CountItemUnlocks(user) } });
 +
 +	return BuildState(user);
++}
++
++// Every item of a page the player doesn't have, at once. `total` is the price the player said yes to: if it isn't that any
++// more (a new stock, something bought meanwhile) nothing is bought.
++json CWarbondManager::UnlockPage(IUser* user, int warbondID, int pageIndex, int total, int& status)
++{
++	auto fail = [&](int code, const string& message)
++	{
++		status = code;
++		return json{ { "error", message } };
++	};
++	const Warbond* warbond = NULL;
++	for (auto& w : m_Warbonds)
++		if (w.id == warbondID)
++			warbond = &Today(w);
++	if (!warbond || pageIndex < 0 || pageIndex >= (int)warbond->pages.size())
++		return fail(400, "Unknown battle pass page.");
++
++	vector<WarbondUnlock_s> unlocks;
++	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++	set<int> before;
++	for (auto& u : unlocks)
++		before.insert(u.itemID);
++	set<int> owned = OwnedForGood(user);
++	vector<int> missing;
++	int cost = 0;
++	for (auto& i : warbond->pages[pageIndex].items)
++	{
++		if (i.repeatable || owned.count(i.itemID))
++			continue;
++		missing.push_back(i.itemID);
++		cost += before.count(i.itemID) ? RebuyCost(i.cost) : i.cost;
++	}
++	if (missing.empty())
++		return fail(409, "You already own everything on this page.");
++	if (cost != total)
++		return fail(409, "The price of this page changed. Look at it again.");
++	if (user->GetCharacter(UFLAG_LOW_POINTS).points < cost)
++		return fail(409, "Not enough medals.");
++
++	int bought = 0;
++	json state;
++	for (int id : missing)
++	{
++		int itemStatus = 200;
++		json one = Unlock(user, warbondID, id, 1, itemStatus);
++		if (one.contains("error"))
++		{
++			// (a locked page or an unbought pass: nothing bought; a full inventory: what fitted stays bought)
++			if (!bought)
++				return fail(itemStatus, one["error"].get<string>());
++			state = BuildState(user);
++			state["pageError"] = one["error"];
++			break;
++		}
++		bought++;
++		state = one;
++	}
++	state["pageBought"] = bought;
++	Logger().Info("WarbondManager: user %d bought page %d of battle pass %d: %d of %d items\n", user->GetID(), pageIndex + 1, warbondID, bought, (int)missing.size());
++	return state;
 +}
 +
 +json CWarbondManager::UnlockPass(IUser* user, int warbondID, int& status)
@@ -20555,10 +20815,10 @@ index 0000000..267f15a
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..cf236cf
+index 0000000..de5ff7c
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,144 @@
 +#pragma once
 +
 +#include <string>
@@ -20675,6 +20935,7 @@ index 0000000..cf236cf
 +	nlohmann::json BuildState(IUser* user);
 +	nlohmann::json Unlock(IUser* user, int warbondID, int itemID, int quantity, int& status);
 +	nlohmann::json UnlockPass(IUser* user, int warbondID, int& status);
++	nlohmann::json UnlockPage(IUser* user, int warbondID, int page, int total, int& status);
 +	nlohmann::json RoomBotsApi(IUser* user, const WebRequest& req, int& status);
 +	nlohmann::json BotPresetsApi(IUser* user, const WebRequest& req, int& status);
 +	nlohmann::json RoomBotsJson(class CRoom* room, bool host);
@@ -20687,7 +20948,7 @@ index 0000000..cf236cf
 +	int PenalizedMedals(IUser* user, int medals) const;
 +	// the pass as it is today: a rotating pass gets today's stock, any other comes back as it is
 +	const Warbond& Today(const Warbond& w);
-+	std::map<int, std::pair<int, Warbond>> m_Rotations; // rotating pass -> (day it was made, that day's pass)
++	std::map<int, std::pair<int, Warbond>> m_Rotations; // rotating pass -> (the stock period it was made in, that period's pass)
 +	std::set<int> m_CheatUsers; // users whose match result is applied with the cheat penalty
 +
 +	std::vector<Warbond> m_Warbonds;
@@ -20704,11 +20965,12 @@ index 0000000..cf236cf
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..f076f9d
+index 0000000..4f2e90f
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,672 @@
+@@ -0,0 +1,666 @@
 +#include "zsriftmanager.h"
++#include "stockperiod.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
 +#include "medalmanager.h"
@@ -21122,13 +21384,6 @@ index 0000000..f076f9d
 +	return (int)((mktime(&midnight) + 43200) / 86400); // noon of that day: safe against DST
 +}
 +
-+static int SecondsToMidnight()
-+{
-+	time_t now = time(NULL);
-+	tm local = *localtime(&now);
-+	return 86400 - (local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec);
-+}
-+
 +long long CZSRiftManager::Tickets(IUser* user)
 +{
 +	vector<UserCounter_s> counters;
@@ -21232,11 +21487,11 @@ index 0000000..f076f9d
 +	json& st = State(user);
 +	json& ex = st["exchange"];
 +	if (!ex.is_object())
-+		ex = { { "day", 0 }, { "stock", json::array() }, { "holds", json::object() } };
-+	int today = DayNumber();
-+	if (ex.value("day", 0) == today)
++		ex = { { "period", 0 }, { "stock", json::array() }, { "holds", json::object() } };
++	int today = DayNumber(), period = StockPeriod::Now();
++	if (ex.value("period", 0) == period)
 +	{
-+		// ExchangeStock went up: today's stock gets the extra items now
++		// ExchangeStock went up: the stock gets the extra items now
 +		json& stock = ex["stock"];
 +		if ((int)stock.size() < m_Rules.exchangeStock)
 +		{
@@ -21248,7 +21503,7 @@ index 0000000..f076f9d
 +			for (auto& i : m_Exchange)
 +				if (!owned.count(i.itemID) && !taken.count(i.itemID) && !ex["holds"].contains(to_string(i.itemID)))
 +					pool.push_back(i.itemID);
-+			mt19937 rng((unsigned)today * 2654435761u ^ (unsigned)user->GetID() * 40503u ^ (unsigned)stock.size());
++			mt19937 rng((unsigned)period * 2654435761u ^ (unsigned)user->GetID() * 40503u ^ (unsigned)stock.size());
 +			shuffle(pool.begin(), pool.end(), rng);
 +			for (size_t i = 0; i < pool.size() && (int)stock.size() < m_Rules.exchangeStock; i++)
 +				stock.push_back(pool[i]);
@@ -21257,7 +21512,7 @@ index 0000000..f076f9d
 +		return ex;
 +	}
 +
-+	// a new day: holds that ran out go, then a new stock from what the player doesn't own and isn't holding
++	// a new stock (every six hours): holds that ran out go (they count in days), then a new one from what the player doesn't own and isn't holding
 +	json holds = json::object();
 +	for (auto& h : ex["holds"].items())
 +		if (h.value().value("until", 0) >= today)
@@ -21267,10 +21522,10 @@ index 0000000..f076f9d
 +	for (auto& i : m_Exchange)
 +		if (!owned.count(i.itemID) && !holds.contains(to_string(i.itemID)))
 +			pool.push_back(i.itemID);
-+	mt19937 rng((unsigned)today * 2654435761u ^ (unsigned)user->GetID() * 40503u);
++	mt19937 rng((unsigned)period * 2654435761u ^ (unsigned)user->GetID() * 40503u);
 +	shuffle(pool.begin(), pool.end(), rng);
 +	pool.resize(min((int)pool.size(), m_Rules.exchangeStock));
-+	ex = { { "day", today }, { "stock", pool }, { "holds", holds } };
++	ex = { { "period", period }, { "stock", pool }, { "holds", holds } };
 +	Save();
 +	return ex;
 +}
@@ -21302,7 +21557,7 @@ index 0000000..f076f9d
 +	json scenarios = json::array();
 +	for (auto& s : m_Scenarios)
 +		scenarios.push_back({ { "mode", s.mode }, { "name", s.name }, { "clear", s.clear }, { "play", s.play } });
-+	return { { "tickets", Tickets(user) }, { "refreshIn", SecondsToMidnight() }, { "stock", stock }, { "held", held },
++	return { { "tickets", Tickets(user) }, { "refreshIn", StockPeriod::SecondsLeft() }, { "stock", stock }, { "held", held },
 +		{ "bestClear", st.value("bestClear", 0) },
 +		{ "rules", { { "clearTickets", m_Rules.clearTickets }, { "ticketsPerLevel", m_Rules.ticketsPerLevel }, { "scenarios", scenarios },
 +			{ "levelsPerTicket", m_Rules.levelsPerTicket }, { "maxTickets", ClearTickets(m_Rules.maxDifficulty) },
@@ -21331,7 +21586,7 @@ index 0000000..f076f9d
 +	bool isHeld = ex["holds"].contains(key);
 +	const RiftExchangeItem* item = FindItem(itemID);
 +	if (!item || (!inStock && !isHeld))
-+		return fail(404, "That item isn't in your Rift Exchange today.");
++		return fail(404, "That item isn't in your Rift Exchange now.");
 +	if (g_WarbondManager.OwnedItems(user).count(itemID))
 +		return fail(409, "You already own this item.");
 +	long long tickets = Tickets(user);
@@ -23397,10 +23652,10 @@ index 616959e..cf5e943 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..65d3dcf 100644
+index 13a4ee8..83f9332 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,82 @@ public:
+@@ -25,6 +25,84 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -23422,6 +23677,8 @@ index 13a4ee8..65d3dcf 100644
 +	std::string voices = "radio"; // radio | normal | off
 +	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
 +	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
++	int bossHealth = 0;          // Scenario bosses: % of their health (0: the mode's own; botassist's boss_health.inl)
++	bool botCostumes = true;     // the AI players wear accessories (bot_costumes.inl)
 +	int playerHealth = 0;        // Studio maps: a human's health at the spawn, 100-1000 (0: the mode's own)
 +	int playerArmor = 0;         // Studio maps: a human's armor at the spawn, 1-1000 (0: the mode's own)
 +	bool noFallDamage = false;   // Studio maps: nobody is hurt by a fall
@@ -23483,7 +23740,7 @@ index 13a4ee8..65d3dcf 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +179,44 @@ public:
+@@ -103,11 +181,44 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

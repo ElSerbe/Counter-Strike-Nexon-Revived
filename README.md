@@ -219,6 +219,21 @@ Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, 
 the game's own bots' included, instead of first names. Save it with the rest as your defaults. The names come from
 `mod\server\CSNZ_Server\bin\Data\botnames.txt`, one a line: add yours there, updates keep the file.
 
+**Accessories** next to it, turned off, leaves the AI players without hats, wings and pets.
+
+**Room templates**: the top of **Extra Settings** saves the room under a name, its options and its AI players with their
+weapons and skills, and puts it all back in another room. The map and the mode stay as they are; up to 20 templates.
+
+**Boss health** in **Extra Settings** (Zombie Scenario, Zombie Disaster Zone, Partner, Scenario TX and the Hide-Out's
+boss) sets the health of the big bosses from 10% to 300%, for the ones that never seem to end.
+
+**Bots hold their position every round**: after "Hold this position" they go back to the spot each round, also after being
+infected, until you give another order.
+
+**Shop**: a whole page of a pass can be bought at once, with the total shown first. The Daily Armory, the Black Market and
+the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
+at a very high price.
+
 **Scenario TX** (new, please report how it goes): up to four players against monsters on a Studio map, with levels, gold, loot and skills that are kept between matches. It is in Create Room again and plays one of two maps of ours, Burnt City or Underground Lab, which are also samples to start a Studio map from. The room's AI players join as players and go with you.
 
 **Prop Hunt on the game's own maps** (new, please report how it goes): create a Prop Hunt room on Dust, Dust 2, Inferno, Aztec,

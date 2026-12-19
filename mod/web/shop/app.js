@@ -295,6 +295,17 @@
   const buyable = it => it && passOpen && !it.owned && it.pageUnlocked && state.medals >= unitsCost(it);
   const perUnit = it => it.repeatable ? (it.days ? " / " + it.days + (it.days === 1 ? " day" : " days") : " each") : "";
 
+  // what's left to buy of a page, at once (supplies are bought one kind at a time)
+  const pageLeft = p => p.items.filter(it => !it.repeatable && !it.owned);
+  const pageCost = p => pageLeft(p).reduce((n, it) => n + it.cost, 0);
+  function pageButton(pass, p, i) {
+    const left = pageLeft(p);
+    if (!pass.purchased || !p.unlocked || left.length < 2) return "";
+    const cost = pageCost(p), poor = state.medals < cost;
+    return '<button type="button" class="buy-page" data-buypage="' + i + '"' + (poor ? ' disabled title="You need ' + (cost - state.medals) + ' more medals"' : "") + ">" +
+      "Buy all " + left.length + " " + medal(true) + cost + "</button>";
+  }
+
   function renderPass(pass) {
     titleEl.textContent = pass.name;
     const items = pass.pages.flatMap((p, i) => p.items.map(it => ({ ...it, page: i, pageUnlocked: p.unlocked, pageUnlock: p.unlock })));
@@ -327,7 +338,7 @@
       }).join("");
       return '<section class="page' + (p.unlocked ? "" : " locked") + '">' +
         '<div class="page-head"><span class="title">' + esc(p.title || "Page " + (i + 1)) + "</span>" + lockNote +
-        '<span class="count">' + (p.items.every(it => it.repeatable) ? p.items.length + " supplies" : owned + " / " + p.items.length + " unlocked") + "</span></div>" +
+        '<span class="count">' + (p.items.every(it => it.repeatable) ? p.items.length + " supplies" : owned + " / " + p.items.length + " unlocked") + "</span>" + pageButton(pass, p, i) + "</div>" +
         '<div class="grid">' + tiles + "</div></section>";
     }).join("");
 
@@ -384,6 +395,7 @@
     view.querySelector(".pages").scrollTop = scroll;
     renderedPass = pass.id;
 
+    view.querySelectorAll("[data-buypage]").forEach(b => b.onclick = () => askPage(pass, +b.dataset.buypage));
     view.querySelectorAll("[data-item]").forEach(b => {
       const it = items.find(i => i.id === +b.dataset.item);
       b.onmousedown = e => {
@@ -506,6 +518,39 @@
       busy = false;
     }
   }
+
+  // the whole page: asked first, with the total; the server buys nothing if the price isn't that one any more
+  const pageBox = document.getElementById("page-box");
+  let asked = null;
+  function askPage(pass, index) {
+    const p = pass.pages[index], left = pageLeft(p), total = pageCost(p);
+    asked = { pass, index, total };
+    document.getElementById("page-text").innerHTML = "The " + left.length + " items you don't have of <b>" + esc(pass.name) + ", " +
+      esc(p.title || "Page " + (index + 1)) + "</b> for <b>" + total + " medals</b>. You have " + state.medals + ", so " + (state.medals - total) + " are left.";
+    pageBox.classList.remove("hidden");
+  }
+  const closePage = () => { pageBox.classList.add("hidden"); asked = null; };
+  document.getElementById("page-cancel").onclick = closePage;
+  pageBox.onclick = e => { if (e.target === pageBox) closePage(); };
+  document.getElementById("page-form").onsubmit = async e => {
+    e.preventDefault();
+    if (!asked || busy) return;
+    const a = asked;
+    busy = true;
+    try {
+      const res = await api("/api/unlockpage", { warbond: a.pass.id, page: a.index, total: a.total });
+      state = res;
+      closePage();
+      render();
+      if (res.pageError) toast(res.pageBought + " bought, then: " + res.pageError, "error");
+      else toast(res.pageBought + " items unlocked", "ok");
+    } catch (err) {
+      closePage();
+      toast(err.message, "error");
+    } finally {
+      busy = false;
+    }
+  };
 
   async function buyPass(pass) {
     if (busy) return;

@@ -205,7 +205,7 @@
     const scroll = view.querySelector(".market-main") ? view.querySelector(".market-main").scrollTop : 0;
     view.innerHTML = `<div class="market"><div class="market-main">
       <div class="market-head"><div><h2>Black Market</h2><p>Rare gear paid with Black Badges. Missions are the only way to earn them.</p></div>
-        <span class="refresh">New stock in ${timeLeft(data.refreshIn)}</span></div>
+        <span class="refresh">New stock in ${timeLeft(data.marketRefreshIn)}</span></div>
       <div class="market-grid">${data.market.map(it => `
         <div class="mitem${it.kind === "Costume" ? " costume" : ""}${it.owned ? " owned" : ""}${it.itemID === marketPick ? " selected" : ""}" data-pick="${it.itemID}">
           <div class="art"><img src="../shop/icons/${it.itemID}.png" alt="" onerror="this.outerHTML='<span class=&quot;none&quot;>No picture</span>'"></div>
@@ -224,7 +224,7 @@
   }
 
   // ---------------------------------------------------------------- rift exchange
-  // cosmetics paid with Rift Tickets (clearing Zombie Disaster Zone); a new stock every day, and an item can be
+  // cosmetics paid with Rift Tickets (clearing Zombie Disaster Zone); a new stock every six hours, and an item can be
   // held for more days (one day per hold, up to rules.maxHoldDays) so there's time to earn its tickets
   function riftButtons(it) {
     if (it.owned) return '<span class="owned-tag">Owned</span>';
@@ -268,7 +268,7 @@
         <p>Clear Zombie Disaster Zone for Rift Tickets: ${r.clearTickets} at level 1, +${r.ticketsPerLevel} ${every > 1 ? `every ${every} levels` : "per level"} (${atMax} at level ${r.maxDifficulty}).${r.unlocked ? ` Unlocked: level ${r.unlocked}.` : ""}${rift.bestClear ? ` Best clear: ${rift.bestClear}.` : ""}${scen ? ` Finished matches of other modes give them too: ${scen}.` : ""}</p></div>
         <span class="refresh">New stock in ${timeLeft(rift.refreshIn)}</span></div>
       <section class="rift-section"><h2 class="section-title">Held for you<small>${held.length} / ${r.maxHolds} · up to ${r.maxHoldDays} days each</small></h2>
-        ${held.length ? `<div class="market-grid">${held.map(riftCard).join("")}</div>` : `<div class="rift-empty">Hold an item of today's stock to keep it for another day</div>`}</section>
+        ${held.length ? `<div class="market-grid">${held.map(riftCard).join("")}</div>` : `<div class="rift-empty">Hold an item of this stock to keep it until tomorrow</div>`}</section>
       <section class="rift-section"><h2 class="section-title">Today's stock<small>${rift.stock.length} items</small></h2>
         ${rift.stock.length ? `<div class="market-grid">${rift.stock.map(riftCard).join("")}</div>` : '<div class="rift-empty">Nothing left to sell you</div>'}</section>
       </div>
@@ -277,7 +277,7 @@
         <div class="category">${esc(pick.kind)}${previewModel(pick) && previewModel(pick).costume ? " &middot; worn by your character" : ""}</div>
         <h3>${esc(pick.name)}</h3>
         <div class="buy-row"><div class="price">${ticket()}${num(pick.price)}</div>${riftButtons(pick)}</div>
-        <div class="hold-row"><span>${pick.held ? heldText(pick) : "Leaves at midnight unless held"}</span><span>Hold: ${ticket(true)} ${num(pick.holdCost)} / day</span></div>
+        <div class="hold-row"><span>${pick.held ? heldText(pick) : "Leaves with this stock unless held"}</span><span>Hold: ${ticket(true)} ${num(pick.holdCost)} / day</span></div>
         <div class="note">Holding keeps an item in your exchange for <b>one more day</b> per hold, up to ${r.maxHoldDays} days. Drag the model to turn it.</div>` : '<div class="empty">Nothing in stock.</div>'}</aside>
     </div>`;
     view.querySelector(".market-main").scrollTop = scroll;
@@ -429,7 +429,7 @@
   let mock = null;
   function preview(path, body) {
     if (!mock) {
-      mock = { badges: 45, medals: 1260, refreshIn: 30000, characterItem: 51,
+      mock = { badges: 45, medals: 1260, refreshIn: 30000, marketRefreshIn: 9000, characterItem: 51,
         requests: { slots: 3, active: [], offers: [] }, market: [], event: null,
         decoders: { request: 35, daily: 35, weekly: 35, list: [[165, "Decoder", 21.7], [533, "Code B Decoder", 17.4], [8310, "Rare Decoder", 13], [774, "Mileage Decoder", 10.4],
           [173, "Advanced Decoder", 8.7], [8308, "Unique Decoder", 7], [8311, "Class Decoder", 5.2], [9084, "Paint Decoder", 5.2], [8453, "Event Decoder", 5.2],

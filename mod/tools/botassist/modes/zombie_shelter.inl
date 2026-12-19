@@ -4453,6 +4453,7 @@ static void ShGiveOrder(void* player, ShOrder order)
     {
         if (!b.edict || !(F<int>(Vars(b.edict), EV_FLAGS) & FL_FAKECLIENT) || TeamOf(b.edict) != team)
             continue;
+        b.holdKept = false;
         b.ordered = false; // the radio's follow / hold give way to the shelter order
         b.path.clear();
         auto it = g_shBots.find(b.edict);

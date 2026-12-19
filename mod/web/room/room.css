@@ -28,3 +28,8 @@ main.room-main { display: block; height: auto; padding: 14px 20px 0; -webkit-col
 .defaults .small { padding: 8px 12px; }
 .defstate { font-size: 12px; color: var(--muted); }
 .page-note { margin: 0; padding: 0 20px 16px; font-size: 12px; color: var(--muted); }
+.templates .bar-name { font-size: 12px; font-weight: 600; letter-spacing: 2px; text-transform: uppercase; color: var(--accent); }
+.templates .select { width: 220px; max-width: 220px; }
+.templates .bar-gap { width: 14px; }
+.templates input { width: 180px; padding: 8px 10px; background: #0c0f13; border: 1px solid var(--line-strong); color: var(--text); font: inherit; font-size: 13px; }
+.templates input:focus { outline: none; border-color: var(--accent); }

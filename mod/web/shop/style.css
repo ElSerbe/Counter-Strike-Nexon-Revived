@@ -122,6 +122,10 @@ main { height: calc(100% - 56px); }
 .page-head .title { font-weight: 600; }
 .page-head .count { color: var(--muted); margin-left: auto; letter-spacing: 1px; }
 .page-head .lock-note { color: var(--muted); letter-spacing: 1px; text-transform: none; font-size: 12px; }
+.buy-page { display: flex; align-items: center; gap: 6px; padding: 4px 10px; background: none; border: 1px solid var(--line-strong); color: var(--text); font: inherit; font-size: 12px; letter-spacing: 1px; }
+.buy-page:hover:not(:disabled) { border-color: var(--accent); }
+.buy-page:disabled { color: var(--muted); cursor: default; }
+.page-head .count + .buy-page { margin-left: 0; }
 .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .page.locked .grid { opacity: .38; filter: grayscale(1); }
 

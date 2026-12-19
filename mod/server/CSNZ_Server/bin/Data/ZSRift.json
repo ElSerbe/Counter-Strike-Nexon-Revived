@@ -36,7 +36,7 @@
 	],
 	// Emergency Revival (item 9634, R when dead revives at once): each day a player with fewer gets up to this many
 	"DailyRevivals": 3,
-	// the Rift Exchange (Missions page): ExchangeStock cosmetics a day for each player (items in Data/RiftExchange.json,
+	// the Rift Exchange (Missions page): ExchangeStock cosmetics for each player, new every six hours (items in Data/RiftExchange.json,
 	// tools/gen_rift_exchange.py). Holding one keeps it one more day for HoldCostPercent % of its price (at least
 	// HoldMinCost; 0 % = HoldMinCost tickets a day for every item), up to MaxHoldDays days after the first hold,
 	// MaxHolds items at once

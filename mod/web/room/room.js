@@ -19,9 +19,10 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true,
+    presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
-    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true },
+    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true, bossHealth: 0, botCostumes: true },
     defaults: null,
     native: [
       { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
@@ -53,6 +54,11 @@
       return Object.assign(JSON.parse(JSON.stringify(mock)), { saved: true });
     }
     if (body.action === "forgetDefaults") mock.defaults = null;
+    if (body.action === "savePreset" || body.action === "deletePreset") {
+      mock.presets = mock.presets.filter(p => p.name !== body.name);
+      if (body.action === "savePreset") mock.presets.push({ name: body.name, mode: 14, bots: 5 });
+    }
+    if (body.action === "loadPreset") return Object.assign(JSON.parse(JSON.stringify(mock)), { loaded: { bots: 9, left: 2 } });
     if (body.options) Object.assign(mock.options, body.options);
     if (body.newBotSkill !== undefined) mock.newBotSkill = body.newBotSkill;
     if (body.weaponBalance !== undefined) mock.weaponBalance = body.weaponBalance;
@@ -128,8 +134,26 @@
       : f ? (ban ? `Banned: ${text || "nothing, the filter has no weapons"}` : `Allowed: ${text}`) : "";
   }
 
+  // the host's room templates: the list keeps the one chosen while the page refreshes
+  function renderPresets() {
+    const list = room.presets || [];
+    const el = $("preset");
+    const html = list.length ? list.map(p => `<option value="${esc(p.name)}">${esc(p.name)} (${p.bots} bots${p.mode === room.mode ? "" : ", another mode"})</option>`).join("")
+      : `<option value="">None saved yet</option>`;
+    if (el.dataset.html !== html) {
+      const was = el.value;
+      el.innerHTML = html;
+      el.dataset.html = html;
+      if (list.some(p => p.name === was)) el.value = was;
+    }
+    el.disabled = !list.length;
+    $("preset-load").disabled = !list.length || !canEdit();
+    $("preset-delete").disabled = !list.length;
+  }
+
   function render() {
     const edit = canEdit();
+    renderPresets();
     $("roominfo").textContent = !room.host ? "Only the host can change these" : room.waiting === false ? "The match is running" : "Changes apply at once";
     renderNative();
 
@@ -161,6 +185,9 @@
     $("sheltercraft").value = String(room.options.shelterCraft ?? 1);
     $("sheltercraft").disabled = !edit;
     $("craftrow").classList.toggle("hidden", !room.shelterMode);
+    onOff($("botcostumes"), room.options.botCostumes !== false, edit);
+    pick("bosshealth", room.options.bossHealth || 0, 0);
+    $("bosscard").classList.toggle("hidden", !room.bossHealthMode);
     onOff($("playernames"), !!room.options.playerNames, edit);
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
@@ -240,6 +267,7 @@
   $("obey").addEventListener("change", () => send({ options: { obey: +$("obey").value } }));
   $("farchance").addEventListener("change", () => send({ options: { farChance: +$("farchance").value } }));
   $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
+  $("bosshealth").addEventListener("change", () => send({ options: { bossHealth: +$("bosshealth").value } }));
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
   $("markersize").addEventListener("change", () => send({ options: { markerSize: +$("markersize").value } }));
@@ -263,6 +291,7 @@
   flag("nofall", on => ({ options: { noFallDamage: on } }));
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
+  flag("botcostumes", on => ({ options: { botCostumes: on } }));
   flag("playernames", on => ({ options: { playerNames: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 
@@ -283,6 +312,41 @@
       toast(e.message, true);
     }
     render();
+  });
+  // templates: a second click within 4 s confirms what can't be undone (there are no dialogs in the game's browser)
+  const sure = (id, text) => {
+    const b = $(id);
+    if (b.dataset.sure) { clearTimeout(b.timer); b.textContent = b.dataset.sure; delete b.dataset.sure; return true; }
+    b.dataset.sure = b.textContent;
+    b.textContent = text;
+    b.timer = setTimeout(() => { b.textContent = b.dataset.sure; delete b.dataset.sure; }, 4000);
+    return false;
+  };
+  async function preset(action, name, done) {
+    try {
+      room = await api({ action, name });
+      toast(done(room));
+    } catch (e) {
+      toast(e.message, true);
+    }
+    render();
+  }
+  $("preset-save").addEventListener("click", async () => {
+    const name = $("preset-name").value.trim();
+    if (!name) { toast("Write a name for the template first.", true); $("preset-name").focus(); return; }
+    if ((room.presets || []).some(p => p.name === name) && !sure("preset-save", "Replace it?")) return;
+    await preset("savePreset", name, () => "Saved: " + name);
+    $("preset-name").value = "";
+    if ((room.presets || []).some(p => p.name === name)) $("preset").value = name;
+  });
+  $("preset-load").addEventListener("click", () => {
+    const name = $("preset").value;
+    if (name && sure("preset-load", "Replace the bots?"))
+      preset("loadPreset", name, r => "Loaded: " + name + (r.loaded && r.loaded.left ? ". " + r.loaded.left + " bots didn't fit in this room" : ""));
+  });
+  $("preset-delete").addEventListener("click", () => {
+    const name = $("preset").value;
+    if (name && sure("preset-delete", "Sure?")) preset("deletePreset", name, () => "Deleted: " + name);
   });
   $("close").addEventListener("click", close);
   document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });

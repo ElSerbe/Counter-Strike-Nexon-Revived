@@ -36,6 +36,8 @@ struct RoomOptions
     bool advancedPvp = false;
     bool noTopWeapons = false;
     int zombieHealth = 0;
+    int bossHealth = 0;      // the bosses' health in percent (0: their own; boss_health.inl)
+    bool botCostumes = true; // the bots wear accessories (bot_costumes.inl)
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
     bool noFallDamage = false;             // Studio maps: nobody is hurt by a fall (studio_player.inl)
     int markerSize = 0;                    // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own)
@@ -84,6 +86,10 @@ static void SetRoomOptions(const std::string& json)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
         else
             o.zombieHealth = ZtdZombieHealth(JsonInt(json, "mode", -1));
+        o.bossHealth = JsonInt(obj, "bossHealth", 0);
+        if (o.bossHealth)
+            o.bossHealth = (std::max)(10, (std::min)(300, o.bossHealth));
+        o.botCostumes = JsonInt(obj, "botCostumes", 1) != 0;
         o.playerHealth = JsonInt(obj, "playerHealth", 0);
         if (o.playerHealth)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));
@@ -106,6 +112,8 @@ static void SetRoomOptions(const std::string& json)
         o.noTopWeapons ? "banned" : "allowed", o.zombieHealth, o.weaponTactics ? "on" : "off", o.endless ? "on" : "off",
         o.zombieWeapons ? "in every mode" : "zombie modes only",
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
+    if (o.bossHealth || !o.botCostumes)
+        Log("room options: boss health %d%% (0: their own), bots' accessories %s", o.bossHealth, o.botCostumes ? "on" : "off");
     if (o.playerHealth || o.playerArmor || o.noFallDamage)
         Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own), fall damage %s", o.playerHealth, o.playerArmor,
             o.noFallDamage ? "off" : "on");

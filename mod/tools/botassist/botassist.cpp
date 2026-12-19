@@ -158,7 +158,7 @@ static struct
     bool emotions = true;         // the bots do an emotion now and then (bot_emotes.inl)
     float refillAfter = 6.0f;  // seconds of firing that empty about half of the ammo: then buy ammo in a buy zone
     float minArmor = 50.0f;    // below this armor, buy kevlar + helmet in a buy zone
-    float wbBoss = 0.5f; // weapon balance on a boss: its share of a weapon's normal damage (botassist.ini WeaponBalanceBoss)
+    float wbBoss = 0.75f; // weapon balance on a boss: its share of a weapon's normal damage (botassist.ini WeaponBalanceBosses)
     float wbMin = 0.1f, wbMax = 12.0f; // weapon balance (weapon_balance.inl): the least and most a weapon's damage is scaled
     bool sameTeam = true;      // where there are monsters, every bot joins the human team (no enemy bots under the map)
     std::vector<int> characters[3]; // by team: [1] TR, [2] CT
@@ -352,7 +352,7 @@ static void LoadSettings()
     cfg.followDistance = IniFloat(ini, "FollowDistance", "180");
     cfg.wbMin = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceLeast", "0.1"));
     cfg.wbMax = (std::max)(cfg.wbMin, IniFloat(ini, "WeaponBalanceMost", "12"));
-    cfg.wbBoss = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceBoss", "0.5"));
+    cfg.wbBoss = (std::max)(0.05f, IniFloat(ini, "WeaponBalanceBosses", "0.75"));
     cfg.zgPlayers = GetPrivateProfileIntA("BotAssist", "ZombieGiantPlayers", -1, ini);
     cfg.zsrEventDivisor = IniFloat(ini, "ZSRiftEventDivisor", "3");
     cfg.zsrBotMoney = GetPrivateProfileIntA("BotAssist", "ZSRiftBotMoney", 10000, ini);
@@ -1861,6 +1861,9 @@ struct BotState
     Order order = ORDER_FOLLOW;
     V3 holdSpot{};
     float holdYaw = 0;
+    bool holdKept = false;       // a "hold" that ended with a change of team: it comes back (hold_orders.inl)
+    int orderTeam = 0;           // what the bot was when it got its order
+    bool orderZombie = false;
     void* target = nullptr;      // visible monster being shot
     void* threat = nullptr;      // closest monster, visible or not
     float nextScan = 0;
@@ -3010,10 +3013,14 @@ static int TeamOf(void* e);
 
 // an order (follow, hold...) ends when the bot and whoever gave it are no longer on one team: a bot infected while it held a
 // spot stayed there as a zombie (issue #227)
+#include "hold_orders.inl" // "hold this position", remembered from round to round
 static void OrderTeamCheck(void* bot, BotState& st)
 {
-    if (!st.ordered || st.order == ORDER_INDEPENDENT || !st.commander || TeamOf(st.commander) == TeamOf(bot))
+    HoldComesBack(bot, st);
+    if (!st.ordered || st.order == ORDER_INDEPENDENT || !st.commander ||
+        (TeamOf(st.commander) == TeamOf(bot) && (st.orderZombie || !HoZombie(bot))))
         return;
+    HoldEnds(st);
     st.ordered = false;
     st.order = ORDER_INDEPENDENT;
     st.path.clear();
@@ -6939,6 +6946,8 @@ static void CommandFile()
 #include "modes/zombie_hero.inl"
 #include "weapon_balance.inl"
 #include "zombie_health.inl" // the room option for the zombies' health
+#include "boss_health.inl" // the room option for the bosses' health
+#include "bot_costumes.inl" // the room option for the bots' accessories
 #include "studio_base_map.inl" // Studio maps over one of the game's maps (Prop Hunt on de_dust2...)
 #include "studio_player.inl" // Studio maps: the room options for the players' health, armor and falls
 
@@ -7284,6 +7293,8 @@ static void HookedStartFrame()
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
+        SafeBossHealthFrame(); // boss_health.inl: the rooms that set the bosses' health
+        BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
@@ -9088,6 +9099,7 @@ static void GiveOrder(Order order, void* by)
                 refuser = e;
         }
     }
+    HoldForget(by);
     if ((int)obey.size() == all)
         g_teamOrder = order;
     for (auto& b : g_bots)
@@ -9099,6 +9111,7 @@ static void GiveOrder(Order order, void* by)
         b.order = order;
         b.ordered = true;
         b.commander = by;
+        HoldGiven(b.edict, b);
         b.path.clear();
         if (order == ORDER_HOLD)
         {
