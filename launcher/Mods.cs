@@ -1,5 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
 using System.Globalization;
 using System.IO;
 using System.IO.Compression;
@@ -12,6 +15,7 @@ namespace CsnzLauncher
     // ------------------------------------------------------------ mods: <game>\Mods\<mod>
     // Every folder in Mods is a mod with all it needs inside, laid out as the game's own files (like a Garry's Mod addon):
     //   mod.json            name, author, version, description; its weapons (botassist custom_weapons.inl); options of its maps
+    //   icon.png            its picture in the mods window
     //   maps\x.bsp          a map (+ x.nav the bots' mesh, x.txt the briefing, x.png or x.jpg its picture)
     //   models, sound, sprites, gfx, overviews; *.wad anywhere
     //   music\              MP3s in place of the game's (botassist custom_files.inl reads them from here as they are)
@@ -37,6 +41,11 @@ namespace CsnzLauncher
             public int Maps, Songs, Weapons, Files;
             public string Problem; // mod.json that can't be read
             public Dictionary<string, object> Json = new Dictionary<string, object>();
+            // for the mods window
+            public List<string> MapNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), Tags = new List<string>();
+            public long Bytes;
+            public string Icon;            // a picture's file, or null
+            public DateTime IconTime, Made, Installed, Updated; // Made: what mod.json says; Updated: its newest file
         }
 
         // the launcher updates mods while it's open (Catalog.cs): never while Pack reads them
@@ -60,8 +69,7 @@ namespace CsnzLauncher
             var dir = FreeFolder(game, name);
             foreach (var d in new[] { "maps", @"music\Lobby", "models", "sound", "sprites", @"gfx\env" })
                 Directory.CreateDirectory(Path.Combine(dir, d));
-            File.WriteAllText(Path.Combine(dir, "mod.json"), "{\r\n  \"name\": " + MiniJson.Serialize(name) +
-                ",\r\n  \"author\": \"\",\r\n  \"version\": \"1.0\",\r\n  \"description\": \"\"\r\n}\r\n", new UTF8Encoding(false));
+            WriteInfo(Path.Combine(dir, "mod.json"), name);
             return dir;
         }
 
@@ -117,18 +125,112 @@ namespace CsnzLauncher
                 m.ModVersion = Str(m.Json, "version", 20);
                 m.Description = Str(m.Json, "description");
                 if (m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string))
-                    m.Weapons = l.Cast<object>().Count();
-                foreach (var f in Files(dir))
-                {
-                    m.Files++;
-                    if (f.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && Rel(dir, f).StartsWith("music/", StringComparison.OrdinalIgnoreCase))
-                        m.Songs++;
-                    else if (f.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase))
-                        m.Maps++;
-                }
+                    m.WeaponNames = l.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)).ToList();
+                m.Weapons = m.WeaponNames.Count;
+                Look(m);
                 mods.Add(m);
             }
             return mods;
+        }
+
+        // what its files say of it
+        static void Look(Mod m)
+        {
+            var kinds = new HashSet<string>();
+            foreach (var f in new DirectoryInfo(m.Folder).GetFiles("*", SearchOption.AllDirectories))
+            {
+                var rel = Rel(m.Folder, f.FullName);
+                var ext = f.Extension.ToLowerInvariant();
+                m.Files++;
+                m.Bytes += f.Length;
+                if (f.LastWriteTime > m.Updated && f.LastWriteTime < DateTime.Now.AddDays(1))
+                    m.Updated = f.LastWriteTime;
+                if (ext == ".mp3" && rel.StartsWith("music/", StringComparison.OrdinalIgnoreCase))
+                    m.SongNames.Add(Path.GetFileNameWithoutExtension(f.Name));
+                else if (ext == ".bsp")
+                    m.MapNames.Add(Path.GetFileNameWithoutExtension(f.Name));
+                else if (ext == ".mdl") kinds.Add("Models");
+                else if (ext == ".spr") kinds.Add("Sprites");
+                else if (ext == ".wad") kinds.Add("Textures");
+                else if ((ext == ".wav" || ext == ".mp3") && rel.StartsWith("sound/", StringComparison.OrdinalIgnoreCase)) kinds.Add("Sounds");
+            }
+            m.Maps = m.MapNames.Count;
+            m.Songs = m.SongNames.Count;
+            m.Installed = Directory.GetCreationTime(m.Folder);
+            if (m.Updated.Year < 2000) // (a zip that keeps no dates)
+                m.Updated = m.Installed;
+            if (DateTime.TryParseExact(Str(m.Json, "created"), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var made))
+                m.Made = made;
+            // its labels: what it adds, then the ones its author gave it ("tags": ["zombie", ...])
+            if (m.Maps > 0) m.Tags.Add("Maps");
+            if (m.Weapons > 0) m.Tags.Add("Weapons");
+            if (m.Songs > 0) m.Tags.Add("Music");
+            m.Tags.AddRange(new[] { "Models", "Sounds", "Sprites", "Textures" }.Where(kinds.Contains));
+            if (m.Json.TryGetValue("tags", out var own) && own is System.Collections.IEnumerable o && !(own is string))
+                m.Tags.AddRange(o.OfType<string>().Select(t => Regex.Replace(t, @"[\p{C}\s]+", " ").Trim()).Where(t => t.Length > 0 && t.Length <= 20)
+                    .Where(t => !m.Tags.Contains(t, StringComparer.OrdinalIgnoreCase)).Distinct(StringComparer.OrdinalIgnoreCase).Take(6).ToList());
+            // its icon, or else the picture of its first map
+            m.Icon = new[] { "icon.png", "icon.jpg", "icon.jpeg" }.Select(i => Path.Combine(m.Folder, i)).FirstOrDefault(File.Exists) ??
+                m.MapNames.SelectMany(n => new[] { ".png", ".jpg", ".jpeg" }.Select(e => Path.Combine(m.Folder, "maps", n + e))).FirstOrDefault(File.Exists);
+            if (m.Icon != null)
+                m.IconTime = File.GetLastWriteTimeUtc(m.Icon);
+        }
+
+        // a picture cut to a square of that size, null when it can't be. It may be a stranger's: not too big a file, nor too many pixels
+        public static Bitmap Picture(string file, int size)
+        {
+            try
+            {
+                if (file == null || new FileInfo(file).Length > 8 << 20)
+                    return null;
+                using (var from = new MemoryStream(File.ReadAllBytes(file))) // (the file isn't kept open: the mod can be moved or updated)
+                using (var src = Image.FromStream(from, false, false))
+                {
+                    if (src.Width > 4096 || src.Height > 4096)
+                        return null;
+                    var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
+                    float k = Math.Max((float)size / src.Width, (float)size / src.Height);
+                    using (var g = Graphics.FromImage(b))
+                    {
+                        g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                        g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                        g.DrawImage(src, (size - src.Width * k) / 2, (size - src.Height * k) / 2, src.Width * k, src.Height * k);
+                    }
+                    return b;
+                }
+            }
+            catch { return null; }
+        }
+
+        public static void SetIcon(Mod m, string file)
+        {
+            using (var b = Picture(file, 256))
+            {
+                if (b == null)
+                    throw new Exception(Lang.T("That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side."));
+                b.Save(Path.Combine(m.Folder, "icon.png"), ImageFormat.Png);
+            }
+            foreach (var other in new[] { "icon.jpg", "icon.jpeg" })
+                File.Delete(Path.Combine(m.Folder, other));
+        }
+
+        // its mod.json, made when it has none
+        public static string InfoFile(Mod m)
+        {
+            var f = Path.Combine(m.Folder, "mod.json");
+            if (!File.Exists(f))
+                WriteInfo(f, m.Name);
+            return f;
+        }
+
+        static void WriteInfo(string file, string name) =>
+            File.WriteAllText(file, "{\r\n  \"name\": " + MiniJson.Serialize(name) + ",\r\n  \"author\": \"\",\r\n  \"version\": \"1.0\",\r\n  \"description\": \"\",\r\n  \"created\": \"" +
+                DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\",\r\n  \"tags\": []\r\n}\r\n", new UTF8Encoding(false));
+
+        public static void Delete(Mod m)
+        {
+            lock (Gate)
+                Microsoft.VisualBasic.FileIO.FileSystem.DeleteDirectory(m.Folder, Microsoft.VisualBasic.FileIO.UIOption.OnlyErrorDialogs, Microsoft.VisualBasic.FileIO.RecycleOption.SendToRecycleBin);
         }
 
         // the maps of the mods that are on: name -> its .bsp
@@ -271,6 +373,7 @@ namespace CsnzLauncher
                                     throw new Exception(Lang.T("The file holds too much for a mod."));
                                 o.Write(buffer, 0, n);
                             }
+                        try { File.SetLastWriteTime(to, entries[k].LastWriteTime.LocalDateTime); } catch { } // (the author's dates: "Last update")
                         count++;
                     }
                 }
@@ -287,12 +390,14 @@ namespace CsnzLauncher
                         Directory.Move(part, dir);
                     else
                     {
+                        try { Directory.SetCreationTime(part, Directory.GetCreationTime(dir)); } catch { } // (since when it's here)
                         var before = part + "-old";
                         Directory.Move(dir, before); // (fails with a file of it open: nothing has changed then)
                         try { Directory.Move(part, dir); }
                         catch { Directory.Move(before, dir); throw; }
                         try { Directory.Delete(before, true); } catch { }
                     }
+                    try { File.Delete(StampFile(game)); } catch { } // (Pack goes by the files' dates, and these are the author's)
                 }
                 log("Mod installed: " + Path.GetFileName(dir) + " (" + count + " files" + (left > 0 ? "; " + left + " left out, not a mod's kind of file" : "") + ").");
                 return All(game).FirstOrDefault(m => m.Folder.Equals(dir, StringComparison.OrdinalIgnoreCase));
@@ -306,11 +411,12 @@ namespace CsnzLauncher
         const string Readme = @"Counter-Strike Nexon: Revived - your mods
 
 Every folder here is a mod, with everything it needs inside. ""My mod"" is yours to start with.
-Turn mods on and off, install one from a file or pack yours to share: launcher > More > Mods.
+Turn mods on and off, install one from a file or pack yours to share: launcher > Mods.
 (A folder whose name starts with _ is a mod turned off.) Changes are taken the next time you press Play.
 
 <your mod>\
   mod.json         its name, author and description; its weapons and map options too (below)
+  icon.png         its picture in the launcher's mods window (a square one is best)
   maps\            x.bsp: a Counter-Strike 1.6 map. Next to it, if you like: x.nav (the bots' mesh),
                    x.txt (the text shown on joining), x.png or x.jpg (its picture in the room window)
   *.wad            the textures your maps use
@@ -334,6 +440,8 @@ mod.json:
   ""author"": """",
   ""version"": ""1.0"",
   ""description"": """",
+  ""created"": ""2026-12-24"",
+  ""tags"": [""zombie"", ""small""],
   ""maps"": {
     ""de_mymap"": { ""name"": ""My Map"", ""description"": ""..."", ""players"": 20, ""modes"": [0, 1, 2, 3] }
   }

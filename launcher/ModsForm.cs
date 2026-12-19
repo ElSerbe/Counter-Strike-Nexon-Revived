@@ -1,87 +1,144 @@
-// More > Mods: the mods in <game>\Mods (Mods.cs), one line each with its switch. Install one from a file (or drop the file on
-// the window), make a new one, pack one to share. What's on here is what the next Play takes.
+// The mods window (the Mods button under Logs, or More > Mods...): a list like a workshop's, each mod with its icon, author, what it
+// adds and its switch, and the chosen one's details beside it. Two tabs: the mods in <game>\Mods (Mods.cs), and the ones other
+// players share (Catalog.cs). A mod's file dropped on the window is installed. What's on here is what the next Play takes.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Text;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace CsnzLauncher
 {
     class ModsForm : Form
     {
+        // a line of the list: a mod that's here, one of the shared list, or both
+        class Item
+        {
+            public Mods.Mod Mod;
+            public Catalog.Entry Entry;
+            public Catalog.Got Got;
+            public string Key => Mod != null ? "m:" + Path.GetFileName(Mod.Folder).TrimStart('_') : "e:" + Entry.Id;
+            public string Name => Mod?.Name ?? Entry.Name;
+            public string Author => Mod != null && Mod.Author.Length > 0 ? Mod.Author : Entry?.Author ?? "";
+            public string ModVersion => Mod?.ModVersion ?? Entry.ModVersion;
+            public string Description => Mod != null && Mod.Description.Length > 0 ? Mod.Description : Entry?.Description ?? "";
+            public List<string> Tags => Mod?.Tags ?? Entry.Tags;
+            public long Bytes => Mod?.Bytes ?? Entry.Size;
+            public bool Newer => Entry != null && Got != null && Got.Sha256 != Entry.Sha256;
+            // when its author last changed it
+            public DateTime Updated => Entry != null && !Newer && Entry.Updated.Year > 2000 || Mod == null ? Entry.Updated : Mod.Updated;
+        }
+
         readonly string game;
         readonly Logger log;
-        readonly Panel list = new Panel { AutoScroll = true, Location = new Point(16, 62), Size = new Size(688, 352), BackColor = Theme.Field };
-        readonly Label about = new Label { Location = new Point(16, 14), Size = new Size(688, 44), ForeColor = Theme.Muted };
+        readonly CardTab mineTab = new CardTab { Text = "Installed", Selected = true }, getTab = new CardTab { Text = "Get more mods" };
+        readonly TextBox find = new TextBox { Location = new Point(684, 18), Width = 260, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
+        readonly Label about = new Label { Location = new Point(16, 52), Size = new Size(928, 38), ForeColor = Theme.Muted };
+        readonly Panel list = new Panel { AutoScroll = true, Location = new Point(16, 94), Size = new Size(570, 490), BackColor = Theme.Field };
+        readonly Panel details = new Panel { Location = new Point(594, 94), Size = new Size(350, 490), BackColor = Theme.Field };
+        readonly List<FlatButton> mineButtons = new List<FlatButton>(), getButtons = new List<FlatButton>();
+        readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
+        List<Catalog.Entry> shared = new List<Catalog.Entry>();
+        string state = "Loading...", shown, chosen;
+        bool busy;
 
-        public ModsForm(string game, Logger log)
+        public ModsForm(string game, Logger log, bool get = false)
         {
             this.game = game;
             this.log = log;
-            Text = "Mods";
+            Text = Lang.T("Mods");
             BackColor = Theme.Panel;
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(720, 476);
-            about.Text = "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.";
-            Controls.Add(about);
-            Controls.Add(list);
-            var buttons = new[]
-            {
-                new FlatButton { Text = "Install from a file...", Primary = !Catalog.Open }, new FlatButton { Text = "New mod..." }, new FlatButton { Text = "Open the folder" },
-                new FlatButton { Text = "Map editor..." },
-            };
-            int x = 16;
-            for (int i = 0; i < buttons.Length; i++)
-            {
-                buttons[i].SetBounds(x, 426, 166, 36);
-                x += 174;
-                Controls.Add(buttons[i]);
-            }
-            buttons[0].Click += (s, e) =>
-            {
-                using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip)|*" + Mods.Extension + ";*.zip", Multiselect = true })
-                    if (d.ShowDialog(this) == DialogResult.OK)
-                        InstallAll(d.FileNames);
-            };
-            buttons[1].Click += (s, e) =>
-            {
-                var name = DarkBox.Prompt(this, "The new mod's name. Its folder opens with the places for its files.", "New mod", "");
-                if (string.IsNullOrWhiteSpace(name))
-                    return;
-                Try(() => Process.Start("explorer.exe", "\"" + Mods.Create(game, name.Trim()) + "\""));
-                Fill();
-            };
-            buttons[2].Click += (s, e) => Try(() => Process.Start("explorer.exe", "\"" + Mods.Folder(game) + "\""));
-            buttons[3].Click += (s, e) =>
+            ClientSize = new Size(960, 640);
+            Controls.AddRange(new Control[] { mineTab, getTab, find, about, list, details });
+            mineTab.Click += (s, e) => Show(false);
+            getTab.Click += (s, e) => Show(true);
+            getTab.Visible = Catalog.Open;
+            foreach (var p in new[] { list, details })
+                Dark(p);
+
+            AddButton(mineButtons, "Install from a file...", Pick, true);
+            AddButton(mineButtons, "New mod...", New);
+            AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
+            AddButton(mineButtons, "Map editor...", () =>
             {
                 using (var f = new MapToolsForm(game, log))
                     f.ShowDialog(this);
                 Fill();
-            };
-            if (Catalog.Open)
-            {
-                var get = new FlatButton { Text = "Get more mods...", Primary = true, Bounds = new Rectangle(16, 470, 688, 36) };
-                get.Click += (s, e) =>
-                {
-                    using (var f = new CatalogForm(game, log))
-                        f.ShowDialog(this);
-                    Fill();
-                };
-                Controls.Add(get);
-                ClientSize = new Size(720, 520);
-            }
+            });
+            AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
+
+            find.TextChanged += (s, e) => Fill();
+            find.HandleCreated += (s, e) => SendMessage(find.Handle, 0x1501, (IntPtr)1, Lang.T("Search")); // EM_SETCUEBANNER: grey, while it's empty
             AllowDrop = true;
             DragEnter += (s, e) => e.Effect = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             DragDrop += (s, e) => { var files = Dropped(e); BeginInvoke(new Action(() => InstallAll(files))); };
             Activated += (s, e) => Fill(); // (files put in by hand meanwhile)
-            Load += (s, e) => { Mods.EnsureFolder(game); Lang.Apply(this); Fill(); };
+            FormClosing += (s, e) => e.Cancel = busy; // (a mod is on its way)
+            FormClosed += (s, e) => { foreach (var i in icons.Values) i.Dispose(); };
+            Load += async (s, e) =>
+            {
+                Try(() => Mods.EnsureFolder(game));
+                Lang.Apply(this);
+                mineTab.SetBounds(16, 14, mineTab.PreferredWidth(), 30);
+                getTab.SetBounds(mineTab.Right + 4, 14, getTab.PreferredWidth(), 30);
+                Show(get && Catalog.Open);
+                if (!Catalog.Open)
+                    return;
+                try
+                {
+                    shared = (await Catalog.Fetch()).Mods;
+                    state = "There are no mods here yet.";
+                }
+                catch (Exception ex)
+                {
+                    log("The list of mods: " + ex.Message);
+                    state = "The list of mods can't be read right now. Try again later.";
+                }
+                if (!IsDisposed)
+                    Fill();
+            };
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, string l);
+        [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr window, string app, string ids);
+        static void Dark(Control c) => c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+
+        static void Browse(string url) { try { Process.Start(url); } catch { } }
+        void Explore(string folder) => Try(() => Process.Start("explorer.exe", "\"" + folder + "\""));
+
+        void AddButton(List<FlatButton> row, string text, Action click, bool primary = false)
+        {
+            var b = new FlatButton { Text = text, Primary = primary, Bounds = new Rectangle(16 + row.Count * 234, 594, 226, 34) };
+            b.Click += (s, e) => click();
+            row.Add(b);
+            Controls.Add(b);
+        }
+
+        void Show(bool get)
+        {
+            mineTab.Selected = !get;
+            getTab.Selected = get;
+            mineTab.Invalidate();
+            getTab.Invalidate();
+            mineButtons.ForEach(b => b.Visible = !get);
+            getButtons.ForEach(b => b.Visible = get);
+            about.Text = Lang.T(get ?
+                "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
+                "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.");
+            Fill();
         }
 
         static string[] Dropped(DragEventArgs e) =>
@@ -91,70 +148,275 @@ namespace CsnzLauncher
         void Try(Action a)
         {
             try { a(); }
-            catch (Exception ex) { log(ex.Message); DarkBox.Show(this, ex.Message, "Mods", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            catch (Exception ex) { log(ex.Message); DarkBox.Show(this, ex.Message, Lang.T("Mods"), MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        void Pick()
+        {
+            using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip)|*" + Mods.Extension + ";*.zip", Multiselect = true })
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    InstallAll(d.FileNames);
         }
 
         void InstallAll(IEnumerable<string> files)
         {
             Cursor = Cursors.WaitCursor;
             foreach (var f in files)
-                Try(() => Mods.Install(game, f, log));
+                Try(() => chosen = new Item { Mod = Mods.Install(game, f, log) }.Key);
             Cursor = Cursors.Default;
+            Show(false);
+        }
+
+        void New()
+        {
+            var name = DarkBox.Prompt(this, "The new mod's name. Its folder opens with the places for its files.", "New mod", "");
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+            Try(() =>
+            {
+                var dir = Mods.Create(game, name.Trim());
+                chosen = "m:" + Path.GetFileName(dir);
+                Explore(dir);
+            });
             Fill();
         }
 
-        string shown = "";
+        // ---- the list
+        List<Item> Items()
+        {
+            var got = Catalog.Load(game);
+            var mods = Mods.All(game);
+            if (getTab.Selected)
+                return shared.Select(e =>
+                {
+                    var g = got.TryGetValue(e.Id, out var x) ? x : null;
+                    return new Item { Entry = e, Got = g, Mod = g == null ? null : mods.FirstOrDefault(m => Path.GetFileName(m.Folder).TrimStart('_') == g.Folder) };
+                }).ToList();
+            return mods.Select(m =>
+            {
+                var from = got.FirstOrDefault(kv => kv.Value.Folder == Path.GetFileName(m.Folder).TrimStart('_'));
+                return new Item { Mod = m, Got = from.Value, Entry = from.Key == null ? null : shared.FirstOrDefault(e => e.Id == from.Key) };
+            }).ToList();
+        }
+
+        // (nothing is drawn again when nothing changed: the window asks each time it comes to the front)
         void Fill()
         {
-            List<Mods.Mod> mods;
-            try { mods = Mods.All(game); }
+            if (busy || IsDisposed)
+                return;
+            List<Item> items;
+            try { items = Items(); }
             catch (Exception ex) { log(ex.Message); return; }
-            var now = string.Join("\n", mods.Select(m => m.Folder + m.Name + m.Files + m.Maps + m.Songs + m.Weapons + m.Problem));
-            if (now == shown && list.Controls.Count > 0)
+            var words = find.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var show = items.Where(i => words.All(w => (i.Name + " " + i.Author + " " + i.Description + " " + string.Join(" ", i.Tags.Select(Lang.T)))
+                .IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0)).Take(200).ToList();
+            var now = getTab.Selected + state + string.Join("\n", show.Select(i => string.Join("|", i.Key, i.Name, i.Author, i.ModVersion, i.Description, i.Mod?.On, i.Mod?.Problem,
+                i.Mod?.Files, i.Bytes, i.Updated.Ticks, i.Mod?.Icon, i.Mod?.IconTime.Ticks, i.Got?.Follow, i.Got?.Sha256, i.Entry?.Sha256, string.Join(",", i.Tags))));
+            if (now == shown)
                 return;
             shown = now;
+            var at = list.AutoScrollPosition;
             list.SuspendLayout();
-            while (list.Controls.Count > 0)
-                list.Controls[0].Dispose();
+            Empty(list);
+            list.AutoScrollPosition = Point.Empty;
             int y = 4;
-            foreach (var m in mods)
+            foreach (var i in show)
             {
-                var row = new Panel { BackColor = Theme.Panel, Bounds = new Rectangle(4, y, 660, 58) };
-                var on = new Toggle { Checked = m.On, Text = m.Name, Bounds = new Rectangle(10, 4, 430, 26) };
-                var holds = new List<string>();
-                if (m.Maps > 0) holds.Add(Lang.F("maps: {0}", m.Maps));
-                if (m.Weapons > 0) holds.Add(Lang.F("weapons: {0}", m.Weapons));
-                if (m.Songs > 0) holds.Add(Lang.F("songs: {0}", m.Songs));
-                holds.Add(Lang.F("files: {0}", m.Files));
-                var what = string.Join(" · ", holds);
-                if (m.Author.Length > 0)
-                    what = m.Author + " · " + what;
-                var info = new Label
-                {
-                    Text = m.Problem ?? what, ForeColor = m.Problem != null ? Theme.Bad : Theme.Muted, AutoEllipsis = true, UseMnemonic = false,
-                    Bounds = new Rectangle(60, 32, 380, 20), Font = Theme.UiFont(12),
-                };
-                var open = new FlatButton { Text = Lang.T("Open"), Bounds = new Rectangle(448, 13, 90, 32) };
-                var share = new FlatButton { Text = Lang.T("Share..."), Bounds = new Rectangle(546, 13, 104, 32) };
-                var mod = m;
+                list.Controls.Add(Card(i, y));
+                y += 100;
+            }
+            if (show.Count == 0)
+                list.Controls.Add(new Label { Text = Lang.T(items.Count > 0 ? "No mod matches the search." : getTab.Selected ? state : "There are no mods here yet."), ForeColor = Theme.Muted, Bounds = new Rectangle(14, 14, 520, 60) });
+            list.ResumeLayout();
+            list.AutoScrollPosition = new Point(0, -at.Y);
+            Choose(show.FirstOrDefault(i => i.Key == chosen) ?? show.FirstOrDefault());
+        }
+
+        static void Empty(Control c)
+        {
+            while (c.Controls.Count > 0)
+                c.Controls[0].Dispose();
+        }
+
+        ModCard Card(Item i, int y)
+        {
+            var card = new ModCard
+            {
+                Key = i.Key, Title = i.Name, Icon = IconOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Bounds = new Rectangle(4, y, 544, 96),
+                Line = string.Join(" · ", new[] { i.Author, i.ModVersion, Date(i.Updated) }.Where(s => s.Length > 0)), About = i.Mod?.Problem ?? i.Description, Bad = i.Mod?.Problem != null,
+                Mark = i.Newer ? Lang.T("Update available") : getTab.Selected && i.Mod != null ? Lang.T("You have it") : "", MarkNew = i.Newer, Off = i.Mod != null && !i.Mod.On && !getTab.Selected,
+            };
+            card.Click += (s, e) => Choose(i);
+            if (i.Mod != null && !getTab.Selected)
+            {
+                var on = new Toggle { Checked = i.Mod.On, Bounds = new Rectangle(490, 8, 44, 26), AccessibleName = i.Name };
                 on.CheckedChanged += (s, e) =>
                 {
-                    Try(() => Mods.Turn(game, mod, on.Checked));
-                    if (mod.On != on.Checked)
-                        on.Checked = mod.On; // (a file of it is open somewhere)
+                    if (i.Mod.On == on.Checked)
+                        return;
+                    Try(() => Mods.Turn(game, i.Mod, on.Checked));
+                    if (i.Mod.On != on.Checked)
+                        on.Checked = i.Mod.On; // (a file of it is open somewhere)
+                    card.Off = !i.Mod.On;
+                    card.Invalidate();
+                    Choose(i);
                 };
-                open.Click += (s, e) => Try(() => Process.Start("explorer.exe", "\"" + mod.Folder + "\""));
-                share.Click += (s, e) => Share(mod);
-                row.Controls.AddRange(new Control[] { on, info, open, share });
-                list.Controls.Add(row);
-                y += 62;
+                card.Controls.Add(on);
             }
-            list.ResumeLayout();
+            return card;
+        }
+
+        Bitmap IconOf(Item i)
+        {
+            var key = i.Mod?.Icon != null ? i.Mod.Icon + i.Mod.IconTime.Ticks : "t:" + i.Name;
+            if (!icons.TryGetValue(key, out var b))
+                icons[key] = b = Mods.Picture(i.Mod?.Icon, 96) ?? Tile(i.Name);
+            return b;
+        }
+
+        // a mod with no icon: its initials, on a colour of its own
+        static Bitmap Tile(string name)
+        {
+            int hue = 0;
+            foreach (char c in name)
+                hue = (hue * 31 + c) % 360;
+            Color Of(double l)
+            {
+                double h = hue / 60.0, c = 0.45 * l * 2, x = c * (1 - Math.Abs(h % 2 - 1)), m = l - c / 2;
+                var v = h < 1 ? new[] { c, x, 0 } : h < 2 ? new[] { x, c, 0 } : h < 3 ? new[] { 0, c, x } : h < 4 ? new[] { 0, x, c } : h < 5 ? new[] { x, 0, c } : new[] { c, 0, x };
+                return Color.FromArgb((int)((v[0] + m) * 255), (int)((v[1] + m) * 255), (int)((v[2] + m) * 255));
+            }
+            var letters = string.Concat(name.Split(new[] { ' ', '-', '_' }, StringSplitOptions.RemoveEmptyEntries).Take(2).Select(w => StringInfo.GetNextTextElement(w))).ToUpperInvariant();
+            var b = new Bitmap(96, 96);
+            using (var g = Graphics.FromImage(b))
+            using (var back = new LinearGradientBrush(new Rectangle(0, 0, 96, 96), Of(0.34), Of(0.14), 60f))
+            using (var f = Theme.Display(44))
+            using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.TextRenderingHint = TextRenderingHint.AntiAlias;
+                g.FillRectangle(back, 0, 0, 96, 96);
+                g.DrawString(letters, f, Brushes.White, new RectangleF(0, 2, 96, 96), sf);
+            }
+            return b;
+        }
+
+        static string Date(DateTime d) => d.Year > 2000 ? d.ToShortDateString() : "";
+
+        // ---- the chosen mod
+        void Choose(Item i)
+        {
+            chosen = i?.Key;
+            foreach (var c in list.Controls.OfType<ModCard>())
+                c.Chosen = c.Key == chosen;
+            details.SuspendLayout();
+            Empty(details);
+            if (i != null)
+                Details(i);
+            details.ResumeLayout();
+        }
+
+        void Details(Item i)
+        {
+            var head = new ModHead { Title = i.Name, Author = i.Author.Length > 0 ? Lang.F("by {0}", i.Author) : "", Icon = IconOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Location = new Point(0, 0) };
+            head.Size = new Size(details.Width, head.Measure(details.Width));
+
+            var lines = new List<string>();
+            void Add(string format, string value) { if (!string.IsNullOrEmpty(value)) lines.Add(Lang.F(format, value)); }
+            Add("Version: {0}", i.ModVersion);
+            Add("Made: {0}", i.Mod == null ? "" : Date(i.Mod.Made));
+            Add("Last update: {0}", Date(i.Updated));
+            Add("Installed: {0}", i.Mod == null ? "" : Date(i.Mod.Installed));
+            Add("Size: {0}", (i.Bytes / 1048576.0).ToString("0.0") + " MB" + (i.Mod == null ? "" : " · " + Lang.F("files: {0}", i.Mod.Files)));
+            if (i.Mod?.Problem != null)
+                lines.Add("\n" + i.Mod.Problem);
+            if (i.Description.Length > 0)
+                lines.Add("\n" + i.Description);
+            if (i.Mod != null)
+                foreach (var (what, names) in new[] { ("Maps", i.Mod.MapNames), ("Weapons", i.Mod.WeaponNames), ("Music", i.Mod.SongNames) })
+                    if (names.Count > 0)
+                        lines.Add("\n" + Lang.T(what) + ": " + string.Join(", ", names.Take(40)) + (names.Count > 40 ? "..." : ""));
+
+            var buttons = new List<(string Text, Action Click, bool Primary)>();
+            if (i.Entry != null)
+            {
+                bool same = i.Got != null && !i.Newer;
+                buttons.Add((i.Got == null ? "Get" : i.Newer && i.Got.Follow ? "Update" : i.Got.Follow ? "Unsubscribe" : "Subscribe", null, i.Got == null || i.Newer));
+                buttons.Add(("Page", () => Browse(i.Entry.Page), false));
+                buttons.Add(("Report", () => Browse(Catalog.ReportUrl(i.Entry)), false));
+            }
+            if (i.Mod != null && !getTab.Selected)
+            {
+                buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));
+                if (i.Got == null) // the player's own
+                {
+                    buttons.Add(("Share...", () => Share(i.Mod), false));
+                    buttons.Add(("Edit details", () => Try(() => Process.Start("notepad.exe", "\"" + Mods.InfoFile(i.Mod) + "\"")), false));
+                    buttons.Add(("Choose an icon...", () => PickIcon(i.Mod), false));
+                }
+                buttons.Add(("Delete", () => Delete(i), false));
+            }
+            int rows = (buttons.Count + 1) / 2, top = details.Height - 8 - rows * 40;
+            for (int k = 0; k < buttons.Count; k++)
+            {
+                var (text, click, primary) = buttons[k];
+                var b = new FlatButton { Text = Lang.T(text), Primary = primary, Font = Theme.Display(15), Bounds = new Rectangle(8 + k % 2 * 170, top + 4 + k / 2 * 40, 164, 34) };
+                if (click != null)
+                    b.Click += (s, e) => click();
+                else
+                    b.Click += async (s, e) => await Main(i, b);
+                details.Controls.Add(b);
+            }
+            var scroll = new Panel { AutoScroll = true, Bounds = new Rectangle(0, head.Height, details.Width, top - head.Height), BackColor = Theme.Field };
+            Dark(scroll);
+            scroll.Controls.Add(new Label { Text = string.Join("\n", lines), AutoSize = true, MaximumSize = new Size(details.Width - 36, 0), Location = new Point(14, 4), Font = Theme.UiFont(13), UseMnemonic = false });
+            details.Controls.Add(head);
+            details.Controls.Add(scroll);
+        }
+
+        // Get, Update, Subscribe or Unsubscribe
+        async Task Main(Item i, FlatButton button)
+        {
+            if (busy)
+                return;
+            busy = true;
+            try
+            {
+                if (i.Got != null && !i.Newer)
+                    await Catalog.Follow(game, i.Entry.Id, !i.Got.Follow);
+                else
+                    await Catalog.Get(game, i.Entry, log, p => { if (!button.IsDisposed) button.Text = p + "%"; });
+                if (getTab.Selected && Catalog.Load(game).TryGetValue(i.Entry.Id, out var got))
+                    chosen = "m:" + got.Folder;
+            }
+            catch (Exception ex)
+            {
+                log(i.Name + ": " + ex.Message);
+                DarkBox.Show(this, ex.Message, i.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            busy = false;
+            shown = null;
+            Fill();
+        }
+
+        void Delete(Item i)
+        {
+            if (DarkBox.Show(this, Lang.F("Delete {0}? Its folder goes to the Recycle Bin.", i.Name), Lang.T("Mods"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            Try(() => Mods.Delete(i.Mod));
+            Fill();
+        }
+
+        void PickIcon(Mods.Mod m)
+        {
+            using (var d = new OpenFileDialog { Filter = "PNG, JPG, BMP|*.png;*.jpg;*.jpeg;*.bmp" })
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    Try(() => Mods.SetIcon(m, d.FileName));
+            Fill();
         }
 
         void Share(Mods.Mod m)
         {
-            using (var d = new SaveFileDialog { Filter = "Mod (*" + Mods.Extension + ")|*" + Mods.Extension, FileName = Path.GetFileName(m.Folder).TrimStart('_') + Mods.Extension })
+            using (var d = new SaveFileDialog { Filter = "Mod (*" + Mods.Extension + ")|*" + Mods.Extension, FileName = Path.GetFileName(m.Folder).TrimStart('_').Replace(' ', '-') + Mods.Extension })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     Try(() =>
                     {
@@ -164,6 +426,142 @@ namespace CsnzLauncher
                         log("Mod packed: " + d.FileName);
                         Process.Start("explorer.exe", "/select,\"" + d.FileName + "\"");
                     });
+        }
+    }
+
+    // what a mod adds, as small labels one after the other
+    static class ModTags
+    {
+        // draws them (or only measures, with draw off) in that width and at most that many lines; the height they take
+        public static int Draw(Graphics g, List<string> tags, int left, int top, int width, int lines, bool draw = true)
+        {
+            int x = left, y = top, line = 1;
+            using (var f = Theme.UiFont(11))
+            using (var back = new SolidBrush(Color.FromArgb(24, 62, 54)))
+            using (var text = new SolidBrush(Color.FromArgb(120, 226, 190)))
+                foreach (var t in tags)
+                {
+                    int w = (int)Math.Ceiling(g.MeasureString(t, f).Width) + 8;
+                    if (x > left && x + w > left + width)
+                    {
+                        if (++line > lines)
+                            break;
+                        x = left;
+                        y += 22;
+                    }
+                    if (draw)
+                    {
+                        g.FillRectangle(back, x, y, w, 18);
+                        g.DrawString(t, f, text, x + 4, y + 2);
+                    }
+                    x += w + 5;
+                }
+            return tags.Count == 0 ? 0 : y - top + 18;
+        }
+
+        public static readonly StringFormat OneLine = new StringFormat(StringFormatFlags.NoWrap) { Trimming = StringTrimming.EllipsisCharacter };
+        public static readonly StringFormat Lines = new StringFormat(StringFormatFlags.LineLimit) { Trimming = StringTrimming.EllipsisWord };
+
+        public static void Prepare(Control c, Graphics g)
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
+            g.Clear(c.BackColor);
+        }
+    }
+
+    class ModCard : Control
+    {
+        public string Key, Title, Line, About, Mark = "";
+        public List<string> Tags = new List<string>();
+        public Bitmap Icon;
+        public bool Bad, MarkNew, Off;
+        bool chosen, hot;
+        public bool Chosen { get => chosen; set { chosen = value; Back(); } }
+
+        public ModCard()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Cursor = Cursors.Hand;
+            BackColor = Theme.Panel;
+        }
+        void Back()
+        {
+            BackColor = chosen ? Color.FromArgb(28, 42, 41) : hot ? Color.FromArgb(24, 31, 33) : Theme.Panel;
+            Invalidate(true); // (the switch is drawn on this colour too)
+        }
+        protected override void OnMouseEnter(EventArgs e) { hot = true; Back(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { hot = false; Back(); base.OnMouseLeave(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            ModTags.Prepare(this, g);
+            if (chosen)
+                using (var b = new SolidBrush(Theme.Accent))
+                    g.FillRectangle(b, 0, 0, 3, Height);
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.DrawImage(Icon, new Rectangle(12, 10, 76, 76));
+            if (Off)
+                using (var b = new SolidBrush(Color.FromArgb(150, BackColor)))
+                    g.FillRectangle(b, 12, 10, 76, 76);
+            const int X = 100;
+            using (var name = Theme.UiFont(15, FontStyle.Bold))
+            using (var small = Theme.UiFont(12))
+            using (var text = new SolidBrush(Off ? Theme.Muted : Theme.Text))
+            using (var muted = new SolidBrush(Theme.Muted))
+            using (var bad = new SolidBrush(Theme.Bad))
+            using (var mark = new SolidBrush(MarkNew ? Theme.Warn : Theme.Good))
+            {
+                g.DrawString(Title, name, text, new RectangleF(X, 8, Width - X - 60, 20), ModTags.OneLine);
+                g.DrawString(Line, small, muted, new RectangleF(X, 29, Width - X - 60, 17), ModTags.OneLine);
+                g.DrawString(About, small, Bad ? bad : text, new RectangleF(X, 48, Width - X - 12, 17), ModTags.OneLine);
+                int room = Width - X - 12;
+                if (Mark.Length > 0)
+                {
+                    int w = (int)Math.Ceiling(g.MeasureString(Mark, small).Width);
+                    g.DrawString(Mark, small, mark, Width - 12 - w, 71);
+                    room -= w + 10;
+                }
+                ModTags.Draw(g, Tags, X + 2, 70, room, 1);
+            }
+        }
+    }
+
+    // the top of the details: the icon, the whole name, who made it and all its labels
+    class ModHead : Control
+    {
+        public string Title, Author;
+        public List<string> Tags = new List<string>();
+        public Bitmap Icon;
+
+        public ModHead()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            BackColor = Theme.Field;
+        }
+        public int Measure(int width)
+        {
+            using (var b = new Bitmap(1, 1))
+            using (var g = Graphics.FromImage(b))
+                return 118 + ModTags.Draw(g, Tags, 14, 0, width - 28, 4, false) + 8;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            ModTags.Prepare(this, g);
+            g.DrawImage(Icon, new Rectangle(14, 12, 96, 96));
+            using (var name = Theme.UiFont(17, FontStyle.Bold))
+            using (var small = Theme.UiFont(13))
+            using (var text = new SolidBrush(Theme.Text))
+            using (var muted = new SolidBrush(Theme.Muted))
+            {
+                var room = new SizeF(Width - 130, 66);
+                float h = g.MeasureString(Title, name, room, ModTags.Lines).Height;
+                g.DrawString(Title, name, text, new RectangleF(118, 12, room.Width, 66), ModTags.Lines);
+                g.DrawString(Author, small, muted, new RectangleF(119, 16 + h, room.Width, 18), ModTags.OneLine);
+            }
+            ModTags.Draw(g, Tags, 14, 118, Width - 28, 4);
         }
     }
 }

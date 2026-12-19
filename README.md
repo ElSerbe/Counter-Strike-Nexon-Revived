@@ -240,18 +240,18 @@ more, four of them are drawn at random for each round.
 
 Every folder in `<game>\Mods` is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
 `gfx`, texture files (`.wad`) and a `mod.json` with its name, its [weapons](mod/tools/botassist/mods/README.md) and its
-maps' options. In the launcher, **More > Mods...** installs a mod from a file (a `.csnzmod`, or a `.zip` with a
-Counter-Strike 1.6 map), turns mods on and off, makes a new one with its folders ready, and packs yours into one file to
-share. Changes are taken the next time you press Play; `Mods\README.txt` explains each folder.
+maps' options. The launcher's **Mods** button (under Logs) opens the mods window: every mod with its icon, author, dates and
+labels for what it adds. It installs a mod from a file (a `.csnzmod`, or a `.zip` with a Counter-Strike 1.6 map), turns mods
+on and off, makes a new one with its folders ready, and packs yours into one file to share. Changes are taken the next time you press Play; `Mods\README.txt` explains each folder.
 
 - **Maps**: Counter-Strike 1.6 maps (`.bsp`) are in the room window under the modes they can be played in. Bots need a
   navigation mesh: open the map in the navigation mesh editor, press Generate, then Save.
 - **Music**: an MP3 named like one of the game's (the ones in its `Bin` folder) plays instead of it; the songs in
   `music\Lobby` take turns in the lobby.
-- **Maps made with Hammer** (3.5), J.A.C.K. or TrenchBroom: **More > Mods... > Map editor...** gets the game's textures and
+- **Maps made with Hammer** (3.5), J.A.C.K. or TrenchBroom: **Mods > Map editor...** gets the game's textures and
   its own entities (`csnz.fgd`) ready for the editor, and compiles a `.map` into one of your mods with the compile tools you
   put in `<game>\MapEditor\tools` (VHLT, for example; not included).
-- **Mods by other players**: **More > Mods... > Get more mods...** has the ones players share. Getting a mod subscribes you
+- **Mods by other players**: **Mods > Get more mods** has the ones players share. Getting a mod subscribes you
   to it, so the launcher installs its new versions when it opens. To share yours, follow
   [the guide](https://github.com/ItsYuriil/csnz-revived-mods/blob/main/GUIDE.md).
 - A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mod.
