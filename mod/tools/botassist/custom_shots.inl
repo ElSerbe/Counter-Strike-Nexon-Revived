@@ -1,0 +1,496 @@
+// ---------------------------------------------------------------- custom shots (mods)
+// What a mod's weapon fires instead of the game's bullets: the "shot" (left button, or a thrown grenade) and "altShot"
+// (right button) of a gun in mod.json, and a pet's "shot". Three kinds, all played by botassist on the server:
+//   - "projectile": something that flies (rocket, launched or thrown grenade, plasma ball, knife...): a model or a sprite
+//     with speed, gravity, bounces, fuse, homing, and what happens where it ends: blast, fire, slow, push, and a "split"
+//     into more projectiles with their own settings (cluster grenade, the banana bomb). "stick" + "proximity": a mine.
+//   - "beam": a straight line at once, seen as a coloured beam (laser) or not seen (plain pellets: "count" + "spread").
+//   - "flame": a short cone in front of the player, with puffs of fire.
+// The projectiles are moved the proven way of studio_guns.inl: info_target, not solid, MOVETYPE_NOCLIP, each frame's step
+// traced here. The format is in mods/README.md. custom_guns.inl decides when one is fired.
+// Untested in game (2026-12-19).
+enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME };
+static const int CS_OBJECTS_MAX = 96, CS_COUNT_MAX = 16, CS_SPLIT_MAX = 12;
+static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn't set a gun's rules off
+
+struct CsShot
+{
+    int type = CS_NONE;
+    float damage = 0, radius = 0, rate = 0.5f, spread = 0, kick = 0, range = 4096;
+    int ammo = 1, count = 1, pierce = 0;
+    bool automatic = true;
+    std::string model;
+    float speed = 1000, lift = 0, gravity = 0, bounce = 0, fuse = 5, homing = 0, scale = 1, spin = 0, proximity = 0;
+    bool stick = false;
+    float explosion = -1, push = 0, up = 0, burnDamage = 0, burnSeconds = 0, slowSpeed = 0, slowSeconds = 0;
+    int color[3] = { 255, 60, 40 };
+    bool visible = true, trail = false;
+    std::vector<std::string> sounds, explodeSounds, bounceSounds, animations;
+    int splitCount = 0;
+    std::shared_ptr<CsShot> split;
+    std::vector<int> anims; // the view model's, for this map
+    int frames = 0;         // a sprite's
+    bool sprite = false;
+};
+typedef std::shared_ptr<CsShot> CsShotPtr;
+
+struct CsObject
+{
+    void* edict;
+    void* priv;
+    void* owner;
+    void* ownerPriv;
+    CsShotPtr shot;
+    V3 pos;
+    float born, fuse, trailAt;
+    bool resting, own, puff; // puff: a flame's, only to be seen
+    int level;
+    void* target;
+};
+static std::vector<CsObject> g_csObjects;
+
+static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_guns.inl
+
+static float CsNum(const Jv& j, const char* key, float def, float lo, float hi)
+{
+    return (std::max)(lo, (std::min)(hi, (float)j.num(key, def)));
+}
+
+static bool CsFlag(const Jv& j, const char* key, bool def)
+{
+    const Jv* v = j.get(key);
+    return v && v->t == Jv::BOOL ? v->b : v && v->t == Jv::NUM ? v->n != 0 : def;
+}
+
+static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
+{
+    if (!j || j->t != Jv::OBJ)
+        return nullptr;
+    auto s = std::make_shared<CsShot>();
+    std::string type = j->str("type", "projectile");
+    s->type = !_stricmp(type.c_str(), "projectile") ? CS_PROJECTILE : !_stricmp(type.c_str(), "beam") ? CS_BEAM
+              : !_stricmp(type.c_str(), "flame") ? CS_FLAME : CS_NONE;
+    if (s->type == CS_NONE)
+    {
+        Log("custom shots: '%s': type \"%s\" (projectile, beam or flame): left out", id.c_str(), type.c_str());
+        return nullptr;
+    }
+    bool flame = s->type == CS_FLAME, beam = s->type == CS_BEAM;
+    s->damage = CsNum(*j, "damage", flame ? 8.0f : beam ? 30.0f : 80.0f, 0, 20000);
+    s->radius = CsNum(*j, "radius", beam || flame ? 0.0f : 150.0f, 0, 800);
+    s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
+    s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);
+    s->kick = CsNum(*j, "kick", flame ? 0.0f : 1.5f, 0, 30);
+    s->range = CsNum(*j, "range", flame ? 350.0f : 4096.0f, 16, 8192);
+    s->ammo = (int)CsNum(*j, "ammo", 1, 0, 250);
+    s->count = (int)CsNum(*j, "count", 1, 1, (float)CS_COUNT_MAX);
+    s->pierce = (int)CsNum(*j, "pierce", 0, 0, 10);
+    s->automatic = CsFlag(*j, "automatic", true);
+    s->model = j->str("model", flame ? "sprites/flame_puff01.spr" : beam ? "" : "models/w_hegrenade.mdl");
+    s->speed = CsNum(*j, "speed", 1000, 0, 4000);
+    s->lift = CsNum(*j, "lift", 0, -1000, 1000);
+    s->gravity = CsNum(*j, "gravity", 0, -2, 4);
+    s->bounce = CsNum(*j, "bounce", 0, 0, 0.95f);
+    s->fuse = CsNum(*j, "fuse", 5, 0.05f, 60);
+    s->homing = CsNum(*j, "homing", CsFlag(*j, "homing", false) ? 7.0f : 0.0f, 0, 30);
+    s->scale = CsNum(*j, "scale", 1, 0.05f, 10);
+    s->spin = CsNum(*j, "spin", 0, 0, 2000);
+    s->stick = CsFlag(*j, "stick", false);
+    s->proximity = CsNum(*j, "proximity", 0, 0, 400);
+    s->explosion = CsNum(*j, "explosion", -1, -1, 100);
+    s->push = CsNum(*j, "push", 0, -2000, 2000);
+    s->up = CsNum(*j, "up", 0, 0, 1000);
+    if (const Jv* b = j->get("burn"))
+        if (b->t == Jv::OBJ)
+        {
+            s->burnDamage = CsNum(*b, "damage", 5, 0, 2000);
+            s->burnSeconds = CsNum(*b, "seconds", 3, 0, 30);
+        }
+    if (const Jv* b = j->get("slow"))
+        if (b->t == Jv::OBJ)
+        {
+            s->slowSpeed = CsNum(*b, "speed", 120, 20, 800);
+            s->slowSeconds = CsNum(*b, "seconds", 2, 0, 30);
+        }
+    if (const Jv* c = j->get("color"))
+        for (size_t k = 0; c->t == Jv::ARR && k < 3 && k < c->a.size(); k++)
+            s->color[k] = (std::max)(0, (std::min)(255, (int)c->a[k].n));
+    s->visible = CsFlag(*j, "visible", true);
+    s->trail = CsFlag(*j, "trail", false);
+    s->sounds = CwStrings(j->get("sounds"));
+    s->explodeSounds = CwStrings(j->get("explodeSounds"));
+    s->bounceSounds = CwStrings(j->get("bounceSounds"));
+    s->animations = CwStrings(j->get("animations"));
+    if (const Jv* c = j->get("split"))
+        if (c->t == Jv::OBJ && depth < 2)
+        {
+            s->split = CsRead(c, id, depth + 1);
+            s->splitCount = (int)CsNum(*c, "count", 5, 1, (float)CS_SPLIT_MAX);
+            if (s->split && s->split->type != CS_PROJECTILE)
+                s->split = nullptr;
+            if (s->split)
+                s->split->count = 1;
+        }
+    return s;
+}
+
+// check: what the game's files don't have is taken off (the map's first precache); false: nothing left to fire
+static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, PrecacheFn sound, bool check)
+{
+    if (!s)
+        return false;
+    if (check)
+    {
+        s->sprite = s->model.size() > 4 && !_stricmp(s->model.c_str() + s->model.size() - 4, ".spr");
+        s->frames = 0;
+        std::string head;
+        if (!s->model.empty() && !GameFileExists(s->model.c_str()))
+        {
+            const char* def = s->type == CS_FLAME ? "sprites/flame_puff01.spr" : "models/w_hegrenade.mdl";
+            Log("custom shots: '%s': %s isn't in the game's files (%s instead)", id.c_str(), s->model.c_str(), def);
+            s->model = def;
+            s->sprite = s->type == CS_FLAME;
+            if (!GameFileExists(def))
+                return false;
+        }
+        if (s->sprite && GameFileRead(s->model.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4))
+            s->frames = (std::max)(1, *(const int*)(head.data() + 28));
+        for (auto* list : { &s->sounds, &s->explodeSounds, &s->bounceSounds })
+            for (size_t k = 0; k < list->size();)
+                if (GameFileExists(("sound/" + (*list)[k]).c_str()))
+                    k++;
+                else
+                {
+                    Log("custom shots: '%s': sound/%s isn't in the game's files", id.c_str(), (*list)[k].c_str());
+                    list->erase(list->begin() + k);
+                }
+    }
+    if (!s->model.empty())
+        model(CwIntern(s->model));
+    for (auto* list : { &s->sounds, &s->explodeSounds, &s->bounceSounds })
+        for (auto& x : *list)
+            sound(CwIntern(x));
+    if (s->split && !CsPrecache(s->split.get(), id, model, sound, check))
+        s->split = nullptr;
+    return true;
+}
+
+static bool CsThere(const CsObject& o)
+{
+    return o.level == g_nav.level && *(int*)o.edict == 0 && PrivateOf(o.edict) == o.priv;
+}
+
+static V3 CsSpread(V3 dir, float degrees)
+{
+    if (degrees <= 0)
+        return dir;
+    float k = tanf(degrees / RAD);
+    V3 d = dir + V3{ SgRand(-k, k), SgRand(-k, k), SgRand(-k, k) };
+    return d * (1.0f / (std::max)(0.01f, Len(d)));
+}
+
+static void CsFace(unsigned char* v, V3 vel)
+{
+    float* ang = (float*)(v + EV_ANGLES);
+    ang[0] = atan2f(vel.z, sqrtf(vel.x * vel.x + vel.y * vel.y)) * RAD;
+    ang[1] = atan2f(vel.y, vel.x) * RAD;
+    ang[2] = 0;
+}
+
+static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bool puff)
+{
+    if (s->model.empty())
+        return false;
+    if ((int)g_csObjects.size() >= CS_OBJECTS_MAX) // the oldest goes, quietly
+    {
+        if (CsThere(g_csObjects[0]))
+            SgKill(g_csObjects[0].edict);
+        g_csObjects.erase(g_csObjects.begin());
+    }
+    void* e = SgSpawnTarget(at, CwIntern(s->model));
+    if (!e)
+        return false;
+    unsigned char* v = Vars(e);
+    F<int>(v, EV_SOLID_OFS) = SG_SOLID_NOT;
+    F<int>(v, SG_EV_MOVETYPE) = SG_MOVETYPE_NOCLIP;
+    F<int>(v, SF_EV_SEQUENCE) = 0;
+    F<float>(v, SF_EV_FRAME) = 0;
+    F<float>(v, SF_EV_ANIMTIME) = Now();
+    F<float>(v, SF_EV_FRAMERATE) = s->sprite ? 0.0f : 1.0f;
+    F<float>(v, SF_EV_SCALE) = puff ? 0.25f * s->scale : s->scale;
+    if (s->sprite)
+    {
+        F<int>(v, SF_EV_RENDERMODE) = 5; // additive
+        F<float>(v, SF_EV_RENDERAMT) = puff ? 180.0f : 255.0f;
+    }
+    float* fv = (float*)(v + EV_VELOCITY);
+    fv[0] = vel.x, fv[1] = vel.y, fv[2] = vel.z;
+    CsFace(v, vel);
+    if (s->spin > 0)
+    {
+        float* av = (float*)(v + SG_EV_AVELOCITY);
+        av[0] = SgRand(0.5f, 1) * s->spin;
+        av[1] = SgRand(-1, 1) * s->spin;
+    }
+    float now = Now();
+    CsObject o = { e,    PrivateOf(e), owner, PrivateOf(owner), s,   at,          now, now + (puff ? 0.45f : s->fuse),
+                   now,  false,        own,   puff,             g_nav.level, nullptr };
+    g_csObjects.push_back(o);
+    return true;
+}
+
+// the burn, slow and push of a shot on one it reached
+static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
+{
+    if (!SfEnemy(e, owner))
+        return;
+    if (s.burnDamage > 0 && s.burnSeconds > 0)
+        CgBurnFor(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
+    if (s.slowSeconds > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+        SfSlowPlayer(e, s.slowSeconds, s.slowSpeed);
+    if (s.push != 0 || s.up > 0)
+        SfKnock(e, from, s.push, s.up);
+}
+
+static void CsHurt(void* owner, void* e, const CsShot& s)
+{
+    if (s.damage > 0 && e && *(int*)e == 0 && PrivateOf(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f)
+        CwTakeDamage(PrivateOf(e), Vars(owner), s.damage);
+}
+
+// where a projectile (or a beam with a radius) ends. speaker: the entity its sound comes from
+static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, void* speaker, bool own)
+{
+    bool was = g_cgOwnDamage;
+    g_cgOwnDamage = own || was;
+    float scale = s->explosion >= 0 ? s->explosion : s->radius > 0 ? (std::max)(5.0f, (std::min)(40.0f, s->radius / 8)) : 0.0f;
+    float p[3] = { at.x, at.y, at.z };
+    if (scale >= 1)
+        GunExplosion(p, (int)scale);
+    if (speaker)
+        CwSound(speaker, s->explodeSounds);
+    if (s->radius > 0)
+    {
+        // those around first: the dead of the blast aren't pushed any more
+        ForEntitiesNear(at, s->radius, [&](void* e) { CsTouch(owner, e, *s, at); });
+        SfBlast(at, owner, s->damage, s->radius, 2);
+        SfDamageObjectAt(at, dir, owner, s->damage);
+    }
+    else if (hit)
+    {
+        CsTouch(owner, hit, *s, at - dir * 40.0f);
+        CsHurt(owner, hit, *s);
+    }
+    g_cgOwnDamage = was;
+    if (s->split)
+        for (int k = 0; k < s->splitCount; k++)
+        {
+            float a = 6.2832f * (k + SgRand(0, 0.6f)) / s->splitCount, speed = s->split->speed * SgRand(0.7f, 1.0f);
+            CsSpawn(owner, s->split, at + V3{ 0, 0, 10 },
+                    V3{ cosf(a) * speed * 0.55f, sinf(a) * speed * 0.55f, speed * 0.8f + s->split->lift }, own, false);
+        }
+}
+
+// one shot of `owner` from `from` towards `dir`. speed: what a thrown grenade brings instead of the shot's own
+static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, const V3* thrown = nullptr)
+{
+    V3 right = { dir.y, -dir.x, 0 };
+    float l = Len(right);
+    right = l > 0.01f ? right * (1.0f / l) : V3{ 0, 0, 0 };
+    V3 muzzle = own || thrown ? from : from + dir * 20.0f + right * 5.0f - V3{ 0, 0, 5 };
+    int n = s->type == CS_FLAME ? 1 : s->count;
+    for (int k = 0; k < n; k++)
+    {
+        TraceResult tr;
+        if (s->type == CS_PROJECTILE)
+        {
+            V3 d = CsSpread(dir, s->spread);
+            V3 vel = thrown ? *thrown : d * s->speed + V3{ 0, 0, s->lift };
+            if (!thrown && !Trace(from, muzzle, owner, 0, tr)) // a wall in the gun's face
+                CsSpawn(owner, s, from, vel, own, false);
+            else
+                CsSpawn(owner, s, muzzle, vel, own, false);
+            continue;
+        }
+        if (s->type == CS_BEAM)
+        {
+            V3 d = CsSpread(dir, s->spread), at = from, end = from + d * s->range;
+            void* skip = owner;
+            bool was = g_cgOwnDamage;
+            for (int left = s->pierce; left >= 0; left--)
+            {
+                Trace(at, from + d * s->range, skip, 0, tr);
+                end = Vec(tr.vecEndPos);
+                void* hit = tr.flFraction < 1.0f ? tr.pHit : nullptr;
+                if (s->radius > 0 || !hit)
+                    break;
+                g_cgOwnDamage = own || was;
+                CsTouch(owner, hit, *s, from);
+                CsHurt(owner, hit, *s);
+                g_cgOwnDamage = was;
+                if (!(F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+                    break;
+                at = end + d * 2.0f;
+                skip = hit;
+            }
+            if (s->radius > 0)
+                CsBurst(owner, s, end - d * 8.0f, d, nullptr, nullptr, own);
+            if (s->visible)
+                Beam(muzzle, end, s->color[0], s->color[1], s->color[2], 2);
+            continue;
+        }
+        // the flame: whoever is in the cone, and in sight
+        bool was = g_cgOwnDamage;
+        g_cgOwnDamage = own || was;
+        float cone = cosf((std::max)(4.0f, s->spread) / RAD);
+        std::vector<void*> burnt;
+        ForEntitiesNear(from, s->range, [&](void* e) {
+            if (!SfEnemy(e, owner))
+                return;
+            V3 to = Center(e) - from;
+            float d = Len(to);
+            if (d > s->range || (d > 40 && (to.x * dir.x + to.y * dir.y + to.z * dir.z) / d < cone))
+                return;
+            TraceResult t;
+            if (Trace(from, Center(e), owner, 0, t) || t.pHit == e)
+                burnt.push_back(e);
+        });
+        for (void* e : burnt)
+        {
+            CsTouch(owner, e, *s, from);
+            CsHurt(owner, e, *s);
+        }
+        if (!Trace(from, from + dir * s->range, owner, 0, tr) && tr.pHit &&
+            !(F<int>(Vars(tr.pHit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+            CsHurt(owner, tr.pHit, *s); // a crate, a door...
+        g_cgOwnDamage = was;
+        float reach = (std::max)(30.0f, s->range * tr.flFraction);
+        CsSpawn(owner, s, muzzle, CsSpread(dir, s->spread * 0.4f) * (reach / 0.45f), own, true);
+    }
+}
+
+// one projectile, one frame; false when it's gone
+static bool CsObjectFrame(CsObject& o, float now, float dt)
+{
+    if (!CsThere(o))
+        return false;
+    unsigned char* v = Vars(o.edict);
+    const CsShot& s = *o.shot;
+    if (!SgOwnerOk(o.owner) || PrivateOf(o.owner) != o.ownerPriv || now < o.born - 1.0f) // whoever fired it left
+    {
+        SgKill(o.edict);
+        return false;
+    }
+    float age = now - o.born;
+    if (s.sprite && s.frames > 1)
+        F<float>(v, SF_EV_FRAME) = o.puff ? (std::min)(s.frames - 1.0f, age / 0.45f * s.frames) : fmodf(age * 15.0f, (float)s.frames);
+    if (o.puff)
+    {
+        F<float>(v, SF_EV_SCALE) = (0.25f + age * 2.2f) * s.scale;
+        if (now >= o.fuse)
+            SgKill(o.edict);
+        return now < o.fuse;
+    }
+    V3 cur = Origin(o.edict);
+    float* fv = (float*)(v + EV_VELOCITY);
+    V3 vel = Vec(fv), dir = vel * (1.0f / (std::max)(1.0f, Len(vel)));
+    auto end = [&](V3 at, void* hit) {
+        CsShotPtr shot = o.shot; // (the split adds to the list this one is in)
+        void *owner = o.owner, *edict = o.edict;
+        bool own = o.own;
+        SgKill(edict);
+        CsBurst(owner, shot, at, dir, hit, edict, own);
+        return false;
+    };
+    if (!o.resting && Len(cur - o.pos) > 0.1f)
+    {
+        TraceResult tr;
+        Trace(o.pos, cur, o.owner, 0, tr);
+        if (tr.flFraction < 1.0f || tr.fStartSolid)
+        {
+            V3 hit = Vec(tr.vecEndPos), n = Vec(tr.vecPlaneNormal);
+            bool enemy = SgEnemyHit(tr.pHit, o.owner);
+            bool wall = !tr.fStartSolid && Len(n) > 0.5f;
+            if (enemy || !wall || (s.bounce <= 0 && !s.stick))
+                return end(hit - dir * 8.0f, tr.pHit);
+            float d = vel.x * n.x + vel.y * n.y + vel.z * n.z;
+            vel = (vel - n * (2.0f * d)) * s.bounce;
+            cur = hit + n * 2.0f;
+            float at[3] = { cur.x, cur.y, cur.z };
+            ((SgSetOriginFn)(SG_UTIL_SETORIGIN + g_mpDelta))(v, at);
+            if (s.stick || (n.z > 0.7f && Len(vel) < 60.0f))
+            {
+                o.resting = true;
+                vel = { 0, 0, 0 };
+                float* av = (float*)(v + SG_EV_AVELOCITY);
+                av[0] = av[1] = av[2] = 0;
+                ((float*)(v + EV_ANGLES))[0] = 0;
+            }
+            else if (Len(vel) > 80.0f)
+                CwSound(o.edict, s.bounceSounds);
+        }
+    }
+    if (now >= o.fuse)
+        return end(cur + V3{ 0, 0, 4 }, nullptr);
+    if (s.proximity > 0 && age > 0.6f && (o.resting || !s.stick))
+    {
+        bool near_ = false;
+        ForEntitiesNear(cur, s.proximity, [&](void* e) { near_ |= SfEnemy(e, o.owner); });
+        if (near_)
+            return end(cur + V3{ 0, 0, 4 }, nullptr);
+    }
+    if (s.homing > 0 && !o.resting && Len(vel) > 1.0f)
+    {
+        if (!o.target || !SfEnemy(o.target, o.owner))
+            o.target = SgHomingTarget(cur, dir, o.owner);
+        V3 to = o.target ? Center(o.target) - cur : V3{ 0, 0, 0 };
+        if (Len(to) > 1.0f)
+        {
+            float k = (std::min)(1.0f, s.homing * dt), speed = Len(vel);
+            V3 d = dir * (1.0f - k) + to * (k / Len(to));
+            vel = d * (speed / (std::max)(0.01f, Len(d)));
+        }
+    }
+    if (!o.resting)
+        vel.z -= SG_GRAVITY * s.gravity * dt;
+    fv[0] = vel.x, fv[1] = vel.y, fv[2] = vel.z;
+    if (s.spin <= 0 && !o.resting && Len(vel) > 1.0f)
+        CsFace(v, vel);
+    if (s.trail && !o.resting && now >= o.trailAt + 0.06f)
+    {
+        Beam(cur - vel * (std::min)(0.08f, age), cur, s.color[0], s.color[1], s.color[2], 4);
+        o.trailAt = now;
+    }
+    o.pos = cur;
+    return true;
+}
+
+static void CsFrame()
+{
+    static float last = 0;
+    float now = Now(), dt = (std::max)(0.0f, (std::min)(0.1f, now - last));
+    last = now;
+    std::vector<CsObject> all;
+    all.swap(g_csObjects); // (what a split adds goes into the empty list)
+    std::vector<CsObject> still;
+    for (auto& o : all)
+        if (CsObjectFrame(o, now, dt))
+            still.push_back(o);
+    still.insert(still.end(), g_csObjects.begin(), g_csObjects.end());
+    g_csObjects.swap(still);
+}
+
+static void SafeCsFrame()
+{
+    __try
+    {
+        CsFrame();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        g_cgOwnDamage = false;
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("custom shots: exception 0x%08lX in the frame (ignored)", GetExceptionCode());
+    }
+}

@@ -36,6 +36,7 @@ namespace CsnzLauncher
             { "aug", new Carrier("aug", "aug-1") }, { "sg552", new Carrier("sg552", "sg552-1 sg552-2") },
             { "scout", new Carrier("scout", "scout_fire-1") }, { "awp", new Carrier("awp", "awp1") }, { "sg550", new Carrier("sg550", "sg550-1") },
             { "g3sg1", new Carrier("g3sg1", "g3sg1-1") }, { "m249", new Carrier("m249", "m249-1 m249-2") }, { "knife", new Carrier("knife", "") },
+            { "hegrenade", new Carrier("hegrenade", "") },
         };
 
         class SkinFile
@@ -51,6 +52,14 @@ namespace CsnzLauncher
         {
             var m = Regex.Match(file, @"^v_(\w+)\.mdl$", RegexOptions.IgnoreCase);
             return m.Success && Carriers.TryGetValue(m.Groups[1].Value, out var c) ? c : null;
+        }
+
+        // a player model: models/player/terror/terror.mdl, or just terror.mdl in a folder of that name
+        static bool IsPlayer(SkinFile f)
+        {
+            var m = Regex.Match(f.Path, @"(?:^|/)([^/]+)/([^/]+)\.mdl$", RegexOptions.IgnoreCase);
+            return m.Success && m.Groups[1].Value.Equals(m.Groups[2].Value, StringComparison.OrdinalIgnoreCase) &&
+                Regex.IsMatch(f.Path, @"(^|/)player/", RegexOptions.IgnoreCase);
         }
 
         static T WithSkin<T>(string from, Func<List<SkinFile>, T> use)
@@ -89,7 +98,7 @@ namespace CsnzLauncher
         {
             if (from.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || Directory.Exists(from))
                 return !File.Exists(Path.Combine(from, "mod.json"));
-            return WithSkin(from, files => files.Any(f => CarrierOf(f.Name) != null) &&
+            return WithSkin(from, files => files.Any(f => CarrierOf(f.Name) != null || IsPlayer(f)) &&
                 !files.Any(f => f.Name.Equals("mod.json", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase)));
         }
 
@@ -157,16 +166,18 @@ namespace CsnzLauncher
             try
             {
                 Directory.CreateDirectory(part);
-                var weapons = WithSkin(from, files => ImportFiles(files, part, name, game, log));
-                if (weapons.Count == 0)
-                    throw new Exception(Lang.T("There's no weapon of Counter-Strike 1.6 in there (models\\v_ak47.mdl, v_m4a1.mdl...)."));
+                var characters = new List<string>();
+                var weapons = WithSkin(from, files => ImportFiles(files, part, name, game, log, characters));
+                if (weapons.Count + characters.Count == 0)
+                    throw new Exception(Lang.T("There's no weapon or player model of Counter-Strike 1.6 in there (models\\v_ak47.mdl, models\\player\\terror\\terror.mdl...)."));
                 File.WriteAllText(Path.Combine(part, "mod.json"), ("{\n  \"name\": " + MiniJson.Serialize(name) + ",\n" +
                     "  \"author\": \"\",          // who made the models and sounds: their work, ask them before you share it\n" +
                     "  \"version\": \"1.0\",\n  \"description\": \"\",\n  \"created\": \"" + DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) +
                     "\",\n  \"tags\": [],\n\n" +
-                    "  // In a match: /guns in the chat, or /gun <id>. Every setting is explained in mod\\tools\\botassist\\mods\\README.md\n" +
+                    "  // In a match: /mods in the chat, or /gun <id>. Every setting is explained in mod\\tools\\botassist\\mods\\README.md\n" +
                     "  // (the launcher's folder). This file is read again at each map; new models or sounds, when you press Play.\n" +
-                    "  \"weapons\": [\n" + string.Join(",\n", weapons) + "\n  ]\n}\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
+                    string.Join(",\n", new[] { ("weapons", weapons), ("characters", characters) }.Where(x => x.Item2.Count > 0)
+                        .Select(x => "  \"" + x.Item1 + "\": [\n" + string.Join(",\n", x.Item2) + "\n  ]")) + "\n}\n").Replace("\n", "\r\n"), new UTF8Encoding(false));
                 string dir;
                 lock (Gate)
                 {
@@ -174,7 +185,7 @@ namespace CsnzLauncher
                     Directory.Move(part, dir);
                     try { File.Delete(StampFile(game)); } catch { }
                 }
-                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + weapons.Count + " weapons).");
+                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + weapons.Count + " weapons, " + characters.Count + " characters).");
                 return All(game).FirstOrDefault(m => m.Folder.Equals(dir, StringComparison.OrdinalIgnoreCase));
             }
             finally
@@ -183,15 +194,16 @@ namespace CsnzLauncher
             }
         }
 
-        static List<string> ImportFiles(List<SkinFile> files, string to, string modName, string game, Logger log)
+        static List<string> ImportFiles(List<SkinFile> files, string to, string modName, string game, Logger log, List<string> characters)
         {
             if (files.Count > 20000 || files.Sum(f => f.Size) > 2L << 30)
                 throw new Exception(Lang.T("The file holds too much for a mod."));
             files = files.Where(f => f.Size <= MaxSkinFile).ToList();
             var views = files.Where(f => CarrierOf(f.Name) != null).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
             // the ids of the other mods' weapons are theirs
-            var taken = new HashSet<string>(All(game).SelectMany(m => m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string)
-                ? l.OfType<Dictionary<string, object>>().Select(x => Str(x, "id", 60)) : new string[0]), StringComparer.OrdinalIgnoreCase);
+            var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets" }.SelectMany(k =>
+                m.Json.TryGetValue(k, out var w) && w is System.Collections.IEnumerable l && !(w is string)
+                ? l.OfType<Dictionary<string, object>>().Select(x => Str(x, "id", 60)) : new string[0])), StringComparer.OrdinalIgnoreCase);
             var made = new List<string>();
             long total = 0;
             foreach (var v in views)
@@ -259,8 +271,18 @@ namespace CsnzLauncher
                         if (!textures)
                             player = path;
                     }
+                    string Thrown() // a grenade's: what flies
+                    {
+                        var f = files.FirstOrDefault(x => x.Dir.Equals(v.Dir, StringComparison.OrdinalIgnoreCase) && x.Name.Equals("w_" + v.Name.Substring(2), StringComparison.OrdinalIgnoreCase));
+                        if (f == null)
+                            return "models/w_hegrenade.mdl";
+                        var path = "models/mods/" + id + "/w_" + id + ".mdl";
+                        Write(path, Model(f));
+                        return path;
+                    }
                     string[] Shots(string names) => Words(names).Select(n => Sound("weapons/" + n + ".wav")).Where(n => n != null).ToArray();
                     made.Add(carrier.Name == "knife" ? KnifeJson(id, title, view, player, Sound) :
+                        carrier.Name == "hegrenade" ? GrenadeJson(id, title, view, player, Thrown()) :
                         GunJson(id, title, carrier.Name, view, player, Shots(carrier.Shots), Shots(carrier.Quiet)));
                 }
                 catch (Exception ex) when (!(ex is IOException) && views.Count > 1)
@@ -268,7 +290,28 @@ namespace CsnzLauncher
                     log(title + ": " + ex.Message);
                 }
             }
-            if (views.Count > 0)
+            var players = files.Where(IsPlayer).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
+            foreach (var f in players)
+            {
+                var was = f.Name.Substring(0, f.Name.Length - 4);
+                var title = views.Count == 0 && players.Count == 1 ? modName : modName + " " + was.ToUpperInvariant();
+                var bytes = f.Read();
+                if (bytes.Length < 244 || Encoding.ASCII.GetString(bytes, 0, 4) != "IDST" || BitConverter.ToInt32(bytes, 4) != 10 || BitConverter.ToInt32(bytes, 164) < 100)
+                {
+                    log(title + ": " + f.Name + " isn't a player model of Counter-Strike 1.6.");
+                    continue;
+                }
+                var id = Slug(title, taken);
+                var dir = Path.Combine(to, "models", "player", id);
+                Directory.CreateDirectory(dir);
+                File.WriteAllBytes(Path.Combine(dir, id + ".mdl"), bytes);
+                var textures = files.FirstOrDefault(t => t.Dir.Equals(f.Dir, StringComparison.OrdinalIgnoreCase) && t.Name.Equals(was + "T.mdl", StringComparison.OrdinalIgnoreCase));
+                if (textures != null)
+                    File.WriteAllBytes(Path.Combine(dir, id + "T.mdl"), textures.Read());
+                total += bytes.Length;
+                characters.Add("    { \"id\": \"" + id + "\", \"name\": " + MiniJson.Serialize(title) + ", \"model\": \"models/player/" + id + "/" + id + ".mdl\" }");
+            }
+            if (views.Count + players.Count > 0)
                 foreach (var f in files.Where(f => f.Name.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) && f.Size < 65536).Take(5)) // what its author says of it
                     File.WriteAllBytes(Path.Combine(to, Regex.Replace(Path.GetFileNameWithoutExtension(f.Name), @"[^A-Za-z0-9 _\-]", "").Trim() + " (skin).txt"), f.Read());
             var other = files.Where(f => Regex.IsMatch(f.Name, @"^v_\w+\.mdl$", RegexOptions.IgnoreCase) && CarrierOf(f.Name) == null &&
@@ -312,6 +355,15 @@ namespace CsnzLauncher
                 "      },\n      \"script\": []            // what else it does: see \"Scripts\" in the README\n    }");
             return b.ToString();
         }
+
+        // the numbers of the game's HE grenade, more or less
+        static string GrenadeJson(string id, string name, string view, string player, string thrown) =>
+            "    {\n      \"id\": \"" + id + "\",\n      \"name\": " + MiniJson.Serialize(name) + ",\n      \"carrier\": \"hegrenade\",\n      \"viewModel\": \"" + view + "\",\n" +
+            (player != null ? "      \"playerModel\": \"" + player + "\",\n" : "") +
+            "      \"shot\": {                 // what flies, and what it does: see \"Shots\" in the README (\"split\" makes a cluster grenade)\n" +
+            "        \"type\": \"projectile\", \"model\": \"" + thrown + "\",\n" +
+            "        \"damage\": 100, \"radius\": 200, \"gravity\": 0.8, \"bounce\": 0.45, \"fuse\": 1.5, \"spin\": 400,\n" +
+            "        \"bounceSounds\": [\"weapons/he_bounce-1.wav\"]\n      }\n    }";
 
         // the classic knife's moves (its animations by number: 1-2 and 6-7 slashes, 4 stab, 5 a stab that misses, 3 draw) and numbers
         static string KnifeJson(string id, string name, string view, string player, Func<string, string> sound)

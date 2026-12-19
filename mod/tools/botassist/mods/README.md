@@ -1,69 +1,257 @@
-# Custom weapons (mods)
+# Weapons, characters, accessories and pets (mods)
 
-botassist (`custom_weapons.inl`) plays weapons that are defined only by data. Each mod is a folder with a `mod.json`:
+A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed, and nothing of the game is replaced.
 
-- `<game>\Bin\botassist_mods\<mod>\mod.json`: the mods that ship with CSNZ Revived (this folder, copied by the patcher).
-- `<game>\Mods\<mod>\mod.json`: your own. A weapon with the same `id` as an earlier one replaces it.
+- `<game>\Mods\<mod>\mod.json`: your own mods.
+- `<game>\Bin\botassist_mods\<mod>\mod.json`: the ones that ship with CSNZ Revived (this folder, copied by the patcher).
 
-The files are read again at every map, so you can edit a weapon and load a map to try it. In a match, type in the console:
+**The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories and a pet, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
 
-- `cw_list`: every custom weapon, and whether it's on this map.
-- `cw_give <id>`: the weapon in your knife's place until you die.
+**Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher makes a mod of it, with a `mod.json` ready to change. Ask their authors before you share that mod: the models and sounds are their work.
 
-## How it works
+## In a match
 
-The game can only hold weapons of its own classes. A custom weapon rides on one of them, its **carrier**. For now that's the knife (melee slot). Nothing of the game is taken over: no item number and no weapon row change. The carrier is the plain standard knife, bought for that player. The knife's own attacks are held back, and botassist plays the custom weapon on the server: its models, its animations (by name), its sounds, its hits and its damage.
+| In the chat | |
+|---|---|
+| `/mods` | a menu with everything |
+| `/guns`, `/gun <id>` | guns and grenades |
+| `/looks`, `/look <id>` | characters, accessories and pets; choosing one again takes it off |
 
-## Format
+In the console, `cw_list` shows everything and whether it's on this map, and `cw_give <id>` gives it to you at once.
+
+`mod.json` is read again at each map, so change a number, load a map and try it. New models or sounds are taken when you press Play. What's wrong in a mod is written to `Bin\botassist.log`.
+
+Everyone in the room needs the same mod to see its models.
+
+## Guns
+
+The game only holds weapons of its own kinds, so a custom gun works on one of the classic ones, its **carrier**. You buy the carrier (or choose the gun from the menu in a buy zone), and it's your gun from then on. Its ammunition and price are the carrier's.
 
 ```json
 {
   "name": "My mod",
   "weapons": [
     {
-      "id": "myblade",                       // unique, lower case
-      "name": "My Blade",
-      "carrier": "knife",                    // only "knife" for now
-      "carrierItem": 161,                    // the item bought to carry it (161 = the standard knife)
-      "carrierView": ["models/v_knife.mdl", "models/v_knife_w.mdl"],  // the carrier's own view models; another knife in hand is replaced
-      "maps": ["at_attack", "zm_*"],         // optional: only these maps (a trailing * matches the start); none = every map
-      "viewModel": "models/v_myblade.mdl",   // first person
-      "playerModel": "models/p_myblade.mdl", // third person (optional)
-      "hud": "sprites/knife_myblade.txt",    // optional: its HUD icon, a sprite list whose first line is "sprite x y w h"
-      "idle": "idle",                        // animation names in the view model, or numbers
-      "draw": "draw",
-      "drawTime": 0.8,                       // seconds before the first attack
-      "drawSounds": [],                      // optional (a draw sound is often an event in the model already)
-      "sounds": [],                          // optional: more sounds to precache, for a mode's own use
-      "primary": {                           // left mouse button
-        "type": "melee",                     // only "melee" for now
-        "damage": 80,                        // each cut
-        "range": 90,                         // units from the eye
-        "spread": 8,                         // degrees around the aim also checked (more forgiving)
-        "moves": [                           // taken in turns
-          { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
-          { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100, "sound": "weapons/myblade_slash2.wav" }
-        ],                                   // "sound": played as that move starts (instead of "swing")
-        "fast": {                            // optional: other moves while you go at least this fast (units/s)
-          "speed": 350,
-          "moves": [ { "animation": "spin", "duration": 0.85, "hits": [0.5, 0.7] } ]
-        },
-        // (simpler: "animations": ["slash1", "slash2"], "rate": 0.5, "hitDelay": 0.1 for the same timing on all)
-        "sounds": {
-          "swing": [],                       // on every swing
-          "miss": ["weapons/myblade_miss.wav"],
-          "hit": ["weapons/myblade_hit1.wav", "weapons/myblade_hit2.wav"],  // one at random
-          "hitWall": ["weapons/knife_hitwall1.wav"]
-        }
+      "id": "myak",                                // unique, lower case
+      "name": "My AK",
+      "carrier": "ak47",
+      "viewModel": "models/mods/myak/v_myak.mdl",  // first person
+      "playerModel": "models/mods/myak/p_myak.mdl",// third person (optional)
+      "fireSounds": ["weapons/mods/myak/fire.wav"],// one at random; inside "sound\"
+      "silencedSounds": [],                        // usp and m4a1 with the silencer on
+      "maps": ["de_dust2", "zm_*"],                // optional: only on these maps
+      "gun": {
+        "damage": 1.2,        // times the carrier's
+        "zombieDamage": 1.5,  // and times this against zombies
+        "rate": 1.1,          // shots a second, times the carrier's
+        "recoil": 0.8,        // the kick, times the carrier's
+        "magazine": 40        // bullets (0: the carrier's)
       },
-      "secondary": null                      // right mouse button: the same fields, or null for none
+      "script": []
     }
   ]
 }
 ```
 
-While your knife carries a custom weapon, the weapon selection shows its `name` and the HUD its icon (on a match hosted on your own PC). Sound names are relative to `sound/`. A weapon whose models aren't in the game's files is left out of that map, and a missing sound is left silent; both are written to `Bin\botassist.log`.
+Carriers: `glock18 usp p228 deagle fiveseven elite`, `m3 xm1014`, `tmp mac10 p90 mp5 ump45`, `famas galil ak47 m4a1 aug sg552`, `scout awp sg550 g3sg1`, `m249`, `hegrenade` and `knife` (see Knives).
+
+Without a "shot", the game plays the carrier's animations by their number, so the view model needs them in the same order as the carrier's. Models made for Counter-Strike 1.6 have it.
+
+## Shots
+
+With `"shot"` a gun fires something of your own instead of bullets, on the left button. `"altShot"` is the same on the right button. With only an `"altShot"`, the gun keeps its bullets: a rifle with a grenade launcher.
+
+A gun with a `"shot"` can use any view model: its animations are found by name (`idle`, `draw`, `shoot...`, `reload`). When yours have other names, write them: `"idle"`, `"draw"` and `"reload"` in the weapon, `"animations": ["fire1", "fire2"]` in the shot. `"gun"` then uses only `"magazine"`, `"damage"`, `"zombieDamage"` and `"reloadTime"` (seconds; 0: what the animation lasts).
+
+**All types**
+
+| Setting | |
+|---|---|
+| `type` | `projectile`, `beam` or `flame` |
+| `damage` | of each hit, or of the blast |
+| `rate` | seconds between shots |
+| `automatic` | `false`: one shot for each click |
+| `ammo` | bullets of the magazine each shot takes |
+| `count`, `spread` | how many at once (up to 16), and how many degrees they open |
+| `kick` | how much the view jumps |
+| `sounds` | one at random |
+| `burn` | `{ "damage": 5, "seconds": 3 }`: twice a second |
+| `slow` | `{ "speed": 120, "seconds": 2 }` |
+| `push`, `up` | pushes enemies away, and up |
+| `color` | `[red, green, blue]`, of the beam or the trail |
+
+**`projectile`**: rockets, launched and thrown grenades, plasma balls, mines
+
+| Setting | |
+|---|---|
+| `model` | a `.mdl`, or a `.spr` sprite that glows |
+| `scale`, `spin`, `trail` | its size; how fast it turns; `true`: a line behind it |
+| `speed`, `lift` | units a second forward, and up |
+| `gravity` | 0 flies straight, 1 falls like a thing thrown |
+| `bounce` | 0 goes off when it touches something, 0.5 bounces with half its speed |
+| `fuse` | seconds until it goes off |
+| `radius` | of the blast; 0: it only hurts what it hits |
+| `explosion` | the size of the fireball; 0: none |
+| `homing` | follows enemies: 3 a little, 10 a lot |
+| `stick`, `proximity` | `true`: it stays where it lands; and it goes off with an enemy this near: a mine |
+| `split` | another projectile, with a `count`: what it bursts into (and those can have a `split` too) |
+| `explodeSounds`, `bounceSounds` | |
+
+**`beam`**: lasers and pellets, at once and straight
+
+| Setting | |
+|---|---|
+| `range` | how far |
+| `pierce` | how many enemies it goes through |
+| `visible` | `false`: not seen, for the pellets of a shotgun |
+| `radius` | more than 0: a blast where it ends |
+
+**`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees; `model` is the sprite of its fire.
+
+**Grenades**: with `"carrier": "hegrenade"`, the throw is the game's and `"shot"` (a `projectile`) is what flies. Its `speed` and `lift` aren't used, since the arm throws it. A cluster grenade:
+
+```json
+{
+  "id": "cluster", "name": "Cluster Grenade", "carrier": "hegrenade",
+  "viewModel": "models/v_hegrenade.mdl",
+  "shot": {
+    "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 80, "radius": 150,
+    "gravity": 0.8, "bounce": 0.45, "fuse": 1.6,
+    "split": { "count": 6, "model": "models/w_hegrenade.mdl", "scale": 0.6, "damage": 60, "radius": 120,
+               "speed": 420, "gravity": 0.9, "bounce": 0.4, "fuse": 1.2 }
+  }
+}
+```
+
+For a banana bomb, make `split` as strong as the grenade itself, with a lot of `bounce`.
+
+## Scripts
+
+A gun's `"script"` is a list of rules: **when** something happens, if the conditions are met, **do** these actions.
+
+```json
+"script": [
+  { "on": "hit", "target": "zombie", "chance": 20,
+    "do": [ { "action": "burn", "amount": 15, "every": 0.5, "seconds": 4 } ] },
+  { "on": "kill", "cooldown": 5,
+    "do": [ { "action": "heal", "amount": 25, "max": 150 }, { "action": "message", "text": "+25 health" } ] },
+  { "on": "shoot", "every": 10,
+    "do": [ { "action": "explode", "amount": 80, "radius": 120 } ] },
+  { "on": "hit", "clipBelow": 5, "do": [ { "action": "damage", "amount": 2 } ] }
+]
+```
+
+| When (`on`) | |
+|---|---|
+| `shoot` | each shot |
+| `hit` | each hit on a player or monster |
+| `kill` | |
+| `reload`, `draw` | when it's done |
+
+| Condition (optional) | |
+|---|---|
+| `target` | `zombie` or `human` (with `hit` and `kill`) |
+| `chance` | from 0 to 100 |
+| `every` | only each so many times |
+| `cooldown` | seconds before it can happen again |
+| `clipBelow` | only with fewer bullets than this in the magazine |
+
+| Action | |
+|---|---|
+| `damage` | this hit's damage times `amount` (only with `hit`) |
+| `explode` | a blast of `amount` damage within `radius`, at the victim or where you aim |
+| `burn` | `amount` each `every` seconds, for `seconds` |
+| `slow` | the victim's speed is `amount` for `seconds` |
+| `push` | the victim goes back (a negative `amount` brings them closer) |
+| `heal`, `armor` | `amount`, up to `max` |
+| `ammo` | `amount` bullets into the magazine |
+| `speed` | your speed is `amount` for `seconds` |
+| `sound` | `file`: one or more sounds |
+| `message` | `text`, on your screen |
+
+Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't run programs.
+
+## Characters
+
+```json
+"characters": [
+  { "id": "myhero", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "bots": 20 }
+]
+```
+
+A player model with Counter-Strike 1.6's 111 animations. It has to be at `models/player/<name>/<name>.mdl`, the only place where the game looks. Only the looks change: health and speed stay the same, and zombies look like zombies.
+
+`"bots"` is how many bots of each hundred wear it. Accessories and pets have it too. The room's option for the bots' accessories turns it off.
+
+## Accessories
+
+```json
+"accessories": [
+  { "id": "myhat", "name": "My Hat", "place": "head", "model": "models/mods/myhat.mdl" },
+  { "id": "mywings", "name": "My Wings", "place": "back", "model": "models/mods/mywings.mdl", "offset": [-8, 0, 10], "yaw": 0, "scale": 1 }
+]
+```
+
+`place` is `head`, `back` or `body`, one of each at a time. A model made on the player's bones (`Bip01 Head`...) moves with them by itself. Any other is placed with `offset` (forward, right and up from the player's middle, in units; the head is about 12 to 28 up) and `yaw` (degrees), and turns with the player. You don't see your own, since it would be in front of your eyes: `/looks`, option 7, shows it.
+
+## Pets
+
+```json
+"pets": [
+  { "id": "mydog", "name": "My Dog", "model": "models/mods/mydog.mdl", "speed": 320, "distance": 70, "fly": false,
+    "idle": "idle", "walk": "run", "offset": [0, 0, 0], "yaw": 0, "scale": 1,
+    "range": 500, "shot": { "type": "beam", "damage": 5, "rate": 1.5 } }
+]
+```
+
+It follows its owner at `distance`, walking or with `"fly": true` next to their shoulder. `idle` and `walk` are its animations (without them, the ones with those names). A `"shot"`, like a gun's, is fired at the nearest enemy within `range`; without one, the pet is only company. The third number of `offset` lifts a model whose feet aren't at its origin.
+
+## Knives
+
+```json
+{
+  "id": "myblade",
+  "name": "My Blade",
+  "carrier": "knife",
+  "carrierItem": 161,                    // the item bought to carry it (161 = the standard knife)
+  "carrierView": ["models/v_knife.mdl", "models/v_knife_w.mdl"],  // the carrier's own view models; another knife in hand is replaced
+  "maps": ["at_attack", "zm_*"],         // optional: only these maps (a trailing * matches the start); none = every map
+  "viewModel": "models/v_myblade.mdl",
+  "playerModel": "models/p_myblade.mdl",
+  "hud": "sprites/knife_myblade.txt",    // optional: its HUD icon, a sprite list whose first line is "sprite x y w h"
+  "idle": "idle",                        // animation names in the view model, or numbers
+  "draw": "draw",
+  "drawTime": 0.8,                       // seconds before the first attack
+  "drawSounds": [],                      // optional (a draw sound is often an event in the model already)
+  "primary": {                           // left mouse button
+    "type": "melee",
+    "damage": 80,                        // each cut
+    "range": 90,                         // units from the eye
+    "spread": 8,                         // degrees around the aim also checked (more forgiving)
+    "moves": [                           // taken in turns
+      { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
+      { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100, "sound": "weapons/myblade_slash2.wav" }
+    ],                                   // "sound": played as that move starts (instead of "swing")
+    "fast": {                            // optional: other moves while you go at least this fast (units/s)
+      "speed": 350,
+      "moves": [ { "animation": "spin", "duration": 0.85, "hits": [0.5, 0.7] } ]
+    },
+    // (simpler: "animations": ["slash1", "slash2"], "rate": 0.5, "hitDelay": 0.1 for the same timing on all)
+    "sounds": {
+      "swing": [],                       // on every swing
+      "miss": ["weapons/myblade_miss.wav"],
+      "hit": ["weapons/myblade_hit1.wav", "weapons/myblade_hit2.wav"],  // one at random
+      "hitWall": ["weapons/knife_hitwall1.wav"]
+    }
+  },
+  "secondary": null                      // right mouse button: the same fields, or null for none
+}
+```
 
 ## Files
 
-A mod in `<game>\Mods` brings its own models, sounds and sprites in the folders `models`, `sound` and `sprites`: the launcher packs them for the game each time you press Play. They add to the game's files and never replace them. The game's own files and the lost content (`Data\lostcso.nar`) can be used too. Guns (hitscan and projectiles), shop items and scripts aren't possible yet.
+A mod brings its files in the folders `models`, `sound` and `sprites`, as in Counter-Strike 1.6; the launcher packs them for the game each time you press Play. They add to the game's files and never replace them, so give yours names nobody else has: `models\mods\<your mod>\...` works well. The game's own files can be used too, as the Examples do. Sounds are written without the `sound/` in front. What isn't there is left out, and `Bin\botassist.log` says so.
+
+## For developers
+
+`custom_weapons.inl` reads the mods and plays the knives, `custom_guns.inl` the guns and their scripts, `custom_shots.inl` what they fire, and `custom_looks.inl` characters, accessories and pets. It all runs on the PC that hosts the match. A folder whose name starts with `_` is a mod turned off.

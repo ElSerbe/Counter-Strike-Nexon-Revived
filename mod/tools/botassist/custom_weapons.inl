@@ -18,6 +18,7 @@
 // player's own), read again at each map (a later mod's weapon with the same id replaces an earlier one). The format is
 // in mods/README.md. A weapon is only used on a map its files were precached for (an unprecached model stops the
 // server): its "maps" list, or every map; a weapon whose files the game doesn't have is left out.
+// The guns are in custom_guns.inl, what they can fire in custom_shots.inl, characters, accessories and pets in custom_looks.inl.
 // Phase 1 (2026-11-29): melee weapons on the knife; the Snap Blade (mods/attack_on_titan) is the first, every human's
 // weapon in Attack on Titan (modes/attack_on_titan.inl). Console: cw_list, cw_give <id> (for testing in any mode).
 // Untested in game.
@@ -342,6 +343,12 @@ static bool CgOn();
 static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
 static void CgConsoleList();
 static bool CgConsoleGive(void* you, const char* id);
+// custom_looks.inl: the characters, accessories and pets
+static void ClRead(const Jv& root, const std::string& mod);
+static void ClClear();
+static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
+static bool ClConsoleList();
+static bool ClConsoleGive(void* you, const char* id);
 extern wchar_t g_cgHudNames[64][64];
 
 static void CwLoadFile(const std::string& path, const std::string& modName)
@@ -365,6 +372,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         return;
     }
     std::string mod = root.str("name", modName.c_str());
+    ClRead(root, mod);
     const Jv* weapons = root.get("weapons");
     if (!weapons || weapons->t != Jv::ARR)
         return;
@@ -440,6 +448,7 @@ static void CwLoadAll()
 {
     g_cwDefs.clear();
     CgClear();
+    ClClear();
     std::string bin = g_dir; // ...\Bin\ (with the slash)
     while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
         bin.pop_back();
@@ -632,6 +641,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
                     sound(CwIntern(snd));
             }
         CgPrecache(model, sound, map, true);
+        ClPrecache(model, sound, map, true);
         return;
     }
     g_cwMap = map ? map : "";
@@ -686,6 +696,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
             (int)(d.secondary.moves.size() + d.secondary.fastMoves.size()));
     }
     CgPrecache(model, sound, map, false);
+    ClPrecache(model, sound, map, false);
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
 }
@@ -1255,8 +1266,11 @@ static void SafeCwHudFrame()
 // ---- console
 static void CmdCwList()
 {
+    bool looks = ClConsoleList();
     if (g_cwDefs.empty() && !CgOn())
     {
+        if (looks)
+            return;
         Con("custom weapons: none (Bin\\botassist_mods\\<mod>\\mod.json, Mods\\<mod>\\mod.json; read at each map)\n");
         return;
     }
@@ -1280,7 +1294,7 @@ static void CmdCwGive()
         Con("cw_give: you aren't in a match\n");
         return;
     }
-    if (CgConsoleGive(you, id))
+    if (CgConsoleGive(you, id) || ClConsoleGive(you, id))
         return;
     int d = CwFind(id);
     if (d < 0)

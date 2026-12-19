@@ -9,6 +9,9 @@
 //     PC hosting the match only. The other sounds (magazine, bolt...) are events inside the view model;
 //   - the damage (weapon_balance.inl calls CgOnDamage for each hit), the magazine (the weapon's vfunc 0x2e4, what the
 //     reload fills up to), the time between shots (next primary +0x134, and its copy +0x138) and the recoil (punchangle);
+//   - with a "shot" or an "altShot" (custom_shots.inl), what it fires: rockets, lasers, flames... Then botassist plays the
+//     shots, the reload and the idle itself, by the animations' names, so any view model does. The carrier "hegrenade" keeps
+//     the game's throw and only changes what flies;
 //   - its "script": rules in mod.json (an event, conditions, actions), see mods/README.md. Data, not code: a mod can't run
 //     anything of its own.
 // Nothing is replaced for anyone else: a player chooses a gun (chat: /guns, /gun <id>; console: cw_give <id>) and from then
@@ -22,7 +25,7 @@ struct CgCarrier
     const char* shots; // the client's sounds of a shot, between spaces
     const char* quiet; // and with the silencer on
 };
-static const char* const g_cgGroups[] = { "Pistols", "Shotguns", "Submachine guns", "Rifles", "Sniper rifles", "Machine guns" };
+static const char* const g_cgGroups[] = { "Pistols", "Shotguns", "Submachine guns", "Rifles", "Sniper rifles", "Machine guns", "Grenades" };
 static const CgCarrier g_cgCarriers[] = {
     { "glock18", "weapon_glock18", 3, 2, 0, " glock18-1 glock18-2 ", "" },
     { "usp", "weapon_usp", 6, 2, 0, " usp_unsil-1 ", " usp1 usp2 " },
@@ -48,9 +51,10 @@ static const CgCarrier g_cgCarriers[] = {
     { "sg550", "weapon_sg550", 18, 1, 4, " sg550-1 ", "" },
     { "g3sg1", "weapon_g3sg1", 22, 1, 4, " g3sg1-1 ", "" },
     { "m249", "weapon_m249", 24, 1, 5, " m249-1 m249-2 ", "" },
+    { "hegrenade", "weapon_hegrenade", 31, 4, 6, "", "" },
 };
 static const int CG_CARRIERS = sizeof(g_cgCarriers) / sizeof(g_cgCarriers[0]);
-static const int CG_WPN_IN_RELOAD = 0x174, CG_WPN_ID = 0xe4, CG_VT_MAXCLIP = 0x2e4 / 4;
+static const int CG_WPN_IN_RELOAD = 0x174, CG_WPN_ID = 0xe4, CG_VT_MAXCLIP = 0x2e4 / 4, CG_IN_RELOAD = 0x2000;
 
 // ---- definitions
 enum CgEvent { CG_SHOOT, CG_HIT, CG_KILL, CG_RELOAD, CG_DRAW, CG_EVENTS };
@@ -79,6 +83,10 @@ struct CgDef
     float damage = 1, zombieDamage = 1, rate = 1, recoil = 1;
     std::vector<std::string> fire, quiet;
     std::vector<CgRule> rules;
+    CsShotPtr shot[2]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets
+    float reloadTime = 0;
+    std::string reloadName;
+    int reloadAnim = -1;
 };
 static std::vector<CgDef> g_cgDefs;
 
@@ -94,6 +102,8 @@ struct CgPlayer
     std::vector<std::pair<void*, int>> filled; // the weapons whose first magazine was made ours (and their edict's serial)
     std::map<const CgRule*, int> count;
     std::map<const CgRule*, float> last;
+    float nextShot[2] = {}, reloadEnd = 0, idleAt = 0; // a gun with its own shots
+    int shots = 0, buttons = 0;
     bool menu = false;
     int group = -1, page = 0;
 };
@@ -113,7 +123,6 @@ struct CgFire
     float damage = 0, every = 1, next = 0, end = 0;
 };
 static std::vector<CgFire> g_cgFires;
-static bool g_cgOwnDamage = false; // a script's own damage: it doesn't set rules off again
 wchar_t g_cgHudNames[64][64];      // by the client's weapon id: this PC's player's guns
 
 static int CgCarrierOf(const std::string& name)
@@ -125,6 +134,8 @@ static int CgCarrierOf(const std::string& name)
         n.erase(0, 7);
     if (n == "mp5navy")
         n = "mp5";
+    if (n == "grenade")
+        n = "hegrenade";
     for (int i = 0; i < CG_CARRIERS; i++)
         if (n == g_cgCarriers[i].name)
             return i;
@@ -212,6 +223,11 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.recoil = CgNum(s, "recoil", 1, 0, 3);
     g.magazine = (int)CgNum(s, "magazine", 0, 0, 250);
     CgReadScript(w.get("script"), g);
+    g.shot[0] = CsRead(w.get("shot"), d.id, 0);
+    g.shot[1] = CsRead(w.get("altShot"), d.id, 0);
+    g.reloadTime = CgNum(s, "reloadTime", 0, 0, 20);
+    std::vector<std::string> reload = CwStrings(w.get("reload"));
+    g.reloadName = reload.empty() ? "" : reload[0];
     for (auto& old : g_cgDefs)
         if (old.base.id == g.base.id)
         {
@@ -265,6 +281,46 @@ static std::vector<std::vector<std::string>*> CgSounds(CgDef& g)
     return out;
 }
 
+// the animations of a gun that fires its own shots, by their names in the view model
+static int CgAnimLike(const CwDef& d, const char* a, const char* b)
+{
+    int found = -1;
+    for (size_t k = 0; k < d.seqName.size(); k++)
+    {
+        std::string n = d.seqName[k];
+        for (auto& c : n)
+            c = (char)tolower((unsigned char)c);
+        if ((n.find(a) == std::string::npos && (!b || n.find(b) == std::string::npos)) || n.find("empty") != std::string::npos)
+            continue;
+        if (n.find("unsil") != std::string::npos) // (the M4A1's and the USP's: the ones without silencer)
+            return (int)k;
+        if (found < 0)
+            found = (int)k;
+    }
+    return found;
+}
+
+static void CgReadAnims(CgDef& g)
+{
+    CwDef& d = g.base;
+    CwReadSequences(d);
+    d.idle = d.idleName.empty() ? CgAnimLike(d, "idle", nullptr) : CwSequence(d, d.idleName);
+    d.draw = d.drawName.empty() ? CgAnimLike(d, "draw", "deploy") : CwSequence(d, d.drawName);
+    g.reloadAnim = g.reloadName.empty() ? CgAnimLike(d, "reload", nullptr) : CwSequence(d, g.reloadName);
+    for (auto& shot : g.shot)
+    {
+        if (!shot)
+            continue;
+        shot->anims.clear();
+        for (auto& n : shot->animations)
+            shot->anims.push_back(CwSequence(d, n));
+        if (shot->anims.empty())
+            shot->anims.push_back(CgAnimLike(d, "shoot", "fire"));
+    }
+    Log("custom guns: '%s': its own shots (animations: idle %d, draw %d, reload %d, shoot %d)", d.id.c_str(), d.idle, d.draw,
+        g.reloadAnim, g.shot[0] ? g.shot[0]->anims[0] : g.shot[1]->anims[0]);
+}
+
 // again: the same map's precache once more (custom_weapons.inl, CwPrecache): the same names only
 static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again)
 {
@@ -298,6 +354,11 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
                         Log("custom guns: '%s': sound/%s isn't in the game's files", d.id.c_str(), (*list)[k].c_str());
                         list->erase(list->begin() + k);
                     }
+            for (auto& shot : g.shot)
+                if (shot && !CsPrecache(shot.get(), d.id, model, sound, true))
+                    shot = nullptr;
+            if (g.shot[0] || g.shot[1])
+                CgReadAnims(g);
             d.ready = true;
             ready++;
         }
@@ -309,6 +370,9 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
         for (auto* list : CgSounds(g))
             for (auto& s : *list)
                 sound(CwIntern(s));
+        if (again)
+            for (auto& shot : g.shot)
+                CsPrecache(shot.get(), d.id, model, sound, false);
     }
     if (!again && CgOn())
         Log("custom guns: %d defined, %d on %s", (int)g_cgDefs.size(), ready, map ? map : "?");
@@ -332,6 +396,8 @@ static int CgDefOf(int i, unsigned char* weapon)
     for (int c = 0; c < CG_CARRIERS; c++)
         if (!g_cgPlayers[i].choice[c].empty() && !strcmp(cls, g_cgCarriers[c].cls))
         {
+            if (g_cgCarriers[c].slot == 4 && (!Readable(weapon + WPN_GREN_TYPE, 4) || *(int*)(weapon + WPN_GREN_TYPE) != GREN_HE))
+                return -1; // another of the game's grenades: they're all of this class
             int d = CgFind(g_cgPlayers[i].choice[c]);
             return d >= 0 && g_cgDefs[d].base.ready && g_cgDefs[d].carrier == c ? d : -1;
         }
@@ -441,6 +507,20 @@ static V3 CgAim(void* e)
     TraceResult tr;
     Trace(Eye(e), Eye(e) + dir * 8192.0f, e, 0, tr);
     return Vec(tr.vecEndPos) - dir * 12.0f;
+}
+
+static void CgBurn(const CgLater& l);
+static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds) // custom_shots.inl
+{
+    CgLater l;
+    l.by = CwIndex(owner);
+    l.victim = victim;
+    l.serial = CgSerial(victim);
+    l.a.amount = damage;
+    l.a.every = every;
+    l.a.seconds = seconds;
+    if (l.by)
+        CgBurn(l);
 }
 
 static void CgBurn(const CgLater& l)
@@ -649,6 +729,121 @@ static void CgHookSound()
     Log("custom guns: their shots' sounds play in place of their carrier's");
 }
 
+// ---- the guns that fire their own shots ("shot", "altShot")
+static int CgMagazineSize(const CgDef& g, unsigned char* w)
+{
+    return g.magazine > 0 ? g.magazine : CgOwnMaxClip(w);
+}
+
+// The carrier's attacks are held back the way the knives' are (custom_weapons.inl: the timers kept at a second, which the
+// client's prediction gets too), and the buttons are read here. With only an "altShot", the gun keeps the game's
+// shots, reload and idle, and loses its own right button.
+static void CgShotFrame(void* e, int i, int d, unsigned char* w)
+{
+    CgPlayer& s = g_cgPlayers[i];
+    const CgDef& g = g_cgDefs[d];
+    unsigned char *v = Vars(e), *p = (unsigned char*)PrivateOf(e);
+    float now = Now();
+    auto hold = [&](int ofs) {
+        if (*(float*)(w + ofs) < 1.0f)
+            *(float*)(w + ofs) = 1.0f;
+    };
+    if (g.shot[0])
+    {
+        hold(CW_WPN_NEXT_PRIMARY);
+        hold(CW_WPN_IDLE);
+    }
+    if (g.shot[1] || g_cgCarriers[g.carrier].group != 4) // (a sniper rifle keeps its scope)
+        hold(CW_WPN_NEXT_SECONDARY);
+    int buttons = F<int>(v, CW_EV_BUTTON), pressed = buttons & ~s.buttons;
+    s.buttons = buttons;
+    int& clip = *(int*)(w + WPN_CLIP);
+    int type = *(int*)(w + WPN_AMMO_TYPE), size = CgMagazineSize(g, w);
+    int* reserve = type > 0 && type < 0x100 ? (int*)(p + PL_AMMO + type * 4) : nullptr;
+    if (s.reloadEnd > 0)
+    {
+        if (now < s.reloadEnd)
+            return;
+        s.reloadEnd = 0;
+        int n = reserve ? (std::min)(size - clip, *reserve) : 0;
+        if (n > 0)
+        {
+            clip += n;
+            *reserve -= n;
+            CgRun(i, d, CG_RELOAD, nullptr, clip);
+        }
+    }
+    bool busy = F<float>(v, EV_MAXSPEED) <= 1.0f /* the round hasn't started */ || (!g.shot[0] && *(int*)(w + CG_WPN_IN_RELOAD));
+    for (int k = 0; k < 2 && !busy; k++)
+    {
+        const CsShotPtr& shot = g.shot[k];
+        int key = k ? CW_IN_ATTACK2 : IN_ATTACK;
+        if (!shot || now < s.nextShot[k] || !((shot->automatic ? buttons : pressed) & key) || clip < shot->ammo)
+            continue;
+        clip -= shot->ammo;
+        s.nextShot[k] = now + shot->rate;
+        int anim = shot->anims[s.shots++ % shot->anims.size()];
+        CwSendAnim(w, anim);
+        CwPlayerAnim(p);
+        CwSound(e, shot->sounds);
+        s.idleAt = now + (std::max)(shot->rate, CwSeqTime(g.base, anim, shot->rate));
+        CsFire(e, shot, Eye(e), SfAim(e), false);
+        if (shot->kick > 0)
+            ((float*)(v + EV_PUNCHANGLE))[0] -= shot->kick;
+        s.clip = clip; // (not a shot of the carrier's)
+        CgRun(i, d, CG_SHOOT, nullptr, clip);
+        busy = true;
+    }
+    if (!g.shot[0] || busy)
+        return;
+    bool want = clip < size && ((pressed & CG_IN_RELOAD) || clip < g.shot[0]->ammo);
+    if (want && reserve && *reserve > 0 && now >= s.nextShot[0])
+    {
+        float time = g.reloadTime > 0 ? g.reloadTime : (std::max)(0.5f, CwSeqTime(g.base, g.reloadAnim, 2.0f));
+        CwSendAnim(w, g.reloadAnim);
+        s.reloadEnd = now + time;
+        s.nextShot[0] = (std::max)(s.nextShot[0], s.reloadEnd);
+        s.nextShot[1] = (std::max)(s.nextShot[1], s.reloadEnd);
+        s.idleAt = s.reloadEnd;
+        return;
+    }
+    if (now >= s.idleAt && g.base.idle >= 0)
+    {
+        CwSendAnim(w, g.base.idle);
+        bool loop = g.base.idle < (int)g.base.seqLoop.size() && g.base.seqLoop[g.base.idle];
+        s.idleAt = now + (loop ? 1e5f : (std::max)(2.0f, CwSeqTime(g.base, g.base.idle, 5.0f)));
+    }
+}
+
+static void CgThrow(void* e, int i, int d, V3 start, V3 vel)
+{
+    CsShotPtr shot = g_cgDefs[d].shot[0];
+    CwSound(e, shot->sounds);
+    CsFire(e, shot, start, SfAim(e), false, &vel);
+    CgRun(i, d, CG_SHOOT, nullptr, 0);
+}
+
+// grenade_fixes.inl: a player throws an HE grenade: true when a custom one's shot flies in its place
+static bool CgThrown(unsigned char* pev, V3 start, V3 vel)
+{
+    __try
+    {
+        void* e = CgOn() && CwMapIsCurrent() && Readable(pev + EV_CONTAINING_ENTITY, 4) ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        if (!e || !PrivateOf(e) || (F<int>(pev, EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) != FL_CLIENT)
+            return false;
+        int i = CwIndex(e), d = CgDefOf(i, ItemHandle((unsigned char*)PrivateOf(e) + PLAYER_ACTIVE_ITEM));
+        if (d < 0 || g_cgCarriers[g_cgDefs[d].carrier].slot != 4 || !g_cgDefs[d].shot[0] || g_cgDefs[d].shot[0]->type != CS_PROJECTILE)
+            return false;
+        CgThrow(e, i, d, start, vel);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("custom guns: exception 0x%08lX throwing a grenade", GetExceptionCode());
+        return false;
+    }
+}
+
 // ---- every frame
 static void CgSetModel(unsigned char* v, int ofs, const std::string& name)
 {
@@ -675,6 +870,16 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
         s.filled.push_back(key);
     }
     s.clip = clip;
+    s.reloadEnd = 0;
+    s.buttons = -1;
+    if (g.shot[0] && g_cgCarriers[g.carrier].slot != 4)
+    {
+        float time = (std::max)(0.4f, (std::min)(1.5f, CwSeqTime(g.base, g.base.draw, 0.75f)));
+        CwSendAnim(w, g.base.draw);
+        s.idleAt = Now() + time;
+        s.nextShot[0] = (std::max)(s.nextShot[0], s.idleAt);
+        s.nextShot[1] = (std::max)(s.nextShot[1], s.idleAt);
+    }
     CgRun(i, d, CG_DRAW, nullptr, clip);
     static int reports = 0;
     if (reports++ < 40)
@@ -722,7 +927,14 @@ static void CgPlayerFrame(void* e, int i)
         s.ownPlayer = third;
         CgSetModel(v, EV_WEAPONMODEL, g.base.playerModel);
     }
-    if (clip < s.clip && !reload)
+    if ((g.shot[0] || g.shot[1]) && g_cgCarriers[g.carrier].slot != 4)
+    {
+        CgShotFrame(e, i, d, w);
+        clip = *(int*)(w + WPN_CLIP);
+    }
+    if (g.shot[0])
+        ; // (its shots and reloads are told there)
+    else if (clip < s.clip && !reload)
     {
         // a shot (or a few, in a burst)
         float* next = (float*)(w + WPN_NEXT_PRIMARY);
@@ -813,7 +1025,7 @@ static void CgFrame()
         if (e != you)
             continue;
         unsigned char* p = (unsigned char*)PrivateOf(e);
-        for (int slot = 1; slot <= 2; slot++)
+        for (int slot : { 1, 2, 4 })
         {
             unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * slot);
             int d = CgDefOf(i, w), id = d >= 0 ? *(int*)(w + CG_WPN_ID) : 0;
@@ -860,7 +1072,7 @@ static void CgChoose(void* e, int d, bool buy)
     {
         if (buy)
             BuyAs(e, c.item);
-        else if (FreeSlot(e, c.slot))
+        else if (c.slot == 4 || FreeSlot(e, c.slot))
             GiveItem(PrivateOf(e), c.cls);
         has = SlotClass(e, c.slot) == c.cls;
     }
@@ -892,7 +1104,7 @@ static void CgMenu(void* e, CgPlayer& s)
     if (CgList(-1).size() > 7 && s.group < 0)
     {
         t = "Guns of your mods\n\n";
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < 7; k++)
             if (size_t n = CgList(k).size())
             {
                 t += std::to_string(k + 1) + ". " + g_cgGroups[k] + " (" + std::to_string(n) + ")\n";
@@ -932,7 +1144,7 @@ static void CgMenuKey(void* player, CgPlayer& s, int key)
     }
     else if (CgList(-1).size() > 7 && s.group < 0)
     {
-        if (key >= 1 && key <= 6)
+        if (key >= 1 && key <= 7)
         {
             s.group = key - 1;
             s.page = 0;

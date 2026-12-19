@@ -42,7 +42,8 @@ namespace CsnzLauncher
             public string Problem; // mod.json that can't be read
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
-            public List<string> MapNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), Tags = new List<string>();
+            public List<string> MapNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
+                AccessoryNames = new List<string>(), PetNames = new List<string>(), Tags = new List<string>();
             public long Bytes;
             public string Icon;            // a picture's file, or null
             public DateTime IconTime, Made, Installed, Updated; // Made: what mod.json says; Updated: its newest file
@@ -62,6 +63,16 @@ namespace CsnzLauncher
             if (first)
                 Create(game, "My mod");
             File.WriteAllText(Path.Combine(dir, "README.txt"), Readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
+            // the examples, once and turned off (the patcher leaves them in Bin; whoever deletes them doesn't get them again)
+            string from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json"), given = Path.Combine(dir, ".examples");
+            if (!File.Exists(from) || File.Exists(given))
+                return;
+            if (!Directory.Exists(Path.Combine(dir, "Examples")) && !Directory.Exists(Path.Combine(dir, "_Examples")))
+            {
+                Directory.CreateDirectory(Path.Combine(dir, "_Examples"));
+                File.Copy(from, Path.Combine(dir, "_Examples", "mod.json"));
+            }
+            File.WriteAllText(given, "");
         }
 
         public static string Create(string game, string name)
@@ -127,6 +138,9 @@ namespace CsnzLauncher
                 if (m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string))
                     m.WeaponNames = l.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)).ToList();
                 m.Weapons = m.WeaponNames.Count;
+                foreach (var (key, names) in new[] { ("characters", m.CharacterNames), ("accessories", m.AccessoryNames), ("pets", m.PetNames) })
+                    if (m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable some && !(all is string))
+                        names.AddRange(some.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)));
                 Look(m);
                 mods.Add(m);
             }
@@ -164,6 +178,9 @@ namespace CsnzLauncher
             // its labels: what it adds, then the ones its author gave it ("tags": ["zombie", ...])
             if (m.Maps > 0) m.Tags.Add("Maps");
             if (m.Weapons > 0) m.Tags.Add("Weapons");
+            if (m.CharacterNames.Count > 0) m.Tags.Add("Characters");
+            if (m.AccessoryNames.Count > 0) m.Tags.Add("Accessories");
+            if (m.PetNames.Count > 0) m.Tags.Add("Pets");
             if (m.Songs > 0) m.Tags.Add("Music");
             m.Tags.AddRange(new[] { "Models", "Sounds", "Sprites", "Textures" }.Where(kinds.Contains));
             if (m.Json.TryGetValue("tags", out var own) && own is System.Collections.IEnumerable o && !(own is string))
@@ -450,7 +467,11 @@ Without ""maps"" the launcher works the options out from the map. The modes' num
   0 Original, 1 Deathmatch, 2 Team Deathmatch; 3, 4, 5 the same three with bots
   8 Zombie, 9 Zombie 2: Mutation, 14 Zombie 3: Hero, 45 Zombie Z, 54 Zombie Evolution, 58 Zombie 3 Classic
   22 Gun Deathmatch, 31 Fight Yard, 57 Super Soldier
-Weapons: see mod\tools\botassist\mods\README.md in the launcher's folder.
+
+Weapons of any kind (guns, rockets, lasers, flames, grenades, knives), characters, accessories and pets go in
+mod.json too. The mod ""Examples"" here has one of each, with notes: turn it on, and in a match write /mods in the
+chat. Everything is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
+Weapons and player models made for Counter-Strike 1.6: drop their .zip or folder on launcher > Mods.
 ";
     }
 }

@@ -25,6 +25,7 @@
 #include <string>
 #include <vector>
 #include <map>
+#include <memory>
 #include <set>
 #include <unordered_map>
 #include <queue>
@@ -7035,7 +7036,9 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
+#include "custom_shots.inl"   // what they can fire: projectiles, beams, flames
 #include "custom_guns.inl"    // and guns, each on one of the classic ones, with their script
+#include "custom_looks.inl"   // and characters, accessories and pets
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 
@@ -7372,6 +7375,8 @@ static void HookedStartFrame()
         WbFrame();
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         SafeCgFrame();  // custom_guns.inl: the guns of the mods
+        SafeCsFrame();  // custom_shots.inl: what they fired
+        SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
         KnifeFixFrame();
         GrenadeFixFrame();
         SfFrame();
@@ -9169,6 +9174,8 @@ static bool OnPlayerCommand(void* player)
     for (auto& ch : c)
         ch = (char)tolower(ch);
     if (ZombieAiPlayerCommand(player, c)) // Zombie (mode 24): kicks of the room's AI players refused
+        return true;
+    if (ClPlayerCommand(player, c)) // custom_looks.inl: /mods and /looks
         return true;
     if (CgPlayerCommand(player, c)) // custom_guns.inl: /guns, the guns of the mods
         return true;

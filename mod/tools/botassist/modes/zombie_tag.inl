@@ -524,8 +524,11 @@ static void ZtHookedPostThink(void* e)
         ZtWholeBody((unsigned char*)PrivateOf(e));
 }
 
+static bool ClHides(void* ent, void* host); // custom_looks.inl, which puts this hook in too
 static int ZtHookedAddToFullPack(void* state, int e, void* ent, void* host, int hostFlags, int player, unsigned char* set)
 {
+    if (!player && ClHides(ent, host))
+        return 0;
     int sent = g_ztAddToFullPack(state, e, ent, host, hostFlags, player, set);
     if (sent && player && g_ztActive && ent != host)
     {

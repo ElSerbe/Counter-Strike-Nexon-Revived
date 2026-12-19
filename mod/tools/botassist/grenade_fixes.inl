@@ -54,6 +54,7 @@ struct DrumBarrel
 static std::vector<DrumBarrel> g_drums;
 static std::string g_drumsMap; // the map the drums were precached for
 
+static bool CgThrown(unsigned char* pev, V3 start, V3 vel); // custom_guns.inl
 static void SfIgniteThrown(void* grenade, void* ownerPev); // scifi_weapons.inl: the bomb becomes a mine
 
 static void SafeIgniteThrown(DWORD grenade, DWORD pev)
@@ -71,6 +72,14 @@ static void SafeIgniteThrown(DWORD grenade, DWORD pev)
 static DWORD __cdecl HookedGrenadeThrow(int type, DWORD pev, DWORD sx, DWORD sy, DWORD sz, DWORD vx, DWORD vy, DWORD vz,
                                         DWORD time, DWORD team, DWORD ev, DWORD extra)
 {
+    if (type == GREN_HE)
+    {
+        DWORD raw[6] = { sx, sy, sz, vx, vy, vz };
+        float f[6];
+        memcpy(f, raw, sizeof(f));
+        if (CgThrown((unsigned char*)pev, V3{ f[0], f[1], f[2] }, V3{ f[3], f[4], f[5] })) // a mod's grenade
+            return 0; // (the caller doesn't look at it)
+    }
     if (type != GREN_IGNITE)
         return g_grenadeThrow(type, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
     // its own thrower is missing (see above): thrown as an HE grenade, then scifi_weapons.inl makes it a mine

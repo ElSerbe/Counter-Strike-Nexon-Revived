@@ -1,0 +1,141 @@
+{
+  "name": "Examples",
+  "author": "CSNZ Revived",
+  "version": "1.0",
+  "description": "Weapons, accessories and a pet made only with files the game already has, to try out and to copy from. In a match, write /mods in the chat.",
+  "tags": ["example"],
+
+  // How to use this: turn the mod on, start a match, write /mods in the chat (or /gun <id>, /look <id>).
+  // Copy what you like into your own mod's mod.json, with another "id", and change it. The file is read again at each map.
+  // Every setting is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
+
+  "weapons": [
+    // A laser pistol: a straight beam at once, through up to 2 enemies
+    {
+      "id": "ex_laser",
+      "name": "Laser Pistol",
+      "carrier": "deagle",
+      "viewModel": "models/v_deagle.mdl",
+      "playerModel": "models/p_deagle.mdl",
+      "gun": { "magazine": 20 },
+      "shot": { "type": "beam", "damage": 45, "rate": 0.22, "color": [60, 220, 255], "pierce": 2, "kick": 0.6, "automatic": false, "sounds": ["weapons/sflaser-1.wav"] }
+    },
+
+    // A rocket launcher: one rocket in the tube. "homing": 3 would make it follow enemies
+    {
+      "id": "ex_rocket",
+      "name": "Rocket Launcher",
+      "carrier": "m249",
+      "viewModel": "models/v_rpg7.mdl",
+      "playerModel": "models/p_rpg7.mdl",
+      "gun": { "magazine": 1, "reloadTime": 2.2 },
+      "shot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "damage": 320, "radius": 220, "speed": 1400, "trail": true, "color": [255, 170, 60], "push": 400, "up": 220, "kick": 6, "sounds": ["weapons/rpg7-1.wav"] }
+    },
+
+    // A flamethrower: a short cone, and whoever it touches goes on burning
+    {
+      "id": "ex_flame",
+      "name": "Flamethrower",
+      "carrier": "p90",
+      "viewModel": "models/v_flamethrower.mdl",
+      "playerModel": "models/p_flamethrower.mdl",
+      "gun": { "magazine": 100 },
+      "shot": { "type": "flame", "damage": 9, "rate": 0.09, "range": 380, "spread": 14, "burn": { "damage": 6, "seconds": 3 }, "sounds": ["weapons/flamegun-1.wav"] }
+    },
+
+    // A shotgun of our own: 10 pellets that aren't seen, so they're told by the damage only
+    {
+      "id": "ex_scatter",
+      "name": "Scatter Gun",
+      "carrier": "deagle",
+      "viewModel": "models/v_deagle.mdl",
+      "playerModel": "models/p_deagle.mdl",
+      "gun": { "magazine": 6 },
+      "shot": { "type": "beam", "visible": false, "count": 10, "spread": 5, "damage": 13, "rate": 0.6, "range": 1500, "push": 180, "kick": 4, "sounds": ["weapons/m3-1.wav"] }
+    },
+
+    // A rifle that stays the game's, with a grenade launcher on the right button: 10 bullets of the magazine for each grenade
+    {
+      "id": "ex_launcher",
+      "name": "M4A1 with Grenade Launcher",
+      "carrier": "m4a1",
+      "viewModel": "models/v_m4a1.mdl",
+      "playerModel": "models/p_m4a1.mdl",
+      "altShot": { "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 150, "radius": 170, "speed": 1100, "lift": 120, "gravity": 0.8, "spin": 500, "ammo": 10, "rate": 1.5, "kick": 4, "sounds": ["weapons/m79-1.wav"] }
+    },
+
+    // A sniper rifle (its scope stays) with a script: each kill gives health, each 5th shot burns
+    {
+      "id": "ex_hunter",
+      "name": "Hunter",
+      "carrier": "awp",
+      "viewModel": "models/v_awp.mdl",
+      "playerModel": "models/p_awp.mdl",
+      "gun": { "magazine": 5, "rate": 1.3 },
+      "script": [
+        { "on": "kill", "do": [ { "action": "heal", "amount": 25, "max": 150 }, { "action": "message", "text": "+25 health" } ] },
+        { "on": "hit", "every": 5, "do": [ { "action": "burn", "amount": 15, "every": 0.5, "seconds": 4 } ] }
+      ]
+    },
+
+    // A cluster grenade: it bursts into six small ones
+    {
+      "id": "ex_cluster",
+      "name": "Cluster Grenade",
+      "carrier": "hegrenade",
+      "viewModel": "models/v_hegrenade.mdl",
+      "shot": {
+        "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 80, "radius": 150,
+        "gravity": 0.8, "bounce": 0.45, "fuse": 1.6, "spin": 400, "bounceSounds": ["weapons/he_bounce-1.wav"],
+        "split": { "count": 6, "model": "models/w_hegrenade.mdl", "scale": 0.6, "damage": 60, "radius": 120, "speed": 420, "gravity": 0.9, "bounce": 0.4, "fuse": 1.2, "spin": 600 }
+      }
+    },
+
+    // The banana bomb of a certain worms' game, with ducks: five bounce away and each one goes off like the first. The game has
+    // no banana: put your own model in models\mods\ and write its name in "model"
+    {
+      "id": "ex_duck",
+      "name": "Duck Bomb",
+      "carrier": "hegrenade",
+      "viewModel": "models/v_hegrenade.mdl",
+      "shot": {
+        "type": "projectile", "model": "models/studio_obj/obj_duck03.mdl", "scale": 0.15, "damage": 150, "radius": 200,
+        "gravity": 0.8, "bounce": 0.6, "fuse": 3, "spin": 300, "push": 500, "up": 300,
+        "split": { "count": 5, "model": "models/studio_obj/obj_duck03.mdl", "scale": 0.12, "damage": 150, "radius": 200, "speed": 650, "gravity": 0.8, "bounce": 0.5, "fuse": 1.8, "spin": 500, "push": 500, "up": 300 }
+      }
+    },
+
+    // A mine: it stays where it lands and waits for an enemy
+    {
+      "id": "ex_mine",
+      "name": "Proximity Mine",
+      "carrier": "hegrenade",
+      "viewModel": "models/v_hegrenade.mdl",
+      "shot": { "type": "projectile", "model": "models/w_c4.mdl", "damage": 250, "radius": 180, "gravity": 0.9, "stick": true, "proximity": 90, "fuse": 60, "slow": { "speed": 100, "seconds": 2 } }
+    }
+  ],
+
+  // Characters: a player model of Counter-Strike 1.6, or one of the game's as here
+  "characters": [
+    { "id": "ex_joker", "name": "Joker", "model": "models/player/joker/joker.mdl" }
+  ],
+
+  // Accessories: "place" is head, back or body, one of each at a time. "offset": forward, right and up from the player's middle
+  "accessories": [
+    { "id": "ex_pumpkin", "name": "Pumpkin Head", "place": "head", "model": "models/costume/pumpkin_head.mdl", "offset": [0, 0, 12] },
+    { "id": "ex_wings", "name": "Angel Wings", "place": "back", "model": "models/costume/angel_back.mdl", "offset": [0, 0, 6] }
+  ],
+
+  // Pets: they walk (or "fly") behind you. This one pecks: a "shot" it fires at enemies up to "range"
+  "pets": [
+    {
+      "id": "ex_chicken",
+      "name": "Battle Chicken",
+      "model": "models/allstar/allstarchicken/allstarchicken.mdl",
+      "offset": [0, 0, 18],
+      "speed": 320,
+      "range": 500,
+      "shot": { "type": "beam", "damage": 5, "rate": 1.5, "color": [255, 230, 120] }
+    }
+  ]
+}

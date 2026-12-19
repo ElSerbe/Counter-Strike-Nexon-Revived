@@ -137,7 +137,7 @@ namespace CsnzLauncher
             getButtons.ForEach(b => b.Visible = get);
             about.Text = Lang.T(get ?
                 "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
-                "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");
+                "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");
             Fill();
         }
 
@@ -168,7 +168,7 @@ namespace CsnzLauncher
                     Mods.Mod m;
                     if (Mods.IsSkin(f)) // a weapon of Counter-Strike 1.6: made into a mod (GunImport.cs)
                     {
-                        var name = DarkBox.Prompt(this, "These are weapons made for Counter-Strike 1.6. They'll be a mod of yours, as new weapons next to the game's: in a match, type /guns in the chat. The mod's name:", "Weapons for Counter-Strike 1.6", Mods.SkinName(f));
+                        var name = DarkBox.Prompt(this, "These were made for Counter-Strike 1.6. They'll be a mod of yours, next to the game's own weapons and characters: in a match, type /mods in the chat. The mod's name:", "Made for Counter-Strike 1.6", Mods.SkinName(f));
                         if (string.IsNullOrWhiteSpace(name))
                             return;
                         m = Mods.ImportSkin(game, f, name.Trim(), log);
@@ -346,7 +346,7 @@ namespace CsnzLauncher
             if (i.Description.Length > 0)
                 lines.Add("\n" + i.Description);
             if (i.Mod != null)
-                foreach (var (what, names) in new[] { ("Maps", i.Mod.MapNames), ("Weapons", i.Mod.WeaponNames), ("Music", i.Mod.SongNames) })
+                foreach (var (what, names) in new[] { ("Maps", i.Mod.MapNames), ("Weapons", i.Mod.WeaponNames), ("Characters", i.Mod.CharacterNames), ("Accessories", i.Mod.AccessoryNames), ("Pets", i.Mod.PetNames), ("Music", i.Mod.SongNames) })
                     if (names.Count > 0)
                         lines.Add("\n" + Lang.T(what) + ": " + string.Join(", ", names.Take(40)) + (names.Count > 40 ? "..." : ""));
 
