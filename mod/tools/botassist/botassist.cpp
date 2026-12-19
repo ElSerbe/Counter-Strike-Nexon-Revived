@@ -6961,6 +6961,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "respawn_buys.inl" // Hidden (10), Battle Rush (25): the loadout sent while dead bought at the respawn (#218)
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
+#include "modes/zombie_evolution.inl" // Zombie Evolution (54): zombies fetch the virus boxes, humans' Deadly Shot
 #include "modes/all_star.inl"
 #include "modes/battle_rush.inl" // Battle Rush (25): fillers, the room's AI players do the objectives
 
@@ -8785,7 +8786,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
                                   UnionMode(GameMode()) || GameMode() == MODE_HIDDEN || GameMode() == MODE_FY || GameMode() == MODE_SD ||
-                                  GameMode() == MODE_CHALLENGE || GameMode() == MODE_PH))
+                                  GameMode() == MODE_CHALLENGE || GameMode() == MODE_PH || GameMode() == MODE_ZB5))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8797,6 +8798,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_FY     ? DriveFightYard(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_SD     ? DriveSuddenDeath(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_PH     ? DriveProp(fakeclient, st, y, p, f, sd, bt) // modes/prop_hunt.inl
+                        : GameMode() == MODE_ZB5    ? DriveEvolution(fakeclient, st, y, p, f, sd, bt) // modes/zombie_evolution.inl
                         : GameMode() == MODE_CHALLENGE ? DriveChallenge(fakeclient, st, y, p, f, sd, bt) // modes/challenge.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
@@ -8854,7 +8856,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         PvpApplyView(v, aim);
                     }
                 }
-                if (!scenario && (GameMode() == MODE_ZB2 || HeroMode(GameMode())))
+                if (!scenario && (GameMode() == MODE_ZB2 || GameMode() == MODE_ZB5 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
                                   GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA || GameMode() == MODE_FY ||

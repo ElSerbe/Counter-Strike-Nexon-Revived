@@ -35,7 +35,7 @@ static void ZB2Watch()
     // too: its zombie bots stayed down for good and, never really dead, kept the round going until its time ran out,
     // even with every zombie killed by a headshot; reports 2026-11-24. The game's death think decides as for a player.)
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 ||
-        (GameMode() != MODE_ZB2 && GameMode() != MODE_ZWAR && GameMode() != 8 && !HeroMode(GameMode())))
+        (GameMode() != MODE_ZB2 && GameMode() != MODE_ZWAR && GameMode() != 8 && GameMode() != 54 && !HeroMode(GameMode())))
     {
         g_zb2Dead.clear();
         return;
