@@ -644,8 +644,33 @@ static void PlatformText(char* out, int size)
                deck[0] == '1' ? " (Steam Deck)" : "");
 }
 
+// Wine/Proton only (#242, a crash on Linux 0xE06D7363): with the advanced renderer on, hw.dll's OpenGL check (0x022b7440)
+// throws a C++ exception at any OpenGL error and nothing catches it, so one call the Linux driver doesn't like (seen:
+// glBindFramebuffer, sprites) closes the game. Here the check returns the error instead, as it does without that renderer:
+// the jne that skips to the throw becomes nothing. On Windows the game is left as it is.
+static void WineGlErrors()
+{
+    HMODULE nt = GetModuleHandleA("ntdll.dll"), hw = GetModuleHandleA("hw.dll");
+    static bool done = false;
+    if (done || !nt || !hw || !GetProcAddress(nt, "wine_get_version"))
+        return;
+    done = true;
+    unsigned char* p = (unsigned char*)hw + (0x022B74C8 - 0x01D00000);
+    DWORD old;
+    if (!Readable(p, 2) || p[0] != 0x75 || p[1] != 0x07 || !VirtualProtect(p, 2, PAGE_EXECUTE_READWRITE, &old))
+    {
+        Log("Wine: hw.dll's OpenGL check isn't the one expected, left alone");
+        return;
+    }
+    p[0] = p[1] = 0x90;
+    VirtualProtect(p, 2, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, 2);
+    Log("Wine: an OpenGL error doesn't close the game");
+}
+
 static void InstallGameCrashWatch()
 {
+    WineGlErrors();
     static bool done = false;
     if (done)
         return;

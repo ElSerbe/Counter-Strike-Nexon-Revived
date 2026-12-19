@@ -664,7 +664,7 @@
     if (c) {
       catalog = c;
       byId = {};
-      Object.values(c).forEach(list => list.forEach(i => { byId[i.id] = i; }));
+      Object.values(c).forEach(list => list.forEach(i => { [i.id].concat(i.also || []).forEach(id => { byId[id] = i; }); }));
     }
     if (room) { renderList(); renderEditor(); }
   }).catch(() => {});

@@ -1410,6 +1410,11 @@ namespace CsnzLauncher
                 Display.DpiAware(game, Log);               // Windows display scaling over 100% doesn't zoom the game in
                 if (verbose)
                     Log("Game state after patching: " + Patcher.Check(game) + ", Steam build " + GameLocator.BuildId(game) + ", hosts block " + (Hosts.HasBlock() ? "yes" : "no"));
+                if (Runner.Listening(Runner.ServerPort) && Runner.ServerRunning() && !Runner.ServerAnswers())
+                {
+                    Log("A local server from before is still open but doesn't answer: closing it and starting a new one.");
+                    Runner.CloseServers(Log);
+                }
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else

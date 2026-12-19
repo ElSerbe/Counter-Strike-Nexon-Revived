@@ -630,10 +630,11 @@ struct AscState
 };
 static AscState g_asc[33];
 
+static bool SfPropUsable(unsigned char* value); // scifi_weapons.inl
 static float AscProp(void* helper, int ofs, float fallback)
 {
     unsigned char* prop = helper && Readable((unsigned char*)helper + 4, 4) ? *(unsigned char**)((unsigned char*)helper + 4) : nullptr;
-    if (!prop || !Readable(prop + ofs, 0x24) || *(DWORD*)(prop + ofs + 0x1c) == *(DWORD*)(prop + ofs + 0x20))
+    if (!prop || !SfPropUsable(prop + ofs)) // scifi_weapons.inl
         return fallback;
     float v = ((AscPropGetFn)(MP_ASCALON_PROP_GET + g_mpDelta))(prop + ofs, nullptr, 0);
     return (v == v && v > -100000.0f && v < 1000000.0f) ? v : fallback;

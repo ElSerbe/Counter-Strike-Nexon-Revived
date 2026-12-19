@@ -193,10 +193,24 @@ static int MeScoreKind(int mode)
     return 0;
 }
 
+// each person's side now, {"<name>":1|2}: Team Deathmatch swaps the sides halfway, so the room's team isn't the one a
+// person ends the match on (#238)
+static std::string MePeopleTeams()
+{
+    std::string out;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        const char* name = MePersonName(e);
+        int team = name ? TeamOf(e) : 0;
+        if (team == 1 || team == 2)
+            out += (out.empty() ? "" : ",") + MeJsonString(name) + ":" + std::to_string(team);
+    });
+    return "{" + out + "}";
+}
+
 static void MatchScoreFrame()
 {
     static int level = -1, lastA = -1, lastB = -1;
-    static std::string lastLeader = "\x01";
+    static std::string lastLeader = "\x01", lastTeams;
     static float next = 0, resend = 0;
     int kind = MeScoreKind(GameMode());
     if (!kind)
@@ -243,11 +257,12 @@ static void MatchScoreFrame()
     }
     if (a < 0 || b < 0)
         return;
-    bool changed = kind == 3 ? leader != lastLeader : (a != lastA || b != lastB);
+    std::string teams = kind == 3 ? std::string() : MePeopleTeams();
+    bool changed = kind == 3 ? leader != lastLeader : (a != lastA || b != lastB || teams != lastTeams);
     if (!changed && now < resend && resend - now <= 30.0f)
         return;
     resend = now + 30.0f;
-    lastA = a, lastB = b, lastLeader = leader;
+    lastA = a, lastB = b, lastLeader = leader, lastTeams = teams;
     if (kind == 3)
     {
         if (changed)
@@ -257,7 +272,7 @@ static void MatchScoreFrame()
     }
     if (changed)
         Log("match score (%s): CT %d, T %d", kind == 1 ? "rounds" : "team kills", a, b);
-    MePostAsync(L"/api/teamscore", "{\"ct\":" + std::to_string(a) + ",\"t\":" + std::to_string(b) + "}");
+    MePostAsync(L"/api/teamscore", "{\"ct\":" + std::to_string(a) + ",\"t\":" + std::to_string(b) + ",\"teams\":" + teams + "}");
 }
 
 static void MatchEventsFrame()

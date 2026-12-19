@@ -936,6 +936,42 @@ namespace CsnzLauncher
         public static bool GameRunning() => Process.GetProcessesByName("cstrike-online").Length > 0;
         public static bool ServerRunning() => Process.GetProcessesByName("CSNZ_Server").Length > 0;
 
+        // the server already there answers: its web side says something within a few seconds. One left over from another
+        // session (or another copy of the mod) can keep the game's port and answer nothing: the game then waits for ever
+        // (#249)
+        public static bool ServerAnswers()
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                try
+                {
+                    var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:30080/api/questtexts");
+                    req.Timeout = req.ReadWriteTimeout = 3000;
+                    req.Proxy = null;
+                    using (req.GetResponse())
+                        return true;
+                }
+                catch (System.Net.WebException ex) when (ex.Response != null) { return true; } // (an error page is an answer)
+                catch { }
+                Thread.Sleep(500);
+            }
+            return false;
+        }
+
+        public static void CloseServers(Logger log)
+        {
+            foreach (var p in Process.GetProcessesByName("CSNZ_Server"))
+                try
+                {
+                    p.Kill();
+                    p.WaitForExit(8000);
+                    log($"Closed {p.ProcessName}.exe (PID {p.Id}).");
+                }
+                catch (Exception ex) { log($"Couldn't close {p.ProcessName}.exe (PID {p.Id}): {ex.Message}"); }
+            for (int i = 0; i < 20 && Listening(ServerPort); i++)
+                Thread.Sleep(250);
+        }
+
         // the game, the local server and the Steam bridge: the server and the bridge have no window, so one left over
         // (a crash, a closed launcher) is invisible but keeps the mod's files in use
         static readonly string[] Ours = { "cstrike-online", "CSNZ_Server", "CSNZ-SteamBridge" };

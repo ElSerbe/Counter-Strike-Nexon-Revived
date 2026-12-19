@@ -31,6 +31,11 @@ def read_list(name):
     return out
 
 
+def known_name(known, item_id):
+    v = known.get(str(item_id))
+    return v.get("name") if isinstance(v, dict) else v
+
+
 def main():
     items = shop.load_items()
     weapons = read_list("botassist_weapons.txt")
@@ -82,16 +87,25 @@ def main():
                     continue
             entries[item_id]["icon"] = True
 
+    # the items the game's text has no name for (the Umbra and Blank ones...): the names the shop uses
+    known = json.load(open(os.path.join(shop.SERVER_DATA, "ItemNames.json"), encoding="utf-8"))
     catalog = {"primary": [], "secondary": [], "melee": [], "character": []}
+    first = {}  # (slot, resource, name) -> its row: MG3 148, 6002 and 6006 are the same gun three times (#251)
     for item_id, e in sorted(entries.items()):
         it = items.get(item_id, {})
         res = it.get("resource", "")
-        name = loc.get(f"cso_item_name_{res}") or loc.get(f"cso_{res}") or it.get("name") or str(item_id)
+        name = (loc.get(f"cso_item_name_{res}") or loc.get(f"cso_{res}") or known_name(known, item_id) or it.get("name")
+                or str(item_id))
+        same = first.get((e["slot"], res, name)) if res and e["slot"] != "character" else None
+        if same:
+            same.setdefault("also", []).append(item_id)  # (what's saved with this id still finds it: bots.js byId)
+            continue
         row = {"id": item_id, "name": name, "category": CATEGORY_NAMES.get(e["category"], "")}
         if e.get("icon"):
             row["icon"] = f"/shop/icons/{item_id}.png"
         if "team" in e:
             row["team"] = e["team"]
+        first[e["slot"], res, name] = row
         catalog[e["slot"]].append(row)
     for rows in catalog.values():
         rows.sort(key=lambda r: (r["category"], r["name"].lower()))

@@ -56,7 +56,7 @@ static void SsmFrame()
         if (!IsLivingMonster(e) || F<float>(v, EV_HEALTH) > SSM_BOSS_HEALTH)
             return;
         const char* cls = ClassName(e);
-        if (!cls || !strcmp(cls, "zs_follower"))
+        if (!cls || !strcmp(cls, "zs_follower") || strstr(cls, "turret")) // (zbs82turret, zs_neoncity1: it never walks, #246)
             return;
         monsters.push_back(e);
     });

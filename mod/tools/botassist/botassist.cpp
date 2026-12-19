@@ -3945,6 +3945,7 @@ static float RandomBuyDelay(void* bot, bool coop)
     return BuyRand(lo, hi);
 }
 
+static const float BOT_BUY_GAP = 0.12f; // seconds between two bots buying
 static bool LeavingBuyZone(void* bot)
 {
     if (HeldStill(bot))
@@ -4162,8 +4163,15 @@ static void UpdateBuying(void* bot, BotState& st)
         if (LeavingBuyZone(bot))
             st.buyAt = now;
     }
+    // One bot at a time (#220, #244: the game freezes at the start of each round). With random weapons, 26 bots bought some 78
+    // different ones within 2 s, and the game loads each new one's model and sounds right there; a quarter of the stalls in
+    // a log came with such a second, 0.84 s long on average. One leaving the buy zone doesn't wait.
+    static float lastBuyAt = -1;
+    if (st.buyAt && now >= st.buyAt && now >= lastBuyAt && now - lastBuyAt < BOT_BUY_GAP && !LeavingBuyZone(bot))
+        return;
     if (st.buyAt && now >= st.buyAt)
     {
+        lastBuyAt = now;
         st.buyAt = 0;
         if (GameMode() == 10 && HdJoker(bot))
             return; // Hidden: the Joker has his staff and nothing else (modes/hidden.inl)

@@ -559,12 +559,23 @@ static const DWORD SF_PROP_GET = 0x106444d0;
 typedef float(__fastcall* SfPropGetFn)(void* value, void* edx, int index);
 static const float SF_METER = 39.37f;
 
+// A value is usable when its vector holds at least one number in memory that can be read. Not every tier of a weapon has
+// the values the others do: past the end of its prop object is something else (Genocider, #239 and #243: 0xF for an
+// address, an exception at every shot and no blast).
+static bool SfPropUsable(unsigned char* value)
+{
+    if (!value || !Readable(value, 0x24))
+        return false;
+    DWORD from = *(DWORD*)(value + 0x1c), to = *(DWORD*)(value + 0x20);
+    return from >= 0x10000 && to > from && to - from <= 0x1000 && !((to - from) & 3) && !(from & 3) && Readable((void*)from, 4);
+}
+
 static float SfProp(void* weapon, int offset, float fallback)
 {
     unsigned char* prop = weapon && Readable((unsigned char*)weapon + SF_WPN_PROP, 4)
                               ? *(unsigned char**)((unsigned char*)weapon + SF_WPN_PROP) : nullptr;
     unsigned char* value = prop ? prop + offset : nullptr;
-    if (!value || !Readable(value, 0x24) || *(DWORD*)(value + 0x1c) == *(DWORD*)(value + 0x20))
+    if (!SfPropUsable(value))
         return fallback;
     float v = ((SfPropGetFn)(SF_PROP_GET + g_mpDelta))(value, nullptr, 0);
     return v == v ? v : fallback; // (NaN)
@@ -1637,7 +1648,7 @@ static float SfGbSpecialMax(void* weapon)
     // its values (mVal, a vector at +0x1c/+0x20) come only from the server's WeaponProp metadata; empty, the game's
     // getter prints "IWeaponProp::Get Size of mVal : 0" and returns nothing usable: 100 then (the gauge's percent)
     unsigned char* value = prop ? prop + PROP_GB_SPECIAL_MAX : nullptr;
-    if (!value || !Readable(value, 0x24) || *(DWORD*)(value + 0x1c) == *(DWORD*)(value + 0x20))
+    if (!SfPropUsable(value))
         return 100.0f;
     return ((PropGetFn)(MP_PROP_GET + g_mpDelta))(value, nullptr, 0);
 }
