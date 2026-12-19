@@ -1606,6 +1606,17 @@ size of the group, so once an earlier bot was infected the next one to join walk
 A bot that turns zombie frees its spot at once: its old spot counted for the group till its next life as a human, so
 a new round's groups and places started from the last round's.
 
+## Tournament and ranked versions (modes 35, 36, 42, 43, 44) with room bots
+
+`modes/season.inl`. They play by another mode's rules, so they share its bots: 35, 36 and 43 Zombie War's (`ZWarMode`), 42
+Original's (`BombRoundsMode`), 44 Zombie Hero's (`HeroMode`).
+- 42 and 43 took a player's team from the matchmaking (room user vfunc 0x12c), 0 in a room: nobody would get past the team
+  choice. `SeasonRoomTeams` makes both read the room's team (0x124). botassist.log: "players join the room's team".
+- 35, 36 and 43 were in `HumansStartMode`, which put every bot on the humans' side: there are two teams from the start.
+- If the ban/pick menu has no entries in 35, 36 or 43, human bots buy the room's weapons (`ZWarNoMenu`).
+- The ranked rules wait for everybody, 120 s at most, before the match starts.
+- 36 (the tournament's overtime) has no place in Create Room: it is 35 again. Not tested in game.
+
 ## Zombie Hero and its versions (modes 14, 44, 45, 58) with room bots
 
 `modes/zombie_hero.inl`: 14 Zombie Hero (CSOGameRulesZombi3), 44 Season Zombie Hero (CSOGameRulesSeasonZombieHero),

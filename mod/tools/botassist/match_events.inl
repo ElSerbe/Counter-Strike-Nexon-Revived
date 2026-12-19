@@ -184,7 +184,7 @@ static const int ME_EV_FRAGS = 0x17c;
 
 static int MeScoreKind(int mode)
 {
-    if (mode == 0 || mode == 3 || mode == 6 || mode == 7)
+    if (BombRoundsMode(mode))
         return 1; // rounds
     if (mode == 2 || mode == 5)
         return 2; // team kills

@@ -26,6 +26,13 @@
 	// Zombie Union (modes 11 and 13: its Team Deathmatch and Annihilation versions): no name left in the language file
 	"CSO_GameMode_Zombi_Team": "Zombie Union",
 	"CSO_GameMode_Zombi_Team_Ann": "Zombie Union (Annihilation)",
+	// The tournament and ranked versions of other modes (35, 42, 43, 44): names and notes the language file lacks
+	"CSO_GameMode_ZombieOfficial": "Zombie War Tournament",
+	"CSO_GameMode_ZombieOfficial_Tooltip": "Zombie War on the tournament's maps, 8 to 12 players. Two even teams, no infection: humans hold out or kill every zombie, zombies kill every human. Everyone picks or bans a weapon before the round, and the sides swap at half time.",
+	"CSO_GameMode_SeasonOriginal_Tooltip": "Original by the ranked rules: up to 5 against 5 on the ranked maps, $800 to start, first to 9 rounds. The match starts when everyone is in.",
+	"CSO_GameMode_SeasonZombieEx_Tooltip": "Zombie War by the ranked rules: 8 to 12 players on the ranked maps, first to 5 rounds. The match starts when everyone is in.",
+	"CSO_GameMode_SeasonZombi_3": "Ranked Mode: Zombie Hero",
+	"CSO_GameMode_SeasonZombi_3_Tooltip": "Zombie Hero by the ranked rules: up to 24 players on the ranked maps. The match starts when everyone is in.",
 	// Zombie Touchdown (mode 46): the rules are still in the game, its texts are not
 	"CSO_GameMode_ZombieTouchDown": "Zombie Touchdown",
 	"CSO_GameMode_ZombieTouchDown_Tooltip": "Zombies carry the flag from the middle of the map to the humans' goal and strike it to score. Humans stop them, and bring a dropped flag back by standing next to it. The teams swap sides every round.",

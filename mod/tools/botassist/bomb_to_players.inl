@@ -17,7 +17,7 @@ static std::map<void*, BombLife> g_bombLives;
 static bool BombToPlayersMode()
 {
     int m = GameMode();
-    if (m != 0 && m != 3 && m != 6 && m != 7)
+    if (!BombRoundsMode(m))
         return false;
     if (g_bombToPlayers < 0)
     {

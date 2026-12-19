@@ -3622,6 +3622,9 @@ static int BuyGate(void* bot, int item, DWORD* fnOut)
 }
 
 static int GameMode();
+// the modes that play by another one's rules, with its bots (modes/season.inl)
+static bool ZWarMode(int m) { return m == 32 || m == 35 || m == 36 || m == 43; } // Zombie War: tournament, its overtime, ranked
+static bool BombRoundsMode(int m) { return m == 0 || m == 3 || m == 6 || m == 7 || m == 42; } // Original: with bots, official, ranked
 static bool PvpIsSaveRound(void* bot);
 
 // Zombie Giant doesn't sell the room's weapons to the fake players (the buy changes nothing; they keep the mode's
@@ -3878,6 +3881,8 @@ static void ZsrBotMoney(void* bot)
 static const int MODE_ZHE = 51; // Manhunt: see DriveZheBot
 static const int MODE_ZCON = 56; // Zombie Conquest: see modes/zombie_conquest.inl
 static const int MODE_ZWAR = 32; // Zombie War: see modes/zombie_war.inl
+static void SeasonRoomTeams(DWORD delta); // modes/season.inl
+static bool ZWarNoMenu(); // modes/zombie_war.inl
 static const int MODE_GDM = 22; // Gun Deathmatch: see modes/gun_deathmatch.inl
 static const int MODE_SS = 57; // Super Soldier: see modes/super_soldier.inl
 static const int MODE_PTN = 50; // Partner: see modes/partner.inl
@@ -4014,7 +4019,7 @@ static void UpdateBuying(void* bot, BotState& st)
         return; // Manhunt: everyone starts with bare hands, weapons come from the map's boxes (customwb)
     if (GameMode() == MODE_ZCON)
         return; // Zombie Conquest: only the mode's weapon sets can be bought (ZConBotThink)
-    if (GameMode() == MODE_ZWAR)
+    if (ZWarMode(GameMode()) && !ZWarNoMenu())
         return; // Zombie War: humans play the weapon picked before the round (ZWarBuyPick)
     if (GameMode() == MODE_GDM || GameMode() == MODE_SS)
         return; // Gun Deathmatch: the rules give each level's weapon. Super Soldier: its bots buy by Expert
@@ -4211,7 +4216,7 @@ static void UpdateBuying(void* bot, BotState& st)
             // room's weapon for that slot isn't bought, the others are. After slot 1's drop faults, FreeSlot(2) returns
             // before calling the game again
             int gm = GameMode();
-            bool classicEco = g_roomOpts.advancedPvp && (gm == 0 || gm == 3 || gm == 6 || gm == 7); // (eco rounds: the advanced PvP AI's)
+            bool classicEco = g_roomOpts.advancedPvp && BombRoundsMode(gm); // (eco rounds: the advanced PvP AI's)
             int botMoney = (pl && Readable(pl + 0xca8, 4)) ? *(int*)(pl + 0xca8) : 0;
             bool saveRound = classicEco && (PvpIsSaveRound(bot) || botMoney < 2200);
             bool wantPrimary = !saveRound && st.loadoutPrimary > 0;
@@ -4881,7 +4886,7 @@ static int StockBuySlot(const char* cmd)
 // T joined the zombies' side at once, and the game took it out at the round's start: half the room was gone.)
 static bool HumansStartMode()
 {
-    static const int modes[] = { 8, 9, 14, 20, 24, 29, 35, 36, 43, 44, 45, 54, 58 };
+    static const int modes[] = { 8, 9, 14, 20, 24, 29, 44, 45, 54, 58 }; // (not 35, 36, 43: Zombie War's teams)
     int m = GameMode();
     for (int x : modes)
         if (x == m)
@@ -5482,7 +5487,7 @@ static int RoomBotQuota(int team, const char* which)
     // game asks for bots on both sides to balance them (T are the zombies). The list only says how many: each bot joins
     // the side asked for (RoomBotOf takes any free AI player), the emptier one when the game doesn't say.
     // (Partner: PtnWatch asks for each side itself)
-    if (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_SS || GameMode() == MODE_PTN ||
+    if (GameMode() == MODE_ZCON || ZWarMode(GameMode()) || GameMode() == MODE_SS || GameMode() == MODE_PTN ||
         GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == 46 || GameMode() == 47)
     {
         int total = 0;
@@ -6301,6 +6306,7 @@ static void HookBotManager(DWORD delta)
     InstallScHooks(delta);
     InstallShContribution(delta);
     InstallBeastBotClass(delta);
+    SeasonRoomTeams(delta); // the ranked modes: players join the room's team
     InstallAllStarTables(delta);
     BrInstall(delta);
     AotPatchAppearances(delta);
@@ -6930,6 +6936,7 @@ static void CommandFile()
 #include "modes/zombie_conquest.inl"
 
 #include "modes/zombie_war.inl"
+#include "modes/season.inl" // tournament and ranked versions of other modes (35, 36, 42, 43, 44)
 
 #include "modes/zombie_touchdown.inl" // Zombie Touchdown (46/47): the flag and the goal on ordinary maps, the bots
 
@@ -8662,7 +8669,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     monsters = st.threat != nullptr;
                 }
                 int gm = GameMode();
-                bool pvp = gm >= 0 && gm <= 7;
+                bool pvp = (gm >= 0 && gm <= 7) || gm == 42;
                 float stockYaw = aim[1];
                 if (!scenario && !pvp && ZombieCloakAim(fakeclient, aim, buttons))
                 {
@@ -8871,13 +8878,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && (GameMode() == MODE_ZB2 || GameMode() == MODE_ZB5 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
-                if (!scenario && (GameMode() == MODE_ZCON || GameMode() == MODE_ZWAR || GameMode() == MODE_GDM ||
+                if (!scenario && (GameMode() == MODE_ZCON || ZWarMode(GameMode()) || GameMode() == MODE_GDM ||
                                   GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA || GameMode() == MODE_FY ||
                                   GameMode() == MODE_SD || ZtdMode()))
                 {
                     if (GameMode() == MODE_ZCON)
                         ZConBotThink(fakeclient, st);
-                    else if (GameMode() == MODE_ZWAR)
+                    else if (ZWarMode(GameMode()))
                     {
                         ZB2BotThink(fakeclient);
                         ZWarBuyPick(fakeclient);
@@ -8886,7 +8893,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     unsigned short bt = buttons;
                     bool setView = false, moved = false;
                     if (GameMode() == MODE_ZCON   ? ZConMove(fakeclient, st, y, setView, f, sd, bt)
-                        : GameMode() == MODE_ZWAR ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
+                        : ZWarMode(GameMode())     ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
                         : ZtdMode()               ? ZtdMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_MA   ? MaMove(fakeclient, st, y, setView, f, sd, bt)

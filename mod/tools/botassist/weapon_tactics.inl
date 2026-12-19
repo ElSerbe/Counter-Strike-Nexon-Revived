@@ -422,7 +422,7 @@ static bool WtPost(void* bot, BotState& st, V3 me, V3 eye, int team, float now, 
     float dt = now > b.frameAt && now - b.frameAt < 0.1f ? now - b.frameAt : 0.016f;
     b.frameAt = now;
     int mode = GameMode();
-    if (mode == 0 || mode == 3 || mode == 6 || mode == 7)
+    if (BombRoundsMode(mode))
     {
         // rounds with something to do: the bomb's carrier, a planted bomb, hostages following it and the last one of its team
         // play on, and nobody waits for the whole round

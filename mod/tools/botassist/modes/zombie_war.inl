@@ -1,6 +1,6 @@
 // botassist: Zombie War (mode 32, "Guerra Zombi"; rules CSOGameRulesZombi3ExRenewal, vtable 0x117aaecc, derived from Zombie
 // 2's; modes 35, 36 and 43 share them). Included by botassist.cpp at this point (one translation unit: it uses the shared
-// helpers defined before it). Only runs in its own mode: ZWarMove isn't called unless GameMode() == MODE_ZWAR.
+// helpers defined before it). Only runs in its own mode: ZWarMove isn't called unless ZWarMode(GameMode()).
 //
 // The mode: T are zombies and CT humans, in even teams, with no infection (a bitten human dies). The round ends when a side
 // has nobody left (0x108765c0, CSO rules +0x263 and +0x262, alive T and CT) or by time; the sides swap at half time
@@ -37,6 +37,16 @@ static unsigned char* ZWarBanPick()
     return sup && Readable(sup, 0x3c) ? sup : nullptr;
 }
 
+// The tournament and ranked versions (35, 36, 43) share the menu's code, but were never seen running it here: while the
+// menu has no entry at all, their bots buy the room's weapons (shared UpdateBuying) instead of having none.
+static bool ZWarNoMenu()
+{
+    if (GameMode() == MODE_ZWAR)
+        return false;
+    unsigned char* sup = ZWarBanPick();
+    return !sup || (*(int*)(sup + 0x18) == -1 && *(short**)(sup + 0x34) == *(short**)(sup + 0x30));
+}
+
 static void* ZWarEntryPlayer(unsigned char* sup, int index)
 {
     short* first = *(short**)(sup + 0x30);
@@ -49,7 +59,7 @@ static void* ZWarEntryPlayer(unsigned char* sup, int index)
 
 static void ZWarWatch()
 {
-    if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || GameMode() != MODE_ZWAR)
+    if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || !ZWarMode(GameMode()))
         return;
     unsigned char* sup = ZWarBanPick();
     if (!sup)
