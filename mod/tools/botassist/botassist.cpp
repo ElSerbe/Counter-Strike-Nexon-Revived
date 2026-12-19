@@ -3965,6 +3965,7 @@ static bool LeavingBuyZone(void* bot)
     return InBuyZoneAt(o) && !InBuyZoneAt(o + step);
 }
 
+#include "zombie_economy.inl" // the room option: weapons cost money in the zombie modes
 #include "classic_economy.inl" // Original/Official modes: bots buy what their money pays
 static void BombToPlayersThink(void* bot, bool newLife); // bomb_to_players.inl
 static void UpdateBuying(void* bot, BotState& st)
@@ -7293,6 +7294,7 @@ static void HookedStartFrame()
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
+        SafeZeFrame(); // zombie_economy.inl: the rooms whose zombie mode has an economy
         SafeBossHealthFrame(); // boss_health.inl: the rooms that set the bosses' health
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor

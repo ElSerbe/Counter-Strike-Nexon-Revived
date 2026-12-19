@@ -59,3 +59,16 @@ html, body { overflow: auto; }
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: #0c0f13; }
 ::-webkit-scrollbar-thumb { background: var(--line-strong); }
+
+/* Open decoders: the list and what came out of them */
+.comb.dec { display: flex; }
+.comb.dec > div { flex: 1; min-width: 0; }
+.haul-box { width: min(820px, 92vw); }
+.haul-sub { font-size: 13px; color: var(--muted); margin: 6px 0 12px; }
+.haul-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; max-height: 55vh; min-height: 120px; overflow-y: auto; margin-bottom: 14px; align-content: start; }
+.prize { border: 1px solid var(--line); background: #0c0f13; padding: 6px 4px; }
+.prize img { width: 96px; height: 48px; object-fit: contain; display: block; margin: 0 auto 4px; }
+.prize .t { font-size: 12px; overflow-wrap: anywhere; }
+.prize .s { font-size: 11px; color: var(--muted); }
+.prize.forever { border-color: var(--accent); background: #1d190a; }
+.prize.forever .s { color: var(--accent); }

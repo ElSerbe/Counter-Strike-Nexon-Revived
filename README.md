@@ -234,6 +234,22 @@ infected, until you give another order.
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
 at a very high price.
 
+**Economy in the zombie modes** (new, please report how it goes): off by default, in **Extra Settings**. Weapons cost their
+price there: you choose the starting money, the limit and how much damage, kills, infections and rounds pay. The bots pay too.
+
+**Big heads** in **Extra Settings**, in any mode.
+
+**Daily Challenges and reward boxes** (Missions, **Reward Boxes** tab): two hard missions a day, and three more each week
+once every mission of the event is claimed. Each one gives a box, now and then two: it shows three cards and you keep one.
+Most are supplies or weapons for some days; a permanent weapon is very rare. The page shows every chance.
+
+**Open decoders** (Craft page): all the ones of a kind at once, ten at a time, with one list of everything at the end.
+
+**Extension Coupons** add days to a weapon you have for some days: use them in your inventory. They come from taking weapons,
+characters and costumes apart and from the reward boxes.
+
+**The same weapon again**: a weapon you own can be bought again in its pass, to enhance a second one. Each copy costs double.
+
 **Scenario TX** (new, please report how it goes): up to four players against monsters on a Studio map, with levels, gold, loot and skills that are kept between matches. It is in Create Room again and plays one of two maps of ours, Burnt City or Underground Lab, which are also samples to start a Studio map from. The room's AI players join as players and go with you.
 
 **Prop Hunt on the game's own maps** (new, please report how it goes): create a Prop Hunt room on Dust, Dust 2, Inferno, Aztec,

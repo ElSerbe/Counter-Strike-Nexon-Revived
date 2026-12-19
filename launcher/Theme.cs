@@ -345,6 +345,10 @@ namespace CsnzLauncher
         public event EventHandler LogoClicked, MusicClicked, PatreonClicked, DiscordClicked;
         bool musicOn;
         public bool MusicOn { get => musicOn; set { musicOn = value; Invalidate(); } }
+        string online = "";
+        bool offline;
+        // the line under the credits (OnlineCount.cs)
+        public void SetOnline(string text, bool isOffline) { online = text; offline = isOffline; Invalidate(); }
         readonly ToolTip tip = new ToolTip();
         static readonly string[] IconTips = { null, null, "Music on / off", "Support the project on Patreon", "Join the Discord" };
 
@@ -551,6 +555,10 @@ namespace CsnzLauncher
             using (var f = Theme.UiFont(12))
             using (var b = new SolidBrush(Color.FromArgb(150, 170, 170)))
                 g.DrawString(Credits, f, b, 33, 170);
+            if (online.Length > 0)
+                using (var f = Theme.UiFont(12))
+                using (var b = new SolidBrush(offline ? Color.FromArgb(235, 88, 78) : Theme.Accent))
+                    g.DrawString(online, f, b, 33, 189);
 
             // ItsYuri's logo, with a teal ring
             int size = 104;

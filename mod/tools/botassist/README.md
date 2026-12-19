@@ -81,6 +81,9 @@ Bots fire only when the real line of fire (view + recoil) meets a monster first,
 stop being on one team, but a "hold" comes back once both are again what they were when it was given (alive, one team,
 humans or zombies; in modes 0-7 also the same side). Log: "order: 'x' goes back to hold its position".
 
+`economy`, `economyLimit`, `economyRewards` (zombie_economy.inl, modes 8, 9, 14, 24, 29, 35, 36, 43, 44, 45, 54, 58): weapons
+cost money. The game fills everyone's money there, so each player has a wallet of ours that is put back every frame.
+
 Room options of their own: `bossHealth` (boss_health.inl: monsters with 20,000 health or more in modes 15, 48, 50, 53 and
 59, scaled once) and `botCostumes` (bot_costumes.inl: the ten accessory ids of a bot are emptied before 0x113f6f60 tells
 everyone about them).

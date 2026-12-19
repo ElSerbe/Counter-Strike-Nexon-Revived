@@ -19,10 +19,10 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
-    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true, bossHealth: 0, botCostumes: true },
+    weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true, bossHealth: 0, botCostumes: true, bigHeads: false, economy: 0, economyLimit: 16000, economyRewards: 100 },
     defaults: null,
     native: [
       { key: "winLimit", section: "match", label: "Win objective", help: "Rounds a team has to win to win the match.", toggle: false, value: 13, locked: "", choices: [5, 7, 9, 11, 13, 15].map(i => ({ value: i, label: String(i) })) },
@@ -187,6 +187,13 @@
     $("craftrow").classList.toggle("hidden", !room.shelterMode);
     onOff($("botcostumes"), room.options.botCostumes !== false, edit);
     pick("bosshealth", room.options.bossHealth || 0, 0);
+    onOff($("bigheads"), !!room.options.bigHeads, edit);
+    pick("economy", room.options.economy || 0, 0);
+    pick("economylimit", room.options.economyLimit || 16000, 16000);
+    pick("economyrewards", room.options.economyRewards || 100, 100);
+    $("econcard").classList.toggle("hidden", !room.economyMode);
+    $("econlimitrow").classList.toggle("hidden", !room.options.economy);
+    $("econrewardsrow").classList.toggle("hidden", !room.options.economy);
     $("bosscard").classList.toggle("hidden", !room.bossHealthMode);
     onOff($("playernames"), !!room.options.playerNames, edit);
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
@@ -267,6 +274,9 @@
   $("obey").addEventListener("change", () => send({ options: { obey: +$("obey").value } }));
   $("farchance").addEventListener("change", () => send({ options: { farChance: +$("farchance").value } }));
   $("zombiehealth").addEventListener("change", () => send({ options: { zombieHealth: +$("zombiehealth").value } }));
+  $("economy").addEventListener("change", () => send({ options: { economy: +$("economy").value } }));
+  $("economylimit").addEventListener("change", () => send({ options: { economyLimit: +$("economylimit").value } }));
+  $("economyrewards").addEventListener("change", () => send({ options: { economyRewards: +$("economyrewards").value } }));
   $("bosshealth").addEventListener("change", () => send({ options: { bossHealth: +$("bosshealth").value } }));
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
@@ -291,6 +301,7 @@
   flag("nofall", on => ({ options: { noFallDamage: on } }));
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
+  flag("bigheads", on => ({ options: { bigHeads: on } }));
   flag("botcostumes", on => ({ options: { botCostumes: on } }));
   flag("playernames", on => ({ options: { playerNames: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));

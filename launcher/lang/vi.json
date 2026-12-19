@@ -374,5 +374,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "Xóa {0}? Thư mục của mod sẽ vào Thùng rác.",
  "Your mods: what each one is and adds, on and off, and more to get.": "Mod của bạn: mỗi mod là gì và thêm gì, bật tắt, và tải thêm.",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "Không dùng được ảnh đó: hãy chọn PNG hoặc JPG tối đa 8 MB và 4096 pixel mỗi cạnh.",
- "You have it": "Đã có"
+ "You have it": "Đã có",
+ "Players online: {0}": "Người chơi trực tuyến: {0}",
+ "Players online: not available now": "Người chơi trực tuyến: hiện không có dữ liệu",
+ "You're offline: statistics disabled": "Bạn đang ngoại tuyến: đã tắt thống kê"
 }

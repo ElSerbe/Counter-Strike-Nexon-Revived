@@ -377,5 +377,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "Delete {0}? Its folder goes to the Recycle Bin.",
  "Your mods: what each one is and adds, on and off, and more to get.": "Your mods: what each one is and adds, on and off, and more to get.",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.",
- "You have it": "You have it"
+ "You have it": "You have it",
+ "Players online: {0}": "Players online: {0}",
+ "Players online: not available now": "Players online: not available now",
+ "You're offline: statistics disabled": "You're offline: statistics disabled"
 }

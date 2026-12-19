@@ -148,6 +148,10 @@ def decoder_item_ids():
     return ids
 
 
+# the Extension Coupon: the reward boxes of the Missions page show it
+EXTRA_ITEMS = {676}
+
+
 def addon_item_ids():
     """The Zombie Scenario add-ons the missions, the bingo and the supply boxes give (Data/MissionAddons.json), shown on the
     Missions page. None is sold in the shop, so they had no icon."""
@@ -586,7 +590,7 @@ def main():
     if "--all" in sys.argv:
         wanted = [i for i, it in items.items() if it["class"] in ("Equipment", "Class")]
     else:
-        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() |
+        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() | EXTRA_ITEMS |
                         {i for i, it in items.items() if it["class"] == "Class"})
     available = nar_files()
 

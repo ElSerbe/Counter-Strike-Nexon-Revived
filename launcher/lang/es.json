@@ -372,5 +372,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "¿Eliminar {0}? Su carpeta va a la Papelera de reciclaje.",
  "Your mods: what each one is and adds, on and off, and more to get.": "Tus mods: qué es y qué añade cada uno, activarlos o desactivarlos, y conseguir más.",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "No se puede usar esa imagen: elige un PNG o JPG de hasta 8 MB y 4096 píxeles por lado.",
- "You have it": "Lo tienes"
+ "You have it": "Lo tienes",
+ "Players online: {0}": "Jugadores en línea: {0}",
+ "Players online: not available now": "Jugadores en línea: no disponible ahora",
+ "You're offline: statistics disabled": "Estás sin conexión: estadísticas desactivadas"
 }

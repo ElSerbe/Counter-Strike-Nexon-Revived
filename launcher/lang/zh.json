@@ -377,5 +377,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "删除 {0}？它的文件夹会移到回收站。",
  "Your mods: what each one is and adds, on and off, and more to get.": "你的模组：每个模组的内容、启用或停用，以及获取更多。",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "无法使用该图片：请选择不超过 8 MB、每边不超过 4096 像素的 PNG 或 JPG。",
- "You have it": "已拥有"
+ "You have it": "已拥有",
+ "Players online: {0}": "在线玩家：{0}",
+ "Players online: not available now": "在线玩家：暂时无法获取",
+ "You're offline: statistics disabled": "你已离线：统计已停用"
 }

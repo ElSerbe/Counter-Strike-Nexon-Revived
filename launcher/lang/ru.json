@@ -376,5 +376,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "Удалить {0}? Папка будет перемещена в корзину.",
  "Your mods: what each one is and adds, on and off, and more to get.": "Ваши моды: что это и что добавляет каждый, включение и выключение, и новые моды.",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "Это изображение не подходит: выберите PNG или JPG до 8 МБ и до 4096 пикселей по стороне.",
- "You have it": "Уже есть"
+ "You have it": "Уже есть",
+ "Players online: {0}": "Игроков в сети: {0}",
+ "Players online: not available now": "Игроков в сети: сейчас недоступно",
+ "You're offline: statistics disabled": "Вы не в сети: статистика отключена"
 }

@@ -126,6 +126,93 @@
     });
   }
 
+  // ---- decoders: lots of 10 until there are none left (or Stop), then one list with everything
+  let run = null; // { item, total, opened, prizes, stop, done, message }
+
+  function renderDecoders() {
+    const l = $("decoderlist"), list = data.decoders || [];
+    l.innerHTML = "";
+    if (!list.length) l.appendChild(el("div", "card-help", "You have no decoders. Missions, reward boxes and the Supply Depot have them."));
+    list.forEach(x => {
+      const c = el("div", "comb dec");
+      c.appendChild(img(x.id));
+      const t = el("div");
+      t.appendChild(el("div", "t", x.name));
+      t.appendChild(el("div", "s", "you have " + fmt(x.count)));
+      c.appendChild(t);
+      const go = (text, n) => {
+        const b = el("button", "small", text);
+        b.type = "button";
+        b.disabled = busy;
+        b.onclick = () => openDecoders(x, n);
+        c.appendChild(b);
+      };
+      if (x.count > 10) go("Open 10", 10);
+      go(x.count > 1 ? "Open all" : "Open", x.count);
+      l.appendChild(c);
+    });
+  }
+
+  async function openDecoders(x, total) {
+    if (busy) return;
+    busy = true;
+    run = { item: x, total, opened: 0, prizes: [], stop: false, done: false, message: "" };
+    renderHaul();
+    render();
+    try {
+      while (!run.stop && run.opened < total) {
+        const res = await fetch("/api/craft", { method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "openDecoders", item: x.id, count: Math.min(10, total - run.opened) }) });
+        const j = await res.json().catch(() => ({}));
+        if (!res.ok || j.error) { run.message = j.error || "Something went wrong."; break; }
+        run.opened += j.prizes.length;
+        run.prizes.push(...j.prizes);
+        data.decoders = j.decoders;
+        if (j.stopped) { run.message = j.stopped; break; }
+        if (!j.prizes.length || !j.left) break;
+        renderHaul();
+        await new Promise(r => setTimeout(r, 250));
+      }
+    } catch (e) {
+      run.message = "The server didn't answer.";
+    }
+    run.done = true;
+    busy = false;
+    renderHaul();
+    render();
+    load(); // (medals and materials may have changed)
+  }
+
+  function renderHaul() {
+    const groups = new Map();
+    run.prizes.forEach(p => {
+      const key = p.id + ":" + p.days, g = groups.get(key);
+      if (g) g.n++; else groups.set(key, Object.assign({ n: 1 }, p));
+    });
+    const best = p => p.gear && !p.days ? 1 : 0; // a weapon, character or accessory for good
+    const list = [...groups.values()].sort((a, b) => best(b) - best(a) || (b.itemGrade || 0) - (a.itemGrade || 0) || b.days - a.days || a.name.localeCompare(b.name));
+    const forGood = run.prizes.filter(best).length;
+    $("haultitle").textContent = run.done ? "You got" : "Opening...";
+    $("haulsub").textContent = run.item.name + ": " + run.opened + " of " + run.total + " opened" +
+      (forGood ? ", " + forGood + " permanent" + (forGood === 1 ? "" : "s") : "") + (run.message ? ". " + run.message : "");
+    const l = $("haullist");
+    l.innerHTML = "";
+    list.forEach(p => {
+      const c = el("div", "prize" + (best(p) ? " forever" : ""));
+      c.appendChild(img(p.id));
+      c.appendChild(el("div", "t", p.name + (p.n > 1 ? " x" + p.n : "")));
+      c.appendChild(el("div", "s", p.days ? p.days + " day" + (p.days === 1 ? "" : "s") + (p.n > 1 ? " each" : "") : p.gear ? "Permanent" : ""));
+      l.appendChild(c);
+    });
+    $("haulok").textContent = run.done ? "OK" : run.stop ? "Stopping..." : "Stop";
+    $("haul").classList.remove("hidden");
+  }
+
+  function haulButton() {
+    if (!run || run.done) $("haul").classList.add("hidden");
+    else { run.stop = true; renderHaul(); }
+  }
+
   function render() {
     $("points").textContent = fmt(data.points) + " medals";
     if (blueprint && !(bp() || {}).count) blueprint = 0;
@@ -135,6 +222,7 @@
     renderRecipes();
     renderSummary();
     renderCombine();
+    renderDecoders();
   }
 
   function showResult(r, combine) {
@@ -189,10 +277,14 @@
   $("tabs").addEventListener("click", e => {
     const b = e.target.closest("button[data-tab]");
     if (!b) return;
-    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x === b));
-    $("craftview").classList.toggle("hidden", b.dataset.tab !== "craft");
-    $("combineview").classList.toggle("hidden", b.dataset.tab !== "combine");
+    showTab(b.dataset.tab);
   });
+  function showTab(tab) {
+    document.querySelectorAll("#tabs button").forEach(x => x.classList.toggle("on", x.dataset.tab === tab));
+    ["craft", "combine", "decoders"].forEach(v => $(v + "view").classList.toggle("hidden", v !== tab));
+  }
+  if (location.hash === "#decoders") showTab("decoders");
+  $("haulok").addEventListener("click", haulButton);
   $("lucky").addEventListener("change", () => renderSummary());
   $("recycle").addEventListener("change", () => renderSummary());
   $("craft").addEventListener("click", () => post({ action: "craft", blueprint, durable, lucky: $("lucky").checked, recycle: $("recycle").checked }));
@@ -200,7 +292,8 @@
   $("close").addEventListener("click", close);
   document.addEventListener("keydown", e => {
     if (e.key !== "Escape") return;
-    if (!$("result").classList.contains("hidden")) $("result").classList.add("hidden");
+    if (!$("haul").classList.contains("hidden")) haulButton();
+    else if (!$("result").classList.contains("hidden")) $("result").classList.add("hidden");
     else close();
   });
   load();

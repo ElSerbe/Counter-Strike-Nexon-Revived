@@ -76,6 +76,7 @@ static void OnRoundTerminated(int status, bool ending, unsigned char* rules)
         short ct = *(short*)(rules + RULES_CT_WINS), t = *(short*)(rules + RULES_T_WINS);
         winner = ct > t ? 2 : t > ct ? 1 : 0;
     }
+    ZeRoundEnd(winner); // zombie_economy.inl: the round's money
     int n;
     std::string sides = PeopleSides(n);
     Log("round end: mode %d, status %d -> %s won; people %s", mode, status,

@@ -199,7 +199,7 @@
   "fee": 0
  },
  "disassemble": {
-  "_comment": "What the inventory's Disassemble tab gives. Weapons: 1 Combat Blueprint (random grade 1-6, rank S,A,B,C,D,E weighted by the weapon's ItemGrade 0-8) + 1 Durable (tiers 1 day..72 day-permanent weighted: permanent weapon / weapon with days) + a chance of ENH materials. Characters and costumes: 1 Durable + a chance of a low blueprint. Weapon parts: 1 Normal ENH Material. Other items: a 1-3 day Durable or a Normal ENH Material. A stack is taken apart in batches of its Item.csv DisReward1.",
+  "_comment": "What the inventory's Disassemble tab gives. Weapons: 1 Combat Blueprint (random grade 1-6, rank S,A,B,C,D,E weighted by the weapon's ItemGrade 0-8) + 1 Durable (tiers 1 day..72 day-permanent weighted: permanent weapon / weapon with days) + a chance of ENH materials. Characters and costumes: 1 Durable + a chance of a low blueprint. Weapons, characters and costumes also give Extension Coupons (a day each): one with couponPeriodPercent % when they had days, couponPermanent by ItemGrade 0-8 when they were permanent. Weapon parts: 1 Normal ENH Material. Other items: a 1-3 day Durable or a Normal ENH Material. A stack is taken apart in batches of its Item.csv DisReward1.",
   "rankWeightsByGrade": {
    "0": [
     0,
@@ -298,7 +298,8 @@
    0,
    0
   ],
-  "normalEnhItem": 5203,
+  "couponItem": 676, "couponPeriodPercent": 50, "couponPermanent": [1, 1, 2, 3, 5, 8, 12, 12, 15],
+    "normalEnhItem": 5203,
   "specialEnhItem": 5204,
   "normalEnhPercent": 25,
   "specialEnhPercent": 25,

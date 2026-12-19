@@ -23,6 +23,8 @@
 //  - endless: the match never ends by itself, round after round until the players leave (endless_rounds.inl); off
 //  - zombieWeapons: the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades can be bought in every mode
 //    (zombie_weapons.inl); on unless the room turns it off
+//  - economy, economyLimit, economyRewards: zombie modes, weapons cost money (zombie_economy.inl); economy is the starting
+//    money, 0 (off) unless the room turns it on
 //  - flashlights: Hidden, the human bots' flashlights (modes/hidden.inl): 0 off, 1 when alert (the default), 2 always on
 // Without them (an older server, no room) every option keeps its old behaviour.
 struct RoomOptions
@@ -41,6 +43,7 @@ struct RoomOptions
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
     bool noFallDamage = false;             // Studio maps: nobody is hurt by a fall (studio_player.inl)
     int markerSize = 0;                    // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own)
+    int economy = 0, economyLimit = 16000, economyRewards = 100; // zombie modes: the starting money (0: buying is free), the limit, the rewards (%)
     bool buyZones = false;
     bool weaponTactics = true;
     bool endless = false;
@@ -90,6 +93,9 @@ static void SetRoomOptions(const std::string& json)
         if (o.bossHealth)
             o.bossHealth = (std::max)(10, (std::min)(300, o.bossHealth));
         o.botCostumes = JsonInt(obj, "botCostumes", 1) != 0;
+        o.economy = (std::max)(0, (std::min)(16000, JsonInt(obj, "economy", 0)));
+        o.economyLimit = (std::max)(4000, (std::min)(32000, JsonInt(obj, "economyLimit", 16000)));
+        o.economyRewards = (std::max)(0, (std::min)(400, JsonInt(obj, "economyRewards", 100)));
         o.playerHealth = JsonInt(obj, "playerHealth", 0);
         if (o.playerHealth)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));
@@ -114,6 +120,8 @@ static void SetRoomOptions(const std::string& json)
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
     if (o.bossHealth || !o.botCostumes)
         Log("room options: boss health %d%% (0: their own), bots' accessories %s", o.bossHealth, o.botCostumes ? "on" : "off");
+    if (o.economy)
+        Log("room options: zombie modes' economy, $%d at the start, $%d at most, rewards %d%%", o.economy, o.economyLimit, o.economyRewards);
     if (o.playerHealth || o.playerArmor || o.noFallDamage)
         Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own), fall damage %s", o.playerHealth, o.playerArmor,
             o.noFallDamage ? "off" : "on");

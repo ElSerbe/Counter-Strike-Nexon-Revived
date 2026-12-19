@@ -360,6 +360,11 @@
         label = disabled ? "Not enough medals" : "Hold to unlock battle pass";
         note = "Unlock this battle pass (" + pass.cost + " medals) to buy its items.";
       }
+      else if (sel.owned && sel.again) {
+        // another copy of a weapon: twice the price for each one already there
+        label = state.medals < sel.again ? "Not enough medals" : "Hold to buy another"; disabled = state.medals < sel.again;
+        note = "You have " + (sel.copies === 1 ? "one" : sel.copies) + ". Another copy, to enhance or to keep, costs double each time.";
+      }
       else if (sel.owned) { label = "Owned"; note = "Already in your inventory."; }
       else if (!sel.pageUnlocked) { label = "Locked"; note = "Spend " + (sel.pageUnlock - pass.spent) + " more medals in this pass to open page " + (sel.page + 1) + "."; }
       else if (state.medals < sel.cost) { label = "Not enough medals"; note = "You need " + (sel.cost - state.medals) + " more medals."; }
@@ -381,7 +386,7 @@
         "<h3>" + esc(sel.name || ("Item " + sel.id)) + teamBadge(sel) + "</h3>" +
         '<div class="buy-row">' +
           (passBuy ? '<div class="price">' + medal() + pass.cost + "</div>" :
-            sel.owned ? "" : '<div class="price">' + medal() + (sel.rebuy ? "<s>" + sel.fullCost + "</s>" : "") + unitsCost(sel) + "</div>") +
+            sel.owned && sel.again ? '<div class="price">' + medal() + sel.again + "</div>" : sel.owned ? "" : '<div class="price">' + medal() + (sel.rebuy ? "<s>" + sel.fullCost + "</s>" : "") + unitsCost(sel) + "</div>") +
           '<button type="button" class="cta hold" id="' + (passBuy ? "unlock-pass" : "unlock") + '"' + (disabled ? " disabled" : "") + '><span class="fill"></span><span class="label">' + esc(label) + "</span></button>" +
         "</div>" +
         '<div class="note">' + esc(note) + "</div>" +
@@ -507,8 +512,10 @@
     if (busy) return;
     busy = true;
     try {
-      state = await api("/api/unlock", { warbond: pass.id, item: item.id, quantity: item.repeatable ? quantity : 1 });
-      toast((item.repeatable ? "Bought " + quantity + " × " : "") + (item.name || "Item") + (item.repeatable ? "" : " unlocked"), "ok");
+      const again = item.owned ? item.again : 0;
+      state = await api("/api/unlock", { warbond: pass.id, item: item.id, quantity: item.repeatable ? quantity : 1, again });
+      if (again) toast("Another " + (item.name || "copy") + " bought", "ok");
+      else toast((item.repeatable ? "Bought " + quantity + " × " : "") + (item.name || "Item") + (item.repeatable ? "" : " unlocked"), "ok");
       render();
       const tile = view.querySelector('.tile[data-item="' + item.id + '"]');
       if (tile) tile.classList.add("flash");

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Craft</title>
 <link rel="stylesheet" href="../bots/bots.css">
-<link rel="stylesheet" href="craft.css">
+<link rel="stylesheet" href="craft.css?v=20261219">
 </head>
 <body>
 <header class="topbar">
@@ -12,6 +12,7 @@
   <div class="tabs" id="tabs">
     <button type="button" data-tab="craft" class="on">Crafting</button>
     <button type="button" data-tab="combine">Combine materials</button>
+    <button type="button" data-tab="decoders">Open decoders</button>
   </div>
   <div class="points" id="points"></div>
   <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
@@ -51,6 +52,23 @@
   </section>
 </main>
 
+<main id="decodersview" class="combine-main hidden">
+  <section class="card wide">
+    <h2>Open decoders</h2>
+    <p class="card-help">Opens every decoder of a kind, ten at a time, and shows everything you got at the end. The prizes and their odds are the same as opening them one by one in your inventory.</p>
+    <div id="decoderlist" class="combine-list"></div>
+  </section>
+</main>
+
+<div id="haul" class="result hidden">
+  <div class="result-box haul-box">
+    <div class="result-title" id="haultitle"></div>
+    <div class="haul-sub" id="haulsub"></div>
+    <div class="haul-list" id="haullist"></div>
+    <button id="haulok" class="cta" type="button"></button>
+  </div>
+</div>
+
 <div id="result" class="result hidden">
   <div class="result-box">
     <div class="result-title" id="resulttitle"></div>
@@ -61,6 +79,6 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
-<script src="craft.js"></script>
+<script src="craft.js?v=20261219"></script>
 </body>
 </html>

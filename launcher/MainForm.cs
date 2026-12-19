@@ -380,7 +380,9 @@ namespace CsnzLauncher
                 logTab.SetBounds(newsTab.Right + 4, 10, logTab.PreferredWidth(), 30);
                 newsLink.Location = new Point(916 - newsLink.PreferredWidth, 18);
             };
-            Shown += async (s, e) => { if (!preview) await Startup(); };
+            if (preview)
+                header.SetOnline(Lang.F("Players online: {0}", 17), false);
+            Shown += async (s, e) => { if (!preview) { OnlineCount.Start(this, header); await Startup(); } };
             FormClosing += (s, e) => { if (busy && e.CloseReason == CloseReason.UserClosing && DarkBox.Show(this, "Something is still running. Close anyway?", Text, MessageBoxButtons.YesNo) == DialogResult.No) e.Cancel = true; };
         }
 

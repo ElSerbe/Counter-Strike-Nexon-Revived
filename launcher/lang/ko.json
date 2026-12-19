@@ -374,5 +374,8 @@
  "Delete {0}? Its folder goes to the Recycle Bin.": "{0}을(를) 삭제할까요? 폴더는 휴지통으로 이동합니다.",
  "Your mods: what each one is and adds, on and off, and more to get.": "내 모드: 각 모드의 내용, 켜고 끄기, 더 받기.",
  "That picture can't be used: choose a PNG or JPG of up to 8 MB and 4096 pixels a side.": "사용할 수 없는 그림입니다. 8 MB 이하, 한 변 4096픽셀 이하의 PNG 또는 JPG를 고르세요.",
- "You have it": "보유 중"
+ "You have it": "보유 중",
+ "Players online: {0}": "접속 중인 플레이어: {0}",
+ "Players online: not available now": "접속 중인 플레이어: 지금은 확인할 수 없음",
+ "You're offline: statistics disabled": "오프라인 상태: 통계를 사용할 수 없음"
 }

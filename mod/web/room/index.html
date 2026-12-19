@@ -72,6 +72,52 @@
     <div id="native-zombies" class="rows"></div>
   </section>
 
+  <section class="card" id="econcard">
+    <h2>Economy</h2>
+    <p class="card-help">Zombie modes hand out every weapon for free. With an economy they cost their price, so the strongest ones have to be earned. The bots pay too.</p>
+    <div class="rows">
+      <div class="row">
+        <div class="row-text"><span class="row-name">Weapons cost money</span><span class="row-help">Off: as always, buying is free. On: everyone starts with the money you choose and keeps what they earn for the whole match.</span></div>
+        <select id="economy" class="select">
+          <option value="0">Off</option>
+          <option value="800">On, start with $800</option>
+          <option value="4000">On, start with $4,000</option>
+          <option value="8000">On, start with $8,000</option>
+          <option value="16000">On, start with $16,000</option>
+        </select>
+      </div>
+      <div class="row" id="econlimitrow">
+        <div class="row-text"><span class="row-name">Money limit</span><span class="row-help">The most money a player can have at once.</span></div>
+        <select id="economylimit" class="select">
+          <option value="8000">$8,000</option>
+          <option value="16000">$16,000</option>
+          <option value="24000">$24,000</option>
+          <option value="32000">$32,000</option>
+        </select>
+      </div>
+      <div class="row" id="econrewardsrow">
+        <div class="row-text"><span class="row-name">Rewards</span><span class="row-help">Damage to zombies ($50 for every 250), each zombie killed ($500), each human infected ($700) and each round ($2,500 won, $1,200 lost).</span></div>
+        <select id="economyrewards" class="select">
+          <option value="50">Half</option>
+          <option value="100">Normal</option>
+          <option value="200">Double</option>
+          <option value="400">Four times</option>
+        </select>
+      </div>
+    </div>
+  </section>
+
+  <section class="card" id="funcard">
+    <h2>For fun</h2>
+    <p class="card-help">Any mode.</p>
+    <div class="rows">
+      <div class="row">
+        <div class="row-text"><span class="row-name">Big heads</span><span class="row-help">Every player and bot has a huge head. It's the game's own big head event, so the room's name says so too.</span></div>
+        <span class="onoff" id="bigheads"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
+      </div>
+    </div>
+  </section>
+
   <section class="card" id="bosscard">
     <h2>Bosses</h2>
     <p class="card-help">The big bosses of the mode: the ones at the end of a map, and the giants on the way.</p>

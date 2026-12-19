@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Missions</title>
 <link rel="stylesheet" href="../shop/style.css">
-<link rel="stylesheet" href="missions.css?v=20261108">
+<link rel="stylesheet" href="missions.css?v=20261219">
 </head>
 <body>
 <header class="topbar">
@@ -12,6 +12,7 @@
   <nav id="tabs" class="tabs">
     <button type="button" data-tab="requests" class="active">Requests</button>
     <button type="button" data-tab="event">Event</button>
+    <button type="button" data-tab="boxes">Reward Boxes<span id="boxcount" class="tab-count hidden"></span></button>
     <button type="button" data-tab="market">Black Market</button>
     <button type="button" data-tab="rift">Rift Exchange</button>
     <button type="button" data-tab="orders">Orders</button>
@@ -33,8 +34,17 @@
 
 <main id="view"></main>
 
+<div id="boxopen" class="boxopen hidden">
+  <div class="boxopen-in">
+    <h2 id="boxname"></h2>
+    <p id="boxhelp"></p>
+    <div id="boxcards" class="boxcards"></div>
+    <div class="boxfoot"><button id="boxlater" class="btn ghost" type="button">Later</button><button id="boxtake" class="btn" type="button" disabled>Take it</button></div>
+  </div>
+</div>
+
 <div id="toast" class="toast hidden"></div>
 <script src="../shop/viewer.js"></script>
-<script src="missions.js?v=20261111"></script>
+<script src="missions.js?v=20261219"></script>
 </body>
 </html>

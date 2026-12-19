@@ -338,14 +338,16 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // can't happen: only hooked vtables get here
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
-    unsigned char* pev = PwOn() && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
+    unsigned char* pev = (PwOn() || ZeOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);
     damage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
     int done = it->second(self, edx, inflictor, attacker, damage, bits, extra);
-    if (pev)
+    if (pev && PwOn())
         SafePwOnDamage(pev, inflictor, attacker, raw, damage, before);
+    if (pev && ZeOn())
+        SafeZeOnDamage(pev, attacker, before);
     return done;
 }
 

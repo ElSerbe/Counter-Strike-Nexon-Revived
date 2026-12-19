@@ -43,14 +43,16 @@ static void EcoLoad()
 static bool EcoMode()
 {
     int m = GameMode();
-    if (!BombRoundsMode(m))
+    if (!BombRoundsMode(m) && !ZeOn()) // (zombie_economy.inl: the rooms whose zombie mode has an economy)
         return false;
     EcoLoad();
-    return g_ecoOn == 1;
+    return g_ecoOn == 1 || ZeOn();
 }
 
 static int* EcoMoney(void* bot)
 {
+    if (int* wallet = ZeMoney(bot))
+        return wallet;
     unsigned char* pl = (unsigned char*)PrivateOf(bot);
     return pl && Readable(pl + 0xca8, 4) ? (int*)(pl + 0xca8) : nullptr;
 }
