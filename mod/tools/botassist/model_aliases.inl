@@ -166,6 +166,7 @@ static std::string ModelAlias(const char* name)
 static std::string SgHudFile(void* self, const char* name, const char* pathID); // studio_guns.inl
 static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
+static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
 static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
     if (!g_lostMounted)
@@ -207,9 +208,26 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
                 return o;
         }
     }
+    // the game's table of accessories with the mods' after it (launcher/ModItems.cs)
+    size_t len = name ? strlen(name) : 0;
+    if (len >= 11 && options && options[0] == 'r' && !_stricmp(name + len - 11, "costume.csv") && (len == 11 || name[len - 12] == '/' || name[len - 12] == '\\'))
+        if (void* o = g_fsOpen(self, edx, "models/costume/csnzmod_costume.csv", options, pathID))
+        {
+            Log("mod items: %s is read with the mods' accessories in it", name);
+            return o;
+        }
     void* h = g_fsOpen(self, edx, name, options, pathID);
     if (h || !options || options[0] != 'r')
         return h;
+    if (name)
+        for (auto& other : MiFile(name))
+            if (void* o = g_fsOpen(self, edx, other.c_str(), options, pathID))
+            {
+                static int told = 0;
+                if (told++ < 40)
+                    Log("mod items: %s: %s", name, other.c_str());
+                return o;
+            }
     if (name && strstr(name, "_explo_h") && g_fsRead)
     {
         // v0.61: the flat ring's name is opened as the pack's own sprite (the FS has no loose route, see

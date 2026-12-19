@@ -19,7 +19,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 1; // raised when what Pack writes changes
+        const int PackVersion = 2; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -63,12 +63,13 @@ namespace CsnzLauncher
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
                 // nothing changed since the last time?
-                var list = new FileInfo(Path.Combine(Paths.ServerBin, "Data", "MapList.csv"));
-                var stamp = new StringBuilder("v" + PackVersion + "|" + list.Length + "|" + list.LastWriteTimeUtc.Ticks + "\n");
+                var stamp = new StringBuilder("v" + PackVersion + "\n");
+                foreach (var f in new[] { Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Path.Combine(game, "Data", "cstrike.nar") }.Where(File.Exists))
+                    stamp.Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
-                if (File.Exists(StampFile(game)) && File.Exists(MapsFile) && File.ReadAllText(StampFile(game)) == stamp.ToString())
+                if (File.Exists(StampFile(game)) && File.Exists(MapsFile) && File.Exists(ItemsFile) && File.ReadAllText(StampFile(game)) == stamp.ToString())
                     return;
 
                 var items = new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase);
@@ -79,12 +80,23 @@ namespace CsnzLauncher
                 CheckWads(game, items, maps, log);
                 foreach (var map in maps)
                     Dress(map, items);
+                bool listed = true;
+                try { PackItems(game, mods, items, log); } // ModItems.cs: their weapons and looks, in the inventory
+                catch (Exception ex)
+                {
+                    listed = false;
+                    try { if (File.Exists(ItemsFile)) File.Delete(ItemsFile); } catch { }
+                    log("The mods' weapons and looks aren't in the inventory (" + ex.Message + "): in a match, /mods has them.");
+                }
                 if (items.Count > 0)
                     Write(NarFile(game), items.Values.OrderBy(i => i.Name, StringComparer.Ordinal).ToList());
                 else if (File.Exists(NarFile(game)))
                     File.Delete(NarFile(game));
                 WriteMaps(maps);
-                File.WriteAllText(StampFile(game), stamp.ToString());
+                if (listed) // (else it's tried again the next time)
+                    File.WriteAllText(StampFile(game), stamp.ToString());
+                else if (File.Exists(StampFile(game)))
+                    File.Delete(StampFile(game));
                 if (items.Count > 0)
                     log("Mods: " + items.Count + " files ready for the game" + (maps.Count > 0 ? "; maps: " + string.Join(", ", maps.Select(m => m.File)) : "") + ".");
             }

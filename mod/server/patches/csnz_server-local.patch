@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..d85b12c 100644
+index b5e72be..171664b 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,29 @@ endif()
+@@ -38,6 +38,30 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -23,6 +23,7 @@ index b5e72be..d85b12c 100644
 +target_sources(PROJECTNAME PRIVATE "manager/scenariotx.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/accountswitch.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/custommaps.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/customitems.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/crafting.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/inventorylimits.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
@@ -32,7 +33,7 @@ index b5e72be..d85b12c 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +79,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +80,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -41,7 +42,7 @@ index b5e72be..d85b12c 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +99,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +100,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -50,7 +51,7 @@ index b5e72be..d85b12c 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +175,8 @@ if (MSVC)
+@@ -148,6 +176,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -113,7 +114,7 @@ index c342dd1..e1994a9 100644
  #ifdef WIN32
  #include <winsock2.h>
 diff --git a/src/csvtable.h b/src/csvtable.h
-index c9e37eb..5bf9d0c 100644
+index c9e37eb..08cde83 100644
 --- a/src/csvtable.h
 +++ b/src/csvtable.h
 @@ -9,7 +9,7 @@ public:
@@ -121,11 +122,23 @@ index c9e37eb..5bf9d0c 100644
  		const rapidcsv::SeparatorParams& pSeparatorParams = rapidcsv::SeparatorParams(),
  		const rapidcsv::ConverterParams& pConverterParams = rapidcsv::ConverterParams(),
 -		const rapidcsv::LineReaderParams& pLineReaderParams = rapidcsv::LineReaderParams(), bool ignoreFirstLine = false)
-+		const rapidcsv::LineReaderParams& pLineReaderParams = rapidcsv::LineReaderParams(), bool ignoreFirstLine = false, const std::string& moreRows = "")
++		const rapidcsv::LineReaderParams& pLineReaderParams = rapidcsv::LineReaderParams(), bool ignoreFirstLine = false, const std::string& moreRows = "", std::string (*edit)(const std::string&) = nullptr)
  	{
  		m_bLoadFailed = false;
  
-@@ -38,6 +38,17 @@ public:
+@@ -27,6 +27,11 @@ public:
+ 			if (stream.is_open())
+ 			{
+ 				std::vector<unsigned char> vec(std::istreambuf_iterator<char>{stream}, {});
++				if (edit) // (the mods' items, manager/customitems.h)
++				{
++					std::string text = edit(std::string(vec.begin(), vec.end()));
++					vec.assign(text.begin(), text.end());
++				}
+ 				std::vector<unsigned char>::iterator it;
+ 				if ((it = std::find(vec.begin(), vec.end(), '\n')) != vec.end())
+ 				{
+@@ -38,6 +43,17 @@ public:
  
  			Load(sstream, pLabelParams, pSeparatorParams, pConverterParams, pLineReaderParams);
  		}
@@ -4088,6 +4101,318 @@ index 0000000..f3092a8
 +	// one part of each kind on a weapon (user, 2026-12-16): are these two parts of the same kind (weaponparts.csv func)
 +	bool SamePartKind(int partA, int partB);
 +	void FixPartTiers(IUser* user);
++}
+diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
+new file mode 100644
+index 0000000..3607403
+--- /dev/null
++++ b/src/manager/customitems.cpp
+@@ -0,0 +1,276 @@
++#include "customitems.h"
++#include "itemmanager.h"
++#include "userdatabase.h"
++#include "usermanager.h"
++#include "serverconfig.h"
++#include "csvtable.h"
++#include "common/logger.h"
++#include "user/userinventoryitem.h"
++#include "user/userloadout.h"
++
++#include <algorithm>
++#include <fstream>
++#include <map>
++#include <set>
++
++using namespace std;
++using json = nlohmann::json;
++
++extern CCSVTable* g_pItemTable;
++
++// the gaps of Item.csv the launcher takes the numbers from (ModItems.cs, ItemNumbers)
++static const int RANGES[][2] = { { 6161, 7000 }, { 7219, 8000 }, { 1057, 2000 } };
++
++struct CustomItemData_s
++{
++	string first, rows;   // whole rows, each with its line end
++	set<int> ids;         // theirs
++	map<int, int> bases;  // every number ever given -> the game's item it was copied from
++	json texts = json::object();
++};
++
++static bool InRange(int id)
++{
++	for (auto& r : RANGES)
++		if (id >= r[0] && id <= r[1])
++			return true;
++	return false;
++}
++
++// the cells of a row (a quoted one can have commas inside)
++static int Cells(const string& row)
++{
++	bool quoted = false;
++	int n = 1;
++	for (char c : row)
++		if (c == '"')
++			quoted = !quoted;
++		else if (c == ',' && !quoted)
++			n++;
++	return quoted ? -1 : n;
++}
++
++static CustomItemData_s LoadCustomItems()
++{
++	CustomItemData_s data;
++	ifstream f("Data/CustomItems.json", ios::binary);
++	if (!f.is_open())
++		return data;
++	try
++	{
++		json j = json::parse(f);
++
++		// a row has to fit Item.csv: as many cells, a number nobody has. A wrong one would leave the game without any item
++		ifstream list("Data/Item.csv", ios::binary);
++		string line;
++		int cells = 0;
++		set<int> used;
++		for (int n = 0; getline(list, line); n++)
++			if (n >= 2)
++			{
++				if (n == 2)
++					cells = Cells(line.substr(0, line.find('\r')));
++				used.insert(atoi(line.c_str()));
++			}
++		for (const char* part : { "first", "rows" })
++		{
++			const json rows = j.value(part, json::array());
++			for (auto& r : rows)
++			{
++				string row = r.is_string() ? r.get<string>() : "";
++				int id = atoi(row.c_str());
++				if (!InRange(id) || Cells(row) != cells || row.find_first_of("\r\n") != string::npos || !used.insert(id).second)
++				{
++					Logger().Warn("Custom items: a row of Data/CustomItems.json doesn't fit Item.csv, left out (%d)\n", id);
++					continue;
++				}
++				(part[0] == 'f' ? data.first : data.rows) += row + "\r\n";
++				data.ids.insert(id);
++			}
++		}
++		const json texts = j.value("texts", json::object()), bases = j.value("bases", json::object());
++		for (auto& t : texts.items())
++			if (t.value().is_string())
++				data.texts[t.key()] = t.value();
++		for (auto& b : bases.items())
++			if (b.value().is_number_integer())
++				data.bases[atoi(b.key().c_str())] = b.value().get<int>();
++		if (!data.ids.empty())
++			Logger().Info("Custom items: %d from the player's mods\n", (int)data.ids.size());
++	}
++	catch (exception& e)
++	{
++		Logger().Error("Custom items: Data/CustomItems.json: %s\n", e.what());
++		data = CustomItemData_s();
++	}
++	return data;
++}
++
++static const CustomItemData_s& Data()
++{
++	static const CustomItemData_s data = LoadCustomItems();
++	return data;
++}
++
++string CustomItems::Merge(const string& itemCsv)
++{
++	const CustomItemData_s& d = Data();
++	size_t notes = itemCsv.find('\n'), header = notes == string::npos ? notes : itemCsv.find('\n', notes + 1);
++	if (d.ids.empty() || header == string::npos)
++		return itemCsv;
++	string text = itemCsv.substr(0, header + 1) + d.first + itemCsv.substr(header + 1);
++	if (text.back() != '\n')
++		text += "\r\n";
++	return text + d.rows;
++}
++
++const json& CustomItems::Texts()
++{
++	return Data().texts;
++}
++
++bool CustomItems::Is(int itemID)
++{
++	return InRange(itemID);
++}
++
++// the game's item in the place of one that's gone
++static int BaseOf(int itemID, int slot)
++{
++	auto b = Data().bases.find(itemID);
++	if (b != Data().bases.end() && g_pItemTable->GetRowIdx(to_string(b->second)) >= 0)
++		return b->second;
++	static const int usual[] = { 15, 6, 161, 31 }; // a loadout's primary, pistol, knife and grenade: everyone has these
++	return slot >= 0 && slot < 4 ? usual[slot] : 0;
++}
++
++static bool Gone(int itemID)
++{
++	return InRange(itemID) && !Data().ids.count(itemID);
++}
++
++// the accessories aren't put on when they're given: that's for the player to do
++static void TakeOff(CUserCostumeLoadout& worn, int itemID)
++{
++	for (int* slot : { &worn.m_nHeadCostumeID, &worn.m_nBackCostumeID, &worn.m_nPelvisCostumeID, &worn.m_nPetCostumeID })
++		if (*slot == itemID)
++			*slot = 0;
++}
++
++void CustomItems::OnUserLogin(IUser* user)
++{
++	int userID = user->GetID();
++	try
++	{
++		vector<CUserInventoryItem> items;
++		g_UserDatabase.GetInventoryItems(userID, items);
++		set<int> has;
++		int gone = 0;
++		for (auto& item : items)
++		{
++			if (item.m_nSlot <= 0 || !InRange(item.m_nItemID))
++				continue;
++			if (!Gone(item.m_nItemID) && has.insert(item.m_nItemID).second)
++				continue;
++			item.Reset(); // (its slot emptied directly: RemoveItem would look its row up)
++			g_UserDatabase.UpdateInventoryItem(userID, item, UITEM_FLAG_ALL);
++			gone++;
++		}
++
++		// what was on, or in the weapon sets
++		CUserCostumeLoadout worn;
++		if (g_UserDatabase.GetCostumeLoadout(userID, worn) > 0)
++		{
++			bool changed = false;
++			for (int* slot : { &worn.m_nHeadCostumeID, &worn.m_nBackCostumeID, &worn.m_nPelvisCostumeID, &worn.m_nPetCostumeID })
++				if (Gone(*slot))
++					*slot = 0, changed = true;
++			if (changed)
++				g_UserDatabase.UpdateCostumeLoadout(userID, worn, -1);
++		}
++		vector<vector<CUserLoadout>> sets;
++		if (g_UserDatabase.GetLoadouts(userID, sets) > 0)
++			for (int group = 0; group < (int)sets.size(); group++)
++				for (int loadout = 0; loadout < (int)sets[group].size(); loadout++)
++					for (int slot = 0; slot < (int)sets[group][loadout].items.size(); slot++)
++						if (Gone(sets[group][loadout].items[slot]))
++							g_UserDatabase.UpdateLoadout(userID, group, loadout, slot, BaseOf(sets[group][loadout].items[slot], slot));
++		vector<CUserBuyMenu> menu;
++		if (g_UserDatabase.GetBuyMenu(userID, menu) > 0)
++			for (int sub = 0; sub < (int)menu.size(); sub++)
++				for (int slot = 0; slot < (int)menu[sub].items.size(); slot++)
++					if (Gone(menu[sub].items[slot]))
++						g_UserDatabase.UpdateBuyMenu(userID, sub, slot, BaseOf(menu[sub].items[slot], -1));
++		vector<vector<int>> bookmarks;
++		if (g_UserDatabase.GetBookmark(userID, bookmarks) > 0)
++			for (int group = 0; group < (int)bookmarks.size(); group++)
++				for (int slot = 0; slot < (int)bookmarks[group].size(); slot++)
++					if (Gone(bookmarks[group][slot]))
++						g_UserDatabase.UpdateBookmark(userID, group, slot, 0);
++		CUserCharacterExtended character(EXT_UFLAG_CHARACTERID);
++		if (g_UserDatabase.GetCharacterExtended(userID, character) > 0 && Gone(character.characterID))
++		{
++			character.characterID = BaseOf(character.characterID, -1);
++			g_UserDatabase.UpdateCharacterExtended(userID, character);
++		}
++
++		int given = 0, failed = 0;
++		for (int id : Data().ids)
++		{
++			if (has.count(id))
++				continue;
++			int status = g_ItemManager.AddItem(userID, NULL, id, 1, 0);
++			(status == ITEM_ADD_SUCCESS ? given : failed)++;
++			if (status != ITEM_ADD_SUCCESS || g_pItemTable->GetCell<int>("Category", to_string(id)) != 12)
++				continue;
++			CUserInventoryItem item;
++			if (g_UserDatabase.GetCostumeLoadout(userID, worn) > 0)
++			{
++				TakeOff(worn, id);
++				g_UserDatabase.UpdateCostumeLoadout(userID, worn, -1);
++			}
++			if (g_UserDatabase.GetFirstItemByItemID(userID, id, item) > 0 && item.m_nInUse)
++			{
++				item.m_nInUse = 0;
++				g_UserDatabase.UpdateInventoryItem(userID, item, UITEM_FLAG_INUSE);
++			}
++		}
++		if (gone || given || failed)
++			Logger().Info("Custom items for %s: %d given, %d couldn't be, %d of mods that are off removed\n", user->GetUsername().c_str(), given, failed, gone);
++	}
++	catch (exception& e)
++	{
++		Logger().Warn("Custom items for %s: failed (%s)\n", user->GetUsername().c_str(), e.what());
++	}
++}
++
++json CustomItems::Worn()
++{
++	json players = json::array();
++	if (!Data().ids.empty())
++		for (IUser* user : g_UserManager.GetUsers())
++		{
++			if (!user || !user->IsCharacterExists())
++				continue;
++			json items = json::array();
++			CUserCostumeLoadout worn;
++			if (g_UserDatabase.GetCostumeLoadout(user->GetID(), worn) > 0)
++				for (int id : { worn.m_nHeadCostumeID, worn.m_nBackCostumeID, worn.m_nPelvisCostumeID, worn.m_nPetCostumeID })
++					if (Data().ids.count(id))
++						items.push_back(id);
++			CUserCharacterExtended character = user->GetCharacterExtended(EXT_UFLAG_CHARACTERID | EXT_UFLAG_CURGROUP | EXT_UFLAG_CURLOADOUT);
++			if (Data().ids.count(character.characterID))
++				items.push_back(character.characterID);
++			// the knife of the weapon set in use: the game hands it over at each spawn without a purchase
++			vector<vector<CUserLoadout>> sets;
++			if (g_UserDatabase.GetLoadouts(user->GetID(), sets) > 0 && character.curGroup >= 0 && character.curGroup < (int)sets.size() &&
++				character.curLoadout >= 0 && character.curLoadout < (int)sets[character.curGroup].size())
++			{
++				const vector<int>& set = sets[character.curGroup][character.curLoadout].items;
++				if (set.size() > 2 && Data().ids.count(set[2]))
++					items.push_back(set[2]);
++			}
++			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items } });
++		}
++	return { { "players", players } };
++}
+diff --git a/src/manager/customitems.h b/src/manager/customitems.h
+new file mode 100644
+index 0000000..5af850a
+--- /dev/null
++++ b/src/manager/customitems.h
+@@ -0,0 +1,24 @@
++#pragma once
++// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
++// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
++// each start: a row of Item.csv for each, with a number of its own in the gaps of the game's, and their texts. Read once.
++#include <string>
++#include "nlohmann/json.hpp"
++
++class IUser;
++
++namespace CustomItems
++{
++	// Item.csv's text (a first line of notes, the header, the rows) with the mods' rows in it: the characters' before the
++	// game's, the rest after (which of two items with the same in-game number the game shows depends on their order)
++	std::string Merge(const std::string& itemCsv);
++	// their names and descriptions (the game's text tokens, without "#")
++	const nlohmann::json& Texts();
++	// whether an item is one of them (now or of a mod that isn't on any more)
++	bool Is(int itemID);
++	// before anything else of a login: the items of the mods that are off leave the account (nothing of the server can look
++	// them up any more), and the ones it lacks are given
++	void OnUserLogin(IUser* user);
++	// for botassist: what each player has on of theirs
++	nlohmann::json Worn();
 +}
 diff --git a/src/manager/custommaps.cpp b/src/manager/custommaps.cpp
 new file mode 100644
@@ -8378,13 +8703,14 @@ index 0000000..42a49c4
 +	const char* KindName(int kind);
 +}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..a5cd391 100644
+index ad8d88a..169417b 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
-@@ -1,9 +1,15 @@
+@@ -1,9 +1,16 @@
 +#include "bingomanager.h"
 +#include "skillperks.h"
 +#include "crafting.h"
++#include "customitems.h"
 +#include "rewardboxes.h"
 +#include "inventorylimits.h"
  #include "itemmanager.h"
@@ -8397,7 +8723,7 @@ index ad8d88a..a5cd391 100644
  
  #include "user/userinventoryitem.h"
  
-@@ -18,6 +24,7 @@ using namespace std;
+@@ -18,6 +25,7 @@ using namespace std;
  #define ITEM_REWARDS_VERSION 1
  #define WEAPON_PAINTS_VERSION 1
  
@@ -8405,7 +8731,7 @@ index ad8d88a..a5cd391 100644
  CItemManager g_ItemManager;
  
  CItemManager::CItemManager() : CBaseManager("ItemManager", true, true)
-@@ -50,6 +57,9 @@ bool CItemManager::Init()
+@@ -50,6 +58,9 @@ bool CItemManager::Init()
  		return false;
  	}
  
@@ -8415,7 +8741,7 @@ index ad8d88a..a5cd391 100644
  	return true;
  }
  
-@@ -162,13 +172,31 @@ bool CItemManager::LoadRewards()
+@@ -162,13 +173,31 @@ bool CItemManager::LoadRewards()
  								rewardItem.selectID = rewardSelectID++;
  
  							rewardItem.itemID = stoi(iItem.key());
@@ -8448,7 +8774,7 @@ index ad8d88a..a5cd391 100644
  					reward.randomItems.push_back(rewardItemsRandom);
  				}
  			}
-@@ -411,6 +439,23 @@ bool CItemManager::KVToJson()
+@@ -411,6 +440,23 @@ bool CItemManager::KVToJson()
  	return true;
  }
  
@@ -8472,7 +8798,7 @@ index ad8d88a..a5cd391 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,15 +657,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -612,15 +658,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
  		break;
  	case ItemPacketType::WeaponAssem:
@@ -8492,7 +8818,7 @@ index ad8d88a..a5cd391 100644
  		break;
  	}
  	case ItemPacketType::ReqTattooEquip:
-@@ -658,14 +706,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -658,14 +707,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	case ItemPacketType::LockItem:
  		OnLockItemRequest(user, msg);
  		break;
@@ -8525,7 +8851,7 @@ index ad8d88a..a5cd391 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +749,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +750,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -8540,7 +8866,7 @@ index ad8d88a..a5cd391 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -712,6 +786,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +787,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		return ITEM_ADD_DB_ERROR;
  
  	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
@@ -8548,7 +8874,7 @@ index ad8d88a..a5cd391 100644
  
  	if (itemWithSameID.m_nItemID)
  	{
-@@ -737,11 +812,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -737,11 +813,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	else if (duration)
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
@@ -8565,7 +8891,7 @@ index ad8d88a..a5cd391 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -761,8 +839,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -761,8 +840,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  			CUserInventoryItem item;
  
@@ -8577,7 +8903,7 @@ index ad8d88a..a5cd391 100644
  
  			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
  				return ITEM_ADD_DB_ERROR;
-@@ -770,7 +849,11 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -770,7 +850,11 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  		// update client inventory
  		if (user)
@@ -8589,7 +8915,7 @@ index ad8d88a..a5cd391 100644
  
  		return ITEM_ADD_SUCCESS;
  	}
-@@ -944,8 +1027,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -944,8 +1028,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	CUserInventoryItem item;
  	vector<CUserInventoryItem> items;
  
@@ -8601,7 +8927,7 @@ index ad8d88a..a5cd391 100644
  
  	// add new item to db
  	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
-@@ -1020,13 +1104,31 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1020,13 +1105,31 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  	g_UserDatabase.CreateTransaction();
  
@@ -8633,7 +8959,7 @@ index ad8d88a..a5cd391 100644
  
  		int itemStatus = 1;
  		int itemInUse = 1;
-@@ -1043,6 +1145,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1043,6 +1146,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  		if (duration < 0)
  			duration = 0;
@@ -8641,7 +8967,7 @@ index ad8d88a..a5cd391 100644
  
  		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  		if (itemID == 166) // PasswordBox
-@@ -1135,7 +1238,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1135,7 +1239,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  				itemInUse = 1;
  
  				CUserInventoryItem item;
@@ -8650,7 +8976,7 @@ index ad8d88a..a5cd391 100644
  			}
  
  			continue;
-@@ -1364,8 +1467,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1468,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -8661,7 +8987,7 @@ index ad8d88a..a5cd391 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1433,6 +1536,14 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1433,6 +1537,14 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  		return ITEM_USE_WRONG_ITEM;
  	}
  
@@ -8676,7 +9002,7 @@ index ad8d88a..a5cd391 100644
  	if (className == "LotteryKeyItem")
  	{
  		int openedDecoderCount = g_LuckyItemManager.OpenItemBox(user, item.m_nItemID, additionalArg);
-@@ -1450,14 +1561,21 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1450,14 +1562,21 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  
  	switch (item.m_nItemID)
  	{
@@ -8700,7 +9026,7 @@ index ad8d88a..a5cd391 100644
  		break;
  	}
  	default:
-@@ -1798,8 +1916,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1798,8 +1917,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -8711,7 +9037,7 @@ index ad8d88a..a5cd391 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2060,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2061,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -8720,7 +9046,7 @@ index ad8d88a..a5cd391 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,27 +2157,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2158,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -8859,7 +9185,7 @@ index ad8d88a..a5cd391 100644
  		int totalExp = 0;
  
  		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
-@@ -2068,40 +2285,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+@@ -2068,40 +2286,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
  
  		for (auto& i : items)
  		{
@@ -8914,7 +9240,7 @@ index ad8d88a..a5cd391 100644
  		if (targetItem.m_nEnhancementExp > 0)
  		{
  			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
-@@ -2366,7 +2569,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2366,7 +2570,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  		for (int i = 0; i < EXPMaterialCount; i++)
  		{
  			CUserInventoryItem item;
@@ -8923,7 +9249,7 @@ index ad8d88a..a5cd391 100644
  			if (!item.m_nSlot)
  			{
  				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
-@@ -2378,52 +2581,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2378,52 +2582,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  			int unk = msg->ReadUInt8();
  		}
  
@@ -8977,7 +9303,7 @@ index ad8d88a..a5cd391 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2751,7 +2909,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2751,7 +2910,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		if (weaponCategory != 11 && (weaponCategory < 1 || weaponCategory > 6) || partCategory != 13)
  			return false;
  
@@ -8999,7 +9325,7 @@ index ad8d88a..a5cd391 100644
  		switch (partID)
  		{
  		case 0:
-@@ -2779,6 +2951,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2779,6 +2952,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
  		break;
  	}
@@ -9009,7 +9335,7 @@ index ad8d88a..a5cd391 100644
  	default:
  		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
  		break;
-@@ -2859,6 +3034,133 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +3035,134 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -9024,6 +9350,7 @@ index ad8d88a..a5cd391 100644
 +	// A retired item has no row in Item.csv any more, so it isn't removed through RemoveItem (its Item.csv lookups throw
 +	// for a missing row: every login of an account that had it stopped the server, 2026-11-29): its inventory slot is
 +	// emptied directly. Nothing here may stop a login.
++	CustomItems::OnUserLogin(user); // the mods' items: first, the ones of mods that are off have no row any more
 +	Crafting::FixPartTiers(user); // parts that no longer fit their weapon (crafting.h PartFits) back to the inventory
 +
 +	for (auto& retired : g_pServerConfig->defUser.retiredItems)
@@ -9143,7 +9470,7 @@ index ad8d88a..a5cd391 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3176,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3178,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -9155,7 +9482,7 @@ index ad8d88a..a5cd391 100644
  	if (expiryNotices.size())
  	{
  		g_PacketManager.SendUMsgExpiryNotice(user->GetExtendedSocket(), expiryNotices);
-@@ -2893,9 +3200,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
+@@ -2893,9 +3202,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
  	int rewardSelectID = msg->ReadUInt32();
  	int rewardID = msg->ReadUInt32();
  
@@ -11546,14 +11873,15 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..7d84e5a 100644
+index 0defb02..f268965 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
-@@ -1,10 +1,18 @@
+@@ -1,10 +1,19 @@
 +#include <map>
 +#include <set>
  #include "packetmanager.h"
 +#include "custommaps.h"
++#include "customitems.h"
 +#include "crafting.h"
 +#include "inventorylimits.h"
 +#include "usermanager.h"
@@ -11568,7 +11896,7 @@ index 0defb02..7d84e5a 100644
  
  #include "common/net/netdefs.h"
  #include "common/utils.h"
-@@ -243,6 +251,19 @@ CBinMetadata* CPacketManager::LoadBinaryMetadata(const char* fileName, bool zip)
+@@ -243,6 +252,29 @@ CBinMetadata* CPacketManager::LoadBinaryMetadata(const char* fileName, bool zip)
  
  	fclose(f);
  
@@ -11585,10 +11913,20 @@ index 0defb02..7d84e5a 100644
 +		memcpy(buffer, text.data(), size);
 +	}
 +
++	// and their weapons and looks among the game's items
++	if (!strcmp(fileName, "Item.csv"))
++	{
++		string text = CustomItems::Merge(string((const char*)buffer, size));
++		free(buffer);
++		result = size = text.size();
++		buffer = malloc(size);
++		memcpy(buffer, text.data(), size);
++	}
++
  	if (zip)
  	{
  		// create zip and get stream data
-@@ -313,8 +334,31 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
+@@ -313,8 +345,31 @@ void CPacketManager::SendUMsgNoticeMsgBoxToUuid(IExtendedSocket* socket, const s
  	socket->Send(msg);
  }
  
@@ -11620,7 +11958,7 @@ index 0defb02..7d84e5a 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  	msg->WriteUInt8(UMsgPacketType::ServerNoticeMessageInChat);
-@@ -372,7 +416,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -372,7 +427,7 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  
  	msg->WriteUInt16(notice.id + 10000);
  	msg->WriteUInt8(notice.type);
@@ -11629,7 +11967,7 @@ index 0defb02..7d84e5a 100644
  	msg->WriteUInt32(notice.startDate);
  	msg->WriteUInt32(notice.endDate);
  	msg->WriteString(notice.name);
-@@ -381,8 +425,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
+@@ -381,8 +436,26 @@ void CPacketManager::SendUMsgNotice(IExtendedSocket* socket, const Notice_s& not
  	socket->Send(msg);
  }
  
@@ -11657,7 +11995,7 @@ index 0defb02..7d84e5a 100644
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
  	msg->BuildHeader();
  
-@@ -398,12 +460,16 @@ void CPacketManager::SendUMsgExpiryNotice(IExtendedSocket* socket, const vector<
+@@ -398,12 +471,16 @@ void CPacketManager::SendUMsgExpiryNotice(IExtendedSocket* socket, const vector<
  	socket->Send(msg);
  }
  
@@ -11676,7 +12014,7 @@ index 0defb02..7d84e5a 100644
  	{
  		msg->WriteUInt8(inGame ? UMsgPacketType::RewardInGameNoticeMsgLocalized : UMsgPacketType::RewardNoticeMsgLocalized);
  	}
-@@ -507,6 +573,58 @@ void CPacketManager::SendUMsgRewardNotice(IExtendedSocket* socket, const RewardN
+@@ -507,6 +584,58 @@ void CPacketManager::SendUMsgRewardNotice(IExtendedSocket* socket, const RewardN
  	socket->Send(msg);
  }
  
@@ -11735,7 +12073,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendUMsgRewardSelect(IExtendedSocket* socket, Reward* reward)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::UMsg);
-@@ -532,6 +650,8 @@ void CPacketManager::SendUMsgRewardSelect(IExtendedSocket* socket, Reward* rewar
+@@ -532,6 +661,8 @@ void CPacketManager::SendUMsgRewardSelect(IExtendedSocket* socket, Reward* rewar
  			msg->WriteUInt16(0);
  		}
  		msg->WriteUInt8(0);
@@ -11744,7 +12082,7 @@ index 0defb02..7d84e5a 100644
  	}
  
  	msg->WriteString(reward->title); // reward title
-@@ -568,6 +688,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
+@@ -568,6 +699,21 @@ void CPacketManager::SendServerList(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -11766,7 +12104,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendStatistic(IExtendedSocket* socket)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Statistic);
-@@ -577,18 +712,51 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
+@@ -577,18 +723,51 @@ void CPacketManager::SendStatistic(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -11820,7 +12158,7 @@ index 0defb02..7d84e5a 100644
  		msg->WriteUInt16(0); // items count
  
  		for (int i = itemStart; i < itemsToSend; i++)
-@@ -654,9 +822,12 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -654,9 +833,12 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  					buf.writeUInt16_LE(0);
  				}
  
@@ -11836,7 +12174,7 @@ index 0defb02..7d84e5a 100644
  			}
  
  			if ((buf.getBuffer().size() + msg->GetData().getBuffer().size()) > PACKET_MAX_SIZE)
-@@ -671,7 +842,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
+@@ -671,7 +853,7 @@ void CPacketManager::SendInventoryAdd(IExtendedSocket* socket, const vector<CUse
  			buf.clear();
  		}
  
@@ -11845,7 +12183,7 @@ index 0defb02..7d84e5a 100644
  		msg->SetOverride(true);
  		msg->WriteUInt16(itemSent);
  		msg->SetOverride(false);
-@@ -696,6 +867,42 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
+@@ -696,6 +878,42 @@ void CPacketManager::SendInventoryRemove(IExtendedSocket* socket, const vector<C
  		msg->WriteUInt8(0);
  	}
  	socket->Send(msg);
@@ -11888,7 +12226,7 @@ index 0defb02..7d84e5a 100644
  }
  
  void CPacketManager::SendVersion(IExtendedSocket* socket, int result)
-@@ -892,7 +1099,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
+@@ -892,7 +1110,7 @@ void CPacketManager::SendMetadataUnk8(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -11897,7 +12235,7 @@ index 0defb02..7d84e5a 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -934,11 +1141,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
+@@ -934,11 +1152,30 @@ void CPacketManager::SendMetadataItemBox(IExtendedSocket* socket, const vector<I
  
  	msg->WriteUInt8(kPacket_Metadata_ItemBox);
  
@@ -11930,7 +12268,7 @@ index 0defb02..7d84e5a 100644
  		msg->WriteUInt32(i.itemBoxItemID);
  		msg->WriteUInt32(i.itemId);
  		msg->WriteInt16(-1);
-@@ -1241,6 +1467,22 @@ void CPacketManager::SendMetadataZBCompetitive(IExtendedSocket* socket)
+@@ -1241,6 +1478,22 @@ void CPacketManager::SendMetadataZBCompetitive(IExtendedSocket* socket)
  
  void CPacketManager::SendMetadataUnk43(IExtendedSocket* socket)
  {
@@ -11953,7 +12291,7 @@ index 0defb02..7d84e5a 100644
  	if (!m_pUnk43)
  		return;
  
-@@ -1625,7 +1867,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
+@@ -1625,7 +1878,7 @@ void CPacketManager::SendMetadataUnk64(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -11962,7 +12300,7 @@ index 0defb02..7d84e5a 100644
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Metadata);
  	msg->BuildHeader();
-@@ -1819,43 +2061,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
+@@ -1819,43 +2072,63 @@ void CPacketManager::SendItemEquipTattoo(IExtendedSocket* socket)
  	socket->Send(msg);
  }
  
@@ -12046,7 +12384,7 @@ index 0defb02..7d84e5a 100644
  
  	socket->Send(msg);
  }
-@@ -1974,6 +2236,64 @@ void CPacketManager::SendItemPartCheck(IExtendedSocket* socket, int slot, int pa
+@@ -1974,6 +2247,64 @@ void CPacketManager::SendItemPartCheck(IExtendedSocket* socket, int slot, int pa
  	socket->Send(msg);
  }
  
@@ -12111,7 +12449,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendItemGachapon(IExtendedSocket* socket, int gachaponItem)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Item);
-@@ -2036,6 +2356,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2036,6 +2367,12 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(0);
  
@@ -12124,7 +12462,7 @@ index 0defb02..7d84e5a 100644
  	// room info
  	msg->WriteUInt32(lFlag);
  	msg->WriteUInt32(hFlag);
-@@ -2231,26 +2557,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
+@@ -2231,26 +2568,82 @@ void BuildRoomInfo(CSendPacket* msg, IRoom* room, int lFlag, int hFlag)
  	}
  }
  
@@ -12214,7 +12552,7 @@ index 0defb02..7d84e5a 100644
  
  	socket->Send(msg);
  }
-@@ -2732,7 +3114,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
+@@ -2732,7 +3125,7 @@ void WriteSettings(CSendPacket* msg, CRoomSettings* newSettings, int low, int lo
  		}
  	}
  	if (lowMidFlag & ROOM_LOWMID_VOXEL) {
@@ -12223,7 +12561,7 @@ index 0defb02..7d84e5a 100644
  		if (newSettings->voxelFlag & VOXELFLAG_ID) {
  			msg->WriteString(newSettings->voxel_id);
  		}
-@@ -2934,7 +3316,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
+@@ -2934,7 +3327,7 @@ void CPacketManager::SendRoomCreateAndJoin(IExtendedSocket* socket, IRoom* roomI
  	msg->WriteUInt8((unsigned int)roomInfo->GetUsers().size());
  	for (auto user : roomInfo->GetUsers())
  	{
@@ -12232,7 +12570,7 @@ index 0defb02..7d84e5a 100644
  
  		msg->WriteUInt32(user->GetID());
  		msg->WriteUInt32(0);
-@@ -2972,7 +3354,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
+@@ -2972,7 +3365,7 @@ void CPacketManager::SendRoomPlayerJoin(IExtendedSocket* socket, IUser* user, Ro
  	msg->WriteUInt32(0);
  	msg->WriteString(user->GetUsername());
  
@@ -12241,7 +12579,7 @@ index 0defb02..7d84e5a 100644
  
  	// user network info
  	msg->WriteUInt8(num);
-@@ -3044,6 +3426,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
+@@ -3044,6 +3437,62 @@ void CPacketManager::SendRoomSetHost(IExtendedSocket* socket, IUser* user)
  	socket->Send(msg);
  }
  
@@ -12304,7 +12642,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3551,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3113,12 +3562,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -12333,7 +12671,7 @@ index 0defb02..7d84e5a 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3596,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3607,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -12346,7 +12684,7 @@ index 0defb02..7d84e5a 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3623,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3634,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -12368,7 +12706,7 @@ index 0defb02..7d84e5a 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +4096,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +4107,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -12394,7 +12732,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +4141,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4152,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -12403,7 +12741,7 @@ index 0defb02..7d84e5a 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6551,93 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6562,93 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -12497,7 +12835,7 @@ index 0defb02..7d84e5a 100644
  void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6748,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+@@ -6186,9 +6759,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -20605,10 +20943,10 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..1464dba
+index 0000000..d2e8f39
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1746 @@
+@@ -0,0 +1,1753 @@
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
 +#include "familynet.h"
@@ -20618,6 +20956,7 @@ index 0000000..1464dba
 +#include "redeemcodes.h"
 +#include "warbondmanager.h"
 +#include "custommaps.h"
++#include "customitems.h"
 +#include "accountswitch.h"
 +#include "friendnet.h"
 +#include "moderewards.h"
@@ -20854,12 +21193,18 @@ index 0000000..1464dba
 +		bool mine = g_LastMatchOptions.filterOwner == g_LastMatchHostID;
 +		result["weaponFilter"] = WeaponFilterMatch(g_LastMatchHostID, mine ? g_LastMatchOptions.allowFilter : 0, mine ? g_LastMatchOptions.banFilter : 0);
 +	}
++	else if (req.method == "GET" && req.path == "/api/moditems")
++	{
++		// for botassist.asi in the host's game: the characters, accessories and pets of the mods the players have on
++		result = CustomItems::Worn();
++	}
 +	else if (req.method == "GET" && req.path == "/api/questtexts")
 +	{
 +		// for botassist.asi: the medals' offline conditions replace the game's texts in My Info's Medals tab
 +		result = g_MedalManager.QuestTexts();
 +		result.update(g_MissionManager.TextOverrides()); // the tutorial's rewards, the Point Coupon (Data/GameTexts.json)
 +		result.update(CustomMaps::Texts()); // the names of the maps of the player's mods
++		result.update(CustomItems::Texts()); // and of their weapons and looks
 +		result.update(RewardBoxes::Texts()); // the reward boxes' names and contents (Data/RewardBoxes.json)
 +		result.update(SupplyBoxes::Texts()); // what the supply boxes give a day (Data/SupplyBoxes.json)
 +		result.update(Crafting::Texts());    // the blueprints' odds and fees (Data/Crafting.json)
@@ -26165,7 +26510,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..9ea8aa3 100644
+index b7b0aaa..9ce26e9 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,80 @@
@@ -26258,24 +26603,27 @@ index b7b0aaa..9ea8aa3 100644
  #include "manager/clanmanager.h"
  #include "manager/rankmanager.h"
  #include "manager/voxelmanager.h"
-@@ -21,6 +98,7 @@
+@@ -21,6 +98,8 @@
  #include "common/utils.h"
  
  #include "csvtable.h"
 +#include "manager/custommaps.h"
++#include "manager/customitems.h"
  #include "serverconfig.h"
  #include "servercommands.h"
  #ifdef USE_GUI
-@@ -70,7 +148,7 @@ bool CServerInstance::Init()
+@@ -69,8 +148,8 @@ bool CServerInstance::Init()
+ 		return false;
  	}
  
- 	g_pItemTable = new CCSVTable("Data/Item.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams(), true);
+-	g_pItemTable = new CCSVTable("Data/Item.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams(), true);
 -	g_pMapListTable = new CCSVTable("Data/MapList.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams());
++	g_pItemTable = new CCSVTable("Data/Item.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams(), true, "", CustomItems::Merge);
 +	g_pMapListTable = new CCSVTable("Data/MapList.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams(), false, CustomMaps::Rows());
  	g_pGameModeListTable = new CCSVTable("Data/GameModeList.csv", rapidcsv::LabelParams(0, 0), rapidcsv::SeparatorParams(), rapidcsv::ConverterParams(true), rapidcsv::LineReaderParams());
  
  	if (!Manager().InitAll() ||
-@@ -100,13 +178,32 @@ bool CServerInstance::Init()
+@@ -100,13 +179,32 @@ bool CServerInstance::Init()
  		return false;
  	}
  
@@ -26309,7 +26657,7 @@ index b7b0aaa..9ea8aa3 100644
  
  	m_bIsServerActive = true;
  
-@@ -222,11 +319,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -222,11 +320,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -26321,7 +26669,7 @@ index b7b0aaa..9ea8aa3 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +330,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +331,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -26333,7 +26681,7 @@ index b7b0aaa..9ea8aa3 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +344,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +345,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -26350,7 +26698,7 @@ index b7b0aaa..9ea8aa3 100644
  	}
  }
  
-@@ -305,7 +402,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +403,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -26365,7 +26713,7 @@ index b7b0aaa..9ea8aa3 100644
  
  		// TODO: ignore empty line?
  
-@@ -351,6 +454,12 @@ void CServerInstance::OnEvent()
+@@ -351,6 +455,12 @@ void CServerInstance::OnEvent()
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
@@ -26378,7 +26726,7 @@ index b7b0aaa..9ea8aa3 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +471,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +472,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -26388,7 +26736,7 @@ index b7b0aaa..9ea8aa3 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +486,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +487,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -26398,7 +26746,7 @@ index b7b0aaa..9ea8aa3 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +514,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +515,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -26412,7 +26760,7 @@ index b7b0aaa..9ea8aa3 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +536,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +537,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -26424,7 +26772,7 @@ index b7b0aaa..9ea8aa3 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -450,6 +577,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +578,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;

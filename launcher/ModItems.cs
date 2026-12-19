@@ -1,0 +1,448 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace CsnzLauncher
+{
+    // ------------------------------------------------------------ what the mods add, as items of the game
+    // Every weapon, character, accessory and pet of the mods that are on gets a row of Item.csv of its own, copied from an item
+    // of the game: it's in the inventory with its name and picture, it's equipped there, and the buy menu (which lists what the
+    // player owns) sells it. Three places take it:
+    //   - the server: Data\CustomItems.json (manager/customitems.cpp), the rows, the texts, and every number ever given;
+    //   - botassist, from the archive: csnzmods/items.json (mod_items.inl), which item is which weapon or look of a mod.json;
+    //   - the game, from the archive: the items' pictures, and the game's table of accessories with ours after it.
+    // An item's number comes from its id, so the same mod has the same numbers on every PC (but for a rare clash).
+    public static partial class Mods
+    {
+        const int MaxItems = 1500, ClassCell = 7;
+        static readonly int[][] ItemNumbers = { new[] { 6161, 7000 }, new[] { 7219, 8000 }, new[] { 1057, 2000 } }; // free in Item.csv
+        static string ItemsFile => Path.Combine(Paths.ServerBin, "Data", "CustomItems.json");
+        // mod.json's "carrier" -> the game's item (botassist custom_guns.inl, g_cgCarriers)
+        static readonly Dictionary<string, int> CarrierItems = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase)
+        {
+            { "glock18", 3 }, { "usp", 6 }, { "p228", 2 }, { "deagle", 4 }, { "fiveseven", 5 }, { "elite", 1 }, { "m3", 7 }, { "xm1014", 8 }, { "tmp", 9 },
+            { "mac10", 10 }, { "p90", 11 }, { "mp5", 12 }, { "mp5navy", 12 }, { "ump45", 13 }, { "famas", 20 }, { "galil", 23 }, { "ak47", 21 }, { "m4a1", 15 },
+            { "aug", 16 }, { "sg552", 19 }, { "scout", 17 }, { "awp", 14 }, { "sg550", 18 }, { "g3sg1", 22 }, { "m249", 24 }, { "hegrenade", 31 }, { "grenade", 31 },
+            { "knife", 161 },
+        };
+
+        class ItemInfo
+        {
+            public string Kind = "", Id = "", Title = "", About = "", Like = "", Place = "", View = "", Player = "";
+            public int Base, Number; // the item of the game it's copied from, its own
+            public Mod Mod;
+            public string Icon;      // the mod's own picture of it
+            public bool Native;      // an accessory of the game's: the game itself puts it on
+            public string Res => "csnzmod" + Number.ToString(CultureInfo.InvariantCulture);
+        }
+
+        static IEnumerable<Dictionary<string, object>> Entries(Mod m, string key) =>
+            m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable l && !(all is string)
+                ? l.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();
+
+        static bool Is(Dictionary<string, object> d, string key, bool value) => d.TryGetValue(key, out var v) && v is bool b && b == value;
+
+        // a row of the table by its commas (some cells are quoted and have commas inside)
+        static string[] Cells(string row)
+        {
+            var cells = new List<string>();
+            int from = 0;
+            bool quoted = false;
+            for (int i = 0; i <= row.Length; i++)
+                if (i == row.Length || (row[i] == ',' && !quoted))
+                {
+                    cells.Add(row.Substring(from, i - from));
+                    from = i + 1;
+                }
+                else if (row[i] == '"')
+                    quoted = !quoted;
+            return cells.ToArray();
+        }
+
+        static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Logger log)
+        {
+            var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
+            var classes = rows.Values.Where(r => r[4] == "7").GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
+            void Add(Mod m, Dictionary<string, object> d, ItemInfo i)
+            {
+                i.Mod = m;
+                i.Id = Str(d, "id", 60).ToLowerInvariant();
+                i.Title = Clean(Str(d, "name", 60).Length > 0 ? Str(d, "name", 60) : i.Id);
+                var about = Clean(Str(d, "description", 300));
+                i.About = (about.Length > 0 ? about + " " : "") + "(From the mod " + Clean(m.Name) + ")";
+                if (i.Id.Length == 0 || Is(d, "item", false) || !rows.ContainsKey(i.Base))
+                    return;
+                var icon = Str(d, "icon", 120).Replace('\\', '/');
+                if (icon.Length > 0)
+                {
+                    var file = Path.GetFullPath(Path.Combine(m.Folder, icon));
+                    if (Regex.IsMatch(icon, @"\.(png|jpe?g)$", RegexOptions.IgnoreCase) && file.StartsWith(m.Folder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) && File.Exists(file))
+                        i.Icon = file;
+                    else
+                        log("Mod " + m.Name + ": the icon of " + i.Id + " (" + icon + ") has to be a .png or .jpg inside the mod's folder.");
+                }
+                found[i.Kind + ":" + i.Id] = i;
+            }
+            foreach (var m in mods.OrderBy(m => Path.GetFileName(m.Folder), StringComparer.Ordinal))
+            {
+                foreach (var d in Entries(m, "weapons"))
+                {
+                    var carrier = Str(d, "carrier", 40).ToLowerInvariant();
+                    if (carrier.StartsWith("weapon_"))
+                        carrier = carrier.Substring(7);
+                    if (carrier.Length == 0)
+                        carrier = "knife";
+                    if (!CarrierItems.TryGetValue(carrier, out int item) || Str(d, "viewModel", 120).Length == 0)
+                        continue; // (botassist leaves it out too, and says why)
+                    Add(m, d, new ItemInfo { Kind = item == 161 ? "knife" : "gun", Base = item, View = Slash(Str(d, "viewModel", 120)), Player = Slash(Str(d, "playerModel", 120)) });
+                }
+                foreach (var d in Entries(m, "characters"))
+                {
+                    var team = Str(d, "team", 10).ToLowerInvariant();
+                    if (!classes.TryGetValue(Str(d, "class", 40).ToLowerInvariant(), out int item))
+                        item = team == "t" || team == "terrorist" || team == "terrorists" ? 42 : 51; // Leet, GIGN
+                    Add(m, d, new ItemInfo { Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)) });
+                }
+                foreach (var d in Entries(m, "accessories"))
+                {
+                    var place = Str(d, "place", 10).ToLowerInvariant();
+                    place = place == "back" || place == "body" ? place : "head";
+                    Add(m, d, new ItemInfo { Kind = "accessory", Place = place, Base = 489, Player = Slash(Str(d, "model", 120)), Native = !Is(d, "native", false) });
+                }
+                foreach (var d in Entries(m, "pets"))
+                {
+                    // one that fights is a weapon of the Equipment, the others go with the rest of what one wears
+                    var kind = Str(d, "item", 20).ToLowerInvariant();
+                    bool arms = kind == "equipment" || (kind != "costume" && d.ContainsKey("shot"));
+                    Add(m, d, new ItemInfo { Kind = arms ? "pet" : "petcostume", Base = arms ? 31 : 8253, Player = Slash(Str(d, "model", 120)) });
+                }
+            }
+            if (found.Count > MaxItems)
+                log("Mods: only the first " + MaxItems + " of their " + found.Count + " items are in the inventory.");
+            return found.Values.OrderBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Id, StringComparer.Ordinal).Take(MaxItems).ToList();
+        }
+
+        static string Slash(string s) => s.Replace('\\', '/');
+        static string Clean(string s) => Regex.Replace(s, @"[\p{C}\s""]+", " ").Trim();
+
+        // the numbers they had, then new ones. "ids": every one ever given, "bases": the game's item in its place (the server puts
+        // it in the weapon sets of whoever had the mod's)
+        static void Number(List<ItemInfo> items, Dictionary<int, string[]> rows, out Dictionary<string, object> ids, out Dictionary<string, object> bases)
+        {
+            ids = new Dictionary<string, object>();
+            bases = new Dictionary<string, object>();
+            var used = new HashSet<int>(rows.Keys);
+            bool Ours(int n) => ItemNumbers.Any(r => n >= r[0] && n <= r[1]);
+            try
+            {
+                if (File.Exists(ItemsFile) && MiniJson.Parse(File.ReadAllText(ItemsFile, Encoding.UTF8)) is Dictionary<string, object> old &&
+                    old.TryGetValue("ids", out var o) && o is Dictionary<string, object> had)
+                {
+                    var was = old.TryGetValue("bases", out var b) ? b as Dictionary<string, object> : null;
+                    foreach (var kv in had)
+                    {
+                        int n = Convert.ToInt32(kv.Value);
+                        if (!Ours(n) || !used.Add(n))
+                            continue;
+                        ids[kv.Key] = n;
+                        var key = n.ToString(CultureInfo.InvariantCulture);
+                        if (was != null && was.TryGetValue(key, out var v))
+                            bases[key] = v;
+                    }
+                }
+            }
+            catch { } // (a damaged file: new numbers)
+            int room = ItemNumbers.Sum(r => r[1] - r[0] + 1);
+            int At(int i)
+            {
+                foreach (var r in ItemNumbers)
+                {
+                    if (i <= r[1] - r[0])
+                        return r[0] + i;
+                    i -= r[1] - r[0] + 1;
+                }
+                return 0;
+            }
+            foreach (var i in items)
+            {
+                var key = i.Kind + ":" + i.Id;
+                if (!ids.TryGetValue(key, out var has))
+                {
+                    uint h = 2166136261;
+                    foreach (char c in key)
+                        h = (h ^ c) * 16777619;
+                    int at = (int)(h % (uint)room), tries = 0;
+                    while (!used.Add(At(at)) && ++tries < room)
+                        at = (at + 1) % room;
+                    if (tries >= room) // every number was given once: those of the mods that aren't here any more are free again
+                    {
+                        var here = new HashSet<string>(items.Select(x => x.Kind + ":" + x.Id));
+                        var gone = ids.Keys.First(k => !here.Contains(k));
+                        has = ids[gone];
+                        ids.Remove(gone);
+                    }
+                    else
+                        has = At(at);
+                    ids[key] = has;
+                }
+                i.Number = Convert.ToInt32(has);
+                bases[i.Number.ToString(CultureInfo.InvariantCulture)] = i.Base;
+            }
+        }
+
+        static string ItemRow(ItemInfo i, string[] like)
+        {
+            var c = (string[])like.Clone();
+            c[0] = i.Number.ToString(CultureInfo.InvariantCulture);
+            c[1] = Regex.Replace(i.Title, @"[^ -~]|[,"";]", "").Trim();
+            c[2] = i.Res;
+            c[38] = c[39] = c[40] = c[41] = "0"; // nothing for taking it apart, no enhancement: it's given again at each login
+            if (i.Kind == "accessory")
+            {
+                c[3] = i.Place == "back" ? "BackCostume" : i.Place == "body" ? "PelvisCostume" : "HeadCostume";
+                c[46] = i.Place == "back" ? "1101" : i.Place == "body" ? "1102" : "1100";
+            }
+            return string.Join(",", c);
+        }
+
+        // ---- everything: the server's file, and what goes in the archive
+        static void PackItems(string game, List<Mod> mods, Dictionary<string, Item> files, Logger log)
+        {
+            var lines = File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2);
+            var rows = new Dictionary<int, string[]>();
+            foreach (var l in lines)
+            {
+                var c = Cells(l);
+                if (c.Length > 46 && int.TryParse(c[0], out int n) && !rows.ContainsKey(n))
+                    rows[n] = c;
+            }
+            var items = FindItems(mods, rows, log);
+            Number(items, rows, out var ids, out var bases);
+
+            if (items.Count > 0)
+                Pictures(game, items, rows, files, log);
+
+            // the server's. The characters' rows go before the game's: for an in-game class the game takes the last item it reads, so
+            // the real character keeps its own; for a weapon it takes the first, so the mods' go after
+            var texts = new Dictionary<string, object>();
+            foreach (var i in items)
+            {
+                texts["CSO_Item_Name_" + i.Res] = i.Title;
+                texts["CSO_Item_Desc_" + i.Res] = i.About;
+            }
+            List<object> Rows(bool characters) => items.Where(i => i.Kind == "character" == characters).Select(i => (object)ItemRow(i, rows[i.Base])).ToList();
+            var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases } });
+            File.WriteAllText(ItemsFile + ".new", json, new UTF8Encoding(false));
+            if (File.Exists(ItemsFile))
+                File.Delete(ItemsFile);
+            File.Move(ItemsFile + ".new", ItemsFile);
+            if (items.Count == 0)
+                return;
+
+            // botassist's
+            var list = items.Select(i => (object)new Dictionary<string, object>
+            {
+                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
+                { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
+                { "view", i.View }, { "player", i.Player },
+            }).ToList();
+            files["csnzmods/items.json"] = new Item
+            { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list } })) };
+            log("Mods: " + items.Count + " items for the inventory.");
+        }
+
+        // the game's name of a thing, from its model's file: models/v_rpg7.mdl is rpg7
+        static string NameOf(string model) => Regex.Replace(model.Split('/').Last().ToLowerInvariant(), @"^[vpw]_|\.mdl$", "");
+
+        static void Pictures(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
+        {
+            const string Costumes = "models/costume/costume.csv";
+            string Basket(string name) => "gfx/vgui/basket/" + name + ".tga";
+            var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                var ask = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Costumes };
+                foreach (var i in items)
+                {
+                    ask.Add(Basket(rows[i.Base][2]));
+                    foreach (var model in new[] { i.Player, i.View }.Where(m => m.Length > 0))
+                        if (Regex.IsMatch(NameOf(model), @"^[a-z0-9_\-]{1,60}$"))
+                            ask.Add(Basket(NameOf(model)));
+                }
+                // the accessories' pictures go by the name of their item, not of their model
+                StudioSamples.Extract(game, temp, new[] { Costumes });
+                var csv = Path.Combine(temp, Costumes);
+                var costumes = File.Exists(csv) ? File.ReadAllText(csv, Latin) : "";
+                var known = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // model -> its row, the first
+                foreach (var l in costumes.Split('\n').Select(l => l.Trim().Split(',')).Where(l => l.Length >= 7))
+                    if (!known.ContainsKey(l[1]))
+                        known[l[1]] = l;
+                var icons = new Dictionary<ItemInfo, List<string>>();
+                var kinds = rows.Values.GroupBy(r => r[2], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First()[4], StringComparer.OrdinalIgnoreCase);
+                foreach (var i in items)
+                {
+                    var names = new List<string>();
+                    if (i.Kind == "accessory" && known.TryGetValue(NameOf(i.Player), out var row))
+                    {
+                        if (int.TryParse(row[0], out int n) && rows.TryGetValue(n, out var c))
+                            names.Add(c[2]);
+                    }
+                    else if (i.Kind != "accessory")
+                        // (a character isn't the weapon with its name, nor a grenade the rifle)
+                        names.AddRange(new[] { i.Player, i.View }.Where(m => m.Length > 0).Select(NameOf).Where(n => i.Kind.StartsWith("pet") ||
+                            (kinds.TryGetValue(n, out var kind) ? kind == "7" == (i.Kind == "character") && kind == "6" == (i.Base == 31) : i.Kind != "character" && i.Base != 31)));
+                    foreach (var n in names)
+                        ask.Add(Basket(n));
+                    icons[i] = names;
+                }
+                StudioSamples.Extract(game, temp, ask.Where(n => Regex.IsMatch(n, @"^[ -~]{1,120}$")));
+
+                var more = new StringBuilder();
+                foreach (var i in items)
+                {
+                    var carrier = rows[i.Base][2];
+                    // a weapon or a character has its carrier's picture when there's none of its own; the rest, a plain card
+                    i.Like = icons[i].FirstOrDefault(n => File.Exists(Path.Combine(temp, Basket(n)))) ?? "";
+                    var file = i.Like.Length > 0 ? Path.Combine(temp, Basket(i.Like)) : null;
+                    if (file == null && (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "character"))
+                        file = Path.Combine(temp, Basket(carrier));
+                    if (i.Like.Length == 0)
+                        i.Like = carrier;
+                    var name = Basket(i.Res);
+                    files[name] = new Item { Name = name, Bytes = Card(file, i, Path.Combine(temp, Basket(carrier))) };
+                    if (i.Kind != "accessory")
+                        continue;
+                    // the game puts on by itself only its own accessories: each needs its place on every character, in a table we don't make
+                    if (i.Native && i.Player.StartsWith("models/costume/", StringComparison.OrdinalIgnoreCase) && known.TryGetValue(NameOf(i.Player), out var own))
+                    {
+                        var c = (string[])own.Clone();
+                        c[0] = i.Number.ToString(CultureInfo.InvariantCulture);
+                        c[3] = c[5] = "0"; // (not part of a set)
+                        more.Append(string.Join(",", c)).Append("\r\n");
+                        // (it goes where the game has it: the row of the item has to say the same)
+                        i.Place = c[2] == "1" ? "back" : c[2] == "2" ? "body" : c[2] == "0" ? "head" : i.Place;
+                    }
+                    else
+                        i.Native = false;
+                }
+                if (more.Length > 0)
+                    files["models/costume/csnzmod_costume.csv"] = new Item
+                    {
+                        Name = "models/costume/csnzmod_costume.csv",
+                        Bytes = Latin.GetBytes(costumes.TrimEnd('\r', '\n') + "\r\n" + more),
+                    };
+            }
+            finally { try { Directory.Delete(temp, true); } catch { } }
+        }
+
+        // ---- the item's picture: the mod's, or the game's of the same thing with its name under it
+        static byte[] Card(string file, ItemInfo i, string sizeOf)
+        {
+            int w = 235, h = 81;
+            using (var size = Tga(sizeOf))
+                if (size != null && size.Width <= 512 && size.Height <= 512)
+                { w = size.Width; h = size.Height; }
+            using (var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb))
+            {
+                using (var g = Graphics.FromImage(bmp))
+                {
+                    g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                    g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                    g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                    bool own = i.Icon != null, drawn = false;
+                    using (var src = own ? Photo(i.Icon) : Tga(file))
+                        if (src != null)
+                        {
+                            float k = Math.Min((float)w / src.Width, (float)h / src.Height);
+                            g.DrawImage(src, (w - src.Width * k) / 2, (h - src.Height * k) / 2, src.Width * k, src.Height * k);
+                            drawn = true;
+                        }
+                    if (!drawn)
+                        using (var back = new LinearGradientBrush(new Rectangle(0, 0, w, h), Color.FromArgb(40, 74, 70), Color.FromArgb(14, 20, 22), 60f))
+                            g.FillRectangle(back, 0, 0, w, h);
+                    if (!own || !drawn)
+                        using (var font = new Font("Segoe UI", drawn ? 10 : w < 100 ? 11 : 15, FontStyle.Bold, GraphicsUnit.Pixel))
+                        using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
+                        using (var shade = new SolidBrush(Color.FromArgb(190, 0, 0, 0)))
+                        {
+                            float strip = !drawn ? h : w < 100 ? 26 : 15;
+                            var at = new RectangleF(0, h - strip, w, strip);
+                            if (drawn)
+                                g.FillRectangle(shade, at);
+                            g.DrawString(i.Title, font, Brushes.White, at, format);
+                        }
+                }
+                var tga = new byte[18 + w * h * 4];
+                tga[2] = 2;
+                tga[12] = (byte)w; tga[13] = (byte)(w >> 8); tga[14] = (byte)h; tga[15] = (byte)(h >> 8);
+                tga[16] = 32; tga[17] = 8;
+                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                for (int y = 0; y < h; y++)
+                    Marshal.Copy(data.Scan0 + y * data.Stride, tga, 18 + (h - 1 - y) * w * 4, w * 4);
+                bmp.UnlockBits(data);
+                return tga;
+            }
+        }
+
+        static Bitmap Photo(string file)
+        {
+            try
+            {
+                if (new FileInfo(file).Length > 8 << 20)
+                    return null;
+                using (var from = new MemoryStream(File.ReadAllBytes(file)))
+                using (var src = Image.FromStream(from, false, false))
+                    return src.Width > 4096 || src.Height > 4096 ? null : new Bitmap(src);
+            }
+            catch { return null; }
+        }
+
+        // the game's pictures: 24 or 32 bits, plain or run-length
+        static Bitmap Tga(string file)
+        {
+            try
+            {
+                if (file == null || !File.Exists(file))
+                    return null;
+                var b = File.ReadAllBytes(file);
+                int w = b[12] | b[13] << 8, h = b[14] | b[15] << 8, n = b[16] / 8, at = 18 + b[0];
+                if ((b[2] != 2 && b[2] != 10) || (n != 3 && n != 4) || w < 1 || h < 1 || w > 2048 || h > 2048)
+                    return null;
+                var px = new byte[w * h * 4];
+                int left = 0, same = 0;
+                for (int i = 0; i < w * h; i++)
+                {
+                    if (b[2] == 10 && left == 0 && same == 0)
+                    {
+                        int c = b[at++];
+                        if (c >= 128) same = c - 127; else left = c + 1;
+                    }
+                    int y = (b[17] & 0x20) != 0 ? i / w : h - 1 - i / w, to = (y * w + i % w) * 4;
+                    px[to] = b[at]; px[to + 1] = b[at + 1]; px[to + 2] = b[at + 2];
+                    px[to + 3] = n == 4 ? b[at + 3] : (byte)255;
+                    if (same > 0) { if (--same == 0) at += n; }
+                    else
+                    {
+                        at += n;
+                        if (left > 0) left--;
+                    }
+                }
+                var bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.WriteOnly, PixelFormat.Format32bppArgb);
+                for (int y = 0; y < h; y++)
+                    Marshal.Copy(px, y * w * 4, data.Scan0 + y * data.Stride, w * 4);
+                bmp.UnlockBits(data);
+                return bmp;
+            }
+            catch { return null; }
+        }
+    }
+}

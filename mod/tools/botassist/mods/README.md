@@ -9,11 +9,34 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher makes a mod of it, with a `mod.json` ready to change. Ask their authors before you share that mod: the models and sounds are their work.
 
+## In the inventory
+
+Everything here is an item of the game, from the next time you press Play: in the inventory with its name and picture, in the weapon sets, and the weapons in the buy menu too, where each costs what its carrier does.
+
+| Here | In the game |
+| --- | --- |
+| a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set. You carry it or its carrier, not both |
+| a knife | a melee weapon |
+| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; `"class": "sas"` picks another |
+| an accessory | a costume for the head, the back or the pelvis (`place`) |
+| a pet with a `shot` | a weapon of the Equipment: buying it calls it to you, for free |
+| a pet without one | a pet costume |
+
+Any of them can have these too, none needed:
+
+- `"description"`: the text under its name.
+- `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, it has the game's picture of the same thing, or of its carrier, with its name.
+- `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
+
+An accessory that uses one of the game's own costume models is put on by the game itself, where the game wears it. `"native": false` places it with `offset` instead.
+
+An item's number comes from its `id`, so keep the `id` when you update the mod. With the mod off, its items leave the inventory; they come back with it.
+
 ## In a match
 
 | In the chat | |
 |---|---|
-| `/mods` | a menu with everything |
+| `/mods` | a menu with everything, whatever you have on in the inventory |
 | `/guns`, `/gun <id>` | guns and grenades |
 | `/looks`, `/look <id>` | characters, accessories and pets; choosing one again takes it off |
 

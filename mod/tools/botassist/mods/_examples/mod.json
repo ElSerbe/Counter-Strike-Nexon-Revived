@@ -2,10 +2,11 @@
   "name": "Examples",
   "author": "CSNZ Revived",
   "version": "1.0",
-  "description": "Weapons, accessories and a pet made only with files the game already has, to try out and to copy from. In a match, write /mods in the chat.",
+  "description": "Weapons, accessories and a pet made only with files the game already has, to try out and to copy from. They are in your inventory and in the buy menu.",
   "tags": ["example"],
 
-  // How to use this: turn the mod on, start a match, write /mods in the chat (or /gun <id>, /look <id>).
+  // How to use this: turn the mod on and press Play. Everything below is in your inventory, and the weapons in the buy menu.
+  // In a match, /mods in the chat has them all too (or /gun <id>, /look <id>).
   // Copy what you like into your own mod's mod.json, with another "id", and change it. The file is read again at each map.
   // Every setting is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
 

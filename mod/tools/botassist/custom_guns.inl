@@ -89,11 +89,13 @@ struct CgDef
     int reloadAnim = -1;
 };
 static std::vector<CgDef> g_cgDefs;
+static bool g_miKeep = false; // a purchase of ours (mod_items.inl): the choice stays
 
 struct CgPlayer
 {
     std::string name;                // whose choices these are
     std::string choice[CG_CARRIERS]; // by carrier: the gun's id ("": the game's own)
+    bool item[CG_CARRIERS] = {};     // chosen by buying its item (mod_items.inl): buying the plain carrier undoes it
     int def = -1;                    // the custom gun in hand now
     void* weapon = nullptr;
     int clip = -1, reload = 0;
@@ -1067,11 +1069,16 @@ static void CgChoose(void* e, int d, bool buy)
         g_cgPlayers[i].name = who;
     }
     g_cgPlayers[i].choice[g.carrier] = g.base.id;
+    g_cgPlayers[i].item[g.carrier] = false;
     bool has = SlotClass(e, c.slot) == c.cls;
     if (!has && Alive(e))
     {
         if (buy)
+        {
+            g_miKeep = true; // (the carrier itself, for this gun)
             BuyAs(e, c.item);
+            g_miKeep = false;
+        }
         else if (c.slot == 4 || FreeSlot(e, c.slot))
             GiveItem(PrivateOf(e), c.cls);
         has = SlotClass(e, c.slot) == c.cls;

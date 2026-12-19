@@ -47,6 +47,8 @@ struct ClPlayer
 {
     std::string name;
     std::string choice[CL_KINDS], knife;
+    int worn[CL_KINDS] = {}, wornKnife = 0; // mod_items.inl: the items on in the inventory
+    bool knifeItem = false;                 // the knife is an item's, not one of /mods
     int botLevel = -1;                  // a bot's, drawn once a map
     std::string ownKey, shownKey;       // the character the game gave them; ours on them now ("": none)
     float checkAt = 0, knifeAt = 0;
@@ -263,14 +265,16 @@ static void ClLoadChoices()
     fclose(f);
 }
 
+static bool MiFromItem(const ClPlayer& p, int kind); // mod_items.inl
+static bool MiCharacterWaits(const ClPlayer& p, unsigned char* pl);
 static void ClSaveChoices(const ClPlayer& p)
 {
     if (p.name.empty() || p.name.find_first_of("\t\r\n") != std::string::npos)
         return;
     ClPlayer& s = g_clSaved[p.name];
     for (int k = 0; k < CL_KINDS; k++)
-        s.choice[k] = p.choice[k];
-    s.knife = p.knife;
+        s.choice[k] = MiFromItem(p, k) ? "" : p.choice[k];
+    s.knife = p.knifeItem ? "" : p.knife;
     FILE* f = fopen(ClFile().c_str(), "wb");
     if (!f)
         return;
@@ -509,6 +513,8 @@ static void ClCharacterFrame(void* e, int i, bool human)
     int def = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
     if (def >= 0 && (!g_clDefs[def].ready || g_clDefs[def].kind != CL_CHARACTER))
         def = -1;
+    if (def >= 0 && MiCharacterWaits(p, (unsigned char*)PrivateOf(e)))
+        def = -1;
     if (def < 0 && p.shownKey.empty())
         return;
     ClInfoValueFn value = *(ClInfoValueFn*)(CL_INFO_VALUE + g_mpDelta);
@@ -553,6 +559,25 @@ static void ClBotChoices(ClPlayer& p)
     }
 }
 
+// someone else in that place: their own choices
+static void ClSeat(ClPlayer& p, const char* name, bool bot)
+{
+    if (!name || !*name || p.name == name)
+        return;
+    if (!g_clSavedRead)
+        ClLoadChoices();
+    for (auto& t : p.things)
+        ClTakeOff(t);
+    p = ClPlayer();
+    p.name = name;
+    auto saved = g_clSaved.find(p.name);
+    if (bot || saved == g_clSaved.end())
+        return;
+    for (int k = 0; k < CL_KINDS; k++)
+        p.choice[k] = saved->second.choice[k];
+    p.knife = saved->second.knife;
+}
+
 static void ClFrame()
 {
     static float last = 0;
@@ -580,20 +605,7 @@ static void ClFrame()
         }
         bool bot = (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT) != 0;
         const char* name = String(F<int>(Vars(e), EV_NETNAME));
-        if (name && *name && p.name != name)
-        {
-            for (auto& t : p.things)
-                ClTakeOff(t);
-            p = ClPlayer();
-            p.name = name;
-            auto saved = g_clSaved.find(p.name);
-            if (!bot && saved != g_clSaved.end())
-            {
-                for (int k = 0; k < CL_KINDS; k++)
-                    p.choice[k] = saved->second.choice[k];
-                p.knife = saved->second.knife;
-            }
-        }
+        ClSeat(p, name, bot);
         if (bot && p.botLevel != g_nav.level)
             ClBotChoices(p);
         bool human = Alive(e) && !pl[0x2166];
@@ -733,6 +745,7 @@ static void ClMenuKey(void* e, int i, int menu, int key)
         if (menu == 3)
         {
             p.knife.clear();
+            p.knifeItem = false;
             g_cw[i] = CwPlayer();
             ShPrintAs(e, 3, "Your knife is the game's own again, from the next time you draw it.\n");
         }
@@ -759,6 +772,7 @@ static void ClMenuKey(void* e, int i, int menu, int key)
         else
         {
             p.knife = g_cwDefs[list[at]].id;
+            p.knifeItem = false;
             ClSaveChoices(p);
             CwGive(e, p.knife.c_str(), true);
             p.menu = 0;

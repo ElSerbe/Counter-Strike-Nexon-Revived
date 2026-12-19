@@ -469,8 +469,8 @@ Without ""maps"" the launcher works the options out from the map. The modes' num
   22 Gun Deathmatch, 31 Fight Yard, 57 Super Soldier
 
 Weapons of any kind (guns, rockets, lasers, flames, grenades, knives), characters, accessories and pets go in
-mod.json too. The mod ""Examples"" here has one of each, with notes: turn it on, and in a match write /mods in the
-chat. Everything is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
+mod.json too. They are items of the game: in your inventory, in the weapon sets and in the buy menu. The mod ""Examples""
+here has one of each, with notes: turn it on and press Play. Everything is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
 Weapons and player models made for Counter-Strike 1.6: drop their .zip or folder on launcher > Mods.
 ";
     }

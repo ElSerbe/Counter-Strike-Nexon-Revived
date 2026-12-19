@@ -1,0 +1,457 @@
+// ---------------------------------------------------------------- the mods' weapons and looks as items of the game
+// The launcher (launcher/ModItems.cs) gives everything in the mods' mod.json a row of Item.csv of its own and a number; the
+// server gives them to the account (manager/customitems.cpp). So the game itself shows them in the inventory, the weapon sets
+// and the buy menu (hw.dll 0x025454a0 lists every item the player owns, each with its name and picture). Here, what they do:
+//   - a purchase (mp.dll 0x113f21a0, "item_<number>"; weapon_grades.inl has the hook, the saved sets come through it too): a gun is
+//     its carrier's in-game weapon, so the game sells the carrier, and the player's choice for that carrier
+//     (custom_guns.inl) is that gun; a knife goes over the default one; a pet of the Equipment comes to its owner, for
+//     free. Buying the plain carrier later takes the mod's gun off it.
+//   - what's on in the inventory (GET /api/moditems: character, accessories, pets, the weapon set's knife), by name.
+//   - the pictures and models the game looks for by the item's name ("csnzmod<number>"): HookedFsOpen (model_aliases.inl) asks
+//     MiFile for the ones that aren't there.
+// The list: csnzmods/items.json in Data\custommods.nar. Untested in game (2026-12-19).
+struct MiItem
+{
+    int item = 0, base = 0, cls = 0, team = 0;
+    bool native = false;
+    std::string kind, id, like, res, view, player;
+};
+static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
+static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
+
+static bool MiAny()
+{
+    if (g_miState == 2)
+        return !g_miItems.empty();
+    if (!g_fsSelf || !g_customMounted || InterlockedCompareExchange(&g_miState, 1, 0) != 0)
+        return false;
+    std::string text;
+    Jv root;
+    if (GameFileRead("csnzmods/items.json", text))
+    {
+        const char* p = text.c_str();
+        if (JvParse(p, text.c_str() + text.size(), root, 0))
+            if (const Jv* list = root.get("items"))
+                for (auto& j : list->a)
+                {
+                    MiItem m;
+                    m.item = (int)j.num("item", 0);
+                    m.base = (int)j.num("base", 0);
+                    m.cls = (int)j.num("class", 0);
+                    m.team = (int)j.num("team", 0);
+                    const Jv* native = j.get("native");
+                    m.native = native && native->b;
+                    m.kind = j.str("kind");
+                    m.id = j.str("id");
+                    m.like = j.str("like");
+                    m.res = j.str("res");
+                    m.view = j.str("view");
+                    m.player = j.str("player");
+                    if (m.item > 0 && !m.id.empty())
+                        g_miItems[m.item] = m;
+                }
+        Log("mod items: %d of the mods' weapons and looks are items of the game", (int)g_miItems.size());
+    }
+    InterlockedExchange(&g_miState, 2);
+    return !g_miItems.empty();
+}
+
+static const MiItem* MiFind(int item)
+{
+    if (!MiAny())
+        return nullptr;
+    auto it = g_miItems.find(item);
+    return it == g_miItems.end() ? nullptr : &it->second;
+}
+
+// the files to open in place of one named after an item, best first
+static std::vector<std::string> MiFile(const char* name)
+{
+    std::vector<std::string> out;
+    const char* at = name;
+    for (; *at; at++)
+        if (!_strnicmp(at, "csnzmod", 7) && isdigit((unsigned char)at[7]))
+            break;
+    if (!*at)
+        return out;
+    const MiItem* m = MiFind(atoi(at + 7));
+    if (!m)
+        return out;
+    std::string n = name;
+    for (auto& c : n)
+        c = c == '\\' ? '/' : (char)tolower((unsigned char)c);
+    std::string own = "csnzmod" + std::to_string(m->item);
+    size_t dir = n.find("player/" + own + "/" + own);
+    if (dir != std::string::npos && m->kind == "character" && m->player.size() > 4) // and its "...T.mdl" of textures
+        out.push_back(m->player.substr(0, m->player.size() - 4) + n.substr(dir + 8 + own.size() * 2));
+    if (n.find("/v_" + own + ".mdl") != std::string::npos && !m->view.empty())
+        out.push_back(m->view);
+    if (n.find("/p_" + own + ".mdl") != std::string::npos && !m->player.empty())
+        out.push_back(m->player);
+    for (const std::string* other : { &m->like, &m->res })
+    {
+        std::string o = n;
+        for (size_t k = 0; !other->empty() && (k = o.find(own, k)) != std::string::npos; k += other->size())
+            o.replace(k, own.size(), *other);
+        if (o != n && (out.empty() || out.back() != o))
+            out.push_back(o);
+    }
+    return out;
+}
+
+// ---- purchases
+// an item of the game's own table (mp.dll's copy): its in-game weapon, its kind (Item.csv's Category)
+static bool MiGameItem(int item, int& weapon, int& category)
+{
+    typedef void*(__cdecl * GetFn)();
+    typedef void*(__fastcall * ItemFn)(void*, void*, int);
+    typedef int(__fastcall * NumFn)(void*, void*);
+    void* items = (*(GetFn*)(0x121d3d04 + g_mpDelta))();
+    void* it = items ? (*(ItemFn*)(*(char**)items + 0xc))(items, nullptr, item) : nullptr;
+    if (!it)
+        return false;
+    weapon = (*(NumFn*)(*(char**)it + 0x30))(it, nullptr);
+    category = (*(NumFn*)(*(char**)it + 0x44))(it, nullptr);
+    return true;
+}
+
+struct MiDeal
+{
+    bool done = false;  // nothing left for the game
+    int result = 0;
+    char cmd[32] = {};  // what the game sells instead ("": what was asked)
+    void* edict = nullptr;
+    int player = 0, carrier = -1;
+    const MiItem* item = nullptr;
+    bool hadFlag = false;
+};
+static std::string g_miHad; // the choice before the purchase
+
+static void MiBefore(void* player, const char* cmd, MiDeal& t)
+{
+    if (strncmp(cmd, "item_", 5) || !MiAny())
+        return;
+    int item = atoi(cmd + 5);
+    unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
+    void* e = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    int i = e ? CwIndex(e) : 0;
+    const MiItem* m = MiFind(item);
+    if (!e || i < 1 || i > 64 || !IsHuman(e))
+    {
+        if (m)
+            snprintf(t.cmd, sizeof(t.cmd), "item_%d", m->base);
+        return;
+    }
+    const char* name = String(F<int>(Vars(e), EV_NETNAME));
+    CgPlayer& s = g_cgPlayers[i];
+    ClPlayer& p = g_clPlayers[i];
+    if (name && *name && s.name != name)
+    {
+        s = CgPlayer();
+        s.name = name;
+    }
+    ClSeat(p, name, false);
+    t.edict = e;
+    t.player = i;
+    if (!m)
+    {
+        int weapon = 0, category = 0, w = 0, c = 0;
+        if (g_miKeep || !MiGameItem(item, weapon, category))
+            return;
+        if (category == 11 && p.knifeItem)
+        {
+            p.knife.clear();
+            p.knifeItem = false;
+            g_cw[i] = CwPlayer();
+        }
+        for (int k = 0; k < CG_CARRIERS; k++)
+            if (s.item[k] && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon)
+            {
+                s.choice[k].clear();
+                s.item[k] = false;
+                if (g_cgCarriers[k].slot != 4 && SlotClass(e, g_cgCarriers[k].slot) == g_cgCarriers[k].cls) // it's the one they carry
+                {
+                    t.done = true;
+                    t.result = 1;
+                }
+            }
+        return;
+    }
+    t.item = m;
+    snprintf(t.cmd, sizeof(t.cmd), "item_%d", m->base);
+    auto missing = [&] { ShPrintAs(e, 3, "That mod's weapon isn't on this map: you get the game's.\n"); };
+    if (m->kind == "pet")
+    {
+        int d = ClFind(m->id);
+        if (d < 0 || !g_clDefs[d].ready)
+            return missing();
+        bool had = p.choice[CL_PET] == m->id;
+        p.choice[CL_PET] = m->id;
+        ClTakeOff(p.things[CL_PET]); // (there already: next to its owner again)
+        if (!had)
+            ShPrintAs(e, 3, (g_clDefs[d].name + " follows you now. /looks in the chat to send it away.\n").c_str());
+        t.done = true;
+        t.result = 1;
+        return;
+    }
+    if (m->kind == "knife")
+    {
+        if (!CwGive(e, m->id.c_str(), true))
+            return missing();
+        p.knife = m->id;
+        p.knifeItem = true;
+        t.done = SlotClass(e, 3) == "weapon_knife"; // (else the default one too: it goes over it)
+        t.result = 1;
+        return;
+    }
+    int d = CgFind(m->id);
+    if (m->kind != "gun")
+        return;
+    if (d < 0 || !g_cgDefs[d].base.ready)
+        return missing();
+    int k = g_cgDefs[d].carrier;
+    const CgCarrier& c = g_cgCarriers[k];
+    bool carries = c.slot != 4 && SlotClass(e, c.slot) == c.cls;
+    if (carries && !_stricmp(s.choice[k].c_str(), m->id.c_str()))
+        return; // the same again: the game says so
+    g_miHad = s.choice[k];
+    t.hadFlag = s.item[k];
+    t.carrier = k;
+    s.choice[k] = g_cgDefs[d].base.id;
+    s.item[k] = true;
+    if (carries) // the carrier in hand becomes this one
+    {
+        FakeCommand(e, c.cls);
+        t.done = true;
+        t.result = 1;
+    }
+    else
+        t.cmd[0] = 0; // sold under its own number, so "buy again" has it
+}
+
+static void MiAfter(MiDeal& t)
+{
+    if (t.carrier < 0 || t.done)
+        return;
+    const CgCarrier& c = g_cgCarriers[t.carrier];
+    bool has = SlotClass(t.edict, c.slot) == c.cls;
+    if (!has && c.slot != 4) // not sold (money, buy zone)
+    {
+        g_cgPlayers[t.player].choice[t.carrier] = g_miHad;
+        g_cgPlayers[t.player].item[t.carrier] = t.hadFlag;
+    }
+    static int reports = 0;
+    if (reports++ < 60)
+        Log("mod items: '%s' buys item %d, %s (on %s): %s", g_cgPlayers[t.player].name.c_str(), t.item->item, t.item->id.c_str(), c.cls, has ? "carried" : "not sold");
+}
+
+static bool MiGuard(void (*fn)(void*, const char*, MiDeal&), void (*after)(MiDeal&), void* player, const char* cmd, MiDeal& t)
+{
+    __try
+    {
+        if (fn)
+            fn(player, cmd, t);
+        else
+            after(t);
+        return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("mod items: exception 0x%08lX in a purchase (ignored)", GetExceptionCode());
+        return false;
+    }
+}
+
+// every purchase the room allows
+static int MiBuy(void* player, const char* cmd)
+{
+    MiDeal t;
+    if (!player || !cmd || !MiGuard(MiBefore, nullptr, player, cmd, t))
+        return g_buyItem(player, cmd);
+    if (t.done)
+        return t.result;
+    int r = g_buyItem(player, t.cmd[0] ? t.cmd : cmd);
+    MiGuard(nullptr, MiAfter, player, cmd, t);
+    return r;
+}
+
+// the buy menu's entry of a pet: never greyed for the grenade it's a copy of (hw.dll 0x025426e0, by item)
+typedef int(__fastcall* MiStateFn)(void* mgr, void* edx, int item, int team);
+static MiStateFn g_miItemState = nullptr;
+static int __fastcall HookedMiState(void* mgr, void* edx, int item, int team)
+{
+    const MiItem* m = MiFind(item);
+    return m && m->kind == "pet" ? 0 : g_miItemState(mgr, edx, item, team);
+}
+
+static void MiHookMenu()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    DWORD delta = (DWORD)hw - HW_BASE;
+    void** slot = (void**)(0x02bfc9f8 + 0xd4 + delta);
+    if (!hw || !Readable(slot, 4) || *slot != (void*)(0x025426e0 + delta))
+    {
+        Log("mod items: hw.dll's buy menu isn't the expected one: pets may be greyed there");
+        return;
+    }
+    g_miItemState = (MiStateFn)*slot;
+    DWORD old;
+    VirtualProtect(slot, 4, PAGE_READWRITE, &old);
+    *slot = (void*)HookedMiState;
+    VirtualProtect(slot, 4, old, &old);
+}
+
+// ---- what the players have on in their inventory
+static std::map<std::string, std::vector<int>> g_miWorn; // by name
+static std::string g_miReply;
+static volatile LONG g_miAsk = 0; // 0 idle, 1 asking, 2 answered
+
+static DWORD WINAPI MiAskThread(LPVOID)
+{
+    g_miReply = HttpGet(L"/api/moditems");
+    InterlockedExchange(&g_miAsk, 2);
+    return 0;
+}
+
+static int MiKindOf(const MiItem& m)
+{
+    int d = m.kind == "character" || m.kind == "accessory" || m.kind == "petcostume" || m.kind == "pet" ? ClFind(m.id) : -1;
+    return d >= 0 ? g_clDefs[d].kind : -1;
+}
+
+// whether a choice is the inventory's (not one of /looks: those are kept in the file)
+static bool MiFromItem(const ClPlayer& p, int kind)
+{
+    const MiItem* m = p.worn[kind] ? MiFind(p.worn[kind]) : nullptr;
+    return m && p.choice[kind] == m->id;
+}
+
+// the character of the inventory is for the team and class it was chosen as
+static bool MiCharacterWaits(const ClPlayer& p, unsigned char* pl)
+{
+    if (!MiFromItem(p, CL_CHARACTER))
+        return false;
+    const MiItem* m = MiFind(p.worn[CL_CHARACTER]);
+    int cls = *(int*)(pl + 0xcd4);
+    return *(int*)(pl + 0x6c) == m->team && cls != m->cls && cls != m->base && cls != m->item;
+}
+
+static void MiDress(ClPlayer& p, int i, const std::vector<int>& items)
+{
+    int on[CL_KINDS] = {};
+    const MiItem* knife = nullptr;
+    for (int n : items)
+        if (const MiItem* m = MiFind(n))
+        {
+            int k = MiKindOf(*m);
+            if (m->kind == "knife")
+                knife = m;
+            else if (k >= 0)
+                on[k] = n;
+        }
+    for (int k = 0; k < CL_KINDS; k++)
+    {
+        if (on[k] == p.worn[k])
+            continue;
+        if (MiFromItem(p, k))
+            p.choice[k].clear();
+        p.worn[k] = on[k];
+        const MiItem* m = on[k] ? MiFind(on[k]) : nullptr;
+        if (m)
+            p.choice[k] = m->native ? "" : m->id; // (a native one is drawn by the game itself)
+        p.checkAt = 0;
+    }
+    int had = p.wornKnife;
+    p.wornKnife = knife ? knife->item : 0;
+    if (p.wornKnife == had)
+        return;
+    if (knife && CwFind(knife->id.c_str()) >= 0)
+    {
+        p.knife = knife->id;
+        p.knifeItem = true;
+        p.knifeAt = 0;
+    }
+    else if (!knife && p.knifeItem)
+    {
+        p.knife.clear();
+        p.knifeItem = false;
+        g_cw[i] = CwPlayer();
+    }
+}
+
+static void MiFrame()
+{
+    if (!g_pGlobals || !*g_pGlobals || !MiAny() || !CwMapIsCurrent())
+        return;
+    MiHookMenu();
+    static float next = 0, askAt = 0;
+    static int level = -1;
+    float now = Now();
+    if (g_miAsk == 2)
+    {
+        Jv root;
+        const char* t = g_miReply.c_str();
+        if (JvParse(t, t + g_miReply.size(), root, 0))
+            if (const Jv* list = root.get("players"))
+            {
+                g_miWorn.clear();
+                for (auto& j : list->a)
+                {
+                    std::vector<int>& items = g_miWorn[j.str("name")];
+                    if (const Jv* a = j.get("items"))
+                        for (auto& n : a->a)
+                            items.push_back((int)n.n);
+                }
+            }
+        InterlockedExchange(&g_miAsk, 0);
+    }
+    if (level != g_nav.level)
+        level = g_nav.level, next = askAt = 0;
+    if (now < next)
+        return;
+    next = now + 0.5f;
+    bool unknown = false;
+    for (int i = 1; i < 65; i++)
+    {
+        void* e = CgPerson(i);
+        const char* name = e ? String(F<int>(Vars(e), EV_NETNAME)) : nullptr;
+        if (!name || !*name)
+            continue;
+        ClSeat(g_clPlayers[i], name, false);
+        auto worn = g_miWorn.find(name);
+        if (worn == g_miWorn.end())
+            unknown = true;
+        else
+            MiDress(g_clPlayers[i], i, worn->second);
+    }
+    if (g_miAsk == 0 && now >= askAt)
+    {
+        askAt = now + (unknown ? 5.0f : 30.0f);
+        InterlockedExchange(&g_miAsk, 1);
+        HANDLE h = CreateThread(nullptr, 0, MiAskThread, nullptr, 0, nullptr);
+        if (h)
+            CloseHandle(h);
+        else
+            InterlockedExchange(&g_miAsk, 0);
+    }
+}
+
+static void SafeMiFrame()
+{
+    __try
+    {
+        MiFrame();
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("mod items: exception 0x%08lX in the frame (ignored)", GetExceptionCode());
+    }
+}

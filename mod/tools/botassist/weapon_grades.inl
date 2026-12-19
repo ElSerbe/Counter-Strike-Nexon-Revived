@@ -8,6 +8,8 @@
 static const DWORD MP_BUY_ITEM = 0x113f21a0;
 typedef int(__cdecl* BuyItemFn)(void* player, const char* cmd);
 static BuyItemFn g_buyItem = nullptr;
+static bool MiAny(); // mod_items.inl: the weapons of the mods, sold as what they ride on
+static int MiBuy(void* player, const char* cmd);
 
 // the item of a purchase, found the way the function itself does it; 0: not a weapon (ammo...)
 static int GradeItemOf(const char* cmd)
@@ -101,7 +103,7 @@ static bool FilterSwap(void* player, int slot)
     for (size_t i = 0; i < order.size() && i < 8 && !got; i++)
     {
         snprintf(cmd, sizeof(cmd), "item_%d", order[i]);
-        got = g_buyItem(player, cmd) != 0;
+        got = MiBuy(player, cmd) != 0;
     }
     g_filterSwapping = false;
     return got;
@@ -110,10 +112,10 @@ static bool FilterSwap(void* player, int slot)
 static int __cdecl HookedBuyItem(void* player, const char* cmd)
 {
     if (g_filterSwapping)
-        return g_buyItem(player, cmd);
+        return MiBuy(player, cmd);
     int slot = 0, why = GradeRefuses(player, cmd, &slot);
     if (!why)
-        return g_buyItem(player, cmd);
+        return MiBuy(player, cmd);
     if (why == 2)
     {
         bool swapped = slot && FilterSwap(player, slot);
@@ -151,18 +153,18 @@ static int FilterPistolOf(void* e)
     }
 }
 
-// the detour goes in with the first room that has the option
+// the detour goes in with the first room that has the option, or with mods that have weapons
 static void GradeHookFrame()
 {
     static DWORD done = 0;
-    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty()))
+    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty() && !MiAny()))
         return;
     done = g_mpDelta + 1;
     unsigned char* fn = (unsigned char*)(MP_BUY_ITEM + g_mpDelta);
     const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }; // push ebp; mov ebp, esp; push -1; push imm32
     if (!Readable(fn, 10) || memcmp(fn, code, sizeof(code)))
     {
-        Log("room options: the buy function has unexpected code: the room's banned weapons can be bought");
+        Log("room options: the buy function has unexpected code: the room's banned weapons can be bought, and the mods' can't from the buy menu");
         return;
     }
     RoomGradeOk(0); // (reads the list)
