@@ -123,7 +123,7 @@
     el.disabled = !edit || !list.length;
     const f = list.find(x => x.id === value);
     const part = (n, word) => n > 0 ? `${n} ${word}` : ban ? "" : n < 0 ? `no ${word}` : `any ${word}`;
-    const text = f ? [part(f.primary, "primary"), part(f.secondary, "secondary"), part(f.melee, "melee")].filter(x => x).join(", ") : "";
+    const text = f ? [part(f.primary, "primary"), part(f.secondary, "secondary"), part(f.melee, "melee"), part(f.equipment, "equipment")].filter(x => x).join(", ") : "";
     $(info).textContent = !list.length ? "You have no weapon filters yet: make one in the room's AI settings, Weapon filters."
       : f ? (ban ? `Banned: ${text || "nothing, the filter has no weapons"}` : `Allowed: ${text}`) : "";
   }

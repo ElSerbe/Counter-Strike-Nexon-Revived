@@ -17731,10 +17731,10 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..a5a05b9
+index 0000000..e570001
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1601 @@
+@@ -0,0 +1,1604 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -18506,7 +18506,7 @@ index 0000000..a5a05b9
 +	for (auto& p : BotPresets(userID))
 +	{
 +		json f = { { "id", p.value("id", 0) }, { "name", p.value("name", "") } };
-+		for (const char* slot : { "primary", "secondary", "melee" })
++		for (const char* slot : { "primary", "secondary", "melee", "equipment" })
 +		{
 +			int n = 0;
 +			bool none = false;
@@ -18532,10 +18532,11 @@ index 0000000..a5a05b9
 +		if (banID && p.value("id", 0) == banID)
 +			ban = &p;
 +	}
-+	const char* SLOTS[] = { "primary", "secondary", "melee" };
-+	set<int> banned, only[3];
-+	bool limited[3] = { false, false, false };
-+	for (int s = 0; s < 3; s++)
++	// (equipment, Item.csv category 6: grenades, launchers, Chainsaw... Only people buy it: the bots have no list of it, #251)
++	const char* SLOTS[] = { "primary", "secondary", "melee", "equipment" };
++	set<int> banned, only[4];
++	bool limited[4] = { false, false, false, false };
++	for (int s = 0; s < 4; s++)
 +	{
 +		if (ban)
 +			for (auto& v : ban->value(SLOTS[s], json::array()))
@@ -18558,7 +18559,7 @@ index 0000000..a5a05b9
 +				c = (char)tolower((unsigned char)c);
 +			return res;
 +		};
-+		set<string> bannedRes, onlyRes[3];
++		set<string> bannedRes, onlyRes[4];
 +		auto gather = [&](const set<int>& ids, set<string>& out) {
 +			for (int id : ids)
 +				try
@@ -18570,7 +18571,7 @@ index 0000000..a5a05b9
 +				catch (exception&) {}
 +		};
 +		gather(banned, bannedRes);
-+		for (int s = 0; s < 3; s++)
++		for (int s = 0; s < 4; s++)
 +			gather(only[s], onlyRes[s]);
 +		for (auto& id : g_pItemTable->GetRowNames())
 +		{
@@ -18584,14 +18585,14 @@ index 0000000..a5a05b9
 +				string res = resourceOf(id);
 +				if (bannedRes.count(res))
 +					banned.insert(atoi(id.c_str()));
-+				for (int s = 0; s < 3; s++)
++				for (int s = 0; s < 4; s++)
 +					if (onlyRes[s].count(res))
 +						only[s].insert(atoi(id.c_str()));
 +			}
 +			catch (exception&) {}
 +		}
 +	}
-+	if (limited[0] || limited[1] || limited[2])
++	if (limited[0] || limited[1] || limited[2] || limited[3])
 +		for (auto& id : g_pItemTable->GetRowNames())
 +		{
 +			if (id.empty() || !isdigit((unsigned char)id[0]))
@@ -18601,7 +18602,7 @@ index 0000000..a5a05b9
 +				string cls = g_pItemTable->GetCell<string>("ClassName", id);
 +				if (cls != "Equipment" && cls != "PeriodicItem")
 +					continue;
-+				int cat = g_pItemTable->GetCell<int>("Category", id), slot = cat == 1 ? 1 : cat >= 2 && cat <= 5 ? 0 : cat == 11 ? 2 : -1;
++				int cat = g_pItemTable->GetCell<int>("Category", id), slot = cat == 1 ? 1 : cat >= 2 && cat <= 5 ? 0 : cat == 11 ? 2 : cat == 6 ? 3 : -1;
 +				if (slot < 0 || !limited[slot] || only[slot].count(atoi(id.c_str())))
 +					continue;
 +				// the tools some modes give (Studio's, Zombie Shelter's, bare hands) stay, and the default knife
@@ -18609,6 +18610,7 @@ index 0000000..a5a05b9
 +				for (char& c : res)
 +					c = (char)tolower((unsigned char)c);
 +				bool tool = res == "knife" || res.find("toolbox") != string::npos || res.find("firstaid") != string::npos;
++				tool = tool || res == "nightvision" || res == "kevlar" || res == "kevlar_helmet" || res == "defuser"; // (gear, not weapons)
 +				for (const char* p : { "vxl", "zhe", "standalone", "zsh_", "zbs", "monkeywpnset", "hand", "dummy" })
 +					tool = tool || res.compare(0, strlen(p), p) == 0;
 +				if (!tool)
@@ -18688,6 +18690,7 @@ index 0000000..a5a05b9
 +			(*target)["secondary"] = ids("secondary");
 +			(*target)["melee"] = ids("melee");
 +			(*target)["character"] = ids("character");
++			(*target)["equipment"] = ids("equipment");
 +			SaveBotPresets();
 +			json out = { { "presets", presets }, { "saved", (*target)["id"] } };
 +			return out;

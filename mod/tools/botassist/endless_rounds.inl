@@ -82,6 +82,21 @@ static void ErPushLimits(unsigned char* rules)
     }
 }
 
+// The match's end already shown when GoToIntermission comes: the win check (0x1141c8e0: Zombie Z, the Zombie Hero modes...)
+// ends the round with "game commencing" (TerminateRound 0x11491680, reason 4), sets the round's restart time and marks
+// the match as over (+0x27d); once that time passes, the rules' Think (0x1141c100) calls GoToIntermission every frame.
+// Returning alone left the win on screen for good (#247: Zombie Z at its 13th win). Without the mark, the same Think
+// goes on to its round restart.
+static const int ER_MATCH_OVER = 0x27d;
+static void ErMatchGoesOn(unsigned char* match)
+{
+    if (!match[ER_MATCH_OVER])
+        return;
+    match[ER_MATCH_OVER] = 0;
+    Log("endless rounds: the win was already on screen (%d - %d): the next round starts", *(short*)(match + 0x278),
+        *(short*)(match + 0x27a));
+}
+
 static void __fastcall ErGoToIntermission(void* rules, void* edx)
 {
     DWORD vt = rules && Readable(rules, 4) ? *(DWORD*)rules : 0;
@@ -101,6 +116,7 @@ static void __fastcall ErGoToIntermission(void* rules, void* edx)
         __try
         {
             ErPushLimits(match);
+            ErMatchGoesOn(match);
         }
         __except (EXCEPTION_EXECUTE_HANDLER)
         {

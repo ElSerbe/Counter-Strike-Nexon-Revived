@@ -9719,6 +9719,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 
 #include "room_settings_button.inl"
 #include "family_button.inl"
+#include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10366,6 +10367,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookWebDlgClose(); // web_window.inl: a Close button on the browser window (#226)
             HookExtraSettingsButton();
             HookViewBenefitsButton();
+            HookMissionChainButton();
             HookMakePage();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);

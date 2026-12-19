@@ -19,7 +19,7 @@
   const $ = id => document.getElementById(id);
   let room = null;          // {host, mode, maxPlayers, players, bots: [...]}
   let presets = [];         // [{id, name, primary: [...], secondary: [...], melee: [...]}]
-  let catalog = { primary: [], secondary: [], melee: [], character: [] };
+  let catalog = { primary: [], secondary: [], melee: [], character: [], equipment: [] };
   let byId = {};
   let selected = null;      // bot id
   let pickSlot = null;      // which loadout slot the picker edits
@@ -275,7 +275,8 @@
   let fmOnly = false;      // show only the allowed weapons
   // a filter's weapon slots can hold "None" (-1): alone, its bots carry no weapon there (they drop the one they get; melee:
   // only the default knife); with weapons, None is one more draw (4 weapons and None: about 1 bot in 5 gets none)
-  const NONE_SLOTS = ["primary", "secondary", "melee"];
+  // equipment (grenades, launchers...): only the room's "Only these" and "Banned weapons" read it, AI players don't buy any
+  const NONE_SLOTS = ["primary", "secondary", "melee", "equipment"];
   const filterHasNone = (p, slot) => !!p && NONE_SLOTS.includes(slot) && (p[slot] || []).includes(-1);
   const filterNone = (p, slot) => filterHasNone(p, slot) && (p[slot] || []).every(x => x === -1);
   const filterCount = (p, slot) => (p[slot] || []).filter(x => x !== -1).length;
@@ -294,7 +295,7 @@
 
   function fmEdit(p) {
     fmSel = JSON.parse(JSON.stringify(p));
-    if (!Array.isArray(fmSel.character)) fmSel.character = [];
+    for (const s of ["character", "equipment"]) if (!Array.isArray(fmSel[s])) fmSel[s] = [];
     fmSlot = "primary";
     fmCat = "All";
     $("fmsearch").value = "";
@@ -341,6 +342,11 @@
         : `${ct} CT and ${t} T character${n > 1 ? "s" : ""} allowed` + (!ct || !t ? `; ${!ct ? "CT" : "T"} bots get any character of their team` : "");
       return;
     }
+    if (fmSlot === "equipment") {
+      $("fmcount").textContent = (none ? "No equipment" : n ? `${n} equipment item${n > 1 ? "s" : ""} chosen` : "No equipment chosen: not limited") +
+        ". For the room's Only these weapons and Banned weapons (Extra Settings): AI players don't buy equipment";
+      return;
+    }
     $("fmcount").textContent = none ? (fmSlot === "melee" ? "Default knife only: bots don't buy a melee weapon" : `No ${fmSlot} weapon: bots don't buy one and drop the one they get`)
       : hasNone ? `${n} ${fmSlot} weapon${n > 1 ? "s" : ""} and ${noneName}: each life, about 1 bot in ${n + 1} gets ${noneWord(fmSlot) === "none" ? `no ${fmSlot} weapon` : "only the default knife"}`
       : n ? `${n} ${fmSlot} weapon${n > 1 ? "s" : ""} allowed` : `No ${fmSlot} weapon chosen: bots with this filter get any ${fmSlot} weapon`;
@@ -378,14 +384,14 @@
 
   // export / import: the filter as a short text code
   function encode(p) {
-    return "CSOBOT1:" + btoa(JSON.stringify({ n: p.name, p: p.primary, s: p.secondary, m: p.melee, c: p.character || [] }));
+    return "CSOBOT1:" + btoa(JSON.stringify({ n: p.name, p: p.primary, s: p.secondary, m: p.melee, c: p.character || [], e: p.equipment || [] }));
   }
   function decode(code) {
     const m = /CSOBOT1:([A-Za-z0-9+/=]+)/.exec(code.trim());
     if (!m) throw new Error("That isn't a weapon filter code.");
     const o = JSON.parse(atob(m[1]));
     const ids = a => (Array.isArray(a) ? a.filter(x => Number.isInteger(x)) : []);
-    return { name: String(o.n || "Imported").slice(0, 40), primary: ids(o.p), secondary: ids(o.s), melee: ids(o.m), character: ids(o.c) };
+    return { name: String(o.n || "Imported").slice(0, 40), primary: ids(o.p), secondary: ids(o.s), melee: ids(o.m), character: ids(o.c), equipment: ids(o.e) };
   }
 
   let codeAction = null;
@@ -583,7 +589,7 @@
     const p = presets.find(x => x.id === +it.dataset.id);
     if (p) { fmEdit(p); renderFilters(); }
   });
-  $("fmnew").addEventListener("click", () => fmCreate({ name: "New filter", primary: [], secondary: [], melee: [], character: [] }));
+  $("fmnew").addEventListener("click", () => fmCreate({ name: "New filter", primary: [], secondary: [], melee: [], character: [], equipment: [] }));
   $("fmclassic").addEventListener("click", () => {
     const have = slot => CLASSIC[slot].filter(id => byId[id]);
     fmCreate({ name: "Counter-Strike classic", primary: have("primary"), secondary: have("secondary"), melee: have("melee"), character: have("character") });

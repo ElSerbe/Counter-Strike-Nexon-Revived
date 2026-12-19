@@ -576,7 +576,7 @@ def load_names(path):
     data = open(path, "rb").read()
     text = data.decode("utf-16") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data.decode("utf-8", "replace")
     names = {}
-    for key, value in re.findall(r'^\s*"([^"]+)"\s+"([^"]*)"', text, re.M):
+    for key, value in re.findall(r'^\s*"([^"]+)"\s*"([^"]*)"', text, re.M):
         names.setdefault(key.lower(), value)    # first definition wins
     return names
 

@@ -4,6 +4,7 @@ AI player can use, with English names and icons.
 Writes web/bots/catalog.json and the icons it lacks into web/shop/icons/<itemID>.png (shared with the shop).
   primary / secondary: botassist_weapons.txt (what bots can buy; category 1 = pistol)
   melee: Item.csv category 11 (knives, axes...)
+  equipment: Item.csv category 6 (grenades, launchers, Chainsaw...): for the room's weapon filters, AI players don't buy it
   characters: botassist_characters.txt (class items with their team)
 
 Usage: python export_bot_catalog.py
@@ -16,7 +17,10 @@ import export_shop_assets as shop
 
 BOTASSIST = os.path.join(shop.MOD, "tools", "botassist")
 OUT = os.path.join(shop.MOD, "web", "bots", "catalog.json")
-CATEGORY_NAMES = {1: "Pistol", 2: "Shotgun", 3: "SMG", 4: "Rifle", 5: "Machine gun", 11: "Melee", 7: "Character"}
+CATEGORY_NAMES = {1: "Pistol", 2: "Shotgun", 3: "SMG", 4: "Rifle", 5: "Machine gun", 11: "Melee", 7: "Character", 6: "Equipment"}
+# category 6 too, but gear everybody has and things only a mode gives
+NOT_WEAPONS = {"nightvision", "kevlar", "kevlar_helmet", "defuser", "cartfrag", "vxlgrenade", "poisongun",
+               "fireextinguisher", "throwingstone", "throwingbottle", "herochainsaw"}
 
 
 def read_list(name):
@@ -49,6 +53,10 @@ def main():
         entries[item_id] = {"slot": "melee", "category": 11}
     for item_id, team in characters:
         entries[item_id] = {"slot": "character", "category": 7, "team": team}
+
+    for item_id, it in items.items():
+        if it["category"] == "6" and it["class"] == "Equipment" and it["resource"].lower() not in NOT_WEAPONS:
+            entries[item_id] = {"slot": "equipment", "category": 6}
 
     available = shop.nar_files()
     candidates = {}
@@ -89,7 +97,7 @@ def main():
 
     # the items the game's text has no name for (the Umbra and Blank ones...): the names the shop uses
     known = json.load(open(os.path.join(shop.SERVER_DATA, "ItemNames.json"), encoding="utf-8"))
-    catalog = {"primary": [], "secondary": [], "melee": [], "character": []}
+    catalog = {"primary": [], "secondary": [], "melee": [], "character": [], "equipment": []}
     first = {}  # (slot, resource, name) -> its row: MG3 148, 6002 and 6006 are the same gun three times (#251)
     for item_id, e in sorted(entries.items()):
         it = items.get(item_id, {})

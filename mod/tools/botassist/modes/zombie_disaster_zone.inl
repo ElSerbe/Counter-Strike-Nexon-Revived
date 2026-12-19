@@ -476,6 +476,63 @@ static void ZsrEventsFrame()
     }
 }
 
+// The hurricane (zsrift_hurricane, think 0x10770980) starts at the top of the round's zone, is dropped to the floor
+// (0x115158a0, which leaves it up there when that point is inside a ceiling or a wall) and flies straight, through
+// walls, towards where its player stood when it appeared; it hurts only who stands between its feet and its height, so
+// on another floor it never touched anyone (#167). Its think takes its course from the entity (+0xdc, a unit vector)
+// every frame: here it's turned to the nearest living player, and brought to that player's floor when it's close.
+static void ZsrSteerHurricanes()
+{
+    static const int HURRICANE_COURSE = 0xdc;
+    static const float CLOSE = 500.0f, CLIMB = 24.0f; // per step: ten steps a second
+    static float next = 0;
+    static int told = 0;
+    float now = Now();
+    if (now < next && next - now <= 0.5f)
+        return;
+    next = now + 0.1f;
+    std::vector<void*> storms, players;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        const char* cls = ClassName(e);
+        if (cls && !strcmp(cls, "zsrift_hurricane"))
+            storms.push_back(e);
+        else if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e))
+            players.push_back(e);
+    });
+    for (void* s : storms)
+    {
+        unsigned char* ent = (unsigned char*)PrivateOf(s);
+        V3 at = Origin(s);
+        void* prey = nullptr;
+        float best = 1e9f;
+        for (void* p : players)
+        {
+            float d = Len2D(Origin(p) - at);
+            if (d < best)
+            {
+                best = d;
+                prey = p;
+            }
+        }
+        if (!ent || !Readable(ent, HURRICANE_COURSE + 12) || !prey)
+            continue;
+        V3 to = Origin(prey) - at;
+        float* course = (float*)(ent + HURRICANE_COURSE);
+        course[0] = best > 16.0f ? to.x / best : 0.0f;
+        course[1] = best > 16.0f ? to.y / best : 0.0f;
+        course[2] = 0.0f;
+        if (best > CLOSE)
+            continue;
+        float up = F<float>(Vars(prey), EV_ABSMIN + 8) - at.z;
+        if (up > -4.0f && up < 4.0f)
+            continue;
+        if (told++ < 20)
+            Log("ZSRift: a hurricane %.0f u from a player, %.0f u off their floor: brought to it", best, -up);
+        float o[3] = { at.x, at.y, at.z + (std::max)(-CLIMB, (std::min)(CLIMB, up)) };
+        ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(Vars(s), o);
+    }
+}
+
 // The route choice after each round ("Select Route": CNextMapSelectDlg in client.dll). The rules' Think runs the vote
 // (0x10769950) from rules +0x224 = 1: at +0x230 it opens it (message 9, 0: show the window) for the vote time (the
 // value 0x1071ee50 returns from 0x11e439e8), counts the players' "zsrift_nextmap <n>" (their entries in the std::map
@@ -886,6 +943,7 @@ static void ZSRiftWatch()
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || GameMode() != 59)
         return;
     ZsrEventsFrame();
+    ZsrSteerHurricanes();
     float now = Now();
     if (now >= next - 10.0f && now < next)
         return;
