@@ -41,6 +41,18 @@ point 932.0 199.0 512.0
 point 1007.0 196.0 512.0
 point 2116.0 1657.0 142.0
 point 2078.0 1648.0 108.0
+point 9.0 360.0 296.0
+point 85.0 361.0 296.0
+point -75.3 574.0 256.0
+point -86.0 827.0 -64.0
+point 1472.0 264.0 200.0
+point 1511.0 234.0 160.0
+point -1410.0 736.6 96.0
+point -1417.0 751.0 144.0
+point -1417.0 751.0 144.0
+point -1452.0 821.0 304.0
+point -1054.0 2086.0 184.0
+point -995.0 2107.0 144.0
 link 0 1 drop oneway
 link 2 3 crouch oneway
 link 4 5 drop oneway
@@ -62,3 +74,9 @@ link 34 35 drop oneway
 link 36 37 jump oneway
 link 38 39 crouch oneway
 link 40 41 walk oneway
+link 42 43 crouch oneway
+link 44 45 drop oneway
+link 46 47 crouch oneway
+link 48 49 jump oneway
+link 50 51 ladder oneway
+link 52 53 walk oneway

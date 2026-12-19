@@ -1,16 +1,35 @@
 ; what recorded players teach about ze_exodus (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+press -3000 2360 292 67 5 1 5
+press -3455 3152 292 -92 6 1 6
+press -3110 2793 36 -152 34 1 19
 press -2412 2866 164 44 -4 1 24
-press -3577 1777 -136 99 -20 1 47
-press -3593 1871 -136 87 6 1 48
-press -3637 2090 -140 115 23 2 50
-press -3138 1958 -156 -28 23 2 53
-press -3096 2130 -156 96 23 2 54
-press -3030 1052 36 -159 19 2 90
-press -2580 -222 36 -155 0 2 139
-press -2358 1218 -140 15 16 2 250
-press 838 2057 644 -11 37 1 277
-press 2302 6 932 -89 14 1 309
-press 701 -2424 759 -6 -12 1 412
-press 2347 -4 80 6 18 1 445
+press -2053 2566 36 -85 4 1 26
+press -3566 1780 -137 99 -20 3 47
+press -2064 2310 36 146 48 1 50
+press -3593 1897 -136 90 3 4 51
+press -3643 2110 -142 121 27 7 52
+press -3125 1954 -156 -26 18 7 53
+press -3110 2138 -156 58 12 7 55
+press -3580 1955 -142 -86 -29 2 56
+press -3192 2049 -49 -4 -77 1 70
+press -3065 989 36 112 10 2 88
+press -3032 1038 36 -155 18 5 90
+press -3295 880 36 -173 10 1 120
+press -2587 -225 36 -158 20 6 138
+press -2591 -297 37 106 8 1 141
+press -2366 -668 36 157 44 1 159
+press -1911 -458 36 92 13 1 203
+press -2357 1212 -148 117 21 6 237
+press 830 2049 648 -1 12 6 263
+press 1774 2037 644 -37 10 1 271
+press 2302 4 932 -89 14 6 294
+press 2354 61 932 -76 17 1 367
+press 2376 -40 932 143 13 1 368
+press 2296 -2043 932 -5 12 3 391
+press 800 -2386 776 -122 21 2 392
+press 701 -2424 769 -6 -12 6 406
+press 759 -1985 36 87 10 1 432
+press 2361 -2 80 -1 28 6 445

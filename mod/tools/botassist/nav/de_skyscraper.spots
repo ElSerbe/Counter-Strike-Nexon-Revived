@@ -1,5 +1,7 @@
 ; what recorded players teach about de_skyscraper (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 hold -137 709 48 121
 hold -110 -977 -88 93
+vantage -863 -33 49 3 4

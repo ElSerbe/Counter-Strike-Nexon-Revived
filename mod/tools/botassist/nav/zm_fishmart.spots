@@ -1,0 +1,8 @@
+; what recorded players teach about zm_fishmart (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+hold 906 -607 32 201
+hold -144 639 512 200
+hold -0 -2496 -192 134
+hold 880 -155 0 41

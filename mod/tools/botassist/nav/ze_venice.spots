@@ -1,5 +1,6 @@
 ; what recorded players teach about ze_venice (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 press 2 -1650 276 93 62 2 103
 press 14 -201 334 -116 24 3 106

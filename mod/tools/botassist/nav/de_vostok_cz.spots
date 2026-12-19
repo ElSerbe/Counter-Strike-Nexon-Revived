@@ -1,0 +1,16 @@
+; what recorded players teach about de_vostok_cz (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 2188 -664 4 23 41
+vantage 1038 -2223 32 11 21
+vantage 65 -1384 -8 4 26
+vantage 1502 -1469 -104 5 20
+vantage 836 -2783 -48 5 13
+vantage 2101 -995 4 5 10
+vantage 1007 -1601 72 3 16
+vantage 760 -376 68 2 13
+vantage 946 -3096 -88 4 5
+vantage 1928 -1843 64 4 5
+vantage 518 -237 68 1 14
+vantage 281 -406 68 2 9

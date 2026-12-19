@@ -1,0 +1,15 @@
+; what recorded players teach about de_toscana (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 1408 -157 192 1 65
+vantage 525 351 80 1 35
+vantage 141 689 80 3 14
+vantage -961 298 127 1 20
+vantage -47 746 80 1 18
+vantage -1239 679 80 2 12
+vantage -369 648 80 2 8
+vantage -1056 -331 240 1 10
+vantage -702 2174 149 0 11
+vantage -774 -260 240 1 6
+vantage -952 1357 64 1 5

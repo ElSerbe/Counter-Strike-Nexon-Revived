@@ -1,0 +1,8 @@
+; what recorded players teach about de_corruption_cz (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -1294 105 272 11 27
+vantage -680 -612 224 4 10
+vantage -1220 240 304 3 4
+vantage -1189 915 320 2 4

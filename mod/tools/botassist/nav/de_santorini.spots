@@ -1,0 +1,16 @@
+; what recorded players teach about de_santorini (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 1525 1034 -96 58 113
+vantage 1021 950 -73 10 20
+vantage -1198 66 -192 6 15
+vantage -1388 -138 -192 6 10
+vantage -1199 -54 -192 6 7
+vantage -794 -69 -192 5 7
+vantage -757 993 -64 4 7
+vantage -533 -322 -192 3 5
+vantage -295 -928 -64 3 5
+vantage -102 -990 -95 3 4
+vantage -1728 313 -192 2 4
+vantage 239 -1206 -192 2 3

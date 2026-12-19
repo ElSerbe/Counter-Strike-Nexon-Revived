@@ -1,0 +1,16 @@
+; what recorded players teach about de_cbble (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -3230 -379 0 7 21
+vantage -2222 733 96 5 12
+vantage -2171 2122 0 5 12
+vantage -1554 1103 64 3 14
+vantage -2301 1213 -23 4 11
+vantage -2510 1393 0 3 12
+vantage -3114 -554 0 3 8
+vantage -527 -127 0 2 7
+vantage -849 1328 64 1 9
+vantage -2808 1327 0 2 5
+vantage -2105 1444 0 2 3
+vantage -2358 958 -143 1 6

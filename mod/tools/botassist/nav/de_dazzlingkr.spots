@@ -1,4 +1,14 @@
 ; what recorded players teach about de_dazzlingkr (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 hold 653 788 -259 51
+vantage 692 -2288 -888 5 8
+vantage 605 -1775 -896 4 8
+vantage 563 -616 -624 4 6
+vantage 535 -1540 -896 3 7
+vantage 1697 433 -704 2 5
+vantage 277 -1141 -812 2 4
+vantage -898 543 -516 2 4
+vantage 944 -2217 -888 2 3
+vantage 351 191 -512 2 3

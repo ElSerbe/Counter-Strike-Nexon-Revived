@@ -1,0 +1,9 @@
+; what recorded players teach about de_columns (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 1688 -801 0 10 16
+vantage 64 1037 368 6 12
+vantage 417 1224 64 4 8
+vantage 677 -296 64 2 6
+vantage 584 1416 288 2 2

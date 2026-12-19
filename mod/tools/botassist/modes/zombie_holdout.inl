@@ -22,12 +22,14 @@ static const float HOLD_PLACE_GAP = 72.0f; // between two places of a spot (crow
 // GridPoints); a spot keeps at most HOLD_PLACES_MAX
 static const float HOLD_PLACE_STEP = 32.0f, HOLD_PLACE_INSET = 16.0f;
 static const int HOLD_PLACES_MAX = 12;
+static const int HOLD_STUCK = 4; // times in a row stuck near its place, the world in the way: the place is out
 
 struct HoldSpot
 {
     V3 at;
     int area;
     std::vector<V3> stand; // places around it to stand on
+    std::vector<char> bad; // the ones nobody gets to (HoldSpotBad)
 };
 struct HoldBot
 {
@@ -212,6 +214,7 @@ static void HoldPickSpots()
                 s.stand.push_back(inSpot[k]);
         if (s.stand.empty())
             s.stand.push_back(g_nav.areas[c.area].center);
+        s.bad.assign(s.stand.size(), 0);
         g_holdSpots.push_back(s);
         if ((int)g_holdSpots.size() >= HOLD_SPOTS)
             break;
@@ -254,6 +257,17 @@ static std::vector<int> HoldMembers(void* except = nullptr)
     return count;
 }
 
+// A place nobody gets to: a wall inside its area of the mesh. The way there is then a straight line into the wall, and
+// there's no link to mark as blocked, so the bot jumped at it for good (the play data of 2026-12-19, modes 14, 45 and 58:
+// cs_assault (-1606 2780), on the other side of the wall from its places at (-1670 2911): 45 bots, one of them 828 s).
+static bool HoldSpotBad(const HoldSpot& s)
+{
+    for (char b : s.bad)
+        if (!b)
+            return false;
+    return true;
+}
+
 static void HoldAssign(void* bot, HoldBot& h, bool join, int avoid = -1)
 {
     int k = HoldSpotsInUse();
@@ -274,6 +288,8 @@ static void HoldAssign(void* bot, HoldBot& h, bool join, int avoid = -1)
     {
         float cost = join ? -1000.0f * count[i] + Len2D(g_holdSpots[i].at - me) * 0.1f // the biggest group left
                           : Len2D(g_holdSpots[i].at - me) + (count[i] >= cap ? 4000.0f * (count[i] - cap + 1) : 0.0f);
+        if (HoldSpotBad(g_holdSpots[i]))
+            cost += 100000.0f;
         if ((join && (count[i] == 0 || i == h.spot)) || i == avoid)
             continue;
         if (cost < bestCost)
@@ -298,6 +314,9 @@ static void HoldAssign(void* bot, HoldBot& h, bool join, int avoid = -1)
         if (it != g_holdBots.end() && it->second.spot == pick && !it->second.roam && places > 0)
             taken.push_back(it->second.place % places);
     }
+    for (int i = 0; i < places; i++)
+        if (g_holdSpots[pick].bad[i])
+            taken.insert(taken.end(), 32, i); // (more than any place can have: the last ones taken)
     h.place = LeastUsedPlace(taken, places);
     static int reports = 0;
     if (reports++ < 80)
@@ -483,6 +502,20 @@ static bool HoldoutMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     bool blocked = false;
     if (!HoldWalk(bot, st, viewYaw, place, speed, fwd, side, buttons, Len2D(s.at - me) < HOLD_RADIUS ? nullptr : &blocked))
         return false;
+    if (st.navStuck >= HOLD_STUCK && d < HOLD_RADIUS + 200.0f && !PlayerInTheWay(bot, me, place))
+    {
+        // (NavProgress: 1.5 s each without moving 64 u) the world's in the way: that place is out for the map
+        int i = h.place % (int)s.stand.size(), was = h.spot;
+        g_holdSpots[was].bad[i] = 1;
+        st.navStuck = 0;
+        st.path.clear();
+        HoldAssign(bot, h, false, HoldSpotBad(s) ? was : -1);
+        static int reports = 0;
+        if (reports++ < 60)
+            Log("holdout: bot '%s' at (%.0f %.0f %.0f) can't get to place (%.0f %.0f %.0f) of spot %d: not used again, now spot %d",
+                String(F<int>(Vars(bot), EV_NETNAME)), me.x, me.y, me.z, place.x, place.y, place.z, was, h.spot);
+        return true;
+    }
     if (!blocked)
         h.blockedSince = -1;
     else if (h.blockedSince < 0 || now < h.blockedSince)

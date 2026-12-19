@@ -1,18 +1,22 @@
 ; what recorded players teach about cs_assault (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
-hold -924 1171 256 338
-hold -341 2465 528 84
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+hold -590 2462 512 1431
+hold -1130 1166 256 823
+hold 678 432 291 206
+hold 677 431 393 59
 hold 11 2469 436 59
-vantage 722 2222 393 21 44
-vantage -4 2232 436 14 52
-vantage -1004 1471 0 13 54
-vantage 811 1630 0 10 46
-vantage -417 2141 499 13 34
+hold -223 2467 528 50
+vantage -1011 1466 0 23 117
+vantage -658 1921 0 15 79
+vantage 721 2218 393 23 47
+vantage -4 2234 436 15 55
+vantage 811 1638 0 12 56
+vantage -417 2137 499 14 38
+vantage -872 1794 0 11 28
+vantage -684 2207 423 8 35
+vantage 692 1954 0 9 23
+vantage -526 1848 463 7 27
 vantage -973 1009 0 7 26
-vantage -529 1840 463 7 25
-vantage -675 2202 423 7 24
-vantage -602 1959 0 7 21
-vantage -223 1078 0 6 22
-vantage 590 778 512 8 9
-vantage -518 1977 446 6 13
+vantage 603 790 512 10 13

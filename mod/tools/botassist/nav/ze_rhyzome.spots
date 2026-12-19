@@ -1,6 +1,7 @@
 ; what recorded players teach about ze_rhyzome (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 press -609 3394 1060 -61 7 9 31
 press -632 2759 1074 24 9 5 36
 press -583 2724 1060 81 3 4 37

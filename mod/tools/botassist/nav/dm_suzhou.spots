@@ -1,0 +1,16 @@
+; what recorded players teach about dm_suzhou (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -722 304 0 14 62
+vantage 105 666 124 20 25
+vantage 531 -520 0 8 39
+vantage -3 -529 0 11 24
+vantage -676 -930 0 6 39
+vantage -716 -281 0 6 35
+vantage 32 118 42 8 16
+vantage 47 -176 17 7 18
+vantage -703 -23 -96 6 20
+vantage -534 -561 0 6 18
+vantage -316 601 0 6 15
+vantage -583 525 0 4 18

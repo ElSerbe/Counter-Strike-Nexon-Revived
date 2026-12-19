@@ -1,0 +1,10 @@
+; what recorded players teach about zm_abyss3 (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+hold 333 -176 86 189
+hold 169 -1230 -362 165
+hold -523 -258 -58 134
+hold -769 -259 63 123
+hold -233 -480 -252 119
+hold -360 145 68 43

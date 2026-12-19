@@ -1,4 +1,10 @@
 ; what recorded players teach about cs_italy (tools/botassist/gen_trails.py): where they held out against
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
-; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round)
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+hold 912 116 8 690
+hold -1094 822 192 443
 hold -6 327 152 164
+hold -1536 308 128 113
+hold -594 624 160 79
+hold -1514 -29 136 52

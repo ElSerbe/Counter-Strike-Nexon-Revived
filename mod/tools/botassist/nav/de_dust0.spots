@@ -1,0 +1,11 @@
+; what recorded players teach about de_dust0 (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -1485 1352 0 31 59
+vantage -1530 -947 0 5 9
+vantage -202 -282 32 4 9
+vantage -449 -198 32 3 6
+vantage -603 -552 32 3 5
+vantage -1508 1151 0 2 3
+vantage -1524 -348 0 2 3

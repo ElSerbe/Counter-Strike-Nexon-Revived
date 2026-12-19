@@ -60,6 +60,7 @@ struct WtBot
     float keep = 0; // how long it goes on aiming where it lost it
     // the sniper's place
     bool hasPost = false, arrived = false, postDuck = false, owned = false;
+    bool hunter = false; // this life it goes after them instead (WtRespawnMode)
     V3 post = { 0, 0, 0 }, watch = { 0, 0, 0 };
     float holdUntil = 0, postUntil = 0, pickAt = 0, waited = 0, frameAt = 0, sweepAt = 0, sweep = 0, drawAt = 0;
     int posts = 0;
@@ -134,6 +135,13 @@ static int WtReadKind(void* bot, bool& empty)
     return WT_NONE;
 }
 
+// The deathmatches, where everybody comes back and nobody has a place to defend. The play data of the project's thread
+// (2026-12-19, 73 h of bots carrying a sniper in Team Deathmatch, 87% of all the bots in those rooms): 34% of their time in
+// waits of 5 s or more, the players with the same guns 19%. So there more than a third of the snipers hunt instead of
+// taking posts (another draw each life), and the others' waits are shorter. The modes with rounds are as they were.
+static const int WT_HUNTERS = 40; // % of the lives
+static bool WtRespawnMode() { int m = GameMode(); return m == 1 || m == 2 || m == 4 || m == 5; }
+
 static WtBot& WtOf(void* bot)
 {
     float now = Now();
@@ -147,6 +155,7 @@ static WtBot& WtOf(void* bot)
         b.level = g_nav.level;
         b.scale = 0.85f + Rnd() * 0.3f; // not all of them at the same distance
         b.side = rand() % 2 ? 1 : -1;
+        b.hunter = rand() % 100 < WT_HUNTERS;
     }
     b.lastAt = now;
     return b;
@@ -216,7 +225,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
         b.startDist = b.bestDist = d;
         b.closing = b.backing = false;
         b.phaseUntil = 0;
-        b.keep = kind == WT_SNIPER ? 3.5f + Rnd() * 3.0f : 1.2f + Rnd() * 1.5f;
+        b.keep = kind != WT_SNIPER ? 1.2f + Rnd() * 1.5f : WtRespawnMode() ? 1.8f + Rnd() * 2.0f : 3.5f + Rnd() * 3.0f;
     }
     WtReport(now);
     b.foughtAt = now;
@@ -386,7 +395,8 @@ static bool WtPickPost(void* bot, WtBot& b, V3 me, int team, float now)
         }
         p.score += room == 1 ? 130.0f : room == 2 ? -300.0f : 0.0f; // a wall at one side; at both, a door the others use
         for (auto& kv : g_wtBots)
-            if (kv.first != bot && kv.second.hasPost && now - kv.second.lastAt < 0.5f && Len(kv.second.post - body) < 180.0f)
+            if (kv.first != bot && kv.second.hasPost && now - kv.second.lastAt < 0.5f && 
+                Len(kv.second.post - body) < (WtRespawnMode() ? 300.0f : 180.0f))
                 p.score -= 400.0f;
         picks.push_back(p);
     }
@@ -422,6 +432,8 @@ static bool WtPost(void* bot, BotState& st, V3 me, V3 eye, int team, float now, 
     float dt = now > b.frameAt && now - b.frameAt < 0.1f ? now - b.frameAt : 0.016f;
     b.frameAt = now;
     int mode = GameMode();
+    if (b.hunter && WtRespawnMode())
+        return false;
     if (BombRoundsMode(mode))
     {
         // rounds with something to do: the bomb's carrier, a planted bomb, hostages following it and the last one of its team
@@ -474,7 +486,7 @@ static bool WtPost(void* bot, BotState& st, V3 me, V3 eye, int team, float now, 
     if (!b.arrived)
     {
         b.arrived = true;
-        b.holdUntil = now + 4.0f + Rnd() * 5.0f;
+        b.holdUntil = now + (WtRespawnMode() ? 2.0f + Rnd() * 3.5f : 4.0f + Rnd() * 5.0f);
         b.postDuck = rand() % 100 < 50 && WtDuckSees(bot, me, b.watch);
     }
     b.waited += dt;
@@ -500,6 +512,7 @@ static void WtWalk(void* bot, BotState& st, WtBot& b, V3 me, float now, const Wt
     if (m.still)
     {
         fwd = side = 0;
+        buttons &= ~(8 | 16 | 512 | 1024); // (the game's AI's keys: in the play data a bot waiting looked like one stuck)
         st.lastPos = me;
         st.lastProgress = now;
         if (m.duck)

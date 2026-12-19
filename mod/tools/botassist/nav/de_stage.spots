@@ -1,0 +1,16 @@
+; what recorded players teach about de_stage (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 618 1033 96 14 43
+vantage -146 1086 192 9 32
+vantage 686 -890 192 8 32
+vantage 739 508 162 9 20
+vantage 375 -388 224 4 32
+vantage -875 1388 192 6 24
+vantage -610 -1113 192 7 18
+vantage 726 -1224 12 4 22
+vantage 576 1360 0 6 16
+vantage 630 -252 192 5 15
+vantage -1111 -316 192 5 12
+vantage -818 90 192 3 16

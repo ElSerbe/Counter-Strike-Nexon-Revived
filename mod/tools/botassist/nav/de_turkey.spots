@@ -1,0 +1,14 @@
+; what recorded players teach about de_turkey (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 117 -1229 96 14 31
+vantage 392 459 0 12 25
+vantage -36 -809 0 10 18
+vantage 657 -1366 0 10 14
+vantage 194 -790 0 8 16
+vantage 241 -295 0 4 6
+vantage -375 -178 -120 3 6
+vantage 196 910 0 3 5
+vantage 559 -231 0 3 4
+vantage 669 -1178 24 2 3
