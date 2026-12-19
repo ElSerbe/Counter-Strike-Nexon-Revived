@@ -100,21 +100,6 @@ static std::vector<std::string> MiFile(const char* name)
 }
 
 // ---- purchases
-// an item of the game's own table (mp.dll's copy): its in-game weapon, its kind (Item.csv's Category)
-static bool MiGameItem(int item, int& weapon, int& category)
-{
-    typedef void*(__cdecl * GetFn)();
-    typedef void*(__fastcall * ItemFn)(void*, void*, int);
-    typedef int(__fastcall * NumFn)(void*, void*);
-    void* items = (*(GetFn*)(0x121d3d04 + g_mpDelta))();
-    void* it = items ? (*(ItemFn*)(*(char**)items + 0xc))(items, nullptr, item) : nullptr;
-    if (!it)
-        return false;
-    weapon = (*(NumFn*)(*(char**)it + 0x30))(it, nullptr);
-    category = (*(NumFn*)(*(char**)it + 0x44))(it, nullptr);
-    return true;
-}
-
 struct MiDeal
 {
     bool done = false;  // nothing left for the game
@@ -275,6 +260,26 @@ static int MiBuy(void* player, const char* cmd)
     int r = g_buyItem(player, t.cmd[0] ? t.cmd : cmd);
     MiGuard(nullptr, MiAfter, player, cmd, t);
     return r;
+}
+
+// the mod's item somebody carries on the game's weapon `weapon` (item `item`), else `item` (weapon_grades.inl)
+static int MiCarried(void* e, int slot, int weapon, int item)
+{
+    int i = e && MiAny() && IsHuman(e) ? CwIndex(e) : 0;
+    if (i < 1 || i > 64)
+        return item;
+    const std::string* id = nullptr;
+    if (slot == 3)
+        id = item == 161 && g_clPlayers[i].knifeItem ? &g_clPlayers[i].knife : nullptr;
+    else
+        for (int k = 0, w = 0, c = 0; k < CG_CARRIERS && !id; k++)
+            if (!g_cgPlayers[i].choice[k].empty() && g_cgCarriers[k].slot == slot && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon)
+                id = &g_cgPlayers[i].choice[k];
+    if (id)
+        for (auto& m : g_miItems)
+            if (m.second.kind == (slot == 3 ? "knife" : "gun") && !_stricmp(m.second.id.c_str(), id->c_str()))
+                return m.first;
+    return item;
 }
 
 // the buy menu's entry of a pet: never greyed for the grenade it's a copy of (hw.dll 0x025426e0, by item)

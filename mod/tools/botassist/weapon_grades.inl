@@ -10,6 +10,22 @@ typedef int(__cdecl* BuyItemFn)(void* player, const char* cmd);
 static BuyItemFn g_buyItem = nullptr;
 static bool MiAny(); // mod_items.inl: the weapons of the mods, sold as what they ride on
 static int MiBuy(void* player, const char* cmd);
+static int MiCarried(void* e, int slot, int weapon, int item);
+
+// an item of the game's own table (mp.dll's copy): its in-game weapon, its kind (Item.csv's Category)
+static bool MiGameItem(int item, int& weapon, int& category)
+{
+    typedef void*(__cdecl * GetFn)();
+    typedef void*(__fastcall * ItemFn)(void*, void*, int);
+    typedef int(__fastcall * NumFn)(void*, void*);
+    void* items = (*(GetFn*)(0x121d3d04 + g_mpDelta))();
+    void* it = items ? (*(ItemFn*)(*(char**)items + 0xc))(items, nullptr, item) : nullptr;
+    if (!it)
+        return false;
+    weapon = (*(NumFn*)(*(char**)it + 0x30))(it, nullptr);
+    category = (*(NumFn*)(*(char**)it + 0x44))(it, nullptr);
+    return true;
+}
 
 // the item of a purchase, found the way the function itself does it; 0: not a weapon (ammo...)
 static int GradeItemOf(const char* cmd)
@@ -55,6 +71,9 @@ static int GradeRefuses(void* player, const char* cmd, int* slot)
             auto m = cfg.weaponModel.find(item);
             auto c = m != cfg.weaponModel.end() ? cfg.weaponCategory.find(m->second) : cfg.weaponCategory.end();
             int cat = c != cfg.weaponCategory.end() ? c->second : 0;
+            int weapon = 0;
+            if (!cat) // (a mod's)
+                MiGameItem(item, weapon, cat);
             *slot = cat == 1 ? 2 : cat >= 2 && cat <= 5 ? 1 : cat == 11 ? 3 : 0;
         }
         if (edict && IsHuman(edict) && !filter)
@@ -70,13 +89,28 @@ static int GradeRefuses(void* player, const char* cmd, int* slot)
     }
 }
 
-// the item id of what somebody carries in a slot (1 primary, 2 pistol, 3 melee), 0: nothing
+// the item id of what somebody carries in a slot (1 primary, 2 pistol, 3 melee), 0: nothing. The weapon's own number (+0xe4) is the
+// in-game one (Item.csv's InGameID; 29 for every melee), not the item's: mp.dll 0x114b8a10 (thiscall player, that number)
+// gives the item, a melee's by the player's chosen one (+0x2194). Where a few items are one weapon (MG3 148, 6002, 6006, a
+// mod's gun on its carrier) it's the first of them: the mod's, or the last one bought (+0x1c1c, +0x1c20), is the real one.
+static const DWORD MP_ITEM_OF_WEAPON = 0x114b8a10;
 static int FilterSlotItem(void* player, int slot)
 {
+    typedef int(__fastcall * ItemOfFn)(void* player, void* edx, int weapon);
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
     __try
     {
         unsigned char* it = ItemHandle((unsigned char*)player + PLAYER_ITEMS + 16 * slot);
-        return it ? *(int*)(it + 0xe4) : 0;
+        ItemOfFn itemOf = (ItemOfFn)(MP_ITEM_OF_WEAPON + g_mpDelta);
+        if (!it || !Readable((void*)itemOf, sizeof(code)) || memcmp((void*)itemOf, code, sizeof(code)))
+            return 0;
+        int weapon = *(int*)(it + 0xe4), item = weapon > 0 ? itemOf(player, nullptr, weapon) & 0xffff : 0;
+        unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
+        int mod = MiCarried(pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr, slot, weapon, item);
+        if (mod != item || (slot != 1 && slot != 2))
+            return mod;
+        int bought = *(int*)((unsigned char*)player + (slot == 1 ? 0x1c1c : 0x1c20)), its = 0, category = 0;
+        return bought > 0 && bought != item && MiGameItem(bought, its, category) && its == weapon ? bought : item;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -138,21 +172,6 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
     return 0;
 }
 
-// the item id of the pistol somebody carries, 0: none
-static int FilterPistolOf(void* e)
-{
-    __try
-    {
-        unsigned char* pl = (unsigned char*)PrivateOf(e);
-        unsigned char* it = pl ? ItemHandle(pl + PLAYER_ITEMS + 16 * 2) : nullptr;
-        return it ? *(int*)(it + 0xe4) : 0;
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        return 0;
-    }
-}
-
 // the detour goes in with the first room that has the option, or with mods that have weapons
 static void GradeHookFrame()
 {
@@ -202,7 +221,8 @@ static void FilterFrame()
     });
     for (void* e : due)
     {
-        int id = FilterPistolOf(e);
+        void* pl = PrivateOf(e);
+        int id = pl ? FilterSlotItem(pl, 2) : 0;
         if (id <= 0 || !g_filterBanned.count(id))
             continue;
         std::string had = SlotClass(e, 2);
@@ -222,7 +242,7 @@ static bool GradeTryMelee(void* pl, int item, int had)
     snprintf(cmd, sizeof(cmd), "item_%d", item);
     __try
     {
-        return g_buyItem(pl, cmd) != 0 && FilterSlotItem(pl, 3) != had;
+        return MiBuy(pl, cmd) != 0 && FilterSlotItem(pl, 3) != had;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -258,8 +278,8 @@ static void GradeMeleeFrame()
     for (void* e : due)
     {
         void* pl = PrivateOf(e);
-        int id = pl ? FilterSlotItem(pl, 3) : 0;
-        if (id <= 0 || RoomGradeOk(id))
+        int id = pl && !((unsigned char*)pl)[0x2166] ? FilterSlotItem(pl, 3) : 0; // (a zombie has no melee to change)
+        if (id <= 0 || RoomGradeOk(id) || (id == 161 && g_filterMelee.empty()))
             continue;
         std::vector<int> order = g_filterMelee;
         for (size_t i = order.size(); i > 1; i--)
