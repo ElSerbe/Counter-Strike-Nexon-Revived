@@ -1606,6 +1606,14 @@ size of the group, so once an earlier bot was infected the next one to join walk
 A bot that turns zombie frees its spot at once: its old spot counted for the group till its next life as a human, so
 a new round's groups and places started from the last round's.
 
+## Zombie Union (modes 11, 13) with room bots
+
+`modes/zombie_union.inl`. Both teams have humans and zombies; the enemy is the other team.
+- With nobody in sight a bot fetches the nearest supply box (`DriveUnionBox`); in a fight it presses its skill keys.
+- Otherwise it goes for the other team (`UnionMove`): zombies chase and claw humans and zombies alike, humans hunt, circle
+  an enemy human and back off from an enemy zombie within 380 units. Targets and routes are shared out (Gun Deathmatch's).
+- botassist.log: "Zombie Union: zombie bot ... goes for ...". The movement is not tested in game yet.
+
 ## Tournament and ranked versions (modes 35, 36, 42, 43, 44) with room bots
 
 `modes/season.inl`. They play by another mode's rules, so they share its bots: 35, 36 and 43 Zombie War's (`ZWarMode`), 42

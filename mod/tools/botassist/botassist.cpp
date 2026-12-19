@@ -8880,7 +8880,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || ZWarMode(GameMode()) || GameMode() == MODE_GDM ||
                                   GameMode() == MODE_SS || GameMode() == MODE_PTN || GameMode() == MODE_MA || GameMode() == MODE_FY ||
-                                  GameMode() == MODE_SD || ZtdMode()))
+                                  GameMode() == MODE_SD || ZtdMode() || UnionMode(GameMode())))
                 {
                     if (GameMode() == MODE_ZCON)
                         ZConBotThink(fakeclient, st);
@@ -8895,6 +8895,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     if (GameMode() == MODE_ZCON   ? ZConMove(fakeclient, st, y, setView, f, sd, bt)
                         : ZWarMode(GameMode())     ? ZWarMove(fakeclient, st, y, setView, f, sd, bt)
                         : ZtdMode()               ? ZtdMove(fakeclient, st, y, setView, f, sd, bt)
+                        : UnionMode(GameMode())   ? UnionMove(fakeclient, st, y, setView, f, sd, bt) // modes/zombie_union.inl
                         : GameMode() == MODE_PTN  ? PtnMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_MA   ? MaMove(fakeclient, st, y, setView, f, sd, bt)
                         : GameMode() == MODE_FY   ? FyMove(fakeclient, st, y, setView, f, sd, bt)

@@ -599,6 +599,9 @@ struct UnionBot
     float pickAt = 0, until = 0, lastAlive = 0, keyAt = 0, threatAt = 0;
     bool threat = false;
     float slotAt[4] = { 0, 0, 0, 0 };
+    float boxMoveAt = -1; // the frame the way to a box moved it
+    float nearAt = 0;     // the next look for a zombie close by
+    void* nearZombie = nullptr;
     std::map<void*, float> skip;
 };
 static std::map<void*, UnionBot> g_unionBots;
@@ -798,6 +801,168 @@ static bool DriveUnionBox(void* bot, BotState& st, float& yaw, float& pitch, flo
     {
         u.skip[u.box] = now + 60.0f;
         u.box = nullptr;
+    }
+    if (walked)
+        u.boxMoveAt = now;
+    return walked;
+}
+
+// Going for the other team (2026-12-19). With no box to fetch the game's AI moved the bots as in a bomb or hostage round:
+// the same few routes, all in a file (a log of cs_italy and DM_union: the same three places full of "stuck" lines), and
+// nobody looked for the enemy. Now, with Gun Deathmatch's helpers (its targets shared out in the team, its routes through a
+// place of their own; the game's AI still aims and shoots):
+// - a zombie goes for the nearest enemy, human or zombie, straight when it is close or in sight, and claws it at arm's length;
+// - a human looks for the enemy, shoots a human moving round them, and backs off from an enemy zombie that comes close.
+// Both modes alike; the bots with an order keep to it.
+static const float UNION_STRAIGHT = 1200.0f, UNION_CLAWS = 85.0f, UNION_BACK_OFF = 380.0f;
+
+static void* UnionNearZombie(void* bot, V3 me, V3 eye, int team)
+{
+    void* found = nullptr;
+    float best = UNION_BACK_OFF;
+    ForEntitiesNear(me, UNION_BACK_OFF, [&](void* e) {
+        if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || TeamOf(e) == team)
+            return;
+        unsigned char* q = (unsigned char*)PrivateOf(e);
+        if (!q || !Readable(q, 0x2170) || !q[0x2166])
+            return;
+        float d = Len(Origin(e) - me);
+        if (d < best && CanSee(bot, eye, e))
+        {
+            best = d;
+            found = e;
+        }
+    });
+    return found;
+}
+
+static bool UnionMove(void* bot, BotState& st, float& viewYaw, bool& setView, float& fwd, float& side, unsigned short& buttons)
+{
+    setView = false;
+    if ((st.ordered && st.order != ORDER_INDEPENDENT) || !g_nav.ok || !Alive(bot))
+        return false;
+    unsigned char* p = (unsigned char*)PrivateOf(bot);
+    if (!p || !Readable(p, 0x2200))
+        return false;
+    UnionBot& u = g_unionBots[bot];
+    GdmBot& z = g_gdmBots[bot];
+    float now = Now();
+    if (u.boxMoveAt == now)
+        return false; // on its way to a box
+    V3 me = Origin(bot), eye = Eye(bot);
+    bool zombie = p[0x2166] != 0;
+    z.team = TeamOf(bot);
+    if (now - z.aliveAt > 1.0f || now < z.aliveAt)
+    {
+        // a new life (or a new map, whose clock starts again): nothing kept from before
+        z = GdmBot();
+        z.team = TeamOf(bot);
+        z.viaAt = now + (rand() % 3 ? 0.0f : 6.0f);
+        u.nearZombie = nullptr;
+        u.nearAt = 0;
+    }
+    z.aliveAt = now;
+    if (F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN))
+    {
+        st.lastPos = me;
+        st.lastProgress = now;
+        return false;
+    }
+    if (now >= z.retargetAt || !z.target)
+    {
+        z.retargetAt = now + GDM_RETARGET * (0.8f + Rnd() * 0.4f); // (not every bot in the same frame)
+        GdmPickTarget(bot, z, me, eye, z.team);
+    }
+    if (!z.target)
+        return false; // nobody left: the game's AI
+    if (!(F<int>(Vars(z.target), EV_FLAGS) & FL_CLIENT) || !Alive(z.target) || TeamOf(z.target) == z.team)
+    {
+        z.target = nullptr;
+        return false;
+    }
+    V3 at = Origin(z.target);
+    float d = Len(at - me);
+    bool seen = CanSee(bot, eye, z.target);
+    if (seen)
+        z.lastSeen = now;
+    if (!zombie && now >= u.nearAt)
+    {
+        u.nearAt = now + 0.2f;
+        u.nearZombie = UnionNearZombie(bot, me, eye, z.team);
+    }
+    bool back = !zombie && u.nearZombie && (F<int>(Vars(u.nearZombie), EV_FLAGS) & FL_CLIENT) && Alive(u.nearZombie);
+    float wantYaw, wayYaw, maxDrop = ZCON_FREE_DROP;
+    if (now >= z.strafeAt)
+    {
+        z.strafeAt = now + GDM_STRAFE * (0.6f + Rnd() * 0.8f);
+        z.strafe = rand() % 2 ? 1 : -1;
+    }
+    if (back)
+    {
+        // away from it, a little to one side: a wall behind is slid along
+        z.lastSeen = now; // it keeps looking at the fight
+        wayYaw = YawOf(me - Origin(u.nearZombie));
+        wantYaw = wayYaw + z.strafe * 30.0f;
+        buttons &= ~IN_DUCK;
+    }
+    else if (zombie && seen && d < UNION_CLAWS)
+    {
+        wayYaw = wantYaw = YawOf(at - me);
+        viewYaw = wayYaw;
+        setView = true;
+        buttons |= IN_ATTACK;
+    }
+    else if (!zombie && seen && d < GDM_CLOSE && fabsf(at.z - me.z) < 60.0f)
+    {
+        wayYaw = YawOf(at - me); // a human close by: round them
+        wantYaw = wayYaw + z.strafe * (d < GDM_TOO_CLOSE ? 120.0f : 70.0f);
+    }
+    else
+    {
+        V3 goal = at;
+        if (seen || d < UNION_STRAIGHT)
+            z.hasVia = false;
+        else
+        {
+            if (!z.hasVia && now >= z.viaAt)
+                GdmPickVia(bot, z, me, at);
+            if (z.hasVia && (Len2D(z.via - me) < GDM_VIA_REACHED || now >= z.viaUntil))
+            {
+                z.hasVia = false;
+                z.viaAt = now + 3.0f + Rnd() * 7.0f;
+            }
+            if (z.hasVia)
+                goal = z.via;
+        }
+        V3 wp;
+        if (!NextWaypoint(bot, st, me, goal, 32.0f, wp))
+            wp = goal;
+        wayYaw = wantYaw = YawOf(wp - me);
+        if (me.z - 36.0f - wp.z + 32.0f > maxDrop)
+            maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
+    }
+    float keepView = viewYaw;
+    bool claws = setView;
+    bool walked = GdmWalk(bot, st, z, me, now, wantYaw, wayYaw, maxDrop, viewYaw, setView, fwd, side, buttons);
+    if (claws)
+    {
+        viewYaw = keepView;
+        setView = true;
+    }
+    static int reports = 0;
+    static float nextReport = 0;
+    if (reports < 40 && (now >= nextReport || now < nextReport - 30.0f))
+    {
+        nextReport = now + 5.0f;
+        reports++;
+        Log("Zombie Union: %s bot '%s' %s '%s' (%s), %.0f away%s", zombie ? "zombie" : "human", String(F<int>(Vars(bot), EV_NETNAME)),
+            back ? "backs off from a zombie; hunting" : "goes for", String(F<int>(Vars(z.target), EV_NETNAME)),
+            seen ? "in sight" : "not in sight", d, z.hasVia ? ", by a way of its own" : "");
+    }
+    if (z.stuckNow && z.stuck >= 4)
+    {
+        z.target = nullptr; // stuck after a few tries: another one
+        z.hasVia = false;
     }
     return walked;
 }
