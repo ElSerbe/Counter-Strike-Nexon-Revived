@@ -169,6 +169,11 @@ Steam bridge always uses Valve's own `steam_api.dll`: if the game's `Bin` has an
 uses a copy kept in `mod\tools\steambridge\out`, or downloads that one file from the archive.org copy of the game.
 Leaving a room on another player's server takes you back to your own (as `/home` in the lobby chat does).
 
+The lobby's **Add/Accept Friend** and **My Ban List** buttons open the friends page: add players by name or from the ones
+you played with, see which friends are online, join the room they have open, and block players (out of your rooms, your
+chat and your friend requests). Requests arrive when the other player has the game open too. Both have to play online the
+same way: through Steam, or through the online lobby.
+
 To play another of your characters, or make a new one, without closing the game: VIP button > Characters, or
 `/character <name>` in the lobby chat (not while you are in a room).
 

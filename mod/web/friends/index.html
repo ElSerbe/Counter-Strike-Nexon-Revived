@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Friends</title>
+<link rel="stylesheet" href="../bots/bots.css">
+<link rel="stylesheet" href="friends.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Friends</h1>
+  <div id="me" class="me"></div>
+  <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
+</header>
+
+<main class="fr-main">
+  <section class="card" id="friendscard">
+    <h2>Friends</h2>
+    <p class="card-help" id="friendshelp"></p>
+    <div id="requests" class="people"></div>
+    <div id="friends" class="people"></div>
+  </section>
+
+  <section class="card">
+    <h2>Add a friend</h2>
+    <p class="card-help">Type part of a player's name to find them among the players online. Without a name: the ones you played with lately.</p>
+    <input id="find" type="text" maxlength="32" placeholder="Player's name" autocomplete="off" spellcheck="false">
+    <div id="found" class="people"></div>
+    <h2 class="sub" id="outhead">Waiting for an answer</h2>
+    <div id="out" class="people"></div>
+  </section>
+
+  <section class="card" id="blockcard">
+    <h2>Blocked players</h2>
+    <p class="card-help">They can't send you friend requests. What else they can't do:</p>
+    <label class="opt"><input type="checkbox" data-bit="1"> Enter the rooms you host</label>
+    <label class="opt"><input type="checkbox" data-bit="2"> Send you messages or chat where you see it</label>
+    <label class="opt"><input type="checkbox" data-bit="4"> Turn off all whispers, from everyone</label>
+    <form id="blockform" class="blockform">
+      <input id="blockname" type="text" maxlength="32" placeholder="Player's name" autocomplete="off" spellcheck="false">
+      <button type="submit" class="btn">Block</button>
+    </form>
+    <div id="blocked" class="people"></div>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="friends.js"></script>
+</body>
+</html>

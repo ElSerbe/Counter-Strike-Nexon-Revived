@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..440800a 100644
+index b5e72be..e355f00 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,25 @@ endif()
+@@ -38,6 +38,26 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -24,11 +24,12 @@ index b5e72be..440800a 100644
 +target_sources(PROJECTNAME PRIVATE "manager/inventorylimits.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familynet.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/friendnet.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +75,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +76,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -37,7 +38,7 @@ index b5e72be..440800a 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +95,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +96,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -46,7 +47,7 @@ index b5e72be..440800a 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +171,8 @@ if (MSVC)
+@@ -148,6 +172,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -5026,10 +5027,10 @@ index 0000000..e74607e
 +}
 diff --git a/src/manager/familynet.cpp b/src/manager/familynet.cpp
 new file mode 100644
-index 0000000..7a676ab
+index 0000000..ca63dd7
 --- /dev/null
 +++ b/src/manager/familynet.cpp
-@@ -0,0 +1,927 @@
+@@ -0,0 +1,954 @@
 +// Offline build: families shared between PCs (familynet.h has the overview).
 +// Mail between the servers ("fam_*", through GuestProfiles' bridge mail):
 +//   member PC -> home: fam_join {clan, name, level}, fam_cancel {clan}, fam_leave {clan}, fam_sync {clan},
@@ -5113,6 +5114,7 @@ index 0000000..7a676ab
 +	};
 +	vector<Remote_s> g_remote;
 +	set<string> g_online;
++	map<string, string> g_onlineNames;
 +	time_t g_remoteMtime = 0;
 +	map<int, pair<string, int>> g_listIDs; // list ID -> (PC, its clan ID)
 +
@@ -5177,6 +5179,8 @@ index 0000000..7a676ab
 +		{
 +			g_remote.clear();
 +			g_online.clear();
++			g_onlineNames.clear();
++			g_remoteMtime = 0;
 +			return;
 +		}
 +		if (st.st_mtime == g_remoteMtime)
@@ -5189,7 +5193,8 @@ index 0000000..7a676ab
 +		g_remote.clear();
 +		g_online.clear();
 +		map<string, string> names;
-+		for (auto& pc : j.value("pcs", json::array()))
++		const json pcs = j.value("pcs", json::array());
++		for (auto& pc : pcs)
 +		{
 +			string id = pc.value("id", string());
 +			if (id.empty() || id == g_me)
@@ -5204,6 +5209,7 @@ index 0000000..7a676ab
 +				continue;
 +			g_remote.push_back({ pc, names[pc], fam });
 +		}
++		g_onlineNames = names;
 +	}
 +
 +	void FamNotice(int userID, const string& text)
@@ -5957,12 +5963,34 @@ index 0000000..7a676ab
 +	tell(name + " has no room open on their PC. Ask them to make one, or join a room they are in from the room list.");
 +	return false;
 +}
++
++string FamilyNet::Me()
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	return g_me;
++}
++
++map<string, string> FamilyNet::Online()
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	LoadRemote();
++	return g_onlineNames;
++}
++
++void FamilyNet::Post(const string& pc, const string& key, const json& body)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	Queue(pc, key, body);
++}
 diff --git a/src/manager/familynet.h b/src/manager/familynet.h
 new file mode 100644
-index 0000000..6a244ef
+index 0000000..4fa96b4
 --- /dev/null
 +++ b/src/manager/familynet.h
-@@ -0,0 +1,53 @@
+@@ -0,0 +1,60 @@
 +#pragma once
 +// Offline build: families (clans) shared between PCs, without any server of ours (the user, 2026-12-06: "do everything
 +// possible locally before depending on other services"). manager/familynet.cpp.
@@ -5976,6 +6004,7 @@ index 0000000..6a244ef
 +//  - Mail waits (Data/FamilyNet.json) until the other PC is online.
 +#include <string>
 +#include <vector>
++#include <map>
 +#include <ctime>
 +#include "nlohmann/json.hpp"
 +
@@ -6015,16 +6044,605 @@ index 0000000..6a244ef
 +	void Tick(time_t now);
 +	// the family window's Play Together on a member (Clan 22)
 +	bool PlayTogether(IUser* user, const std::string& name);
++
++	// for the friends (friendnet.h): this PC's ID ("" before the bridge said it), the PCs online now (ID -> name), and mail
++	// for one of them that waits until it's online (a later one with the same key replaces it)
++	std::string Me();
++	std::map<std::string, std::string> Online();
++	void Post(const std::string& pc, const std::string& key, const nlohmann::json& body);
++}
+diff --git a/src/manager/friendnet.cpp b/src/manager/friendnet.cpp
+new file mode 100644
+index 0000000..cbad6e8
+--- /dev/null
++++ b/src/manager/friendnet.cpp
+@@ -0,0 +1,546 @@
++// Offline build: friends and blocked players (friendnet.h has the overview).
++// Data/Friends.json: {"friends": [{pc, name, at}], "in": [...], "out": [...], "recent": [...], "blocked": {pc: name}}
++#include "friendnet.h"
++#include "familynet.h"
++#include "channelmanager.h"
++#include "packetmanager.h"
++#include "transfer.h"
++#include "userdatabase.h"
++#include "usermanager.h"
++#include "interface/iroom.h"
++#include "interface/iuser.h"
++#include "definitions.h"
++#include "main.h"
++
++#include <algorithm>
++#include <fstream>
++#include <map>
++#include <mutex>
++#include <set>
++#include <vector>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const char* kFile = "Data/Friends.json";
++	const size_t kFriends = 200, kRequests = 50, kRecent = 30, kFound = 20;
++	const int kRequestDays = 30, kOnlineNotice = 600;
++	const int kBanRooms = 1, kBanChat = 2, kNoWhispers = 4; // banSettings
++
++	struct Person_s
++	{
++		string pc, name;
++		time_t at = 0;
++	};
++	typedef vector<Person_s> People;
++
++	recursive_mutex g_lock;
++	bool g_loaded = false;
++	People g_friends, g_in, g_out, g_recent;
++	map<string, string> g_blocked; // the PCs of blocked players -> the name they were blocked with
++	set<string> g_wasOnline;
++	bool g_firstLook = true;
++	map<string, time_t> g_told;   // friend -> when their coming online was last said
++	map<int, pair<string, time_t>> g_joins; // user -> the friend they join, once the page has its answer
++
++	People::iterator Find(People& list, const string& pc)
++	{
++		return find_if(list.begin(), list.end(), [&](const Person_s& p) { return p.pc == pc; });
++	}
++
++	bool Has(People& list, const string& pc) { return Find(list, pc) != list.end(); }
++
++	bool Remove(People& list, const string& pc)
++	{
++		auto it = Find(list, pc);
++		if (it == list.end())
++			return false;
++		list.erase(it);
++		return true;
++	}
++
++	// newest last, one per PC, the oldest go when there are too many
++	void Put(People& list, const string& pc, const string& name, size_t most)
++	{
++		Remove(list, pc);
++		list.push_back({ pc, name, time(NULL) });
++		if (list.size() > most)
++			list.erase(list.begin());
++	}
++
++	json Dump(const People& list)
++	{
++		json out = json::array();
++		for (auto& p : list)
++			out.push_back({ { "pc", p.pc }, { "name", p.name }, { "at", (int64_t)p.at } });
++		return out;
++	}
++
++	void Save()
++	{
++		json j = { { "friends", Dump(g_friends) }, { "in", Dump(g_in) }, { "out", Dump(g_out) }, { "recent", Dump(g_recent) }, { "blocked", g_blocked } };
++		ofstream(kFile) << j.dump(1, ' ', false, json::error_handler_t::replace);
++	}
++
++	bool IsPC(const string& s)
++	{
++		return !s.empty() && s.size() <= 20 && s.find_first_not_of("0123456789") == string::npos;
++	}
++
++	// a name from another PC: no control characters, a sane length
++	string Clean(const string& name)
++	{
++		string out;
++		for (unsigned char c : name)
++			if (c >= 32 && c != 127)
++				out += (char)c;
++		if (out.size() > 32)
++		{
++			size_t n = 32;
++			while (n > 0 && ((unsigned char)out[n] & 0xc0) == 0x80)
++				n--; // (not in the middle of a letter)
++			out.resize(n);
++		}
++		return out.empty() ? string("Player") : out;
++	}
++
++	string Text(const json& j, const char* key)
++	{
++		return j.is_object() && j.contains(key) && j[key].is_string() ? j[key].get<string>() : string();
++	}
++
++	void Load()
++	{
++		if (g_loaded)
++			return;
++		g_loaded = true;
++		ifstream f(kFile);
++		const json j = json::parse(f, nullptr, false);
++		if (!j.is_object())
++			return;
++		auto read = [&](const char* key, People& list)
++		{
++			if (!j.contains(key) || !j[key].is_array())
++				return;
++			for (auto& p : j[key])
++				if (IsPC(Text(p, "pc")))
++					list.push_back({ Text(p, "pc"), Clean(Text(p, "name")), p.contains("at") && p["at"].is_number() ? (time_t)p["at"].get<int64_t>() : 0 });
++		};
++		read("friends", g_friends);
++		read("in", g_in);
++		read("out", g_out);
++		read("recent", g_recent);
++		if (j.contains("blocked") && j["blocked"].is_object())
++			for (auto it = j["blocked"].begin(); it != j["blocked"].end(); ++it)
++				if (IsPC(it.key()) && it->is_string())
++					g_blocked[it.key()] = it->get<string>();
++	}
++
++	bool Same(const string& a, const string& b)
++	{
++		return a.size() == b.size() && equal(a.begin(), a.end(), b.begin(),
++			[](unsigned char x, unsigned char y) { return tolower(x) == tolower(y); });
++	}
++
++	// this PC's players who are on this server now (not other PCs' guests)
++	void Tell(const string& text)
++	{
++		for (auto u : g_UserManager.GetUsers())
++			if (!ServerTransfer::IsRemote(u->GetID()) && u->GetUsername().rfind("steam_", 0) != 0)
++				g_PacketManager.SendUMsgNoticeMessageInChat(u->GetExtendedSocket(), "[Friends] " + text);
++	}
++
++	string NameOf(IUser* user)
++	{
++		return user->GetCharacter(UFLAG_LOW_GAMENAME).gameName;
++	}
++
++	// a friend who is on this server right now, as a guest
++	IUser* Here(const string& pc)
++	{
++		for (auto u : g_UserManager.GetUsers())
++			if (u->GetUsername() == "steam_" + pc)
++				return u;
++		return NULL;
++	}
++
++	// every player this PC knows how to reach: {pc, name}. On this server, met before, online now
++	map<string, string> Known()
++	{
++		map<string, string> out = FamilyNet::Online();
++		for (auto list : { &g_recent, &g_in, &g_out, &g_friends })
++			for (auto& p : *list)
++				out[p.pc] = p.name;
++		for (auto u : g_UserManager.GetUsers())
++			if (u->GetUsername().rfind("steam_", 0) == 0 && IsPC(u->GetUsername().substr(6)))
++				out[u->GetUsername().substr(6)] = NameOf(u);
++		out.erase(FamilyNet::Me());
++		return out;
++	}
++
++	void Send(const string& pc, const char* kind, const string& name)
++	{
++		// (one key for all: what's said last counts, a request taken back before it left never arrives)
++		FamilyNet::Post(pc, "friend", { { "kind", kind }, { "name", name } });
++	}
++
++	void Befriend(const string& pc, const string& name)
++	{
++		Remove(g_in, pc);
++		Remove(g_out, pc);
++		Put(g_friends, pc, name, kFriends);
++	}
++
++	string Request(IUser* user, const string& pc)
++	{
++		if (FamilyNet::Me().empty())
++			return "Online play isn't running: friends need it (the launcher's online play options).";
++		if (!IsPC(pc) || pc == FamilyNet::Me())
++			return "That player can't be added.";
++		if (Has(g_friends, pc))
++			return "You're friends already.";
++		if (g_blocked.count(pc))
++			return "You blocked that player: unblock them first.";
++		if (g_friends.size() >= kFriends)
++			return "Your friend list is full.";
++		auto known = Known();
++		auto it = known.find(pc);
++		if (it == known.end())
++			return "That player isn't around anymore.";
++		string name = it->second;
++		if (Has(g_in, pc)) // they asked first: that's a yes
++		{
++			Befriend(pc, name);
++			Send(pc, "friend_accept", NameOf(user));
++		}
++		else
++		{
++			if (!Has(g_out, pc) && g_out.size() >= kRequests)
++				return "Too many requests are waiting for an answer.";
++			Put(g_out, pc, name, kRequests);
++			Send(pc, "friend_request", NameOf(user));
++		}
++		Save();
++		return "";
++	}
++
++	string Block(IUser* user, string name, const string& pc)
++	{
++		auto known = Known();
++		string from = IsPC(pc) && known.count(pc) ? pc : string();
++		if (!from.empty())
++			name = known[from];
++		else
++			for (auto& [id, n] : known)
++				if (Same(n, name))
++				{
++					from = id;
++					name = n;
++					break;
++				}
++		if (name.empty() || name.size() > 32)
++			return "Type the player's name.";
++		if (Same(name, NameOf(user)))
++			return "You can't block yourself.";
++		vector<string> before;
++		g_UserDatabase.GetBanList(user->GetID(), before);
++		switch (user->UpdateBanList(name))
++		{
++		case 1: break;
++		case -2: return name + " is blocked already.";
++		case -3: return "Your block list is full.";
++		default: return "Could not block " + name + ".";
++		}
++		g_PacketManager.SendBanUpdateList(user->GetExtendedSocket(), name);
++		if (before.empty()) // the first one: kept out of the rooms too, unless the player says otherwise on the page
++		{
++			int settings = user->GetCharacterExtended(EXT_UFLAG_BANSETTINGS).banSettings | kBanRooms | kBanChat;
++			user->UpdateBanSettings(settings);
++			g_PacketManager.SendBanSettings(user->GetExtendedSocket(), settings);
++		}
++		if (!from.empty())
++		{
++			g_blocked[from] = name;
++			Remove(g_in, from);
++			bool tell = Remove(g_friends, from);
++			tell = Remove(g_out, from) || tell;
++			if (tell)
++				Send(from, "friend_remove", NameOf(user));
++			Save();
++		}
++		return "";
++	}
++
++	string Unblock(IUser* user, const string& name)
++	{
++		if (user->UpdateBanList(name, true) != 1)
++			return name + " isn't blocked.";
++		g_PacketManager.SendBanUpdateList(user->GetExtendedSocket(), name, true);
++		for (auto it = g_blocked.begin(); it != g_blocked.end();)
++			it = Same(it->second, name) ? g_blocked.erase(it) : next(it);
++		Save();
++		return "";
++	}
++
++	// "" when it can be tried: the room opens from Tick
++	string Join(IUser* user, const string& pc)
++	{
++		auto f = Find(g_friends, pc);
++		if (f == g_friends.end())
++			return "That player isn't your friend.";
++		if (user->GetCurrentRoom())
++			return "Leave your room first to play with " + f->name + ".";
++		IUser* here = Here(pc);
++		bool room = here && here->GetCurrentRoom();
++		if (!room)
++			for (auto& r : ServerTransfer::LoadRemoteRooms())
++				room = room || r.hostID == pc;
++		if (!room)
++			return f->name + " has no room open right now.";
++		g_joins[user->GetID()] = { pc, time(NULL) + 1 };
++		return "";
++	}
++
++	string Post(IUser* user, const json& body)
++	{
++		string action = Text(body, "action"), pc = Text(body, "pc"), name = Text(body, "name");
++		if (action == "request" || action == "accept")
++			return Request(user, pc);
++		if (action == "refuse")
++		{
++			if (!Remove(g_in, pc))
++				return "That request isn't there anymore.";
++			Send(pc, "friend_refuse", NameOf(user));
++			Save();
++			return "";
++		}
++		if (action == "cancel" || action == "remove")
++		{
++			if (!Remove(action == "cancel" ? g_out : g_friends, pc))
++				return "That player isn't on the list anymore.";
++			Send(pc, "friend_remove", NameOf(user));
++			Save();
++			return "";
++		}
++		if (action == "join")
++			return Join(user, pc);
++		if (action == "block")
++			return Block(user, name, pc);
++		if (action == "unblock")
++			return Unblock(user, name);
++		if (action == "settings" && body.contains("settings") && body["settings"].is_number_integer())
++		{
++			int settings = body["settings"].get<int>() & (kBanRooms | kBanChat | kNoWhispers);
++			user->UpdateBanSettings(settings);
++			g_PacketManager.SendBanSettings(user->GetExtendedSocket(), settings);
++			return "";
++		}
++		return "Invalid request.";
++	}
++
++	string Param(const string& query, const string& key)
++	{
++		for (size_t at = 0; at < query.size();)
++		{
++			size_t end = min(query.find('&', at), query.size());
++			if (query.compare(at, key.size() + 1, key + "=") == 0)
++			{
++				string out, raw = query.substr(at + key.size() + 1, end - at - key.size() - 1);
++				for (size_t i = 0; i < raw.size(); i++)
++					if (raw[i] == '%' && i + 2 < raw.size() && isxdigit((unsigned char)raw[i + 1]) && isxdigit((unsigned char)raw[i + 2]))
++					{
++						out += (char)stoi(raw.substr(i + 1, 2), NULL, 16);
++						i += 2;
++					}
++					else
++						out += raw[i] == '+' ? ' ' : raw[i];
++				return out;
++			}
++			at = end + 1;
++		}
++		return "";
++	}
++}
++
++json FriendNet::Api(IUser* user, const string& method, const string& query, const string& text, int& status)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	if (method == "POST")
++	{
++		const json body = json::parse(text, nullptr, false);
++		string error = body.is_object() ? Post(user, body) : "Invalid request.";
++		if (error.empty())
++			return { { "ok", true } };
++		status = 400;
++		return { { "error", error } };
++	}
++
++	auto online = FamilyNet::Online();
++	set<string> hosting;
++	for (auto& r : ServerTransfer::LoadRemoteRooms())
++		hosting.insert(r.hostID);
++	auto row = [&](const string& pc, const string& name) -> json
++	{
++		IUser* here = Here(pc);
++		return { { "pc", pc }, { "name", here ? NameOf(here) : name }, { "online", here || online.count(pc) },
++			{ "here", here != NULL }, { "room", (here && here->GetCurrentRoom()) || hosting.count(pc) } };
++	};
++	auto rows = [&](const People& list)
++	{
++		json out = json::array();
++		for (auto it = list.rbegin(); it != list.rend(); ++it)
++			out.push_back(row(it->pc, it->name));
++		return out;
++	};
++	auto stranger = [&](const string& pc) { return !Has(g_friends, pc) && !Has(g_in, pc) && !Has(g_out, pc) && !g_blocked.count(pc); };
++
++	// who to add: the ones with a name like the one typed, else the ones played with lately
++	json found = json::array();
++	string find = Param(query, "find");
++	auto lower = [](string s) { transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return (char)tolower(c); }); return s; };
++	if (find.size() >= 2)
++	{
++		for (auto& [pc, name] : Known())
++			if (found.size() < kFound && stranger(pc) && lower(name).find(lower(find)) != string::npos)
++				found.push_back(row(pc, name));
++	}
++	else
++		for (auto it = g_recent.rbegin(); it != g_recent.rend(); ++it)
++			if (stranger(it->pc))
++				found.push_back(row(it->pc, it->name));
++
++	vector<string> banned;
++	g_UserDatabase.GetBanList(user->GetID(), banned);
++	return { { "me", NameOf(user) }, { "network", !FamilyNet::Me().empty() }, { "friends", rows(g_friends) }, { "in", rows(g_in) }, { "out", rows(g_out) },
++		{ "found", found }, { "blocked", banned }, { "settings", user->GetCharacterExtended(EXT_UFLAG_BANSETTINGS).banSettings } };
++}
++
++json FriendNet::OnMail(const string& from, const json& mail)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	string kind = Text(mail, "kind"), name = Clean(Text(mail, "name"));
++	if (!IsPC(from) || from == FamilyNet::Me())
++		return { { "ok", false }, { "error", "bad sender" } };
++	if (g_blocked.count(from))
++		return { { "ok", true }, { "ignored", true } }; // (they aren't told)
++	if (kind == "friend_request")
++	{
++		if (Has(g_friends, from))
++		{
++			Put(g_friends, from, name, kFriends); // they lost their list: still a yes here
++			for (auto u : g_UserManager.GetUsers())
++				if (!ServerTransfer::IsRemote(u->GetID()) && u->GetUsername().rfind("steam_", 0) != 0)
++				{
++					Send(from, "friend_accept", NameOf(u));
++					break;
++				}
++		}
++		else if (Has(g_out, from)) // both asked
++		{
++			Befriend(from, name);
++			Tell("You and " + name + " are friends now.");
++		}
++		else
++		{
++			bool again = Has(g_in, from);
++			Put(g_in, from, name, kRequests);
++			if (!again)
++				Tell(name + " wants to be your friend: answer in the lobby's Add/Accept Friend.");
++		}
++	}
++	else if (kind == "friend_accept")
++	{
++		if (!Has(g_out, from)) // only an answer to a request of this PC counts
++			return { { "ok", true }, { "ignored", true } };
++		Befriend(from, name);
++		Tell(name + " accepted: you are friends now.");
++	}
++	else if (kind == "friend_refuse" || kind == "friend_remove")
++	{
++		bool any = Remove(g_out, from);
++		any = Remove(g_in, from) || any;
++		any = Remove(g_friends, from) || any;
++		if (!any)
++			return { { "ok", true }, { "ignored", true } };
++	}
++	else
++		return { { "ok", false }, { "error", "unknown mail" } };
++	Save();
++	return { { "ok", true } };
++}
++
++void FriendNet::Met(const string& pc, const string& name)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	if (!IsPC(pc) || pc == FamilyNet::Me())
++		return;
++	auto f = Find(g_friends, pc);
++	if (f != g_friends.end() && !name.empty())
++		f->name = Clean(name);
++	Put(g_recent, pc, Clean(name), kRecent);
++	Save();
++}
++
++void FriendNet::Tick(time_t now)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	Load();
++	for (auto it = g_joins.begin(); it != g_joins.end();)
++	{
++		if (now < it->second.second)
++		{
++			++it;
++			continue;
++		}
++		IUser* user = g_UserManager.GetUserById(it->first);
++		string pc = it->second.first;
++		it = g_joins.erase(it);
++		if (!user || user->GetCurrentRoom())
++			continue;
++		IUser* here = Here(pc);
++		if (here && here->GetCurrentRoom())
++		{
++			g_ChannelManager.JoinRoom(user, here->GetCurrentRoom()->GetID(), "");
++			continue;
++		}
++		for (auto& r : ServerTransfer::LoadRemoteRooms())
++			if (r.hostID == pc)
++			{
++				g_ChannelManager.JoinRemoteRoom(user, r.vid, "");
++				break;
++			}
++	}
++
++	if (g_friends.empty() && g_out.empty() && g_in.empty())
++		return;
++	// requests nobody answered
++	auto old = [&](const Person_s& p) { return now - p.at > kRequestDays * 86400; };
++	size_t n = g_out.size() + g_in.size();
++	g_out.erase(remove_if(g_out.begin(), g_out.end(), old), g_out.end());
++	g_in.erase(remove_if(g_in.begin(), g_in.end(), old), g_in.end());
++	if (n != g_out.size() + g_in.size())
++		Save();
++	// friends who come online (the ones there from the start aren't said one by one)
++	auto online = FamilyNet::Online();
++	if (online.empty())
++		return; // (the bridge is starting or its list is being written)
++	for (auto& f : g_friends)
++	{
++		bool on = online.count(f.pc) != 0;
++		if (on && !g_wasOnline.count(f.pc) && !g_firstLook && now - g_told[f.pc] > kOnlineNotice)
++		{
++			g_told[f.pc] = now;
++			Tell(f.name + " is online.");
++		}
++		if (on)
++			g_wasOnline.insert(f.pc);
++		else
++			g_wasOnline.erase(f.pc);
++	}
++	g_firstLook = false;
++}
+diff --git a/src/manager/friendnet.h b/src/manager/friendnet.h
+new file mode 100644
+index 0000000..cd059f2
+--- /dev/null
++++ b/src/manager/friendnet.h
+@@ -0,0 +1,24 @@
++#pragma once
++// Offline build: friends and blocked players (#156). The game's own friend list was Nexon Messenger's (nmcogame.dll): the
++// lobby's Add/Accept Friend and My Ban List buttons open CSNZ_Server's friends page instead (web/friends, /api/friends).
++//  - A friend is another player's PC (its Steam or online lobby ID, the one its guest account steam_<ID> has here), with
++//    the character name they last used. Friends belong to this PC: all its characters have the same ones.
++//  - Requests and answers travel as server mail ("friend_*") with FamilyNet's waiting list: they arrive when the other PC
++//    is online. Nobody becomes a friend without saying yes: an accept counts only for a request sent from here.
++//  - Blocked players are the server's own ban list (UserBanList: it keeps them out of rooms, chat and whispers), and
++//    their PC's friend requests are dropped.
++#include <ctime>
++#include <string>
++#include "nlohmann/json.hpp"
++
++class IUser;
++
++namespace FriendNet
++{
++	// GET and POST /api/friends
++	nlohmann::json Api(IUser* user, const std::string& method, const std::string& query, const std::string& body, int& status);
++	nlohmann::json OnMail(const std::string& from, const nlohmann::json& mail);
++	// this PC's player and that PC's were on the same server: the page offers to add them
++	void Met(const std::string& pc, const std::string& name);
++	void Tick(time_t now);
 +}
 diff --git a/src/manager/guestprofile.cpp b/src/manager/guestprofile.cpp
 new file mode 100644
-index 0000000..9cce26a
+index 0000000..3ce7d60
 --- /dev/null
 +++ b/src/manager/guestprofile.cpp
-@@ -0,0 +1,693 @@
+@@ -0,0 +1,701 @@
 +// offline build: a player's profile on another PC's server and back (see guestprofile.h)
 +#include "guestprofile.h"
 +#include "familynet.h"
++#include "friendnet.h"
 +#include "transfer.h"
 +#include "usermanager.h"
 +#include "packetmanager.h"
@@ -6334,6 +6952,7 @@ index 0000000..9cce26a
 +			return;
 +		}
 +		g_Checkouts[userID] = { hostID, hostName, userName, time(NULL), {} };
++		FriendNet::Met(hostID, hostName);
 +		SaveCheckouts();
 +		Logger().Info("GuestProfiles: user %d plays on %s's server now; their profile comes back after every match\n", userID, hostName.c_str());
 +		g_PacketManager.SendTransfer(socket, "127.0.0.1", port, ticket);
@@ -6403,6 +7022,10 @@ index 0000000..9cce26a
 +void GuestProfiles::OnGuestLogin(int userID, const string& steamID)
 +{
 +	g_Guests[userID] = { steamID, false, {} };
++	CUserCharacter character = {};
++	character.lowFlag = UFLAG_LOW_GAMENAME;
++	if (g_UserDatabase.GetCharacter(userID, character) > 0)
++		FriendNet::Met(steamID, character.gameName);
 +}
 +
 +bool GuestProfiles::IsGuest(int userID)
@@ -6672,6 +7295,8 @@ index 0000000..9cce26a
 +	}
 +	if (kind.rfind("fam_", 0) == 0)
 +		return FamilyNet::OnMail(from, mail); // families shared between PCs (familynet.h)
++	if (kind.rfind("friend_", 0) == 0)
++		return FriendNet::OnMail(from, mail);
 +	return { { "ok", false }, { "error", "unknown mail" } };
 +}
 +
@@ -16136,7 +16761,7 @@ index ee72a34..61a9799 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..161833e 100644
+index ed5fefb..abd3aab 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -16236,7 +16861,26 @@ index ed5fefb..161833e 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -4101,6 +4147,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -3702,17 +3748,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
+ 		}
+ 		else
+ 		{
+-			{
+-				SQLite::Statement query(m_Database, OBFUSCATE("SELECT EXISTS(SELECT 1 FROM UserCharacter WHERE gameName = ? LIMIT 1)"));
+-				query.bind(1, gameName);
+-				if (query.executeStep())
+-				{
+-					if (!(int)query.getColumn(0))
+-					{
+-						return -1;
+-					}
+-				}
+-			}
++			// (a name this server has no character with is fine: the player may be on another PC, and come as a guest later)
+ 			{
+ 				SQLite::Statement query(m_Database, OBFUSCATE("SELECT EXISTS(SELECT 1 FROM UserBanList WHERE userID = ? AND gameName = ? LIMIT 1)"));
+ 				query.bind(1, userID);
+@@ -4101,6 +4137,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -16903,7 +17547,7 @@ index ed5fefb..161833e 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4904,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4894,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -16912,7 +17556,7 @@ index ed5fefb..161833e 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4914,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4904,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -16921,7 +17565,7 @@ index ed5fefb..161833e 100644
  			{
  				return 0;
  			}
-@@ -5891,7 +6597,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5891,7 +6587,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  	{
  		// process inventory
  		{
@@ -16931,7 +17575,7 @@ index ed5fefb..161833e 100644
  			query.bind(1, curTime);
  
  			while (query.executeStep())
-@@ -5900,19 +6607,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6597,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -16970,7 +17614,7 @@ index ed5fefb..161833e 100644
  			}
  
  			query.reset();
-@@ -6437,7 +7153,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7143,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
@@ -17017,21 +17661,22 @@ index 0e1d7d2..ab074ea 100644
  	SQLite::Database m_Database;
  	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..59c3555 100644
+index b426874..a1327f0 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
-@@ -1,3 +1,10 @@
+@@ -1,3 +1,11 @@
 +#include "supplyboxes.h"
 +#include "zsriftmanager.h"
 +#include "guestprofile.h"
 +#include "accountswitch.h"
++#include "friendnet.h"
 +#include "transfer.h"
 +#include "medalmanager.h"
 +#include "missionmanager.h"
  #include "usermanager.h"
  #include "channelmanager.h"
  #include "userdatabase.h"
-@@ -16,6 +23,8 @@
+@@ -16,6 +24,8 @@
  #include "csvtable.h"
  #include "serverinstance.h"
  #include "serverconfig.h"
@@ -17040,7 +17685,7 @@ index b426874..59c3555 100644
  
  using namespace std;
  
-@@ -157,6 +166,11 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -157,6 +167,11 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
  
  	socket->SetHWID(hwid);
  
@@ -17052,7 +17697,7 @@ index b426874..59c3555 100644
  	if (g_UserDatabase.IsHWIDBanned(hwid))
  	{
  		Logger().Info("Client (%s) disconnected from the server due to banned HWID\n", socket->GetIP().c_str());
-@@ -171,6 +185,277 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -171,6 +186,277 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
@@ -17330,7 +17975,7 @@ index b426874..59c3555 100644
  bool CUserManager::OnUdpPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -316,7 +601,7 @@ bool CUserManager::OnVersionPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -316,7 +602,7 @@ bool CUserManager::OnVersionPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		GuestData_s& data = socket->GetGuestData();
  		if (!data.isGuest)
  			g_PacketManager.SendVersion(socket, 0);
@@ -17339,7 +17984,7 @@ index b426874..59c3555 100644
  			SendGuestUserPacket(socket);
  
  		data.isGuest = true;
-@@ -408,6 +693,9 @@ bool CUserManager::OnFavoriteSetBookmark(CReceivePacket* msg, IUser* user)
+@@ -408,6 +694,9 @@ bool CUserManager::OnFavoriteSetBookmark(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -17349,7 +17994,7 @@ index b426874..59c3555 100644
  void CUserManager::SendUserInventory(IUser* user)
  {
  	vector<CUserInventoryItem> items;
-@@ -416,6 +704,10 @@ void CUserManager::SendUserInventory(IUser* user)
+@@ -416,6 +705,10 @@ void CUserManager::SendUserInventory(IUser* user)
  	g_PacketManager.SendDefaultItems(user->GetExtendedSocket(), m_DefaultItems);
  	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
  
@@ -17360,7 +18005,7 @@ index b426874..59c3555 100644
  	
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
-@@ -435,9 +727,9 @@ void CUserManager::SendUserInventory(IUser* user)
+@@ -435,9 +728,9 @@ void CUserManager::SendUserInventory(IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}
@@ -17373,7 +18018,7 @@ index b426874..59c3555 100644
  	}
  
  	// LoadOut Need GameSlot
-@@ -569,7 +861,7 @@ bool CUserManager::OnFavoriteSetLoadoutName(CReceivePacket* msg, IUser* user)
+@@ -569,7 +862,7 @@ bool CUserManager::OnFavoriteSetLoadoutName(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -17382,7 +18027,7 @@ index b426874..59c3555 100644
  {
  	if (newNickname.size() < 4)
  		return -1;
-@@ -581,6 +873,14 @@ int CUserManager::ChangeUserNickname(IUser* user, const string& newNickname, boo
+@@ -581,6 +874,14 @@ int CUserManager::ChangeUserNickname(IUser* user, const string& newNickname, boo
  		return -4;
  	else if (findCaseInsensitive(newNickname, g_pServerConfig->nameBlacklist))
  		return -4;
@@ -17397,7 +18042,7 @@ index b426874..59c3555 100644
  
  	if (createCharacter)
  	{
-@@ -623,11 +923,247 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
+@@ -623,11 +924,247 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
  	return m_DefaultItems;
  }
  
@@ -17646,7 +18291,7 @@ index b426874..59c3555 100644
  }
  
  void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
-@@ -643,27 +1179,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -643,27 +1180,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  
  	vector<string> banList;
  	g_UserDatabase.GetBanList(user->GetID(), banList);
@@ -17701,7 +18346,7 @@ index b426874..59c3555 100644
  	SendUserInventory(user);
  	SendUserLoadout(user);
  	SendUserNotices(user);
-@@ -673,19 +1228,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -673,19 +1229,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  	g_PacketManager.SendShopPopularProducts(socket, g_ShopManager.GetPopularProducts());
  
  	// CN: 欢迎来到CSN服务器! 我们的服务器是非商业性的, 不要相信任何人说的售卖CSOL私服的信息.\n官方Discord: https://discord.gg/EvUAY6D \n
@@ -17735,7 +18380,7 @@ index b426874..59c3555 100644
  
  	g_PacketManager.SendLeaguePacket(socket);
  
-@@ -749,7 +1309,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
+@@ -749,7 +1310,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
  	if (flag & kMetadataFlag_PPSystem)
  		g_PacketManager.SendMetadataPPSystem(socket);
  	if (flag & kMetadataFlag_Item)
@@ -17751,7 +18396,7 @@ index b426874..59c3555 100644
  	if (flag & kMetadataFlag_VoxelList)
  		g_PacketManager.SendMetadataVoxelList(socket);
  	if (flag & kMetadataFlag_VoxelItem)
-@@ -877,8 +1445,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
+@@ -877,8 +1446,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
  	g_ItemManager.OnUserLogin(user);
  	g_ClanManager.OnUserLogin(user);
  	g_QuestManager.OnUserLogin(user);
@@ -17762,7 +18407,7 @@ index b426874..59c3555 100644
  
  	return true;
  }
-@@ -951,7 +1521,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -951,7 +1522,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
  	case UpdateInfoPacketType::RequestUpdateTutorial:
  	{
  		int tutorial = msg->ReadUInt8();
@@ -17771,12 +18416,13 @@ index b426874..59c3555 100644
  
  		break;
  	}
-@@ -989,6 +1559,18 @@ void CUserManager::OnSecondTick(time_t curTime)
+@@ -989,6 +1560,19 @@ void CUserManager::OnSecondTick(time_t curTime)
  {
  	for (auto u : m_Users)
  		u->OnTick();
 +	// (both count seconds; curTime is in minutes, so the profile mail never timed out and a guest could wait for ever)
 +	AccountSwitch::Tick(time(NULL));
++	FriendNet::Tick(time(NULL));
 +	GuestProfiles::Tick(time(NULL)); // offline build: profile mail the Steam bridge didn't deliver
 +
 +	// offline build: show "Choose your character" again to guests who closed it without picking anyone
@@ -17790,7 +18436,7 @@ index b426874..59c3555 100644
  }
  
  void CUserManager::SendNoticeMessageToAll(const string& msg)
-@@ -1003,6 +1585,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
+@@ -1003,6 +1587,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(u->GetExtendedSocket(), msg);
  }
  
@@ -17814,7 +18460,7 @@ index b426874..59c3555 100644
  int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, const string& password)
  {
  	UserBan ban = {};
-@@ -1049,6 +1648,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1049,6 +1650,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  	}
  
  	Logger().Info(OBFUSCATE("User logged in (IP: %s, UID: %d, Username: %s)\n"), newUser->GetNetworkConfig().m_szExternalIpAddress.c_str(), userID, userName.c_str());
@@ -17823,7 +18469,7 @@ index b426874..59c3555 100644
  
  	// Update last login time, last IP and last HWID
  	CUserData data = newUser->GetUser(UDATA_FLAG_FIRSTLOGONTIME);
-@@ -1068,6 +1669,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1068,6 +1671,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		
  	g_PacketManager.SendReply(socket, ServerReply::S_REPLY_YES);
  
@@ -17837,7 +18483,7 @@ index b426874..59c3555 100644
  	if (!newUser->IsCharacterExists())
  	{
  		g_PacketManager.SendCharacter(socket);
-@@ -1080,8 +1688,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1080,8 +1690,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		g_ItemManager.OnUserLogin(newUser);
  		g_ClanManager.OnUserLogin(newUser);
  		g_QuestManager.OnUserLogin(newUser);
@@ -17848,7 +18494,7 @@ index b426874..59c3555 100644
  	}
  
  	return LOGIN_OK;
-@@ -1106,6 +1716,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
+@@ -1106,6 +1718,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
  	return regResult;
  }
  
@@ -17880,7 +18526,7 @@ index b426874..59c3555 100644
  void CUserManager::DisconnectUser(IUser* user)
  {
  	g_pServerInstance->DisconnectClient(user->GetExtendedSocket());
-@@ -1197,6 +1832,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
+@@ -1197,6 +1834,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
  
  bool CUserManager::RemoveUserInternal(IUser* user)
  {
@@ -17890,7 +18536,7 @@ index b426874..59c3555 100644
  	m_Users.erase(remove(begin(m_Users), end(m_Users), user), end(m_Users));
  
  	CleanUpUser(user);
-@@ -1285,7 +1923,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -1285,7 +1925,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
  
  	IUser* user = GetUserBySocket(socket);
  	if (user == NULL)
@@ -17899,7 +18545,7 @@ index b426874..59c3555 100644
  
  	int type = msg->ReadUInt8();
  	switch (type)
-@@ -1645,6 +2283,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
+@@ -1645,6 +2285,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
  
  }
  
@@ -17962,7 +18608,7 @@ index b426874..59c3555 100644
  void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  {
  	int unk1 = msg->ReadUInt8(); // 16
-@@ -1655,13 +2349,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
+@@ -1655,13 +2351,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -17978,7 +18624,7 @@ index b426874..59c3555 100644
  	int enabledSlot = -1;
  	if (g_ClassModManager.EnableSlot(user, dbslot, category, enabledSlot, info))
  	{
-@@ -1688,13 +2377,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
+@@ -1688,13 +2379,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -17994,7 +18640,7 @@ index b426874..59c3555 100644
  	CUserInventoryItem applyitem;
  	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), newdbslot, applyitem);
  
-@@ -1719,13 +2403,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
+@@ -1719,13 +2405,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -18010,7 +18656,7 @@ index b426874..59c3555 100644
  	if (g_ClassModManager.RemoveMod(user, dbslot, category, slot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1747,13 +2426,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
+@@ -1747,13 +2428,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -18026,7 +18672,7 @@ index b426874..59c3555 100644
  	if (g_ClassModManager.InterchangeMod(user, dbslot, category, oldslot, newslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1772,13 +2446,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
+@@ -1772,13 +2448,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -18042,7 +18688,7 @@ index b426874..59c3555 100644
  	if (g_ClassModManager.ChangeStats(user, dbslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1804,7 +2473,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
+@@ -1804,7 +2475,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
  void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  {
  	std::vector<CUserInventoryItem> items;
@@ -18051,7 +18697,7 @@ index b426874..59c3555 100644
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
  			return true;
-@@ -1823,9 +2492,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+@@ -1823,9 +2494,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}
@@ -18284,10 +18930,10 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..f575dc9
+index 0000000..267f15a
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1613 @@
+@@ -0,0 +1,1619 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -18297,6 +18943,7 @@ index 0000000..f575dc9
 +#include "warbondmanager.h"
 +#include "custommaps.h"
 +#include "accountswitch.h"
++#include "friendnet.h"
 +#include "moderewards.h"
 +#include "usermanager.h"
 +#include "userdatabase.h"
@@ -18781,6 +19428,11 @@ index 0000000..f575dc9
 +				result["decoder"] = error.substr(1);
 +			result[error.empty() || decoder ? "claimed" : "error"] = error.empty() || decoder ? json(true) : json(error);
 +		}
++	}
++	else if (req.path == "/api/friends")
++	{
++		// the friends page (web/friends): friends, requests and blocked players (friendnet.h)
++		result = FriendNet::Api(user, req.method, req.query, req.body, resp.status);
 +	}
 +	else if (req.path == "/api/characters")
 +	{
@@ -20940,10 +21592,10 @@ index d35947b..d6445d7 100644
  	}
 diff --git a/src/net/webserver.cpp b/src/net/webserver.cpp
 new file mode 100644
-index 0000000..da50cfa
+index 0000000..5498c9b
 --- /dev/null
 +++ b/src/net/webserver.cpp
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,283 @@
 +#include "webserver.h"
 +
 +#include <winsock2.h>
@@ -21166,10 +21818,17 @@ index 0000000..da50cfa
 +		<< "Cache-Control: no-store\r\n"
 +		<< extraHeaders
 +		<< "Connection: close\r\n\r\n";
-+	string headers = out.str();
-+	send(client, headers.data(), (int)headers.size(), 0);
-+	if (!resp.body.empty())
-+		send(client, resp.body.data(), (int)resp.body.size(), 0);
++	// headers and body go together: sent apart, the body sometimes never reached the page (a small second packet waits
++	// for the first one's acknowledgement, and the connection is closed right after)
++	string all = out.str() + resp.body;
++	for (size_t at = 0; at < all.size();)
++	{
++		int n = send(client, all.data() + at, (int)min(all.size() - at, (size_t)(1 << 20)), 0);
++		if (n <= 0)
++			return;
++		at += n;
++	}
++	shutdown(client, SD_SEND);
 +}
 +
 +bool CWebServer::IsStudioPath(const string& path)

@@ -145,7 +145,7 @@
       const fresh = await api("/api/state");
       // the game's browser window opened by another button: the room's "AI settings" (AI player editor), the
       // taskbar's VIP (profile) and Missions buttons
-      const views = { bots: "/bots/", room: "/room/", family: "/family/", profile: "/profile/", missions: "/missions/", craft: "/craft/" };
+      const views = { bots: "/bots/", room: "/room/", family: "/family/", profile: "/profile/", missions: "/missions/", craft: "/craft/", friends: "/friends/", blocked: "/friends/#blocked" };
       if (views[fresh.openView]) {
         location.replace(views[fresh.openView]);
         return;

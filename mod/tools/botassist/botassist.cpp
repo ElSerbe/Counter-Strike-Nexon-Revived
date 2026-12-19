@@ -9722,6 +9722,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "family_button.inl"
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "info_button.inl"          // the taskbar's Info (#153)
+#include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10370,6 +10371,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookExtraSettingsButton();
             HookViewBenefitsButton();
             HookMissionChainButton();
+            HookFriendButtons();
             HookMakePage();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);
