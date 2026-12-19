@@ -284,6 +284,19 @@ namespace CsnzLauncher
                 catch (Exception ex) { Log(ex.Message); DarkBox.Show(this, ex.Message, "Navigation mesh editor"); }
             });
 
+            more.Heading("Mods");
+            more.Add("Mods...", "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.", () =>
+            {
+                var g = Game();
+                if (!GameLocator.IsGame(g))
+                {
+                    DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Mods");
+                    return;
+                }
+                using (var f = new ModsForm(g, Log))
+                    f.ShowDialog(this);
+            });
+
             more.Heading("Launcher");
             more.Add(() => settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off",
                      "The music the launcher plays from the game's files. The speaker at the top only stops it for now.", () =>
@@ -1415,6 +1428,7 @@ namespace CsnzLauncher
                     Log("A local server from before is still open but doesn't answer: closing it and starting a new one.");
                     Runner.CloseServers(Log);
                 }
+                Mods.Pack(game, Log);                      // the player's mods (<game>\\Mods) for the game and the server
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
@@ -1649,6 +1663,20 @@ namespace CsnzLauncher
             {
                 File.WriteAllText(Path.Combine(Paths.Root, "launcher-nav.txt"), NavEditor.Start(args[1], null, args.Length > 2 ? args[2] : null));
                 System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+            }
+            // the mods alone: --mods <game folder> [file to install], what it said in launcher-mods.txt
+            if (args.Length > 1 && args[0] == "--mods")
+            {
+                var said = new System.Collections.Generic.List<string>();
+                try
+                {
+                    if (args.Length > 2)
+                        Mods.Install(args[1], args[2], said.Add);
+                    Mods.Pack(args[1], said.Add);
+                }
+                catch (Exception e) { said.Add(e.ToString()); }
+                File.WriteAllLines(Path.Combine(Paths.Root, "launcher-mods.txt"), said);
+                return;
             }
             // the Studio sample maps alone: --studio-samples <game folder> <map>..., what it said in launcher-samples.txt
             if (args.Length > 2 && args[0] == "--studio-samples")

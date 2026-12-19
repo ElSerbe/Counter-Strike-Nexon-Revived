@@ -222,6 +222,8 @@ namespace CsnzLauncher
                     if (f.Length > 2 && Regex.IsMatch(f[2].Trim(), "^[A-Za-z0-9_\\-]{2,64}$"))
                         names.Add(f[2].Trim());
                 }
+            foreach (var n in Mods.MapFiles(game).Keys)
+                names.Add(n);
             var files = new Dictionary<string, List<object>>(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(NavDir))
                 foreach (var f in Directory.GetFiles(NavDir))
@@ -322,6 +324,13 @@ namespace CsnzLauncher
         // a file out of the game's archives; null when they don't have it
         static byte[] Extract(string name)
         {
+            // a map of the player's mods comes from there
+            var own = Regex.Match(name, "^maps/([A-Za-z0-9_\\-]+)\\.(bsp|nav)$", RegexOptions.IgnoreCase);
+            if (own.Success && Mods.MapFiles(game).TryGetValue(own.Groups[1].Value, out var bsp))
+            {
+                var file = Path.ChangeExtension(bsp, own.Groups[2].Value);
+                return File.Exists(file) ? File.ReadAllBytes(file) : null;
+            }
             lock (extracting)
             {
                 var to = Path.Combine(Cache, name.Replace('/', Path.DirectorySeparatorChar));

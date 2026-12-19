@@ -416,7 +416,7 @@ static void CwLoadFolder(const std::string& dir)
         return;
     std::vector<std::string> names;
     do
-        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.')
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.' && fd.cFileName[0] != '_') // (_: a mod turned off)
             names.push_back(fd.cFileName);
     while (FindNextFileA(h, &fd));
     FindClose(h);

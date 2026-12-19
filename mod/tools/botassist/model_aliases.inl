@@ -170,6 +170,8 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
 {
     if (!g_lostMounted)
         MountLostContent(self); // lost_content.inl: Data/lostcso.nar, once
+    if (!g_customMounted)
+        MountCustomMods(self); // custom_files.inl: Data/custommods.nar, once
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {
         std::string path = SgHudFile(self, name, pathID); // the Studio guns' HUD with an ammo line
@@ -307,6 +309,7 @@ static void InstallModelAliases()
     // the FS's own functions are kept and called through, every other read passes untouched
     g_fsRead = (FsReadFn)vt[0x5c / 4];
     g_fsClose = (FsCloseFn)vt[0x34 / 4];
+    HookOwnMusic(vt, lo, hi); // custom_files.inl
     DWORD old;
     VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), PAGE_READWRITE, &old);
     vt[FS_SLOT_OPEN] = (void*)HookedFsOpen;

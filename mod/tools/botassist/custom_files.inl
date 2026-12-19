@@ -1,0 +1,169 @@
+// ---------------------------------------------------------------- the player's own music and maps (issue #240)
+// Every folder in <game>\Mods is a mod, laid out as the game's own files: maps, models, sound, sprites, gfx, music, and
+// mod.json (its name, its weapons: custom_weapons.inl). A folder whose name starts with "_" or "." is left out.
+// Music: the game plays its MP3s from Bin by name (hw.dll 0x0232fcc0: the file system's slot +0x40 says whether the file
+// is there, +0x88 gives its path on disk). Both slots are answered for the mods' files:
+//   music\<track>.mp3       instead of the game's <track>.mp3 (CSOnline, Zombi_Ambience, Scenario_Normal...)
+//   music\<track>\*.mp3     one of them at random each time that track starts
+//   music\Lobby\*.mp3       the same for the lobby's themes
+// Several mods with songs for the same track: all of them take turns. The game's files aren't touched; the folders are
+// read again each time a track starts.
+// The rest (maps, models, sounds...): the launcher packs it into Data\custommods.nar (launcher/Mods.cs), mounted as
+// /custommods/ after the game's folders, like the lost content's (lost_content.inl): the game's own files win.
+typedef int(__fastcall* FsMp3ThereFn)(void*, void*, const char*);
+typedef const char*(__fastcall* FsLocalPathFn)(void*, void*, const char*, char*, int);
+static FsMp3ThereFn g_fsThere = nullptr;
+static FsLocalPathFn g_fsLocalPath = nullptr;
+static volatile LONG g_customMounted = 0;
+
+static std::string GameRootDir()
+{
+    std::string root = g_dir; // ...\Bin\ -> the game folder
+    while (!root.empty() && (root.back() == '\\' || root.back() == '/'))
+        root.pop_back();
+    size_t cut = root.find_last_of("\\/");
+    return cut == std::string::npos ? std::string() : root.substr(0, cut);
+}
+
+static void MountCustomMods(void* fs)
+{
+    if (InterlockedCompareExchange(&g_customMounted, 1, 0) != 0)
+        return;
+    std::string root = GameRootDir(), nar = root + "\\Data\\custommods.nar", dir = root + "\\custommods";
+    if (root.empty() || GetFileAttributesA(nar.c_str()) == INVALID_FILE_ATTRIBUTES)
+        return;
+    if (DWORD code = NarMountCalls(fs, nar.c_str(), "/custommods/", dir.c_str()))
+        Log("mods: mounting Data\\custommods.nar crashed (0x%08lX)", code);
+    else
+        Log("mods: Data\\custommods.nar mounted as /custommods/");
+}
+
+static std::vector<std::string> Mp3sIn(const std::string& dir)
+{
+    std::vector<std::string> files;
+    WIN32_FIND_DATAA f;
+    HANDLE h = FindFirstFileA((dir + "\\*.mp3").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE)
+        return files;
+    do
+        if (!(f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && (f.nFileSizeLow || f.nFileSizeHigh) && !strchr(f.cFileName, '?'))
+            files.push_back(dir + "\\" + f.cFileName);
+    while (FindNextFileA(h, &f));
+    FindClose(h);
+    return files;
+}
+
+// the mods' folders: <game>\Mods\<mod>
+static std::vector<std::string> ModFolders()
+{
+    std::vector<std::string> mods;
+    static const std::string root = GameRootDir() + "\\Mods\\";
+    WIN32_FIND_DATAA f;
+    HANDLE h = FindFirstFileA((root + "*").c_str(), &f);
+    if (h == INVALID_HANDLE_VALUE)
+        return mods;
+    do
+        if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && f.cFileName[0] != '.' && f.cFileName[0] != '_' && !strchr(f.cFileName, '?'))
+            mods.push_back(root + f.cFileName);
+    while (FindNextFileA(h, &f));
+    FindClose(h);
+    return mods;
+}
+
+// the lobby's tracks (sound/lobbybgm.cso of the game)
+static bool LobbyTrack(const std::string& track)
+{
+    static const char* const names[] = { "csonline", "csonline_studio", "lobby_studio_bgm", "lobby_studio_old_bgm",
+        "village1_studio_bgm", "village2_studio_bgm" };
+    for (const char* n : names)
+        if (track == n)
+            return true;
+    return false;
+}
+
+// the player's file for a track of the game ("" = none). pick: a track is starting (a folder's next song is drawn)
+static std::string OwnMusic(const char* name, bool pick)
+{
+    size_t len = name ? strlen(name) : 0;
+    if (len < 5 || len > 200 || _stricmp(name + len - 4, ".mp3"))
+        return "";
+    std::string track(name, len - 4);
+    size_t cut = track.find_last_of("\\/:");
+    if (cut != std::string::npos)
+        track.erase(0, cut + 1);
+    for (auto& c : track)
+        c = (char)tolower((unsigned char)c);
+    if (track.empty() || track.find("..") != std::string::npos)
+        return "";
+    std::vector<std::string> songs, lobby;
+    for (const std::string& mod : ModFolders())
+    {
+        std::string file = mod + "\\music\\" + track + ".mp3";
+        DWORD a = GetFileAttributesA(file.c_str());
+        if (a != INVALID_FILE_ATTRIBUTES && !(a & FILE_ATTRIBUTE_DIRECTORY))
+            songs.push_back(file);
+        for (auto& s : Mp3sIn(mod + "\\music\\" + track))
+            songs.push_back(s);
+        if (LobbyTrack(track))
+            for (auto& s : Mp3sIn(mod + "\\music\\Lobby"))
+                lobby.push_back(s);
+    }
+    if (songs.empty())
+        songs = lobby;
+    if (songs.empty())
+        return "";
+    if (!pick)
+        return songs[0];
+    static std::string last;
+    if (songs.size() > 1)
+        for (size_t i = 0; i < songs.size(); i++)
+            if (songs[i] == last)
+            {
+                songs.erase(songs.begin() + i);
+                break;
+            }
+    LARGE_INTEGER t;
+    QueryPerformanceCounter(&t); // (the game's rand() is left alone)
+    last = songs[(size_t)((unsigned long long)t.QuadPart / 7 % songs.size())];
+    return last;
+}
+
+static int __fastcall HookedFsThere(void* self, void* edx, const char* name)
+{
+    int r = g_fsThere(self, edx, name);
+    return r == -1 && !OwnMusic(name, false).empty() ? 1 : r;
+}
+
+static const char* __fastcall HookedFsLocalPath(void* self, void* edx, const char* name, char* out, int size)
+{
+    std::string own = OwnMusic(name, true);
+    if (!own.empty() && out && (int)own.size() < size)
+    {
+        static int told = 0;
+        if (told++ < 40)
+            Log("music: %s -> %s", name, own.c_str() + GameRootDir().size() + 1);
+        strcpy_s(out, size, own.c_str());
+        return out;
+    }
+    return g_fsLocalPath(self, edx, name, out, size);
+}
+
+// called by InstallModelAliases with the file system's table, checked there
+static void HookOwnMusic(void** vt, DWORD lo, DWORD hi)
+{
+    void** there = vt + 0x40 / 4; void** path = vt + 0x88 / 4;
+    if ((DWORD)*there < lo || (DWORD)*there >= hi || (DWORD)*path < lo || (DWORD)*path >= hi)
+    {
+        Log("music: the file system isn't the expected one, the player's own music is off");
+        return;
+    }
+    g_fsThere = (FsMp3ThereFn)*there;
+    g_fsLocalPath = (FsLocalPathFn)*path;
+    DWORD old;
+    VirtualProtect(there, sizeof(void*), PAGE_READWRITE, &old);
+    *there = (void*)HookedFsThere;
+    VirtualProtect(there, sizeof(void*), old, &old);
+    VirtualProtect(path, sizeof(void*), PAGE_READWRITE, &old);
+    *path = (void*)HookedFsLocalPath;
+    VirtualProtect(path, sizeof(void*), old, &old);
+}

@@ -110,7 +110,7 @@ namespace CsnzLauncher
             }
         }
 
-        static void Extract(string game, string to, IEnumerable<string> names)
+        internal static void Extract(string game, string to, IEnumerable<string> names)
         {
             var tool = Path.Combine(Paths.Mod, "tools", "nartool", "nartool.exe");
             if (!File.Exists(tool))

@@ -309,5 +309,22 @@
  "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.",
  "This isn't a profile saved by the launcher.": "This isn't a profile saved by the launcher.",
  "The accounts' database in this file is damaged.": "The accounts' database in this file is damaged.",
- "There is no profile yet: play once first (the accounts' database doesn't exist).": "There is no profile yet: play once first (the accounts' database doesn't exist)."
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "There is no profile yet: play once first (the accounts' database doesn't exist).",
+ "Mods": "Mods",
+ "Mods...": "Mods...",
+ "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.",
+ "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.": "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.",
+ "Install from a file...": "Install from a file...",
+ "New mod...": "New mod...",
+ "New mod": "New mod",
+ "Open the folder": "Open the folder",
+ "The new mod's name. Its folder opens with the places for its files.": "The new mod's name. Its folder opens with the places for its files.",
+ "maps: {0}": "maps: {0}",
+ "weapons: {0}": "weapons: {0}",
+ "songs: {0}": "songs: {0}",
+ "files: {0}": "files: {0}",
+ "Open": "Open",
+ "Share...": "Share...",
+ "The file holds too much for a mod.": "The file holds too much for a mod.",
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."
 }

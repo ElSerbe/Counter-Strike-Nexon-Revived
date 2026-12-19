@@ -231,6 +231,20 @@ creation).
 The editor takes up to 16 **Hotspot Blocks** instead of 4. The game's bots only know four at a time, so on a map with
 more, four of them are drawn at random for each round.
 
+### Mods: your own maps, music and weapons
+
+Every folder in `<game>\Mods` is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
+`gfx`, texture files (`.wad`) and a `mod.json` with its name, its [weapons](mod/tools/botassist/mods/README.md) and its
+maps' options. In the launcher, **More > Mods...** installs a mod from a file (a `.csnzmod`, or a `.zip` with a
+Counter-Strike 1.6 map), turns mods on and off, makes a new one with its folders ready, and packs yours into one file to
+share. Changes are taken the next time you press Play; `Mods\README.txt` explains each folder.
+
+- **Maps**: Counter-Strike 1.6 maps (`.bsp`) are in the room window under the modes they can be played in. Bots need a
+  navigation mesh: open the map in the navigation mesh editor, press Generate, then Save.
+- **Music**: an MP3 named like one of the game's (the ones in its `Bin` folder) plays instead of it; the songs in
+  `music\Lobby` take turns in the lobby.
+- A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mod.
+
 ### Navigation mesh editor
 
 Bots only walk where a map's navigation mesh says there is floor. When a map's mesh has holes, or its parts aren't

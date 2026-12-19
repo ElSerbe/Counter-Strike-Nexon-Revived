@@ -8,13 +8,13 @@
 static volatile LONG g_lostMounted = 0;
 
 // 0 done, else the exception code (no C++ objects here: __try)
-static DWORD LostMountCalls(void* fs, const char* nar, const char* dir)
+static DWORD NarMountCalls(void* fs, const char* nar, const char* as, const char* dir)
 {
     void** vt = *(void***)fs;
     typedef void(__fastcall * Str2Fn)(void*, void*, const char*, const char*);
     __try
     {
-        ((Str2Fn)vt[0xe0 / 4])(fs, nullptr, nar, "/lostcso/");
+        ((Str2Fn)vt[0xe0 / 4])(fs, nullptr, nar, as);
         ((Str2Fn)vt[0x10 / 4])(fs, nullptr, dir, "GAME");
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
@@ -42,7 +42,7 @@ static void MountLostContent(void* fs)
         return;
     }
     std::string dir = root + "\\lostcso";
-    if (DWORD code = LostMountCalls(fs, nar.c_str(), dir.c_str()))
+    if (DWORD code = NarMountCalls(fs, nar.c_str(), "/lostcso/", dir.c_str()))
     {
         Log("lost content: mounting Data\\lostcso.nar crashed (0x%08lX)", code);
         return;

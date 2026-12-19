@@ -615,6 +615,7 @@ namespace CsnzLauncher
             SteamApi.ForPlayMode(game, true, log);
             Display.DpiAwareOff(game, log);
             LostContent.Remove(game, log);
+            Mods.Remove(game); // what was made from the mods; the Mods folder stays
             var bin = Path.Combine(game, "Bin");
             var list = PatchList.Load();
             var states = Survey(bin, list);

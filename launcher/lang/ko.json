@@ -306,5 +306,22 @@
  "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "이 PC의 프로필(계정, 인벤토리, 진행 상황, 설정, Studio 맵)을 파일의 프로필로 바꿉니다. 현재 프로필은 모드의 백업 폴더에 보관됩니다.",
  "This isn't a profile saved by the launcher.": "런처가 저장한 프로필이 아닙니다.",
  "The accounts' database in this file is damaged.": "이 파일의 계정 데이터베이스가 손상되었습니다.",
- "There is no profile yet: play once first (the accounts' database doesn't exist).": "아직 프로필이 없습니다. 먼저 한 번 플레이하세요(계정 데이터베이스가 없습니다)."
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "아직 프로필이 없습니다. 먼저 한 번 플레이하세요(계정 데이터베이스가 없습니다).",
+ "Mods": "모드",
+ "Mods...": "모드...",
+ "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "나만의 맵, 음악, 무기, 모델, 사운드: 설치하고, 켜고 끄고, 만들고, 공유하세요.",
+ "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.": "각 모드는 필요한 모든 것이 들어 있는 폴더입니다: 맵, 음악, 무기, 모델, 사운드. 모드 파일을 여기에 놓으면 설치됩니다. 변경 사항은 다음에 플레이를 누를 때 적용됩니다.",
+ "Install from a file...": "파일에서 설치...",
+ "New mod...": "새 모드...",
+ "New mod": "새 모드",
+ "Open the folder": "폴더 열기",
+ "The new mod's name. Its folder opens with the places for its files.": "새 모드의 이름입니다. 파일을 넣을 자리가 준비된 폴더가 열립니다.",
+ "maps: {0}": "맵: {0}",
+ "weapons: {0}": "무기: {0}",
+ "songs: {0}": "노래: {0}",
+ "files: {0}": "파일: {0}",
+ "Open": "열기",
+ "Share...": "공유...",
+ "The file holds too much for a mod.": "모드로 쓰기에는 파일 내용이 너무 많습니다.",
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "이 파일에는 모드가 없습니다: maps, models, sound, sprites, music 폴더도 mod.json도 없습니다."
 }

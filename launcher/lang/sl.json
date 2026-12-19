@@ -291,5 +291,22 @@
  "No": "Ne",
  "Logs  ▾": "Dnevniki  ▾",
  "ON": "VKLOP",
- "OFF": "IZKLOP"
+ "OFF": "IZKLOP",
+ "Mods": "Modi",
+ "Mods...": "Modi...",
+ "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Tvoje mape, glasba, orožja, modeli in zvoki: namesti, vklopi in izklopi, ustvari in deli.",
+ "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.": "Vsak mod je mapa z vsem, kar potrebuje: karte, glasba, orožja, modeli, zvoki. Datoteko moda spusti sem, da jo namestiš. Spremembe veljajo, ko naslednjič pritisneš Igraj.",
+ "Install from a file...": "Namesti iz datoteke...",
+ "New mod...": "Nov mod...",
+ "New mod": "Nov mod",
+ "Open the folder": "Odpri mapo",
+ "The new mod's name. Its folder opens with the places for its files.": "Ime novega moda. Odpre se njegova mapa s prostori za datoteke.",
+ "maps: {0}": "karte: {0}",
+ "weapons: {0}": "orožja: {0}",
+ "songs: {0}": "pesmi: {0}",
+ "files: {0}": "datoteke: {0}",
+ "Open": "Odpri",
+ "Share...": "Deli...",
+ "The file holds too much for a mod.": "Datoteka vsebuje preveč za mod.",
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "V tej datoteki ni moda: nima map maps, models, sound, sprites ali music in nima mod.json."
 }

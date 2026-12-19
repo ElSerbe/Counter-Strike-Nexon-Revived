@@ -50,8 +50,14 @@ namespace CsnzLauncher
             };
         }
 
-        public static string FileIn(string game) =>
-            string.IsNullOrEmpty(game) ? null : Path.Combine(game, "Bin", "CSOnline.mp3");
+        // the game's theme, or the lobby songs of the player's mods (Mods.cs), as in the game
+        public static string FileIn(string game)
+        {
+            if (string.IsNullOrEmpty(game))
+                return null;
+            var own = Mods.LobbySongs(game);
+            return own.Count > 0 ? own[new Random().Next(own.Count)] : Path.Combine(game, "Bin", "CSOnline.mp3");
+        }
 
         // starts the theme from the game's folder; false when the file isn't there or Windows can't play it
         public bool Play(string game)

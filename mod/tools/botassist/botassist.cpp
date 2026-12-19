@@ -6232,6 +6232,7 @@ static void UnionCensus();                     // modes/zombie_union.inl
 static void UnionPlayerCommand(void* player, const std::string& c); // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
+#include "custom_files.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
 #include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)

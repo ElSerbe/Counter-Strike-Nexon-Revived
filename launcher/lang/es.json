@@ -304,5 +304,22 @@
  "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "Esto sustituye el perfil de este PC (cuentas, inventario, progreso, ajustes y mapas de Studio) por el del archivo. Lo que hay ahora se conserva en la carpeta de copias del mod.",
  "This isn't a profile saved by the launcher.": "Este archivo no es un perfil guardado por el launcher.",
  "The accounts' database in this file is damaged.": "La base de datos de cuentas de este archivo está dañada.",
- "There is no profile yet: play once first (the accounts' database doesn't exist).": "Aún no hay perfil: juega una vez primero (la base de datos de cuentas no existe)."
+ "There is no profile yet: play once first (the accounts' database doesn't exist).": "Aún no hay perfil: juega una vez primero (la base de datos de cuentas no existe).",
+ "Mods": "Mods",
+ "Mods...": "Mods...",
+ "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Tus propios mapas, música, armas, modelos y sonidos: instala, activa y desactiva, crea y comparte mods.",
+ "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.": "Cada mod es una carpeta con todo lo que necesita: mapas, música, armas, modelos, sonidos. Suelta aquí el archivo de un mod para instalarlo. Los cambios se aplican la próxima vez que pulses Jugar.",
+ "Install from a file...": "Instalar desde archivo...",
+ "New mod...": "Nuevo mod...",
+ "New mod": "Nuevo mod",
+ "Open the folder": "Abrir la carpeta",
+ "The new mod's name. Its folder opens with the places for its files.": "El nombre del nuevo mod. Se abrirá su carpeta, con un sitio para cada tipo de archivo.",
+ "maps: {0}": "mapas: {0}",
+ "weapons: {0}": "armas: {0}",
+ "songs: {0}": "canciones: {0}",
+ "files: {0}": "archivos: {0}",
+ "Open": "Abrir",
+ "Share...": "Compartir...",
+ "The file holds too much for a mod.": "El archivo contiene demasiado para ser un mod.",
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "En ese archivo no hay ningún mod: no tiene carpetas maps, models, sound, sprites o music ni un mod.json."
 }
