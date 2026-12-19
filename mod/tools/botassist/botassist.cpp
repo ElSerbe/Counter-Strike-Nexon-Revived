@@ -9720,6 +9720,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "room_settings_button.inl"
 #include "family_button.inl"
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
+#include "info_button.inl"          // the taskbar's Info (#153)
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10373,6 +10374,7 @@ static DWORD WINAPI Watcher(LPVOID)
             GuardGameUiRandomMap(ui);
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");
+            HookTaskbarButton(GAMEUI_STATISTIC_PAGE, GAMEUI_STATISTIC_RETURN, (void*)StatisticStub, &g_statisticReturn, "Info");
             HookModeDialog();
             InstallZsrMonsterRates();
             FixRiftTooltip(ui);
