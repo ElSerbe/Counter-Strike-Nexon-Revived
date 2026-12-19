@@ -335,5 +335,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "No hay espacio libre suficiente en el disco del juego para sus texturas (700 MB).",
  "The map didn't compile: {0}": "El mapa no se ha compilado: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "La herramienta hl{0}.exe no está en {1}.",
- "Name the map with letters and numbers.": "Pon al mapa un nombre con letras y números."
+ "Name the map with letters and numbers.": "Pon al mapa un nombre con letras y números.",
+ "Get more mods...": "Conseguir más mods...",
+ "Get mods": "Conseguir mods",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Mods compartidos por otros jugadores. El launcher mantiene actualizados los que consigas, y eso reemplaza los cambios que les hayas hecho: cancela antes la suscripción para conservarlos.",
+ "Get": "Conseguir",
+ "Subscribe": "Suscribirse",
+ "Unsubscribe": "Cancelar suscripción",
+ "Page": "Página",
+ "Report": "Denunciar",
+ "Publish a mod...": "Publicar un mod...",
+ "Loading...": "Cargando...",
+ "There are no mods here yet.": "Todavía no hay mods aquí.",
+ "No mod matches the search.": "Ningún mod coincide con la búsqueda.",
+ "The list of mods can't be read right now. Try again later.": "Ahora mismo no se puede leer la lista de mods. Inténtalo más tarde.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "El archivo no es el que se revisó para la lista, así que no se ha instalado.",
+ "Search": "Buscar"
 }

@@ -340,5 +340,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "游戏所在磁盘的空间不足以存放贴图（700 MB）。",
  "The map didn't compile: {0}": "地图编译失败：{0}",
  "The compile tool hl{0}.exe isn't in {1}.": "{1} 中没有编译工具 hl{0}.exe。",
- "Name the map with letters and numbers.": "请用字母和数字命名地图。"
+ "Name the map with letters and numbers.": "请用字母和数字命名地图。",
+ "Get more mods...": "获取更多模组...",
+ "Get mods": "获取模组",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "其他玩家分享的模组。启动器会自动更新你获取的模组，并覆盖你对它们的修改：想保留修改请先取消订阅。",
+ "Get": "获取",
+ "Subscribe": "订阅",
+ "Unsubscribe": "取消订阅",
+ "Page": "页面",
+ "Report": "举报",
+ "Publish a mod...": "发布模组...",
+ "Loading...": "加载中...",
+ "There are no mods here yet.": "这里还没有模组。",
+ "No mod matches the search.": "没有符合搜索的模组。",
+ "The list of mods can't be read right now. Try again later.": "目前无法读取模组列表，请稍后再试。",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "该文件与列表审核过的文件不一致，因此未安装。",
+ "Search": "搜索"
 }

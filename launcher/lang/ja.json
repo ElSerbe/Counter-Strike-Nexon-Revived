@@ -336,5 +336,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "ゲームのドライブにテクスチャ用の空き容量（700 MB）がありません。",
  "The map didn't compile: {0}": "マップをコンパイルできませんでした: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "コンパイルツール hl{0}.exe が {1} にありません。",
- "Name the map with letters and numbers.": "マップ名には英数字を使ってください。"
+ "Name the map with letters and numbers.": "マップ名には英数字を使ってください。",
+ "Get more mods...": "MODをもっと入手...",
+ "Get mods": "MODを入手",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "他のプレイヤーが共有したMODです。入手したMODはランチャーが自動で更新し、自分で加えた変更は上書きされます。変更を残すには先に登録を解除してください。",
+ "Get": "入手",
+ "Subscribe": "登録",
+ "Unsubscribe": "登録解除",
+ "Page": "ページ",
+ "Report": "報告",
+ "Publish a mod...": "MODを公開...",
+ "Loading...": "読み込み中...",
+ "There are no mods here yet.": "まだMODがありません。",
+ "No mod matches the search.": "検索に一致するMODはありません。",
+ "The list of mods can't be read right now. Try again later.": "現在MODの一覧を読み込めません。後でもう一度お試しください。",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "リスト用に確認されたファイルと異なるため、インストールしませんでした。",
+ "Search": "検索"
 }

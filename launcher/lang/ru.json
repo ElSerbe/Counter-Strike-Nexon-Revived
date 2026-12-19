@@ -339,5 +339,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "На диске игры не хватает места для текстур (700 МБ).",
  "The map didn't compile: {0}": "Карта не скомпилирована: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "Инструмента hl{0}.exe нет в {1}.",
- "Name the map with letters and numbers.": "Назовите карту буквами и цифрами."
+ "Name the map with letters and numbers.": "Назовите карту буквами и цифрами.",
+ "Get more mods...": "Больше модов...",
+ "Get mods": "Моды игроков",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Моды других игроков. Лаунчер обновляет установленные отсюда моды, и ваши изменения в них при этом теряются: чтобы сохранить их, сначала отпишитесь.",
+ "Get": "Установить",
+ "Subscribe": "Подписаться",
+ "Unsubscribe": "Отписаться",
+ "Page": "Страница",
+ "Report": "Жалоба",
+ "Publish a mod...": "Опубликовать мод...",
+ "Loading...": "Загрузка...",
+ "There are no mods here yet.": "Здесь пока нет модов.",
+ "No mod matches the search.": "По запросу ничего не найдено.",
+ "The list of mods can't be read right now. Try again later.": "Сейчас не удаётся прочитать список модов. Попробуйте позже.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "Файл отличается от проверенного для списка, поэтому он не установлен.",
+ "Search": "Поиск"
 }

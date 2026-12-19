@@ -340,5 +340,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "There isn't enough free space on the game's drive for its textures (700 MB).",
  "The map didn't compile: {0}": "The map didn't compile: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "The compile tool hl{0}.exe isn't in {1}.",
- "Name the map with letters and numbers.": "Name the map with letters and numbers."
+ "Name the map with letters and numbers.": "Name the map with letters and numbers.",
+ "Get more mods...": "Get more mods...",
+ "Get mods": "Get mods",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.",
+ "Get": "Get",
+ "Subscribe": "Subscribe",
+ "Unsubscribe": "Unsubscribe",
+ "Page": "Page",
+ "Report": "Report",
+ "Publish a mod...": "Publish a mod...",
+ "Loading...": "Loading...",
+ "There are no mods here yet.": "There are no mods here yet.",
+ "No mod matches the search.": "No mod matches the search.",
+ "The list of mods can't be read right now. Try again later.": "The list of mods can't be read right now. Try again later.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "The file isn't the one that was checked for the list, so it wasn't installed.",
+ "Search": "Search"
 }

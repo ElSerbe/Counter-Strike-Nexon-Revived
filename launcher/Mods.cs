@@ -39,6 +39,9 @@ namespace CsnzLauncher
             public Dictionary<string, object> Json = new Dictionary<string, object>();
         }
 
+        // the launcher updates mods while it's open (Catalog.cs): never while Pack reads them
+        static readonly object Gate = new object();
+
         public static string Folder(string game) => Path.Combine(game, "Mods");
 
         // made the first time, with a mod of the player's own ready to drop files in
@@ -230,7 +233,8 @@ namespace CsnzLauncher
 
         // a .csnzmod, or any .zip with a mod, a map pack or a "cstrike" folder in it. It's someone else's file: programs and scripts
         // stay in the zip, and what comes out has a limit
-        public static Mod Install(string game, string file, Logger log)
+        // "old": the mod it's a new version of (Catalog.cs): it takes its place, and stays on or off
+        public static Mod Install(string game, string file, Logger log, Mod old = null)
         {
             EnsureFolder(game);
             const long MaxBytes = 2L * 1024 * 1024 * 1024;
@@ -275,8 +279,21 @@ namespace CsnzLauncher
                     throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."));
                 var title = "";
                 try { title = Str(ReadInfo(Path.Combine(part, "mod.json")), "name", 60); } catch { }
-                var dir = FreeFolder(game, title.Length > 0 ? title : Path.GetFileNameWithoutExtension(file));
-                Directory.Move(part, dir);
+                string dir;
+                lock (Gate)
+                {
+                    dir = old != null ? old.Folder : FreeFolder(game, title.Length > 0 ? title : Path.GetFileNameWithoutExtension(file));
+                    if (old == null)
+                        Directory.Move(part, dir);
+                    else
+                    {
+                        var before = part + "-old";
+                        Directory.Move(dir, before); // (fails with a file of it open: nothing has changed then)
+                        try { Directory.Move(part, dir); }
+                        catch { Directory.Move(before, dir); throw; }
+                        try { Directory.Delete(before, true); } catch { }
+                    }
+                }
                 log("Mod installed: " + Path.GetFileName(dir) + " (" + count + " files" + (left > 0 ? "; " + left + " left out, not a mod's kind of file" : "") + ").");
                 return All(game).FirstOrDefault(m => m.Folder.Equals(dir, StringComparison.OrdinalIgnoreCase));
             }

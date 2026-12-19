@@ -322,5 +322,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "Na disku igre ni dovolj prostora za teksture (700 MB).",
  "The map didn't compile: {0}": "Karta se ni prevedla: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "Orodja hl{0}.exe ni v {1}.",
- "Name the map with letters and numbers.": "Poimenuj karto s črkami in številkami."
+ "Name the map with letters and numbers.": "Poimenuj karto s črkami in številkami.",
+ "Get more mods...": "Dobi več modov...",
+ "Get mods": "Dobi mode",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Modi, ki jih delijo drugi igralci. Zaganjalnik posodablja mode, ki jih dobiš tukaj, in pri tem zamenja tvoje spremembe: da jih ohraniš, se najprej odjavi.",
+ "Get": "Dobi",
+ "Subscribe": "Naroči se",
+ "Unsubscribe": "Odjavi se",
+ "Page": "Stran",
+ "Report": "Prijavi",
+ "Publish a mod...": "Objavi mod...",
+ "Loading...": "Nalaganje...",
+ "There are no mods here yet.": "Tukaj še ni modov.",
+ "No mod matches the search.": "Noben mod ne ustreza iskanju.",
+ "The list of mods can't be read right now. Try again later.": "Seznama modov trenutno ni mogoče prebrati. Poskusi pozneje.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "Datoteka ni tista, ki je bila preverjena za seznam, zato ni bila nameščena.",
+ "Search": "Iskanje"
 }

@@ -337,5 +337,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "Ổ đĩa của trò chơi không đủ chỗ trống cho texture (700 MB).",
  "The map didn't compile: {0}": "Bản đồ không biên dịch được: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "Không có công cụ hl{0}.exe trong {1}.",
- "Name the map with letters and numbers.": "Đặt tên bản đồ bằng chữ cái và số."
+ "Name the map with letters and numbers.": "Đặt tên bản đồ bằng chữ cái và số.",
+ "Get more mods...": "Tải thêm mod...",
+ "Get mods": "Tải mod",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Mod do người chơi khác chia sẻ. Launcher tự cập nhật những mod bạn tải, việc này sẽ thay thế mọi thay đổi của bạn: hãy hủy đăng ký trước để giữ lại.",
+ "Get": "Tải",
+ "Subscribe": "Đăng ký",
+ "Unsubscribe": "Hủy đăng ký",
+ "Page": "Trang",
+ "Report": "Báo cáo",
+ "Publish a mod...": "Đăng mod...",
+ "Loading...": "Đang tải...",
+ "There are no mods here yet.": "Chưa có mod nào ở đây.",
+ "No mod matches the search.": "Không có mod nào khớp với tìm kiếm.",
+ "The list of mods can't be read right now. Try again later.": "Hiện không đọc được danh sách mod. Hãy thử lại sau.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "Tệp này không phải tệp đã được kiểm tra cho danh sách nên không được cài đặt.",
+ "Search": "Tìm kiếm"
 }

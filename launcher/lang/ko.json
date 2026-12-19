@@ -337,5 +337,20 @@
  "There isn't enough free space on the game's drive for its textures (700 MB).": "게임 드라이브에 텍스처를 위한 여유 공간(700MB)이 부족합니다.",
  "The map didn't compile: {0}": "맵을 컴파일하지 못했습니다: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "컴파일 도구 hl{0}.exe가 {1}에 없습니다.",
- "Name the map with letters and numbers.": "맵 이름은 영문자와 숫자로 지으세요."
+ "Name the map with letters and numbers.": "맵 이름은 영문자와 숫자로 지으세요.",
+ "Get more mods...": "모드 더 받기...",
+ "Get mods": "모드 받기",
+ "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "다른 플레이어가 공유한 모드입니다. 받은 모드는 런처가 자동으로 업데이트하며, 직접 바꾼 내용은 덮어써집니다. 유지하려면 먼저 구독을 취소하세요.",
+ "Get": "받기",
+ "Subscribe": "구독",
+ "Unsubscribe": "구독 취소",
+ "Page": "페이지",
+ "Report": "신고",
+ "Publish a mod...": "모드 공개...",
+ "Loading...": "불러오는 중...",
+ "There are no mods here yet.": "아직 모드가 없습니다.",
+ "No mod matches the search.": "검색과 일치하는 모드가 없습니다.",
+ "The list of mods can't be read right now. Try again later.": "지금은 모드 목록을 읽을 수 없습니다. 나중에 다시 시도하세요.",
+ "The file isn't the one that was checked for the list, so it wasn't installed.": "목록을 위해 확인된 파일과 달라서 설치하지 않았습니다.",
+ "Search": "검색"
 }

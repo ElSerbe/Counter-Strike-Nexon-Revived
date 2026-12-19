@@ -34,7 +34,7 @@ namespace CsnzLauncher
             Controls.Add(list);
             var buttons = new[]
             {
-                new FlatButton { Text = "Install from a file...", Primary = true }, new FlatButton { Text = "New mod..." }, new FlatButton { Text = "Open the folder" },
+                new FlatButton { Text = "Install from a file...", Primary = !Catalog.Open }, new FlatButton { Text = "New mod..." }, new FlatButton { Text = "Open the folder" },
                 new FlatButton { Text = "Map editor..." },
             };
             int x = 16;
@@ -65,6 +65,18 @@ namespace CsnzLauncher
                     f.ShowDialog(this);
                 Fill();
             };
+            if (Catalog.Open)
+            {
+                var get = new FlatButton { Text = "Get more mods...", Primary = true, Bounds = new Rectangle(16, 470, 688, 36) };
+                get.Click += (s, e) =>
+                {
+                    using (var f = new CatalogForm(game, log))
+                        f.ShowDialog(this);
+                    Fill();
+                };
+                Controls.Add(get);
+                ClientSize = new Size(720, 520);
+            }
             AllowDrop = true;
             DragEnter += (s, e) => e.Effect = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             DragDrop += (s, e) => { var files = Dropped(e); BeginInvoke(new Action(() => InstallAll(files))); };

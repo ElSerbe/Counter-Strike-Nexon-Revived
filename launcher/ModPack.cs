@@ -51,6 +51,12 @@ namespace CsnzLauncher
         // never throws: without it the game works, only the mods' files are missing
         public static void Pack(string game, Logger log)
         {
+            lock (Gate)
+                PackAll(game, log);
+        }
+
+        static void PackAll(string game, Logger log)
+        {
             try
             {
                 var mods = All(game).Where(m => m.On).ToList();

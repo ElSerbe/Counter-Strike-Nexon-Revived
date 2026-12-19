@@ -667,6 +667,8 @@ namespace CsnzLauncher
             StartMusic();
             if (!GameLocator.IsGame(settings.GamePath))
                 GetGame();
+            if (Catalog.Open && GameLocator.IsGame(settings.GamePath))
+                _ = Catalog.UpdateAll(settings.GamePath, Log); // the mods the player got from the list
             if (settings.AutoCheckUpdates)
             {
                 await CheckLatest(false);
