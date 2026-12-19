@@ -168,7 +168,7 @@
     const box = h.kinds[1];
     if (!h.event)
       return `<div class="extra locked"><h3>Bonus missions</h3><p>Claim the ${data.event.missions.length} missions above and ${h.eventCount} harder ones open: Rift Tickets, medals and an ${esc(box.name)} each.</p></div>`;
-    return `<div class="extra"><h3>Bonus missions</h3><p>Harder ones, until the event ends. Each one gives an ${esc(box.name)}: open it on the Reward Boxes tab.</p>
+    return `<div class="extra"><h3>Bonus missions</h3><p>Harder ones, until the event ends. Each one gives an ${esc(box.name)}: open it in your inventory.</p>
       <div class="event-list">${h.event.map((m, i) => hardCard(m, i, "extra")).join("")}</div></div>`;
   }
 
@@ -177,11 +177,13 @@
     return `<div class="emission${m.claimed ? " claimed" : m.done ? " ready" : ""}">
       <div><div class="text">${esc(m.text)}</div><div class="progress"><span style="width:${m.done ? 100 : share(m.progress) * 100}%"></span></div>
         <div class="sub">${m.claimed ? "Claimed" : m.done ? "Complete" : esc(progressText(m.progress))}</div></div>
-      <span class="rewards"><span class="box-icon${kind === "extra" ? " event" : ""}" title="${esc(data.hard.kinds[kind === "extra" ? 1 : 0].name)}"></span>
+      <span class="rewards">${boxArt(data.hard.kinds[kind === "extra" ? 1 : 0].item, data.hard.kinds[kind === "extra" ? 1 : 0].name)}
         ${m.tickets ? `<span class="m">${ticket(true)}${m.tickets}</span>` : ""}${m.medals ? `<span class="m">${medal(true)}${m.medals}</span>` : ""}</span>
       ${m.claimed ? '<span class="sub">Done</span>' : `<button type="button" class="btn" data-hard="${kind}:${i}"${m.done ? "" : " disabled"}>Claim</button>`}
     </div>`;
   }
+  // the box's own picture (exported from the game); without it, the drawn one
+  const boxArt = (item, name) => `<img class="box-art" src="../shop/icons/${item}.png" alt="${esc(name)}" title="${esc(name)}" onerror="this.outerHTML='<span class=&quot;box-icon&quot;></span>'">`;
   const oddsText = o => (o < 1 ? o.toFixed(1) : o < 10 ? +o.toFixed(1) : Math.round(o)) + "%";
 
   function renderBoxes() {
@@ -190,71 +192,31 @@
       view.innerHTML = '<div class="message">Restart the game from the launcher to see this.</div>';
       return;
     }
+    if (!h.boxes.some(b => b.id === boxShown)) boxShown = h.boxes.length ? (h.boxes.find(b => b.id === h.kinds[0].item) || h.boxes[0]).id : 0;
     view.innerHTML = `<div class="boxes">
       <div>
         <section><h2 class="section-title">Daily Challenges<small>New ones in ${timeLeft(data.refreshIn)}</small></h2>
           <p class="lead-text">Harder than the orders. They count from the first time you open this page in the day, and each one gives a ${esc(h.kinds[0].name)}.</p>
           <div class="event-list">${h.daily.map((m, i) => hardCard(m, i, "daily")).join("")}</div></section>
-        <section><h2 class="section-title">Your boxes<small>${h.boxes.length || ""}</small></h2>
-          <div class="box-grid">${h.boxes.map(b => `<button type="button" class="box${b.type ? " event" : ""}" data-open="${b.id}"><span class="box-icon big${b.type ? " event" : ""}"></span><b>${esc(h.kinds[b.type].name)}</b><span>Open</span></button>`).join("") ||
-            '<div class="slot-empty">No boxes. Daily Challenges and the event\'s bonus missions give them.</div>'}</div></section>
+        <section><h2 class="section-title">Reward boxes</h2>
+          <p class="lead-text">They go to your inventory: press Use there to open one. Nearly everything inside is for some days or a supply.</p>
+          <div class="box-list">${h.boxes.map(b => `<button type="button" class="box${b.id === boxShown ? " active" : ""}" data-box="${b.id}">${boxArt(b.id, b.name)}
+            <span class="box-text"><b>${esc(b.name)}</b><span>${esc(b.from)}</span></span>${b.have ? `<span class="box-have">${num(b.have)} in your inventory</span>` : ""}</button>`).join("")}</div></section>
       </div>
-      <aside class="odds">${h.kinds.map(k => `<h3>${esc(k.name)}</h3><p>${k.cards} cards, you keep one.${k.second ? " " + k.second + "% chance of getting two boxes." : ""}</p>
-        <table>${k.odds.map(o => `<tr${o.permanent ? ' class="permanent"' : ""}><td>${esc(o.label)}</td><td>${oddsText(o.odds)}</td></tr>`).join("")}</table>`).join("")}
-        <p class="fine">Chance of the first card. A box's cards are drawn when you get it: closing this page doesn't change them.</p></aside>
+      ${boxOdds(h)}
     </div>`;
   }
-
-  // an open box: its cards are turned one by one, then one is chosen
-  let openBox = null, cardPick = -1, turning = 0;
-  function cardArt(c) {
-    if (c.kind === "medals") return '<span class="medal-icon huge"></span>';
-    if (c.kind === "tickets") return '<span class="ticket-icon huge"></span>';
-    if (c.kind === "badges") return '<span class="badge-icon huge"></span>';
-    return '<img src="../shop/icons/' + c.itemID + '.png" alt="" onerror="this.style.visibility=\'hidden\'">';
+  let boxShown = 0;
+  function boxOdds(h) {
+    const b = h.boxes.find(x => x.id === boxShown);
+    if (!b) return "";
+    const how = b.open === "cards" ? `${b.cards} question mark cards. You turn one and keep what it hides.` :
+      b.open === "choose" ? `${b.cards} prizes face up. You keep one.` : "One prize at random.";
+    const second = h.kinds.filter(k => k.item === b.id && k.second).map(k => ` ${k.second}% chance of getting two boxes from a mission.`).join("");
+    return `<aside class="odds"><h3>${esc(b.name)}</h3><p>${how}${second}</p>
+      <table>${b.odds.map(o => `<tr${o.permanent ? ' class="permanent"' : ""}><td>${esc(o.label)}</td><td>${oddsText(o.odds)}</td></tr>`).join("")}</table>
+      <p class="fine">${b.open === "spin" ? "" : "Chance of each card. "}${b.open === "spin" ? "" : "A box's cards stay the same if you close it without taking one. "}A weapon you have for good doesn't come again.</p></aside>`;
   }
-  function cardText(c) {
-    if (c.kind === "medals") return num(c.count) + " medals";
-    if (c.kind === "tickets") return c.count + " Rift Tickets";
-    if (c.kind === "badges") return c.count + " Black Badges";
-    return (c.count > 1 ? c.count + " x " : "") + c.name;
-  }
-  function showBox(id) {
-    openBox = data.hard.boxes.find(b => b.id === id);
-    if (!openBox) return;
-    cardPick = -1;
-    $("boxname").textContent = data.hard.kinds[openBox.type].name;
-    $("boxhelp").textContent = "Choose one card. The others are lost.";
-    $("boxcards").innerHTML = openBox.cards.map((c, i) => `<button type="button" class="card${c.permanent ? " permanent" : ""}" data-card="${i}" disabled>
-      <span class="art">${cardArt(c)}</span><b>${esc(cardText(c))}</b><span class="dur">${c.days ? c.days + " days" : c.permanent ? "Permanent" : ""}</span></button>`).join("");
-    $("boxtake").disabled = true;
-    $("boxopen").classList.remove("hidden");
-    clearInterval(turning);
-    const cards = [...$("boxcards").children];
-    let n = 0;
-    turning = setInterval(() => {
-      if (n >= cards.length) { clearInterval(turning); cards.forEach(c => { c.disabled = false; }); return; }
-      cards[n++].classList.add("shown");
-    }, 450);
-  }
-  function closeBox() {
-    clearInterval(turning);
-    $("boxopen").classList.add("hidden");
-    openBox = null;
-  }
-  $("boxcards").addEventListener("click", e => {
-    const c = e.target.closest("[data-card]");
-    if (!c || c.disabled) return;
-    cardPick = +c.dataset.card;
-    [...$("boxcards").children].forEach(x => x.classList.toggle("picked", x === c));
-    $("boxtake").disabled = false;
-  });
-  $("boxlater").addEventListener("click", closeBox);
-  $("boxtake").addEventListener("click", async () => {
-    if (!openBox || cardPick < 0 || busy) return;
-    const text = cardText(openBox.cards[cardPick]);
-    if (await act({ action: "pick", box: openBox.id, card: cardPick }, "You got " + text + ".")) closeBox();
-  });
 
   // ---------------------------------------------------------------- black market
   // 3D preview like the shop's battle passes (../shop/viewer.js, models from tools/export_shop_assets.py): costumes
@@ -425,7 +387,7 @@
     $("medals").textContent = num(data.medals);
     $("tickets").textContent = rift ? num(rift.tickets) : "--";
     document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
-    const boxes = data.hard ? data.hard.boxes.length : 0;
+    const boxes = data.hard ? data.hard.boxes.reduce((n, b) => n + b.have, 0) : 0;
     $("boxcount").textContent = boxes;
     $("boxcount").classList.toggle("hidden", !boxes);
     if (tab === "event") renderEvent();
@@ -442,7 +404,7 @@
     location.href = "http://127.0.0.1:1/"; // the game closes its browser window on a failed load
   }
   $("close").addEventListener("click", close);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") { if (openBox) closeBox(); else close(); } });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") { close(); } });
   $("tabs").addEventListener("click", e => {
     const b = e.target.closest("[data-tab]");
     if (b && data) { tab = b.dataset.tab; confirmBuy = riftConfirm = null; render(); b.scrollIntoView({ block: "nearest", inline: "nearest" }); }
@@ -493,14 +455,14 @@
     if (drop) return act({ action: "abandon", id: +drop.dataset.drop }, "Request dropped.");
     if (claim) return act({ action: "claim", id: +claim.dataset.claim }, "Reward claimed.");
     if (evClaim) return act({ action: "claimEvent", index: +evClaim.dataset.event }, "Reward claimed.");
-    const hard = t.closest("[data-hard]"), box = t.closest("[data-open]");
+    const hard = t.closest("[data-hard]"), box = t.closest("[data-box]");
     if (hard) {
       const [kind, index] = hard.dataset.hard.split(":");
       return act({ action: kind === "extra" ? "claimExtra" : "claimDaily", index: +index }).then(ok => {
-        if (ok) toast(data.gotBoxes > 1 ? "Lucky! You got two boxes." : "Claimed. The box is on the Reward Boxes tab.", "ok");
+        if (ok) toast(data.gotBoxes > 1 ? "Lucky! You got two boxes." : "Claimed. The box is in your inventory.", "ok");
       });
     }
-    if (box) return showBox(+box.dataset.open);
+    if (box) { boxShown = +box.dataset.box; return render(); }
     if (bonus) return act({ action: "claimBonus" }, "Event bonus claimed.");
     if (buy || t.closest("[data-rbuy]"))
       return; // (bought by holding: see buyHold)
@@ -563,10 +525,10 @@
       mock.hard = { eventCount: 3, event: null,
         daily: [{ text: "Kill 1,500 monsters in Zombie Scenario", medals: 60, tickets: 0, progress: [{ have: 420, need: 1500 }], done: false, claimed: false },
           { text: "Score 30 melee kills and 30 pistol kills", medals: 80, tickets: 3, progress: [{ have: 30, need: 30 }, { have: 30, need: 30 }], done: true, claimed: false }],
-        kinds: [{ name: "Challenge Box", cards: 3, second: 10, odds: odds([["40-120 medals", 20], ["2-4 decoders", 19], ["High-grade weapon for some days", 18], ["Permanent high-grade weapon", 0.6, 1]]) },
-          { name: "Event Box", cards: 3, second: 15, odds: odds([["100-300 medals", 18], ["Permanent high-grade weapon", 1.5, 1]]) }],
-        boxes: [{ id: 1, type: 0, cards: [{ kind: "medals", count: 85 }, { kind: "item", itemID: 676, name: "Extension Coupon", count: 12, days: 0 }, { kind: "item", itemID: 8094, name: "Supreme rifle", count: 1, days: 0, permanent: true }] },
-          { id: 2, type: 1, cards: [{ kind: "tickets", count: 20 }, { kind: "item", itemID: 165, name: "Decoder", count: 6, days: 0 }, { kind: "badges", count: 30 }] }] };
+        kinds: [{ item: 2633, name: "Sonya's Secret Box", second: 10 }, { item: 2685, name: "Mystery Box", second: 15 }],
+        boxes: [{ id: 2526, name: "Hard Clear Box", from: "Zombie Scenario cleared at level 3 or 4: 1 in 2, up to 5 a day.", cards: 4, open: "spin", have: 0, odds: odds([["15-50 medals", 34], ["2-4 Zombie Scenario add-ons", 30], ["Permanent high-grade weapon", 0.2, 1]]) },
+          { id: 2633, name: "Sonya's Secret Box", from: "Daily Challenges. Also 1 in 5 wins in the zombie modes, up to 3 a day.", cards: 5, open: "cards", have: 2, odds: odds([["40-120 medals", 24], ["2-4 decoders", 21], ["High-grade weapon for some days", 21], ["Permanent high-grade weapon", 0.6, 1]]) },
+          { id: 2685, name: "Mystery Box", from: "The event's bonus missions.", cards: 3, open: "choose", have: 1, odds: odds([["100-300 medals", 20], ["Permanent high-grade weapon", 1.5, 1]]) }] };
       mock.market = [[9423, "Sflaser (S25-3)", 30, "Weapon"], [9426, "Ironfan (S25-3)", 30, "Weapon"], [9425, "Python (S25-3)", 30, "Weapon"],
         [9424, "M 249ex (S25-3)", 30, "Weapon"], [9108, "Balrog 7 (S24-3)", 30, "Weapon"], [9023, "Skull 2 (S24-2)", 30, "Weapon"],
         [9655, "Agenth (Pet)", 300, "Costume"], [9586, "Coralcrown (Head)", 300, "Costume"], [8928, "Beveragecan (Pelvis)", 300, "Costume"],
@@ -612,8 +574,7 @@
       const r = mock.requests.active.splice(i, 1)[0];
       mock.badges += r.badges; mock.medals += r.medals;
     }
-    if (body && body.action === "pick") mock.hard.boxes = mock.hard.boxes.filter(b => b.id !== body.box);
-    if (body && body.action === "claimDaily") { mock.hard.daily[body.index].claimed = true; mock.hard.boxes.push(Object.assign({}, mock.hard.boxes[0], { id: 3 })); }
+    if (body && body.action === "claimDaily") { mock.hard.daily[body.index].claimed = true; mock.hard.boxes[1].have++; }
     if (body && body.action === "buy") {
       const it = mock.market.find(m => m.itemID === body.itemID);
       mock.badges -= it.price; it.owned = true;
@@ -622,5 +583,5 @@
   }
 
   load();
-  setInterval(() => { if (!busy && !buyHold && !openBox && confirmBuy === null && riftConfirm === null) load(); }, 20000); // progress changes after matches
+  setInterval(() => { if (!busy && !buyHold && confirmBuy === null && riftConfirm === null) load(); }, 20000); // progress changes after matches
 })();

@@ -162,6 +162,15 @@ def addon_item_ids():
     return {d["Item"] for d in cfg.get("Items", []) if d.get("Item")}
 
 
+def reward_box_item_ids():
+    """The reward boxes (Data/RewardBoxes.json), shown on the Missions page."""
+    path = os.path.join(SERVER_DATA, "RewardBoxes.json")
+    if not os.path.exists(path):
+        return set()
+    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
+    return {int(i) for i in cfg.get("Boxes", {})}
+
+
 def warbond_art():
     """{warbond ID: "[archive:]game path"} of the passes' promotional art (Warbonds.json "Art")."""
     text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
@@ -590,7 +599,7 @@ def main():
     if "--all" in sys.argv:
         wanted = [i for i, it in items.items() if it["class"] in ("Equipment", "Class")]
     else:
-        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() | EXTRA_ITEMS |
+        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() | reward_box_item_ids() | EXTRA_ITEMS |
                         {i for i, it in items.items() if it["class"] == "Class"})
     available = nar_files()
 

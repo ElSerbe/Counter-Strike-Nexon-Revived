@@ -1,0 +1,110 @@
+// What the reward boxes have inside (src/manager/rewardboxes.cpp). The key is the box's item id in Item.csv: any item of class
+// RewardItem works (there are some 380), except the ones with contents in ItemRewards.json. Use opens them in the inventory.
+// Open: "Cards" = question mark cards, one is turned; "Choose" = prizes face up, one is chosen; "Spin" = the lottery effect.
+// Cards: how many cards (2-12). From: where it comes from, for the Missions page.
+// Prizes: Weight = its share of the total. Kind: Medals; Item (one of Items, for Days days, 0 = for good); Addon (a Zombie Scenario
+//   add-on); Weapon (with the days of the Decoders listed: ItemBox.json); PermanentWeapon (their permanent ones: keep it very low).
+// Drops: won in a match. Modes, level (MinDifficulty-MaxDifficulty), Chance in %, at most PerDay a day.
+{
+	"Boxes": {
+		"2633": {
+			"Name": "Sonya's Secret Box",
+			"Text": "Sonya keeps these for whoever takes the hard jobs.",
+			"From": "Daily Challenges. Also 1 in 5 wins in the zombie modes, up to 3 a day.",
+			"Open": "Cards",
+			"Cards": 5,
+			"Drops": [ {"Modes": [8, 9, 14, 24, 29, 45, 54, 58, 56, 32, 27, 46], "Chance": 20, "PerDay": 3} ],
+			"Prizes": [
+				{"Label": "40-120 medals", "Kind": "Medals", "Weight": 24, "Min": 40, "Max": 120},
+				{"Label": "2-4 decoders", "Kind": "Item", "Weight": 21, "Min": 2, "Max": 4, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "5-15 Extension Coupons", "Kind": "Item", "Weight": 16, "Min": 5, "Max": 15, "Items": [676]},
+				{"Label": "3-6 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 11, "Min": 3, "Max": 6},
+				{"Label": "Jackpot Point Box", "Kind": "Item", "Weight": 5, "Items": [2632]},
+				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 21, "Decoders": [806, 8308]},
+				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 1.4, "Items": [806]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.6, "Decoders": [806, 8308]}
+			]
+		},
+		"2685": {
+			"Name": "Mystery Box",
+			"Text": "For those who finish everything an event asks and then some more.",
+			"From": "The event's bonus missions.",
+			"Open": "Choose",
+			"Cards": 3,
+			"Prizes": [
+				{"Label": "100-300 medals", "Kind": "Medals", "Weight": 20, "Min": 100, "Max": 300},
+				{"Label": "5-8 decoders", "Kind": "Item", "Weight": 20, "Min": 5, "Max": 8, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "20-40 Extension Coupons", "Kind": "Item", "Weight": 18, "Min": 20, "Max": 40, "Items": [676]},
+				{"Label": "6-12 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 11, "Min": 6, "Max": 12},
+				{"Label": "2-3 Jackpot Point Boxes", "Kind": "Item", "Weight": 6, "Min": 2, "Max": 3, "Items": [2632]},
+				{"Label": "Transcendence weapon for some days", "Kind": "Weapon", "Weight": 19, "Decoders": [8292]},
+				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 3.5, "Items": [806]},
+				{"Label": "Transcendence Decoder", "Kind": "Item", "Weight": 1, "Items": [8292]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 1.5, "Decoders": [806, 8292]}
+			]
+		},
+		"2526": {
+			"Name": "Hard Clear Box",
+			"Text": "For clearing Zombie Scenario at level 3 or 4.",
+			"From": "Zombie Scenario cleared at level 3 or 4: 1 in 2, up to 5 a day.",
+			"Open": "Spin",
+			"Drops": [ {"Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 4, "Chance": 50, "PerDay": 5} ],
+			"Prizes": [
+				{"Label": "15-50 medals", "Kind": "Medals", "Weight": 34, "Min": 15, "Max": 50},
+				{"Label": "2-4 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 30, "Min": 2, "Max": 4},
+				{"Label": "1 decoder", "Kind": "Item", "Weight": 18, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "2-6 Extension Coupons", "Kind": "Item", "Weight": 12, "Min": 2, "Max": 6, "Items": [676]},
+				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 5.8, "Decoders": [8308]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.2, "Decoders": [8308]}
+			]
+		},
+		"2527": {
+			"Name": "Very Hard Clear Box",
+			"Text": "For clearing Zombie Scenario at level 5 or 6.",
+			"From": "Zombie Scenario cleared at level 5 or 6: 2 in 3, up to 5 a day.",
+			"Open": "Spin",
+			"Drops": [ {"Modes": [15], "MinDifficulty": 5, "MaxDifficulty": 6, "Chance": 66.7, "PerDay": 5} ],
+			"Prizes": [
+				{"Label": "30-90 medals", "Kind": "Medals", "Weight": 30, "Min": 30, "Max": 90},
+				{"Label": "3-6 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 28, "Min": 3, "Max": 6},
+				{"Label": "1-3 decoders", "Kind": "Item", "Weight": 20, "Min": 1, "Max": 3, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "4-10 Extension Coupons", "Kind": "Item", "Weight": 11, "Min": 4, "Max": 10, "Items": [676]},
+				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 10, "Decoders": [806, 8308]},
+				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 0.6, "Items": [806]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.4, "Decoders": [806, 8308]}
+			]
+		},
+		"2528": {
+			"Name": "Hell Clear Box",
+			"Text": "For clearing Zombie Scenario at level 7.",
+			"From": "Zombie Scenario cleared at level 7: always, up to 5 a day.",
+			"Open": "Spin",
+			"Drops": [ {"Modes": [15], "MinDifficulty": 7, "Chance": 100, "PerDay": 5} ],
+			"Prizes": [
+				{"Label": "50-160 medals", "Kind": "Medals", "Weight": 27, "Min": 50, "Max": 160},
+				{"Label": "5-9 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 25, "Min": 5, "Max": 9},
+				{"Label": "2-4 decoders", "Kind": "Item", "Weight": 20, "Min": 2, "Max": 4, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "8-16 Extension Coupons", "Kind": "Item", "Weight": 10, "Min": 8, "Max": 16, "Items": [676]},
+				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 15.4, "Decoders": [806]},
+				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 1.8, "Items": [806]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.8, "Decoders": [806]}
+			]
+		},
+		"2773": {
+			"Name": "Bonus Box",
+			"Text": "A little extra for winning.",
+			"From": "1 in 7 wins in the modes without zombies, up to 3 a day.",
+			"Open": "Spin",
+			"Drops": [ {"Modes": [0, 1, 2, 3, 4, 5, 6, 7, 16, 19, 22, 26, 30, 31, 34, 40], "Chance": 15, "PerDay": 3} ],
+			"Prizes": [
+				{"Label": "20-70 medals", "Kind": "Medals", "Weight": 40, "Min": 20, "Max": 70},
+				{"Label": "1-2 decoders", "Kind": "Item", "Weight": 24, "Min": 1, "Max": 2, "Items": [165, 533, 8310, 774, 173, 8308, 8311]},
+				{"Label": "3-8 Extension Coupons", "Kind": "Item", "Weight": 20, "Min": 3, "Max": 8, "Items": [676]},
+				{"Label": "Jackpot Point Box", "Kind": "Item", "Weight": 4, "Items": [2632]},
+				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 11.2, "Decoders": [806, 8308]},
+				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 0.5, "Items": [806]},
+				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.3, "Decoders": [806, 8308]}
+			]
+		}
+	}
+}

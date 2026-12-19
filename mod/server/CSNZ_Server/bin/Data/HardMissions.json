@@ -1,7 +1,7 @@
 {
  "_comment": [
   "The Missions page's Reward Boxes tab (manager/hardmissions.cpp). Daily: DailyCount hard missions a day, the same all day. Event: EventCount more missions of the week, there once every mission of the event is claimed. Each one gives a box (and with SecondBoxChance % a second one).",
-  "Opening a box shows Cards cards, drawn by Weight, never two of the same prize; the player keeps one. Kind: Medals, RiftTickets, BlackBadges, Item (one of Items), Addon (a Zombie Scenario add-on), Weapon (with the days of the Decoders listed: ItemBox.json) and PermanentWeapon (their permanent ones): keep that weight very low. Min-Max: how many."
+  "Boxes: the item each mission gives, a box of RewardBoxes.json, opened with Use in the inventory."
  ],
  "DailyCount": 2,
  "EventCount": 3,
@@ -282,115 +282,7 @@
   }
  ],
  "Boxes": {
-  "Daily": {
-   "Name": "Challenge Box",
-   "Cards": 3,
-   "SecondBoxChance": 10,
-   "Prizes": [
-    { "Label": "40-120 medals", "Kind": "Medals", "Weight": 20, "Min": 40, "Max": 120 },
-    {
-     "Label": "2-4 decoders",
-     "Kind": "Item",
-     "Weight": 19,
-     "Min": 2,
-     "Max": 4,
-     "Items": [ 165, 533, 8310, 774, 173, 8308, 8311 ]
-    },
-    {
-     "Label": "5-15 Extension Coupons",
-     "Kind": "Item",
-     "Weight": 14,
-     "Min": 5,
-     "Max": 15,
-     "Items": [ 676 ]
-    },
-    { "Label": "3-6 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 10, "Min": 3, "Max": 6 },
-    { "Label": "4-10 Rift Tickets", "Kind": "RiftTickets", "Weight": 9, "Min": 4, "Max": 10 },
-    { "Label": "5-15 Black Badges", "Kind": "BlackBadges", "Weight": 8, "Min": 5, "Max": 15 },
-    {
-     "Label": "High-grade weapon for some days",
-     "Kind": "Weapon",
-     "Weight": 18,
-     "Min": 1,
-     "Max": 1,
-     "Decoders": [ 806, 8308 ]
-    },
-    {
-     "Label": "Supreme Decoder",
-     "Kind": "Item",
-     "Weight": 1.4,
-     "Min": 1,
-     "Max": 1,
-     "Items": [ 806 ]
-    },
-    {
-     "Label": "Permanent high-grade weapon",
-     "Kind": "PermanentWeapon",
-     "Weight": 0.6,
-     "Min": 1,
-     "Max": 1,
-     "Decoders": [ 806, 8308 ]
-    }
-   ]
-  },
-  "Event": {
-   "Name": "Event Box",
-   "Cards": 3,
-   "SecondBoxChance": 15,
-   "Prizes": [
-    { "Label": "100-300 medals", "Kind": "Medals", "Weight": 18, "Min": 100, "Max": 300 },
-    {
-     "Label": "5-8 decoders",
-     "Kind": "Item",
-     "Weight": 17,
-     "Min": 5,
-     "Max": 8,
-     "Items": [ 165, 533, 8310, 774, 173, 8308, 8311 ]
-    },
-    {
-     "Label": "20-40 Extension Coupons",
-     "Kind": "Item",
-     "Weight": 16,
-     "Min": 20,
-     "Max": 40,
-     "Items": [ 676 ]
-    },
-    { "Label": "6-12 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 8, "Min": 6, "Max": 12 },
-    { "Label": "15-30 Rift Tickets", "Kind": "RiftTickets", "Weight": 9, "Min": 15, "Max": 30 },
-    { "Label": "15-40 Black Badges", "Kind": "BlackBadges", "Weight": 8, "Min": 15, "Max": 40 },
-    {
-     "Label": "Transcendence weapon for some days",
-     "Kind": "Weapon",
-     "Weight": 18,
-     "Min": 1,
-     "Max": 1,
-     "Decoders": [ 8292 ]
-    },
-    {
-     "Label": "Supreme Decoder",
-     "Kind": "Item",
-     "Weight": 3.5,
-     "Min": 1,
-     "Max": 1,
-     "Items": [ 806 ]
-    },
-    {
-     "Label": "Transcendence Decoder",
-     "Kind": "Item",
-     "Weight": 1,
-     "Min": 1,
-     "Max": 1,
-     "Items": [ 8292 ]
-    },
-    {
-     "Label": "Permanent high-grade weapon",
-     "Kind": "PermanentWeapon",
-     "Weight": 1.5,
-     "Min": 1,
-     "Max": 1,
-     "Decoders": [ 806, 8292 ]
-    }
-   ]
-  }
+  "Daily": { "Item": 2633, "SecondBoxChance": 10 },
+  "Event": { "Item": 2685, "SecondBoxChance": 15 }
  }
 }

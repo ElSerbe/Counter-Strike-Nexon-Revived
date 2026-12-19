@@ -1594,10 +1594,12 @@ static void BuildLadders()
 // A* over areas; returns the waypoints from the bot's area to the goal. partial: when nothing connects to the goal, the way to the
 // area closest to it (not reached: false without it)
 static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial);
+#include "nav_reach.inl"
 static bool FindPath(V3 from, V3 to, std::vector<V3>& out, bool partial = false)
 {
     double t0 = PerfNow();
     bool ok = FindPathImpl(from, to, out, partial);
+    NavReachSpent(PerfNow() - t0);
     g_perfPathSec += PerfNow() - t0;
     g_perfPaths++;
     return ok;
@@ -1652,6 +1654,16 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
     NavBlockPrune(pathNow);
     GoneFloorsUpdate(pathNow);
     size_t n = g_nav.areas.size();
+    // another search just walked everything that can be reached from here and the goal isn't in it (nav_reach.inl)
+    bool cut = false;
+    if (const NavReach* r = NavReachFind(start, goal, pathNow))
+    {
+        int closest = partial ? NavReachClosest(*r, start, to) : -1;
+        if (closest < 0)
+            return false;
+        goal = closest;
+        cut = true;
+    }
     std::vector<float> cost(n, 1e30f);
     std::vector<int> parent(n, -1), parentDir(n, -1);
     std::vector<char> closed(n, 0);
@@ -1769,6 +1781,8 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
     bool reached = parent[goal] >= 0;
     if (!reached)
     {
+        if (!cut && open.empty())
+            NavReachKeep(closed, pathNow);
         if (!partial)
             return false;
         int closest = -1;
@@ -1831,7 +1845,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         out.push_back(down ? l.bottomPoint : l.topPoint); // where to step off: climbed to
         g_pathFlagsOut.push_back(1 + (d - 4) / 2);
     }
-    out.push_back(reached ? to : g_nav.areas[goal].center);
+    out.push_back(reached && !cut ? to : g_nav.areas[goal].center);
     g_pathFlagsOut.push_back(0);
     return true;
 }
@@ -2486,7 +2500,8 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     climbHold = climbHold || (now < st.exitHoldUntil && !st.path.empty()); // (off a ladder halfway, till it lands)
     climbHold = climbHold || (now < st.linkHoldUntil && !st.path.empty()); // (jumping or dropping along a link)
     if (!riding && !climbHold &&
-        (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f))
+        (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f) &&
+        !(NavReachBusy(now) && !st.path.empty() && now - st.nextRepath < 1.5f && Len(goal - st.pathGoal) < 400.0f))
     {
         g_navAvoid = &st.navAvoid;
         if (!FindPath(pos, goal, st.path, partial))
@@ -2872,6 +2887,7 @@ static bool TypeAllowsWeapon(int id, int limit)
     }
     return true;
 }
+static bool KnifeRoom() { return g_roomWeaponType == 5 || g_roomWeaponLimit == 5; }
 // a random one of the list that the room allows, 0 none
 static int AllowedFrom(const std::vector<int>& list)
 {
@@ -4083,6 +4099,10 @@ static void UpdateBuying(void* bot, BotState& st)
         int id = pick(fixed, allow, gun);
         return id != 0 || !cfg.buyAnyWeapon || any.empty() ? id : AllowedFrom(any);
     };
+    // a Knife match: everybody with the plain knife, unless the room gives this bot (or everyone) a melee weapon of its own.
+    // A random one of all the game's had another reach, speed and damage for each bot (a player's report, 2026-12-19)
+    static const std::vector<int> noMelee;
+    const std::vector<int>& anyMelee = KnifeRoom() && g_filterMelee.empty() ? noMelee : cfg.melees;
     // "None": the bot drops its weapon of that slot (the game gives a pistol, some modes a primary, and bots pick
     // up what others drop). CSNZ's drop command is "cl_drop" (mp.dll 0x113ee0f4: game rules vfunc 0x11c), it throws
     // the weapon in hand, so the bot is switched to that slot now and then.
@@ -4195,7 +4215,7 @@ static void UpdateBuying(void* bot, BotState& st)
             {
                 st.loadoutPrimary = pickAny(rb->primary, rb->allowPrimary, cfg.primaries, true);
                 st.loadoutSecondary = pickAny(rb->secondary, rb->allowSecondary, cfg.pistols, true);
-                st.loadoutMelee = pickAny(rb->melee, rb->allowMelee, cfg.melees, false);
+                st.loadoutMelee = pickAny(rb->melee, rb->allowMelee, anyMelee, false);
                 st.nonePrimary = st.loadoutPrimary < 0;
                 st.noneSecondary = st.loadoutSecondary < 0;
             }
@@ -4321,7 +4341,7 @@ static void UpdateBuying(void* bot, BotState& st)
             roomSecondary = AllowedFrom(cfg.pistols);
         if (roomSecondary > 0)
             BuyAs(bot, roomSecondary);
-        int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, cfg.melees, false) : 0;
+        int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, anyMelee, false) : 0;
         if (roomMelee > 0)
             BuyAs(bot, roomMelee);
         if (!EcoActive(bot))
@@ -7261,10 +7281,10 @@ static void HitchNote(const char* what)
 static double g_lastHookSec = 0; // botassist's frame hook, the frame before
 static void HitchWatch(double start, double gameTook)
 {
-    static double last = 0, movesMark = 0;
+    static double last = 0, movesMark = 0, pathsMark = 0;
     static int reports = 0, level = -1;
     double gap = last ? start - last : 0;
-    double moves = g_perfMoveSec - movesMark;
+    double moves = g_perfMoveSec - movesMark, paths = (std::max)(0.0, g_perfPathSec - pathsMark);
     if (moves < 0)
         moves = 0; // (the perf report just reset it)
     if (gap > 0.25 && gap < 30.0 && GameMode() >= 0)
@@ -7274,11 +7294,12 @@ static void HitchWatch(double start, double gameTook)
         bool note = g_hitchNote[0] && start - g_hitchNoteAt < 2.0;
         if (reports++ < 60)
             Log("hitch: %.0f ms between server frames (the game's StartFrame %.1f ms now; botassist in the frame before: bot "
-                "moves %.1f ms, frame hook %.1f ms)%s%s", gap * 1000.0, gameTook * 1000.0, moves * 1000.0, g_lastHookSec * 1000.0,
+                "moves %.1f ms (path searches %.1f), frame hook %.1f ms)%s%s", gap * 1000.0, gameTook * 1000.0, moves * 1000.0, paths * 1000.0, g_lastHookSec * 1000.0,
                 note ? "; last: " : "", note ? g_hitchNote : "");
     }
     last = start;
     movesMark = g_perfMoveSec;
+    pathsMark = g_perfPathSec;
 }
 
 static void HookedStartFrame()
@@ -8624,6 +8645,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "modes/zombie_pile.inl" // ...and climb on each other to a human they can't reach (human_ladder.inl: the moves)
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
+#include "knife_fight.inl" // modes 0-7: at the enemy with the knife in a Knife match or with no gun left
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
 #include "play_weapons.inl" // ...the weapons of the player, the bots and the monsters and their damage, for the balance
@@ -8888,7 +8910,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
+                if (!scenario && KnifeFight(fakeclient, st, aim, fwd, side, buttons)) // knife_fight.inl
+                {
+                    st.driven = true;
+                    st.pvpControl = true; // (HoldFire keeps off the trigger)
+                    PvpApplyView(v, aim);
+                }
+                else if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
                     PvpMixed(fakeclient, st, v, aim, fwd, side, buttons, msec);
                 else
                 {

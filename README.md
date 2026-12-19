@@ -240,8 +240,13 @@ price there: you choose the starting money, the limit and how much damage, kills
 **Big heads** in **Extra Settings**, in any mode.
 
 **Daily Challenges and reward boxes** (Missions, **Reward Boxes** tab): two hard missions a day, and three more each week
-once every mission of the event is claimed. Each one gives a box, now and then two: it shows three cards and you keep one.
-Most are supplies or weapons for some days; a permanent weapon is very rare. The page shows every chance.
+once every mission of the event is claimed. Each one gives a box, now and then two.
+
+The boxes are the game's own, in your inventory: press **Use** to open one, in the game's windows. Sonya's Secret Box hides
+its prizes under question mark cards and you turn one; the Mystery Box lets you choose; the Clear Boxes (Zombie Scenario from
+level 3) and the Bonus Box draw one. Winning matches gives some too. Most prizes are supplies or weapons for some days; a
+permanent weapon is very rare. The Missions page shows every chance. To make your own boxes, edit
+`mod/server/CSNZ_Server/bin/Data/RewardBoxes.json`: any of the game's 380 box items can have the contents you want.
 
 **Open decoders** (Craft page): all the ones of a kind at once, ten at a time, with one list of everything at the end.
 
