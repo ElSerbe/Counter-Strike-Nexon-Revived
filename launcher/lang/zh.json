@@ -326,5 +326,19 @@
  "Open": "打开",
  "Share...": "分享...",
  "The file holds too much for a mod.": "该文件的内容过多，不能作为模组。",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "该文件中没有模组：没有 maps、models、sound、sprites 或 music 文件夹，也没有 mod.json。"
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "该文件中没有模组：没有 maps、models、sound、sprites 或 music 文件夹，也没有 mod.json。",
+ "Map editor...": "地图编辑器...",
+ "Map editor": "地图编辑器",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "使用 Hammer 3.5 或 J.A.C.K. 制作地图。第一个按钮为编辑器准备游戏的贴图和专有实体（700 MB）；其余说明见 README.txt。编译需要把 VHLT 之类的工具放入 tools 文件夹。",
+ "Get the editor's files": "准备编辑器文件",
+ "Put the map in this mod:": "将地图放入此模组：",
+ "Fast compile, to try the map": "快速编译，用于测试地图",
+ "Compile a map...": "编译地图...",
+ "Ready: set the editor up as README.txt says.": "完成：请按 README.txt 设置编辑器。",
+ "The map is in the mod. Press Play to try it.": "地图已放入模组。启动游戏即可测试。",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "请先把编译工具（hlcsg、hlbsp、hlvis 和 hlrad，例如来自 VHLT）放入 MapEditor\\tools 文件夹。",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "游戏所在磁盘的空间不足以存放贴图（700 MB）。",
+ "The map didn't compile: {0}": "地图编译失败：{0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "{1} 中没有编译工具 hl{0}.exe。",
+ "Name the map with letters and numbers.": "请用字母和数字命名地图。"
 }

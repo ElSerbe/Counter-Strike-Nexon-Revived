@@ -308,5 +308,19 @@
  "Open": "Odpri",
  "Share...": "Deli...",
  "The file holds too much for a mod.": "Datoteka vsebuje preveč za mod.",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "V tej datoteki ni moda: nima map maps, models, sound, sprites ali music in nima mod.json."
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "V tej datoteki ni moda: nima map maps, models, sound, sprites ali music in nima mod.json.",
+ "Map editor...": "Urejevalnik kart...",
+ "Map editor": "Urejevalnik kart",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "Delaj karte s Hammer 3.5 ali J.A.C.K. Prvi gumb pripravi teksture igre in njene lastne entitete za urejevalnik (700 MB); ostalo razloži README.txt. Za prevajanje potrebuješ orodja, kot je VHLT, v mapi tools.",
+ "Get the editor's files": "Pripravi datoteke",
+ "Put the map in this mod:": "Daj karto v ta mod:",
+ "Fast compile, to try the map": "Hitro prevajanje za preizkus",
+ "Compile a map...": "Prevedi karto...",
+ "Ready: set the editor up as README.txt says.": "Pripravljeno: nastavi urejevalnik po README.txt.",
+ "The map is in the mod. Press Play to try it.": "Karta je v modu. Pritisni Igraj, da jo preizkusiš.",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Najprej daj orodja za prevajanje (hlcsg, hlbsp, hlvis in hlrad, na primer iz VHLT) v mapo MapEditor\\tools.",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "Na disku igre ni dovolj prostora za teksture (700 MB).",
+ "The map didn't compile: {0}": "Karta se ni prevedla: {0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "Orodja hl{0}.exe ni v {1}.",
+ "Name the map with letters and numbers.": "Poimenuj karto s črkami in številkami."
 }

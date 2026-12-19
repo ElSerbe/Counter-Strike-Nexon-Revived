@@ -323,5 +323,19 @@
  "Open": "Mở",
  "Share...": "Chia sẻ...",
  "The file holds too much for a mod.": "Tệp chứa quá nhiều dữ liệu cho một mod.",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "Không có mod nào trong tệp đó: không có thư mục maps, models, sound, sprites hay music và không có mod.json."
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "Không có mod nào trong tệp đó: không có thư mục maps, models, sound, sprites hay music và không có mod.json.",
+ "Map editor...": "Trình tạo bản đồ...",
+ "Map editor": "Trình tạo bản đồ",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "Tạo bản đồ bằng Hammer 3.5 hoặc J.A.C.K. Nút đầu tiên chuẩn bị texture và các thực thể riêng của trò chơi cho trình tạo (700 MB); README.txt giải thích phần còn lại. Biên dịch cần công cụ như VHLT trong thư mục tools.",
+ "Get the editor's files": "Chuẩn bị các tệp",
+ "Put the map in this mod:": "Đặt bản đồ vào mod này:",
+ "Fast compile, to try the map": "Biên dịch nhanh để thử bản đồ",
+ "Compile a map...": "Biên dịch bản đồ...",
+ "Ready: set the editor up as README.txt says.": "Xong: thiết lập trình tạo theo README.txt.",
+ "The map is in the mod. Press Play to try it.": "Bản đồ đã ở trong mod. Nhấn Chơi để thử.",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Trước hết hãy đặt công cụ biên dịch (hlcsg, hlbsp, hlvis và hlrad, ví dụ từ VHLT) vào thư mục MapEditor\\tools.",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "Ổ đĩa của trò chơi không đủ chỗ trống cho texture (700 MB).",
+ "The map didn't compile: {0}": "Bản đồ không biên dịch được: {0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "Không có công cụ hl{0}.exe trong {1}.",
+ "Name the map with letters and numbers.": "Đặt tên bản đồ bằng chữ cái và số."
 }

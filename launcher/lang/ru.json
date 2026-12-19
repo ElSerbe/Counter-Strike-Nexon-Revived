@@ -325,5 +325,19 @@
  "Open": "Открыть",
  "Share...": "Поделиться...",
  "The file holds too much for a mod.": "В файле слишком много данных для мода.",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "В этом файле нет мода: нет папок maps, models, sound, sprites или music и нет mod.json."
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "В этом файле нет мода: нет папок maps, models, sound, sprites или music и нет mod.json.",
+ "Map editor...": "Редактор карт...",
+ "Map editor": "Редактор карт",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "Создавайте карты в Hammer 3.5 или J.A.C.K. Первая кнопка готовит для редактора текстуры игры и её собственные объекты (700 МБ); остальное описано в README.txt. Для компиляции нужны инструменты, например VHLT, в папке tools.",
+ "Get the editor's files": "Подготовить файлы",
+ "Put the map in this mod:": "Поместить карту в этот мод:",
+ "Fast compile, to try the map": "Быстрая компиляция для проверки",
+ "Compile a map...": "Скомпилировать карту...",
+ "Ready: set the editor up as README.txt says.": "Готово: настройте редактор, как описано в README.txt.",
+ "The map is in the mod. Press Play to try it.": "Карта в моде. Запустите игру, чтобы проверить её.",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Сначала поместите инструменты компиляции (hlcsg, hlbsp, hlvis и hlrad, например из VHLT) в папку MapEditor\\tools.",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "На диске игры не хватает места для текстур (700 МБ).",
+ "The map didn't compile: {0}": "Карта не скомпилирована: {0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "Инструмента hl{0}.exe нет в {1}.",
+ "Name the map with letters and numbers.": "Назовите карту буквами и цифрами."
 }

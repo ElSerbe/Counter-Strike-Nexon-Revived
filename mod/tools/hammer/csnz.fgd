@@ -1,0 +1,592 @@
+// Counter-Strike Nexon: Revived - the game's own map entities, for Hammer and J.A.C.K.
+// Load it after the editor's Counter-Strike 1.6 .fgd. Made by gen_fgd.py from the game's maps.
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = button_boss_spawn : "button boss spawn"
+[
+]
+
+@SolidClass = button_target : "button target"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@SolidClass = chall_check0 : "Challenge: first checkpoint"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@SolidClass = chall_check1 : "Challenge: second checkpoint"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@SolidClass = chall_check2 : "Challenge: third checkpoint"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@SolidClass = chall_finish : "Challenge: the finish line"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@SolidClass = chall_return : "Challenge: back to the last checkpoint"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawnct0 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawnct1 : "A place to spawn"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawnct2 : "A place to spawn"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 89 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawntr0 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawntr1 : "A place to spawn"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = chall_spawntr2 : "A place to spawn"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+	health(integer) : "Health" : 10
+	pitch(integer) : "Pitch" : 100
+	pitchstart(integer) : "Pitchstart" : 100
+]
+
+@SolidClass = chall_start : "Challenge: the start line"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	damagetype(integer) : "Damagetype" : 0
+	delay(string) : "Delay (seconds)" : "0"
+	dmg(string) : "Damage" : "-200"
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = env_explosion_ex : "env explosion ex"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	damage(string) : "Damage" : "10000"
+	framerate(integer) : "Framerate" : 1
+	monster_damageable(integer) : "Monster damageable" : 1
+	player_damageable(integer) : "Player damageable" : 0
+	radius(integer) : "Radius" : 256
+	renderamt(integer) : "FX amount (1 - 255)" : 200
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	renderfx(integer) : "Render FX" : 0
+	rendermode(integer) : "Render mode" : 5
+	spawnflags(integer) : "Flags" : 2
+	sprite_model(string) : "Sprite model" : "sprites/fire3.spr"
+	sprite_scale(integer) : "Sprite scale" : 4
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = env_visioncolor : "Tints the players' view"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	rgba(string) : "Rgba" : "0 0 0 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = func_barrelbomb : "An explosive barrel"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	bigbomb_ratio(string) : "Bigbomb ratio" : "0.5"
+	bomb_damage(integer) : "Bomb damage" : 500
+	bomb_radius(integer) : "Bomb radius" : 150
+	health(integer) : "Health" : 100
+	range(integer) : "Range" : 1
+	spawn_ratio(string) : "Spawn ratio" : "1"
+]
+
+@SolidClass = func_button_noclip : "A button players walk through"
+[
+	_minlight(string) : "Minlight" : "1.5"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	delay(string) : "Delay (seconds)" : "0"
+	health(integer) : "Health" : 0
+	lip(integer) : "Lip" : 0
+	locked_sentence(integer) : "Locked sentence" : 0
+	locked_sound(integer) : "Locked sound" : 0
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	renderfx(integer) : "Render FX" : 0
+	rendermode(integer) : "Render mode" : 2
+	sounds(integer) : "Sounds" : 9
+	spawnflags(integer) : "Flags" : 1
+	speed(string) : "Speed" : "0"
+	target(target_destination) : "Target"
+	unlocked_sentence(integer) : "Unlocked sentence" : 0
+	unlocked_sound(integer) : "Unlocked sound" : 0
+	wait(string) : "Wait (seconds)" : "20"
+	zhlt_lightflags(integer) : "Zhlt lightflags" : 0
+]
+
+@SolidClass = func_gauge_button : "A button held down until its bar fills"
+[
+	targetname(target_source) : "Name"
+	_minlight(integer) : "Minlight" : 1
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	delay(string) : "Delay (seconds)" : "0"
+	health(integer) : "Health" : 0
+	holdtime(string) : "Seconds to hold" : "3"
+	label(string) : "Text (a # token of the game, or your own)" : "#CSO_ZS_MEMORIES2_INTRODOOR"
+	lip(integer) : "Lip" : 0
+	locked_sentence(integer) : "Locked sentence" : 0
+	locked_sound(integer) : "Locked sound" : 0
+	master(string) : "Master" : "ms_pc_ready2"
+	renderamt(integer) : "FX amount (1 - 255)" : 0
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	renderfx(integer) : "Render FX" : 0
+	rendermode(integer) : "Render mode" : 0
+	sounds(integer) : "Sounds" : 0
+	spawnflags(integer) : "Flags" : 1
+	speed(string) : "Speed" : "5"
+	target(target_destination) : "Target"
+	unlocked_sentence(integer) : "Unlocked sentence" : 0
+	unlocked_sound(integer) : "Unlocked sound" : 0
+	wait(string) : "Wait (seconds)" : "3"
+	zhlt_lightflags(integer) : "Zhlt lightflags" : 0
+]
+
+@SolidClass = func_pressmachine : "func pressmachine"
+[
+	targetname(target_source) : "Name"
+	_minlight(string) : "Minlight" : "0.1"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	delay(string) : "Delay (seconds)" : "1"
+	dmg(string) : "Damage" : "5000"
+	health(integer) : "Health" : 0
+	lip(integer) : "Lip" : 96
+	locked_sentence(integer) : "Locked sentence" : 0
+	locked_sound(integer) : "Locked sound" : 0
+	movesnd(integer) : "Movesnd" : 4
+	renderamt(integer) : "FX amount (1 - 255)" : 0
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	renderfx(integer) : "Render FX" : 0
+	rendermode(integer) : "Render mode" : 0
+	speed(string) : "Speed" : "1000"
+	stopsnd(integer) : "Stopsnd" : 7
+	unlocked_sentence(integer) : "Unlocked sentence" : 0
+	unlocked_sound(integer) : "Unlocked sound" : 0
+	wait(string) : "Wait (seconds)" : "2.5"
+	zhlt_lightflags(integer) : "Zhlt lightflags" : 0
+]
+
+@SolidClass = func_zombie_safetyzone : "Zombie Escape: the safe zone"
+[
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_1 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 90 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_2 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 45 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_3 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_4 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 180 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_5 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 90 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_6 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 45 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_7 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = info_sudden_death_spawn_8 : "A place to spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 180 0"
+]
+
+@SolidClass = trigger_agit_speczone : "trigger agit speczone"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	speczone_id(integer) : "Speczone id" : 1
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = trigger_bgm : "Plays one of the game's MP3s (the .mp3 files in Bin)"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	filename(string) : "MP3 file" : "Chall_Ambience"
+	loop(integer) : "Loop" : 0
+]
+
+@SolidClass = trigger_clearpoint : "trigger clearpoint"
+[
+	target(target_destination) : "Target"
+]
+
+@SolidClass = trigger_dynamicfog : "Changes the fog"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	color_b(integer) : "Color b" : 10
+	color_g(integer) : "Color g" : 10
+	color_r(integer) : "Color r" : 10
+	density(string) : "Fog density" : "0.004"
+	fogspeed(string) : "Fogspeed" : "1"
+	individual(integer) : "Individual" : 1
+	repeat(integer) : "Repeat" : 1
+	start_on(integer) : "Start on" : 1
+]
+
+@SolidClass = trigger_elitemonster_stopspawn : "trigger elitemonster stopspawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	stop_on(integer) : "Stop on" : 1
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = trigger_firefire : "trigger firefire"
+[
+	targetname(target_source) : "Name"
+	areaid(integer) : "Areaid" : 4
+	damage(string) : "Damage" : "10"
+	fireonstart(integer) : "Fireonstart" : 1
+	particleid(integer) : "Particleid" : 4
+]
+
+@SolidClass = trigger_jumppad : "Throws players towards its target"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	delay(string) : "Delay (seconds)" : "0"
+	holdtime(string) : "Seconds to hold" : "1"
+	message(string) : "Message" : "de_torn/tk_steam.wav"
+	pushtype(integer) : "Pushtype" : 1
+	sounds(integer) : "Sounds" : 0
+	speed(string) : "Speed" : "900"
+	target(target_destination) : "Target"
+	volume(integer) : "Volume" : 10
+]
+
+@SolidClass = trigger_nextmap : "Ends the map and goes to the next one"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	map(integer) : "Map" : 164
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = trigger_onroundstart : "trigger onroundstart"
+[
+	option(integer) : "Option" : 0
+	triggertarget(target_destination) : "Target"
+	waittime(integer) : "Waittime" : 0
+]
+
+@SolidClass = trigger_playercount : "Fires when enough players are inside"
+[
+	playercount(integer) : "Players needed" : 4
+	team(integer) : "Team" : 2
+	triggertarget(target_destination) : "Target"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = trigger_seethru : "trigger seethru"
+[
+	targetname(target_source) : "Name"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zbs_actionpoint : "zbs actionpoint"
+[
+	actionzone_id(integer) : "Actionzone id" : 3
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+	dir(string) : "Dir" : "0 270 0"
+	id(integer) : "Id" : 1
+]
+
+@SolidClass = zbs_actionzone : "zbs actionzone"
+[
+	id(integer) : "Id" : 1
+]
+
+@SolidClass = zbs_airstrike_btn : "zbs airstrike btn"
+[
+	team2(integer) : "Team2" : 1
+	use_target(string) : "Use target" : "zbs5"
+]
+
+@SolidClass = zbs_crazy_btn : "zbs crazy btn"
+[
+	team2(integer) : "Team2" : 1
+	use_target(string) : "Use target" : "zbs4"
+]
+
+@SolidClass = zbs_hide_btn : "zbs hide btn"
+[
+	team2(integer) : "Team2" : 1
+	use_target(string) : "Use target" : "zbs4"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zbs_nextmap_toggle : "zbs nextmap toggle"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	map(integer) : "Map" : 220
+]
+
+@SolidClass = zbs_turret_btn : "zbs turret btn"
+[
+	team2(integer) : "Team2" : 2
+	use_target(string) : "Use target" : "zbs2"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zbs_wave_trigger : "Zombie Scenario: controls the waves"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	stopwave(integer) : "Stopwave" : 1
+	wavedelay(integer) : "Wavedelay" : 0
+	waveid(integer) : "Waveid" : 0
+	zombiekill(integer) : "Zombiekill" : 1
+]
+
+@SolidClass = ze_breakable : "Zombie Escape: breakable, its health grows with the players"
+[
+	_minlight(string) : "Minlight" : "1"
+	explodemagnitude(integer) : "Explodemagnitude" : 50
+	gibmodel(string) : "Gibmodel" : "models/gibs_stairs.mdl"
+	health(integer) : "Health" : 50
+	health_modifier(integer) : "Health modifier" : 10
+	material(integer) : "Material" : 2
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	renderfx(integer) : "Render FX" : 24
+	rendermode(integer) : "Render mode" : 4
+	target(target_destination) : "Target"
+]
+
+@SolidClass = ze_button : "Zombie Escape: button"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	hotspot(string) : "Hotspot" : "hotspot1"
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	rendermode(integer) : "Render mode" : 2
+	spawnflags(integer) : "Flags" : 3
+	target(target_destination) : "Target"
+	wait(string) : "Wait (seconds)" : "-1"
+	waittime(integer) : "Waittime" : 100
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = ze_counter : "A countdown on the screen"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	counter(integer) : "Counter" : 30
+	label(string) : "Text (a # token of the game, or your own)" : "#CSO_ZS_DECOY_C4_BLAST"
+	spawnflags(integer) : "Flags" : 1
+]
+
+@SolidClass = ze_exit : "Zombie Escape: the way out"
+[
+	targetname(target_source) : "Name"
+	rendercolor(color255) : "FX colour" : "0 0 0"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = ze_hotspot : "Zombie Escape: the place a ze_button names"
+[
+	targetname(target_source) : "Name"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = ze_item : "ze item"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 45 0"
+	id(integer) : "Id" : 3
+	itemcount(integer) : "Itemcount" : -1
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = ze_message : "Shows one of the game's messages"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	count(integer) : "Count" : 1
+	id(integer) : "Id" : 560
+	interval(string) : "Interval" : "0"
+	spawnflags(integer) : "Flags" : 1
+]
+
+@SolidClass = ze_status : "ze status"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 270 0"
+	id(integer) : "Id" : 1
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zg_airstrike : "zg airstrike"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 5 0"
+]
+
+@SolidClass = zg_breakable : "zg breakable"
+[
+	targetname(target_source) : "Name"
+	explodemagnitude(integer) : "Explodemagnitude" : 200
+	explosion(integer) : "Explosion" : 1
+	gibmodel(string) : "Gibmodel" : "models/gibs_decoy_pipe.mdl"
+	health(integer) : "Health" : 400
+	material(integer) : "Material" : 2
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "0 0 0"
+	rendermode(integer) : "Render mode" : 2
+	skin(integer) : "Skin" : -1
+	spawnflags(integer) : "Flags" : 1
+	target(target_destination) : "Target"
+	type(integer) : "Type" : 1
+	zgangles(string) : "Zgangles" : "0 0 0"
+	zgmodel(string) : "Zgmodel" : "models/trace_barrel01.mdl"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_bomb : "zs bomb"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	bomb_target(integer) : "Bomb target" : 2
+	damage(string) : "Damage" : "100"
+	hp(integer) : "Hp" : 0
+	move(integer) : "Move" : 0
+	range(integer) : "Range" : 2
+	renderamt(integer) : "FX amount (1 - 255)" : 255
+	rendercolor(color255) : "FX colour" : "50 50 50"
+	renderfx(integer) : "Render FX" : 19
+	rendermode(integer) : "Render mode" : 4
+	touch(integer) : "Touch" : 1
+]
+
+@SolidClass = zs_bosszone : "zs bosszone"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	target(target_destination) : "Target"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_custom_spawner : "zs custom spawner"
+[
+	targetname(target_source) : "Name"
+	actionpoint_id(integer) : "Actionpoint id" : 1
+	actionzone_id(integer) : "Actionzone id" : 1
+	spawn_id(integer) : "Spawn id" : 31801
+	team(integer) : "Team" : 1
+	use_actionarea(integer) : "Use actionarea" : 1
+	use_once(integer) : "Use once" : 1
+]
+
+@SolidClass = zs_destination : "Zombie Scenario: arrows on the screen to the next place"
+[
+	targetname(target_source) : "Name"
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	icon0(string) : "Icon0" : "0"
+	icon1(string) : "Icon1" : "7 -2880 -3264 9"
+	icon2(string) : "Icon2" : "7 -2807 -2988 60"
+	icon3(string) : "Icon3" : "11 1600 -1280 360"
+	removeicon0(integer) : "Removeicon0" : 7
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_follower : "zs follower"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	modelpath(string) : "Modelpath" : "models/player/ChoiJiYoon/ChoiJiYoon.mdl"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_follower_spawn : "zs follower spawn"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	id(integer) : "Id" : 100
+]
+
+@SolidClass = zs_follower_trigger : "zs follower trigger"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	target(target_destination) : "Target"
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_limitcheck_xt300 : "zs limitcheck xt300"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	ap(string) : "Ap" : "1000.00"
+	beacon_delay(integer) : "Beacon delay" : 3
+	cam_dist(string) : "Cam dist" : "200.00"
+	cam_dist_min(string) : "Cam dist min" : "100.00"
+	cam_offset(string) : "Cam offset" : "10.00"
+	color_blue(integer) : "Color blue" : 125
+	color_green(integer) : "Color green" : 100
+	color_red(integer) : "Color red" : 100
+	fov(string) : "Fov" : "75.00"
+	hp(string) : "Hp" : "2500.00"
+	max_monster(integer) : "Max monster" : 3
+	max_vehicle(integer) : "Max vehicle" : 3
+	mg_damage(string) : "Mg damage" : "1000.00"
+	mg_delay(string) : "Mg delay" : "0.075"
+	mg_range(integer) : "Mg range" : 4096
+	ms_damage(string) : "Ms damage" : "7500.00"
+	ms_delay(string) : "Ms delay" : "0.3"
+	ms_range(string) : "Ms range" : "100.00"
+	speed(string) : "Speed" : "150.00"
+	un_color_blue(integer) : "Un color blue" : 100
+	un_color_green(integer) : "Un color green" : 125
+	un_color_red(integer) : "Un color red" : 100
+]
+
+@SolidClass = zs_safezone : "Zombie Scenario: a safe zone"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 0 0"
+	id(integer) : "Id" : 1
+	killid(integer) : "Killid" : 0
+	target(target_destination) : "Target"
+	waveid(integer) : "Waveid" : 0
+]
+
+@PointClass size(-16 -16 -36, 16 16 36) color(80 200 160) = zs_supply : "Zombie Scenario: supplies"
+[
+	angles(string) : "Pitch Yaw Roll (Y Z X)" : "0 90 0"
+	count(integer) : "Count" : 0
+	difficulty(integer) : "Difficulty" : 3
+	supplytype(integer) : "Supplytype" : 3
+]

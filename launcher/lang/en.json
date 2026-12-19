@@ -326,5 +326,19 @@
  "Open": "Open",
  "Share...": "Share...",
  "The file holds too much for a mod.": "The file holds too much for a mod.",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.",
+ "Map editor...": "Map editor...",
+ "Map editor": "Map editor",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.",
+ "Get the editor's files": "Get the editor's files",
+ "Put the map in this mod:": "Put the map in this mod:",
+ "Fast compile, to try the map": "Fast compile, to try the map",
+ "Compile a map...": "Compile a map...",
+ "Ready: set the editor up as README.txt says.": "Ready: set the editor up as README.txt says.",
+ "The map is in the mod. Press Play to try it.": "The map is in the mod. Press Play to try it.",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "There isn't enough free space on the game's drive for its textures (700 MB).",
+ "The map didn't compile: {0}": "The map didn't compile: {0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "The compile tool hl{0}.exe isn't in {1}.",
+ "Name the map with letters and numbers.": "Name the map with letters and numbers."
 }

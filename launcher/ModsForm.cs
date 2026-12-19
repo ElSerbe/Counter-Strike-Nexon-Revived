@@ -35,12 +35,13 @@ namespace CsnzLauncher
             var buttons = new[]
             {
                 new FlatButton { Text = "Install from a file...", Primary = true }, new FlatButton { Text = "New mod..." }, new FlatButton { Text = "Open the folder" },
+                new FlatButton { Text = "Map editor..." },
             };
             int x = 16;
             for (int i = 0; i < buttons.Length; i++)
             {
-                buttons[i].SetBounds(x, 426, 222, 36);
-                x += 233;
+                buttons[i].SetBounds(x, 426, 166, 36);
+                x += 174;
                 Controls.Add(buttons[i]);
             }
             buttons[0].Click += (s, e) =>
@@ -58,6 +59,12 @@ namespace CsnzLauncher
                 Fill();
             };
             buttons[2].Click += (s, e) => Try(() => Process.Start("explorer.exe", "\"" + Mods.Folder(game) + "\""));
+            buttons[3].Click += (s, e) =>
+            {
+                using (var f = new MapToolsForm(game, log))
+                    f.ShowDialog(this);
+                Fill();
+            };
             AllowDrop = true;
             DragEnter += (s, e) => e.Effect = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             DragDrop += (s, e) => { var files = Dropped(e); BeginInvoke(new Action(() => InstallAll(files))); };

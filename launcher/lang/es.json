@@ -321,5 +321,19 @@
  "Open": "Abrir",
  "Share...": "Compartir...",
  "The file holds too much for a mod.": "El archivo contiene demasiado para ser un mod.",
- "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "En ese archivo no hay ningún mod: no tiene carpetas maps, models, sound, sprites o music ni un mod.json."
+ "There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json.": "En ese archivo no hay ningún mod: no tiene carpetas maps, models, sound, sprites o music ni un mod.json.",
+ "Map editor...": "Editor de mapas...",
+ "Map editor": "Editor de mapas",
+ "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.": "Haz mapas con Hammer 3.5 o J.A.C.K. El primer botón prepara las texturas del juego y sus entidades propias para el editor (700 MB); README.txt explica el resto. Para compilar hacen falta herramientas como VHLT en la carpeta tools.",
+ "Get the editor's files": "Preparar los archivos",
+ "Put the map in this mod:": "Poner el mapa en este mod:",
+ "Fast compile, to try the map": "Compilación rápida, para probar el mapa",
+ "Compile a map...": "Compilar un mapa...",
+ "Ready: set the editor up as README.txt says.": "Listo: configura el editor como explica README.txt.",
+ "The map is in the mod. Press Play to try it.": "El mapa está en el mod. Pulsa Jugar para probarlo.",
+ "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Pon antes las herramientas de compilación (hlcsg, hlbsp, hlvis y hlrad, de VHLT por ejemplo) en la carpeta MapEditor\\tools.",
+ "There isn't enough free space on the game's drive for its textures (700 MB).": "No hay espacio libre suficiente en el disco del juego para sus texturas (700 MB).",
+ "The map didn't compile: {0}": "El mapa no se ha compilado: {0}",
+ "The compile tool hl{0}.exe isn't in {1}.": "La herramienta hl{0}.exe no está en {1}.",
+ "Name the map with letters and numbers.": "Pon al mapa un nombre con letras y números."
 }

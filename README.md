@@ -243,6 +243,9 @@ share. Changes are taken the next time you press Play; `Mods\README.txt` explain
   navigation mesh: open the map in the navigation mesh editor, press Generate, then Save.
 - **Music**: an MP3 named like one of the game's (the ones in its `Bin` folder) plays instead of it; the songs in
   `music\Lobby` take turns in the lobby.
+- **Maps made with Hammer** (3.5), J.A.C.K. or TrenchBroom: **More > Mods... > Map editor...** gets the game's textures and
+  its own entities (`csnz.fgd`) ready for the editor, and compiles a `.map` into one of your mods with the compile tools you
+  put in `<game>\MapEditor\tools` (VHLT, for example; not included).
 - A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mod.
 
 ### Navigation mesh editor
