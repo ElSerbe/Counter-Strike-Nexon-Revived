@@ -207,8 +207,6 @@ map; you get your own copy to change.
 
 Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
 
-**Tournament and ranked modes** (new, please report how they go): Zombie War Tournament, Ranked Mode: Original, Ranked Mode: Zombie War and Ranked Mode: Zombie Hero are in Create Room, with AI players on both sides. They are the same modes by the tournament's rules, maps and room sizes; nothing is ranked offline.
-
 **Scenario TX** (new, please report how it goes): up to four players against monsters on a Studio map, with levels, gold, loot and skills that are kept between matches. It is in Create Room again and plays one of two maps of ours, Burnt City or Underground Lab, which are also samples to start a Studio map from. The room's AI players join as players and go with you.
 
 **Prop Hunt on the game's own maps** (new, please report how it goes): create a Prop Hunt room on Dust, Dust 2, Inferno, Aztec,

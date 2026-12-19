@@ -1615,7 +1615,7 @@ Original's (`BombRoundsMode`), 44 Zombie Hero's (`HeroMode`).
 - 35, 36 and 43 were in `HumansStartMode`, which put every bot on the humans' side: there are two teams from the start.
 - If the ban/pick menu has no entries in 35, 36 or 43, human bots buy the room's weapons (`ZWarNoMenu`).
 - The ranked rules wait for everybody, 120 s at most, before the match starts.
-- 36 (the tournament's overtime) has no place in Create Room: it is 35 again. Not tested in game.
+- None is in Create Room: they add nothing to their modes but fewer maps and smaller rooms. Not tested in game.
 
 ## Zombie Hero and its versions (modes 14, 44, 45, 58) with room bots
 
