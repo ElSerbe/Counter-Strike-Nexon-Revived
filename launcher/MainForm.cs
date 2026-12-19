@@ -1414,6 +1414,7 @@ namespace CsnzLauncher
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
                     server = Runner.StartServer(Log, verbose, game);
+                StudioSamples.MakeInBackground(game, Log); // (once: the game's classic maps as samples for new Studio maps)
                 if (online || lan)
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
@@ -1643,6 +1644,15 @@ namespace CsnzLauncher
             {
                 File.WriteAllText(Path.Combine(Paths.Root, "launcher-nav.txt"), NavEditor.Start(args[1], null, args.Length > 2 ? args[2] : null));
                 System.Threading.Thread.Sleep(System.Threading.Timeout.Infinite);
+            }
+            // the Studio sample maps alone: --studio-samples <game folder> <map>..., what it said in launcher-samples.txt
+            if (args.Length > 2 && args[0] == "--studio-samples")
+            {
+                var said = new System.Collections.Generic.List<string>();
+                try { StudioSamples.Make(args[1], new System.Collections.Generic.List<string>(args).GetRange(2, args.Length - 2), said.Add); }
+                catch (Exception e) { said.Add(e.ToString()); }
+                File.WriteAllLines(Path.Combine(Paths.Root, "launcher-samples.txt"), said);
+                return;
             }
             if (args.Length > 0 && args[0] == "--check")
             {

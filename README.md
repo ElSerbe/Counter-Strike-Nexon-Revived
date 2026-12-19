@@ -197,6 +197,16 @@ its bots' mesh into one `.csnzmap` file (the **Map files** tab shows the folder,
 server). Send the file any way you like; whoever gets it puts it in their own folder and presses **Add to this PC**
 in the same tab. The map keeps its share code.
 
+**Sample maps**: a new Studio map can start from one of these instead of an empty world. Pick it when you create the
+map; you get your own copy to change.
+- Six of ours: Warehouse, Town, Fortress, Escape, Maze and Jumps, next to the flat one.
+- Ten classic maps in blocks, at their real size: Dust, Dust 2, Inferno, Aztec, Nuke, Train, Italy, Office, Assault and
+  Militia. The launcher makes them on your PC from your own game files the first time you press Play, which takes a
+  minute or two in the background.
+- Any other map of the game: open it in the navigation mesh editor and press **To Studio**.
+
+Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
+
 A room on a Studio map has its own card in **Extra Settings**: **Player health** and **Player armor** (up to 1000,
 for humans, each life), **No fall damage** (everyone), and in the editor **1-person creation (Lua)**: the editor's
 **Lua Project** only opens in a room for one player, and this makes the room one. **Build Marker area** lets the

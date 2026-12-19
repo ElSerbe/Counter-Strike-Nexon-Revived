@@ -181,6 +181,7 @@ namespace CsnzLauncher
                 case "GET /api/nav/trouble": return Trouble(map);
                 case "POST /api/nav/save": return Save(map, body);
                 case "POST /api/nav/restore": return Restore(map);
+                case "POST /api/nav/sample": return Sample(map);
             }
             return Answer.Error(404, "Unknown request.");
         }
@@ -199,6 +200,14 @@ namespace CsnzLauncher
                 return Answer.Error(404, "Not found.");
             var types = new Dictionary<string, string> { { ".html", "text/html; charset=utf-8" }, { ".css", "text/css; charset=utf-8" }, { ".js", "application/javascript; charset=utf-8" }, { ".svg", "image/svg+xml" }, { ".png", "image/png" } };
             return new Answer { Type = types.TryGetValue(Path.GetExtension(f).ToLowerInvariant(), out var t) ? t : "application/octet-stream", Body = File.ReadAllBytes(f) };
+        }
+
+        // the game's map in blocks, among Studio's sample maps
+        static Answer Sample(string map)
+        {
+            string last = null;
+            int made = StudioSamples.Make(game, new List<string> { map.ToLowerInvariant() }, s => { last = s; log(s); });
+            return made == 1 ? Answer.Json(new Dictionary<string, object> { { "made", made } }) : Answer.Error(500, last ?? "The map couldn't be turned into blocks.");
         }
 
         // the game's maps (the server's MapList.csv) and which of them have files of ours

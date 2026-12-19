@@ -186,6 +186,7 @@
     Object.assign(view.cam, { yaw: 90, pitch: 40 });
     view.lookAt(start ? start.at : [0, 1, 2].map((k) => (w.mins[k] + w.maxs[k]) / 2), 700);
     $("welcome").classList.add("hidden");
+    $("sample").classList.toggle("hidden", studio);
   }
 
   // what the map wants bots to get to
@@ -947,6 +948,17 @@
     }
     if (liveTimer) liveTimer = setTimeout(pollLive, 350);
   }
+  // the game's map in blocks, as one more sample map when a Studio map is created
+  $("sample").onclick = guard(async () => {
+    const name = doc.map;
+    busy("Making " + name + " in blocks…");
+    try {
+      await api("sample?map=" + encodeURIComponent(name), { method: "POST" });
+    } finally {
+      busy();
+    }
+    toast(name + " is now a Studio sample map. In the game: Studio, create a new map, sample maps.");
+  });
   $("live").onclick = () => {
     if (liveTimer) {
       clearTimeout(liveTimer);

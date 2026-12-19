@@ -1,8 +1,11 @@
 {
 	"templates": [
-		{ "id": "tmpl_empty", "title": "Flat map", "resource_id": "tmpl_flat", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" }
+		{ "id": "tmpl_empty", "title": "Flat map", "resource_id": "tmpl_flat", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_warehouse", "title": "Warehouse", "resource_id": "tmpl_warehouse", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_town", "title": "Town", "resource_id": "tmpl_town", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_fortress", "title": "Fortress", "resource_id": "tmpl_fortress", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_escape", "title": "Escape", "resource_id": "tmpl_escape", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_maze", "title": "Maze", "resource_id": "tmpl_maze", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" },
+		{ "id": "tmpl_jumps", "title": "Jumps", "resource_id": "tmpl_jumps", "resource_mode": 39, "resource_max_player": 16, "creator_nickname": "Studio" }
 	]
 }
-
-
-

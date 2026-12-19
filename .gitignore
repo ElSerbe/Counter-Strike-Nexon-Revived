@@ -94,6 +94,8 @@ mod/server/CSNZ_Server/bin/Data/Studio/*
 !mod/server/CSNZ_Server/bin/Data/Studio/resources/
 mod/server/CSNZ_Server/bin/Data/Studio/resources/*
 !mod/server/CSNZ_Server/bin/Data/Studio/resources/tmpl_*.vxl
+# made on each PC from the game's own maps (launcher/StudioSamples.cs): never shipped
+mod/server/CSNZ_Server/bin/Data/Studio/resources/tmpl_game_*.vxl
 
 # Claude Code settings of this PC
 .claude/

@@ -11919,10 +11919,10 @@ index 0000000..49ba713
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..15daa5c
+index 0000000..7fd1048
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,1007 @@
+@@ -0,0 +1,1017 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -11968,6 +11968,25 @@ index 0000000..15daa5c
 +	if (!f)
 +		return "";
 +	return string(istreambuf_iterator<char>(f), istreambuf_iterator<char>());
++}
++
++// the sample maps offered by "Create a new studio map": the mod's (templates.json) and the ones the launcher makes on
++// this PC from the game's own maps (templates_local.json), as {"templates":[slot...]}; one without its map is left out
++static ordered_json Templates()
++{
++	ordered_json list = ordered_json::array();
++	for (const char* file : { "/templates.json", "/templates_local.json" })
++	{
++		ordered_json t = ordered_json::parse(ReadFile(string(STUDIO_DIR) + file), nullptr, false, true);
++		if (!t.is_object() || !t.contains("templates") || !t["templates"].is_array())
++			continue;
++		for (auto& s : t["templates"])
++		{
++			if (s.is_object() && ifstream(string(STUDIO_DIR) + "/resources/" + s.value("resource_id", "") + ".vxl", ios::binary))
++				list.push_back(s);
++		}
++	}
++	return list;
 +}
 +
 +static bool WriteFile(const string& path, const string& data)
@@ -12509,14 +12528,9 @@ index 0000000..15daa5c
 +	}
 +	else if (p == "/v5/slots/list/template")
 +	{
-+		// sample maps offered by "Create a new studio map": Data/Studio/templates.json {"templates":[slot...]}
-+		ordered_json t = ordered_json::parse(ReadFile(string(STUDIO_DIR) + "/templates.json"), nullptr, false, true);
 +		ordered_json list = ordered_json::array();
-+		if (!t.is_discarded() && t.contains("templates"))
-+		{
-+			for (auto& s : t["templates"])
-+				list.push_back(SlotJson(s, false));
-+		}
++		for (auto& s : Templates())
++			list.push_back(SlotJson(s, false));
 +		resp = JsonAnswer(list);
 +	}
 +	else if (p.rfind("/v6/slots/list/", 0) == 0 || p.rfind("/v5/slots/list/", 0) == 0)
@@ -12702,17 +12716,13 @@ index 0000000..15daa5c
 +
 +		// copy the source's map file, so editing the new slot never changes the original
 +		string sourceResource = req.value("resource_id", "");
-+		ordered_json t = ordered_json::parse(ReadFile(string(STUDIO_DIR) + "/templates.json"), nullptr, false, true);
-+		if (!t.is_discarded() && t.contains("templates"))
++		for (auto& tm : Templates())
 +		{
-+			for (auto& tm : t["templates"])
++			if (tm.value("id", "") == source)
 +			{
-+				if (tm.value("id", "") == source)
-+				{
-+					sourceResource = tm.value("resource_id", "");
-+					slot["resource_max_player"] = tm.value("resource_max_player", 16);
-+					slot["resource_mode"] = tm.value("resource_mode", 0);
-+				}
++				sourceResource = tm.value("resource_id", "");
++				slot["resource_max_player"] = tm.value("resource_max_player", 16);
++				slot["resource_mode"] = tm.value("resource_mode", 0);
 +			}
 +		}
 +		if (ordered_json* src = FindSlot(source))
