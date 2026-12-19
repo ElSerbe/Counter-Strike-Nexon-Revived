@@ -1,5 +1,5 @@
 {
- "_comment": "Crafting with Combat Blueprints and Durables (the classic Craft tab, which this client no longer has: web/craft). Blueprints FabPlan<grade 1-6><rank s/a/b/c/d/e> = items 5015-5050 (grade picks the weapon list, rank the success rate); Durables 5101-5106 pick the weapon's days (0 = permanent). Weapon lists: CSN:Z Combat Blueprint grades 1-6 (CSO wiki). Fees are in points (the medals of this build).",
+ "_comment": "Crafting with Combat Blueprints and Durables (the classic Craft tab, which this client no longer has: web/craft, opened from the craft menu's Crafting tab). Blueprints FabPlan<grade 1-6><rank s/a/b/c/d/e> = items 5015-5050: the grade picks the weapon list; the rank goes from E, the commonest, surest and cheapest, to S, the rarest. Lists by rank are in the order of 'ranks': successPercent; fee = medals with the best Durable and grade 6 (10000 is the most a craft can cost), times gradeFeePercent (grades 1-6) and the Durable's feePercent; permanentPercent = the chance of a permanent weapon with a Durable that can be permanent; daysFactor multiplies the Durable's days. Durables 5101-5106. Weapon lists: CSN:Z Combat Blueprint grades 1-6 (CSO wiki).",
  "blueprints": {
   "firstItem": 5015,
   "ranks": [
@@ -11,12 +11,44 @@
    "e"
   ],
   "successPercent": [
-   100,
-   90,
-   75,
-   60,
+   30,
    45,
-   30
+   60,
+   75,
+   90,
+   100
+  ],
+  "fee": [
+   10000,
+   7000,
+   4000,
+   2000,
+   1000,
+   500
+  ],
+  "permanentPercent": [
+   40,
+   25,
+   15,
+   10,
+   7,
+   5
+  ],
+  "daysFactor": [
+   5,
+   3,
+   2,
+   1.5,
+   1.25,
+   1
+  ],
+  "gradeFeePercent": [
+   40,
+   50,
+   60,
+   75,
+   90,
+   100
   ]
  },
  "weapons": {
@@ -151,43 +183,38 @@
    "item": 5101,
    "minDays": 1,
    "maxDays": 1,
-   "fee": 50,
-   "permanentPercent": 0
+   "feePercent": 5
   },
   {
    "item": 5102,
    "minDays": 2,
    "maxDays": 3,
-   "fee": 100,
-   "permanentPercent": 0
+   "feePercent": 10
   },
   {
    "item": 5103,
    "minDays": 8,
    "maxDays": 10,
-   "fee": 200,
-   "permanentPercent": 0
+   "feePercent": 20
   },
   {
    "item": 5104,
    "minDays": 24,
    "maxDays": 30,
-   "fee": 400,
-   "permanentPercent": 0
+   "feePercent": 40
   },
   {
    "item": 5105,
    "minDays": 72,
    "maxDays": 90,
-   "fee": 800,
-   "permanentPercent": 0
+   "feePercent": 70
   },
   {
    "item": 5106,
    "minDays": 72,
    "maxDays": 120,
-   "fee": 1500,
-   "permanentPercent": 10
+   "feePercent": 100,
+   "permanent": true
   }
  ],
  "luckyItem": 5201,
@@ -298,8 +325,20 @@
    0,
    0
   ],
-  "couponItem": 676, "couponPeriodPercent": 50, "couponPermanent": [1, 1, 2, 3, 5, 8, 12, 12, 15],
-    "normalEnhItem": 5203,
+  "couponItem": 676,
+  "couponPeriodPercent": 50,
+  "couponPermanent": [
+   1,
+   1,
+   2,
+   3,
+   5,
+   8,
+   12,
+   12,
+   15
+  ],
+  "normalEnhItem": 5203,
   "specialEnhItem": 5204,
   "normalEnhPercent": 25,
   "specialEnhPercent": 25,

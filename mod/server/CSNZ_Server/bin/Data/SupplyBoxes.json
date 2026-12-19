@@ -3,8 +3,13 @@
 	// after a gift code.
 	// "Daily": while the box is in the inventory and not expired, its items once a day ("Items", or one pick of "Random"
 	// by "Weight"). "Open": every one of these items in the inventory is opened by the server, one pick each.
+	// "Text" and "Rename": true change the description and the name in the game (the description is made from Items if not).
 	// Items: ItemID, Count, Days (0 = permanent), Name (for the chat line).
 	"Daily": {
+		// the Achievement Shop's (Data/HonorMoneyShop.csv). 979 was the Top 30 Brand Decoder Supply Box, which nothing gives
+		"979": { "Name": "Weapon Paint Decoder Supply Box (7 Days)", "Rename": true, "Items": [ { "ItemID": 9084, "Count": 2, "Name": "Weapon Paint Decoder" } ] },
+		"2989": { "Name": "Selective Supply Pass", "Text": "Gives you a Selective Supply Box a day for 15 days: when you log in, or after a match. Open it in your inventory and choose one of its prizes.\n\n* The days start counting when you get it. Another one adds its days.",
+			"Items": [ { "ItemID": 2999, "Count": 1, "Name": "Selective Supply Box" } ] },
 		"2770": { "Name": "Rare Decoder Supply Box", "Items": [ { "ItemID": 8310, "Count": 1, "Name": "Rare Decoder" } ] },
 		"8697": { "Name": "Transcendence Decoder Supply Box", "Items": [ { "ItemID": 8292, "Count": 1, "Name": "Transcendence Decoder" } ] },
 		"9267": { "Name": "Transcendence Decoder Supply Box", "Items": [ { "ItemID": 8292, "Count": 1, "Name": "Transcendence Decoder" } ] },

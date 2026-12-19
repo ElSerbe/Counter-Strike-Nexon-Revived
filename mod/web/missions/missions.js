@@ -37,14 +37,22 @@
       d.list.map(x => '<img src="../shop/icons/' + x.itemID + '.png" alt="" title="' + esc(x.name) + " (" + odds(x) + ')" onerror="this.remove()">').join("") +
       "</span></div>";
   };
-  // the Zombie Scenario add-ons they can also give (/api/missions "addons"): `small` = a daily order's smaller amount
-  const addonBonus = (chance, small) => {
+  // the Zombie Scenario add-ons a mission request can also give (/api/missions "addons")
+  const addonBonus = chance => {
     const a = data && data.addons;
     if (!a || !chance || !a.list || !a.list.length) return "";
-    const c = (small ? a.smallCount : a.count) || [];
-    return '<div class="decoder-bonus"><span class="lead">' + Math.round(chance) + "% chance of " + c[0] + "-" + c[1] +
+    const c = a.count || [], n = c[0] === c[1] ? c[0] : c[0] + "-" + c[1];
+    return '<div class="decoder-bonus"><span class="lead">' + Math.round(chance) + "% chance of " + n +
       " Zombie Scenario add-ons</span><span class=\"icons\">" +
       a.list.map(x => '<img src="../shop/icons/' + x.itemID + '.png" alt="" title="' + esc(x.name) + '" onerror="this.remove()">').join("") +
+      "</span></div>";
+  };
+  // the reward box an order can come with (/api/missions "orderBoxes"), with how likely each one is
+  const boxBonus = chance => {
+    const b = data && data.orderBoxes;
+    if (!b || !chance || !b.list || !b.list.length) return "";
+    return '<div class="decoder-bonus order-box"><span class="lead">' + Math.round(chance) + "% chance of a reward box</span><span class=\"icons\">" +
+      b.list.map(x => '<span class="obox"><img src="../shop/icons/' + x.itemID + '.png" alt="" onerror="this.remove()"><span>' + esc(x.name) + "<b>" + Math.round(x.odds) + "%</b></span></span>").join("") +
       "</span></div>";
   };
   function timeLeft(seconds) {
@@ -351,9 +359,9 @@
       const list = state.orders.filter(o => o.period === period);
       if (!list.length) return "";
       const chance = data && data.decoders ? (period === "Daily" ? data.decoders.daily : data.decoders.weekly) : 0;
-      const addonChance = data && data.addons ? (period === "Daily" ? data.addons.daily : data.addons.weekly) : 0;
+      const boxChance = data && data.orderBoxes ? (period === "Daily" ? data.orderBoxes.daily : data.orderBoxes.weekly) : 0;
       return "<div><h2>" + label + "<small>Resets in " + timeLeft(list[0].resetsIn) + "</small></h2>" + decoderBonus(chance) +
-        addonBonus(addonChance, period === "Daily") +
+        boxBonus(boxChance) +
         list.map(o => '<div class="order' + (o.completed ? " done" : "") + '">' +
           '<div class="row"><span class="text">' + esc(o.text) + '</span><span class="reward">' + medal(true) + "+" + o.reward + tickets(o) + "</span></div>" +
           '<div class="progress"><span style="width:' + pct(o.progress, o.target) + '%"></span></div>' +
@@ -505,7 +513,8 @@
         decoders: { request: 35, daily: 35, weekly: 35, list: [[165, "Decoder", 21.7], [533, "Code B Decoder", 17.4], [8310, "Rare Decoder", 13], [774, "Mileage Decoder", 10.4],
           [173, "Advanced Decoder", 8.7], [8308, "Unique Decoder", 7], [8311, "Class Decoder", 5.2], [9084, "Paint Decoder", 5.2], [8453, "Event Decoder", 5.2],
           [396, "Code A Decoder", 3.5], [806, "Supreme Decoder", 1.7], [8292, "Transcendence Decoder", 0.9]].map(([itemID, name, odds]) => ({ itemID, name, odds })) },
-        addons: { request: 35, daily: 35, weekly: 50, family: 50, count: [5, 10], smallCount: [2, 5],
+        orderBoxes: { daily: 15, weekly: 40, list: [[2773, "Bonus Box", 70], [2633, "Sonya's Secret Box", 25], [2685, "Mystery Box", 5]].map(([itemID, name, odds]) => ({ itemID, name, odds })) },
+        addons: { request: 35, family: 50, count: [3, 3],
           list: Array.from({ length: 28 }, (_, i) => ({ itemID: 3619 + i, name: "Add-on " + (i + 1) })) } };
       const npcs = [["DoctorA", "Senior Researcher Soi"], ["Victor", "Victor"], ["Evelyn", "Evelyn"], ["Jacob", "Jacob"], ["Zim", "Zim"]];
       const titles = ["Glorious Victor!", "Necessity", "C4 Plan Support", "Zombie Sweep", "First Steps 3", "Virus Host"];

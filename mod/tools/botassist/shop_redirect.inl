@@ -11,6 +11,7 @@ static ShowPageFn g_showPage;
 
 static int __fastcall HookedShowPage(void* self, void* edx, int page)
 {
+    AddCraftTab(); // craft_page.inl: the lobby's craft menu exists by now
     if (page == PAGE_SHOP && !(GetKeyState(VK_SHIFT) & 0x8000))
     {
         void* panel = *(void**)(GAMEUI_MAINPANEL + g_gameUiDelta);

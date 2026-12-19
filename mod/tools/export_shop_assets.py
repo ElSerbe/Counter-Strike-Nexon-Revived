@@ -150,6 +150,8 @@ def decoder_item_ids():
 
 # the Extension Coupon: the reward boxes of the Missions page show it
 EXTRA_ITEMS = {676}
+# the Craft page's materials (Data/Crafting.json): Combat Blueprints, Durables, recipes and enhancement materials
+CRAFT_ITEMS = set(range(5015, 5051)) | set(range(5101, 5107)) | set(range(5201, 5205))
 
 
 def addon_item_ids():
@@ -599,7 +601,7 @@ def main():
     if "--all" in sys.argv:
         wanted = [i for i, it in items.items() if it["class"] in ("Equipment", "Class")]
     else:
-        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() | reward_box_item_ids() | EXTRA_ITEMS |
+        wanted = sorted(warbond_item_ids() | market_item_ids() | rift_item_ids() | decoder_item_ids() | addon_item_ids() | reward_box_item_ids() | EXTRA_ITEMS | CRAFT_ITEMS |
                         {i for i, it in items.items() if it["class"] == "Class"})
     available = nar_files()
 

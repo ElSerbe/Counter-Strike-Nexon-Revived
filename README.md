@@ -248,6 +248,17 @@ level 3) and the Bonus Box draw one. Winning matches gives some too. Most prizes
 permanent weapon is very rare. The Missions page shows every chance. To make your own boxes, edit
 `mod/server/CSNZ_Server/bin/Data/RewardBoxes.json`: any of the game's 380 box items can have the contents you want.
 
+Daily orders have a 15% chance of coming with a reward box, weekly ones 40%.
+
+**Crafting**: the craft menu of the game has a **Crafting** tab again. Pick a Combat Blueprint and a Durable to make a weapon.
+Blueprints go from [E], the commonest, which always works and costs little, to [S], the rarest: it works 3 times in 10 and can
+cost up to 10,000 medals, but its weapons last longer and are permanent much more often. Every number is in
+`mod/server/CSNZ_Server/bin/Data/Crafting.json`.
+
+**Achievement Shop**: the game's own, in the **Medals** tab of your profile. Each medal you earn gives Achievement Points to
+spend there: name plates, lobby backgrounds, decoders, 7-day decoder supply boxes, the Selective Supply Pass, zombie costumes,
+Skill Perks and characters. To change what it sells, edit `mod/server/CSNZ_Server/bin/Data/HonorMoneyShop.csv`.
+
 **Open decoders** (Craft page): all the ones of a kind at once, ten at a time, with one list of everything at the end.
 
 **Extension Coupons** add days to a weapon you have for some days: use them in your inventory. They come from taking weapons,

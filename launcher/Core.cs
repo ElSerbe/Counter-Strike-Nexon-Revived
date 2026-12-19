@@ -1705,6 +1705,9 @@ namespace CsnzLauncher
                     set.Add(int.Parse(m.Groups[1].Value));
             }
             catch { }
+            // the Craft page's blueprints, Durables, recipes and materials (export_shop_assets.py CRAFT_ITEMS)
+            foreach (var (first, last) in new[] { (5015, 5050), (5101, 5106), (5201, 5204) })
+                set.UnionWith(Enumerable.Range(first, last - first + 1));
             return set;
         }
 

@@ -1,5 +1,6 @@
 // Craft page: Combat Blueprint + Durable (+ Lucky Craftsman / Recycling recipes) -> a weapon; combine 3 materials into a better one.
-// The game's own Crafting tab is gone from this client, so the server's /api/craft does the work (manager/crafting.cpp).
+// The game's own Crafting page is gone from this client, so the server's /api/craft does the work (manager/crafting.cpp). It opens
+// from the Crafting tab of the game's craft menu (tools/botassist/craft_page.inl).
 (() => {
   const $ = id => document.getElementById(id);
   let data = null, blueprint = 0, durable = 0, busy = false;
@@ -33,16 +34,19 @@
   const days = d => d.minDays === d.maxDays ? d.minDays + " day" + (d.minDays === 1 ? "" : "s") : d.minDays + "-" + d.maxDays + " days";
 
   function bp() { return data.blueprints.find(b => b.id === blueprint); }
+  // what a Durable gives with the blueprint picked: fee, days, chance of a permanent one
+  const withIt = (b, d) => b && b.with[String(d.id)];
   function dur() { return data.durables.find(d => d.id === durable); }
 
   function renderBlueprints() {
     const g = $("blueprints");
     g.innerHTML = "";
     g.appendChild(el("div"));
-    ["S", "A", "B", "C", "D", "E"].forEach(r => g.appendChild(el("div", "gh", "[" + r + "]")));
+    const ranks = data.blueprints.filter(b => b.grade === 1).reverse(); // E, the commonest, to S, the rarest
+    ranks.forEach(r => { const h = el("div", "gh", "[" + r.rank.toUpperCase() + "]"); h.appendChild(el("small", "", r.success + "%")); g.appendChild(h); });
     for (let grade = 1; grade <= 6; grade++) {
       g.appendChild(el("div", "gh", "Grade " + grade));
-      data.blueprints.filter(b => b.grade === grade).forEach(b => {
+      data.blueprints.filter(b => b.grade === grade).reverse().forEach(b => {
         const c = el("button", "bp" + (b.count ? "" : " none") + (b.id === blueprint ? " on" : ""));
         c.type = "button";
         c.title = b.name + " - " + b.success + "% success" + (b.count ? "" : " (you have none)");
@@ -63,7 +67,9 @@
       c.appendChild(img(d.id));
       const t = el("div");
       t.appendChild(el("div", "t", d.name));
-      t.appendChild(el("div", "s", days(d) + (d.permanentPercent ? ", " + d.permanentPercent + "% permanent" : "") + " - fee " + fmt(d.fee) + " medals"));
+      t.appendChild(el("div", "s", withIt(bp(), d)
+        ? days(withIt(bp(), d)) + (withIt(bp(), d).permanentPercent ? ", " + withIt(bp(), d).permanentPercent + "% permanent" : "") + " - " + fmt(withIt(bp(), d).fee) + " medals"
+        : days(d) + (d.permanent ? " or permanent" : "") + " - the price goes by the blueprint"));
       c.appendChild(t);
       c.appendChild(el("span", "n", d.count ? "x" + d.count : "-"));
       c.onclick = () => { if (!d.count) return; durable = d.id; render(); };
@@ -72,7 +78,7 @@
   }
 
   function renderSummary() {
-    const b = bp(), d = dur();
+    const b = bp(), d = dur(), x = d && withIt(b, d);
     const s = $("summary");
     s.innerHTML = "";
     const line = (k, v, cls) => { const p = el("div", cls); p.appendChild(el("b", "", k + ": ")); p.appendChild(document.createTextNode(v)); s.appendChild(p); };
@@ -80,11 +86,12 @@
     if (!b) line("Blueprint", "pick one you own");
     else line("Blueprint", b.name);
     if (!d) line("Durable", "pick one you own");
-    else line("Lasts", days(d) + (d.permanentPercent ? " (" + d.permanentPercent + "% permanent)" : ""));
+    else if (x) line("Lasts", days(x) + (x.permanentPercent ? " (" + x.permanentPercent + "% permanent)" : ""));
+    else line("Durable", d.name);
     if (b) line("Success", Math.min(100, b.success + (lucky ? data.luckyBonus : 0)) + "%");
-    if (d) line("Fee", fmt(d.fee) + " medals", data.points < d.fee ? "bad" : "");
-    if (b && b.success < 100) line("On failure", recycle ? "the blueprint and the Durable come back" : "the blueprint and the Durable are used up");
-    $("craft").disabled = busy || !b || !d || data.points < d.fee;
+    if (x) line("Costs", fmt(x.fee) + " medals" + (data.points < x.fee ? " (you have " + fmt(data.points) + ")" : ""), data.points < x.fee ? "bad" : "");
+    if (b && b.success < 100) line("On failure", recycle ? "the blueprint and the Durable come back, the medals don't" : "the blueprint, the Durable and the medals are gone");
+    $("craft").disabled = busy || !x || data.points < x.fee;
 
     const w = $("weapons");
     w.innerHTML = "";

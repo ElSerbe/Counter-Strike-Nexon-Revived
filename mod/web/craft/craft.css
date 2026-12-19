@@ -15,6 +15,7 @@ html, body { overflow: auto; }
 
 .pick-grid { display: grid; grid-template-columns: 34px repeat(6, minmax(0, 1fr)); gap: 4px; align-items: center; }
 .pick-grid .gh { font-size: 11px; color: var(--muted); text-align: center; letter-spacing: 1px; }
+.pick-grid .gh small { display: block; font-size: 10px; letter-spacing: 0; color: var(--accent); }
 .bp { position: relative; height: 54px; border: 1px solid var(--line); background: #0c0f13; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px; }
 .bp img { width: 40px; height: 30px; object-fit: contain; }
 .bp .n { position: absolute; right: 3px; bottom: 2px; font-size: 11px; color: var(--accent); }

@@ -206,3 +206,7 @@
 .odds td:last-child { text-align: right; white-space: nowrap; padding-left: 8px; }
 .odds .permanent td { color: var(--accent); font-weight: 700; }
 @media (max-width: 900px) { .boxes { grid-template-columns: minmax(0, 1fr); } }
+.order-box .icons { gap: 6px; }
+.order-box .obox { display: flex; align-items: center; gap: 8px; font-size: 12px; border: 1px solid var(--line); background: #0c0f13; padding: 0 10px 0 0; }
+.order-box .obox img { border: 0; }
+.order-box .obox b { color: var(--accent); margin-left: 6px; }

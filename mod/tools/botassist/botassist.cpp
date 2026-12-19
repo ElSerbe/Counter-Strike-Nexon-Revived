@@ -10416,6 +10416,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookMissionChainButton();
             HookFriendButtons();
             HookMakePage();
+            HookFarmTabs();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");

@@ -5,12 +5,18 @@
 // Prizes: Weight = its share of the total. Kind: Medals; Item (one of Items, for Days days, 0 = for good); Addon (a Zombie Scenario
 //   add-on); Weapon (with the days of the Decoders listed: ItemBox.json); PermanentWeapon (their permanent ones: keep it very low).
 // Drops: won in a match. Modes, level (MinDifficulty-MaxDifficulty), Chance in %, at most PerDay a day.
+// Orders: a finished daily or weekly order gives one of these Boxes (by Weight) with this Chance in %.
 {
+	"Orders": {
+		"DailyChance": 15,
+		"WeeklyChance": 40,
+		"Boxes": [ {"Item": 2773, "Weight": 70}, {"Item": 2633, "Weight": 25}, {"Item": 2685, "Weight": 5} ]
+	},
 	"Boxes": {
 		"2633": {
 			"Name": "Sonya's Secret Box",
 			"Text": "Sonya keeps these for whoever takes the hard jobs.",
-			"From": "Daily Challenges. Also 1 in 5 wins in the zombie modes, up to 3 a day.",
+			"From": "Daily Challenges. Also 1 in 5 wins in the zombie modes, up to 3 a day. And now and then a daily or weekly order.",
 			"Open": "Cards",
 			"Cards": 5,
 			"Drops": [ {"Modes": [8, 9, 14, 24, 29, 45, 54, 58, 56, 32, 27, 46], "Chance": 20, "PerDay": 3} ],
@@ -28,7 +34,7 @@
 		"2685": {
 			"Name": "Mystery Box",
 			"Text": "For those who finish everything an event asks and then some more.",
-			"From": "The event's bonus missions.",
+			"From": "The event's bonus missions. Very rarely, a daily or weekly order.",
 			"Open": "Choose",
 			"Cards": 3,
 			"Prizes": [
@@ -93,7 +99,7 @@
 		"2773": {
 			"Name": "Bonus Box",
 			"Text": "A little extra for winning.",
-			"From": "1 in 7 wins in the modes without zombies, up to 3 a day.",
+			"From": "1 in 7 wins in the modes without zombies, up to 3 a day. And now and then a daily or weekly order.",
 			"Open": "Spin",
 			"Drops": [ {"Modes": [0, 1, 2, 3, 4, 5, 6, 7, 16, 19, 22, 26, 30, 31, 34, 40], "Chance": 15, "PerDay": 3} ],
 			"Prizes": [
@@ -104,6 +110,20 @@
 				{"Label": "High-grade weapon for some days", "Kind": "Weapon", "Weight": 11.2, "Decoders": [806, 8308]},
 				{"Label": "Supreme Decoder", "Kind": "Item", "Weight": 0.5, "Items": [806]},
 				{"Label": "Permanent high-grade weapon", "Kind": "PermanentWeapon", "Weight": 0.3, "Decoders": [806, 8308]}
+			]
+		},
+		"2999": {
+			"Name": "Selective Supply Box",
+			"Text": "One a day from the Selective Supply Pass.",
+			"From": "A Selective Supply Pass (the Achievement Shop, in your profile's Medals tab): one a day for 15 days.",
+			"Open": "Choose",
+			"Cards": 5,
+			"Prizes": [
+				{"Label": "60 medals", "Kind": "Medals", "Weight": 20, "Min": 60, "Max": 60},
+				{"Label": "3 Weapon Paint Decoders", "Kind": "Item", "Weight": 20, "Min": 3, "Max": 3, "Items": [9084]},
+				{"Label": "2 Unique Decoders", "Kind": "Item", "Weight": 20, "Min": 2, "Max": 2, "Items": [8308]},
+				{"Label": "10 Extension Coupons", "Kind": "Item", "Weight": 20, "Min": 10, "Max": 10, "Items": [676]},
+				{"Label": "4 Zombie Scenario add-ons", "Kind": "Addon", "Weight": 20, "Min": 4, "Max": 4}
 			]
 		}
 	}
