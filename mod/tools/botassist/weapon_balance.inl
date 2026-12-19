@@ -331,6 +331,10 @@ static bool PwOn(); // play_weapons.inl: the play data is being recorded
 static void SafePwOnDamage(void* victimPev, void* inflictor, void* attacker, float raw, float bal, float before);
 static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the Studio rooms without fall damage
 
+static bool CgOn(); // custom_guns.inl: the guns of the mods
+static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage);
+static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
@@ -338,16 +342,20 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // can't happen: only hooked vtables get here
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
-    unsigned char* pev = (PwOn() || ZeOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
+    unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);
     damage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
+    if (CgOn())
+        damage = SafeCgOnDamage(self, inflictor, attacker, damage);
     int done = it->second(self, edx, inflictor, attacker, damage, bits, extra);
     if (pev && PwOn())
         SafePwOnDamage(pev, inflictor, attacker, raw, damage, before);
     if (pev && ZeOn())
         SafeZeOnDamage(pev, attacker, before);
+    if (pev && CgOn())
+        SafeCgAfterDamage(self, inflictor, attacker, before);
     return done;
 }
 

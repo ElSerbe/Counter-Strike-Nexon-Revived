@@ -137,13 +137,14 @@ namespace CsnzLauncher
             getButtons.ForEach(b => b.Visible = get);
             about.Text = Lang.T(get ?
                 "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
-                "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it. Changes are taken the next time you press Play.");
+                "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");
             Fill();
         }
 
         static string[] Dropped(DragEventArgs e) =>
             (e.Data.GetData(DataFormats.FileDrop) as string[] ?? new string[0])
-                .Where(f => f.EndsWith(Mods.Extension, StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)).ToArray();
+                .Where(f => f.EndsWith(Mods.Extension, StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
+                    f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || Directory.Exists(f)).ToArray();
 
         void Try(Action a)
         {
@@ -153,7 +154,7 @@ namespace CsnzLauncher
 
         void Pick()
         {
-            using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip)|*" + Mods.Extension + ";*.zip", Multiselect = true })
+            using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip, v_*.mdl)|*" + Mods.Extension + ";*.zip;v_*.mdl", Multiselect = true })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     InstallAll(d.FileNames);
         }
@@ -162,7 +163,20 @@ namespace CsnzLauncher
         {
             Cursor = Cursors.WaitCursor;
             foreach (var f in files)
-                Try(() => chosen = new Item { Mod = Mods.Install(game, f, log) }.Key);
+                Try(() =>
+                {
+                    Mods.Mod m;
+                    if (Mods.IsSkin(f)) // a weapon of Counter-Strike 1.6: made into a mod (GunImport.cs)
+                    {
+                        var name = DarkBox.Prompt(this, "These are weapons made for Counter-Strike 1.6. They'll be a mod of yours, as new weapons next to the game's: in a match, type /guns in the chat. The mod's name:", "Weapons for Counter-Strike 1.6", Mods.SkinName(f));
+                        if (string.IsNullOrWhiteSpace(name))
+                            return;
+                        m = Mods.ImportSkin(game, f, name.Trim(), log);
+                    }
+                    else
+                        m = Mods.Install(game, f, log);
+                    chosen = new Item { Mod = m }.Key;
+                });
             Cursor = Cursors.Default;
             Show(false);
         }

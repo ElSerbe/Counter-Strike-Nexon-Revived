@@ -335,6 +335,15 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
     }
 }
 
+// custom_guns.inl: the weapons carried by a gun
+static bool CgRead(const Jv& w, const CwDef& d);
+static void CgClear();
+static bool CgOn();
+static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
+static void CgConsoleList();
+static bool CgConsoleGive(void* you, const char* id);
+extern wchar_t g_cgHudNames[64][64];
+
 static void CwLoadFile(const std::string& path, const std::string& modName)
 {
     FILE* f = fopen(path.c_str(), "rb");
@@ -389,9 +398,11 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
             Log("custom weapons: a weapon of %s has no id or viewModel: left out", path.c_str());
             continue;
         }
+        if (CgRead(w, d))
+            continue;
         if (_stricmp(d.carrier.c_str(), "knife"))
         {
-            Log("custom weapons: '%s' (%s): carrier '%s' isn't supported yet (knife only): left out", d.id.c_str(),
+            Log("custom weapons: '%s' (%s): carrier '%s' is neither the knife nor a classic gun: left out", d.id.c_str(),
                 mod.c_str(), d.carrier.c_str());
             continue;
         }
@@ -428,6 +439,7 @@ static void CwLoadFolder(const std::string& dir)
 static void CwLoadAll()
 {
     g_cwDefs.clear();
+    CgClear();
     std::string bin = g_dir; // ...\Bin\ (with the slash)
     while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
         bin.pop_back();
@@ -619,6 +631,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
                 for (auto& snd : CwDefSounds(d))
                     sound(CwIntern(snd));
             }
+        CgPrecache(model, sound, map, true);
         return;
     }
     g_cwMap = map ? map : "";
@@ -672,6 +685,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
             (int)(d.primary.moves.size() + d.primary.fastMoves.size()),
             (int)(d.secondary.moves.size() + d.secondary.fastMoves.size()));
     }
+    CgPrecache(model, sound, map, false);
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
 }
@@ -1116,9 +1130,10 @@ static void __stdcall HookedClWeaponName(void* weapon, void* out)
     g_clWeaponName(weapon, out);
     __try
     {
-        if (g_cwHudName[0] && weapon && Readable((unsigned char*)weapon + CL_WEAPON_ID, 4) &&
-            *(int*)((unsigned char*)weapon + CL_WEAPON_ID) == CL_ID_KNIFE)
-            CwSetUString((unsigned char*)out, g_cwHudName);
+        int id = weapon && Readable((unsigned char*)weapon + CL_WEAPON_ID, 4) ? *(int*)((unsigned char*)weapon + CL_WEAPON_ID) : 0;
+        const wchar_t* name = id == CL_ID_KNIFE ? g_cwHudName : id > 0 && id < 64 ? g_cgHudNames[id] : L"";
+        if (name[0])
+            CwSetUString((unsigned char*)out, name);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -1240,7 +1255,7 @@ static void SafeCwHudFrame()
 // ---- console
 static void CmdCwList()
 {
-    if (g_cwDefs.empty())
+    if (g_cwDefs.empty() && !CgOn())
     {
         Con("custom weapons: none (Bin\\botassist_mods\\<mod>\\mod.json, Mods\\<mod>\\mod.json; read at each map)\n");
         return;
@@ -1248,6 +1263,7 @@ static void CmdCwList()
     for (auto& d : g_cwDefs)
         Con("  %-16s %-24s %-20s %s\n", d.id.c_str(), d.name.c_str(), d.mod.c_str(),
             d.ready ? "on this map" : "not on this map (its maps list, or files missing)");
+    CgConsoleList();
 }
 
 static void CmdCwGive()
@@ -1255,7 +1271,7 @@ static void CmdCwGive()
     const char* id = g_CmdArgv(1);
     if (!id || !*id)
     {
-        Con("cw_give <id>: a custom weapon in your knife's place (cw_list shows them)\n");
+        Con("cw_give <id>: a custom weapon in place of your knife or gun (cw_list shows them)\n");
         return;
     }
     void* you = YourEdict();
@@ -1264,6 +1280,8 @@ static void CmdCwGive()
         Con("cw_give: you aren't in a match\n");
         return;
     }
+    if (CgConsoleGive(you, id))
+        return;
     int d = CwFind(id);
     if (d < 0)
         Con("cw_give: no custom weapon '%s' (cw_list)\n", id);
