@@ -1697,6 +1697,14 @@ namespace CsnzLauncher
                         set.Add(int.Parse(m.Groups[1].Value));
                 }
                 catch { }
+            // the reward boxes (their ids are the keys of Data/RewardBoxes.json), on the Missions page too
+            try
+            {
+                foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
+                             File.ReadAllText(Path.Combine(data, "RewardBoxes.json")), "\"(\\d+)\"\\s*:\\s*\\{"))
+                    set.Add(int.Parse(m.Groups[1].Value));
+            }
+            catch { }
             return set;
         }
 
