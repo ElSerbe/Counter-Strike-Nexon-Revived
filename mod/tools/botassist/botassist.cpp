@@ -140,7 +140,7 @@ static struct
     float extremeThreat = 160.0f;  // a monster this close takes over from the current target
     std::unordered_map<std::string, int> weaponCategory; // "p_<res>.mdl" -> 1 pistol .. 5 machine gun
     std::unordered_map<int, std::string> weaponModel;     // item id -> "models/p_<res>.mdl"
-    std::vector<int> coopModes{ 15, 17, 28, 33, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
+    std::vector<int> coopModes{ 15, 17, 28, 33, 48, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
     bool roam = true;
     float objectiveRange = 1500.0f; // bots shoot objectives (breakables the players must destroy) this close
     float leash = 420.0f;
@@ -245,7 +245,7 @@ static void LoadSettings()
     cfg.objectiveRange = (float)GetPrivateProfileIntA("BotAssist", "ObjectiveRange", 1500, ini);
     cfg.leash = (float)GetPrivateProfileIntA("BotAssist", "Leash", 420, ini);
     cfg.apiPort = GetPrivateProfileIntA("BotAssist", "ApiPort", 30080, ini);
-    GetPrivateProfileStringA("BotAssist", "CoopModes", "15,17,28,33,52,53,59", buf, sizeof(buf), ini);
+    GetPrivateProfileStringA("BotAssist", "CoopModes", "15,17,28,33,48,52,53,59", buf, sizeof(buf), ini);
     cfg.coopModes.clear();
     for (char* tok = strtok(buf, ", "); tok; tok = strtok(NULL, ", "))
         cfg.coopModes.push_back(atoi(tok));
@@ -253,6 +253,9 @@ static void LoadSettings()
     // is kept on updates, so one written before it came still lists the old modes
     if (std::find(cfg.coopModes.begin(), cfg.coopModes.end(), 33) == cfg.coopModes.end())
         cfg.coopModes.push_back(33);
+    // the same for Hide-Out 2 Scenario (48, modes/hideout.inl)
+    if (std::find(cfg.coopModes.begin(), cfg.coopModes.end(), 48) == cfg.coopModes.end())
+        cfg.coopModes.push_back(48);
     cfg.buyAnyWeapon = GetPrivateProfileIntA("BotAssist", "BuyAnyWeapon", 1, ini) != 0;
     auto clampDelay = [](float v, float def) {
         if (!isfinite(v))
@@ -426,6 +429,8 @@ static bool ShelterFriendlyClass(const char* cls);
 static bool ShelterActive();
 static bool ShelterGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfActive(); // modes/zombie_files.inl
+static bool HideoutBossRoom(); // modes/hideout.inl
+static bool HideoutRefusesBot(const char* which); // modes/hideout.inl
 static void ChFrame(); // modes/challenge.inl
 static bool ZfGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons);
@@ -5465,6 +5470,8 @@ static int RoomBotQuota(int team, const char* which)
         return team;
     }
     LoadNav();
+    if (HideoutRefusesBot(which))
+        return -1;
     UpdateMatchBots();
     FixUnionZombieRows(); // modes/zombie_union.inl: before a bot spawns as a zombie class the table lacks
     if (g_matchFetch != 2 || !g_matchKnown)
@@ -6973,6 +6980,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 
 #include "modes/zombie_shelter.inl"
 #include "modes/zombie_files.inl"
+#include "modes/hideout.inl" // Hide-Out (41, 48, 55): the targets left alone, companions for the boss room
 
 static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_orders.inl"
@@ -8594,6 +8602,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
 {
     float aim[3] = { angles[0], angles[1], angles[2] };
     BotState* dbg = nullptr;
+    bool practice = false; // a target of Hide-Out's shooting range: only the game moves it (modes/hideout.inl)
     double perfStart = PerfNow(), perfPart = perfStart;
     __try
     {
@@ -8607,7 +8616,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
             KickForJoiners();
             UpdateZgPlayers();
             PerfMark(0, perfPart);
-            if (F<int>(v, EV_FLAGS) & FL_FAKECLIENT)
+            practice = HideoutTarget(fakeclient);
+            if (!practice && (F<int>(v, EV_FLAGS) & FL_FAKECLIENT))
             {
                 BotState& bs = StateFor(fakeclient);
                 PtnBotThink(fakeclient);
@@ -8629,7 +8639,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
             }
             PerfMark(1, perfPart);
-            if ((F<int>(v, EV_FLAGS) & FL_FAKECLIENT) && Alive(fakeclient))
+            if (!practice && (F<int>(v, EV_FLAGS) & FL_FAKECLIENT) && Alive(fakeclient))
             {
                 LoadNav();
                 BotState& st = StateFor(fakeclient);
@@ -8641,7 +8651,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 // take the bots over only in the scenario modes (monsters); elsewhere they play normally
                 bool scenario = CoopMode();
                 // (the shelter: its tasks even with no zombie around; Zombie Files: its zombies come by script, the bots follow before)
-                bool monsters = scenario && (MonsterMap() || ShelterActive() || ZfActive());
+                bool monsters = scenario && (MonsterMap() || ShelterActive() || ZfActive() || HideoutBossRoom());
                 if (scenario && !monsters && Now() >= st.nextScan)
                 {
                     ScanMonsters(fakeclient, st, Eye(fakeclient));
@@ -9004,7 +9014,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     __try
     {
         if (cfg.enabled && fakeclient && g_edictToVars >= 0 && (F<int>(Vars(fakeclient), EV_FLAGS) & FL_FAKECLIENT) &&
-            (BotStopped(fakeclient) || BotEmoteStep(fakeclient)))
+            (BotStopped(fakeclient) || (!practice && BotEmoteStep(fakeclient))))
         {
             fwd = side = up = 0;
             buttons = 0;
