@@ -17,9 +17,10 @@ html, body { overflow: auto; }
 .pick-grid .gh { font-size: 11px; color: var(--muted); text-align: center; letter-spacing: 1px; }
 .pick-grid .gh small { display: block; font-size: 10px; letter-spacing: 0; color: var(--accent); }
 .bp { position: relative; height: 54px; border: 1px solid var(--line); background: #0c0f13; color: var(--text); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 2px; }
-.bp img { width: 40px; height: 30px; object-fit: contain; }
+.bp img { width: 100%; height: 32px; object-fit: contain; margin-bottom: 12px; }
 .bp .n { position: absolute; right: 3px; bottom: 2px; font-size: 11px; color: var(--accent); }
-.bp.none { opacity: .35; cursor: default; }
+.bp.none { cursor: default; }
+.bp.none img { opacity: .45; }
 .bp:not(.none):hover { border-color: var(--line-strong); }
 .bp.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 
