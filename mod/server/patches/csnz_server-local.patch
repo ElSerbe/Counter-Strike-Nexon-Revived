@@ -11919,10 +11919,10 @@ index 0000000..49ba713
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..7fd1048
+index 0000000..1ff303c
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,1017 @@
+@@ -0,0 +1,1087 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -11949,6 +11949,7 @@ index 0000000..7fd1048
 +using ordered_json = nlohmann::ordered_json;
 +
 +static const char* STUDIO_DIR = "Data/Studio";
++string StudioBaseOf(const ordered_json& s);
 +
 +static bool SafeId(const string& id)
 +{
@@ -11970,6 +11971,21 @@ index 0000000..7fd1048
 +	return string(istreambuf_iterator<char>(f), istreambuf_iterator<char>());
 +}
 +
++// Prop Hunt on the game's own maps (tools/gen_real_maps.py): {"maps":[slot...]}, each with "base", the .bsp under its blocks
++static ordered_json RealMaps()
++{
++	ordered_json list = ordered_json::array();
++	ordered_json t = ordered_json::parse(ReadFile(string(STUDIO_DIR) + "/realmaps.json"), nullptr, false, true);
++	if (!t.is_object() || !t.contains("maps") || !t["maps"].is_array())
++		return list;
++	for (auto& s : t["maps"])
++	{
++		if (s.is_object() && ifstream(string(STUDIO_DIR) + "/resources/" + s.value("resource_id", "") + ".vxl", ios::binary))
++			list.push_back(s);
++	}
++	return list;
++}
++
 +// the sample maps offered by "Create a new studio map": the mod's (templates.json) and the ones the launcher makes on
 +// this PC from the game's own maps (templates_local.json), as {"templates":[slot...]}; one without its map is left out
 +static ordered_json Templates()
@@ -11986,6 +12002,8 @@ index 0000000..7fd1048
 +				list.push_back(s);
 +		}
 +	}
++	for (auto& s : RealMaps())
++		list.push_back(s);
 +	return list;
 +}
 +
@@ -12080,6 +12098,23 @@ index 0000000..7fd1048
 +		m_Studio = ordered_json::object();
 +	if (!m_Studio.contains("slots") || !m_Studio["slots"].is_array())
 +		m_Studio["slots"] = ordered_json::array();
++
++	// the real maps are slots of nobody's, like the ones fetched from other players: listed, played, copied, never saved over
++	for (auto& r : RealMaps())
++	{
++		ordered_json* s = FindSlot(r.value("id", ""));
++		if (!s)
++		{
++			m_Studio["slots"].push_back(ordered_json::object());
++			s = &m_Studio["slots"].back();
++		}
++		s->update(r);
++		(*s)["owner"] = 0;
++		(*s)["remote"] = true;
++		(*s)["published"] = false;
++		(*s)["creator_username"] = "";
++		s->erase("deleted");
++	}
 +
 +	Logger().Info("Studio: %d maps in %s\n", (int)m_Studio["slots"].size(), STUDIO_DIR);
 +}
@@ -12179,6 +12214,37 @@ index 0000000..7fd1048
 +	for (auto* s : maps)
 +		list.push_back(SlotJson(*s, false));
 +	return list;
++}
++
++// the game's map under a slot's blocks (de_dust2), "" for the usual empty one
++string StudioBaseOf(const ordered_json& s)
++{
++	string base = s.contains("base") && s["base"].is_string() ? s["base"].get<string>() : "";
++	for (char c : base)
++		if (!isalnum((unsigned char)c) && c != '_' && c != '-')
++			return "";
++	return base.size() <= 40 ? base : "";
++}
++
++// the same by the room's voxel id, for botassist (GET /api/matchbots)
++string CVoxelManager::StudioBase(const string& rawId)
++{
++	lock_guard<recursive_mutex> lock(m_StudioMutex);
++	string id = rawId;
++	while (!id.empty() && (unsigned char)id[0] < 0x20)
++		id.erase(0, 1);
++	if (ordered_json* s = FindSlot(id))
++		return StudioBaseOf(*s);
++	const ordered_json* online = CatalogFind(id);
++	return online ? StudioBaseOf(*online) : "";
++}
++
++// the slot that plays Prop Hunt on one of the game's maps, "" when there's none
++string CVoxelManager::RealMapSlot(const string& map)
++{
++	lock_guard<recursive_mutex> lock(m_StudioMutex);
++	ordered_json* s = FindSlot("real_" + map);
++	return s && StudioBaseOf(*s) == map ? s->value("id", "") : "";
 +}
 +
 +// For CRoomSettings::ParseSlotDetails (room with a Studio map): same JSON as GET /v6/slots/detail/<id>
@@ -12723,6 +12789,8 @@ index 0000000..7fd1048
 +				sourceResource = tm.value("resource_id", "");
 +				slot["resource_max_player"] = tm.value("resource_max_player", 16);
 +				slot["resource_mode"] = tm.value("resource_mode", 0);
++				if (!StudioBaseOf(tm).empty())
++					slot["base"] = StudioBaseOf(tm);
 +			}
 +		}
 +		if (ordered_json* src = FindSlot(source))
@@ -12730,6 +12798,8 @@ index 0000000..7fd1048
 +			sourceResource = src->value("resource_id", "");
 +			slot["resource_max_player"] = src->value("resource_max_player", 16);
 +			slot["resource_mode"] = src->value("resource_mode", 0);
++			if (!StudioBaseOf(*src).empty())
++				slot["base"] = StudioBaseOf(*src);
 +		}
 +		slot["resource_id"] = "";
 +		if (SafeId(sourceResource))
@@ -12942,10 +13012,10 @@ index 0000000..7fd1048
 +}
 diff --git a/src/manager/studionet.cpp b/src/manager/studionet.cpp
 new file mode 100644
-index 0000000..6e4584c
+index 0000000..5b68b68
 --- /dev/null
 +++ b/src/manager/studionet.cpp
-@@ -0,0 +1,1113 @@
+@@ -0,0 +1,1121 @@
 +// Studio maps between PCs: share codes, the online catalog and maps sent over Steam.
 +//
 +// Share code: 8 letters/digits made from the map's slot id (ShareCode), so every PC finds the same map for the same code
@@ -12992,6 +13062,7 @@ index 0000000..6e4584c
 +using ordered_json = nlohmann::ordered_json;
 +
 +static const char* STUDIO_DIR = "Data/Studio";
++string StudioBaseOf(const ordered_json& s); // studio.cpp
 +static const char* CATALOG_FILE = "Data/StudioNet.json";
 +static const int MAX_PUBLISHED = 60; // maps one PC puts in its lobby
 +static const int REQUEST_SECONDS = 75; // a request nobody answered in this time has failed
@@ -13301,6 +13372,8 @@ index 0000000..6e4584c
 +	m["creator_nickname"] = s.value("creator_nickname", "");
 +	m["resource_mode"] = s.value("resource_mode", 0);
 +	m["resource_max_player"] = s.value("resource_max_player", 16);
++	if (!StudioBaseOf(s).empty())
++		m["base"] = StudioBaseOf(s); // (the .bsp under its blocks)
 +	m["updated"] = s.value("updated", s.value("created", 0LL));
 +	if (withSize)
 +	{
@@ -13493,6 +13566,9 @@ index 0000000..6e4584c
 +	(*s)["resource_id"] = rid;
 +	(*s)["resource_mode"] = in.value("resource_mode", 39);
 +	(*s)["resource_max_player"] = in.value("resource_max_player", 16);
++	s->erase("base");
++	if (!StudioBaseOf(in).empty())
++		(*s)["base"] = StudioBaseOf(in);
 +	(*s)["permission"] = 0;
 +	(*s)["updated"] = in.value("updated", (long long)time(NULL));
 +	(*s)["fetched"] = (long long)time(NULL);
@@ -13525,7 +13601,7 @@ index 0000000..6e4584c
 +				continue;
 +			if (s.value("remote", false))
 +			{
-+				if (have.size() < 300)
++				if (have.size() < 300 && s.value("id", "").rfind("real_", 0) != 0) // (every PC has those)
 +					have.push_back(ShareCode(s.value("id", "")));
 +			}
 +			else if (s.value("owner", 0) > 0 && s.value("published", false))
@@ -13986,6 +14062,8 @@ index 0000000..6e4584c
 +		slot["creator_username"] = user->GetUsername();
 +		slot["resource_max_player"] = s->value("resource_max_player", 16);
 +		slot["resource_mode"] = s->value("resource_mode", 39);
++		if (!StudioBaseOf(*s).empty())
++			slot["base"] = StudioBaseOf(*s);
 +		slot["permission"] = 0;
 +		slot["created"] = slot["updated"] = (long long)time(NULL);
 +		slot["published"] = false;
@@ -16951,7 +17029,7 @@ index 01aa7a6..88ad8fe 100644
  	if (serverId >= m_VoxelConfigList.size())
  	{
 diff --git a/src/manager/voxelmanager.h b/src/manager/voxelmanager.h
-index c7d2bdb..9e3a3b8 100644
+index c7d2bdb..847334b 100644
 --- a/src/manager/voxelmanager.h
 +++ b/src/manager/voxelmanager.h
 @@ -2,6 +2,10 @@
@@ -16965,7 +17043,7 @@ index c7d2bdb..9e3a3b8 100644
  
  class IExtendedSocket;
  class CReceivePacket;
-@@ -21,8 +25,58 @@ public:
+@@ -21,8 +25,60 @@ public:
  	bool OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	std::string GetSlotDetails(const std::string& slotId, int serverId);
  
@@ -16982,6 +17060,8 @@ index c7d2bdb..9e3a3b8 100644
 +	static std::string DescriptionWithCode(const nlohmann::ordered_json& slot); // "Share code: ABCD-EFGH  -  <description>"
 +	WebResponse OnNetHttp(const WebRequest& req); // /studio/net/... for the Steam bridge
 +	int NetRequestPublic(const std::string& key) { return NetRequest(key); } // the studiofetch console test
++	std::string StudioBase(const std::string& slotId); // the game's map under a Studio map's blocks, "" for none
++	std::string RealMapSlot(const std::string& map); // "real_<map>": Prop Hunt on one of the game's maps, "" when there's none
 +	bool NetWaitPublic(int id, int ms) { return NetWait(id, ms); }
 +	nlohmann::json MapsApi(class IUser* user, const std::string& method, const std::string& query, const std::string& body, int& status); // /api/studio (the Studio maps page)
 +
@@ -17028,10 +17108,10 @@ index c7d2bdb..9e3a3b8 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..e78708b
+index 0000000..6773e26
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1551 @@
+@@ -0,0 +1,1552 @@
 +#include "supplyboxes.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -17257,7 +17337,8 @@ index 0000000..e78708b
 +		}
 +		result = { { "mode", g_LastMatchMode }, { "hostTeam", g_LastMatchHostTeam }, { "bots", bots },
 +			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
-+			{ "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio } };
++			{ "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
++			{ "studioBase", g_LastMatchStudio.empty() ? std::string() : g_VoxelManager.StudioBase(g_LastMatchStudio) } };
 +		// the room's options for its bots (Extra Settings page), as numbers: botassist reads them with JsonInt
 +		json opts = RoomOptionsPage::MatchJson();
 +		for (auto& kv : opts.items())
@@ -20777,7 +20858,7 @@ index 68a4dc7..2153dfb 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..44986b0 100644
+index 616959e..f8bdc4c 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,7 @@
@@ -21096,7 +21177,7 @@ index 616959e..44986b0 100644
 +	// bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy whatever the room said (issue #217)
 +	g_LastMatchBotDifficulty = m_pSettings->GetDefaultBotAdd(m_pSettings->gameModeId) != 0 ? m_pSettings->botDifficulty : -1;
 +	g_LastMatchWeaponRestrict = m_pSettings->weaponRestrict;
-+	g_LastMatchStudio = m_pSettings->voxel_id;
++	g_LastMatchStudio = m_pSettings->mapId == 254 ? m_pSettings->voxel_id : ""; // (a room that left a Studio map keeps its id)
 +	g_LastMatchOptions = m_Options;
 +	if (m_Bots.empty())
 +		return;
@@ -21416,7 +21497,7 @@ index 13a4ee8..a5b6b70 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..32a19aa 100644
+index 0ba9234..09c561e 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -21611,10 +21692,14 @@ index 0ba9234..32a19aa 100644
  		case 47: return "season touchdown";
  		case 49: return "prop_hunt";
  		case 50: return "map_partner";
-@@ -1138,6 +1243,20 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
+@@ -1138,6 +1243,24 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
  	if (gameModeId == 38 || gameModeId == 39)
  		return mapId == 254;
  
++	// offline build: Prop Hunt needs a Studio map; the game's own ones become one (PropHuntMap)
++	if (gameModeId == 49)
++		return mapId == 254 || !RealMapSlotOf(mapId).empty();
++
 +	// offline build: Item Battle's maps are in their own column (gen_item_battle.py); its Random Map tile may carry any map's id
 +	if (gameModeId == 19)
 +		return true;
@@ -21632,7 +21717,7 @@ index 0ba9234..32a19aa 100644
  	string gameModeName = GetGameModeNameByID(gameModeId);
  
  	if (gameModeName.empty())
-@@ -1416,7 +1535,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1416,7 +1539,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -21641,7 +21726,7 @@ index 0ba9234..32a19aa 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1425,7 +1544,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1425,7 +1548,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
  	enhanceRestrict = (gameModeId == 22 || gameModeId == 32) ? 1 : 0;
@@ -21652,7 +21737,7 @@ index 0ba9234..32a19aa 100644
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,7 +1559,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,7 +1563,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -21663,7 +21748,7 @@ index 0ba9234..32a19aa 100644
  	teamSwitch = 0;
  	zbRespawn = GetDefaultZbRespawn(gameModeId);
  	zbBalance = GetDefaultZbBalance(gameModeId);
-@@ -1454,7 +1577,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1454,7 +1581,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	unk77 = 0;
  	floatingDamageSkin = gameModeId == 0 ? 0 : 1;
  	playerOneTeam = (gameModeId == 3 || gameModeId == 5) ? 1 : 0;
@@ -21672,7 +21757,7 @@ index 0ba9234..32a19aa 100644
  
  	if (!winLimit)
  		winLimit = GetGameModeDefaultSetting(gameModeId, "mode_win_limit_id");
-@@ -1530,7 +1653,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1657,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -21681,7 +21766,7 @@ index 0ba9234..32a19aa 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1691,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1695,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -21690,7 +21775,7 @@ index 0ba9234..32a19aa 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1721,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1725,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -21702,7 +21787,7 @@ index 0ba9234..32a19aa 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1739,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1743,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -21712,7 +21797,7 @@ index 0ba9234..32a19aa 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1766,12 +1895,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1899,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -21729,7 +21814,7 @@ index 0ba9234..32a19aa 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1934,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1938,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -21738,7 +21823,7 @@ index 0ba9234..32a19aa 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1829,7 +1956,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1960,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -21747,7 +21832,7 @@ index 0ba9234..32a19aa 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -2026,7 +2153,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2157,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -21756,7 +21841,7 @@ index 0ba9234..32a19aa 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,31 +2161,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,31 +2165,22 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -21801,7 +21886,7 @@ index 0ba9234..32a19aa 100644
  				}
  			}
  
-@@ -2094,11 +2212,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2216,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -21816,7 +21901,7 @@ index 0ba9234..32a19aa 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2330,8 +2450,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2330,8 +2454,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use zombieReviveZHC, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
  				}
@@ -21830,7 +21915,7 @@ index 0ba9234..32a19aa 100644
  			}
  		}
  
-@@ -2364,12 +2487,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2364,12 +2491,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -21845,7 +21930,7 @@ index 0ba9234..32a19aa 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2411,7 +2530,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2411,7 +2534,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  		if (highMidFlag & ROOM_HIGHMID_WEAPONRESTRICT)
  		{
@@ -21854,7 +21939,50 @@ index 0ba9234..32a19aa 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2668,6 +2787,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2510,9 +2633,41 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+ 	}
+ }
+ 
++// Prop Hunt's rules only work with a Studio map loaded (its props are the block world's; on a plain map the match closed the
++// game). The game's maps have a Studio map laid over them (tools/gen_real_maps.py, Data/Studio/realmaps.json): a room of
++// the mode on one of them plays that Studio map, and botassist has the host load the game's map under it.
++string CRoomSettings::RealMapSlotOf(int mapId)
++{
++	if (mapId == 254 || g_pMapListTable->GetRowIdx(to_string(mapId)) < 0)
++		return "";
++	return g_VoxelManager.RealMapSlot(g_pMapListTable->GetCell<string>("map_filename", to_string(mapId)));
++}
++
++bool CRoomSettings::PropHuntMap(int& map)
++{
++	string slot = RealMapSlotOf(map);
++	if (slot.empty())
++		return false;
++	Logger().Info("Prop Hunt on map %d: the Studio map %s\n", map, slot.c_str());
++	map = 254;
++	lowFlag |= ROOM_LOW_MAPID;
++	lowMidFlag |= ROOM_LOWMID_VOXEL;
++	voxel_id = slot;
++	voxel_server_id = 0;
++	return true;
++}
++
+ bool CRoomSettings::CheckSettings(IUser* user)
+ {
+-	if (mapId == 254)
++	if (gameModeId == 49 && mapId != 254 && PropHuntMap(mapId))
++	{
++		int players = maxPlayers; // (the room's, not the Studio map's)
++		if (!ParseSlotDetails(voxel_id, voxel_server_id))
++			return false;
++		if (players > 1 && players < maxPlayers)
++			maxPlayers = players;
++	}
++	else if (mapId == 254)
+ 	{
+ 		if (!ParseSlotDetails(voxel_id, voxel_server_id))
+ 			return false;
+@@ -2668,6 +2823,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -21865,8 +21993,28 @@ index 0ba9234..32a19aa 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
+@@ -2703,7 +2862,18 @@ bool CRoomSettings::CheckSettings(IUser* user)
+ 
+ bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
+ {
+-	if (mapId == 254 && voxel_id != roomSettings->voxel_id)
++	int newMap = lowFlag & ROOM_LOW_MAPID ? mapId : roomSettings->mapId;
++	if ((lowFlag & ROOM_LOW_GAMEMODEID ? gameModeId : roomSettings->gameModeId) == 49 && newMap != 254 && PropHuntMap(newMap))
++	{
++		mapId = newMap;
++		bool players = (lowFlag & ROOM_LOW_MAXPLAYERS) != 0;
++		int asked = players ? maxPlayers : roomSettings->maxPlayers;
++		if (!ParseSlotDetails(voxel_id, voxel_server_id))
++			return false;
++		if (asked > 1 && asked < maxPlayers)
++			maxPlayers = asked;
++	}
++	else if (mapId == 254 && voxel_id != roomSettings->voxel_id)
+ 	{
+ 		if (!ParseSlotDetails(voxel_id, voxel_server_id))
+ 			return false;
 diff --git a/src/room/roomsettings.h b/src/room/roomsettings.h
-index 69a1cd9..fc7d981 100644
+index 69a1cd9..4bfb44a 100644
 --- a/src/room/roomsettings.h
 +++ b/src/room/roomsettings.h
 @@ -27,6 +27,7 @@ public:
@@ -21903,6 +22051,15 @@ index 69a1cd9..fc7d981 100644
  	int voxelFlag;
  	std::string voxel_id;
  	std::string voxel_resource_id;
+@@ -161,6 +167,8 @@ public:
+ 	int voxel_unk22;
+ 	int voxel_unk23;
+ 	int voxel_server_id;
++	static std::string RealMapSlotOf(int mapId);
++	bool PropHuntMap(int& mapId);
+ 	int unk63;
+ 	std::vector<int> unk63_vec;
+ 	int unk64;
 diff --git a/src/serverconfig.cpp b/src/serverconfig.cpp
 index d2a28c1..6035306 100644
 --- a/src/serverconfig.cpp

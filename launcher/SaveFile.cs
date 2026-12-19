@@ -45,7 +45,7 @@ namespace CsnzLauncher
                 var studio = Path.Combine(data, "Studio");
                 if (Directory.Exists(studio))
                     foreach (var f in Directory.GetFiles(studio, "*", SearchOption.AllDirectories))
-                        if (!Path.GetFileName(f).StartsWith("tmpl_") && Path.GetFileName(f) != "templates_local.json") // (every PC has or makes the samples)
+                        if (!Path.GetFileName(f).StartsWith("tmpl_") && Path.GetFileName(f) != "templates_local.json" && Path.GetFileName(f) != "realmaps.json") // (every PC has or makes the samples)
                             add("server/Data/Studio/" + f.Substring(studio.Length + 1).Replace('\\', '/'), f);
             }
             if (bin != null && Directory.Exists(bin))

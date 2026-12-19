@@ -207,6 +207,11 @@ map; you get your own copy to change.
 
 Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
 
+**Prop Hunt on the game's own maps** (new, please report how it goes): create a Prop Hunt room on Dust, Dust 2, Inferno, Aztec,
+Nuke, Train, Cobblestone, Italy, Office, Assault, Militia or Estate. The match plays on the real map, with crates, drums,
+chairs and other Studio props spread over it to hide among. They are also in the Studio map list and the sample maps as
+"(real map)": start from one to build on top of the real map. Bots don't know how to play Prop Hunt yet.
+
 A room on a Studio map has its own card in **Extra Settings**: **Player health** and **Player armor** (up to 1000,
 for humans, each life), **No fall damage** (everyone), and in the editor **1-person creation (Lua)**: the editor's
 **Lua Project** only opens in a room for one player, and this makes the room one. **Build Marker area** lets the

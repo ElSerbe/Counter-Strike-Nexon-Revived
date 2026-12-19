@@ -13,7 +13,12 @@ static std::string JsonStr(const std::string& obj, const char* key);
 static std::string g_studioId;
 static bool g_studioAsked;
 
-static bool StudioMapName(const std::string& map) { return !_strnicmp(map.c_str(), "vxl_", 4); }
+static std::string g_studioBase; // the game's map this PC's match loaded under a Studio map's blocks (studio_base_map.inl), else empty
+
+static bool StudioMapName(const std::string& map)
+{
+    return !_strnicmp(map.c_str(), "vxl_", 4) || (!g_studioBase.empty() && !_stricmp(map.c_str(), g_studioBase.c_str()));
+}
 
 static void StudioAsk()
 {
@@ -38,5 +43,10 @@ static std::string NavNameOf(const std::string& map, bool ask = false)
         return map;
     if (ask || !g_studioAsked)
         StudioAsk();
-    return g_studioId.empty() ? map : "studio_" + g_studioId;
+    if (g_studioId.empty())
+        return map;
+    // blocks over one of the game's maps: that map's mesh until this Studio map has its own
+    if (!g_studioBase.empty() && GetFileAttributesA((std::string(g_dir) + "botassist_nav\\studio_" + g_studioId + ".nav").c_str()) == INVALID_FILE_ATTRIBUTES)
+        return map;
+    return "studio_" + g_studioId;
 }

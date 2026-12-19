@@ -6913,6 +6913,7 @@ static void CommandFile()
 #include "modes/zombie_hero.inl"
 #include "weapon_balance.inl"
 #include "zombie_health.inl" // the room option for the zombies' health
+#include "studio_base_map.inl" // Studio maps over one of the game's maps (Prop Hunt on de_dust2...)
 #include "studio_player.inl" // Studio maps: the room options for the players' health, armor and falls
 
 #include "modes/zombie_conquest.inl"
@@ -10297,6 +10298,7 @@ static DWORD WINAPI Watcher(LPVOID)
                 displayDone = true;
             }
         }
+        InstallStudioBaseMap(); // studio_base_map.inl
         InstallModelAliases(); // weapons this client has no model for
         InstallUnionPanelReload(); // modes/zombie_union_texts.inl: the team panels loaded before botassist
         HMODULE client = GetModuleHandleA("client.dll");
