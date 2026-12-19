@@ -3018,6 +3018,7 @@ static void OrderTeamCheck(void* bot, BotState& st)
 static bool HdJoker(void* e);  // modes/hidden.inl
 static bool HdOwns(void* bot); // modes/hidden.inl
 static void HiddenWatch();     // modes/hidden.inl
+static void PhFrame();         // modes/prop_hunt.inl
 static void PlayRecFrame();    // play_record.inl
 static bool CoopMode();
 
@@ -4001,6 +4002,8 @@ static void UpdateBuying(void* bot, BotState& st)
         st.nextLoadoutCheck = 0;
         return;
     }
+    if (GameMode() == 49)
+        return; // Prop Hunt: the seekers' M3 is the mode's, the hiders carry nothing
     if (GameMode() == MODE_ZHE)
         return; // Manhunt: everyone starts with bare hands, weapons come from the map's boxes (customwb)
     if (GameMode() == MODE_ZCON)
@@ -5501,7 +5504,7 @@ static int RoomBotQuota(int team, const char* which)
     LeaveCriticalSection(&g_matchLock);
     // Manhunt starts when everyone in the room is in (humans on CT, the zombie is drawn from them); the game asks
     // for its bots as terrorists to balance the teams
-    bool oneTeam = GameMode() == MODE_ZOMBIE_GIANT || GameMode() == MODE_ZHE || HumansStartMode();
+    bool oneTeam = GameMode() == MODE_ZOMBIE_GIANT || GameMode() == MODE_ZHE || GameMode() == 49 /* Prop Hunt: it picks the hiders itself */ || HumansStartMode();
     if (CoopOneTeam() || oneTeam)
     {
         want[2] += want[1]; // co-op, Zombie Giant (the giant comes from the CT players), Manhunt: everyone on CT
@@ -6954,6 +6957,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/bazooka.inl"
 #include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
 #include "modes/hidden.inl" // Hidden (10): the Joker and the Betrayer played by bots
+#include "modes/prop_hunt.inl" // Prop Hunt (49): hiders and seekers played by bots
 #include "respawn_buys.inl" // Hidden (10), Battle Rush (25): the loadout sent while dead bought at the respawn (#218)
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
@@ -7274,6 +7278,7 @@ static void HookedStartFrame()
             ZWarWatch();
             ZtdWatch(); // modes/zombie_touchdown.inl: the flag's home and the goal placed, T bots made zombies
             UnionWatch(); // modes/zombie_union.inl: the match's win limit
+            PhFrame();     // modes/prop_hunt.inl: the round, the hiders' choice of a prop
             HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
             RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush)
             UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map
@@ -8607,7 +8612,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 PtnBotThink(fakeclient);
                 BeastBotThink(fakeclient);
                 // (Partner: a partner keeps the character it was chosen for. Beast: a beast keeps its model)
-                if (!PtnIsPartner(fakeclient) && !BeastIsBeast(fakeclient))
+                if (!PtnIsPartner(fakeclient) && !BeastIsBeast(fakeclient) && GameMode() != 49 /* a prop stays a prop */)
                 {
                     ApplyRoomCharacter(fakeclient, bs);
                     ApplyTeamCharacter(fakeclient, bs);
@@ -8666,7 +8671,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ang[1] = aim[1];
                     ang[2] = 0;
                 }
-                if (!scenario && (pvp || !PtnIsPartner(fakeclient)))
+                if (!scenario && gm != 49 && (pvp || !PtnIsPartner(fakeclient)))
                 {
                     float f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8780,7 +8785,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 }
                 if (!scenario && (GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == MODE_BAZOOKA || GameMode() == MODE_BR ||
                                   UnionMode(GameMode()) || GameMode() == MODE_HIDDEN || GameMode() == MODE_FY || GameMode() == MODE_SD ||
-                                  GameMode() == MODE_CHALLENGE))
+                                  GameMode() == MODE_CHALLENGE || GameMode() == MODE_PH))
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -8791,6 +8796,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_HIDDEN ? DriveHidden(fakeclient, st, y, p, f, sd, bt) // modes/hidden.inl
                         : GameMode() == MODE_FY     ? DriveFightYard(fakeclient, st, y, p, f, sd, bt)
                         : GameMode() == MODE_SD     ? DriveSuddenDeath(fakeclient, st, y, p, f, sd, bt)
+                        : GameMode() == MODE_PH     ? DriveProp(fakeclient, st, y, p, f, sd, bt) // modes/prop_hunt.inl
                         : GameMode() == MODE_CHALLENGE ? DriveChallenge(fakeclient, st, y, p, f, sd, bt) // modes/challenge.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
@@ -8987,7 +8993,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     PerfMark(4, perfPart);
     if (dbg && Now() < dbg->duckUntil && dbg->duckUntil - Now() < 1.0f)
         buttons |= IN_DUCK;
-    if (dbg && !dbg->pvpControl && !PvpMode()) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
+    if (dbg && !dbg->pvpControl && !PvpMode() && GameMode() != 49) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && GameMode() == MODE_MA) // modes/metal_arena.inl: not at its own side's robots and turrets
         __try { MaFriendlyFire(fakeclient, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}

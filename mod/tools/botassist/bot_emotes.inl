@@ -29,7 +29,7 @@ static std::map<void*, BotEmote> g_botEmotes;
 static bool BotEmoteModeOk()
 {
     int gm = GameMode();
-    return gm != 37 && gm != 40 && gm != 27 && gm != 50;
+    return gm != 49 && gm != 37 && gm != 40 && gm != 27 && gm != 50;
 }
 
 static bool BotEmoteHostileInSight(void* bot)
