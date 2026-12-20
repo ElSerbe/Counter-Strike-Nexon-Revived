@@ -697,7 +697,7 @@ static void CgAct(void* e, const CgLater& l)
             SfSlowPlayer(l.victim, a.seconds, (std::max)(20.0f, a.amount));
         break;
     case CGD_PUSH:
-        if (there)
+        if (there && !SfBoss(l.victim))
         {
             V3 dir = Origin(l.victim) - Origin(e);
             float len = sqrtf(dir.x * dir.x + dir.y * dir.y);

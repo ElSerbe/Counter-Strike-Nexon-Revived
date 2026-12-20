@@ -181,14 +181,14 @@ static void BpUpdate(BpPlayer& s,int buttons)
         if(now>=s.pulse){BpChargePulse(s);s.pulse=now+(std::max)(.01f,BpProp(v,1792,.25f));}
         // Sequence 8 has STUDIO_LOOPING in all three shipped viewmodels.
         // Enter it once; resending it every .63s resets the model and its FX.
-        if(s.chargeAnim<2&&now>=s.loop){bool starting=s.chargeAnim++==0;BpAnimate(s,starting?7:8,.1f);if(starting)BpChargeEvent(s,2);s.loop=now+BpProp(v,2520,.23f);}
+        if(s.chargeAnim<2&&now>=s.loop){bool starting=s.chargeAnim++==0;BpAnimate(s,starting?7:8,.1f);if(starting){BpChargeEvent(s,2);SfSound(s.owner.edict,"weapons/divinespear_charging_start.wav");}s.loop=now+BpProp(v,2520,.23f);}
         if(charged&&!s.readyFx){s.readyFx=true;BpChargeEvent(s,3);}
         // Keep native WeaponIdle from replacing the held looping sequence.
         ImTimer(w,0x144,1.03f);
         if(!right){
             bool animated=s.chargeAnim>0;float began=s.chargeStart;BpCancel(s);
             if(charged){float delay=BpProp(v,3360,.3f),cycle=BpProp(v,3416,1);BpAnimate(s,9,cycle);SfSound(s.owner.edict,"weapons/divinespear_end_shoot.wav");s.next=now+cycle;s.invuln=now+cycle+BpProp(v,4032,2);g_bpAttacks.push_back({s.owner,s.weapon,v,3,0,now+delay});}
-            else if(animated){BpAnimate(s,10,.23f);s.next=now+.23f;}else s.next=began+BpProp(v,1344,1);
+            else if(animated){BpAnimate(s,10,.23f);SfSound(s.owner.edict,"weapons/divinespear_charging_end.wav");s.next=now+.23f;}else s.next=began+BpProp(v,1344,1);
         }
     }
     if(now<s.next){s.buttons=buttons;BpPublish(s);return;}
@@ -205,7 +205,7 @@ static void BpUpdate(BpPlayer& s,int buttons)
         // Charging is displayed by the held viewmodel and its native client FX.
         // The chrg model is not a ground-radius indicator: scaling it by the
         // damage range creates the giant triangular overlay seen in testing.
-        BpAnimate(s,6,BpProp(v,1288,.15f));s.next=now+BpProp(v,1624,.25f);g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
+        BpAnimate(s,6,BpProp(v,1288,.15f));SfSound(s.owner.edict,"weapons/divinespear_attack4.wav");s.next=now+BpProp(v,1624,.25f);g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
     }else if(left&&!right&&s.phase!=3){
         if(now-s.lastBasic>1.0f)s.combo=0;int stage=s.combo++%4;static const float delays[]={.2f,.2f,.3f,.3f},cycles[]={.3f,.3f,.4f,.7f};
         float cycle=BpProp(v,728,cycles[stage],stage);BpAnimate(s,stage+1,cycle);s.next=now+cycle;s.lastBasic=now;

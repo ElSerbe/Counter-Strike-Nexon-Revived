@@ -180,7 +180,7 @@ static void WpControl(WpPlayer& s,void* enemy,V3 from,int kind)
 }
 static void WpExplosionPush(WpPlayer& s,void* enemy,V3 at)
 {
-    if(!Alive(enemy))return;void* w=s.weapon.priv;
+    if(!Alive(enemy)||SfBoss(enemy))return;void* w=s.weapon.priv;
     V3 d=Origin(enemy)-at;d.z=0;
     if(Len(d)<1){d=Origin(enemy)-Origin(s.owner.edict);d.z=0;float length=Len(d);
         if(length<1){d=J1Aim(s.owner.edict);d.z=0;length=Len(d);}
@@ -329,7 +329,7 @@ static void WpFrame()
     // finite and decay horizontal force to rest over that window; retain Z
     // physics after the initial impulse. Collision remains engine-owned.
     for(size_t i=0;i<g_wpPushes.size();){auto& p=g_wpPushes[i];
-        if(!FvValid(p.target)||!Alive(p.target.edict)){g_wpPushes.erase(g_wpPushes.begin()+i);continue;}
+        if(!FvValid(p.target)||!Alive(p.target.edict)||SfBoss(p.target.edict)){g_wpPushes.erase(g_wpPushes.begin()+i);continue;}
         float f=(std::max)(0.f,(p.end-now)/(p.end-p.start));auto v=Vars(p.target.edict);
         F<float>(v,EV_VELOCITY)=p.velocity.x*f;F<float>(v,EV_VELOCITY+4)=p.velocity.y*f;
         if(now>=p.end)g_wpPushes.erase(g_wpPushes.begin()+i);else ++i;

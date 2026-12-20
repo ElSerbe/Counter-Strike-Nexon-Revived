@@ -89,7 +89,7 @@ static void CoinAttackEvent(CoinState& state, int mode)
 
 static void CoinKnock(void* enemy, V3 direction, float horizontal, float vertical)
 {
-    if (!Alive(enemy)) return;
+    if (!Alive(enemy) || SfBoss(enemy)) return;
     auto& velocity = F<V3>(Vars(enemy), EV_VELOCITY);
     const float length = sqrtf(direction.x * direction.x + direction.y * direction.y);
     if (horizontal > 0 && length > .01f) {

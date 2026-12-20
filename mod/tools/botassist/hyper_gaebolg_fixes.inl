@@ -173,7 +173,7 @@ static void GhFrame()
         else if(p.stuck){
             if(FvValid(p.target)){
                 p.at=Center(p.target.edict)+p.offset;PhMove(p.effect,p.at);
-                if(Alive(p.target.edict) && now<p.hookUntil){
+                if(Alive(p.target.edict) && !SfBoss(p.target.edict) && now<p.hookUntil){
                     void* w=p.weapon.priv;bool coop=CoopMode();float side=SfProp(w,coop?2968:2744,coop?800:650),up=SfProp(w,coop?3024:2800,coop?75:50);
                     F<V3>(Vars(p.target.edict),EV_VELOCITY)=p.direction*side+V3{0,0,up};
                 }

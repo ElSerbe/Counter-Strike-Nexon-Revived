@@ -152,8 +152,26 @@ static V3 SfAim(void* player)
     return Vec(f);
 }
 
+// Bosses retain their scripted movement when weapons hit them.
+// Match native boss models/classes and the scenario health fallback.
+static bool SfBoss(void* e)
+{
+    if (!e) return false;
+    auto v = Vars(e);
+    int flags = F<int>(v, EV_FLAGS);
+    if (!(flags & FL_MONSTER) || (flags & FL_CLIENT)) return false;
+    const char* cls = ClassName(e);
+    if (cls && !strcmp(cls, "zs_follower")) return false;
+    const char* model = String(F<int>(v, 0xc8));
+    if ((cls && strstr(cls, "boss")) || (model && strstr(model, "boss"))) return true;
+    int mode = GameMode();
+    return (mode == 15 || mode == 48 || mode == 50 || mode == 53 || mode == 59) &&
+        (F<float>(v, 0x1dc) >= 20000.f || F<float>(v, EV_HEALTH) >= 20000.f);
+}
+
 static void SfKnock(void* e, V3 from, float force, float up)
 {
+    if (SfBoss(e)) return;
     V3 d = Origin(e) - from;
     d.z = 0;
     float l = Len(d);
@@ -1878,7 +1896,7 @@ static void SfFrame()
                 continue;
             }
             ForEntitiesNear(p.at, p.radius, [&](void* e) {
-                if (!SfEnemy(e, p.owner) || !FvSight(p.at, e, p.owner))
+                if (!SfEnemy(e, p.owner) || SfBoss(e) || !FvSight(p.at, e, p.owner))
                     return;
                 V3 d = p.at - Origin(e);
                 float l = Len(d);
