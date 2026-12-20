@@ -435,5 +435,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "ランチャーがインストールできるのは.zipファイルだけで、このMODにはありません。MODのページからダウンロードしてください。",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBananaがこのMODのファイルを安全と確認していないため、ランチャーはインストールしません。",
  "The launcher can't install this mod's file: download it from its page.": "ランチャーはこのMODのファイルをインストールできません。MODのページからダウンロードしてください。",
- "Players of my rooms can get the mods that are only on this PC": "自分の部屋のプレイヤーは、このPCにしかないMODをダウンロードできる"
+ "Players of my rooms can get the mods that are only on this PC": "自分の部屋のプレイヤーは、このPCにしかないMODをダウンロードできる",
+ "Game console": "ゲームコンソール",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "ゲームの実行中、ゲームのコンソールとMODのログがここに表示されます。このウィンドウを閉じてもゲームは閉じません。"
 }

@@ -439,5 +439,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "启动器只能安装 .zip 文件，而此模组没有：请从它的页面下载。",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana 尚未将此模组的文件标记为安全，因此启动器不会安装它。",
  "The launcher can't install this mod's file: download it from its page.": "启动器无法安装此模组的文件：请从它的页面下载。",
- "Players of my rooms can get the mods that are only on this PC": "我房间里的玩家可以下载仅存在于这台电脑上的模组"
+ "Players of my rooms can get the mods that are only on this PC": "我房间里的玩家可以下载仅存在于这台电脑上的模组",
+ "Game console": "游戏控制台",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "游戏运行时，游戏控制台和模组日志会显示在这里。关闭此窗口不会关闭游戏。"
 }

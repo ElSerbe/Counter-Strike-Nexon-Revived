@@ -423,7 +423,7 @@
  "Move your mods to {0}?": "Premaknem tvoje mode v {0}?",
  "No: they stay where they are, and the game stops using them.": "Ne: ostanejo, kjer so, in igra jih ne uporablja več.",
  "The mods can't be kept in that folder. Choose another one.": "Modov ni mogoče hraniti v tej mapi. Izberi drugo.",
- "{0} is in both folders. Move or delete one of them first.": "{0} je v obeh mapah. Najprej premakni ali izbriši eno od njiju.",
+ "{0} is in both folders. Move or delete one of them first.": "{0} je v obeh mapah. Najprej premakni ali izbriši eno od njiju.",
  "Mods shared by other players on GameBanana. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours.": "Modi, ki jih drugi igralci delijo na GameBanani. Zaganjalnik posodablja mode, ki jih dobiš, in pri tem zamenja tvoje spremembe: če jih želiš obdržati, se prej odjavi.",
  "Everything": "Vse",
  "Name": "Ime",
@@ -439,5 +439,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "Zaganjalnik namešča samo datoteke .zip, ta mod pa je nima: prenesi ga z njegove strani.",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana datoteke tega moda ni označila kot varne, zato je zaganjalnik ne namesti.",
  "The launcher can't install this mod's file: download it from its page.": "Zaganjalnik ne more namestiti datoteke tega moda: prenesi jo z njegove strani.",
- "Players of my rooms can get the mods that are only on this PC": "Igralci v mojih sobah lahko dobijo mode, ki so samo na tem računalniku"
+ "Players of my rooms can get the mods that are only on this PC": "Igralci v mojih sobah lahko dobijo mode, ki so samo na tem računalniku",
+ "Game console": "Konzola igre",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Tukaj se med igranjem prikazujeta konzola igre in dnevnik moda. Zapiranje tega okna ne zapre igre."
 }

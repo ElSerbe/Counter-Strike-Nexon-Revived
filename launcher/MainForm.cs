@@ -1416,6 +1416,8 @@ namespace CsnzLauncher
             {
                 Log("Opening another game (-nomutex): choose a different character in it.");
                 Runner.StartGame(settings.GamePath, Log, settings.GameLanguage, settings.LaunchArgs);
+                if (GameConsole.Wanted(settings.LaunchArgs))
+                    GameConsole.Show(this, settings.GamePath);
             }
             catch (Exception ex)
             {
@@ -1508,6 +1510,8 @@ namespace CsnzLauncher
                 try
                 {
                     Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
+                    if (GameConsole.Wanted(settings.LaunchArgs))
+                        BeginInvoke((Action)(() => GameConsole.Show(this, game))); // (GameConsole.cs)
                     Runner.WaitForGame(() => SessionMods.Look(game, Log));
                     fatal = SessionMods.Again ? null : ReportForm.FatalError(game, playStart);
                     crashed = !SessionMods.Again && (fatal != null || ReportForm.GameCrashed(game));

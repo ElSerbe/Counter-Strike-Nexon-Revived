@@ -439,5 +439,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "The launcher only installs .zip files, and this mod has none: download it from its page.",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.",
  "The launcher can't install this mod's file: download it from its page.": "The launcher can't install this mod's file: download it from its page.",
- "Players of my rooms can get the mods that are only on this PC": "Players of my rooms can get the mods that are only on this PC"
+ "Players of my rooms can get the mods that are only on this PC": "Players of my rooms can get the mods that are only on this PC",
+ "Game console": "Game console",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game."
 }

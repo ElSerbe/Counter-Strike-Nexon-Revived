@@ -436,5 +436,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "런처는 .zip 파일만 설치할 수 있는데 이 모드에는 없습니다. 모드 페이지에서 다운로드하세요.",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana가 이 모드의 파일을 안전하다고 표시하지 않아 런처가 설치하지 않습니다.",
  "The launcher can't install this mod's file: download it from its page.": "런처가 이 모드의 파일을 설치할 수 없습니다. 모드 페이지에서 다운로드하세요.",
- "Players of my rooms can get the mods that are only on this PC": "내 방의 플레이어가 이 PC에만 있는 모드를 받을 수 있음"
+ "Players of my rooms can get the mods that are only on this PC": "내 방의 플레이어가 이 PC에만 있는 모드를 받을 수 있음",
+ "Game console": "게임 콘솔",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "게임이 실행되는 동안 게임 콘솔과 모드 로그가 여기에 표시됩니다. 이 창을 닫아도 게임은 닫히지 않습니다."
 }
