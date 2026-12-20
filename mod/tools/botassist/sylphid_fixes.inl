@@ -210,6 +210,7 @@ static bool SyFieldTrigger(SyField& f) {
         bool zombie = (flags & FL_MONSTER) ||
             ((ZombieMode(GameMode()) || GameMode() == MODE_TRAINING) && (flags & FL_CLIENT) && TeamOf(e) == 1);
         if (zombie) {
+            if (SfBoss(e)) continue;
             SfKnock(e, f.at, SfProp(f.weapon.priv, 1960, 1510), SfProp(f.weapon.priv, 1904, 200));
             V3 velocity = F<V3>(Vars(e), EV_VELOCITY);
             if (g_syPushes.size() < 512)
@@ -364,7 +365,7 @@ static void SyFrame() {
     }
     for (size_t i = 0; i < g_syPushes.size();) {
         SyPush& p = g_syPushes[i];
-        if (!FvValid(p.target) || !Alive(p.target.edict) || now >= p.until) {
+        if (!FvValid(p.target) || !Alive(p.target.edict) || SfBoss(p.target.edict) || now >= p.until) {
             g_syPushes.erase(g_syPushes.begin() + i); continue;
         }
         unsigned char* v = Vars(p.target.edict);

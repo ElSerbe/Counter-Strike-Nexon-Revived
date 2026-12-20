@@ -115,17 +115,36 @@ static void __fastcall HgSecondary(void* w,void* edx)
     F<int>((unsigned char*)w,0x1c0)=state;
     if(state!=old)HgAnimate(*s,state==1?3:state==2?4:6);
 }
+static void HgResetCharge(void* w)
+{
+    auto p=(unsigned char*)w;
+    F<int>(p,0x218)=0;F<int>(p,0x1c0)=0;F<unsigned char>(p,0x224)=0;
+    auto pev=F<unsigned char*>(p,8);if(pev)F<int>(pev,0x120)=0;
+}
 static void __fastcall HgPost(void* w,void* edx)
 {
     auto s=HgState(w);if(!s){g_hgPost(w,edx);return;}auto p=(unsigned char*)w,v=Vars(s->owner.edict);
-    int saved=F<int>(v,SF_EV_BUTTON)&0x801;
-    // The common ItemPostFrame prioritizes RMB, clears it, then returns.
-    // Dispatch the combo with the original RMB bit still present.
-    if(saved==0x801&&F<int>(p,0x218)>0&&F<float>(p,0x134)<=((float(__cdecl*)())(0x10657cf0+g_mpDelta))())
-    {HgPrimary(w,edx);F<int>(v,SF_EV_BUTTON)&=~1;}
-    if(!(saved&SF_IN_ATTACK2)&&F<int>(p,0x218))
-    {F<int>(p,0x218)=0;F<int>(p,0x1c0)=0;F<unsigned char>(p,0x224)=0;auto pev=F<unsigned char*>(p,8);if(pev)F<int>(pev,0x120)=0;HgAnimate(*s,0);}
-    __try{g_hgPost(w,edx);}__finally{F<int>(v,SF_EV_BUTTON)=(F<int>(v,SF_EV_BUTTON)&~0x801)|saved;}
+    int& buttons=F<int>(v,SF_EV_BUTTON);int saved=buttons&0x801;
+    if(HgTier(w)==0){g_hgPost(w,edx);return;}
+    __try{
+        int phase=F<int>(p,0x218);
+        if(saved&SF_IN_ATTACK2){
+            // Keep RMB charge transitions native and reserve LMB for primary fire.
+            buttons&=~1;
+        }else if(phase){
+            // A tap or partial hold fires B on release. Full charge is Thunder Eye.
+            float time=((float(__cdecl*)())(0x10657cf0+g_mpDelta))();
+            if(phase<3&&!F<int>(p,0x174)&&F<float>(p,0x134)<=time&&
+               F<float>((unsigned char*)s->owner.priv,0x174)<=time){
+                int clip=F<int>(p,0x160);buttons|=SF_IN_ATTACK2;
+                HgPrimary(w,edx);
+                if(F<int>(p,0x160)<clip)HgResetCharge(w);
+            }
+            if(F<int>(p,0x218)){HgResetCharge(w);HgAnimate(*s,0);}
+            buttons&=~0x801;
+        }
+        g_hgPost(w,edx);
+    }__finally{buttons=(buttons&~0x801)|saved;}
 }
 static float HgDistance(V3 at,V3 from,V3 to)
 {
@@ -214,14 +233,34 @@ static void FixThunderFlash(DWORD delta)
         g_hgPrimary=(WeaponFn)vt[167];g_hgSecondary=(WeaponFn)vt[168];g_hgPost=(WeaponFn)vt[111];
         vt[167]=(void*)HgPrimary;vt[168]=(void*)HgSecondary;vt[111]=(void*)HgPost;VirtualProtect(vt+111,58*4,old,&old);++count;
     }
-    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks and RMB/LMB combo restored on %d tables; native tier properties/recharge retained",count);
+    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks and RMB tap/charge release restored on %d tables; native tier properties/recharge retained",count);
 }
-static WeaponFn g_hgcThink=nullptr,g_hgcSecondary=nullptr;static DWORD g_hgcDelta=0;
+static WeaponFn g_hgcThink=nullptr,g_hgcSecondary=nullptr,g_hgcPost=nullptr,g_hgcPrimary=nullptr;static DWORD g_hgcDelta=0;
 static void __fastcall HgClientSecondary(void* w,void* edx)
 {
     // Tier I has no secondary, including in local prediction.
     if(F<int>((unsigned char*)w,0xe4)==710)return;
     g_hgcSecondary(w,edx);
+}
+static void __fastcall HgClientPost(void* w,void* edx)
+{
+    auto p=(unsigned char*)w;
+    auto owner=F<unsigned char*>(p,0xd0);auto v=owner?F<unsigned char*>(owner,8):nullptr;
+    if(!v||F<int>(p,0xe4)==710){g_hgcPost(w,edx);return;}
+    int& buttons=F<int>(v,SF_EV_BUTTON);int saved=buttons&0x801;
+    __try{
+        int phase=F<int>(p,0x218);
+        if(saved&SF_IN_ATTACK2)buttons&=~1;
+        else if(phase){
+            float time=((float(__cdecl*)())(0x2a29330+g_hgcDelta))();
+            if(phase<3&&!F<int>(p,0x174)&&F<float>(p,0x134)<=time){
+                buttons|=SF_IN_ATTACK2;
+                g_hgcPrimary(w,edx);
+            }
+            HgResetCharge(w);buttons&=~0x801;
+        }
+        g_hgcPost(w,edx);
+    }__finally{buttons=(buttons&~0x801)|saved;}
 }
 static void __fastcall HgClientThink(void* w,void* edx)
 {
@@ -248,10 +287,10 @@ static void FixThunderFlashClient(HMODULE client)
     for(DWORD a:{0x3009664UL,0x30099b4UL,0x3009d04UL,0x300a054UL,0x300a3a4UL,0x300a6f4UL,0x30092ccUL,0x3008f7cUL,0x3008c2cUL,0x30088dcUL,0x300858cUL,0x30081a4UL})
     {
         auto vt=(void**)(a+delta);if(!Readable(vt,169*4)||vt[147]!=(void*)(0x2099620+delta))continue;
-        if(vt[168]!=(void*)(0x2099150+delta))continue;
-        DWORD old;if(!VirtualProtect(vt+147,22*4,PAGE_READWRITE,&old))continue;
-        g_hgcDelta=delta;g_hgcThink=(WeaponFn)vt[147];g_hgcSecondary=(WeaponFn)vt[168];
-        vt[147]=(void*)HgClientThink;vt[168]=(void*)HgClientSecondary;VirtualProtect(vt+147,22*4,old,&old);++count;
+        if(vt[111]!=(void*)(0x2099360+delta)||vt[167]!=(void*)(0x2099020+delta)||vt[168]!=(void*)(0x2099150+delta))continue;
+        DWORD old;if(!VirtualProtect(vt+111,58*4,PAGE_READWRITE,&old))continue;
+        g_hgcDelta=delta;g_hgcPost=(WeaponFn)vt[111];g_hgcPrimary=(WeaponFn)vt[167];g_hgcThink=(WeaponFn)vt[147];g_hgcSecondary=(WeaponFn)vt[168];
+        vt[111]=(void*)HgClientPost;vt[147]=(void*)HgClientThink;vt[168]=(void*)HgClientSecondary;VirtualProtect(vt+111,58*4,old,&old);++count;
     }
     Log("Thunder Flash: native client charge vision/ammo state and confirmed animations synchronized on %d tables",count);
 }

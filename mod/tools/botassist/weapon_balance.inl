@@ -413,7 +413,17 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     SafeGbCreditHit(self, attacker, finalDamage);
     float umBefore = SafeUmBeforeDamage(self, attacker, finalDamage);
     float nbBefore = SafeNbBeforeDamage(self, attacker, finalDamage);
+    // Native damage may apply an impulse directly. Preserve living boss motion
+    // only for player attacks; do not interfere with boss AI or death physics.
+    auto victimVars = Readable((unsigned char*)self + 8, 4) ? F<unsigned char*>((unsigned char*)self, 8) : nullptr;
+    void* victim = victimVars ? F<void*>(victimVars, EV_CONTAINING_ENTITY) : nullptr;
+    bool preserveMotion = victim && SfBoss(victim) && attacker &&
+        Readable((unsigned char*)attacker + EV_FLAGS, 4) && (F<int>((unsigned char*)attacker, EV_FLAGS) & FL_CLIENT);
+    FvIdentity boss = preserveMotion ? FvId(victim) : FvIdentity{};
+    V3 motion = preserveMotion ? F<V3>(victimVars, EV_VELOCITY) : V3{};
     int result = it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
+    if (preserveMotion && FvValid(boss) && Alive(boss.edict))
+        F<V3>(Vars(boss.edict), EV_VELOCITY) = motion;
     SafeUmAfterDamage(self, attacker, umBefore);
     SafeNbAfterDamage(self, attacker, nbBefore);
     SafeHfAfterDamage(self, attacker);
@@ -492,7 +502,7 @@ static void WbFrame()
         bool monsters = WbZombieMonsterMode();
         ForEntitiesNear(V3{ 0, 0, 0 }, 65536.0f, [&](void* e) {
             int flags = F<int>(Vars(e), EV_FLAGS);
-            if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER))))
+            if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER)) || SfBoss(e)))
                 return;
             void* p = PrivateOf(e);
             if (p && Readable(p, 4))
