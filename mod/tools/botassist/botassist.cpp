@@ -9884,6 +9884,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "info_button.inl"          // the taskbar's Info (#153)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
+#include "room_mods.inl"            // the page about the mods of a room's host
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10642,6 +10643,7 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         {
             CreateThread(NULL, 0, QuestTexts, NULL, 0, NULL);
             CreateThread(NULL, 0, ReportSteam, NULL, 0, NULL);
+            CreateThread(NULL, 0, RoomModsWait, NULL, 0, NULL);
         }
     }
     return TRUE;

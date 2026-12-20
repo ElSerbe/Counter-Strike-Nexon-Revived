@@ -1,6 +1,6 @@
 // The mods window (the Mods button under Logs, or More > Mods...): a list like a workshop's, each mod with its icon, author, what it
 // adds and its switch, and the chosen one's details beside it. Two tabs: the mods in <game>\Mods (Mods.cs), and the ones other
-// players share (Catalog.cs). A mod's file dropped on the window is installed. What's on here is what the next Play takes.
+// players share on GameBanana (Catalog.cs), both with a search, a filter by what they add and an order. A mod's file dropped on the window is installed. What's on here is what the next Play takes.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,7 +30,7 @@ namespace CsnzLauncher
             public string Description => Mod != null && Mod.Description.Length > 0 ? Mod.Description : Entry?.Description ?? "";
             public List<string> Tags => Mod?.Tags ?? Entry.Tags;
             public long Bytes => Mod?.Bytes ?? Entry.Size;
-            public bool Newer => Entry != null && Got != null && Got.Sha256 != Entry.Sha256;
+            public bool Newer => Entry != null && Got != null && Entry.Cant == null && Got.Sha256 != Entry.Sum;
             // when its author last changed it
             public DateTime Updated => Entry != null && !Newer && Entry.Updated.Year > 2000 || Mod == null ? Entry.Updated : Mod.Updated;
         }
@@ -41,8 +41,15 @@ namespace CsnzLauncher
         readonly CardTab mineTab = new CardTab { Text = "Installed", Selected = true }, getTab = new CardTab { Text = "Get more mods" };
         readonly TextBox find = new TextBox { Location = new Point(684, 18), Width = 260, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly Label about = new Label { Location = new Point(16, 52), Size = new Size(928, 38), ForeColor = Theme.Muted };
-        readonly Panel list = new Panel { AutoScroll = true, Location = new Point(16, 94), Size = new Size(570, 490), BackColor = Theme.Field };
+        readonly Panel list = new Panel { AutoScroll = true, Location = new Point(16, 130), Size = new Size(570, 454), BackColor = Theme.Field };
         readonly Panel details = new Panel { Location = new Point(594, 94), Size = new Size(350, 490), BackColor = Theme.Field };
+        readonly ComboBox kinds = Choice(16, 220), order = Choice(244, 200);
+        readonly Label count = new Label { Location = new Point(452, 94), Size = new Size(134, 28), ForeColor = Theme.Muted, TextAlign = ContentAlignment.MiddleRight };
+        static readonly string[] MineOrders = { "Name", "Last update" }, GetOrders = { "Last update", "Newest", "Most downloaded", "Most liked", "Name" };
+        readonly Dictionary<bool, (string Kind, string Order)> picked = new Dictionary<bool, (string, string)> { { false, ("", "Name") }, { true, ("", "Last update") } };
+        List<string> kindKeys = new List<string>();
+        bool filling;
+        readonly HashSet<string> asked = new HashSet<string>(); // pictures on their way, or that didn't come
         readonly List<FlatButton> mineButtons = new List<FlatButton>(), getButtons = new List<FlatButton>();
         readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
         List<Catalog.Entry> shared = new List<Catalog.Entry>();
@@ -62,7 +69,7 @@ namespace CsnzLauncher
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(960, 640);
-            Controls.AddRange(new Control[] { mineTab, getTab, find, about, list, details });
+            Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details });
             mineTab.Click += (s, e) => Show(false);
             getTab.Click += (s, e) => Show(true);
             getTab.Visible = Catalog.Open;
@@ -74,6 +81,9 @@ namespace CsnzLauncher
             AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
             AddButton(mineButtons, "Mods folder...", ChangeFolder);
             AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
+            AddButton(getButtons, "Open GameBanana", () => Browse(GameBanana.Page));
+            kinds.SelectedIndexChanged += (s, e) => Picked((kindKeys.ElementAtOrDefault(kinds.SelectedIndex) ?? "", picked[getTab.Selected].Order));
+            order.SelectedIndexChanged += (s, e) => Picked((picked[getTab.Selected].Kind, Orders.ElementAtOrDefault(order.SelectedIndex) ?? "Name"));
 
             find.TextChanged += (s, e) => Fill();
             find.HandleCreated += (s, e) => SendMessage(find.Handle, 0x1501, (IntPtr)1, Lang.T("Search")); // EM_SETCUEBANNER: grey, while it's empty
@@ -94,7 +104,7 @@ namespace CsnzLauncher
                     return;
                 try
                 {
-                    shared = (await Catalog.Fetch()).Mods;
+                    shared = (await Catalog.Fetch(log)).Mods;
                     state = "There are no mods here yet.";
                 }
                 catch (Exception ex)
@@ -112,6 +122,60 @@ namespace CsnzLauncher
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr window, string app, string ids);
         static void Dark(Control c) => c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+
+        static ComboBox Choice(int x, int width) => new ComboBox
+        {
+            DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(x, 94, width, 28), FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, MaxDropDownItems = 20,
+        };
+        string[] Orders => getTab.Selected ? GetOrders : MineOrders;
+
+        void Picked((string Kind, string Order) now)
+        {
+            if (filling)
+                return;
+            picked[getTab.Selected] = now;
+            list.AutoScrollPosition = Point.Empty;
+            Fill();
+        }
+
+        // what the filter offers: the labels of the mods in this tab, with how many have each
+        void FillChoices(List<Item> items)
+        {
+            var (kind, by) = picked[getTab.Selected];
+            var tags = items.SelectMany(i => i.Tags.GroupBy(t => t.ToLowerInvariant()).Select(g => (g.Key, Name: g.First())))
+                .GroupBy(t => t.Key).Select(g => (g.Key, Text: Lang.T(g.First().Name) + " (" + g.Count() + ")")).OrderBy(t => t.Text, StringComparer.CurrentCultureIgnoreCase).ToList();
+            var texts = new[] { Lang.T("Everything") }.Concat(tags.Select(t => t.Text)).ToArray();
+            var orders = Orders.Select(Lang.T).ToArray();
+            filling = true;
+            try
+            {
+                kindKeys = new[] { "" }.Concat(tags.Select(t => t.Key)).ToList();
+                if (!kindKeys.Contains(kind)) // (the last mod with it is gone)
+                    picked[getTab.Selected] = (kind = "", by);
+                if (!kinds.Items.Cast<string>().SequenceEqual(texts))
+                {
+                    kinds.Items.Clear();
+                    kinds.Items.AddRange(texts);
+                }
+                if (!order.Items.Cast<string>().SequenceEqual(orders))
+                {
+                    order.Items.Clear();
+                    order.Items.AddRange(orders);
+                }
+                kinds.SelectedIndex = kindKeys.IndexOf(kind);
+                order.SelectedIndex = Math.Max(0, Array.IndexOf(Orders, by));
+            }
+            finally { filling = false; }
+        }
+
+        static IEnumerable<Item> InOrder(IEnumerable<Item> items, string by)
+        {
+            var named = items.OrderBy(i => i.Name, StringComparer.CurrentCultureIgnoreCase);
+            return by == "Last update" ? named.OrderByDescending(i => i.Updated) :
+                by == "Newest" ? named.OrderByDescending(i => i.Entry?.Added ?? default) :
+                by == "Most downloaded" ? named.OrderByDescending(i => i.Entry?.Downloads ?? 0) :
+                by == "Most liked" ? named.OrderByDescending(i => i.Entry?.Likes ?? 0) : named;
+        }
 
         static void Browse(string url) { try { Process.Start(url); } catch { } }
         void Explore(string folder) => Try(() => Process.Start("explorer.exe", "\"" + folder + "\""));
@@ -144,7 +208,7 @@ namespace CsnzLauncher
             mineButtons.ForEach(b => b.Visible = !get);
             getButtons.ForEach(b => b.Visible = get);
             about.Text = Lang.T(get ?
-                "Mods shared by other players. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
+                "Mods shared by other players on GameBanana. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
                 "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");
             Fill();
         }
@@ -234,10 +298,14 @@ namespace CsnzLauncher
             try { items = Items(); }
             catch (Exception ex) { log(ex.Message); return; }
             var words = find.Text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
-            var show = items.Where(i => words.All(w => (i.Name + " " + i.Author + " " + i.Description + " " + string.Join(" ", i.Tags.Select(Lang.T)))
-                .IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0)).Take(200).ToList();
+            FillChoices(items);
+            var (kind, by) = picked[getTab.Selected];
+            var found = InOrder(items.Where(i => kind.Length == 0 || i.Tags.Any(t => t.ToLowerInvariant() == kind)).Where(i => words.All(w => (i.Name + " " + i.Author + " " + i.Description + " " + string.Join(" ", i.Tags.Select(Lang.T)))
+                .IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0)), by).ToList();
+            var show = found.Take(200).ToList();
+            count.Text = found.Count == 0 ? "" : Lang.F("mods: {0}", found.Count);
             var now = getTab.Selected + state + string.Join("\n", show.Select(i => string.Join("|", i.Key, i.Name, i.Author, i.ModVersion, i.Description, i.Mod?.On, i.Mod?.Problem,
-                i.Mod?.Files, i.Bytes, i.Updated.Ticks, i.Mod?.Icon, i.Mod?.IconTime.Ticks, i.Got?.Follow, i.Got?.Sha256, i.Entry?.Sha256, string.Join(",", i.Tags))));
+                i.Mod?.Files, i.Bytes, i.Updated.Ticks, i.Mod?.Icon, i.Mod?.IconTime.Ticks, i.Got?.Follow, i.Got?.Sha256, i.Entry?.Sum, string.Join(",", i.Tags))));
             if (now == shown)
                 return;
             shown = now;
@@ -253,6 +321,8 @@ namespace CsnzLauncher
             }
             if (show.Count == 0)
                 list.Controls.Add(new Label { Text = Lang.T(items.Count > 0 ? "No mod matches the search." : getTab.Selected ? state : "There are no mods here yet."), ForeColor = Theme.Muted, Bounds = new Rectangle(14, 14, 520, 60) });
+            if (found.Count > show.Count)
+                list.Controls.Add(new Label { Text = Lang.F("Only the first {0} are shown: use the search or the filter to find the others.", show.Count), ForeColor = Theme.Muted, Bounds = new Rectangle(14, y + 4, 520, 40) });
             list.ResumeLayout();
             list.AutoScrollPosition = new Point(0, -at.Y);
             Choose(show.FirstOrDefault(i => i.Key == chosen) ?? show.FirstOrDefault());
@@ -268,7 +338,7 @@ namespace CsnzLauncher
         {
             var card = new ModCard
             {
-                Key = i.Key, Title = i.Name, Icon = IconOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Bounds = new Rectangle(4, y, 544, 96),
+                Key = i.Key, Title = i.Name, Icon = IconOf(i), Picture = PictureOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Bounds = new Rectangle(4, y, 544, 96),
                 Line = string.Join(" · ", new[] { i.Author, i.ModVersion, Date(i.Updated) }.Where(s => s.Length > 0)), About = i.Mod?.Problem ?? i.Description, Bad = i.Mod?.Problem != null,
                 Mark = i.Newer ? Lang.T("Update available") : getTab.Selected && i.Mod != null ? Lang.T("You have it") : "", MarkNew = i.Newer, Off = i.Mod != null && !i.Mod.On && !getTab.Selected,
             };
@@ -295,9 +365,52 @@ namespace CsnzLauncher
         Bitmap IconOf(Item i)
         {
             var key = i.Mod?.Icon != null ? i.Mod.Icon + i.Mod.IconTime.Ticks : "t:" + i.Name;
+            var web = PictureOf(i);
+            if (web != null)
+            {
+                if (icons.TryGetValue(web, out var p))
+                    return p;
+                _ = Bring(web, 96, 96);
+            }
             if (!icons.TryGetValue(key, out var b))
                 icons[key] = b = Mods.Picture(i.Mod?.Icon, 96) ?? Tile(i.Name);
             return b;
+        }
+
+        static string PictureOf(Item i) => i.Mod?.Icon == null ? i.Entry?.Picture : null;
+
+        // a picture of the list, shown when it comes ("#big" at its end: the one in the details, kept apart)
+        async Task Bring(string url, int width, int height)
+        {
+            if (!asked.Add(url))
+                return;
+            Bitmap b = null;
+            try
+            {
+                var file = await GameBanana.Image(url.Split('#')[0]);
+                b = await Task.Run(() => Mods.Picture(file, width, height));
+            }
+            catch { } // (the initials stay)
+            if (b == null)
+                return;
+            if (IsDisposed)
+            {
+                b.Dispose();
+                return;
+            }
+            icons[url] = b;
+            foreach (var c in list.Controls.OfType<ModCard>().Where(c => c.Picture == url))
+            {
+                c.Icon = b;
+                c.Invalidate();
+            }
+            foreach (var h in details.Controls.OfType<ModHead>().Where(h => h.Picture == url))
+            {
+                h.Icon = b;
+                h.Invalidate();
+            }
+            foreach (var p in details.Controls.OfType<Panel>().SelectMany(p => p.Controls.OfType<PictureBox>()).Where(p => (string)p.Tag == url))
+                p.Image = b;
         }
 
         // a mod with no icon: its initials, on a colour of its own
@@ -343,7 +456,7 @@ namespace CsnzLauncher
 
         void Details(Item i)
         {
-            var head = new ModHead { Title = i.Name, Author = i.Author.Length > 0 ? Lang.F("by {0}", i.Author) : "", Icon = IconOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Location = new Point(0, 0) };
+            var head = new ModHead { Title = i.Name, Author = i.Author.Length > 0 ? Lang.F("by {0}", i.Author) : "", Icon = IconOf(i), Picture = PictureOf(i), Tags = i.Tags.Select(Lang.T).ToList(), Location = new Point(0, 0) };
             head.Size = new Size(details.Width, head.Measure(details.Width));
 
             var lines = new List<string>();
@@ -353,6 +466,13 @@ namespace CsnzLauncher
             Add("Last update: {0}", Date(i.Updated));
             Add("Installed: {0}", i.Mod == null ? "" : Date(i.Mod.Installed));
             Add("Size: {0}", (i.Bytes / 1048576.0).ToString("0.0") + " MB" + (i.Mod == null ? "" : " · " + Lang.F("files: {0}", i.Mod.Files)));
+            if (i.Entry != null && i.Entry.Id.StartsWith("gb-"))
+            {
+                Add("Downloads: {0}", i.Entry.Downloads.ToString("N0"));
+                Add("Likes: {0}", i.Entry.Likes.ToString("N0"));
+            }
+            if (i.Entry?.Cant != null)
+                lines.Add("\n" + Lang.T(i.Entry.Cant));
             if (i.Mod?.Problem != null)
                 lines.Add("\n" + i.Mod.Problem);
             if (i.Description.Length > 0)
@@ -366,8 +486,9 @@ namespace CsnzLauncher
             if (i.Entry != null)
             {
                 bool same = i.Got != null && !i.Newer;
-                buttons.Add((i.Got == null ? "Get" : i.Newer && i.Got.Follow ? "Update" : i.Got.Follow ? "Unsubscribe" : "Subscribe", null, i.Got == null || i.Newer));
-                buttons.Add(("Page", () => Browse(i.Entry.Page), false));
+                if (i.Entry.Cant == null || i.Got != null)
+                    buttons.Add((i.Got == null ? "Get" : i.Newer && i.Got.Follow ? "Update" : i.Got.Follow ? "Unsubscribe" : "Subscribe", null, i.Got == null || i.Newer));
+                buttons.Add(("Page", () => Browse(i.Entry.Page), i.Entry.Cant != null));
                 buttons.Add(("Report", () => Browse(Catalog.ReportUrl(i.Entry)), false));
             }
             if (i.Mod != null && !getTab.Selected)
@@ -394,7 +515,16 @@ namespace CsnzLauncher
             }
             var scroll = new Panel { AutoScroll = true, Bounds = new Rectangle(0, head.Height, details.Width, top - head.Height), BackColor = Theme.Field };
             Dark(scroll);
-            scroll.Controls.Add(new Label { Text = string.Join("\n", lines), AutoSize = true, MaximumSize = new Size(details.Width - 36, 0), Location = new Point(14, 4), Font = Theme.UiFont(13), UseMnemonic = false });
+            int under = 4;
+            if (i.Entry?.BigPicture != null)
+            {
+                int w = details.Width - 46, h = w * 9 / 16;
+                var url = i.Entry.BigPicture + "#big";
+                scroll.Controls.Add(new PictureBox { Tag = url, Bounds = new Rectangle(14, 4, w, h), BackColor = Theme.Panel, Image = icons.TryGetValue(url, out var big) ? big : null });
+                _ = Bring(url, w, h);
+                under += h + 8;
+            }
+            scroll.Controls.Add(new Label { Text = string.Join("\n", lines), AutoSize = true, MaximumSize = new Size(details.Width - 36, 0), Location = new Point(14, under), Font = Theme.UiFont(13), UseMnemonic = false });
             details.Controls.Add(head);
             details.Controls.Add(scroll);
         }
@@ -442,7 +572,7 @@ namespace CsnzLauncher
 
         void Share(Mods.Mod m)
         {
-            using (var d = new SaveFileDialog { Filter = "Mod (*" + Mods.Extension + ")|*" + Mods.Extension, FileName = Path.GetFileName(m.Folder).TrimStart('_').Replace(' ', '-') + Mods.Extension })
+            using (var d = new SaveFileDialog { Filter = "GameBanana (*.zip)|*.zip|Mod (*" + Mods.Extension + ")|*" + Mods.Extension, FileName = Path.GetFileName(m.Folder).TrimStart('_').Replace(' ', '-') })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     Try(() =>
                     {
@@ -498,7 +628,7 @@ namespace CsnzLauncher
 
     class ModCard : Control
     {
-        public string Key, Title, Line, About, Mark = "";
+        public string Key, Title, Line, About, Mark = "", Picture;
         public List<string> Tags = new List<string>();
         public Bitmap Icon;
         public bool Bad, MarkNew, Off;
@@ -557,7 +687,7 @@ namespace CsnzLauncher
     // the top of the details: the icon, the whole name, who made it and all its labels
     class ModHead : Control
     {
-        public string Title, Author;
+        public string Title, Author, Picture;
         public List<string> Tags = new List<string>();
         public Bitmap Icon;
 

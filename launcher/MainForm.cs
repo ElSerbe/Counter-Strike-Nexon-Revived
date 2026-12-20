@@ -1386,7 +1386,23 @@ namespace CsnzLauncher
         // ------------------------------------------------------------ play
         async void PlayClicked() => await PlayAsync();
 
+        // a room's mods asked for in the game (SessionMods.cs): it starts again with them
         async Task<bool> PlayAsync()
+        {
+            if (busy)
+                return false;
+            SessionMods.Clear();
+            bool played = await PlayOnce();
+            while (played && SessionMods.Again)
+            {
+                SessionMods.Again = false;
+                played = await PlayOnce();
+            }
+            SessionMods.Clear();
+            return played;
+        }
+
+        async Task<bool> PlayOnce()
         {
             if (busy)
                 return false;
@@ -1463,14 +1479,15 @@ namespace CsnzLauncher
                 else
                     server = Runner.StartServer(Log, verbose, game);
                 StudioSamples.MakeInBackground(game, Log); // (once: the game's classic maps as samples for new Studio maps)
+                StudioNexon.GetInBackground(Log);          // (once: Nexon's own Studio maps, from archive.org)
                 if (online || lan)
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
                     Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
-                    Runner.WaitForGame();
-                    fatal = ReportForm.FatalError(game, playStart);
-                    crashed = fatal != null || ReportForm.GameCrashed(game);
+                    Runner.WaitForGame(() => SessionMods.Look(game, Log));
+                    fatal = SessionMods.Again ? null : ReportForm.FatalError(game, playStart);
+                    crashed = !SessionMods.Again && (fatal != null || ReportForm.GameCrashed(game));
                     if (fatal != null)
                         Log("The game stopped with an error: " + fatal);
                     else Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
@@ -1487,6 +1504,8 @@ namespace CsnzLauncher
                     }
                 }
             });
+            if (SessionMods.Again)
+                return played;
             WindowState = FormWindowState.Normal;
             Activate();
             if (!crashed)

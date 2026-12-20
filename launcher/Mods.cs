@@ -38,6 +38,7 @@ namespace CsnzLauncher
         {
             public string Folder = "", Name = "", Author = "", ModVersion = "", Description = "";
             public bool On = true;
+            public bool Active => On || Session.Contains(Path.GetFileName(Folder).TrimStart('_')); // on, at least for this session
             public int Maps, Songs, Weapons, Files;
             public string Problem; // mod.json that can't be read
             public Dictionary<string, object> Json = new Dictionary<string, object>();
@@ -51,6 +52,9 @@ namespace CsnzLauncher
 
         // the launcher updates mods while it's open (Catalog.cs): never while Pack reads them
         static readonly object Gate = new object();
+
+        // the folders (without the "_") of the mods that are on only until the game closes: a room's (SessionMods.cs)
+        public static readonly HashSet<string> Session = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
         // made the first time, with a mod of the player's own ready to drop files in
         public static void EnsureFolder(string game)
@@ -238,18 +242,28 @@ namespace CsnzLauncher
             {
                 if (file == null || new FileInfo(file).Length > 8 << 20)
                     return null;
-                using (var from = new MemoryStream(File.ReadAllBytes(file))) // (the file isn't kept open: the mod can be moved or updated)
+                return Picture(File.ReadAllBytes(file), size, size); // (the file isn't kept open: the mod can be moved or updated)
+            }
+            catch { return null; }
+        }
+
+        // a picture that fills that size, its edges cut
+        public static Bitmap Picture(byte[] file, int width, int height)
+        {
+            try
+            {
+                using (var from = new MemoryStream(file))
                 using (var src = Image.FromStream(from, false, false))
                 {
                     if (src.Width > 4096 || src.Height > 4096)
                         return null;
-                    var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-                    float k = Math.Max((float)size / src.Width, (float)size / src.Height);
+                    var b = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                    float k = Math.Max((float)width / src.Width, (float)height / src.Height);
                     using (var g = Graphics.FromImage(b))
                     {
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        g.DrawImage(src, (size - src.Width * k) / 2, (size - src.Height * k) / 2, src.Width * k, src.Height * k);
+                        g.DrawImage(src, (width - src.Width * k) / 2, (height - src.Height * k) / 2, src.Width * k, src.Height * k);
                     }
                     return b;
                 }
@@ -292,7 +306,7 @@ namespace CsnzLauncher
         public static Dictionary<string, string> MapFiles(string game)
         {
             var maps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in All(game).Where(m => m.On))
+            foreach (var m in All(game).Where(m => m.Active))
             {
                 var dir = Path.Combine(m.Folder, "maps");
                 if (Directory.Exists(dir))

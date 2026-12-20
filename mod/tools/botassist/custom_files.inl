@@ -62,6 +62,32 @@ static const std::string& ModsRootDir()
     return root;
 }
 
+// whether a folder of the Mods folder is in use: the ones turned off start with "_", but for those that are on for this session
+// only (a room's, launcher/SessionMods.cs), listed in Bin\botassist_mods_session.txt, one a line
+static bool ModFolderOn(const char* name)
+{
+    if (name[0] != '.' && name[0] != '_')
+        return true;
+    static const std::string session = [] {
+        std::string all = "\n";
+        FILE* f = nullptr;
+        if (fopen_s(&f, (std::string(g_dir) + "botassist_mods_session.txt").c_str(), "rb") || !f)
+            return all;
+        char line[600];
+        while (fgets(line, sizeof(line), f))
+        {
+            line[strcspn(line, "\r\n")] = 0;
+            wchar_t wide[300];
+            char own[600];
+            if (*line && MultiByteToWideChar(CP_UTF8, 0, line, -1, wide, 300) && WideCharToMultiByte(CP_ACP, 0, wide, -1, own, sizeof(own), nullptr, nullptr))
+                all += std::string(own) + "\n";
+        }
+        fclose(f);
+        return all;
+    }();
+    return name[0] == '_' && session.find("\n" + std::string(name) + "\n") != std::string::npos;
+}
+
 static void MountCustomMods(void* fs)
 {
     if (InterlockedCompareExchange(&g_customMounted, 1, 0) != 0)
@@ -103,7 +129,7 @@ static std::vector<std::string> ModFolders()
     if (h == INVALID_HANDLE_VALUE)
         return mods;
     do
-        if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && f.cFileName[0] != '.' && f.cFileName[0] != '_' && !strchr(f.cFileName, '?'))
+        if ((f.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && ModFolderOn(f.cFileName) && !strchr(f.cFileName, '?'))
             mods.push_back(root + f.cFileName);
     while (FindNextFileA(h, &f));
     FindClose(h);

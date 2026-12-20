@@ -63,7 +63,8 @@ namespace CsnzLauncher
             try
             {
                 TellGame(game, log);
-                var mods = All(game).Where(m => m.On).ToList();
+                var mods = All(game).Where(m => m.Active).ToList();
+                WriteActive(game, mods, log);
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
                 // nothing changed since the last time?
@@ -112,10 +113,24 @@ namespace CsnzLauncher
             }
         }
 
+        // what this PC's rooms say their host plays with (the server's roommods.cpp). Not the mods that only have music: nobody else
+        // hears it
+        static void WriteActive(string game, List<Mod> mods, Logger log)
+        {
+            try
+            {
+                var ids = Catalog.Load(game).GroupBy(kv => kv.Value.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
+                    .Select(m => (object)new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }).ToList();
+                File.WriteAllText(Path.Combine(Paths.ServerBin, "Data", "ActiveMods.json"), MiniJson.Serialize(list), new UTF8Encoding(false));
+            }
+            catch (Exception ex) { log("This PC's rooms can't say which mods are on (" + ex.Message + ")."); }
+        }
+
         // "Restore the original game": our files out of Data (the Mods folder itself is the player's and stays)
         public static void Remove(string game)
         {
-            foreach (var f in new[] { NarFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt") })
+            foreach (var f in new[] { NarFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt"), Path.Combine(game, "Bin", "botassist_mods_session.txt") })
                 try { if (File.Exists(f)) File.Delete(f); } catch { }
         }
 

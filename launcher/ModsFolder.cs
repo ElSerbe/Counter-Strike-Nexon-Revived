@@ -148,6 +148,16 @@ namespace CsnzLauncher
                 log("The mods' folder isn't there: " + dir + ". The game starts without mods.");
             try { File.WriteAllText(Path.Combine(game, "Bin", "botassist_mods_folder.txt"), Full(dir), new UTF8Encoding(false)); }
             catch (Exception ex) { log("The game couldn't be told where the mods are (" + ex.Message + ")."); }
+            // and which of the ones turned off are on for this session
+            var session = Path.Combine(game, "Bin", "botassist_mods_session.txt");
+            try
+            {
+                if (Session.Count > 0)
+                    File.WriteAllLines(session, Session.Select(n => "_" + n), new UTF8Encoding(false));
+                else if (File.Exists(session))
+                    File.Delete(session);
+            }
+            catch (Exception ex) { log("The game couldn't be told of the room's mods (" + ex.Message + ")."); }
         }
     }
 

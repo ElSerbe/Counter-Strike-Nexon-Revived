@@ -1180,12 +1180,15 @@ namespace CsnzLauncher
             log("Online bridge stopped.");
         }
 
-        public static void WaitForGame()
+        public static void WaitForGame(Action each = null)
         {
             for (int i = 0; i < 60 && !GameRunning(); i++)
                 Thread.Sleep(1000);
             while (GameRunning())
-                Thread.Sleep(2000);
+            {
+                each?.Invoke();
+                Thread.Sleep(1000);
+            }
         }
     }
 

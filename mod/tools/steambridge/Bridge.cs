@@ -1166,7 +1166,8 @@ namespace SteamBridge
                         { "vid", FirstVirtualRoom + (h.Port - FirstTunnelPort) * 100 + rid % 100 },
                         { "rid", rid }, { "port", h.Port }, { "host", h.Name ?? "" }, { "hostID", h.SteamID.ToString() }, { "version", h.Version ?? "" }, { "entry", r["entry"] },
                         { "ping", h.PingMs < 0 ? -1 : (int)Math.Round(h.PingMs) }, { "route", h.Route }, { "tag", LinkTag(h) },
-                        { "via", h.Via == Transport.Lan ? "lan" : h.Via == Transport.Cloud ? "online" : "steam" } });
+                        { "via", h.Via == Transport.Lan ? "lan" : h.Via == Transport.Cloud ? "online" : "steam" },
+                        { "mods", r.TryGetValue("mods", out var mods) ? mods : null } }); // (the host's mods: the server's RoomMods)
                 }
             WriteJson("RemoteRooms.json", new Dictionary<string, object> { { "rooms", rooms } });
         }
