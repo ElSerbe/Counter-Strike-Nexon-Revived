@@ -63,6 +63,15 @@ namespace CsnzLauncher
             File.WriteAllText(Path.Combine(dir, "README.txt"), Readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
             // the examples, once and turned off (the patcher leaves them in Bin; whoever deletes them doesn't get them again)
             string from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json"), given = Path.Combine(dir, ".examples");
+            if (File.Exists(from) && File.Exists(given))
+                try
+                {
+                    // an earlier version's, that nobody has changed: the new one
+                    var mine = GivenExamples(game);
+                    if (mine != null && TextHash(Path.Combine(mine.Folder, "mod.json")) != TextHash(from))
+                        File.Copy(from, Path.Combine(mine.Folder, "mod.json"), true);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
             if (!File.Exists(from) || File.Exists(given))
                 return;
             if (!Directory.Exists(Path.Combine(dir, "Examples")) && !Directory.Exists(Path.Combine(dir, "_Examples")))
@@ -71,6 +80,37 @@ namespace CsnzLauncher
                 File.Copy(from, Path.Combine(dir, "_Examples", "mod.json"));
             }
             File.WriteAllText(given, "");
+        }
+
+        // the mod.json of the examples the launcher has given until now (their text's SHA-256, with \n)
+        static readonly string[] OldExamples =
+        {
+            "87fc61a9469b3754a70f458d96ceedd1a1a2deb18fe385a49818ea16733c6822", "9d59076caac6ad210b410e2d5a27a680a4b4ec70afe8b04ff796a9387f832fde",
+            "9ed3018260b24bc75b66d1795be6f573b36e46ab7785f1f1cdf54b6c130b7d1d",
+        };
+
+        static string TextHash(string file)
+        {
+            var text = new UTF8Encoding(false).GetBytes(File.ReadAllText(file).Replace("\r\n", "\n"));
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(text)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // the examples the launcher gave, while they are as it gave them (null: changed or deleted)
+        public static Mod GivenExamples(string game)
+        {
+            var from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json");
+            foreach (var on in new[] { true, false })
+            {
+                var dir = Path.Combine(Folder(game), on ? "Examples" : "_Examples");
+                var json = Path.Combine(dir, "mod.json");
+                if (!File.Exists(json) || Directory.GetFileSystemEntries(dir).Length != 1)
+                    continue;
+                var hash = TextHash(json);
+                if (OldExamples.Contains(hash) || (File.Exists(from) && hash == TextHash(from)))
+                    return new Mod { Folder = dir, Name = "Examples", On = on };
+            }
+            return null;
         }
 
         public static string Create(string game, string name)
@@ -415,7 +455,14 @@ namespace CsnzLauncher
                 if (!found.Any(f => IsRoot(f.Split('/')[0]) || f == "mod.json" || f.EndsWith(".wad", StringComparison.OrdinalIgnoreCase)))
                     throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."));
                 var title = "";
-                try { title = Str(ReadInfo(Path.Combine(part, "mod.json")), "name", 60); } catch { }
+                bool off = false; // "startsOff": true: its author wants it turned off until the player turns it on (the examples)
+                try
+                {
+                    var info = ReadInfo(Path.Combine(part, "mod.json"));
+                    title = Str(info, "name", 60);
+                    off = info.TryGetValue("startsOff", out var o) && o is bool b && b;
+                }
+                catch { }
                 if (title.Length == 0)
                 {
                     title = folder ? new DirectoryInfo(file).Name : Path.GetFileNameWithoutExtension(file);
@@ -427,6 +474,8 @@ namespace CsnzLauncher
                 lock (Gate)
                 {
                     dir = old != null ? old.Folder : FreeFolder(game, title);
+                    if (old == null && off)
+                        dir = Path.Combine(Path.GetDirectoryName(dir), "_" + Path.GetFileName(dir));
                     if (old == null)
                         Directory.Move(part, dir);
                     else

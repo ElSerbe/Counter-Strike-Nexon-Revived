@@ -175,7 +175,7 @@ namespace CsnzLauncher
                 {
                     Mods.EnsureFolder(game);
                     var all = Load(game);
-                    var old = all.TryGetValue(e.Id, out var g) ? Find(game, g) : null;
+                    var old = all.TryGetValue(e.Id, out var g) ? Find(game, g) : e.Id == "examples" ? Mods.GivenExamples(game) : null; // (not twice)
                     var mod = Mods.Install(game, temp, log, old);
                     all[e.Id] = new Got { Folder = Path.GetFileName(mod.Folder).TrimStart('_'), Sha256 = e.Sha256, Follow = true };
                     Save(game, all);

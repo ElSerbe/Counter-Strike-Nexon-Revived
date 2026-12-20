@@ -69,6 +69,7 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
       "gun": {
         "damage": 1.2,        // times the carrier's
         "zombieDamage": 1.5,  // and times this against zombies
+        "balancedDamage": 1.2,// instead of zombieDamage, in rooms with the weapon balance on (see Damage to zombies)
         "rate": 1.1,          // shots a second, times the carrier's
         "recoil": 0.8,        // the kick, times the carrier's
         "magazine": 40        // bullets (0: the carrier's)
@@ -87,7 +88,7 @@ Without a "shot", the game plays the carrier's animations by their number, so th
 
 With `"shot"` a gun fires something of your own instead of bullets, on the left button. `"altShot"` is the same on the right button. With only an `"altShot"`, the gun keeps its bullets: a rifle with a grenade launcher.
 
-A gun with a `"shot"` can use any view model: its animations are found by name (`idle`, `draw`, `shoot...`, `reload`). When yours have other names, write them: `"idle"`, `"draw"` and `"reload"` in the weapon, `"animations": ["fire1", "fire2"]` in the shot. `"gun"` then uses only `"magazine"`, `"damage"`, `"zombieDamage"` and `"reloadTime"` (seconds; 0: what the animation lasts).
+A gun with a `"shot"` can use any view model: its animations are found by name (`idle`, `draw`, `shoot...`, `reload`). When yours have other names, write them: `"idle"`, `"draw"` and `"reload"` in the weapon, `"animations": ["fire1", "fire2"]` in the shot. `"gun"` then uses only `"magazine"`, `"damage"`, `"zombieDamage"`, `"balancedDamage"` and `"reloadTime"` (seconds; 0: what the animation lasts).
 
 **All types**
 
@@ -95,9 +96,11 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 |---|---|
 | `type` | `projectile`, `beam` or `flame` |
 | `damage` | of each hit, or of the blast |
+| `zombieDamage`, `balancedDamage` | optional: see Damage to zombies |
 | `rate` | seconds between shots |
 | `automatic` | `false`: one shot for each click |
 | `ammo` | bullets of the magazine each shot takes |
+| `rounds` | only in `altShot`: how many it carries apart from the magazine, which then isn't used. Full again in each life and round, and when ammunition is bought |
 | `count`, `spread` | how many at once (up to 16), and how many degrees they open |
 | `kick` | how much the view jumps |
 | `sounds` | one at random |
@@ -132,7 +135,7 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 | `visible` | `false`: not seen, for the pellets of a shotgun |
 | `radius` | more than 0: a blast where it ends |
 
-**`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees; `model` is the sprite of its fire.
+**`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees. Its fire is the one of the game's flamethrower, always the same length; with a `model` (a `.spr`) it's puffs of that sprite, as long as `range`. `sounds` goes on while it burns and `endSounds` is for when it goes out.
 
 **Grenades**: with `"carrier": "hegrenade"`, the throw is the game's and `"shot"` (a `projectile`) is what flies. Its `speed` and `lift` aren't used, since the arm throws it. A cluster grenade:
 
@@ -150,6 +153,21 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 ```
 
 For a banana bomb, make `split` as strong as the grenade itself, with a lot of `bounce`.
+
+## Damage to zombies
+
+All of this is optional. With nothing written, a weapon does to zombies the same `damage` as to people.
+
+| Setting | In a `"shot"` | In `"gun"` |
+|---|---|---|
+| `zombieDamage` | the damage of each hit to zombies and monsters, instead of `damage` | multiplies the damage to them |
+| `balancedDamage` | the same, in rooms with the **weapon balance** option on | the same, instead of `zombieDamage` |
+
+The weapon balance is an option of the zombie modes' rooms that evens out the damage of the weapons of each kind. Without a `balancedDamage` it decides for your weapon too: a gun with bullets gets what its carrier gets, and one with a `"shot"` is worked out from its damage and its `rate`. With one, that is your weapon's damage. In both cases zombies with a lot of health take more and bosses less, as from every weapon with that option on.
+
+```json
+"shot": { "type": "projectile", "damage": 320, "zombieDamage": 1500, "balancedDamage": 2200 }
+```
 
 ## Scripts
 
