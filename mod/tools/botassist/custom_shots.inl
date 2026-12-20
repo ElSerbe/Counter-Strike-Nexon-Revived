@@ -31,6 +31,17 @@ struct CsShot
     std::vector<int> anims; // the view model's, for this map
     int frames = 0;         // a sprite's
     bool sprite = false;
+    // the damage to zombies, when it isn't the same: "zombieDamage", and "balancedDamage" with the room's weapon balance on
+    float zombieDamage = -1, balancedDamage = -1;
+    int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
+    std::vector<std::string> endSounds; // a flame's, when it stops
+    int endAnim = -1;
+    unsigned short flame = 0; // the game's own flamethrower event (0: puffs of "model")
+    // for the weapon balance (CsBalance): the kind of gun it's fired by (weapon_balance.inl's group, 0: never scaled), its
+    // damage a second to zombies, and whether the author gave the damage with the balance on
+    int group = 0;
+    float dps = 0;
+    bool fixed = false;
 };
 typedef std::shared_ptr<CsShot> CsShotPtr;
 
@@ -48,6 +59,19 @@ struct CsObject
     void* target;
 };
 static std::vector<CsObject> g_csObjects;
+
+// the shot whose damage is being dealt now
+static const CsShot* g_csNow = nullptr;
+static const CsShot* CsNow()
+{
+    return g_csNow;
+}
+struct CsDealing
+{
+    const CsShot* was;
+    CsDealing(const CsShot* s) : was(g_csNow) { g_csNow = s; }
+    ~CsDealing() { g_csNow = was; }
+};
 
 static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_guns.inl
 
@@ -77,6 +101,12 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     }
     bool flame = s->type == CS_FLAME, beam = s->type == CS_BEAM;
     s->damage = CsNum(*j, "damage", flame ? 8.0f : beam ? 30.0f : 80.0f, 0, 20000);
+    s->zombieDamage = CsNum(*j, "zombieDamage", -1, -1, 20000);
+    s->balancedDamage = CsNum(*j, "balancedDamage", -1, -1, 20000);
+    s->fixed = s->balancedDamage >= 0;
+    if (s->damage <= 0 && (s->zombieDamage > 0 || s->balancedDamage > 0))
+        s->damage = 0.01f; // (nothing to people, something to zombies: what CsFactor multiplies)
+    s->rounds = (int)CsNum(*j, "rounds", 0, 0, 100);
     s->radius = CsNum(*j, "radius", beam || flame ? 0.0f : 150.0f, 0, 800);
     s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
     s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);
@@ -118,6 +148,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->visible = CsFlag(*j, "visible", true);
     s->trail = CsFlag(*j, "trail", false);
     s->sounds = CwStrings(j->get("sounds"));
+    s->endSounds = CwStrings(j->get("endSounds"));
     s->explodeSounds = CwStrings(j->get("explodeSounds"));
     s->bounceSounds = CwStrings(j->get("bounceSounds"));
     s->animations = CwStrings(j->get("animations"));
@@ -132,6 +163,23 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
                 s->split->count = 1;
         }
     return s;
+}
+
+// The fire of the game's own flamethrower: client.dll's event "flamethrower" (0x0258ba50: a puff from the muzzle and its light),
+// which its weapon registers at each map (mp.dll 0x110359d0). Asked for again it gives the same number
+static unsigned short CsFlameEvent()
+{
+    static const DWORD MP_PRECACHE_EVENT = 0x121d3c58;
+    typedef unsigned short (*PrecacheEventFn)(int type, const char* name);
+    __try
+    {
+        PrecacheEventFn fn = *(PrecacheEventFn*)(MP_PRECACHE_EVENT + g_mpDelta);
+        return fn ? fn(1, "flamethrower") : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
 }
 
 // check: what the game's files don't have is taken off (the map's first precache); false: nothing left to fire
@@ -155,7 +203,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
         }
         if (s->sprite && GameFileRead(s->model.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4))
             s->frames = (std::max)(1, *(const int*)(head.data() + 28));
-        for (auto* list : { &s->sounds, &s->explodeSounds, &s->bounceSounds })
+        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds })
             for (size_t k = 0; k < list->size();)
                 if (GameFileExists(("sound/" + (*list)[k]).c_str()))
                     k++;
@@ -164,10 +212,11 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
                     Log("custom shots: '%s': sound/%s isn't in the game's files", id.c_str(), (*list)[k].c_str());
                     list->erase(list->begin() + k);
                 }
+        s->flame = s->type == CS_FLAME && s->model == "sprites/flame_puff01.spr" ? CsFlameEvent() : 0;
     }
     if (!s->model.empty())
         model(CwIntern(s->model));
-    for (auto* list : { &s->sounds, &s->explodeSounds, &s->bounceSounds })
+    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds })
         for (auto& x : *list)
             sound(CwIntern(x));
     if (s->split && !CsPrecache(s->split.get(), id, model, sound, check))
@@ -197,6 +246,20 @@ static void CsFace(unsigned char* v, V3 vel)
     ang[2] = 0;
 }
 
+// a sprite's entity, by the factory whose sprites are seen for sure (scifi_weapons.inl, SfFxSpawn)
+static void* CsSpriteTarget(V3 at, const char* model)
+{
+    float o[3] = { at.x, at.y, at.z }, zero[3] = { 0, 0, 0 };
+    unsigned char* obj = (unsigned char*)((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))("info_target", o, zero, nullptr, 0);
+    unsigned char* pev = obj && Readable(obj, 12) ? *(unsigned char**)(obj + 8) : nullptr;
+    void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+    if (!edict || !PrivateOf(edict))
+        return nullptr;
+    (*(SfSetModelFn*)(MP_SET_MODEL + g_mpDelta))(edict, model);
+    ((SgSetOriginFn)(SG_UTIL_SETORIGIN + g_mpDelta))(pev, o);
+    return edict;
+}
+
 static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bool puff)
 {
     if (s->model.empty())
@@ -207,7 +270,7 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
             SgKill(g_csObjects[0].edict);
         g_csObjects.erase(g_csObjects.begin());
     }
-    void* e = SgSpawnTarget(at, CwIntern(s->model));
+    void* e = s->sprite ? CsSpriteTarget(at, CwIntern(s->model)) : SgSpawnTarget(at, CwIntern(s->model));
     if (!e)
         return false;
     unsigned char* v = Vars(e);
@@ -263,6 +326,7 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
 {
     bool was = g_cgOwnDamage;
     g_cgOwnDamage = own || was;
+    CsDealing dealing(s.get());
     float scale = s->explosion >= 0 ? s->explosion : s->radius > 0 ? (std::max)(5.0f, (std::min)(40.0f, s->radius / 8)) : 0.0f;
     float p[3] = { at.x, at.y, at.z };
     if (scale >= 1)
@@ -299,6 +363,7 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
     right = l > 0.01f ? right * (1.0f / l) : V3{ 0, 0, 0 };
     V3 muzzle = own || thrown ? from : from + dir * 20.0f + right * 5.0f - V3{ 0, 0, 5 };
     int n = s->type == CS_FLAME ? 1 : s->count;
+    CsDealing dealing(s.get());
     for (int k = 0; k < n; k++)
     {
         TraceResult tr;
@@ -364,6 +429,14 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
             !(F<int>(Vars(tr.pHit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
             CsHurt(owner, tr.pHit, *s); // a crate, a door...
         g_cgOwnDamage = was;
+        if (s->flame && !own)
+        {
+            PlaybackEventFn play = *(PlaybackEventFn*)(MP_PLAYBACK_EVENT + g_mpDelta);
+            const float* zero = (const float*)(MP_VEC3_ORIGIN + g_mpDelta);
+            if (play) // (flags 0: to its owner too, whose client plays nothing by itself)
+                play(0, owner, s->flame, 0.0f, zero, zero, 0, 0, 0, 0, 0, 0);
+            continue;
+        }
         float reach = (std::max)(30.0f, s->range * tr.flFraction);
         CsSpawn(owner, s, muzzle, CsSpread(dir, s->spread * 0.4f) * (reach / 0.45f), own, true);
     }
@@ -489,6 +562,7 @@ static void SafeCsFrame()
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
         g_cgOwnDamage = false;
+        g_csNow = nullptr;
         static int faults = 0;
         if (faults++ < 5)
             Log("custom shots: exception 0x%08lX in the frame (ignored)", GetExceptionCode());

@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>This room's mods</title>
+<link rel="stylesheet" href="../bots/bots.css">
+<link rel="stylesheet" href="mods.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>This room's mods</h1>
+  <div class="gap"></div>
+  <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
+</header>
+<main class="rm-main">
+  <section class="rm-card">
+    <h2 id="lead"></h2>
+    <p id="help"></p>
+    <div id="list" class="rm-list"></div>
+    <p id="warn" class="rm-warn hidden"></p>
+    <div id="bar" class="rm-bar hidden"><i></i></div>
+    <p id="status" class="rm-status"></p>
+    <div class="rm-buttons">
+      <button id="get" class="cta" type="button">Download and enter</button>
+      <button id="join" class="rm-btn" type="button">Enter without them</button>
+      <button id="cancel" class="rm-btn" type="button">Cancel</button>
+    </div>
+  </section>
+</main>
+<script src="mods.js"></script>
+</body>
+</html>

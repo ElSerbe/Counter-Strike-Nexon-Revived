@@ -211,6 +211,8 @@ map; you get your own copy to change.
 - Ten classic maps in blocks, at their real size: Dust, Dust 2, Inferno, Aztec, Nuke, Train, Italy, Office, Assault and
   Militia. The launcher makes them on your PC from your own game files the first time you press Play, which takes a
   minute or two in the background.
+- Nexon's own: 78 Studio maps its team made, and 66 of them can be played as they are. The launcher downloads them from
+  archive.org (2 MB) in the background the first time you press Play.
 - Any other map of the game: open it in the navigation mesh editor and press **To Studio**.
 
 Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
@@ -285,7 +287,7 @@ more, four of them are drawn at random for each round.
 
 ### Mods: your own maps, music and weapons
 
-Every folder in `<game>\Mods` is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
+Every folder in `Mods` (next to the launcher, or where you choose: **Mods > Mods folder...**) is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
 `gfx`, texture files (`.wad`) and a `mod.json` with its name, its [weapons](mod/tools/botassist/mods/README.md) and its
 maps' options. The launcher's **Mods** button (under Logs) opens the mods window: every mod with its icon, author, dates and
 labels for what it adds. It installs a mod from a file (a `.csnzmod`, or a `.zip` with a Counter-Strike 1.6 map), turns mods
@@ -300,10 +302,16 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
   template (team map, Human Scenario or Zombie Scenario), compiles a `.map` into one of your mods with the compile tools you
   put in `<game>\MapEditor\tools` (VHLT, for example; not included), and says what a map still lacks.
   [The mapping guide](mod/tools/hammer/MAPPING.md) explains it all, with what each mode needs and the tables of waves.
-- **Mods by other players**: **Mods > Get more mods** has the ones players share. Getting a mod subscribes you
+- **Mods by other players**: **Mods > Get more mods** has the ones players share on
+  [GameBanana](https://gamebanana.com/games/26744), by kind, date, downloads or likes. Getting a mod subscribes you
   to it, so the launcher installs its new versions when it opens. To share yours, follow
   [the guide](https://github.com/ItsYuriil/csnz-revived-mods/blob/main/GUIDE.md).
-- A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mod.
+- A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mods: when you enter
+  a room whose host has some you don't, the game says which and offers to get them. The launcher downloads them into your Mods
+  folder, starts the game again and takes you to the room; they stay on for that session only.
+- The host's own mods, the ones that aren't on GameBanana, can come straight from their PC (200 MB at most, 40 MB through the
+  online lobby). **Nobody has checked those**, so each one is a box you tick only if you trust the host. Only a mod's kinds of
+  file are taken, never a program. A host who doesn't want to give theirs turns it off at the bottom of the Mods window.
 
 ### Navigation mesh editor
 

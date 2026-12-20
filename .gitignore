@@ -100,6 +100,8 @@ mod/server/CSNZ_Server/bin/Data/Studio/resources/*
 !mod/server/CSNZ_Server/bin/Data/Studio/resources/tmpl_*.vxl
 # made on each PC from the game's own maps (launcher/StudioSamples.cs): never shipped
 mod/server/CSNZ_Server/bin/Data/Studio/resources/tmpl_game_*.vxl
+# Nexon's own Studio maps, downloaded on each PC (launcher/StudioNexon.cs): never shipped
+mod/server/CSNZ_Server/bin/Data/Studio/resources/tmpl_nx_*.vxl
 
 # Claude Code settings of this PC
 .claude/
@@ -121,6 +123,15 @@ mod/server/CSNZ_Server/bin/Data/WeaponAscendState.json
 /launcher-nav.txt
 # Scenario TX: the players' levels, gold and items
 mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*
+# the player's mods, next to the launcher
+/Mods/
 # Local derived weapon effects from the player's game files
 /mod/tools/botassist/botassist_models/
 /mod/tools/botassist/botassist_tables/
+# which mods are on, and a room's (launcher/SessionMods.cs, roommods.cpp)
+mod/server/CSNZ_Server/bin/Data/ActiveMods.json
+mod/server/CSNZ_Server/bin/Data/SessionMods*.json
+mod/server/CSNZ_Server/bin/Data/PendingJoin.json
+mod/server/CSNZ_Server/bin/Data/ModGet*.json
+mod/server/CSNZ_Server/bin/Data/ModShare/
+mod/server/CSNZ_Server/bin/Data/ModIn/

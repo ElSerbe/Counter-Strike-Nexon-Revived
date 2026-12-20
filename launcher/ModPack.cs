@@ -62,7 +62,9 @@ namespace CsnzLauncher
         {
             try
             {
-                var mods = All(game).Where(m => m.On).ToList();
+                TellGame(game, log);
+                var mods = All(game).Where(m => m.Active).ToList();
+                WriteActive(game, mods, log);
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
                 // nothing changed since the last time?
@@ -111,10 +113,24 @@ namespace CsnzLauncher
             }
         }
 
+        // what this PC's rooms say their host plays with (the server's roommods.cpp). Not the mods that only have music: nobody else
+        // hears it
+        static void WriteActive(string game, List<Mod> mods, Logger log)
+        {
+            try
+            {
+                var ids = Catalog.Load(game).GroupBy(kv => kv.Value.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
+                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
+                    .Select(m => new KeyValuePair<Dictionary<string, object>, Mod>(new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }, m)).ToList();
+                SessionMods.Share(game, list, ShareOwn, log);
+            }
+            catch (Exception ex) { log("This PC's rooms can't say which mods are on (" + ex.Message + ")."); }
+        }
+
         // "Restore the original game": our files out of Data (the Mods folder itself is the player's and stays)
         public static void Remove(string game)
         {
-            foreach (var f in new[] { NarFile(game), StampFile(game) })
+            foreach (var f in new[] { NarFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt"), Path.Combine(game, "Bin", "botassist_mods_session.txt") })
                 try { if (File.Exists(f)) File.Delete(f); } catch { }
         }
 
@@ -231,7 +247,7 @@ namespace CsnzLauncher
         }
 
         // what the launcher's Map Editor says of a map (.bsp) before anyone plays it
-        public static List<string> CheckMap(string file)
+        public static List<string> CheckMap(string file, string game = null)
         {
             var wrong = new List<string>();
             var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
@@ -255,8 +271,10 @@ namespace CsnzLauncher
                 wrong.Add("only one team has places to spawn: just Deathmatch can be played in it");
             if (count("light") + count("light_environment") + count("light_spot") == 0)
                 wrong.Add("it has no lights: it will be either pitch black or fully bright");
-            if (!File.Exists(Path.ChangeExtension(file, ".nav")) && !File.Exists(Path.Combine(Path.GetDirectoryName(file), "..", "..", "..", "Bin", "botassist_nav", name + ".nav")))
-                wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it (Navigation mesh editor)");
+            if (Reach(file) > 4096)
+                wrong.Add("it reaches " + Reach(file) + " units from the centre, and the game's own maps stay within 4096: what's further may look wrong. Make what's around it smaller (the sky, the far ground, the water)");
+            if (!File.Exists(Path.ChangeExtension(file, ".nav")) && (game == null || !File.Exists(Path.Combine(game, "Bin", "botassist_nav", name + ".nav"))))
+                wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it, and the zombie modes don't have where to put players and boxes but by the starting points (Navigation mesh editor)");
             return wrong;
         }
 
@@ -342,6 +360,23 @@ namespace CsnzLauncher
             size = BitConverter.ToInt32(head, 8);
             if (at < 124 || size < 0 || (long)at + size > f.Length)
                 throw new Exception("the file is damaged");
+        }
+
+        // how far from the centre the map goes: the box of its world, the first record of its last lump
+        static int Reach(string bsp)
+        {
+            using (var f = new BinaryReader(File.OpenRead(bsp)))
+            {
+                f.BaseStream.Position = 4 + 8 * 14;
+                int at = f.ReadInt32(), size = f.ReadInt32();
+                if (at < 124 || size < 64 || (long)at + size > f.BaseStream.Length)
+                    return 0;
+                f.BaseStream.Position = at;
+                float far = 0;
+                for (int i = 0; i < 6; i++)
+                    far = Math.Max(far, Math.Abs(f.ReadSingle()));
+                return far < 1e6f ? (int)far : 0;
+            }
         }
 
         public static string EntitiesOf(string bsp) => Entities(new Item { Source = bsp });

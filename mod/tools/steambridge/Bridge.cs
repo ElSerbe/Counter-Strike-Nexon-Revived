@@ -41,7 +41,7 @@ using System.Web.Script.Serialization;
 
 namespace SteamBridge
 {
-    class Bridge
+    partial class Bridge
     {
         const string Tag = "csnzor", Protocol = "1";
         const byte Open = 1, Data = 2, Close = 3, Hello = 4, Udp = 5, Mail = 6, Studio = 7, Ping = 8, Pong = 9;
@@ -630,6 +630,8 @@ namespace SteamBridge
                 }
                 if (stopBridge)
                     break;
+                lock (Steam.Lock)
+                    ModTick(); // a room host's own mods (ModShare.cs)
                 ReadLoopback();
                 if (lan != null)
                     lan.Signal.WaitOne(5);
@@ -1166,7 +1168,8 @@ namespace SteamBridge
                         { "vid", FirstVirtualRoom + (h.Port - FirstTunnelPort) * 100 + rid % 100 },
                         { "rid", rid }, { "port", h.Port }, { "host", h.Name ?? "" }, { "hostID", h.SteamID.ToString() }, { "version", h.Version ?? "" }, { "entry", r["entry"] },
                         { "ping", h.PingMs < 0 ? -1 : (int)Math.Round(h.PingMs) }, { "route", h.Route }, { "tag", LinkTag(h) },
-                        { "via", h.Via == Transport.Lan ? "lan" : h.Via == Transport.Cloud ? "online" : "steam" } });
+                        { "via", h.Via == Transport.Lan ? "lan" : h.Via == Transport.Cloud ? "online" : "steam" },
+                        { "mods", r.TryGetValue("mods", out var mods) ? mods : null } }); // (the host's mods: the server's RoomMods)
                 }
             WriteJson("RemoteRooms.json", new Dictionary<string, object> { { "rooms", rooms } });
         }
@@ -1388,6 +1391,9 @@ namespace SteamBridge
                     break;
                 case Studio:
                     HandleStudio(peer, msg);
+                    break;
+                case ModFile:
+                    HandleMod(peer, msg); // ModShare.cs
                     break;
                 case Open:
                 {

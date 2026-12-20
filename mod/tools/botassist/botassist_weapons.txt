@@ -719,7 +719,6 @@
 9692 11 4127 ; dualswordzhc
 9693 1 733 ; gunkatazhc
 9709 11 4128 ; divinespearex
-9710 3 734 ; dualuziw
 9714 5 735 ; buffm249zhc
 9876 11 4129 ; divinespearexle
 9882 1 738 ; backfliphg1

@@ -547,7 +547,7 @@ namespace CsnzLauncher
                 DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Mods");
                 return;
             }
-            using (var f = new ModsForm(g, Log))
+            using (var f = new ModsForm(g, settings, Log))
                 f.ShowDialog(this);
         }
 
@@ -569,6 +569,7 @@ namespace CsnzLauncher
             if (on)
                 ShowNews(false);
             updateButton.Enabled = playButton.Enabled = moreButton.Enabled = patchButton.Enabled = picturesButton.Enabled = modsButton.Enabled = mapButton.Enabled = !on;
+            playButton.Enabled = !on || Runner.SeveralGames(settings.LaunchArgs); // (-nomutex: another game while one is open)
             UseWaitCursor = on;
         }
 
@@ -1386,7 +1387,44 @@ namespace CsnzLauncher
         // ------------------------------------------------------------ play
         async void PlayClicked() => await PlayAsync();
 
+        // a room's mods asked for in the game (SessionMods.cs): it starts again with them
         async Task<bool> PlayAsync()
+        {
+            if (Runner.SeveralGames(settings.LaunchArgs) && Runner.GameRunning() && Runner.Listening(Runner.ServerPort))
+            {
+                PlayAnother();
+                return false;
+            }
+            if (busy)
+                return false;
+            SessionMods.Clear();
+            bool played = await PlayOnce();
+            while (played && SessionMods.Again)
+            {
+                SessionMods.Again = false;
+                played = await PlayOnce();
+            }
+            SessionMods.Clear();
+            return played;
+        }
+
+        // -nomutex in the launch options and a game already open: one more, on the server that's running (each with its own
+        // character). Nothing else is touched: the game's files are in use. The server closes with the last game.
+        void PlayAnother()
+        {
+            try
+            {
+                Log("Opening another game (-nomutex): choose a different character in it.");
+                Runner.StartGame(settings.GamePath, Log, settings.GameLanguage, settings.LaunchArgs);
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                DarkBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
+
+        async Task<bool> PlayOnce()
         {
             if (busy)
                 return false;
@@ -1430,6 +1468,7 @@ namespace CsnzLauncher
             music.FadeOut();
             Process server = null, bridge = null;
             bool crashed = false;
+            string fatal = null; // the engine's own error, if it stopped with one
             bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
             var playStart = DateTime.Now;
@@ -1456,20 +1495,25 @@ namespace CsnzLauncher
                     Log("A local server from before is still open but doesn't answer: closing it and starting a new one.");
                     Runner.CloseServers(Log);
                 }
+                Mods.ShareOwn = settings.ShareOwnMods && (online || lan);
                 Mods.Pack(game, Log);                      // the player's mods (<game>\\Mods) for the game and the server
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
                     server = Runner.StartServer(Log, verbose, game);
                 StudioSamples.MakeInBackground(game, Log); // (once: the game's classic maps as samples for new Studio maps)
+                StudioNexon.GetInBackground(Log);          // (once: Nexon's own Studio maps, from archive.org)
                 if (online || lan)
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
                     Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
-                    Runner.WaitForGame();
-                    crashed = ReportForm.GameCrashed(game);
-                    Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
+                    Runner.WaitForGame(() => SessionMods.Look(game, Log));
+                    fatal = SessionMods.Again ? null : ReportForm.FatalError(game, playStart);
+                    crashed = !SessionMods.Again && (fatal != null || ReportForm.GameCrashed(game));
+                    if (fatal != null)
+                        Log("The game stopped with an error: " + fatal);
+                    else Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
                     Leftovers.CloseAfterGame(game, Log); // (a helper left over keeps Steam showing the game as running)
                 }
                 finally
@@ -1483,6 +1527,8 @@ namespace CsnzLauncher
                     }
                 }
             });
+            if (SessionMods.Again)
+                return played;
             WindowState = FormWindowState.Normal;
             Activate();
             if (!crashed)
@@ -1493,7 +1539,7 @@ namespace CsnzLauncher
             if (crashed)
             {
                 BuildLogs();
-                using (var f = new ReportForm(game, true))
+                using (var f = new ReportForm(game, true, fatal))
                     f.ShowDialog(this);
             }
             return played;

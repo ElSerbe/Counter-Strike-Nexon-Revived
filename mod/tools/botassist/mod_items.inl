@@ -247,6 +247,24 @@ static bool MiGuard(void (*fn)(void*, const char*, MiDeal&), void (*after)(MiDea
     }
 }
 
+// a person's purchases in the log: what was asked, whether it was sold, what they carry after it
+static void MiTell(void* player, const char* cmd, int r)
+{
+    __try
+    {
+        unsigned char* pev = *(unsigned char**)((unsigned char*)player + 8);
+        void* e = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        static int reports = 0;
+        if (!e || !IsHuman(e) || strncmp(cmd, "item_", 5) || reports++ >= 200)
+            return;
+        Log("purchase: '%s' asks for %s (mode %d): answer %d, now primary %d, pistol %d, melee %d, money %d%s", String(F<int>(Vars(e), EV_NETNAME)), cmd,
+            GameMode(), r, FilterSlotItem(player, 1), FilterSlotItem(player, 2), FilterSlotItem(player, 3), *(int*)((unsigned char*)player + 0xca8), Alive(e) ? "" : " (dead)");
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
 // every purchase the room allows
 static int MiBuy(void* player, const char* cmd)
 {
@@ -257,6 +275,7 @@ static int MiBuy(void* player, const char* cmd)
         return t.result;
     int r = g_buyItem(player, t.cmd[0] ? t.cmd : cmd);
     MiGuard(nullptr, MiAfter, player, cmd, t);
+    MiTell(player, cmd, r);
     return r;
 }
 

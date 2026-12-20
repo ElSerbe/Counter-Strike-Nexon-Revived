@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 
 namespace CsnzLauncher
 {
-    // ------------------------------------------------------------ mods: <game>\Mods\<mod>
+    // ------------------------------------------------------------ mods: <the Mods folder>\<mod> (ModsFolder.cs: where it is)
     // Every folder in Mods is a mod with all it needs inside, laid out as the game's own files (like a Garry's Mod addon):
     //   mod.json            name, author, version, description; its weapons (botassist custom_weapons.inl); options of its maps
     //   icon.png            its picture in the mods window
@@ -38,6 +38,7 @@ namespace CsnzLauncher
         {
             public string Folder = "", Name = "", Author = "", ModVersion = "", Description = "";
             public bool On = true;
+            public bool Active => On || Session.Contains(Path.GetFileName(Folder).TrimStart('_')); // on, at least for this session
             public int Maps, Songs, Weapons, Files;
             public string Problem; // mod.json that can't be read
             public Dictionary<string, object> Json = new Dictionary<string, object>();
@@ -52,7 +53,10 @@ namespace CsnzLauncher
         // the launcher updates mods while it's open (Catalog.cs): never while Pack reads them
         static readonly object Gate = new object();
 
-        public static string Folder(string game) => Path.Combine(game, "Mods");
+        // the folders (without the "_") of the mods that are on only until the game closes: a room's (SessionMods.cs)
+        public static readonly HashSet<string> Session = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        public static bool ShareOwn = true; // Settings.ShareOwnMods, when Play is pressed
 
         // made the first time, with a mod of the player's own ready to drop files in
         public static void EnsureFolder(string game)
@@ -65,6 +69,15 @@ namespace CsnzLauncher
             File.WriteAllText(Path.Combine(dir, "README.txt"), Readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
             // the examples, once and turned off (the patcher leaves them in Bin; whoever deletes them doesn't get them again)
             string from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json"), given = Path.Combine(dir, ".examples");
+            if (File.Exists(from) && File.Exists(given))
+                try
+                {
+                    // an earlier version's, that nobody has changed: the new one
+                    var mine = GivenExamples(game);
+                    if (mine != null && TextHash(Path.Combine(mine.Folder, "mod.json")) != TextHash(from))
+                        File.Copy(from, Path.Combine(mine.Folder, "mod.json"), true);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
             if (!File.Exists(from) || File.Exists(given))
                 return;
             if (!Directory.Exists(Path.Combine(dir, "Examples")) && !Directory.Exists(Path.Combine(dir, "_Examples")))
@@ -73,6 +86,37 @@ namespace CsnzLauncher
                 File.Copy(from, Path.Combine(dir, "_Examples", "mod.json"));
             }
             File.WriteAllText(given, "");
+        }
+
+        // the mod.json of the examples the launcher has given until now (their text's SHA-256, with \n)
+        static readonly string[] OldExamples =
+        {
+            "87fc61a9469b3754a70f458d96ceedd1a1a2deb18fe385a49818ea16733c6822", "9d59076caac6ad210b410e2d5a27a680a4b4ec70afe8b04ff796a9387f832fde",
+            "9ed3018260b24bc75b66d1795be6f573b36e46ab7785f1f1cdf54b6c130b7d1d",
+        };
+
+        static string TextHash(string file)
+        {
+            var text = new UTF8Encoding(false).GetBytes(File.ReadAllText(file).Replace("\r\n", "\n"));
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                return BitConverter.ToString(sha.ComputeHash(text)).Replace("-", "").ToLowerInvariant();
+        }
+
+        // the examples the launcher gave, while they are as it gave them (null: changed or deleted)
+        public static Mod GivenExamples(string game)
+        {
+            var from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json");
+            foreach (var on in new[] { true, false })
+            {
+                var dir = Path.Combine(Folder(game), on ? "Examples" : "_Examples");
+                var json = Path.Combine(dir, "mod.json");
+                if (!File.Exists(json) || Directory.GetFileSystemEntries(dir).Length != 1)
+                    continue;
+                var hash = TextHash(json);
+                if (OldExamples.Contains(hash) || (File.Exists(from) && hash == TextHash(from)))
+                    return new Mod { Folder = dir, Name = "Examples", On = on };
+            }
+            return null;
         }
 
         public static string Create(string game, string name)
@@ -200,18 +244,28 @@ namespace CsnzLauncher
             {
                 if (file == null || new FileInfo(file).Length > 8 << 20)
                     return null;
-                using (var from = new MemoryStream(File.ReadAllBytes(file))) // (the file isn't kept open: the mod can be moved or updated)
+                return Picture(File.ReadAllBytes(file), size, size); // (the file isn't kept open: the mod can be moved or updated)
+            }
+            catch { return null; }
+        }
+
+        // a picture that fills that size, its edges cut
+        public static Bitmap Picture(byte[] file, int width, int height)
+        {
+            try
+            {
+                using (var from = new MemoryStream(file))
                 using (var src = Image.FromStream(from, false, false))
                 {
                     if (src.Width > 4096 || src.Height > 4096)
                         return null;
-                    var b = new Bitmap(size, size, PixelFormat.Format32bppArgb);
-                    float k = Math.Max((float)size / src.Width, (float)size / src.Height);
+                    var b = new Bitmap(width, height, PixelFormat.Format32bppArgb);
+                    float k = Math.Max((float)width / src.Width, (float)height / src.Height);
                     using (var g = Graphics.FromImage(b))
                     {
                         g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                         g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-                        g.DrawImage(src, (size - src.Width * k) / 2, (size - src.Height * k) / 2, src.Width * k, src.Height * k);
+                        g.DrawImage(src, (width - src.Width * k) / 2, (height - src.Height * k) / 2, src.Width * k, src.Height * k);
                     }
                     return b;
                 }
@@ -254,7 +308,7 @@ namespace CsnzLauncher
         public static Dictionary<string, string> MapFiles(string game)
         {
             var maps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var m in All(game).Where(m => m.On))
+            foreach (var m in All(game).Where(m => m.Active))
             {
                 var dir = Path.Combine(m.Folder, "maps");
                 if (Directory.Exists(dir))
@@ -352,9 +406,23 @@ namespace CsnzLauncher
 
         // a .csnzmod, or any .zip with a mod, a map pack or a "cstrike" folder in it. It's someone else's file: programs and scripts
         // stay in the zip, and what comes out has a limit
+        class Entry
+        {
+            public string FullName;
+            public DateTime Time;
+            public Func<Stream> Open;
+        }
+
+        // archives Windows' own .zip code can't read
+        public static bool IsOtherArchive(string file) =>
+            !Directory.Exists(file) && new[] { ".rar", ".7z" }.Contains(Path.GetExtension(file).ToLowerInvariant());
+
         // "old": the mod it's a new version of (Catalog.cs): it takes its place, and stays on or off
+        // "file" can be a folder too: an archive its owner took out by hand
         public static Mod Install(string game, string file, Logger log, Mod old = null)
         {
+            if (IsOtherArchive(file))
+                throw new Exception(Lang.T("The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out."));
             EnsureFolder(game);
             const long MaxBytes = 2L * 1024 * 1024 * 1024;
             var part = Path.Combine(Folder(game), "_installing-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -364,9 +432,14 @@ namespace CsnzLauncher
             {
                 Directory.CreateDirectory(part);
                 var root = Path.GetFullPath(part) + Path.DirectorySeparatorChar;
-                using (var zip = ZipFile.OpenRead(file))
+                var folder = Directory.Exists(file);
+                using (var zip = folder ? null : ZipFile.OpenRead(file))
                 {
-                    var entries = zip.Entries.Where(e => e.Name.Length > 0 && !e.FullName.EndsWith("\\")).ToList();
+                    var entries = folder
+                        ? new DirectoryInfo(file).EnumerateFiles("*", SearchOption.AllDirectories).Take(20001)
+                            .Select(f => new Entry { FullName = Rel(file, f.FullName), Time = f.LastWriteTime, Open = () => f.OpenRead() }).ToList()
+                        : zip.Entries.Where(e => e.Name.Length > 0 && !e.FullName.EndsWith("\\"))
+                            .Select(e => new Entry { FullName = e.FullName, Time = e.LastWriteTime.LocalDateTime, Open = e.Open }).ToList();
                     if (entries.Count > 20000)
                         throw new Exception(Lang.T("The file holds too much for a mod."));
                     var names = entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
@@ -390,7 +463,7 @@ namespace CsnzLauncher
                                     throw new Exception(Lang.T("The file holds too much for a mod."));
                                 o.Write(buffer, 0, n);
                             }
-                        try { File.SetLastWriteTime(to, entries[k].LastWriteTime.LocalDateTime); } catch { } // (the author's dates: "Last update")
+                        try { File.SetLastWriteTime(to, entries[k].Time); } catch { } // (the author's dates: "Last update")
                         count++;
                     }
                 }
@@ -398,11 +471,27 @@ namespace CsnzLauncher
                 if (!found.Any(f => IsRoot(f.Split('/')[0]) || f == "mod.json" || f.EndsWith(".wad", StringComparison.OrdinalIgnoreCase)))
                     throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."));
                 var title = "";
-                try { title = Str(ReadInfo(Path.Combine(part, "mod.json")), "name", 60); } catch { }
+                bool off = false; // "startsOff": true: its author wants it turned off until the player turns it on (the examples)
+                try
+                {
+                    var info = ReadInfo(Path.Combine(part, "mod.json"));
+                    title = Str(info, "name", 60);
+                    off = info.TryGetValue("startsOff", out var o) && o is bool b && b;
+                }
+                catch { }
+                if (title.Length == 0)
+                {
+                    title = folder ? new DirectoryInfo(file).Name : Path.GetFileNameWithoutExtension(file);
+                    var map = found.FirstOrDefault(f => f.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase));
+                    if (map != null && (title.Equals("cstrike", StringComparison.OrdinalIgnoreCase) || IsRoot(title))) // (the game's folder itself)
+                        title = Path.GetFileNameWithoutExtension(map);
+                }
                 string dir;
                 lock (Gate)
                 {
-                    dir = old != null ? old.Folder : FreeFolder(game, title.Length > 0 ? title : Path.GetFileNameWithoutExtension(file));
+                    dir = old != null ? old.Folder : FreeFolder(game, title);
+                    if (old == null && off)
+                        dir = Path.Combine(Path.GetDirectoryName(dir), "_" + Path.GetFileName(dir));
                     if (old == null)
                         Directory.Move(part, dir);
                     else

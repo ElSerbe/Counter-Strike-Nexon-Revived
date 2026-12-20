@@ -1,7 +1,7 @@
-// The mods other players share (the window is ModsForm.cs). The list (index.json) is in a GitHub repository of its own, which
-// holds no mods: each entry is a link to a file in its author's releases, with the SHA-256 of the file that was looked at, so a
-// file changed afterwards isn't installed. Getting a mod subscribes to it: the launcher puts in its new versions when it starts
-// (UpdateAll). What was got is in <game>\Mods\subscriptions.json.
+// The mods other players share (the window is ModsForm.cs). They're on GameBanana, in the game's own space (GameBanana.cs), and a
+// few examples in a GitHub repository whose index.json has links with the SHA-256 of each file. Only the file the list describes is
+// installed: its size and its sum are checked. Getting a mod subscribes to it: the launcher puts in its new versions when it
+// starts (UpdateAll). What was got is in <game>\Mods\subscriptions.json.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -23,9 +23,11 @@ namespace CsnzLauncher
         public static bool Open => Owner.Length > 0 || Local != null;
         static string ListUrl => Local ?? $"https://raw.githubusercontent.com/{Owner}/{Repo}/main/index.json";
         static string NewIssue => $"https://github.com/{Owner}/{Repo}/issues/new?template=";
-        public static string PublishUrl => NewIssue + "submit.yml";
-        public static string ReportUrl(Entry e) => NewIssue + "report.yml&mod=" + e.Id;
-        const long MaxFile = 500L * 1024 * 1024;
+        public static string PublishUrl => GameBanana.PublishUrl;
+        public static string ReportUrl(Entry e) => e.Id.StartsWith("gb-") ? e.Page : NewIssue + "report.yml&mod=" + e.Id; // (GameBanana's pages have their own Report)
+        // the list's own mods that are on GameBanana now: their id here -> there ("gb-123"). Who had one keeps it, and follows the new one
+        static volatile Dictionary<string, string> moved = new Dictionary<string, string>();
+        public const long MaxFile = 500L * 1024 * 1024;
 
         static string LocalList()
         {
@@ -35,8 +37,12 @@ namespace CsnzLauncher
 
         public class Entry
         {
-            public string Id, Name, Author, ModVersion, Description, Url, Page, Sha256;
-            public long Size;
+            public string Id, Name, Author, ModVersion, Description, Url, Page, Sha256 = "", Md5 = ""; // (one of the two sums)
+            public string Sum => Md5.Length > 0 ? Md5 : Sha256;
+            public string Cant; // why the launcher can't install it: only its page is offered then
+            public string Picture, BigPicture;
+            public long Size, Downloads, Likes;
+            public DateTime Added;
             public List<string> Tags = new List<string>(); // what it adds
             public DateTime Updated;
         }
@@ -44,7 +50,7 @@ namespace CsnzLauncher
         // a mod got from the list: the name of its folder (without the "_" of one turned off) and the file it came from
         public class Got
         {
-            public string Folder = "", Sha256 = "";
+            public string Folder = "", Sha256 = ""; // (or the MD5: the Sum of what was got)
             public bool Follow;
         }
 
@@ -75,6 +81,13 @@ namespace CsnzLauncher
                         }
             }
             catch { } // (a damaged file: the mods stay, as the player's own)
+            foreach (var m in moved)
+                if (all.TryGetValue(m.Key, out var g))
+                {
+                    if (!all.ContainsKey(m.Value))
+                        all[m.Value] = g;
+                    all.Remove(m.Key);
+                }
             return all;
         }
 
@@ -88,7 +101,7 @@ namespace CsnzLauncher
             File.Move(f + ".new", f);
         }
 
-        static Mods.Mod Find(string game, Got g)
+        public static Mods.Mod Find(string game, Got g)
         {
             if (g.Folder.Length == 0 || g.Folder != Path.GetFileName(g.Folder) || g.Folder.Trim('.', ' ').Length == 0)
                 return null;
@@ -101,19 +114,19 @@ namespace CsnzLauncher
             return null;
         }
 
-        static string Str(Dictionary<string, object> d, string key, int max)
+        public static string Str(Dictionary<string, object> d, string key, int max)
         {
             var s = d.TryGetValue(key, out var v) && v is string t ? Regex.Replace(t, @"[\p{C}\s]+", " ").Trim() : "";
             return s.Length > max ? s.Substring(0, max) : s;
         }
 
-        static long Num(Dictionary<string, object> d, string key)
+        public static long Num(Dictionary<string, object> d, string key)
         {
             try { return d.TryGetValue(key, out var v) && v != null && !(v is string) ? Math.Max(0, Convert.ToInt64(v)) : 0; }
             catch { return 0; }
         }
 
-        static HttpClient Client(TimeSpan time)
+        public static HttpClient Client(TimeSpan time)
         {
             System.Net.ServicePointManager.SecurityProtocol |= System.Net.SecurityProtocolType.Tls12;
             var c = new HttpClient { Timeout = time };
@@ -121,14 +134,44 @@ namespace CsnzLauncher
             return c;
         }
 
+        // (what comes from GameBanana is looked at in GameBanana.cs)
         static bool Right(Entry e) =>
             Regex.IsMatch(e.Id, @"\A[a-z0-9][a-z0-9-]{1,39}\z") && e.Name.Length > 0 && Regex.IsMatch(e.Sha256, @"\A[0-9a-f]{64}\z") && e.Size > 0 && e.Size <= MaxFile &&
             Regex.IsMatch(e.Page, @"\Ahttps://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+\z") &&
             (Regex.IsMatch(e.Url, @"\Ahttps://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/releases/download/[A-Za-z0-9._+-]+/[A-Za-z0-9._+-]+\z") ||
              Local != null && e.Url.StartsWith(Local.Substring(0, Local.IndexOf('/', 8) + 1), StringComparison.Ordinal));
 
-        // the list, and the mods taken off it. An entry that isn't right is skipped, the others stay
-        public static async Task<(List<Entry> Mods, HashSet<string> Removed)> Fetch()
+        // both lists. With one of them out of reach the other is still shown
+        public static async Task<(List<Entry> Mods, HashSet<string> Removed)> Fetch(Logger log = null)
+        {
+            var own = FetchOwn();
+            var there = GameBanana.Open ? GameBanana.Fetch() : Task.FromResult(new List<Entry>());
+            var all = new List<Entry>();
+            var removed = new HashSet<string>();
+            bool bad = !GameBanana.Open;
+            try { all.AddRange(await there); }
+            catch (Exception ex) { bad = true; log?.Invoke("The list of mods on GameBanana: " + ex.Message); }
+            try
+            {
+                var (mods, gone) = await own;
+                all.AddRange(mods.Where(e => !moved.ContainsKey(e.Id)));
+                removed = gone;
+            }
+            catch (Exception ex)
+            {
+                if (bad)
+                    throw;
+                log?.Invoke("The list of examples: " + ex.Message);
+            }
+            return (all, removed);
+        }
+
+        // one mod by its id; null when the lists don't have it
+        public static async Task<Entry> One(string id) =>
+            id.StartsWith("gb-") ? await GameBanana.One(id) : (await FetchOwn()).Mods.FirstOrDefault(m => m.Id == id);
+
+        // the repository's list, and the mods taken off it. An entry that isn't right is skipped, the others stay
+        static async Task<(List<Entry> Mods, HashSet<string> Removed)> FetchOwn()
         {
             string text;
             using (var c = Client(TimeSpan.FromSeconds(20)))
@@ -146,7 +189,7 @@ namespace CsnzLauncher
                         Size = Num(d, "size"),
                     };
                     if (DateTime.TryParseExact(Str(d, "updated", 10), "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day))
-                        e.Updated = day;
+                        e.Updated = e.Added = day;
                     if (d.TryGetValue("tags", out var tags) && tags is System.Collections.IEnumerable l && !(tags is string))
                         e.Tags = l.OfType<string>().Select(x => Regex.Replace(x, @"[\p{C}\s]+", " ").Trim()).Where(x => x.Length > 0 && x.Length <= 20).Take(12).ToList();
                     else if (d.TryGetValue("holds", out var h) && h is Dictionary<string, object> n)
@@ -161,6 +204,8 @@ namespace CsnzLauncher
                 foreach (var i in ids)
                     if (i is string s)
                         removed.Add(s);
+            if (top.TryGetValue("moved", out var to) && to is Dictionary<string, object> t)
+                moved = t.Where(kv => kv.Value != null && Regex.IsMatch(kv.Value.ToString(), @"\A[1-9][0-9]{0,9}\z")).ToDictionary(kv => kv.Key, kv => "gb-" + kv.Value);
             return (list, removed);
         }
 
@@ -175,9 +220,9 @@ namespace CsnzLauncher
                 {
                     Mods.EnsureFolder(game);
                     var all = Load(game);
-                    var old = all.TryGetValue(e.Id, out var g) ? Find(game, g) : null;
+                    var old = all.TryGetValue(e.Id, out var g) ? Find(game, g) : e.Id == "examples" || moved.TryGetValue("examples", out var there) && there == e.Id ? Mods.GivenExamples(game) : null; // (not twice)
                     var mod = Mods.Install(game, temp, log, old);
-                    all[e.Id] = new Got { Folder = Path.GetFileName(mod.Folder).TrimStart('_'), Sha256 = e.Sha256, Follow = true };
+                    all[e.Id] = new Got { Folder = Path.GetFileName(mod.Folder).TrimStart('_'), Sha256 = e.Sum, Follow = true };
                     Save(game, all);
                 });
             }
@@ -190,7 +235,7 @@ namespace CsnzLauncher
             using (var res = await c.GetAsync(e.Url, HttpCompletionOption.ResponseHeadersRead))
             {
                 res.EnsureSuccessStatusCode();
-                using (var sha = SHA256.Create())
+                using (var sha = e.Md5.Length > 0 ? MD5.Create() : (HashAlgorithm)SHA256.Create()) // (GameBanana only gives the MD5)
                 using (var from = await res.Content.ReadAsStreamAsync())
                 using (var f = File.Create(to))
                 {
@@ -207,7 +252,7 @@ namespace CsnzLauncher
                             percent?.Invoke(last = now);
                     }
                     sha.TransformFinalBlock(b, 0, 0);
-                    if (total != e.Size || BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant() != e.Sha256)
+                    if (total != e.Size || BitConverter.ToString(sha.Hash).Replace("-", "").ToLowerInvariant() != e.Sum)
                         throw new Exception(Lang.T("The file isn't the one that was checked for the list, so it wasn't installed."));
                 }
             }
@@ -233,16 +278,23 @@ namespace CsnzLauncher
                 var got = Load(game).Where(kv => kv.Value.Follow).ToList();
                 if (got.Count == 0)
                     return;
-                var (mods, removed) = await Fetch();
-                foreach (var kv in got)
+                var (mods, removed) = (new List<Entry>(), new HashSet<string>());
+                try { (mods, removed) = await FetchOwn(); }
+                catch (Exception ex) { log("The list of examples: " + ex.Message); }
+                foreach (var kv in Load(game).Where(kv => kv.Value.Follow).ToList()) // (again: some may have moved)
                 {
-                    var e = mods.FirstOrDefault(m => m.Id == kv.Key);
+                    Entry e;
+                    if (kv.Key.StartsWith("gb-"))
+                        try { e = await GameBanana.One(kv.Key); }
+                        catch (Exception ex) { log("Mod " + kv.Value.Folder + " couldn't be checked for updates: " + ex.Message); continue; }
+                    else
+                        e = mods.FirstOrDefault(m => m.Id == kv.Key);
                     if (e == null && removed.Contains(kv.Key))
                     {
                         log("Mod " + kv.Value.Folder + " was taken off the list: it won't be updated any more. It's still in your Mods folder.");
                         await Follow(game, kv.Key, false);
                     }
-                    else if (e != null && e.Sha256 != kv.Value.Sha256)
+                    else if (e != null && e.Cant == null && e.Sum != kv.Value.Sha256)
                         try
                         {
                             await Get(game, e, log);

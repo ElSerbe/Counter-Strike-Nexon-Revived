@@ -465,7 +465,7 @@ static void CwLoadFolder(const std::string& dir)
         return;
     std::vector<std::string> names;
     do
-        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && fd.cFileName[0] != '.' && fd.cFileName[0] != '_') // (_: a mod turned off)
+        if ((fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) && ModFolderOn(fd.cFileName)) // (_: a mod turned off)
             names.push_back(fd.cFileName);
     while (FindNextFileA(h, &fd));
     FindClose(h);
@@ -483,10 +483,8 @@ static void CwLoadAll()
     while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
         bin.pop_back();
     CwLoadFolder(bin + "\\botassist_mods");
-    size_t cut = bin.find_last_of("\\/");
     g_cwMarks = true;
-    if (cut != std::string::npos)
-        CwLoadFolder(bin.substr(0, cut) + "\\Mods");
+    CwLoadFolder(ModsRootDir()); // custom_files.inl
     g_cwMarks = false;
 }
 

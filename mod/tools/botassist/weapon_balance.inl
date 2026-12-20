@@ -142,6 +142,18 @@ static float WbMedian(std::vector<float>& v)
     return n % 2 ? v[n / 2] : 0.5f * (v[n / 2 - 1] + v[n / 2]);
 }
 
+static std::unordered_map<int, float> g_wbTarget; // the damage a second each group is evened out to
+
+// a mod's gun with its own shots (custom_guns.inl): nothing is measured of it, only what its author wrote is known
+static float WbShotScale(int group, float dps)
+{
+    auto it = g_wbTarget.find(group);
+    return it == g_wbTarget.end() || it->second <= 0 || dps <= 0 ? 1.0f : (std::max)(WB_SOFT_MIN, (std::min)(WB_SOFT_MAX, it->second / dps));
+}
+static int CsBalance(void* attacker, unsigned char* p, float* scale); // custom_guns.inl
+static const struct CsShot* CsNow();
+static float CsFactor(void* self);
+
 // every weapon's scale from the guesses and the measures
 static void WbCalc()
 {
@@ -167,7 +179,8 @@ static void WbCalc()
             groups[w.group].push_back(e);
         }
     }
-    std::unordered_map<int, float> target;
+    std::unordered_map<int, float>& target = g_wbTarget;
+    target.clear();
     for (auto& g : groups)
     {
         std::vector<float>& v = g.second;
@@ -239,15 +252,21 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         if (icls && strstr(icls, "grenade"))
             return damage; // a grenade (the hand may hold anything by then)
     }
+    float modScale = 1;
+    int mod = CsBalance(aed, ap, &modScale);
+    if (mod == 2)
+        return damage;
     std::string key = WbHeld(ap);
     auto it = g_wb.find(key);
-    if (key.empty() || it == g_wb.end() || !it->second.group)
+    if (mod)
+        key = "a mod's gun";
+    else if (key.empty() || it == g_wb.end() || !it->second.group)
         return damage; // a mode weapon: never balanced, not measured
 
     // the measure: runs of hits
     int idx = g_IndexOfEdict ? g_IndexOfEdict(aed) : 0;
     float now = Now();
-    if (idx > 0 && idx < 65)
+    if (idx > 0 && idx < 65 && !mod)
     {
         WbRun& r = g_wbRun[idx];
         if (r.key == key && now - r.last <= WB_GAP && now >= r.start)
@@ -278,7 +297,9 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
 
     if (!g_wbOn)
         return damage;
-    WbWeapon& w = it->second;
+    static WbWeapon ofMod;
+    ofMod.scale = modScale;
+    WbWeapon& w = mod ? ofMod : it->second;
     float maxHp = Readable(vpev + WB_EV_MAX_HEALTH, 4) ? *(float*)(vpev + WB_EV_MAX_HEALTH) : 0;
     // (a player zombie's health before the room's zombie health option: it would undo part of it)
     float classHp = vflags & FL_CLIENT ? maxHp / ZombieHealthScale() : maxHp;
@@ -383,6 +404,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     damage = SafeSfOnDamage(self, attacker, damage);
     damage = SafeBpBeforeDamage(self, attacker, damage, bits);
     float finalDamage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
+    if (CsNow())
+        finalDamage *= CsFactor(self);
     if (CgOn())
         finalDamage = SafeCgOnDamage(self, inflictor, attacker, finalDamage);
     if (SafeGbShieldBlocks(self, attacker, finalDamage, false))

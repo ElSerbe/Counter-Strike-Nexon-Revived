@@ -245,8 +245,8 @@ namespace CsnzLauncher
                 Pictures(game, items, rows, files, log);
             }
 
-            // the server's. The characters' rows go before the game's: for an in-game class the game takes the last item it reads, so
-            // the real character keeps its own; for a weapon it takes the first, so the mods' go after
+            // the server's (customitems.cpp puts them in Item.csv, where no row of the game may change its place). The characters'
+            // apart: for an in-game class the game takes the last item it reads, and that has to be the real character
             var texts = new Dictionary<string, object>();
             foreach (var i in items)
             {

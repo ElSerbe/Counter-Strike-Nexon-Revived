@@ -72,6 +72,8 @@ namespace CsnzLauncher
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
         public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
         public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
+        public string ModsFolder = "";       // Mods > Mods folder (ModsFolder.cs): "launcher", "game" or a folder; empty: next to the launcher, or where they already are
+        public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)
         public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()
@@ -1036,6 +1038,10 @@ namespace CsnzLauncher
         public static string CleanArgs(string s) =>
             string.Join(" ", (s ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
 
+        // -nomutex in them: several games at once (botassist's several_games.inl frees the game's own lock)
+        public static bool SeveralGames(string extra) =>
+            CleanArgs(extra).Split(' ').Contains("-nomutex", StringComparer.OrdinalIgnoreCase);
+
         public static void StartGame(string game, Logger log, string language = "", string extra = "")
         {
             var bin = Path.Combine(game, "Bin");
@@ -1179,12 +1185,15 @@ namespace CsnzLauncher
             log("Online bridge stopped.");
         }
 
-        public static void WaitForGame()
+        public static void WaitForGame(Action each = null)
         {
             for (int i = 0; i < 60 && !GameRunning(); i++)
                 Thread.Sleep(1000);
             while (GameRunning())
-                Thread.Sleep(2000);
+            {
+                each?.Invoke();
+                Thread.Sleep(1000);
+            }
         }
     }
 

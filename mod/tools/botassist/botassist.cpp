@@ -212,6 +212,18 @@ static float IniFloat(const char* ini, const char* key, const char* def)
     return (float)atof(buf);
 }
 
+// weapons the game crashes on when they're fired (gen_weapons.py CRASHING): Dual Uzi W in a zombie mode (README "Weapons
+// without models of their own"). Left out whatever botassist_weapons.txt and botassist_gdm_weapons.txt say: the
+// launcher keeps the player's copies of those lists, so installs made before still list it.
+static bool CrashingWeapon(const char* res)
+{
+    static const char* const kCrashing[] = { "dualuziw" };
+    for (const char* c : kCrashing)
+        if (!_stricmp(res, c))
+            return true;
+    return false;
+}
+
 static void LoadSettings()
 {
     char ini[MAX_PATH], buf[1024];
@@ -303,7 +315,7 @@ static void LoadSettings()
     cfg.melees.clear();
     if (FILE* f = fopen(list, "r"))
     {
-        int id, cat;
+        int id, cat, crashing = 0;
         char line[256], res[128];
         cfg.weaponCategory.clear();
         while (fgets(line, sizeof(line), f))
@@ -312,6 +324,11 @@ static void LoadSettings()
                 continue;
             const char* semi = strchr(line, ';');
             bool named = semi && sscanf(semi + 1, " %127s", res) == 1;
+            if (named && CrashingWeapon(res))
+            {
+                crashing++;
+                continue;
+            }
             (cat == 1 ? cfg.pistols : cat == 11 ? cfg.melees : cfg.primaries).push_back(id);
             if (named)
             {
@@ -323,6 +340,8 @@ static void LoadSettings()
             }
         }
         fclose(f);
+        if (crashing)
+            Log("botassist_weapons.txt: %d weapon(s) left out: the game crashes when they're fired (Dual Uzi W)", crashing);
         // Counter-Strike's own weapons whose model isn't named after the item (usp45 -> p_usp.mdl...): the pistols
         // everyone spawns with must be known to drop them ("None" secondary)
         static const struct { const char* model; int cat; } aliases[] = {
@@ -6315,6 +6334,7 @@ static void ZbAreaCacheCheck(void* self)
 static void __fastcall HookedZbUpdate0(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[0](self, edx); }
 static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[1](self, edx); }
 
+static void HookRandomArea(); // no_mesh_spawns.inl
 static void InstallTrainingMenuSpawns(DWORD delta)
 {
     if (g_trainingAddTrampoline)
@@ -6342,6 +6362,7 @@ static void HookBotManager(DWORD delta)
     FixScenarioDropBoxes(delta);
     FixSpaceArbalest(delta);
     InstallCrashWatch();
+    HookRandomArea();
     FixSciFiGuns();
     FixFrostbite(delta);
     FixJanus1(delta);
@@ -6717,6 +6738,7 @@ static bool IsEmptyHandler(void (*fn)())
 }
 
 #include "nav_tools.inl"
+#include "no_mesh_spawns.inl" // maps without a mesh: the zombie modes start players by the map's own starting points (#258)
 #include "nav_live.inl"
 #include "sf_effects.inl"
 
@@ -9862,6 +9884,8 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "info_button.inl"          // the taskbar's Info (#153)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
+#include "room_mods.inl"            // the page about the mods of a room's host
+#include "several_games.inl"        // -nomutex: more than one game at once
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10615,11 +10639,13 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         char platform[160];
         PlatformText(platform, sizeof(platform)); // Windows, or Wine/Proton (Linux, Steam Deck): for problem reports
         Log("botassist loaded (%s), %s", cfg.enabled ? "enabled" : "disabled in botassist.ini", platform);
+        SeveralGamesInit();
         CreateThread(NULL, 0, Watcher, NULL, 0, NULL);
         if (cfg.enabled)
         {
             CreateThread(NULL, 0, QuestTexts, NULL, 0, NULL);
             CreateThread(NULL, 0, ReportSteam, NULL, 0, NULL);
+            CreateThread(NULL, 0, RoomModsWait, NULL, 0, NULL);
         }
     }
     return TRUE;

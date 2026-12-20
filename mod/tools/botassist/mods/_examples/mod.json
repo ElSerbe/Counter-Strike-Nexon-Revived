@@ -1,14 +1,20 @@
 {
   "name": "Examples",
   "author": "CSNZ Revived",
-  "version": "1.0",
+  "version": "1.1",
   "description": "Weapons, accessories and a pet made only with files the game already has, to try out and to copy from. They are in your inventory and in the buy menu.",
   "tags": ["example"],
+  "startsOff": true, // installed turned off: the player turns it on in the Mods window
 
   // How to use this: turn the mod on and press Play. Everything below is in your inventory, and the weapons in the buy menu.
   // In a match, /mods in the chat has them all too (or /gun <id>, /look <id>).
   // Copy what you like into your own mod's mod.json, with another "id", and change it. The file is read again at each map.
   // Every setting is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.
+  //
+  // Damage to zombies, if you want to balance a weapon for the zombie modes. Both are optional:
+  //   "zombieDamage"     what it does to zombies and monsters
+  //   "balancedDamage"   the same, in rooms with the weapon balance option on. Without it, the balance works it out
+  // In a "shot" they are damage, like "damage" itself. In "gun" they multiply the damage. The laser and the rocket have them.
 
   "weapons": [
     // A laser pistol: a straight beam at once, through up to 2 enemies
@@ -19,7 +25,7 @@
       "viewModel": "models/v_deagle.mdl",
       "playerModel": "models/p_deagle.mdl",
       "gun": { "magazine": 20 },
-      "shot": { "type": "beam", "damage": 45, "rate": 0.22, "color": [60, 220, 255], "pierce": 2, "kick": 0.6, "automatic": false, "sounds": ["weapons/sflaser-1.wav"] }
+      "shot": { "type": "beam", "damage": 45, "zombieDamage": 160, "balancedDamage": 220, "rate": 0.22, "color": [60, 220, 255], "pierce": 2, "kick": 0.6, "automatic": false, "sounds": ["weapons/sflaser-1.wav"] }
     },
 
     // A rocket launcher: one rocket in the tube. "homing": 3 would make it follow enemies
@@ -30,10 +36,10 @@
       "viewModel": "models/v_rpg7.mdl",
       "playerModel": "models/p_rpg7.mdl",
       "gun": { "magazine": 1, "reloadTime": 2.2 },
-      "shot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "damage": 320, "radius": 220, "speed": 1400, "trail": true, "color": [255, 170, 60], "push": 400, "up": 220, "kick": 6, "sounds": ["weapons/rpg7-1.wav"] }
+      "shot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "damage": 320, "zombieDamage": 1500, "balancedDamage": 2200, "radius": 220, "speed": 1400, "trail": true, "color": [255, 170, 60], "push": 400, "up": 220, "kick": 6, "sounds": ["weapons/rpg7-1.wav"] }
     },
 
-    // A flamethrower: a short cone, and whoever it touches goes on burning
+    // A flamethrower: a short cone, and whoever it touches goes on burning. "endSounds": when the fire goes out
     {
       "id": "ex_flame_m",
       "name": "Flamethrower",
@@ -41,7 +47,7 @@
       "viewModel": "models/v_flamethrower.mdl",
       "playerModel": "models/p_flamethrower.mdl",
       "gun": { "magazine": 100 },
-      "shot": { "type": "flame", "damage": 9, "rate": 0.09, "range": 380, "spread": 14, "burn": { "damage": 6, "seconds": 3 }, "sounds": ["weapons/flamegun-1.wav"] }
+      "shot": { "type": "flame", "damage": 9, "rate": 0.09, "range": 380, "spread": 14, "burn": { "damage": 6, "seconds": 3 }, "sounds": ["weapons/flamegun-1.wav"], "endSounds": ["weapons/flamegun-2.wav"] }
     },
 
     // A shotgun of our own: 10 pellets that aren't seen, so they're told by the damage only
@@ -55,14 +61,16 @@
       "shot": { "type": "beam", "visible": false, "count": 10, "spread": 5, "damage": 13, "rate": 0.6, "range": 1500, "push": 180, "kick": 4, "sounds": ["weapons/m3-1.wav"] }
     },
 
-    // A rifle that stays the game's, with a grenade launcher on the right button: 10 bullets of the magazine for each grenade
+    // A rifle that stays the game's, with a grenade launcher on the right button. "rounds": it carries 5 grenades, apart from the
+    // bullets; they are full again in each life and round, and when you buy ammunition. Without "rounds", a shot of the right
+    // button takes "ammo" bullets of the magazine
     {
       "id": "ex_launcher_m",
       "name": "M4A1 with Grenade Launcher",
       "carrier": "m4a1",
       "viewModel": "models/v_m4a1.mdl",
       "playerModel": "models/p_m4a1.mdl",
-      "altShot": { "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 150, "radius": 170, "speed": 1100, "lift": 120, "gravity": 0.8, "spin": 500, "ammo": 10, "rate": 1.5, "kick": 4, "sounds": ["weapons/m79-1.wav"] }
+      "altShot": { "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 150, "radius": 170, "speed": 1100, "lift": 120, "gravity": 0.8, "spin": 500, "rounds": 5, "rate": 1.5, "kick": 4, "sounds": ["weapons/m79-1.wav"] }
     },
 
     // A sniper rifle (its scope stays) with a script: each kill gives health, each 5th shot burns

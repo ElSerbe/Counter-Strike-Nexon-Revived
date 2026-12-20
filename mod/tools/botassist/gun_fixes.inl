@@ -341,6 +341,24 @@ static const float* GbRegisteredDefault(const unsigned char* property, int index
     return reinterpret_cast<const float*>(begin) + index;
 }
 
+// A weapon that borrows another's code but has a smaller property table of its own reads past its end: Dual Uzi W
+// (CDualUziW loads its own table in vfunc 0x2d4 and fires with CDualUzi's 0x10c7d130) closed the game in the zombie
+// modes. A property that isn't there is 0, the getter's own answer to a wrong index.
+static float PropOrZero(GbPropGet get, const unsigned char* property, void* edx, int index, const char* where)
+{
+    __try
+    {
+        return get(property, edx, index);
+    }
+    __except (GetExceptionCode() == EXCEPTION_ACCESS_VIOLATION ? EXCEPTION_EXECUTE_HANDLER : EXCEPTION_CONTINUE_SEARCH)
+    {
+        static int faults = 0;
+        if (faults++ < 5)
+            Log("weapon properties: one that doesn't exist was read (%s), taken as 0", where);
+        return 0.0f;
+    }
+}
+
 static float __fastcall HookedGbServerProp(const unsigned char* property, void* edx, int index)
 {
     const DWORD caller = reinterpret_cast<DWORD>(_ReturnAddress()) - g_mpDelta;
@@ -353,7 +371,7 @@ static float __fastcall HookedGbServerProp(const unsigned char* property, void* 
     const bool giga = (caller >= 0x10ba0a40 && caller < 0x10ba1cd0) ||
                       (caller >= 0x10bab520 && caller < 0x10babd00);
     const float* registered = giga ? GbRegisteredDefault(property, index) : nullptr;
-    const float value = registered ? *registered : g_gbServerProp(property, edx, index);
+    const float value = registered ? *registered : PropOrZero(g_gbServerProp, property, edx, index, "mp.dll");
     if (!(value > 0.0f))
     {
         switch (caller)
@@ -382,7 +400,7 @@ static float __fastcall HookedGbClientProp(const unsigned char* property, void* 
                       (caller >= 0x1f7e810 && caller < 0x1f7ecde) ||
                       (caller >= 0x2564420 && caller <= 0x2565083);
     const float* registered = giga ? GbRegisteredDefault(property, index) : nullptr;
-    const float value = registered ? *registered : g_gbClientProp(property, edx, index);
+    const float value = registered ? *registered : PropOrZero(g_gbClientProp, property, edx, index, "client.dll");
     if (!(value > 0.0f))
     {
         switch (caller)

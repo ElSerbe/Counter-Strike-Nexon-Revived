@@ -533,9 +533,33 @@ static void CheckSteamAndBridgeWatchdog(HWND window)
     }
 }
 
+// The engine's fatal errors (Sys_Error 0x24988c0: a map without one of its files, a limit passed...): it writes
+// Bin\FatalError.log, destroys the game's window and waits in a message box, which can be left behind other windows:
+// the game then looks frozen, with nothing in our logs. The box goes to the front, and its text to the crash log.
+static void FatalErrorBox()
+{
+    static HWND seen = nullptr;
+    HWND box = FindWindowA("#32770", "Fatal Error");
+    DWORD pid = 0;
+    if (!box || box == seen || !GetWindowThreadProcessId(box, &pid) || pid != GetCurrentProcessId())
+        return;
+    seen = box;
+    char text[700] = "";
+    GetDlgItemTextA(box, 0xFFFF, text, sizeof(text)); // (a message box's text)
+    SYSTEMTIME t;
+    GetLocalTime(&t);
+    char line[900];
+    wnsprintfA(line, sizeof(line), "[%04d-%02d-%02d %02d:%02d:%02d] THE GAME STOPPED WITH AN ERROR: %s\r\n", t.wYear, t.wMonth,
+               t.wDay, t.wHour, t.wMinute, t.wSecond, text);
+    CrashWrite(line);
+    SetWindowPos(box, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetForegroundWindow(box);
+}
+
 // called every half second by the Watcher thread
 static void CrashWatchTick()
 {
+    FatalErrorBox();
     // the game (or a library it loads) sets its own filter: ours goes back in front, the other one is called after it
     LPTOP_LEVEL_EXCEPTION_FILTER prev = SetUnhandledExceptionFilter(GameCrashFilter);
     if (prev && prev != GameCrashFilter)
