@@ -482,8 +482,9 @@ botassist.log when it wasn't installed.
 - Their models and sounds are precached with the map (grenade_fixes.inl `HookedHeGrenadePrecache`).
 - The server tells each player's own client the weapon's state with a 72-byte message (scifi_weapons.inl
   `WeaponNetState`), so host and guests need the same version to see the effects right.
-- Kept from before, as the pull request doesn't fix their cause: Dual Uzi W stays away from the bots (`CrashingWeapon`)
-  and the raised prices of botassist_prices.txt stay off.
+- Kept from before: Dual Uzi W stays away from the bots (`CrashingWeapon`) until it's been tried in a match with the
+  guard of gun_fixes.inl `PropOrZero` (a property read past the end of its table is 0 instead of a crash), and the raised
+  prices of botassist_prices.txt stay off (issue #22: buying at the raised price closed the game, at the game's it doesn't).
 - inventory_load_fix.inl says "not installed": apply_patches.py already patches that call (`_BUYREC_SITES`).
 
 ## Arcana II fires bullets (gun_fixes.inl)
