@@ -438,5 +438,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "Лаунчер устанавливает только файлы .zip, а у этого мода их нет: скачайте его с его страницы.",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana не отметил файл этого мода как безопасный, поэтому лаунчер его не устанавливает.",
  "The launcher can't install this mod's file: download it from its page.": "Лаунчер не может установить файл этого мода: скачайте его с его страницы.",
- "Players of my rooms can get the mods that are only on this PC": "Игроки в моих комнатах могут скачать моды, которые есть только на этом ПК"
+ "Players of my rooms can get the mods that are only on this PC": "Игроки в моих комнатах могут скачать моды, которые есть только на этом ПК",
+ "Game console": "Консоль игры",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Здесь появляются консоль игры и журнал мода, пока игра запущена. Закрытие этого окна не закрывает игру."
 }

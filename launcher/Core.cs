@@ -1047,7 +1047,8 @@ namespace CsnzLauncher
             var bin = Path.Combine(game, "Bin");
             extra = CleanArgs(extra);
             var args = "--proxy-server=http://127.0.0.1:9" + (string.IsNullOrEmpty(language) ? "" : " -lang " + language) +
-                       (extra.Length == 0 ? "" : " " + extra);
+                       (extra.Length == 0 ? "" : " " + extra) +
+                       (GameConsole.Wanted(extra) && !SeveralGames(extra) ? " -condebug" : ""); // (GameConsole.cs; two games can't share one file)
             var psi = new ProcessStartInfo(Path.Combine(bin, "cstrike-online.exe"), args)
             {
                 WorkingDirectory = bin,

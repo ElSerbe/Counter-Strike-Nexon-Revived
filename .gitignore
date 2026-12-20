@@ -135,3 +135,6 @@ mod/server/CSNZ_Server/bin/Data/PendingJoin.json
 mod/server/CSNZ_Server/bin/Data/ModGet*.json
 mod/server/CSNZ_Server/bin/Data/ModShare/
 mod/server/CSNZ_Server/bin/Data/ModIn/
+
+# local working notes, never published
+mod/PLAN_RESTAURACION_LOCAL.md

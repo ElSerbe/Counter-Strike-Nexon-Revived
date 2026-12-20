@@ -20138,7 +20138,7 @@ index 0e1d7d2..ab074ea 100644
  	SQLite::Database m_Database;
  	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..283b124 100644
+index b426874..fa3ba33 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
 @@ -1,3 +1,12 @@
@@ -20520,7 +20520,7 @@ index b426874..283b124 100644
  
  	if (createCharacter)
  	{
-@@ -623,11 +925,247 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
+@@ -623,11 +925,253 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
  	return m_DefaultItems;
  }
  
@@ -20577,6 +20577,8 @@ index b426874..283b124 100644
 +		string label = account.gameName.empty()
 +			? "New character (no name yet)"
 +			: account.gameName + "  -  Lv. " + to_string(account.level);
++		if (GetUserByUsername(account.userName)) // (another game on this PC, -nomutex)
++			label += "  (playing in another game)";
 +		pick.answersCheckBox.push_back({ (int)i + 1, label });
 +	}
 +	pick.answersCheckBox.push_back({ (int)shown + 1, "Create new character" });
@@ -20754,6 +20756,10 @@ index b426874..283b124 100644
 +	{
 +		userName = accounts[choice - 1].userName;
 +		password = accounts[choice - 1].password;
++		// offline build: a character already playing in another game of this PC (-nomutex) isn't taken from it:
++		// logging in again would throw that game out, and it closes
++		if (GetUserByUsername(userName))
++			return retry("That character is playing in another game. Choose another one, or \"Create new character\".");
 +	}
 +	else
 +	{
@@ -20769,7 +20775,7 @@ index b426874..283b124 100644
  }
  
  void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
-@@ -643,27 +1181,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -643,27 +1187,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  
  	vector<string> banList;
  	g_UserDatabase.GetBanList(user->GetID(), banList);
@@ -20824,7 +20830,7 @@ index b426874..283b124 100644
  	SendUserInventory(user);
  	SendUserLoadout(user);
  	SendUserNotices(user);
-@@ -673,19 +1230,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -673,19 +1236,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  	g_PacketManager.SendShopPopularProducts(socket, g_ShopManager.GetPopularProducts());
  
  	// CN: 欢迎来到CSN服务器! 我们的服务器是非商业性的, 不要相信任何人说的售卖CSOL私服的信息.\n官方Discord: https://discord.gg/EvUAY6D \n
@@ -20858,7 +20864,7 @@ index b426874..283b124 100644
  
  	g_PacketManager.SendLeaguePacket(socket);
  
-@@ -749,7 +1311,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
+@@ -749,7 +1317,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
  	if (flag & kMetadataFlag_PPSystem)
  		g_PacketManager.SendMetadataPPSystem(socket);
  	if (flag & kMetadataFlag_Item)
@@ -20874,7 +20880,7 @@ index b426874..283b124 100644
  	if (flag & kMetadataFlag_VoxelList)
  		g_PacketManager.SendMetadataVoxelList(socket);
  	if (flag & kMetadataFlag_VoxelItem)
-@@ -877,8 +1447,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
+@@ -877,8 +1453,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
  	g_ItemManager.OnUserLogin(user);
  	g_ClanManager.OnUserLogin(user);
  	g_QuestManager.OnUserLogin(user);
@@ -20885,7 +20891,7 @@ index b426874..283b124 100644
  
  	return true;
  }
-@@ -917,6 +1489,9 @@ bool CUserManager::OnUserMessage(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -917,6 +1495,9 @@ bool CUserManager::OnUserMessage(CReceivePacket* msg, IExtendedSocket* socket)
  	case UMsgReceiveType::RewardSelect:
  		g_ItemManager.OnRewardSelect(msg, user);
  		break;
@@ -20895,7 +20901,7 @@ index b426874..283b124 100644
  	default:
  		Logger().Warn("CUserManager::OnUserMessage: unknown request %d\n", type);
  		break;
-@@ -951,7 +1526,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -951,7 +1532,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
  	case UpdateInfoPacketType::RequestUpdateTutorial:
  	{
  		int tutorial = msg->ReadUInt8();
@@ -20904,7 +20910,7 @@ index b426874..283b124 100644
  
  		break;
  	}
-@@ -989,6 +1564,20 @@ void CUserManager::OnSecondTick(time_t curTime)
+@@ -989,6 +1570,20 @@ void CUserManager::OnSecondTick(time_t curTime)
  {
  	for (auto u : m_Users)
  		u->OnTick();
@@ -20925,7 +20931,7 @@ index b426874..283b124 100644
  }
  
  void CUserManager::SendNoticeMessageToAll(const string& msg)
-@@ -1003,6 +1592,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
+@@ -1003,6 +1598,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(u->GetExtendedSocket(), msg);
  }
  
@@ -20949,7 +20955,7 @@ index b426874..283b124 100644
  int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, const string& password)
  {
  	UserBan ban = {};
-@@ -1049,6 +1655,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1049,6 +1661,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  	}
  
  	Logger().Info(OBFUSCATE("User logged in (IP: %s, UID: %d, Username: %s)\n"), newUser->GetNetworkConfig().m_szExternalIpAddress.c_str(), userID, userName.c_str());
@@ -20958,7 +20964,7 @@ index b426874..283b124 100644
  
  	// Update last login time, last IP and last HWID
  	CUserData data = newUser->GetUser(UDATA_FLAG_FIRSTLOGONTIME);
-@@ -1068,6 +1676,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1068,6 +1682,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		
  	g_PacketManager.SendReply(socket, ServerReply::S_REPLY_YES);
  
@@ -20972,7 +20978,7 @@ index b426874..283b124 100644
  	if (!newUser->IsCharacterExists())
  	{
  		g_PacketManager.SendCharacter(socket);
-@@ -1080,8 +1695,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1080,8 +1701,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		g_ItemManager.OnUserLogin(newUser);
  		g_ClanManager.OnUserLogin(newUser);
  		g_QuestManager.OnUserLogin(newUser);
@@ -20983,7 +20989,7 @@ index b426874..283b124 100644
  	}
  
  	return LOGIN_OK;
-@@ -1106,6 +1723,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
+@@ -1106,6 +1729,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
  	return regResult;
  }
  
@@ -21015,7 +21021,7 @@ index b426874..283b124 100644
  void CUserManager::DisconnectUser(IUser* user)
  {
  	g_pServerInstance->DisconnectClient(user->GetExtendedSocket());
-@@ -1197,6 +1839,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
+@@ -1197,6 +1845,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
  
  bool CUserManager::RemoveUserInternal(IUser* user)
  {
@@ -21025,7 +21031,7 @@ index b426874..283b124 100644
  	m_Users.erase(remove(begin(m_Users), end(m_Users), user), end(m_Users));
  
  	CleanUpUser(user);
-@@ -1285,7 +1930,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -1285,7 +1936,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
  
  	IUser* user = GetUserBySocket(socket);
  	if (user == NULL)
@@ -21034,7 +21040,7 @@ index b426874..283b124 100644
  
  	int type = msg->ReadUInt8();
  	switch (type)
-@@ -1645,6 +2290,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
+@@ -1645,6 +2296,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
  
  }
  
@@ -21097,7 +21103,7 @@ index b426874..283b124 100644
  void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  {
  	int unk1 = msg->ReadUInt8(); // 16
-@@ -1655,13 +2356,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
+@@ -1655,13 +2362,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21113,7 +21119,7 @@ index b426874..283b124 100644
  	int enabledSlot = -1;
  	if (g_ClassModManager.EnableSlot(user, dbslot, category, enabledSlot, info))
  	{
-@@ -1688,13 +2384,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
+@@ -1688,13 +2390,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21129,7 +21135,7 @@ index b426874..283b124 100644
  	CUserInventoryItem applyitem;
  	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), newdbslot, applyitem);
  
-@@ -1719,13 +2410,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
+@@ -1719,13 +2416,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21145,7 +21151,7 @@ index b426874..283b124 100644
  	if (g_ClassModManager.RemoveMod(user, dbslot, category, slot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1747,13 +2433,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
+@@ -1747,13 +2439,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21161,7 +21167,7 @@ index b426874..283b124 100644
  	if (g_ClassModManager.InterchangeMod(user, dbslot, category, oldslot, newslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1772,13 +2453,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
+@@ -1772,13 +2459,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21177,7 +21183,7 @@ index b426874..283b124 100644
  	if (g_ClassModManager.ChangeStats(user, dbslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1804,7 +2480,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
+@@ -1804,7 +2486,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
  void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  {
  	std::vector<CUserInventoryItem> items;
@@ -21186,7 +21192,7 @@ index b426874..283b124 100644
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
  			return true;
-@@ -1823,9 +2499,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+@@ -1823,9 +2505,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}

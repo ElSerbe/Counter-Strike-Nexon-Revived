@@ -1328,6 +1328,9 @@ PATCHES += [
 PATCHES += [
     ("hw.dll", 0x241934F, bytes.fromhex("7a13"), bytes.fromhex("eb13"),
      "Frame rate: fps_max isn't capped at 100 (the developer-only limit)"),
+    # its twin (0x241bd50) has the same cap and still held at 99 (report 2026-12-20, "-nomutex"/fps tester)
+    ("hw.dll", 0x241BE9D, bytes.fromhex("7a13"), bytes.fromhex("eb13"),
+     "Frame rate: the second copy of the frame timer isn't capped at 100 either"),
 ]
 
 

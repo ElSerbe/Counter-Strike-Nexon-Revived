@@ -436,5 +436,7 @@
  "The launcher only installs .zip files, and this mod has none: download it from its page.": "Launcher chỉ cài tệp .zip và mod này không có tệp nào như vậy: hãy tải từ trang của mod.",
  "GameBanana hasn't marked this mod's file as clean, so the launcher doesn't install it.": "GameBanana chưa đánh dấu tệp của mod này là sạch nên launcher không cài đặt.",
  "The launcher can't install this mod's file: download it from its page.": "Launcher không thể cài tệp của mod này: hãy tải từ trang của mod.",
- "Players of my rooms can get the mods that are only on this PC": "Người chơi trong phòng của tôi có thể lấy các mod chỉ có trên PC này"
+ "Players of my rooms can get the mods that are only on this PC": "Người chơi trong phòng của tôi có thể lấy các mod chỉ có trên PC này",
+ "Game console": "Bảng điều khiển trò chơi",
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Bảng điều khiển của trò chơi và nhật ký của mod hiện ở đây khi trò chơi đang chạy. Đóng cửa sổ này không đóng trò chơi."
 }
