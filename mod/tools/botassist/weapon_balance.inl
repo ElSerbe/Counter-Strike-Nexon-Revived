@@ -9,8 +9,6 @@
 // Zombies with a lot of health (Zombie War: 22500-37500) take more besides: health / WB_HP_REF times, at most
 // WB_HP_MAX. Off, nothing changes. (Until 2026-11-20 the target was the group's median, x0.25-2 and no health factor:
 // the user saw zombies nearly immortal, 200-400 damage a second against 30000 health.)
-// Bosses (monsters with WB_BOSS_HP health or more) are the other way round: no health factor, no weapon above its
-// normal damage, and WeaponBalanceBoss (0.5) of that.
 //
 // Where: every player's TakeDamage (CBasePlayer 0x114d7030 and the bots' overrides, vtable slot 0x44, thiscall
 // inflictor, attacker entvars, damage, bits, one more; ret 0x14) and in Zombie Scenario, Zombie Shelter and Zombie
@@ -26,7 +24,8 @@
 // measured its scale stays between WB_SOFT_MIN and WB_SOFT_MAX (the guesses can be far off).
 static const DWORD MP_PLAYER_TAKEDAMAGE = 0x114d7030;
 static const int VT_TAKEDAMAGE = 0x44 / 4;
-static const float WB_TARGET = 0.85f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f, WB_BOSS_HP = 100000.0f;
+static const float WB_BOSS_HP = 100000.0f;
+static const float WB_TARGET = 0.85f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f;
 static const int WB_EV_MAX_HEALTH = 0x1dc;
 static const float WB_GAP = 2.5f, WB_PRIOR = 10.0f, WB_SURE = 30.0f, WB_SOFT_MIN = 0.75f, WB_SOFT_MAX = 2.0f,
                    WB_KEEP = 600.0f; // seconds of measures kept per weapon (older ones fade)
@@ -217,6 +216,8 @@ static std::string WbHeld(unsigned char* player)
 // the damage of one hit, measured and (balance on) scaled
 static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
 {
+    if (g_prismReferenceDamage)
+        return damage;
     if (damage <= 0 || !attacker || !Readable(attacker, EV_CONTAINING_ENTITY + 4))
         return damage;
     unsigned char* victim = (unsigned char*)self;
@@ -324,6 +325,15 @@ static float SafeWbDamage(void* self, void* inflictor, void* attacker, float dam
 }
 
 static void SafeGdmOnDamage(void* victim, void* attacker, float damage); // modes/gun_deathmatch.inl: hits per weapon
+static float SafeBpBeforeDamage(void* victim,void* attacker,float damage,int bits);
+static float SafeAcBeforeDamage(void* victim,void* attacker,float damage,int bits);
+static float SafeSboBeforeDamage(void* victim,float damage);
+static float SafeMraBeforeDamage(void* victim,float damage);
+static float SafeGnoBeforeDamage(void* victim,float damage);
+static bool FlailBlocksDamage(void* victim);
+static bool BlitzBlocksDamage(void* victim);
+static bool SafeGbShieldBlocks(void* victim, void* attacker, float damage, bool infectionOnly);
+static void SafeGbCreditHit(void* victim, void* attacker, float damage);
 static float SafeSfOnDamage(void* victimPriv, void* attackerPev, float damage); // scifi_weapons.inl: shields, moves
 static float SafeAotDamage(void* self, void* inflictor, void* attacker, float damage); // modes/attack_on_titan.inl: napes
 static bool SafeAotNoFall(void* self, int bits); // modes/attack_on_titan.inl: no fall damage for the gear's users
@@ -335,6 +345,16 @@ static bool CgOn(); // custom_guns.inl: the guns of the mods
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage);
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
 
+static float SafeNbBeforeDamage(void* victim,void* attacker,float damage);
+static void SafeNbAfterDamage(void* victim,void* attacker,float before);
+static void SafeHfAfterDamage(void* victim,void* attacker);
+static bool SafeNbArmorBlocks(void* victim,void* attacker,float damage);
+
+static float SafeUmBeforeDamage(void* victim,void* attacker,float damage);
+static void SafeUmAfterDamage(void* victim,void* attacker,float before);
+
+static float SafeGncBeforeDamage(void* victim,float damage);
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
@@ -344,19 +364,66 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // (not even the game's: no pain sound, no punch)
     unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
+    // Infection can happen before HP damage is considered. Check the raw hit.
+    if (SafeGbShieldBlocks(self, attacker, damage, true)) return 0;
+    // Consume Soul Armor before native zombie damage can infect the player.
+    if(SafeNbArmorBlocks(self,attacker,damage))return 0;
+    // Arcana's temporary protection must stop zombie infection as well as HP
+    // damage: return before entering the native TakeDamage callback.
+    if(damage>0&&SafeAcBeforeDamage(self,attacker,damage,bits)<=0)return 0;
+    // Stop the native callback too: zero HP damage alone can still infect
+    // a human during Ascalon VI's protected Boomerang skill.
+    if(damage>0&&SafeGnoBeforeDamage(self,damage)<=0)return 0;
+    if(damage>0&&FlailBlocksDamage(self))return 0;
+    if(damage>0&&BlitzBlocksDamage(self))return 0;
+    if(damage>0&&SafeMraBeforeDamage(self,damage)<=0)return 0;
+    if(damage>0&&SafeSboBeforeDamage(self,damage)<=0)return 0;
+    if(damage>0&&SafeGncBeforeDamage(self,damage)<=0)return 0;
     SafeGdmOnDamage(self, attacker, damage);
     damage = SafeSfOnDamage(self, attacker, damage);
-    damage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
+    damage = SafeBpBeforeDamage(self, attacker, damage, bits);
+    float finalDamage = SafeAotDamage(self, inflictor, attacker, SafeWbDamage(self, inflictor, attacker, damage));
     if (CgOn())
-        damage = SafeCgOnDamage(self, inflictor, attacker, damage);
-    int done = it->second(self, edx, inflictor, attacker, damage, bits, extra);
+        finalDamage = SafeCgOnDamage(self, inflictor, attacker, finalDamage);
+    if (SafeGbShieldBlocks(self, attacker, finalDamage, false))
+        return 0;
+    SafeGbCreditHit(self, attacker, finalDamage);
+    float umBefore = SafeUmBeforeDamage(self, attacker, finalDamage);
+    float nbBefore = SafeNbBeforeDamage(self, attacker, finalDamage);
+    int result = it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
+    SafeUmAfterDamage(self, attacker, umBefore);
+    SafeNbAfterDamage(self, attacker, nbBefore);
+    SafeHfAfterDamage(self, attacker);
     if (pev && PwOn())
-        SafePwOnDamage(pev, inflictor, attacker, raw, damage, before);
+        SafePwOnDamage(pev, inflictor, attacker, raw, finalDamage, before);
     if (pev && ZeOn())
         SafeZeOnDamage(pev, attacker, before);
     if (pev && CgOn())
         SafeCgAfterDamage(self, inflictor, attacker, before);
-    return done;
+    return result;
+}
+
+// Some native attacks call CBasePlayer::TakeDamage directly instead of the
+// virtual slot. Apply the same Giga shield check to those calls as well.
+static TakeDamageFn g_gbNativePlayerDamage;
+static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflictor, void* attacker,
+                                           float damage, int bits, int extra)
+{
+    if (SafeGbShieldBlocks(self, attacker, damage, false))
+        return 0;
+    return g_gbNativePlayerDamage(self, edx, inflictor, attacker, damage, bits, extra);
+}
+
+static void GbInstallNativeDamage()
+{
+    if (g_gbNativePlayerDamage)
+        return;
+    const unsigned char prologue[] = { 0x53, 0x8b, 0xdc, 0x83, 0xec, 0x08 };
+    g_gbNativePlayerDamage = reinterpret_cast<TakeDamageFn>(
+        DetourChecked(MP_PLAYER_TAKEDAMAGE, prologue, sizeof(prologue),
+                      reinterpret_cast<void*>(GbNativePlayerDamage), "Giga Break direct player damage"));
+    if (g_gbNativePlayerDamage)
+        Log("Giga Break and LE revision 9: native shield damage and Training infection protection");
 }
 
 static void WbHookVtable(void* entityPrivate)
@@ -390,6 +457,7 @@ static void WbFrame()
         g_wbMpLo = (DWORD)mp;
         g_wbMpHi = (DWORD)mp + nt->OptionalHeader.SizeOfImage;
     }
+    GbInstallNativeDamage();
     if (!g_wbLoaded)
         WbLoad();
     float now = Now();

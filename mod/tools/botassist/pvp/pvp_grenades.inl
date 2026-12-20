@@ -512,7 +512,7 @@ static bool PvpThrowStep(void* bot, BotState& st, unsigned char* v, float* aim, 
     if (md.nadeStage == 2)
     {
         unsigned char* p = (unsigned char*)PrivateOf(bot);
-        unsigned char* w = p && Readable(p + PL_ACTIVE_ITEM, 4) ? *(unsigned char**)(p + PL_ACTIVE_ITEM) : nullptr;
+        unsigned char* w = CustomActiveItem(p);
         pinned = w && Readable(w + WPN_START_THROW, 4) && *(float*)(w + WPN_START_THROW) != 0.0f;
     }
     if (md.nadeStage == 1 && holding)

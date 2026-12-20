@@ -92,6 +92,11 @@ EXTRA_FILES += [
     sorted((MOD / "tools" / "botassist" / "nav").glob("*.chall"))    # Challenge: a run of the course for the bots (modes/challenge.inl)
 ]
 
+# Preserve the custom weapon resources and the latest item ID mapping. The
+# player's own botassist_weapons.txt remains preserved on upgrades.
+EXTRA_FILES += [
+    (MOD / "tools" / "botassist" / "botassist_weapons.txt", "botassist_weapon_database.txt", True),
+]
 # (file, va, expected original bytes, patched bytes, note)
 def _rel32(src_next: int, dst: int) -> bytes:
     return (dst - src_next).to_bytes(4, "little", signed=True)

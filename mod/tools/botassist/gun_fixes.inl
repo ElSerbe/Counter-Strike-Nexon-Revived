@@ -1,113 +1,15 @@
-// ---------------------------------------------------------------- guns with no bullet (every mode)
-// Arcana II (weapon_burstdischarge and its ex, adv, 1, 4, 6 versions, one class CBurstDischarge): its fire function
-// (0x10c208f0, thiscall weapon, float spread; called by PrimaryAttack 0x10c1b5b0) takes a round, plays the animation,
-// the shot event and the kick, and never fires a bullet: the AK-47's (0x10f9ecc0) calls CBaseEntity::FireBullets3
-// (0x113fc970) between the event and the kick, this one doesn't. Nexon's dedicated servers must have done the damage;
-// here the shots hurt nobody (the user, Gun Deathmatch 2026-11-20: "it shoots, nothing happens"). botassist detours the
-// fire function: when it took a round, a bullet goes out the way the AK-47's does (gun position = player vfunc 0x210,
-// direction gpGlobals->v_forward that the function has just set, 8192 units, penetration 2, 7.62 bullets), with the
-// damage below (the game's numbers for it aren't in this mp.dll). Its special "burst discharge" mode still does nothing.
-static const DWORD MP_BD_FIRE = 0x10c208f0, MP_BD_FIREB = 0x10c20c50, MP_FIREBULLETS3 = 0x113fc970;
-static const int WPN_PLAYER = 0xd0, WPN_CLIP = 0x160, PL_SHARED_RAND = 0xc54, PL_VT_GUNPOS = 0x210 / 4;
-static const int BD_PENETRATION = 2, BD_BULLET = 0xb;
+// Shared native gun-position/bullet signatures for the gun repairs below.
+// Arcana I-VI now use arcana_fixes.inl: native guided damage and properties,
+// without the former ordinary-bullet detour or guessed damage.
+static const DWORD MP_FIREBULLETS3 = 0x113fc970;
 static const float BD_DISTANCE = 8192.0f, BD_RANGE_MOD = 0.98f;
+static const int WPN_PLAYER = 0xd0, WPN_CLIP = 0x160, PL_SHARED_RAND = 0xc54, PL_VT_GUNPOS = 0x210 / 4;
 
-typedef void(__fastcall* BdFireFn)(void* weapon, void* edx, float spread);
-typedef void(__fastcall* BdFireBFn)(void* weapon, void* edx);
 typedef float*(__fastcall* GunPositionFn)(void* player, void* edx, float* out);
 typedef float*(__fastcall* FireBullets3Fn)(void* player, void* edx, float* out, float sx, float sy, float sz, float dx,
                                            float dy, float dz, float spread, float distance, int penetration,
                                            int bulletType, int damage, float rangeMod, void* pevAttacker, int pistol,
                                            int sharedRand, int zero1, int zero2);
-static BdFireFn g_bdFire;
-static BdFireBFn g_bdFireB;
-static void SfBdPrimary(void* weapon, float spread); // scifi_weapons.inl
-static void SfBdFireB(void* weapon);                 // scifi_weapons.inl
-
-// damage of one bullet by version (fallback when WeaponProp is absent)
-static int BdDamage(void* weapon)
-{
-    unsigned char* pev = Readable((unsigned char*)weapon + 8, 4) ? *(unsigned char**)((unsigned char*)weapon + 8) : nullptr;
-    const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
-    if (cls && (strstr(cls, "adv") || strstr(cls, "6")))
-        return 38;
-    if (cls && (strstr(cls, "ex") || strstr(cls, "4")))
-        return 35;
-    return 32;
-}
-
-static void BdBullet(void* weapon, float spread, int damage)
-{
-    unsigned char* player = *(unsigned char**)((unsigned char*)weapon + WPN_PLAYER);
-    if (!player || !Readable(player, PL_SHARED_RAND + 4) || !g_pGlobals || !*g_pGlobals)
-        return;
-    void** vt = *(void***)player;
-    unsigned char* pev = *(unsigned char**)(player + 8);
-    if (!vt || !Readable(vt + PL_VT_GUNPOS, 4) || !pev)
-        return;
-    float src[3] = { 0, 0, 0 }, out[3];
-    ((GunPositionFn)vt[PL_VT_GUNPOS])(player, nullptr, src);
-    const float* fwd = (const float*)((DWORD)*g_pGlobals + 0x28); // gpGlobals->v_forward
-    ((FireBullets3Fn)(MP_FIREBULLETS3 + g_mpDelta))(player, nullptr, out, src[0], src[1], src[2], fwd[0], fwd[1], fwd[2],
-                                                   spread, BD_DISTANCE, BD_PENETRATION, BD_BULLET,
-                                                   damage > 0 ? damage : BdDamage(weapon),
-                                                   BD_RANGE_MOD, pev, 0, *(int*)(player + PL_SHARED_RAND), 0, 0);
-}
-
-static void __fastcall HookedBdFire(void* weapon, void* edx, float spread)
-{
-    int clip = Readable((unsigned char*)weapon + WPN_CLIP, 4) ? *(int*)((unsigned char*)weapon + WPN_CLIP) : 0;
-    g_bdFire(weapon, edx, spread);
-    __try
-    {
-        if (*(int*)((unsigned char*)weapon + WPN_CLIP) < clip)
-            SfBdPrimary(weapon, spread);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        static int faults = 0;
-        if (faults++ < 5)
-            Log("Arcana II: exception 0x%08lX firing its bullet", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedBdFireB(void* weapon, void* edx)
-{
-    int left = Readable((unsigned char*)weapon + 0x220, 4) ? *(int*)((unsigned char*)weapon + 0x220) : 0;
-    g_bdFireB(weapon, edx);
-    __try
-    {
-        if (*(int*)((unsigned char*)weapon + 0x220) < left)
-            SfBdFireB(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        static int faults = 0;
-        if (faults++ < 5)
-            Log("Arcana II: exception 0x%08lX firing Burst Discharge missile", GetExceptionCode());
-    }
-}
-
-static void FixArcanaII(DWORD delta)
-{
-    unsigned char* fn = (unsigned char*)(MP_BD_FIRE + delta);
-    const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 }; // push ebp; mov ebp, esp; and esp, -8
-    const unsigned char fb[] = { 0x55, 0x8b, 0xec };                      // FireBullets3's start
-    unsigned char* fire = (unsigned char*)(MP_FIREBULLETS3 + delta);
-    if (Readable(fn, sizeof(code)) && fn[0] != 0xe9)
-    {
-        if (memcmp(fn, code, sizeof(code)) || !Readable(fire, sizeof(fb)) || memcmp(fire, fb, sizeof(fb)))
-            Log("Arcana II: mp.dll isn't the expected one, its shots left as they are (no bullet)");
-        else
-            g_bdFire = (BdFireFn)DetourCdecl(fn, sizeof(code), (void*)HookedBdFire);
-    }
-    unsigned char* fnb = (unsigned char*)(MP_BD_FIREB + delta);
-    const unsigned char codeb[] = { 0x55, 0x8b, 0xec, 0x51, 0x56 }; // push ebp; mov ebp, esp; push ecx; push esi
-    if (!g_bdFireB && Readable(fnb, sizeof(codeb)) && fnb[0] != 0xe9 && !memcmp(fnb, codeb, sizeof(codeb)))
-        g_bdFireB = (BdFireBFn)DetourCdecl(fnb, sizeof(codeb), (void*)HookedBdFireB);
-    Log("Arcana II (burstdischarge): primary=%s, burst-discharge=%s", g_bdFire ? "on" : "off",
-        g_bdFireB ? "on" : "off");
-}
 
 // ---------------------------------------------------------------- more guns whose shots did nothing
 // The same missing piece in two more sci-fi guns (the user, 2026-11-20: "it plays the animation and fires nothing"):
@@ -124,28 +26,24 @@ static void FixArcanaII(DWORD delta)
 // Damage per mode, from the game's own numbers (Item data, web/shop/iteminfo.json): Gravity Repulsor 16 / 176 zombie /
 // 430 scenario, Giga Break 32 / 680 / 2400 a bullet; the blasts are scaled the same way.
 static const DWORD MP_LSG_PRIMARY = 0x10e660c0, MP_BG_PRIMARY = 0x10ba0a40, MP_BG_SECONDARY = 0x10ba0ff0;
-static const DWORD MP_BG_POSTFRAME = 0x10ba1570, MP_BG_TICK = 0x10ba18c0;
 static const DWORD MP_RADIUS_DAMAGE = 0x114040c0, MP_FIREBALL_SPRITE = 0x122070c4;
 static const int WPN_NEXT_PRIMARY = 0x134, WPN_NEXT_SECONDARY = 0x13c, PL_EV_WEAPONANIM = 0x248;
 static const int BULLET_50AE = 13, BULLET_762 = 0xb;
 typedef void(__fastcall* WeaponFn)(void* weapon, void* edx);
 typedef void (*RadiusDamageFn)(float x, float y, float z, void* inflictor, void* attacker, float damage, float radius,
                                int ignoreClass, int bits);
-static WeaponFn g_lsgPrimary, g_bgPrimary, g_bgSecondary, g_bgPostFrame, g_bgTick;
+static WeaponFn g_lsgPrimary, g_bgPrimary, g_bgSecondary;
 // scifi_weapons.inl: what the shots do besides the bullet (pulses, swings, Overflow...)
-static void SfLsgShot(void* player, void* weapon, const float* hit);
+static void SfLsgShot(void* player, void* weapon, const float* hit, void* directTarget);
 static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, bool burst);
 static void SfBgSecondary(void* player, void* weapon, int anim);
-static void SfBgBeforePostFrame(void* weapon, int& preAction);
-static void SfBgAfterPostFrame(void* weapon, int preAction);
 static bool ZombieMode(int mode);
-static bool LauncherZombieMode(int mode);
 static bool CoopMode();
 
 // the weapon's number for the mode being played: scenario (co-op) modes, zombie modes, the others
 static float ByMode(float pvp, float zombie, float scenario)
 {
-    return CoopMode() ? scenario : LauncherZombieMode(GameMode()) ? zombie : pvp;
+    return CoopMode() ? scenario : ZombieMode(GameMode()) ? zombie : pvp;
 }
 
 // the first shots of each fixed gun are logged step by step (2026-11-20: the server closed on the Gravity Repulsor's
@@ -171,7 +69,7 @@ static void AimVectors(unsigned char* pev, float* fwd)
 }
 
 // one bullet from the player holding `weapon` where it aims; `hit` gets where the aim line ends (for a blast)
-static bool GunBullet(void* weapon, float spread, int damage, int penetration, int bullet, float* hit)
+static bool GunBullet(void* weapon, float spread, int damage, int penetration, int bullet, float* hit, void** directTarget = nullptr)
 {
     unsigned char* player = *(unsigned char**)((unsigned char*)weapon + WPN_PLAYER);
     if (!player || !Readable(player, PL_SHARED_RAND + 4))
@@ -196,6 +94,8 @@ static bool GunBullet(void* weapon, float spread, int damage, int penetration, i
         TraceResult tr;
         V3 from = Vec(src), dir = Vec(fwd);
         Trace(from, from + dir * BD_DISTANCE, *(void**)(pev + EV_CONTAINING_ENTITY), 0, tr);
+        if (directTarget)
+            *directTarget = tr.pHit;
         V3 end = Vec(tr.vecEndPos) - dir * 12.0f; // a little off the wall, so the blast isn't inside it
         hit[0] = end.x, hit[1] = end.y, hit[2] = end.z;
     }
@@ -226,17 +126,28 @@ static void GunExplosion(const float* at, int scale)
 }
 
 // the game's explosion at `at`: sprite, sound, damage around; the shooter (attackerPev) isn't hurt by his own blast
-static void GunBlast(const float* at, unsigned char* attackerPev, float damage, float radius, int scale)
+static void GunBlast(const float* at, unsigned char* attackerPev, float damage, float radius, int scale,
+                     unsigned char* excludedPev = nullptr)
 {
     GunExplosion(at, scale);
-    if (damage <= 0.0f)
-        return;
+    if (damage <= 0.0f) return;
     GunStep("blast", "RadiusDamage");
     float take = *(float*)(attackerPev + EV_TAKEDAMAGE);
-    *(float*)(attackerPev + EV_TAKEDAMAGE) = 0;
-    ((RadiusDamageFn)(MP_RADIUS_DAMAGE + g_mpDelta))(at[0], at[1], at[2], attackerPev, attackerPev, damage, radius, 0,
-                                                     0x1000000 /* the barrels' and grenades' blast bit */);
-    *(float*)(attackerPev + EV_TAKEDAMAGE) = take;
+    const float excludedTake = excludedPev ? F<float>(excludedPev, EV_TAKEDAMAGE) : 0.0f;
+    F<float>(attackerPev, EV_TAKEDAMAGE) = 0;
+    if (excludedPev)
+        F<float>(excludedPev, EV_TAKEDAMAGE) = 0;
+    __try
+    {
+        ((RadiusDamageFn)(MP_RADIUS_DAMAGE + g_mpDelta))(at[0], at[1], at[2], attackerPev, attackerPev, damage, radius, 0,
+                                                         0x1000000 /* the barrels' and grenades' blast bit */);
+    }
+    __finally
+    {
+        F<float>(attackerPev, EV_TAKEDAMAGE) = take;
+        if (excludedPev)
+            F<float>(excludedPev, EV_TAKEDAMAGE) = excludedTake;
+    }
     GunStep("blast", "done");
 }
 
@@ -262,10 +173,11 @@ static void __fastcall HookedLsgPrimary(void* weapon, void* edx)
     __try
     {
         float hit[3];
+        void* directTarget = nullptr;
         unsigned char* pev = WeaponOwnerPev(weapon);
         void* player = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
-        if (pev && *(int*)((unsigned char*)weapon + WPN_CLIP) < clip && GunBullet(weapon, 0.012f, 0, 0, BULLET_50AE, hit))
-            SfLsgShot(player, weapon, hit); // the anti-gravity round: its explosion, with the game's own numbers
+        if (pev && *(int*)((unsigned char*)weapon + WPN_CLIP) < clip && GunBullet(weapon, 0.012f, 0, 0, BULLET_50AE, hit, &directTarget))
+            SfLsgShot(player, weapon, hit, directTarget); // the anti-gravity round: its explosion, with the game's own numbers
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -273,8 +185,79 @@ static void __fastcall HookedLsgPrimary(void* weapon, void* edx)
     }
 }
 
+// The native Beta routine polls +0xec4 every frame. Keep a successful
+// activation latched until either button is released, even if Beta expires.
+static WeaponFn g_gbActivateBeta;
+static void* g_gbHeldBeta[33];
+static constexpr int GB_ATTACK_CHORD = 0x801, GB_PLAYER_BUTTONS = 0xec4, GB_PEV_BUTTONS = 0x1a4;
+static constexpr int GB_SPECIAL_AMMO = 0x168, GB_OVERFLOW_STATE = 0x1c0, GB_OVERFLOW_BETA = 2;
+static constexpr int GB_BETA_COST = 100;
+static constexpr float GB_BETA_DURATION = 7.0f;
+
+static int GbHeldChordOwner(void* weapon)
+{
+    auto owner = F<unsigned char*>(static_cast<unsigned char*>(weapon), WPN_PLAYER);
+    if (!owner || !g_IndexOfEdict)
+        return 0;
+    auto pev = F<unsigned char*>(owner, 8);
+    if (!pev)
+        return 0;
+    const int index = g_IndexOfEdict(F<void*>(pev, EV_CONTAINING_ENTITY));
+    if (index <= 0 || index >= 33)
+        return 0;
+    const int rawButtons = F<int>(pev, GB_PEV_BUTTONS);
+    const int attackButtons = F<int>(owner, GB_PLAYER_BUTTONS);
+    if ((rawButtons & GB_ATTACK_CHORD) == GB_ATTACK_CHORD ||
+        (attackButtons & GB_ATTACK_CHORD) == GB_ATTACK_CHORD)
+        return index;
+    g_gbHeldBeta[index] = nullptr;
+    return 0;
+}
+
+static bool GbBetaConsumesInput(void* weapon)
+{
+    if (!g_gbActivateBeta)
+        return false;
+    return GbHeldChordOwner(weapon) != 0;
+}
+
+static void __fastcall HookedGbActivateBeta(void* weapon, void* edx)
+{
+    const int index = GbHeldChordOwner(weapon);
+    if (index && g_gbHeldBeta[index] == weapon)
+        return;
+
+    auto w = static_cast<unsigned char*>(weapon);
+    const int charge = F<int>(w, GB_SPECIAL_AMMO);
+    const int state = F<int>(w, GB_OVERFLOW_STATE);
+    if (index && charge >= GB_BETA_COST)
+    {
+        // The item dispatcher can filter one attack bit before native PostFrame.
+        // The entity button field still contains the complete input.
+        auto owner = F<unsigned char*>(w, WPN_PLAYER);
+        int& buttons = F<int>(owner, GB_PLAYER_BUTTONS);
+        const int savedChord = buttons & GB_ATTACK_CHORD;
+        buttons |= GB_ATTACK_CHORD;
+        g_gbActivateBeta(weapon, edx);
+        buttons = (buttons & ~GB_ATTACK_CHORD) | savedChord;
+    }
+    else
+        g_gbActivateBeta(weapon, edx);
+
+    if (index && state != GB_OVERFLOW_BETA && F<int>(w, GB_OVERFLOW_STATE) == GB_OVERFLOW_BETA)
+    {
+        g_gbHeldBeta[index] = weapon;
+        Log("Giga Break: Overflow-Beta activated, charge %d -> %d", charge, F<int>(w, GB_SPECIAL_AMMO));
+    }
+}
+
 static void __fastcall HookedBgPrimary(void* weapon, void* edx)
 {
+    if (GbBetaConsumesInput(weapon))
+    {
+        HookedGbActivateBeta(weapon, edx);
+        return;
+    }
     unsigned char* w = (unsigned char*)weapon;
     int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
     float next = Readable(w + WPN_NEXT_PRIMARY, 4) ? *(float*)(w + WPN_NEXT_PRIMARY) : 0;
@@ -300,41 +283,28 @@ static void __fastcall HookedBgPrimary(void* weapon, void* edx)
 
 static void __fastcall HookedBgSecondary(void* weapon, void* edx)
 {
+    if (GbBetaConsumesInput(weapon))
+    {
+        HookedGbActivateBeta(weapon, edx);
+        return;
+    }
     unsigned char* w = (unsigned char*)weapon;
-    float next = Readable(w + WPN_NEXT_SECONDARY, 4) ? *(float*)(w + WPN_NEXT_SECONDARY) : 0;
+    const float next = F<float>(w, WPN_NEXT_SECONDARY);
+    const int crashPhase = F<int>(w, 0x178);
     g_bgSecondary(weapon, edx);
     __try
     {
         unsigned char* pev = WeaponOwnerPev(weapon);
-        if (!pev || *(float*)(w + WPN_NEXT_SECONDARY) == next)
+        if (!pev)
             return;
-        SfBgSecondary(*(void**)(pev + EV_CONTAINING_ENTITY), weapon, *(int*)(pev + PL_EV_WEAPONANIM));
+        if (crashPhase == 0 && F<int>(w, 0x178) == 1)
+            SfBgSecondary(F<void*>(pev, EV_CONTAINING_ENTITY), weapon, 0xb);
+        else if (F<float>(w, WPN_NEXT_SECONDARY) != next)
+            SfBgSecondary(F<void*>(pev, EV_CONTAINING_ENTITY), weapon, F<int>(pev, PL_EV_WEAPONANIM));
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
         GunFixFault("Giga Break (right click)", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedBgPostFrame(void* weapon, void* edx)
-{
-    int preAction = 0;
-    __try
-    {
-        SfBgBeforePostFrame(weapon, preAction);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Giga Break (tick)", GetExceptionCode());
-    }
-    g_bgPostFrame(weapon, edx);
-    __try
-    {
-        SfBgAfterPostFrame(weapon, preAction);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Giga Break (post frame)", GetExceptionCode());
     }
 }
 
@@ -351,6 +321,209 @@ static void* DetourChecked(DWORD addr, const unsigned char* code, int len, void*
     return DetourCdecl(fn, len, hook);
 }
 
+static const unsigned char GB_PROP_GET_PROLOGUE[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
+using GbPropGet = float(__fastcall*)(const unsigned char* property, void* edx, int index);
+static GbPropGet g_gbServerProp, g_gbClientProp;
+static DWORD g_gbClientDelta;
+
+// Both modules register an active value vector at +0x1c and keep a separate
+// copy of the constructor defaults at +0x28. Offline entries can lose the active vector.
+static const float* GbRegisteredDefault(const unsigned char* property, int index)
+{
+    if (index < 0)
+        return nullptr;
+    const auto vectors = reinterpret_cast<const DWORD*>(property);
+    if (vectors[0x1c / 4] != vectors[0x20 / 4])
+        return nullptr;
+    const DWORD begin = vectors[0x28 / 4], end = vectors[0x2c / 4];
+    if (!begin || end <= begin || static_cast<DWORD>(index) >= (end - begin) / sizeof(float))
+        return nullptr;
+    return reinterpret_cast<const float*>(begin) + index;
+}
+
+static float __fastcall HookedGbServerProp(const unsigned char* property, void* edx, int index)
+{
+    const DWORD caller = reinterpret_cast<DWORD>(_ReturnAddress()) - g_mpDelta;
+    // Beta's readiness check and debit use the same full-gauge cost.
+    if (caller == 0x10bab880 || caller == 0x10baba42)
+        return GB_BETA_COST;
+    if (caller == 0x10bab9be)
+        return GB_BETA_DURATION;
+    // Shared Primary/Secondary/PostFrame and their shot, charge and Crash helpers.
+    const bool giga = (caller >= 0x10ba0a40 && caller < 0x10ba1cd0) ||
+                      (caller >= 0x10bab520 && caller < 0x10babd00);
+    const float* registered = giga ? GbRegisteredDefault(property, index) : nullptr;
+    const float value = registered ? *registered : g_gbServerProp(property, edx, index);
+    if (!(value > 0.0f))
+    {
+        switch (caller)
+        {
+        case 0x10ba15e0: return 2.5f; // Alpha duration
+        case 0x10ba1316: case 0x10ba13b1: case 0x10ba1486: case 0x10babc74: return 0.4f; // Crash descent time
+        case 0x10ba14c7: return 0.2f; // Crash minimum airtime
+        case 0x10babc35: return 500.0f; // Crash descent speed
+        case 0x10babab3: return 0.8f; // Crash landing recovery
+        }
+    }
+    return value;
+}
+
+static float __fastcall HookedGbClientProp(const unsigned char* property, void* edx, int index)
+{
+    const DWORD caller = reinterpret_cast<DWORD>(_ReturnAddress()) - g_gbClientDelta;
+    switch (caller)
+    {
+    case 0x1f7e840: case 0x1f7ea1b: return GB_BETA_COST;
+    case 0x1f7e97e: case 0x1f7e9c9: case 0x1f72aeb: return GB_BETA_DURATION;
+    }
+
+    // The client has separate native routines for predicting the weapon and drawing its effects.
+    const bool giga = (caller >= 0x1f71b00 && caller < 0x1f72f00) ||
+                      (caller >= 0x1f7e810 && caller < 0x1f7ecde) ||
+                      (caller >= 0x2564420 && caller <= 0x2565083);
+    const float* registered = giga ? GbRegisteredDefault(property, index) : nullptr;
+    const float value = registered ? *registered : g_gbClientProp(property, edx, index);
+    if (!(value > 0.0f))
+    {
+        switch (caller)
+        {
+        case 0x1f7e942: case 0x1f7e960: return 0.3f;
+        case 0x1f726d4: case 0x1f72b06: return 2.5f;
+        case 0x1f7ea83: return 0.8f;
+        case 0x1f7ec05: return 500.0f;
+        case 0x1f7ec44: return 0.4f;
+        }
+    }
+    return value;
+}
+
+static WeaponFn g_gbClientPrimary, g_gbClientSecondary;
+
+static bool GbClientHoldingChord(void* weapon)
+{
+    auto owner = F<unsigned char*>(static_cast<unsigned char*>(weapon), WPN_PLAYER);
+    return owner && (F<int>(owner, 0x470) & GB_ATTACK_CHORD) == GB_ATTACK_CHORD;
+}
+
+static void __fastcall HookedGbClientPrimary(void* weapon, void* edx)
+{
+    if (!GbClientHoldingChord(weapon))
+        g_gbClientPrimary(weapon, edx);
+}
+
+static void __fastcall HookedGbClientSecondary(void* weapon, void* edx)
+{
+    if (!GbClientHoldingChord(weapon))
+        g_gbClientSecondary(weapon, edx);
+}
+
+using GbClientEvent = void(__cdecl*)(const unsigned char* args, int weaponId);
+static GbClientEvent g_gbClientEvent;
+static constexpr int GB_EVENT_BETA = 6;
+static constexpr int GB_EVENT_PLAYER_LIMIT = 64;
+static constexpr DWORD GB_BETA_EFFECT_REPLAY_MS = 2500;
+
+struct GbBetaEffectReplay
+{
+    DWORD timestamp = 0;
+    bool received = false;
+
+    bool FirstEvent(DWORD now)
+    {
+        if (received && now - timestamp < GB_BETA_EFFECT_REPLAY_MS)
+            return false;
+        timestamp = now;
+        received = true;
+        return true;
+    }
+};
+static GbBetaEffectReplay g_gbBetaEffects[GB_EVENT_PLAYER_LIMIT];
+static GbBetaEffectReplay g_gbBetaAnimation;
+using GbClientAnim = void(__fastcall*)(void*, void*, int, int);
+static GbClientAnim g_gbClientAnim;
+
+static void __fastcall HookedGbClientAnim(void* weapon, void* edx, int sequence, int body)
+{
+    // Sequence 6 has frame-zero sprite and sound events. Prediction can replay
+    // this call for the same Beta command even after the world effect is filtered.
+    if (sequence == 6 && !g_gbBetaAnimation.FirstEvent(GetTickCount()))
+    {
+        static unsigned reports = 0;
+        if (reports++ < 4)
+            Log("Giga Break: duplicate Beta activation animation suppressed");
+        return;
+    }
+    g_gbClientAnim(weapon, edx, sequence, body);
+}
+
+static void __cdecl HookedGbClientEvent(const unsigned char* args, int weaponId)
+{
+    // Event 6 creates an additive floor model. Local prediction and server playback
+    // can deliver the same start more than once, so admit one copy per player.
+    if ((weaponId == 725 || weaponId == 726) && args &&
+        *reinterpret_cast<const int*>(args + 0x44) == GB_EVENT_BETA)
+    {
+        const unsigned player = static_cast<unsigned>(*reinterpret_cast<const int*>(args + 4)) - 1;
+        if (player < GB_EVENT_PLAYER_LIMIT && !g_gbBetaEffects[player].FirstEvent(GetTickCount()))
+        {
+            static unsigned reports = 0;
+            if (reports < 4)
+            {
+                ++reports;
+                Log("Giga Break: duplicate Beta activation effect suppressed for player %u", player + 1);
+            }
+            return;
+        }
+    }
+    g_gbClientEvent(args, weaponId);
+}
+
+static void FixGigaBreakClient(HMODULE client)
+{
+    char ini[MAX_PATH];
+    snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
+    if (!GetPrivateProfileIntA("BotAssist", "SciFiGunFixes", 1, ini))
+        return;
+    const DWORD delta = reinterpret_cast<DWORD>(client) - 0x1900000;
+    auto getter = reinterpret_cast<unsigned char*>(0x1e4d290 + delta);
+    if (!Readable(getter, sizeof(GB_PROP_GET_PROLOGUE)) ||
+        memcmp(getter, GB_PROP_GET_PROLOGUE, sizeof(GB_PROP_GET_PROLOGUE)))
+        return;
+    g_gbClientDelta = delta;
+    g_gbClientProp = reinterpret_cast<GbPropGet>(
+        DetourCdecl(getter, sizeof(GB_PROP_GET_PROLOGUE), reinterpret_cast<void*>(HookedGbClientProp)));
+    if (!g_gbClientProp)
+        return;
+
+    const unsigned char primaryPrologue[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c };
+    const unsigned char secondaryPrologue[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+    auto primary = reinterpret_cast<unsigned char*>(0x1f71b00 + delta);
+    auto secondary = reinterpret_cast<unsigned char*>(0x1f720e0 + delta);
+    if (Readable(primary, sizeof(primaryPrologue)) && !memcmp(primary, primaryPrologue, sizeof(primaryPrologue)))
+        g_gbClientPrimary = reinterpret_cast<WeaponFn>(
+            DetourCdecl(primary, sizeof(primaryPrologue), reinterpret_cast<void*>(HookedGbClientPrimary)));
+    if (Readable(secondary, sizeof(secondaryPrologue)) &&
+        !memcmp(secondary, secondaryPrologue, sizeof(secondaryPrologue)))
+        g_gbClientSecondary = reinterpret_cast<WeaponFn>(
+            DetourCdecl(secondary, sizeof(secondaryPrologue), reinterpret_cast<void*>(HookedGbClientSecondary)));
+    const unsigned char eventPrologue[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
+    auto event = reinterpret_cast<unsigned char*>(0x2564420 + delta);
+    if (Readable(event, sizeof(eventPrologue)) && !memcmp(event, eventPrologue, sizeof(eventPrologue)))
+        g_gbClientEvent = reinterpret_cast<GbClientEvent>(
+            DetourCdecl(event, sizeof(eventPrologue), reinterpret_cast<void*>(HookedGbClientEvent)));
+    if (g_gbClientEvent)
+        Log("Giga Break and LE revision 6: one Beta activation effect per player");
+
+    const unsigned char animationPrologue[] = { 0x55, 0x8b, 0xec, 0x56, 0x8b, 0xf1 };
+    auto animation = reinterpret_cast<unsigned char*>(0x1f72640 + delta);
+    if (Readable(animation, sizeof(animationPrologue)) &&
+        !memcmp(animation, animationPrologue, sizeof(animationPrologue)))
+        g_gbClientAnim = reinterpret_cast<GbClientAnim>(
+            DetourCdecl(animation, sizeof(animationPrologue), reinterpret_cast<void*>(HookedGbClientAnim)));
+    if (g_gbClientAnim)
+        Log("Giga Break and LE revision 7: single Beta activation animation");
+}
+
 static void FixSciFiGuns()
 {
     char ini[MAX_PATH];
@@ -359,6 +532,21 @@ static void FixSciFiGuns()
     {
         Log("guns: Gravity Repulsor and Giga Break left as they are (SciFiGunFixes=0 in botassist.ini)");
         return;
+    }
+    if (!g_gbServerProp)
+    {
+        g_gbServerProp = reinterpret_cast<GbPropGet>(
+            DetourChecked(0x106444d0, GB_PROP_GET_PROLOGUE, sizeof(GB_PROP_GET_PROLOGUE),
+                          reinterpret_cast<void*>(HookedGbServerProp), "Giga Break property defaults"));
+    }
+    if (g_gbServerProp && !g_gbActivateBeta)
+    {
+        const unsigned char activate[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+        g_gbActivateBeta = reinterpret_cast<WeaponFn>(
+            DetourChecked(0x10bab850, activate, sizeof(activate),
+                          reinterpret_cast<void*>(HookedGbActivateBeta), "Giga Break Overflow-Beta"));
+        if (g_gbActivateBeta)
+            Log("Giga Break and LE revision 4: exclusive Beta input and Crash timing");
     }
     const unsigned char lsg[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 }; // push ebp; mov ebp, esp; and esp, -8
     const unsigned char bg1[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c }; // push ebp; mov ebp, esp; sub esp, 0xc
@@ -369,212 +557,8 @@ static void FixSciFiGuns()
         g_bgPrimary = (WeaponFn)DetourChecked(MP_BG_PRIMARY, bg1, sizeof(bg1), (void*)HookedBgPrimary, "Giga Break");
     if (!g_bgSecondary)
         g_bgSecondary = (WeaponFn)DetourChecked(MP_BG_SECONDARY, bg2, sizeof(bg2), (void*)HookedBgSecondary, "Giga Break");
-    unsigned char* bgTick = (unsigned char*)(MP_BG_TICK + g_mpDelta);
-    if (!g_bgTick && Readable(bgTick, sizeof(bg2)) && !memcmp(bgTick, bg2, sizeof(bg2)))
-        g_bgTick = (WeaponFn)bgTick;
-    if (!g_bgPostFrame && g_bgTick)
-        g_bgPostFrame =
-            (WeaponFn)DetourChecked(MP_BG_POSTFRAME, bg2, sizeof(bg2), (void*)HookedBgPostFrame, "Giga Break (post frame)");
     Log("guns: Gravity Repulsor %s, Giga Break %s (their shots had no bullet)", g_lsgPrimary ? "fires" : "left as it is",
         g_bgPrimary && g_bgSecondary ? "fires (right click: blast)" : "left as it is");
-}
-
-// ---------------------------------------------------------------- Recoil Blitz T3 (CASUSAS12)
-static const DWORD MP_ASUSAS_PRI = 0x10b966f0, MP_ASUSAS_SEC = 0x10b96d30;
-static WeaponFn g_asusasPri, g_asusasSec;
-static void SfAsusasPrimary(void* weapon);   // scifi_weapons.inl
-static void SfAsusasSecondary(void* weapon); // scifi_weapons.inl
-
-static void __fastcall HookedAsusasPri(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
-    g_asusasPri(weapon, edx);
-    __try
-    {
-        if (*(int*)(w + WPN_CLIP) < clip)
-            SfAsusasPrimary(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Recoil Blitz T3", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedAsusasSec(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    float next = Readable(w + WPN_NEXT_SECONDARY, 4) ? *(float*)(w + WPN_NEXT_SECONDARY) : 0;
-    g_asusasSec(weapon, edx);
-    __try
-    {
-        if (*(float*)(w + WPN_NEXT_SECONDARY) != next)
-            SfAsusasSecondary(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Recoil Blitz T3 (right click)", GetExceptionCode());
-    }
-}
-
-static void FixAsusas12()
-{
-    const unsigned char pri[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x38 };
-    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
-    if (!g_asusasPri)
-        g_asusasPri = (WeaponFn)DetourChecked(MP_ASUSAS_PRI, pri, sizeof(pri), (void*)HookedAsusasPri, "Recoil Blitz T3");
-    if (!g_asusasSec)
-        g_asusasSec = (WeaponFn)DetourChecked(MP_ASUSAS_SEC, sec, sizeof(sec), (void*)HookedAsusasSec, "Recoil Blitz T3 (B)");
-    Log("guns: Recoil Blitz T3 pri=%s, sec=%s", g_asusasPri ? "on" : "off", g_asusasSec ? "on" : "off");
-}
-
-// ---------------------------------------------------------------- Genocider (CSatelliteMG*)
-static const DWORD MP_SAT_FIRE = 0x10f29830, MP_SAT_SEC = 0x10f2a1c0;
-static WeaponFn g_satFire, g_satSec;
-static void SfSatPrimary(void* weapon);   // scifi_weapons.inl
-static void SfSatSecondary(void* weapon); // scifi_weapons.inl
-
-static void __fastcall HookedSatFire(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
-    g_satFire(weapon, edx);
-    __try
-    {
-        if (*(int*)(w + WPN_CLIP) < clip)
-            SfSatPrimary(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Genocider", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedSatSec(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    int gauge = Readable(w + 0x168, 4) ? *(int*)(w + 0x168) : 0;
-    g_satSec(weapon, edx);
-    __try
-    {
-        if (*(int*)(w + 0x168) < gauge)
-            SfSatSecondary(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Genocider (right click)", GetExceptionCode());
-    }
-}
-
-static void FixSatelliteMG()
-{
-    const unsigned char fire[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
-    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x51, 0x56 };
-    if (!g_satFire)
-        g_satFire = (WeaponFn)DetourChecked(MP_SAT_FIRE, fire, sizeof(fire), (void*)HookedSatFire, "Genocider");
-    if (!g_satSec)
-        g_satSec = (WeaponFn)DetourChecked(MP_SAT_SEC, sec, sizeof(sec), (void*)HookedSatSec, "Genocider (C)");
-    Log("guns: Genocider pri=%s, sec=%s", g_satFire ? "on" : "off", g_satSec ? "on" : "off");
-}
-
-// ---------------------------------------------------------------- Gnoass (CGnomePistol1..6)
-static const DWORD MP_GNOME_FIREA = 0x10ca8a20, MP_GNOME_SEC23 = 0x10ca90d0, MP_GNOME_SEC46 = 0x10ca94a0;
-static WeaponFn g_gnomeFireA, g_gnomeSec23, g_gnomeSec46;
-static void SfGnomeFireA(void* weapon); // scifi_weapons.inl
-static void SfGnomeSec23(void* weapon); // scifi_weapons.inl
-static void SfGnomeSec46(void* weapon); // scifi_weapons.inl
-
-static void __fastcall HookedGnomeFireA(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    int clip = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
-    g_gnomeFireA(weapon, edx);
-    __try
-    {
-        if (*(int*)(w + WPN_CLIP) < clip)
-            SfGnomeFireA(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Gnoass", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedGnomeSec23(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    float next = Readable(w + WPN_NEXT_SECONDARY, 4) ? *(float*)(w + WPN_NEXT_SECONDARY) : 0;
-    g_gnomeSec23(weapon, edx);
-    __try
-    {
-        if (*(float*)(w + WPN_NEXT_SECONDARY) != next)
-            SfGnomeSec23(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Gnoass (right click)", GetExceptionCode());
-    }
-}
-
-static void __fastcall HookedGnomeSec46(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    g_gnomeSec46(weapon, edx);
-    __try
-    {
-        if (Readable(w + 0x22c, 4) && *(int*)(w + 0x168) > 0 && *(float*)(w + 0x22c) > 0.0f)
-            SfGnomeSec46(weapon);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Gnoass (charge)", GetExceptionCode());
-    }
-}
-
-static void FixGnomePistol()
-{
-    const unsigned char fire[] = { 0x55, 0x8b, 0xec, 0x83, 0xe4, 0xf8 };
-    const unsigned char sec[] = { 0x55, 0x8b, 0xec, 0x51, 0x57 };
-    if (!g_gnomeFireA)
-        g_gnomeFireA = (WeaponFn)DetourChecked(MP_GNOME_FIREA, fire, sizeof(fire), (void*)HookedGnomeFireA, "Gnoass");
-    if (!g_gnomeSec23)
-        g_gnomeSec23 = (WeaponFn)DetourChecked(MP_GNOME_SEC23, sec, sizeof(sec), (void*)HookedGnomeSec23, "Gnoass (2-3)");
-    if (!g_gnomeSec46)
-        g_gnomeSec46 = (WeaponFn)DetourChecked(MP_GNOME_SEC46, sec, sizeof(sec), (void*)HookedGnomeSec46, "Gnoass (4-6)");
-    Log("guns: Gnoass fireA=%s, sec23=%s, sec46=%s", g_gnomeFireA ? "on" : "off", g_gnomeSec23 ? "on" : "off",
-        g_gnomeSec46 ? "on" : "off");
-}
-
-// ---------------------------------------------------------------- Thunder Flash (CHuntGrenade*)
-static const DWORD MP_HUNT_PRI = 0x10cf5100;
-static WeaponFn g_huntPri;
-static void SfHuntThrow(void* weapon, bool bMode, int stage); // scifi_weapons.inl
-
-static void __fastcall HookedHuntPri(void* weapon, void* edx)
-{
-    unsigned char* w = (unsigned char*)weapon;
-    int clip0 = Readable(w + WPN_CLIP, 4) ? *(int*)(w + WPN_CLIP) : 0;
-    int stage0 = Readable(w + 0x218, 4) ? *(int*)(w + 0x218) : 0;
-    unsigned char* pev = WeaponOwnerPev(weapon);
-    bool rmb = pev && Readable(pev + 0x1a4, 4) ? ((*(int*)(pev + 0x1a4) & 0x800) != 0) : false;
-    g_huntPri(weapon, edx);
-    __try
-    {
-        if (*(int*)(w + WPN_CLIP) < clip0)
-            SfHuntThrow(weapon, rmb || stage0 > 0, stage0);
-    }
-    __except (EXCEPTION_EXECUTE_HANDLER)
-    {
-        GunFixFault("Thunder Flash", GetExceptionCode());
-    }
-}
-
-static void FixHuntGrenade()
-{
-    const unsigned char pri[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x10 };
-    if (!g_huntPri)
-        g_huntPri = (WeaponFn)DetourChecked(MP_HUNT_PRI, pri, sizeof(pri), (void*)HookedHuntPri, "Thunder Flash");
-    Log("guns: Thunder Flash pri=%s", g_huntPri ? "on" : "off");
 }
 
 // ---------------------------------------------------------------- in-game prices ($)
@@ -634,6 +618,7 @@ static void ReadGunPrices()
 static const DWORD HW_IMAGE_BASE = 0x1d00000, HW_BUYMENU_MGR = 0x3f25314, HW_BUYMENU_PRICE = 0x2542f40,
                    HW_BUYMENU_FIND = 0x2542650, HW_BUYMENU_RECORD = 0x2541e90;
 static const int BUYREC_PRICE = 0x18;
+#include "inventory_load_fix.inl"
 typedef int(__fastcall* BmFindFn)(void* mgr, void* edx, int id);
 typedef unsigned char*(__fastcall* BmRecordFn)(void* mgr, void* edx, int index);
 static CRITICAL_SECTION g_menuPriceLock;

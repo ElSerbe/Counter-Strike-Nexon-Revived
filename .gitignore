@@ -121,3 +121,6 @@ mod/server/CSNZ_Server/bin/Data/WeaponAscendState.json
 /launcher-nav.txt
 # Scenario TX: the players' levels, gold and items
 mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*
+# Local derived weapon effects from the player's game files
+/mod/tools/botassist/botassist_models/
+/mod/tools/botassist/botassist_tables/
