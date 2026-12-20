@@ -224,8 +224,8 @@ static void MiAfter(MiDeal& t)
         CgMark(w, g.base.id);
     static int reports = 0;
     if (reports++ < 60)
-        Log("mod items: '%s' buys item %d, %s (on %s): %s", String(F<int>(Vars(t.edict), EV_NETNAME)), t.item, g.base.id.c_str(), g_cgCarriers[g.carrier].cls,
-            w ? "carried" : "not sold");
+        Log("mod items: '%s' buys item %d, %s (on %s): %s, money left %d", String(F<int>(Vars(t.edict), EV_NETNAME)), t.item, g.base.id.c_str(), g_cgCarriers[g.carrier].cls,
+            w ? "carried" : "not sold", *(int*)((unsigned char*)PrivateOf(t.edict) + 0xca8));
 }
 
 static bool MiGuard(void (*fn)(void*, const char*, MiDeal&), void (*after)(MiDeal&), void* player, const char* cmd, MiDeal& t)

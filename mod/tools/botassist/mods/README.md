@@ -25,8 +25,10 @@ Everything here is an item of the game, from the next time you press Play: in th
 Any of them can have these too, none needed:
 
 - `"description"`: the text under its name.
-- `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, it has the game's picture of the same thing, or of its carrier, with its name.
+- `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` gets a picture made from it, and the rest have the game's picture of the same thing, or of its carrier, with its name.
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
+
+A weapon only needs its first-person model (`viewModel`). From it, the launcher makes the ones that are missing: in the hands of whoever carries it (`playerModel`), on the ground (`worldModel`), and on the character of the lobby and the inventory. It also marks the muzzle where the model doesn't, so the flash of the shots shows. Your files aren't touched, and a `playerModel`, `worldModel` or `icon` of your own always goes first. (It needs a model of Counter-Strike 1.6, version 10.)
 
 An accessory that uses one of the game's own costume models is put on by the game itself, where the game wears it. `"native": false` places it with `offset` instead.
 
@@ -59,8 +61,8 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
       "name": "My AK",
       "carrier": "ak47",
       "viewModel": "models/mods/myak/v_myak.mdl",  // first person
-      "playerModel": "models/mods/myak/p_myak.mdl",// third person (optional)
-      "worldModel": "models/mods/myak/w_myak.mdl", // on the ground (optional)
+      "playerModel": "models/mods/myak/p_myak.mdl",// third person (optional: made from the first)
+      "worldModel": "models/mods/myak/w_myak.mdl", // on the ground (optional: the same)
       "fireSounds": ["weapons/mods/myak/fire.wav"],// one at random; inside "sound\"
       "silencedSounds": [],                        // usp and m4a1 with the silencer on
       "maps": ["de_dust2", "zm_*"],                // optional: only on these maps

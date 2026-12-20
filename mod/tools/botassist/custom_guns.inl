@@ -359,6 +359,12 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
                     d.carrier.c_str());
                 g.world.clear();
             }
+            if (d.playerModel.empty())
+                d.playerModel = CwMade('p', d.id);
+            if (g.world.empty())
+                g.world = CwMade('w', d.id);
+            if (g_cgCarriers[g.carrier].slot == 4 && g.shot[0] && !g.world.empty() && g.shot[0]->model == "models/w_hegrenade.mdl")
+                g.shot[0]->model = g.world; // (what's thrown looks like what was in the hand)
             for (auto* list : CgSounds(g))
                 for (size_t k = 0; k < list->size();)
                     if (GameFileExists(("sound/" + (*list)[k]).c_str()))
@@ -1180,10 +1186,14 @@ static void CgFrame()
             continue;
         for (int slot : { 1, 2, 4 })
         {
+            // every one of the slot: some modes let you carry several pistols or rifles, and the HUD lists them all
             unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * slot);
-            int d = CgDefOf(i, w), id = d >= 0 ? *(int*)(w + CG_WPN_ID) : 0;
-            if (id > 0 && id < 64)
-                MultiByteToWideChar(CP_UTF8, 0, g_cgDefs[d].base.name.c_str(), -1, g_cgHudNames[id], 63);
+            for (int n = 0; w && n < 16; n++, w = ItemHandle(w + ITEM_NEXT))
+            {
+                int d = CgDefOf(i, w), id = d >= 0 ? *(int*)(w + CG_WPN_ID) : 0;
+                if (id > 0 && id < 64)
+                    MultiByteToWideChar(CP_UTF8, 0, g_cgDefs[d].base.name.c_str(), -1, g_cgHudNames[id], 63);
+            }
         }
     }
     CgScriptsFrame();

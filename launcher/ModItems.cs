@@ -40,6 +40,8 @@ namespace CsnzLauncher
             public int Base, Number; // the item of the game it's copied from, its own
             public Mod Mod;
             public string Icon;      // the mod's own picture of it
+            public string Hands;     // the model made for whoever holds it, when the mod has none
+            public Bitmap Drawn;     // its picture, made from its model
             public bool Native;      // an accessory of the game's: the game itself puts it on
             public string Res => "csnzmod" + Number.ToString(CultureInfo.InvariantCulture);
         }
@@ -238,7 +240,10 @@ namespace CsnzLauncher
             Number(items, rows, out var ids, out var bases);
 
             if (items.Count > 0)
+            {
+                Models(items, files, log);
                 Pictures(game, items, rows, files, log);
+            }
 
             // the server's. The characters' rows go before the game's: for an in-game class the game takes the last item it reads, so
             // the real character keeps its own; for a weapon it takes the first, so the mods' go after
@@ -262,11 +267,54 @@ namespace CsnzLauncher
             {
                 { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
-                { "view", i.View }, { "player", i.Player },
+                { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" },
             }).ToList();
             files["csnzmods/items.json"] = new Item
             { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list } })) };
             log("Mods: " + items.Count + " items for the inventory.");
+        }
+
+        // ---- what the mods' weapons lack (ModModels.cs), next to their own files in the archive: botassist takes the models by the
+        // weapon's id (custom_weapons.inl, CwMade), the game the shop's by the item's name
+        static readonly Dictionary<int, int> CarrierLengths = new Dictionary<int, int> { { 3, 8 }, { 6, 9 }, { 2, 8 }, { 4, 10 }, { 5, 7 }, { 7, 36 }, { 8, 34 }, { 9, 17 }, { 10, 12 }, { 11, 22 }, { 12, 24 }, { 13, 24 }, { 20, 34 }, { 23, 40 }, { 21, 37 }, { 15, 41 }, { 16, 34 }, { 19, 30 }, { 17, 41 }, { 14, 40 }, { 18, 37 }, { 22, 42 }, { 24, 44 } };
+        static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
+
+        static void Models(List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
+        {
+            byte[] Bytes(string name) => files.TryGetValue(name, out var f) ? f.Bytes ?? File.ReadAllBytes(f.Source) : null;
+            var made = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+            var weapons = items.Where(i => (i.Kind == "gun" || i.Kind == "knife") && files.ContainsKey(i.View)).ToList();
+            System.Threading.Tasks.Parallel.ForEach(weapons, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
+            {
+                try
+                {
+                    bool gun = i.Kind == "gun" && i.Base != 31;
+                    var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), CarrierLengths.TryGetValue(i.Base, out int n) ? n : 10);
+                    var mine = new Dictionary<string, byte[]>();
+                    if (i.Player.Length == 0)
+                        mine["models/csnzmods/p_" + i.Id + ".mdl"] = m.Player(gun);
+                    mine["models/csnzmods/w_" + i.Id + ".mdl"] = m.World(gun);
+                    if (gun)
+                        mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) ? "Bip01 R Thigh" : "Bip01 R Hand");
+                    if (i.Icon == null)
+                        i.Drawn = m.Picture(i.Base == 31 ? 62 : 235, 81, gun);
+                    mine[i.View] = m.View(); // (last: it moves the model to its shot)
+                    lock (made)
+                        foreach (var f in mine.Where(f => f.Value != null))
+                        {
+                            made[f.Key] = f.Value;
+                            if (f.Key.StartsWith("models/csnzmods/p_", StringComparison.Ordinal))
+                                i.Hands = f.Key;
+                        }
+                }
+                catch (Exception ex)
+                {
+                    lock (made)
+                        log("Mod " + i.Mod.Name + ": the other models of " + i.Id + " couldn't be made from " + i.View + " (" + ex.Message + "): it has those of the game's weapon.");
+                }
+            });
+            foreach (var f in made)
+                files[f.Key.ToLowerInvariant()] = new Item { Name = f.Key.ToLowerInvariant(), Bytes = f.Value };
         }
 
         // the game's name of a thing, from its model's file: models/v_rpg7.mdl is rpg7
@@ -367,8 +415,8 @@ namespace CsnzLauncher
                     g.InterpolationMode = InterpolationMode.HighQualityBicubic;
                     g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                     g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
-                    bool own = i.Icon != null, drawn = false;
-                    using (var src = own ? Photo(i.Icon) : Tga(file))
+                    bool own = i.Icon != null || i.Drawn != null, drawn = false;
+                    using (var src = i.Icon != null ? Photo(i.Icon) : i.Drawn ?? Tga(file))
                         if (src != null)
                         {
                             float k = Math.Min((float)w / src.Width, (float)h / src.Height);

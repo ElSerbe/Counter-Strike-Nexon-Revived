@@ -368,6 +368,14 @@ static std::string ModName(const std::string& name)
     return n >= 5 && !_stricmp(name.c_str() + n - 5, "(mod)") ? name : name + " (Mod)";
 }
 
+// a model the launcher made for a weapon whose mod has only the first person's (launcher/ModModels.cs): 'p' in somebody's hands,
+// 'w' on the ground. "": none
+static std::string CwMade(char kind, const std::string& id)
+{
+    std::string name = std::string("models/csnzmods/") + kind + "_" + id + ".mdl";
+    return GameFileExists(name.c_str()) ? name : "";
+}
+
 static void CwLoadFile(const std::string& path, const std::string& modName)
 {
     FILE* f = fopen(path.c_str(), "rb");
@@ -693,6 +701,8 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         d.ready = false;
         if (!map || !CwMapMatches(d, map))
             continue;
+        if (d.playerModel.empty())
+            d.playerModel = CwMade('p', d.id);
         if (!GameFileExists(d.viewModel.c_str()) || (!d.playerModel.empty() && !GameFileExists(d.playerModel.c_str())))
         {
             Log("custom weapons: '%s' (%s): its models aren't in the game's files: not on this map", d.id.c_str(), d.mod.c_str());
@@ -1186,6 +1196,12 @@ static void __stdcall HookedClWeaponName(void* weapon, void* out)
         const wchar_t* name = id == CL_ID_KNIFE ? g_cwHudName : id > 0 && id < 64 ? g_cgHudNames[id] : L"";
         if (name[0])
             CwSetUString((unsigned char*)out, name);
+        static bool told[64];
+        if (name[0] && id < 64 && !told[id])
+        {
+            told[id] = true;
+            Log("custom weapons: the HUD's weapon %d is named '%ls'", id, name);
+        }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
