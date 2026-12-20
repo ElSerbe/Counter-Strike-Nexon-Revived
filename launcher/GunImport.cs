@@ -97,8 +97,12 @@ namespace CsnzLauncher
         // a skin: models the game would only take in place of its own, not a mod already nor a map pack
         public static bool IsSkin(string from)
         {
-            if (from.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || Directory.Exists(from))
-                return !File.Exists(Path.Combine(from, "mod.json"));
+            if (IsOtherArchive(from))
+                return false;
+            if (Directory.Exists(from)) // (one with a map is a map pack, whatever models it brings)
+                return !File.Exists(Path.Combine(from, "mod.json")) && !Directory.EnumerateFiles(from, "*.bsp", SearchOption.AllDirectories).Any();
+            if (from.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase))
+                return true;
             return WithSkin(from, files => files.Any(f => CarrierOf(f.Name) != null || IsPlayer(f)) &&
                 !files.Any(f => f.Name.Equals("mod.json", StringComparison.OrdinalIgnoreCase) || f.Name.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase)));
         }

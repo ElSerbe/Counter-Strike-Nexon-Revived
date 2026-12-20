@@ -138,7 +138,7 @@ namespace CsnzLauncher
         static string[] Dropped(DragEventArgs e) =>
             (e.Data.GetData(DataFormats.FileDrop) as string[] ?? new string[0])
                 .Where(f => f.EndsWith(Mods.Extension, StringComparison.OrdinalIgnoreCase) || f.EndsWith(".zip", StringComparison.OrdinalIgnoreCase) ||
-                    f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || Directory.Exists(f)).ToArray();
+                    f.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || Mods.IsOtherArchive(f) || Directory.Exists(f)).ToArray();
 
         void Try(Action a)
         {
@@ -148,7 +148,7 @@ namespace CsnzLauncher
 
         void Pick()
         {
-            using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip, v_*.mdl)|*" + Mods.Extension + ";*.zip;v_*.mdl", Multiselect = true })
+            using (var d = new OpenFileDialog { Filter = "Mods (*" + Mods.Extension + ", *.zip, v_*.mdl)|*" + Mods.Extension + ";*.zip;v_*.mdl;*.rar;*.7z", Multiselect = true })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     InstallAll(d.FileNames);
         }
@@ -160,7 +160,7 @@ namespace CsnzLauncher
                 Try(() =>
                 {
                     Mods.Mod m;
-                    if (Mods.IsSkin(f)) // a weapon of Counter-Strike 1.6: made into a mod (GunImport.cs)
+                    if (!Mods.IsOtherArchive(f) && Mods.IsSkin(f)) // a weapon of Counter-Strike 1.6: made into a mod (GunImport.cs)
                     {
                         var how = DarkBox.Show(this, Lang.T("These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?"),
                             Lang.T("Made for Counter-Strike 1.6"), MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, new[] { Lang.T("Add as new"), Lang.T("Replace") });

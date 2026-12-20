@@ -407,5 +407,6 @@
  "Models: zombies, soldiers, players, furniture...": "モデル:ゾンビ、兵士、プレイヤー、家具など",
  "Sprites and skies": "スプライトと空",
  "The game's maps (.bsp), to see how they're made": "ゲームのマップ (.bsp)、作り方の参考に",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "ゲームのドライブの空き容量が足りません:{0} MB 必要です。"
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "ゲームのドライブの空き容量が足りません:{0} MB 必要です。",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "ランチャーは .rar や .7z ファイルを開けません。先に展開し、できたフォルダーをここにドロップしてください。"
 }

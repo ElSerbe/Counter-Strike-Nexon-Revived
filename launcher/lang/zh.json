@@ -411,5 +411,6 @@
  "Models: zombies, soldiers, players, furniture...": "模型:僵尸、士兵、玩家、家具...",
  "Sprites and skies": "精灵图和天空",
  "The game's maps (.bsp), to see how they're made": "游戏地图(.bsp),用于学习制作方法",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "游戏所在磁盘空间不足:需要 {0} MB。"
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "游戏所在磁盘空间不足:需要 {0} MB。",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "启动器无法打开 .rar 或 .7z 文件。请先解压，再把解压出的文件夹拖到这里。"
 }

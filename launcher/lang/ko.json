@@ -408,5 +408,6 @@
  "Models: zombies, soldiers, players, furniture...": "모델: 좀비, 병사, 플레이어, 가구...",
  "Sprites and skies": "스프라이트와 하늘",
  "The game's maps (.bsp), to see how they're made": "게임의 맵 (.bsp), 제작 방식 참고용",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "게임 드라이브의 공간이 부족합니다: {0} MB가 필요합니다."
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "게임 드라이브의 공간이 부족합니다: {0} MB가 필요합니다.",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "런처는 .rar 또는 .7z 파일을 열 수 없습니다. 먼저 압축을 푼 다음 생성된 폴더를 여기에 놓으세요."
 }

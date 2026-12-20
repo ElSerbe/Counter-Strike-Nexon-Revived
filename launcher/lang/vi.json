@@ -408,5 +408,6 @@
  "Models: zombies, soldiers, players, furniture...": "Mô hình: zombie, lính, người chơi, đồ đạc...",
  "Sprites and skies": "Sprite và bầu trời",
  "The game's maps (.bsp), to see how they're made": "Bản đồ của trò chơi (.bsp), để xem cách làm",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "Ổ đĩa của trò chơi không đủ chỗ trống: cần {0} MB."
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "Ổ đĩa của trò chơi không đủ chỗ trống: cần {0} MB.",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Launcher không mở được tệp .rar hoặc .7z. Hãy giải nén trước rồi thả thư mục vừa giải nén vào đây."
 }

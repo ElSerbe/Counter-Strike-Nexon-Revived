@@ -352,9 +352,23 @@ namespace CsnzLauncher
 
         // a .csnzmod, or any .zip with a mod, a map pack or a "cstrike" folder in it. It's someone else's file: programs and scripts
         // stay in the zip, and what comes out has a limit
+        class Entry
+        {
+            public string FullName;
+            public DateTime Time;
+            public Func<Stream> Open;
+        }
+
+        // archives Windows' own .zip code can't read
+        public static bool IsOtherArchive(string file) =>
+            !Directory.Exists(file) && new[] { ".rar", ".7z" }.Contains(Path.GetExtension(file).ToLowerInvariant());
+
         // "old": the mod it's a new version of (Catalog.cs): it takes its place, and stays on or off
+        // "file" can be a folder too: an archive its owner took out by hand
         public static Mod Install(string game, string file, Logger log, Mod old = null)
         {
+            if (IsOtherArchive(file))
+                throw new Exception(Lang.T("The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out."));
             EnsureFolder(game);
             const long MaxBytes = 2L * 1024 * 1024 * 1024;
             var part = Path.Combine(Folder(game), "_installing-" + Guid.NewGuid().ToString("N").Substring(0, 8));
@@ -364,9 +378,14 @@ namespace CsnzLauncher
             {
                 Directory.CreateDirectory(part);
                 var root = Path.GetFullPath(part) + Path.DirectorySeparatorChar;
-                using (var zip = ZipFile.OpenRead(file))
+                var folder = Directory.Exists(file);
+                using (var zip = folder ? null : ZipFile.OpenRead(file))
                 {
-                    var entries = zip.Entries.Where(e => e.Name.Length > 0 && !e.FullName.EndsWith("\\")).ToList();
+                    var entries = folder
+                        ? new DirectoryInfo(file).EnumerateFiles("*", SearchOption.AllDirectories).Take(20001)
+                            .Select(f => new Entry { FullName = Rel(file, f.FullName), Time = f.LastWriteTime, Open = () => f.OpenRead() }).ToList()
+                        : zip.Entries.Where(e => e.Name.Length > 0 && !e.FullName.EndsWith("\\"))
+                            .Select(e => new Entry { FullName = e.FullName, Time = e.LastWriteTime.LocalDateTime, Open = e.Open }).ToList();
                     if (entries.Count > 20000)
                         throw new Exception(Lang.T("The file holds too much for a mod."));
                     var names = entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
@@ -390,7 +409,7 @@ namespace CsnzLauncher
                                     throw new Exception(Lang.T("The file holds too much for a mod."));
                                 o.Write(buffer, 0, n);
                             }
-                        try { File.SetLastWriteTime(to, entries[k].LastWriteTime.LocalDateTime); } catch { } // (the author's dates: "Last update")
+                        try { File.SetLastWriteTime(to, entries[k].Time); } catch { } // (the author's dates: "Last update")
                         count++;
                     }
                 }
@@ -399,10 +418,17 @@ namespace CsnzLauncher
                     throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."));
                 var title = "";
                 try { title = Str(ReadInfo(Path.Combine(part, "mod.json")), "name", 60); } catch { }
+                if (title.Length == 0)
+                {
+                    title = folder ? new DirectoryInfo(file).Name : Path.GetFileNameWithoutExtension(file);
+                    var map = found.FirstOrDefault(f => f.EndsWith(".bsp", StringComparison.OrdinalIgnoreCase));
+                    if (map != null && (title.Equals("cstrike", StringComparison.OrdinalIgnoreCase) || IsRoot(title))) // (the game's folder itself)
+                        title = Path.GetFileNameWithoutExtension(map);
+                }
                 string dir;
                 lock (Gate)
                 {
-                    dir = old != null ? old.Folder : FreeFolder(game, title.Length > 0 ? title : Path.GetFileNameWithoutExtension(file));
+                    dir = old != null ? old.Folder : FreeFolder(game, title);
                     if (old == null)
                         Directory.Move(part, dir);
                     else

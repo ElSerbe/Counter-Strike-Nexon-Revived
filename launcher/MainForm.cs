@@ -1430,6 +1430,7 @@ namespace CsnzLauncher
             music.FadeOut();
             Process server = null, bridge = null;
             bool crashed = false;
+            string fatal = null; // the engine's own error, if it stopped with one
             bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
             var playStart = DateTime.Now;
@@ -1468,8 +1469,11 @@ namespace CsnzLauncher
                 {
                     Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
                     Runner.WaitForGame();
-                    crashed = ReportForm.GameCrashed(game);
-                    Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
+                    fatal = ReportForm.FatalError(game, playStart);
+                    crashed = fatal != null || ReportForm.GameCrashed(game);
+                    if (fatal != null)
+                        Log("The game stopped with an error: " + fatal);
+                    else Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
                     Leftovers.CloseAfterGame(game, Log); // (a helper left over keeps Steam showing the game as running)
                 }
                 finally
@@ -1493,7 +1497,7 @@ namespace CsnzLauncher
             if (crashed)
             {
                 BuildLogs();
-                using (var f = new ReportForm(game, true))
+                using (var f = new ReportForm(game, true, fatal))
                     f.ShowDialog(this);
             }
             return played;

@@ -255,6 +255,8 @@ namespace CsnzLauncher
                 wrong.Add("only one team has places to spawn: just Deathmatch can be played in it");
             if (count("light") + count("light_environment") + count("light_spot") == 0)
                 wrong.Add("it has no lights: it will be either pitch black or fully bright");
+            if (Reach(file) > 4096)
+                wrong.Add("it reaches " + Reach(file) + " units from the centre, and the game's own maps stay within 4096: the game may freeze or fail with it. Make what's around it smaller (the sky, the far ground, the water)");
             if (!File.Exists(Path.ChangeExtension(file, ".nav")) && !File.Exists(Path.Combine(Path.GetDirectoryName(file), "..", "..", "..", "Bin", "botassist_nav", name + ".nav")))
                 wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it (Navigation mesh editor)");
             return wrong;
@@ -342,6 +344,23 @@ namespace CsnzLauncher
             size = BitConverter.ToInt32(head, 8);
             if (at < 124 || size < 0 || (long)at + size > f.Length)
                 throw new Exception("the file is damaged");
+        }
+
+        // how far from the centre the map goes: the box of its world, the first record of its last lump
+        static int Reach(string bsp)
+        {
+            using (var f = new BinaryReader(File.OpenRead(bsp)))
+            {
+                f.BaseStream.Position = 4 + 8 * 14;
+                int at = f.ReadInt32(), size = f.ReadInt32();
+                if (at < 124 || size < 64 || (long)at + size > f.BaseStream.Length)
+                    return 0;
+                f.BaseStream.Position = at;
+                float far = 0;
+                for (int i = 0; i < 6; i++)
+                    far = Math.Max(far, Math.Abs(f.ReadSingle()));
+                return far < 1e6f ? (int)far : 0;
+            }
         }
 
         public static string EntitiesOf(string bsp) => Entities(new Item { Source = bsp });

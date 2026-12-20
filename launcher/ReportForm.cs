@@ -18,7 +18,7 @@ namespace CsnzLauncher
         readonly TextBox what = new TextBox();
         readonly string game;
 
-        public ReportForm(string game, bool crashed)
+        public ReportForm(string game, bool crashed, string error = null)
         {
             Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             this.game = game;
@@ -44,6 +44,8 @@ namespace CsnzLauncher
             what.BorderStyle = BorderStyle.FixedSingle;
             what.Location = new Point(16, head.Bottom + 6);
             what.Size = new Size(588, 200);
+            if (error != null) // what the game itself said before it stopped
+                what.Text = "The game stopped with this error: " + error + "\r\n\r\n";
             var info = new Label
             {
                 Text = "Added for you: " + Details().Replace("\n", "; ") + "\n\nYour browser opens GitHub's form (a free GitHub account is needed) " +
@@ -117,6 +119,8 @@ namespace CsnzLauncher
             }
             var bin = Path.Combine(game ?? "", "Bin");
             Copy(Path.Combine(bin, "Error.log"), "game-Error.log.txt");
+            if (FatalError(game, DateTime.Now.AddDays(-1)) != null)
+                Copy(Path.Combine(bin, "FatalError.log"), "game-FatalError.log.txt");
             Copy(Path.Combine(Paths.Mod, "server", "server.log"), "server.log.txt");
             Copy(Path.Combine(Paths.LogDir, "steambridge.log"), "steambridge.log.txt");
             Copy(Path.Combine(Paths.LogDir, "launcher.log"), "launcher.log.txt");
@@ -168,6 +172,22 @@ namespace CsnzLauncher
             {
                 DarkBox.Show(this, "Couldn't open the browser (" + ex.Message + "). The form is at " + GitHub.PageUrl + "/issues/new/choose", Text);
             }
+        }
+
+        // The engine's fatal errors (a map without one of its files...): it closes its window, waits behind a message that may not be
+        // seen, and leaves the reason in Bin\FatalError.log. Null when there's none since then
+        public static string FatalError(string game, DateTime since)
+        {
+            try
+            {
+                var log = Path.Combine(game ?? "", "Bin", "FatalError.log");
+                if (!File.Exists(log) || File.GetLastWriteTime(log) < since)
+                    return null;
+                var text = File.ReadAllText(log).Trim();
+                text = text.Substring(text.IndexOf('\t') + 1).Trim(); // (after the date)
+                return text.Length == 0 ? null : text.Length > 500 ? text.Substring(0, 500) : text;
+            }
+            catch { return null; }
         }
 
         // the game's own log says when it closes normally ("Log File Closed" after its last "Log File Opened")

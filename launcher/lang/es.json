@@ -406,5 +406,6 @@
  "Models: zombies, soldiers, players, furniture...": "Modelos: zombis, soldados, jugadores, muebles...",
  "Sprites and skies": "Sprites y cielos",
  "The game's maps (.bsp), to see how they're made": "Los mapas del juego (.bsp), para ver cómo están hechos",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "No hay espacio libre suficiente en el disco del juego: hacen falta {0} MB."
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "No hay espacio libre suficiente en el disco del juego: hacen falta {0} MB.",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "El launcher no puede abrir archivos .rar ni .7z. Extráelo primero y suelta aquí la carpeta que salga."
 }

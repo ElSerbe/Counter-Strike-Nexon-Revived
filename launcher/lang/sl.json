@@ -411,5 +411,6 @@
  "Models: zombies, soldiers, players, furniture...": "Modeli: zombiji, vojaki, igralci, pohištvo...",
  "Sprites and skies": "Sprajti in nebo",
  "The game's maps (.bsp), to see how they're made": "Karte igre (.bsp), da vidiš, kako so narejene",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "Na disku igre ni dovolj prostora: potrebnih je {0} MB."
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "Na disku igre ni dovolj prostora: potrebnih je {0} MB.",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Zaganjalnik ne more odpreti datotek .rar ali .7z. Najprej jo razširi in nato sem spusti nastalo mapo."
 }

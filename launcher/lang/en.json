@@ -411,5 +411,6 @@
  "Models: zombies, soldiers, players, furniture...": "Models: zombies, soldiers, players, furniture...",
  "Sprites and skies": "Sprites and skies",
  "The game's maps (.bsp), to see how they're made": "The game's maps (.bsp), to see how they're made",
- "There isn't enough free space on the game's drive: {0} MB are needed.": "There isn't enough free space on the game's drive: {0} MB are needed."
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "There isn't enough free space on the game's drive: {0} MB are needed.",
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out."
 }
