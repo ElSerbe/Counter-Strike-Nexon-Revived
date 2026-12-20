@@ -13,7 +13,7 @@
   "weapons": [
     // A laser pistol: a straight beam at once, through up to 2 enemies
     {
-      "id": "ex_laser",
+      "id": "ex_laser_m",
       "name": "Laser Pistol",
       "carrier": "deagle",
       "viewModel": "models/v_deagle.mdl",
@@ -24,7 +24,7 @@
 
     // A rocket launcher: one rocket in the tube. "homing": 3 would make it follow enemies
     {
-      "id": "ex_rocket",
+      "id": "ex_rocket_m",
       "name": "Rocket Launcher",
       "carrier": "m249",
       "viewModel": "models/v_rpg7.mdl",
@@ -35,7 +35,7 @@
 
     // A flamethrower: a short cone, and whoever it touches goes on burning
     {
-      "id": "ex_flame",
+      "id": "ex_flame_m",
       "name": "Flamethrower",
       "carrier": "p90",
       "viewModel": "models/v_flamethrower.mdl",
@@ -46,7 +46,7 @@
 
     // A shotgun of our own: 10 pellets that aren't seen, so they're told by the damage only
     {
-      "id": "ex_scatter",
+      "id": "ex_scatter_m",
       "name": "Scatter Gun",
       "carrier": "deagle",
       "viewModel": "models/v_deagle.mdl",
@@ -57,7 +57,7 @@
 
     // A rifle that stays the game's, with a grenade launcher on the right button: 10 bullets of the magazine for each grenade
     {
-      "id": "ex_launcher",
+      "id": "ex_launcher_m",
       "name": "M4A1 with Grenade Launcher",
       "carrier": "m4a1",
       "viewModel": "models/v_m4a1.mdl",
@@ -67,7 +67,7 @@
 
     // A sniper rifle (its scope stays) with a script: each kill gives health, each 5th shot burns
     {
-      "id": "ex_hunter",
+      "id": "ex_hunter_m",
       "name": "Hunter",
       "carrier": "awp",
       "viewModel": "models/v_awp.mdl",
@@ -81,7 +81,7 @@
 
     // A cluster grenade: it bursts into six small ones
     {
-      "id": "ex_cluster",
+      "id": "ex_cluster_m",
       "name": "Cluster Grenade",
       "carrier": "hegrenade",
       "viewModel": "models/v_hegrenade.mdl",
@@ -95,7 +95,7 @@
     // The banana bomb of a certain worms' game, with ducks: five bounce away and each one goes off like the first. The game has
     // no banana: put your own model in models\mods\ and write its name in "model"
     {
-      "id": "ex_duck",
+      "id": "ex_duck_m",
       "name": "Duck Bomb",
       "carrier": "hegrenade",
       "viewModel": "models/v_hegrenade.mdl",
@@ -108,7 +108,7 @@
 
     // A mine: it stays where it lands and waits for an enemy
     {
-      "id": "ex_mine",
+      "id": "ex_mine_m",
       "name": "Proximity Mine",
       "carrier": "hegrenade",
       "viewModel": "models/v_hegrenade.mdl",
@@ -118,19 +118,19 @@
 
   // Characters: a player model of Counter-Strike 1.6, or one of the game's as here
   "characters": [
-    { "id": "ex_joker", "name": "Joker", "model": "models/player/joker/joker.mdl" }
+    { "id": "ex_joker_m", "name": "Joker", "model": "models/player/joker/joker.mdl" }
   ],
 
   // Accessories: "place" is head, back or body, one of each at a time. "offset": forward, right and up from the player's middle
   "accessories": [
-    { "id": "ex_pumpkin", "name": "Pumpkin Head", "place": "head", "model": "models/costume/pumpkin_head.mdl", "offset": [0, 0, 12] },
-    { "id": "ex_wings", "name": "Angel Wings", "place": "back", "model": "models/costume/angel_back.mdl", "offset": [0, 0, 6] }
+    { "id": "ex_pumpkin_m", "name": "Pumpkin Head", "place": "head", "model": "models/costume/pumpkin_head.mdl", "offset": [0, 0, 12] },
+    { "id": "ex_wings_m", "name": "Angel Wings", "place": "back", "model": "models/costume/angel_back.mdl", "offset": [0, 0, 6] }
   ],
 
   // Pets: they walk (or "fly") behind you. This one pecks: a "shot" it fires at enemies up to "range"
   "pets": [
     {
-      "id": "ex_chicken",
+      "id": "ex_chicken_m",
       "name": "Battle Chicken",
       "model": "models/allstar/allstarchicken/allstarchicken.mdl",
       "offset": [0, 0, 18],

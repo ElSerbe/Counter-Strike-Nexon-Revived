@@ -1348,7 +1348,7 @@ static bool CgPlayerCommand(void* player, const std::string& c)
     }
     if (t.compare(0, 5, "/gun "))
         return false;
-    int d = CgFind(t.substr(5));
+    int d = CgFind(ModId(t.substr(5)));
     if (d >= 0 && g_cgDefs[d].base.ready)
         CgChoose(player, d, true);
     else
@@ -1366,7 +1366,7 @@ static void CgConsoleList()
 
 static bool CgConsoleGive(void* you, const char* id)
 {
-    int d = CgFind(id);
+    int d = CgFind(ModId(id));
     if (d < 0)
         return false;
     if (!g_cgDefs[d].base.ready)

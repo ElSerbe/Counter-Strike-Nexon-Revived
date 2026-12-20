@@ -351,6 +351,23 @@ static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
 extern wchar_t g_cgHudNames[64][64];
 
+// What the player's mods add is told apart from the game's own: its id ends in _m and its name in (Mod), whatever its mod.json says
+// (the launcher does the same, ModItems.cs). Not the weapons of the modes, Bin\botassist_mods.
+static bool g_cwMarks = false; // reading the player's mods
+static std::string ModId(std::string id)
+{
+    for (auto& c : id)
+        c = (char)tolower((unsigned char)c);
+    size_t n = id.size();
+    return !n || (n > 2 && !id.compare(n - 2, 2, "_m")) ? id : id + "_m";
+}
+
+static std::string ModName(const std::string& name)
+{
+    size_t n = name.size();
+    return n >= 5 && !_stricmp(name.c_str() + n - 5, "(mod)") ? name : name + " (Mod)";
+}
+
 static void CwLoadFile(const std::string& path, const std::string& modName)
 {
     FILE* f = fopen(path.c_str(), "rb");
@@ -385,6 +402,11 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         for (auto& ch : d.id)
             ch = (char)tolower((unsigned char)ch);
         d.name = w.str("name", d.id.c_str());
+        if (g_cwMarks)
+        {
+            d.id = ModId(d.id);
+            d.name = ModName(d.name);
+        }
         d.mod = mod;
         d.carrier = w.str("carrier", "knife");
         d.carrierItem = (int)w.num("carrierItem", 0);
@@ -454,8 +476,10 @@ static void CwLoadAll()
         bin.pop_back();
     CwLoadFolder(bin + "\\botassist_mods");
     size_t cut = bin.find_last_of("\\/");
+    g_cwMarks = true;
     if (cut != std::string::npos)
         CwLoadFolder(bin.substr(0, cut) + "\\Mods");
+    g_cwMarks = false;
 }
 
 // ---- the view model's sequences, through the game's file system (the files are in .nar archives)
@@ -1315,9 +1339,11 @@ static void CmdCwGive()
         return;
     int d = CwFind(id);
     if (d < 0)
+        d = CwFind(ModId(id).c_str());
+    if (d < 0)
         Con("cw_give: no custom weapon '%s' (cw_list)\n", id);
     else if (!g_cwDefs[d].ready)
         Con("cw_give: '%s' isn't on this map (its maps list, or its files are missing)\n", id);
-    else if (CwGive(you, id, true))
+    else if (CwGive(you, g_cwDefs[d].id.c_str(), true))
         Con("cw_give: the %s is yours until you die\n", g_cwDefs[d].name.c_str());
 }

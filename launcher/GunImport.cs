@@ -257,14 +257,14 @@ namespace CsnzLauncher
             // the ids of the other mods' weapons are theirs
             var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets" }.SelectMany(k =>
                 m.Json.TryGetValue(k, out var w) && w is System.Collections.IEnumerable l && !(w is string)
-                ? l.OfType<Dictionary<string, object>>().Select(x => Str(x, "id", 60)) : new string[0])), StringComparer.OrdinalIgnoreCase);
+                ? l.OfType<Dictionary<string, object>>().Select(x => BareId(Str(x, "id", 60))) : new string[0])), StringComparer.OrdinalIgnoreCase);
             var made = new List<string>();
             long total = 0;
             foreach (var v in views)
             {
                 var carrier = CarrierOf(v.Name);
                 var title = views.Count == 1 ? modName : TitleOf(v, views) ?? modName + " " + carrier.Name.ToUpperInvariant();
-                var id = Slug(title, taken);
+                var id = ModId(Slug(title, taken));
                 // what is this weapon's: the files next to its model, and the sounds of the folder its "models" is in
                 var root = Regex.Replace(v.Dir, @"(^|/)models/(.*/)?$", "$1", RegexOptions.IgnoreCase);
                 var sounds = new Dictionary<string, SkinFile>(StringComparer.OrdinalIgnoreCase);
@@ -362,7 +362,7 @@ namespace CsnzLauncher
                     log(title + ": " + f.Name + " isn't a player model of Counter-Strike 1.6.");
                     continue;
                 }
-                var id = Slug(title, taken);
+                var id = ModId(Slug(title, taken));
                 var dir = Path.Combine(to, "models", "player", id);
                 Directory.CreateDirectory(dir);
                 File.WriteAllBytes(Path.Combine(dir, id + ".mdl"), bytes);

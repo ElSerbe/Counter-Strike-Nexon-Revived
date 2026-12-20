@@ -67,6 +67,16 @@ namespace CsnzLauncher
             return cells.ToArray();
         }
 
+        // told apart from the game's own: every id ends in _m and every name in (Mod), whatever mod.json says (botassist does the
+        // same, custom_weapons.inl). An item's number comes from the id without it: the ones given before are kept
+        static string BareId(string id)
+        {
+            id = id.ToLowerInvariant();
+            return id.Length > 2 && id.EndsWith("_m", StringComparison.Ordinal) ? id.Substring(0, id.Length - 2) : id;
+        }
+        static string ModId(string id) => id.Length == 0 ? id : BareId(id) + "_m";
+        static string ModTitle(string name) => name.EndsWith("(mod)", StringComparison.OrdinalIgnoreCase) ? name : name + " (Mod)";
+
         static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Logger log)
         {
             var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
@@ -74,8 +84,8 @@ namespace CsnzLauncher
             void Add(Mod m, Dictionary<string, object> d, ItemInfo i)
             {
                 i.Mod = m;
-                i.Id = Str(d, "id", 60).ToLowerInvariant();
-                i.Title = Clean(Str(d, "name", 60).Length > 0 ? Str(d, "name", 60) : i.Id);
+                i.Id = ModId(Str(d, "id", 60));
+                i.Title = ModTitle(Clean(Str(d, "name", 60).Length > 0 ? Str(d, "name", 60) : BareId(i.Id)));
                 var about = Clean(Str(d, "description", 300));
                 i.About = (about.Length > 0 ? about + " " : "") + "(From the mod " + Clean(m.Name) + ")";
                 if (i.Id.Length == 0 || Is(d, "item", false) || !rows.ContainsKey(i.Base))
@@ -173,7 +183,7 @@ namespace CsnzLauncher
             }
             foreach (var i in items)
             {
-                var key = i.Kind + ":" + i.Id;
+                var key = i.Kind + ":" + BareId(i.Id);
                 if (!ids.TryGetValue(key, out var has))
                 {
                     uint h = 2166136261;
@@ -184,7 +194,7 @@ namespace CsnzLauncher
                         at = (at + 1) % room;
                     if (tries >= room) // every number was given once: those of the mods that aren't here any more are free again
                     {
-                        var here = new HashSet<string>(items.Select(x => x.Kind + ":" + x.Id));
+                        var here = new HashSet<string>(items.Select(x => x.Kind + ":" + BareId(x.Id)));
                         var gone = ids.Keys.First(k => !here.Contains(k));
                         has = ids[gone];
                         ids.Remove(gone);

@@ -42,7 +42,7 @@ static bool MiAny()
                     const Jv* native = j.get("native");
                     m.native = native && native->b;
                     m.kind = j.str("kind");
-                    m.id = j.str("id");
+                    m.id = ModId(j.str("id"));
                     m.like = j.str("like");
                     m.res = j.str("res");
                     m.view = j.str("view");

@@ -30,7 +30,7 @@ Any of them can have these too, none needed:
 
 An accessory that uses one of the game's own costume models is put on by the game itself, where the game wears it. `"native": false` places it with `offset` instead.
 
-An item's number comes from its `id`, so keep the `id` when you update the mod. With the mod off, its items leave the inventory; they come back with it.
+An item's number comes from its `id`, so keep the `id` when you update the mod. Every id ends in `_m` and every name in `(Mod)` in the game, so nobody takes a mod's M4A1 for the game's: what's missing is added by itself, and you can leave it out when you type an id. With the mod off, its items leave the inventory; they come back with it.
 
 ## In a match
 
@@ -55,7 +55,7 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
   "name": "My mod",
   "weapons": [
     {
-      "id": "myak",                                // unique, lower case
+      "id": "myak_m",                                // unique, lower case
       "name": "My AK",
       "carrier": "ak47",
       "viewModel": "models/mods/myak/v_myak.mdl",  // first person
@@ -136,7 +136,7 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 
 ```json
 {
-  "id": "cluster", "name": "Cluster Grenade", "carrier": "hegrenade",
+  "id": "cluster_m", "name": "Cluster Grenade", "carrier": "hegrenade",
   "viewModel": "models/v_hegrenade.mdl",
   "shot": {
     "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 80, "radius": 150,
@@ -199,7 +199,7 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 
 ```json
 "characters": [
-  { "id": "myhero", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "bots": 20 }
+  { "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "bots": 20 }
 ]
 ```
 
@@ -211,8 +211,8 @@ A player model with Counter-Strike 1.6's 111 animations. It has to be at `models
 
 ```json
 "accessories": [
-  { "id": "myhat", "name": "My Hat", "place": "head", "model": "models/mods/myhat.mdl" },
-  { "id": "mywings", "name": "My Wings", "place": "back", "model": "models/mods/mywings.mdl", "offset": [-8, 0, 10], "yaw": 0, "scale": 1 }
+  { "id": "myhat_m", "name": "My Hat", "place": "head", "model": "models/mods/myhat.mdl" },
+  { "id": "mywings_m", "name": "My Wings", "place": "back", "model": "models/mods/mywings.mdl", "offset": [-8, 0, 10], "yaw": 0, "scale": 1 }
 ]
 ```
 
@@ -222,7 +222,7 @@ A player model with Counter-Strike 1.6's 111 animations. It has to be at `models
 
 ```json
 "pets": [
-  { "id": "mydog", "name": "My Dog", "model": "models/mods/mydog.mdl", "speed": 320, "distance": 70, "fly": false,
+  { "id": "mydog_m", "name": "My Dog", "model": "models/mods/mydog.mdl", "speed": 320, "distance": 70, "fly": false,
     "idle": "idle", "walk": "run", "offset": [0, 0, 0], "yaw": 0, "scale": 1,
     "range": 500, "shot": { "type": "beam", "damage": 5, "rate": 1.5 } }
 ]
@@ -234,7 +234,7 @@ It follows its owner at `distance`, walking or with `"fly": true` next to their 
 
 ```json
 {
-  "id": "myblade",
+  "id": "myblade_m",
   "name": "My Blade",
   "carrier": "knife",
   "carrierItem": 161,                    // the item bought to carry it (161 = the standard knife)

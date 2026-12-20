@@ -77,6 +77,11 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
         for (auto& c : d.id)
             c = (char)tolower((unsigned char)c);
         d.name = j.str("name", d.id.c_str());
+        if (g_cwMarks)
+        {
+            d.id = ModId(d.id);
+            d.name = ModName(d.name);
+        }
         d.model = j.str("model");
         for (auto& c : d.model)
             if (c == '\\')
@@ -818,7 +823,7 @@ static bool ClPlayerCommand(void* player, const std::string& c)
     }
     if (t.compare(0, 6, "/look "))
         return false;
-    int d = ClFind(t.substr(6));
+    int d = ClFind(ModId(t.substr(6)));
     if (d >= 0 && g_clDefs[d].ready)
         ClChoose(player, i, d);
     else
@@ -837,7 +842,7 @@ static bool ClConsoleList()
 
 static bool ClConsoleGive(void* you, const char* id)
 {
-    int d = ClFind(id), i = CwIndex(you);
+    int d = ClFind(ModId(id)), i = CwIndex(you);
     if (d < 0 || !i)
         return false;
     if (!g_clDefs[d].ready)
