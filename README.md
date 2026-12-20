@@ -296,7 +296,7 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
 - **Music**: an MP3 named like one of the game's (the ones in its `Bin` folder) plays instead of it; the songs in
   `music\Lobby` take turns in the lobby.
 - **Your own maps**: the launcher's **Map Editor** button (next to Mods) is for maps made with J.A.C.K., Hammer 3.5 or
-  TrenchBroom. It gets the game's textures and its own entities (`csnz.fgd`) ready for the editor, starts new maps from a
+  TrenchBroom. It takes the game's textures, models, sprites, skies, sounds and maps out of your own copy, with its own entities (`csnz.fgd`), for the editor, starts new maps from a
   template (team map, Human Scenario or Zombie Scenario), compiles a `.map` into one of your mods with the compile tools you
   put in `<game>\MapEditor\tools` (VHLT, for example; not included), and says what a map still lacks.
   [The mapping guide](mod/tools/hammer/MAPPING.md) explains it all, with what each mode needs and the tables of waves.

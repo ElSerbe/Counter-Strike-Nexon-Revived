@@ -342,7 +342,6 @@
  "Compile a map...": "Compile a map...",
  "The map is in the mod. Press Play to try it.": "The map is in the mod. Press Play to try it.",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "There isn't enough free space on the game's drive for its textures (700 MB).",
  "The map didn't compile: {0}": "The map didn't compile: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "The compile tool hl{0}.exe isn't in {1}.",
  "Name the map with letters and numbers.": "Name the map with letters and numbers.",
@@ -390,7 +389,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.",
  "Guide": "Guide",
- "Get the editor's files (700 MB)": "Get the editor's files (700 MB)",
  "New map...": "New map...",
  "New map": "New map",
  "The mod your maps go in:": "The mod your maps go in:",
@@ -405,5 +403,13 @@
  "The map is in the mod. Before playing it:": "The map is in the mod. Before playing it:",
  "Its name, with letters and numbers:": "Its name, with letters and numbers:",
  "Team map: Original, Deathmatch, Zombie modes...": "Team map: Original, Deathmatch, Zombie modes...",
- "There's a map called {0} already.": "There's a map called {0} already."
+ "There's a map called {0} already.": "There's a map called {0} already.",
+ "Get the game's files...": "Get the game's files...",
+ "The game's files": "The game's files",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.",
+ "Textures (.wad)": "Textures (.wad)",
+ "Models: zombies, soldiers, players, furniture...": "Models: zombies, soldiers, players, furniture...",
+ "Sprites and skies": "Sprites and skies",
+ "The game's maps (.bsp), to see how they're made": "The game's maps (.bsp), to see how they're made",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "There isn't enough free space on the game's drive: {0} MB are needed."
 }

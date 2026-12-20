@@ -1,6 +1,6 @@
 // Map Editor, next to Mods in the main window: maps made with Hammer (or J.A.C.K., TrenchBroom) instead of the Studio. Puts in <game>\MapEditor what the
-// editor needs: csnz.fgd (the game's own map entities, mod\tools\hammer) and the game's textures (.wad) out of the player's
-// own copy; starts new maps from mod\tools\hammer\templates; compiles a .map with the compile tools the player put in
+// editor needs: csnz.fgd (the game's own map entities, mod\tools\hammer) and the game's textures (.wad), models, sprites, skies,
+// sounds and maps out of the player's own copy; starts new maps from mod\tools\hammer\templates; compiles a .map with the compile tools the player put in
 // MapEditor\tools, straight into a mod; and says what a map still lacks. The guide: mod\tools\hammer\guide.html (MAPPING.md).
 using System;
 using System.Collections.Generic;
@@ -21,32 +21,84 @@ namespace CsnzLauncher
         static string Wads(string game) => Path.Combine(Folder(game), "wads");
         static string Tools(string game) => Path.Combine(Folder(game), "tools");
         static readonly string[] Steps = { "csg", "bsp", "vis", "rad" };
-        const long Room = 900L << 20; // (the textures are some 670 MB)
+        // the folder the editor is given as the game's: models, sprites, gfx\env, sound and maps as in the game
+        public static string Content(string game) => Path.Combine(Folder(game), "game");
 
-        public static void Prepare(string game, Logger log)
+        // what can be taken out of the game: its name, its part of files.txt (null: wads.txt), its size in MB, whether it's on at first
+        public class Part
+        {
+            public string Name, Match;
+            public int Size;
+            public bool On;
+        }
+        public static readonly Part[] Parts =
+        {
+            new Part { Name = "Textures (.wad)", Size = 700, On = true },
+            new Part { Name = "Models: zombies, soldiers, players, furniture...", Match = "^models/", Size = 870, On = true },
+            new Part { Name = "Sprites and skies", Match = "^(sprites|gfx)/", Size = 970, On = true },
+            new Part { Name = "Sounds", Match = "^sound/", Size = 131, On = true },
+            new Part { Name = "The game's maps (.bsp), to see how they're made", Match = "^maps/", Size = 700 },
+        };
+
+        public static void Prepare(string game, IEnumerable<Part> parts, Logger log)
         {
             var from = Path.Combine(Paths.Mod, "tools", "hammer");
-            var names = File.ReadAllLines(Path.Combine(from, "wads.txt")).Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
+            Func<string, List<string>> list = f => File.ReadAllLines(Path.Combine(from, f)).Select(n => n.Trim()).Where(n => n.Length > 0).ToList();
             Directory.CreateDirectory(Wads(game));
             Directory.CreateDirectory(Tools(game));
             File.Copy(Path.Combine(from, "csnz.fgd"), Path.Combine(Folder(game), "csnz.fgd"), true);
             File.WriteAllText(Path.Combine(Folder(game), "README.txt"), Readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
-            var missing = names.Where(n => !File.Exists(Path.Combine(Wads(game), n))).ToList();
-            if (missing.Count > 0)
+            foreach (var part in parts)
             {
-                if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(game))).AvailableFreeSpace < Room)
-                    throw new Exception(Lang.T("There isn't enough free space on the game's drive for its textures (700 MB)."));
-                var temp = Path.Combine(Folder(game), "new"); // (same drive: moved, not copied)
-                try
+                var to = part.Match == null ? Wads(game) : Content(game);
+                var names = part.Match == null ? list("wads.txt") : list("files.txt").Where(n => Regex.IsMatch(n, part.Match)).ToList();
+                var missing = names.Where(n => !File.Exists(Path.Combine(to, n))).ToList();
+                if (missing.Count > 0)
                 {
-                    StudioSamples.Extract(game, temp, missing);
-                    foreach (var n in missing)
-                        if (File.Exists(Path.Combine(temp, n)))
-                            File.Move(Path.Combine(temp, n), Path.Combine(Wads(game), n));
+                    long need = (long)part.Size * missing.Count / names.Count + 200;
+                    if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(game))).AvailableFreeSpace < need << 20)
+                        throw new Exception(Lang.F("There isn't enough free space on the game's drive: {0} MB are needed.", need));
+                    log("Map editor: taking out " + part.Name.TrimEnd('.') + "...");
+                    var temp = Path.Combine(Folder(game), "new"); // (same drive: moved, not copied)
+                    try
+                    {
+                        if (Directory.Exists(temp))
+                            Directory.Delete(temp, true);
+                        StudioSamples.Extract(game, temp, missing);
+                        foreach (var n in missing)
+                        {
+                            string got = Path.Combine(temp, n), dest = Path.Combine(to, n);
+                            if (!File.Exists(got))
+                                continue;
+                            if (n.EndsWith(".mdl"))
+                                Readable(got, log);
+                            Directory.CreateDirectory(Path.GetDirectoryName(dest));
+                            File.Move(got, dest);
+                        }
+                    }
+                    finally { try { Directory.Delete(temp, true); } catch { } }
                 }
-                finally { try { Directory.Delete(temp, true); } catch { } }
+                log("Map editor: " + part.Name.TrimEnd('.') + ": " + names.Count(n => File.Exists(Path.Combine(to, n))) + " files in " + to + ".");
             }
-            log("Map editor: csnz.fgd and " + Directory.GetFiles(Wads(game), "*.wad").Length + " texture files in " + Folder(game) + ".");
+        }
+
+        // (the zombies' models and some others are ciphered: no editor opens them as they are)
+        static void Readable(string file, Logger log)
+        {
+            try
+            {
+                using (var f = File.OpenRead(file))
+                {
+                    f.Position = 4;
+                    int version = f.ReadByte();
+                    if (version != 20 && version != 21)
+                        return;
+                }
+                var data = File.ReadAllBytes(file);
+                if (CsoModel.Plain(data))
+                    File.WriteAllBytes(file, data);
+            }
+            catch (Exception e) { log("Map editor: " + Path.GetFileName(file) + ": " + e.Message); }
         }
 
         // hlcsg.exe, hlcsg_x64.exe, sdHLCSG.exe...: the 64-bit one first
@@ -186,6 +238,7 @@ You need two programs of other people, which aren't part of this mod:
 
 csnz.fgd  the game's own map entities: add it to the editor after its Counter-Strike 1.6 .fgd
 wads      the game's textures
+game      the game's models, sprites, skies (gfx\env), sounds and maps: give the editor this folder as the game's
 maps      the maps you start with New map...
 tools     the compile tools go here
 compile   what each tool said about your last compile (the .log files)
@@ -213,7 +266,7 @@ compile   what each tool said about your last compile (the .log files)
             Func<string, int, int, FlatButton> button = (text, x, y) => new FlatButton { Text = text, Bounds = new Rectangle(x, y, Wide, 36) };
             var guide = button("Guide", Left, 84);
             guide.Primary = true;
-            var get = button("Get the editor's files (700 MB)", Right, 84);
+            var get = button("Get the game's files...", Right, 84);
             var fresh = button("New map...", Left, 130);
             var open = button("Open the folder", Right, 130);
             var into = new Label { Text = "The mod your maps go in:", Bounds = new Rectangle(Left, 190, Wide, 24) };
@@ -253,7 +306,12 @@ compile   what each tool said about your last compile (the .log files)
                     DarkBox.Show(this, wrong.Message, "Map Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
-            get.Click += (s, e) => work(() => MapTools.Prepare(game, say), Lang.T("Ready: the guide says how to set the editor up."));
+            get.Click += (s, e) =>
+            {
+                using (var d = new GameFilesForm())
+                    if (d.ShowDialog(this) == DialogResult.OK)
+                        work(() => MapTools.Prepare(game, d.Chosen, say), Lang.T("Ready: the guide says how to set the editor up."));
+            };
             open.Click += (s, e) =>
             {
                 Directory.CreateDirectory(MapTools.Folder(game));
@@ -347,6 +405,39 @@ compile   what each tool said about your last compile (the .log files)
                     mods.SelectedIndex = Math.Max(0, all.FindIndex(m => Directory.Exists(Path.Combine(m.Folder, "maps")) && Directory.GetFiles(Path.Combine(m.Folder, "maps"), "*.bsp").Length > 0)); // (the one that has maps already)
             };
             FormClosing += (s, e) => e.Cancel = busy; // (the compile tools still running)
+        }
+    }
+
+    class GameFilesForm : Form
+    {
+        readonly Toggle[] parts;
+        public List<MapTools.Part> Chosen => MapTools.Parts.Where((p, i) => parts[i].Checked).ToList();
+
+        public GameFilesForm()
+        {
+            Text = Lang.T("The game's files");
+            BackColor = Theme.Panel;
+            ForeColor = Theme.Text;
+            Font = Theme.UiFont(14);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(520, 340);
+            Controls.Add(new Label
+            {
+                Text = "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.",
+                Bounds = new Rectangle(16, 14, 488, 62), ForeColor = Theme.Muted,
+            });
+            parts = MapTools.Parts.Select((p, i) => new Toggle { Text = Lang.T(p.Name) + " - " + p.Size + " MB", Checked = p.On, Bounds = new Rectangle(16, 84 + i * 36, 488, 28), UseMnemonic = false }).ToArray();
+            var ok = new FlatButton { Text = "OK", Primary = true, DialogResult = DialogResult.OK, Bounds = new Rectangle(284, 288, 106, 36) };
+            var no = new FlatButton { Text = "Cancel", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(398, 288, 106, 36) };
+            foreach (var p in parts)
+                p.CheckedChanged += (s, e) => ok.Enabled = parts.Any(x => x.Checked);
+            AcceptButton = ok;
+            CancelButton = no;
+            Controls.AddRange(parts);
+            Controls.AddRange(new Control[] { ok, no });
+            Load += (s, e) => Lang.Apply(this);
         }
     }
 

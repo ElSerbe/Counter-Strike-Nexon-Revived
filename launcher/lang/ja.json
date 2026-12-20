@@ -338,7 +338,6 @@
  "Compile a map...": "マップをコンパイル...",
  "The map is in the mod. Press Play to try it.": "マップはMODに入りました。プレイを押して試してください。",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "先にコンパイルツール（VHLT などの hlcsg、hlbsp、hlvis、hlrad）を MapEditor\\tools フォルダーに入れてください。",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "ゲームのドライブにテクスチャ用の空き容量（700 MB）がありません。",
  "The map didn't compile: {0}": "マップをコンパイルできませんでした: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "コンパイルツール hl{0}.exe が {1} にありません。",
  "Name the map with letters and numbers.": "マップ名には英数字を使ってください。",
@@ -386,7 +385,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "J.A.C.K. や Hammer でマップを作成:どのモードの新規マップも、コンパイルも、すべてを説明するガイドもあります。",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "J.A.C.K. や Hammer 3.5 でマップを作り、どのモードでもここで遊べます:チームマップ、Human Scenario、Zombie Scenario など。最初の部屋から敵のウェーブまで、ガイドがすべて説明します。",
  "Guide": "ガイド",
- "Get the editor's files (700 MB)": "エディター用ファイル (700 MB)",
  "New map...": "新しいマップ...",
  "New map": "新しいマップ",
  "The mod your maps go in:": "マップを入れる Mod:",
@@ -401,5 +399,13 @@
  "The map is in the mod. Before playing it:": "マップを Mod に入れました。遊ぶ前に:",
  "Its name, with letters and numbers:": "名前(英字と数字):",
  "Team map: Original, Deathmatch, Zombie modes...": "チームマップ:Original、Deathmatch、ゾンビ...",
- "There's a map called {0} already.": "{0} というマップはすでにあります。"
+ "There's a map called {0} already.": "{0} というマップはすでにあります。",
+ "Get the game's files...": "ゲームのファイルを取り出す...",
+ "The game's files": "ゲームのファイル",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "ゲーム自身のマップに使われている素材のコピーを、あなたのゲームからマップエディター用に取り出します。すでにあるものは取り出しません。",
+ "Textures (.wad)": "テクスチャ (.wad)",
+ "Models: zombies, soldiers, players, furniture...": "モデル:ゾンビ、兵士、プレイヤー、家具など",
+ "Sprites and skies": "スプライトと空",
+ "The game's maps (.bsp), to see how they're made": "ゲームのマップ (.bsp)、作り方の参考に",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "ゲームのドライブの空き容量が足りません:{0} MB 必要です。"
 }

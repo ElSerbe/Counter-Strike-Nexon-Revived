@@ -341,7 +341,6 @@
  "Compile a map...": "Скомпилировать карту...",
  "The map is in the mod. Press Play to try it.": "Карта в моде. Запустите игру, чтобы проверить её.",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Сначала поместите инструменты компиляции (hlcsg, hlbsp, hlvis и hlrad, например из VHLT) в папку MapEditor\\tools.",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "На диске игры не хватает места для текстур (700 МБ).",
  "The map didn't compile: {0}": "Карта не скомпилирована: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "Инструмента hl{0}.exe нет в {1}.",
  "Name the map with letters and numbers.": "Назовите карту буквами и цифрами.",
@@ -389,7 +388,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "Создавайте карты в J.A.C.K. или Hammer: новая карта для любого режима, её сборка и руководство, где всё объяснено.",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "Создавайте карты в J.A.C.K. или Hammer 3.5 и играйте на них здесь в любом режиме: командные карты, Human Scenario, Zombie Scenario... Руководство объясняет всё, от первой комнаты до волн врагов.",
  "Guide": "Руководство",
- "Get the editor's files (700 MB)": "Файлы для редактора (700 МБ)",
  "New map...": "Новая карта...",
  "New map": "Новая карта",
  "The mod your maps go in:": "Мод для ваших карт:",
@@ -404,5 +402,13 @@
  "The map is in the mod. Before playing it:": "Карта в моде. Прежде чем играть:",
  "Its name, with letters and numbers:": "Название, латинские буквы и цифры:",
  "Team map: Original, Deathmatch, Zombie modes...": "Командная карта: Original, Deathmatch, зомби...",
- "There's a map called {0} already.": "Карта {0} уже есть."
+ "There's a map called {0} already.": "Карта {0} уже есть.",
+ "Get the game's files...": "Извлечь файлы игры...",
+ "The game's files": "Файлы игры",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "Копии того, из чего сделаны карты самой игры: извлекаются из вашей игры для редактора карт. То, что уже есть, повторно не извлекается.",
+ "Textures (.wad)": "Текстуры (.wad)",
+ "Models: zombies, soldiers, players, furniture...": "Модели: зомби, солдаты, игроки, мебель...",
+ "Sprites and skies": "Спрайты и небо",
+ "The game's maps (.bsp), to see how they're made": "Карты игры (.bsp), чтобы изучить их",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "На диске игры недостаточно места: нужно {0} МБ."
 }

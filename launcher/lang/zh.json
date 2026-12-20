@@ -342,7 +342,6 @@
  "Compile a map...": "编译地图...",
  "The map is in the mod. Press Play to try it.": "地图已放入模组。启动游戏即可测试。",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "请先把编译工具（hlcsg、hlbsp、hlvis 和 hlrad，例如来自 VHLT）放入 MapEditor\\tools 文件夹。",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "游戏所在磁盘的空间不足以存放贴图（700 MB）。",
  "The map didn't compile: {0}": "地图编译失败：{0}",
  "The compile tool hl{0}.exe isn't in {1}.": "{1} 中没有编译工具 hl{0}.exe。",
  "Name the map with letters and numbers.": "请用字母和数字命名地图。",
@@ -390,7 +389,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "用 J.A.C.K. 或 Hammer 制作地图:为任意模式新建地图、编译,以及讲解一切的指南。",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "用 J.A.C.K. 或 Hammer 3.5 制作地图,并在这里以任意模式游玩:团队地图、Human Scenario、Zombie Scenario……指南讲解一切,从第一个房间到一波波敌人。",
  "Guide": "指南",
- "Get the editor's files (700 MB)": "获取编辑器文件(700 MB)",
  "New map...": "新建地图...",
  "New map": "新建地图",
  "The mod your maps go in:": "存放地图的模组:",
@@ -405,5 +403,13 @@
  "The map is in the mod. Before playing it:": "地图已放入模组。游玩之前:",
  "Its name, with letters and numbers:": "名称(字母和数字):",
  "Team map: Original, Deathmatch, Zombie modes...": "团队地图:Original、Deathmatch、僵尸模式...",
- "There's a map called {0} already.": "已有名为 {0} 的地图。"
+ "There's a map called {0} already.": "已有名为 {0} 的地图。",
+ "Get the game's files...": "提取游戏文件...",
+ "The game's files": "游戏文件",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "游戏自带地图所用素材的副本,从你的游戏中提取,供地图编辑器使用。已有的文件不会重复提取。",
+ "Textures (.wad)": "纹理(.wad)",
+ "Models: zombies, soldiers, players, furniture...": "模型:僵尸、士兵、玩家、家具...",
+ "Sprites and skies": "精灵图和天空",
+ "The game's maps (.bsp), to see how they're made": "游戏地图(.bsp),用于学习制作方法",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "游戏所在磁盘空间不足:需要 {0} MB。"
 }

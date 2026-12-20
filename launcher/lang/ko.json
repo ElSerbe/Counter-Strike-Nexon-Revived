@@ -339,7 +339,6 @@
  "Compile a map...": "맵 컴파일...",
  "The map is in the mod. Press Play to try it.": "맵이 모드에 들어갔습니다. 플레이를 눌러 확인하세요.",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "먼저 컴파일 도구(VHLT 등의 hlcsg, hlbsp, hlvis, hlrad)를 MapEditor\\tools 폴더에 넣으세요.",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "게임 드라이브에 텍스처를 위한 여유 공간(700MB)이 부족합니다.",
  "The map didn't compile: {0}": "맵을 컴파일하지 못했습니다: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "컴파일 도구 hl{0}.exe가 {1}에 없습니다.",
  "Name the map with letters and numbers.": "맵 이름은 영문자와 숫자로 지으세요.",
@@ -387,7 +386,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "J.A.C.K. 또는 Hammer로 맵 만들기: 모든 모드의 새 맵, 컴파일, 모든 것을 설명하는 가이드.",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "J.A.C.K. 또는 Hammer 3.5로 맵을 만들어 어떤 모드로든 여기서 플레이하세요: 팀 맵, Human Scenario, Zombie Scenario... 첫 번째 방부터 적의 웨이브까지 가이드가 모두 설명합니다.",
  "Guide": "가이드",
- "Get the editor's files (700 MB)": "에디터 파일 받기 (700 MB)",
  "New map...": "새 맵...",
  "New map": "새 맵",
  "The mod your maps go in:": "맵을 넣을 모드:",
@@ -402,5 +400,13 @@
  "The map is in the mod. Before playing it:": "맵을 모드에 넣었습니다. 플레이하기 전에:",
  "Its name, with letters and numbers:": "이름(영문자와 숫자):",
  "Team map: Original, Deathmatch, Zombie modes...": "팀 맵: Original, Deathmatch, 좀비 모드...",
- "There's a map called {0} already.": "{0} 맵이 이미 있습니다."
+ "There's a map called {0} already.": "{0} 맵이 이미 있습니다.",
+ "Get the game's files...": "게임 파일 추출...",
+ "The game's files": "게임 파일",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "게임 자체 맵에 쓰인 재료의 복사본을 내 게임에서 맵 에디터용으로 꺼냅니다. 이미 있는 것은 다시 꺼내지 않습니다.",
+ "Textures (.wad)": "텍스처 (.wad)",
+ "Models: zombies, soldiers, players, furniture...": "모델: 좀비, 병사, 플레이어, 가구...",
+ "Sprites and skies": "스프라이트와 하늘",
+ "The game's maps (.bsp), to see how they're made": "게임의 맵 (.bsp), 제작 방식 참고용",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "게임 드라이브의 공간이 부족합니다: {0} MB가 필요합니다."
 }

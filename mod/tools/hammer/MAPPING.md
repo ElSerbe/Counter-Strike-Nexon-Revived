@@ -14,8 +14,19 @@ The game runs on GoldSrc, the engine of Half-Life 1 and Counter-Strike 1.6. Anyt
 
 In the Map Editor window:
 
-1. Press **Get the editor's files**. It puts the game's textures (182 `.wad` files) and `csnz.fgd` (the game's own entities) in the folder `MapEditor`, inside the game's folder.
+1. Press **Get the game's files...** and choose what you want.
 2. Copy the compile tools into `MapEditor\tools`.
+
+The first button takes copies out of your own game and puts them in the folder `MapEditor`, inside the game's folder:
+
+| Where | What it is |
+| --- | --- |
+| `csnz.fgd` | The game's own entities |
+| `wads` | All the textures of the game's maps: 182 `.wad` files |
+| `game\models` | Models: zombies, soldiers, bosses, players, furniture, cars, plants... |
+| `game\sprites`, `game\gfx\env` | Sprites, and the skies |
+| `game\sound` | The sounds the game's maps play |
+| `game\maps` | The game's maps (`.bsp`), to see how they're made. Off at first |
 
 ## 2. Setting the editor up
 
@@ -23,6 +34,7 @@ In the Map Editor window:
 
 - **Game data files (.fgd)**: add the editor's Counter-Strike 1.6 `.fgd` first, then `csnz.fgd`. Ours only has what Counter-Strike Nexon adds.
 - **Textures (.wad)**: add the ones you want from `MapEditor\wads`. Start with `halflife.wad` and `cs_dust.wad`, which the launcher's new maps use. All of them at once make the editor slow.
+- **The game's folder**: `MapEditor\game`. In J.A.C.K. it's the profile's Directories tab: **Base Game Directory**; leave Mod Directory empty. In Hammer 3.5, the game directory and the mod directory. That's where the editor looks for models and sprites: without it, the entities that have one are only boxes.
 - You don't need to set the compile tools up in the editor: the launcher runs them.
 
 ## 3. Your first map
@@ -52,6 +64,17 @@ Bots, and the enemies of the scenario modes, walk on a mesh. **Without one they 
 2. To share the map, copy `Bin\botassist_nav\<map>.nav` into the mod, next to the `.bsp`.
 
 Make it again when you change the map's shape.
+
+### Models: furniture, zombies, people
+
+`cycler_mdl` puts any of the game's models in the map: a car, a tree, a zombie, a soldier. Press the `...` button of its `model` key and choose one in `game\models`. It only stands there.
+
+- `monster_generic` and the other monsters of Half-Life don't exist in this game. `cycler_mdl` does that job.
+- Zombies and soldiers that fight aren't placed one by one. They come out of `zombiespawn`, and the tables of section 6 say which.
+- Zombies and players are in `models\player\<name>\<name>.mdl`. Scenario soldiers and bosses are in `models\monster` and `models\boss`.
+- Some of the game's models are ciphered, the zombies among them, and no editor opens those as they are. The ones the launcher takes out are already plain.
+- The editor shows a zombie on `zombiespawn`, a soldier on `csnz_attackpoint` and a player on `playerspawn`. It's only so you can see them: what comes out in the game may look different.
+- The models are already in everyone's game. Don't copy them into your mod.
 
 ## 4. Your map inside a mod
 
@@ -319,7 +342,7 @@ These are the entities the game's own maps have. They're all in `csnz.fgd`.
 
 **Useful in any map**: `trigger_jumppad` (throws you towards its target), `func_gauge_button` (hold it down; `holdtime`, `label`), `trigger_dynamicfog`, `env_visioncolor`.
 
-Entities that say "not worked out yet" in the editor are in the game's maps, but nobody has looked at what their keys do. The game's maps are in its archives, and the best way to learn one is to see how they use it.
+Entities that say "not worked out yet" in the editor are in the game's maps, but nobody has looked at what their keys do. The best way to learn one is to see how the game's maps use it: take the maps out with **Get the game's files...** and open the `.bsp` with a viewer, or turn it into a `.map` with a decompiler for GoldSrc.
 
 ## 9. When something goes wrong
 
@@ -329,6 +352,7 @@ Entities that say "not worked out yet" in the editor are in the game's maps, but
 | `LEAK` when compiling | There's a hole to the outside, or an entity outside the map |
 | `hlcsg` can't find a texture | Its `.wad` isn't in the editor's list, or was moved |
 | Everything is fully bright | There's no light in the map, or `hlrad` didn't run |
+| Entities are only boxes in the editor | The game's folder isn't set to `MapEditor\game` (section 2), or the models haven't been taken out |
 | Pink and black squares, or no texture | The `.wad` isn't one of the game's: put it in the mod's folder |
 | Bots or soldiers don't move | There's no navigation mesh, or it doesn't reach where they come out |
 | No enemies come out | Map Editor > Check the maps. Is there a `zombiespawn` for each `spawnPoint`? |

@@ -339,7 +339,6 @@
  "Compile a map...": "Biên dịch bản đồ...",
  "The map is in the mod. Press Play to try it.": "Bản đồ đã ở trong mod. Nhấn Chơi để thử.",
  "Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first.": "Trước hết hãy đặt công cụ biên dịch (hlcsg, hlbsp, hlvis và hlrad, ví dụ từ VHLT) vào thư mục MapEditor\\tools.",
- "There isn't enough free space on the game's drive for its textures (700 MB).": "Ổ đĩa của trò chơi không đủ chỗ trống cho texture (700 MB).",
  "The map didn't compile: {0}": "Bản đồ không biên dịch được: {0}",
  "The compile tool hl{0}.exe isn't in {1}.": "Không có công cụ hl{0}.exe trong {1}.",
  "Name the map with letters and numbers.": "Đặt tên bản đồ bằng chữ cái và số.",
@@ -387,7 +386,6 @@
  "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.": "Tạo bản đồ bằng J.A.C.K. hoặc Hammer: bản đồ mới cho mọi chế độ, biên dịch, và hướng dẫn giải thích mọi thứ.",
  "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.": "Tạo bản đồ bằng J.A.C.K. hoặc Hammer 3.5 và chơi ngay tại đây, ở mọi chế độ: bản đồ đội, Human Scenario, Zombie Scenario... Hướng dẫn giải thích tất cả, từ căn phòng đầu tiên đến các đợt kẻ địch.",
  "Guide": "Hướng dẫn",
- "Get the editor's files (700 MB)": "Lấy tệp cho trình tạo (700 MB)",
  "New map...": "Bản đồ mới...",
  "New map": "Bản đồ mới",
  "The mod your maps go in:": "Mod chứa bản đồ của bạn:",
@@ -402,5 +400,13 @@
  "The map is in the mod. Before playing it:": "Bản đồ đã ở trong mod. Trước khi chơi:",
  "Its name, with letters and numbers:": "Tên, gồm chữ cái và chữ số:",
  "Team map: Original, Deathmatch, Zombie modes...": "Bản đồ đội: Original, Deathmatch, Zombie...",
- "There's a map called {0} already.": "Đã có bản đồ tên {0}."
+ "There's a map called {0} already.": "Đã có bản đồ tên {0}.",
+ "Get the game's files...": "Lấy tệp của trò chơi...",
+ "The game's files": "Tệp của trò chơi",
+ "Copies of what the game's own maps are made with, taken out of your game for the map editor. What you already have isn't taken out again.": "Bản sao những thứ tạo nên bản đồ của chính trò chơi, lấy từ trò chơi của bạn cho trình tạo bản đồ. Những gì đã có sẽ không lấy lại.",
+ "Textures (.wad)": "Họa tiết (.wad)",
+ "Models: zombies, soldiers, players, furniture...": "Mô hình: zombie, lính, người chơi, đồ đạc...",
+ "Sprites and skies": "Sprite và bầu trời",
+ "The game's maps (.bsp), to see how they're made": "Bản đồ của trò chơi (.bsp), để xem cách làm",
+ "There isn't enough free space on the game's drive: {0} MB are needed.": "Ổ đĩa của trò chơi không đủ chỗ trống: cần {0} MB."
 }
