@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 5; // raised when what Pack writes changes
+        const int PackVersion = 6; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -28,7 +28,7 @@ namespace CsnzLauncher
         static readonly Dictionary<int, int> ModeColumn = new Dictionary<int, int>
         {
             { 0, 3 }, { 1, 4 }, { 2, 5 }, { 3, 6 }, { 4, 7 }, { 5, 8 }, { 8, 11 }, { 9, 31 }, { 14, 46 }, { 22, 64 }, { 31, 96 },
-            { 45, 93 }, { 54, 101 }, { 57, 106 }, { 58, 107 },
+            { 45, 93 }, { 54, 101 }, { 57, 106 }, { 58, 107 }, { 12, 44 }, { 15, 47 }, { 16, 54 }, { 17, 57 }, { 20, 71 }, { 37, 86 },
         };
 
         static string NarFile(string game) => Path.Combine(game, "Data", "custommods.nar");
@@ -46,6 +46,8 @@ namespace CsnzLauncher
             public int Ct, T, Players;
             public bool Bomb, Hostages, FloorGuns;
             public List<int> Modes = new List<int>();
+            public int GameType; // how the rounds of a scenario are won (Scenario.cs)
+            public int Scenario => Modes.Contains(CsnzLauncher.Scenario.Humans) ? CsnzLauncher.Scenario.Humans : Modes.Contains(CsnzLauncher.Scenario.Zombies) ? CsnzLauncher.Scenario.Zombies : 0;
             public Item Bsp;
         }
 
@@ -121,6 +123,8 @@ namespace CsnzLauncher
 
         static void Collect(Mod m, Dictionary<string, Item> items, List<MapInfo> maps, HashSet<string> official, Logger log)
         {
+            var own = new List<MapInfo>();
+            var tables = new List<string>(); // maps\zbs_*.csv, packed with the map they are of
             foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
             {
                 var rel = Rel(m.Folder, f).ToLowerInvariant();
@@ -135,6 +139,11 @@ namespace CsnzLauncher
                 if (!Regex.IsMatch(name, @"^[ -~]{1,120}$"))
                 {
                     log("Mod " + m.Name + ": " + rel + " left out, the game only takes plain letters in file names.");
+                    continue;
+                }
+                if (ext == ".csv")
+                {
+                    tables.Add(f);
                     continue;
                 }
                 if (items.TryGetValue(name, out var other))
@@ -155,9 +164,14 @@ namespace CsnzLauncher
                         continue;
                     }
                     maps.Add(map);
+                    own.Add(map);
                 }
                 items[name] = item;
             }
+            foreach (var map in own.Where(x => x.Scenario != 0))
+                PackScenario(m, map, tables, items, log);
+            foreach (var f in tables)
+                log("Mod " + m.Name + ": " + Path.GetFileName(f) + " left out, it isn't a table of any Human Scenario or Zombie Scenario map in the mod.");
         }
 
         // ---- "replace" in mod.json: { "models/v_ak47.mdl": "models/mods/x/v_ak47.mdl" }, the game's file and the one shown instead
@@ -191,6 +205,61 @@ namespace CsnzLauncher
             log("Mods: " + swaps.Count + " of the game's files are shown as the mods' have them.");
         }
 
+        static void PackScenario(Mod m, MapInfo map, List<string> tables, Dictionary<string, Item> items, Logger log)
+        {
+            var own = new Dictionary<string, List<string[]>>();
+            foreach (var f in tables.ToList())
+                if (Scenario.KindOf(f, map.File) is string kind)
+                {
+                    own[kind] = Scenario.Read(f);
+                    tables.Remove(f);
+                }
+            var entities = Scenario.Parse(Entities(map.Bsp));
+            foreach (var wrong in Scenario.Check(map.File, entities, own, map.Scenario))
+                log("Map " + map.File + ": " + wrong + ".");
+            var made = Scenario.Make(entities, own, map.Scenario);
+            foreach (var kv in made)
+                own[kv.Key] = kv.Value;
+            map.GameType = Scenario.GameType(own);
+            foreach (var kv in own)
+            {
+                var name = "maps/" + Scenario.FileOf(kv.Key, map.File) + ".cso";
+                items[name] = new Item { Name = name, Bytes = Scenario.Pack(kv.Value) };
+            }
+            if (made.Count > 0)
+                log("Map " + map.File + ": its " + (made.Count == 1 ? "table " : "tables ") + string.Join(", ", made.Keys.Select(k => Scenario.FileOf(k, map.File))) + " made from what's in the map.");
+        }
+
+        // what the launcher's Map Editor says of a map (.bsp) before anyone plays it
+        public static List<string> CheckMap(string file)
+        {
+            var wrong = new List<string>();
+            var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
+            var item = new Item { Name = "maps/" + name + ".bsp", Source = file };
+            var map = Scenario.Parse(Entities(item));
+            Func<string, int> count = c => map.Count(e => e.TryGetValue("classname", out var v) && v == c);
+            int ct = count("info_player_start"), t = count("info_player_deathmatch"), scenario = name.StartsWith("hs_") ? Scenario.Humans : name.StartsWith("zs_") ? Scenario.Zombies : 0;
+            if (scenario != 0)
+            {
+                if (count("playerspawn") + ct == 0)
+                    wrong.Add("it has no places for the players to start (playerspawn)");
+                if (ct == 0)
+                    wrong.Add("put one info_player_start too, next to the playerspawns");
+                if (count("func_buyzone") == 0)
+                    wrong.Add("it has no func_buyzone: nobody can buy");
+                wrong.AddRange(Scenario.Check(name, map, Scenario.Own(Path.GetDirectoryName(file), name), scenario));
+            }
+            else if (ct + t == 0)
+                wrong.Add("it has no places to spawn (info_player_start, info_player_deathmatch)");
+            else if (ct == 0 || t == 0)
+                wrong.Add("only one team has places to spawn: just Deathmatch can be played in it");
+            if (count("light") + count("light_environment") + count("light_spot") == 0)
+                wrong.Add("it has no lights: it will be either pitch black or fully bright");
+            if (!File.Exists(Path.ChangeExtension(file, ".nav")) && !File.Exists(Path.Combine(Path.GetDirectoryName(file), "..", "..", "..", "Bin", "botassist_nav", name + ".nav")))
+                wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it (Navigation mesh editor)");
+            return wrong;
+        }
+
         static MapInfo ReadMap(Mod m, Item item, HashSet<string> official, Logger log, out string why)
         {
             var file = Path.GetFileNameWithoutExtension(item.Name);
@@ -203,6 +272,7 @@ namespace CsnzLauncher
                 return null;
             var text = Entities(item);
             var map = new MapInfo { File = file, Mod = m.Name, Title = Title(file), Bsp = item };
+            int starts = 0, enemies = 0, special = 0; // special: made for one mode, the only one it's offered in
             foreach (Match c in Regex.Matches(text, "\"classname\"\\s*\"([^\"]*)\""))
                 switch (c.Groups[1].Value)
                 {
@@ -211,18 +281,30 @@ namespace CsnzLauncher
                     case "func_bomb_target": case "info_bomb_target": map.Bomb = true; break;
                     case "hostage_entity": case "monster_scientist": map.Hostages = true; break;
                     case "armoury_entity": map.FloorGuns = true; break;
+                    case "playerspawn": starts++; break;
+                    case "zombiespawn": enemies++; break;
+                    case "chall_start": special = 12; break;
+                    case "ctgoal": special = 16; break;
+                    case "ze_exit": special = 20; break;
+                    case "func_escapezone": special = 37; break;
                 }
-            if (map.Ct + map.T == 0)
+            if (enemies > 0 && special == 0 && (file.StartsWith("hs_") || file.StartsWith("zs_")))
+                special = file.StartsWith("hs_") ? Scenario.Humans : Scenario.Zombies;
+            if (map.Ct + map.T + starts == 0)
             {
                 why = "it has no places to spawn (info_player_start, info_player_deathmatch)";
                 return null;
             }
             map.Players = Math.Max(2, Math.Min(32, (map.Ct + map.T) / 2 * 2));
-            if (map.Ct > 0 && map.T > 0)
+            if (special == Scenario.Humans || special == Scenario.Zombies)
+                map.Players = 10;
+            if (special != 0)
+                map.Modes.Add(special);
+            else if (map.Ct > 0 && map.T > 0)
                 map.Modes.AddRange(new[] { 0, 1, 2, 3, 4, 5, 8, 9, 14, 22, 45, 54, 57, 58 });
             else
                 map.Modes.AddRange(new[] { 1, 4 });
-            if (map.FloorGuns)
+            if (map.FloorGuns && special == 0)
                 map.Modes.Add(31);
             // what mod.json says of it: "maps": { "x": { "name", "description", "players", "modes" } }
             if (m.Json.TryGetValue("maps", out var all) && all is Dictionary<string, object> d)
@@ -261,6 +343,8 @@ namespace CsnzLauncher
             if (at < 124 || size < 0 || (long)at + size > f.Length)
                 throw new Exception("the file is damaged");
         }
+
+        public static string EntitiesOf(string bsp) => Entities(new Item { Source = bsp });
 
         static string Entities(Item item)
         {
@@ -422,6 +506,23 @@ namespace CsnzLauncher
                     c[i] = "1";
                 c[28] = m.Players.ToString(CultureInfo.InvariantCulture);
                 c[60] = m.Bomb ? "1" : m.Hostages ? "3" : "2"; // Original's mission: bomb, hostages, elimination
+                if (m.Scenario is int s && s != 0)
+                {
+                    // what the game's own scenario maps say: how the result is counted, the tab of the room window, the difficulties
+                    c[48] = "1"; c[49] = "4"; c[50] = "6"; c[51] = "1"; c[52] = "4"; c[60] = "";
+                    c[58] = m.GameType > 0 ? m.GameType.ToString(CultureInfo.InvariantCulture) : "";
+                    if (s == Scenario.Zombies)
+                    {
+                        c[67] = "3"; c[68] = "1"; c[75] = "1"; c[102] = "7";
+                    }
+                }
+                int fun = m.Modes.FirstOrDefault(x => x == 12 || x == 16 || x == 37); // (the FUN tab's: one kind a map)
+                if (fun != 0)
+                {
+                    c[62] = id; c[63] = fun.ToString(CultureInfo.InvariantCulture);
+                    if (fun == 16)
+                        c[55] = c[56] = "1"; // balls
+                }
                 lines.Add(string.Join(",", c));
                 texts["CSO_custom_" + m.File] = m.Title;
                 texts["CSO_MapInfo_" + m.File] = About(m);

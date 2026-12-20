@@ -33,6 +33,7 @@ namespace CsnzLauncher
         readonly ContextMenuStrip langMenu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, ShowImageMargin = false, Font = Theme.UiFont(13) };
         readonly FlatButton logsButton = new FlatButton { Text = "Logs  \u25BE" };
         readonly FlatButton modsButton = new FlatButton { Text = "Mods" };
+        readonly FlatButton mapButton = new FlatButton { Text = "Map Editor" };
         readonly FlatButton picturesButton = new FlatButton { Text = "Store assets" };
         readonly ToolTip tips = new ToolTip();
         readonly Toggle detailBox = new Toggle { Text = "Detailed logs: every packet, for bug reports" };
@@ -120,9 +121,13 @@ namespace CsnzLauncher
             logsButton.SetBounds(753, 384, 98, 44);
             picturesButton.SetBounds(858, 384, 98, 44);
             langButton.SetBounds(648, 434, 98, 26);
-            modsButton.SetBounds(753, 434, 203, 26); // (right under Logs)
+            modsButton.SetBounds(753, 434, 98, 26); // (right under Logs)
             modsButton.Font = Theme.Display(15);
             modsButton.Click += (s, e) => OpenMods();
+            mapButton.SetBounds(858, 434, 98, 26);
+            mapButton.Font = Theme.Display(15);
+            mapButton.Click += (s, e) => OpenMapEditor();
+            tips.SetToolTip(mapButton, "Make maps with J.A.C.K. or Hammer: a new map for any mode, compile it, and the guide that explains everything.");
             tips.SetToolTip(modsButton, "Your mods: what each one is and adds, on and off, and more to get.");
             tips.SetToolTip(picturesButton, "Exports the shop's item pictures and 3D previews, the medal icons and the mission pictures from your game\n" +
                                             "for the in-game web pages. Installs Python for your Windows user first if it isn't there.");
@@ -164,7 +169,7 @@ namespace CsnzLauncher
             newsLink.Location = new Point(916 - newsLink.PreferredWidth, 18);
             ShowNews(true);
 
-            Controls.AddRange(new Control[] { gameCard, playButton, updateButton, patchButton, moreButton, logsButton, picturesButton, langButton, modsButton, logCard, header });
+            Controls.AddRange(new Control[] { gameCard, playButton, updateButton, patchButton, moreButton, logsButton, picturesButton, langButton, modsButton, mapButton, logCard, header });
             picturesButton.Click += (s, e) => PicturesClicked();
             onlineBox.Checked = settings.OnlinePlay;
             onlineBox.CheckedChanged += (s, e) => { settings.OnlinePlay = onlineBox.Checked; settings.Save(); onlineBox.Invalidate(); };
@@ -546,12 +551,24 @@ namespace CsnzLauncher
                 f.ShowDialog(this);
         }
 
+        void OpenMapEditor()
+        {
+            var g = settings.GamePath;
+            if (!GameLocator.IsGame(g))
+            {
+                DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Map Editor");
+                return;
+            }
+            using (var f = new MapToolsForm(g, Log))
+                f.ShowDialog(this);
+        }
+
         void SetBusy(bool on)
         {
             busy = on;
             if (on)
                 ShowNews(false);
-            updateButton.Enabled = playButton.Enabled = moreButton.Enabled = patchButton.Enabled = picturesButton.Enabled = modsButton.Enabled = !on;
+            updateButton.Enabled = playButton.Enabled = moreButton.Enabled = patchButton.Enabled = picturesButton.Enabled = modsButton.Enabled = mapButton.Enabled = !on;
             UseWaitCursor = on;
         }
 

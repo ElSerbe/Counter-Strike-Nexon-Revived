@@ -26,11 +26,11 @@ namespace CsnzLauncher
         public const string Extension = ".csnzmod";
         // what a mod may hold: nothing Windows can run, no configuration of the game
         static readonly HashSet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf" };
+        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv" };
         // the folders of the game a mod may add to, and what each takes into the archive
         static readonly Dictionary<string, string[]> Roots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            { "maps", new[] { ".bsp", ".nav", ".txt" } }, { "models", new[] { ".mdl" } }, { "sound", new[] { ".wav", ".mp3" } },
+            { "maps", new[] { ".bsp", ".nav", ".txt", ".csv" } }, { "models", new[] { ".mdl" } }, { "sound", new[] { ".wav", ".mp3" } },
             { "sprites", new[] { ".spr", ".txt" } }, { "gfx", new[] { ".tga", ".bmp" } }, { "overviews", new[] { ".bmp", ".tga", ".txt" } },
         };
 
@@ -435,7 +435,8 @@ Turn mods on and off, install one from a file or pack yours to share: launcher >
   mod.json         its name, author and description; its weapons and map options too (below)
   icon.png         its picture in the launcher's mods window (a square one is best)
   maps\            x.bsp: a Counter-Strike 1.6 map. Next to it, if you like: x.nav (the bots' mesh),
-                   x.txt (the text shown on joining), x.png or x.jpg (its picture in the room window)
+                   x.txt (the text shown on joining), x.png or x.jpg (its picture in the room window).
+                   Human Scenario (hs_x.bsp) and Zombie Scenario (zs_x.bsp): zbs_*.csv, the waves and the enemies
   *.wad            the textures your maps use
   models\  sound\  sprites\  gfx\  overviews\
                    the files your maps and weapons use, in the same folders as in Counter-Strike 1.6.
@@ -467,6 +468,8 @@ Without ""maps"" the launcher works the options out from the map. The modes' num
   0 Original, 1 Deathmatch, 2 Team Deathmatch; 3, 4, 5 the same three with bots
   8 Zombie, 9 Zombie 2: Mutation, 14 Zombie 3: Hero, 45 Zombie Z, 54 Zombie Evolution, 58 Zombie 3 Classic
   22 Gun Deathmatch, 31 Fight Yard, 57 Super Soldier
+  15 Zombie Scenario, 17 Human Scenario, 12 Challenge, 16 Soccer, 20 Zombie Escape, 37 Hide and Seek: maps made for them
+How to make maps, for every mode: launcher > Map Editor > Guide.
 
 Weapons of any kind (guns, rockets, lasers, flames, grenades, knives), characters, accessories and pets go in
 mod.json too. They are items of the game: in your inventory, in the weapon sets and in the buy menu. The mod ""Examples""

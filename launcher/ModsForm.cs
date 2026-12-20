@@ -70,12 +70,6 @@ namespace CsnzLauncher
             AddButton(mineButtons, "Install from a file...", Pick, true);
             AddButton(mineButtons, "New mod...", New);
             AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
-            AddButton(mineButtons, "Map editor...", () =>
-            {
-                using (var f = new MapToolsForm(game, log))
-                    f.ShowDialog(this);
-                Fill();
-            });
             AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
 
             find.TextChanged += (s, e) => Fill();

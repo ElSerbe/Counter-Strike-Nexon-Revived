@@ -1,6 +1,7 @@
-// More > Mods > Map editor...: maps made with Hammer (or J.A.C.K., TrenchBroom) instead of the Studio. Puts in <game>\MapEditor what the
+// Map Editor, next to Mods in the main window: maps made with Hammer (or J.A.C.K., TrenchBroom) instead of the Studio. Puts in <game>\MapEditor what the
 // editor needs: csnz.fgd (the game's own map entities, mod\tools\hammer) and the game's textures (.wad) out of the player's
-// own copy; and compiles a .map with the compile tools the player put in MapEditor\tools, straight into a mod.
+// own copy; starts new maps from mod\tools\hammer\templates; compiles a .map with the compile tools the player put in
+// MapEditor\tools, straight into a mod; and says what a map still lacks. The guide: mod\tools\hammer\guide.html (MAPPING.md).
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -53,6 +54,65 @@ namespace CsnzLauncher
             !Directory.Exists(Tools(game)) ? null : Directory.GetFiles(Tools(game), "*.exe", SearchOption.AllDirectories)
                 .Where(f => Regex.IsMatch(Path.GetFileNameWithoutExtension(f), "^(sd)?hl" + step + "(_x64|_x86|64)?$", RegexOptions.IgnoreCase))
                 .OrderByDescending(f => f.Contains("64")).ThenBy(f => f.Length).FirstOrDefault();
+
+        public static string Guide => Path.Combine(Paths.Mod, "tools", "hammer", "guide.html");
+
+        // the maps to start from: their file in templates, what the start of the map's name has to be, what it's called
+        public static readonly string[][] Kinds =
+        {
+            new[] { "standard", "", "Team map: Original, Deathmatch, Zombie modes..." },
+            new[] { "human_scenario", "hs_", "Human Scenario" },
+            new[] { "zombie_scenario", "zs_", "Zombie Scenario" },
+        };
+
+        // <game>\MapEditor\maps\<name>.map, from a template; never over another
+        public static string New(string game, string title, int kind)
+        {
+            var name = NameOf(title);
+            if (!name.StartsWith(Kinds[kind][1]))
+                name = NameOf(Kinds[kind][1] + name);
+            else if (kind == 0 && Regex.IsMatch(name, "^[hz]s_"))
+                name = NameOf("de_" + name.Substring(3)); // (hs_ and zs_ are the scenarios' names)
+            var dir = Path.Combine(Folder(game), "maps");
+            Directory.CreateDirectory(dir);
+            var to = Path.Combine(dir, name + ".map");
+            if (File.Exists(to))
+                throw new Exception(Lang.F("There's a map called {0} already.", name));
+            var wads = new[] { "halflife.wad", "cs_dust.wad" }.Select(w => Path.Combine(Wads(game), w));
+            var text = File.ReadAllText(Path.Combine(Paths.Mod, "tools", "hammer", "templates", Kinds[kind][0] + ".map"), Encoding.ASCII);
+            File.WriteAllText(to, text.Replace("%WADS%", string.Join(";", wads)).Replace("\"message\" \"New map\"", "\"message\" \"" + name + "\""), Encoding.Default);
+            return to;
+        }
+
+        // the maps of a mod, and what each still lacks
+        public static List<string> Check(Mods.Mod mod)
+        {
+            var said = new List<string>();
+            var dir = Path.Combine(mod.Folder, "maps");
+            foreach (var bsp in Directory.Exists(dir) ? Directory.GetFiles(dir, "*.bsp") : new string[0])
+            {
+                List<string> wrong;
+                try { wrong = Mods.CheckMap(bsp); }
+                catch (Exception e) { wrong = new List<string> { e.Message }; }
+                said.Add(Path.GetFileName(bsp) + ": " + (wrong.Count == 0 ? "OK" : "") + string.Concat(wrong.Select(w => "\n   - " + w + ".")));
+            }
+            return said;
+        }
+
+        // the tables of a mod's scenario maps that aren't written yet, for the author to change them
+        public static List<string> WriteTables(Mods.Mod mod)
+        {
+            var dir = Path.Combine(mod.Folder, "maps");
+            var written = new List<string>();
+            foreach (var bsp in Directory.Exists(dir) ? Directory.GetFiles(dir, "*.bsp") : new string[0])
+            {
+                var name = Path.GetFileNameWithoutExtension(bsp).ToLowerInvariant();
+                int mode = name.StartsWith("hs_") ? Scenario.Humans : name.StartsWith("zs_") ? Scenario.Zombies : 0;
+                if (mode != 0)
+                    written.AddRange(Scenario.Write(dir, name, Mods.EntitiesOf(bsp), mode));
+            }
+            return written;
+        }
 
         public static bool HasTools(string game) => Steps.All(s => Tool(game, s) != null);
 
@@ -113,32 +173,22 @@ namespace CsnzLauncher
             return said;
         }
 
-        const string Readme = @"Maps made with Hammer, for Counter-Strike Nexon: Revived
-=======================================================
+        const string Readme = @"Maps made with J.A.C.K. or Hammer, for Counter-Strike Nexon: Revived
+=====================================================================
+
+The guide is in the launcher: Map Editor > Guide. It's also mod\tools\hammer\MAPPING.md in the launcher's folder.
 
 You need two programs of other people, which aren't part of this mod:
 
-- A map editor for GoldSrc (Half-Life 1 / Counter-Strike 1.6) maps: Valve Hammer Editor 3.5, J.A.C.K. or TrenchBroom.
+- A map editor for GoldSrc (Half-Life 1 / Counter-Strike 1.6) maps: J.A.C.K., Valve Hammer Editor 3.5 or TrenchBroom.
   The Hammer of Source games (Garry's Mod, Counter-Strike: Source) makes another kind of map, which this game can't open.
 - Compile tools for GoldSrc, such as VHLT or SDHLT: hlcsg, hlbsp, hlvis and hlrad. Put them in the folder tools, here.
 
-Setting up the editor (Hammer 3.5: Tools > Options; J.A.C.K.: a Counter-Strike game profile)
-
-1. Game Data files: the editor's Counter-Strike 1.6 .fgd first (cs16 / counter-strike), then csnz.fgd from this folder.
-   csnz.fgd only has what Counter-Strike Nexon adds: jump pads, gauge buttons, countdowns, Zombie Escape exits...
-2. Textures: the .wad files you want from the folder wads. Those are the game's own, every player has them.
-   halflife.wad and the one named like a map you like are a good start; adding all of them makes the editor slow.
-
-Making the map
-
-1. Spawns: info_player_start for the Counter-Terrorists, info_player_deathmatch for the Terrorists. Put as many as players
-   you want in each team. Zombie modes use both.
-2. Save the .map, then in the launcher: More > Mods... > Map editor... > Compile a map. It goes into the mod you choose.
-   A fast compile is for trying things; untick it for the one you share (better light, smoother game, slower to make).
-3. Textures of your own: put their .wad in the mod's folder too, so the other players get them.
-4. Bots need a navigation mesh: More > Navigation mesh editor..., open the map, Generate, Save.
-5. Press Play: the map is in the room window under the modes it can be played in. Which modes, its title and its text are in
-   the mod's mod.json (see Mods\README.txt).
+csnz.fgd  the game's own map entities: add it to the editor after its Counter-Strike 1.6 .fgd
+wads      the game's textures
+maps      the maps you start with New map...
+tools     the compile tools go here
+compile   what each tool said about your last compile (the .log files)
 ";
     }
 
@@ -146,53 +196,117 @@ Making the map
     {
         public MapToolsForm(string game, Logger log)
         {
-            Text = "Map editor";
+            Text = Lang.T("Map Editor");
             BackColor = Theme.Panel;
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(560, 336);
+            ClientSize = new Size(640, 470);
+            const int Left = 16, Right = 324, Wide = 300;
             var about = new Label
             {
-                Text = "Make maps with Hammer 3.5 or J.A.C.K. The first button gets the game's textures and its own entities ready for the editor (700 MB); README.txt explains the rest. Compiling needs tools such as VHLT in the tools folder.",
-                Bounds = new Rectangle(16, 14, 528, 82), ForeColor = Theme.Muted,
+                Text = "Make maps with J.A.C.K. or Hammer 3.5 and play them here, in any mode: team maps, Human Scenario, Zombie Scenario... The guide explains everything, from the first room to the waves of enemies.",
+                Bounds = new Rectangle(Left, 14, 608, 64), ForeColor = Theme.Muted,
             };
-            var get = new FlatButton { Text = "Get the editor's files", Primary = true, Bounds = new Rectangle(16, 104, 260, 36) };
-            var open = new FlatButton { Text = "Open the folder", Bounds = new Rectangle(284, 104, 260, 36) };
-            var into = new Label { Text = "Put the map in this mod:", Bounds = new Rectangle(16, 162, 260, 24) };
-            var mods = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(284, 158, 260, 28), FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text };
-            var fast = new Toggle { Text = "Fast compile, to try the map", Checked = true, Bounds = new Rectangle(16, 198, 528, 28) };
-            var compile = new FlatButton { Text = "Compile a map...", Bounds = new Rectangle(16, 238, 528, 36) };
-            var status = new Label { Bounds = new Rectangle(16, 284, 528, 42), ForeColor = Theme.Muted, UseMnemonic = false, AutoEllipsis = true };
-            Controls.AddRange(new Control[] { about, get, open, into, mods, fast, compile, status });
+            Func<string, int, int, FlatButton> button = (text, x, y) => new FlatButton { Text = text, Bounds = new Rectangle(x, y, Wide, 36) };
+            var guide = button("Guide", Left, 84);
+            guide.Primary = true;
+            var get = button("Get the editor's files (700 MB)", Right, 84);
+            var fresh = button("New map...", Left, 130);
+            var open = button("Open the folder", Right, 130);
+            var into = new Label { Text = "The mod your maps go in:", Bounds = new Rectangle(Left, 190, Wide, 24) };
+            var mods = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Bounds = new Rectangle(Right, 186, Wide, 28), FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text };
+            var fast = new Toggle { Text = "Fast compile, to try the map", Checked = true, Bounds = new Rectangle(Left, 222, 608, 28) };
+            var compile = button("Compile a map...", Left, 258);
+            var check = button("Check the maps", Right, 258);
+            var tables = button("Write the wave tables", Left, 304);
+            var mesh = button("Navigation mesh editor", Right, 304);
+            var note = new Label
+            {
+                Text = "Wave tables: the rounds and enemies of Human Scenario (hs_) and Zombie Scenario (zs_) maps, as files you can change. Without them the launcher makes its own.",
+                Bounds = new Rectangle(Left, 350, 608, 44), ForeColor = Theme.Muted,
+            };
+            var status = new Label { Bounds = new Rectangle(Left, 404, 608, 54), UseMnemonic = false, AutoEllipsis = true };
+            var buttons = new Control[] { guide, get, fresh, open, mods, fast, compile, check, tables, mesh };
+            Controls.AddRange(buttons);
+            Controls.AddRange(new Control[] { about, into, note, status });
             List<Mods.Mod> all = null;
             bool busy = false;
             Logger say = s => { log(s); if (IsHandleCreated && !IsDisposed) BeginInvoke(new Action(() => status.Text = s.Trim())); };
-            Action<Action, string> work = async (job, done) =>
+            Func<Action, string, Task> work = async (job, done) =>
             {
                 busy = true;
-                foreach (var c in new Control[] { get, open, mods, fast, compile })
+                foreach (var c in buttons)
                     c.Enabled = false;
                 Exception wrong = null;
                 try { await Task.Run(job); }
                 catch (Exception e) { wrong = e; }
                 busy = false;
-                foreach (var c in new Control[] { get, open, mods, fast, compile })
+                foreach (var c in buttons)
                     c.Enabled = true;
-                status.Text = wrong == null ? done : wrong.Message;
+                status.Text = wrong == null ? done ?? "" : wrong.Message;
                 if (wrong != null)
                 {
                     log(wrong.Message);
-                    DarkBox.Show(this, wrong.Message, "Map editor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    DarkBox.Show(this, wrong.Message, "Map Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 }
             };
-            get.Click += (s, e) => work(() => MapTools.Prepare(game, say), Lang.T("Ready: set the editor up as README.txt says."));
+            get.Click += (s, e) => work(() => MapTools.Prepare(game, say), Lang.T("Ready: the guide says how to set the editor up."));
             open.Click += (s, e) =>
             {
                 Directory.CreateDirectory(MapTools.Folder(game));
                 Process.Start("explorer.exe", "\"" + MapTools.Folder(game) + "\"");
+            };
+            guide.Click += (s, e) =>
+            {
+                try { Process.Start(MapTools.Guide); }
+                catch (Exception ex) { DarkBox.Show(this, ex.Message, "Map Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+            };
+            fresh.Click += (s, e) =>
+            {
+                using (var d = new NewMapForm())
+                    if (d.ShowDialog(this) == DialogResult.OK)
+                    {
+                        string made = null;
+                        work(() => made = MapTools.New(game, d.MapName, d.Kind), null).ContinueWith(t =>
+                        {
+                            if (made == null)
+                                return;
+                            status.Text = Lang.F("{0} is ready: open it in your editor.", made);
+                            Process.Start("explorer.exe", "/select,\"" + made + "\"");
+                        }, TaskScheduler.FromCurrentSynchronizationContext());
+                    }
+            };
+            check.Click += (s, e) =>
+            {
+                if (mods.SelectedIndex < 0)
+                    return;
+                var said = MapTools.Check(all[mods.SelectedIndex]);
+                foreach (var l in said)
+                    log(l);
+                DarkBox.Show(this, said.Count > 0 ? string.Join("\n\n", said.Take(6)) : Lang.T("That mod has no maps yet: compile one into it."), "Map Editor");
+            };
+            tables.Click += (s, e) =>
+            {
+                if (mods.SelectedIndex < 0)
+                    return;
+                var mod = all[mods.SelectedIndex];
+                List<string> written = null;
+                work(() => written = MapTools.WriteTables(mod), null).ContinueWith(t =>
+                {
+                    if (written == null)
+                        return;
+                    status.Text = written.Count > 0 ? Lang.F("Written: {0}", string.Join(", ", written)) : Lang.T("Nothing to write: the mod has no hs_ or zs_ map without its tables.");
+                    if (written.Count > 0)
+                        Process.Start("explorer.exe", "/select,\"" + Path.Combine(mod.Folder, "maps", written[0]) + "\"");
+                }, TaskScheduler.FromCurrentSynchronizationContext());
+            };
+            mesh.Click += (s, e) =>
+            {
+                try { Process.Start(NavEditor.Start(game, log)); }
+                catch (Exception ex) { DarkBox.Show(this, ex.Message, "Map Editor", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
             compile.Click += (s, e) =>
             {
@@ -200,28 +314,71 @@ Making the map
                     return;
                 if (!MapTools.HasTools(game))
                 {
-                    DarkBox.Show(this, Lang.T("Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first."), "Map editor");
+                    DarkBox.Show(this, Lang.T("Put the compile tools (hlcsg, hlbsp, hlvis and hlrad, from VHLT for example) in the folder MapEditor\\tools first."), "Map Editor");
                     return;
                 }
-                using (var d = new OpenFileDialog { Filter = "Hammer (*.map)|*.map" })
+                using (var d = new OpenFileDialog { Filter = "Hammer, J.A.C.K. (*.map)|*.map", InitialDirectory = Path.Combine(MapTools.Folder(game), "maps") })
                     if (d.ShowDialog(this) == DialogResult.OK)
                     {
                         var mod = all[mods.SelectedIndex];
                         var file = d.FileName;
                         var quick = fast.Checked;
-                        work(() => MapTools.Compile(game, file, mod, quick, say), Lang.T("The map is in the mod. Press Play to try it."));
+                        string bsp = null;
+                        work(() => bsp = MapTools.Compile(game, file, mod, quick, say), Lang.T("The map is in the mod. Press Play to try it.")).ContinueWith(t =>
+                        {
+                            if (bsp == null)
+                                return;
+                            List<string> lacks;
+                            try { lacks = Mods.CheckMap(bsp); }
+                            catch (Exception ex) { lacks = new List<string> { ex.Message }; }
+                            if (lacks.Count > 0)
+                                DarkBox.Show(this, Lang.T("The map is in the mod. Before playing it:") + "\n" + string.Concat(lacks.Select(l => "\n- " + l + ".")), "Map Editor");
+                        }, TaskScheduler.FromCurrentSynchronizationContext());
                     }
             };
             Load += (s, e) =>
             {
                 Lang.Apply(this);
+                try { Mods.EnsureFolder(game); } catch { }
                 all = Mods.All(game);
                 foreach (var m in all)
                     mods.Items.Add(m.Name);
                 if (all.Count > 0)
-                    mods.SelectedIndex = 0;
+                    mods.SelectedIndex = Math.Max(0, all.FindIndex(m => Directory.Exists(Path.Combine(m.Folder, "maps")) && Directory.GetFiles(Path.Combine(m.Folder, "maps"), "*.bsp").Length > 0)); // (the one that has maps already)
             };
             FormClosing += (s, e) => e.Cancel = busy; // (the compile tools still running)
+        }
+    }
+
+    class NewMapForm : Form
+    {
+        readonly TextBox name = new TextBox { MaxLength = 40, Bounds = new Rectangle(16, 44, 408, 28) };
+        readonly RadioButton[] kinds;
+        public string MapName => name.Text;
+        public int Kind => Array.FindIndex(kinds, k => k.Checked);
+
+        public NewMapForm()
+        {
+            Text = Lang.T("New map");
+            BackColor = Theme.Panel;
+            ForeColor = Theme.Text;
+            Font = Theme.UiFont(14);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(440, 250);
+            Theme.Dark(name);
+            kinds = MapTools.Kinds.Select((k, i) => new RadioButton { Text = k[2], Checked = i == 0, Bounds = new Rectangle(16, 88 + i * 30, 408, 28), UseMnemonic = false }).ToArray();
+            var ok = new FlatButton { Text = "OK", Primary = true, DialogResult = DialogResult.OK, Enabled = false, Bounds = new Rectangle(204, 198, 106, 36) };
+            var no = new FlatButton { Text = "Cancel", DialogResult = DialogResult.Cancel, Bounds = new Rectangle(318, 198, 106, 36) };
+            name.TextChanged += (s, e) => ok.Enabled = Regex.IsMatch(name.Text, "[A-Za-z0-9]");
+            AcceptButton = ok;
+            CancelButton = no;
+            Controls.Add(new Label { Text = "Its name, with letters and numbers:", Bounds = new Rectangle(16, 14, 408, 24) });
+            Controls.Add(name);
+            Controls.AddRange(kinds);
+            Controls.AddRange(new Control[] { ok, no });
+            Load += (s, e) => Lang.Apply(this);
         }
     }
 }
