@@ -200,7 +200,7 @@ static void M32UpdateLinks(M32Charge& charge)
     }
 }
 
-static bool M32ChainPulse(M32Charge& charge)
+static void M32ChainPulse(M32Charge& charge)
 {
     void* owner = charge.owner.edict;
     void* weapon = charge.weapon.priv;
@@ -237,7 +237,6 @@ static bool M32ChainPulse(M32Charge& charge)
     }
     for (int i = 0; i < M32_LINKS; ++i) if (!targets[i]) M32ClearLink(charge.links[i]);
     if (hit) SboNativeHit(owner);
-    return hit;
 }
 
 static void __fastcall M32Secondary(void* weapon, void* edx)
@@ -249,7 +248,8 @@ static void __fastcall M32Secondary(void* weapon, void* edx)
     auto charge = M32Remember(weapon);
     if (!charge || !M32Selected(*charge)) return;
     charge->next = Now() + M32Interval(weapon);
-    if (M32ChainPulse(*charge)) ++F<unsigned int>(w, 0x230);
+    // 0x230 is the native target vector, which is destroyed with the weapon.
+    M32ChainPulse(*charge);
 }
 
 static int __fastcall M32Post(void* weapon, void* edx)

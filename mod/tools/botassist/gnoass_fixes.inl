@@ -22,7 +22,9 @@ static GnoUser* GnoState(void* w){int tier=GnoTier(w);if(tier<0)return nullptr;v
  GnoUser s;s.owner=FvId(owner);s.weapon=TmWeaponId(w);s.tier=tier;s.charge=tier?Now()+GnoMode(w,2964,30):0;s.ground=(F<int>(Vars(owner),EV_FLAGS)&SF_FL_ONGROUND)!=0;static int reports=0;if(reports++<12)Log("Gnoass active instance: tier=%d table=%p SP=%d cap=%d recharge=%.2f",tier+1,*(void**)w,F<int>((unsigned char*)w,0x168),tier?(int)GnoMode(w,2628):0,tier?GnoMode(w,2964,30):0);g_gnoUsers.push_back(s);return &g_gnoUsers.back();}
 static void GnoAnim(GnoUser& s,int seq,float life,int state){s.seq=seq;s.animUntil=Now()+life;F<int>((unsigned char*)s.weapon.priv,0x1c0)=state;F<int>(Vars(s.owner.edict),EV_WEAPONANIM)=seq;if(g_sendWeaponAnim)g_sendWeaponAnim(s.weapon.priv,nullptr,seq,0);ImTimer(s.weapon.priv,0x144,life);}
 static void GnoLoop(GnoUser& s,const char* sample,bool stop=false){if(FvValid(s.owner))((EmitSoundFn)(MP_EMIT_SOUND+g_mpDelta))(s.owner.edict,0,sample,stop?0.f:1.f,stop?0.f:.8f,stop?32:0,100);}
-static void GnoStopCharge(GnoUser& s){if(s.charging){GnoLoop(s,s.tier==5?"weapons/gnomepistol6_charging.wav":"weapons/gnomepistol_charging.wav",true);GnoLoop(s,"weapons/gnomepistol6_spin.wav",true);}s.charging=false;F<float>((unsigned char*)s.weapon.priv,0x22c)=-1;}
+static void GnoStopCharge(GnoUser& s){if(s.charging){GnoLoop(s,s.tier==5?"weapons/gnomepistol6_charging.wav":"weapons/gnomepistol_charging.wav",true);GnoLoop(s,"weapons/gnomepistol6_spin.wav",true);}s.charging=false;
+ // Tiers I–III store deploy configuration here; only IV–VI have charge timers.
+ if(s.tier>=3&&GnoTier(s.weapon.priv)==s.tier)F<float>((unsigned char*)s.weapon.priv,0x22c)=-1;}
 static void GnoBuff(GnoUser& s){void* w=s.weapon.priv;if(s.tier==5)SyClearSlow(s.owner.edict);if(Now()>=s.buffUntil)s.baseSpeed=F<float>(Vars(s.owner.edict),EV_MAXSPEED);s.buffUntil=Now()+GnoMode(w,5204,2);s.immuneUntil=Now()+(s.tier==5?GnoMode(w,8996):0);s.airJump=false;}
 static void GnoHit(void* e,const FvIdentity& owner,void* w,float damage,int tier){if(!SfEnemy(e,owner.edict)||damage<=0)return;float before=F<float>(Vars(e),EV_HEALTH);DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage);if(tier>=3&&F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner.edict);}
 static FvIdentity GnoBanIcon(void* e,float duration);
@@ -161,9 +163,15 @@ static void FixGnoass(DWORD delta){if(g_gnoInstalled)return;int count=0;for(int 
 static DWORD g_gnocDelta=0;static WeaponFn g_gnocPost[6]={};
 static int GnoClientTier(void* w){if(!w||!Readable(w,4))return -1;for(int i=0;i<6;++i)if(*(DWORD*)w==GNO_CLIENT_TABLES[i]+g_gnocDelta||*(DWORD*)w==GNO_CLIENT_TEMPLATES[i]+g_gnocDelta)return i;return -1;}
 static void __fastcall GnoClientSecondary(void*,void*){}
+static void GnoSyncClientState(void* w,const GnoUser& s){
+ auto dst=(unsigned char*)w,src=(unsigned char*)s.weapon.priv;
+ for(int off:{0x168,0x1c0})F<int>(dst,off)=F<int>(src,off);
+ // Lower tiers use these offsets for native model paths and deploy data.
+ if(s.tier>=3)for(int off:{0x228,0x22c,0x230})F<int>(dst,off)=F<int>(src,off);
+}
 static void __fastcall GnoClientPost(void* w,void* edx){int tier=GnoClientTier(w);if(tier<0)return;auto get=*(CqcEntityFn*)(0x3a83a68+g_gnocDelta);auto local=get?get():nullptr;int index=local&&Readable(local,4)?F<int>(local,0):0;GnoUser* s=nullptr;for(auto& a:g_gnoUsers)if(a.tier==tier&&GnoActive(a)&&SfIndex(a.owner.edict)==index){s=&a;break;}
- if(s)for(int off:{0x168,0x1c0,0x228,0x22c,0x230})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)s->weapon.priv,off);if(!s){g_gnocPost[tier](w,edx);return;}auto v=Vars(s->owner.edict);int right=F<int>(v,SF_EV_BUTTON)&SF_IN_ATTACK2;F<int>(v,SF_EV_BUTTON)&=~SF_IN_ATTACK2;
- __try{g_gnocPost[tier](w,edx);}__finally{F<int>(v,SF_EV_BUTTON)|=right;}for(int off:{0x168,0x1c0,0x228,0x22c,0x230})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)s->weapon.priv,off);
+ if(s)GnoSyncClientState(w,*s);if(!s){g_gnocPost[tier](w,edx);return;}auto v=Vars(s->owner.edict);int right=F<int>(v,SF_EV_BUTTON)&SF_IN_ATTACK2;F<int>(v,SF_EV_BUTTON)&=~SF_IN_ATTACK2;
+ __try{g_gnocPost[tier](w,edx);}__finally{F<int>(v,SF_EV_BUTTON)|=right;}GnoSyncClientState(w,*s);
  if(s->seq>=0&&*(int*)(0x3b636f4+g_gnocDelta)&&*(int*)(0x3b6371c+g_gnocDelta)!=s->seq){auto vt=*(void***)w;((void(__fastcall*)(void*,void*,int,int))vt[165])(w,nullptr,s->seq,1);}
 }
 static void FixGnoassClient(HMODULE client){DWORD delta=(DWORD)client-0x1900000;if(g_gnocPost[0]&&delta==g_gnocDelta)return;int count=0;for(int variant=0;variant<2;++variant)for(int i=0;i<6;++i){auto vt=(void**)((variant?GNO_CLIENT_TEMPLATES[i]:GNO_CLIENT_TABLES[i])+delta);DWORD primary=i==0?0x20680d0:i<3?0x2068bb0:0x2069010;if(!Readable(vt,209*4)||vt[167]!=(void*)(primary+delta))continue;DWORD old;if(!VirtualProtect(vt,209*4,PAGE_READWRITE,&old))continue;g_gnocDelta=delta;g_gnocPost[i]=(WeaponFn)vt[111];vt[111]=(void*)GnoClientPost;vt[168]=(void*)GnoClientSecondary;VirtualProtect(vt,209*4,old,&old);++count;}Log("Gnoass revision10: authoritative Spirit Energy, B/C animation sync on %d client tables",count);}
