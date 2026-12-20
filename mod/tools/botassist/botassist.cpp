@@ -3056,9 +3056,10 @@ static bool CoopMode();
 static bool PtnIsPartner(void* bot); // Partner: see modes/partner.inl
 static bool PtnCreatingPartner();
 
+static const int MODE_TRAINING = 55; // Gun Range / training.
 static MatchBot* RoomBotOf(void* bot, BotState& st)
 {
-    if (g_matchFetch != 2 || PtnIsPartner(bot))
+    if (GameMode() == MODE_TRAINING || g_matchFetch != 2 || PtnIsPartner(bot))
         return nullptr;
     EnterCriticalSection(&g_matchLock);
     MatchBot* m = nullptr;
@@ -5486,6 +5487,7 @@ static int g_consoleBotKick = 0; // inside "bot_kick" typed in the console
 // vfunc 0x8 (0x11306ac0) = BotAddCommand(0, 0), and when it gets none it stops without a word (0x1074686d). The room's
 // AI players are 0 there, so this quota refused every one: no zombie ever came (issue #27). The player asked for it.
 static int g_playerBotCall = 0;
+static thread_local int g_trainingMenuSpawn = 0;
 
 static void FixUnionZombieRows(); // modes/zombie_union.inl
 static int RoomBotQuota(int team, const char* which)
@@ -5502,7 +5504,7 @@ static int RoomBotQuota(int team, const char* which)
         Log("console bot_add (%s, team %d): added past the room's AI players", which, team);
         return team;
     }
-    if (g_playerBotCall)
+    if (g_playerBotCall || g_trainingMenuSpawn)
     {
         Log("a player called a bot (Hide-Out's Call bot, %s, team %d): added past the room's AI players", which, team);
         return team;
@@ -5601,6 +5603,36 @@ static int RoomBotQuota(int team, const char* which)
         RaiseHumanTeamCap(want[2]); // (before the bot is in: the bot manager would kick it on its next check)
     Log("the game adds a bot (%s): %s %d of %d", which, t == 1 ? "T" : "CT", g_matchAdded[t], want[t]);
     return t == 1 ? 0 : 1;
+}
+
+// Native DSBot Add handlers check lane 1..3 and reject occupied lanes,
+// then call old BotManager::AddBot through its vtable. Its wrapper at
+// 0x11306ac0 is also used by unrelated code. Admit only these native menu
+// return sites (0x1074686b, 0x1083187b), scoped to the original call. Automatic
+// fill calls at 0x11307851/0x113091e8 and later frames get no exemption.
+static bool HideoutRange();
+static AddBotFn g_trainingAddTrampoline;
+
+static bool TrainingMenuSpawnCaller(DWORD caller)
+{
+    return caller == 0x1074686b || caller == 0x1083187b;
+}
+
+static int __fastcall HookedTrainingAddBot(void* self, void* edx, int team)
+{
+    bool menu = HideoutRange() &&
+                TrainingMenuSpawnCaller((DWORD)_ReturnAddress() - g_mpDelta);
+    if (!menu)
+        return g_trainingAddTrampoline(self, edx, team);
+    g_trainingMenuSpawn++;
+    __try
+    {
+        return g_trainingAddTrampoline(self, edx, team);
+    }
+    __finally
+    {
+        g_trainingMenuSpawn--;
+    }
 }
 
 static int g_creatingBot = 0; // inside the game's AddBot
@@ -6303,28 +6335,90 @@ static void __fastcall HookedZbUpdate0(void* self, void* edx) { ZbAreaCacheCheck
 static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[1](self, edx); }
 
 static void HookRandomArea(); // no_mesh_spawns.inl
+static void InstallTrainingMenuSpawns(DWORD delta)
+{
+    if (g_trainingAddTrampoline)
+        return;
+    const unsigned char menuCall[] = { 0xff, 0x50, 0x08, 0x8b, 0xd8 };
+    for (DWORD address : { 0x10746868UL, 0x10831878UL })
+        if (!Readable((void*)(address + delta), sizeof(menuCall)) ||
+            memcmp((void*)(address + delta), menuCall, sizeof(menuCall)))
+        {
+            Log("training: menu spawn hook unavailable (unsupported handler)");
+            return;
+        }
+    const unsigned char prolog[] = { 0x55, 0x8b, 0xec, 0x6a, 0x00 };
+    g_trainingAddTrampoline = (AddBotFn)DetourChecked(0x11306ac0, prolog, sizeof(prolog),
+                                                   (void*)HookedTrainingAddBot, "Training menu spawns");
+    Log("training: %s", g_trainingAddTrampoline ? "menu-only target spawning installed; automatic fill blocked"
+                                               : "menu spawn hook not installed");
+}
+
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
     GuardTimerCalls(delta);
     GuardObjectListCall(delta);
     FixScenarioDropBoxes(delta);
-    FixArcanaII(delta);
+    FixSpaceArbalest(delta);
     InstallCrashWatch();
     HookRandomArea();
     FixSciFiGuns();
-    FixAsusas12();
-    FixSatelliteMG();
-    FixGnomePistol();
-    FixHuntGrenade();
+    FixFrostbite(delta);
+    FixJanus1(delta);
+    FixVortexDrill(delta);
+    FixAugGuardians(delta);
+    FixTyrantMace(delta);
+    FixDemolitionHammer(delta);
+    FixIgnite7(delta);
+    FixDesertHammer(delta);
+    FixM3DragonEx(delta);
+    FixIgniteBomb(delta);
+    FixDrakars(delta);
+    FixM249Ra(delta);
+    FixDualKatana(delta);
+    FixHuntingDaggerRefined(delta);
+    FixPhotonLauncher(delta);
+    FixElectronIII(delta);
+    FixElectronXI(delta);
+    FixDualSwordMagma(delta);
+    FixIceCreamBlade(delta);
+    FixHyperGaebolg(delta);
+    FixRollingVulcan(delta);
+    FixMinigunUmbra(delta);
+    FixNaberius(delta);
+    FixSylphid(delta);
+    FixConqueror(delta);
+    FixPulseReactor(delta);
+    FixWindWalker(delta);
+    FixBrionac(delta);
+    FixHellfire(delta);
+    FixTurtleRabbit(delta);
+    FixArcanaFamily(delta);
+    FixThunderFlash(delta);
+    FixDestroyer(delta);
+    FixStarForge(delta);
+    FixFireFox(delta);
+    FixAscalon(delta);
+    FixPrometheus(delta);
+    FixGenocider(delta);
+    FixLycaon(delta);
+    FixThunderfall(delta);
+    FixInkDragon(delta);
+    FixMurasame(delta);
+    FixGnoass(delta);
+    FixKraken(delta);
+    FixElectronVII(delta);
     FixGunPrices();
-    SfInstallButtonHook(); // scifi_weapons.inl: the raw buttons before mp.dll's ItemPostFrame clears them
     PartInstallHooks(); // weapon_parts.inl: weapon parts weaker on better weapons
     FixGrenades();
     FixStudioGuns();
-    FixPrismSwordAnims(delta);
-    FixMurasame(delta);
-    FixAscalon(delta);
+    InitKnifeAnimations(delta);
+    FixPrismSwords(delta);
+    FixCoinDart(delta);
+    FixWhipFlail(delta);
+    FixM32(delta);
+    FixRecoilBlitz(delta);
     GuardZbSkillThinks(delta);
     FixCrossbowCls(delta);
     HsTargetBots(delta);
@@ -6336,6 +6430,7 @@ static void HookBotManager(DWORD delta)
     InstallZsrMonsterRates();
     SetZsrExponent((double*)(MP_ZSRIFT_EXPONENT + delta), "mp.dll");
     DetourBotAddCommand(delta);
+    InstallTrainingMenuSpawns(delta);
     InstallZombieAiSkills(delta);
     InstallUnionCommand(delta); // modes/zombie_union.inl
     HookZombieGiant(delta);
@@ -7382,7 +7477,7 @@ static void HookedStartFrame()
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
-        KnifeFixFrame();
+        WarFanFrame();
         GrenadeFixFrame();
         SfFrame();
         PlayRecFrame(); // play_record.inl: off unless botassist.ini [PlayData] Enabled=1
@@ -8667,6 +8762,13 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
 {
+    if (GameMode() == MODE_TRAINING)
+    {
+        // Preserve Stand up/Crouch, Stop/Move Forward and the training lane's
+        // own behavior. Companion/room AI movement must not drive these bots.
+        g_RunPlayerMove(fakeclient, angles, fwd, side, up, buttons, impulse, msec);
+        return;
+    }
     float aim[3] = { angles[0], angles[1], angles[2] };
     BotState* dbg = nullptr;
     bool practice = false; // a target of Hide-Out's shooting range: only the game moves it (modes/hideout.inl)
@@ -9302,6 +9404,7 @@ static void HookedClientCommand(void* player)
     bool botCall = false;
     __try
     {
+        if (player && g_CmdArgv && GnoBlocksCommand(player, g_CmdArgv(0))) return;
         if (cfg.enabled && player && g_edictToVars >= 0 && IsHuman(player))
         {
             if (OnPlayerCommand(player))
@@ -9570,7 +9673,6 @@ static bool Install(HMODULE mp)
         base, cfg.companions ? "on" : "off (aim only)", orders ? "on" : "off", cfg.followDistance,
         cfg.buyAnyWeapon ? (int)(cfg.primaries.size() + cfg.pistols.size()) : 0);
     HookBotManager(delta);
-    FixShellKnives(delta);
     return true;
 }
 
@@ -10193,6 +10295,7 @@ static DWORD WINAPI QuestTexts(LPVOID)
         return 0;
     }
     g_questTexts = ParseTexts(json);
+    if (g_questTexts) FvTrialTexts(*g_questTexts);
 
     void** vt = *(void***)loc;
     if (vt[3] == (void*)LocFind3)
@@ -10415,6 +10518,31 @@ static DWORD WINAPI Watcher(LPVOID)
         {
             clientFixed = client;
             FixScoreboard(client);
+            FixDrakarClientModels(client);
+            FixWeaponNetClient(client);
+            FixConquerorClientModels(client);
+            FixFireFoxClientModels(client);
+            FixWindWalkerClient(client);
+            FixBrionacClient(client);
+            FixHellfireClient(client);
+            FixArcanaClient(client);
+            FixThunderFlashClient(client);
+            FixStarForgeClient(client);
+            FixAscalonClient(client);
+            FixPrometheusClient(client);
+            FixGenociderClient(client);
+            FixLycaonClient(client);
+            FixThunderfallClient(client);
+            FixInkDragonClient(client);
+            FixMurasameClient(client);
+            FixGnoassClient(client);
+            FixKrakenClient(client);
+            FixElectronVIIClient(client);
+            FixPrismClient(client);
+            FixCoinDartClient(client);
+            FixM32Client(client);
+            FixRecoilBlitzClient(client);
+            FixGigaBreakClient(client);
             FixUnionScoreboard(client); // modes/zombie_union.inl
             FixUnionClassIcons(client);
             FixMetalArenaBuyMenu(client); // modes/metal_arena.inl
@@ -10475,6 +10603,7 @@ static DWORD WINAPI Watcher(LPVOID)
                 }
             }
             CheckClock();
+            FixInventoryLoadCrash();
             FixBuyMenuPrices(); // gun_fixes.inl: the buy menu shows the new prices
         }
         if (cfg.enabled)

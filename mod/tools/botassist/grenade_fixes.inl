@@ -4,9 +4,9 @@
 // 0x15 Ignite Bomb...) and the throw: WeaponIdle 0x11050a10 calls 0x11050670 (cdecl type, thrower pev, start xyz,
 // velocity xyz, time, team, event, extra), a switch: 3 the Flame Grenade's 0x1148af90, 0xc the Chain Grenade, 0xe and
 // default the HE grenade's 0x1148b520, 0x12 the Trinity's, and 0x15 returns at once.
-//  - Ignite Bomb (IGNITE-10, item 8886, ignitebomb, type 0x15): its thrower was only on Nexon's servers, so the throw
-//    animation played and nothing left the hand (the user, 2026-11-20). It's thrown as an HE grenade whose fuse never
-//    runs out, and scifi_weapons.inl makes it a mine (first version: a Flame Grenade; the user: "it's like a mine").
+//  - Ignite Bomb (IGNITE-10, item 8886, ignitebomb, type 0x15): its native throw dispatcher returns zero.
+//    Reuse the HE constructor for trajectory/owner/parts metadata, then ignitebomb_fixes.inl installs contact
+//    detonation and a bounded fallback lifetime. The original grenade weapon still consumes the thrown round.
 //  - Junk Grenade (vxlgrenade, type 0xd): its detonation (CGrenade::DetonateVxlGrenade 0x11482ee0, the think chosen
 //    when pev dmg is 769) scatters junk blocks in Studio's voxel world and blows up. The user wanted explosive props
 //    around it for a few seconds that go off: botassist puts up to 5 of the game's own explosive drums around the blast
@@ -30,11 +30,49 @@ typedef void(__fastcall* BarrelKilledFn)(void* self, void* edx, void* attackerPe
 typedef void* (*CreateNamedFn)(int name, int flag);
 typedef int (*PrecacheFn)(const char* name);
 static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound);
-static void SfBdPrecache(PrecacheFn model, PrecacheFn sound);  // scifi_weapons.inl
-static void SfAsusasPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
-static void SfSatPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
-static void SfGnomePrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
-static void SfHuntPrecache(PrecacheFn model, PrecacheFn sound); // scifi_weapons.inl
+static void FvPrecache(PrecacheFn model, PrecacheFn sound);
+static void VdPrecache(PrecacheFn model, PrecacheFn sound);
+static void AgPrecache(PrecacheFn model, PrecacheFn sound);
+static void TmPrecache(PrecacheFn model, PrecacheFn sound);
+static void DhPrecache(PrecacheFn model, PrecacheFn sound);
+static void ImPrecache(PrecacheFn model, PrecacheFn sound);
+static void MdPrecache(PrecacheFn model, PrecacheFn sound);
+static void IbPrecache(PrecacheFn model, PrecacheFn sound);
+static void PhPrecache(PrecacheFn model, PrecacheFn sound);
+static void ElPrecache(PrecacheFn model, PrecacheFn sound);
+static void E11Precache(PrecacheFn model, PrecacheFn sound);
+static void MgPrecache(PrecacheFn model, PrecacheFn sound);
+static void IcPrecache(PrecacheFn model, PrecacheFn sound);
+static void GhPrecache(PrecacheFn model, PrecacheFn sound);
+static void RvPrecache(PrecacheFn model, PrecacheFn sound);
+static void UmPrecache(PrecacheFn model, PrecacheFn sound);
+static void NbPrecache(PrecacheFn model, PrecacheFn sound);
+static void SyPrecache(PrecacheFn model, PrecacheFn sound);
+static void CqPrecache(PrecacheFn model, PrecacheFn sound);
+static void WwPrecache(PrecacheFn model, PrecacheFn sound);
+static void BpPrecache(PrecacheFn model, PrecacheFn sound);
+static void HfPrecache(PrecacheFn model, PrecacheFn sound);
+static void TrPrecache(PrecacheFn model, PrecacheFn sound);
+static void AcPrecache(PrecacheFn model, PrecacheFn sound);
+static void HgPrecache(PrecacheFn model, PrecacheFn sound);
+static void DrPrecache(PrecacheFn model, PrecacheFn sound);
+static void FgPrecache(PrecacheFn model, PrecacheFn sound);
+static void FfPrecache(PrecacheFn model, PrecacheFn sound);
+static void SboPrecache(PrecacheFn model, PrecacheFn sound);
+static void PmPrecache(PrecacheFn model, PrecacheFn sound);
+static void GncPrecache(PrecacheFn model, PrecacheFn sound);
+static void WpPrecache(PrecacheFn model, PrecacheFn sound);
+static void AsuPrecache(PrecacheFn model, PrecacheFn sound);
+static void InkPrecache(PrecacheFn model, PrecacheFn sound);
+static void MraPrecache(PrecacheFn model, PrecacheFn sound);
+static void GnoPrecache(PrecacheFn model, PrecacheFn sound);
+static void KraPrecache(PrecacheFn model, PrecacheFn sound);
+static void El7Precache(PrecacheFn model, PrecacheFn sound);
+static void PrismPrecache(PrecacheFn model, PrecacheFn sound);
+static void CoinPrecache(PrecacheFn model, PrecacheFn sound);
+static void WhipFlailPrecache(PrecacheFn model, PrecacheFn sound);
+static void M32Precache(PrecacheFn model, PrecacheFn sound);
+static void BlitzPrecache(PrecacheFn model, PrecacheFn sound);
 static void SgPrecache(PrecacheFn model, PrecacheFn sound);    // studio_guns.inl
 static void CwPrecache(PrecacheFn model, PrecacheFn sound); // custom_weapons.inl
 static void MaPrecache(PrecacheFn sound); // modes/metal_arena.inl: the robots' sounds
@@ -55,7 +93,7 @@ static std::vector<DrumBarrel> g_drums;
 static std::string g_drumsMap; // the map the drums were precached for
 
 static bool CgThrown(unsigned char* pev, V3 start, V3 vel); // custom_guns.inl
-static void SfIgniteThrown(void* grenade, void* ownerPev); // scifi_weapons.inl: the bomb becomes a mine
+static void SfIgniteThrown(void* grenade, void* ownerPev); // custom Ignite Bomb implementation
 
 static void SafeIgniteThrown(DWORD grenade, DWORD pev)
 {
@@ -82,7 +120,7 @@ static DWORD __cdecl HookedGrenadeThrow(int type, DWORD pev, DWORD sx, DWORD sy,
     }
     if (type != GREN_IGNITE)
         return g_grenadeThrow(type, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
-    // its own thrower is missing (see above): thrown as an HE grenade, then scifi_weapons.inl makes it a mine
+    // Preserve native throw physics; replace only Ignite-10's missing callbacks.
     DWORD grenade = g_grenadeThrow(GREN_HE, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
     if (grenade)
         SafeIgniteThrown(grenade, pev);
@@ -108,14 +146,53 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         model("models/ef_beamgun_wingman.mdl"); // the Giga Break's Wingman (scifi_weapons.inl)
         model("models/ef_beamgunle_wingman.mdl"); // the Giga Break LE's
         SfLsgPrecache(model, sound); // the Gravity Repulsor's effects (scifi_weapons.inl)
-        SfBdPrecache(model, sound);  // Arcana's Burst Discharge effects (scifi_weapons.inl)
-        SfAsusasPrecache(model, sound); // Recoil Blitz T3's effects (scifi_weapons.inl)
-        SfSatPrecache(model, sound); // Genocider's satellite strike effects (scifi_weapons.inl)
-        SfGnomePrecache(model, sound); // Gnoass's blast & vortex effects (scifi_weapons.inl)
-        SfHuntPrecache(model, sound); // Thunder Flash's missiles & explosions (scifi_weapons.inl)
+        FvPrecache(model, sound);
+        VdPrecache(model, sound);
+        AgPrecache(model, sound);
+        TmPrecache(model, sound);
+        DhPrecache(model, sound);
+        ImPrecache(model, sound);
+        MdPrecache(model, sound);
+        IbPrecache(model, sound);
+        PhPrecache(model, sound);
+        ElPrecache(model, sound);
+        E11Precache(model, sound);
+        MgPrecache(model, sound);
+        IcPrecache(model, sound);
+        GhPrecache(model, sound);
+        RvPrecache(model, sound);
+        UmPrecache(model, sound);
+        NbPrecache(model, sound);
+        SyPrecache(model, sound);
+        CqPrecache(model, sound);
+        WwPrecache(model, sound);
+        BpPrecache(model, sound);
+        HfPrecache(model, sound);
+        TrPrecache(model, sound);
+        AcPrecache(model, sound);
+        HgPrecache(model, sound);
+        DrPrecache(model, sound);
+        FgPrecache(model, sound);
+        FfPrecache(model, sound);
+        SboPrecache(model, sound);
+        PmPrecache(model, sound);
+        GncPrecache(model, sound);
+        WpPrecache(model, sound);
+        AsuPrecache(model, sound);
+        InkPrecache(model, sound);
+        MraPrecache(model, sound);
+        GnoPrecache(model, sound);
+        KraPrecache(model, sound);
+        El7Precache(model, sound);
+        PrismPrecache(model, sound);
+        CoinPrecache(model, sound);
+        WhipFlailPrecache(model, sound);
+        M32Precache(model, sound);
+        BlitzPrecache(model, sound);
+        DtexMapPrecache(model, sound);
+        HexMapPrecache(model, sound);
         SgPrecache(model, sound);    // the Studio guns' objects and blocks (studio_guns.inl)
         CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
-        IcPrecache(sound);           // the Ice Cream Blade's swing sounds (knife_fixes.inl)
         MaPrecache(sound);           // Metal Arena's robots' sounds (modes/metal_arena.inl)
         SdPrecache(model);           // Sudden Death's C4 (modes/sudden_death.inl)
         ZtdPrecache(model);          // Zombie Touchdown's goal (modes/zombie_touchdown.inl)

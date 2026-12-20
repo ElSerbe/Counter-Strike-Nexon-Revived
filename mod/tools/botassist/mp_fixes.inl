@@ -1,37 +1,141 @@
-// ---------------------------------------------------------------- mp.dll fixes (every mode)
-// Divine Titan EX: drawing it (CDivineTitan's function at 0x10c6a970, weapon id 0x23e) creates its drone entity by
-// name, "divinetitanex_drone", and keeps it at +0x23c; this mp.dll exports no such entity (only "divinetitan_drone",
-// the plain Divine Titan's), so the creation gave nothing and the game crashed writing to it (0x10c6aa1b, a Zombie
-// Hero round start with 31 bots, crash dump 2026-11-19). Both places that name it (0x10c6a9d8 mov edx, 0x10c75949
-// push) get the plain one's drone instead.
-static const DWORD MP_DTEX_SITES[] = { 0x10c6a9d8, 0x10c75949 };
-static const DWORD MP_DTEX_DRONE = 0x11840810, MP_DT_DRONE = 0x11840824;
+// Belial (Divine Titan EX) shares Sandalphon's server implementation, but
+// its three entity exports are absent. Construct the surviving entity class,
+// then give ONLY that instance the EX identity before Spawn/Precache runs.
+// GetWeaponID drives native EX effects, sounds, property lookup and kill credit.
+typedef void*(__cdecl* DtexCreateFn)(int name,int flags);
+typedef void(__fastcall* DtexEntityFn)(void* self,void* edx);
+typedef int(__cdecl* DtexPrecacheFn)(const char* name);
+static DtexCreateFn g_dtexCreate=nullptr;
+static void* g_dtexTables[3][98];
+static bool g_dtexInstalled=false;
+static const DWORD DTEX_TABLES[]={0x11840188,0x11840000,0x1183fe74};
+static const int DTEX_TABLE_SIZES[]={97,97,98};
+static const DWORD DTEX_SPAWN[]={0x10c73410,0x10c73590,0x10c73700};
+static const char* DTEX_NAMES[]={"divinetitanex_drone","divinetitanex_grenade","divinetitanex_missile"};
+static const DWORD DTEX_BASE_NAMES[]={0x11840824,0x11840838,0x118407c4};
+static const char* DTEX_MODELS[]={"models/w_divinetitanex.mdl","models/w_divinetitanex.mdl","models/divinetitanex_missile.mdl"};
+
+static int DtexKind(const char* name)
+{
+    if(name)for(int i=0;i<3;++i)if(!strcmp(name,DTEX_NAMES[i]))return i;
+    return -1;
+}
+static int DtexInstanceKind(void* self)
+{
+    if(self)for(int i=0;i<3;++i)if(*(void***)self==g_dtexTables[i])return i;
+    return -1;
+}
+static void __fastcall DtexSpawn(void* self,void* edx)
+{
+    int kind=DtexInstanceKind(self);if(kind<0)return;
+    ((DtexEntityFn)(DTEX_SPAWN[kind]+g_mpDelta))(self,edx);
+    unsigned char* pev=*(unsigned char**)((unsigned char*)self+8);
+    typedef void(__cdecl* SetModelFn)(void*,const char*);
+    (*(SetModelFn*)(0x121d3a64+g_mpDelta))(*(void**)(pev+EV_CONTAINING_ENTITY),DTEX_MODELS[kind]);
+}
+// Called from the map's HE grenade precache hook, before the server becomes
+// active. Native EX precache initializes both variants' sprite indices too.
+// Calling a new model's precache for the first time on equip is a Host_Error.
+static void DtexMapPrecache(DtexPrecacheFn model,DtexPrecacheFn)
+{
+    if(!g_dtexInstalled)return;
+    ((void(__cdecl*)())(0x10c75930+g_mpDelta))();
+    model("models/ef_divinetitanex_amode.mdl");
+}
+static void* __cdecl DtexCreate(int name,int flags)
+{
+    int kind=DtexKind(String(name));
+    if(kind<0)return g_dtexCreate(name,flags);
+    const char* base=*(const char**)((DWORD)*g_pGlobals+GV_STRINGBASE);
+    int replacement=(int)((const char*)(DTEX_BASE_NAMES[kind]+g_mpDelta)-base);
+    void* edict=g_dtexCreate(replacement,flags);
+    // Native Create (0x113e6940) reads pvPrivateData at +0x80. Use that
+    // validated layout here: map precache precedes botassist's first-player
+    // discovery of the generic edict offsets.
+    void* self=edict?*(void**)((unsigned char*)edict+0x80):nullptr;
+    if(self && *(DWORD*)self==DTEX_TABLES[kind]+g_mpDelta){
+        *(void***)self=g_dtexTables[kind];
+        // Retain the requested identity for client effects and save/restore.
+        unsigned char* pev=*(unsigned char**)((unsigned char*)self+8);
+        F<int>(pev,0 /* classname */)=name;
+    }
+    return edict;
+}
 
 static void FixDivineTitanEx(DWORD delta)
 {
-    int fixed = 0;
-    for (DWORD siteVa : MP_DTEX_SITES)
-    {
-        unsigned char* site = (unsigned char*)(siteVa + delta);
-        if (!Readable(site, 5) || (site[0] != 0xba && site[0] != 0x68))
-            continue;
-        DWORD* imm = (DWORD*)(site + 1);
-        if (*imm == MP_DT_DRONE + delta)
-        {
-            fixed++;
-            continue;
+    if(g_dtexInstalled)return;
+    // Check all entities before installing the shared creation hook.
+    for(int i=0;i<3;++i){
+        DWORD* vt=(DWORD*)(DTEX_TABLES[i]+delta);
+        if(!Readable(vt,DTEX_TABLE_SIZES[i]*4) || vt[3]!=DTEX_SPAWN[i]+delta || vt[78]!=0x10c69a50+delta){
+            Log("Belial: unexpected entity table; asset repair skipped");return;
         }
-        if (*imm != MP_DTEX_DRONE + delta)
-            continue;
-        DWORD old;
-        VirtualProtect(imm, 4, PAGE_EXECUTE_READWRITE, &old);
-        *imm = MP_DT_DRONE + delta;
-        VirtualProtect(imm, 4, old, &old);
-        FlushInstructionCache(GetCurrentProcess(), site, 5);
-        fixed++;
     }
-    Log("Divine Titan EX: %d of 2 places use divinetitan_drone (divinetitanex_drone doesn't exist: drawing it crashed)",
-        fixed);
+    for(int i=0;i<3;++i){
+        memcpy(g_dtexTables[i],(void*)(DTEX_TABLES[i]+delta),DTEX_TABLE_SIZES[i]*4);
+        g_dtexTables[i][3]=(void*)DtexSpawn;
+        g_dtexTables[i][78]=(void*)(0x10c75990+delta); // original EX GetWeaponID: 574
+    }
+    DtexCreateFn* slot=(DtexCreateFn*)(0x121d3abc+delta);
+    if(!Readable(slot,4) || !*slot)return;
+    g_dtexCreate=*slot;
+    InterlockedExchangePointer((PVOID volatile*)slot,(void*)DtexCreate);
+    g_dtexInstalled=true;
+    Log("Belial revision 2: EX entity identity/models; all EX effects registered during map precache");
+}
+
+// Space Arbalest retains the complete shared launch/Think/Touch logic and its
+// own property object, but lacks the halogunex_projectile entity export.
+// Give a base projectile instance the EX identity before native Spawn runs.
+static DtexCreateFn g_hexCreate=nullptr;
+static void* g_hexTable[98]; // RTTI locator followed by 97 native virtuals
+static int g_hexSprite=0;
+static const char* HEX_MODEL="models/ef_halogunex_projectile.mdl";
+static const char* HEX_SPRITE="sprites/ef_halogunex_projectile.spr";
+static void HexMapPrecache(DtexPrecacheFn model,DtexPrecacheFn)
+{
+    if(!g_hexCreate)return;
+    model(HEX_MODEL);g_hexSprite=model(HEX_SPRITE);
+}
+static void __fastcall HexPrecache(void* self,void*)
+{
+    // Only map precache registers assets. Equip/Spawn uses the cached index.
+    F<int>((unsigned char*)self,0x140)=g_hexSprite;
+}
+static void __fastcall HexSpawn(void* self,void* edx)
+{
+    ((DtexEntityFn)(0x10cdd1b0+g_mpDelta))(self,edx);
+    unsigned char* pev=F<unsigned char*>((unsigned char*)self,8);
+    typedef void(__cdecl* SetModelFn)(void*,const char*);
+    (*(SetModelFn*)(0x121d3a64+g_mpDelta))(F<void*>(pev,EV_CONTAINING_ENTITY),HEX_MODEL);
+}
+static void* __cdecl HexCreate(int name,int flags)
+{
+    const char* requested=String(name);
+    if(!requested||strcmp(requested,"halogunex_projectile"))return g_hexCreate(name,flags);
+    const char* strings=*(const char**)((DWORD)*g_pGlobals+GV_STRINGBASE);
+    int baseName=(int)((const char*)(0x1185039c+g_mpDelta)-strings);
+    void* edict=g_hexCreate(baseName,flags);
+    unsigned char* self=edict?*(unsigned char**)((unsigned char*)edict+0x80):nullptr;
+    if(self&&F<DWORD>(self,0)==0x1184fc88+g_mpDelta){
+        *(void***)self=g_hexTable+1;
+        F<int>(F<unsigned char*>(self,8),0)=name;
+    }
+    return edict;
+}
+static void FixSpaceArbalest(DWORD delta)
+{
+    if(g_hexCreate)return;void** vt=(void**)(0x1184fc88+delta);
+    if(!Readable(vt-1,98*4)||vt[3]!=(void*)(0x10cdd1b0+delta)||vt[4]!=(void*)(0x10cdc3a0+delta)||vt[78]!=(void*)(0x10ccd970+delta)){
+        Log("Space Arbalest: unexpected projectile table; repair skipped");return;
+    }
+    DtexCreateFn* slot=(DtexCreateFn*)(0x121d3abc+delta);if(!Readable(slot,4)||!*slot)return;
+    memcpy(g_hexTable,vt-1,sizeof(g_hexTable));
+    g_hexTable[1+3]=(void*)HexSpawn;g_hexTable[1+4]=(void*)HexPrecache;
+    g_hexTable[1+78]=(void*)(0x10ce0270+delta); // native EX GetWeaponID: 591
+    g_hexCreate=*slot;InterlockedExchangePointer((PVOID volatile*)slot,(void*)HexCreate);
+    Log("Space Arbalest: EX black-hole entity restored with native damage/stats, EX assets and weapon ID 591");
 }
 
 // Scenario monster supply boxes (CZBSItem / "zbsitem", ZBS_DropItem.cso):

@@ -472,6 +472,20 @@ export (only "divinetitan_drone"): the creation gave nothing and the game crashe
 round start, crash dump 2026-11-19). The two places naming it (0x10c6a9d8, 0x10c75949) now name the plain drone.
 "wolfpack_drone" (pushed at 0x11280d11) isn't exported either; not seen crashing.
 
+## The rebuilt weapons (achterx's pull request 263, 2026-12-20)
+
+The weapons whose server code is missing from mp.dll are rebuilt one by one, each in its own `<weapon>_fixes.inl`
+(Arcana, Ascalon, Murasame, Genocider, Gnoass, Thunder Flash, Lycaon, Naberius, Sylphid, Brionac...). They replace the
+first versions that lived in gun_fixes.inl, knife_fixes.inl and scifi_weapons.inl: where an older section below
+describes one of those weapons, the weapon's own file is right. Every hook checks the game's bytes first and says in
+botassist.log when it wasn't installed.
+- Their models and sounds are precached with the map (grenade_fixes.inl `HookedHeGrenadePrecache`).
+- The server tells each player's own client the weapon's state with a 72-byte message (scifi_weapons.inl
+  `WeaponNetState`), so host and guests need the same version to see the effects right.
+- Kept from before, as the pull request doesn't fix their cause: Dual Uzi W stays away from the bots (`CrashingWeapon`)
+  and the raised prices of botassist_prices.txt stay off.
+- inventory_load_fix.inl says "not installed": apply_patches.py already patches that call (`_BUYREC_SITES`).
+
 ## Arcana II fires bullets (gun_fixes.inl)
 
 Arcana II (`weapon_burstdischarge`, also ex, adv, 1, 4, 6; one class) took a round, played the shot and the kick and hurt

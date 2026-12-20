@@ -123,3 +123,6 @@ mod/server/CSNZ_Server/bin/Data/WeaponAscendState.json
 mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*
 # the player's mods, next to the launcher
 /Mods/
+# Local derived weapon effects from the player's game files
+/mod/tools/botassist/botassist_models/
+/mod/tools/botassist/botassist_tables/

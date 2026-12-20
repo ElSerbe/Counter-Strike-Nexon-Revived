@@ -13,7 +13,7 @@ typedef void* (__fastcall* FsOpenFn)(void* self, void* edx, const char* name, co
 static FsOpenFn g_fsOpen = nullptr;
 static std::unordered_map<std::string, std::string> g_modelAliases; // "y19s4hammer" -> "hammer"
 // Files GameUI reads itself (its own CSV reader, not the hw.dll loaders of the table overrides): a file of
-// botassist_tables\resource\clan\ next to botassist.asi is opened instead of the game's, by its full path (the Family
+// botassist_tables/resource/clan next to botassist.asi is opened instead of the game's, by its full path (the Family
 // Achievements' offline targets: tables/resource/clan/ClanAchieve.csv, gen_family_achievements.py)
 static std::unordered_map<std::string, std::string> g_fileOverrides; // "resource/clan/clanachieve.csv" -> full path
 
@@ -141,6 +141,42 @@ static bool GameFileExists(const char* name)
     return h != nullptr;
 }
 
+#include "murasame_palette.inl"
+
+static const std::vector<unsigned char>* MraPaletteData(void* self, const char* name, const char* pathID)
+{
+    struct Effect { const char* model; const char* texture; };
+    static const Effect effects[] = {
+        { "models/ef_murasame_Cmode_thiredhit1ks.mdl", "$0b_ef_murasameex_Cmode_thiredks.bmp" },
+        { "models/ef_murasame_Cmode_thired_range.mdl", "$0a_ef_murasameexC3xi_1.bmp" },
+        { "models/ef_murasame_Cmode_thiredhit1xx.mdl", "$0b_ef_murasameex_Cmode_thiredglizi1.bmp" }
+    };
+    static std::vector<unsigned char> cache[3];
+    for (size_t i = 0; i < 3; ++i)
+    {
+        if (_stricmp(name, effects[i].model))
+            continue;
+        if (!cache[i].empty())
+            return &cache[i];
+        void* h = g_fsOpen(self, nullptr, name, "rb", pathID);
+        if (!h)
+            return nullptr;
+        auto vt = *(void***)self;
+        unsigned int size = ((FsSizeFn)vt[0x44 / 4])(self, nullptr, h);
+        std::vector<unsigned char> file;
+        if (size && size < (8u << 20))
+            file.resize(size);
+        int got = file.empty() ? 0 : g_fsRead(self, nullptr, file.data(), (int)size, h);
+        g_fsClose(self, nullptr, h);
+        if (file.empty() || got != (int)size || !MraOrangePalette(file, effects[i].texture))
+            return nullptr;
+        cache[i].swap(file);
+        Log("Murasame: orange palette applied to %s from the game's own model", name);
+        return &cache[i];
+    }
+    return nullptr;
+}
+
 // the alias path of a missing weapon model ("" when it isn't one)
 static std::string ModelAlias(const char* name)
 {
@@ -226,6 +262,13 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
             Log("mod items: %s is read with the mods' accessories in it", name);
             return o;
         }
+    if (name && options && options[0] == 'r' && g_fsRead && g_fsClose)
+        if (const auto* data = MraPaletteData(self, name, pathID))
+            if (void* model = g_fsOpen(self, edx, name, options, pathID))
+            {
+                RemapRemember(model, data);
+                return model;
+            }
     void* h = g_fsOpen(self, edx, name, options, pathID);
     if (h || !options || options[0] != 'r')
         return h;
@@ -339,7 +382,7 @@ static void InstallModelAliases()
     g_fsClose = (FsCloseFn)vt[0x34 / 4];
     HookOwnMusic(vt, lo, hi); // custom_files.inl
     DWORD old;
-    VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), PAGE_READWRITE, &old);
+    if(!VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), PAGE_READWRITE, &old))return;
     vt[FS_SLOT_OPEN] = (void*)HookedFsOpen;
     VirtualProtect(vt + FS_SLOT_OPEN, sizeof(void*), old, &old);
     VirtualProtect(vt + 0x5c / 4, sizeof(void*), PAGE_READWRITE, &old);

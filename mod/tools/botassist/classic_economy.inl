@@ -23,19 +23,25 @@ static void EcoLoad()
     char ini[MAX_PATH];
     snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
     g_ecoOn = GetPrivateProfileIntA("BotAssist", "ClassicEconomy", 1, ini) != 0;
-    char list[MAX_PATH];
-    snprintf(list, sizeof(list), "%sbotassist_weapons.txt", g_dir);
-    if (FILE* f = fopen(list, "r"))
+    // The installer keeps the player's weapon list, and pre-1.1.87 lists
+    // contain only item ID and category. Load current ID data first, then
+    // let any updated player-list rows override it.
+    for (const char* name : { "botassist_weapon_database.txt", "botassist_weapons.txt" })
     {
-        char line[256];
-        int id, cat, ingame;
-        while (fgets(line, sizeof(line), f))
-            if (line[0] != ';' && sscanf(line, "%d %d %d", &id, &cat, &ingame) == 3 && ingame > 0)
-            {
-                g_ecoInGame[id] = ingame;
-                g_ecoCategory[id] = cat;
-            }
-        fclose(f);
+        char list[MAX_PATH];
+        snprintf(list, sizeof(list), "%s%s", g_dir, name);
+        if (FILE* f = fopen(list, "r"))
+        {
+            char line[256];
+            int id, cat, ingame;
+            while (fgets(line, sizeof(line), f))
+                if (line[0] != ';' && sscanf(line, "%d %d %d", &id, &cat, &ingame) == 3 && ingame > 0)
+                {
+                    g_ecoInGame[id] = ingame;
+                    g_ecoCategory[id] = cat;
+                }
+            fclose(f);
+        }
     }
     Log("classic economy: %s, prices of %d weapons", g_ecoOn ? "on" : "off", (int)g_ecoInGame.size());
 }
