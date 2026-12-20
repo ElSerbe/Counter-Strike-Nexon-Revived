@@ -256,9 +256,9 @@ namespace CsnzLauncher
             if (count("light") + count("light_environment") + count("light_spot") == 0)
                 wrong.Add("it has no lights: it will be either pitch black or fully bright");
             if (Reach(file) > 4096)
-                wrong.Add("it reaches " + Reach(file) + " units from the centre, and the game's own maps stay within 4096: the game may freeze or fail with it. Make what's around it smaller (the sky, the far ground, the water)");
+                wrong.Add("it reaches " + Reach(file) + " units from the centre, and the game's own maps stay within 4096: what's further may look wrong. Make what's around it smaller (the sky, the far ground, the water)");
             if (!File.Exists(Path.ChangeExtension(file, ".nav")) && !File.Exists(Path.Combine(Path.GetDirectoryName(file), "..", "..", "..", "Bin", "botassist_nav", name + ".nav")))
-                wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it (Navigation mesh editor)");
+                wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it, and the zombie modes don't have where to put players and boxes but by the starting points (Navigation mesh editor)");
             return wrong;
         }
 

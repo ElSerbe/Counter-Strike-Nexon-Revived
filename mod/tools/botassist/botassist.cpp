@@ -6302,6 +6302,7 @@ static void ZbAreaCacheCheck(void* self)
 static void __fastcall HookedZbUpdate0(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[0](self, edx); }
 static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[1](self, edx); }
 
+static void HookRandomArea(); // no_mesh_spawns.inl
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
@@ -6310,6 +6311,7 @@ static void HookBotManager(DWORD delta)
     FixScenarioDropBoxes(delta);
     FixArcanaII(delta);
     InstallCrashWatch();
+    HookRandomArea();
     FixSciFiGuns();
     FixAsusas12();
     FixSatelliteMG();
@@ -6641,6 +6643,7 @@ static bool IsEmptyHandler(void (*fn)())
 }
 
 #include "nav_tools.inl"
+#include "no_mesh_spawns.inl" // maps without a mesh: the zombie modes start players by the map's own starting points (#258)
 #include "nav_live.inl"
 #include "sf_effects.inl"
 
