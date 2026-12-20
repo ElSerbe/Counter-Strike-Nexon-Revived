@@ -569,6 +569,7 @@ namespace CsnzLauncher
             if (on)
                 ShowNews(false);
             updateButton.Enabled = playButton.Enabled = moreButton.Enabled = patchButton.Enabled = picturesButton.Enabled = modsButton.Enabled = mapButton.Enabled = !on;
+            playButton.Enabled = !on || Runner.SeveralGames(settings.LaunchArgs); // (-nomutex: another game while one is open)
             UseWaitCursor = on;
         }
 
@@ -1389,6 +1390,11 @@ namespace CsnzLauncher
         // a room's mods asked for in the game (SessionMods.cs): it starts again with them
         async Task<bool> PlayAsync()
         {
+            if (Runner.SeveralGames(settings.LaunchArgs) && Runner.GameRunning() && Runner.Listening(Runner.ServerPort))
+            {
+                PlayAnother();
+                return false;
+            }
             if (busy)
                 return false;
             SessionMods.Clear();
@@ -1400,6 +1406,22 @@ namespace CsnzLauncher
             }
             SessionMods.Clear();
             return played;
+        }
+
+        // -nomutex in the launch options and a game already open: one more, on the server that's running (each with its own
+        // character). Nothing else is touched: the game's files are in use. The server closes with the last game.
+        void PlayAnother()
+        {
+            try
+            {
+                Log("Opening another game (-nomutex): choose a different character in it.");
+                Runner.StartGame(settings.GamePath, Log, settings.GameLanguage, settings.LaunchArgs);
+            }
+            catch (Exception ex)
+            {
+                Log(ex.Message);
+                DarkBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         async Task<bool> PlayOnce()

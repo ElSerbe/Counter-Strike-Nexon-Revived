@@ -1038,6 +1038,10 @@ namespace CsnzLauncher
         public static string CleanArgs(string s) =>
             string.Join(" ", (s ?? "").Split(new[] { ' ', '\t', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries));
 
+        // -nomutex in them: several games at once (botassist's several_games.inl frees the game's own lock)
+        public static bool SeveralGames(string extra) =>
+            CleanArgs(extra).Split(' ').Contains("-nomutex", StringComparer.OrdinalIgnoreCase);
+
         public static void StartGame(string game, Logger log, string language = "", string extra = "")
         {
             var bin = Path.Combine(game, "Bin");

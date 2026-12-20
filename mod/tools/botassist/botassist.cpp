@@ -9885,6 +9885,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "info_button.inl"          // the taskbar's Info (#153)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
 #include "room_mods.inl"            // the page about the mods of a room's host
+#include "several_games.inl"        // -nomutex: more than one game at once
 #include "craft_page.inl"
 #include "shop_redirect.inl"
 
@@ -10638,6 +10639,7 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         char platform[160];
         PlatformText(platform, sizeof(platform)); // Windows, or Wine/Proton (Linux, Steam Deck): for problem reports
         Log("botassist loaded (%s), %s", cfg.enabled ? "enabled" : "disabled in botassist.ini", platform);
+        SeveralGamesInit();
         CreateThread(NULL, 0, Watcher, NULL, 0, NULL);
         if (cfg.enabled)
         {
