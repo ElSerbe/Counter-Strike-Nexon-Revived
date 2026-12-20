@@ -7,7 +7,7 @@ static const DWORD HG_TABLES[6][2]={{0x118564cc,0x11855904},{0x1185681c,0x118555
 static WeaponFn g_hgPrimary=nullptr,g_hgSecondary=nullptr,g_hgPost=nullptr;
 static bool g_hgInstalled=false;
 static std::string g_hgMap;
-struct HgPlayer {FvIdentity owner,weapon;unsigned serial=0,played=0;int anim=-1;};
+struct HgPlayer {FvIdentity owner,weapon;unsigned serial=0,played=0;int anim=-1;bool rightDown=false;};
 struct HgShot
 {
     FvIdentity owner,fx;int tier,type;V3 at,velocity;float last,until,explode=0;
@@ -35,7 +35,7 @@ static HgPlayer* HgState(void* w)
     if(HgTier(w)<0)return nullptr;void* owner=TmOwner(w);if(!owner||!Alive(owner))return nullptr;
     for(auto& s:g_hgPlayers)if(FvValid(s.weapon)&&s.weapon.priv==w)
     {
-        if(!FvValid(s.owner)||s.owner.edict!=owner){s.owner=FvId(owner);s.anim=-1;s.played=s.serial;}
+        if(!FvValid(s.owner)||s.owner.edict!=owner){s.owner=FvId(owner);s.anim=-1;s.played=s.serial;s.rightDown=false;}
         return &s;
     }
     g_hgPlayers.push_back({FvId(owner),TmWeaponId(w)});return &g_hgPlayers.back();
@@ -107,6 +107,7 @@ static void __fastcall HgPrimary(void* w,void* edx)
 }
 static void __fastcall HgSecondary(void* w,void* edx)
 {
+    int tier=HgTier(w);if(tier==1||tier==2)return;
     if(HgProp(w,2520,1)<=0){ImTimer(w,0x13c,.2f);return;}
     auto s=HgState(w);if(!s)return;int old=F<int>((unsigned char*)w,0x218);
     g_hgSecondary(w,edx);int state=F<int>((unsigned char*)w,0x218);
@@ -121,25 +122,35 @@ static void HgResetCharge(void* w)
     F<int>(p,0x218)=0;F<int>(p,0x1c0)=0;F<unsigned char>(p,0x224)=0;
     auto pev=F<unsigned char*>(p,8);if(pev)F<int>(pev,0x120)=0;
 }
+static bool HgShouldFireSecondary(bool tapOnly,int phase,bool right,bool wasRight)
+{
+    // II–III fire on the press edge; IV–VI fire upon partial-charge release.
+    return tapOnly ? right&&!wasRight : !right&&phase>0&&phase<3;
+}
 static void __fastcall HgPost(void* w,void* edx)
 {
     auto s=HgState(w);if(!s){g_hgPost(w,edx);return;}auto p=(unsigned char*)w,v=Vars(s->owner.edict);
     int& buttons=F<int>(v,SF_EV_BUTTON);int saved=buttons&0x801;
-    if(HgTier(w)==0){g_hgPost(w,edx);return;}
+    int tier=HgTier(w);if(tier==0){g_hgPost(w,edx);return;}
+    bool tapOnly=tier<=2,right=(saved&SF_IN_ATTACK2)!=0,wasRight=s->rightDown;
+    s->rightDown=right;
     __try{
         int phase=F<int>(p,0x218);
-        if(saved&SF_IN_ATTACK2){
-            // Keep RMB charge transitions native and reserve LMB for primary fire.
-            buttons&=~1;
-        }else if(phase){
-            // A tap or partial hold fires B on release. Full charge is Thunder Eye.
+        if(tapOnly&&phase){HgResetCharge(w);HgAnimate(*s,0);phase=0;}
+        if(HgShouldFireSecondary(tapOnly,phase,right,wasRight)){
             float time=((float(__cdecl*)())(0x10657cf0+g_mpDelta))();
-            if(phase<3&&!F<int>(p,0x174)&&F<float>(p,0x134)<=time&&
+            if(!F<int>(p,0x174)&&F<float>(p,0x134)<=time&&
                F<float>((unsigned char*)s->owner.priv,0x174)<=time){
                 int clip=F<int>(p,0x160);buttons|=SF_IN_ATTACK2;
                 HgPrimary(w,edx);
                 if(F<int>(p,0x160)<clip)HgResetCharge(w);
             }
+        }
+        if(tapOnly){
+            // Consume RMB throughout the hold so native charge never starts.
+            if(right)buttons&=~0x801;
+        }else if(right)buttons&=~1;
+        else if(phase){
             if(F<int>(p,0x218)){HgResetCharge(w);HgAnimate(*s,0);}
             buttons&=~0x801;
         }
@@ -169,7 +180,7 @@ static void HgFrame()
         auto& s=g_hgPlayers[i];if(!FvValid(s.owner)||!FvValid(s.weapon)||!Alive(s.owner.edict)||TmOwner(s.weapon.priv)!=s.owner.edict){g_hgPlayers.erase(g_hgPlayers.begin()+i);continue;}
         // Native one-second guard prevents double charging when OnFrame also runs.
         ((void(__fastcall*)(void*,void*,int))(0x10cf55f0+g_mpDelta))(s.weapon.priv,nullptr,0);
-        if(!HgActive(s)){F<int>((unsigned char*)s.weapon.priv,0x218)=0;F<int>((unsigned char*)s.weapon.priv,0x1c0)=0;F<unsigned char>((unsigned char*)s.weapon.priv,0x224)=0;}
+        if(!HgActive(s)){s.rightDown=(F<int>(Vars(s.owner.edict),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0;F<int>((unsigned char*)s.weapon.priv,0x218)=0;F<int>((unsigned char*)s.weapon.priv,0x1c0)=0;F<unsigned char>((unsigned char*)s.weapon.priv,0x224)=0;}
         ++i;
     }
     for(size_t i=0;i<g_hgShots.size();)
@@ -233,32 +244,47 @@ static void FixThunderFlash(DWORD delta)
         g_hgPrimary=(WeaponFn)vt[167];g_hgSecondary=(WeaponFn)vt[168];g_hgPost=(WeaponFn)vt[111];
         vt[167]=(void*)HgPrimary;vt[168]=(void*)HgSecondary;vt[111]=(void*)HgPost;VirtualProtect(vt+111,58*4,old,&old);++count;
     }
-    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks and RMB tap/charge release restored on %d tables; native tier properties/recharge retained",count);
+    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks, II–III tap-only and IV–VI partial-charge release on %d tables; native tier properties/recharge retained",count);
 }
 static WeaponFn g_hgcThink=nullptr,g_hgcSecondary=nullptr,g_hgcPost=nullptr,g_hgcPrimary=nullptr;static DWORD g_hgcDelta=0;
+static void* g_hgcTapWeapon=nullptr;
+static bool g_hgcTapHeld=false;
+static bool HgClientTapOnly(void* w)
+{
+    DWORD table=*(DWORD*)w;
+    // Client RTTI: CHuntGrenade2 / CHuntGrenade3 and their template tables.
+    return table==0x3009d04+g_hgcDelta||table==0x3008c2c+g_hgcDelta||
+        table==0x300a054+g_hgcDelta||table==0x30088dc+g_hgcDelta;
+}
 static void __fastcall HgClientSecondary(void* w,void* edx)
 {
-    // Tier I has no secondary, including in local prediction.
-    if(F<int>((unsigned char*)w,0xe4)==710)return;
+    // Tier I has no secondary. II–III use the tap handler without native charge.
+    if(F<int>((unsigned char*)w,0xe4)==710||HgClientTapOnly(w))return;
     g_hgcSecondary(w,edx);
 }
 static void __fastcall HgClientPost(void* w,void* edx)
 {
     auto p=(unsigned char*)w;
     auto owner=F<unsigned char*>(p,0xd0);auto v=owner?F<unsigned char*>(owner,8):nullptr;
+    if(g_hgcTapWeapon!=w){g_hgcTapWeapon=w;g_hgcTapHeld=false;}
     if(!v||F<int>(p,0xe4)==710){g_hgcPost(w,edx);return;}
     int& buttons=F<int>(v,SF_EV_BUTTON);int saved=buttons&0x801;
+    bool tapOnly=HgClientTapOnly(w),right=(saved&SF_IN_ATTACK2)!=0,wasRight=g_hgcTapHeld;
+    g_hgcTapHeld=right;
     __try{
         int phase=F<int>(p,0x218);
-        if(saved&SF_IN_ATTACK2)buttons&=~1;
-        else if(phase){
+        if(tapOnly&&phase){HgResetCharge(w);phase=0;}
+        if(HgShouldFireSecondary(tapOnly,phase,right,wasRight)){
             float time=((float(__cdecl*)())(0x2a29330+g_hgcDelta))();
-            if(phase<3&&!F<int>(p,0x174)&&F<float>(p,0x134)<=time){
+            if(!F<int>(p,0x174)&&F<float>(p,0x134)<=time&&(!tapOnly||F<float>(owner,0x174)<=0)){
                 buttons|=SF_IN_ATTACK2;
                 g_hgcPrimary(w,edx);
+                HgResetCharge(w);
             }
-            HgResetCharge(w);buttons&=~0x801;
         }
+        if(tapOnly){if(right)buttons&=~0x801;}
+        else if(right)buttons&=~1;
+        else if(phase){HgResetCharge(w);buttons&=~0x801;}
         g_hgcPost(w,edx);
     }__finally{buttons=(buttons&~0x801)|saved;}
 }
