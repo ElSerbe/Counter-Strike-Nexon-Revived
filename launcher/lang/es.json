@@ -407,5 +407,17 @@
  "Sprites and skies": "Sprites y cielos",
  "The game's maps (.bsp), to see how they're made": "Los mapas del juego (.bsp), para ver cómo están hechos",
  "There isn't enough free space on the game's drive: {0} MB are needed.": "No hay espacio libre suficiente en el disco del juego: hacen falta {0} MB.",
- "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "El launcher no puede abrir archivos .rar ni .7z. Extráelo primero y suelta aquí la carpeta que salga."
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "El launcher no puede abrir archivos .rar ni .7z. Extráelo primero y suelta aquí la carpeta que salga.",
+ "Mods folder...": "Carpeta de mods...",
+ "Mods folder": "Carpeta de mods",
+ "Where your mods are kept and new ones are downloaded. Next to the launcher, they go along when you copy its folder to another place or PC.": "Dónde se guardan tus mods y se descargan los nuevos. Junto al launcher, van incluidos cuando copias su carpeta a otro sitio o PC.",
+ "Next to the launcher": "Junto al launcher",
+ "In the game's folder": "En la carpeta del juego",
+ "Choose a folder...": "Elegir una carpeta...",
+ "A folder for your mods": "Una carpeta para tus mods",
+ "Now: {0}": "Ahora: {0}",
+ "Move your mods to {0}?": "¿Mover tus mods a {0}?",
+ "No: they stay where they are, and the game stops using them.": "No: se quedan donde están y el juego deja de usarlos.",
+ "The mods can't be kept in that folder. Choose another one.": "Los mods no se pueden guardar en esa carpeta. Elige otra.",
+ "{0} is in both folders. Move or delete one of them first.": "{0} está en las dos carpetas. Mueve o borra antes una de las dos."
 }

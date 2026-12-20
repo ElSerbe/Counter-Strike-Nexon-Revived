@@ -412,5 +412,17 @@
  "Sprites and skies": "Sprajti in nebo",
  "The game's maps (.bsp), to see how they're made": "Karte igre (.bsp), da vidiš, kako so narejene",
  "There isn't enough free space on the game's drive: {0} MB are needed.": "Na disku igre ni dovolj prostora: potrebnih je {0} MB.",
- "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Zaganjalnik ne more odpreti datotek .rar ali .7z. Najprej jo razširi in nato sem spusti nastalo mapo."
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Zaganjalnik ne more odpreti datotek .rar ali .7z. Najprej jo razširi in nato sem spusti nastalo mapo.",
+ "Mods folder...": "Mapa z modi...",
+ "Mods folder": "Mapa z modi",
+ "Where your mods are kept and new ones are downloaded. Next to the launcher, they go along when you copy its folder to another place or PC.": "Kje so shranjeni tvoji modi in kam se prenašajo novi. Ob zaganjalniku gredo zraven, ko njegovo mapo kopiraš drugam ali na drug računalnik.",
+ "Next to the launcher": "Ob zaganjalniku",
+ "In the game's folder": "V mapi igre",
+ "Choose a folder...": "Izberi mapo...",
+ "A folder for your mods": "Mapa za tvoje mode",
+ "Now: {0}": "Zdaj: {0}",
+ "Move your mods to {0}?": "Premaknem tvoje mode v {0}?",
+ "No: they stay where they are, and the game stops using them.": "Ne: ostanejo, kjer so, in igra jih ne uporablja več.",
+ "The mods can't be kept in that folder. Choose another one.": "Modov ni mogoče hraniti v tej mapi. Izberi drugo.",
+ "{0} is in both folders. Move or delete one of them first.": "{0} je v obeh mapah. Najprej premakni ali izbriši eno od njiju."
 }

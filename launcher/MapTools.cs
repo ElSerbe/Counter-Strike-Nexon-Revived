@@ -387,7 +387,7 @@ compile   what each tool said about your last compile (the .log files)
                             if (bsp == null)
                                 return;
                             List<string> lacks;
-                            try { lacks = Mods.CheckMap(bsp); }
+                            try { lacks = Mods.CheckMap(bsp, game); }
                             catch (Exception ex) { lacks = new List<string> { ex.Message }; }
                             if (lacks.Count > 0)
                                 DarkBox.Show(this, Lang.T("The map is in the mod. Before playing it:") + "\n" + string.Concat(lacks.Select(l => "\n- " + l + ".")), "Map Editor");

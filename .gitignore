@@ -121,3 +121,5 @@ mod/server/CSNZ_Server/bin/Data/WeaponAscendState.json
 /launcher-nav.txt
 # Scenario TX: the players' levels, gold and items
 mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*
+# the player's mods, next to the launcher
+/Mods/

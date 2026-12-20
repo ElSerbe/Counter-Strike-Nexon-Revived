@@ -412,5 +412,17 @@
  "Sprites and skies": "Sprites and skies",
  "The game's maps (.bsp), to see how they're made": "The game's maps (.bsp), to see how they're made",
  "There isn't enough free space on the game's drive: {0} MB are needed.": "There isn't enough free space on the game's drive: {0} MB are needed.",
- "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out."
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.",
+ "Mods folder...": "Mods folder...",
+ "Mods folder": "Mods folder",
+ "Where your mods are kept and new ones are downloaded. Next to the launcher, they go along when you copy its folder to another place or PC.": "Where your mods are kept and new ones are downloaded. Next to the launcher, they go along when you copy its folder to another place or PC.",
+ "Next to the launcher": "Next to the launcher",
+ "In the game's folder": "In the game's folder",
+ "Choose a folder...": "Choose a folder...",
+ "A folder for your mods": "A folder for your mods",
+ "Now: {0}": "Now: {0}",
+ "Move your mods to {0}?": "Move your mods to {0}?",
+ "No: they stay where they are, and the game stops using them.": "No: they stay where they are, and the game stops using them.",
+ "The mods can't be kept in that folder. Choose another one.": "The mods can't be kept in that folder. Choose another one.",
+ "{0} is in both folders. Move or delete one of them first.": "{0} is in both folders. Move or delete one of them first."
 }

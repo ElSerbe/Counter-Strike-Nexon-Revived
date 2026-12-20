@@ -547,7 +547,7 @@ namespace CsnzLauncher
                 DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Mods");
                 return;
             }
-            using (var f = new ModsForm(g, Log))
+            using (var f = new ModsForm(g, settings, Log))
                 f.ShowDialog(this);
         }
 

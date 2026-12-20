@@ -2,7 +2,7 @@
 
 A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
-- `<game>\Mods\<mod>\mod.json`: your own mods.
+- `Mods\<mod>\mod.json`: your own mods, in the folder chosen in the launcher (Mods > Mods folder...).
 - `<game>\Bin\botassist_mods\<mod>\mod.json`: the ones that ship with CSNZ Revived (this folder, copied by the patcher).
 
 **The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories and a pet, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.

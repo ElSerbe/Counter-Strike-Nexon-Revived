@@ -483,10 +483,8 @@ static void CwLoadAll()
     while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
         bin.pop_back();
     CwLoadFolder(bin + "\\botassist_mods");
-    size_t cut = bin.find_last_of("\\/");
     g_cwMarks = true;
-    if (cut != std::string::npos)
-        CwLoadFolder(bin.substr(0, cut) + "\\Mods");
+    CwLoadFolder(ModsRootDir()); // custom_files.inl
     g_cwMarks = false;
 }
 

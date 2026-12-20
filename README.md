@@ -285,7 +285,7 @@ more, four of them are drawn at random for each round.
 
 ### Mods: your own maps, music and weapons
 
-Every folder in `<game>\Mods` is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
+Every folder in `Mods` (next to the launcher, or where you choose: **Mods > Mods folder...**) is a mod, with everything it needs inside: `maps`, `music`, `models`, `sound`, `sprites`,
 `gfx`, texture files (`.wad`) and a `mod.json` with its name, its [weapons](mod/tools/botassist/mods/README.md) and its
 maps' options. The launcher's **Mods** button (under Logs) opens the mods window: every mod with its icon, author, dates and
 labels for what it adds. It installs a mod from a file (a `.csnzmod`, or a `.zip` with a Counter-Strike 1.6 map), turns mods

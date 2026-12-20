@@ -12,7 +12,7 @@ using System.Text.RegularExpressions;
 
 namespace CsnzLauncher
 {
-    // ------------------------------------------------------------ mods: <game>\Mods\<mod>
+    // ------------------------------------------------------------ mods: <the Mods folder>\<mod> (ModsFolder.cs: where it is)
     // Every folder in Mods is a mod with all it needs inside, laid out as the game's own files (like a Garry's Mod addon):
     //   mod.json            name, author, version, description; its weapons (botassist custom_weapons.inl); options of its maps
     //   icon.png            its picture in the mods window
@@ -51,8 +51,6 @@ namespace CsnzLauncher
 
         // the launcher updates mods while it's open (Catalog.cs): never while Pack reads them
         static readonly object Gate = new object();
-
-        public static string Folder(string game) => Path.Combine(game, "Mods");
 
         // made the first time, with a mod of the player's own ready to drop files in
         public static void EnsureFolder(string game)

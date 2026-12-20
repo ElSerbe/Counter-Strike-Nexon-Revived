@@ -409,5 +409,17 @@
  "Sprites and skies": "Sprite và bầu trời",
  "The game's maps (.bsp), to see how they're made": "Bản đồ của trò chơi (.bsp), để xem cách làm",
  "There isn't enough free space on the game's drive: {0} MB are needed.": "Ổ đĩa của trò chơi không đủ chỗ trống: cần {0} MB.",
- "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Launcher không mở được tệp .rar hoặc .7z. Hãy giải nén trước rồi thả thư mục vừa giải nén vào đây."
+ "The launcher can't open .rar or .7z files. Extract it first, and drop here the folder that comes out.": "Launcher không mở được tệp .rar hoặc .7z. Hãy giải nén trước rồi thả thư mục vừa giải nén vào đây.",
+ "Mods folder...": "Thư mục mod...",
+ "Mods folder": "Thư mục mod",
+ "Where your mods are kept and new ones are downloaded. Next to the launcher, they go along when you copy its folder to another place or PC.": "Nơi lưu mod của bạn và tải mod mới về. Nếu để cạnh launcher, chúng sẽ đi cùng khi bạn chép thư mục của launcher sang chỗ khác hoặc máy khác.",
+ "Next to the launcher": "Cạnh launcher",
+ "In the game's folder": "Trong thư mục game",
+ "Choose a folder...": "Chọn thư mục...",
+ "A folder for your mods": "Thư mục cho mod của bạn",
+ "Now: {0}": "Hiện tại: {0}",
+ "Move your mods to {0}?": "Chuyển mod của bạn đến {0}?",
+ "No: they stay where they are, and the game stops using them.": "Không: chúng ở lại chỗ cũ và game không dùng chúng nữa.",
+ "The mods can't be kept in that folder. Choose another one.": "Không thể lưu mod trong thư mục đó. Hãy chọn thư mục khác.",
+ "{0} is in both folders. Move or delete one of them first.": "{0} có ở cả hai thư mục. Hãy chuyển hoặc xóa một bản trước."
 }

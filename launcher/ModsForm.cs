@@ -37,6 +37,7 @@ namespace CsnzLauncher
 
         readonly string game;
         readonly Logger log;
+        readonly Settings settings;
         readonly CardTab mineTab = new CardTab { Text = "Installed", Selected = true }, getTab = new CardTab { Text = "Get more mods" };
         readonly TextBox find = new TextBox { Location = new Point(684, 18), Width = 260, BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly Label about = new Label { Location = new Point(16, 52), Size = new Size(928, 38), ForeColor = Theme.Muted };
@@ -48,8 +49,9 @@ namespace CsnzLauncher
         string state = "Loading...", shown, chosen;
         bool busy;
 
-        public ModsForm(string game, Logger log, bool get = false)
+        public ModsForm(string game, Settings settings, Logger log, bool get = false)
         {
+            this.settings = settings;
             this.game = game;
             this.log = log;
             Text = Lang.T("Mods");
@@ -70,6 +72,7 @@ namespace CsnzLauncher
             AddButton(mineButtons, "Install from a file...", Pick, true);
             AddButton(mineButtons, "New mod...", New);
             AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
+            AddButton(mineButtons, "Mods folder...", ChangeFolder);
             AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
 
             find.TextChanged += (s, e) => Fill();
@@ -112,6 +115,17 @@ namespace CsnzLauncher
 
         static void Browse(string url) { try { Process.Start(url); } catch { } }
         void Explore(string folder) => Try(() => Process.Start("explorer.exe", "\"" + folder + "\""));
+
+        void ChangeFolder()
+        {
+            if (busy)
+                return;
+            using (var f = new ModsFolderForm(game, settings, log))
+                f.ShowDialog(this);
+            Try(() => Mods.EnsureFolder(game));
+            shown = null;
+            Fill();
+        }
 
         void AddButton(List<FlatButton> row, string text, Action click, bool primary = false)
         {

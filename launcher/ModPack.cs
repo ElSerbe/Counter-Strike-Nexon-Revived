@@ -62,6 +62,7 @@ namespace CsnzLauncher
         {
             try
             {
+                TellGame(game, log);
                 var mods = All(game).Where(m => m.On).ToList();
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
@@ -114,7 +115,7 @@ namespace CsnzLauncher
         // "Restore the original game": our files out of Data (the Mods folder itself is the player's and stays)
         public static void Remove(string game)
         {
-            foreach (var f in new[] { NarFile(game), StampFile(game) })
+            foreach (var f in new[] { NarFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt") })
                 try { if (File.Exists(f)) File.Delete(f); } catch { }
         }
 
@@ -231,7 +232,7 @@ namespace CsnzLauncher
         }
 
         // what the launcher's Map Editor says of a map (.bsp) before anyone plays it
-        public static List<string> CheckMap(string file)
+        public static List<string> CheckMap(string file, string game = null)
         {
             var wrong = new List<string>();
             var name = Path.GetFileNameWithoutExtension(file).ToLowerInvariant();
@@ -257,7 +258,7 @@ namespace CsnzLauncher
                 wrong.Add("it has no lights: it will be either pitch black or fully bright");
             if (Reach(file) > 4096)
                 wrong.Add("it reaches " + Reach(file) + " units from the centre, and the game's own maps stay within 4096: what's further may look wrong. Make what's around it smaller (the sky, the far ground, the water)");
-            if (!File.Exists(Path.ChangeExtension(file, ".nav")) && !File.Exists(Path.Combine(Path.GetDirectoryName(file), "..", "..", "..", "Bin", "botassist_nav", name + ".nav")))
+            if (!File.Exists(Path.ChangeExtension(file, ".nav")) && (game == null || !File.Exists(Path.Combine(game, "Bin", "botassist_nav", name + ".nav"))))
                 wrong.Add("it has no navigation mesh: bots and the enemies of the scenarios can't walk around it, and the zombie modes don't have where to put players and boxes but by the starting points (Navigation mesh editor)");
             return wrong;
         }
