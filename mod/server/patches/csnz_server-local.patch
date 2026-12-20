@@ -61,7 +61,7 @@ index b5e72be..171664b 100644
  
  # Fix mutex not locking in Release builds
 diff --git a/src/common/logger.cpp b/src/common/logger.cpp
-index e38a7df..c899cba 100644
+index e38a7df..a8ba2b3 100644
 --- a/src/common/logger.cpp
 +++ b/src/common/logger.cpp
 @@ -1,3 +1,4 @@
@@ -78,7 +78,17 @@ index e38a7df..c899cba 100644
  }
  
  void CCompositeLogger::LogVarg(int level, const char* msg, va_list argptr)
-@@ -209,7 +210,12 @@ void CConsoleLogger::LogVarg(int level, const char* msg, va_list argptr)
+@@ -80,7 +81,8 @@ void CCompositeLogger::LogVarg(int level, const char* msg, va_list argptr)
+ 	}
+ }
+ 
+-CLoggerPrefix::CLoggerPrefix(ILogger* logger) : CBaseLogger(false)
++// locked: every thread writes here, and the line with its prefix is in one buffer that is then read as a format
++CLoggerPrefix::CLoggerPrefix(ILogger* logger) : CBaseLogger(true)
+ {
+ 	m_pLogger = logger;
+ }
+@@ -209,7 +211,12 @@ void CConsoleLogger::LogVarg(int level, const char* msg, va_list argptr)
  	SetTextColor(color);
  #endif
  
@@ -92,7 +102,7 @@ index e38a7df..c899cba 100644
  
  #ifndef WIN32
  	SetTextColor(CON_COLOR_WHITE); // reset color to default
-@@ -290,7 +296,10 @@ void CFileLogger::LogVarg(int level, const char* msg, va_list argptr)
+@@ -290,7 +297,10 @@ void CFileLogger::LogVarg(int level, const char* msg, va_list argptr)
  	FILE* file = fopen(m_szLogPath, "a+");
  	if (file)
  	{
@@ -328,6 +338,28 @@ index e96eb5f..31a3a44 100644
  #define VOXELFLAG_ID				(1<<0)
  #define VOXELFLAG_RESOURCEID		(1<<1)
  #define VOXELFLAG_RESOURCEMAXPLAYER	(1<<2)
+diff --git a/src/event.h b/src/event.h
+index a7d4e36..9a599c1 100644
+--- a/src/event.h
++++ b/src/event.h
+@@ -104,6 +104,8 @@ public:
+ 	 */
+ 	void RemoveEventsBySocket(IExtendedSocket* socket)
+ 	{
++		m_Mutex.Enter(); // the other threads add and take events meanwhile
++
+ 		m_Events.erase(std::remove_if(m_Events.begin(), m_Events.end(),
+ 			[socket](IEvent* ev)
+ 			{
+@@ -120,6 +122,8 @@ public:
+ 				return false;
+ 			}
+ 		), m_Events.end());
++
++		m_Mutex.Leave();
+ 	}
+ 
+ 	/**
 diff --git a/src/interface/ibingomanager.h b/src/interface/ibingomanager.h
 new file mode 100644
 index 0000000..9232ea8
@@ -4104,10 +4136,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..3607403
+index 0000000..9790c1d
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,307 @@
 +#include "customitems.h"
 +#include "itemmanager.h"
 +#include "userdatabase.h"
@@ -4133,7 +4165,8 @@ index 0000000..3607403
 +
 +struct CustomItemData_s
 +{
-+	string first, rows;   // whole rows, each with its line end
++	vector<string> first; // the characters' rows, without their line ends
++	string rows;          // the others, each with its line end
 +	set<int> ids;         // theirs
 +	map<int, int> bases;  // every number ever given -> the game's item it was copied from
 +	json texts = json::object();
@@ -4194,7 +4227,10 @@ index 0000000..3607403
 +					Logger().Warn("Custom items: a row of Data/CustomItems.json doesn't fit Item.csv, left out (%d)\n", id);
 +					continue;
 +				}
-+				(part[0] == 'f' ? data.first : data.rows) += row + "\r\n";
++				if (part[0] == 'f')
++					data.first.push_back(row);
++				else
++					data.rows += row + "\r\n";
 +				data.ids.insert(id);
 +			}
 +		}
@@ -4222,16 +4258,43 @@ index 0000000..3607403
 +	return data;
 +}
 +
++// The game reads its own Item.csv first and this one over it, and for the weapons it keeps the places (the line numbers) of the
++// first time: a row put before the game's moved every weapon by one, so the M249 was named as the Galil, the default knife as the
++// M249 Red, and the "is it theirs?" of a purchase looked at the weapon next to it. No row of the game may move: the mods' go at
++// the end. A character is the exception, as the last row of a class is the one the game takes for that class: the mod's one gets
++// the place of the character it's a copy of, and that one goes to the very end (they are found by their number, not their place).
 +string CustomItems::Merge(const string& itemCsv)
 +{
 +	const CustomItemData_s& d = Data();
 +	size_t notes = itemCsv.find('\n'), header = notes == string::npos ? notes : itemCsv.find('\n', notes + 1);
 +	if (d.ids.empty() || header == string::npos)
 +		return itemCsv;
-+	string text = itemCsv.substr(0, header + 1) + d.first + itemCsv.substr(header + 1);
++	string text = itemCsv, more;
 +	if (text.back() != '\n')
 +		text += "\r\n";
-+	return text + d.rows;
++	map<int, string> moved; // the game's characters that gave their place
++	for (const string& row : d.first)
++	{
++		auto base = d.bases.find(atoi(row.c_str()));
++		if (base == d.bases.end())
++			continue;
++		if (moved.count(base->second))
++		{
++			more += row + "\r\n";
++			continue;
++		}
++		size_t at = text.find("\n" + to_string(base->second) + ",", header - 1);
++		if (at == string::npos)
++			continue;
++		at++;
++		size_t end = text.find('\n', at), n = end - at - (text[end - 1] == '\r' ? 1 : 0);
++		moved[base->second] = text.substr(at, n);
++		text.replace(at, n, row);
++	}
++	text += d.rows + more;
++	for (auto& m : moved)
++		text += m.second + "\r\n";
++	return text;
 +}
 +
 +const json& CustomItems::Texts()
@@ -23656,7 +23719,7 @@ index ee6c781..01ba6f8 100644
 +	target_compile_options(net PRIVATE -include cstdint)
 +endif()
 diff --git a/src/net/extendedsocket.cpp b/src/net/extendedsocket.cpp
-index b380300..6184835 100644
+index b380300..735c534 100644
 --- a/src/net/extendedsocket.cpp
 +++ b/src/net/extendedsocket.cpp
 @@ -35,6 +35,7 @@ CExtendedSocket::CExtendedSocket(SOCKET socket, unsigned int id)
@@ -23694,6 +23757,17 @@ index b380300..6184835 100644
 +	m_bWouldBlock = false;
  	vector<unsigned char> packetDataBuf;
  	int recvResult = 0;
+ 
+@@ -420,7 +434,9 @@ int CExtendedSocket::Send(CSendPacket* msg, bool ignoreQueue)
+ 		if (result > 0 && msg->m_nPacketID == 7 && !m_bCryptOutput)
+ 			SetCryptOutput(true);
+ 
+-		if (GetNetworkError() != WSAEWOULDBLOCK)
++		// only a sent packet is done with. One that failed stays in the queue, whose owner frees it: freed here too, a player
++		// who left while something was being sent to them was a double free, and the whole server went down
++		if (result > 0)
+ 			delete msg;
+ 	}
  
 diff --git a/src/net/tcpserver.cpp b/src/net/tcpserver.cpp
 index d35947b..d6445d7 100644
@@ -26510,7 +26584,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..9ce26e9 100644
+index b7b0aaa..c62f555 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,80 @@
@@ -26713,7 +26787,29 @@ index b7b0aaa..9ce26e9 100644
  
  		// TODO: ignore empty line?
  
-@@ -351,6 +455,12 @@ void CServerInstance::OnEvent()
+@@ -336,21 +440,28 @@ bool CServerInstance::IsServerActive()
+  */
+ void CServerInstance::OnEvent()
+ {
+-	IEvent* ev = g_Events.GetNextEvent();
+-	while (ev)
++	for (bool more = true; more;)
+ 	{
++		// taken under the server's lock: an event waiting for it outside the queue could lose its socket (the player left)
+ 		g_ServerCriticalSection.Enter();
+-			
+-		ev->Execute();
+ 
+-		g_ServerCriticalSection.Leave();
++		IEvent* ev = g_Events.GetNextEvent();
++		more = ev != NULL;
++		if (ev)
++			ev->Execute();
+ 
+-		ev = g_Events.GetNextEvent();
++		g_ServerCriticalSection.Leave();
+ 	}
+ }
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
@@ -26726,7 +26822,7 @@ index b7b0aaa..9ce26e9 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +472,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +473,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -26736,7 +26832,7 @@ index b7b0aaa..9ce26e9 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +487,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +488,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -26746,7 +26842,7 @@ index b7b0aaa..9ce26e9 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +515,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +516,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -26760,7 +26856,7 @@ index b7b0aaa..9ce26e9 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +537,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +538,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -26772,7 +26868,7 @@ index b7b0aaa..9ce26e9 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -450,6 +578,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +579,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
