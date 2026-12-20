@@ -56,6 +56,8 @@ namespace CsnzLauncher
         // the folders (without the "_") of the mods that are on only until the game closes: a room's (SessionMods.cs)
         public static readonly HashSet<string> Session = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        public static bool ShareOwn = true; // Settings.ShareOwnMods, when Play is pressed
+
         // made the first time, with a mod of the player's own ready to drop files in
         public static void EnsureFolder(string game)
         {

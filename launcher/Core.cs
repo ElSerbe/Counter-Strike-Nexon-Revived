@@ -73,6 +73,7 @@ namespace CsnzLauncher
         public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
         public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
         public string ModsFolder = "";       // Mods > Mods folder (ModsFolder.cs): "launcher", "game" or a folder; empty: next to the launcher, or where they already are
+        public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)
         public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()

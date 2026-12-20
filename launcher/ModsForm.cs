@@ -50,6 +50,7 @@ namespace CsnzLauncher
         List<string> kindKeys = new List<string>();
         bool filling;
         readonly HashSet<string> asked = new HashSet<string>(); // pictures on their way, or that didn't come
+        readonly Toggle share = new Toggle { Text = "Players of my rooms can get the mods that are only on this PC", Bounds = new Rectangle(16, 593, 928, 26) };
         readonly List<FlatButton> mineButtons = new List<FlatButton>(), getButtons = new List<FlatButton>();
         readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
         List<Catalog.Entry> shared = new List<Catalog.Entry>();
@@ -68,8 +69,10 @@ namespace CsnzLauncher
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(960, 640);
-            Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details });
+            ClientSize = new Size(960, 674);
+            Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details, share });
+            share.Checked = settings.ShareOwnMods;
+            share.CheckedChanged += (s, e) => { settings.ShareOwnMods = share.Checked; settings.Save(); };
             mineTab.Click += (s, e) => Show(false);
             getTab.Click += (s, e) => Show(true);
             getTab.Visible = Catalog.Open;
@@ -193,7 +196,7 @@ namespace CsnzLauncher
 
         void AddButton(List<FlatButton> row, string text, Action click, bool primary = false)
         {
-            var b = new FlatButton { Text = text, Primary = primary, Bounds = new Rectangle(16 + row.Count * 234, 594, 226, 34) };
+            var b = new FlatButton { Text = text, Primary = primary, Bounds = new Rectangle(16 + row.Count * 234, 628, 226, 34) };
             b.Click += (s, e) => click();
             row.Add(b);
             Controls.Add(b);
@@ -207,6 +210,7 @@ namespace CsnzLauncher
             getTab.Invalidate();
             mineButtons.ForEach(b => b.Visible = !get);
             getButtons.ForEach(b => b.Visible = get);
+            share.Visible = !get;
             about.Text = Lang.T(get ?
                 "Mods shared by other players on GameBanana. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
                 "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");

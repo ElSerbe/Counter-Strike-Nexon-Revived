@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..171664b 100644
+index b5e72be..2bfe160 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,30 @@ endif()
+@@ -38,6 +38,31 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -29,11 +29,12 @@ index b5e72be..171664b 100644
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familynet.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/friendnet.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/roommods.cpp")
 +target_sources(PROJECTNAME PRIVATE "net/webserver.cpp")
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +80,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +81,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -42,7 +43,7 @@ index b5e72be..171664b 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +100,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +101,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -51,7 +52,7 @@ index b5e72be..171664b 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +176,8 @@ if (MSVC)
+@@ -148,6 +177,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -1733,12 +1734,13 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..3589075 100644
+index 35561e8..8cc22a6 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
-@@ -1,4 +1,12 @@
+@@ -1,4 +1,13 @@
  #include "channelmanager.h"
 +#include "accountswitch.h"
++#include "roommods.h"
 +#include "inventorylimits.h"
 +#include <set>
 +#include "transfer.h"
@@ -1749,7 +1751,7 @@ index 35561e8..3589075 100644
  
  #include "itemmanager.h"
  #include "packetmanager.h"
-@@ -8,6 +16,7 @@
+@@ -8,6 +17,7 @@
  #include "dedicatedservermanager.h"
  
  #include "user/userinventoryitem.h"
@@ -1757,7 +1759,7 @@ index 35561e8..3589075 100644
  
  #include "csvtable.h"
  #include "serverconfig.h"
-@@ -21,7 +30,7 @@ using namespace std;
+@@ -21,7 +31,7 @@ using namespace std;
  CChannelManager g_ChannelManager;
  
  // TODO: Should we implement multi channels?
@@ -1766,7 +1768,7 @@ index 35561e8..3589075 100644
  {
  }
  
-@@ -83,6 +92,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
+@@ -83,6 +93,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
  	return true;
  }
  
@@ -1985,7 +1987,7 @@ index 35561e8..3589075 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -118,10 +339,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+@@ -118,10 +340,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
  	case InRoomType::UserInviteRequest:
  		return OnUserInviteRequest(msg, user);
  	case InRoomType::RoomListRequest:
@@ -2059,7 +2061,7 @@ index 35561e8..3589075 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +662,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +663,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -2073,7 +2075,7 @@ index 35561e8..3589075 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +731,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +732,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -2139,7 +2141,7 @@ index 35561e8..3589075 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -468,14 +815,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -468,14 +816,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  			}
  			else if (args[0] == (char*)OBFUSCATE("/getfreeslots"))
  			{
@@ -2164,7 +2166,7 @@ index 35561e8..3589075 100644
  
  				return true;
  			}
-@@ -1246,6 +1595,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1596,9 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -2174,7 +2176,7 @@ index 35561e8..3589075 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1622,94 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1623,98 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2255,6 +2257,10 @@ index 35561e8..3589075 100644
 +		warned.erase(user->GetID());
 +	}
 +
++	// the host plays with mods this PC doesn't have on: a page says which, and offers to get them for this session
++	if (RoomMods::Ask(user, room, password))
++		return false;
++
 +	auto clean = [](string s) { for (auto& c : s) if (c == '|') c = '/'; return s; };
 +	string gameName = user->GetCharacter(UFLAG_LOW_GAMENAME).gameName;
 +	// a way back to this server (the /home command over there): valid for a day
@@ -2271,7 +2277,7 @@ index 35561e8..3589075 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1731,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1736,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2327,7 +2333,7 @@ index 35561e8..3589075 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1882,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1887,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -2337,7 +2343,7 @@ index 35561e8..3589075 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1939,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1944,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -2360,7 +2366,7 @@ index 35561e8..3589075 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +2006,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +2011,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2371,7 +2377,7 @@ index 35561e8..3589075 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2214,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2219,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2416,7 +2422,7 @@ index 35561e8..3589075 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2327,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2332,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2424,7 +2430,7 @@ index 35561e8..3589075 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2336,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2341,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2435,7 +2441,7 @@ index 35561e8..3589075 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2466,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2471,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2449,7 +2455,7 @@ index 35561e8..3589075 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2639,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2644,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -13801,6 +13807,391 @@ index 0000000..79f4275
 +	// every box with its odds, where it comes from and how many the player has
 +	nlohmann::json PageJson(IUser* user);
 +}
+diff --git a/src/manager/roommods.cpp b/src/manager/roommods.cpp
+new file mode 100644
+index 0000000..fd5c58e
+--- /dev/null
++++ b/src/manager/roommods.cpp
+@@ -0,0 +1,334 @@
++#include "roommods.h"
++#include "channelmanager.h"
++#include "packetmanager.h"
++#include "transfer.h"
++#include "usermanager.h"
++#include "interface/iuser.h"
++#include "net/webserver.h"
++#include "common/logger.h"
++
++#include <algorithm>
++#include <cstdio>
++#include <fstream>
++#include <mutex>
++#include <windows.h>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const char* kActive = "Data/ActiveMods.json";
++	const char* kAsk = "Data/SessionMods.json";
++	const char* kState = "Data/SessionModsState.json";
++	const char* kPending = "Data/PendingJoin.json";
++	const size_t kMods = 20, kName = 60;
++
++	struct Asked_s
++	{
++		int userID = 0;
++		string host, hostID, password;
++		int rid = 0;
++		RoomMods::List missing;
++		time_t at = 0;
++		bool seen = false; // the page came for it
++	};
++	recursive_mutex g_lock;
++	Asked_s g_asked;                // the room the page is about
++	int g_enter = 0;                // the user who enters it once the page has closed
++	time_t g_enterAt = 0;
++	bool g_through = false;         // entering without more questions
++	json g_pending;                 // the room to enter after the game started again
++	bool g_pendingRead = false;
++	time_t g_pendingSince = 0;      // since when its player is in the lobby
++
++	json ReadJson(const char* file)
++	{
++		ifstream f(file, ios::binary);
++		return f ? json::parse(f, nullptr, false) : json();
++	}
++
++	bool WriteJson(const char* file, const json& j)
++	{
++		string part = string(file) + ".new";
++		{
++			ofstream f(part, ios::binary | ios::trunc);
++			f << j.dump(-1, ' ', false, json::error_handler_t::replace);
++			if (!f)
++				return false;
++		}
++		remove(file);
++		return rename(part.c_str(), file) == 0;
++	}
++
++	string Text(const json& j, const char* key)
++	{
++		return j.is_object() && j.contains(key) && j[key].is_string() ? j[key].get<string>() : string();
++	}
++
++	// an id of the list of mods: GameBanana's ("gb-123") or one of the launcher's own list
++	bool IsId(const string& s)
++	{
++		return s.size() >= 2 && s.size() <= 40 && s[0] != '-' && all_of(s.begin(), s.end(), [](char c) { return (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'; });
++	}
++
++	bool IsSum(const string& s)
++	{
++		return s.size() == 32 && all_of(s.begin(), s.end(), [](char c) { return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'); });
++	}
++
++	json Tell(const RoomMods::Mod_s& m)
++	{
++		json j = { { "id", m.id }, { "name", m.name } };
++		if (!m.sum.empty())
++		{
++			j["sum"] = m.sum;
++			j["size"] = m.size;
++		}
++		return j;
++	}
++
++	string Lower(string s)
++	{
++		for (auto& c : s)
++			c = (char)tolower((unsigned char)c);
++		return s;
++	}
++
++	// botassist (room_mods.inl) waits for this and opens the game's browser window
++	HANDLE Signal()
++	{
++		static HANDLE h = CreateEventA(NULL, FALSE, FALSE, "Local\\csnz_revived_openview");
++		return h;
++	}
++
++	const RemoteRoom_s* Find(const vector<RemoteRoom_s>& rooms, const string& hostID, int rid)
++	{
++		const RemoteRoom_s* any = NULL;
++		for (auto& r : rooms)
++			if (r.hostID == hostID)
++			{
++				if (r.rid == rid)
++					return &r;
++				any = &r;
++			}
++		return any; // (the host made another room meanwhile)
++	}
++
++	bool Enter(IUser* user, const string& hostID, int rid, const string& password)
++	{
++		vector<RemoteRoom_s> rooms = ServerTransfer::LoadRemoteRooms();
++		const RemoteRoom_s* r = Find(rooms, hostID, rid);
++		if (!r)
++			return false;
++		g_through = true;
++		g_ChannelManager.JoinRemoteRoom(user, r->vid, password);
++		g_through = false;
++		return true;
++	}
++
++	void DropPending()
++	{
++		g_pending = json();
++		remove(kPending);
++	}
++}
++
++json RoomMods::Mine()
++{
++	json out = json::array();
++	for (auto& m : Read(ReadJson(kActive)))
++		out.push_back(Tell(m));
++	return out;
++}
++
++RoomMods::List RoomMods::Read(const json& mods)
++{
++	List list;
++	if (!mods.is_array())
++		return list;
++	for (auto& m : mods)
++	{
++		string id = Text(m, "id"), name = Text(m, "name");
++		name.erase(remove_if(name.begin(), name.end(), [](char c) { return (unsigned char)c < 0x20 || c == 0x7f; }), name.end());
++		if (name.size() > kName)
++		{
++			size_t n = kName;
++			while (n && ((unsigned char)name[n] & 0xc0) == 0x80)
++				n--;
++			name.resize(n);
++		}
++		if (!IsId(id))
++			id.clear();
++		if (name.empty() && id.empty())
++			continue;
++		Mod_s mod;
++		mod.id = id;
++		mod.name = name.empty() ? id : name;
++		if (id.empty() && IsSum(Text(m, "sum")) && m.contains("size") && m["size"].is_number_integer())
++		{
++			mod.size = m["size"].get<long long>();
++			if (mod.size > 0 && mod.size < 0x7fffffff)
++				mod.sum = Text(m, "sum");
++		}
++		list.push_back(mod);
++		if (list.size() >= kMods)
++			break;
++	}
++	return list;
++}
++
++bool RoomMods::Ask(IUser* user, const RemoteRoom_s& room, const string& password)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	if (g_through || room.mods.empty())
++		return false;
++	const List mine = Read(ReadJson(kActive));
++	List missing;
++	for (auto& m : room.mods)
++		if (none_of(mine.begin(), mine.end(), [&](const Mod_s& x) { return !m.id.empty() ? x.id == m.id : Lower(x.name) == Lower(m.name); }))
++			missing.push_back(m);
++	if (missing.empty())
++		return false;
++	// the page never came up (the game's window couldn't open it): the same room again goes ahead
++	if (g_asked.userID == user->GetID() && g_asked.hostID == room.hostID && !g_asked.seen && time(NULL) - g_asked.at < 60)
++	{
++		g_asked = Asked_s();
++		return false;
++	}
++	g_asked = Asked_s();
++	g_asked.userID = user->GetID();
++	g_asked.host = room.host;
++	g_asked.hostID = room.hostID;
++	g_asked.rid = room.rid;
++	g_asked.password = password;
++	g_asked.missing = missing;
++	g_asked.at = time(NULL);
++	string names;
++	json ids = json::array(), own = json::array();
++	for (auto& m : missing)
++	{
++		names += (names.empty() ? "" : ", ") + m.name;
++		if (!m.id.empty())
++			ids.push_back(m.id);
++		else if (!m.sum.empty())
++			own.push_back(Tell(m));
++	}
++	Logger().Info("User '%s' is told of %s's mods: %s\n", user->GetLogName(), room.host.c_str(), names.c_str());
++	remove(kState);
++	WriteJson(kAsk, { { "ask", "look" }, { "mods", ids }, { "own", own } }); // what the list says of them, for the page
++	if (Signal())
++		SetEvent(Signal());
++	return true;
++}
++
++json RoomMods::Api(IUser* user, const WebRequest& req, int& status)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	if (g_asked.userID != user->GetID())
++	{
++		status = 404;
++		return { { "error", "There is no room waiting." } };
++	}
++	if (req.method != "POST")
++	{
++		g_asked.seen = true;
++		json mods = json::array();
++		for (auto& m : g_asked.missing)
++			mods.push_back(Tell(m));
++		json state = ReadJson(kState);
++		return { { "host", g_asked.host }, { "mods", mods }, { "launcher", state.is_object() ? state : json::object() } };
++	}
++	json body = json::parse(req.body, nullptr, false);
++	string action = Text(body, "action");
++	if (action == "join")
++	{
++		g_enter = user->GetID();
++		g_enterAt = time(NULL) + 1; // once the page has its answer and has closed
++		remove(kAsk);
++	}
++	else if (action == "get")
++	{
++		// the ones in the list, and of the host's own only those the player ticked
++		json ids = json::array(), own = json::array();
++		const json ticked = body.value("own", json::array());
++		for (auto& m : g_asked.missing)
++			if (!m.id.empty())
++				ids.push_back(m.id);
++			else if (!m.sum.empty() && ticked.is_array() && find(ticked.begin(), ticked.end(), json(m.sum)) != ticked.end())
++				own.push_back(Tell(m));
++		if (ids.empty() && own.empty())
++		{
++			status = 400;
++			return { { "error", "None of these mods can be downloaded." } };
++		}
++		g_pending = { { "user", user->GetUsername() }, { "host", g_asked.host }, { "hostID", g_asked.hostID }, { "rid", g_asked.rid },
++			{ "password", g_asked.password }, { "at", (long long)time(NULL) } };
++		g_pendingRead = true;
++		g_pendingSince = 0;
++		if (!WriteJson(kPending, g_pending) || !WriteJson(kAsk, { { "ask", "get" }, { "host", g_asked.host }, { "hostID", g_asked.hostID }, { "mods", ids }, { "own", own } }))
++		{
++			status = 500;
++			return { { "error", "The launcher couldn't be asked." } };
++		}
++		g_pending = json(); // (for the server that starts with the game)
++		Logger().Info("User '%s' gets %s's mods for this session\n", user->GetLogName(), g_asked.host.c_str());
++	}
++	else if (action == "cancel")
++	{
++		WriteJson(kAsk, { { "ask", "stop" } });
++		remove(kPending);
++		g_asked = Asked_s();
++	}
++	else
++	{
++		status = 400;
++		return { { "error", "Invalid request." } };
++	}
++	return { { "ok", true } };
++}
++
++void RoomMods::Tick(time_t now)
++{
++	lock_guard<recursive_mutex> lock(g_lock);
++	if (!g_pendingRead)
++	{
++		Signal(); // (made before the game looks for them)
++		CreateEventA(NULL, FALSE, FALSE, "Local\\csnz_revived_quit"); // the launcher's (SessionMods.cs): there while this server is
++		g_pendingRead = true;
++		g_pending = ReadJson(kPending);
++		remove(kPending); // once
++		if (!g_pending.is_object() || now - g_pending.value("at", 0LL) > 20 * 60)
++			g_pending = json();
++	}
++	if (g_enter && now >= g_enterAt)
++	{
++		IUser* user = g_UserManager.GetUserById(g_enter);
++		g_enter = 0;
++		if (user && !user->GetCurrentRoom() && !Enter(user, g_asked.hostID, g_asked.rid, g_asked.password))
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), "That room isn't there anymore.");
++		g_asked = Asked_s();
++	}
++	if (!g_pending.is_object())
++		return;
++	for (auto user : g_UserManager.GetUsers())
++	{
++		if (user->GetUsername() != Text(g_pending, "user") || !user->GetCurrentChannel())
++			continue;
++		if (user->GetCurrentRoom()) // (they went somewhere else)
++			return DropPending();
++		if (!g_pendingSince)
++			g_pendingSince = now;
++		if (now - g_pendingSince < 4) // (the lobby is still coming up)
++			return;
++		json p = g_pending;
++		if (Enter(user, Text(p, "hostID"), p.value("rid", 0), Text(p, "password")))
++			DropPending();
++		else if (now - g_pendingSince > 90)
++		{
++			DropPending();
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), Text(p, "host") + "'s room isn't there anymore. Their mods stay on until you close the game.");
++		}
++		return;
++	}
++}
+diff --git a/src/manager/roommods.h b/src/manager/roommods.h
+new file mode 100644
+index 0000000..2bb9836
+--- /dev/null
++++ b/src/manager/roommods.h
+@@ -0,0 +1,39 @@
++#pragma once
++
++#include "thirdparty/json/include/nlohmann/json.hpp"
++#include <ctime>
++#include <string>
++#include <vector>
++
++class IUser;
++struct RemoteRoom_s;
++struct WebRequest;
++
++// The mods of a room's host (the launcher's Mods window): the tables of a mod's maps and weapons come from the host's server,
++// but its files have to be on each player's PC. So:
++//   - a server's rooms say which mods their host has on (Data/ActiveMods.json, written by the launcher), through the bridge;
++//   - a player without them sees a page (web/mods) instead of entering: get them, enter without them, or leave it;
++//   - "get them" is the launcher's job (SessionMods.cs): Data/SessionMods.json asks for it by the mods' ids in the list, never by a
++//     link of the host's, Data/SessionModsState.json is its answer. The mods stay off in the Mods folder, on only for this session;
++//   - the host's own mods, in no list, can come from their PC: the bridges send them (steambridge/ModShare.cs), and only the ones
++//     the player ticked on the page, which says nobody has checked them;
++//   - the game reads the mods' files when it starts: the launcher starts it again, and the player enters the room by themself
++//     (Data/PendingJoin.json).
++namespace RoomMods
++{
++	struct Mod_s
++	{
++		std::string id;   // "" when it isn't in the list of mods
++		std::string name;
++		std::string sum;  // the host's own, when their PC gives it: the start of its file's SHA-256
++		long long size = 0;
++	};
++	typedef std::vector<Mod_s> List;
++
++	nlohmann::json Mine();
++	List Read(const nlohmann::json& mods); // what another PC sent: only what's right
++	// true: the page is open, the player isn't entering yet
++	bool Ask(IUser* user, const RemoteRoom_s& room, const std::string& password);
++	nlohmann::json Api(IUser* user, const WebRequest& req, int& status);
++	void Tick(time_t now);
++}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
 index 0000000..6b2be7c
@@ -15625,10 +16016,10 @@ index 0000000..64c9c4d
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..4f39b7d
+index 0000000..16903d1
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,1106 @@
+@@ -0,0 +1,1119 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -15693,11 +16084,11 @@ index 0000000..4f39b7d
 +}
 +
 +// the sample maps offered by "Create a new studio map": the mod's (templates.json) and the ones the launcher makes on
-+// this PC from the game's own maps (templates_local.json), as {"templates":[slot...]}; one without its map is left out
++// this PC from the game's own maps (templates_local.json) or downloads (templates_nexon.json: Nexon's own), as {"templates":[slot...]}; one without its map is left out
 +static ordered_json Templates()
 +{
 +	ordered_json list = ordered_json::array();
-+	for (const char* file : { "/templates.json", "/templates_local.json" })
++	for (const char* file : { "/templates.json", "/templates_local.json", "/templates_nexon.json" })
 +	{
 +		ordered_json t = ordered_json::parse(ReadFile(string(STUDIO_DIR) + file), nullptr, false, true);
 +		if (!t.is_object() || !t.contains("templates") || !t["templates"].is_array())
@@ -15711,6 +16102,37 @@ index 0000000..4f39b7d
 +	for (auto& s : RealMaps())
 +		list.push_back(s);
 +	return list;
++}
++
++static void AddGivenMaps(ordered_json& slots)
++{
++	// the real maps are slots of nobody's, like the ones fetched from other players: listed, played, copied, never saved over
++	// so are the samples made for Scenario TX (gen_templates.py), which its rooms play (ModeMapSlot), and the maps Nexon's team
++	// published, which the launcher downloads while this server runs (StudioNexon.cs)
++	ordered_json given = RealMaps();
++	for (auto& t : Templates())
++	{
++		if (t.value("resource_mode", 0) == 53 || t.value("play", false))
++			given.push_back(t);
++	}
++	for (auto& r : given)
++	{
++		ordered_json* s = NULL;
++		for (auto& have : slots)
++			if (have.value("id", "") == r.value("id", ""))
++				s = &have;
++		if (!s)
++		{
++			slots.push_back(ordered_json::object());
++			s = &slots.back();
++		}
++		s->update(r);
++		(*s)["owner"] = 0;
++		(*s)["remote"] = true;
++		(*s)["published"] = false;
++		(*s)["creator_username"] = "";
++		s->erase("deleted");
++	}
 +}
 +
 +static bool WriteFile(const string& path, const string& data)
@@ -15805,29 +16227,7 @@ index 0000000..4f39b7d
 +	if (!m_Studio.contains("slots") || !m_Studio["slots"].is_array())
 +		m_Studio["slots"] = ordered_json::array();
 +
-+	// the real maps are slots of nobody's, like the ones fetched from other players: listed, played, copied, never saved over
-+	// so are the samples made for Scenario TX (gen_templates.py), which its rooms play (ModeMapSlot)
-+	ordered_json given = RealMaps();
-+	for (auto& t : Templates())
-+	{
-+		if (t.value("resource_mode", 0) == 53)
-+			given.push_back(t);
-+	}
-+	for (auto& r : given)
-+	{
-+		ordered_json* s = FindSlot(r.value("id", ""));
-+		if (!s)
-+		{
-+			m_Studio["slots"].push_back(ordered_json::object());
-+			s = &m_Studio["slots"].back();
-+		}
-+		s->update(r);
-+		(*s)["owner"] = 0;
-+		(*s)["remote"] = true;
-+		(*s)["published"] = false;
-+		(*s)["creator_username"] = "";
-+		s->erase("deleted");
-+	}
++	AddGivenMaps(m_Studio["slots"]);
 +
 +	Logger().Info("Studio: %d maps in %s\n", (int)m_Studio["slots"].size(), STUDIO_DIR);
 +}
@@ -15876,7 +16276,10 @@ index 0000000..4f39b7d
 +	j["resource_id"] = s.value("resource_id", "");
 +	j["resource_mode"] = s.value("resource_mode", 0);
 +	j["resource_max_player"] = s.value("resource_max_player", 16);
-+	j["permission"] = s.value("permission", 0);
++	// hw: 0 and 1 = nobody else may use it, 2 and 4 = can be played, 3 = played and copied. The map window's "Make a game room"
++	// button is only lit with 2 or more; every map in these lists is a shared one. Ours can be copied too
++	int permission = s.value("permission", 0);
++	j["permission"] = permission >= 2 ? permission : s.value("id", "").rfind("tmpl_", 0) == 0 || s.value("id", "").rfind("real_", 0) == 0 ? 3 : 2;
 +	j["image_id"] = s.value("image_id", "");
 +	j["creator_nickname"] = s.value("creator_nickname", "");
 +	j["like_count"] = s.value("like_count", 0);
@@ -15908,6 +16311,7 @@ index 0000000..4f39b7d
 +// every map the other players publish (studionet.cpp), newest first
 +ordered_json CVoxelManager::PublishedSlots()
 +{
++	AddGivenMaps(m_Studio["slots"]);
 +	vector<const ordered_json*> maps;
 +	for (auto& s : m_Studio["slots"])
 +	{
@@ -18080,10 +18484,11 @@ index 0000000..2841584
 +}
 diff --git a/src/manager/transfer.cpp b/src/manager/transfer.cpp
 new file mode 100644
-index 0000000..d31f58a
+index 0000000..ccc901e
 --- /dev/null
 +++ b/src/manager/transfer.cpp
-@@ -0,0 +1,490 @@
+@@ -0,0 +1,495 @@
++#include "roommods.h"
 +#include "transfer.h"
 +#include "main.h"
 +#include "net/sendpacket.h"
@@ -18166,6 +18571,7 @@ index 0000000..d31f58a
 +		room.hostID = r.value("hostID", string());
 +		room.version = r.value("version", string());
 +		room.tag = r.value("tag", string());
++			room.mods = RoomMods::Read(r.value("mods", json()));
 +			room.entry = FromHex(r.value("entry", string()));
 +			// the client's patch only lets ports 30002-30199 through; an entry starts with a byte and the u32 room id
 +			if (room.vid < REMOTE_ROOM_FIRST_ID || room.vid > 65000 || room.port < 30003 || room.port > 30199 || room.entry.size() < 16)
@@ -18380,6 +18786,7 @@ index 0000000..d31f58a
 +string ServerTransfer::LocalRoomsJson(const vector<IRoom*>& rooms)
 +{
 +	json list = json::array();
++	const json mods = RoomMods::Mine();
 +	for (auto room : rooms)
 +	{
 +		if (!room || !room->GetHostUser())
@@ -18392,6 +18799,8 @@ index 0000000..d31f58a
 +		BuildRoomInfo(&entry, room, RLFLAG_ALL, RLHFLAG_ALL);
 +		list.push_back({ { "id", room->GetID() }, { "entry", ToHex(entry.m_OutStream.getBuffer()) },
 +			{ "players", (int)room->GetUsers().size() }, { "status", (int)room->GetStatus() } });
++		if (!mods.empty())
++			list.back()["mods"] = mods;
 +	}
 +	return json({ { "rooms", list } }).dump();
 +}
@@ -18576,10 +18985,10 @@ index 0000000..d31f58a
 +}
 diff --git a/src/manager/transfer.h b/src/manager/transfer.h
 new file mode 100644
-index 0000000..7c5da66
+index 0000000..866fdd7
 --- /dev/null
 +++ b/src/manager/transfer.h
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,73 @@
 +#pragma once
 +
 +// offline build: online play through Steam (the Steam bridge, mod/tools/steambridge).
@@ -18590,6 +18999,7 @@ index 0000000..7c5da66
 +//   logs the player in with an account of its own ("steam_<SteamID>") and puts them in the room.
 +// - Data/SteamIdentity.json (written by the bridge): this PC's Steam ID and name. Without the bridge, nothing changes.
 +
++#include "roommods.h"
 +#include <string>
 +#include <vector>
 +
@@ -18608,6 +19018,7 @@ index 0000000..7c5da66
 +	std::string hostID;               // the host's Steam ID (bridges from 1.1.8 on)
 +	std::string version;              // the host's mod version (bridges from 1.1.44 on; "" before)
 +	std::string tag;                  // after the host's name in the list: " (85 ms)", " (connecting...)" (bridges from 1.1.48 on)
++	RoomMods::List mods; // the host's mods
 +	std::vector<unsigned char> entry; // the room list entry, as that server writes it
 +};
 +
@@ -19727,10 +20138,11 @@ index 0e1d7d2..ab074ea 100644
  	SQLite::Database m_Database;
  	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..d9078cc 100644
+index b426874..283b124 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
-@@ -1,3 +1,11 @@
+@@ -1,3 +1,12 @@
++#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "zsriftmanager.h"
 +#include "guestprofile.h"
@@ -19742,7 +20154,7 @@ index b426874..d9078cc 100644
  #include "usermanager.h"
  #include "channelmanager.h"
  #include "userdatabase.h"
-@@ -16,6 +24,8 @@
+@@ -16,6 +25,8 @@
  #include "csvtable.h"
  #include "serverinstance.h"
  #include "serverconfig.h"
@@ -19751,7 +20163,7 @@ index b426874..d9078cc 100644
  
  using namespace std;
  
-@@ -157,6 +167,11 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -157,6 +168,11 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
  
  	socket->SetHWID(hwid);
  
@@ -19763,7 +20175,7 @@ index b426874..d9078cc 100644
  	if (g_UserDatabase.IsHWIDBanned(hwid))
  	{
  		Logger().Info("Client (%s) disconnected from the server due to banned HWID\n", socket->GetIP().c_str());
-@@ -171,6 +186,277 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -171,6 +187,277 @@ bool CUserManager::OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
@@ -20041,7 +20453,7 @@ index b426874..d9078cc 100644
  bool CUserManager::OnUdpPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -316,7 +602,7 @@ bool CUserManager::OnVersionPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -316,7 +603,7 @@ bool CUserManager::OnVersionPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		GuestData_s& data = socket->GetGuestData();
  		if (!data.isGuest)
  			g_PacketManager.SendVersion(socket, 0);
@@ -20050,7 +20462,7 @@ index b426874..d9078cc 100644
  			SendGuestUserPacket(socket);
  
  		data.isGuest = true;
-@@ -408,6 +694,9 @@ bool CUserManager::OnFavoriteSetBookmark(CReceivePacket* msg, IUser* user)
+@@ -408,6 +695,9 @@ bool CUserManager::OnFavoriteSetBookmark(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -20060,7 +20472,7 @@ index b426874..d9078cc 100644
  void CUserManager::SendUserInventory(IUser* user)
  {
  	vector<CUserInventoryItem> items;
-@@ -416,6 +705,10 @@ void CUserManager::SendUserInventory(IUser* user)
+@@ -416,6 +706,10 @@ void CUserManager::SendUserInventory(IUser* user)
  	g_PacketManager.SendDefaultItems(user->GetExtendedSocket(), m_DefaultItems);
  	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
  
@@ -20071,7 +20483,7 @@ index b426874..d9078cc 100644
  	
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
-@@ -435,9 +728,9 @@ void CUserManager::SendUserInventory(IUser* user)
+@@ -435,9 +729,9 @@ void CUserManager::SendUserInventory(IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}
@@ -20084,7 +20496,7 @@ index b426874..d9078cc 100644
  	}
  
  	// LoadOut Need GameSlot
-@@ -569,7 +862,7 @@ bool CUserManager::OnFavoriteSetLoadoutName(CReceivePacket* msg, IUser* user)
+@@ -569,7 +863,7 @@ bool CUserManager::OnFavoriteSetLoadoutName(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -20093,7 +20505,7 @@ index b426874..d9078cc 100644
  {
  	if (newNickname.size() < 4)
  		return -1;
-@@ -581,6 +874,14 @@ int CUserManager::ChangeUserNickname(IUser* user, const string& newNickname, boo
+@@ -581,6 +875,14 @@ int CUserManager::ChangeUserNickname(IUser* user, const string& newNickname, boo
  		return -4;
  	else if (findCaseInsensitive(newNickname, g_pServerConfig->nameBlacklist))
  		return -4;
@@ -20108,7 +20520,7 @@ index b426874..d9078cc 100644
  
  	if (createCharacter)
  	{
-@@ -623,11 +924,247 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
+@@ -623,11 +925,247 @@ vector<CUserInventoryItem>& CUserManager::GetDefaultInventoryItems()
  	return m_DefaultItems;
  }
  
@@ -20357,7 +20769,7 @@ index b426874..d9078cc 100644
  }
  
  void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
-@@ -643,27 +1180,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -643,27 +1181,46 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  
  	vector<string> banList;
  	g_UserDatabase.GetBanList(user->GetID(), banList);
@@ -20412,7 +20824,7 @@ index b426874..d9078cc 100644
  	SendUserInventory(user);
  	SendUserLoadout(user);
  	SendUserNotices(user);
-@@ -673,19 +1229,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
+@@ -673,19 +1230,24 @@ void CUserManager::SendLoginPacket(IUser* user, const CUserCharacter& character)
  	g_PacketManager.SendShopPopularProducts(socket, g_ShopManager.GetPopularProducts());
  
  	// CN: 欢迎来到CSN服务器! 我们的服务器是非商业性的, 不要相信任何人说的售卖CSOL私服的信息.\n官方Discord: https://discord.gg/EvUAY6D \n
@@ -20446,7 +20858,7 @@ index b426874..d9078cc 100644
  
  	g_PacketManager.SendLeaguePacket(socket);
  
-@@ -749,7 +1310,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
+@@ -749,7 +1311,15 @@ void CUserManager::SendMetadata(IExtendedSocket* socket)
  	if (flag & kMetadataFlag_PPSystem)
  		g_PacketManager.SendMetadataPPSystem(socket);
  	if (flag & kMetadataFlag_Item)
@@ -20462,7 +20874,7 @@ index b426874..d9078cc 100644
  	if (flag & kMetadataFlag_VoxelList)
  		g_PacketManager.SendMetadataVoxelList(socket);
  	if (flag & kMetadataFlag_VoxelItem)
-@@ -877,8 +1446,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
+@@ -877,8 +1447,10 @@ bool CUserManager::OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socke
  	g_ItemManager.OnUserLogin(user);
  	g_ClanManager.OnUserLogin(user);
  	g_QuestManager.OnUserLogin(user);
@@ -20473,7 +20885,7 @@ index b426874..d9078cc 100644
  
  	return true;
  }
-@@ -917,6 +1488,9 @@ bool CUserManager::OnUserMessage(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -917,6 +1489,9 @@ bool CUserManager::OnUserMessage(CReceivePacket* msg, IExtendedSocket* socket)
  	case UMsgReceiveType::RewardSelect:
  		g_ItemManager.OnRewardSelect(msg, user);
  		break;
@@ -20483,7 +20895,7 @@ index b426874..d9078cc 100644
  	default:
  		Logger().Warn("CUserManager::OnUserMessage: unknown request %d\n", type);
  		break;
-@@ -951,7 +1525,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -951,7 +1526,7 @@ bool CUserManager::OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* sock
  	case UpdateInfoPacketType::RequestUpdateTutorial:
  	{
  		int tutorial = msg->ReadUInt8();
@@ -20492,13 +20904,14 @@ index b426874..d9078cc 100644
  
  		break;
  	}
-@@ -989,6 +1563,19 @@ void CUserManager::OnSecondTick(time_t curTime)
+@@ -989,6 +1564,20 @@ void CUserManager::OnSecondTick(time_t curTime)
  {
  	for (auto u : m_Users)
  		u->OnTick();
 +	// (both count seconds; curTime is in minutes, so the profile mail never timed out and a guest could wait for ever)
 +	AccountSwitch::Tick(time(NULL));
 +	FriendNet::Tick(time(NULL));
++	RoomMods::Tick(time(NULL));
 +	GuestProfiles::Tick(time(NULL)); // offline build: profile mail the Steam bridge didn't deliver
 +
 +	// offline build: show "Choose your character" again to guests who closed it without picking anyone
@@ -20512,7 +20925,7 @@ index b426874..d9078cc 100644
  }
  
  void CUserManager::SendNoticeMessageToAll(const string& msg)
-@@ -1003,6 +1590,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
+@@ -1003,6 +1592,23 @@ void CUserManager::SendNoticeMsgBoxToAll(const string& msg)
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(u->GetExtendedSocket(), msg);
  }
  
@@ -20536,7 +20949,7 @@ index b426874..d9078cc 100644
  int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, const string& password)
  {
  	UserBan ban = {};
-@@ -1049,6 +1653,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1049,6 +1655,8 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  	}
  
  	Logger().Info(OBFUSCATE("User logged in (IP: %s, UID: %d, Username: %s)\n"), newUser->GetNetworkConfig().m_szExternalIpAddress.c_str(), userID, userName.c_str());
@@ -20545,7 +20958,7 @@ index b426874..d9078cc 100644
  
  	// Update last login time, last IP and last HWID
  	CUserData data = newUser->GetUser(UDATA_FLAG_FIRSTLOGONTIME);
-@@ -1068,6 +1674,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1068,6 +1676,13 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		
  	g_PacketManager.SendReply(socket, ServerReply::S_REPLY_YES);
  
@@ -20559,7 +20972,7 @@ index b426874..d9078cc 100644
  	if (!newUser->IsCharacterExists())
  	{
  		g_PacketManager.SendCharacter(socket);
-@@ -1080,8 +1693,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
+@@ -1080,8 +1695,10 @@ int CUserManager::LoginUser(IExtendedSocket* socket, const string& userName, con
  		g_ItemManager.OnUserLogin(newUser);
  		g_ClanManager.OnUserLogin(newUser);
  		g_QuestManager.OnUserLogin(newUser);
@@ -20570,7 +20983,7 @@ index b426874..d9078cc 100644
  	}
  
  	return LOGIN_OK;
-@@ -1106,6 +1721,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
+@@ -1106,6 +1723,31 @@ int CUserManager::RegisterUser(IExtendedSocket* socket, const string& userName,
  	return regResult;
  }
  
@@ -20602,7 +21015,7 @@ index b426874..d9078cc 100644
  void CUserManager::DisconnectUser(IUser* user)
  {
  	g_pServerInstance->DisconnectClient(user->GetExtendedSocket());
-@@ -1197,6 +1837,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
+@@ -1197,6 +1839,9 @@ void CUserManager::RemoveUserBySocket(IExtendedSocket* socket)
  
  bool CUserManager::RemoveUserInternal(IUser* user)
  {
@@ -20612,7 +21025,7 @@ index b426874..d9078cc 100644
  	m_Users.erase(remove(begin(m_Users), end(m_Users), user), end(m_Users));
  
  	CleanUpUser(user);
-@@ -1285,7 +1928,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
+@@ -1285,7 +1930,7 @@ bool CUserManager::OnUserSurveyPacket(CReceivePacket* msg, IExtendedSocket* sock
  
  	IUser* user = GetUserBySocket(socket);
  	if (user == NULL)
@@ -20621,7 +21034,7 @@ index b426874..d9078cc 100644
  
  	int type = msg->ReadUInt8();
  	switch (type)
-@@ -1645,6 +2288,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
+@@ -1645,6 +2290,62 @@ bool CUserManager::OnClassModPacket(CReceivePacket* msg, IExtendedSocket* socket
  
  }
  
@@ -20684,7 +21097,7 @@ index b426874..d9078cc 100644
  void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  {
  	int unk1 = msg->ReadUInt8(); // 16
-@@ -1655,13 +2354,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
+@@ -1655,13 +2356,8 @@ void CUserManager::OnEnableSlot(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -20700,7 +21113,7 @@ index b426874..d9078cc 100644
  	int enabledSlot = -1;
  	if (g_ClassModManager.EnableSlot(user, dbslot, category, enabledSlot, info))
  	{
-@@ -1688,13 +2382,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
+@@ -1688,13 +2384,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -20716,7 +21129,7 @@ index b426874..d9078cc 100644
  	CUserInventoryItem applyitem;
  	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), newdbslot, applyitem);
  
-@@ -1719,13 +2408,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
+@@ -1719,13 +2410,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -20732,7 +21145,7 @@ index b426874..d9078cc 100644
  	if (g_ClassModManager.RemoveMod(user, dbslot, category, slot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1747,13 +2431,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
+@@ -1747,13 +2433,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -20748,7 +21161,7 @@ index b426874..d9078cc 100644
  	if (g_ClassModManager.InterchangeMod(user, dbslot, category, oldslot, newslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1772,13 +2451,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
+@@ -1772,13 +2453,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -20764,7 +21177,7 @@ index b426874..d9078cc 100644
  	if (g_ClassModManager.ChangeStats(user, dbslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1804,7 +2478,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
+@@ -1804,7 +2480,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
  void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  {
  	std::vector<CUserInventoryItem> items;
@@ -20773,7 +21186,7 @@ index b426874..d9078cc 100644
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
  			return true;
-@@ -1823,9 +2497,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+@@ -1823,9 +2499,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}
@@ -21006,10 +21419,11 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..d2e8f39
+index 0000000..e05c8e5
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1753 @@
+@@ -0,0 +1,1759 @@
++#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
 +#include "familynet.h"
@@ -21524,6 +21938,11 @@ index 0000000..d2e8f39
 +	{
 +		// the friends page (web/friends): friends, requests and blocked players (friendnet.h)
 +		result = FriendNet::Api(user, req.method, req.query, req.body, resp.status);
++	}
++	else if (req.path == "/api/roommods")
++	{
++		// the page about the mods of a room's host (web/mods; roommods.h)
++		result = RoomMods::Api(user, req, resp.status);
 +	}
 +	else if (req.path == "/api/characters")
 +	{

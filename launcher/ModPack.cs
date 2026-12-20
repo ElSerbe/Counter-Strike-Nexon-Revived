@@ -121,8 +121,8 @@ namespace CsnzLauncher
             {
                 var ids = Catalog.Load(game).GroupBy(kv => kv.Value.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
                 var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
-                    .Select(m => (object)new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }).ToList();
-                File.WriteAllText(Path.Combine(Paths.ServerBin, "Data", "ActiveMods.json"), MiniJson.Serialize(list), new UTF8Encoding(false));
+                    .Select(m => new KeyValuePair<Dictionary<string, object>, Mod>(new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }, m)).ToList();
+                SessionMods.Share(game, list, ShareOwn, log);
             }
             catch (Exception ex) { log("This PC's rooms can't say which mods are on (" + ex.Message + ")."); }
         }

@@ -132,3 +132,6 @@ mod/server/CSNZ_Server/bin/Data/ScenarioTXState.json*
 mod/server/CSNZ_Server/bin/Data/ActiveMods.json
 mod/server/CSNZ_Server/bin/Data/SessionMods*.json
 mod/server/CSNZ_Server/bin/Data/PendingJoin.json
+mod/server/CSNZ_Server/bin/Data/ModGet*.json
+mod/server/CSNZ_Server/bin/Data/ModShare/
+mod/server/CSNZ_Server/bin/Data/ModIn/

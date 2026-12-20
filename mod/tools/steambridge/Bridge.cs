@@ -41,7 +41,7 @@ using System.Web.Script.Serialization;
 
 namespace SteamBridge
 {
-    class Bridge
+    partial class Bridge
     {
         const string Tag = "csnzor", Protocol = "1";
         const byte Open = 1, Data = 2, Close = 3, Hello = 4, Udp = 5, Mail = 6, Studio = 7, Ping = 8, Pong = 9;
@@ -630,6 +630,8 @@ namespace SteamBridge
                 }
                 if (stopBridge)
                     break;
+                lock (Steam.Lock)
+                    ModTick(); // a room host's own mods (ModShare.cs)
                 ReadLoopback();
                 if (lan != null)
                     lan.Signal.WaitOne(5);
@@ -1389,6 +1391,9 @@ namespace SteamBridge
                     break;
                 case Studio:
                     HandleStudio(peer, msg);
+                    break;
+                case ModFile:
+                    HandleMod(peer, msg); // ModShare.cs
                     break;
                 case Open:
                 {

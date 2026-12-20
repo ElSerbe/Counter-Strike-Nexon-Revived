@@ -1473,6 +1473,7 @@ namespace CsnzLauncher
                     Log("A local server from before is still open but doesn't answer: closing it and starting a new one.");
                     Runner.CloseServers(Log);
                 }
+                Mods.ShareOwn = settings.ShareOwnMods && (online || lan);
                 Mods.Pack(game, Log);                      // the player's mods (<game>\\Mods) for the game and the server
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
