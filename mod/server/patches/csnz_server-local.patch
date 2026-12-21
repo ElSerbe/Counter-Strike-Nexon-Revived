@@ -3903,7 +3903,6 @@ index 0000000..d39acd1
 +		int before = polish;
 +		polish += 1 << (4 * attr);
 +		SetAscend(user->GetID(), weapon, 0, polish);
-+		Resend(user, weapon);
 +		Logger().Info("Weapon Ascend: user %d polished %d: attribute %d, %08x -> %08x\n", user->GetID(), weapon.m_nItemID, attr, before, polish);
 +		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Item);
 +		reply->BuildHeader();
@@ -3912,6 +3911,7 @@ index 0000000..d39acd1
 +		reply->WriteUInt32(before);
 +		reply->WriteUInt32(polish);
 +		socket->Send(reply);
++		Resend(user, weapon);
 +		return;
 +	}
 +	fail("unknown request");
@@ -12786,7 +12786,23 @@ index 0defb02..f268965 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +4107,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3615,9 +4086,13 @@ void CPacketManager::SendHostUserInventory(IExtendedSocket* socket, int userId, co
+ 			msg->WriteUInt8(1);
+ 			msg->WriteUInt16(item.m_nPartSlot2);
+ 		}
+-		
+-		msg->WriteUInt32(0);
++
++		// Match inventory uses the same packed polishing levels as the lobby.
++		// Resolve the item owner, not the host that receives this packet.
++		int ascendExp = 0, polish = 0;
++		Crafting::AscendValues(userId, item, ascendExp, polish);
++		msg->WriteUInt32(polish);
+ 	}
+ 
+ 	socket->Send(msg);
+ }
+@@ -3636,6 +4111,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -12812,7 +12828,7 @@ index 0defb02..f268965 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +4152,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4156,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -12821,7 +12837,7 @@ index 0defb02..f268965 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6562,93 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6566,93 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
@@ -12915,7 +12931,7 @@ index 0defb02..f268965 100644
  void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6759,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+@@ -6186,9 +6763,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
