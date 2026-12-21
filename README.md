@@ -305,7 +305,10 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
 - **Mods by other players**: **Mods > Get more mods** has the ones players share on
   [GameBanana](https://gamebanana.com/games/26744), by kind, date, downloads or likes. Getting a mod subscribes you
   to it, so the launcher installs its new versions when it opens. To share yours, follow
-  [the guide](https://github.com/ItsYuriil/csnz-revived-mods/blob/main/GUIDE.md).
+  [the guide](https://github.com/ItsYuriil/csnz-revived-mods/blob/main/GUIDE.md) or the step-by-step tutorials:
+  [your first mod](https://gamebanana.com/tuts/20623), [weapons](https://gamebanana.com/tuts/20624),
+  [characters, accessories and pets](https://gamebanana.com/tuts/20625), [maps](https://gamebanana.com/tuts/20626) and
+  [skins](https://gamebanana.com/tuts/20627).
 - A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mods: when you enter
   a room whose host has some you don't, the game says which and offers to get them. The launcher downloads them into your Mods
   folder, starts the game again and takes you to the room; they stay on for that session only.
