@@ -124,8 +124,8 @@ static void HgResetCharge(void* w)
 }
 static bool HgShouldFireSecondary(bool tapOnly,int phase,bool right,bool wasRight)
 {
-    // II–III fire on the press edge; IV–VI fire upon partial-charge release.
-    return tapOnly ? right&&!wasRight : !right&&phase>0&&phase<3;
+    // II–III fire on the press edge; IV–VI fire on release at any charge level.
+    return tapOnly ? right&&!wasRight : !right&&phase>0;
 }
 static void __fastcall HgPost(void* w,void* edx)
 {
@@ -244,7 +244,7 @@ static void FixThunderFlash(DWORD delta)
         g_hgPrimary=(WeaponFn)vt[167];g_hgSecondary=(WeaponFn)vt[168];g_hgPost=(WeaponFn)vt[111];
         vt[167]=(void*)HgPrimary;vt[168]=(void*)HgSecondary;vt[111]=(void*)HgPost;VirtualProtect(vt+111,58*4,old,&old);++count;
     }
-    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks, II–III tap-only and IV–VI partial-charge release on %d tables; native tier properties/recharge retained",count);
+    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks, II–III tap-only and IV–VI charged and uncharged release on %d tables; native tier properties/recharge retained",count);
 }
 static WeaponFn g_hgcThink=nullptr,g_hgcSecondary=nullptr,g_hgcPost=nullptr,g_hgcPrimary=nullptr;static DWORD g_hgcDelta=0;
 static void* g_hgcTapWeapon=nullptr;
