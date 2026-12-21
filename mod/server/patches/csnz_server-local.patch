@@ -2691,10 +2691,10 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..942706d
+index 0000000..d39acd1
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1376 @@
+@@ -0,0 +1,1378 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3473,7 +3473,9 @@ index 0000000..942706d
 +		// "in use": the copy the game takes of an item there are several of. A weapon for some days is always in use (its days
 +		// run), so the only copy of one can be taken apart too: that's where most Extension Coupons come from
 +		bool inUse = item.m_nInUse;
-+		if (inUse && item.m_nExpiryDate > 0 && ItemClassName(item.m_nItemID) == "Equipment")
++		// (characters for some days too, but for the one the player has on: #267)
++		if (inUse && item.m_nExpiryDate > 0 && (ItemClassName(item.m_nItemID) == "Equipment" ||
++			(ItemClassName(item.m_nItemID) == "Class" && user->GetCharacterExtended(EXT_UFLAG_CHARACTERID).characterID != item.m_nItemID)))
 +		{
 +			vector<CUserInventoryItem> copies;
 +			g_UserDatabase.GetInventoryItemsByID(user->GetID(), item.m_nItemID, copies);
@@ -4142,10 +4144,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..9790c1d
+index 0000000..282ace9
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,307 @@
+@@ -0,0 +1,316 @@
 +#include "customitems.h"
 +#include "itemmanager.h"
 +#include "userdatabase.h"
@@ -4449,7 +4451,16 @@ index 0000000..9790c1d
 +				if (set.size() > 2 && Data().ids.count(set[2]))
 +					items.push_back(set[2]);
 +			}
-+			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items } });
++			// the mods' characters in the class order (the buy menu's pages 6 and 13): the game sends only the class's number
++			json classes = json::array();
++			vector<CUserBuyMenu> menu;
++			if (g_UserDatabase.GetBuyMenu(user->GetID(), menu) > 0)
++				for (int page : { 6, 13 })
++					if (page < (int)menu.size())
++						for (int id : menu[page].items)
++							if (Data().ids.count(id))
++								classes.push_back(id);
++			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes } });
 +		}
 +	return { { "players", players } };
 +}
@@ -21425,10 +21436,10 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..e05c8e5
+index 0000000..4cb8228
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1759 @@
+@@ -0,0 +1,1783 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -21864,6 +21875,9 @@ index 0000000..e05c8e5
 +		// Deathmatch: {"leader":"<name>"}, "" a bot or a tie (CGameMatch::OnLeader)
 +		if (match && body.is_object() && body.contains("leader") && body["leader"].is_string())
 +			match->OnLeader(body["leader"].get<string>());
++		// every mode: {"first":"<name>"}, the person with the most kills, the AI players counted
++		if (match && body.is_object() && body.contains("first") && body["first"].is_string())
++			match->m_strFirst = body["first"].get<string>();
 +		result = { { "ok", match != NULL } };
 +	}
 +	else if (req.method == "POST" && req.path == "/api/bomb")
@@ -22556,6 +22570,21 @@ index 0000000..e05c8e5
 +	return owned;
 +}
 +
++// what the items of a pass the player has without having unlocked them there cost: they count for its pages (#267)
++static int OwnedUnbought(const Warbond& w, const set<int>& owned, const vector<WarbondUnlock_s>& unlocks)
++{
++	set<int> bought;
++	for (auto& u : unlocks)
++		if (u.warbondID == w.id)
++			bought.insert(u.itemID);
++	int cost = 0;
++	for (auto& page : w.pages)
++		for (auto& item : page.items)
++			if (!item.repeatable && owned.count(item.itemID) && bought.insert(item.itemID).second)
++				cost += item.cost;
++	return cost;
++}
++
 +// the shop's "owned": items the user has for good. A copy for some days (from a decoder, a code, a mission...) doesn't
 +// stop buying the item: the pass unlocks it for good (players couldn't buy the passes' weapons they had for days, and
 +// with them the pages after; 2026-11-24 reports)
@@ -22707,6 +22736,11 @@ index 0000000..e05c8e5
 +		unlockedBefore.insert(u.itemID);
 +	}
 +
++	// an item of the pass the player has from somewhere else (a decoder, a mission) counts as bought for its pages: it can't be
++	// bought again, so the next page couldn't be opened (#267)
++	for (auto& w : m_Warbonds)
++		spent[w.id] += OwnedUnbought(w, owned, unlocks);
++
 +	json state;
 +	state["character"] = character.gameName;
 +	state["medals"] = character.points;
@@ -22810,6 +22844,7 @@ index 0000000..e05c8e5
 +	}
 +	if (!purchased)
 +		return fail(409, "Unlock this battle pass first.");
++	spent += OwnedUnbought(*warbond, OwnedForGood(user), unlocks);
 +	if (item->repeatable)
 +	{
 +		// supplies: any quantity, nothing is recorded (they don't count towards pages or orders)
@@ -24764,7 +24799,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..78d35e6 100644
+index 65418d8..e19f408 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -25330,7 +25365,7 @@ index 65418d8..78d35e6 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -540,9 +930,36 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +930,37 @@ void CGameMatch::CalculateGameResult()
  
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
@@ -25347,7 +25382,8 @@ index 65418d8..78d35e6 100644
 +		bool won = PlayerWon(stat); // (the zombie PvP modes: more rounds won than lost)
 +		stat->m_bWon = won;
 +		// m_UserStats is sorted by CalculateFirstPlace
-+		bool topPlayer = m_UserStats.size() > 1 && stat == m_UserStats.front();
++		bool topPlayer = (m_UserStats.size() > 1 && stat == m_UserStats.front()) ||
++			(user && !m_strFirst.empty() && user->GetCharacter(UFLAG_LOW_GAMENAME).gameName == m_strFirst);
 +		stat->m_nHeadshots = g_WarbondManager.CountHeadshots(stat->m_KillTypes);
 +		if (g_WarbondManager.LogKills())
 +		{
@@ -25370,7 +25406,7 @@ index 65418d8..78d35e6 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1018,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +1019,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -25408,7 +25444,7 @@ index 65418d8..78d35e6 100644
  		if (stat->m_nPointsEarned > 9999)
  		{
  			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1067,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1068,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -25427,7 +25463,7 @@ index 65418d8..78d35e6 100644
  }
  
 diff --git a/src/room/gamematch.h b/src/room/gamematch.h
-index 68a4dc7..533bebb 100644
+index 68a4dc7..919ee3b 100644
 --- a/src/room/gamematch.h
 +++ b/src/room/gamematch.h
 @@ -57,6 +57,29 @@ public:
@@ -25486,7 +25522,7 @@ index 68a4dc7..533bebb 100644
  	void CalculateFirstPlace();
  	void CalculateGameResult();
  	void ApplyGameResult();
-@@ -102,6 +129,29 @@ public:
+@@ -102,6 +129,31 @@ public:
  
  	int m_nGameMode;
  	int m_nMapID;
@@ -25506,6 +25542,8 @@ index 68a4dc7..533bebb 100644
 +	// game shows, where its win counter didn't say who won (issues #191, #204)
 +	void OnLeader(const std::string& gameName);
 +	std::string m_strLeader;
++	// offline build: the person first of the match, the AI players counted ("" one of them), botassist.asi, {"first"} (#267)
++	std::string m_strFirst;
 +	bool m_bLeaderReported = false;
 +	// offline build: a bomb planted or defused by a person (botassist.asi, POST /api/bomb): planting counted only when the
 +	// bomb went off, so a planted bomb that was defused didn't count for "plant or defuse" orders and missions

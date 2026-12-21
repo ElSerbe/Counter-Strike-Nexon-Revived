@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 6; // raised when what Pack writes changes
+        const int PackVersion = 7; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -268,7 +268,7 @@ namespace CsnzLauncher
             else if (ct + t == 0)
                 wrong.Add("it has no places to spawn (info_player_start, info_player_deathmatch)");
             else if (ct == 0 || t == 0)
-                wrong.Add("only one team has places to spawn: just Deathmatch can be played in it");
+                wrong.Add("only one team has places to spawn: just Deathmatch and the Zombie modes can be played in it");
             if (count("light") + count("light_environment") + count("light_spot") == 0)
                 wrong.Add("it has no lights: it will be either pitch black or fully bright");
             if (Reach(file) > 4096)
@@ -320,8 +320,8 @@ namespace CsnzLauncher
                 map.Modes.Add(special);
             else if (map.Ct > 0 && map.T > 0)
                 map.Modes.AddRange(new[] { 0, 1, 2, 3, 4, 5, 8, 9, 14, 22, 45, 54, 57, 58 });
-            else
-                map.Modes.AddRange(new[] { 1, 4 });
+            else // one side's places: everybody starts there, as in many zombie maps
+                map.Modes.AddRange(new[] { 1, 4, 8, 9, 14, 45, 54, 58 });
             if (map.FloorGuns && special == 0)
                 map.Modes.Add(31);
             // what mod.json says of it: "maps": { "x": { "name", "description", "players", "modes" } }

@@ -9078,6 +9078,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         }
                         moved = true;
                     }
+                    if (GameMode() == MODE_SS)
+                        SsFire(fakeclient, v, aim, fwd, side, buttons, msec);
                     float my, mp;
                     if (GameMode() == MODE_MA && MaAim(fakeclient, my, mp))
                     {
