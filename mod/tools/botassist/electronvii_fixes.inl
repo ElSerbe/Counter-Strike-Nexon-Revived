@@ -53,15 +53,17 @@ static void __fastcall El7Secondary(void* w,void* edx){
  F<float>((unsigned char*)w,0x230)=-1;g_el7Secondary(w,edx);s->charging=true;s->started=Now();s->seq=5;s->animUntil=Now()+KraProp(w,2684,.5f);ImTimer(w,0x134,.05f);
 }
 static void __fastcall El7Post(void* w,void* edx){
- auto s=El7State(w);if(!s){g_el7Post(w,edx);return;}int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);bool held=(buttons&SF_IN_ATTACK2)!=0,pressed=held&&!s->held;s->held=held;
- if(pressed)El7Secondary(w,edx);
+ auto s=El7State(w);if(!s){g_el7Post(w,edx);return;}int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);bool held=(buttons&SF_IN_ATTACK2)!=0;s->held=held;
+ if(held&&!s->charging)El7Secondary(w,edx);
+ bool wasCharging=s->charging;
  if(s->charging){
   if(F<int>((unsigned char*)w,0x174))El7Cancel(*s);
   else if(!held)El7Launch(*s);
   else{float age=Now()-s->started,hold=KraProp(w,2684,.5f);if(age>=hold&&s->seq==5)El7Anim(*s,6,16/30.f);else if(age>=hold+16/30.f&&s->seq==6)El7Anim(*s,7,31/30.f);else if(s->seq==7&&Now()>=s->animUntil)El7Anim(*s,7,31/30.f);ImTimer(w,0x134,.05f);ImTimer(w,0x144,1);}
  }
- int mask=SF_IN_ATTACK2|(s->charging?(1|8192):0),saved=buttons&mask,clip=F<int>((unsigned char*)w,0x160);buttons&=~mask;
- __try{g_el7Post(w,edx);}__finally{buttons=(buttons&~mask)|saved;}
+ int mask=SF_IN_ATTACK2|((held||wasCharging)?(1|8192):0),clip=F<int>((unsigned char*)w,0x160);
+ auto masked=RepairMaskButtons(s->owner.priv,false,mask);
+ __try{g_el7Post(w,edx);}__finally{RepairRestoreButtons(masked);}
  if(F<int>((unsigned char*)w,0x160)<clip||F<int>((unsigned char*)w,0x174)){s->seq=-1;s->animUntil=0;}
 }
 static void El7Frame(){
@@ -102,9 +104,10 @@ static DWORD g_el7cDelta=0;static WeaponFn g_el7cPost=nullptr;
 static void __fastcall El7ClientSecondary(void*,void*){}
 static void __fastcall El7ClientPost(void* w,void* edx){
  auto get=*(CqcEntityFn*)(0x3a83a68+g_el7cDelta);auto local=get?get():nullptr;int index=local&&Readable(local,4)?F<int>(local,0):0;El7User* s=index>=1&&index<=32&&El7Active(g_el7[index])?&g_el7[index]:nullptr;
- if(!s){g_el7cPost(w,edx);return;}for(int off:{0x168,0x224,0x228,0x22c,0x230,0x234})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)s->weapon.priv,off);
- int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);int mask=SF_IN_ATTACK2|(s->charging?(1|8192):0),saved=buttons&mask;buttons&=~mask;
- __try{g_el7cPost(w,edx);}__finally{buttons=(buttons&~mask)|saved;}
+ auto player=F<unsigned char*>((unsigned char*)w,0xd0);bool right=(RepairPredictedButtons(w)&SF_IN_ATTACK2)!=0;
+ if(!s){auto masked=RepairMaskButtons(player,true,right?1:0);__try{g_el7cPost(w,edx);}__finally{RepairRestoreButtons(masked);}return;}for(int off:{0x168,0x224,0x228,0x22c,0x230,0x234})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)s->weapon.priv,off);
+ int mask=SF_IN_ATTACK2|((right||s->charging)?(1|8192):0);auto masked=RepairMaskButtons(player,true,mask);
+ __try{g_el7cPost(w,edx);}__finally{RepairRestoreButtons(masked);}
  for(int off:{0x168,0x224,0x228,0x22c,0x230,0x234})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)s->weapon.priv,off);
  if(s->seq>=0&&*(int*)(0x3b636f4+g_el7cDelta)&&*(int*)(0x3b6371c+g_el7cDelta)!=s->seq){auto vt=*(void***)w;((void(__fastcall*)(void*,void*,int,int))vt[165])(w,nullptr,s->seq,1);}
 }

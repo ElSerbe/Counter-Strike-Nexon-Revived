@@ -126,6 +126,33 @@ static void GunExplosion(const float* at, int scale)
 }
 
 // the game's explosion at `at`: sprite, sound, damage around; the shooter (attackerPev) isn't hurt by his own blast
+// Both the native post-frame button cache and entvars can dispatch attacks.
+// Mask the same bits in both, then restore the original inputs after native
+// processing so simultaneous fire cannot bypass the repaired priority.
+struct RepairInputMask { int* pev; int* cached; int bits,pevBits,cachedBits; };
+static RepairInputMask RepairMaskButtons(void* player,bool client,int bits)
+{
+    RepairInputMask m={};m.bits=bits;
+    auto p=(unsigned char*)player;
+    if(!p||!Readable(p+8,4))return m;
+    auto v=F<unsigned char*>(p,8);int off=client?0x470:0xec4;
+    if(v&&Readable(v+0x1a4,4)){m.pev=(int*)(v+0x1a4);m.pevBits=*m.pev&bits;*m.pev&=~bits;}
+    if(Readable(p+off,4)){m.cached=(int*)(p+off);m.cachedBits=*m.cached&bits;*m.cached&=~bits;}
+    return m;
+}
+static void RepairRestoreButtons(const RepairInputMask& m)
+{
+    if(m.pev)*m.pev=(*m.pev&~m.bits)|m.pevBits;
+    if(m.cached)*m.cached=(*m.cached&~m.bits)|m.cachedBits;
+}
+static int RepairPredictedButtons(void* weapon)
+{
+    auto p=F<unsigned char*>((unsigned char*)weapon,0xd0);
+    if(!p||!Readable(p+0x470,4))return 0;
+    auto v=F<unsigned char*>(p,8);
+    return F<int>(p,0x470)|(v&&Readable(v+0x1a4,4)?F<int>(v,0x1a4):0);
+}
+
 static void GunBlast(const float* at, unsigned char* attackerPev, float damage, float radius, int scale,
                      unsigned char* excludedPev = nullptr)
 {

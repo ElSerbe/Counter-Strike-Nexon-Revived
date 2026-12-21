@@ -344,36 +344,10 @@ static void __fastcall SboSecondary(void*,void*,void* w)
     if(s->tier==5)s->immune=Now()+8; // includes the accepted skill's wind-up
     SboEvent(*s,0,0,0,1); // native B audio; local ribbon colour is selected independently
 }
-// Zombie Z can leave the native max-speed calculation at zero for this knife
-// family. Recover its authored speed only during an active human round, and
-// respect the native freeze flag and timed movement restrictions.
-static void SboRecoverZombieZSpeed(SboPlayer& s)
-{
-    if (GameMode() != 45 || !SboActive(s)) return;
-    auto p = (unsigned char*)s.owner.priv;
-    auto v = Vars(s.owner.edict);
-    if (!Readable(p + 0x2e08,4) || !Readable(v + EV_MAXSPEED,4) ||
-        p[0x2166] || p[0xe21] || F<int>(v,EV_FLAGS) & FL_FROZEN ||
-        F<float>(v,EV_MAXSPEED) > 1.f) return;
-    auto match = *(unsigned char**)(0x121d3ec4 + g_mpDelta);
-    if (!match || !Readable(match+4,4) || F<int>(match,4)) return;
-    if (F<float>(p,0x2df8) > Now() && F<short>(p,0x2dfc) <= 1) return;
-    for (const FvSlow& slow : g_fvSlows)
-        if (FvValid(slow.target) && slow.target.edict == s.owner.edict &&
-            Now() < slow.until && slow.speed <= 1.f) return;
-    float speed = SboProp(s.weapon.priv,56,s.tier < 3 ? 250.f : 260.f);
-    if (!std::isfinite(speed) || speed <= 1.f) speed = s.tier < 3 ? 250.f : 260.f;
-    F<float>(p,0x2e08) = speed;
-    F<float>(v,EV_MAXSPEED) = speed;
-    static int told = 0;
-    if (told++ < 12) Log("Ascalon: recovered Zombie Z movement speed %.1f (tier %d)",speed,s.tier+1);
-}
-
 static void SboUpdate(SboPlayer& s)
 {
     void* w=s.weapon.priv;float now=Now();
     if(!SboActive(s)){SboParts(s,false);if(s.throws||s.shot.phase||s.launchAt)SboEndChain(s);return;}
-    SboRecoverZombieZSpeed(s);
     SboParts(s,SboGlow(s));
     if(s.catchUntil&&now>=s.catchUntil)SboEndChain(s);
     if(!s.shot.phase&&!s.launchAt&&!s.catchUntil&&now>=s.chargeAt){

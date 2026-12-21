@@ -9,24 +9,6 @@
 // Beam cost is CModeCost (30); native secondary rejects primary-button input,
 // so combined input does not also invoke the 10-energy native orb attack.
 // Included by scifi_weapons.inl, after its entity/effect/property helpers.
-struct FvIdentity
-{
-    void* edict = nullptr;
-    void* priv = nullptr;
-    int serial = 0, level = -1;
-};
-
-static FvIdentity FvId(void* e)
-{
-    return { e, e ? PrivateOf(e) : nullptr, e ? *(int*)((unsigned char*)e + 4) : 0, g_nav.level };
-}
-
-static bool FvValid(const FvIdentity& id)
-{
-    return id.level == g_nav.level && id.edict && Readable(id.edict, 8) && *(int*)id.edict == 0 &&
-           *(int*)((unsigned char*)id.edict + 4) == id.serial && PrivateOf(id.edict) == id.priv;
-}
-
 static FvIdentity TmWeaponId(void* weapon);
 
 static bool FvIsWeapon(void* weapon)
@@ -220,7 +202,7 @@ static void FvDeal(void* enemy, void* owner, float damage)
 
 static void FvSlowEnemy(void* enemy, float duration, float speed, float gravity = 0, float delay = 0)
 {
-    if (duration <= 0 || speed <= 0)
+    if (duration <= 0 || speed <= 0 || SfBoss(enemy))
         return;
     for (FvSlow& slow : g_fvSlows)
         if (FvValid(slow.target) && slow.target.edict == enemy)
@@ -1037,7 +1019,7 @@ static void FvFrame()
             continue;
         }
         unsigned char* v = Vars(slow.target.edict);
-        if (now >= slow.until || !Alive(slow.target.edict))
+        if (now >= slow.until || !Alive(slow.target.edict) || SfBoss(slow.target.edict))
         {
             if (F<float>(v, EV_MAXSPEED) == slow.speed)
                 F<float>(v, EV_MAXSPEED) = slow.oldSpeed;

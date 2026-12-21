@@ -201,6 +201,7 @@ static float CombatMoraleDamage(unsigned char* attackerPev, float damage, int bi
 struct PartDamageSource { void* player; void* weapon; };
 static thread_local PartDamageSource g_partDamageSource = {};
 static thread_local void* g_partAppliedPlayer = nullptr;
+static thread_local void* g_partBossDamagePlayer = nullptr;
 static thread_local bool g_partRepairCollecting = false;
 
 // the carried weapon with this part (the active one first)
@@ -428,7 +429,8 @@ static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned
 static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* out, int type, void* weapon)
 {
     unsigned char* o = (unsigned char*)out;
-    bool track = g_partOn > 0 && o && Readable(o, 12);
+    bool bossControl=player==g_partBossDamagePlayer&&player&&(type==PART_KNOCKBACK||type==PART_FLINCH||type==PART_SLOW);
+    bool track = (g_partOn > 0||bossControl) && o && Readable(o, 12);
     int countBefore = track && *(unsigned char**)o ? (int)((*(unsigned char**)(o + 4) - *(unsigned char**)o) / PART_REC_SIZE) : 0;
     tramp(player, nullptr, out, type, weapon);
     if (!track)
@@ -443,8 +445,16 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
         if (countBefore > count)
             countBefore = 0;
         // (counted, not the old end pointer: a vector that grew moved into new storage)
-        PartScaleNew((unsigned char*)player, o, begin + countBefore * PART_REC_SIZE, (unsigned char*)weapon, passive);
-        PartStackRule((unsigned char*)player, (unsigned char*)weapon, begin, count, countBefore, out, type);
+        if(g_partOn>0){
+            PartScaleNew((unsigned char*)player,o,begin+countBefore*PART_REC_SIZE,(unsigned char*)weapon,passive);
+            PartStackRule((unsigned char*)player,(unsigned char*)weapon,begin,count,countBefore,out,type);
+        }
+        // The second argument of knockback/flinch parts is a damage bonus.
+        // Preserve it while removing the control effect on bosses.
+        if(bossControl)for(int i=0;i<count;++i){
+            auto rec=begin+i*PART_REC_SIZE;auto args=(double*)(rec+PART_REC_ARGS);args[0]=0;
+            if(type==PART_SLOW)args[2]=0;
+        }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {

@@ -123,8 +123,9 @@ static void __fastcall ElPostFrame(void* weapon,void* edx)
 {
     ElPlayer* s=ElState(weapon);if(!s){g_elPostFrame(weapon,edx);return;}
     int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);bool held=(buttons&SF_IN_ATTACK2)!=0;
-    bool pressed=held&&!s->held;s->held=held;
-    if(pressed)ElSecondary(weapon,nullptr);
+    s->held=held;
+    if(held&&!s->charging)ElSecondary(weapon,nullptr);
+    bool wasCharging=s->charging;
     if(s->charging){
         if(!held)ElRelease(*s);
         else{
@@ -134,10 +135,10 @@ static void __fastcall ElPostFrame(void* weapon,void* edx)
             }
         }
     }
-    int mask=s->charging?(SF_IN_ATTACK2|1|8192):SF_IN_ATTACK2;
-    int saved=buttons&mask;buttons&=~mask;
+    int mask=SF_IN_ATTACK2|((held||wasCharging)?(1|8192):0);
+    auto masked=RepairMaskButtons(s->owner.priv,false,mask);
     __try{g_elPostFrame(weapon,edx);}
-    __finally{buttons=(buttons&~mask)|saved;}
+    __finally{RepairRestoreButtons(masked);}
 }
 static float ElDot(V3 a,V3 b){return a.x*b.x+a.y*b.y+a.z*b.z;}
 static V3 ElTurn(V3 from,V3 to,float degrees)
@@ -223,4 +224,27 @@ static void FixElectronIII(DWORD delta)
         VirtualProtect(vt+0x1bc/4,0xe8,old,&old);++installed;
     }
     Log("Electron-III: native shot-count SP award, tap lightning field/orbiting globes and charged homing volley restored on %d tables",installed);
+}
+
+// Give RMB priority in client prediction, including remote clients.
+static WeaponFn g_elClientPost;
+static DWORD g_elClientDelta;
+static void __fastcall ElClientPost(void* weapon,void* edx)
+{
+    auto p=F<unsigned char*>((unsigned char*)weapon,0xd0);
+    int mask=(RepairPredictedButtons(weapon)&SF_IN_ATTACK2)?1:0;
+    auto masked=RepairMaskButtons(p,true,mask);
+    __try{g_elClientPost(weapon,edx);}__finally{RepairRestoreButtons(masked);}
+}
+static void FixElectronIIIClient(HMODULE client)
+{
+    DWORD delta=(DWORD)client-0x1900000;
+    if(g_elClientPost&&g_elClientDelta==delta)return;
+    for(DWORD address:{0x301cee4UL,0x301cb4cUL}){
+        auto vt=(void**)(address+delta);
+        if(!Readable(vt,169*4)||vt[111]!=(void*)(0x21bd310+delta)||vt[167]!=(void*)(0x21bd150+delta)||vt[168]!=(void*)(0x21bd220+delta))continue;
+        DWORD old;if(!VirtualProtect(vt+111,4,PAGE_READWRITE,&old))continue;
+        g_elClientDelta=delta;g_elClientPost=(WeaponFn)vt[111];vt[111]=(void*)ElClientPost;
+        VirtualProtect(vt+111,4,old,&old);
+    }
 }

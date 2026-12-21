@@ -10541,6 +10541,7 @@ static DWORD WINAPI Watcher(LPVOID)
             FixMurasameClient(client);
             FixGnoassClient(client);
             FixKrakenClient(client);
+            FixElectronIIIClient(client);
             FixElectronVIIClient(client);
             FixPrismClient(client);
             FixCoinDartClient(client);

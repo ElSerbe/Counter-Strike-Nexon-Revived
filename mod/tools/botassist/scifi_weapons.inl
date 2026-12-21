@@ -396,6 +396,29 @@ static bool SfHurt(void* e, void* attacker, float damage, int bits)
     }
 }
 
+// Scenario obstacles use ordinary bullet damage even when the attack is a
+// reconstructed skill. Their own TakeDamage handles break animations and HP.
+static bool SfScenarioCombat()
+{
+    int mode=GameMode();return CoopMode()||mode==15||mode==17||mode==48||mode==59;
+}
+static bool SfObstacle(void* e,void* owner)
+{
+    if(!e||e==owner||!SfScenarioCombat())return false;
+    unsigned char* v=nullptr;void** vt=nullptr;
+    return SfCanTake(e,&v,&vt)&&!(F<int>(v,EV_FLAGS)&(FL_CLIENT|FL_MONSTER));
+}
+static bool SfObstacleReach(void* e,V3 at,float radius,void* owner)
+{
+    if(!SfObstacle(e,owner))return false;
+    auto v=Vars(e);
+    V3 lo=F<V3>(v,EV_ABSMIN),hi=F<V3>(v,EV_ABSMAX);
+    V3 nearest={(std::max)(lo.x,(std::min)(hi.x,at.x)),(std::max)(lo.y,(std::min)(hi.y,at.y)),(std::max)(lo.z,(std::min)(hi.z,at.z))};
+    if(Len(nearest-at)>radius)return false;
+    TraceResult tr={};Trace(at,Center(e),owner,0,tr);
+    return tr.flFraction>=1.f || tr.pHit==e;
+}
+
 // the game's blast at `at` (TE_EXPLOSION + RadiusDamage, the attacker unhurt) and a push for the enemies around;
 // returns how many enemies were in reach
 static int SfArea(V3 at, void* attacker, float damage, float radius, float knock, float up, int scale)
@@ -1133,6 +1156,49 @@ static float SfGbMode(void* weapon, int normal, float pvp, float zombie, float s
     return SfProp(weapon, normal, pvp);
 }
 
+struct FvIdentity
+{
+    void* edict = nullptr;
+    void* priv = nullptr;
+    int serial = 0, level = -1;
+};
+
+static FvIdentity FvId(void* e)
+{
+    return { e, e ? PrivateOf(e) : nullptr, e ? *(int*)((unsigned char*)e + 4) : 0, g_nav.level };
+}
+
+static bool FvValid(const FvIdentity& id)
+{
+    return id.level == g_nav.level && id.edict && Readable(id.edict, 8) && *(int*)id.edict == 0 &&
+           *(int*)((unsigned char*)id.edict + 4) == id.serial && PrivateOf(id.edict) == id.priv;
+}
+
+// Native blast damage may skip damageable brushes. Remember their health
+// and apply the bullet-compatible fallback only if RadiusDamage missed them.
+static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=nullptr,
+                      unsigned char* excluded=nullptr,float knock=0,float up=0)
+{
+    struct ObjectHit {FvIdentity id;float health;};
+    std::vector<ObjectHit> objects;
+    auto collect=[&](void* e){
+        if(!SfObstacle(e,player))return;
+        for(const auto& h:objects)if(h.id.edict==e)return;
+        objects.push_back({FvId(e),F<float>(Vars(e),EV_HEALTH)});
+    };
+    if(direct)collect(direct);
+    ForEntitiesNear(at,radius,[&](void* e){
+        if(SfEnemy(e,player)&&knock>0)SfKnock(e,at,knock,up);
+        if(SfObstacleReach(e,at,radius,player))collect(e);
+    });
+    float point[3]={at.x,at.y,at.z};
+    GunBlast(point,Vars(player),damage,radius,0,excluded);
+    for(const auto& h:objects)
+        if(FvValid(h.id)&&SfObstacle(h.id.edict,player)&&
+           F<float>(Vars(h.id.edict),EV_HEALTH)>=h.health)
+            SfHurt(h.id.edict,player,damage,2);
+}
+
 static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, bool burst)
 {
     const int index = SfIndex(player);
@@ -1142,8 +1208,14 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
     if (normalShot)
     {
         const float damage = SfGbMode(weapon, GBP_SHOOT_DMG, 40.0f, 850.0f, 3600.0f);
-        if (!GunBullet(weapon, 0.008f, (int)damage, 3, BULLET_762, hit))
+        TraceResult aimed={};V3 eye=Eye(player),aim=SfAim(player);Trace(eye,eye+aim*8192.f,player,0,aimed);
+        FvIdentity object=SfObstacle(aimed.pHit,player)?FvId(aimed.pHit):FvIdentity{};
+        float objectHealth=FvValid(object)?F<float>(Vars(object.edict),EV_HEALTH):0.f;
+        void* directTarget=nullptr;
+        if (!GunBullet(weapon, 0.008f, (int)damage, 3, BULLET_762, hit,&directTarget))
             return;
+        if(FvValid(object)&&object.edict==directTarget&&SfObstacle(object.edict,player)&&F<float>(Vars(object.edict),EV_HEALTH)>=objectHealth)
+            SfHurt(object.edict,player,damage,2);
         const float now = Now();
         const int smallCount = (std::max)(1, (int)SfProp(weapon, GBP_SHOT_EXP_COUNT, 2.0f));
         const int largeCount = (std::max)(1, (int)SfProp(weapon, GBP_FULL_EXP_COUNT, 10.0f));
@@ -1159,7 +1231,7 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
                                        : SfGbMode(weapon, GBP_SHOT_EXP_DMG, 10.0f, 600.0f, 1800.0f);
             const float radius = large ? SfProp(weapon, GBP_FULL_EXP_RADIUS, 4.0f)
                                        : SfProp(weapon, GBP_SHOT_EXP_RADIUS, 2.0f);
-            GunBlast(hit, Vars(player), damage, radius * SF_METER, 0);
+            SfGbBlast(Vec(hit),player,damage,radius*SF_METER,directTarget);
         }
         if (large) state.shotRun = 0;
     }
@@ -1177,7 +1249,7 @@ static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, b
         const float damage = SfGbMode(weapon, GBP_BURST_DMG, 40.0f, 16800.0f, 78500.0f);
         unsigned char* direct = SfEnemy(tr.pHit, player) ? Vars(tr.pHit) : nullptr;
         const float point[3] = { at.x, at.y, at.z };
-        GunBlast(point, Vars(player), damage, radius, 0, direct);
+        SfGbBlast(at,player,damage,radius,tr.pHit,direct);
         if (direct)
         {
             const float health = F<float>(direct, EV_HEALTH);
@@ -1198,7 +1270,15 @@ static void SfBgMelee(void* player, void* weapon, int swing)
         const float radius = SfProp(weapon, GBP_SWING1_RADIUS, 5.5f) * SF_METER;
         const float damage = SfGbMode(weapon, GBP_SWING1_DMG, 20.0f, 3000.0f, 3000.0f);
         bool hit = false;
+        TraceResult obstacleTrace={};Trace(eye,eye+aim*radius,player,0,obstacleTrace);
+        void* directObject=SfObstacle(obstacleTrace.pHit,player)?obstacleTrace.pHit:nullptr;
+        if(directObject)SfHurt(directObject,player,damage,2);
         ForEntitiesNear(eye, radius, [&](void* enemy) {
+            if(SfObstacle(enemy,player)){
+                if(enemy!=directObject&&SfObstacleReach(enemy,eye,radius,player)&&Len(Center(enemy)-eye)<=radius&&
+                   (Center(enemy).x-eye.x)*aim.x+(Center(enemy).y-eye.y)*aim.y+(Center(enemy).z-eye.z)*aim.z>=0)SfHurt(enemy,player,damage,2);
+                return;
+            }
             if (!SfEnemy(enemy, player)) return;
             const V3 delta = Center(enemy) - eye;
             if (Len(delta) > radius || delta.x * aim.x + delta.y * aim.y + delta.z * aim.z < 0
@@ -1221,7 +1301,7 @@ static void SfBgMelee(void* player, void* weapon, int swing)
     const float radius = SfProp(weapon, GBP_SWING2_RADIUS, 4.0f) * SF_METER;
     const float damage = SfGbMode(weapon, GBP_SWING2_DMG, 5.0f, 2000.0f, 2000.0f);
     const float point[3] = { at.x, at.y, at.z };
-    GunBlast(point, Vars(player), damage, radius, 0);
+    SfGbBlast(at,player,damage,radius,tr.pHit);
     if (SfBlackHoleMode())
     {
         const float holeRange = SfProp(weapon, GBP_HOLE_RANGE, 10.0f) * SF_METER;
@@ -1378,8 +1458,8 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
         if (landed && now < state.crashUntil)
         {
             state.crashUntil = 0;
-            SfArea(Origin(player) - V3{ 0, 0, 20 }, player, state.gbCrashDamage, state.gbCrashRadius,
-                   (std::max)(0.0f, state.gbCrashSide), (std::max)(0.0f, state.gbCrashUp), 0);
+            SfGbBlast(Origin(player) - V3{ 0, 0, 20 }, player, state.gbCrashDamage, state.gbCrashRadius,
+                      nullptr,nullptr,(std::max)(0.0f,state.gbCrashSide),(std::max)(0.0f,state.gbCrashUp));
             state.invulnUntil = now + state.gbCrashGuard;
             if (matching)
                 SfGbEvent(player, weapon, GBEV_CRASH, 0, 0, 0, 0, 3);
@@ -1592,11 +1672,11 @@ static void GbShieldFrame(void* player, SfPlayer& state, float now, float dt)
 
     if (state.shieldBlastPending)
     {
-        SfArea(Origin(player), player,
+        SfGbBlast(Origin(player), player,
                GbShieldPositive(weapon, GBP_SHIELD_DMG + (CoopMode() ? 112 : 56), CoopMode() ? 16000.0f : 6000.0f),
                GbShieldPositive(weapon, GBP_SHIELD_RADIUS, 7.0f) * SF_METER,
-               GbShieldPositive(weapon, GBP_SHIELD_KB + (CoopMode() ? 112 : 56), CoopMode() ? 500.0f : 1700.0f),
-               GbShieldPositive(weapon, GBP_SHIELD_UP + (CoopMode() ? 112 : 56), CoopMode() ? 100.0f : 150.0f), 0);
+               nullptr,nullptr,GbShieldPositive(weapon, GBP_SHIELD_KB + (CoopMode() ? 112 : 56), CoopMode() ? 500.0f : 1700.0f),
+               GbShieldPositive(weapon, GBP_SHIELD_UP + (CoopMode() ? 112 : 56), CoopMode() ? 100.0f : 150.0f));
         SfGbEvent(player, weapon, GBEV_SHIELD, 0, 0, 0, 0, 0);
         state.shieldBlastPending = false;
     }
@@ -1767,6 +1847,7 @@ static void WeaponNetFrame()
                 auto& s=g_bp[index];packet.kind=NetBp;d[0]=BpBody(0,s);d[1]=F<int>(w,0x160);d[2]=F<int>(w,0x1c0);
                 d[3]=(int)((F<float>(w,584)-now)*1000);d[4]=F<int>(w,588);d[5]=(int)((F<float>(w,592)-now)*1000);
                 for(int j=0;j<3;++j)d[6+j]=(int)((F<float>(w,0x134+j*8)-weaponTime)*1000);
+                d[9]=s.animation;d[10]=s.serial;d[11]=(int)((s.animationUntil-now)*1000);d[12]=1;
             }
             else if(FfWeapon(w)){packet.kind=NetFf;d[0]=F<int>(w,0x168);d[1]=F<int>(w,0x174);}
             else if(PmWeapon(w)){packet.kind=NetPm;d[0]=F<int>(w,0x168);}

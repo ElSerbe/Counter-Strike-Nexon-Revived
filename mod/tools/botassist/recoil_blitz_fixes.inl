@@ -278,8 +278,14 @@ static void __fastcall BlitzPost(void* weapon, void* edx)
     const int clip = F<int>(w, BLITZ_CLIP);
     int& buttons = F<int>(Vars(s->owner.edict), SF_EV_BUTTON);
     const bool pressed = (buttons & SF_IN_ATTACK2) != 0;
+    const bool reloadRequested = (buttons & 8192) != 0;
+    if ((wasReloading || reloadRequested) && s->charging) {
+        s->charging=false;s->readyCue=false;s->animation=-1;
+        for(auto sample:{"weapons/backfliphg_charge_start.wav","weapons/backfliphg_charge_idle2.wav"})
+            ((EmitSoundFn)(MP_EMIT_SOUND+g_mpDelta))(s->owner.edict,1,sample,0,0,32,100);
+    }
     const float weaponTime = ((float(__cdecl*)())(0x10657cf0 + g_mpDelta))();
-    if (pressed && !s->pressed && !wasReloading && now >= s->end && F<int>(w, BLITZ_ENERGY) > 0
+    if (pressed && !s->pressed && !wasReloading && !reloadRequested && now >= s->end && F<int>(w, BLITZ_ENERGY) > 0
         && F<float>(w, 0x13c) <= weaponTime) {
         s->charging = true;
         s->readyCue = false;
@@ -301,12 +307,11 @@ static void __fastcall BlitzPost(void* weapon, void* edx)
         }
     }
     const int mask = SF_IN_ATTACK2 | ((s->charging || now < s->end) ? 1 | 8192 : 0);
-    const int saved = buttons & mask;
     const int beforePost = F<int>(w, BLITZ_CLIP);
     if (s->charging) ImTimer(w, 0x144, .2f);
-    buttons &= ~mask;
+    auto masked=RepairMaskButtons(s->owner.priv,false,mask);
     __try { g_blitzPost(weapon, edx); }
-    __finally { buttons = (buttons & ~mask) | saved; }
+    __finally { RepairRestoreButtons(masked); }
     if (!s->charging && (F<int>(w, BLITZ_CLIP) < beforePost || F<int>(w, BLITZ_RELOAD))) s->animation = -1;
     if (wasReloading && !F<int>(w, BLITZ_RELOAD) && F<int>(w, BLITZ_CLIP) > clip) s->ejectionLocked = false;
 }
@@ -396,7 +401,13 @@ static void __fastcall BlitzClientPost(void* weapon, void* edx)
     auto w = (unsigned char*)weapon;
     int& mode = F<int>(w, 0x1c0);
     // The native client observer starts the persistent charge-ready effect in mode 4.
-    if (s && s->charging && s->readyCue) mode = 4;
+    const int predictedButtons=RepairPredictedButtons(weapon);
+    const bool reloading=F<int>(w,BLITZ_RELOAD)!=0||(predictedButtons&8192);
+    static void* reloadWeapon=nullptr;static bool reloadHeld=false;
+    if(reloadWeapon!=weapon){reloadWeapon=weapon;reloadHeld=false;}
+    if(!(predictedButtons&SF_IN_ATTACK2))reloadHeld=false;
+    else if(reloading)reloadHeld=true;
+    if (s && s->charging && s->readyCue && !reloading && !reloadHeld) mode = 4;
     else if (mode == 4) mode = 0;
     if (s) {
         auto authority = (unsigned char*)s->weapon.priv;
@@ -412,7 +423,8 @@ static void __fastcall BlitzClientPost(void* weapon, void* edx)
             }
         }
     }
-    g_blitzClientPost(weapon, edx);
+    auto masked=RepairMaskButtons(F<unsigned char*>(w,0xd0),true,(reloading||reloadHeld)?SF_IN_ATTACK2:0);
+    __try{g_blitzClientPost(weapon,edx);}__finally{RepairRestoreButtons(masked);}
     if (s && BlitzSelected(*s) && s->animation >= 0 && *(int*)(0x3b636f4 + g_blitzClientDelta)
         && (playedPresentation != s->presentation || presentedWeapon != weapon)) {
         if (*(int*)(0x3b6371c + g_blitzClientDelta) != s->animation)
