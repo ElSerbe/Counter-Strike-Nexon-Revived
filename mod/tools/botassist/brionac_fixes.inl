@@ -178,6 +178,29 @@ static void BpUpdate(BpPlayer& s,int buttons)
 {
     void* w=s.weapon.priv;int v=s.variant;float now=Now();BpEnergy(s);
     bool right=(buttons&SF_IN_ATTACK2)!=0,left=(buttons&1)!=0,reload=(buttons&8192)!=0;
+    int& energy=F<int>((unsigned char*)w,0x160);
+    const bool throwInput=reload&&energy>=(int)BpProp(v,4816,25);
+    // A short RMB press is the slash. A held press goes straight into
+    // charging_start, without starting or interrupting the slash sequence.
+    constexpr float holdThreshold=.12f;
+    if(s.phase==2){
+        if(!right&&!throwInput){
+            BpCancel(s);
+            float cycle=(std::max)(BpProp(v,1344,1),40/30.f);
+            BpAnimate(s,6,cycle);
+            SfSound(s.owner.edict,"weapons/divinespear_attack4.wav");
+            s.next=now+cycle;
+            g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
+        }else if(right&&now>=s.chargeStart+holdThreshold&&
+                 !(left&&energy>=(int)BpProp(v,2632,50))&&!throwInput){
+            s.phase=3;s.chargeAnim=1;
+            s.pulse=s.shield=(std::max)(now,s.chargeStart+BpProp(v,1624,.25f));
+            s.loop=now+6/30.f;
+            BpAnimate(s,7,6/30.f);
+            BpChargeEvent(s,2);
+            SfSound(s.owner.edict,"weapons/divinespear_charging_start.wav");
+        }
+    }
     bool charged=s.phase==3&&now>=s.chargeStart+BpProp(v,1624,.25f)+BpProp(v,1680,v?2.8f:3.3f);
     if(s.phase==3){
         // Native event 1 creates the player-attached chrg model: XYZ scale
@@ -186,31 +209,26 @@ static void BpUpdate(BpPlayer& s,int buttons)
         if(now>=s.pulse){BpChargePulse(s);s.pulse=now+(std::max)(.01f,BpProp(v,1792,.25f));}
         // Sequence 8 has STUDIO_LOOPING in all three shipped viewmodels.
         // Enter it once; resending it every .63s resets the model and its FX.
-        if(s.chargeAnim<2&&now>=s.loop){bool starting=s.chargeAnim++==0;BpAnimate(s,starting?7:8,starting?6/30.f:18/30.f);if(starting){BpChargeEvent(s,2);SfSound(s.owner.edict,"weapons/divinespear_charging_start.wav");}s.loop=now+6/30.f;}
+        if(s.chargeAnim==1&&now>=s.loop){s.chargeAnim=2;BpAnimate(s,8,18/30.f);}
         if(charged&&!s.readyFx){s.readyFx=true;BpChargeEvent(s,3);}
         // Keep native WeaponIdle from replacing the held looping sequence.
         ImTimer(w,0x144,1.03f);
         if(!right){
-            bool animated=s.chargeAnim>0;float began=s.chargeStart;BpCancel(s);
+            BpCancel(s);
             if(charged){float delay=BpProp(v,3360,.3f),cycle=BpProp(v,3416,1);BpAnimate(s,9,cycle);SfSound(s.owner.edict,"weapons/divinespear_end_shoot.wav");s.next=now+cycle;s.invuln=now+cycle+BpProp(v,4032,2);g_bpAttacks.push_back({s.owner,s.weapon,v,3,0,now+delay});}
-            else if(animated){BpAnimate(s,10,.23f);SfSound(s.owner.edict,"weapons/divinespear_charging_end.wav");s.next=now+.23f;}else s.next=began+(std::max)(BpProp(v,1344,1),40/30.f);
+            else{BpAnimate(s,10,.23f);SfSound(s.owner.edict,"weapons/divinespear_charging_end.wav");s.next=now+.23f;}
         }
     }
     if(now<s.next){s.buttons=buttons;BpPublish(s);return;}
-    int& energy=F<int>((unsigned char*)w,0x160);
-    if(reload&&energy>=(int)BpProp(v,4816,25)){
+    if(throwInput){
         BpCancel(s);energy-=(int)BpProp(v,4816,25);float cycle=BpProp(v,5992,.75f);BpAnimate(s,12,cycle);s.next=now+cycle;s.invuln=now+cycle+BpProp(v,5936,1.5f);g_bpAttacks.push_back({s.owner,s.weapon,v,4,0,now+BpProp(v,6048,.1f)});
     }else if(left&&right&&energy>=(int)BpProp(v,2632,50)){
         // Create Storm in this input frame, before committing its energy cost.
         if(BpCycloneSpawn({s.owner,s.weapon,v,2,0,now},true)){
             BpCancel(s);energy-=(int)BpProp(v,2632,50);float cycle=BpProp(v,2688,1);BpAnimate(s,11,cycle);SfSound(s.owner.edict,"weapons/divinespear_end_shoot.wav");s.next=now+cycle;s.invuln=now+cycle+BpProp(v,3304,2);
         }
-    }else if(right&&s.phase!=3){
-        BpCancel(s);s.phase=3;s.chargeAnim=0;s.chargeStart=now;s.pulse=now+BpProp(v,1624,.25f);s.loop=now+40/30.f;s.shield=s.loop;
-        // Charging is displayed by the held viewmodel and its native client FX.
-        // The chrg model is not a ground-radius indicator: scaling it by the
-        // damage range creates the giant triangular overlay seen in testing.
-        BpAnimate(s,6,40/30.f);SfSound(s.owner.edict,"weapons/divinespear_attack4.wav");s.next=now+BpProp(v,1624,.25f);g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
+    }else if(right&&s.phase==0){
+        BpCancel(s);s.phase=2;s.chargeAnim=0;s.chargeStart=now;
     }else if(left&&!right&&s.phase!=3){
         if(now-s.lastBasic>1.0f)s.combo=0;int stage=s.combo++%4;static const float delays[]={.2f,.2f,.3f,.3f},cycles[]={.3f,.3f,.4f,.7f};
         float cycle=BpProp(v,728,cycles[stage],stage);BpAnimate(s,stage+1,cycle);s.next=now+cycle;s.lastBasic=now;
@@ -227,7 +245,7 @@ static void __fastcall BpPerFrame(void* helper,void* edx,void* weapon)
 static void BpFrame()
 {
     if(!g_bpInstalled)return;float now=Now();
-    for(auto& s:g_bp){if(!s.weapon.priv)continue;if(!BpOwns(s.owner,s.weapon,s.variant)){BpCancel(s);s=BpPlayer();continue;}BpEnergy(s);if(!BpActive(s.owner,s.weapon,s.variant)&&s.phase==3){BpCancel(s);BpPublish(s);}}
+    for(auto& s:g_bp){if(!s.weapon.priv)continue;if(!BpOwns(s.owner,s.weapon,s.variant)){BpCancel(s);s=BpPlayer();continue;}BpEnergy(s);if(!BpActive(s.owner,s.weapon,s.variant)&&s.phase!=0){BpCancel(s);BpPublish(s);}}
     for(size_t i=0;i<g_bpAttacks.size();){BpAttack a=g_bpAttacks[i];if(now<a.at){++i;continue;}g_bpAttacks.erase(g_bpAttacks.begin()+i);if(a.kind<2)BpMelee(a);else if(a.kind==4)BpSpearSpawn(a);else BpCycloneSpawn(a,a.kind==2);}
     for(size_t i=0;i<g_bpCyclones.size();){BpCyclone& c=g_bpCyclones[i];if(!BpOwns(c.owner,c.weapon,c.variant)||now>=c.until){FvKillFx(c.effect);g_bpCyclones.erase(g_bpCyclones.begin()+i);continue;}
         c.at=c.at+c.velocity*(std::max)(0.0f,now-c.last);c.last=now;PhMove(c.effect,c.at);
