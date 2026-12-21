@@ -275,8 +275,46 @@ static void MatchScoreFrame()
     MePostAsync(L"/api/teamscore", "{\"ct\":" + std::to_string(a) + ",\"t\":" + std::to_string(b) + ",\"teams\":" + teams + "}");
 }
 
+// ---- who is first of the match, in every mode: the server knows the people's kills but not the bots', so with one person in
+// the room "finish first" (medals, orders) never counted (#267). {"first":"<name>"}: the person with more kills than anyone
+// else, "" when a bot has as many. pev->frags, what the scoreboard shows.
+static void FirstPlaceFrame()
+{
+    static int level = -1;
+    static std::string last = "\x01";
+    static float next = 0, resend = 0;
+    float now = Now();
+    int lv = CheckClock();
+    if (lv != level)
+        level = lv, last = "\x01", next = resend = 0;
+    if (now < next && next - now <= 1.0f)
+        return;
+    next = now + 1.0f;
+    float best = 0;
+    int count = 0, people = 0;
+    void* first = nullptr;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || (TeamOf(e) != 1 && TeamOf(e) != 2))
+            return;
+        people++;
+        float f = F<float>(Vars(e), ME_EV_FRAGS);
+        if (f > best)
+            best = f, count = 1, first = e;
+        else if (f == best)
+            count++;
+    });
+    const char* name = people > 1 && count == 1 ? MePersonName(first) : nullptr;
+    std::string is = name ? name : "";
+    if (is == last && now < resend && resend - now <= 30.0f)
+        return;
+    resend = now + 30.0f;
+    last = is;
+    MePostAsync(L"/api/teamscore", "{\"first\":" + MeJsonString(is.c_str()) + "}");
+}
+
 static void MatchEventsFrame()
 {
+    FirstPlaceFrame();
     SoccerScoreFrame();
     MatchScoreFrame();
     BombFrame();

@@ -45,14 +45,14 @@ namespace CsnzLauncher
             return t > 0 && t < 4102444800 ? new DateTime(1970, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddSeconds(t).ToLocalTime() : default;
         }
 
-        // the mods of the space, the last changed first
+        // the mods of the space, the last changed first (GameBanana's "LatestUpdated" leaves out the ones that never had an update: a new mod)
         public static async Task<List<Catalog.Entry>> Fetch()
         {
             var all = new List<Catalog.Entry>();
             using (var c = Catalog.Client(TimeSpan.FromSeconds(20)))
                 for (int page = 1; page <= Pages; page++)
                 {
-                    var top = await Ask(c, "Mod/Index?_nPerpage=" + PerPage + "&_nPage=" + page + "&_sSort=Generic_LatestUpdated&_aFilters%5BGeneric_Game%5D=" + Game) as Dictionary<string, object>;
+                    var top = await Ask(c, "Mod/Index?_nPerpage=" + PerPage + "&_nPage=" + page + "&_sSort=Generic_NewAndUpdated&_aFilters%5BGeneric_Game%5D=" + Game) as Dictionary<string, object>;
                     if (top == null || !top.ContainsKey("_aRecords"))
                         throw new Exception("GameBanana: _aRecords");
                     var rows = Rows(top["_aRecords"]).Where(r => Catalog.Num(r, "_idRow") > 0).ToList();

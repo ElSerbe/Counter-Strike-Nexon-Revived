@@ -215,9 +215,21 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
         for (auto& ch : n)
             ch = ch == '\\' ? '/' : (char)tolower((unsigned char)ch);
         auto it = g_fileSwaps.find(n);
+        for (const char* root : { "models/", "sprites/", "sound/", "gfx/" }) // (asked for with a folder before it)
+        {
+            size_t at = it == g_fileSwaps.end() ? n.rfind(root) : 0;
+            if (at != std::string::npos && at > 0 && (n[at - 1] == '/' || n[at - 1] == '.'))
+                it = g_fileSwaps.find(n.substr(at));
+        }
         if (it != g_fileSwaps.end())
-            if (void* o = g_fsOpen(self, edx, it->second.c_str(), options, pathID))
+        {
+            void* o = g_fsOpen(self, edx, it->second.c_str(), options, pathID);
+            static int told = 0;
+            if (told++ < 60)
+                Log("mods: %s: %s %s", name, it->second.c_str(), o ? "in its place" : "couldn't be opened, the game's own is shown");
+            if (o)
                 return o;
+        }
     }
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {

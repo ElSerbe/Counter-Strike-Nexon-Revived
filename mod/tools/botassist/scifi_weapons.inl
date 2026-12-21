@@ -58,6 +58,7 @@ struct SfPlayer
     void* gbChargeWeapon = nullptr;
     void* gbSwingWeapon = nullptr;
     void* gbCrashWeapon = nullptr;
+    float gbLandedAt = 0; // the Crash is over here and the game still has it going since then
     int gbSwing = 0;
     bool gbCrashAirborne = false;
     float gbCrashDamage = 0, gbCrashRadius = 0, gbCrashSide = 0, gbCrashUp = 0, gbCrashGuard = 0;
@@ -1094,7 +1095,7 @@ enum
     GBP_SHIELD_COOLDOWN_Z = 0x2610, GBP_SHIELD_COOLDOWN_S = 0x2648, GBP_SHIELD_GOD_TIME = 0x2680,
     GBP_SHIELD_DMG = 0x26b8, GBP_SHIELD_RADIUS = 0x2760, GBP_SHIELD_KB = 0x2798, GBP_SHIELD_UP = 0x2840
 };
-static const int WPN_GB_SPECIAL = 0x168, WPN_GB_CRASH = 0x178;
+static const int WPN_GB_SPECIAL = 0x168, WPN_GB_CRASH = 0x178, WPN_GB_POWER_LEFT = 0x1cc;
 
 // The Giga Break's effects are client.dll's own: its event handler (0x2564420, event_args +0x30 fparam1, +0x40 bparam1,
 // +0x44 bparam2 = which effect) plays them with the game's sprites, models and sounds: 0 the basic shot (beamgun-1,
@@ -1403,7 +1404,29 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
     }
 
     auto w = (unsigned char*)weapon;
-    // Alpha and Beta expiry use the engine's absolute weapon-clock deadline.
+    // The game ends an Overflow (and a Crash) only in WeaponIdle (0x10ba18c0, 0x10baba70), which doesn't run while a button
+    // is held, and its SecondaryAttack (0x10ba0ff0) does nothing while the state is Overflow with no time left. So a Crash just
+    // before the end left the right click dead and the gauge still until a shot (#273). Its times count down to 0 (the weapon
+    // clock 0x10657cf0 is always 0): with none left and no Crash going, the Overflow is over.
+    if (F<int>(w, WPN_GB_CRASH) && !state.crashUntil)
+    {
+        if (!state.gbLandedAt || now < state.gbLandedAt)
+            state.gbLandedAt = now;
+        else if (now - state.gbLandedAt > 1.0f)
+            F<int>(w, WPN_GB_CRASH) = 0;
+    }
+    else
+        state.gbLandedAt = 0;
+    const int overflow = F<int>(w, WPN_STATE_GB);
+    if ((overflow == 1 || overflow == 2) && !F<int>(w, WPN_GB_CRASH) && F<float>(w, WPN_GB_POWER_LEFT) < 0.0f)
+    {
+        using SendAnim = void(__fastcall*)(void*, void*, int, int);
+        reinterpret_cast<SendAnim>(F<void**>(w, 0)[0x294 / sizeof(void*)])(w, nullptr, 7, 0); // as the game does
+        F<int>(w, WPN_STATE_GB) = 0;
+        static int told = 0;
+        if (told++ < 10)
+            Log("Giga Break: the Overflow ran out (state %d), back to normal", overflow);
+    }
     if (!F<int>(w, WPN_STATE_GB))
     {
         const int capacity = (std::max)(0, (int)SfProp(weapon, GBP_CLIP2_TOTAL, 100.0f));

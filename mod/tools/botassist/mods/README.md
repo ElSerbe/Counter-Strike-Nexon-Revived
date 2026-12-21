@@ -17,7 +17,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 | --- | --- |
 | a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set |
 | a knife | a melee weapon |
-| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; `"class": "sas"` picks another |
+| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Phoenix, Arctic, Militia; Urban, GSG-9, SAS, Spetsnaz). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it. The menu of the match still writes the class's own name |
 | an accessory | a costume for the head, the back or the pelvis (`place`) |
 | a pet with a `shot` | a weapon of the Equipment: buying it calls it to you, for free |
 | a pet without one | a pet costume |

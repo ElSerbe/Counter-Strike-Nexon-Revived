@@ -103,6 +103,14 @@ namespace CsnzLauncher
                 }
                 found[i.Kind + ":" + i.Id] = i;
             }
+            // a character with no "class" goes on one of these, a different one each while there are: the game tells them apart in
+            // a match only by the class (#272)
+            var bodies = new Dictionary<string, int[]>
+            {
+                { "t", new[] { 42, 40, 41, 43, 44 } }, { "ct", new[] { 51, 49, 50, 52, 53 } }, // Leet..., GIGN...
+                { "t female", new[] { 155, 153, 154, 433 } }, { "ct female", new[] { 151, 152, 419 } }, // Yuri..., Natasha...
+            };
+            var given = bodies.Keys.ToDictionary(k => k, k => 0);
             foreach (var m in mods.OrderBy(m => Path.GetFileName(m.Folder), StringComparer.Ordinal))
             {
                 foreach (var d in Entries(m, "weapons"))
@@ -120,7 +128,10 @@ namespace CsnzLauncher
                 {
                     var team = Str(d, "team", 10).ToLowerInvariant();
                     if (!classes.TryGetValue(Str(d, "class", 40).ToLowerInvariant(), out int item))
-                        item = team == "t" || team == "terrorist" || team == "terrorists" ? 42 : 51; // Leet, GIGN
+                    {
+                        var body = (team == "t" || team == "terrorist" || team == "terrorists" ? "t" : "ct") + (Str(d, "hands", 10).ToLowerInvariant() == "female" ? " female" : "");
+                        item = bodies[body][given[body]++ % bodies[body].Length];
+                    }
                     Add(m, d, new ItemInfo { Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)) });
                 }
                 foreach (var d in Entries(m, "accessories"))

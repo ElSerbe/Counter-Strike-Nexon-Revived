@@ -329,7 +329,7 @@ static void MiHookMenu()
 }
 
 // ---- what the players have on in their inventory
-static std::map<std::string, std::vector<int>> g_miWorn; // by name
+static std::map<std::string, std::vector<int>> g_miWorn, g_miOrder; // by name
 static std::string g_miReply;
 static volatile LONG g_miAsk = 0; // 0 idle, 1 asking, 2 answered
 
@@ -363,7 +363,9 @@ static bool MiCharacterWaits(const ClPlayer& p, unsigned char* pl)
     return *(int*)(pl + 0x6c) == m->team && cls != m->cls && cls != m->base && cls != m->item;
 }
 
-static void MiDress(ClPlayer& p, int i, const std::vector<int>& items)
+// `order`: the mods' characters in the player's class order. The game knows a class only by its number, a mod's character has
+// the one of the class it's on: picking that class in the match is picking the character (#272)
+static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std::vector<int>& order, unsigned char* pl)
 {
     int on[CL_KINDS] = {};
     const MiItem* knife = nullptr;
@@ -376,6 +378,16 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items)
             else if (k >= 0)
                 on[k] = n;
         }
+    const MiItem* main = on[CL_CHARACTER] ? MiFind(on[CL_CHARACTER]) : nullptr;
+    int team = pl ? *(int*)(pl + 0x6c) : 0, cls = pl ? *(int*)(pl + 0xcd4) : 0;
+    if (pl && !(main && main->team == team && main->cls == cls))
+        for (int n : order)
+            if (const MiItem* m = MiFind(n))
+                if (m->kind == "character" && m->team == team && m->cls == cls)
+                {
+                    on[CL_CHARACTER] = n;
+                    break;
+                }
     for (int k = 0; k < CL_KINDS; k++)
     {
         if (on[k] == p.worn[k])
@@ -422,12 +434,16 @@ static void MiFrame()
             if (const Jv* list = root.get("players"))
             {
                 g_miWorn.clear();
+                g_miOrder.clear();
                 for (auto& j : list->a)
                 {
                     std::vector<int>& items = g_miWorn[j.str("name")];
                     if (const Jv* a = j.get("items"))
                         for (auto& n : a->a)
                             items.push_back((int)n.n);
+                    if (const Jv* a = j.get("classes"))
+                        for (auto& n : a->a)
+                            g_miOrder[j.str("name")].push_back((int)n.n);
                 }
             }
         InterlockedExchange(&g_miAsk, 0);
@@ -449,7 +465,10 @@ static void MiFrame()
         if (worn == g_miWorn.end())
             unknown = true;
         else
-            MiDress(g_clPlayers[i], i, worn->second);
+        {
+            unsigned char* pl = (unsigned char*)PrivateOf(e);
+            MiDress(g_clPlayers[i], i, worn->second, g_miOrder[name], pl && Readable(pl, 0x2170) ? pl : nullptr);
+        }
     }
     if (g_miAsk == 0 && now >= askAt)
     {
