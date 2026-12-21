@@ -46,6 +46,7 @@ static void DehTraceDamage(void* enemy,void* owner,float damage,V3 direction,Tra
     // V3 is passed by value: the original caller reserves 12 stack bytes.
     typedef int(__fastcall* NativeTraceFn)(void*,void*,void*,float,V3,TraceResult*,int,int);
     auto previousSource=g_partDamageSource;
+    if(!weapon) weapon=CustomActiveItem((unsigned char*)PrivateOf(owner));
     if(weapon && Readable((unsigned char*)weapon+WPN_PLAYER,4) &&
        F<void*>((unsigned char*)weapon,WPN_PLAYER)==PrivateOf(owner))
         g_partDamageSource={PrivateOf(owner),weapon};

@@ -376,6 +376,23 @@ static void SafeUmAfterDamage(void* victim,void* attacker,float before);
 
 static float SafeGncBeforeDamage(void* victim,float damage);
 
+// Calculate the damage part bonus before entering the game's damage callback.
+// The two native collectors skip only damage records during this one hit, so
+// the same bonuses cannot be applied twice. Other part effects stay native.
+static int PartRepairTakeDamage(TakeDamageFn fn, void* self, void* edx, void* inflictor,
+                                void* attacker, float damage, int bits, int extra)
+{
+    void* applied = nullptr;
+    damage = PartRepairDamage(attacker, inflictor, damage, bits, g_fvApplying, &applied);
+    void* previous = g_partAppliedPlayer;
+    if (applied) g_partAppliedPlayer = applied;
+    __try
+    {
+        return fn(self, edx, inflictor, attacker, damage, bits, extra);
+    }
+    __finally { g_partAppliedPlayer = previous; }
+}
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
@@ -423,7 +440,9 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     V3 motion = preserveMotion ? F<V3>(victimVars, EV_VELOCITY) : V3{};
     if (victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT))
         finalDamage = CombatMoraleDamage((unsigned char*)attacker, finalDamage, bits);
-    int result = it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
+    int result = victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT) ?
+        PartRepairTakeDamage(it->second, self, edx, inflictor, attacker, finalDamage, bits, extra) :
+        it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
     if (preserveMotion && FvValid(boss) && Alive(boss.edict))
         F<V3>(Vars(boss.edict), EV_VELOCITY) = motion;
     SafeUmAfterDamage(self, attacker, umBefore);
@@ -447,7 +466,7 @@ static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflicto
     damage = CombatMoraleDamage((unsigned char*)attacker, damage, bits);
     if (SafeGbShieldBlocks(self, attacker, damage, false))
         return 0;
-    return g_gbNativePlayerDamage(self, edx, inflictor, attacker, damage, bits, extra);
+    return PartRepairTakeDamage(g_gbNativePlayerDamage, self, edx, inflictor, attacker, damage, bits, extra);
 }
 
 static void GbInstallNativeDamage()
