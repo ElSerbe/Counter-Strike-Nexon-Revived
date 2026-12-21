@@ -80,6 +80,7 @@ static void HgLaunch(void* w,int type)
     shot.until=Now()+(type?HgMode(w,2576,1.5f,3,1.5f):HgProp(w,448,3));
     shot.damage=type?HgMode(w,3416,25,21800,4400):HgMode(w,504,60,22858,6200);
     shot.hitDamage=HgMode(w,3248,20,1500,1400);
+    if(type==2){shot.damage*=3.f;shot.hitDamage*=3.f;}
     shot.radius=type?HgMode(w,3640,1,2.5f,3):HgMode(w,2016,2,4,2);shot.radius*=SF_METER;
     shot.slowTime=type?HgMode(w,3864,0,1,1):HgMode(w,1680,0,2,1);
     shot.slowSpeed=type?HgMode(w,4032,0,130,130):HgMode(w,1848,30,130,130);
@@ -163,13 +164,38 @@ static float HgDistance(V3 at,V3 from,V3 to)
     float t=square>.001f?(v.x*d.x+v.y*d.y+v.z*d.z)/square:0;t=(std::max)(0.f,(std::min)(1.f,t));
     return Len(at-(from+d*t));
 }
+static void HgDamage(const HgShot& shot,void* enemy,float damage)
+{
+    if(!shot.type){FvDeal(enemy,shot.owner.edict,damage);return;}
+    if(!FvValid(shot.owner)||!SfEnemy(enemy,shot.owner.edict)||damage<=0)return;
+    auto target=FvId(enemy);
+    void* rules=*(void**)(0x121cac30+g_mpDelta);
+    auto table=rules&&Readable(rules,4)?*(void***)rules:nullptr;
+    // The native floating-damage helper builds message 0xce and checks
+    // target eligibility. Use its verified game-rules slot.
+    const int slot=0x3f0/4;
+    if(!target.priv||!shot.owner.priv||!table||!Readable(table+slot,4)||!table[slot]){
+        FvDeal(enemy,shot.owner.edict,damage);return;
+    }
+    float before=F<float>(Vars(enemy),EV_HEALTH);
+    // Suppress the automatic number for this hit. Publish the applied damage
+    // ourselves once, so a piercing hit and its later explosion both report.
+    FvDeal(enemy,shot.owner.edict,damage,true);
+    if(!FvValid(target)||!FvValid(shot.owner))return;
+    float dealt=before-(std::max)(0.f,F<float>(Vars(enemy),EV_HEALTH));
+    if(dealt<=0)return;
+    SfDmgInfo info;SfFillDmgInfo(info);
+    int bits=0x1000000;
+    using SendDamage=void(__fastcall*)(void*,void*,void*,void*,float,int*,SfDmgInfo*);
+    ((SendDamage)table[slot])(rules,nullptr,shot.owner.priv,target.priv,dealt,&bits,&info);
+}
 static void HgExplode(HgShot& shot)
 {
     FvKillFx(shot.fx);HgFx(shot.at,shot.tier,shot.type,true,shot.scale,20.f/30);
     SfFxSpawn(shot.at,nullptr,shot.type?"weapons/huntgrenade_shootB_exp.wav":"weapons/huntgrenade_shootA_exp.wav",.7f);
     ForEntitiesNear(shot.at,shot.radius,[&](void* enemy){
         if(!SfEnemy(enemy,shot.owner.edict)||(!shot.walls&&!FvSight(shot.at,enemy,shot.owner.edict)))return;
-        FvDeal(enemy,shot.owner.edict,shot.damage);
+        HgDamage(shot,enemy,shot.damage);
         if(Alive(enemy)){FvSlowEnemy(enemy,shot.slowTime,shot.slowSpeed);if(shot.knock>0)SfKnock(enemy,shot.at,shot.knock,0);}
     });
 }
@@ -216,7 +242,7 @@ static void HgFrame()
         {
             void* enemy=candidate.second;
             shot.hits.push_back(FvId(enemy));hit=true;
-            if(shot.type)FvDeal(enemy,shot.owner.edict,shot.hitDamage);
+            if(shot.type)HgDamage(shot,enemy,shot.hitDamage);
             if(!shot.type||(int)shot.hits.size()>=shot.penetration)
             {
                 V3 travel=to-from,d=Center(enemy)-from;float square=travel.x*travel.x+travel.y*travel.y+travel.z*travel.z;
@@ -244,7 +270,7 @@ static void FixThunderFlash(DWORD delta)
         g_hgPrimary=(WeaponFn)vt[167];g_hgSecondary=(WeaponFn)vt[168];g_hgPost=(WeaponFn)vt[111];
         vt[167]=(void*)HgPrimary;vt[168]=(void*)HgSecondary;vt[111]=(void*)HgPost;VirtualProtect(vt+111,58*4,old,&old);++count;
     }
-    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks, II–III tap-only and IV–VI charged and uncharged release on %d tables; native tier properties/recharge retained",count);
+    g_hgInstalled=count>0;Log("Thunder Flash I-VI: projectile attacks, II–III tap-only and IV–VI charged and uncharged release on %d tables; charged damage x3 and native overhead hit numbers",count);
 }
 static WeaponFn g_hgcThink=nullptr,g_hgcSecondary=nullptr,g_hgcPost=nullptr,g_hgcPrimary=nullptr;static DWORD g_hgcDelta=0;
 static void* g_hgcTapWeapon=nullptr;

@@ -161,7 +161,7 @@ static bool FvSight(V3 from, void* enemy, void* owner)
 
 // No second bullet: direct additional effects use the victim's real TakeDamage
 // vfunc. Suppress passive recursion while the damage/balance hooks run.
-static void FvDeal(void* enemy, void* owner, float damage)
+static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead)
 {
     if (!SfEnemy(enemy, owner) || damage <= 0)
         return;
@@ -173,6 +173,8 @@ static void FvDeal(void* enemy, void* owner, float damage)
     // Player::TakeDamage reads options+0x1e at 0x114d70bb unconditionally.
     // A zero argument was therefore aborting every special hit on a player.
     DWORD damageOptions[8] = { 0, 1, 0, 0, 0x01010000, 0x00000100, 0, 0 };
+    // The native overhead damage sender skips when options byte +0x1c is set.
+    if (hideOverhead) damageOptions[7] = 1;
     bool applying = g_fvApplying;
     g_fvApplying = true;
     __try
@@ -183,6 +185,11 @@ static void FvDeal(void* enemy, void* owner, float damage)
     {
         g_fvApplying = applying;
     }
+}
+
+static void FvDeal(void* enemy, void* owner, float damage)
+{
+    FvDeal(enemy, owner, damage, false);
 }
 
 static void FvSlowEnemy(void* enemy, float duration, float speed, float gravity = 0, float delay = 0)
