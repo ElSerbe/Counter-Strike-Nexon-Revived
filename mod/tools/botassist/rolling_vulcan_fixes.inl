@@ -40,7 +40,7 @@ static void RvBlast(void* owner,void* w,V3 at,int level)
     float damage=ElMode(w,full?2128:1848,25,full?5600:2960,full?2100:1000);
     ForEntitiesNear(at,radius,[&](void* enemy){
         if(!SfEnemy(enemy,owner) || !RvInRadius(enemy,at,radius) || !FvSight(at,enemy,owner))return;
-        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,w);
         if(!Alive(enemy))return;
         FvSlowEnemy(enemy,SfProp(w,full?2352:2072,full?2:1),SfProp(w,full?2296:2016,full?140:150));
         if(full && (CoopMode() || ZombieMode(GameMode()) || GameMode()==MODE_TRAINING)){

@@ -7,7 +7,7 @@ struct DrImpact
     FvIdentity target;V3 at,offset;float delay,damage,radius,scale,kickSide,kickUp;
 };
 struct DrCapture {void* weapon;FvIdentity owner;int clip;std::vector<DrImpact>* hits;};
-struct DrBurst {FvIdentity owner,target;V3 at,offset;float when,damage,radius,scale,kickSide,kickUp;};
+struct DrBurst {FvIdentity owner,weapon,target;V3 at,offset;float when,damage,radius,scale,kickSide,kickUp;};
 static __declspec(thread) DrCapture* g_drCapture=nullptr;
 static WeaponFn g_drPrimary=nullptr;
 static TraceLineFn g_drTrace=nullptr;
@@ -57,7 +57,7 @@ static void __fastcall DrPrimary(void* w,void* edx)
     DrCapture cap={w,FvId(owner),F<int>((unsigned char*)w,WPN_CLIP),&hits};
     DrRunPrimary(w,edx,&cap);
     if(F<int>((unsigned char*)w,WPN_CLIP)>=cap.clip)return;
-    for(auto& hit:hits)g_drBursts.push_back({cap.owner,hit.target,hit.at,hit.offset,
+    for(auto& hit:hits)g_drBursts.push_back({cap.owner,TmWeaponId(cap.weapon),hit.target,hit.at,hit.offset,
         Now()+hit.delay,hit.damage,hit.radius,hit.scale,hit.kickSide,hit.kickUp});
 }
 static void DrPrecache(PrecacheFn model,PrecacheFn sound)
@@ -87,7 +87,7 @@ static void DrFrame()
         DrEffect(at,burst.scale);
         ForEntitiesNear(at,burst.radius,[&](void* enemy){
             if(!SfEnemy(enemy,burst.owner.edict)||!FvSight(at,enemy,burst.owner.edict))return;
-            FvDeal(enemy,burst.owner.edict,burst.damage);
+            FvDeal(enemy,burst.owner.edict,burst.damage,false,FvValid(burst.weapon)?burst.weapon.priv:nullptr);
             if(Alive(enemy)&&(burst.kickSide>0||burst.kickUp>0))SfKnock(enemy,at,burst.kickSide,burst.kickUp);
         });
     }

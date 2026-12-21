@@ -95,10 +95,9 @@ static int PartWeaponPacked(unsigned char* w)
     auto a = g_partGradeById.find(id);
     if (a != g_partGradeById.end())
         return a->second;
-    auto b = g_partGradeByInGame.find(id);
-    if (b != g_partGradeByInGame.end())
-        return b->second;
-    unsigned char* pev = Readable(w + 4, 4) ? *(unsigned char**)(w + 4) : nullptr;
+    // Training-room weapons can have no inventory item ID. The native
+    // CBaseEntity entvars pointer is at +8, including reconstructed guns.
+    unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
     const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
     if (cls && !strncmp(cls, "weapon_", 7))
     {
@@ -106,6 +105,10 @@ static int PartWeaponPacked(unsigned char* w)
         if (c != g_partGradeByRes.end())
             return c->second;
     }
+    int ingame = Readable(w + 0xe4, 4) ? F<int>(w, 0xe4) : 0;
+    auto b = g_partGradeByInGame.find(ingame ? ingame : id);
+    if (b != g_partGradeByInGame.end())
+        return b->second;
     return -1;
 }
 
@@ -123,13 +126,50 @@ static bool PartHas(unsigned char* w, int part)
 
 static unsigned char* PartEntityOfHandle(unsigned char* handle)
 {
-    if (!Readable(handle, 4))
-        return nullptr;
-    void* edict = *(void**)handle;
-    if (!edict || !Readable(edict, 8) || !*(int*)((unsigned char*)edict + 4))
-        return nullptr;
-    return (unsigned char*)PrivateOf(edict);
+    return Readable(handle, 8) ? ItemHandle(handle) : nullptr;
 }
+
+// The native TakeDamage morale branch only accepts DMG_BULLET, and skips
+// knife attacks. Apply the same native game-rules bonus to reconstructed
+// damage that would otherwise bypass it; ordinary firearm damage stays native.
+static float CombatMoraleDamage(unsigned char* attackerPev, float damage, int bits)
+{
+    if (!(bits & (2 | 4 | 64 | 0x1000000)) || damage <= 0 || !attackerPev || !Readable(attackerPev + EV_FLAGS, 4) ||
+        !(F<int>(attackerPev, EV_FLAGS) & FL_CLIENT)) return damage;
+    __try
+    {
+        void* edict = F<void*>(attackerPev, EV_CONTAINING_ENTITY);
+        auto player = edict ? (unsigned char*)PrivateOf(edict) : nullptr;
+        if (!player || !Readable(player + 0x2166, 1) || player[0x2166]) return damage;
+        if (bits & 2)
+        {
+            auto weapon = PartEntityOfHandle(player + PL_ACTIVE_HANDLE);
+            if (!weapon || !Readable(weapon + 0xe4, 4)) return damage;
+            auto table = *(void***)weapon;
+            using IsKnife = bool(__fastcall*)(void*, void*);
+            bool knife = F<int>(weapon, 0xe4) == 29;
+            if (!knife && Readable(table + 0x234/4, 4) && table[0x234/4])
+                knife = ((IsKnife)table[0x234/4])(weapon, nullptr) != 0;
+            if (!knife) return damage;
+        }
+        void* rules = *(void**)(0x121cac30 + g_mpDelta);
+        auto table = rules && Readable(rules, 4) ? *(void***)rules : nullptr;
+        if (!table || !Readable(table + 0x298/4, 8)) return damage;
+        using Eligible = bool(__fastcall*)(void*, void*, void*);
+        using Bonus = float(__fastcall*)(void*, void*, void*);
+        if (!table[0x298/4] || !table[0x29c/4] ||
+            !((Eligible)table[0x298/4])(rules, nullptr, player)) return damage;
+        float bonus = ((Bonus)table[0x29c/4])(rules, nullptr, player);
+        if (std::isfinite(bonus) && bonus > 0.f) return damage * (1.f + bonus);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return damage;
+}
+
+// A delayed reconstructed projectile can hit after its shooter switches
+// weapons. The active parts still belong to the weapon that fired it.
+struct PartDamageSource { void* player; void* weapon; };
+static thread_local PartDamageSource g_partDamageSource = {};
 
 // the carried weapon with this part (the active one first)
 static unsigned char* PartFindWeapon(unsigned char* player, int part)
@@ -356,11 +396,15 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
 
 static void __fastcall PartActiveHook(void* player, void* edx, void* out, int type, void* weapon)
 {
+    if (g_partDamageSource.player == player && g_partDamageSource.weapon)
+        weapon = g_partDamageSource.weapon;
     PartCollect(g_partActiveTramp, false, player, out, type, weapon);
 }
 
 static void __fastcall PartPassiveHook(void* player, void* edx, void* out, int type, void* weapon)
 {
+    if (weapon && g_partDamageSource.player == player && g_partDamageSource.weapon)
+        weapon = g_partDamageSource.weapon;
     PartCollect(g_partPassiveTramp, true, player, out, type, weapon);
 }
 

@@ -83,7 +83,7 @@ static void El7Frame(){
   void* w=f.weapon.priv;float fade=KraProp(w,f.mini?4644:3412,.125f);if(FvValid(f.fx))F<float>(Vars(f.fx.edict),SF_EV_RENDERAMT)=KraProp(w,f.mini?4476:3244,200)*(std::min)(1.f,(f.until-now)/(std::max)(.01f,fade));
   if(now>=f.nextTick){float tick=(std::max)(.01f,KraProp(w,f.mini?4140:2908,.3f));f.nextTick=now+tick;float radius=KraProp(w,f.mini?4420:3188,f.mini?2.f:6.f)*SF_METER,height=KraProp(w,f.mini?4364:3132,6)*SF_METER;
    ForEntitiesNear(f.at,radius+height+64,[&](void* enemy){if(!SfEnemy(enemy,f.owner.edict))return;V3 d=Center(enemy)-f.at;float flat=sqrtf(d.x*d.x+d.y*d.y);if(flat>radius||d.z< -16||d.z>height||!FvSight(f.at+V3{0,0,12},enemy,f.owner.edict))return;
-    float damage=KraMode(w,f.mini?3972:2740)*f.damageScale;DhBlood(enemy,f.owner.edict,damage);FvDeal(enemy,f.owner.edict,damage);if(Alive(enemy))FvSlowEnemy(enemy,tick+.05f,KraProp(w,f.mini?4196:2964,150),KraProp(w,f.mini?4252:3020,1));
+    float damage=KraMode(w,f.mini?3972:2740)*f.damageScale;DhBlood(enemy,f.owner.edict,damage);FvDeal(enemy,f.owner.edict,damage,false,w);if(Alive(enemy))FvSlowEnemy(enemy,tick+.05f,KraProp(w,f.mini?4196:2964,150),KraProp(w,f.mini?4252:3020,1));
    });
   }++i;
  }

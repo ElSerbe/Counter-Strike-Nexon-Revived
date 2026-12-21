@@ -93,7 +93,7 @@ static void AcGuided(AcPlayer& s)
     int count=0;for(auto& entry:targets){if(count>=cap)break;if(!FvValid(entry.second)||!SfEnemy(entry.second.edict,owner))continue;
         void* target=entry.second.edict;V3 at=Center(target);AcPublishVisual(s,target,at);float damage=AcMode(w,280,24,1000,3000);
         TraceResult tr={};Trace(eye,at,owner,0,tr);
-        if(tr.pHit==target)DehTraceDamage(target,owner,damage,aim,tr,false);else{DhBlood(target,owner,damage);FvDeal(target,owner,damage);}++count;
+        if(tr.pHit==target)DehTraceDamage(target,owner,damage,aim,tr,false);else{DhBlood(target,owner,damage);FvDeal(target,owner,damage,false,w);}++count;
     }
     if(!count){TraceResult tr={};Trace(eye,eye+aim*range,owner,0,tr);AcPublishVisual(s,nullptr,Vec(tr.vecEndPos));}
 }
@@ -146,7 +146,7 @@ static void AcMissileHit(AcMissile& m,V3 from,V3 to)
         if(!SfEnemy(enemy,m.owner.edict))return;for(auto& h:m.hits)if(FvValid(h)&&h.edict==enemy)return;
         V3 delta=Center(enemy)-from;float t=length>.001f?(delta.x*segment.x+delta.y*segment.y+delta.z*segment.z)/length:0;t=(std::max)(0.0f,(std::min)(1.0f,t));V3 nearest=from+segment*t;
         if(!RvInRadius(enemy,nearest,radius)||!FvSight(nearest,enemy,m.owner.edict))return;
-        m.hits.push_back(FvId(enemy));float damage=AcMode(w,1792,31,9800,28000);DhBlood(enemy,m.owner.edict,damage);FvDeal(enemy,m.owner.edict,damage);
+        m.hits.push_back(FvId(enemy));float damage=AcMode(w,1792,31,9800,28000);DhBlood(enemy,m.owner.edict,damage);FvDeal(enemy,m.owner.edict,damage,false,w);
         if(Alive(enemy)){float xy=AcMode(w,2072,0,1100,500),up=AcMode(w,2240,0,0,0);if(xy>0||up>0)SfKnock(enemy,nearest,xy,up);
             float time=AcMode(w,2408,0,2,2);if(time>0)FvSlowEnemy(enemy,time,AcMode(w,2576,0,150,150));}
     });

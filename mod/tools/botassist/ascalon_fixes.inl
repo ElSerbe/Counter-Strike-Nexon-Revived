@@ -158,11 +158,11 @@ static void SboNativeHit(void* owner)
     int message=*(int*)(0x121d2988+g_mpDelta);if(message<=0)return;
     g_MessageBegin(1,message,nullptr,owner);g_WriteByte(77);g_MessageEnd();
 }
-static void SboDamage(void* enemy,void* owner,float damage)
+static void SboDamage(void* enemy,void* owner,float damage, void* weapon)
 {
     if(damage<=0||!SfEnemy(enemy,owner))return;
     float before=F<float>(Vars(enemy),EV_HEALTH);
-    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
     if(F<float>(Vars(enemy),EV_HEALTH)<before)SboNativeHit(owner);
 }
 static void SboArea(SboPlayer& s,V3 at,int kind)
@@ -177,7 +177,7 @@ static void SboArea(SboPlayer& s,V3 at,int kind)
     float slowTime=SboMode(w,3864,0,1.5f,0),slowSpeed=SboMode(w,4032,0,120,0);
     ForEntitiesNear(at,radius,[&](void* enemy){
         if(!SfEnemy(enemy,s.owner.edict)||Len(Center(enemy)-at)>radius||!FvSight(at,enemy,s.owner.edict))return;
-        SboDamage(enemy,s.owner.edict,damage);
+        SboDamage(enemy,s.owner.edict,damage,w);
         if(kind!=1&&(force>0||up>0))SfKnock(enemy,at,force,up);
         if(kind!=2)FvSlowEnemy(enemy,slowTime,slowSpeed);
     });
@@ -201,7 +201,7 @@ static void SboHit(SboPlayer& s)
         if(!SfEnemy(enemy,owner)||!TmInSwing(eye,aim,Center(enemy),range,angle)||(walls&&!FvSight(eye,enemy,owner)))return;
         float dealt=damage;
         if(((int(__cdecl*)(void*,void*))(0x11096ee0+g_mpDelta))(PrivateOf(enemy),PrivateOf(owner)))dealt*=SboProp(w,840,3);
-        SboDamage(enemy,owner,dealt);hit=true;
+        SboDamage(enemy,owner,dealt,w);hit=true;
         int kbBase=CoopMode()?2296:(ZombieMode(GameMode())||GameMode()==MODE_TRAINING)?1848:1400;
         if(SboProp(w,kbBase,0)>0){auto v=Vars(enemy);int flags=F<int>(v,EV_FLAGS);
             float ratio=SboProp(w,kbBase+((flags&SF_FL_ONGROUND)?56:112),.1f);
@@ -263,7 +263,7 @@ static void SboStep(SboPlayer& s)
         ForEntitiesNear((from+to)*.5f,Len(to-from)*.5f+radius,[&](void* enemy){
             if(!SfEnemy(enemy,s.owner.edict)||HgDistance(Center(enemy),from,to)>radius||!FvSight(from,enemy,s.owner.edict))return;
             for(auto& id:shot.returningHits)if(FvValid(id)&&id.edict==enemy)return;
-            shot.returningHits.push_back(FvId(enemy));SboDamage(enemy,s.owner.edict,SboMode(w,4256,5,2500,2800));
+            shot.returningHits.push_back(FvId(enemy));SboDamage(enemy,s.owner.edict,SboMode(w,4256,5,2500,2800),w);
             FvSlowEnemy(enemy,SboMode(w,3864,0,1.5f,0),SboMode(w,4032,0,120,0));
         });
         shot.velocity=d*(SboProp(w,3136,1200)/(std::max)(.001f,distance));shot.at=to;
@@ -287,7 +287,7 @@ static void SboStep(SboPlayer& s)
             // VI's extra direct-contact damage belongs to its final throw.
             // The earlier V/II footage confirms one outbound area hit only.
             if(s.tier==5&&s.throws>=(int)SboProp(w,3080,3)&&target){
-                SboDamage(target,s.owner.edict,SboMode(w,5264,20,0,0));shot.tick=now+.1f;
+                SboDamage(target,s.owner.edict,SboMode(w,5264,20,0,0),w);shot.tick=now+.1f;
                 // The VI reference shows the final impact/tick/explosion
                 // compressed into about .2s, versus V's half-second pause.
                 shot.until=(std::min)(shot.until,now+.2f);
@@ -296,7 +296,7 @@ static void SboStep(SboPlayer& s)
         }
     }
     if(shot.phase==2&&s.tier==5&&s.throws>=(int)SboProp(w,3080,3)&&FvValid(shot.target)&&now>=shot.tick&&now<shot.until){
-        SboDamage(shot.target.edict,s.owner.edict,SboMode(w,5432,2,0,0));shot.tick=now+.1f;
+        SboDamage(shot.target.edict,s.owner.edict,SboMode(w,5432,2,0,0),w);shot.tick=now+.1f;
     }
     if(shot.phase==2&&now>=shot.until){
         if(s.throws>=(int)SboProp(w,3080,3)){SboExplosion(s);return;}

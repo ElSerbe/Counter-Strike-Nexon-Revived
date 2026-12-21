@@ -79,7 +79,7 @@ static void HfBlast(HfPlayer& s,V3 at,bool chain,void* previous=nullptr)
     std::vector<FvIdentity> survivors;
     ForEntitiesNear(at,radius,[&](void* enemy){
         if(!SfEnemy(enemy,s.owner.edict)||!RvInRadius(enemy,at,radius)||!FvSight(at,enemy,s.owner.edict))return;
-        FvIdentity id=FvId(enemy);DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage);
+        FvIdentity id=FvId(enemy);DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);
         if(FvValid(id)&&Alive(enemy)){
             if(!chain)FvSlowEnemy(enemy,SfProp(w,1680,1.2f),SfProp(w,1736,100));
             if(enemy!=previous)survivors.push_back(id);

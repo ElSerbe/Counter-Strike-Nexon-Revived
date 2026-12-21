@@ -138,7 +138,7 @@ static void __fastcall MdPrimary(void* weapon,void* edx)
         if(!SfEnemy(enemy,s->owner.edict) || !MdBreathRange(Center(enemy)-eye,aim,length,radius,width,height) ||
             !FvSight(eye,enemy,s->owner.edict))return;
         hit=true;float damage=MdMode(weapon,1736,5,900,900);
-        FvDeal(enemy,s->owner.edict,damage);DhBlood(enemy,s->owner.edict,damage);
+        FvDeal(enemy,s->owner.edict,damage,false,weapon);DhBlood(enemy,s->owner.edict,damage);
     });
     if(hit)MdChargeHit(weapon); // one successful attack, never one charge per pellet/victim
 }
@@ -191,7 +191,7 @@ static void MdRelease(MdPlayer& s)
             V3 at=Center(m.target.edict);
             MdSprite(at,"sprites/ef_m3dragonex_exp01.spr",.7f,21,false,1);
             float damage=MdMode(w,1960,20,5000,5000);
-            FvDeal(m.target.edict,owner,damage);DhBlood(m.target.edict,owner,damage);
+            FvDeal(m.target.edict,owner,damage,false,w);DhBlood(m.target.edict,owner,damage);
             if(Alive(m.target.edict))FvSlowEnemy(m.target.edict,SfProp(w,2240,3),SfProp(w,2296,100));
         }
     }

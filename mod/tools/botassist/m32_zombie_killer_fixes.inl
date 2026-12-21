@@ -230,7 +230,7 @@ static void M32ChainPulse(M32Charge& charge)
         V3 end = Center(next);
         float health = F<float>(Vars(next), EV_HEALTH);
         DhBlood(next, owner, damage);
-        FvDeal(next, owner, damage);
+        FvDeal(next, owner, damage, false, charge.weapon.priv);
         if (F<float>(Vars(next), EV_HEALTH) < health) hit = true;
         FvSlowEnemy(next, KraProp(weapon, 2632, 1), KraProp(weapon, 2688, 90));
         from = end;

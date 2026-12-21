@@ -43,7 +43,7 @@ static V3 KraCross(V3 a,V3 b){return {a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.
 static V3 KraTangent(V3 d,V3 n){d=d-n*KraDot(d,n);float length=Len(d);if(length<.01f){d=KraCross(n,fabsf(n.z)>.9f?V3{0,1,0}:V3{0,0,1});length=Len(d);}return d*(1/(std::max)(.01f,length));}
 static V3 KraLegAngles(V3 aim,V3 normal){float pitch=PitchOf(aim),yaw=YawOf(aim),p=pitch/RAD,y=yaw/RAD;V3 up={sinf(p)*cosf(y),sinf(p)*sinf(y),cosf(p)},right={sinf(y),-cosf(y),0};return {pitch,yaw,atan2f(KraDot(normal,right),KraDot(normal,up))*RAD};}
 
-static void KraHit(void* e,const FvIdentity& owner,float damage){if(SfEnemy(e,owner.edict)&&damage>0){DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage);}}
+static void KraHit(void* e,const FvIdentity& owner,float damage, void* weapon){if(SfEnemy(e,owner.edict)&&damage>0){DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage,false,weapon);}}
 static void KraMakeField(const KraBall& ball,const TraceResult& tr){
  void* w=ball.weapon.priv;V3 n=Vec(tr.vecPlaneNormal);if(Len(n)<.1f)n={0,0,1};
  KraField f;f.owner=ball.owner;f.weapon=ball.weapon;f.normal=n;f.aim=ball.velocity;float length=Len(f.aim);if(length>0)f.aim=f.aim*(1/length);
@@ -87,7 +87,7 @@ static void KraSpawnWave(KraField& f){
 static void KraWaveHit(const KraWave& wave){
  void* w=wave.weapon.priv;float width=KraProp(w,3188,180)*.5f,length=KraProp(w,3244,270),height=KraProp(w,2236,3.5f)*SF_METER;
  bool hit=false;ForEntitiesNear(wave.at,length+width+64,[&](void* e){if(!SfEnemy(e,wave.owner.edict))return;V3 d=Center(e)-wave.at;float depth=KraDot(d,wave.normal);if(depth< -16||depth>height||!FvSight(wave.at+wave.normal*12,e,wave.owner.edict))return;
-  for(int i=0;i<wave.count;++i){V3 aim=wave.directions[i];float along=KraDot(d,aim),across=KraDot(d,KraCross(wave.normal,aim));if(along>=-width&&along<=length&&fabsf(across)<=width){KraHit(e,wave.owner,KraMode(w,3356));FvSlowEnemy(e,KraMode(w,2684),KraMode(w,2348),KraMode(w,2516));hit=true;break;}}
+  for(int i=0;i<wave.count;++i){V3 aim=wave.directions[i];float along=KraDot(d,aim),across=KraDot(d,KraCross(wave.normal,aim));if(along>=-width&&along<=length&&fabsf(across)<=width){KraHit(e,wave.owner,KraMode(w,3356),w);FvSlowEnemy(e,KraMode(w,2684),KraMode(w,2348),KraMode(w,2516));hit=true;break;}}
  });if(hit)AsuSound(wave.at,"weapons/y25s4uts15_exp.wav",3.1f);
 }
 static void KraEndField(KraField& f){KraSound(f.fx,"weapons/y25s4uts15_water_loop.wav",true);FvKillFx(f.fx);}
@@ -117,7 +117,7 @@ static void KraFrame(){
   if(f.phase==2&&FvValid(f.fx)){F<int>(Vars(f.fx.edict),SF_EV_RENDERMODE)=2;F<float>(Vars(f.fx.edict),SF_EV_RENDERAMT)=KraProp(w,1900,255)*(std::max)(0.f,(f.until-now)/(std::max)(.01f,fade));}
   if(age<KraProp(w,2124,4)&&now>=f.nextTick){f.nextTick=now+KraProp(w,2292,.5f);float radius=KraProp(w,2180,3)*SF_METER,height=KraProp(w,2236,3.5f)*SF_METER;
    ForEntitiesNear(f.at,radius+height+64,[&](void* e){if(!SfEnemy(e,f.owner.edict)||!FvSight(f.at+f.normal*12,e,f.owner.edict))return;V3 d=Center(e)-f.at;float h=d.x*f.normal.x+d.y*f.normal.y+d.z*f.normal.z;if(h< -16||h>height||Len(d-f.normal*h)>radius)return;
-    KraHit(e,f.owner,KraMode(w,2852));FvSlowEnemy(e,KraProp(w,2292,.5f)+.1f,KraMode(w,2348),KraMode(w,2516));
+    KraHit(e,f.owner,KraMode(w,2852),w);FvSlowEnemy(e,KraProp(w,2292,.5f)+.1f,KraMode(w,2348),KraMode(w,2516));
    });
   }
   if(age<KraProp(w,3076,4.5f)&&now>=f.nextWave){f.nextWave=now+KraProp(w,3132,1.5f);KraSpawnWave(f);}

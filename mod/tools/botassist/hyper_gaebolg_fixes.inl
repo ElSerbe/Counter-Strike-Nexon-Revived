@@ -78,7 +78,7 @@ static void GhExplosion(const GhSpear& p)
     float damage=ElMode(w,off,full?40:p.charge?20:25,full?5000:p.charge?2500:1000,full?6500:p.charge?5000:2000);
     ForEntitiesNear(p.at,radius,[&](void* enemy){
         if(!SfEnemy(enemy,p.owner.edict) || !FvSight(p.at,enemy,p.owner.edict))return;
-        DhBlood(enemy,p.owner.edict,damage);FvDeal(enemy,p.owner.edict,damage);
+        DhBlood(enemy,p.owner.edict,damage);FvDeal(enemy,p.owner.edict,damage,false,w);
         if(Alive(enemy) && p.charge)SfKnock(enemy,p.at,SfProp(w,full?4928:4032,full?2000:1500),SfProp(w,full?4984:4088,200));
     });
 }

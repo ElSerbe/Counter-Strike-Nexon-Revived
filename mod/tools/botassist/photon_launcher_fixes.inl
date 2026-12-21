@@ -81,7 +81,7 @@ static void PhBurst(PhOrb orb)
     PhZone zone={orb.owner,orb.weapon,field,orb.at,Now()+life,Now(),Now()};g_phZones.push_back(zone);
     ForEntitiesNear(orb.at,radius,[&](void* enemy){
         if(!PhInside(zone,enemy))return;
-        float damage=PhMode(w,1568,57,2500,5681);DhBlood(enemy,orb.owner.edict,damage);FvDeal(enemy,orb.owner.edict,damage);
+        float damage=PhMode(w,1568,57,2500,5681);DhBlood(enemy,orb.owner.edict,damage);FvDeal(enemy,orb.owner.edict,damage,false,w);
         if(Alive(enemy))FvSlowEnemy(enemy,SfProp(w,1736,.1f),SfProp(w,1792,100),SfProp(w,1848,100)/100.0f);
     });
 }
@@ -142,7 +142,7 @@ static void __fastcall PhPrimary(void* weapon,void* edx)
         ForEntitiesNear(zone.at,radius,[&](void* enemy){
             if(!PhInside(zone,enemy) || std::find(damaged.begin(),damaged.end(),enemy)!=damaged.end())return;
             damaged.push_back(enemy);float damage=PhMode(weapon,1904,24,1594,1146);
-            DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+            DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
         });
     }
 }

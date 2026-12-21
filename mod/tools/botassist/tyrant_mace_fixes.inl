@@ -10,7 +10,7 @@ typedef void(__fastcall* TmHelperFn)(void*,void*,void*);
 struct TmSwing { FvIdentity owner,weapon; float at; };
 struct TmArea
 {
-    FvIdentity owner;
+    FvIdentity owner,weapon;
     V3 at;
     float until,radius,damage,slowTime,slowSpeed;
     std::vector<FvIdentity> hits;
@@ -260,7 +260,7 @@ static void __fastcall TmSecondary(void* self,void*,void* weapon)
     // skill.wav on the owner's weapon channel during the raising animation.
     if (g_sfFx.size()!=before) SfSound(g_sfFx.back().edict,"weapons/tyrantmace_skill_exp.wav");
     TmArea area;
-    area.owner=FvId(owner); area.at=floor;
+    area.owner=FvId(owner); area.weapon=TmWeaponId(weapon); area.at=floor;
     area.until=Now()+TmProp(2072,1);
     area.radius=TmProp(2016,5.2f)*SF_METER;
     area.damage=variant==1 ? TmMode(4480,4536,4592,60,11770,11468) : TmMode(2240,2296,2352,60,8500,10240);
@@ -287,7 +287,7 @@ static void TmFrame()
             if (!SfEnemy(enemy,area.owner.edict) || !FvSight(area.at+V3{0,0,16},enemy,area.owner.edict)) return;
             for (const FvIdentity& id:area.hits) if (FvValid(id) && id.edict==enemy) return;
             area.hits.push_back(FvId(enemy));
-            FvDeal(enemy,area.owner.edict,area.damage);
+            FvDeal(enemy,area.owner.edict,area.damage,false,FvValid(area.weapon)?area.weapon.priv:nullptr);
             FvSlowEnemy(enemy,area.slowTime,area.slowSpeed);
 
         });

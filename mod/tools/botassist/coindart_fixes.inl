@@ -107,12 +107,12 @@ static void CoinImpact(const CoinProjectile& shot, TraceResult& hit)
     if (!enemy || !SfEnemy(enemy, owner)) return;
     if (shot.mode == 1) {
         const float damage = CoinMode(weapon, 1120, 59, 3060, 9100);
-        DehTraceDamage(enemy, owner, damage, shot.direction, hit, false);
+        DehTraceDamage(enemy, owner, damage, shot.direction, hit, false, weapon);
         CoinKnock(enemy, shot.direction, CoinMode(weapon, 1400, 0, 1200, 600), CoinMode(weapon, 1568, 0, 200, 100));
     } else if (shot.mode == 0) {
         const float damage = CoinMode(weapon, 56, 38, 1112, 2236)
             * powf(KraProp(weapon, 224, .98f), shot.distance / 500.f);
-        DehTraceDamage(enemy, owner, damage, shot.direction, hit, false);
+        DehTraceDamage(enemy, owner, damage, shot.direction, hit, false, weapon);
     }
 }
 
@@ -222,7 +222,7 @@ static void CoinSpecial(CoinState& state)
         if (forward >= 0 && forward <= length && fabsf(KraDot(difference, side)) <= width && fabsf(difference.z) <= width) {
             const float damage = CoinMode(w, 2632, 78, 5100, 14600);
             DhBlood(enemy, owner, damage);
-            FvDeal(enemy, owner, damage);
+            FvDeal(enemy, owner, damage, false, w);
             CoinKnock(enemy, flat, CoinMode(w, 2800, 0, 1800, 900) * COIN_SPECIAL_KNOCKBACK_SCALE,
                 CoinMode(w, 2968, 0, 200, 100) * COIN_SPECIAL_KNOCKBACK_SCALE);
         } else if (Len(difference) <= sphere) {

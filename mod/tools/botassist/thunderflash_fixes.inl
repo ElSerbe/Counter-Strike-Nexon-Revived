@@ -10,7 +10,7 @@ static std::string g_hgMap;
 struct HgPlayer {FvIdentity owner,weapon;unsigned serial=0,played=0;int anim=-1;bool rightDown=false;};
 struct HgShot
 {
-    FvIdentity owner,fx;int tier,type;V3 at,velocity;float last,until,explode=0;
+    FvIdentity owner,weapon,fx;int tier,type;V3 at,velocity;float last,until,explode=0;
     float damage,hitDamage,radius,slowTime,slowSpeed,scale,hitSize,afterWall,knock,seekAngle,expDelay;
     int penetration;bool walls,entered=false;std::vector<FvIdentity> hits;
 };
@@ -75,7 +75,7 @@ static void HgLaunch(void* w,int type)
 {
     auto s=HgState(w);if(!s)return;int tier=HgTier(w);auto owner=s->owner.edict;
     V3 aim=J1Aim(owner),at=Eye(owner)+aim*20;
-    HgShot shot;shot.owner=s->owner;shot.tier=tier;shot.type=type;shot.at=at;shot.last=Now();
+    HgShot shot;shot.owner=s->owner;shot.weapon=s->weapon;shot.tier=tier;shot.type=type;shot.at=at;shot.last=Now();
     shot.velocity=aim*HgProp(w,type?2744:392,type?1600:800);
     shot.until=Now()+(type?HgMode(w,2576,1.5f,3,1.5f):HgProp(w,448,3));
     shot.damage=type?HgMode(w,3416,25,21800,4400):HgMode(w,504,60,22858,6200);
@@ -166,28 +166,9 @@ static float HgDistance(V3 at,V3 from,V3 to)
 }
 static void HgDamage(const HgShot& shot,void* enemy,float damage)
 {
-    if(!shot.type){FvDeal(enemy,shot.owner.edict,damage);return;}
     if(!FvValid(shot.owner)||!SfEnemy(enemy,shot.owner.edict)||damage<=0)return;
-    auto target=FvId(enemy);
-    void* rules=*(void**)(0x121cac30+g_mpDelta);
-    auto table=rules&&Readable(rules,4)?*(void***)rules:nullptr;
-    // The native floating-damage helper builds message 0xce and checks
-    // target eligibility. Use its verified game-rules slot.
-    const int slot=0x3f0/4;
-    if(!target.priv||!shot.owner.priv||!table||!Readable(table+slot,4)||!table[slot]){
-        FvDeal(enemy,shot.owner.edict,damage);return;
-    }
-    float before=F<float>(Vars(enemy),EV_HEALTH);
-    // Suppress the automatic number for this hit. Publish the applied damage
-    // ourselves once, so a piercing hit and its later explosion both report.
-    FvDeal(enemy,shot.owner.edict,damage,true);
-    if(!FvValid(target)||!FvValid(shot.owner))return;
-    float dealt=before-(std::max)(0.f,F<float>(Vars(enemy),EV_HEALTH));
-    if(dealt<=0)return;
-    SfDmgInfo info;SfFillDmgInfo(info);
-    int bits=0x1000000;
-    using SendDamage=void(__fastcall*)(void*,void*,void*,void*,float,int*,SfDmgInfo*);
-    ((SendDamage)table[slot])(rules,nullptr,shot.owner.priv,target.priv,dealt,&bits,&info);
+    void* weapon=FvValid(shot.weapon)&&TmOwner(shot.weapon.priv)==shot.owner.edict?shot.weapon.priv:nullptr;
+    FvDeal(enemy,shot.owner.edict,damage,false,weapon);
 }
 static void HgExplode(HgShot& shot)
 {

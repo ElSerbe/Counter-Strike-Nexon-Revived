@@ -97,7 +97,7 @@ static void PrismDeal(PrismUser& s, void* enemy, float damage, TraceResult* trac
         } else {
             if (reference && trace && trace->iHitgroup == 1) damage *= 4;
             DhBlood(enemy, s.owner.edict, damage);
-            FvDeal(enemy, s.owner.edict, damage);
+            FvDeal(enemy, s.owner.edict, damage, false, s.weapon.priv);
         }
     } __finally {
         g_prismReferenceDamage = previous;

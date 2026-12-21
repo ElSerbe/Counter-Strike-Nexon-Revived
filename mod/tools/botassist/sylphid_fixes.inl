@@ -181,7 +181,7 @@ static void SyPulse(const FvIdentity& owner, const FvIdentity& weapon, V3 at, fl
         SySpiritShot(owner, weapon, at + V3{0, 0, birdHeight}, Center(e));
         float damage = ElMode(weapon.priv, TmVariant(weapon.priv) == 2 ? 2464 : 2296,
             3, TmVariant(weapon.priv) == 2 ? 88 : 80, TmVariant(weapon.priv) == 2 ? 427 : 388);
-        DhBlood(e, owner.edict, damage); FvDeal(e, owner.edict, damage);
+        DhBlood(e, owner.edict, damage); FvDeal(e, owner.edict, damage, false, weapon.priv);
         if (!FvValid(target) || !Alive(e)) continue;
         unsigned char* v = Vars(e); int flags = F<int>(v, EV_FLAGS);
         int off = (flags & 0x4000) ? 2184 : (flags & SF_FL_ONGROUND) ? 2016 :

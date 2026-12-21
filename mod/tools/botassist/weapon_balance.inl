@@ -421,6 +421,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         Readable((unsigned char*)attacker + EV_FLAGS, 4) && (F<int>((unsigned char*)attacker, EV_FLAGS) & FL_CLIENT);
     FvIdentity boss = preserveMotion ? FvId(victim) : FvIdentity{};
     V3 motion = preserveMotion ? F<V3>(victimVars, EV_VELOCITY) : V3{};
+    if (victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT))
+        finalDamage = CombatMoraleDamage((unsigned char*)attacker, finalDamage, bits);
     int result = it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
     if (preserveMotion && FvValid(boss) && Alive(boss.edict))
         F<V3>(Vars(boss.edict), EV_VELOCITY) = motion;
@@ -442,6 +444,7 @@ static TakeDamageFn g_gbNativePlayerDamage;
 static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflictor, void* attacker,
                                            float damage, int bits, int extra)
 {
+    damage = CombatMoraleDamage((unsigned char*)attacker, damage, bits);
     if (SafeGbShieldBlocks(self, attacker, damage, false))
         return 0;
     return g_gbNativePlayerDamage(self, edx, inflictor, attacker, damage, bits, extra);

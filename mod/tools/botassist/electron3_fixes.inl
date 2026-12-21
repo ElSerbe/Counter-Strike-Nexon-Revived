@@ -60,7 +60,7 @@ static void ElDamage(V3 at,void* owner,void* weapon,int damageOff,float p,float 
 {
     ForEntitiesNear(at,radius,[&](void* enemy){
         if(!SfEnemy(enemy,owner) || !FvSight(at,enemy,owner))return;
-        float damage=ElMode(weapon,damageOff,p,z,s);DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+        float damage=ElMode(weapon,damageOff,p,z,s);DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
         if(Alive(enemy))FvSlowEnemy(enemy,duration,speed,gravity/100.0f);
     });
 }

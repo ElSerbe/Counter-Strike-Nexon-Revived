@@ -78,7 +78,7 @@ static void BpEnergy(BpPlayer& s)
 }
 static void BpSlow(int v,void* enemy,float time,float speed){if(BpZombie())FvSlowEnemy(enemy,time,speed);}
 static void BpKnock(int v,void* enemy,V3 at,float force,float up){if(BpZombie())SfKnock(enemy,at,force,up);}
-static void BpDeal(void* enemy,void* owner,float damage){DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);}
+static void BpDeal(void* enemy,void* owner,float damage,const FvIdentity& weapon){DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,FvValid(weapon)?weapon.priv:nullptr);}
 static void BpMarkEnemy(const BpAttack& a,void* enemy)
 {
     if(!SfEnemy(enemy,a.owner.edict))return;
@@ -148,10 +148,10 @@ static void BpSpearImpact(BpSpear& s,TraceResult& tr)
 {
     V3 at=Vec(tr.vecEndPos),dir=s.velocity;float len=Len(dir);if(len>.01f)at=at-dir*(1/len);
     BpAttack a={s.owner,s.weapon,s.variant,4,0,Now()};void* direct=tr.pHit;
-    if(direct&&SfEnemy(direct,s.owner.edict)){BpDeal(direct,s.owner.edict,BpMode(s.variant,4872,50,s.variant?6313:5900,s.variant?1070:1000));BpMarkEnemy(a,direct);}
+    if(direct&&SfEnemy(direct,s.owner.edict)){BpDeal(direct,s.owner.edict,BpMode(s.variant,4872,50,s.variant?6313:5900,s.variant?1070:1000),s.weapon);BpMarkEnemy(a,direct);}
     float radius=BpProp(s.variant,6552,2.7f)*SF_METER;
     ForEntitiesNear(at,radius,[&](void* enemy){if(!SfEnemy(enemy,s.owner.edict)||!RvInRadius(enemy,at,radius)||!FvSight(at,enemy,s.owner.edict))return;
-        BpDeal(enemy,s.owner.edict,BpMode(s.variant,5040,s.variant?26:25,s.variant?3210:3000,s.variant?3210:3000));if(enemy!=direct)BpMarkEnemy(a,enemy);
+        BpDeal(enemy,s.owner.edict,BpMode(s.variant,5040,s.variant?26:25,s.variant?3210:3000,s.variant?3210:3000),s.weapon);if(enemy!=direct)BpMarkEnemy(a,enemy);
         BpKnock(s.variant,enemy,at,BpMode(s.variant,5544,0,500,50),0);BpSlow(s.variant,enemy,BpProp(s.variant,5824,3),BpProp(s.variant,5880,70));
     });
     PhFx(at,BpAsset(s.variant,5),25.0f/30,.75f,25);SfSound(s.owner.edict,"weapons/divinespear_exp.wav");FvKillFx(s.effect);
@@ -160,7 +160,7 @@ static void BpChargePulse(BpPlayer& s)
 {
     int v=s.variant;void* owner=s.owner.edict;float farRadius=BpProp(v,1848,7.5f)*SF_METER,nearRadius=BpProp(v,2184,6)*SF_METER;
     ForEntitiesNear(Origin(owner),farRadius,[&](void* e){if(!SfEnemy(e,owner)||!RvInRadius(e,Origin(owner),farRadius)||!FvSight(Eye(owner),e,owner))return;bool close=RvInRadius(e,Origin(owner),nearRadius);
-        BpDeal(e,owner,close?BpMode(v,2352,v?8:7,v?728:700,v?2704:2600):BpMode(v,2016,v?6:5,v?624:600,v?2392:2300));
+        BpDeal(e,owner,close?BpMode(v,2352,v?8:7,v?728:700,v?2704:2600):BpMode(v,2016,v?6:5,v?624:600,v?2392:2300),s.weapon);
         BpSlow(v,e,BpProp(v,close?2240:1904,close?.75f:1),BpProp(v,close?2296:1960,close?65:150));
     });
 }
@@ -227,7 +227,7 @@ static void BpFrame()
         if(FvValid(c.effect)){F<float>(Vars(c.effect.edict),SF_EV_FRAME)=fmodf((now-c.start)*256,256.0f);F<float>(Vars(c.effect.edict),SF_EV_FRAMERATE)=0;}
         if(now>=c.next){int v=c.variant;float radius=BpProp(v,c.storm?2800:3528,c.storm?7:4)*SF_METER;c.next=now+BpProp(v,c.storm?3136:3864,c.storm?.4f:.3f);
             ForEntitiesNear(c.at,radius,[&](void* enemy){if(!SfEnemy(enemy,c.owner.edict)||!RvInRadius(enemy,c.at,radius))return;bool hit=false;for(auto& h:c.hit)if(FvValid(h)&&h.edict==enemy)hit=true;
-                if(!hit){c.hit.push_back(FvId(enemy));BpDeal(enemy,c.owner.edict,c.storm?BpMode(v,2856,v?52:50,v?10400:10000,v?29120:28000):BpMode(v,3584,v?21:20,v?5200:5000,v?15600:15000));BpMarkEnemy({c.owner,c.weapon,v,0,0,now},enemy);}
+                if(!hit){c.hit.push_back(FvId(enemy));BpDeal(enemy,c.owner.edict,c.storm?BpMode(v,2856,v?52:50,v?10400:10000,v?29120:28000):BpMode(v,3584,v?21:20,v?5200:5000,v?15600:15000),c.weapon);BpMarkEnemy({c.owner,c.weapon,v,0,0,now},enemy);}
                 BpKnock(v,enemy,c.at,BpProp(v,c.storm?3192:3920,c.storm?300:400),BpProp(v,c.storm?3248:3976,c.storm?200:50));
             });
         }++i;
@@ -244,7 +244,7 @@ static void BpFrame()
     static const float damageS[]={6000,500,400,400,300,300,300,300,200,200,200,200,100,100,100,100,50,50,50,50};
     static const float intervals[]={.5f,.5f,.5f,.5f,.4f,.4f,.3f,.3f,.2f,.2f,.2f,.2f,.2f,.1f,.1f,.1f,.1f,.1f,.1f,.1f};
     for(size_t i=0;i<g_bpMarks.size();){BpMark& m=g_bpMarks[i];if(!FvValid(m.owner)||!FvValid(m.weapon)||!FvValid(m.victim)||!Alive(m.victim.edict)||now>=m.until||m.index>=20){FvKillFx(m.effect);g_bpMarks.erase(g_bpMarks.begin()+i);continue;}
-        PhMove(m.effect,Center(m.victim.edict)+V3{0,0,38});if(now>=m.next){int k=m.index++;float damage=BpMode(m.variant,4368,2,damageZ[k],damageS[k],k);BpDeal(m.victim.edict,m.owner.edict,damage);m.next=now+BpProp(m.variant,4536,intervals[k],k);}++i;
+        PhMove(m.effect,Center(m.victim.edict)+V3{0,0,38});if(now>=m.next){int k=m.index++;float damage=BpMode(m.variant,4368,2,damageZ[k],damageS[k],k);BpDeal(m.victim.edict,m.owner.edict,damage,m.weapon);m.next=now+BpProp(m.variant,4536,intervals[k],k);}++i;
     }
 }
 static float BpBeforeDamage(void* victim,void* attacker,float damage,int bits)

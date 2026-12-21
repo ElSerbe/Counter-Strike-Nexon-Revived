@@ -159,7 +159,7 @@ static void FgHit(const FgAction& a)
             float back=FgProp(base+336,a.stage?0:3);
             if(back>0&&n>.001f&&(d.x*cosf(yaw)+d.y*sinf(yaw))/n>.8f)dealt*=back;
         }
-        DhBlood(enemy,owner,dealt);FvDeal(enemy,owner,dealt);++hitCount;
+        DhBlood(enemy,owner,dealt);FvDeal(enemy,owner,dealt,false,a.weapon.priv);++hitCount;
         if(Alive(enemy))
         {
             if(hammer){int t=a.kind==2?12712:12376;FvSlowEnemy(enemy,FgMode(t,t+112,t+224,0,1,1),FgMode(t+56,t+168,t+280,0,150,150));}

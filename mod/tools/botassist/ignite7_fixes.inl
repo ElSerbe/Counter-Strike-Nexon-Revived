@@ -264,7 +264,7 @@ static void ImPulse(ImPlayer& s)
         void* e=targets[slot];s.routes[slot]=ImRoute();
         for(const auto& route:previous)if(FvValid(route.target) && route.target.edict==e){s.routes[slot]=route;break;}
         s.beamTargets[slot]=FvId(e);ImBeam(s,e,stage,slot);
-        DhBlood(e,s.owner.edict,damage);FvDeal(e,s.owner.edict,damage);
+        DhBlood(e,s.owner.edict,damage);FvDeal(e,s.owner.edict,damage,false,weapon);
         FvSlowEnemy(e,ImProp(weapon,1736,0.2f),ImProp(weapon,1792,150));
     }
 }

@@ -69,7 +69,7 @@ static void PrHit(void* w,void* owner,bool blast,int gauge)
             unsigned char* p=(unsigned char*)PrivateOf(enemy);
             if((flags&FL_CLIENT)&&p&&Readable(p,0xc90))F<float>(p,0xc8c)=SfProp(w,2464,.7f);
         }
-        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,w);
     });
 }
 static void __fastcall PrSecondary(void* w,void* edx)

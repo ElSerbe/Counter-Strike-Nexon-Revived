@@ -26,7 +26,7 @@ static void GnoStopCharge(GnoUser& s){if(s.charging){GnoLoop(s,s.tier==5?"weapon
  // Tiers I–III store deploy configuration here; only IV–VI have charge timers.
  if(s.tier>=3&&GnoTier(s.weapon.priv)==s.tier)F<float>((unsigned char*)s.weapon.priv,0x22c)=-1;}
 static void GnoBuff(GnoUser& s){void* w=s.weapon.priv;if(s.tier==5)SyClearSlow(s.owner.edict);if(Now()>=s.buffUntil)s.baseSpeed=F<float>(Vars(s.owner.edict),EV_MAXSPEED);s.buffUntil=Now()+GnoMode(w,5204,2);s.immuneUntil=Now()+(s.tier==5?GnoMode(w,8996):0);s.airJump=false;}
-static void GnoHit(void* e,const FvIdentity& owner,void* w,float damage,int tier){if(!SfEnemy(e,owner.edict)||damage<=0)return;float before=F<float>(Vars(e),EV_HEALTH);DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage);if(tier>=3&&F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner.edict);}
+static void GnoHit(void* e,const FvIdentity& owner,void* w,float damage,int tier){if(!SfEnemy(e,owner.edict)||damage<=0)return;float before=F<float>(Vars(e),EV_HEALTH);DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage,false,w);if(tier>=3&&F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner.edict);}
 static FvIdentity GnoBanIcon(void* e,float duration);
 struct GnoBan{FvIdentity target;float until;FvIdentity fx;};static std::vector<GnoBan> g_gnoBans;
 static void GnoBanSkills(void* e,float duration){if(duration<=0)return;for(auto& b:g_gnoBans)if(b.target.edict==e&&FvValid(b.target)){b.until=(std::max)(b.until,Now()+duration);FvKillFx(b.fx);b.fx=GnoBanIcon(e,b.until-Now());return;}g_gnoBans.push_back({FvId(e),Now()+duration,GnoBanIcon(e,duration)});}

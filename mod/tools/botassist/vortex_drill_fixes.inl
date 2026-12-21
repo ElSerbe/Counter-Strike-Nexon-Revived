@@ -7,7 +7,7 @@ static ThisFn g_vdIdle;
 static std::string g_vdMap;
 struct VdShot
 {
-    FvIdentity owner, head, tail;
+    FvIdentity owner, weapon, head, tail;
     V3 at, direction, damageFrom;
     float last, until, nextDamage, speed, damage, bombDamage, radius, bombRadius;
     float side, up, bombSide, bombUp, headOffset, tailOffset, damageOffset, bombScale;
@@ -78,7 +78,7 @@ static void VdPulse(VdShot& shot, bool bomb)
         V3 contact = VdClosest(from, to, Center(enemy));
         if (Len(Center(enemy)-contact) > radius || !FvSight(contact, enemy, shot.owner.edict))
             return;
-        FvDeal(enemy, shot.owner.edict, bomb ? shot.bombDamage : shot.damage);
+        FvDeal(enemy, shot.owner.edict, bomb ? shot.bombDamage : shot.damage, false, FvValid(shot.weapon)?shot.weapon.priv:nullptr);
         float side = bomb ? shot.bombSide : shot.side;
         float up = bomb ? shot.bombUp : shot.up;
         if (side > 0 || up > 0)
@@ -169,6 +169,7 @@ static void VdLaunch(void* weapon)
         return;
     VdShot shot;
     shot.owner = FvId(owner);
+    shot.weapon = TmWeaponId(weapon);
     shot.direction = J1Aim(owner); // raw crosshair direction, no lingering punch
     shot.at = Eye(owner);
     shot.last = Now();

@@ -31,10 +31,10 @@ static void CqAnimate(const FvIdentity& fx,float start,float period)
     F<float>(v,SF_EV_FRAME)=fmodf((Now()-start)*256/(std::max)(.01f,period),256.0f);
     F<float>(v,SF_EV_FRAMERATE)=0;F<float>(v,SF_EV_ANIMTIME)=Now();
 }
-static void CqDamage(void* owner,void* enemy,float damage,float duration,float speed)
+static void CqDamage(void* owner,void* enemy,float damage,float duration,float speed, void* weapon)
 {
     if(!SfEnemy(enemy,owner))return;
-    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
     if(Alive(enemy))FvSlowEnemy(enemy,duration,speed);
 }
 static void CqImpact(CqAxe& a,TraceResult& tr)
@@ -42,14 +42,14 @@ static void CqImpact(CqAxe& a,TraceResult& tr)
     void* w=a.weapon.priv;V3 at=Vec(tr.vecEndPos);
     void* direct=tr.pHit;
     if(direct&&SfEnemy(direct,a.owner.edict))
-        CqDamage(a.owner.edict,direct,PhMode(w,1788,30,500,1000),SfProp(w,2180,.5f),SfProp(w,2236,100));
+        CqDamage(a.owner.edict,direct,PhMode(w,1788,30,500,1000),SfProp(w,2180,.5f),SfProp(w,2236,100),w);
     float radius=SfProp(w,1956,2.5f)*SF_METER;
     // Offset out of the touched surface so it cannot hide the blast's LOS.
     float speed=Len(a.velocity);V3 direction=speed>.001f?a.velocity*(1/speed):V3{1,0,0};
     V3 blast=at-direction;
     ForEntitiesNear(blast,radius,[&](void* enemy){
         if(!SfEnemy(enemy,a.owner.edict)||!RvInRadius(enemy,blast,radius)||!FvSight(blast,enemy,a.owner.edict))return;
-        CqDamage(a.owner.edict,enemy,PhMode(w,2012,10,2500,2000),SfProp(w,2180,.5f),SfProp(w,2236,100));
+        CqDamage(a.owner.edict,enemy,PhMode(w,2012,10,2500,2000),SfProp(w,2180,.5f),SfProp(w,2236,100),w);
     });
     FvIdentity burst=PhFx(at,"sprites/ef_y24s2usas12_hatchet_hit.spr",.6f,SfProp(w,2572,10)*.1f,18);
     SfSound(FvValid(burst)?burst.edict:a.owner.edict,"weapons/y24s2usas12-2_exp.wav");
@@ -137,7 +137,7 @@ static void CqFrame()
         V3 at=Origin(owner);float radius=SfProp(w,1508,7)*SF_METER;
         ForEntitiesNear(at,radius,[&](void* enemy){
             if(SfEnemy(enemy,owner)&&RvInRadius(enemy,at,radius)&&FvSight(at,enemy,owner))
-                CqDamage(owner,enemy,PhMode(w,1284,10,250,200),SfProp(w,1564,1),SfProp(w,1620,150));
+                CqDamage(owner,enemy,PhMode(w,1284,10,250,200),SfProp(w,1564,1),SfProp(w,1620,150),w);
         });
     }
     for(size_t i=0;i<g_cqAxes.size();){

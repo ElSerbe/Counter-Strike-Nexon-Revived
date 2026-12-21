@@ -9,7 +9,7 @@ static std::string g_icMap;
 struct IcSwing { FvIdentity owner,weapon; float at; bool secondary; };
 struct IcMark
 {
-    FvIdentity owner,target,fx;
+    FvIdentity owner,weapon,target,fx;
     int count; float until,tick;
 };
 static std::vector<IcSwing> g_icSwings;
@@ -93,7 +93,7 @@ static V3 IcMarkPosition(void* target)
 {
     return Origin(target)+V3{0,0,IcProp(3752,40)};
 }
-static void IcApplyMark(void* owner,void* target)
+static void IcApplyMark(void* owner,void* target,const FvIdentity& weapon)
 {
     IcMark* mark=nullptr;
     for (auto& m:g_icMarks)
@@ -107,7 +107,7 @@ static void IcApplyMark(void* owner,void* target)
     }
     if (!mark)
     {
-        g_icMarks.push_back({FvId(owner),FvId(target),{},0,0,Now()+IcMode(1120,1176,1232,1,5,5)});
+        g_icMarks.push_back({FvId(owner),weapon,FvId(target),{},0,0,Now()+IcMode(1120,1176,1232,1,5,5)});
         mark=&g_icMarks.back();
     }
     mark->count=(std::min)(mark->count+1,(int)IcMode(784,840,896,1,5,5));
@@ -155,7 +155,7 @@ static void IcHit(const IcSwing& swing)
             IcSprite(at,"sprites/ef_y25s1runeblade_explo1.spr",1,IcProp(3864,0.9f),false);
             IcSprite(at,"sprites/ef_y25s1runeblade_explo2.spr",1,IcProp(3864,0.9f),false);
             SfSound(target,mark.count>=5 ? "weapons/y25s1runeblade_exp2.wav" : "weapons/y25s1runeblade_exp1.wav");
-            FvDeal(target,owner,IcExplosionDamage(mark.count));
+            FvDeal(target,owner,IcExplosionDamage(mark.count),false,swing.weapon.priv);
             if (Alive(target)) SfKnock(target,Origin(owner),IcMode(3080,3136,3192,0,500,0),IcMode(3248,3304,3360,0,190,0));
         }
         return;
@@ -168,10 +168,10 @@ static void IcHit(const IcSwing& swing)
         V3 d=Center(enemy)-eye;float length=Len(d);
         auto v=Vars(enemy);float yaw=F<float>(v,(F<int>(v,EV_FLAGS)&FL_CLIENT)?EV_VANGLE+4:EV_ANGLES+4)/RAD;
         if (length>0 && (d.x*cosf(yaw)+d.y*sinf(yaw))/length>0.8f) damage*=IcProp(728,3);
-        FvDeal(enemy,owner,damage);hit=true;
+        FvDeal(enemy,owner,damage,false,swing.weapon.priv);hit=true;
         if (Alive(enemy))
         {
-            IcApplyMark(owner,enemy);
+            IcApplyMark(owner,enemy,swing.weapon);
             FvSlowEnemy(enemy,IcMode(2296,2352,2408,0,1,1),IcMode(2464,2520,2576,0,140,150));
         }
     });
@@ -205,7 +205,7 @@ static void IcFrame()
         {
             static const float z[]={0,250,300,400,500,600},s[]={0,250,300,350,400,450};
             int count=(std::max)(0,(std::min)(5,mark.count));
-            FvDeal(mark.target.edict,mark.owner.edict,IcMode(1288,1344,1400,count?10.0f:0.0f,z[count],s[count],count));
+            FvDeal(mark.target.edict,mark.owner.edict,IcMode(1288,1344,1400,count?10.0f:0.0f,z[count],s[count],count),false,FvValid(mark.weapon)?mark.weapon.priv:nullptr);
             mark.tick=Now()+(std::max)(0.05f,IcMode(1120,1176,1232,1,5,5));
         }
         if (Now()>mark.until)

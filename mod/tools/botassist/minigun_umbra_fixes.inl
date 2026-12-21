@@ -79,7 +79,7 @@ static void SafeUmAfterDamage(void* victim,void* attacker,float before)
 static void UmDeal(void* enemy,const FvIdentity& owner,const FvIdentity& weapon,float damage)
 {
     FvIdentity previousOwner=g_umCreditOwner,previousWeapon=g_umCreditWeapon;g_umCreditOwner=owner;g_umCreditWeapon=weapon;
-    __try{DhBlood(enemy,owner.edict,damage);FvDeal(enemy,owner.edict,damage);}
+    __try{DhBlood(enemy,owner.edict,damage);FvDeal(enemy,owner.edict,damage,false,FvValid(weapon)?weapon.priv:nullptr);}
     __finally{g_umCreditOwner=previousOwner;g_umCreditWeapon=previousWeapon;}
 }
 static void UmSequence(UmShadow& s,int sequence)

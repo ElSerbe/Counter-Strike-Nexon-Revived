@@ -27,6 +27,8 @@ static bool FvValid(const FvIdentity& id)
            *(int*)((unsigned char*)id.edict + 4) == id.serial && PrivateOf(id.edict) == id.priv;
 }
 
+static FvIdentity TmWeaponId(void* weapon);
+
 static bool FvIsWeapon(void* weapon)
 {
     unsigned char* w = (unsigned char*)weapon;
@@ -161,7 +163,7 @@ static bool FvSight(V3 from, void* enemy, void* owner)
 
 // No second bullet: direct additional effects use the victim's real TakeDamage
 // vfunc. Suppress passive recursion while the damage/balance hooks run.
-static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead)
+static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, void* sourceWeapon = nullptr)
 {
     if (!SfEnemy(enemy, owner) || damage <= 0)
         return;
@@ -173,8 +175,20 @@ static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead)
     // Player::TakeDamage reads options+0x1e at 0x114d70bb unconditionally.
     // A zero argument was therefore aborting every special hit on a player.
     DWORD damageOptions[8] = { 0, 1, 0, 0, 0x01010000, 0x00000100, 0, 0 };
-    // The native overhead damage sender skips when options byte +0x1c is set.
-    if (hideOverhead) damageOptions[7] = 1;
+    // Report applied damage, including native parts and morale, using the
+    // game-rules damage-number sender. Suppress its automatic pre-bonus value.
+    auto target = FvId(enemy), shooter = FvId(owner);
+    void* rules = *(void**)(0x121cac30 + g_mpDelta);
+    auto table = rules && Readable(rules, 4) ? *(void***)rules : nullptr;
+    const int slot = 0x3f0 / 4;
+    bool report = !hideOverhead && target.priv && shooter.priv && table &&
+        Readable(table + slot, 4) && table[slot];
+    float before = report ? F<float>(Vars(enemy), EV_HEALTH) : 0.f;
+    if (hideOverhead || report) damageOptions[7] = 1;
+    auto previousSource = g_partDamageSource;
+    if (sourceWeapon && Readable((unsigned char*)sourceWeapon + 0xd0, 4) &&
+        F<void*>((unsigned char*)sourceWeapon, 0xd0) == PrivateOf(owner))
+        g_partDamageSource = { PrivateOf(owner), sourceWeapon };
     bool applying = g_fvApplying;
     g_fvApplying = true;
     __try
@@ -184,6 +198,18 @@ static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead)
     __finally
     {
         g_fvApplying = applying;
+        g_partDamageSource = previousSource;
+    }
+    if (report && FvValid(target) && FvValid(shooter))
+    {
+        float dealt = before - (std::max)(0.f, F<float>(Vars(enemy), EV_HEALTH));
+        if (dealt > 0.f)
+        {
+            SfDmgInfo info; SfFillDmgInfo(info);
+            int bits = 0x1000000;
+            using SendDamage = void(__fastcall*)(void*, void*, void*, void*, float, int*, SfDmgInfo*);
+            ((SendDamage)table[slot])(rules, nullptr, shooter.priv, target.priv, dealt, &bits, &info);
+        }
     }
 }
 
@@ -499,7 +525,7 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
         float hpBefore = F<float>(Vars(e), EV_HEALTH);
         FvIdentity victim = FvId(e);
         stage = "beam target damage";
-        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f); // requested +15% beam damage
+        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f, false, weapon); // requested +15% beam damage
         damaged = true;
         if (!FvValid(victim))
             return true;
@@ -633,7 +659,7 @@ static void FvPrimaryBody(void* weapon, void* edx)
             float length = Len(d);
             if (e != first && SfEnemy(e, owner) && length > 1 &&
                 (d.x * forward.x + d.y * forward.y + d.z * forward.z) / length >= cosine && FvSight(at, e, owner))
-                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499));
+                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499), false, weapon);
         });
     }
     for (const FvIdentity& hit : g_fvBulletHits)
@@ -977,7 +1003,7 @@ static void FvFrame()
                 return;
             orb.hits.push_back(FvId(enemy));
             FvOrbImpact(Center(enemy));
-            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964));
+            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964), false, orb.weapon.priv);
             FvHit(orb.owner.edict, orb.weapon.priv, enemy, 2);
             FvSlowEnemy(enemy, FvPropMode(orb.weapon.priv, 0x7a8, 0x850, 0x8f8, 0, 1.5f, 1.5f),
                         FvPropMode(orb.weapon.priv, 0x7e0, 0x888, 0x930, 0, 120, 120),

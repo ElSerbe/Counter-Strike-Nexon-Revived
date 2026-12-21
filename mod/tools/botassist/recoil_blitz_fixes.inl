@@ -178,7 +178,7 @@ static void BlitzArea(const BlitzUser& s, V3 at, int field, float radius, float 
         if (!SfEnemy(enemy, owner) || !RvInRadius(enemy, at, reach) || !FvSight(at, enemy, owner)) return;
         float health = F<float>(Vars(enemy), EV_HEALTH);
         DhBlood(enemy, owner, power);
-        FvDeal(enemy, owner, power);
+        FvDeal(enemy, owner, power, false, s.weapon.priv);
         if (s.tier > 0 && F<float>(Vars(enemy), EV_HEALTH) < health) SboNativeHit(owner);
         CoinKnock(enemy, Center(enemy) - at, BlitzMode(s, knockback, 0, horizontal, horizontal),
             BlitzMode(s, knockback + 168, 0, vertical, vertical));
