@@ -34,7 +34,20 @@ static void HwFileTime(double sec, const char* opened, int bytes) // model_alias
     }
 }
 
-static bool HwGameThread() { return g_hwThread && GetCurrentThreadId() == g_hwThread; }
+static bool HwGameThread() // (before a match's first frame, the first thread that opens a file: HitchWatch puts it right)
+{
+    if (!g_hwThread)
+        g_hwThread = GetCurrentThreadId();
+    return GetCurrentThreadId() == g_hwThread;
+}
+
+// a map's load, in one line: how much of it was files
+static void HwLoadLine(double gap)
+{
+    const HwFiles& f = g_hwFiles;
+    Log("load: %.0f s without a server frame; files: %d opened, %.0f MB read, %.1f s; the longest %s, %.0f ms", gap, f.opened,
+        f.kb / 1024.0, f.sec, f.worst, f.worstSec * 1000.0);
+}
 
 // the longest part of botassist's frame hook this frame
 static const char* g_hwPart = "", *g_hwWorstPart = "";
@@ -129,7 +142,9 @@ static void HitchWatch(double start, double gameTook)
         moves = 0; // (the perf report just reset it)
     LONG frame = g_hwFrame;
     bool match = GameMode() >= 0;
-    if (gap > 0.25 && gap < 30.0 && match)
+    if (gap >= 5.0 && gap < 600.0 && match && g_hwFiles.opened > 20)
+        HwLoadLine(gap);
+    else if (gap > 0.25 && gap < 30.0 && match)
     {
         if (level != g_nav.level)
             level = g_nav.level, reports = 0;
@@ -156,9 +171,11 @@ static void HitchWatch(double start, double gameTook)
     g_hwFiles = {};
     g_hwWorstPartSec = 0;
     g_hwWorstPart = "";
-    if (!g_hwThread)
+    g_hwThread = GetCurrentThreadId();
+    static bool sampler = false;
+    if (!sampler)
     {
-        g_hwThread = GetCurrentThreadId();
+        sampler = true;
         if (HANDLE t = CreateThread(nullptr, 0, HitchSampler, nullptr, 0, nullptr))
             CloseHandle(t);
     }

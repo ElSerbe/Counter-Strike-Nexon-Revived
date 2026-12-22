@@ -103,7 +103,7 @@ and the orders menu (6) or `/lines` turns them on and off; `DebugLog=2` doesn't 
 
 A `hitch:` line (a server frame over 250 ms late) is followed by what the game's thread was doing (hitch_watch.inl): the files it
 opened and read and the longest one, botassist's longest part when its frame hook took over 50 ms, and its stack at 200, 600 and
-1000 ms (`module+offset < caller < ...`; look the offsets up with otro/tools/crashat.py). An exception botassist catches in its own
+1000 ms (`module+offset < caller < ...`; look the offsets up with otro/tools/crashat.py). A map's load has a `load:` line with the files' share of it. An exception botassist catches in its own
 hooks is logged with its place and botassist's own callers (`ExceptNote`; the offsets are of that build's botassist.asi).
 
 missing_records.inl guards three reads of a table's missing entry that closed the game: the buy menu's prices with a weapon that has
