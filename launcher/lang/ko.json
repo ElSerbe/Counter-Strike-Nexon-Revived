@@ -627,5 +627,7 @@
  "{0} isn't in the mod nor in the game.": "{0}은(는) 모드에도 게임에도 없습니다.",
  "The model is damaged.": "모델이 손상되었습니다.",
  "That file isn't a model.": "그 파일은 모델이 아닙니다.",
- "Behind": "뒤"
+ "Behind": "뒤",
+ "Studio Maps": "Studio 맵",
+ "That file isn't a Studio map of this mod, or it's damaged.": "이 파일은 이 모드의 Studio 맵이 아니거나 손상되었습니다."
 }

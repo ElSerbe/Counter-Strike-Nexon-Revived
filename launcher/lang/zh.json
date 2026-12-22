@@ -630,5 +630,7 @@
  "{0} isn't in the mod nor in the game.": "模组和游戏中都没有 {0}。",
  "The model is damaged.": "模型已损坏。",
  "That file isn't a model.": "该文件不是模型。",
- "Behind": "背面"
+ "Behind": "背面",
+ "Studio Maps": "Studio 地图",
+ "That file isn't a Studio map of this mod, or it's damaged.": "该文件不是本模组的 Studio 地图，或已损坏。"
 }

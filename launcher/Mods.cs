@@ -19,6 +19,7 @@ namespace CsnzLauncher
     //   maps\x.bsp          a map (+ x.nav the bots' mesh, x.txt the briefing, x.png or x.jpg its picture)
     //   models, sound, sprites, gfx, overviews; *.wad anywhere
     //   music\              MP3s in place of the game's (botassist custom_files.inl reads them from here as they are)
+    //   studio\x.csnzmap    a map made in the game's Studio (StudioMaps.cs)
     // A folder whose name starts with "_" is a mod turned off. This file: the folder, installing and sharing (<mod>.csnzmod, a
     // zip of the mod's folder). ModPack.cs: what the game and the server get from them before each Play.
     public static partial class Mods
@@ -26,7 +27,7 @@ namespace CsnzLauncher
         public const string Extension = ".csnzmod";
         // what a mod may hold: nothing Windows can run, no configuration of the game
         static readonly HashSet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv" };
+        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv", StudioExt };
         // the folders of the game a mod may add to, and what each takes into the archive
         static readonly Dictionary<string, string[]> Roots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
@@ -43,7 +44,7 @@ namespace CsnzLauncher
             public string Problem; // mod.json that can't be read
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
-            public List<string> MapNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
+            public List<string> MapNames = new List<string>(), StudioNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
                 AccessoryNames = new List<string>(), PetNames = new List<string>(), Tags = new List<string>();
             public long Bytes;
             public string Icon;            // a picture's file, or null
@@ -207,6 +208,8 @@ namespace CsnzLauncher
                     m.SongNames.Add(Path.GetFileNameWithoutExtension(f.Name));
                 else if (ext == ".bsp")
                     m.MapNames.Add(Path.GetFileNameWithoutExtension(f.Name));
+                else if (ext == StudioExt)
+                    m.StudioNames.Add(StudioInfo(f.FullName).Title);
                 else if (ext == ".mdl") kinds.Add("Models");
                 else if (ext == ".spr") kinds.Add("Sprites");
                 else if (ext == ".wad") kinds.Add("Textures");
@@ -221,6 +224,7 @@ namespace CsnzLauncher
                 m.Made = made;
             // its labels: what it adds, then the ones its author gave it ("tags": ["zombie", ...])
             if (m.Maps > 0) m.Tags.Add("Maps");
+            if (m.StudioNames.Count > 0) m.Tags.Add("Studio Maps");
             if (m.Weapons > 0) m.Tags.Add("Weapons");
             if (m.CharacterNames.Count > 0) m.Tags.Add("Characters");
             if (m.AccessoryNames.Count > 0) m.Tags.Add("Accessories");
@@ -368,7 +372,7 @@ namespace CsnzLauncher
             }
         }
 
-        static bool IsRoot(string folder) => Roots.ContainsKey(folder) || folder.Equals("music", StringComparison.OrdinalIgnoreCase);
+        static bool IsRoot(string folder) => Roots.ContainsKey(folder) || folder.Equals("music", StringComparison.OrdinalIgnoreCase) || folder.Equals("studio", StringComparison.OrdinalIgnoreCase);
 
         // where the mod starts inside a zip: mod.json's folder, or the one the game's folders are in ("cstrike/maps/x.bsp"), or the top
         static string StartOf(List<string> names)
@@ -391,7 +395,9 @@ namespace CsnzLauncher
         {
             var last = name.Split('/').Last();
             var ext = Path.GetExtension(last).ToLowerInvariant();
-            if (name.StartsWith(at, StringComparison.OrdinalIgnoreCase))
+            if (ext == StudioExt) // (wherever its author left it)
+                name = "studio/" + last;
+            else if (name.StartsWith(at, StringComparison.OrdinalIgnoreCase))
                 name = name.Substring(at.Length);
             else if (ext == ".wad") // ("cstrike/maps/x.bsp" next to "x.wad" at the top)
                 name = last;
@@ -418,7 +424,7 @@ namespace CsnzLauncher
             !Directory.Exists(file) && new[] { ".rar", ".7z" }.Contains(Path.GetExtension(file).ToLowerInvariant());
 
         // "old": the mod it's a new version of (Catalog.cs): it takes its place, and stays on or off
-        // "file" can be a folder too: an archive its owner took out by hand
+        // "file" can be a folder too: an archive its owner took out by hand; or a Studio map by itself (.csnzmap)
         public static Mod Install(string game, string file, Logger log, Mod old = null)
         {
             if (IsOtherArchive(file))
@@ -433,9 +439,10 @@ namespace CsnzLauncher
                 Directory.CreateDirectory(part);
                 var root = Path.GetFullPath(part) + Path.DirectorySeparatorChar;
                 var folder = Directory.Exists(file);
-                using (var zip = folder ? null : ZipFile.OpenRead(file))
+                var alone = !folder && file.EndsWith(StudioExt, StringComparison.OrdinalIgnoreCase);
+                using (var zip = folder || alone ? null : ZipFile.OpenRead(file))
                 {
-                    var entries = folder
+                    var entries = alone ? new List<Entry> { new Entry { FullName = Path.GetFileName(file), Time = File.GetLastWriteTime(file), Open = () => File.OpenRead(file) } } : folder
                         ? new DirectoryInfo(file).EnumerateFiles("*", SearchOption.AllDirectories).Take(20001)
                             .Select(f => new Entry { FullName = Rel(file, f.FullName), Time = f.LastWriteTime, Open = () => f.OpenRead() }).ToList()
                         : zip.Entries.Where(e => e.Name.Length > 0 && !e.FullName.EndsWith("\\"))
@@ -479,6 +486,8 @@ namespace CsnzLauncher
                     off = info.TryGetValue("startsOff", out var o) && o is bool b && b;
                 }
                 catch { }
+                if (title.Length == 0 && alone)
+                    title = Describe(part, found[0]);
                 if (title.Length == 0)
                 {
                     title = folder ? new DirectoryInfo(file).Name : Path.GetFileNameWithoutExtension(file);
@@ -530,6 +539,8 @@ Turn mods on and off, install one from a file or pack yours to share: launcher >
   models\  sound\  sprites\  gfx\  overviews\
                    the files your maps and weapons use, in the same folders as in Counter-Strike 1.6.
                    They add to the game's: a file the game already has isn't replaced
+  studio\          x.csnzmap: a map made in the game's Studio (Shop > Studio maps > Pack for GameBanana makes the
+                   whole mod). It's in the game's Studio browser while the mod is on
   music\           MP3 files:
     <track>.mp3    plays instead of the game's. The tracks are the .mp3 files in the game's Bin folder:
                    CSOnline (the lobby), Zombi_Ambience, Scenario_Normal, Scenario_Rush, CSO_Result...

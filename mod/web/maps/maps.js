@@ -83,6 +83,7 @@
       actions = `<button class="btn ${pub ? "" : "main"}" data-act="publish" data-id="${esc(m.id)}" data-on="${pub ? 0 : 1}" ${m.empty ? "disabled" : ""}>${pub ? "Unpublish" : "Publish online"}</button>
         <button class="btn" data-act="edit" data-id="${esc(m.id)}">Rename</button>
         <button class="btn" data-act="export" data-id="${esc(m.id)}" ${m.empty ? "disabled" : ""} title="The map and its bots' mesh in one file, to send to anyone">Save as a file</button>
+        <button class="btn" data-act="pack" data-id="${esc(m.id)}" ${m.empty ? "disabled" : ""} title="A .zip to upload to GameBanana: players get the map from the launcher's Mods window">Pack for GameBanana</button>
         <button class="btn danger ${armed === "delete:" + m.id ? "armed" : ""}" data-act="delete" data-id="${esc(m.id)}">${armed === "delete:" + m.id ? "Click again to delete" : "Delete"}</button>`;
     } else if (kind === "online") {
       by = `By ${esc(m.creator_nickname || "?")}${m.ownerName ? " &middot; " + esc(m.ownerName) + " (Steam)" : ""}`;
@@ -94,7 +95,8 @@
       by = `By ${esc(m.creator_nickname || "?")} &middot; downloaded ${when(m.fetched)}`;
       actions = `<button class="btn" data-act="copy" data-id="${esc(m.id)}">Make an editable copy</button>
         <button class="btn" data-act="export" data-id="${esc(m.id)}" title="The map and its bots' mesh in one file, to send to anyone">Save as a file</button>
-        <button class="btn danger ${armed === "delete:" + m.id ? "armed" : ""}" data-act="delete" data-id="${esc(m.id)}">${armed === "delete:" + m.id ? "Click again to remove" : "Remove"}</button>`;
+        ${m.mod ? `<span class="tag have" title="Turn the mod off in the launcher's Mods window to take the map out">From a mod</span>`
+          : `<button class="btn danger ${armed === "delete:" + m.id ? "armed" : ""}" data-act="delete" data-id="${esc(m.id)}">${armed === "delete:" + m.id ? "Click again to remove" : "Remove"}</button>`}`;
     }
     const edit = editing === m.id ? `<form class="edit" data-id="${esc(m.id)}">
         <input name="title" maxlength="60" value="${esc(m.title)}" placeholder="Name">
@@ -157,7 +159,8 @@
       html = `<p class="intro"><span class="count">${files.length} files</span>
         A map as one file (<b>.csnzmap</b>), with its bots' mesh: nobody has to be online. <b>Save as a file</b> on any of your
         maps writes it to the folder below; send the file however you like. To add a map somebody sent you, put its file in
-        the same folder and it shows up here.</p>
+        the same folder and it shows up here.<br>To share a map with everyone, use <b>Pack for GameBanana</b> in My maps and upload the
+        .zip it leaves in this folder. Maps on GameBanana are in the launcher: Mods &gt; Get more mods.</p>
         <div class="folder"><span class="label">Folder</span><code>${esc(data.folder || "")}</code>
           <button class="btn" data-act="folder">Open the folder</button><button class="btn" data-copy="${esc(data.folder || "")}">Copy its path</button></div>`;
       html += files.length ? `<div class="maps">${files.map(fileCard).join("")}</div>`
@@ -280,6 +283,12 @@
       act({ action: "export", id }).then(r => {
         if (!r) return;
         toast(`Saved as "${r.file}"${r.mesh ? ", with its bots' mesh" : " (no bots' mesh: make one in the launcher's mesh editor)"}. It's in the Map files tab.`, "ok");
+      });
+    }
+    else if (a === "pack") {
+      act({ action: "pack", id }).then(r => {
+        if (!r) return;
+        toast(`"${r.file}" is ready to upload${r.mesh ? "" : " (it has no bots' mesh: make one in the launcher's mesh editor)"}. It's in the folder of the Map files tab.`, "ok");
       });
     }
     else if (a === "import") {

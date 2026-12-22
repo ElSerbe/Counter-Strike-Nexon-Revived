@@ -217,6 +217,11 @@ its bots' mesh into one `.csnzmap` file (the **Map files** tab shows the folder,
 server). Send the file any way you like; whoever gets it puts it in their own folder and presses **Add to this PC**
 in the same tab. The map keeps its share code.
 
+To share a map with everyone, press **Pack for GameBanana** on it. That leaves a `.zip` in the same folder, ready to upload to
+[GameBanana](https://gamebanana.com/games/26744) with at least two screenshots from the game. Players get it in the launcher,
+**Mods > Get more mods**, and it's in their game's Studio browser while the mod is on. A `.csnzmap` file dropped on the Mods window
+is installed the same way.
+
 **Sample maps**: a new Studio map can start from one of these instead of an empty world. Pick it when you create the
 map; you get your own copy to change.
 - Six of ours: Warehouse, Town, Fortress, Escape, Maze and Jumps, next to the flat one.

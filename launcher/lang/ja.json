@@ -626,5 +626,7 @@
  "{0} isn't in the mod nor in the game.": "{0} はModにもゲームにもありません。",
  "The model is damaged.": "モデルが壊れています。",
  "That file isn't a model.": "そのファイルはモデルではありません。",
- "Behind": "後ろ"
+ "Behind": "後ろ",
+ "Studio Maps": "Studioマップ",
+ "That file isn't a Studio map of this mod, or it's damaged.": "このファイルはこのMODのStudioマップではないか、破損しています。"
 }

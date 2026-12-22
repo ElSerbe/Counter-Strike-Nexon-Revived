@@ -16057,10 +16057,10 @@ index 0000000..64c9c4d
 +}
 diff --git a/src/manager/studio.cpp b/src/manager/studio.cpp
 new file mode 100644
-index 0000000..16903d1
+index 0000000..120ae96
 --- /dev/null
 +++ b/src/manager/studio.cpp
-@@ -0,0 +1,1119 @@
+@@ -0,0 +1,1120 @@
 +// Offline Studio: the voxel REST API the game's client (hw.dll VoxelHTTP, cpprestsdk) used to reach on Nexon's
 +// servers, now served by our own web server. Maps live in Data/Studio:
 +//   slots.json            every slot (map) with its details
@@ -16269,6 +16269,7 @@ index 0000000..16903d1
 +		m_Studio["slots"] = ordered_json::array();
 +
 +	AddGivenMaps(m_Studio["slots"]);
++	ImportModMaps();
 +
 +	Logger().Info("Studio: %d maps in %s\n", (int)m_Studio["slots"].size(), STUDIO_DIR);
 +}
@@ -17182,10 +17183,10 @@ index 0000000..16903d1
 +}
 diff --git a/src/manager/studionet.cpp b/src/manager/studionet.cpp
 new file mode 100644
-index 0000000..5b68b68
+index 0000000..3eb36da
 --- /dev/null
 +++ b/src/manager/studionet.cpp
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1306 @@
 +// Studio maps between PCs: share codes, the online catalog and maps sent over Steam.
 +//
 +// Share code: 8 letters/digits made from the map's slot id (ShareCode), so every PC finds the same map for the same code
@@ -17214,6 +17215,7 @@ index 0000000..5b68b68
 +
 +#include <fstream>
 +#include <functional>
++#include <set>
 +#include <algorithm>
 +#include <cstring>
 +#include <sstream>
@@ -17714,6 +17716,15 @@ index 0000000..5b68b68
 +		g_ImportedOwn = true;
 +		return true; // this PC's own map
 +	}
++	for (auto& x : m_Studio["slots"])
++	{
++		// a map made to write over another one's blocks (its file is named by the map itself, and the map can be a stranger's)
++		if (&x != s && x.value("resource_id", "") == rid)
++		{
++			error = "it says it has the blocks of another map of this PC";
++			return false;
++		}
++	}
 +	if (!WriteFile(string(STUDIO_DIR) + "/resources/" + rid + ".vxl", vxl))
 +	{
 +		error = "can't write the map file";
@@ -17965,8 +17976,8 @@ index 0000000..5b68b68
 +	return list;
 +}
 +
-+// the map and its mesh in one file of the folder; its name, or "" and why not
-+string CVoxelManager::ExportFile(const string& key, bool& mesh, string& error)
++// the map and its mesh as the text of one file, and the name for it
++bool CVoxelManager::MapFileText(const string& key, string& text, string& name, bool& mesh, ordered_json& slot, string& error)
 +{
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	ordered_json* s = FindSlotByKey(key);
@@ -17976,9 +17987,9 @@ index 0000000..5b68b68
 +	if (!s || vxl.empty() || id.rfind("tmpl_", 0) == 0)
 +	{
 +		error = s ? "That map has nothing saved yet: save it in the editor first (ESC > Save)." : "That map isn't on this PC.";
-+		return "";
++		return false;
 +	}
-+	ordered_json slot = MapEntry(*s, false);
++	slot = MapEntry(*s, false);
 +	slot["description"] = s->value("description", "");
 +	ordered_json out;
 +	out["csnzmap"] = 1;
@@ -17988,9 +17999,20 @@ index 0000000..5b68b68
 +	mesh = NavOut(id, vxlPath, nav);
 +	if (mesh)
 +		out["nav"] = nav;
++	name = FileNameFor(s->value("title", ""), ShareCode(id));
++	text = out.dump(-1, ' ', false, json::error_handler_t::replace);
++	return true;
++}
++
++// in one file of the folder; its name, or "" and why not
++string CVoxelManager::ExportFile(const string& key, bool& mesh, string& error)
++{
++	string text, name;
++	ordered_json slot;
++	if (!MapFileText(key, text, name, mesh, slot, error))
++		return "";
 +	_mkdir(FILES_DIR);
-+	string name = FileNameFor(s->value("title", ""), ShareCode(id));
-+	if (!WriteFile(string(FILES_DIR) + "/" + name, out.dump(-1, ' ', false, json::error_handler_t::replace)))
++	if (!WriteFile(string(FILES_DIR) + "/" + name, text))
 +	{
 +		error = "Couldn't write the file.";
 +		return "";
@@ -17998,10 +18020,98 @@ index 0000000..5b68b68
 +	return name;
 +}
 +
++// A .zip with its files stored as they are (GameBanana takes .zip files, and the launcher installs them).
++static string Zip(const vector<pair<string, string>>& files)
++{
++	auto put = [](string& to, unsigned v, int bytes) { for (int i = 0; i < bytes; i++) to += (char)(v >> (8 * i)); };
++	time_t now = time(NULL);
++	tm t = *localtime(&now);
++	unsigned date = ((t.tm_year - 80) << 9) | ((t.tm_mon + 1) << 5) | t.tm_mday, hour = (t.tm_hour << 11) | (t.tm_min << 5) | (t.tm_sec / 2);
++	unsigned table[256];
++	for (unsigned i = 0; i < 256; i++)
++	{
++		unsigned c = i;
++		for (int k = 0; k < 8; k++)
++			c = c & 1 ? 0xEDB88320u ^ (c >> 1) : c >> 1;
++		table[i] = c;
++	}
++	string out, list;
++	for (auto& f : files)
++	{
++		unsigned crc = 0xFFFFFFFFu, at = (unsigned)out.size();
++		for (unsigned char c : f.second)
++			crc = table[(crc ^ c) & 255] ^ (crc >> 8);
++		string head;
++		put(head, 20, 2); // version needed
++		put(head, 0x800, 2); // names in UTF-8
++		put(head, 0, 2); // stored
++		put(head, hour, 2);
++		put(head, date, 2);
++		put(head, ~crc, 4);
++		put(head, (unsigned)f.second.size(), 4);
++		put(head, (unsigned)f.second.size(), 4);
++		put(head, (unsigned)f.first.size(), 2);
++		put(head, 0, 2);
++		put(out, 0x04034b50, 4);
++		out += head + f.first + f.second;
++		put(list, 0x02014b50, 4);
++		put(list, 20, 2);
++		list += head;
++		put(list, 0, 2); // comment
++		put(list, 0, 2); // disk
++		put(list, 0, 2);
++		put(list, 0, 4);
++		put(list, at, 4);
++		list += f.first;
++	}
++	unsigned start = (unsigned)out.size();
++	out += list;
++	put(out, 0x06054b50, 4);
++	put(out, 0, 4);
++	put(out, (unsigned)files.size(), 2);
++	put(out, (unsigned)files.size(), 2);
++	put(out, (unsigned)list.size(), 4);
++	put(out, start, 4);
++	put(out, 0, 2);
++	return out;
++}
++
++// the map as a mod (mod.json + studio/<name>.csnzmap) in a .zip of the folder, ready for GameBanana; its name, or "" and why not
++string CVoxelManager::ExportMod(const string& key, bool& mesh, string& error)
++{
++	string text, name;
++	ordered_json slot;
++	if (!MapFileText(key, text, name, mesh, slot, error))
++		return "";
++	char day[16];
++	time_t now = time(NULL);
++	strftime(day, sizeof(day), "%Y-%m-%d", localtime(&now));
++	ordered_json info;
++	info["name"] = slot.value("title", "Studio map");
++	info["author"] = slot.value("creator_nickname", "");
++	info["version"] = "1.0";
++	info["description"] = slot.value("description", "");
++	info["created"] = day;
++	info["tags"] = json::array();
++	string zip = name.substr(0, name.size() - strlen(FILE_EXT)) + ".zip";
++	_mkdir(FILES_DIR);
++	if (!WriteFile(string(FILES_DIR) + "/" + zip, Zip({ { "mod.json", info.dump(2, ' ', false, json::error_handler_t::replace) + "\n" }, { "studio/" + name, text } })))
++	{
++		error = "Couldn't write the file.";
++		return "";
++	}
++	return zip;
++}
++
 +// a file of the folder becomes a map of this PC (one it got from somebody: Downloaded)
 +bool CVoxelManager::ImportFile(const string& name, string& title, bool& own, string& error)
 +{
-+	string text = SafeFileName(name) ? ReadFile(string(FILES_DIR) + "/" + name) : "";
++	string id;
++	return ImportText(SafeFileName(name) ? ReadFile(string(FILES_DIR) + "/" + name) : "", "a file", id, title, own, error);
++}
++
++bool CVoxelManager::ImportText(const string& text, const string& from, string& id, string& title, bool& own, string& error)
++{
 +	json j = text.empty() || text.size() > FILE_MAX ? json() : json::parse(text, nullptr, false);
 +	string vxl, why;
 +	if (j.is_discarded() || !j.is_object() || !j.contains("slot") || !j["slot"].is_object() || !j.contains("vxl") || !j["vxl"].is_string()
@@ -18012,16 +18122,86 @@ index 0000000..5b68b68
 +	}
 +	lock_guard<recursive_mutex> lock(m_StudioMutex);
 +	ordered_json slot = ordered_json::parse(j["slot"].dump());
-+	if (!ImportMap(slot, vxl, "a file", why))
++	if (!ImportMap(slot, vxl, from, why))
 +	{
 +		error = "The map couldn't be added: " + why + ".";
 +		return false;
 +	}
++	id = slot.value("id", "");
 +	title = slot.value("title", "");
 +	own = g_ImportedOwn;
 +	if (!own && j.contains("nav"))
-+		NavIn(slot.value("id", ""), j["nav"], "a file");
++		NavIn(id, j["nav"], from);
 +	return true;
++}
++
++// The maps that come in mods (launcher/ModPack.cs PackStudio): before each Play the launcher leaves in Data/Studio/mods those of the
++// mods that are on, each named by its contents (<hash>.csnzmap). They become maps of this PC like the ones got from other
++// players, and go when their mod is turned off or deleted. One the player already had some other way ("keep") stays.
++static const char* MODS_DIR = "Data/Studio/mods";
++
++void CVoxelManager::ImportModMaps()
++{
++	lock_guard<recursive_mutex> lock(m_StudioMutex);
++	vector<string> files;
++	if (DIR* d = opendir(MODS_DIR))
++	{
++		while (dirent* e = readdir(d))
++			if (SafeFileName(e->d_name))
++				files.push_back(e->d_name);
++		closedir(d);
++	}
++	bool changed = false;
++	for (auto& f : files)
++	{
++		bool there = false;
++		for (auto& s : m_Studio["slots"])
++		{
++			struct stat st;
++			there = there || (s.value("mod", "") == f && !s.value("deleted", false) &&
++				stat((string(STUDIO_DIR) + "/resources/" + s.value("resource_id", "") + ".vxl").c_str(), &st) == 0);
++		}
++		if (there)
++			continue;
++		string text = ReadFile(string(MODS_DIR) + "/" + f), id, title, error;
++		bool own = false;
++		set<string> had; // the maps got some other way
++		for (auto& s : m_Studio["slots"])
++			if (!s.value("deleted", false) && !s.value("resource_id", "").empty() && (!s.contains("mod") || s.value("keep", false)))
++				had.insert(s.value("id", ""));
++		if (!ImportText(text, "a mod", id, title, own, error))
++		{
++			Logger().Warn("Studio: a mod's map (%s) left out: %s\n", f.c_str(), error.c_str());
++			continue;
++		}
++		ordered_json* s = own ? NULL : FindSlot(id);
++		if (!s)
++			continue; // (the player's own map: as it is)
++		(*s)["mod"] = f;
++		(*s)["keep"] = had.count(id) > 0;
++		changed = true;
++	}
++	auto& slots = m_Studio["slots"];
++	for (size_t i = slots.size(); i-- > 0;)
++	{
++		auto& s = slots[i];
++		if (!s.contains("mod") || find(files.begin(), files.end(), s.value("mod", "")) != files.end())
++			continue;
++		changed = true;
++		if (s.value("keep", false))
++		{
++			s.erase("mod");
++			s.erase("keep");
++			continue;
++		}
++		string rid = s.value("resource_id", "");
++		Logger().Info("Studio: map %s '%s' goes, its mod is off\n", s.value("id", "").c_str(), s.value("title", "").c_str());
++		slots.erase(i);
++		if (SafeId(rid) && rid.rfind("tmpl_", 0) != 0)
++			remove((string(STUDIO_DIR) + "/resources/" + rid + ".vxl").c_str());
++	}
++	if (changed)
++		SaveStudio();
 +}
 +
 +// ---------------------------------------------------------------------------------------------------------------
@@ -18053,6 +18233,7 @@ index 0000000..5b68b68
 +			{
 +				json m = Plain(MapEntry(s, true));
 +				m["fetched"] = s.value("fetched", 0LL);
++				m["mod"] = s.contains("mod") && !s.value("keep", false);
 +				out["downloaded"].push_back(m);
 +			}
 +		}
@@ -18089,7 +18270,7 @@ index 0000000..5b68b68
 +	ordered_json* s = id.empty() ? NULL : FindSlot(id);
 +	bool mine = s && s->value("owner", 0) == user->GetID() && !s->value("deleted", false);
 +
-+	if (action == "export")
++	if (action == "export" || action == "pack")
 +	{
 +		if (!s || (!mine && !s->value("remote", false)))
 +		{
@@ -18097,7 +18278,7 @@ index 0000000..5b68b68
 +			return { { "error", "That map isn't on this PC." } };
 +		}
 +		bool mesh = false;
-+		string error, name = ExportFile(id, mesh, error);
++		string error, name = action == "pack" ? ExportMod(id, mesh, error) : ExportFile(id, mesh, error);
 +		if (name.empty())
 +		{
 +			status = 409;
@@ -18186,6 +18367,11 @@ index 0000000..5b68b68
 +		(*s)["updated"] = (long long)time(NULL);
 +		SaveStudio();
 +		return { { "ok", true } };
++	}
++	if (action == "delete" && s->contains("mod") && !s->value("keep", false))
++	{
++		status = 409;
++		return { { "error", "This map comes from a mod: turn the mod off, or delete it, in the launcher's Mods window." } };
 +	}
 +	if (action == "delete")
 +	{
@@ -21386,7 +21572,7 @@ index 01aa7a6..88ad8fe 100644
  	if (serverId >= m_VoxelConfigList.size())
  	{
 diff --git a/src/manager/voxelmanager.h b/src/manager/voxelmanager.h
-index c7d2bdb..2c9fbfe 100644
+index c7d2bdb..1dc6eeb 100644
 --- a/src/manager/voxelmanager.h
 +++ b/src/manager/voxelmanager.h
 @@ -2,6 +2,10 @@
@@ -21400,7 +21586,7 @@ index c7d2bdb..2c9fbfe 100644
  
  class IExtendedSocket;
  class CReceivePacket;
-@@ -21,8 +25,61 @@ public:
+@@ -21,8 +25,65 @@ public:
  	bool OnPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	std::string GetSlotDetails(const std::string& slotId, int serverId);
  
@@ -21414,6 +21600,10 @@ index c7d2bdb..2c9fbfe 100644
 +	static std::string NormalizeCode(const std::string& text); // "ABCD-EFGH" or "" when it isn't a code
 +	std::string ExportFile(const std::string& key, bool& mesh, std::string& error); // map + mesh -> Data/Studio/files/<name>.csnzmap
 +	bool ImportFile(const std::string& name, std::string& title, bool& own, std::string& error);
++	std::string ExportMod(const std::string& key, bool& mesh, std::string& error); // the same file in a mod's .zip, for GameBanana
++	bool MapFileText(const std::string& key, std::string& text, std::string& name, bool& mesh, nlohmann::ordered_json& slot, std::string& error);
++	bool ImportText(const std::string& text, const std::string& from, std::string& id, std::string& title, bool& own, std::string& error);
++	void ImportModMaps(); // the maps of the mods that are on (Data/Studio/mods, which the launcher fills before each Play)
 +	static std::string DescriptionWithCode(const nlohmann::ordered_json& slot); // "Share code: ABCD-EFGH  -  <description>"
 +	WebResponse OnNetHttp(const WebRequest& req); // /studio/net/... for the Steam bridge
 +	int NetRequestPublic(const std::string& key) { return NetRequest(key); } // the studiofetch console test

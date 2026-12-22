@@ -372,7 +372,7 @@
  "The editor's files are missing: use Verify the mod's files, or update the mod.": "Datoteke urejevalnika manjkajo: preveri datoteke moda ali posodobi mod.",
  "Navigation mesh editor opened in your browser. Keep the launcher open while you use it.": "Urejevalnik navigacijske mreže se je odprl v brskalniku. Med uporabo pusti zaganjalnik odprt.",
  "Save my profile to a file...": "Shrani moj profil v datoteko...",
- "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "Tvoji računi, inventar, napredek, nastavitve in mape Studio v eni datoteki, za varno hrambo ali prenos na drug računalnik. Najprej zapri igro.",
+ "Your accounts, inventory, progress, settings and Studio maps in one file, to keep safe or take to another PC. Close the game first.": "Tvoji računi, inventar, napredek, nastavitve in karte Studio v eni datoteki, za varno hrambo ali prenos na drug računalnik. Najprej zapri igro.",
  "Load a profile from a file...": "Naloži profil iz datoteke...",
  "Puts a saved profile in place of this PC's. What was here is kept in the mod's backup folder. Close the game first.": "Zamenja profil na tem računalniku s shranjenim. Prejšnji ostane v mapi z varnostnimi kopijami moda. Najprej zapri igro.",
  "Launch options:": "Možnosti zagona:",
@@ -380,7 +380,7 @@
  "Extra parameters for the game's command line, for example -debug or -nomutex. From the next Play.": "Dodatni parametri za ukazno vrstico igre, na primer -debug ali -nomutex. Veljajo od naslednjega zagona igre.",
  "Extra parameters added to the game's command line when you press Play, separated by spaces (for example: -debug -nomutex). Leave empty for none.": "Dodatni parametri, ki se ob zagonu igre dodajo v ukazno vrstico, ločeni s presledki (na primer: -debug -nomutex). Pusti prazno, če jih ne želiš.",
  "Launch options": "Možnosti zagona",
- "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "To zamenja profil na tem računalniku (račune, inventar, napredek, nastavitve in mape Studio) s tistim iz datoteke. Sedanji ostane v mapi z varnostnimi kopijami moda.",
+ "This replaces this PC's profile (accounts, inventory, progress, settings and Studio maps) with the one in the file. What is here now is kept in the mod's backup folder.": "To zamenja profil na tem računalniku (račune, inventar, napredek, nastavitve in karte Studio) s tistim iz datoteke. Sedanji ostane v mapi z varnostnimi kopijami moda.",
  "This isn't a profile saved by the launcher.": "To ni profil, ki bi ga shranil zaganjalnik.",
  "The accounts' database in this file is damaged.": "Baza podatkov z računi v tej datoteki je poškodovana.",
  "There is no profile yet: play once first (the accounts' database doesn't exist).": "Profila še ni: najprej enkrat igraj (baza podatkov z računi ne obstaja).",
@@ -630,5 +630,7 @@
  "{0} isn't in the mod nor in the game.": "{0} ni ne v modu ne v igri.",
  "The model is damaged.": "Model je poškodovan.",
  "That file isn't a model.": "Ta datoteka ni model.",
- "Behind": "Zadaj"
+ "Behind": "Zadaj",
+ "Studio Maps": "Karte Studio",
+ "That file isn't a Studio map of this mod, or it's damaged.": "Ta datoteka ni karta Studio tega moda ali pa je poškodovana."
 }

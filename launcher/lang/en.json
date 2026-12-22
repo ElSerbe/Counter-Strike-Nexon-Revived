@@ -630,5 +630,7 @@
  "{0} isn't in the mod nor in the game.": "{0} isn't in the mod nor in the game.",
  "The model is damaged.": "The model is damaged.",
  "That file isn't a model.": "That file isn't a model.",
- "Behind": "Behind"
+ "Behind": "Behind",
+ "Studio Maps": "Studio Maps",
+ "That file isn't a Studio map of this mod, or it's damaged.": "That file isn't a Studio map of this mod, or it's damaged."
 }

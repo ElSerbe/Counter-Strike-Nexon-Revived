@@ -1760,7 +1760,7 @@ namespace CsnzLauncher
                 var said = new System.Collections.Generic.List<string>();
                 try
                 {
-                    if (args.Length > 2 && Mods.IsSkin(args[2]))
+                    if (args.Length > 2 && !args[2].EndsWith(Mods.StudioExt, StringComparison.OrdinalIgnoreCase) && Mods.IsSkin(args[2]))
                         Mods.ImportSkin(args[1], args[2], args.Length > 3 ? args[3] : Mods.SkinName(args[2]), said.Add, args.Length > 4 && args[4] == "replace");
                     else if (args.Length > 2)
                         Mods.Install(args[1], args[2], said.Add);

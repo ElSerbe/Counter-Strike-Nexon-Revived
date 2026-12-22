@@ -627,5 +627,7 @@
  "{0} isn't in the mod nor in the game.": "{0} không có trong mod lẫn trong game.",
  "The model is damaged.": "Mô hình bị hỏng.",
  "That file isn't a model.": "Tệp đó không phải là mô hình.",
- "Behind": "Phía sau"
+ "Behind": "Phía sau",
+ "Studio Maps": "Bản đồ Studio",
+ "That file isn't a Studio map of this mod, or it's damaged.": "Tệp đó không phải bản đồ Studio của mod này, hoặc đã bị hỏng."
 }

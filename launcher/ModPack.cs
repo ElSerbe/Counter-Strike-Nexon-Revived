@@ -65,6 +65,7 @@ namespace CsnzLauncher
                 TellGame(game, log);
                 var mods = All(game).Where(m => m.Active).ToList();
                 WriteActive(game, mods, log);
+                PackStudio(mods, log);
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
                 // nothing changed since the last time?

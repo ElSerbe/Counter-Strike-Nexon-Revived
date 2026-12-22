@@ -629,5 +629,7 @@
  "{0} isn't in the mod nor in the game.": "{0} нет ни в моде, ни в игре.",
  "The model is damaged.": "Модель повреждена.",
  "That file isn't a model.": "Этот файл не является моделью.",
- "Behind": "Сзади"
+ "Behind": "Сзади",
+ "Studio Maps": "Карты Studio",
+ "That file isn't a Studio map of this mod, or it's damaged.": "Этот файл не карта Studio этого мода или он повреждён."
 }
