@@ -55,7 +55,7 @@ static void RaFrame()
     if(!g_raSecondary)return;
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i);void* weapon=nullptr;
-        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))SfActiveClass(owner,&weapon);
+        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))weapon=SfOwnedWeapon(owner,RaWeapon);
         if(!RaWeapon(weapon)){g_ra[i]=RaPlayer();continue;}
         RaPlayer& s=g_ra[i];unsigned char* w=(unsigned char*)weapon;
         int& ammo=F<int>(w,0x168);int cap=(std::max)(0,(int)SfProp(weapon,1008,5));

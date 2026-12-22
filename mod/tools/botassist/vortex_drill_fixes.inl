@@ -73,10 +73,10 @@ static void VdPulse(VdShot& shot, bool bomb)
     float radius = bomb ? shot.bombRadius : shot.radius;
     V3 middle = (from + to) * 0.5f;
     ForEntitiesNear(middle, radius + Len(to-from)*0.5f, [&](void* enemy) {
-        if (!SfEnemy(enemy, shot.owner.edict))
+        if (!SfDamageTarget(enemy, shot.owner.edict))
             return;
         V3 contact = VdClosest(from, to, Center(enemy));
-        if (Len(Center(enemy)-contact) > radius || !FvSight(contact, enemy, shot.owner.edict))
+        if (Len(SfDamagePoint(enemy,contact,shot.owner.edict)-contact) > radius || !FvSight(contact, enemy, shot.owner.edict))
             return;
         FvDeal(enemy, shot.owner.edict, bomb ? shot.bombDamage : shot.damage, false, FvValid(shot.weapon)?shot.weapon.priv:nullptr);
         float side = bomb ? shot.bombSide : shot.side;

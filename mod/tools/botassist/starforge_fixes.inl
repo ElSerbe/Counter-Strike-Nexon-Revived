@@ -151,9 +151,9 @@ static void FgHit(const FgAction& a)
         :wave?FgMode(sp+112,sp+168,sp+224,a.stage==3?20:10,a.stage==3?8330:4125,a.stage==3?8200:4100)
         :FgMode(base+168,base+224,base+280,normal[a.stage],zombie[a.stage],scenario[a.stage]);
     ForEntitiesNear(hammer?Origin(owner):eye,range+(hammer?0:64),[&](void* enemy){
-        if(!SfEnemy(enemy,owner)||(!hammer&&!TmInSwing(eye,aim,FgHitPoint(enemy,eye,aim,range),range,angle))||!FvSight(eye,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner)||(!hammer&&!TmInSwing(eye,aim,FgHitPoint(enemy,eye,aim,range),range,angle))||!FvSight(eye,enemy,owner))return;
         float dealt=damage;
-        if(!hammer&&!wave)
+        if(!hammer&&!wave&&SfActor(enemy))
         {
             V3 d=Center(enemy)-eye;float n=Len(d);auto v=Vars(enemy);float yaw=F<float>(v,(F<int>(v,EV_FLAGS)&FL_CLIENT)?EV_VANGLE+4:EV_ANGLES+4)/RAD;
             float back=FgProp(base+336,a.stage?0:3);

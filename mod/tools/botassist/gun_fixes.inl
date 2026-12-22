@@ -501,6 +501,55 @@ static void __fastcall HookedGbClientAnim(void* weapon, void* edx, int sequence,
     g_gbClientAnim(weapon, edx, sequence, body);
 }
 
+// Native event 5 uses the target's current render origin and rejects stale
+// entity message numbers. Scenario brush targets can have neither an updated
+// studio origin nor a fresh message, so supply the confirmed surface hit for
+// the duration of the original renderer only.
+static void GbClientObstacleEvent(int weaponId, int shooter, int target, V3 origin, V3 angles, V3 point)
+{
+    if (!g_gbClientEvent || (weaponId != 725 && weaponId != 726) ||
+        shooter < 1 || shooter > 32 || target <= 0 ||
+        !std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
+        return;
+    using GetEntity = unsigned char*(__cdecl*)(int);
+    auto get = *(GetEntity*)(0x3a83a70 + g_gbClientDelta);
+    auto context = *(void**)(0x3b45a3c + g_gbClientDelta);
+    if (!get || !context || !Readable(context, 4)) return;
+    auto table = *(void***)context;
+    if (!Readable(table + 0x1a4/4, 4) || !table[0x1a4/4]) return;
+    auto entity = get(target);
+    if (!entity || !Readable(entity, 0xc88)) {
+        // A brush may be absent from the client entity list. The renderer
+        // only reads the target's message stamp and endpoint; use the
+        // shooter's temporary render origin if necessary.
+        target = shooter;
+        entity = get(target);
+    }
+    if (!entity || !Readable(entity, 0xc88)) return;
+    struct EventArgs {
+        int flags, entindex;
+        V3 origin, angles, velocity;
+        int ducking;
+        float fparam1, fparam2;
+        int iparam1, iparam2, bparam1, bparam2;
+    };
+    static_assert(sizeof(EventArgs)==0x48,"native event argument layout");
+    EventArgs event = {};
+    event.entindex=shooter; event.origin=origin; event.angles=angles;
+    event.iparam1=target; event.bparam2=5;
+    int savedMessage=F<int>(entity,0x2e0);
+    V3 savedOrigin=F<V3>(entity,0xc7c);
+    using MessageNumber = int(__fastcall*)(void*,void*);
+    __try {
+        F<int>(entity,0x2e0)=((MessageNumber)table[0x1a4/4])(context,nullptr);
+        F<V3>(entity,0xc7c)=point;
+        g_gbClientEvent((const unsigned char*)&event,weaponId);
+    } __finally {
+        F<int>(entity,0x2e0)=savedMessage;
+        F<V3>(entity,0xc7c)=savedOrigin;
+    }
+}
+
 static void __cdecl HookedGbClientEvent(const unsigned char* args, int weaponId)
 {
     // Event 6 creates an additive floor model. Local prediction and server playback

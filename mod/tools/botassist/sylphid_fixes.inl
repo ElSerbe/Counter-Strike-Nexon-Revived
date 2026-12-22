@@ -137,6 +137,16 @@ static void SyClearSlow(void* owner) {
         } else ++i;
     }
 }
+// Both launch attacks use the same base damage and native damage attribution.
+static void SyLaunchDamage(const FvIdentity& owner, const FvIdentity& weapon, V3 at, float radius) {
+    const float damage = 65.0f;
+    ForEntitiesNear(at, radius, [&](void* e) {
+        if (!SfDamageTarget(e, owner.edict) || !RvInRadius(e, at, radius) ||
+            !FvSight(at, e, owner.edict)) return;
+        if (SfActor(e)) DhBlood(e, owner.edict, damage);
+        FvDeal(e, owner.edict, damage, false, weapon.priv);
+    });
+}
 static void SyJump(SyPlayer& s, bool field) {
     unsigned char* v = Vars(s.owner.edict);
     if (!field) SyClearSlow(s.owner.edict);
@@ -145,7 +155,11 @@ static void SyJump(SyPlayer& s, bool field) {
     // Existing upward momentum contributes. A falling player gets a fresh leap.
     F<float>(v, EV_VELOCITY + 8) = (std::max)(0.0f, F<float>(v, EV_VELOCITY + 8)) + boost;
     F<int>(v, EV_FLAGS) &= ~SF_FL_ONGROUND;
-    if (!field) SyWind(Origin(s.owner.edict));
+    if (!field) {
+        V3 at = Origin(s.owner.edict);
+        SyWind(at);
+        SyLaunchDamage(s.owner, s.weapon, at, SfProp(s.weapon.priv, 1792, 2.5f) * SF_METER);
+    }
     SfSound(s.owner.edict, field ? "weapons/jumpspirit_jump2.wav" : "weapons/jumpspirit_jump1.wav");
     // Air Hop deliberately does not consume the separate Wind Field cooldown.
 }
@@ -169,10 +183,11 @@ static void SyRememberImpulse(void* target, float until) {
 static void SyPulse(const FvIdentity& owner, const FvIdentity& weapon, V3 at, float radius, float birdHeight = 52) {
     std::vector<std::pair<float, void*>> targets;
     ForEntitiesNear(at, radius, [&](void* e) {
-        if (SfEnemy(e, owner.edict) && RvInRadius(e, at, radius) && FvSight(at, e, owner.edict))
+        if (SfDamageTarget(e, owner.edict) && RvInRadius(e, at, radius) && FvSight(at, e, owner.edict))
             targets.push_back({ Len(Center(e) - at), e });
     });
     std::sort(targets.begin(), targets.end(), [](const std::pair<float, void*>& a, const std::pair<float, void*>& b) {
+        if(SfActor(a.second)!=SfActor(b.second))return SfActor(a.second);
         return a.first < b.first;
     });
     int cap = (std::max)(0, (std::min)(3, (int)SfProp(weapon.priv, 2856, 3)));
@@ -223,6 +238,7 @@ static bool SyFieldTrigger(SyField& f) {
         }
         SyRememberImpulse(e, Now() + SfProp(f.weapon.priv, 1736, 1.2f));
     }
+    SyLaunchDamage(f.owner, f.weapon, f.at, radius);
     // The original field asset includes the bird, wide wind and ground rings.
     // Its hit sequence is 61 frames at 40fps (not the summon's 31-frame jump).
     FvIdentity burst = SyEffect(f.at, "models/ef_jumpspirit_field.mdl", 61.0f / 40);

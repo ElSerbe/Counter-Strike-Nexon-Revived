@@ -56,7 +56,7 @@ static FvIdentity PmFx(void* w,V3 at,bool explosion)
     return FvId(fx.edict);
 }
 static void PmDamage(void* enemy,void* owner,float amount, void* weapon)
-{if(amount>0&&SfEnemy(enemy,owner)){DhBlood(enemy,owner,amount);FvDeal(enemy,owner,amount,false,weapon);}}
+{if(amount>0&&SfDamageTarget(enemy,owner)){DhBlood(enemy,owner,amount);FvDeal(enemy,owner,amount,false,weapon);}}
 static void PmExplode(PmOrb& b)
 {
     FvKillFx(b.effect);void* w=b.weapon.priv;
@@ -66,7 +66,7 @@ static void PmExplode(PmOrb& b)
     SfFxSpawn(b.at,nullptr,"weapons/y25s2hk121-1_exp.wav",3.1f);
     float radius=(std::max)(0.f,SfProp(w,2240,4))*SF_METER;
     ForEntitiesNear(b.at,radius+128,[&](void* e){
-        if(SfEnemy(e,b.owner.edict)&&RvInRadius(e,b.at,radius)&&FvSight(b.at,e,b.owner.edict))
+        if(SfDamageTarget(e,b.owner.edict)&&RvInRadius(e,b.at,radius)&&FvSight(b.at,e,b.owner.edict))
             PmDamage(e,b.owner.edict,PmMode(w,2072,10,910,1520),w);
     });
 }
@@ -98,7 +98,7 @@ static void PmAttach(PmOrb& b,void* enemy,float at)
 }
 static void PmAttached(PmOrb& b,float now)
 {
-    if(!FvValid(b.target)||!SfEnemy(b.target.edict,b.owner.edict))return;
+    if(!FvValid(b.target)||!SfDamageTarget(b.target.edict,b.owner.edict))return;
     void* w=b.weapon.priv;float interval=(std::max)(.01f,SfProp(w,2296,.5f));
     int count=(std::max)(1,(int)SfProp(w,2352,3));
     b.at=Center(b.target.edict)+b.attachment;
@@ -130,10 +130,10 @@ static bool PmStep(PmOrb& b,float dt,float at)
     // The authored 9-unit size catches a grazing body hit even when the
     // centre line misses. A world trace still bounds the entire swept path.
     void* target=nullptr;float best=2;V3 delta=end-b.at;float length2=delta.x*delta.x+delta.y*delta.y+delta.z*delta.z;
-    if(tr.pHit&&SfEnemy(tr.pHit,b.owner.edict)){target=tr.pHit;best=tr.flFraction;}
+    if(tr.pHit&&SfDamageTarget(tr.pHit,b.owner.edict)){target=tr.pHit;best=tr.flFraction;}
     float size=(std::max)(SfProp(w,2744,9),(std::max)(SfProp(w,2800,9),SfProp(w,2856,9)));
     ForEntitiesNear((b.at+end)*.5f,Len(delta)*.5f+size+128,[&](void* e){
-        if(!SfEnemy(e,b.owner.edict)||!length2)return;
+        if(!SfDamageTarget(e,b.owner.edict)||!length2)return;
         V3 d=Center(e)-b.at;float t=(d.x*delta.x+d.y*delta.y+d.z*delta.z)/length2;
         t=(std::max)(0.f,(std::min)(1.f,t));
         if(t>=best||t>tr.flFraction||!RvInRadius(e,b.at+delta*t,size)||!FvSight(b.at,e,b.owner.edict))return;
@@ -186,7 +186,7 @@ static void PmFrame()
         float elapsed=(std::max)(0.f,now-s.last);s.last=now;
         float interval=(std::max)(.01f,PmMode(w,1624,20,10,10));
         if(ammo==cap)s.charge=0;
-        else if(PmActive(s)){
+        else {
             s.charge+=elapsed;int amount=(int)(s.charge/interval);
             if(amount){ammo=(std::min)(cap,ammo+amount);s.charge-=amount*interval;if(ammo==cap)s.charge=0;}
         }
@@ -196,7 +196,7 @@ static void PmFrame()
         auto& b=g_pmOrbs[i];bool remove=!PmOwns(b.owner,b.weapon),explode=false;
         if(!remove){
             if(b.target.edict){
-                if(!FvValid(b.target)||!SfEnemy(b.target.edict,b.owner.edict))explode=true;
+                if(!FvValid(b.target)||!SfDamageTarget(b.target.edict,b.owner.edict))explode=true;
                 else{PmAttached(b,now);explode=b.until>0&&now>=b.until;}
             }else{
                 float end=(std::min)(now,b.until),at=b.last;

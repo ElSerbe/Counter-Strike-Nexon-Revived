@@ -160,7 +160,8 @@ static void SboNativeHit(void* owner)
 }
 static void SboDamage(void* enemy,void* owner,float damage, void* weapon)
 {
-    if(damage<=0||!SfEnemy(enemy,owner))return;
+    if(damage<=0||!SfDamageTarget(enemy,owner))return;
+    if(SfObstacle(enemy,owner)){SfHurt(enemy,owner,damage,2);return;}
     float before=F<float>(Vars(enemy),EV_HEALTH);
     DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
     if(F<float>(Vars(enemy),EV_HEALTH)<before)SboNativeHit(owner);
@@ -176,7 +177,7 @@ static void SboArea(SboPlayer& s,V3 at,int kind)
     float force=SboProp(w,pair,0),up=SboProp(w,pair+56,0);
     float slowTime=SboMode(w,3864,0,1.5f,0),slowSpeed=SboMode(w,4032,0,120,0);
     ForEntitiesNear(at,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,s.owner.edict)||Len(Center(enemy)-at)>radius||!FvSight(at,enemy,s.owner.edict))return;
+        if(!SfDamageTarget(enemy,s.owner.edict)||!RvInRadius(enemy,at,radius)||!FvSight(at,enemy,s.owner.edict))return;
         SboDamage(enemy,s.owner.edict,damage,w);
         if(kind!=1&&(force>0||up>0))SfKnock(enemy,at,force,up);
         if(kind!=2)FvSlowEnemy(enemy,slowTime,slowSpeed);
@@ -198,9 +199,9 @@ static void SboHit(SboPlayer& s)
     ((void(__stdcall*)(void*,float*))(0x110b0f40+g_mpDelta))(w,&damage);
     bool walls=SboProp(w,5152,0)>0,hit=false;
     ForEntitiesNear(eye,range,[&](void* enemy){
-        if(!SfEnemy(enemy,owner)||!TmInSwing(eye,aim,Center(enemy),range,angle)||(walls&&!FvSight(eye,enemy,owner)))return;
+        if(!SfDamageTarget(enemy,owner)||!TmInSwing(eye,aim,SfDamagePoint(enemy,eye,owner),range,angle)||(walls&&!FvSight(eye,enemy,owner)))return;
         float dealt=damage;
-        if(((int(__cdecl*)(void*,void*))(0x11096ee0+g_mpDelta))(PrivateOf(enemy),PrivateOf(owner)))dealt*=SboProp(w,840,3);
+        if(SfActor(enemy)&&((int(__cdecl*)(void*,void*))(0x11096ee0+g_mpDelta))(PrivateOf(enemy),PrivateOf(owner)))dealt*=SboProp(w,840,3);
         SboDamage(enemy,owner,dealt,w);hit=true;
         int kbBase=CoopMode()?2296:(ZombieMode(GameMode())||GameMode()==MODE_TRAINING)?1848:1400;
         if(SboProp(w,kbBase,0)>0){auto v=Vars(enemy);int flags=F<int>(v,EV_FLAGS);
@@ -261,7 +262,7 @@ static void SboStep(SboPlayer& s)
         V3 from=shot.at,to=caught?Eye(s.owner.edict):from+d*(step/(std::max)(.001f,distance));
         float radius=SboProp(w,4200,3)*SF_METER;
         ForEntitiesNear((from+to)*.5f,Len(to-from)*.5f+radius,[&](void* enemy){
-            if(!SfEnemy(enemy,s.owner.edict)||HgDistance(Center(enemy),from,to)>radius||!FvSight(from,enemy,s.owner.edict))return;
+            if(!SfDamageTarget(enemy,s.owner.edict)||HgDistance(SfDamagePoint(enemy,to,s.owner.edict),from,to)>radius||!FvSight(from,enemy,s.owner.edict))return;
             for(auto& id:shot.returningHits)if(FvValid(id)&&id.edict==enemy)return;
             shot.returningHits.push_back(FvId(enemy));SboDamage(enemy,s.owner.edict,SboMode(w,4256,5,2500,2800),w);
             FvSlowEnemy(enemy,SboMode(w,3864,0,1.5f,0),SboMode(w,4032,0,120,0));
@@ -348,8 +349,9 @@ static void __fastcall SboSecondary(void*,void*,void* w)
 static void SboUpdate(SboPlayer& s)
 {
     void* w=s.weapon.priv;float now=Now();
-    if(!SboActive(s)){SboParts(s,false);if(s.throws||s.shot.phase||s.launchAt)SboEndChain(s);return;}
-    SboParts(s,SboGlow(s));
+    const bool active=SboActive(s);
+    if(!active){SboParts(s,false);if(s.throws||s.shot.phase||s.launchAt||s.catchUntil)SboEndChain(s);}
+    else SboParts(s,SboGlow(s));
     if(s.catchUntil&&now>=s.catchUntil)SboEndChain(s);
     if(!s.shot.phase&&!s.launchAt&&!s.catchUntil&&now>=s.chargeAt){
         float interval=SboMode(w,392,3,.5f,.5f),amount=SboMode(w,224,0,7,8);
@@ -357,6 +359,7 @@ static void SboUpdate(SboPlayer& s)
             SboGauge(s,(std::min)(100,F<int>((unsigned char*)w,0x160)+(int)(n*amount)));s.chargeAt+=n*interval;}
         else{s.chargeAt=now+.5f;if(s.tier==0)SboGauge(s,0);}
     }
+    if(!active)return;
     if(s.launchAt&&now>=s.launchAt)SboLaunch(s);
     if(s.shot.phase)SboStep(s);
     if(!s.shot.phase&&!s.launchAt&&now>=s.animationUntil&&s.anim>0){

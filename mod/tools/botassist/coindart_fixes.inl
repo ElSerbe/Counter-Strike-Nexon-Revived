@@ -89,7 +89,7 @@ static void CoinAttackEvent(CoinState& state, int mode)
 
 static void CoinKnock(void* enemy, V3 direction, float horizontal, float vertical)
 {
-    if (!Alive(enemy) || SfBoss(enemy)) return;
+    if (!SfActor(enemy) || !Alive(enemy) || SfBoss(enemy)) return;
     auto& velocity = F<V3>(Vars(enemy), EV_VELOCITY);
     const float length = sqrtf(direction.x * direction.x + direction.y * direction.y);
     if (horizontal > 0 && length > .01f) {
@@ -104,7 +104,7 @@ static void CoinImpact(const CoinProjectile& shot, TraceResult& hit)
     void* enemy = hit.pHit;
     void* owner = shot.owner.edict;
     void* weapon = shot.weapon.priv;
-    if (!enemy || !SfEnemy(enemy, owner)) return;
+    if (!enemy || !SfDamageTarget(enemy, owner)) return;
     if (shot.mode == 1) {
         const float damage = CoinMode(weapon, 1120, 59, 3060, 9100);
         DehTraceDamage(enemy, owner, damage, shot.direction, hit, false, weapon);
@@ -216,7 +216,7 @@ static void CoinSpecial(CoinState& state)
     const float width = KraProp(w, 2464, 3) * SF_METER;
     const float length = KraProp(w, 2520, 12) * SF_METER;
     ForEntitiesNear(eye, (std::max)(sphere, length + width), [&](void* enemy) {
-        if (!SfEnemy(enemy, owner) || !FvSight(eye, enemy, owner)) return;
+        if (!SfDamageTarget(enemy, owner) || !FvSight(eye, enemy, owner)) return;
         const V3 difference = Center(enemy) - eye;
         const float forward = KraDot(difference, flat);
         if (forward >= 0 && forward <= length && fabsf(KraDot(difference, side)) <= width && fabsf(difference.z) <= width) {

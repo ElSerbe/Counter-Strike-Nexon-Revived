@@ -86,12 +86,18 @@ static void HgLaunch(void* w,int type)
     shot.slowSpeed=type?HgMode(w,4032,0,130,130):HgMode(w,1848,30,130,130);
     shot.scale=HgProp(w,type?4200:2184,1.5f);
     shot.hitSize=type?HgProp(w,3192,89)*.5f:16;
-    shot.afterWall=HgProp(w,3136,1.5f);shot.walls=type&&HgProp(w,3080,1)>0;
+    shot.afterWall=HgProp(w,3136,1.5f);
+    // Only the fully charged IV–VI projectile may penetrate world geometry.
+    shot.walls=type==2&&tier>=3&&HgProp(w,3080,1)>0;
     shot.penetration=(std::max)(1,(int)HgMode(w,2912,1,3,3));
     shot.knock=type?HgMode(w,4256,0,500,500):0;
     shot.seekAngle=HgProp(w,2352,9);
     shot.expDelay=HgProp(w,3808,.5f);
-    shot.fx=HgFx(at,tier,type,false,type?1:HgProp(w,2240,.2f),shot.until-Now()+1);
+    if(!shot.walls){
+        TraceResult tr={};Trace(Eye(owner),at,owner,1,tr);
+        if(tr.flFraction<1||tr.fStartSolid||tr.fAllSolid){shot.at=Vec(tr.vecEndPos)-aim;shot.explode=Now()+.001f;}
+    }
+    shot.fx=HgFx(shot.at,tier,type,false,type?1:HgProp(w,2240,.2f),shot.until-Now()+1);
     g_hgShots.push_back(shot);
 }
 static void __fastcall HgPrimary(void* w,void* edx)
@@ -166,7 +172,7 @@ static float HgDistance(V3 at,V3 from,V3 to)
 }
 static void HgDamage(const HgShot& shot,void* enemy,float damage)
 {
-    if(!FvValid(shot.owner)||!SfEnemy(enemy,shot.owner.edict)||damage<=0)return;
+    if(!FvValid(shot.owner)||!SfDamageTarget(enemy,shot.owner.edict)||damage<=0)return;
     void* weapon=FvValid(shot.weapon)&&TmOwner(shot.weapon.priv)==shot.owner.edict?shot.weapon.priv:nullptr;
     FvDeal(enemy,shot.owner.edict,damage,false,weapon);
 }
@@ -175,9 +181,9 @@ static void HgExplode(HgShot& shot)
     FvKillFx(shot.fx);HgFx(shot.at,shot.tier,shot.type,true,shot.scale,20.f/30);
     SfFxSpawn(shot.at,nullptr,shot.type?"weapons/huntgrenade_shootB_exp.wav":"weapons/huntgrenade_shootA_exp.wav",.7f);
     ForEntitiesNear(shot.at,shot.radius,[&](void* enemy){
-        if(!SfEnemy(enemy,shot.owner.edict)||(!shot.walls&&!FvSight(shot.at,enemy,shot.owner.edict)))return;
+        if(!SfDamageTarget(enemy,shot.owner.edict)||!RvInRadius(enemy,shot.at,shot.radius)||(!shot.walls&&!FvSight(shot.at,enemy,shot.owner.edict)))return;
         HgDamage(shot,enemy,shot.damage);
-        if(Alive(enemy)){FvSlowEnemy(enemy,shot.slowTime,shot.slowSpeed);if(shot.knock>0)SfKnock(enemy,shot.at,shot.knock,0);}
+        if(SfActor(enemy)&&Alive(enemy)){FvSlowEnemy(enemy,shot.slowTime,shot.slowSpeed);if(shot.knock>0)SfKnock(enemy,shot.at,shot.knock,0);}
     });
 }
 static void HgFrame()
@@ -213,9 +219,10 @@ static void HgFrame()
         if(wall&&shot.walls&&!shot.entered){shot.entered=true;shot.until=(std::min)(shot.until,now+shot.afterWall);}
         bool hit=false;std::vector<std::pair<float,void*>> candidates;
         ForEntitiesNear((from+to)*.5f,Len(to-from)*.5f+shot.hitSize+40,[&](void* enemy){
-            if(!SfEnemy(enemy,shot.owner.edict)||HgDistance(Center(enemy),from,to)>shot.hitSize+16)return;
+            bool direct=SfObstacle(enemy,shot.owner.edict)&&tr.pHit==enemy;
+            if(!SfDamageTarget(enemy,shot.owner.edict)||(!direct&&HgDistance(SfDamagePoint(enemy,to,shot.owner.edict),from,to)>shot.hitSize+16))return;
             for(auto& id:shot.hits)if(FvValid(id)&&id.edict==enemy)return;
-            if(!shot.walls&&!FvSight(from,enemy,shot.owner.edict))return;
+            if(!direct&&!shot.walls&&!FvSight(from,enemy,shot.owner.edict))return;
             candidates.push_back({Len(Center(enemy)-from),enemy});
         });
         std::sort(candidates.begin(),candidates.end(),[](const std::pair<float,void*>& a,const std::pair<float,void*>& b){return a.first<b.first;});
@@ -224,7 +231,7 @@ static void HgFrame()
             void* enemy=candidate.second;
             shot.hits.push_back(FvId(enemy));hit=true;
             if(shot.type)HgDamage(shot,enemy,shot.hitDamage);
-            if(!shot.type||(int)shot.hits.size()>=shot.penetration)
+            if(!shot.type||shot.type==2||(int)shot.hits.size()>=shot.penetration)
             {
                 V3 travel=to-from,d=Center(enemy)-from;float square=travel.x*travel.x+travel.y*travel.y+travel.z*travel.z;
                 float t=square>.001f?(d.x*travel.x+d.y*travel.y+d.z*travel.z)/square:0;
@@ -233,9 +240,11 @@ static void HgFrame()
         }
         shot.at=to;PhMove(shot.fx,to);
         if(FvValid(shot.fx)&&shot.type){auto v=Vars(shot.fx.edict);F<float>(v,EV_ANGLES)=-PitchOf(shot.velocity);F<float>(v,EV_ANGLES+4)=atan2f(shot.velocity.y,shot.velocity.x)*RAD;}
-        if(now>=shot.until||(wall&&!shot.walls)||(!shot.type&&hit)||(shot.type&&(int)shot.hits.size()>=shot.penetration))
+        if(now>=shot.until||(wall&&!shot.walls)||((!shot.type||shot.type==2)&&hit)||(shot.type&&(int)shot.hits.size()>=shot.penetration))
         {
-            if(shot.type){shot.explode=now+(std::max)(.001f,shot.expDelay);FvKillFx(shot.fx);}
+            // Keep impacts outside the wall so the uncharged blast has valid LOS.
+            if(wall&&!shot.walls&&!hit){float speed=Len(shot.velocity);if(speed>.001f)shot.at=shot.at-shot.velocity*(1.f/speed);}
+            if(shot.type==1){shot.explode=now+(std::max)(.001f,shot.expDelay);FvKillFx(shot.fx);}
             else{HgExplode(shot);g_hgShots.erase(g_hgShots.begin()+i);continue;}
         }
         ++i;

@@ -63,7 +63,7 @@ static void WwEvent(void* w,void* owner,bool secondary,bool boosted,bool last)
 }
 static void WwDamage(void* w,void* owner,void* enemy,bool secondary,bool boosted)
 {
-    if(!SfEnemy(enemy,owner))return;
+    if(!SfDamageTarget(enemy,owner))return;
     float damage=secondary?PhMode(w,boosted?1960:1792,boosted?51:34,boosted?1414:1136,boosted?3130:2232):PhMode(w,boosted?224:56,31,640,1564);
     unsigned char* v=Vars(enemy);int flags=F<int>(v,EV_FLAGS);V3 vel=F<V3>(v,EV_VELOCITY),aim=J1Aim(owner);
     int kind=(flags&0x4000)?3:(flags&SF_FL_ONGROUND)?0:(vel.x*aim.x+vel.y*aim.y>0)?2:1;
@@ -91,7 +91,7 @@ static void WwImpact(WwShot& shot,TraceResult& tr)
     V3 at=Vec(tr.vecEndPos),d=shot.velocity;float length=Len(d);if(length>.001f)at=at-d*(1/length);
     void* w=shot.weapon.priv;float radius=SfProp(w,504,2)*SF_METER;
     if(!shot.visual)ForEntitiesNear(at,radius,[&](void* enemy){
-        if(SfEnemy(enemy,shot.owner.edict)&&RvInRadius(enemy,at,radius)&&FvSight(at,enemy,shot.owner.edict))
+        if(SfDamageTarget(enemy,shot.owner.edict)&&RvInRadius(enemy,at,radius)&&FvSight(at,enemy,shot.owner.edict))
             WwDamage(w,shot.owner.edict,enemy,false,shot.boosted);
     });
     if(!shot.visual)PhFx(at,"sprites/ef_accelerator_explo.spr",12.0f/30,.5f,12);
@@ -119,7 +119,7 @@ static void WwStorm(WwPlayer& s,bool boosted)
     void* w=s.weapon.priv;void* owner=s.owner.edict;V3 eye=Eye(owner),aim=J1Aim(owner);
     float radius=SfProp(w,2352,6)*SF_METER,angle=boosted?360:SfProp(w,2408,120);
     ForEntitiesNear(Origin(owner),radius,[&](void* enemy){
-        if(SfEnemy(enemy,owner)&&RvInRadius(enemy,Origin(owner),radius)&&
+        if(SfDamageTarget(enemy,owner)&&RvInRadius(enemy,Origin(owner),radius)&&
            (boosted||TmInSwing(eye,aim,Center(enemy),radius,angle))&&FvSight(eye,enemy,owner))WwDamage(w,owner,enemy,true,boosted);
     });
     // The 120-degree damage cone is not the visual dispersion angle.

@@ -212,7 +212,7 @@ static void ImDrawLightning(ImPlayer& s)
     for(int slot=0;slot<3;++slot){
         FvIdentity& target=s.beamTargets[slot];FvIdentity& fx=ImBeamSlot(s,slot);ImRoute& route=s.routes[slot];
         if(!FvValid(target) || !FvValid(fx) || !route.active)continue;
-        if(!SfEnemy(target.edict,s.owner.edict) || !FvSight(Eye(s.owner.edict),target.edict,s.owner.edict)){
+        if(!SfDamageTarget(target.edict,s.owner.edict) || !FvSight(Eye(s.owner.edict),target.edict,s.owner.edict)){
             ImClearBeam(s,slot);continue;
         }
         int index=g_IndexOfEdict(fx.edict);if(index<=0 || index>4095)continue;
@@ -229,7 +229,7 @@ static void* ImTarget(void* owner,void* weapon)
     float yawLimit=ImProp(weapon,1400,35)/RAD,pitchLimit=ImProp(weapon,1456,35)/RAD;
     float yaw=atan2f(aim.y,aim.x),pitch=asinf((std::max)(-1.0f,(std::min)(1.0f,aim.z)));
     ForEntitiesNear(eye,range,[&](void* e){
-        if(!SfEnemy(e,owner) || !FvSight(eye,e,owner))return;
+        if(!SfDamageTarget(e,owner) || !FvSight(eye,e,owner))return;
         V3 d=Center(e)-eye;float distance=Len(d);if(distance<0.01f)return;
         float dy=atan2f(d.y,d.x)-yaw;dy=atan2f(sinf(dy),cosf(dy));
         float dp=asinf((std::max)(-1.0f,(std::min)(1.0f,d.z/distance)))-pitch;
@@ -250,7 +250,7 @@ static void ImPulse(ImPlayer& s)
         V3 at=Center(target),eye=Eye(s.owner.edict);float range=ImRange(weapon);
         targets.push_back(target);
         ForEntitiesNear(at,ImProp(weapon,1512,3)*SF_METER,[&](void* e){
-            if(e==target || !SfEnemy(e,s.owner.edict) || Len(Center(e)-eye)>range || !FvSight(eye,e,s.owner.edict) || !FvSight(at,e,s.owner.edict))return;
+            if(e==target || !SfDamageTarget(e,s.owner.edict) || Len(Center(e)-eye)>range || !FvSight(eye,e,s.owner.edict) || !FvSight(at,e,s.owner.edict))return;
             targets.push_back(e);
         });
         std::sort(targets.begin()+1,targets.end(),[&](void* a,void* b){return Len(Center(a)-at)<Len(Center(b)-at);});
@@ -310,12 +310,13 @@ static void ImFrame()
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i);void* weapon=nullptr;
         bool live=owner && !*(int*)owner && PrivateOf(owner) && Alive(owner);
-        if(live)SfActiveClass(owner,&weapon);
-        bool held=live && ImWeapon(weapon);
-        if(!held){ImStop(g_im[i]);g_im[i]=ImPlayer();continue;}
+        if(live)weapon=SfOwnedWeapon(owner,ImWeapon);
+        if(!ImWeapon(weapon)){ImStop(g_im[i]);g_im[i]=ImPlayer();continue;}
+        bool held=CustomActiveItem((unsigned char*)PrivateOf(owner))==weapon;
         ImPlayer* state=ImState(weapon);if(!state)continue;ImPlayer& s=*state;
         unsigned char* w=(unsigned char*)weapon;
-        bool pressed=s.inputCaptured?s.rmbHeld:(F<int>(Vars(owner),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0;
+        if(!held){ImStop(s);s.inputCaptured=false;s.releaseRequired=false;}
+        bool pressed=held&&(s.inputCaptured?s.rmbHeld:(F<int>(Vars(owner),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0);
         if(!pressed)s.releaseRequired=false;
         // ItemPostFrame can skip its native secondary dispatch for item flags.
         // Read the held button here as well, respecting the normal cooldown.

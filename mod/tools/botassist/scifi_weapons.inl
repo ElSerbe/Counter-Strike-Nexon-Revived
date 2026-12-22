@@ -40,6 +40,7 @@ struct SfPlayer
 {
     int buttons = 0;
     float energy = 0;      // Gravity Repulsor, 0-100
+    void* lsgChargeWeapon = nullptr;
     int phase = 0;         // 0, 1 leap, 2 hover, 3 strike
     float phaseAt = 0, invulnUntil = 0;
     int leapHits = 0;
@@ -110,14 +111,47 @@ static bool SfLive(void* e)
     return e && *(int*)e == 0 /* edict_t free */ && Alive(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f;
 }
 
+static bool SfActor(void* e)
+{
+    return e && Readable(e,4) && !*(int*)e && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_MONSTER));
+}
+
 static bool SfEnemy(void* e, void* attacker)
 {
     if (!e || e == attacker || !SfLive(e))
         return false;
     int flags = F<int>(Vars(e), EV_FLAGS);
     if (flags & FL_CLIENT)
-        return TeamOf(e) != TeamOf(attacker);
+        return GameMode()==1 || GameMode()==4 || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
     return (flags & FL_MONSTER) != 0;
+}
+
+// Native inventory handles are valid even before an item has been deployed.
+template<class Visitor>
+static void SfForOwnedWeapons(void* owner, Visitor visit)
+{
+    auto player = (unsigned char*)PrivateOf(owner);
+    if (!player || !Readable(player + PLAYER_ITEMS, PLAYER_ACTIVE_ITEM - PLAYER_ITEMS)) return;
+    for (int slot = 0; slot < 6; ++slot) {
+        auto w = ItemHandle(player + PLAYER_ITEMS + slot * 16);
+        for (int n = 0; w && n < 16; ++n, w = ItemHandle(w + ITEM_NEXT))
+            if (F<void*>(w, WPN_PLAYER) == player) visit(w);
+    }
+}
+
+template<class Predicate>
+static void* SfOwnedWeapon(void* owner, Predicate matches)
+{
+    if (!owner || !Alive(owner)) return nullptr;
+    void* found = nullptr;
+    SfForOwnedWeapons(owner, [&](void* w) { if (!found && matches(w)) found = w; });
+    return found;
+}
+
+static const char* SfWeaponClass(void* weapon)
+{
+    auto pev = weapon && Readable(weapon, 12) ? F<unsigned char*>((unsigned char*)weapon, 8) : nullptr;
+    return pev && Readable(pev,4) ? String(F<int>(pev,0)) : "";
 }
 
 static const char* SfActiveClass(void* player, void** weaponOut)
@@ -179,7 +213,7 @@ static bool SfBoss(void* e)
 
 static void SfKnock(void* e, V3 from, float force, float up)
 {
-    if (SfBoss(e)) return;
+    if (!SfActor(e) || SfBoss(e)) return;
     V3 d = Origin(e) - from;
     d.z = 0;
     float l = Len(d);
@@ -288,6 +322,9 @@ static bool SfSlowPlayer(void* e, float seconds, float speed)
     }
 }
 
+static bool SfObstacle(void* e, void* owner);
+static void WbHookVtable(void* entityPrivate);
+
 static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, float slowTime = 0.0f,
                    float slowSpeed = 0.0f, int* slowedOut = nullptr)
 {
@@ -313,6 +350,7 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, 
             if (!Trace(at, c, attacker, 0, tr) && tr.pHit != e)
                 return; // something solid in between (its own trace check)
         }
+        if (SfObstacle(e, attacker)) WbHookVtable(PrivateOf(e));
         SfDmgInfo info;
         SfFillDmgInfo(info);
         float hp0 = F<float>(v, EV_HEALTH), armor = F<float>(v, EV_ARMORVALUE);
@@ -367,6 +405,7 @@ static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
         return;
     if (F<int>(v, EV_FLAGS) & (FL_CLIENT | FL_MONSTER))
         return;
+    if (SfObstacle(e, attacker)) WbHookVtable(PrivateOf(e));
     SfDmgInfo info;
     SfFillDmgInfo(info);
     __try
@@ -389,6 +428,7 @@ static bool SfHurt(void* e, void* attacker, float damage, int bits)
     void** vt = nullptr;
     if (!attacker || damage <= 0.0f || !e || e == attacker || !SfCanTake(e, &v, &vt))
         return false;
+    if (SfObstacle(e, attacker)) WbHookVtable(PrivateOf(e));
     SfDmgInfo info;
     SfFillDmgInfo(info);
     __try
@@ -411,9 +451,26 @@ static bool SfScenarioCombat()
 }
 static bool SfObstacle(void* e,void* owner)
 {
-    if(!e||e==owner||!SfScenarioCombat())return false;
+    if(!e||!Readable(e,4)||*(int*)e||e==owner||!SfScenarioCombat())return false;
     unsigned char* v=nullptr;void** vt=nullptr;
     return SfCanTake(e,&v,&vt)&&!(F<int>(v,EV_FLAGS)&(FL_CLIENT|FL_MONSTER));
+}
+static bool SfDamageTarget(void* e,void* owner)
+{
+    return SfEnemy(e,owner)||SfObstacle(e,owner);
+}
+static bool SfPreferDamageTarget(void* candidate,void* current,float distance,float best)
+{
+    if(!current)return distance<best;
+    if(SfActor(candidate)!=SfActor(current))return SfActor(candidate);
+    return distance<best;
+}
+static V3 SfDamagePoint(void* e,V3 from,void* owner)
+{
+    if(!SfObstacle(e,owner))return Center(e);
+    auto v=Vars(e);
+    V3 lo=F<V3>(v,EV_ABSMIN),hi=F<V3>(v,EV_ABSMAX);
+    return {(std::max)(lo.x,(std::min)(hi.x,from.x)),(std::max)(lo.y,(std::min)(hi.y,from.y)),(std::max)(lo.z,(std::min)(hi.z,from.z))};
 }
 static bool SfObstacleReach(void* e,V3 at,float radius,void* owner)
 {
@@ -425,6 +482,11 @@ static bool SfObstacleReach(void* e,V3 at,float radius,void* owner)
     TraceResult tr={};Trace(at,Center(e),owner,0,tr);
     return tr.flFraction>=1.f || tr.pHit==e;
 }
+
+// Native RadiusDamage may ignore scenario brushes; the shared blast fallback
+// preserves its normal visual, falloff and single-hit behavior.
+static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=nullptr,
+                      unsigned char* excluded=nullptr,float knock=0,float up=0,int scale=0);
 
 // the game's blast at `at` (TE_EXPLOSION + RadiusDamage, the attacker unhurt) and a push for the enemies around;
 // returns how many enemies were in reach
@@ -438,8 +500,7 @@ static int SfArea(V3 at, void* attacker, float damage, float radius, float knock
         if (knock > 0)
             SfKnock(e, at, knock, up);
     });
-    float a[3] = { at.x, at.y, at.z };
-    GunBlast(a, Vars(attacker), damage, radius, scale);
+    SfGbBlast(at,attacker,damage,radius,nullptr,nullptr,0,0,scale);
     return n;
 }
 
@@ -825,8 +886,8 @@ static void SfLsgShot(void* player, void* weapon, const float* hit, void* direct
         });
     // A projectile that contacts an enemy deals its full impact damage. The
     // blast still falls off for enemies around that hit and cannot hit it twice.
-    const bool directHit = !ex && SfEnemy(directTarget, player);
-    GunBlast(hit, Vars(player), damage, radius, 0, directHit ? Vars(directTarget) : nullptr);
+    const bool directHit = !ex && SfDamageTarget(directTarget, player);
+    SfGbBlast(at,player,damage,radius,directTarget,directHit?Vars(directTarget):nullptr);
     if (directHit)
         FvDeal(directTarget, player, damage);
     SfLsgSprite(ex, LSG_FX_HIT, at, 6, 30);
@@ -839,8 +900,7 @@ static void SfLsgShot(void* player, void* weapon, const float* hit, void* direct
     if (owner && g_sf[owner].phase == 2)
         pulseDamage *= SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f);
     const float pulseRadius = SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER;
-    const float center[3] = { torso.x, torso.y, torso.z };
-    GunBlast(center, Vars(player), pulseDamage, pulseRadius, 0);
+    SfGbBlast(torso,player,pulseDamage,pulseRadius);
     SfFxSpawn(at, nullptr, ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
 }
 
@@ -912,9 +972,9 @@ static int SfLsgShockwave(void* player, V3 at, float damage, float radius)
     const V3 landing = Origin(player);
     int hits = 0;
     ForEntitiesNear(landing, radius, [&](void* target) {
-        if (!SfEnemy(target, player))
+        if (!SfDamageTarget(target, player))
             return;
-        const float distance = Len(Origin(target) - landing);
+        const float distance = SfObstacle(target,player)?Len(SfDamagePoint(target,landing,player)-landing):Len(Origin(target)-landing);
         if (distance >= radius || !FvSight(at, target, player))
             return;
         const float health = F<float>(Vars(target), EV_HEALTH);
@@ -960,6 +1020,22 @@ static V3 SfLsgLeapVelocity(void* player, void* weapon)
     return V3{ cosf(pitch) * cosf(yaw), cosf(pitch) * sinf(yaw), sinf(pitch) } * speed;
 }
 
+static void SfLsgRecharge(SfPlayer& s, void* weapon, float dt)
+{
+    if (s.lsgChargeWeapon != weapon) {
+        s.energy = 0;
+        s.lsgChargeWeapon = weapon;
+    }
+    if (!weapon || s.phase != 0) return;
+    int& energy = F<int>((unsigned char*)weapon, WPN_LSG_ENERGY);
+    if (energy >= 100) return;
+    float interval = SfPropMode(weapon, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, .25f, .1f, .25f);
+    s.energy += dt / (std::max)(.01f, interval);
+    int add = (int)s.energy;
+    s.energy -= add;
+    energy = (std::min)(100, energy + add);
+}
+
 static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int pressed, float now, float dt)
 {
     unsigned char* v = Vars(player);
@@ -968,18 +1044,7 @@ static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int
     int* energy = active ? (int*)((unsigned char*)weapon + WPN_LSG_ENERGY) : nullptr;
     if (active && s.phase != 3)
         s.lsgEx = SfLsgIsEx(weapon);
-    if (energy && s.phase == 0 && *energy < 100)
-    {
-        float interval = SfPropMode(weapon, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, 0.25f, 0.1f,
-                                    0.25f);
-        s.energy += dt / (std::max)(0.01f, interval); // (fractions; the weapon keeps whole points)
-        int add = (int)s.energy;
-        if (add > 0)
-        {
-            s.energy -= add;
-            *energy = (std::min)(100, *energy + add);
-        }
-    }
+
     if (energy && (pressed & SF_IN_ATTACK2))
     {
         if (s.phase == 0 && *energy >= 100)
@@ -1183,13 +1248,13 @@ static bool FvValid(const FvIdentity& id)
 
 // Native blast damage may skip damageable brushes. Remember their health
 // and apply the bullet-compatible fallback only if RadiusDamage missed them.
-static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=nullptr,
-                      unsigned char* excluded=nullptr,float knock=0,float up=0)
+static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct,
+                      unsigned char* excluded,float knock,float up,int scale)
 {
     struct ObjectHit {FvIdentity id;float health;};
     std::vector<ObjectHit> objects;
     auto collect=[&](void* e){
-        if(!SfObstacle(e,player))return;
+        if(!SfObstacle(e,player)||(excluded&&Vars(e)==excluded))return;
         for(const auto& h:objects)if(h.id.edict==e)return;
         objects.push_back({FvId(e),F<float>(Vars(e),EV_HEALTH)});
     };
@@ -1199,7 +1264,7 @@ static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=
         if(SfObstacleReach(e,at,radius,player))collect(e);
     });
     float point[3]={at.x,at.y,at.z};
-    GunBlast(point,Vars(player),damage,radius,0,excluded);
+    GunBlast(point,Vars(player),damage,radius,scale,excluded);
     for(const auto& h:objects)
         if(FvValid(h.id)&&SfObstacle(h.id.edict,player)&&
            F<float>(Vars(h.id.edict),EV_HEALTH)>=h.health)
@@ -1440,6 +1505,64 @@ static void SfDroneFrame(void* player, SfPlayer& s, bool want, bool le)
     F<float>(v, SF_EV_ANIMTIME) = now;
 }
 
+// The original Wingman renderer is shared by enemies and breakables.
+static void SfGbObstacleEvent(void* player, void* weapon, void* target, V3 point);
+struct GbWingmanPending {
+    FvIdentity owner, target;
+    void* weapon = nullptr;
+    float at = 0;
+};
+static GbWingmanPending g_gbWingmanPending[33];
+
+static bool SfGbWingmanShot(void* player, void* weapon, void* target)
+{
+    if (!SfDamageTarget(target,player)) return false;
+    const V3 eye=Eye(player);
+    const bool obstacle=SfObstacle(target,player);
+    const float inner=SfProp(weapon,GBP_WING_INNER,5.f)*SF_METER;
+    const float outer=SfProp(weapon,GBP_WING_OUTER,8.f)*SF_METER;
+    const float distance=Len(SfDamagePoint(target,eye,player)-eye);
+    if (distance>outer || (obstacle ? !SfObstacleReach(target,eye,outer,player) : !FvSight(eye,target,player)))
+        return false;
+    if (obstacle) {
+        TraceResult tr={}; Trace(eye,Center(target),player,0,tr);
+        V3 point=tr.pHit==target?Vec(tr.vecEndPos):SfDamagePoint(target,eye,player);
+        SfGbObstacleEvent(player,weapon,target,point);
+    } else {
+        SfGbEvent(player,weapon,GBEV_WINGMAN,0,0,g_IndexOfEdict(target),0,0);
+    }
+    float damage=distance<=inner?SfGbMode(weapon,GBP_WING_CLOSE_DMG,0,75,75):
+        SfGbMode(weapon,GBP_WING_DMG,0,100,250);
+    FvDeal(target,player,damage);
+    return true;
+}
+
+static void SfGbRecharge(SfPlayer& state, void* weapon, float dt)
+{
+    if (state.gbChargeWeapon != weapon) {
+        state.gbChargeWeapon = weapon;
+        state.beta = 0;
+        state.shotRun = 0;
+        state.lastShot = -100.f;
+    }
+    if (!weapon) return;
+    auto w = (unsigned char*)weapon;
+    if (!F<int>(w, WPN_STATE_GB))
+    {
+        const int capacity = (std::max)(0, (int)SfProp(weapon, GBP_CLIP2_TOTAL, 100.0f));
+        int& special = F<int>(w, WPN_GB_SPECIAL);
+        if (special < capacity)
+        {
+            const float interval = SfGbMode(weapon, GBP_CLIP2_TIME, 1.0f, 1.0f, 1.0f);
+            state.beta += dt * SfProp(weapon, GBP_CLIP2_AMOUNT, 5.0f) / (std::max)(0.05f, interval);
+            const int add = (int)state.beta;
+            state.beta -= add;
+            special = (std::min)(capacity, special + add);
+        }
+    }
+
+}
+
 static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, int pressed, float now, float dt)
 {
     if (state.crashUntil)
@@ -1476,17 +1599,13 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
 
     if (!active)
     {
-        state.gbChargeWeapon = nullptr;
+        int index=SfIndex(player);
+        if(index>=1&&index<=32)g_gbWingmanPending[index]={};
         state.gbSwingWeapon = nullptr;
         state.waveAt = 0;
-        return;
-    }
-    if (state.gbChargeWeapon != weapon)
-    {
-        state.gbChargeWeapon = weapon;
-        state.beta = 0;
         state.shotRun = 0;
-        state.lastShot = -100.0f;
+        state.lastShot = -100.f;
+        return;
     }
 
     auto w = (unsigned char*)weapon;
@@ -1513,19 +1632,6 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
         if (told++ < 10)
             Log("Giga Break: the Overflow ran out (state %d), back to normal", overflow);
     }
-    if (!F<int>(w, WPN_STATE_GB))
-    {
-        const int capacity = (std::max)(0, (int)SfProp(weapon, GBP_CLIP2_TOTAL, 100.0f));
-        int& special = F<int>(w, WPN_GB_SPECIAL);
-        if (special < capacity)
-        {
-            const float interval = SfGbMode(weapon, GBP_CLIP2_TIME, 1.0f, 1.0f, 1.0f);
-            state.beta += dt * SfProp(weapon, GBP_CLIP2_AMOUNT, 5.0f) / (std::max)(0.05f, interval);
-            const int add = (int)state.beta;
-            state.beta -= add;
-            special = (std::min)(capacity, special + add);
-        }
-    }
 
     if (state.waveAt && now >= state.waveAt)
     {
@@ -1534,37 +1640,42 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
             SfBgMelee(player, weapon, state.gbSwing);
     }
 
-    if (SfWingmanMode() && now >= state.nextWingman)
-    {
-        const V3 eye = Eye(player);
-        const float inner = SfProp(weapon, GBP_WING_INNER, 5.0f) * SF_METER;
-        const float outer = SfProp(weapon, GBP_WING_OUTER, 8.0f) * SF_METER;
-        std::vector<std::pair<float, void*>> targets;
-        ForEntitiesNear(eye, outer, [&](void* enemy) {
-            if (!SfEnemy(enemy, player) || !FvSight(eye, enemy, player))
+    const int wingIndex=SfIndex(player);
+    if (!SfWingmanMode() || wingIndex<1 || wingIndex>32) return;
+    auto& pending=g_gbWingmanPending[wingIndex];
+    if (pending.at) {
+        if (!FvValid(pending.owner) || pending.owner.edict!=player || pending.weapon!=weapon ||
+            !FvValid(pending.target)) pending={};
+        else if (now>=pending.at) {
+            void* target=pending.target.edict;
+            pending={};
+            if (SfGbWingmanShot(player,weapon,target)) {
+                // Preserve separation even after an unusually long server frame.
+                state.nextWingman=(std::max)(state.nextWingman,now+.05f);
                 return;
-            const float distance = Len(Center(enemy) - eye);
-            if (distance <= outer)
-                targets.push_back({distance, enemy});
-        });
-        std::sort(targets.begin(), targets.end());
-        const bool close = !targets.empty() && targets.front().first <= inner;
-        const float interval = close ? SfProp(weapon, GBP_WING_CLOSE_TIME, 0.3f)
-                                     : SfProp(weapon, GBP_WING_TIME, 0.6f);
-        state.nextWingman = now + (std::max)(0.05f, interval);
-        int indices[2] = {};
-        const size_t count = (std::min)(targets.size(), size_t{2});
-        for (size_t k = 0; k < count; ++k)
-            indices[k] = g_IndexOfEdict(targets[k].second);
-        if (count)
-            SfGbEvent(player, weapon, GBEV_WINGMAN, 0, 0, indices[0], indices[1], 0);
-        for (size_t k = 0; k < count; ++k)
-        {
-            const float damage = targets[k].first <= inner
-                ? SfGbMode(weapon, GBP_WING_CLOSE_DMG, 0.0f, 75.0f, 75.0f)
-                : SfGbMode(weapon, GBP_WING_DMG, 0.0f, 100.0f, 250.0f);
-            FvDeal(targets[k].second, player, damage);
+            }
         }
+    }
+    if (!pending.at && now>=state.nextWingman) {
+        const V3 eye=Eye(player);
+        const float inner=SfProp(weapon,GBP_WING_INNER,5.f)*SF_METER;
+        const float outer=SfProp(weapon,GBP_WING_OUTER,8.f)*SF_METER;
+        std::vector<std::pair<float,void*>> targets;
+        ForEntitiesNear(eye,outer,[&](void* target) {
+            if (!SfDamageTarget(target,player)) return;
+            const bool obstacle=SfObstacle(target,player);
+            if (obstacle ? !SfObstacleReach(target,eye,outer,player) : !FvSight(eye,target,player)) return;
+            float distance=Len(SfDamagePoint(target,eye,player)-eye);
+            if (distance<=outer) targets.push_back({distance,target});
+        });
+        std::sort(targets.begin(),targets.end());
+        bool close=!targets.empty()&&targets.front().first<=inner;
+        float interval=(std::max)(.05f,close?SfProp(weapon,GBP_WING_CLOSE_TIME,.3f):
+            SfProp(weapon,GBP_WING_TIME,.6f));
+        state.nextWingman=now+interval;
+        if (targets.size()>1)
+            pending={FvId(player),FvId(targets[1].second),weapon,now+interval*.5f};
+        if (!targets.empty()) SfGbWingmanShot(player,weapon,targets[0].second);
     }
 
 }
@@ -1720,7 +1831,7 @@ static void GbSelectSkin(unsigned char* header, unsigned char* entity)
 }
 
 
-enum WeaponNetKind { NetNone, NetCq, NetWw, NetBp, NetAc, NetFg, NetFf, NetSbo, NetPm, NetGnc, NetWp, NetAcWorld, NetAcVisual };
+enum WeaponNetKind { NetNone, NetCq, NetWw, NetBp, NetAc, NetFg, NetFf, NetSbo, NetPm, NetGnc, NetWp, NetAcWorld, NetAcVisual, NetGbWingman };
 struct WeaponNetState
 {
     unsigned char type, magic, version, kind;
@@ -1743,12 +1854,39 @@ static const WeaponNetState* WeaponNet(WeaponNetKind kind,void* weapon=nullptr)
     return &g_weaponNetClient;
 }
 static void AcReceiveVisual(const WeaponNetState& packet);
+static void SfGbObstacleEvent(void* player, void* weapon, void* target, V3 point)
+{
+    const int message=*(int*)(0x121d298c+g_mpDelta);
+    if (!message || !g_MessageBegin || !g_WriteByte || !g_MessageEnd || !g_IndexOfEdict) return;
+    WeaponNetState packet={0xe7,0xa9,1,NetGbWingman,
+        !strcmp(SfWeaponClass(weapon),"weapon_beamgunle")?726:725,{}};
+    packet.data[0]=SfIndex(player);
+    packet.data[1]=g_IndexOfEdict(target);
+    V3 origin=Origin(player),angles=F<V3>(Vars(player),EV_VANGLE);
+    memcpy(packet.data+2,&origin,sizeof origin);
+    memcpy(packet.data+5,&angles,sizeof angles);
+    memcpy(packet.data+8,&point,sizeof point);
+    g_MessageBegin(2,message,nullptr,nullptr);
+    auto bytes=(unsigned char*)&packet;
+    for(size_t i=0;i<sizeof packet;++i)g_WriteByte(bytes[i]);
+    g_MessageEnd();
+}
+static void GbReceiveWingman(const WeaponNetState& packet)
+{
+    V3 origin,angles,point;
+    memcpy(&origin,packet.data+2,sizeof origin);
+    memcpy(&angles,packet.data+5,sizeof angles);
+    memcpy(&point,packet.data+8,sizeof point);
+    __try { GbClientObstacleEvent(packet.id,packet.data[0],packet.data[1],origin,angles,point); }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+}
 static int __cdecl WeaponNetMessage(const char* name,int size,void* data)
 {
     if(size==sizeof(WeaponNetState)&&data){
         WeaponNetState next;memcpy(&next,data,sizeof next);
-        if(next.type==0xe7&&next.magic==0xa9&&next.version==1&&next.kind<=NetAcVisual){
+        if(next.type==0xe7&&next.magic==0xa9&&next.version==1&&next.kind<=NetGbWingman){
             if(next.kind==NetAcVisual){AcReceiveVisual(next);return 1;}
+            if(next.kind==NetGbWingman){GbReceiveWingman(next);return 1;}
             if(next.kind==NetAcWorld){g_weaponNetBusterPlayers=(unsigned)next.data[0];g_weaponNetBusterReceived=GetTickCount();return 1;}
             if(next.kind!=g_weaponNetClient.kind||next.id!=g_weaponNetClient.id||next.data[15]!=g_weaponNetClient.data[15])++g_weaponNetGeneration;
             g_weaponNetClient=next;g_weaponNetReceived=GetTickCount();return 1;
@@ -1821,6 +1959,60 @@ static void WeaponNetAnimation(const WeaponNetState& s,int serial,int sequence,i
 #include "recoil_blitz_fixes.inl"
 
 
+// Register time-based charge states on acquisition, regardless of selection.
+// Individual weapon frames retain their own charge rates and cap logic.
+static void SfRegisterPassiveWeapons(void* owner)
+{
+    SfForOwnedWeapons(owner, [&](void* w) {
+        if (F<int>((unsigned char*)w, 0xe4) == 29) {
+            int knife = DhIndex(w);
+            int brionac = knife == 90 ? 0 : knife == 132 ? 1 : knife == 133 ? 2 : -1;
+            if (g_bpInstalled && brionac >= 0) BpState((void*)(BP_OBJECTS[brionac] + g_mpDelta), w);
+            else if (knife == 81 && g_tmInstalled && CustomActiveItem((unsigned char*)PrivateOf(owner)) != w) {
+                // Native helper slot 26 is the timed gauge update (weapon, reason).
+                ((void(__fastcall*)(void*,void*,void*,int))(0x10df6fe0+g_mpDelta))((void*)(TM_HELPER+g_mpDelta),nullptr,w,0);
+            }
+            else if (knife == 129 && g_flailDeploy && CustomActiveItem((unsigned char*)PrivateOf(owner)) != w) {
+                auto helper=(unsigned char*)(0x11c1a670+g_mpDelta);
+                if(Readable(helper,8)&&F<DWORD>(helper,0)==0x1186a66c+g_mpDelta)
+                    ((void(__fastcall*)(void*,void*,void*,int))(0x10e03760+g_mpDelta))(helper,nullptr,w,0);
+            }
+            else if (g_sboInstalled && SboTier(w) >= 0) SboState(w);
+            else if (g_mraInstalled && knife >= 106 && knife <= 111)
+                MraState((void*)(MRA_OBJECTS[knife - 106] + g_mpDelta), w);
+            return;
+        }
+        if (g_acPost && AcVariant(w) >= 0) AcState(w);
+        else if (g_hgInstalled && HgTier(w) >= 0) HgState(w);
+        else if (g_ffPrimary && FfWeapon(w)) FfState(w);
+        else if (g_pmSecondary && PmWeapon(w)) PmState(w);
+        else if (g_gncPrimary && GncTier(w) >= 0) GncState(w);
+        else if (g_wpPrimary && WpWeapon(w)) WpState(w);
+        else if (g_asuSecondary && AsuWeapon(w)) AsuState(w);
+        else if (g_inkPrimary && InkWeapon(w)) InkState(w);
+        else if (g_gnoInstalled && GnoTier(w) >= 0) GnoState(w);
+        else if (g_kraInstalled && KraWeapon(w)) KraState(w);
+        else if (g_coinPost && CoinWeapon(w)) CoinGetState(w);
+        else if (g_m32Post && M32Weapon(w)) M32Remember(w);
+        else if (g_blitzPost && BlitzTier(w) >= 0) BlitzState(w);
+        else if (g_syPostFrame && SyWeapon(w)) SyState(w);
+        else if (g_nbPrimary && NbWeapon(w)) NbState(w);
+        else if (g_cqSecondary && CqWeapon(w)) CqState(w);
+        else if (g_hfPost && HfWeapon(w)) HfState(w);
+        else if (g_fvPrimary && FvIsWeapon(w) && CustomActiveItem((unsigned char*)PrivateOf(owner)) != w) {
+            // The native Frost Viper update also handles active attack animations.
+            // Copy only its time-based energy increment for holstered weapons.
+            auto weapon=(unsigned char*)w;
+            if(Now()>F<float>(weapon,0x21c)) {
+                int cap=(int)SfProp(w,0xd90,100);
+                int amount=(int)FvMode(w,0xdc8,1,2,2);
+                F<int>(weapon,0x168)=(std::max)(0,(std::min)(cap,F<int>(weapon,0x168)+amount));
+                F<float>(weapon,0x21c)=Now()+(std::max)(.01f,SfProp(w,0xe70,.6f));
+            }
+        }
+    });
+}
+
 static void WeaponNetFrame()
 {
     if(!g_MessageBegin||!g_MessageEnd||!g_WriteByte)return;
@@ -1846,7 +2038,7 @@ static void WeaponNetFrame()
         auto w=(unsigned char*)active;auto& d=packet.data;
         if(w&&Readable(w,0x164)){
             packet.id=F<int>(w,0xe4);
-            if(CqWeapon(w)){packet.kind=NetCq;d[0]=F<int>(w,0x168);d[1]=(int)SfProp(w,1228,1);}
+            if(CqWeapon(w)){packet.kind=NetCq;d[0]=CqAmmo(w);d[1]=(int)SfProp(w,1228,1);}
             else if(WwWeapon(w)&&WwOwns(g_ww[index].owner,g_ww[index].weapon)){
                 auto& s=g_ww[index];packet.kind=NetWw;d[0]=F<int>(w,0x160);d[1]=s.boosted;d[2]=(int)(10000*s.energy/(std::max)(1.f,SfProp(w,3024,100)));
             }
@@ -1913,6 +2105,7 @@ static void SfFrame()
         {
             if (s.droneEdict)
                 SfDroneRemove(s); // (the player left)
+            g_gbWingmanPending[i]={};
             continue;
         }
         float dt = s.lastFrame > 0 && now > s.lastFrame && now - s.lastFrame < 1.0f ? now - s.lastFrame : 0.0f;
@@ -1923,8 +2116,11 @@ static void SfFrame()
                 F<float>(Vars(e), SF_EV_GRAVITY) = 1.0f; // (hovering or falling: the gravity back)
             s.phase = 0;
             s.crashUntil = s.waveAt = 0;
+            g_gbWingmanPending[i]={};
             GbResetShield(e, s);
             s.gbChargeWeapon = nullptr;
+            s.lsgChargeWeapon = nullptr;
+            s.energy = s.beta = 0;
             SfDroneRemove(s);
             if (s.lsgAtt)
                 SfLsgAttachOff(s);
@@ -1937,6 +2133,11 @@ static void SfFrame()
         const char* cls = SfActiveClass(e, &weapon);
         __try
         {
+            SfRegisterPassiveWeapons(e);
+            void* lsg = SfIsLsg(cls) ? weapon : SfOwnedWeapon(e, [](void* w){return SfIsLsg(SfWeaponClass(w));});
+            void* gb = SfIsGb(cls) ? weapon : SfOwnedWeapon(e, [](void* w){return SfIsGb(SfWeaponClass(w));});
+            SfLsgRecharge(s, lsg, dt);
+            SfGbRecharge(s, gb, dt);
             SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
             GbShieldFrame(e, s, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);

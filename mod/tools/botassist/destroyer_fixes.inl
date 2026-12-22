@@ -34,7 +34,7 @@ static void __cdecl DrTrace(const float* from,const float* to,int flags,void* sk
     if(!cap||!tr||(flags&1)||!DrWeapon(cap->weapon)||
         F<int>((unsigned char*)cap->weapon,WPN_CLIP)>=cap->clip||
         !FvValid(cap->owner)||skip!=cap->owner.edict||tr->flFraction>=1||
-        !tr->pHit||!SfEnemy(tr->pHit,cap->owner.edict)||cap->hits->size()>=32)return;
+        !tr->pHit||!SfDamageTarget(tr->pHit,cap->owner.edict)||cap->hits->size()>=32)return;
     for(auto& hit:*cap->hits)if(FvValid(hit.target)&&hit.target.edict==tr->pHit)return;
     DrImpact hit;hit.target=FvId(tr->pHit);hit.at=Vec(tr->vecEndPos);hit.offset=hit.at-Origin(tr->pHit);
     hit.delay=(std::max)(0.f,SfProp(cap->weapon,2128,.6f));
@@ -86,7 +86,7 @@ static void DrFrame()
         V3 at=FvValid(burst.target)?Origin(burst.target.edict)+burst.offset:burst.at;
         DrEffect(at,burst.scale);
         ForEntitiesNear(at,burst.radius,[&](void* enemy){
-            if(!SfEnemy(enemy,burst.owner.edict)||!FvSight(at,enemy,burst.owner.edict))return;
+            if(!SfDamageTarget(enemy,burst.owner.edict)||!FvSight(at,enemy,burst.owner.edict))return;
             FvDeal(enemy,burst.owner.edict,burst.damage,false,FvValid(burst.weapon)?burst.weapon.priv:nullptr);
             if(Alive(enemy)&&(burst.kickSide>0||burst.kickUp>0))SfKnock(enemy,at,burst.kickSide,burst.kickUp);
         });

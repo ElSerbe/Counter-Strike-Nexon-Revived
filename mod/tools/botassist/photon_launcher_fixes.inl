@@ -57,7 +57,7 @@ static bool PhOwns(const FvIdentity& owner,const FvIdentity& weapon)
 }
 static bool PhInside(const PhZone& zone,void* enemy)
 {
-    if(!SfEnemy(enemy,zone.owner.edict))return false;
+    if(!SfDamageTarget(enemy,zone.owner.edict))return false;
     // Large scenario monsters can intersect the sphere while their center is
     // outside it; test the nearest point on the real collision bounds.
     unsigned char* v=Vars(enemy);V3 lo=Vec((float*)(v+EV_ABSMIN)),hi=Vec((float*)(v+EV_ABSMAX));
@@ -151,7 +151,7 @@ static void PhotonLauncherFrame()
     if(!g_phPrimary)return;float now=Now();
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i),*weapon=nullptr;
-        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))SfActiveClass(owner,&weapon);
+        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))weapon=SfOwnedWeapon(owner,PhWeapon);
         if(!PhWeapon(weapon)){g_ph[i]=PhPlayer();continue;}
         PhPlayer* state=PhState(weapon);if(!state)continue;PhPlayer& s=*state;
         int& ammo=F<int>((unsigned char*)weapon,0x168);int cap=(std::max)(0,(int)SfProp(weapon,840,3));

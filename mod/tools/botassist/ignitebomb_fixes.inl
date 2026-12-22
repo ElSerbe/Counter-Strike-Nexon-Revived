@@ -46,7 +46,9 @@ static void IbFx(V3 at,void* source,bool secondary)
 }
 static void IbDeal(void* enemy,void* owner,void* inflictor,float damage)
 {
-    if(!enemy || !Alive(enemy) || damage<=0)return;
+    if(damage<=0)return;
+    if(SfObstacle(enemy,owner)){SfHurt(enemy,owner,damage,2);return;}
+    if(!enemy || !Alive(enemy))return;
     void* priv=PrivateOf(enemy);if(!priv)return;
     DWORD options[8]={0,1,0,0,0x01010000,0x00000100,0,0};
     bool applying=g_fvApplying;g_fvApplying=true;
@@ -81,7 +83,7 @@ static void IbDetonate(IbBomb& bomb)
         void* owner=bomb.owner.edict;float radius=170;
         IbFx(at,entity,false);
         ForEntitiesNear(at,radius,[&](void* enemy){
-            if((enemy!=owner && !SfEnemy(enemy,owner)) || !FvSight(at,enemy,entity))return;
+            if((enemy!=owner && !SfDamageTarget(enemy,owner)) || !FvSight(at,enemy,entity))return;
             float falloff=(std::max)(0.0f,1-Len(Center(enemy)-at)/radius);
             // Retain the existing repair's mode balance. This binary has no
             // Ignite-10 damage property block from which to recover new values.
@@ -137,7 +139,7 @@ static void __fastcall IbSecondary(void* helper,void*)
     TraceResult tr={};Trace(eye,at,owner,1,tr);at=Vec(tr.vecEndPos);
     IbFx(at,owner,true);
     ForEntitiesNear(eye,8.5f*SF_METER,[&](void* enemy){
-        if(!SfEnemy(enemy,owner) || !IbInFront(Center(enemy)-eye,aim,8.5f*SF_METER) || !FvSight(eye,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner) || !IbInFront(Center(enemy)-eye,aim,8.5f*SF_METER) || !FvSight(eye,enemy,owner))return;
         IbDeal(enemy,owner,owner,IbMode(60,750,750));DhBlood(enemy,owner,IbMode(60,750,750));
         if(Alive(enemy))FvSlowEnemy(enemy,3,100);
     });

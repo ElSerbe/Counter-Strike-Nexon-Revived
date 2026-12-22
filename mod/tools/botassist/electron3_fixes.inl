@@ -59,7 +59,7 @@ static void __fastcall ElCharge(void* weapon,void*,void*)
 static void ElDamage(V3 at,void* owner,void* weapon,int damageOff,float p,float z,float s,float radius,float duration,float speed,float gravity)
 {
     ForEntitiesNear(at,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,owner) || !FvSight(at,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner) || !FvSight(at,enemy,owner))return;
         float damage=ElMode(weapon,damageOff,p,z,s);DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
         if(Alive(enemy))FvSlowEnemy(enemy,duration,speed,gravity/100.0f);
     });
@@ -187,7 +187,7 @@ static void ElFrame()
         for(int k=0;k<3;++k)if(!f.spent[k]){
             V3 at=ElGlobePosition(f,k,now);TraceResult tr={};Trace(f.globesAt[k],at,f.owner.edict,0,tr);
             f.globesAt[k]=at;PhMove(f.globes[k],at);
-            if(tr.flFraction<1 && tr.pHit && SfEnemy(tr.pHit,f.owner.edict)){
+            if(tr.flFraction<1 && tr.pHit && SfDamageTarget(tr.pHit,f.owner.edict)){
                 f.spent[k]=true;FvKillFx(f.globes[k]);ElExplosion(Vec(tr.vecEndPos),f.owner,f.weapon,false);
             }
         }

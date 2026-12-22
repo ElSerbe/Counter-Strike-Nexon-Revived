@@ -188,7 +188,7 @@ static void M32UpdateLinks(M32Charge& charge)
     V3 from = {};
     for (int slot = 0; slot < M32_LINKS; ++slot) {
         auto& link = charge.links[slot];
-        if (FvValid(link.target) && SfEnemy(link.target.edict, owner)
+        if (FvValid(link.target) && SfDamageTarget(link.target.edict, owner)
             && FvSight(slot == 0 ? Eye(owner) : from, link.target.edict, owner)) {
             if (slot == 0) from = M32WorldMuzzle(charge);
             M32RenderLink(charge, link, slot, from);
@@ -215,12 +215,12 @@ static void M32ChainPulse(M32Charge& charge)
         void* next = nullptr;
         float best = range + 1;
         ForEntitiesNear(eye, range + 32, [&](void* enemy) {
-            if (!SfEnemy(enemy, owner)) return;
+            if (!SfDamageTarget(enemy, owner)) return;
             for (int j = 0; j < i; ++j) if (targets[j] == enemy) return;
             V3 center = Center(enemy);
             float distance = Len(center - from);
-            if (distance >= best || distance > range || Len(center - eye) > range
-                || !FvSight(from, enemy, owner)) return;
+            if(distance>range||Len(center-eye)>range||!FvSight(from,enemy,owner))return;
+            if(!SfPreferDamageTarget(enemy,next,distance,best))return;
             next = enemy;
             best = distance;
         });

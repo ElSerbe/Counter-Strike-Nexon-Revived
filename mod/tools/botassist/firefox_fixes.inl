@@ -113,8 +113,8 @@ static void FfDamage(void* e,void* owner,float damage, void* weapon)
 static void FfPassive(FfUser& u)
 {
     void* w=u.weapon.priv;V3 at=Origin(u.owner.edict);float radius=SfProp(w,952,10)*SF_METER,height=SfProp(w,1008,4)*SF_METER;
-    std::vector<void*> targets;ForEntitiesNear(at,radius+height,[&](void* e){if(SfEnemy(e,u.owner.edict)&&FfCylinder(e,at,radius,height)&&FvSight(Eye(u.owner.edict),e,u.owner.edict))targets.push_back(e);});
-    std::sort(targets.begin(),targets.end(),[&](void* a,void* b){return Len(Center(a)-at)<Len(Center(b)-at);});
+    std::vector<void*> targets;ForEntitiesNear(at,radius+height,[&](void* e){if(SfDamageTarget(e,u.owner.edict)&&FfCylinder(e,at,radius,height)&&FvSight(Eye(u.owner.edict),e,u.owner.edict))targets.push_back(e);});
+    std::sort(targets.begin(),targets.end(),[&](void* a,void* b){if(SfActor(a)!=SfActor(b))return SfActor(a);return Len(Center(a)-at)<Len(Center(b)-at);});
     int count=(std::min)((int)targets.size(),(int)SfProp(w,1064,3));
     for(int i=0;i<count;++i){auto e=targets[i];g_ffBurns.push_back({u.owner,u.weapon,FvId(e),Now()+SfProp(w,896,1)});
         FfEffect(Center(e),"sprites/ef_bisonfox_fire.spr",SfProp(w,840,.7f),.35f,e);}
@@ -122,7 +122,7 @@ static void FfPassive(FfUser& u)
 static void FfExplode(FfBomb& b)
 {
     void* w=b.weapon.priv;float radius=SfProp(w,2128,5)*SF_METER,height=SfProp(w,2184,4)*SF_METER;
-    ForEntitiesNear(b.at,radius+height,[&](void* e){if(SfEnemy(e,b.owner.edict)&&FfCylinder(e,b.at,radius,height)&&FvSight(b.at,e,b.owner.edict))FfDamage(e,b.owner.edict,FfMode(w,1904,2,500,500),w);});
+    ForEntitiesNear(b.at,radius+height,[&](void* e){if(SfDamageTarget(e,b.owner.edict)&&FfCylinder(e,b.at,radius,height)&&FvSight(b.at,e,b.owner.edict))FfDamage(e,b.owner.edict,FfMode(w,1904,2,500,500),w);});
     // 30 authored frames at 30fps, including the bright flash and fox outline.
     FfEffect(b.at,"sprites/ef_bisonfox_explo.spr",1,1.5f);
     SfSound(FvValid(b.effect)?b.effect.edict:b.owner.edict,b.target.edict?"weapons/bisonfox_fx_exp2.wav":"weapons/bisonfox_fx_exp1.wav");
@@ -161,12 +161,12 @@ static void FfFrame()
     {
         auto& u=g_ffUsers[i];if(!FfOwns(u.owner,u.weapon)){g_ffUsers.erase(g_ffUsers.begin()+i);continue;}void* w=u.weapon.priv;
         float interval=(std::max)(.01f,FfMode(w,1344,10,4,4));
-        if(!FfActive(u.owner,u.weapon)){u.recharge=now+interval;u.passive=now;++i;continue;}
         if(F<int>((unsigned char*)w,0x168)>=(int)SfProp(w,1288,5))u.recharge=now+interval;
         else if(now>=u.recharge){int count=1+(int)((now-u.recharge)/interval);int& ammo=F<int>((unsigned char*)w,0x168);ammo=(std::min)((int)SfProp(w,1288,5),ammo+count);u.recharge=now+interval;}
+        if(!FfActive(u.owner,u.weapon)){u.passive=now;++i;continue;}
         if(FfSpecialMode()&&now>=u.passive){FfPassive(u);u.passive=now+(std::max)(.01f,SfProp(w,840,.7f));}++i;
     }
-    for(size_t i=0;i<g_ffBurns.size();){auto b=g_ffBurns[i];if(!FfActive(b.owner,b.weapon)||!FvValid(b.target)||!SfEnemy(b.target.edict,b.owner.edict)){g_ffBurns.erase(g_ffBurns.begin()+i);continue;}
+    for(size_t i=0;i<g_ffBurns.size();){auto b=g_ffBurns[i];if(!FfActive(b.owner,b.weapon)||!FvValid(b.target)||!SfDamageTarget(b.target.edict,b.owner.edict)){g_ffBurns.erase(g_ffBurns.begin()+i);continue;}
         if(now<b.at){++i;continue;}FfDamage(b.target.edict,b.owner.edict,FfMode(b.weapon.priv,1120,0,200,200),b.weapon.priv);g_ffBurns.erase(g_ffBurns.begin()+i);}
     for(size_t i=0;i<g_ffBombs.size();)
     {

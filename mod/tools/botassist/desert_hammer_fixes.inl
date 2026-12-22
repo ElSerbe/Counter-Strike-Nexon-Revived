@@ -38,6 +38,7 @@ static float DehRange(void* helper,void* weapon,bool special)
 }
 static void DehTraceDamage(void* enemy,void* owner,float damage,V3 direction,TraceResult& tr,bool special,void* weapon=nullptr)
 {
+    if(SfObstacle(enemy,owner)){SfHurt(enemy,owner,damage,2);return;}
     void* victim=PrivateOf(enemy);if(!victim)return;
     int back=special?((int(__cdecl*)(void*,void*))(0x11096ee0+g_mpDelta))(victim,PrivateOf(owner)):0;
     if(back)damage*=3;
@@ -66,7 +67,7 @@ static void DehHit(void* helper,void* weapon,bool special)
         g_TraceHull(a,b,0,HULL_DUCK,owner,&tr);
     }
     if(tr.flFraction>=1)return;
-    if(!tr.pHit || !SfEnemy(tr.pHit,owner)){
+    if(!tr.pHit || !SfDamageTarget(tr.pHit,owner)){
         // Knife 84's wall table (0x11c845dc) points to Hammer_Swing.wav,
         // so the generic wall selector only replays the swing. Emit the
         // already-precached stance-specific impact sample explicitly.

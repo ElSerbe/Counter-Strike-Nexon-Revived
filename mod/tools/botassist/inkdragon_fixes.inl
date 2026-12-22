@@ -89,7 +89,7 @@ static void* InkTarget(InkUser& s,bool special,TraceResult& aimed)
     void* w=s.weapon.priv;float radius=SfProp(w,special?728:616,special?20:14)*SF_METER;
     float angle=SfProp(w,special?784:672,special?75:45);V3 eye=Eye(s.owner.edict),aim=J1Aim(s.owner.edict);
     Trace(eye,eye+aim*radius,s.owner.edict,0,aimed);
-    if(aimed.pHit&&SfEnemy(aimed.pHit,s.owner.edict))return aimed.pHit;
+    if(aimed.pHit&&SfDamageTarget(aimed.pHit,s.owner.edict))return aimed.pHit;
     void* best=nullptr;float score=-2;ForEntitiesNear(eye,radius+128,[&](void* e){
         if(!SfEnemy(e,s.owner.edict)||!RvInRadius(e,eye,radius)||!FvSight(eye,e,s.owner.edict))return;
         V3 d=Center(e)-eye;float n=Len(d);if(n<.001f)return;float dot=(d.x*aim.x+d.y*aim.y+d.z*aim.z)/n;
@@ -98,7 +98,7 @@ static void* InkTarget(InkUser& s,bool special,TraceResult& aimed)
 }
 static void InkDamage(InkUser& s,void* enemy,float damage,TraceResult* trace=nullptr)
 {
-    if(!SfEnemy(enemy,s.owner.edict)||damage<=0)return;float hp=F<float>(Vars(enemy),EV_HEALTH);
+    if(!SfDamageTarget(enemy,s.owner.edict)||damage<=0)return;if(SfObstacle(enemy,s.owner.edict)){SfHurt(enemy,s.owner.edict,damage,2);return;}float hp=F<float>(Vars(enemy),EV_HEALTH);
     if(trace&&trace->pHit==enemy)DehTraceDamage(enemy,s.owner.edict,damage,J1Aim(s.owner.edict),*trace,false);
     else{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);}
     if(F<float>(Vars(enemy),EV_HEALTH)<hp)SboNativeHit(s.owner.edict);
@@ -141,7 +141,7 @@ static void __fastcall InkSecondary(void* w,void* edx)
     TraceResult tr={};void* target=InkTarget(*s,true,tr);std::vector<FvIdentity> targets;std::vector<float> heights;
     if(target){targets.push_back(FvId(target));heights.push_back(tr.pHit==target?Vec(tr.vecEndPos).z-Center(target).z:0);
         float radius=SfProp(w,1960,5)*SF_METER;std::vector<void*> nearby;
-        ForEntitiesNear(Center(target),radius+128,[&](void* e){if(e!=target&&SfEnemy(e,s->owner.edict)&&RvInRadius(e,Center(target),radius)&&FvSight(Center(target),e,s->owner.edict))nearby.push_back(e);});
+        ForEntitiesNear(Center(target),radius+128,[&](void* e){if(e!=target&&SfDamageTarget(e,s->owner.edict)&&RvInRadius(e,Center(target),radius)&&FvSight(Center(target),e,s->owner.edict))nearby.push_back(e);});
         std::sort(nearby.begin(),nearby.end(),[&](void* a,void* b){return Len(Center(a)-Center(target))<Len(Center(b)-Center(target));});
         for(void* e:nearby){if(targets.size()>=5)break;targets.push_back(FvId(e));heights.push_back(0);}
     }
@@ -167,13 +167,15 @@ static void InkFrame()
     for(size_t i=0;i<g_inkUsers.size();){auto& s=g_inkUsers[i];if(!InkOwns(s)){InkFireSound(s,true);g_inkUsers.erase(g_inkUsers.begin()+i);continue;}
         auto w=(unsigned char*)s.weapon.priv;float interval=(std::max)(.01f,SfProp(w,1792,.7f));int cap=(std::max)(0,(int)SfProp(w,1848,30));
         int& gauge=F<int>(w,0x168);gauge=(std::max)(0,(std::min)(cap,gauge));
-        if(!InkActive(s)){InkStop(s,false);s.wasActive=false;s.charge=now+interval;++i;continue;}
-        if(!s.wasActive){s.wasActive=true;++s.equipSerial;s.equipAt=now;s.state=0;s.sequence=0;F<int>(w,0x1c0)=0;}
+        bool active=InkActive(s);
+        if(!active){InkStop(s,false);s.wasActive=false;}
+        else if(!s.wasActive){s.wasActive=true;++s.equipSerial;s.equipAt=now;s.state=0;s.sequence=0;F<int>(w,0x1c0)=0;}
         // Reference30->25->20->15: B casts pause recharge until the
         // cast/hold ends, then the original.7s charge interval resumes.
         if(s.state==3||now<s.chargeBlockedUntil)s.charge=(std::max)(now,s.chargeBlockedUntil)+interval;
         else if(gauge>=cap)s.charge=now+interval;
         else if(now>=s.charge){int n=1+(int)((now-s.charge)/interval);gauge=(std::min)(cap,gauge+n);s.charge+=n*interval;}
+        if(!active){++i;continue;}
         InkReady(s);
         int buttons=F<int>(Vars(s.owner.edict),SF_EV_BUTTON);
         if(F<int>(w,0x174)){InkStop(s,false);++i;continue;}

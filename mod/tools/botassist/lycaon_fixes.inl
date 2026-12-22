@@ -138,14 +138,15 @@ static void __fastcall WpSecondary(void* w,void* edx){WpInput(w,edx,g_wpSecondar
 static std::vector<void*> WpTargets(WpPlayer& s,V3 at,float radius,int limit)
 {
     std::vector<void*> found;ForEntitiesNear(at,radius+128,[&](void* e){
-        if(SfEnemy(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at,e,s.owner.edict))found.push_back(e);
+        if(SfDamageTarget(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at,e,s.owner.edict))found.push_back(e);
     });
-    std::sort(found.begin(),found.end(),[&](void* a,void* b){return Len(Center(a)-at)<Len(Center(b)-at);});
+    std::sort(found.begin(),found.end(),[&](void* a,void* b){if(SfActor(a)!=SfActor(b))return SfActor(a);return Len(Center(a)-at)<Len(Center(b)-at);});
     if((int)found.size()>limit)found.resize((std::max)(0,limit));return found;
 }
 static void WpDamage(WpPlayer& s,void* enemy,float damage)
 {
-    if(!SfEnemy(enemy,s.owner.edict)||damage<=0)return;
+    if(!SfDamageTarget(enemy,s.owner.edict)||damage<=0)return;
+    if(SfObstacle(enemy,s.owner.edict)){SfHurt(enemy,s.owner.edict,damage,2);return;}
     // Use the same native hit blood path as the other restored weapons.
     float hp=F<float>(Vars(enemy),EV_HEALTH);DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);
     if(F<float>(Vars(enemy),EV_HEALTH)<hp)SboNativeHit(s.owner.edict);
@@ -160,7 +161,7 @@ static void WpDamage(WpPlayer& s,void* enemy,float damage)
 }
 static void WpControl(WpPlayer& s,void* enemy,V3 from,int kind)
 {
-    if(!Alive(enemy))return;void* w=s.weapon.priv;
+    if(!SfActor(enemy)||!Alive(enemy)||SfBoss(enemy))return;void* w=s.weapon.priv;
     int base=kind==0?1680:kind==1?3416:6496;
     auto v=Vars(enemy);int flags=F<int>(v,EV_FLAGS),band=0;
     if(!(flags&SF_FL_ONGROUND)){
@@ -255,7 +256,7 @@ static void WpRushStep(WpPlayer& s,float now)
     if(!s.rushing||now<s.nextRush)return;void* w=s.weapon.priv;
     float maxDistance=SfProp(w,5432,35)*SF_METER;
     for(size_t i=0;i<s.targets.size();){auto& id=s.targets[i];
-        if(!FvValid(id)||!SfEnemy(id.edict,s.owner.edict)||Len(Center(id.edict)-Eye(s.owner.edict))>maxDistance||
+        if(!FvValid(id)||!SfDamageTarget(id.edict,s.owner.edict)||Len(Center(id.edict)-Eye(s.owner.edict))>maxDistance||
            !FvSight(Eye(s.owner.edict),id.edict,s.owner.edict))s.targets.erase(s.targets.begin()+i);else ++i;
     }
     int maximum=(std::max)(0,(std::min)(8,(int)SfProp(w,4592,2)));
@@ -276,7 +277,7 @@ static void WpRushStep(WpPlayer& s,float now)
         }
     }
     bool final=s.attacks+1>=(int)SfProp(w,4760,10);
-    for(auto id:s.targets){if(!FvValid(id)||!SfEnemy(id.edict,s.owner.edict))continue;
+    for(auto id:s.targets){if(!FvValid(id)||!SfDamageTarget(id.edict,s.owner.edict))continue;
         V3 at=Center(id.edict),floor=WpFloor(at,s.owner.edict);int sequence=s.attacks%3;
         float duration=SfProp(w,6384,.5f),fade=SfProp(w,6440,.44f);
         V3 from=Eye(s.owner.edict);
