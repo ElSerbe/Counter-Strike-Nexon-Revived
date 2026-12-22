@@ -1482,6 +1482,7 @@ namespace CsnzLauncher
             music.FadeOut();
             Process server = null, bridge = null;
             bool crashed = false;
+            string driver = null; // the graphics driver, if the crash was inside it
             string fatal = null; // the engine's own error, if it stopped with one
             bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
@@ -1532,6 +1533,13 @@ namespace CsnzLauncher
                     else Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
                     if (crashed)
                         Log("Windows says: " + (Runner.WindowsCrash(playStart) ?? "nothing about it") + "; the game's exit code: " + (Runner.ExitCode is int code ? "0x" + code.ToString("X8") : "unknown") + ".");
+                    if (crashed)
+                    {
+                        driver = Graphics3D.CrashedDriver(game, playStart);
+                        var restart = Graphics3D.Restarted(playStart);
+                        Log("Graphics: " + (Graphics3D.Cards() ?? "unknown") + "; the crash was " + (driver != null ? "inside its driver (" + driver + ")" : "not inside the driver") +
+                            "; Windows " + (restart is DateTime rt ? "restarted the driver at " + rt.ToString("HH:mm:ss") : "didn't restart the driver") + ".");
+                    }
                     Leftovers.CloseAfterGame(game, Log); // (a helper left over keeps Steam showing the game as running)
                 }
                 finally
@@ -1557,7 +1565,7 @@ namespace CsnzLauncher
             if (crashed)
             {
                 BuildLogs();
-                using (var f = new ReportForm(game, true, fatal))
+                using (var f = new ReportForm(game, true, fatal, driver))
                     f.ShowDialog(this);
             }
             return played;

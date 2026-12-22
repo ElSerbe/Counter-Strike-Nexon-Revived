@@ -18,7 +18,7 @@ namespace CsnzLauncher
         readonly TextBox what = new TextBox();
         readonly string game;
 
-        public ReportForm(string game, bool crashed, string error = null)
+        public ReportForm(string game, bool crashed, string error = null, string driver = null)
         {
             Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             this.game = game;
@@ -33,9 +33,11 @@ namespace CsnzLauncher
 
             var head = new Label
             {
-                Text = (crashed ? "The game closed unexpectedly. Would you like to report it on GitHub?\n\n" : "") +
-                       "What happened, and how can it happen again? (the steps, as exactly as you can)",
-                Location = new Point(16, 14), Size = new Size(588, crashed ? 64 : 34),
+                // (each part translated on its own: put together, the text is in no language file)
+                Text = (driver != null ? Lang.T("The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n") : "") +
+                       (crashed ? Lang.T("The game closed unexpectedly. Would you like to report it on GitHub?\n\n") : "") +
+                       Lang.T("What happened, and how can it happen again? (the steps, as exactly as you can)"),
+                Location = new Point(16, 14), Size = new Size(588, driver != null ? 100 : crashed ? 64 : 34),
             };
             what.Multiline = true;
             what.ScrollBars = ScrollBars.Vertical;
@@ -43,13 +45,12 @@ namespace CsnzLauncher
             what.ForeColor = Theme.Text;
             what.BorderStyle = BorderStyle.FixedSingle;
             what.Location = new Point(16, head.Bottom + 6);
-            what.Size = new Size(588, 200);
+            what.Size = new Size(588, driver != null ? 164 : 200);
             if (error != null) // what the game itself said before it stopped
                 what.Text = "The game stopped with this error: " + error + "\r\n\r\n";
             var info = new Label
             {
-                Text = "Added for you: " + Details().Replace("\n", "; ") + "\n\nYour browser opens GitHub's form (a free GitHub account is needed) " +
-                       "and a folder with your logs: drag the files into the form's Logs box.",
+                Text = Lang.T("Added for you:") + " " + Details().Replace("\n", "; ") + "\n\n" + Lang.T("Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box."),
                 Location = new Point(16, what.Bottom + 10), Size = new Size(588, 110), ForeColor = Theme.Muted,
             };
             var send = new FlatButton { Text = "Report on GitHub", Size = new Size(190, 38), Location = new Point(414, 418) };
@@ -68,6 +69,8 @@ namespace CsnzLauncher
                 LogBundle.WindowsName(),
                 "Runs on: " + Wine.Platform(),
             };
+            if (Graphics3D.Cards() is string cards)
+                lines.Add("Graphics: " + cards);
             if (GameLocator.IsGame(game))
                 lines.Add("Game: " + (string.IsNullOrEmpty(GameLocator.BuildId(game)) ? "archive.org copy" : "Steam, build " + GameLocator.BuildId(game)));
             string mode = Last(Path.Combine(game ?? "", "Bin", "botassist.log"), @"mode (\d+)");

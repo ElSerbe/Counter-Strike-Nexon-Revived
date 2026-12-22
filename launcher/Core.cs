@@ -1239,6 +1239,89 @@ namespace CsnzLauncher
         }
     }
 
+    // ------------------------------------------------------------ the graphics card, for crash reports (#297: the game ended inside
+    // Intel's driver after 15 s frozen, and nothing in the report said which card, which driver or whether Windows restarted it)
+    public static class Graphics3D
+    {
+        // "Intel(R) Arc(TM) Graphics, driver 32.0.101.7092": the cards Windows has a driver for
+        public static string Cards()
+        {
+            var found = new List<string>();
+            try
+            {
+                using (var all = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Class\{4d36e968-e325-11ce-bfc1-08002be10318}"))
+                    foreach (var n in all?.GetSubKeyNames() ?? new string[0])
+                    {
+                        if (n.Length != 4 || !n.All(char.IsDigit)) // (the others can't be opened)
+                            continue;
+                        using (var k = all.OpenSubKey(n))
+                        {
+                            if (!(k?.GetValue("DriverDesc") is string name) || name.StartsWith("Microsoft", StringComparison.OrdinalIgnoreCase))
+                                continue;
+                            var card = name.Trim() + ", driver " + (k.GetValue("DriverVersion") ?? "?");
+                            if (!found.Contains(card))
+                                found.Add(card);
+                        }
+                    }
+            }
+            catch (Exception) { }
+            return found.Count > 0 ? string.Join(" + ", found) : null;
+        }
+
+        // The graphics driver's file, when the game's crash (botassist_crash.log) happened inside it. Null: elsewhere, or no crash
+        public static string CrashedDriver(string game, DateTime since)
+        {
+            try
+            {
+                var file = LogBundle.CrashLog(game);
+                if (!File.Exists(file))
+                    return null;
+                string text;
+                using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    f.Seek(Math.Max(0, f.Length - 200000), SeekOrigin.Begin);
+                    text = new StreamReader(f).ReadToEnd();
+                }
+                return DriverIn(text, since);
+            }
+            catch (Exception) { return null; }
+        }
+        internal static string DriverIn(string text, DateTime since)
+        {
+            var all = System.Text.RegularExpressions.Regex.Matches(text, @"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] THE GAME CRASHED: \S+ at ([^\s+]+)\+");
+            if (all.Count == 0)
+                return null;
+            var last = all[all.Count - 1];
+            var at = DateTime.ParseExact(last.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            var dll = last.Groups[2].Value;
+            // Intel, NVIDIA and AMD
+            return at >= since.AddSeconds(-1) && System.Text.RegularExpressions.Regex.IsMatch(dll, @"^(ig\w*icd32|igc32|nvoglv32|nvgpucomp32|atio\w+|atig\w+|amdxc32|amdxx32)\.dll$",
+                System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? dll : null;
+        }
+
+        // When Windows restarted the graphics driver because it had stopped answering (System log, Display 4101). Null: it didn't
+        public static DateTime? Restarted(DateTime since)
+        {
+            try
+            {
+                using (var log = new EventLog("System"))
+                {
+                    var all = log.Entries;
+                    for (int i = all.Count - 1; i >= 0 && i > all.Count - 300; i--)
+                    {
+                        var e = all[i];
+                        if (e.TimeGenerated < since)
+                            break;
+                        if (e.Source == "Display" && (e.InstanceId & 0xffff) == 4101)
+                            return e.TimeGenerated;
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+    }
+
     // ------------------------------------------------------------ the last session's logs in one text (Logs button)
     public static class LogBundle
     {
@@ -1334,6 +1417,7 @@ namespace CsnzLauncher
             sb.AppendLine("launcher v" + Paths.LauncherVersion.ToString(3) + ", mod " + (Paths.InstalledVersion()?.ToString(3) ?? "not installed") +
                 ", " + WindowsName());
             sb.AppendLine("runs on: " + Wine.Platform());
+            sb.AppendLine("graphics: " + (Graphics3D.Cards() ?? "unknown"));
             var game = settings.GamePath;
             bool hasGame = GameLocator.IsGame(game);
             sb.AppendLine("game: " + (hasGame ? game + ", Steam build " + GameLocator.BuildId(game) : "not found"));
