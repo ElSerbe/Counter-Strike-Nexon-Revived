@@ -16,6 +16,7 @@
 // 0x02425cd0 draws it at the view + crosshairangle: moved with the kick too).
 // Untested in game (2026-12-22).
 #include "crosshair_code.inl"
+#include "frame_rate.inl" // counted at each picture
 
 struct VcSettings
 {
@@ -128,6 +129,7 @@ static bool g_vcDrawn = false;
 
 static void HookedVcCalcView(float* ref)
 {
+    FrameRateTick();
     g_vcCalcView(ref);
     g_vcAimAt = 0;
     float keep = 1 - Vc().kick;

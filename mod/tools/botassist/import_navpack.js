@@ -57,6 +57,21 @@ for (let i = 0, left = new Set(A.keys()); left.size; i++) {
 let reach = go(main, E);
 const before = A.length - reach.size;
 
+// "jump" areas on a flat floor with no step to any neighbour: the game's bots jump on each of them for nothing
+const into = A.map((a, i) => [...E[i], ...back[i]]), mid = (p, q) => (p + q) / 2;
+let flat = 0;
+const drawn = new Set(points.map((p) => under(...p, 24)));
+A.forEach((a, i) => {
+  const z = [a.nw, a.ne, a.sw, a.se];
+  if (!(a.attr & M.JUMP) || drawn.has(i) || Math.max(...z) - Math.min(...z) > STEP) return;
+  for (const j of into[i]) {
+    const b = A[j], x = mid(Math.max(a.x0, b.x0), Math.min(a.x1, b.x1)), y = mid(Math.max(a.y0, b.y0), Math.min(a.y1, b.y1));
+    if (Math.abs(M.zAt(a, x, y) - M.zAt(b, x, y)) > STEP) return;
+  }
+  a.attr &= ~M.JUMP;
+  flat++;
+});
+
 // the ways up: along the map's own floor, from a reached area to one that isn't, over floor the mesh has no area for
 const B = new globalThis.NavGen.Builder(bsp, {});
 B.build();
@@ -107,4 +122,4 @@ if (points.length) fs.writeFileSync(path.join(out, map + ".links"), head + "\n" 
 const spots = path.join(out, map + ".spots"), hold = [];
 for (const p of doc.pois) if (!p.avoid && hold.every((h) => Math.hypot(h[0] - p.at[0], h[1] - p.at[1]) > 100 || Math.abs(h[2] - p.at[2]) > 60)) hold.push(p.at);
 if (hold.length && !fs.existsSync(spots)) fs.writeFileSync(spots, head + "\n" + hold.map((h) => `hold ${h.map((v) => v.toFixed(1)).join(" ")} 60\n`).join(""));
-console.log(`${map}: ${A.length} areas, ${A.reduce((n, a) => n + a.spots.length, 0)} hiding spots, ${links.length} links (${added.length} ways added: ${before} areas out of reach -> ${A.length - reach.size}), ${hold.length} places to hold`);
+console.log(`${map}: ${A.length} areas, ${A.reduce((n, a) => n + a.spots.length, 0)} hiding spots, ${links.length} links (${added.length} ways added: ${before} areas out of reach -> ${A.length - reach.size}), ${hold.length} places to hold, ${flat} jump marks on flat floor taken off`);
