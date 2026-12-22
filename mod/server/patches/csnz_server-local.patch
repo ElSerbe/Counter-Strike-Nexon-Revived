@@ -168,7 +168,7 @@ index c9e37eb..08cde83 100644
  		{
  			Load(pPath, pLabelParams, pSeparatorParams, pConverterParams, pLineReaderParams);
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..eacb112 100644
+index e96eb5f..e1b2862 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -258,7 +258,7 @@ index e96eb5f..eacb112 100644
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
 +// most medals (points) an account can hold (the user, 2026-12-05)
-+#define USER_POINTS_MAX 25000
++#define USER_POINTS_MAX 20000
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
@@ -25217,7 +25217,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..292e4ac 100644
+index 65418d8..472a214 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -25344,7 +25344,7 @@ index 65418d8..292e4ac 100644
  		return;
  
 +	// offline build: "Endless rounds": the kills are counted for the scoreboard, but nothing is given for them
-+	// (no medals, missions, family achievements, event letters or the decoder every 500 kills; see OnGameMatchEnd)
++	// (no medals, missions, family achievements, event letters or the decoder every 100 kills; see OnGameMatchEnd)
 +	if (Endless())
 +	{
 +		if (killEvent.killerUserID != killEvent.victimUserID)
@@ -25365,31 +25365,27 @@ index 65418d8..292e4ac 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -310,28 +393,84 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
- 	}
- 
- 	// TODO: rewrite
--	// random gachapon item for each 100 kills
-+	// random gachapon item for each 500 kills
- 	CUserCharacterExtended character = {};
+@@ -315,23 +398,81 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
 -	character.killsToGetGachaponItem--;
 -	if (character.killsToGetGachaponItem <= 0)
-+	// offline build: kills counted in points, 5000 for a decoder: a kill is 10 (500 kills; 100 until 2026-12-22, the user),
-+	// in Zombie Scenario and Human Scenario 1 (5000 kills; 275 until 2026-12-22). Stored as 100000 + the points left;
-+	// before 2.0.4 it was 10000 + points of 11 a kill, and before that the kills left, up to 100
++	// offline build: kills counted in points, 400 for a decoder: a kill is 4 (100 kills), in Zombie Scenario and Human
++	// Scenario 1 (400 kills; the user, 2026-12-22: 275 until then). Stored as 200000 + the points left; before 2.0.4 it was
++	// 10000 + points of 11 a kill (100000 + 10 a kill in its test builds), and before that the kills left, up to 100
 +	int stored = character.killsToGetGachaponItem;
-+	int left = stored > 100000 ? stored - 100000 : stored > 10000 ? (stored - 10000) * 10 / 11 : max(1, min(100, stored)) * 10;
++	int left = stored > 200000 ? stored - 200000 : stored > 100000 ? (stored - 100000) * 4 / 10 :
++		stored > 10000 ? (stored - 10000) * 4 / 11 : stored * 4;
++	left = max(1, min(400, left));
 +	// (and Zombie Disaster Zone, 59, as a scenario: the user, 2026-12-15)
 +	bool scenario = m_nGameMode == GAMEMODE_ZOMBI_SURVIVAL || m_nGameMode == GAMEMODE_HUMAN_SCENARIO || m_nGameMode == 59;
-+	left -= scenario ? 1 : 10;
-+	character.killsToGetGachaponItem = 100000 + max(left, 0);
++	left -= scenario ? 1 : 4;
++	character.killsToGetGachaponItem = 200000 + max(left, 0);
 +	if (left <= 0)
  	{
 -		character.killsToGetGachaponItem = 100;
-+		character.killsToGetGachaponItem = 100000 + 5000;
++		character.killsToGetGachaponItem = 200000 + 400;
  
 -		Randomer rand(1);
 -		int randomIndex = (int)rand();
@@ -25419,7 +25415,7 @@ index 65418d8..292e4ac 100644
 +			{
 +				string name = g_WarbondManager.ItemName(decoder);
 +				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
-+					va("%d kills: %s added to your inventory.", scenario ? 5000 : 500, name.empty() ? "a decoder" : name.c_str()));
++					va("%d kills: %s added to your inventory.", scenario ? 400 : 100, name.empty() ? "a decoder" : name.c_str()));
 +			}
 +		}
  	}
@@ -25461,7 +25457,7 @@ index 65418d8..292e4ac 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +479,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +481,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -25551,7 +25547,7 @@ index 65418d8..292e4ac 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,7 +578,12 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,7 +580,12 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -25565,7 +25561,7 @@ index 65418d8..292e4ac 100644
  }
  
  void CGameMatch::OnBombDefuse(IUser* user)
-@@ -365,7 +592,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,7 +594,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -25581,7 +25577,7 @@ index 65418d8..292e4ac 100644
  }
  
  void CGameMatch::OnHostageEscape(IUser* user)
-@@ -374,7 +608,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,7 +610,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -25592,7 +25588,7 @@ index 65418d8..292e4ac 100644
  }
  
  void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
-@@ -383,14 +619,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +621,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -25638,7 +25634,7 @@ index 65418d8..292e4ac 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +672,78 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +674,78 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -25719,7 +25715,7 @@ index 65418d8..292e4ac 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -428,12 +764,105 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -428,12 +766,105 @@ void CGameMatch::OnKiteKill(IUser* user)
  	g_QuestManager.OnKiteKill(stat, this);
  }
  
@@ -25825,7 +25821,7 @@ index 65418d8..292e4ac 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +961,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +963,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -25833,7 +25829,7 @@ index 65418d8..292e4ac 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -540,9 +968,33 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +970,33 @@ void CGameMatch::CalculateGameResult()
  
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
@@ -25870,7 +25866,7 @@ index 65418d8..292e4ac 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1053,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +1055,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -25908,7 +25904,7 @@ index 65418d8..292e4ac 100644
  		if (stat->m_nPointsEarned > 9999)
  		{
  			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1102,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1104,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);

@@ -251,7 +251,7 @@ infected, until you give another order.
 
 **Shop**: a whole page of a pass can be bought at once, with the total shown first. The Daily Armory, the Black Market and
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
-for 500 to 4,000 medals. You can hold up to 25,000 medals.
+for 500 to 4,000 medals. You can hold up to 20,000 medals.
 
 **Economy in the zombie modes** (new, please report how it goes): off by default, in **Extra Settings**. Weapons cost their
 price there: you choose the starting money, the limit and how much damage, kills, infections and rounds pay. The bots pay too.
@@ -370,7 +370,7 @@ Keep the launcher open while you edit.
 ### What each mode gives
 
 Every finished match gives EXP and medals, and advances orders, bingo and Zombie Disaster Zone traits. Matches with **Endless
-rounds** on give nothing at all. Every 500 kills give a random decoder (5,000 in Zombie Scenario, Human
+rounds** on give nothing at all. Every 100 kills give a random decoder (400 in Zombie Scenario, Human
 Scenario and Zombie Disaster Zone). On top of that
 (`mod\server\CSNZ_Server\bin\Data\ModeRewards.json`, from the game's own item texts and the
 [CSO wiki](https://cso.fandom.com/wiki/Item)):
