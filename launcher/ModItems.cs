@@ -42,6 +42,10 @@ namespace CsnzLauncher
             public string Icon;      // the mod's own picture of it
             public string Hands;     // the model made for whoever holds it, when the mod has none
             public Bitmap Drawn;     // its picture, made from its model
+            public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
+            public int Weapon;       // the game's weapon it's for
+            public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            public bool Pictured => ViewPicture != null || PlayerPicture != null || Textures.Count > 0;
             public bool Native;      // an accessory of the game's: the game itself puts it on
             public string Res => "csnzmod" + Number.ToString(CultureInfo.InvariantCulture);
         }
@@ -146,6 +150,20 @@ namespace CsnzLauncher
                     var kind = Str(d, "item", 20).ToLowerInvariant();
                     bool arms = kind == "equipment" || (kind != "costume" && d.ContainsKey("shot"));
                     Add(m, d, new ItemInfo { Kind = arms ? "pet" : "petcostume", Base = arms ? 31 : 8253, Player = Slash(Str(d, "model", 120)) });
+                }
+                foreach (var d in Entries(m, "paints"))
+                {
+                    var i = new ItemInfo { Kind = "paint", Base = PaintItem, Weapon = PaintedWeapon(d, rows) };
+                    if (i.Weapon == 0)
+                    {
+                        log("Mod " + m.Name + ": the paint " + Str(d, "id", 60) + " doesn't say which weapon of the game it's for (\"weapon\": \"ak47\").");
+                        continue;
+                    }
+                    ReadPaint(m, d, i, log);
+                    if (i.Pictured || i.View.Length + i.Player.Length + i.World.Length > 0)
+                        Add(m, d, i);
+                    else
+                        log("Mod " + m.Name + ": the paint " + Str(d, "id", 60) + " has neither pictures nor models.");
                 }
             }
             if (found.Count > MaxItems)
@@ -252,7 +270,9 @@ namespace CsnzLauncher
 
             if (items.Count > 0)
             {
-                Models(items, files, log);
+                Models(items, rows, files, log);
+                try { Paints(game, items, rows, files, log); }
+                catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
                 Pictures(game, items, rows, files, log);
             }
 
@@ -265,7 +285,8 @@ namespace CsnzLauncher
                 texts["CSO_Item_Desc_" + i.Res] = i.About;
             }
             List<object> Rows(bool characters) => items.Where(i => i.Kind == "character" == characters).Select(i => (object)ItemRow(i, rows[i.Base])).ToList();
-            var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases } });
+            var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases },
+                { "paints", items.Where(i => i.Kind == "paint").GroupBy(i => i.Weapon).ToDictionary(g => g.Key.ToString(CultureInfo.InvariantCulture), g => (object)g.Select(i => (object)i.Number).ToList()) } });
             File.WriteAllText(ItemsFile + ".new", json, new UTF8Encoding(false));
             if (File.Exists(ItemsFile))
                 File.Delete(ItemsFile);
@@ -278,7 +299,7 @@ namespace CsnzLauncher
             {
                 { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
-                { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" },
+                { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World },
             }).ToList();
             files["csnzmods/items.json"] = new Item
             { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list } })) };
@@ -292,32 +313,36 @@ namespace CsnzLauncher
         internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : 10;
         static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
 
-        static void Models(List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
+        static void Models(List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
         {
             byte[] Bytes(string name) => files.TryGetValue(name, out var f) ? f.Bytes ?? File.ReadAllBytes(f.Source) : null;
             var made = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-            var weapons = items.Where(i => (i.Kind == "gun" || i.Kind == "knife") && files.ContainsKey(i.View)).ToList();
+            var weapons = items.Where(i => (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "paint") && files.ContainsKey(i.View)).ToList();
             System.Threading.Tasks.Parallel.ForEach(weapons, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
             {
                 try
                 {
-                    bool gun = i.Kind == "gun" && i.Base != 31;
-                    var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), CarrierLengths.TryGetValue(i.Base, out int n) ? n : 10);
+                    bool paint = i.Kind == "paint", gun = paint ? !Regex.IsMatch(rows[i.Weapon][4], "^(6|11)$") : i.Kind == "gun" && i.Base != 31;
+                    string id = paint ? "paint_" + i.Id : i.Id, hands = "models/csnzmods/p_" + id + ".mdl", world = "models/csnzmods/w_" + id + ".mdl";
+                    var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), WeaponLength(i, rows));
                     var mine = new Dictionary<string, byte[]>();
                     if (i.Player.Length == 0)
-                        mine["models/csnzmods/p_" + i.Id + ".mdl"] = m.Player(gun);
-                    mine["models/csnzmods/w_" + i.Id + ".mdl"] = m.World(gun);
-                    if (gun)
+                        mine[hands] = m.Player(gun);
+                    if (!paint || i.World.Length == 0)
+                        mine[world] = m.World(gun);
+                    if (gun && !paint)
                         mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) ? "Bip01 R Thigh" : "Bip01 R Hand");
                     if (i.Icon == null)
-                        i.Drawn = m.Picture(i.Base == 31 ? 62 : 235, 81, gun);
+                        i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun);
                     mine[i.View] = m.View(); // (last: it moves the model to its shot)
                     lock (made)
                         foreach (var f in mine.Where(f => f.Value != null))
                         {
                             made[f.Key] = f.Value;
-                            if (f.Key.StartsWith("models/csnzmods/p_", StringComparison.Ordinal))
+                            if (f.Key == hands)
                                 i.Hands = f.Key;
+                            if (paint && f.Key == world)
+                                i.World = f.Key;
                         }
                 }
                 catch (Exception ex)
@@ -344,6 +369,8 @@ namespace CsnzLauncher
                 foreach (var i in items)
                 {
                     ask.Add(Basket(rows[i.Base][2]));
+                    if (i.Kind == "paint")
+                        continue;
                     foreach (var model in new[] { i.Player, i.View }.Where(m => m.Length > 0))
                         if (Regex.IsMatch(NameOf(model), @"^[a-z0-9_\-]{1,60}$"))
                             ask.Add(Basket(NameOf(model)));
@@ -366,7 +393,7 @@ namespace CsnzLauncher
                         if (int.TryParse(row[0], out int n) && rows.TryGetValue(n, out var c))
                             names.Add(c[2]);
                     }
-                    else if (i.Kind != "accessory")
+                    else if (i.Kind != "accessory" && i.Kind != "paint")
                         // (a character isn't the weapon with its name, nor a grenade the rifle)
                         names.AddRange(new[] { i.Player, i.View }.Where(m => m.Length > 0).Select(NameOf).Where(n => i.Kind.StartsWith("pet") ||
                             (kinds.TryGetValue(n, out var kind) ? kind == "7" == (i.Kind == "character") && kind == "6" == (i.Base == 31) : i.Kind != "character" && i.Base != 31)));
@@ -383,7 +410,7 @@ namespace CsnzLauncher
                     // a weapon or a character has its carrier's picture when there's none of its own; the rest, a plain card
                     i.Like = icons[i].FirstOrDefault(n => File.Exists(Path.Combine(temp, Basket(n)))) ?? "";
                     var file = i.Like.Length > 0 ? Path.Combine(temp, Basket(i.Like)) : null;
-                    if (file == null && (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "character"))
+                    if (file == null && (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "character" || i.Kind == "paint"))
                         file = Path.Combine(temp, Basket(carrier));
                     if (i.Like.Length == 0)
                         i.Like = carrier;
@@ -451,15 +478,7 @@ namespace CsnzLauncher
                             g.DrawString(i.Title, font, Brushes.White, at, format);
                         }
                 }
-                var tga = new byte[18 + w * h * 4];
-                tga[2] = 2;
-                tga[12] = (byte)w; tga[13] = (byte)(w >> 8); tga[14] = (byte)h; tga[15] = (byte)(h >> 8);
-                tga[16] = 32; tga[17] = 8;
-                var data = bmp.LockBits(new Rectangle(0, 0, w, h), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                for (int y = 0; y < h; y++)
-                    Marshal.Copy(data.Scan0 + y * data.Stride, tga, 18 + (h - 1 - y) * w * 4, w * 4);
-                bmp.UnlockBits(data);
-                return tga;
+                return TgaBytes(bmp);
             }
         }
 

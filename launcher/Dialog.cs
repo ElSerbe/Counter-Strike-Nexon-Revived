@@ -10,7 +10,8 @@ namespace CsnzLauncher
 {
     class DarkBox : Form
     {
-        const int Pad = 22, TextWidth = 440;
+        const int Pad = 22;
+        readonly int TextWidth = 440;
         readonly string title;
         readonly Color stripe;
 
@@ -30,6 +31,8 @@ namespace CsnzLauncher
             SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
 
             var body = new Label { Text = text, AutoSize = false, ForeColor = Theme.Text, BackColor = Theme.Panel, UseMnemonic = false };
+            if (buttons == MessageBoxButtons.AbortRetryIgnore)
+                TextWidth = 600; // four buttons side by side
             int h = TextRenderer.MeasureText(text, Font, new Size(TextWidth, int.MaxValue), TextFormatFlags.WordBreak).Height + 6;
             body.SetBounds(Pad, 58, TextWidth, h);
 
@@ -39,6 +42,7 @@ namespace CsnzLauncher
             {
                 case MessageBoxButtons.YesNo: labels = new[] { "Yes", "No" }; results = new[] { DialogResult.Yes, DialogResult.No }; break;
                 case MessageBoxButtons.YesNoCancel: labels = new[] { "Yes", "No", "Cancel" }; results = new[] { DialogResult.Yes, DialogResult.No, DialogResult.Cancel }; break;
+                case MessageBoxButtons.AbortRetryIgnore: labels = new[] { "", "", "", "Cancel" }; results = new[] { DialogResult.Abort, DialogResult.Retry, DialogResult.Ignore, DialogResult.Cancel }; break; // (three choices, always with names)
                 case MessageBoxButtons.OKCancel: labels = new[] { "OK", "Cancel" }; results = new[] { DialogResult.OK, DialogResult.Cancel }; break;
                 default: labels = new[] { "OK" }; results = new[] { DialogResult.OK }; break;
             }

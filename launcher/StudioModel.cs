@@ -165,6 +165,28 @@ namespace CsnzLauncher
             }
         }
 
+        // another picture on the weapon's texture
+        public void Paint(Bitmap with)
+        {
+            int i = Mods.MainPicture(Textures.Select(t => (t.Name, t.W, t.H)).ToList());
+            if (with == null || i < 0)
+                return;
+            var to = Textures[i];
+            using (with)
+            using (var b = new Bitmap(with, Math.Min(2048, with.Width), Math.Min(2048, with.Height)))
+            {
+                var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var px = new byte[b.Width * b.Height * 4];
+                Marshal.Copy(d.Scan0, px, 0, px.Length);
+                b.UnlockBits(d);
+                for (int k = 0; k < px.Length; k += 4)
+                    (px[k], px[k + 2]) = (px[k + 2], px[k]);
+                to.Rgba = px;
+                to.W = b.Width;
+                to.H = b.Height;
+            }
+        }
+
         // the pictures that are files of their own; null: it isn't there
         public void Fill(Func<string, byte[]> file)
         {

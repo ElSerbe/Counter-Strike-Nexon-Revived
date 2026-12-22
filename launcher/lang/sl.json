@@ -296,8 +296,6 @@
  "Mods...": "Modi...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Tvoje mape, glasba, orožja, modeli in zvoki: namesti, vklopi in izklopi, ustvari in deli.",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "Vsak mod je mapa z vsem, kar potrebuje: karte, glasba, orožja, modeli, zvoki. Datoteko moda spusti sem, da ga namestiš, ali orožje oziroma model igralca za Counter-Strike 1.6 (.zip ali njegovo mapo). Spremembe se uveljavijo, ko naslednjič pritisneš Igraj.",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "To je narejeno za Counter-Strike 1.6. Želite dodati kot novo orožje in like poleg tistih iz igre ali prikazati namesto njih?",
- "Add as new": "Dodaj kot novo",
  "Replace": "Zamenjaj",
  "The mod's name:": "Ime moda:",
  "Made for Counter-Strike 1.6": "Narejeno za Counter-Strike 1.6",
@@ -632,5 +630,15 @@
  "That file isn't a model.": "Ta datoteka ni model.",
  "Behind": "Zadaj",
  "Studio Maps": "Karte Studio",
- "That file isn't a Studio map of this mod, or it's damaged.": "Ta datoteka ni karta Studio tega moda ali pa je poškodovana."
+ "That file isn't a Studio map of this mod, or it's damaged.": "Ta datoteka ni karta Studio tega moda ali pa je poškodovana.",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "To je narejeno za Counter-Strike 1.6. Kaj želite s tem?\n\nPoslikava: videz za orožje iz igre. Nanesete jo v oknu za izdelavo, lastnosti orožja pa ostanejo enake.\n\nNovo orožje: še eno orožje poleg tistih iz igre.\n\nZamenjaj: vedno se prikaže namesto tistega iz igre.",
+ "Paint": "Poslikava",
+ "New weapon": "Novo orožje",
+ "Paints": "Poslikave",
+ "Replacements": "Zamenjave",
+ "Paint for a weapon": "Poslikava za orožje",
+ "The game's weapon": "Orožje iz igre",
+ "Another picture on the game's models": "Druga slika na modelih iz igre",
+ "For everybody else": "Za vse druge",
+ "Or models of its own": "Ali lastni modeli"
 }

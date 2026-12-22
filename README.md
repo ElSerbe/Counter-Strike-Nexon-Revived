@@ -326,7 +326,9 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
   [your first mod](https://gamebanana.com/tuts/20623), [weapons](https://gamebanana.com/tuts/20624),
   [characters, accessories and pets](https://gamebanana.com/tuts/20625), [maps](https://gamebanana.com/tuts/20626) and
   [skins](https://gamebanana.com/tuts/20627).
-- A mod adds files and never replaces the game's. Playing online, everyone in the room needs the same mods: when you enter
+- Skins come in two ways: as **weapon paints**, items you put on a weapon in the game's crafting window (a new texture or a whole new model, with
+  the weapon's own stats), or as **replacements**, shown in place of the game's model while the mod is on.
+- A mod adds files and doesn't replace the game's unless its author asks for it. Playing online, everyone in the room needs the same mods: when you enter
   a room whose host has some you don't, the game says which and offers to get them. The launcher downloads them into your Mods
   folder, starts the game again and takes you to the room; they stay on for that session only.
 - The host's own mods, the ones that aren't on GameBanana, can come straight from their PC (200 MB at most, 40 MB through the

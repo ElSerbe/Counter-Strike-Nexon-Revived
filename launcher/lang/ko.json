@@ -311,8 +311,6 @@
  "Mods...": "모드...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "나만의 맵, 음악, 무기, 모델, 사운드: 설치하고, 켜고 끄고, 만들고, 공유하세요.",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "각 모드는 필요한 모든 것이 들어 있는 폴더입니다: 맵, 음악, 무기, 모델, 사운드. 모드 파일을 여기에 끌어다 놓으면 설치됩니다. Counter-Strike 1.6용 무기나 플레이어 모델(.zip 또는 폴더)도 됩니다. 변경 사항은 다음에 플레이를 누를 때 적용됩니다.",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "Counter-Strike 1.6용으로 만들어진 것입니다. 게임의 것과 별개인 새 무기와 캐릭터로 추가할까요, 아니면 게임의 것 대신 표시할까요?",
- "Add as new": "새로 추가",
  "Replace": "교체",
  "The mod's name:": "모드 이름:",
  "Made for Counter-Strike 1.6": "Counter-Strike 1.6용",
@@ -629,5 +627,15 @@
  "That file isn't a model.": "그 파일은 모델이 아닙니다.",
  "Behind": "뒤",
  "Studio Maps": "Studio 맵",
- "That file isn't a Studio map of this mod, or it's damaged.": "이 파일은 이 모드의 Studio 맵이 아니거나 손상되었습니다."
+ "That file isn't a Studio map of this mod, or it's damaged.": "이 파일은 이 모드의 Studio 맵이 아니거나 손상되었습니다.",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "Counter-Strike 1.6용으로 만들어진 것입니다. 어떻게 사용할까요?\n\n페인트: 게임 무기용 스킨입니다. 제작 창에서 적용하며 무기 성능은 그대로입니다.\n\n새 무기: 게임 무기와 별도로 무기를 하나 더 추가합니다.\n\n교체: 항상 게임의 것 대신 표시됩니다.",
+ "Paint": "페인트",
+ "New weapon": "새 무기",
+ "Paints": "페인트",
+ "Replacements": "교체",
+ "Paint for a weapon": "무기 페인트",
+ "The game's weapon": "게임의 무기",
+ "Another picture on the game's models": "게임 모델에 다른 그림 입히기",
+ "For everybody else": "다른 사람에게 보이는 모습",
+ "Or models of its own": "또는 자체 모델"
 }

@@ -274,6 +274,13 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
             Log("mod items: %s is read with the mods' accessories in it", name);
             return o;
         }
+    // the game's table of weapon paints with the mods' after it (launcher/ModPaints.cs)
+    if (len >= 23 && options && options[0] == 'r' && !_stricmp(name + len - 23, "WeaponPaint_Texture.csv"))
+        if (void* o = g_fsOpen(self, edx, "csnzmods/paint_textures.csv", options, pathID))
+        {
+            Log("mod paints: %s is read with the mods' paints in it", name);
+            return o;
+        }
     if (name && options && options[0] == 'r' && g_fsRead && g_fsClose)
         if (const auto* data = MraPaletteData(self, name, pathID))
             if (void* model = g_fsOpen(self, edx, name, options, pathID))

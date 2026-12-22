@@ -1761,7 +1761,7 @@ namespace CsnzLauncher
                 try
                 {
                     if (args.Length > 2 && !args[2].EndsWith(Mods.StudioExt, StringComparison.OrdinalIgnoreCase) && Mods.IsSkin(args[2]))
-                        Mods.ImportSkin(args[1], args[2], args.Length > 3 ? args[3] : Mods.SkinName(args[2]), said.Add, args.Length > 4 && args[4] == "replace");
+                        Mods.ImportSkin(args[1], args[2], args.Length > 3 ? args[3] : Mods.SkinName(args[2]), said.Add, args.Length > 4 && args[4] == "replace" ? Mods.SkinAs.Replacement : args.Length > 4 && args[4] == "paint" ? Mods.SkinAs.Paint : Mods.SkinAs.New);
                     else if (args.Length > 2)
                         Mods.Install(args[1], args[2], said.Add);
                     Mods.Pack(args[1], said.Add);

@@ -310,8 +310,6 @@
  "Mods...": "MOD...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "自分のマップ、音楽、武器、モデル、サウンド：インストール、オン/オフ、作成、共有ができます。",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "MODは必要なものがすべて入ったフォルダーです（マップ、音楽、武器、モデル、サウンド）。MODのファイルをここにドロップするとインストールされます。Counter-Strike 1.6用の武器やプレイヤーモデル（.zipまたはフォルダー）もドロップできます。変更は次にプレイを押したときに反映されます。",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "これはCounter-Strike 1.6用に作られたものです。ゲームのものとは別の新しい武器・キャラクターとして追加しますか、それともゲームのものの代わりに表示しますか？",
- "Add as new": "新しく追加",
  "Replace": "置き換え",
  "The mod's name:": "MODの名前：",
  "Made for Counter-Strike 1.6": "Counter-Strike 1.6用",
@@ -628,5 +626,15 @@
  "That file isn't a model.": "そのファイルはモデルではありません。",
  "Behind": "後ろ",
  "Studio Maps": "Studioマップ",
- "That file isn't a Studio map of this mod, or it's damaged.": "このファイルはこのMODのStudioマップではないか、破損しています。"
+ "That file isn't a Studio map of this mod, or it's damaged.": "このファイルはこのMODのStudioマップではないか、破損しています。",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "これはCounter-Strike 1.6用に作られたものです。どのように使いますか？\n\nペイント：ゲームの武器用のスキンです。製作画面で適用し、武器の性能は変わりません。\n\n新しい武器：ゲームの武器とは別の武器として追加します。\n\n置き換え：常にゲームのものの代わりに表示します。",
+ "Paint": "ペイント",
+ "New weapon": "新しい武器",
+ "Paints": "ペイント",
+ "Replacements": "置き換え",
+ "Paint for a weapon": "武器のペイント",
+ "The game's weapon": "ゲームの武器",
+ "Another picture on the game's models": "ゲームのモデルに別の画像を貼る",
+ "For everybody else": "他の人から見た姿",
+ "Or models of its own": "または独自のモデル"
 }

@@ -17,7 +17,7 @@ namespace CsnzLauncher
     sealed class GunModel
     {
         sealed class Bone { public string Name; public int Parent; public float[] Value = new float[6], Scale = new float[6]; public double[] World; }
-        sealed class Texture { public string Name; public int Flags, W, H; public byte[] Data, Palette; }
+        sealed class Texture { public string Name; public int Flags, W, H; public byte[] Data, Palette, Rgb; } // Rgb: a paint's picture over it
         sealed class Mesh { public int Texture; public List<int[]> Runs = new List<int[]>(); } // a run: its length (a fan's is negative), then vertex, normal, s, t
         sealed class Part { public double[][] V, N; public byte[] Vb; public List<Mesh> Meshes = new List<Mesh>(); }
         sealed class ShopPlace { public double[] Rest, Move; public double[][] Turn; }
@@ -147,6 +147,27 @@ namespace CsnzLauncher
             return new[] { m[0] * x + m[4] * y + m[8] * z, m[1] * x + m[5] * y + m[9] * z, m[2] * x + m[6] * y + m[10] * z };
         }
         static double Dot(double[] a, double[] c) => a[0] * c[0] + a[1] * c[1] + a[2] * c[2];
+        public static bool IsHand(string texture) => HandTexture.IsMatch(Regex.Replace(texture, @"\.\w+$", ""));
+
+        // another picture on one of its textures, for Picture()
+        public void Paint(int texture, Bitmap with)
+        {
+            if (with == null || texture < 0 || texture >= textures.Count || textures[texture].Name.StartsWith("#", StringComparison.Ordinal))
+                return;
+            var t = textures[texture];
+            using (var b = new Bitmap(with, t.W, t.H))
+            {
+                var d = b.LockBits(new Rectangle(0, 0, t.W, t.H), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+                var px = new byte[t.W * t.H * 4];
+                Marshal.Copy(d.Scan0, px, 0, px.Length);
+                b.UnlockBits(d);
+                t.Rgb = new byte[t.W * t.H * 3];
+                for (int i = 0; i < t.W * t.H; i++)
+                    for (int k = 0; k < 3; k++)
+                        t.Rgb[3 * i + k] = px[4 * i + 2 - k];
+            }
+        }
+
         static double[] Cross(double[] a, double[] c) => new[] { a[1] * c[2] - a[2] * c[1], a[2] * c[0] - a[0] * c[2], a[0] * c[1] - a[1] * c[0] };
         static double[] Unit(double[] a) { double n = Math.Sqrt(Dot(a, a)); return n < 1e-9 ? a : new[] { a[0] / n, a[1] / n, a[2] / n }; }
         static double[] Mix(double[] a, double x, double[] c, double y) => new[] { a[0] * x + c[0] * y, a[1] * x + c[1] * y, a[2] * x + c[2] * y };
@@ -667,13 +688,13 @@ namespace CsnzLauncher
                                 if (z <= depth[o])
                                     continue;
                                 int u = (int)(b0 * r[c[0] + 2] + b1 * r[c[1] + 2] + b2 * r[c[2] + 2]), v = (int)(b0 * r[c[0] + 3] + b1 * r[c[1] + 3] + b2 * r[c[2] + 3]);
-                                int i = t.Data[(v % t.H + t.H) % t.H * t.W + (u % t.W + t.W) % t.W];
+                                int texel = (v % t.H + t.H) % t.H * t.W + (u % t.W + t.W) % t.W, i = t.Data[texel];
                                 if (((t.Flags & 0x40) != 0 && i == 255) || ((t.Flags & 0x20) != 0 && color[4 * o + 3] > 0)) // (a hole, light on glass)
                                     continue;
                                 depth[o] = z;
                                 double f = b0 * light[0] + b1 * light[1] + b2 * light[2];
                                 for (int q = 0; q < 3; q++)
-                                    color[4 * o + q] = (float)Math.Min(255, (t.Palette[3 * i + q] + 10) * f * 1.15);
+                                    color[4 * o + q] = (float)Math.Min(255, ((t.Rgb != null ? t.Rgb[3 * texel + q] : t.Palette[3 * i + q]) + 10) * f * 1.15);
                                 color[4 * o + 3] = 1;
                             }
                     }

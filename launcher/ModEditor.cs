@@ -26,7 +26,7 @@ namespace CsnzLauncher
             else
             {
                 var bare = Path.GetFileNameWithoutExtension(name);
-                rel = kind == "icon" ? "icons/" + name : kind == "sound" ? "sound/mods/" + own + "/" + name :
+                rel = kind == "icon" ? "icons/" + name : kind == "paint" ? "paints/" + name : kind == "sound" ? "sound/mods/" + own + "/" + name :
                     kind == "player" ? "models/player/" + bare + "/" + name : name.EndsWith(".spr", StringComparison.OrdinalIgnoreCase) ? "sprites/mods/" + own + "/" + name : "models/mods/" + own + "/" + name;
                 var to = Path.Combine(m.Folder, rel);
                 if (File.Exists(to) && !File.ReadAllBytes(to).SequenceEqual(File.ReadAllBytes(file)))
@@ -61,7 +61,7 @@ namespace CsnzLauncher
     // (JsonText.cs): comments and the settings that have no box here stay. What each does: mod\tools\botassist\mods\README.md.
     class ModEditor : Form
     {
-        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Json, Modes }
+        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Picture, Json, Modes }
 
         class Entry
         {
@@ -71,7 +71,7 @@ namespace CsnzLauncher
         }
 
         static readonly (string Key, string Title)[] Groups =
-            { ("weapons", "Weapons"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("maps", "Maps") };
+            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("maps", "Maps") };
         // (their names in the game's menus)
         static readonly (int Id, string Name)[] ModeNames =
         {
@@ -89,6 +89,7 @@ namespace CsnzLauncher
             ("Flamethrower", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"p90\",\n  \"viewModel\": \"models/v_flamethrower.mdl\",\n  \"playerModel\": \"models/p_flamethrower.mdl\",\n  \"gun\": { \"magazine\": 100 },\n  \"shot\": { \"type\": \"flame\", \"damage\": 9, \"rate\": 0.09, \"range\": 380, \"spread\": 14, \"sounds\": [\"weapons/flamegun-1.wav\"], \"endSounds\": [\"weapons/flamegun-2.wav\"] }\n}"),
             ("Grenade", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"hegrenade\",\n  \"viewModel\": \"models/v_hegrenade.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"models/w_hegrenade.mdl\", \"damage\": 100, \"radius\": 200, \"gravity\": 0.8, \"bounce\": 0.45, \"fuse\": 1.6 }\n}"),
             ("Knife", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"knife\",\n  \"carrierItem\": 161,\n  \"viewModel\": \"models/v_knife.mdl\",\n  \"playerModel\": \"models/p_knife.mdl\",\n  \"primary\": {\n    \"type\": \"melee\",\n    \"damage\": 50,\n    \"range\": 80,\n    \"moves\": [ { \"animation\": 1, \"duration\": 0.5, \"hits\": [0.15] }, { \"animation\": 2, \"duration\": 0.5, \"hits\": [0.15] } ]\n  }\n}"),
+            ("Paint for a weapon", "paints", "{ \"id\": ID, \"name\": NAME, \"weapon\": \"ak47\", \"viewModel\": \"models/v_ak47.mdl\" }"),
             ("Character", "characters", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/player/joker/joker.mdl\" }"),
             ("Accessory", "accessories", "{ \"id\": ID, \"name\": NAME, \"place\": \"head\", \"model\": \"models/costume/pumpkin_head.mdl\", \"offset\": [0, 0, 12] }"),
             ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
@@ -445,6 +446,18 @@ namespace CsnzLauncher
                 }
                 return;
             }
+            if (e.Group == "paints")
+            {
+                Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).ToArray());
+                Head("Another picture on the game's models");
+                Field(Kind.Picture, "In first person", P("viewTexture"));
+                Field(Kind.Picture, "For everybody else", P("playerTexture"));
+                Head("Or models of its own");
+                Field(Kind.Model, "In first person", P("viewModel"));
+                Field(Kind.Model, "In others' hands", P("playerModel"));
+                Field(Kind.Model, "On the ground", P("worldModel"));
+                return;
+            }
             Field(e.Group == "characters" ? Kind.Player : Kind.Model, "Model", P("model"));
             if (e.Group == "characters")
             {
@@ -667,7 +680,7 @@ namespace CsnzLauncher
                 return;
             }
 
-            bool pick = kind == Kind.Model || kind == Kind.Player || kind == Kind.Sound || kind == Kind.Icon, listed = kind == Kind.List || kind == Kind.Sound;
+            bool pick = kind == Kind.Model || kind == Kind.Player || kind == Kind.Sound || kind == Kind.Icon || kind == Kind.Picture, listed = kind == Kind.List || kind == Kind.Sound;
             var box = new TextBox { Bounds = at, BackColor = Theme.Panel, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, AccessibleName = label };
             if (pick)
                 box.Width -= 40;
@@ -740,12 +753,12 @@ namespace CsnzLauncher
 
         void Pick(Kind kind, TextBox box)
         {
-            var filter = kind == Kind.Icon ? "PNG, JPG|*.png;*.jpg;*.jpeg" : kind == Kind.Sound ? "WAV|*.wav" : kind == Kind.Player ? "MDL|*.mdl" : "MDL, SPR|*.mdl;*.spr";
+            var filter = kind == Kind.Picture ? "PNG, JPG, BMP, TGA|*.png;*.jpg;*.jpeg;*.bmp;*.tga" : kind == Kind.Icon ? "PNG, JPG|*.png;*.jpg;*.jpeg" : kind == Kind.Sound ? "WAV|*.wav" : kind == Kind.Player ? "MDL|*.mdl" : "MDL, SPR|*.mdl;*.spr";
             using (var d = new OpenFileDialog { Filter = filter, InitialDirectory = mod.Folder, Multiselect = kind == Kind.Sound })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     Try(() =>
                     {
-                        var all = d.FileNames.Select(f => Mods.Bring(mod, f, kind == Kind.Icon ? "icon" : kind == Kind.Sound ? "sound" : kind == Kind.Player ? "player" : "model")).ToList();
+                        var all = d.FileNames.Select(f => Mods.Bring(mod, f, kind == Kind.Picture ? "paint" : kind == Kind.Icon ? "icon" : kind == Kind.Sound ? "sound" : kind == Kind.Player ? "player" : "model")).ToList();
                         box.Text = string.Join(", ", all);
                     });
         }

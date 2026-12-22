@@ -164,8 +164,11 @@ namespace CsnzLauncher
         static string[] Words(string s) => s.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
         static string List(IEnumerable<string> names) => "[" + string.Join(", ", names.Select(n => MiniJson.Serialize(n))) + "]";
 
-        public static Mod ImportSkin(string game, string from, string name, Logger log, bool replace = false)
+        public enum SkinAs { New, Paint, Replacement }
+
+        public static Mod ImportSkin(string game, string from, string name, Logger log, SkinAs what = SkinAs.New)
         {
+            bool replace = what == SkinAs.Replacement, paint = what == SkinAs.Paint;
             EnsureFolder(game);
             var part = Path.Combine(Folder(game), "_installing-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
@@ -173,7 +176,7 @@ namespace CsnzLauncher
                 Directory.CreateDirectory(part);
                 var characters = new List<string>();
                 var swaps = new List<string>();
-                var weapons = replace ? new List<string>() : WithSkin(from, files => ImportFiles(files, part, name, game, log, characters));
+                var weapons = replace ? new List<string>() : WithSkin(from, files => ImportFiles(files, part, name, game, log, characters, paint));
                 if (replace)
                     swaps = WithSkin(from, files => ReplaceFiles(files, part, name, log));
                 if (weapons.Count + characters.Count + swaps.Count == 0)
@@ -184,6 +187,9 @@ namespace CsnzLauncher
                     "\",\n  \"tags\": [],\n\n" + (replace ?
                     "  // The game's files on the left are shown as the mod's on the right while the mod is on. The game's own aren't changed.\n" +
                     "  \"replace\": {\n" + string.Join(",\n", swaps) + "\n  }" :
+                    paint ? "  // Paints for the game's weapons: put them on in the crafting window, Weapon Paint. They change the models, never the stats.\n" +
+                    string.Join(",\n", new[] { ("paints", weapons), ("characters", characters) }.Where(x => x.Item2.Count > 0)
+                        .Select(x => "  \"" + x.Item1 + "\": [\n" + string.Join(",\n", x.Item2) + "\n  ]")) :
                     "  // In a match: /mods in the chat, or /gun <id>. Every setting is explained in mod\\tools\\botassist\\mods\\README.md\n" +
                     "  // (the launcher's folder). This file is read again at each map; new models or sounds, when you press Play.\n" +
                     string.Join(",\n", new[] { ("weapons", weapons), ("characters", characters) }.Where(x => x.Item2.Count > 0)
@@ -195,7 +201,7 @@ namespace CsnzLauncher
                     Directory.Move(part, dir);
                     try { File.Delete(StampFile(game)); } catch { }
                 }
-                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + (replace ? swaps.Count + " files in place of the game's" : weapons.Count + " weapons, " + characters.Count + " characters") + ").");
+                log("Mod made from a Counter-Strike 1.6 skin: " + Path.GetFileName(dir) + " (" + (replace ? swaps.Count + " files in place of the game's" : weapons.Count + (paint ? " paints, " : " weapons, ") + characters.Count + " characters") + ").");
                 return All(game).FirstOrDefault(m => m.Folder.Equals(dir, StringComparison.OrdinalIgnoreCase));
             }
             finally
@@ -252,14 +258,14 @@ namespace CsnzLauncher
             return lines;
         }
 
-        static List<string> ImportFiles(List<SkinFile> files, string to, string modName, string game, Logger log, List<string> characters)
+        static List<string> ImportFiles(List<SkinFile> files, string to, string modName, string game, Logger log, List<string> characters, bool paint)
         {
             if (files.Count > 20000 || files.Sum(f => f.Size) > 2L << 30)
                 throw new Exception(Lang.T("The file holds too much for a mod."));
             files = files.Where(f => f.Size <= MaxSkinFile).ToList();
             var views = files.Where(f => CarrierOf(f.Name) != null).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
             // the ids of the other mods' weapons are theirs
-            var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets" }.SelectMany(k =>
+            var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets", "paints" }.SelectMany(k =>
                 m.Json.TryGetValue(k, out var w) && w is System.Collections.IEnumerable l && !(w is string)
                 ? l.OfType<Dictionary<string, object>>().Select(x => BareId(Str(x, "id", 60))) : new string[0])), StringComparer.OrdinalIgnoreCase);
             var made = new List<string>();
@@ -346,7 +352,7 @@ namespace CsnzLauncher
                         return path;
                     }
                     string[] Shots(string names) => Words(names).Select(n => Sound("weapons/" + n + ".wav")).Where(n => n != null).ToArray();
-                    made.Add(carrier.Name == "knife" ? KnifeJson(id, title, view, player, Sound) :
+                    made.Add(paint ? PaintJson(id, title, carrier.Name, view, player, world) : carrier.Name == "knife" ? KnifeJson(id, title, view, player, Sound) :
                         carrier.Name == "hegrenade" ? GrenadeJson(id, title, view, player, Thrown()) :
                         GunJson(id, title, carrier.Name, view, player, world, Shots(carrier.Shots), Shots(carrier.Quiet)));
                 }
@@ -398,6 +404,11 @@ namespace CsnzLauncher
             n = Regex.Replace(inside.Success ? inside.Groups[1].Value : n, @"[_\s]+", " ").Trim();
             return n.Length > 40 ? n.Substring(0, 40).Trim() : n;
         }
+
+        static string PaintJson(string id, string name, string weapon, string view, string player, string world) =>
+            "    {\n      \"id\": \"" + id + "\",\n      \"name\": " + MiniJson.Serialize(name) + ",\n" +
+            "      \"weapon\": \"" + weapon + "\",        // the game's weapon it goes on. Its models need the same animations, in the same order\n" +
+            "      \"viewModel\": \"" + view + "\"" + (player != null ? ",\n      \"playerModel\": \"" + player + "\"" : "") + (world != null ? ",\n      \"worldModel\": \"" + world + "\"" : "") + "\n    }";
 
         static string GunJson(string id, string name, string carrier, string view, string player, string world, string[] shots, string[] quiet)
         {

@@ -7158,6 +7158,7 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "custom_guns.inl"    // and guns, each on one of the classic ones, with their script
 #include "custom_looks.inl"   // and characters, accessories and pets
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
+#include "mod_paints.inl"     // and paints for the game's own weapons
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
@@ -7513,6 +7514,7 @@ static void HookedStartFrame()
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
+        SafeMpFrame();  // mod_paints.inl: the mods' paints that change the model
         WarFanFrame();
         GrenadeFixFrame();
         SfFrame();

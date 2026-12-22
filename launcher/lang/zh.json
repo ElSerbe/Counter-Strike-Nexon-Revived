@@ -314,8 +314,6 @@
  "Mods...": "模组...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "你自己的地图、音乐、武器、模型和声音：安装、启用或停用、制作和分享。",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "每个模组是一个包含所需全部内容的文件夹：地图、音乐、武器、模型、声音。把模组文件拖到这里即可安装，也可以拖入为 Counter-Strike 1.6 制作的武器或人物模型（.zip 或其文件夹）。更改会在下次点击开始游戏时生效。",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "这些是为 Counter-Strike 1.6 制作的。要作为新武器和新角色添加到游戏中，与原有的并存，还是替换显示游戏原有的？",
- "Add as new": "作为新增内容",
  "Replace": "替换",
  "The mod's name:": "模组名称：",
  "Made for Counter-Strike 1.6": "为 Counter-Strike 1.6 制作",
@@ -632,5 +630,15 @@
  "That file isn't a model.": "该文件不是模型。",
  "Behind": "背面",
  "Studio Maps": "Studio 地图",
- "That file isn't a Studio map of this mod, or it's damaged.": "该文件不是本模组的 Studio 地图，或已损坏。"
+ "That file isn't a Studio map of this mod, or it's damaged.": "该文件不是本模组的 Studio 地图，或已损坏。",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "这些是为 Counter-Strike 1.6 制作的。你想怎么使用？\n\n涂装：游戏武器的皮肤。在制作窗口中使用，武器属性保持不变。\n\n新武器：在游戏原有武器之外新增一把。\n\n替换：始终显示它们，代替游戏原有的模型。",
+ "Paint": "涂装",
+ "New weapon": "新武器",
+ "Paints": "涂装",
+ "Replacements": "替换内容",
+ "Paint for a weapon": "武器涂装",
+ "The game's weapon": "游戏中的武器",
+ "Another picture on the game's models": "在游戏模型上换一张贴图",
+ "For everybody else": "其他人看到的",
+ "Or models of its own": "或使用自己的模型"
 }

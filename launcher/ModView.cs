@@ -110,6 +110,7 @@ namespace CsnzLauncher
 
         public bool OnPlayer => Group == "weapons" && View == 1 || Group == "characters" || Group == "accessories";
         
+        public string Paint = ""; // a paint's picture
         public bool CanMove => Group == "accessories" || Group == "pets";
         static string OfCarrier(string kind, string carrier) => "models/" + kind + "_" + (carrier == "mp5navy" ? "mp5" : carrier == "grenade" ? "hegrenade" : carrier == "" ? "knife" : carrier) + ".mdl";
 
@@ -154,6 +155,8 @@ namespace CsnzLauncher
             }
             if (Main == null)
                 Main = ModModelFiles.Load(game, mod, file) ?? throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", file));
+            if (Paint.Length > 0 && ModModelFiles.Own(mod, Paint) is string picture)
+                Main.Paint(Mods.PaintPicture(picture));
             if (OnPlayer || Group == "pets")
             {
                 Player = Group == "characters" ? Main : ModModelFiles.Load(game, null, Ct);
@@ -447,11 +450,13 @@ namespace CsnzLauncher
         // ---- what's looked at: one thing of the mod
         public void Look(string group, object[] path)
         {
-            if (!new[] { "weapons", "characters", "accessories", "pets" }.Contains(group))
+            if (!new[] { "weapons", "characters", "accessories", "pets", "paints" }.Contains(group))
             {
                 group = "";
                 path = new object[0];
             }
+            if (group == "paints") // (the game's weapon, with the paint on)
+                group = "weapons";
             bool other = group != this.group || !path.SequenceEqual(this.path);
             this.group = group;
             this.path = path;
@@ -471,10 +476,11 @@ namespace CsnzLauncher
 
         ModScene Read()
         {
-            var s = new ModScene { Group = group, View = chosenView, Carrier = Str("carrier").ToLowerInvariant(), Place = Str("place").ToLowerInvariant(), Idle = Str("idle"), Yaw = Num("yaw") ?? 0, Scale = Num("scale") ?? 1 };
+            var s = new ModScene { Group = group, View = chosenView, Carrier = (Str("carrier").Length > 0 ? Str("carrier") : Str("weapon")).ToLowerInvariant(), Place = Str("place").ToLowerInvariant(), Idle = Str("idle"), Yaw = Num("yaw") ?? 0, Scale = Num("scale") ?? 1 };
             s.Files = group == "weapons" ? new[] { Str("viewModel"), Str("playerModel"), Str("worldModel") } : new[] { Str("model"), "", "" };
             if (s.Scale <= 0)
                 s.Scale = 1;
+            s.Paint = Str(chosenView == 0 ? "viewTexture" : "playerTexture");
             s.Native = !(Of("native") is bool n) || n;
             if (Of("offset") is List<object> o && o.Count == 3 && o.All(v => Number(v) != null))
                 s.Offset = o.Select(v => Number(v).Value).ToArray();
@@ -501,7 +507,7 @@ namespace CsnzLauncher
                 return;
             }
             var fresh = Read();
-            string key = string.Join("|", fresh.Needed().Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Native + (fresh.Offset == null);
+            string key = string.Join("|", fresh.Needed().Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Paint + fresh.Native + (fresh.Offset == null);
             if (key == asked)
             {
                 if (scene != null)
@@ -716,6 +722,7 @@ namespace CsnzLauncher
             var mod = a[1] == "-" ? null : Mods.All(a[0]).First(m => Path.GetFileName(m.Folder).TrimStart('_').Equals(a[1], StringComparison.OrdinalIgnoreCase));
             var s = new ModScene { Group = a[3], View = int.Parse(a[4]), Carrier = a[5], Place = a[6], Offset = a[7] == "-" ? null : a[7].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray() };
             s.Files = a.Skip(10).Concat(new[] { "", "", "" }).Take(3).Select(f => f == "-" ? "" : f).ToArray();
+            s.Paint = a.Length > 13 ? a[13] : "";
             var watch = Stopwatch.StartNew();
             s.Load(a[0], mod);
             if (a[4] == "9") // placed by the mod where the game has it: it should look the same

@@ -314,8 +314,6 @@
  "Mods...": "Mods...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?",
- "Add as new": "Add as new",
  "Replace": "Replace",
  "The mod's name:": "The mod's name:",
  "Made for Counter-Strike 1.6": "Made for Counter-Strike 1.6",
@@ -632,5 +630,15 @@
  "That file isn't a model.": "That file isn't a model.",
  "Behind": "Behind",
  "Studio Maps": "Studio Maps",
- "That file isn't a Studio map of this mod, or it's damaged.": "That file isn't a Studio map of this mod, or it's damaged."
+ "That file isn't a Studio map of this mod, or it's damaged.": "That file isn't a Studio map of this mod, or it's damaged.",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.",
+ "Paint": "Paint",
+ "New weapon": "New weapon",
+ "Paints": "Paints",
+ "Replacements": "Replacements",
+ "Paint for a weapon": "Paint for a weapon",
+ "The game's weapon": "The game's weapon",
+ "Another picture on the game's models": "Another picture on the game's models",
+ "For everybody else": "For everybody else",
+ "Or models of its own": "Or models of its own"
 }

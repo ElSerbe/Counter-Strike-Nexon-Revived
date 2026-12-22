@@ -313,8 +313,6 @@
  "Mods...": "Моды...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Свои карты, музыка, оружие, модели и звуки: устанавливайте, включайте и выключайте, создавайте и делитесь.",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "Каждый мод — это папка со всем необходимым: карты, музыка, оружие, модели, звуки. Перетащите сюда файл мода, чтобы установить его, либо оружие или модель игрока для Counter-Strike 1.6 (.zip или папку). Изменения применяются при следующем нажатии «Играть».",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "Это сделано для Counter-Strike 1.6. Добавить как новое оружие и персонажей рядом с игровыми или показывать вместо игровых?",
- "Add as new": "Добавить как новое",
  "Replace": "Заменить",
  "The mod's name:": "Название мода:",
  "Made for Counter-Strike 1.6": "Сделано для Counter-Strike 1.6",
@@ -631,5 +629,15 @@
  "That file isn't a model.": "Этот файл не является моделью.",
  "Behind": "Сзади",
  "Studio Maps": "Карты Studio",
- "That file isn't a Studio map of this mod, or it's damaged.": "Этот файл не карта Studio этого мода или он повреждён."
+ "That file isn't a Studio map of this mod, or it's damaged.": "Этот файл не карта Studio этого мода или он повреждён.",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "Это сделано для Counter-Strike 1.6. Что с этим сделать?\n\nРаскраска: скин для оружия игры. Она наносится в окне создания, характеристики оружия не меняются.\n\nНовое оружие: ещё одно оружие рядом с игровым.\n\nЗаменить: всегда показывать вместо игрового.",
+ "Paint": "Раскраска",
+ "New weapon": "Новое оружие",
+ "Paints": "Раскраски",
+ "Replacements": "Замены",
+ "Paint for a weapon": "Раскраска для оружия",
+ "The game's weapon": "Оружие игры",
+ "Another picture on the game's models": "Другая картинка на моделях игры",
+ "For everybody else": "Для остальных",
+ "Or models of its own": "Или свои модели"
 }

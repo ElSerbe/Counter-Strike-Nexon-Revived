@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 7; // raised when what Pack writes changes
+        const int PackVersion = 8; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -121,7 +121,7 @@ namespace CsnzLauncher
             try
             {
                 var ids = Catalog.Load(game).GroupBy(kv => kv.Value.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
-                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
+                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count + m.PaintNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
                     .Select(m => new KeyValuePair<Dictionary<string, object>, Mod>(new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }, m)).ToList();
                 SessionMods.Share(game, list, ShareOwn, log);
             }

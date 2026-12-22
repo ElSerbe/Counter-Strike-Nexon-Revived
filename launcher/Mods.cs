@@ -45,7 +45,7 @@ namespace CsnzLauncher
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
             public List<string> MapNames = new List<string>(), StudioNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
-                AccessoryNames = new List<string>(), PetNames = new List<string>(), Tags = new List<string>();
+                AccessoryNames = new List<string>(), PetNames = new List<string>(), PaintNames = new List<string>(), Tags = new List<string>();
             public long Bytes;
             public string Icon;            // a picture's file, or null
             public DateTime IconTime, Made, Installed, Updated; // Made: what mod.json says; Updated: its newest file
@@ -183,7 +183,7 @@ namespace CsnzLauncher
                 if (m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string))
                     m.WeaponNames = l.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)).ToList();
                 m.Weapons = m.WeaponNames.Count;
-                foreach (var (key, names) in new[] { ("characters", m.CharacterNames), ("accessories", m.AccessoryNames), ("pets", m.PetNames) })
+                foreach (var (key, names) in new[] { ("characters", m.CharacterNames), ("accessories", m.AccessoryNames), ("pets", m.PetNames), ("paints", m.PaintNames) })
                     if (m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable some && !(all is string))
                         names.AddRange(some.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)));
                 Look(m);
@@ -229,6 +229,8 @@ namespace CsnzLauncher
             if (m.CharacterNames.Count > 0) m.Tags.Add("Characters");
             if (m.AccessoryNames.Count > 0) m.Tags.Add("Accessories");
             if (m.PetNames.Count > 0) m.Tags.Add("Pets");
+            if (m.PaintNames.Count > 0) m.Tags.Add("Paints");
+            if (m.Json.TryGetValue("replace", out var r) && r is Dictionary<string, object> swaps && swaps.Count > 0) m.Tags.Add("Replacements");
             if (m.Songs > 0) m.Tags.Add("Music");
             m.Tags.AddRange(new[] { "Models", "Sounds", "Sprites", "Textures" }.Where(kinds.Contains));
             if (m.Json.TryGetValue("tags", out var own) && own is System.Collections.IEnumerable o && !(own is string))

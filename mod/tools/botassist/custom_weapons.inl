@@ -347,6 +347,7 @@ static bool CgConsoleGive(void* you, const char* id);
 static void ClRead(const Jv& root, const std::string& mod);
 static void ClClear();
 static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
+static void MpPrecache(PrecacheFn model, bool again); // mod_paints.inl
 static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
 extern wchar_t g_cgHudNames[64][64];
@@ -689,6 +690,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
             }
         CgPrecache(model, sound, map, true);
         ClPrecache(model, sound, map, true);
+        MpPrecache(model, true);
         return;
     }
     g_cwMap = map ? map : "";
@@ -746,6 +748,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
     }
     CgPrecache(model, sound, map, false);
     ClPrecache(model, sound, map, false);
+    MpPrecache(model, false);
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
 }

@@ -1,4 +1,4 @@
-# Weapons, characters, accessories and pets (mods)
+# Weapons, paints, characters, accessories and pets (mods)
 
 A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
@@ -7,11 +7,17 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories and a pet, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
 
-**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, character, accessory or pet that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
+**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory or pet that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
 
 **Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
 
-**Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher asks whether to add them as new weapons (an AK-105 next to the AK-47) or to show them in place of the game's, and makes a mod of it, with a `mod.json` ready to change. In a pack with a folder for each weapon, each takes the name in brackets of its folder: `AK47 (Krebs KTR08)` is the Krebs KTR08. Ask their authors before you share that mod: the models and sounds are their work.
+**Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher asks what you want of them and makes a mod of it, with a `mod.json` ready to change. The choices:
+
+- **Paint**: a skin for the game's weapon, which you put on in the crafting window. The weapon keeps its stats. See [Paints](#paints).
+- **New weapon**: another weapon next to the game's, such as an AK-105 next to the AK-47.
+- **Replace**: shown in place of the game's, always. See [Replacing](#replacing-something-of-the-games).
+
+Player models become characters with the first two. In a pack with a folder for each weapon, each takes the name in brackets of its folder: `AK47 (Krebs KTR08)` is the Krebs KTR08. Ask their authors before you share that mod: the models and sounds are their work.
 
 ## In the inventory
 
@@ -21,6 +27,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 | --- | --- |
 | a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set |
 | a knife | a melee weapon |
+| a paint | a weapon paint, for the weapon it says |
 | a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Phoenix, Arctic, Militia; Urban, GSG-9, SAS, Spetsnaz). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it. The menu of the match still writes the class's own name |
 | an accessory | a costume for the head, the back or the pelvis (`place`) |
 | a pet with a `shot` | a weapon of the Equipment: buying it calls it to you, for free |
@@ -29,7 +36,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 Any of them can have these too, none needed:
 
 - `"description"`: the text under its name.
-- `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` gets a picture made from it, and the rest have the game's picture of the same thing, or of its carrier, with its name.
+- `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` and a paint get a picture made from their model, and the rest have the game's picture of the same thing, or of its carrier, with its name.
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
 
 A weapon only needs its first-person model (`viewModel`). From it, the launcher makes the ones that are missing: in the hands of whoever carries it (`playerModel`), on the ground (`worldModel`), and on the character of the lobby and the inventory. It also marks the muzzle where the model doesn't, so the flash of the shots shows. Your files aren't touched, and a `playerModel`, `worldModel` or `icon` of your own always goes first. (It needs a model of Counter-Strike 1.6, version 10.)
@@ -296,9 +303,46 @@ It follows its owner at `distance`, walking or with `"fly": true` next to their 
 }
 ```
 
+## Paints
+
+A paint is a skin for one of the game's weapons, like the game's own Weapon Paints: a golden AK-47, an ivory one, or a whole new model. It's an item of your inventory. You put it on a weapon in the crafting window, in **Weapon Paint**, and take it off or change it there whenever you like. The weapon keeps its damage, speed, recoil and magazine. Unlike the game's paints, a mod's isn't used up: put it on every weapon it's for.
+
+**With a picture**, on the game's own model:
+
+```json
+"paints": [
+  {
+    "id": "ivory", "name": "Ivory AK-47",
+    "weapon": "ak47",
+    "viewTexture": "paints/ivory_v.png",
+    "playerTexture": "paints/ivory_p.png"
+  }
+]
+```
+
+**With models of its own**, in place of the weapon's:
+
+```json
+"paints": [
+  { "id": "krebs", "name": "Krebs AK-47", "weapon": "ak47", "viewModel": "models/mods/myskin/v_krebs.mdl" }
+]
+```
+
+| Setting | What it is |
+| --- | --- |
+| `weapon` | the game's weapon it goes on: a carrier's name (`ak47`, `deagle`, `awp`, `knife`...), the name of any weapon in the game's Item.csv, or its item number |
+| `viewTexture` | the picture for the weapon in first person: `.png`, `.jpg`, `.bmp` or `.tga`, laid out as the weapon's own texture |
+| `playerTexture` | the one for others' hands, the ground and the lobby. Those models have another layout, so they need another picture |
+| `textures` | for a model with several pictures, which one each of yours goes on, by the name it has inside the model: `{ "ak47_body": "paints/body.png" }` |
+| `viewModel`, `playerModel`, `worldModel` | models of its own: in first person, in others' hands and on the ground. The last two are made from the first when they're missing |
+
+To paint over the game's texture, take the weapon's model out of your game first (Mods > Map editor > The game's files) and save its texture from it with a model viewer. Pictures are best at 512 x 512. The hands are left alone.
+
+A view model needs its animations in the same order as the weapon's, as Counter-Strike 1.6's have. A second form of a weapon that uses another model keeps the game's look. In a room, whoever has the mod sees the paint.
+
 ## Replacing something of the game's
 
-To change how something of the game looks or sounds, instead of adding something new:
+The simplest way to have a skin: nothing to put on and no item, it's just there while the mod is on. The mod gets the **Replacements** tag in the launcher. To change how something of the game looks or sounds, instead of adding something new:
 
 ```json
 "replace": {

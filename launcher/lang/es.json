@@ -309,8 +309,6 @@
  "Mods...": "Mods...",
  "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.": "Tus propios mapas, música, armas, modelos y sonidos: instala, activa y desactiva, crea y comparte mods.",
  "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.": "Cada mod es una carpeta con todo lo que necesita: mapas, música, armas, modelos, sonidos. Suelta aquí el archivo de un mod para instalarlo, o un arma o personaje hecho para Counter-Strike 1.6 (un .zip o su carpeta). Los cambios se aplican la próxima vez que pulses Jugar.",
- "These were made for Counter-Strike 1.6. Add them as new weapons and characters, next to the game's own, or show them in place of the game's?": "Esto se hizo para Counter-Strike 1.6. ¿Añadirlo como armas y personajes nuevos, junto a los del juego, o mostrarlo en lugar de los del juego?",
- "Add as new": "Añadir como nuevo",
  "Replace": "Reemplazar",
  "The mod's name:": "Nombre del mod:",
  "Made for Counter-Strike 1.6": "Hecho para Counter-Strike 1.6",
@@ -627,5 +625,15 @@
  "That file isn't a model.": "Ese archivo no es un modelo.",
  "Behind": "Detrás",
  "Studio Maps": "Mapas de Studio",
- "That file isn't a Studio map of this mod, or it's damaged.": "Ese archivo no es un mapa de Studio de este mod, o está dañado."
+ "That file isn't a Studio map of this mod, or it's damaged.": "Ese archivo no es un mapa de Studio de este mod, o está dañado.",
+ "These were made for Counter-Strike 1.6. What do you want of them?\n\nPaint: a skin for the game's weapon. You put it on in the crafting window, and the weapon keeps its stats.\n\nNew weapon: another weapon, next to the game's.\n\nReplace: they are shown in place of the game's, always.": "Esto se hizo para Counter-Strike 1.6. ¿Qué quieres hacer con ello?\n\nPintura: una skin para el arma del juego. Se pone en la ventana de fabricación, y el arma conserva sus estadísticas.\n\nArma nueva: otra arma más, junto a las del juego.\n\nReemplazar: se muestra siempre en lugar de la del juego.",
+ "Paint": "Pintura",
+ "New weapon": "Arma nueva",
+ "Paints": "Pinturas",
+ "Replacements": "Reemplazos",
+ "Paint for a weapon": "Pintura para un arma",
+ "The game's weapon": "El arma del juego",
+ "Another picture on the game's models": "Otra imagen sobre los modelos del juego",
+ "For everybody else": "Para los demás",
+ "Or models of its own": "O modelos propios"
 }

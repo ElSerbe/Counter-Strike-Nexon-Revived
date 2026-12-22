@@ -14,7 +14,7 @@ struct MiItem
 {
     int item = 0, base = 0, cls = 0, team = 0;
     bool native = false;
-    std::string kind, id, like, res, view, player;
+    std::string kind, id, like, res, view, player, world;
 };
 static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
 static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
@@ -47,6 +47,7 @@ static bool MiAny()
                     m.res = j.str("res");
                     m.view = j.str("view");
                     m.player = j.str("player");
+                    m.world = j.str("world");
                     if (m.item > 0 && !m.id.empty())
                         g_miItems[m.item] = m;
                 }
