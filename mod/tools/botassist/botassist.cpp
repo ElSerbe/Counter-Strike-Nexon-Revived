@@ -1389,6 +1389,7 @@ struct NavLadder
     int bottom = -1, top = -1;
     V3 bottomPoint{}, topPoint{};
     int fails = 0; // climbs up in a row that ended back down (LadderClimbEnd)
+    int face = 0;  // the side of its thin axis a body fits on halfway up (1, -1), when it's only one (LadderFace)
 };
 static std::vector<NavLadder> g_ladders;
 
@@ -1471,6 +1472,26 @@ static float AreaGap2D(const NavArea& a, V3 lo, V3 hi)
     float dx = a.hi[0] < lo.x ? lo.x - a.hi[0] : a.lo[0] > hi.x ? a.lo[0] - hi.x : 0.0f;
     float dy = a.hi[1] < lo.y ? lo.y - a.hi[1] : a.lo[1] > hi.y ? a.lo[1] - hi.y : 0.0f;
     return sqrtf(dx * dx + dy * dy);
+}
+
+// The side a ladder is climbed on: the one with room for a body halfway up. 0 when both have it, or neither
+static int LadderFace(const NavLadder& l)
+{
+    if (!g_TraceHull)
+        return 0;
+    bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
+    V3 mid = (l.lo + l.hi) * 0.5f;
+    float off = (thinX ? l.hi.x - l.lo.x : l.hi.y - l.lo.y) * 0.5f + 18.0f;
+    int face = 0;
+    for (int s : { 1, -1 })
+    {
+        V3 at = mid + (thinX ? V3{ off * s, 0, 0 } : V3{ 0, off * s, 0 });
+        TraceResult tr;
+        HullLine(at, at + V3{ 0, 0, 4 }, 1, nullptr, tr);
+        if (!tr.fStartSolid && !tr.fAllSolid)
+            face += s;
+    }
+    return face;
 }
 
 // a small area of botassist's own on the platform a ladder leads to, when the mesh has none there (the watchtowers of Zombie
@@ -1624,6 +1645,7 @@ static void BuildLadders()
         l.topPoint = AreaPointNear(g_nav.areas[l.top], mid, 24.0f);
         if (l.topPoint.z - l.bottomPoint.z < 40.0f)
             l.bottom = l.top = -1; // the two floors are about level: no climbing there
+        l.face = LadderFace(l);
     });
     BuildLinkAreas();
     BuildLadderExits();
@@ -1945,6 +1967,8 @@ struct BotState
     V3 navAnchor{};              // where it was when the clock started: leaving this circle is progress
     float navAnchorAt = 0, navLastCall = -100;
     int navStuck = 0;            // times in a row it stayed in the circle
+    void *breakWay = nullptr, *breakWayBad = nullptr; // break_way.inl: what it's breaking, what it gave up on
+    float breakWayLook = 0, breakWayYaw = 0, breakWayHp = 0, breakWaySince = 0, breakWayBadUntil = 0;
     void* navHit = nullptr;      // what its body ran into the last time it was stuck (no player in the way), and when
     float navHitAt = -100;
     std::vector<V3> navCrumbs;   // places it came through: the way back is known to work
@@ -2274,6 +2298,33 @@ static V3 PathBody(const BotState& st, size_t i)
     return p;
 }
 
+// nothing between a step's height and the waist on the straight way to waypoint i: BodyClear looks from 36 u above the feet
+// up, so a kerb of 19 to 36 u was no obstacle to it, and a bot cutting the corner ran into the kerb (cs_assault's walkway at
+// -640 1664, the play data of #200: a second or two there, till it jumped). The goal itself (the last one) can be at any height
+static bool LegsClear(void* bot, const BotState& st, V3 pos, size_t i)
+{
+    if (!g_TraceHull || i + 1 >= st.path.size())
+        return true;
+    float feetZ = pos.z - ((F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */) ? 18.0f : 36.0f);
+    V3 a{ pos.x, pos.y, feetZ + 37.0f }, b = st.path[i] + V3{ 0, 0, 37 }; // the crouched hull, its bottom 19 u over the floor
+    TraceResult tr;
+    HullLine(a, b, 1, bot, tr);
+    return tr.fStartSolid || tr.fAllSolid || tr.flFraction >= 0.99f;
+}
+
+// the waypoint is at the foot of an open drop the bot still stands over: not there yet (de_vertigo: a drop of 230 u was passed
+// at the edge, the next point led back, and the next path to the edge again). With something over the waypoint there's no
+// falling to it from here, and it's passed as any other
+static bool DropAhead(void* bot, const BotState& st, V3 pos)
+{
+    V3 w = st.path[st.pathIndex];
+    if (!g_TraceHull || (st.pathIndex < st.pathFlags.size() && st.pathFlags[st.pathIndex]) || pos.z - 36.0f - w.z <= 72.0f || Len2D(w - pos) < 12.0f)
+        return false;
+    TraceResult tr;
+    HullLine(V3{ w.x, w.y, pos.z }, w + V3{ 0, 0, 40 }, 1, bot, tr);
+    return !tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f;
+}
+
 // floor all the way (no shortcut over a pit or through a hurt zone)
 static bool FloorAlong(void* bot, V3 from, V3 to)
 {
@@ -2587,7 +2638,9 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     {
         if (st.pathIndex < st.pathFlags.size() && st.pathFlags[st.pathIndex] && fabsf(pos.z - 36.0f - st.path[st.pathIndex].z) > 24.0f)
             break;
-        if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && !BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)))
+        if (DropAhead(bot, st, pos))
+            break;
+        if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && (!BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)) || !LegsClear(bot, st, pos, st.pathIndex + 1)))
             break;
         st.pathIndex++;
     }
@@ -2609,7 +2662,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         for (size_t i = last; i > st.pathIndex; i--)
         {
             V3 body = PathBody(st, i);
-            if (fabsf(body.z - pos.z) < 40 && BodyClear(bot, pos, body) && FloorAlong(bot, pos, body))
+            if (fabsf(body.z - pos.z) < 40 && BodyClear(bot, pos, body) && LegsClear(bot, st, pos, i) && FloorAlong(bot, pos, body))
             {
                 st.pathIndex = i;
                 break;
@@ -8618,7 +8671,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         // #211) its nearest point is the ladder's middle and says nothing: the side away from where it leads at the top
         // then, or failing that the bot's own side. (A tie picked the wall's side: the bot turned its back on the ladder.)
         auto sideOf = [&](V3 p) { return thinX ? p.x - mid.x : p.y - mid.y; };
-        float front = sideOf(l.bottomPoint);
+        float front = l.face ? l.face * (halfThin + 8.0f) : sideOf(l.bottomPoint);
         if (fabsf(front) < halfThin + 4.0f)
             front = fabsf(sideOf(l.topPoint)) >= halfThin + 4.0f ? -sideOf(l.topPoint) : sideOf(pos);
         V3 face = thinX ? V3{ front >= 0 ? 1.0f : -1.0f, 0, 0 } : V3{ 0, front >= 0 ? 1.0f : -1.0f, 0 };
@@ -8659,6 +8712,11 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             }
             else
                 pitch = up ? -60.0f : 60.0f;
+            // down: looking away from it. The game turns what pushes into a ladder into climbing up, and what pulls off it
+            // into going down: facing it and looking down 60 degrees the two nearly cancelled (73 u/s, away from it 273), and a
+            // bot that took hold with its feet still on the edge never left it (cs_assault's air duct, the play data of #200)
+            if (!up && onLadder)
+                yaw = YawOf(face);
         }
         else
             pitch = up ? -20.0f : 30.0f;
@@ -8804,6 +8862,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     if (next >= 0 && next != here && (g_nav.areas[next].attr & NAV_JUMP) && horiz < 56.0f && wp.z > feet.z + 10.0f && toWp < 60.0f)
         NavJump(st, buttons, now, "into a jump area", pos);
 }
+
+#include "break_way.inl" // glass, grilles, crates in the way of a bot botassist walks
 
 // ---- holding the trigger (every mode)
 // The stock AI taps the trigger: short bursts, released between them. A minigun (M134, Gatling, Vulcanus...) only
@@ -9350,6 +9410,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         buttons |= IN_DUCK;
     if (dbg && !dbg->pvpControl && !PvpMode() && GameMode() != 49) // (mode 0: the game's fire stays held, botassist shoots: pvp_mixed.inl)
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg) // break_way.inl: what it can break in its way
+        __try { BreakWay(fakeclient, *dbg, aim, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && GameMode() == MODE_MA) // modes/metal_arena.inl: not at its own side's robots and turrets
         __try { MaFriendlyFire(fakeclient, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
