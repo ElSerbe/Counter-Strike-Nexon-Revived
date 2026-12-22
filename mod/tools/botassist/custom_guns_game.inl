@@ -7,14 +7,85 @@
 //     447 of the 670 looked at; a few of the later ones have another) or by its class (weapon_<the item's name>, all but some 25);
 //     if it's neither, by what the purchase has just put in the slot (CgGameBought);
 //   - some change their models while they're used: only the ones it's drawn with are replaced, the others stay the game's;
-//   - no "shot"/"altShot": holding the attacks back is only known to work with the classics;
+//   - no "shot": holding the attacks back is only known to work with the classics. An "altShot" takes the right button from the weapon
+//     before the game sees it (CgTakeButton, ahead of the player's PreThink), whatever the weapon does with it;
 //   - what it fires that flies by itself (rockets, blades) hits with the game's damage: "damage" is for its bullets.
-// Melee weapons and grenades aren't in: every melee has the same number, and so do the mods' knives (custom_weapons.inl).
+//   - every melee weapon is a weapon_knife with the number 29, and every explosive grenade a weapon_hegrenade: which one it is, only the
+//     player says (+0x2194, +0x219c). So those are known by the item the game gives for them (CgGameItemOf), and buying one with the
+//     game's own of the same kind in hand only marks it. The plain knife isn't one of these: its attacks are the mod's (custom_weapons.inl).
 // Untested in game (2026-12-22).
 static const int CG_SPECIAL = 7; // g_cgGroups
+static const int CG_KNIFE = 29, CG_HEGRENADE = 4; // their numbers in the match
 
 static int MiNumberOf(const std::string& id);
 static int MiBaseOf(const std::string& id); // mod_items.inl
+
+// the game's item that a melee weapon or a grenade is in its owner's hands (0: it can't be told)
+static int CgGameItemOf(unsigned char* weapon)
+{
+    typedef int(__fastcall * ItemOfFn)(void* player, void* edx, int weapon);
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+    ItemOfFn itemOf = (ItemOfFn)(MP_ITEM_OF_WEAPON + g_mpDelta);
+    unsigned char* p = weapon && Readable(weapon, 0x180) ? *(unsigned char**)(weapon + WPN_PLAYER) : nullptr;
+    int number = p ? *(int*)(weapon + CG_WPN_ID) : 0;
+    if (!p || (number != CG_KNIFE && number != CG_HEGRENADE) || !Readable(p, 0x21a0) || !Readable((void*)itemOf, sizeof(code)) || memcmp((void*)itemOf, code, sizeof(code)))
+        return 0;
+    return itemOf(p, nullptr, number) & 0xffff;
+}
+
+// ---- the right button of a special weapon with an "altShot"
+static const DWORD MP_PRE_THINK = 0x114c5f20; // thiscall, no arguments
+typedef void(__fastcall* CgPreThinkFn)(void* player, void* edx);
+static CgPreThinkFn g_cgPreThink;
+
+static void CgTakeButton(void* player)
+{
+    __try
+    {
+        unsigned char* pev = CgOn() ? *(unsigned char**)((unsigned char*)player + 8) : nullptr;
+        void* e = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        int i = e ? CwIndex(e) : 0;
+        if (i < 1 || i > 64)
+            return;
+        CgPlayer& s = g_cgPlayers[i];
+        if (s.def < 0 || s.def >= (int)g_cgDefs.size() || !g_cgDefs[s.def].shot[1] || !g_cgCarriers[g_cgDefs[s.def].carrier].weapon ||
+            ItemHandle((unsigned char*)player + PLAYER_ACTIVE_ITEM) != s.weapon)
+            return;
+        int& buttons = F<int>(pev, CW_EV_BUTTON);
+        s.raw = buttons;
+        s.rawAt = Now();
+        buttons &= ~CW_IN_ATTACK2;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void __fastcall HookedCgPreThink(void* player, void* edx)
+{
+    CgTakeButton(player);
+    g_cgPreThink(player, edx);
+}
+
+// goes in with the first of those guns
+static void CgHookButtons()
+{
+    static DWORD done = 0;
+    if (done == g_mpDelta + 1)
+        return;
+    bool any = false;
+    for (auto& g : g_cgDefs)
+        any |= g.shot[1] && g_cgCarriers[g.carrier].weapon;
+    if (!any)
+        return;
+    done = g_mpDelta + 1;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }; // the first five are whole instructions
+    unsigned char* fn = (unsigned char*)(MP_PRE_THINK + g_mpDelta);
+    bool ok = Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code));
+    if (ok)
+        g_cgPreThink = (CgPreThinkFn)DetourCdecl(fn, 5, (void*)HookedCgPreThink);
+    Log("custom guns: the right button of the special weapons with an \"altShot\" is %s", ok && g_cgPreThink ? "the mod's" : "still the weapon's: mp.dll isn't the expected one");
+}
 
 static int CgGameCarrier(const std::string& name)
 {
@@ -32,14 +103,16 @@ static bool CgGameReady(const CgDef& g)
     if (c.weapon >= 0)
         return true;
     int item = MiBaseOf(g.base.id), weapon = 0, category = 0;
-    if (item <= 0 || !MiGameItem(item, weapon, category) || weapon <= 0 || weapon >= 2000 || category < 1 || category > 6)
+    if (item <= 0 || !MiGameItem(item, weapon, category) || weapon <= 0 || !((category >= 1 && category <= 6 && weapon < 2000) || (category == 6 && weapon > 2006 && weapon < 3000) || category == 11))
     {
         Log("custom guns: '%s' (%s): its carrier '%s' isn't a gun of the game (item %d, weapon %d, kind %d): left out", g.base.id.c_str(), g.base.mod.c_str(), c.name,
             item, weapon, category);
         return false;
     }
     c.item = item;
-    c.slot = category == 1 ? 2 : 1;
+    c.slot = category == 1 ? 2 : category == 11 ? 3 : weapon > 2000 ? 4 : 1;
+    if (c.slot >= 3)
+        c.cls = c.slot == 3 ? "weapon_knife" : "weapon_hegrenade";
     c.weapon = weapon;
     Log("custom guns: '%s' works like the game's %s (item %d, weapon %d, slot %d)", g.base.id.c_str(), c.name, item, weapon, c.slot);
     return true;
@@ -59,7 +132,7 @@ static void CgGameBought(void* e, int carrier, unsigned char* before)
 {
     CgCarrier& c = g_cgCarriers[carrier];
     unsigned char* now = ItemHandle((unsigned char*)PrivateOf(e) + PLAYER_ITEMS + 16 * c.slot);
-    if (c.weapon <= 0 || !now || now == before || CgHeld(e, carrier))
+    if (c.weapon <= 0 || c.slot >= 3 || !now || now == before || CgHeld(e, carrier))
         return;
     std::string cls = SlotClass(e, c.slot);
     Log("custom guns: the game's %s is a %s, number %d (%d in its item)", c.name, cls.c_str(), *(int*)(now + CG_WPN_ID), c.weapon);

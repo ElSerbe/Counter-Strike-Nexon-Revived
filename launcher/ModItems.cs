@@ -38,12 +38,31 @@ namespace CsnzLauncher
         static bool GameGun(string[] r) => r.Length > ClassCell && r[3] == "Equipment" && Regex.IsMatch(r[4], "^[1-6]$") && int.TryParse(r[5], out int n) && n > 0 && n < 2000 &&
             Regex.IsMatch(r[2], @"^[A-Za-z0-9_\-]{1,40}$") && !Regex.IsMatch(r[2], "^(nightvision|kevlar|kevlar_helmet|defuser)$", RegexOptions.IgnoreCase);
 
-        internal static List<(string Value, string Text)> Guns(string game)
+        // the melee weapons and the grenades of the game, but for the plain ones (their carriers are "knife" and "hegrenade") and those of a mode
+        static bool GameBlade(string[] r) => r.Length > ClassCell && r[3] == "Equipment" && r[4] == "11" && r[0] != "161" && Regex.IsMatch(r[2], @"^[A-Za-z0-9_\-]{1,40}$") &&
+            !Regex.IsMatch(r[2], "^(standalone|vxl|zsh_|zhe|zbs64)", RegexOptions.IgnoreCase);
+        static bool GameGrenade(string[] r) => r.Length > ClassCell && r[3] == "Equipment" && r[4] == "6" &&
+            Regex.IsMatch(r[2], "^(cartfrag|holybomb|holybomb_ex|holybombzhc|sfgrenade|chaingren|stickybomb|y20s1grenade|ignitebomb)$", RegexOptions.IgnoreCase);
+
+        // what a carrier is: "melee", "grenade" or "gun"
+        static Dictionary<string, string> others;
+        internal static string CarrierKind(string carrier)
+        {
+            carrier = carrier.ToLowerInvariant();
+            if (carrier.StartsWith("weapon_"))
+                carrier = carrier.Substring(7);
+            if (others == null)
+                others = File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(Cells)
+                    .Where(r => GameBlade(r) || GameGrenade(r)).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => GameBlade(g.First()) ? "melee" : "grenade");
+            return carrier.Length == 0 || carrier == "knife" ? "melee" : carrier == "hegrenade" || carrier == "grenade" ? "grenade" : others.TryGetValue(carrier, out var kind) ? kind : "gun";
+        }
+
+        internal static List<(string Value, string Text)> Guns(string game, bool all = true)
         {
             var names = GameModels.Names(game);
             var classics = new HashSet<int>(CarrierItems.Values);
             return File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(Cells)
-                .Where(r => GameGun(r) && int.TryParse(r[0], out int n) && !classics.Contains(n) && !CarrierItems.ContainsKey(r[2]))
+                .Where(r => (GameGun(r) || (all && (GameBlade(r) || GameGrenade(r)))) && int.TryParse(r[0], out int n) && !classics.Contains(n) && !CarrierItems.ContainsKey(r[2]))
                 .Select(r => (Value: r[2].ToLowerInvariant(), Text: names.TryGetValue(r[2], out var n) ? n + " (" + r[2].ToLowerInvariant() + ")" : r[2]))
                 .GroupBy(c => c.Value).Select(g => g.First()).OrderBy(c => c.Text, StringComparer.OrdinalIgnoreCase).ToList();
         }
@@ -54,6 +73,7 @@ namespace CsnzLauncher
             public int Base, Number; // the item of the game it's copied from, its own
             public Mod Mod;
             public string Icon;      // the mod's own picture of it
+            public readonly string[] AmmoIcons = new string[2]; // of its bullets and of its second ammunition (ModSprites.cs)
             public string Hands;     // the model made for whoever holds it, when the mod has none
             public Bitmap Drawn;     // its picture, made from its model
             public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
@@ -112,7 +132,7 @@ namespace CsnzLauncher
         static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Logger log)
         {
             var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
-            var guns = rows.Values.Where(GameGun).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
+            var guns = rows.Values.Where(r => GameGun(r) || GameBlade(r) || GameGrenade(r)).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
             var classes = rows.Values.Where(r => r[4] == "7").GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
             void Add(Mod m, Dictionary<string, object> d, ItemInfo i)
             {
@@ -158,7 +178,11 @@ namespace CsnzLauncher
                     }
                     if (Str(d, "viewModel", 120).Length == 0)
                         continue; // (botassist leaves it out too, and says why)
-                    Add(m, d, new ItemInfo { Kind = item == 161 ? "knife" : "gun", Base = item, View = Slash(Str(d, "viewModel", 120)), Player = Slash(Str(d, "playerModel", 120)) });
+                    var it = new ItemInfo { Kind = item == 161 ? "knife" : "gun", Base = item, View = Slash(Str(d, "viewModel", 120)), Player = Slash(Str(d, "playerModel", 120)) };
+                    for (int k = 0; k < 2 && it.Kind == "gun"; k++)
+                        if (d.TryGetValue(k == 0 ? "gun" : "altShot", out var part) && part is Dictionary<string, object> p)
+                            it.AmmoIcons[k] = PictureFile(m, Str(d, "id", 60), Str(p, "ammoIcon", 160), log);
+                    Add(m, d, it);
                 }
                 foreach (var d in Entries(m, "characters"))
                 {
@@ -307,6 +331,7 @@ namespace CsnzLauncher
             if (items.Count > 0)
             {
                 Models(items, rows, files, log);
+                AmmoIcons(items, files, log);
                 try { Paints(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
                 Hands(items, files, log);
@@ -359,7 +384,7 @@ namespace CsnzLauncher
             {
                 try
                 {
-                    bool paint = i.Kind == "paint", gun = paint ? !Regex.IsMatch(rows[i.Weapon][4], "^(6|11)$") : i.Kind == "gun" && i.Base != 31;
+                    bool paint = i.Kind == "paint", gun = paint ? !Regex.IsMatch(rows[i.Weapon][4], "^(6|11)$") : i.Kind == "gun" && i.Base != 31 && !GameBlade(rows[i.Base]) && !GameGrenade(rows[i.Base]);
                     string id = paint ? "paint_" + i.Id : i.Id, hands = "models/csnzmods/p_" + id + ".mdl", world = "models/csnzmods/w_" + id + ".mdl";
                     var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), WeaponLength(i, rows));
                     var mine = new Dictionary<string, byte[]>();

@@ -28,7 +28,7 @@ struct CgCarrier
     const char* quiet; // and with the silencer on
     int weapon = 0;       // not a classic: its number in the match (custom_guns_game.inl), -1 until it's known
 };
-static const char* const g_cgGroups[] = { "Pistols", "Shotguns", "Submachine guns", "Rifles", "Sniper rifles", "Machine guns", "Grenades", "Special weapons" };
+static const char* const g_cgGroups[] = { "Pistols", "Shotguns", "Submachine guns", "Rifles", "Sniper rifles", "Machine guns", "Grenades", "Special weapons" }; // (melee weapons and grenades of the game are in the last one)
 static std::vector<CgCarrier> g_cgCarriers = {
     { "glock18", "weapon_glock18", 3, 2, 0, " glock18-1 glock18-2 ", "" },
     { "usp", "weapon_usp", 6, 2, 0, " usp_unsil-1 ", " usp1 usp2 " },
@@ -62,8 +62,8 @@ static const int CG_WPN_IN_RELOAD = 0x174, CG_WPN_ID = 0xe4, CG_VT_MAXCLIP = 0x2
 // ---- definitions
 enum CgEvent { CG_SHOOT, CG_HIT, CG_KILL, CG_RELOAD, CG_DRAW, CG_EVENTS };
 static const char* const g_cgEventNames[] = { "shoot", "hit", "kill", "reload", "draw" };
-enum CgDo { CGD_DAMAGE, CGD_EXPLODE, CGD_BURN, CGD_SLOW, CGD_PUSH, CGD_HEAL, CGD_ARMOR, CGD_AMMO, CGD_SPEED, CGD_SOUND, CGD_MESSAGE, CGD_COUNT };
-static const char* const g_cgDoNames[] = { "damage", "explode", "burn", "slow", "push", "heal", "armor", "ammo", "speed", "sound", "message" };
+enum CgDo { CGD_DAMAGE, CGD_EXPLODE, CGD_BURN, CGD_SLOW, CGD_PUSH, CGD_HEAL, CGD_ARMOR, CGD_AMMO, CGD_SPEED, CGD_SOUND, CGD_MESSAGE, CGD_ROUNDS, CGD_COUNT };
+static const char* const g_cgDoNames[] = { "damage", "explode", "burn", "slow", "push", "heal", "armor", "ammo", "speed", "sound", "message", "rounds" };
 
 struct CgAction
 {
@@ -90,6 +90,7 @@ struct CgDef
     CsShotPtr shot[2]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets
     float reloadTime = 0;
     std::string reloadName, world; // world: its model on the ground
+    std::string icons[2];          // of its bullets and of its second ammunition (custom_guns_ammo.inl)
     int reloadAnim = -1;
 };
 static std::vector<CgDef> g_cgDefs;
@@ -102,6 +103,7 @@ struct CgTag
     std::string id;
     bool filled = false;  // its first magazine was made ours
     int rounds = -1;      // what's left of its altShot's "rounds" (-1: none counted yet)
+    float roundAt = 0;    // when there's one more
     int owner = 0;        // who those were filled for, and in which life
     float life = 0;
     void* box = nullptr;  // the box on the ground whose model was set
@@ -123,6 +125,8 @@ struct CgPlayer
     std::map<const CgRule*, float> last;
     float nextShot[2] = {}, reloadEnd = 0, idleAt = 0; // a gun with its own shots
     int shots = 0, buttons = 0;
+    int raw = 0;                     // the buttons as they were pressed (custom_guns_game.inl, CgTakeButton), and when
+    float rawAt = -100;
     int reserve = -1;                // the ammunition carried, the last frame
     int flaming = -1;                // the button whose flame is burning, and when its sound starts again
     float flameSound = 0;
@@ -244,20 +248,20 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.balancedDamage = CgNum(s, "balancedDamage", -1, -1, 20);
     g.rate = CgNum(s, "rate", 1, 0.2f, 5);
     g.recoil = CgNum(s, "recoil", 1, 0, 3);
-    g.magazine = (int)CgNum(s, "magazine", 0, 0, 250);
+    g.magazine = (int)CgNum(s, "magazine", 0, 0, 250); // (a melee weapon or a grenade has none: CgDrawn)
     CgReadScript(w.get("script"), g);
     g.shot[0] = CsRead(w.get("shot"), d.id, 0);
     g.shot[1] = CsRead(w.get("altShot"), d.id, 0);
-    if (g_cgCarriers[carrier].weapon && (g.shot[0] || g.shot[1]))
+    if (g_cgCarriers[carrier].weapon && g.shot[0])
     {
-        Log("custom guns: '%s': \"shot\" and \"altShot\" are for the classic carriers only: it fires as the %s does", d.id.c_str(), g_cgCarriers[carrier].name);
-        g.shot[0] = g.shot[1] = nullptr;
+        Log("custom guns: '%s': \"shot\" is for the classic carriers only (\"altShot\" isn't): its left button does what the %s's does", d.id.c_str(), g_cgCarriers[carrier].name);
+        g.shot[0] = nullptr;
     }
     g.reloadTime = CgNum(s, "reloadTime", 0, 0, 20);
     for (int k = 0; k < 2; k++)
         if (CsShot* shot = g.shot[k].get())
         {
-            static const int kinds[] = { 1, 2, 3, 4, 4, 5, 0, 0 };
+            static const int kinds[] = { 1, 2, 3, 4, 4, 5, 0, 0, 0, 0 };
             const CgCarrier& c = g_cgCarriers[carrier];
             float hit = (shot->zombieDamage >= 0 ? shot->zombieDamage : shot->damage) * g.damage * g.zombieDamage * shot->count;
             int left = k && shot->rounds ? shot->rounds : g.magazine ? g.magazine / (std::max)(1, shot->ammo) : 30;
@@ -391,6 +395,12 @@ static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
                     d.carrier.c_str());
                 g.world.clear();
             }
+            for (int k = 0; k < 2; k++)
+            {
+                g.icons[k] = std::string("sprites/csnzmods/a") + (k ? "2_" : "1_") + d.id + ".spr";
+                if (!GameFileExists(g.icons[k].c_str()))
+                    g.icons[k].clear();
+            }
             if (d.playerModel.empty())
                 d.playerModel = CwMade('p', d.id);
             if (g.world.empty())
@@ -461,10 +471,13 @@ static void CgMark(unsigned char* weapon, const std::string& id)
     }
 }
 
+static int CgGameItemOf(unsigned char* weapon); // custom_guns_game.inl
 // whether a weapon is of a carrier's class (all the game's grenades are of one: the HE only)
 static bool CgIsCarrier(unsigned char* weapon, int carrier)
 {
     int number = g_cgCarriers[carrier].weapon; // (not a classic: by its number, or by its class as the rest)
+    if (number && g_cgCarriers[carrier].slot >= 3)
+        return CgGameItemOf(weapon) == g_cgCarriers[carrier].item; // (all the melee weapons have one number, and all the grenades)
     if (number > 0 && weapon && Readable(weapon + CG_WPN_ID, 4) && *(int*)(weapon + CG_WPN_ID) == number)
         return true;
     unsigned char* pev = weapon && Readable(weapon + 8, 4) ? *(unsigned char**)(weapon + 8) : nullptr;
@@ -742,6 +755,16 @@ static void CgAct(void* e, const CgLater& l)
         }
         break;
     }
+    case CGD_ROUNDS:
+    {
+        unsigned char* w = ItemHandle((unsigned char*)PrivateOf(e) + PLAYER_ACTIVE_ITEM);
+        int d = w ? CgDefOf(l.by, w) : -1;
+        const CsShot* s = d >= 0 ? g_cgDefs[d].shot[1].get() : nullptr;
+        CgTag* tag = s && s->rounds ? CgTagOf(CgEdict(w)) : nullptr;
+        if (tag && tag->rounds >= 0)
+            tag->rounds = (std::max)(0, (std::min)(s->maxRounds, tag->rounds + (int)a.amount));
+        break;
+    }
     case CGD_SPEED:
         SfSlowPlayer(e, a.seconds, (std::max)(50.0f, (std::min)(800.0f, a.amount)));
         break;
@@ -917,11 +940,7 @@ static int CgMagazineSize(const CgDef& g, unsigned char* w)
     return g.magazine > 0 ? g.magazine : CgOwnMaxClip(w);
 }
 
-static void CgTellRounds(void* e, const CsShot& s, int left)
-{
-    std::string t = s.type == CS_PROJECTILE && s.radius > 0 ? "Grenades: " : "Right button: ";
-    ShPrint(e, (left > 0 ? t + std::to_string(left) : t + "none left").c_str());
-}
+#include "custom_guns_ammo.inl" // the second ammunition on the HUD
 
 // The carrier's attacks are held back the way the knives' are (custom_weapons.inl: the timers kept at a second, which the
 // client's own prediction needs apart: custom_guns_client.inl), and the buttons are read here. With only an "altShot", the gun keeps the game's
@@ -941,9 +960,11 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         hold(CW_WPN_NEXT_PRIMARY);
         hold(CW_WPN_IDLE);
     }
-    if (g.shot[1] || g_cgCarriers[g.carrier].group != 4) // (a sniper rifle keeps its scope)
+    bool special = g_cgCarriers[g.carrier].weapon != 0, melee = g_cgCarriers[g.carrier].slot == 3;
+    if (!special && (g.shot[1] || g_cgCarriers[g.carrier].group != 4)) // (a sniper rifle keeps its scope)
         hold(CW_WPN_NEXT_SECONDARY);
-    int buttons = F<int>(v, CW_EV_BUTTON), pressed = buttons & ~s.buttons;
+    // (one of the game's special weapons never sees the right button: CgTakeButton)
+    int buttons = special && now >= s.rawAt && now - s.rawAt < 0.5f ? s.raw : F<int>(v, CW_EV_BUTTON), pressed = buttons & ~s.buttons;
     s.buttons = buttons;
     int& clip = *(int*)(w + WPN_CLIP);
     int type = *(int*)(w + WPN_AMMO_TYPE), size = CgMagazineSize(g, w);
@@ -955,7 +976,14 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     {
         bool bought = reserve && s.reserve >= 0 && *reserve > s.reserve;
         if (tag->rounds < 0 || frozen || bought || (tag->owner == i && tag->life != s.aliveAt))
-            tag->rounds = g.shot[1]->rounds;
+            tag->rounds = (std::max)(tag->rounds, g.shot[1]->rounds), tag->roundAt = 0;
+        if (g.shot[1]->roundEvery > 0 && tag->rounds < g.shot[1]->maxRounds)
+        {
+            if (tag->roundAt <= 0 || tag->roundAt > now + g.shot[1]->roundEvery)
+                tag->roundAt = now + g.shot[1]->roundEvery;
+            else if (now >= tag->roundAt)
+                tag->rounds++, tag->roundAt = 0;
+        }
         tag->owner = i;
         tag->life = s.aliveAt;
     }
@@ -982,7 +1010,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         bool apart = k && tag; // (its own ammunition)
         if (!shot || now < s.nextShot[k] || !((shot->automatic ? buttons : pressed) & key))
             continue;
-        if (apart ? tag->rounds < 1 : clip < shot->ammo)
+        if (apart ? tag->rounds < 1 : !melee && clip < shot->ammo) // (a melee weapon's has no end without "rounds")
         {
             if (apart && (pressed & key))
                 CgTellRounds(e, *shot, 0);
@@ -990,7 +1018,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         }
         if (apart)
             CgTellRounds(e, *shot, --tag->rounds);
-        else
+        else if (!melee)
             clip -= shot->ammo;
         s.nextShot[k] = now + shot->rate;
         int anim = shot->anims[s.shots++ % shot->anims.size()];
@@ -1105,7 +1133,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     s.ownPlayer.clear();
     s.reload = *(int*)(w + CG_WPN_IN_RELOAD);
     CgTag* tag = CgTagOf(CgEdict(w));
-    if (g.magazine > 0 && tag && !tag->filled)
+    if (g.magazine > 0 && g_cgCarriers[g.carrier].slot < 3 && tag && !tag->filled)
     {
         if (clip == CgOwnMaxClip(w)) // a new one: its first magazine is ours too
             clip = g.magazine;
@@ -1305,6 +1333,7 @@ static void CgFrame()
     if (!CwMapIsCurrent())
         return;
     CgHookSound();
+    CgHookButtons();
     void* you = YourEdict();
     for (int i = 1; i < 65; i++)
     {
@@ -1330,7 +1359,7 @@ static void CgFrame()
         CgPlayerFrame(e, i);
         if (e != you)
             continue;
-        for (int slot : { 1, 2, 4 })
+        for (int slot : { 1, 2, 3, 4 })
         {
             // every one of the slot: some modes let you carry several pistols or rifles, and the HUD lists them all
             unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * slot);
@@ -1343,6 +1372,7 @@ static void CgFrame()
             }
         }
     }
+    CgHudFrame(you);
     CgClientFrame(you);
     CgScriptsFrame();
     CgGroundFrame();
@@ -1381,7 +1411,8 @@ static void CgChoose(void* e, int d, bool buy)
         FakeCommand(e, c.cls); // in hand
         return;
     }
-    if (buy) // (mod_items.inl, MiBefore: the one carried is dropped when it has to, and the new one marked)
+    if (buy || (c.weapon && c.slot >= 3)) // (a melee weapon or a grenade of the game can't be made by its class alone)
+    // (mod_items.inl, MiBefore: the one carried is dropped when it has to, and the new one marked)
     {
         int item = MiNumberOf(id);
         g_cgWant = d;

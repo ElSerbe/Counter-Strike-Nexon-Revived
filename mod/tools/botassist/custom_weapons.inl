@@ -1195,7 +1195,7 @@ static void __stdcall HookedClWeaponName(void* weapon, void* out)
     {
         int id = weapon && Readable((unsigned char*)weapon + CL_WEAPON_ID, 4) ? *(int*)((unsigned char*)weapon + CL_WEAPON_ID) : 0;
         auto gun = id > 0 ? g_cgHudNames.find(id) : g_cgHudNames.end();
-        const wchar_t* name = id == CL_ID_KNIFE ? g_cwHudName : gun != g_cgHudNames.end() ? gun->second.c_str() : L"";
+        const wchar_t* name = id == CL_ID_KNIFE && gun == g_cgHudNames.end() ? g_cwHudName : gun != g_cgHudNames.end() ? gun->second.c_str() : L"";
         if (name[0])
             CwSetUString((unsigned char*)out, name);
         static bool told[64];

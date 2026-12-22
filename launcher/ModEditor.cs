@@ -85,6 +85,8 @@ namespace CsnzLauncher
         {
             ("Gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"ak47\",\n  \"viewModel\": \"models/v_ak47.mdl\",\n  \"gun\": { \"damage\": 1, \"rate\": 1, \"recoil\": 1, \"magazine\": 30 }\n}"),
             ("Gun with the functions of one of the game's", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"janus7\",\n  \"viewModel\": \"models/v_janus7.mdl\",\n  \"gun\": { \"damage\": 1, \"magazine\": 0 }\n}"),
+            ("Rifle with a grenade launcher", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"m4a1\",\n  \"viewModel\": \"models/v_m4a1.mdl\",\n  \"altShot\": { \"type\": \"projectile\", \"model\": \"models/w_hegrenade.mdl\", \"damage\": 150, \"radius\": 170, \"speed\": 1100, \"lift\": 120, \"gravity\": 0.8, \"spin\": 500, \"rate\": 1, \"automatic\": false, \"rounds\": 5, \"ammoName\": \"Grenades\", \"sounds\": [\"weapons/m79-1.wav\"] }\n}"),
+            ("Melee weapon with the functions of one of the game's", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"balrog9\",\n  \"viewModel\": \"models/v_balrog9.mdl\",\n  \"gun\": { \"damage\": 1 }\n}"),
             ("Laser gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"deagle\",\n  \"viewModel\": \"models/v_deagle.mdl\",\n  \"gun\": { \"magazine\": 20 },\n  \"shot\": { \"type\": \"beam\", \"damage\": 45, \"rate\": 0.22, \"color\": [60, 220, 255], \"sounds\": [\"weapons/sflaser-1.wav\"] }\n}"),
             ("Rocket launcher", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"m249\",\n  \"viewModel\": \"models/v_rpg7.mdl\",\n  \"playerModel\": \"models/p_rpg7.mdl\",\n  \"gun\": { \"magazine\": 1, \"reloadTime\": 2.2 },\n  \"shot\": { \"type\": \"projectile\", \"model\": \"models/rpg7_rocket.mdl\", \"damage\": 320, \"radius\": 220, \"speed\": 1400, \"trail\": true, \"sounds\": [\"weapons/rpg7-1.wav\"] }\n}"),
             ("Flamethrower", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"p90\",\n  \"viewModel\": \"models/v_flamethrower.mdl\",\n  \"playerModel\": \"models/p_flamethrower.mdl\",\n  \"gun\": { \"magazine\": 100 },\n  \"shot\": { \"type\": \"flame\", \"damage\": 9, \"rate\": 0.09, \"range\": 380, \"spread\": 14, \"sounds\": [\"weapons/flamegun-1.wav\"], \"endSounds\": [\"weapons/flamegun-2.wav\"] }\n}"),
@@ -420,6 +422,20 @@ namespace CsnzLauncher
                     Field(Kind.Json, "Right button", P("secondary"));
                     return;
                 }
+                var kind = Mods.CarrierKind(carrier);
+                if (kind == "melee") // (one of the game's: it hits as that one does)
+                {
+                    Head("The gun");
+                    Field(Kind.Number, "Damage, times", P("gun", "damage"));
+                    Field(Kind.Number, "Damage to zombies, times", P("gun", "zombieDamage"));
+                    Field(Kind.Number, "With weapon balance, times", P("gun", "balancedDamage"));
+                    Shot("Right button", P("altShot"), false, true);
+                    Head("Script");
+                    Field(Kind.Json, "When something happens, do this", P("script"));
+                    return;
+                }
+                if (kind == "grenade" && !grenade)
+                    return;
                 Field(Kind.Model, "On the ground", P("worldModel"));
                 if (!grenade)
                 {
@@ -427,6 +443,7 @@ namespace CsnzLauncher
                     bool own = doc.Find(P("shot")) != null;
                     Head("The gun");
                     Field(Kind.Number, "Magazine", P("gun", "magazine"));
+                    Field(Kind.Picture, "Icon of its bullets", P("gun", "ammoIcon"));
                     Field(Kind.Number, "Damage, times", P("gun", "damage"));
                     Field(Kind.Number, "Damage to zombies, times", P("gun", "zombieDamage"));
                     Field(Kind.Number, "With weapon balance, times", P("gun", "balancedDamage"));
@@ -444,8 +461,7 @@ namespace CsnzLauncher
                     Shot("Left button", P("shot"), grenade, false);
                 if (!grenade)
                 {
-                    if (carrier == "mp5navy" || Mods.GunCarriers.Contains(carrier))
-                        Shot("Right button", P("altShot"), false, true);
+                    Shot("Right button", P("altShot"), false, true);
                     Head("Script");
                     Field(Kind.Json, "When something happens, do this", P("script"));
                 }
@@ -453,7 +469,7 @@ namespace CsnzLauncher
             }
             if (e.Group == "paints")
             {
-                Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns()).ToArray());
+                Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns(false)).ToArray());
                 Head("Another picture on the game's models");
                 Field(Kind.Picture, "In first person", P("viewTexture"));
                 Field(Kind.Picture, "For everybody else", P("playerTexture"));
@@ -524,7 +540,13 @@ namespace CsnzLauncher
                 Field(Kind.Number, "Kick of the view", P("kick"));
                 Field(Kind.Number, "Bullets it takes", P("ammo"));
                 if (alt)
+                {
                     Field(Kind.Number, "Rounds of its own", P("rounds"));
+                    Field(Kind.Number, "The most it can carry", P("maxRounds"));
+                    Field(Kind.Number, "Seconds until there's one more", P("roundEvery"));
+                    Field(Kind.Text, "Name of this ammunition", P("ammoName"));
+                    Field(Kind.Picture, "Icon of this ammunition", P("ammoIcon"));
+                }
                 Field(Kind.Yes, "Goes on while the button is held", P("automatic"), yes: true);
             }
             if (type == "projectile")
@@ -783,13 +805,14 @@ namespace CsnzLauncher
             return classes;
         }
 
-        (string, string)[] guns;
-        (string, string)[] Guns()
+        readonly (string, string)[][] guns = new (string, string)[2][];
+        (string, string)[] Guns(bool all = true)
         {
-            if (guns == null)
-                try { guns = Mods.Guns(game).ToArray(); }
+            int k = all ? 1 : 0;
+            if (guns[k] == null)
+                try { guns[k] = Mods.Guns(game, all).ToArray(); }
                 catch (Exception) { return new (string, string)[0]; }
-            return guns;
+            return guns[k];
         }
 
         // the game's own hands as a picture, for "handTexture"

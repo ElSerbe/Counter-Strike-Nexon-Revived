@@ -34,6 +34,9 @@ struct CsShot
     // the damage to zombies, when it isn't the same: "zombieDamage", and "balancedDamage" with the room's weapon balance on
     float zombieDamage = -1, balancedDamage = -1;
     int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
+    int maxRounds = 0;      // the most of them ("roundEvery" and the script's "rounds" can add some)
+    float roundEvery = 0;   // seconds until there's one more (0: never)
+    std::string ammoName;   // what they are called
     std::vector<std::string> endSounds; // a flame's, when it stops
     int endAnim = -1;
     unsigned short flame = 0; // the game's own flamethrower event (0: puffs of "model")
@@ -107,6 +110,9 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     if (s->damage <= 0 && (s->zombieDamage > 0 || s->balancedDamage > 0))
         s->damage = 0.01f; // (nothing to people, something to zombies: what CsFactor multiplies)
     s->rounds = (int)CsNum(*j, "rounds", 0, 0, 100);
+    s->maxRounds = (std::max)(s->rounds, (int)CsNum(*j, "maxRounds", 0, 0, 100));
+    s->roundEvery = CsNum(*j, "roundEvery", 0, 0, 600);
+    s->ammoName = j->str("ammoName").substr(0, 40);
     s->radius = CsNum(*j, "radius", beam || flame ? 0.0f : 150.0f, 0, 800);
     s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
     s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);

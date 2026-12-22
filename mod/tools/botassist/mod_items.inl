@@ -168,9 +168,11 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
             p.knifeItem = false;
             g_cw[i] = CwPlayer();
         }
+        if (category == 11) // (the same weapon stays in hand when it's bought again: the game's from now on)
+            CgMark(ItemHandle((unsigned char*)player + PLAYER_ITEMS + 16 * 3), "");
         for (int k = 0; k < (int)g_cgCarriers.size(); k++)
         {
-            unsigned char* had = g_cgCarriers[k].slot != 4 ? CgHeld(e, k) : nullptr;
+            unsigned char* had = g_cgCarriers[k].slot < 3 ? CgHeld(e, k) : nullptr;
             if (had && CgDefOf(i, had) >= 0 && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon && !CgSwap(e, k, weapon))
                 t.done = true; // (the mod's gun stays)
         }
@@ -214,6 +216,25 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
     unsigned char* had = CgHeld(e, k);
     if (had && CgDefOf(i, had) == d)
         return; // the same again: the game says so
+    if (g_cgCarriers[k].weapon && g_cgCarriers[k].slot >= 3) // a melee weapon or a grenade of the game's, sold as the game's own
+        snprintf(t.cmd, sizeof(t.cmd), "item_%d", g_cgCarriers[k].item);
+    if (g_cgCarriers[k].weapon && g_cgCarriers[k].slot == 3)
+    {
+        if (p.knifeItem)
+        {
+            p.knife.clear();
+            p.knifeItem = false;
+            g_cw[i] = CwPlayer();
+        }
+        t.def = d;
+        if (had) // the game's own is in hand: it's this one from now on
+        {
+            CgMark(had, g_cgDefs[d].base.id);
+            t.done = true;
+            t.result = 1;
+        }
+        return;
+    }
     if (had && (g_cgCarriers[k].slot == 4 || !MiGameItem(g_cgCarriers[k].item, weapon, category) || !CgSwap(e, k, weapon)))
     {
         if (g_cgCarriers[k].slot == 4)
@@ -303,6 +324,10 @@ static int MiCarried(void* e, int slot, int weapon, int item)
         int d = p ? CgDefOf(i, ItemHandle(p + PLAYER_ITEMS + 16 * slot)) : -1, its = d >= 0 ? MiNumberOf(g_cgDefs[d].base.id) : 0;
         return its ? its : item;
     }
+    unsigned char* own = (unsigned char*)PrivateOf(e);
+    int melee = own ? CgDefOf(i, ItemHandle(own + PLAYER_ITEMS + 16 * 3)) : -1;
+    if (int its = melee >= 0 ? MiNumberOf(g_cgDefs[melee].base.id) : 0)
+        return its;
     if (item == 161 && g_clPlayers[i].knifeItem)
         for (auto& m : g_miItems)
             if (m.second.kind == "knife" && !_stricmp(m.second.id.c_str(), g_clPlayers[i].knife.c_str()))
@@ -381,12 +406,15 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std
 {
     int on[CL_KINDS] = {};
     const MiItem* knife = nullptr;
+    int melee = 0;
     for (int n : items)
         if (const MiItem* m = MiFind(n))
         {
             int k = MiKindOf(*m);
             if (m->kind == "knife")
                 knife = m;
+            else if (m->kind == "gun")
+                melee = n; // (a melee weapon of the game's in the set: MiMelee)
             else if (k >= 0)
                 on[k] = n;
         }
@@ -412,6 +440,7 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std
             p.choice[k] = m->native ? "" : m->id; // (a native one is drawn by the game itself)
         p.checkAt = 0;
     }
+    p.wornMelee = melee;
     int had = p.wornKnife;
     p.wornKnife = knife ? knife->item : 0;
     if (p.wornKnife == had)
@@ -428,6 +457,21 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std
         p.knifeItem = false;
         g_cw[i] = CwPlayer();
     }
+}
+
+// The melee weapon of the set, when it's a mod's on one of the game's: the game hands over the plain knife, as it doesn't know the
+// item. It's bought in its place, once in each life
+static int __cdecl HookedBuyItem(void* player, const char* cmd); // weapon_grades.inl: the room's filter counts too
+static void MiMelee(ClPlayer& p, int i, unsigned char* pl)
+{
+    const CgPlayer& s = g_cgPlayers[i];
+    if (!g_buyItem || !p.wornMelee || !s.alive || p.meleeLife == s.aliveAt || Now() < s.aliveAt + 0.4f || pl[0x2166])
+        return;
+    p.meleeLife = s.aliveAt;
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "item_%d", p.wornMelee);
+    if (Now() < s.aliveAt + 15 && FilterSlotItem(pl, 3) != p.wornMelee)
+        HookedBuyItem(pl, cmd);
 }
 
 static void MiFrame()
@@ -479,7 +523,10 @@ static void MiFrame()
         else
         {
             unsigned char* pl = (unsigned char*)PrivateOf(e);
-            MiDress(g_clPlayers[i], i, worn->second, g_miOrder[name], pl && Readable(pl, 0x2170) ? pl : nullptr);
+            pl = pl && Readable(pl, 0x2170) ? pl : nullptr;
+            MiDress(g_clPlayers[i], i, worn->second, g_miOrder[name], pl);
+            if (pl)
+                MiMelee(g_clPlayers[i], i, pl);
         }
     }
     if (g_miAsk == 0 && now >= askAt)

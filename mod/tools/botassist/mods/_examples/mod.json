@@ -63,14 +63,24 @@
 
     // A rifle that stays the game's, with a grenade launcher on the right button. "rounds": it carries 5 grenades, apart from the
     // bullets; they are full again in each life and round, and when you buy ammunition. Without "rounds", a shot of the right
-    // button takes "ammo" bullets of the magazine
+    // button takes "ammo" bullets of the magazine. Each kill gives one more, up to 8. "ammoIcon" is their picture on the screen
     {
       "id": "ex_launcher_m",
       "name": "M4A1 with Grenade Launcher",
       "carrier": "m4a1",
       "viewModel": "models/v_m4a1.mdl",
       "playerModel": "models/p_m4a1.mdl",
-      "altShot": { "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 150, "radius": 170, "speed": 1100, "lift": 120, "gravity": 0.8, "spin": 500, "rounds": 5, "rate": 1.5, "kick": 4, "sounds": ["weapons/m79-1.wav"] }
+      "altShot": { "type": "projectile", "model": "models/w_hegrenade.mdl", "damage": 150, "radius": 170, "speed": 1100, "lift": 120, "gravity": 0.8, "spin": 500, "rounds": 5, "maxRounds": 8, "ammoName": "40mm grenades", "ammoIcon": "icons/40mm.png", "rate": 1.5, "kick": 4, "sounds": ["weapons/m79-1.wav"] },
+      "script": [ { "on": "kill", "do": [ { "action": "rounds", "amount": 1 } ] } ]
+    },
+
+    // One of the game's melee weapons: it does all that the Balrog-IX does, and throws a fireball with the right button
+    {
+      "id": "ex_fireclaw_m",
+      "name": "Fire Claw",
+      "carrier": "balrog9",
+      "viewModel": "models/v_balrog9.mdl",
+      "altShot": { "type": "projectile", "model": "sprites/flame_puff01.spr", "damage": 120, "radius": 130, "speed": 900, "gravity": 0, "trail": true, "rate": 1.2, "automatic": false, "rounds": 3, "roundEvery": 10, "ammoName": "Fireballs", "burn": { "damage": 5, "seconds": 3 } }
     },
 
     // A sniper rifle (its scope stays) with a script: each kill gives health, each 5th shot burns

@@ -48,6 +48,8 @@ struct ClPlayer
     std::string name;
     std::string choice[CL_KINDS], knife;
     int worn[CL_KINDS] = {}, wornKnife = 0; // mod_items.inl: the items on in the inventory
+    int wornMelee = 0;                      // the set's melee weapon, a mod's on one of the game's (MiMelee), and the life it was bought in
+    float meleeLife = -1;
     bool knifeItem = false;                 // the knife is an item's, not one of /mods
     int botLevel = -1;                  // a bot's, drawn once a map
     std::string ownKey, shownKey;       // the character the game gave them; ours on them now ("": none)

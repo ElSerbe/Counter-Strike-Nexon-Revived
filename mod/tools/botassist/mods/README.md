@@ -102,10 +102,16 @@ Carriers: `glock18 usp p228 deagle fiveseven elite`, `m3 xm1014`, `tmp mac10 p90
 ```
 
 - The view model needs the animations of that weapon, in the same order. The easy way: in the launcher, Mods > The game's models, save its `v_` model and edit that one.
-- `"shot"` and `"altShot"` are for the classic carriers only: here the game fires.
+- `"shot"` is for the classic carriers only: here the left button is the game's. An `"altShot"` works on all of them and takes the place of whatever the weapon does with the right button.
 - `"damage"` is for its bullets. What flies by itself (rockets, blades) keeps the game's damage.
 - `"fireSounds"` takes the place of its ordinary shot. The sounds of its other forms stay.
 - In the mod editor, "Works like (carrier)" lists them all by name, after the classic ones.
+
+**The game's melee weapons and grenades** can be carriers too: `"carrier": "balrog9"`, `"thanatos9"`, `"dragonsword"`, `"stickybomb"`, `"holybomb"`... Yours does what that one does, with your models and name.
+
+- A melee weapon also takes `"gun": { "damage", "zombieDamage", "balancedDamage" }`, `"script"` (`hit`, `kill` and `draw`) and an `"altShot"`: a hammer that throws something with the right button. Without `"rounds"` that never runs out.
+- What a grenade does when it goes off is the game's. For a blast of your own use `"hegrenade"` with a `"shot"`.
+- To write the attacks yourself (damage, reach, timing), use `"knife"` instead: see Knives.
 
 Without a "shot", the game plays the carrier's animations by their number, so the view model needs them in the same order as the carrier's. Models made for Counter-Strike 1.6 have it.
 
@@ -126,6 +132,9 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 | `automatic` | `false`: one shot for each click |
 | `ammo` | bullets of the magazine each shot takes |
 | `rounds` | only in `altShot`: how many it carries apart from the magazine, which then isn't used. Full again in each life and round, and when ammunition is bought |
+| `maxRounds` | only in `altShot`: the most it can carry, when the next two add some. Without it, `rounds` |
+| `roundEvery` | only in `altShot`: seconds until there's one more, with the weapon in hand |
+| `ammoName`, `ammoIcon` | only in `altShot`: what its rounds are called, and their picture (see Ammunition on the screen) |
 | `count`, `spread` | how many at once (up to 16), and how many degrees they open |
 | `kick` | how much the view jumps |
 | `sounds` | one at random |
@@ -133,6 +142,21 @@ A gun with a `"shot"` can use any view model: its animations are found by name (
 | `slow` | `{ "speed": 120, "seconds": 2 }` |
 | `push`, `up` | pushes enemies away, and up |
 | `color` | `[red, green, blue]`, of the beam or the trail |
+
+**Ammunition on the screen**
+
+An `altShot` with `rounds` has its own number and icon on the game's HUD, over the bullets:
+
+```json
+"gun": { "magazine": 30, "ammoIcon": "icons/bullets.png" },
+"altShot": { "type": "projectile", "damage": 150, "radius": 170,
+  "rounds": 3, "maxRounds": 6, "roundEvery": 20, "ammoName": "40mm grenades", "ammoIcon": "icons/40mm.png" },
+"script": [ { "on": "kill", "do": [ { "action": "rounds", "amount": 1 } ] } ]
+```
+
+- `ammoIcon` is a .png, .jpg, .bmp or .tga in the mod's folder: a square with a transparent or black background. The launcher makes the game's file from it, 24 pixels wide: simple, bright shapes look best. The HUD tints it with its own colour.
+- In `"gun"` it's the icon of the gun's own bullets. Without one, the carrier's stays.
+- The number and the icons show on the PC that hosts the match. Other players read the rounds left in the centre of the screen.
 
 **`projectile`**: rockets, launched and thrown grenades, plasma balls, mines
 
@@ -234,6 +258,7 @@ A gun's `"script"` is a list of rules: **when** something happens, if the condit
 | `push` | the victim goes back (a negative `amount` brings them closer) |
 | `heal`, `armor` | `amount`, up to `max` |
 | `ammo` | `amount` bullets into the magazine |
+| `rounds` | `amount` more rounds of the `altShot`'s own, up to its `maxRounds` |
 | `speed` | your speed is `amount` for `seconds` |
 | `sound` | `file`: one or more sounds |
 | `message` | `text`, on your screen |
