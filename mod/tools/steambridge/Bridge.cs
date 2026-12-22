@@ -153,6 +153,7 @@ namespace SteamBridge
                 sb.Append("..");
             return sb.ToString();
         }
+        readonly HashSet<string> pingNoted = new HashSet<string>(); // whose PING and PONG are in the log already
         static string TypeName(byte type) => type == Open ? "OPEN" : type == Data ? "DATA" : type == Close ? "CLOSE" : type == Hello ? "HELLO" :
             type == Ping ? "PING" : type == Pong ? "PONG" : "type " + type;
         readonly Dictionary<ulong, Host> hosts = new Dictionary<ulong, Host>();
@@ -1456,7 +1457,8 @@ namespace SteamBridge
             byte type = msg[0];
             uint id = BitConverter.ToUInt32(msg, 1);
             string key = Key(peer, id);
-            if (type != Hello)
+            // the first PING and PONG of each PC only: one every 5 s per host filled the log, and a report keeps just its end (#297)
+            if (type != Hello && ((type != Ping && type != Pong) || pingNoted.Add(peer + " " + type)))
                 Detail("tunnel in from " + peer + ": " + TypeName(type) + " connection " + id + (msg.Length > 5 ? ", " + (msg.Length - 5) + " bytes" : ""));
             switch (type)
             {
