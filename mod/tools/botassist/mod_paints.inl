@@ -102,8 +102,59 @@ static void MpGroundFrame()
     }
 }
 
+// A mod's weapon has one of the game's underneath, and the paint put on that one in the crafting window drew its textures over
+// the mod's model and hands (#298: an AK-47 with a paint, and every mod's gun made from the AK-47). The number is only on the
+// weapon's entity, both for its owner's view and for the others: none while the mod's weapon is in hand. Kept and given back,
+// as a mod's blade is the player's own knife.
+struct MpBare { int serial = 0, paint = 0; };
+static std::map<void*, MpBare> g_mpBare;
+static void MpBareFrame()
+{
+    if (!g_pGlobals || !*g_pGlobals || !CwMapIsCurrent())
+    {
+        g_mpBare.clear();
+        return;
+    }
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    for (int i = 1; entOf && i < 65 && i <= maxClients; i++)
+    {
+        void* e = entOf(i);
+        unsigned char* p = e && *(int*)e == 0 ? (unsigned char*)PrivateOf(e) : nullptr;
+        if (!p || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || (g_cw[i].def < 0 && CgDefOf(i, ItemHandle(p + PLAYER_ACTIVE_ITEM)) < 0 && g_mpBare.empty()))
+            continue;
+        unsigned char* w = ItemHandle(p + PLAYER_ACTIVE_ITEM);
+        void* we = w && Readable(w, 0x180) ? CgEdict(w) : nullptr;
+        if (!we)
+            continue;
+        int& paint = F<int>(Vars(we), MP_EV_PAINT);
+        bool mods = CgDefOf(i, w) >= 0 || (g_cw[i].def >= 0 && g_cw[i].weapon == w);
+        auto it = g_mpBare.find(we);
+        if (it != g_mpBare.end() && it->second.serial != CgSerial(we))
+        {
+            g_mpBare.erase(it);
+            it = g_mpBare.end();
+        }
+        if (mods && paint)
+        {
+            static int told = 0;
+            if (told++ < 20)
+                Log("mod paints: paint %d of the game's weapon under a mod's one of '%s' not shown", paint, String(F<int>(Vars(e), EV_NETNAME)));
+            g_mpBare[we] = { CgSerial(we), paint };
+            paint = 0;
+        }
+        else if (!mods && it != g_mpBare.end())
+        {
+            if (!paint)
+                paint = it->second.paint;
+            g_mpBare.erase(it);
+        }
+    }
+}
+
 static void MpFrame()
 {
+    MpBareFrame();
     if (g_mpReady.empty() || !g_pGlobals || !*g_pGlobals || !CwMapIsCurrent())
         return;
     auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
