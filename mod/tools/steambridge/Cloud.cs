@@ -227,6 +227,7 @@ namespace SteamBridge
                         Buffer.BlockCopy(data, 8, m, 0, m.Length);
                         relayIn++;
                         Inbox.Enqueue(Tuple.Create(from, m));
+                        Wake?.Set();
                     }
                     continue;
                 }
@@ -394,6 +395,55 @@ namespace SteamBridge
             return true;
         }
 
+        public AutoResetEvent Wake; // a message came in: the bridge's loop looks at once
+
+        // a match packet for somebody who's reached through Steam, straight to their PC. False: no direct link
+        public bool SendDirectOnly(ulong peer, byte[] msg)
+        {
+            Link l;
+            lock (links)
+                links.TryGetValue(peer, out l);
+            if (l == null || msg.Length > MaxDirect || !l.Confirmed || l.Remote == null)
+                return false;
+            SendDirect(l, 3, msg, msg.Length);
+            l.LastMatchOut = DateTime.UtcNow;
+            directOut++;
+            return true;
+        }
+
+        // a match with this PC is being played, called again and again: a direct link is tried at once and then every minute while
+        // there's none (what the room list's tries left could be minutes of waiting), and measured when there is
+        public void Playing(ulong peer)
+        {
+            var now = DateTime.UtcNow;
+            lock (links)
+            {
+                if (!links.TryGetValue(peer, out var l))
+                    links[peer] = l = new Link { Peer = peer };
+                if (now > l.PlayingUntil && now >= l.PunchUntil)
+                    l.NextOffer = now;
+                else if (l.NextOffer > now.AddSeconds(60))
+                    l.NextOffer = now.AddSeconds(60);
+                l.PlayingUntil = now.AddSeconds(15);
+            }
+            Want(peer);
+        }
+
+        // the direct link went quiet: match packets go through Steam as well, until it's known which way works (the game passes over
+        // the second copy of a packet)
+        public bool DirectQuiet(ulong peer)
+        {
+            lock (links)
+                return !links.TryGetValue(peer, out var l) || l.Meter.Quiet;
+        }
+
+        // the direct link's round trip and losses (PathMeter.Score); -1 without one, or when their version doesn't answer
+        public double DirectScore(ulong peer)
+        {
+            lock (links)
+                return links.TryGetValue(peer, out var l) && l.Confirmed ? l.Meter.Score : -1;
+        }
+
         public string Route(ulong peer)
         {
             Link l;
@@ -433,6 +483,8 @@ namespace SteamBridge
             public DateTime LastMatchOut, LastMatchIn, NextPing; // match packets over this link, and the asking when it goes quiet
             public int Tries, Pings;
             public bool LostLogged, QuietLogged;
+            public DateTime PlayingUntil, NextEcho; // in a match with them: the link's round trip is measured (MatchPath.cs)
+            public readonly PathMeter Meter = new PathMeter();
         }
         const double QuietAfter = 2; // seconds
         readonly Dictionary<ulong, Link> links = new Dictionary<ulong, Link>();
@@ -573,6 +625,14 @@ namespace SteamBridge
                 }
                 if (kind == 1)
                     SendDirect(l, 2, null, 0, src);
+                else if (kind == 5 && n == 19) // (versions before 2.0.4 don't answer these)
+                {
+                    var back = new byte[8];
+                    Buffer.BlockCopy(buf, 11, back, 0, 8);
+                    SendDirect(l, 6, back, 8, src);
+                }
+                else if (kind == 6 && n == 19)
+                    l.Meter.Answer(BitConverter.ToInt64(buf, 11));
                 else if (kind == 2 || kind == 3)
                 {
                     bool was = l.Confirmed;
@@ -589,6 +649,7 @@ namespace SteamBridge
                 Buffer.BlockCopy(buf, 11, m, 0, m.Length);
                 directIn++;
                 Inbox.Enqueue(Tuple.Create(l.Peer, m));
+                Wake?.Set();
             }
         }
 
@@ -854,6 +915,11 @@ namespace SteamBridge
                     l.NextProbe = now.AddMilliseconds(250);
                     foreach (var c in l.Cands)
                         SendDirect(l, 1, null, 0, c);
+                }
+                if (l.Confirmed && now < l.PlayingUntil && now >= l.NextEcho)
+                {
+                    l.NextEcho = now.AddMilliseconds(500);
+                    SendDirect(l, 5, l.Meter.Next(), 8);
                 }
                 if (l.Confirmed)
                 {

@@ -426,7 +426,9 @@ namespace SteamBridge
                 return " (LAN)";
             }
             if (h.PingMs >= 0 && (DateTime.UtcNow - h.LastPong).TotalSeconds < 30)
-                return " (" + Math.Round(h.PingMs) + " ms)";
+                return " (" + Math.Round(h.PingMs) + " ms" + (h.Route == "relay" ? ", relay)" : ")");
+            if (h.Via == Transport.Cloud && h.Route == "relay")
+                return " (relay)"; // no direct link: everything goes round by the online lobby
             if (AnswersPing(h) && h.FirstPing != DateTime.MinValue && (DateTime.UtcNow - h.FirstPing).TotalSeconds >= 3)
                 return " (connecting...)";
             return "";
@@ -524,6 +526,7 @@ namespace SteamBridge
             {
                 cloud.MyName = MyName;
                 cloud.NameOf = PeerName;
+                cloud.Wake = wake;
                 cloud.Start(keepRunning);
                 PublishCloud(); // listed at once (with no rooms until this PC's server answers)
             }
@@ -620,7 +623,9 @@ namespace SteamBridge
                     if (cloud != null)
                         while (cloud.Inbox.TryDequeue(out var m))
                         {
-                            if (lan == null || !lan.HasPeer(m.Item1))
+                            // (a match packet over the direct link: the rest still goes the way it went, in its order)
+                            bool matchOnly = m.Item2[0] == Udp && via.TryGetValue(m.Item1, out var was) && was == Transport.Steam;
+                            if (!matchOnly && (lan == null || !lan.HasPeer(m.Item1)))
                                 via[m.Item1] = Transport.Cloud;
                             if (m.Item2.Length >= 4 && m.Item2[0] == Udp)
                                 HandleUdp(m.Item1, m.Item2, m.Item2.Length);
@@ -633,12 +638,69 @@ namespace SteamBridge
                 lock (Steam.Lock)
                     ModTick(); // a room host's own mods (ModShare.cs)
                 ReadLoopback();
+                bool playing = WatchPaths();
+                FineTimer.Set(playing);
+                int wait = playing ? 2 : cloud != null || lan != null ? 5 : 15;
                 if (lan != null)
-                    lan.Signal.WaitOne(5);
+                    WaitHandle.WaitAny(new WaitHandle[] { lan.Signal, wake }, wait);
                 else
-                    Thread.Sleep(cloud != null ? 5 : 15);
+                    wake.WaitOne(wait);
             }
+            FineTimer.Set(false);
             Shutdown();
+        }
+
+        // the way of the match packets to each PC this one plays with (MatchPath.cs). True while a match is played
+        readonly AutoResetEvent wake = new AutoResetEvent(false);
+        readonly ConcurrentDictionary<ulong, MatchPath> paths = new ConcurrentDictionary<ulong, MatchPath>();
+        const byte Echo = 20, EchoBack = 21; // Steam's channel 1, [type][3 unused][ticks i64]; older versions pass over them
+        DateTime nextPaths;
+        bool matchOn;
+        bool WatchPaths()
+        {
+            var now = DateTime.UtcNow;
+            if (now < nextPaths)
+                return matchOn;
+            nextPaths = now.AddMilliseconds(100);
+            matchOn = false;
+            foreach (var kv in paths)
+            {
+                var p = kv.Value;
+                if ((now - p.LastPacket).TotalSeconds > 10)
+                {
+                    paths.TryRemove(kv.Key, out _);
+                    continue;
+                }
+                matchOn = true;
+                var t = TransportFor(kv.Key);
+                if (loopback || cloud == null || t == Transport.Lan)
+                    continue;
+                if (now >= p.NextEcho)
+                {
+                    p.NextEcho = now.AddMilliseconds(500);
+                    cloud.Playing(kv.Key);
+                    if (t == Transport.Steam)
+                        SendEcho(kv.Key, Echo, p.Steam.Next(), 0);
+                }
+                if (t != Transport.Steam)
+                    continue;
+                double direct = cloud.DirectScore(kv.Key), steamScore = p.Steam.Score;
+                if (p.Choose(direct, now))
+                    log("Match packets to " + PeerName(kv.Key) + " go " + (p.Direct ? "over the direct link" : "through Steam") + " now (direct " +
+                        Score(direct) + ", Steam " + Score(steamScore) + ").");
+            }
+            return matchOn;
+        }
+        static string Score(double s) => s < 0 ? "no answer" : Math.Round(s) + " ms";
+
+        void SendEcho(ulong peer, byte type, byte[] ticks, int at)
+        {
+            var m = new byte[12];
+            m[0] = type;
+            Buffer.BlockCopy(ticks, at, m, 4, 8);
+            lock (Steam.Lock)
+                if (steam != null)
+                    Native.SteamAPI_ISteamNetworking_SendP2PPacket(steam.Networking, peer, m, (uint)m.Length, 0, 1);
         }
 
         // this PC's server, over HTTP: each answer is fetched outside Steam.Lock and applied under it
@@ -1341,6 +1403,17 @@ namespace SteamBridge
                     break;
                 if (lan == null || !lan.HasPeer(ufrom))
                     via[ufrom] = Transport.Steam;
+                if (usize == 12 && p2pBuf[0] == Echo)
+                {
+                    SendEcho(ufrom, EchoBack, p2pBuf, 4);
+                    continue;
+                }
+                if (usize == 12 && p2pBuf[0] == EchoBack)
+                {
+                    if (paths.TryGetValue(ufrom, out var path))
+                        path.Steam.Answer(BitConverter.ToInt64(p2pBuf, 4));
+                    continue;
+                }
                 HandleUdp(ufrom, p2pBuf, (int)usize);
             }
             while (Native.SteamAPI_ISteamNetworking_IsP2PPacketAvailable(steam.Networking, out uint size, 0))
@@ -2044,6 +2117,8 @@ namespace SteamBridge
                 udpLoop.Enqueue(Tuple.Create(peer == LoopHostSide ? MyID : LoopHostSide, msg));
                 return;
             }
+            var path = paths.GetOrAdd(peer, _ => new MatchPath());
+            path.LastPacket = DateTime.UtcNow;
             var t = TransportFor(peer);
             if (t == Transport.Lan && lan != null)
             {
@@ -2055,6 +2130,8 @@ namespace SteamBridge
                 cloud.Send(peer, msg, msg.Length > UnreliableMax);
                 return;
             }
+            if (path.Direct && msg.Length <= UnreliableMax && cloud != null && cloud.SendDirectOnly(peer, msg) && !cloud.DirectQuiet(peer))
+                return;
             lock (Steam.Lock)
             {
                 if (steam == null)
