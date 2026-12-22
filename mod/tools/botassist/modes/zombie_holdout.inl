@@ -23,6 +23,7 @@ static const float HOLD_PLACE_GAP = 72.0f; // between two places of a spot (crow
 static const float HOLD_PLACE_STEP = 32.0f, HOLD_PLACE_INSET = 16.0f;
 static const int HOLD_PLACES_MAX = 12;
 static const int HOLD_STUCK = 4; // times in a row stuck near its place, the world in the way: the place is out
+static const int HOLD_FALLS = 3; // climbs in a row that ended back at the foot of the ladder: the place is out
 
 struct HoldSpot
 {
@@ -376,9 +377,10 @@ static bool HoldWalk(void* bot, BotState& st, float viewYaw, V3 place, float spe
     float moveYaw = WalkYaw(bot, me, YawOf(wp - me), 40.0f);
     if (blocked)
         *blocked = HoldZombieAhead(bot, me, moveYaw);
-    if (blocked && *blocked)
+    if (blocked && *blocked && F<int>(Vars(bot), EV_MOVETYPE) != MOVETYPE_FLY)
     {
         fwd = side = 0;
+        buttons &= ~IN_JUMP;
         return true;
     }
     if (DropAhead(bot, me, moveYaw, 72.0f, HURT_DROP_MAX))
@@ -492,9 +494,14 @@ static bool HoldoutMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     V3 me = Origin(bot);
     V3 place = s.stand[h.place % s.stand.size()];
     float d = Len2D(place - me);
-    if (d < 48.0f && fabsf(place.z - me.z) < 64.0f)
+    if (d < 48.0f && fabsf(place.z - me.z) < 64.0f && F<int>(Vars(bot), EV_MOVETYPE) != MOVETYPE_FLY /* not on a ladder yet */)
     {
-        fwd = side = 0; // holding: the stock AI aims and shoots
+        // holding: the stock AI aims and shoots. Not its jumps: it wants to walk, finds itself in the same place and jumps
+        // to get unstuck (play data of 2026-12-20: 70 % of the time bots held a place they were hopping on it, a third of
+        // it in the air, missing)
+        fwd = side = 0;
+        buttons &= ~IN_JUMP;
+        st.climbFails = 0;
         return true;
     }
     // inside its spot: no running (it may be shooting)
@@ -502,8 +509,10 @@ static bool HoldoutMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     bool blocked = false;
     if (!HoldWalk(bot, st, viewYaw, place, speed, fwd, side, buttons, Len2D(s.at - me) < HOLD_RADIUS ? nullptr : &blocked))
         return false;
-    if (st.navStuck >= HOLD_STUCK && d < HOLD_RADIUS + 200.0f && !PlayerInTheWay(bot, me, place))
+    bool falls = st.climbFails >= HOLD_FALLS; // it keeps falling off the ladder there
+    if (falls || (st.navStuck >= HOLD_STUCK && d < HOLD_RADIUS + 200.0f && !PlayerInTheWay(bot, me, place)))
     {
+        st.climbFails = 0;
         // (NavProgress: 1.5 s each without moving 64 u) the world's in the way: that place is out for the map
         int i = h.place % (int)s.stand.size(), was = h.spot;
         g_holdSpots[was].bad[i] = 1;

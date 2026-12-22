@@ -285,6 +285,7 @@ static bool ZombieFleeMove(void* bot, BotState& st, float viewYaw, float range, 
         if (!safe)
         {
             fwd = side = 0;
+            buttons &= ~IN_JUMP;
             return true;
         }
     }

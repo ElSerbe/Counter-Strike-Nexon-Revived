@@ -65,6 +65,8 @@ struct WtBot
     float holdUntil = 0, postUntil = 0, pickAt = 0, waited = 0, frameAt = 0, sweepAt = 0, sweep = 0, drawAt = 0;
     int posts = 0;
     float viewYaw = 0, viewPitch = 0, viewAt = -100;
+    V3 idleAt = { 0, 0, 0 }, goTo = { 0, 0, 0 }; // WtIdle: where it has been standing, since; on its way out of there till
+    float idleSince = -1, goUntil = 0, goTry = 0;
     GdmBot walk;
 };
 static std::map<void*, WtBot> g_wtBots;
@@ -537,6 +539,62 @@ static void WtWalk(void* bot, BotState& st, WtBot& b, V3 me, float now, const Wt
     GdmWalk(bot, st, b.walk, me, now, m.yaw, m.way, m.drop, yaw, no, fwd, side, buttons);
 }
 
+// The deathmatches: the game's AI sends its bots to hide in corners for up to 40 s, also where nobody comes by (play data of
+// 2026-12-21, de_inferno and de_mirage in Team Deathmatch: "they get stuck camping places that no one goes"). There's
+// nothing to guard in those modes: WT_IDLE s in one place without a fight, and it goes where the nearest enemy was.
+static const float WT_IDLE = 6.0f, WT_IDLE_AREA = 70.0f, WT_GO_TIME = 15.0f;
+static bool WtIdle(void* bot, BotState& st, WtBot& b, V3 me, int team, float now, WtMove& m)
+{
+    if (now < b.foughtAt + 3.0f && now >= b.foughtAt)
+    {
+        b.idleSince = -1;
+        b.goUntil = 0;
+        return false;
+    }
+    if (now >= b.goUntil || b.goUntil - now > WT_GO_TIME + 1.0f)
+    {
+        b.goUntil = 0;
+        if (b.idleSince < 0 || now < b.idleSince || Len(me - b.idleAt) > WT_IDLE_AREA)
+        {
+            b.idleAt = me;
+            b.idleSince = now;
+            return false;
+        }
+        if (now - b.idleSince < WT_IDLE * b.scale || (now < b.goTry && b.goTry - now < 5.0f))
+            return false;
+        b.goTry = now + 2.0f;
+        void* enemy = nullptr;
+        float best = 1e9f;
+        ForEntitiesNear(me, 1e6f, [&](void* e) {
+            if (WtEnemies(bot, e, team) && Len(Origin(e) - me) < best)
+                best = Len(Origin(e) - me), enemy = e;
+        });
+        std::vector<V3> path;
+        if (!enemy || !FindPath(me, Origin(enemy), path) || path.size() < 2)
+            return false;
+        b.goTo = Origin(enemy);
+        b.goUntil = now + WT_GO_TIME;
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("fight by weapon: bot %d stood %.0f s at (%.0f %.0f %.0f) with nobody around: goes to (%.0f %.0f %.0f), %.0f u away",
+                st.slot, now - b.idleSince, me.x, me.y, me.z, b.goTo.x, b.goTo.y, b.goTo.z, best);
+        b.idleSince = -1;
+    }
+    V3 wp;
+    if (Len(b.goTo - me) < 200.0f || st.navStuck >= 4 || !NextWaypoint(bot, st, me, b.goTo, 60.0f, wp))
+    {
+        b.goUntil = 0;
+        b.goTry = now + 3.0f;
+        return false;
+    }
+    m.still = m.duck = false;
+    m.drop = ZCON_FREE_DROP;
+    m.way = m.yaw = YawOf(wp - me);
+    if (me.z - 4.0f - wp.z > m.drop)
+        m.drop = min(me.z - 4.0f - wp.z, HURT_DROP_MAX);
+    return true;
+}
+
 // modes 0-7 with the game's own AI. true: the view is this file's too
 static bool WtStep(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons, unsigned char msec)
 {
@@ -574,11 +632,14 @@ static bool WtStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         WtWalk(bot, st, b, me, now, m, aim[1], fwd, side, buttons);
         return false;
     }
-    if (kind != WT_SNIPER && kind != WT_MG)
-        return release(); // the game's AI goes after whom it lost, or around the map
     V3 look;
     bool looking = false;
-    if (now >= b.foughtAt && now - b.foughtAt < b.keep && b.enemy && Alive(b.enemy))
+    if (kind != WT_SNIPER && kind != WT_MG)
+    {
+        if (!WtRespawnMode() || !WtIdle(bot, st, b, me, team, now, m))
+            return release(); // the game's AI goes after whom it lost, or around the map
+    }
+    else if (now >= b.foughtAt && now - b.foughtAt < b.keep && b.enemy && Alive(b.enemy))
     {
         look = b.enemyAt + V3{ 0, 0, 14 }; // where it lost him: he'll lean out again
         looking = m.still = true;

@@ -1358,6 +1358,7 @@ struct NavLadder
     V3 lo, hi;
     int bottom = -1, top = -1;
     V3 bottomPoint{}, topPoint{};
+    int fails = 0; // climbs up in a row that ended back down (LadderClimbEnd)
 };
 static std::vector<NavLadder> g_ladders;
 
@@ -1520,6 +1521,9 @@ static void BuildLinkAreas()
 // has no floor yet is looked at again every 20 s (built later)
 static float g_laddersRetry = 0;
 static int g_laddersIdleRetries = 0, g_laddersLinked = 0; // retries that linked nothing new (a map's ladder that never links)
+
+// a ladder bots keep falling off costs more each time, so another way goes first; it stays a way when it's the only one
+static float LadderFailCost(const NavLadder& l) { return l.fails < 3 ? 0.0f : 500.0f * (l.fails < 8 ? l.fails - 2 : 6); }
 
 static void BuildLadders()
 {
@@ -1770,7 +1774,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             int nb = l.bottom == cur ? l.top : l.top == cur ? l.bottom : -1;
             if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                 continue;
-            float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
+            float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + LadderFailCost(l) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                       PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
             if (c < cost[nb])
             {
@@ -1930,6 +1934,10 @@ struct BotState
     float runupUntil = 0;        // backing off for a run-up before a long jump
     bool climbUp = false;
     float climbSince = 0;
+    int climbTry = -1;           // LadderClimbEnd: the ladder it was last going up, when; how many climbs in a row failed
+    float climbTryAt = -100;
+    int climbFails = 0;
+    V3 routeGoal{};              // modes/zombie_route.inl: where the human it goes up to was last
     float ladderWaitSince = -1, ladderWaitLast = -100; // LadderQueueWait: waiting for its turn at a ladder since
     float ladderWaitUntil = 0;   // waiting: no repath, not stuck (NextWaypoint, NavProgress)
     int ladderSkip = -1;         // a ladder it gave up waiting for: taken without waiting till ladderSkipUntil
@@ -8324,6 +8332,37 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
 
 #include "ladder_exits_move.inl" // off a ladder halfway: LadderExitStep
 
+// how a climb up a ladder ended, once the bot stands somewhere again: at its top, or back down (it fell, or was knocked off)
+static void LadderClimbEnd(BotState& st, V3 feet, bool onLadder, bool grounded, float now)
+{
+    if (st.climbTry < 0)
+        return;
+    if (st.climbTry >= (int)g_ladders.size() || now < st.climbTryAt || now - st.climbTryAt > 4.0f)
+    {
+        st.climbTry = -1;
+        return;
+    }
+    if (onLadder || !grounded || now - st.climbTryAt < 0.15f)
+        return;
+    NavLadder& l = g_ladders[st.climbTry];
+    int ladder = st.climbTry;
+    st.climbTry = -1;
+    if (feet.z > l.topPoint.z - 40.0f)
+    {
+        l.fails = st.climbFails = 0;
+        return;
+    }
+    if (Len2D(feet - l.bottomPoint) > 300.0f)
+        return; // a new life somewhere else
+    l.fails++;
+    st.climbFails++;
+    st.nextRepath = 0;
+    static int reports = 0;
+    if (reports++ < 60)
+        Log("bot %d fell off ladder %d: stands %.0f u under its top at (%.0f %.0f %.0f) (%d in a row there, %d of its own)", st.slot,
+            ladder, l.topPoint.z - feet.z, feet.x, feet.y, feet.z, l.fails, st.climbFails);
+}
+
 static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
 {
     unsigned char* v = Vars(bot);
@@ -8332,6 +8371,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     bool onLadder = F<int>(v, NAV_EV_MOVETYPE) == NAV_MOVETYPE_FLY;
     if (now - st.jumpAt > 0.1f && now - st.jumpAt < 0.5f && !onLadder)
         buttons |= IN_DUCK; // tucked legs: a crouch jump
+    LadderClimbEnd(st, Origin(bot) - V3{ 0, 0, (flags & FL_DUCKING) ? 18.0f : 36.0f }, onLadder, (flags & FL_ONGROUND) != 0, now);
     // landed after a jump along a link: well below where it leads, it fell short (from LINK_JUMP_FAILS on, other ways first)
     if (st.jumpLink >= 0 && (((flags & FL_ONGROUND) && now - st.jumpAt > 0.25f) || now - st.jumpAt > 3.0f || now < st.jumpAt))
     {
@@ -8496,10 +8536,19 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             Log("bot %d keeps climbing ladder %d %s to its end (its waypoint had moved off it)", st.slot, st.climbLadder,
                 st.climbUp ? "up" : "down");
     }
-    if (flag > 0 && flag <= (int)g_ladders.size() && fabsf(feet.z - wp.z) > 24.0f)
+    // (still on it in the last 24 u of the climb: over the lip first. The bot was let go there, with the keys and the view of
+    // the game's AI: it hung at the top or fell all the way, again and again. Play data of 2026-12-20: 9 bots did that for
+    // 19 minutes at one ladder of zm_forbidden)
+    bool overLip = onLadder && st.climbing && st.climbUp && st.climbLadder == flag - 1 && feet.z >= wp.z - 24.0f && feet.z < wp.z + 60.0f;
+    if (flag > 0 && flag <= (int)g_ladders.size() && (overLip || fabsf(feet.z - wp.z) > 24.0f))
     {
         const NavLadder& l = g_ladders[flag - 1];
-        bool up = wp.z > feet.z;
+        bool up = overLip || wp.z > feet.z;
+        if (up && onLadder && !toExit && feet.z > l.bottomPoint.z + 48.0f)
+        {
+            st.climbTry = flag - 1;
+            st.climbTryAt = now;
+        }
         V3 mid{ (l.lo.x + l.hi.x) * 0.5f, (l.lo.y + l.hi.y) * 0.5f, pos.z };
         float dx = pos.x < l.lo.x ? l.lo.x - pos.x : pos.x > l.hi.x ? pos.x - l.hi.x : 0.0f;
         float dy = pos.y < l.lo.y ? l.lo.y - pos.y : pos.y > l.hi.y ? pos.y - l.hi.y : 0.0f;
@@ -8548,7 +8597,10 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         {
             if (up && feet.z > l.hi.z - 24.0f)
             {
-                yaw = YawOf(wp - pos); // at the top: over the lip
+                // at the top: over the lip, straight across it when its floor is behind the ladder (towards a point to the
+                // side the body caught on the opening's edge: zm_forbidden's window)
+                bool behind = -((wp.x - mid.x) * face.x + (wp.y - mid.y) * face.y) > halfThin + 8.0f;
+                yaw = behind ? YawOf(V3{ -face.x, -face.y, 0 }) : YawOf(wp - pos);
                 pitch = -40.0f;
             }
             else
@@ -8603,6 +8655,17 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         }
         buttons &= ~(IN_JUMP | IN_DUCK);
         st.duckUntil = 0;
+        if (overLip)
+        {
+            // a low opening at the top (zm_forbidden's window, 52 u high, under a ceiling): through it crouched
+            TraceResult tr;
+            float head = (flags & FL_DUCKING) ? 18.0f : 36.0f;
+            if (!Trace(pos + V3{ 0, 0, head - 4.0f }, V3{ pos.x, pos.y, max(feet.z, wp.z) + 74.0f }, bot, 1, tr))
+            {
+                buttons |= IN_DUCK;
+                st.duckUntil = now + 0.6f;
+            }
+        }
         static int reports = 0, reportLevel = -1;
         if (reportLevel != g_nav.level)
             reportLevel = g_nav.level, reports = 0;
@@ -8791,6 +8854,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 
 #include "modes/zombie_skills.inl" // zombie bots use their class's skills (every PvP zombie mode but Darkness)
 #include "modes/zombie_pile.inl" // ...and climb on each other to a human they can't reach (human_ladder.inl: the moves)
+#include "modes/zombie_route.inl" // ...or take the ladder that leads up to him
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "knife_fight.inl" // modes 0-7: at the enemy with the knife in a Knife match or with no gun left
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
@@ -9145,7 +9209,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
-                if (!scenario && !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) && ZombieBombMode(GameMode()))
+                if (!scenario && !ZombieRouteStep(fakeclient, st, aim[1], fwd, side, buttons) && // modes/zombie_route.inl: up the ladder to a human
+                    !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) && ZombieBombMode(GameMode()))
                     ZombieBombStep(fakeclient, st, v, aim, fwd, side, buttons);
                 if (monsters)
                 {
@@ -9236,6 +9301,19 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         {
             fwd = side = up = 0;
             buttons = 0;
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    // on a ladder the game moves a player by the keys held, not by the speeds: the ones of the move decided here, not the
+    // game's AI's (it held "back" or a side key in half of the climbs of the play data, and the bot went down or stayed)
+    __try
+    {
+        if (cfg.enabled && fakeclient && g_edictToVars >= 0 && dbg && F<int>(Vars(fakeclient), NAV_EV_MOVETYPE) == NAV_MOVETYPE_FLY)
+        {
+            buttons &= ~(IN_FORWARD | IN_BACK | IN_MOVELEFT | IN_MOVERIGHT);
+            buttons |= (fwd > 20.0f ? IN_FORWARD : fwd < -20.0f ? IN_BACK : 0) | (side > 20.0f ? IN_MOVERIGHT : side < -20.0f ? IN_MOVELEFT : 0);
         }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
