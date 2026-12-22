@@ -168,7 +168,7 @@ index c9e37eb..08cde83 100644
  		{
  			Load(pPath, pLabelParams, pSeparatorParams, pConverterParams, pLineReaderParams);
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..0b2e9d0 100644
+index e96eb5f..d541153 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -258,7 +258,7 @@ index e96eb5f..0b2e9d0 100644
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
 +// most medals (points) an account can hold (the user, 2026-12-05)
-+#define USER_POINTS_MAX 10000
++#define USER_POINTS_MAX 100000
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
@@ -10220,7 +10220,7 @@ index 3774259..0b28e49 100644
  	ItemBox* GetItemBoxByItemId(int itemId);
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
-index 0000000..451b833
+index 0000000..529b0aa
 --- /dev/null
 +++ b/src/manager/medalmanager.cpp
 @@ -0,0 +1,598 @@
@@ -10464,7 +10464,7 @@ index 0000000..451b833
 +void CMedalManager::AddReportedStats(int userID, CGameMatch* match, const map<string, long long>& add,
 +	const map<string, long long>& best)
 +{
-+	if (!match || !g_UserManager.GetUserById(userID))
++	if (!match || !g_UserManager.GetUserById(userID) || match->Endless()) // ("Endless rounds" gives nothing)
 +		return;
 +	vector<UserCounter_s> sums, records;
 +	for (auto& c : add)
@@ -21712,10 +21712,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..5b34bc4
+index 0000000..2d3e8f9
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1800 @@
+@@ -0,0 +1,1888 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -21821,6 +21821,11 @@ index 0000000..5b34bc4
 +		m_Medals.maxKillMedals = medals.value("MaxKillMedals", 0);
 +		m_Medals.levelUpPerLevel = medals.value("LevelUpPerLevel", 3);
 +		m_Medals.cheatPenalty = min(100, max(0, medals.value("CheatPenalty", 60)));
++		m_Medals.scenarioKillsPerOrderKill = max(1, medals.value("ScenarioKillsPerOrderKill", 10));
++		m_Medals.supplyBoxMedalsPerMatch = medals.value("SupplyBoxMedalsPerMatch", 40);
++		json bonus = cfg.value("OrderBonus", json::object());
++		m_BonusEvery = max(1, bonus.value("Every", 5));
++		m_BonusDecoders = max(0, bonus.value("Decoders", 5));
 +		json telemetry = cfg.value("Telemetry", json::object());
 +		m_Medals.logKills = telemetry.value("LogKills", true);
 +
@@ -22325,6 +22330,12 @@ index 0000000..5b34bc4
 +			if (!result.contains("error"))
 +				result["state"] = BuildState(user); // (the shop shows the new medals, items...)
 +		}
++	}
++	else if (req.method == "POST" && req.path == "/api/orderbonus")
++	{
++		json body = json::parse(req.body, nullptr, false);
++		string period = body.is_object() && body.contains("period") && body["period"].is_string() ? body["period"].get<string>() : "";
++		result = ClaimOrderBonus(user, period, resp.status);
 +	}
 +	else if (req.method == "POST" && req.path == "/api/unlockpass")
 +	{
@@ -23102,7 +23113,73 @@ index 0000000..5b34bc4
 +			{ "resetsIn", periodLength ? max(0, periodStart + periodLength - (int)time(NULL)) : 0 } });
 +	}
 +
++	state["orderBonus"] = { { "daily", OrderBonusJson("Daily", progress) }, { "challenge", OrderBonusJson("Challenge", progress) } };
++
 +	return state;
++}
++
++// The bonuses claimed are kept as an order's progress, with an id of their own: -1 the daily orders' (a new day starts
++// again), -2 the challenge book's
++static int OrderBonusID(const string& period)
++{
++	return period == "Daily" ? -1 : -2;
++}
++
++json CWarbondManager::OrderBonusJson(const string& period, const vector<OrderProgress_s>& progress)
++{
++	int start = CurrentPeriodStart(period), done = 0, claimed = 0;
++	for (auto& p : progress)
++	{
++		if (p.periodStart != start)
++			continue;
++		if (p.orderID == OrderBonusID(period))
++			claimed = p.progress;
++		else if (p.completed)
++			for (auto& o : m_Orders)
++				done += o.id == p.orderID && o.period == period;
++	}
++	int total = 0;
++	for (auto& o : m_Orders)
++		total += o.period == period;
++	return { { "every", m_BonusEvery }, { "decoders", m_BonusDecoders }, { "done", done }, { "claimed", claimed },
++		{ "total", total / m_BonusEvery }, { "ready", max(0, done / m_BonusEvery - claimed) } };
++}
++
++json CWarbondManager::ClaimOrderBonus(IUser* user, const string& period, int& status)
++{
++	auto fail = [&](int code, const char* message)
++	{
++		status = code;
++		return json{ { "error", message } };
++	};
++	if (period != "Daily" && period != "Challenge")
++		return fail(400, "Invalid request.");
++	vector<OrderProgress_s> progress;
++	g_UserDatabase.GetOrderProgress(user->GetID(), progress);
++	json bonus = OrderBonusJson(period, progress);
++	if (bonus["ready"].get<int>() <= 0)
++		return fail(409, period == "Daily" ? "Finish more daily orders first." : "Finish more challenges first.");
++
++	map<string, int> got;
++	for (int i = 0; i < m_BonusDecoders; i++)
++	{
++		string name = g_MissionManager.RandomDecoder(user, 100, period == "Daily" ? "daily order bonus" : "challenge bonus");
++		if (name.empty())
++			break;
++		got[name]++;
++	}
++	if (got.empty())
++		return fail(409, "Your inventory is full. Make room and claim it again.");
++	int claimed = bonus["claimed"].get<int>() + 1;
++	g_UserDatabase.SetOrderProgress(user->GetID(), { OrderBonusID(period), CurrentPeriodStart(period), claimed, false });
++	string text;
++	for (auto& g : got)
++		text += (text.empty() ? "" : ", ") + (g.second > 1 ? va("%dx ", g.second) : string()) + g.first;
++	g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Bonus: " + text + " (Inventory > Decoder)");
++	Logger().Info("WarbondManager: user %d claimed the %s bonus %d: %s\n", user->GetID(), period.c_str(), claimed, text.c_str());
++	json out = BuildState(user);
++	out["got"] = text;
++	return out;
 +}
 +
 +json CWarbondManager::Unlock(IUser* user, int warbondID, int itemID, int quantity, int& status, int again)
@@ -23318,12 +23395,24 @@ index 0000000..5b34bc4
 +
 +/**
 + * Advances daily/weekly orders and permanent challenges with what just happened. Order types:
-+ *   Matches, Wins, Kills, TopPlayer (finished 1st), Unlocks (battle pass items), LevelUps: add up
++ *   Matches, Wins, Kills, MonsterKills (scenario modes), TopPlayer (finished 1st), Unlocks (battle pass items), LevelUps: add up
 + *   BestKills (kills in one match), Level (level reached), TotalUnlocks: the best value counts
 + * gameMode -1: not a match event (only orders without "GameModes" apply).
 + */
-+void CWarbondManager::AdvanceOrders(IUser* user, int gameMode, const map<string, int>& events)
++void CWarbondManager::AdvanceOrders(IUser* user, int gameMode, const map<string, int>& matchEvents)
 +{
++	// A scenario match has a thousand monsters and more, each one a kill: one match finished nearly every "Get N kills"
++	// order and challenge, thousands of medals (the user, 2026-12-22). There ten monsters count as one kill; the
++	// orders about monsters have their own type, MonsterKills
++	map<string, int> events = matchEvents;
++	if (IsScenarioMode(gameMode))
++	{
++		events["MonsterKills"] = events["Kills"];
++		for (const char* kills : { "Kills", "BestKills" })
++			if (events.count(kills))
++				events[kills] /= m_Medals.scenarioKillsPerOrderKill;
++	}
++
 +	static const set<string> bestValue = { "BestKills", "Level", "TotalUnlocks" };
 +
 +	vector<OrderProgress_s> progress;
@@ -23373,24 +23462,23 @@ index 0000000..5b34bc4
 +				va("%s complete: %s (%s)", o.period == "Challenge" ? "Challenge" : "Order", o.text.c_str(), reward.c_str()));
 +			if (o.tickets)
 +				g_BingoManager.GiveTickets(user, o.tickets, NULL);
-+			// statistics for the medals: orders done, weekly ones, days with every daily order done
++			// statistics for the medals: orders done, weekly ones, days with 12 daily orders done
 +			g_MedalManager.AddCounter(user, "OrdersDone", 1);
 +			if (o.period == "Weekly")
 +				g_MedalManager.AddCounter(user, "WeeklyOrdersDone", 1);
 +			if (o.period == "Daily")
 +			{
-+				bool allDaily = true;
++				// (12 of them, as many as there were before the ten of 2026-12-22)
++				int doneToday = 1;
 +				for (auto& other : m_Orders)
 +				{
 +					if (other.period != "Daily" || other.id == o.id)
 +						continue;
-+					bool done = false;
 +					for (auto& p : progress)
 +						if (p.orderID == other.id && p.periodStart == periodStart && p.completed)
-+							done = true;
-+					allDaily &= done;
++							doneToday++;
 +				}
-+				if (allDaily)
++				if (doneToday == 12)
 +					g_MedalManager.AddCounter(user, "PerfectDays", 1);
 +			}
 +		}
@@ -23518,10 +23606,10 @@ index 0000000..5b34bc4
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..1885806
+index 0000000..9b26951
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,144 @@
+@@ -0,0 +1,151 @@
 +#pragma once
 +
 +#include <string>
@@ -23589,6 +23677,8 @@ index 0000000..1885806
 +	float matchMultiplier = 1.0f; // a finished match's medals (match + win + kills) times this
 +	int maxKillMedals = 0; // 0: no limit
 +	int levelUpPerLevel = 3; // medals for reaching level N: N x this
++	int scenarioKillsPerOrderKill = 10; // the orders' and challenges' "Kills": this many scenario monsters are one
++	int supplyBoxMedalsPerMatch = 40; // the most medals one match's Scenario supply boxes give (-1: no limit)
 +	bool logKills = true; // telemetry: log every kill event and each player's match summary
 +	int cheatPenalty = 60; // % of a match's medals (match, orders, level-ups) lost when sv_cheats was on in it
 +};
@@ -23603,6 +23693,7 @@ index 0000000..1885806
 +
 +	virtual int OnMatchResult(IUser* user, int gameMode, int kills, int headshots, bool won, bool topPlayer, int roundWins = 0);
 +	bool IsScenarioMode(int gameMode) const;
++	int SupplyBoxMedalsPerMatch() const { return m_Medals.supplyBoxMedalsPerMatch; }
 +	// the orders' progress from a match's events (Matches, Wins, Kills, Headshots...); also for a player leaving early
 +	void AdvanceOrders(IUser* user, int gameMode, const std::map<std::string, int>& events);
 +	bool LogKills() const { return m_Medals.logKills; }
@@ -23637,6 +23728,10 @@ index 0000000..1885806
 +	nlohmann::json Unlock(IUser* user, int warbondID, int itemID, int quantity, int& status, int again = 0);
 +	std::map<int, int> GoodCopies(IUser* user);
 +	static int AgainCost(int cost, int itemID, const std::map<int, int>& copies);
++	// every 5 daily orders done (each day) or challenges done (once): random decoders to claim (Warbonds.json OrderBonus)
++	nlohmann::json OrderBonusJson(const std::string& period, const std::vector<struct OrderProgress_s>& progress);
++	nlohmann::json ClaimOrderBonus(IUser* user, const std::string& period, int& status);
++	int m_BonusEvery = 5, m_BonusDecoders = 5;
 +	nlohmann::json UnlockPass(IUser* user, int warbondID, int& status);
 +	nlohmann::json UnlockPage(IUser* user, int warbondID, int page, int total, int& status);
 +	nlohmann::json RoomBotsApi(IUser* user, const WebRequest& req, int& status);
@@ -25090,7 +25185,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..371b161 100644
+index 65418d8..373aa94 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -25217,7 +25312,7 @@ index 65418d8..371b161 100644
  		return;
  
 +	// offline build: "Endless rounds": the kills are counted for the scoreboard, but nothing is given for them
-+	// (no medals, missions, family achievements, event letters or the decoder every 100 kills; see OnGameMatchEnd)
++	// (no medals, missions, family achievements, event letters or the decoder every 500 kills; see OnGameMatchEnd)
 +	if (Endless())
 +	{
 +		if (killEvent.killerUserID != killEvent.victimUserID)
@@ -25238,14 +25333,20 @@ index 65418d8..371b161 100644
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -315,23 +398,79 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -310,28 +393,84 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+ 	}
+ 
+ 	// TODO: rewrite
+-	// random gachapon item for each 100 kills
++	// random gachapon item for each 500 kills
+ 	CUserCharacterExtended character = {};
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
 -	character.killsToGetGachaponItem--;
 -	if (character.killsToGetGachaponItem <= 0)
-+	// offline build: kills counted in points, 1100 for a decoder: a kill is 11 (100 kills), in Zombie Scenario and Human
-+	// Scenario 4 (275 kills; the user, 2026-12-11). Stored as 10000 + the points left; a value up to 100 is the old
++	// offline build: kills counted in points, 5500 for a decoder: a kill is 11 (500 kills; 100 until 2026-12-22, the user),
++	// in Zombie Scenario and Human Scenario 4 (1375 kills; the user, 2026-12-11: 2.75 times as many). Stored as 10000 + the points left; a value up to 100 is the old
 +	// count of kills left (x11)
 +	int left = character.killsToGetGachaponItem > 10000 ? character.killsToGetGachaponItem - 10000 :
 +		max(1, min(100, character.killsToGetGachaponItem)) * 11;
@@ -25256,12 +25357,12 @@ index 65418d8..371b161 100644
 +	if (left <= 0)
  	{
 -		character.killsToGetGachaponItem = 100;
--
++		character.killsToGetGachaponItem = 10000 + 5500;
+ 
 -		Randomer rand(1);
 -		int randomIndex = (int)rand();
 -		int randomItemID = randomIndex ? 166 : 5101;
-+		character.killsToGetGachaponItem = 10000 + 1100;
- 
+-
 -		g_PacketManager.SendItemGachapon(user->GetExtendedSocket(), randomIndex);
 -
 -		g_ItemManager.AddItem(user->GetID(), user, randomItemID, 1, 0);
@@ -25286,7 +25387,7 @@ index 65418d8..371b161 100644
 +			{
 +				string name = g_WarbondManager.ItemName(decoder);
 +				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
-+					va("%d kills: %s added to your inventory.", scenario ? 275 : 100, name.empty() ? "a decoder" : name.c_str()));
++					va("%d kills: %s added to your inventory.", scenario ? 1375 : 500, name.empty() ? "a decoder" : name.c_str()));
 +			}
 +		}
  	}
@@ -25505,7 +25606,7 @@ index 65418d8..371b161 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +672,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +672,78 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -25526,6 +25627,16 @@ index 65418d8..371b161 100644
 +	}
 +	else
 +		notice = g_ItemManager.GiveReward(user->GetID(), user, rewardID, 0, true, 0);
++	// and one match's boxes give at most so many medals (Warbonds.json SupplyBoxMedalsPerMatch): the bosses' and minibosses'
++	// 20-30 each made the scenarios the way to thousands of medals (the user, 2026-12-22). Their items go on
++	int cap = g_WarbondManager.SupplyBoxMedalsPerMatch();
++	if (notice.status && cap >= 0 && notice.points > 0)
++	{
++		int keep = min((int)notice.points, max(0, cap - (int)stat->m_DropBoxSummary.points));
++		if (keep < notice.points)
++			user->UpdatePoints(keep - (int)notice.points);
++		notice.points = keep;
++	}
  	if (notice.status)
 -		g_PacketManager.SendUMsgSystemReply(user->GetExtendedSocket(), SystemReply_Red, OBFUSCATE("EVT_SCENARIO_ITEM_POINT_REWARD"), vector<string> {to_string(notice.points)});
 +	{
@@ -25559,7 +25670,7 @@ index 65418d8..371b161 100644
 +			bool first = true;
 +			if (notice.points > 0)
 +			{
-+				msg += "+" + to_string(notice.points) + " GP";
++				msg += "+" + to_string(notice.points) + " medals";
 +				first = false;
 +			}
 +			for (const auto& item : notice.items)
@@ -25576,7 +25687,7 @@ index 65418d8..371b161 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -428,12 +754,104 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -428,12 +764,105 @@ void CGameMatch::OnKiteKill(IUser* user)
  	g_QuestManager.OnKiteKill(stat, this);
  }
  
@@ -25584,7 +25695,8 @@ index 65418d8..371b161 100644
 +// win it, so it gives no rewards: no EXP, medals, orders, missions, mode items, family EXP or achievements
 +bool CGameMatch::Endless()
 +{
-+	return RoomOptionsPage::EndlessMatch(m_pParentRoom, m_nGameMode);
++	m_bWasEndless = m_bWasEndless || RoomOptionsPage::EndlessMatch(m_pParentRoom, m_nGameMode);
++	return m_bWasEndless;
 +}
 +
  void CGameMatch::OnGameMatchEnd()
@@ -25681,7 +25793,7 @@ index 65418d8..371b161 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +950,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +961,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -25689,7 +25801,7 @@ index 65418d8..371b161 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -540,9 +957,33 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +968,33 @@ void CGameMatch::CalculateGameResult()
  
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
@@ -25726,7 +25838,7 @@ index 65418d8..371b161 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1042,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +1053,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -25764,7 +25876,7 @@ index 65418d8..371b161 100644
  		if (stat->m_nPointsEarned > 9999)
  		{
  			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1091,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1102,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -25783,7 +25895,7 @@ index 65418d8..371b161 100644
  }
  
 diff --git a/src/room/gamematch.h b/src/room/gamematch.h
-index 68a4dc7..6876e90 100644
+index 68a4dc7..e68f88c 100644
 --- a/src/room/gamematch.h
 +++ b/src/room/gamematch.h
 @@ -57,6 +57,28 @@ public:
@@ -25833,15 +25945,16 @@ index 68a4dc7..6876e90 100644
  	void OnMosquitoKill(IUser* user);
  	void OnKiteKill(IUser* user);
  
-@@ -91,6 +116,7 @@ public:
+@@ -91,6 +116,8 @@ public:
  	void SetSaveData(const std::vector<unsigned char>& saveData);
  	std::vector<unsigned char>& GetSaveData();
  	void OnHostChanged(IUser* newHost);
++	bool m_bWasEndless = false; // (on at any moment of the match: turning it off before the end doesn't bring the rewards back)
 +	bool Endless(); // offline build: "Endless rounds" on: no rewards (gamematch.cpp)
  	void CalculateFirstPlace();
  	void CalculateGameResult();
  	void ApplyGameResult();
-@@ -102,6 +128,33 @@ public:
+@@ -102,6 +129,33 @@ public:
  
  	int m_nGameMode;
  	int m_nMapID;

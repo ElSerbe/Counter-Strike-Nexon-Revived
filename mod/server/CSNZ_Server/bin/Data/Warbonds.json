@@ -6,7 +6,7 @@
 	// 0 = no limit); reaching level N gives N x LevelUpPerLevel. CheatPenalty: % of the medals lost (match, orders
 	// and level-ups) when sv_cheats was on in the match. MatchMultiplier: a finished match's medals (match + win + kills),
 	// won or lost, times this (2.5 since 1.1.46). ScenarioModes use ScenarioKillsPerMedal as a flat bonus after MatchMultiplier. (200 since 1.1.74: half the kill medals, those modes have many enemies.)
-	"Medals": { "PerMatch": 2, "PerWin": 2, "KillsPerMedal": 6, "ScenarioKillsPerMedal": 200, "ScenarioModes": [15, 17, 28, 39, 59], "MaxKillMedals": 0, "MatchMultiplier": 2.5, "LevelUpPerLevel": 3, "CheatPenalty": 60 },
+	"Medals": { "PerMatch": 2, "PerWin": 2, "KillsPerMedal": 6, "ScenarioKillsPerMedal": 200, "ScenarioKillsPerOrderKill": 10, "SupplyBoxMedalsPerMatch": 40, "ScenarioModes": [15, 17, 28, 39, 59], "MaxKillMedals": 0, "MatchMultiplier": 2.5, "LevelUpPerLevel": 3, "CheatPenalty": 60 },
 
 	// LogKills: kill events and match results in the server log
 	"Telemetry": { "LogKills": true },
@@ -18,6 +18,9 @@
 	// BestKills (kills in one match), Level (level reached), TotalUnlocks count the best value.
 	// Optional "GameModes": [ids] limits an order to those modes. Reward in medals.
 	// (Every order's Reward and Tickets were doubled in v1.1.47.)
+	// MonsterKills: monsters of the scenario modes. For Kills and BestKills, ScenarioKillsPerOrderKill of them are one kill.
+	// OrderBonus: every "Every" daily orders done in a day, and every "Every" challenges, "Decoders" random decoders to claim.
+	"OrderBonus": { "Every": 5, "Decoders": 5 },
 	"Orders": [
 		{"ID": 1, "Period": "Daily", "Text": "Play 3 matches", "Type": "Matches", "Target": 3, "Reward": 20},
 		{"ID": 2, "Period": "Daily", "Text": "Win 2 matches", "Type": "Wins", "Target": 2, "Reward": 20},
@@ -31,6 +34,16 @@
 		{"ID": 10, "Period": "Daily", "Text": "Play 2 Zombie matches", "Type": "Matches", "Target": 2, "Reward": 10, "Tickets": 2, "GameModes": [8, 9, 14, 15, 20, 24, 28, 29, 30, 32, 35, 37, 43, 44, 45, 54, 56, 58]},
 		{"ID": 11, "Period": "Daily", "Text": "Win a Classic match", "Type": "Wins", "Target": 1, "Reward": 30, "GameModes": [0, 3, 6, 42]},
 		{"ID": 12, "Period": "Daily", "Text": "Get 40 kills in Deathmatch modes", "Type": "Kills", "Target": 40, "Reward": 30, "GameModes": [1, 2, 4, 5, 19, 22]},
+		{"ID": 13, "Period": "Daily", "Text": "Get 10 headshots", "Type": "Headshots", "Target": 10, "Reward": 20},
+		{"ID": 14, "Period": "Daily", "Text": "Get 30 headshots", "Type": "Headshots", "Target": 30, "Reward": 40},
+		{"ID": 15, "Period": "Daily", "Text": "Finish first in a match", "Type": "TopPlayer", "Target": 1, "Reward": 30},
+		{"ID": 16, "Period": "Daily", "Text": "Win a scenario match", "Type": "Wins", "Target": 1, "Reward": 30, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 17, "Period": "Daily", "Text": "Kill 300 monsters in the scenario modes", "Type": "MonsterKills", "Target": 300, "Reward": 20, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 18, "Period": "Daily", "Text": "Play a match of Soccer, Beast, Hide and Seek, All Star or Prop Hunt", "Type": "Matches", "Target": 1, "Reward": 30, "GameModes": [16, 27, 37, 40, 49]},
+		{"ID": 19, "Period": "Daily", "Text": "Get 25 kills in Classic modes", "Type": "Kills", "Target": 25, "Reward": 20, "GameModes": [0, 3, 6, 42]},
+		{"ID": 20, "Period": "Daily", "Text": "Get 40 kills in the zombie PvP modes", "Type": "Kills", "Target": 40, "Reward": 30, "GameModes": [8, 9, 14, 20, 24, 29, 30, 32, 35, 37, 43, 44, 45, 54, 56, 58]},
+		{"ID": 21, "Period": "Daily", "Text": "Win 8 Zombie rounds", "Type": "RoundWins", "Target": 8, "Reward": 30, "GameModes": [8, 9, 14, 20, 24, 29, 30, 32, 35, 37, 43, 44, 45, 54, 56, 58]},
+		{"ID": 22, "Period": "Daily", "Text": "Get 15 kills in a single Deathmatch match", "Type": "BestKills", "Target": 15, "Reward": 20, "Tickets": 2, "GameModes": [1, 2, 4, 5, 19, 22]},
 		{"ID": 101, "Period": "Weekly", "Text": "Play 15 matches", "Type": "Matches", "Target": 15, "Reward": 60, "Tickets": 4},
 		{"ID": 102, "Period": "Weekly", "Text": "Win 10 matches", "Type": "Wins", "Target": 10, "Reward": 100},
 		{"ID": 103, "Period": "Weekly", "Text": "Get 300 kills", "Type": "Kills", "Target": 300, "Reward": 120},
@@ -104,7 +117,17 @@
 		{"ID": 1046, "Period": "Challenge", "Group": "Collector", "Text": "Unlock 10 battle pass items", "Type": "TotalUnlocks", "Target": 10, "Reward": 100},
 		{"ID": 1047, "Period": "Challenge", "Group": "Collector", "Text": "Unlock 25 battle pass items", "Type": "TotalUnlocks", "Target": 25, "Reward": 240},
 		{"ID": 1048, "Period": "Challenge", "Group": "Collector", "Text": "Unlock 50 battle pass items", "Type": "TotalUnlocks", "Target": 50, "Reward": 500},
-		{"ID": 1049, "Period": "Challenge", "Group": "Collector", "Text": "Unlock 100 battle pass items", "Type": "TotalUnlocks", "Target": 100, "Reward": 1000}
+		{"ID": 1049, "Period": "Challenge", "Group": "Collector", "Text": "Unlock 100 battle pass items", "Type": "TotalUnlocks", "Target": 100, "Reward": 1000},
+		{"ID": 1050, "Period": "Challenge", "Group": "Combat", "Text": "Get 100 headshots", "Type": "Headshots", "Target": 100, "Reward": 60},
+		{"ID": 1051, "Period": "Challenge", "Group": "Combat", "Text": "Get 500 headshots", "Type": "Headshots", "Target": 500, "Reward": 200},
+		{"ID": 1052, "Period": "Challenge", "Group": "Combat", "Text": "Get 2,500 headshots", "Type": "Headshots", "Target": 2500, "Reward": 600},
+		{"ID": 1053, "Period": "Challenge", "Group": "Victory", "Text": "Finish first in 10 matches", "Type": "TopPlayer", "Target": 10, "Reward": 100},
+		{"ID": 1054, "Period": "Challenge", "Group": "Victory", "Text": "Finish first in 50 matches", "Type": "TopPlayer", "Target": 50, "Reward": 300},
+		{"ID": 1055, "Period": "Challenge", "Group": "Scenario", "Text": "Play 25 scenario matches", "Type": "Matches", "Target": 25, "Reward": 100, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 1056, "Period": "Challenge", "Group": "Scenario", "Text": "Win 25 scenario matches", "Type": "Wins", "Target": 25, "Reward": 200, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 1057, "Period": "Challenge", "Group": "Scenario", "Text": "Win 100 scenario matches", "Type": "Wins", "Target": 100, "Reward": 500, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 1058, "Period": "Challenge", "Group": "Scenario", "Text": "Kill 10,000 monsters in the scenario modes", "Type": "MonsterKills", "Target": 10000, "Reward": 200, "GameModes": [15, 17, 28, 39, 59]},
+		{"ID": 1059, "Period": "Challenge", "Group": "Scenario", "Text": "Kill 50,000 monsters in the scenario modes", "Type": "MonsterKills", "Target": 50000, "Reward": 600, "GameModes": [15, 17, 28, 39, 59]}
 	],
 
 	// Image: promotional art (shop/promo/warbond-<ID>.png, exported from "Art" = [archive:]game path by
@@ -211,19 +234,19 @@
 				] },
 				// every decoder, extremely expensive on purpose: a match gives some 10-40 medals, and 10,000 is the most anyone can hold
 				{ "Unlock": 0, "Title": "Decoders", "Items": [
-					{ "ItemID": 165, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 173, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 396, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 533, "Cost": 1500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 552, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 555, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 576, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 774, "Cost": 1500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 803, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8453, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 872, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 9330, "Cost": 1500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 985, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8310, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8311, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8617, "Cost": 1500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 806, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 955, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 956, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 957, "Cost": 2500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 8097, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8312, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8261, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9184, "Cost": 2500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 9144, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9633, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 9084, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8308, "Cost": 2500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 9707, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 8616, "Cost": 2500, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 871, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 886, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 958, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 975, "Cost": 4000, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 976, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 8309, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 8898, "Name": "Transcendence Decoder E1", "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 9116, "Name": "Transcendence Decoder E2", "Cost": 4000, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 9053, "Name": "All-in-one Transcendence Decoder", "Cost": 4000, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 8293, "Cost": 6000, "Repeatable": true, "Days": 0 }, { "ItemID": 2198, "Cost": 6000, "Repeatable": true, "Days": 0 }, { "ItemID": 2599, "Cost": 6000, "Repeatable": true, "Days": 0 },
-					{ "ItemID": 8292, "Cost": 9000, "Repeatable": true, "Days": 0 }, { "ItemID": 9706, "Cost": 9000, "Repeatable": true, "Days": 0 }
+					{ "ItemID": 165, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 173, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 396, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 533, "Cost": 500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 552, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 555, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 576, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 774, "Cost": 500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 803, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 8453, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 872, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 9330, "Cost": 500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 985, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 8310, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 8311, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 8617, "Cost": 500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 806, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 955, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 956, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 957, "Cost": 900, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8097, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 8312, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 8261, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 9184, "Cost": 900, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9144, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 9633, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 9084, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 8308, "Cost": 900, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9707, "Cost": 900, "Repeatable": true, "Days": 0 }, { "ItemID": 8616, "Cost": 900, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 871, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 886, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 958, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 975, "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 976, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8309, "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 8898, "Name": "Transcendence Decoder E1", "Cost": 1500, "Repeatable": true, "Days": 0 }, { "ItemID": 9116, "Name": "Transcendence Decoder E2", "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 9053, "Name": "All-in-one Transcendence Decoder", "Cost": 1500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8293, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 2198, "Cost": 2500, "Repeatable": true, "Days": 0 }, { "ItemID": 2599, "Cost": 2500, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 8292, "Cost": 4000, "Repeatable": true, "Days": 0 }, { "ItemID": 9706, "Cost": 4000, "Repeatable": true, "Days": 0 }
 				] },
 				{ "Unlock": 0, "Title": "Zombie Disaster Zone", "Items": [
 					{ "ItemID": 9634, "Cost": 3, "Repeatable": true, "Days": 0 }

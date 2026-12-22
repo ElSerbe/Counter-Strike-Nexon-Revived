@@ -8,7 +8,7 @@
 // Orders: a finished daily or weekly order gives one of these Boxes (by Weight) with this Chance in %.
 {
 	"Orders": {
-		"DailyChance": 15,
+		"DailyChance": 8,
 		"WeeklyChance": 40,
 		"Boxes": [ {"Item": 2773, "Weight": 70}, {"Item": 2633, "Weight": 25}, {"Item": 2685, "Weight": 5} ]
 	},

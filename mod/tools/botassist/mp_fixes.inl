@@ -195,7 +195,7 @@ static void* __fastcall ScenarioDropLookupRow(void* self, void* /*edx*/, const i
             if (row->duration > 0)
                 g_lastValidZbsDropDuration = row->duration;
         }
-        if (row->ownerType == 2)
+        if (row->ownerType == 2 || row->ratio >= 100.0f) // (a sure box stays sure with fewer boxes)
         {
             float minGuaranteed = ScenarioDropMinGuaranteed();
             if (row->ratio < minGuaranteed)
@@ -206,7 +206,8 @@ static void* __fastcall ScenarioDropLookupRow(void* self, void* /*edx*/, const i
 }
 
 // Elite miniboss lookup (0x11367a22, called only when CEliteMonsterMgr::IsEliteMonster is true):
-// Guarantee 100% supply box drops for purple elite minibosses (issue #144), route to all human players
+// Supply box drops for purple elite minibosses (issue #144): always with ScenarioSupplyBoxRate 1 or more, below it that
+// share of the time (half by default since 2.0.4: too many boxes), routed to all human players
 // (ownerType = 2, matching bosses so bot kills still credit humans and ownerType == 1 never wastes drops on bots),
 // and backfill count/duration/itemId if ZBS_Elite returned a missing/zero drop row offline.
 static void* __fastcall ScenarioDropLookupEliteRow(void* self, void* /*edx*/, const int* key)
@@ -215,9 +216,9 @@ static void* __fastcall ScenarioDropLookupEliteRow(void* self, void* /*edx*/, co
     if (raw && Readable(raw, sizeof(ZbsDropRow)))
     {
         auto* row = (ZbsDropRow*)raw;
-        float minGuaranteed = ScenarioDropMinGuaranteed();
-        if (row->ratio < minGuaranteed)
-            row->ratio = minGuaranteed;
+        // (the roll: a number up to the divisor under ratio x 100)
+        float rate = cfg.scenarioDropRateMult;
+        row->ratio = rate >= 1.0f ? (std::max)(row->ratio, ScenarioDropMinGuaranteed()) : (float)g_scenarioDropDiv / 100.0f * rate;
         row->ownerType = 2;
         if (row->count == 0)
             row->count = 1;
@@ -230,7 +231,7 @@ static void* __fastcall ScenarioDropLookupEliteRow(void* self, void* /*edx*/, co
         if (!s_loggedElite)
         {
             s_loggedElite = true;
-            Log("Scenario drop boxes: elite miniboss drop guaranteed (key=%d, itemId=%u, count=%u, duration=%us, ratio=%.1f)",
+            Log("Scenario drop boxes: elite miniboss drop row (key=%d, itemId=%u, count=%u, duration=%us, ratio=%.1f)",
                 key ? *key : -1, row->itemId, (unsigned)row->count, (unsigned)row->duration, row->ratio);
         }
     }
@@ -307,7 +308,7 @@ static void FixScenarioDropBoxes(DWORD delta)
 {
     if (cfg.scenarioDropRateMult <= 0.0f)
     {
-        Log("Scenario drop boxes: disabled (ScenarioDropRateMult=%.2f)", cfg.scenarioDropRateMult);
+        Log("Scenario drop boxes: disabled (ScenarioSupplyBoxRate=%.2f)", cfg.scenarioDropRateMult);
         return;
     }
 

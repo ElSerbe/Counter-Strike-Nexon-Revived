@@ -4102,7 +4102,7 @@
    "Name": "Perfectionist",
    "Group": "Missions",
    "Lore": "Reserved for those who won't take a single mission for granted.",
-   "Text": "Complete every daily order on 10 days",
+   "Text": "Complete 12 daily orders in a day, on 10 days",
    "Conditions": [
     {
      "Counter": "PerfectDays",

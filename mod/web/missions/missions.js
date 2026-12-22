@@ -93,6 +93,10 @@
     busy = true;
     try {
       if (body.rift) rift = await api("/api/riftexchange", body);
+      else if (body.orderBonus) {
+        state = await api("/api/orderbonus", { period: body.orderBonus });
+        if (state.got) toast("You got: " + state.got + ". They're in your inventory.", "ok");
+      }
       else data = await api("/api/missions", body);
       if (okText) toast(okText, "ok");
       if (body.action === "claim" || body.action === "claimEvent" || body.action === "claimBonus") state = await api("/api/state");
@@ -354,6 +358,20 @@
   // ---------------------------------------------------------------- orders and challenges (from the shop)
   const tickets = o => (o.tickets ? '<span class="ticket-reward" title="Bingo Ticket"><img src="../shop/icons/2179.png" alt="">+' + o.tickets + "</span>" : "");
 
+  // every 5 daily orders (or challenges) done: random decoders to claim (/api/state "orderBonus")
+  function orderBonus(kind) {
+    const b = state.orderBonus && state.orderBonus[kind];
+    if (!b || !b.decoders) return "";
+    const daily = kind === "daily", what = daily ? "daily orders" : "challenges";
+    const left = b.every - b.done % b.every, all = b.claimed >= b.total;
+    const text = b.ready ? (b.ready > 1 ? b.ready + " bonuses ready to claim" : "Ready to claim")
+      : all ? "All claimed" + (daily ? " today" : "") : left + " more to go";
+    return `<div class="bonus order-bonus"><div class="t"><b>${b.decoders} random decoders</b><span>For every ${b.every} ${what} you complete${daily ? ", each day" : ""}. ${text}.</span>
+        <div class="progress"><span style="width:${b.ready || all ? 100 : pct(b.done % b.every, b.every)}%"></span></div></div>
+      <span class="count">${b.claimed} / ${b.total}</span>
+      <button type="button" class="btn" data-obonus="${daily ? "Daily" : "Challenge"}"${b.ready ? "" : " disabled"}>Claim</button></div>`;
+  }
+
   function renderOrders() {
     const column = (period, label) => {
       const list = state.orders.filter(o => o.period === period);
@@ -361,13 +379,13 @@
       const chance = data && data.decoders ? (period === "Daily" ? data.decoders.daily : data.decoders.weekly) : 0;
       const boxChance = data && data.orderBoxes ? (period === "Daily" ? data.orderBoxes.daily : data.orderBoxes.weekly) : 0;
       return "<div><h2>" + label + "<small>Resets in " + timeLeft(list[0].resetsIn) + "</small></h2>" + decoderBonus(chance) +
-        boxBonus(boxChance) +
+        boxBonus(boxChance) + (period === "Daily" ? orderBonus("daily") : "") +
         list.map(o => '<div class="order' + (o.completed ? " done" : "") + '">' +
           '<div class="row"><span class="text">' + esc(o.text) + '</span><span class="reward">' + medal(true) + "+" + o.reward + tickets(o) + "</span></div>" +
           '<div class="progress"><span style="width:' + pct(o.progress, o.target) + '%"></span></div>' +
           '<div class="sub">' + (o.completed ? "Completed" : o.progress + " / " + o.target) + "</div></div>").join("") + "</div>";
     };
-    view.innerHTML = '<div class="orders">' + column("Daily", "Daily orders") + column("Weekly", "Weekly orders") + "</div>";
+    view.innerHTML = '<div class="orders"><p class="lead-text orders-note">In the scenario modes 10 monsters count as one kill.</p>' + column("Daily", "Daily orders") + column("Weekly", "Weekly orders") + "</div>";
   }
 
   function renderChallenges() {
@@ -382,10 +400,10 @@
       '<div class="progress"><span style="width:' + pct(o.progress, o.target) + '%"></span></div>' +
       '<div class="sub">' + (o.completed ? "Completed" : num(o.progress) + " / " + num(o.target)) + "</div></div>";
     view.innerHTML = '<div class="challenges">' +
-      '<div class="book-head"><div><h2>Challenge book</h2><p>Permanent goals. Each one pays out once.</p></div>' +
+      '<div class="book-head"><div><h2>Challenge book</h2><p>Permanent goals. Each one pays out once. In the scenario modes 10 monsters count as one kill.</p></div>' +
       '<div class="book-stats"><div><span class="label">Completed</span><span class="value">' + done.length + " / " + list.length + "</span></div>" +
       '<div><span class="label">Medals earned</span><span class="value">' + medal() + earned + " / " + total + "</span></div></div>" +
-      '<div class="progress book-progress"><span style="width:' + pct(done.length, list.length) + '%"></span></div></div>' +
+      '<div class="progress book-progress"><span style="width:' + pct(done.length, list.length) + '%"></span></div></div>' + orderBonus("challenge") +
       groups.map(g => '<section class="book-group"><h3>' + esc(g.name) + "<small>" + g.items.filter(o => o.completed).length + " / " + g.items.length + "</small></h3>" +
         '<div class="book-grid">' + g.items.map(card).join("") + "</div></section>").join("") + "</div>";
   }
@@ -463,6 +481,8 @@
     if (drop) return act({ action: "abandon", id: +drop.dataset.drop }, "Request dropped.");
     if (claim) return act({ action: "claim", id: +claim.dataset.claim }, "Reward claimed.");
     if (evClaim) return act({ action: "claimEvent", index: +evClaim.dataset.event }, "Reward claimed.");
+    const obonus = t.closest("[data-obonus]");
+    if (obonus) return act({ orderBonus: obonus.dataset.obonus });
     const hard = t.closest("[data-hard]"), box = t.closest("[data-box]");
     if (hard) {
       const [kind, index] = hard.dataset.hard.split(":");
@@ -570,7 +590,8 @@
       return JSON.parse(JSON.stringify(r));
     }
     if (path === "/api/state")
-      return { medals: mock.medals, characterItem: mock.characterItem, orders: [
+      return { medals: mock.medals, characterItem: mock.characterItem,
+        orderBonus: { daily: { every: 5, decoders: 5, done: 7, claimed: 0, total: 4, ready: 1 }, challenge: { every: 5, decoders: 5, done: 13, claimed: 2, total: 11, ready: 0 } }, orders: [
         { period: "Daily", text: "Play 3 matches", reward: 10, progress: 1, target: 3, completed: false, resetsIn: 30000 },
         { period: "Weekly", text: "Win 10 matches", reward: 40, progress: 10, target: 10, completed: true, resetsIn: 300000 },
         { period: "Challenge", group: "Combat", text: "Score 1,000 kills", reward: 50, progress: 420, target: 1000, completed: false }] };

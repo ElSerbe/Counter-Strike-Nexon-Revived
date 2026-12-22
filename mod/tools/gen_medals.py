@@ -96,7 +96,7 @@ COUNTERS = {
     "TopPlayer": "Finish first {n} times", "Seconds": "Play for {h} hours", "BestKills": "Score {n} kills in one match",
     "Bombs": "Plant or defuse {n} bombs", "Hostages": "Rescue {n} hostages", "DropBoxes": "Pick up {n} supply boxes",
     "DaysPlayed": "Play on {n} different days", "OrdersDone": "Complete {n} orders", "PerfectDays":
-    "Complete every daily order on {n} days", "RequestsDone": "Complete {n} mission requests", "EventsDone":
+    "Complete 12 daily orders in a day, on {n} days", "RequestsDone": "Complete {n} mission requests", "EventsDone":
     "Complete {n} event missions", "BlackMarketBuys": "Buy {n} items at the Black Market", "Unlocks":
     "Unlock {n} battle pass items", "PassesUnlocked": "Unlock {n} battle passes", "PassesCompleted":
     "Complete {n} battle passes", "WeeklyOrdersDone": "Complete {n} weekly orders",
