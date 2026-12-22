@@ -394,7 +394,7 @@ static void FvBlast(void* owner, void* weapon, V3 at, float damage, float radius
         if (SfDamageTarget(e, owner) && FvSight(at, e, owner))
         {
             FvIdentity target=FvId(e);
-            FvDeal(e, owner, damage*2.f, false, weapon);
+            FvDeal(e, owner, damage*1.8f, false, weapon);
             if (knock > 0 && FvValid(target) && Alive(e))
                 SfKnock(e, at, knock, up);
         }
@@ -527,7 +527,7 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
         float hpBefore = F<float>(Vars(e), EV_HEALTH);
         FvIdentity victim = FvId(e);
         stage = "beam target damage";
-        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f * 2.f, false, weapon); // requested +15% beam damage
+        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f * 1.8f, false, weapon); // requested +15% beam damage
         damaged = true;
         if (!FvValid(victim))
             return true;
@@ -661,7 +661,7 @@ static void FvPrimaryBody(void* weapon, void* edx)
             float length = Len(d);
             if (e != first && SfDamageTarget(e, owner) && length > 1 &&
                 (d.x * forward.x + d.y * forward.y + d.z * forward.z) / length >= cosine && FvSight(at, e, owner))
-                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499) * 2.f, false, weapon);
+                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499) * 1.8f, false, weapon);
         });
     }
     for (const FvIdentity& hit : g_fvBulletHits)
@@ -818,7 +818,7 @@ static int __fastcall HookedFvFinalDamage(void* victim, void* edx, void* inflict
 // Scale before the engine's normal damage, morale and part calculations.
 static float __fastcall FvPrimaryDamageProp(void* value,void* edx,int index)
 {
-    return 2.f*((SfPropGetFn)(SF_PROP_GET+g_mpDelta))(value,edx,index);
+    return 1.8f*((SfPropGetFn)(SF_PROP_GET+g_mpDelta))(value,edx,index);
 }
 static void FvFixPrimaryDamage(DWORD delta)
 {
@@ -985,7 +985,6 @@ static void FvFrame()
             if (!s.ready && now >= s.cooldown && s.held >= needTime && s.hits >= 20)
             {
                 s.ready = true;
-                SfSay(e, "Frost Viper: Frost Armor ready");
             }
         }
         if(s.armorGlow!=s.ready)FvArmorGlow(s,s.ready);
@@ -1070,7 +1069,7 @@ static void FvFrame()
                 return;
             orb.hits.push_back(FvId(enemy));
             FvOrbImpact(Center(enemy));
-            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964) * 2.f, false, orb.weapon.priv);
+            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964) * 1.8f, false, orb.weapon.priv);
             FvHit(orb.owner.edict, orb.weapon.priv, enemy, 2);
             FvSlowEnemy(enemy, FvPropMode(orb.weapon.priv, 0x7a8, 0x850, 0x8f8, 0, 1.5f, 1.5f),
                         FvPropMode(orb.weapon.priv, 0x7e0, 0x888, 0x930, 0, 120, 120),
