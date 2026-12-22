@@ -3,13 +3,16 @@
 // it on a map, right there, up to half a second each; and 31 bots with random weapons bought up to 93 different ones a round. In a log of
 // 32,000 purchases, none of the 22,478 of weapons already seen on the map came with a stall; all came with new ones.
 // So a random pick is one of those already seen, but for a few new ones: some to begin with, then one every few seconds, a
-// handful a round. Weapons the room chose for a bot aren't touched.
+// handful a round. And one bot's purchase brings one new weapon, not three: its primary, pistol and knife load in the same
+// frame, a single stop as long as the three together. Weapons the room chose for a bot aren't touched.
 static const double SEEN_START = 30, SEEN_MOST = 9, SEEN_EVERY = 5000; // new ones a map begins with, the most saved up, ms for one more
 static const size_t SEEN_ENOUGH = 4; // fewer to choose from than this: a new one, so not everybody has the same
 static std::set<int> g_seenWeapons;
 static int g_seenLevel = -1;
 static double g_seenNew = 0;
 static ULONGLONG g_seenAt = 0;
+static ULONGLONG g_seenLast = 0; // when the last new one was picked
+static const ULONGLONG SEEN_APART = 40; // ms: picks closer than this are the same purchase
 
 static void SeenTick()
 {
@@ -40,7 +43,7 @@ static int SeenPick(const std::vector<int>& ok)
     int id = ok[rand() % ok.size()];
     if (id <= 0 || g_seenWeapons.count(id))
         return id;
-    if (g_seenNew < 1)
+    if (g_seenNew < 1 || GetTickCount64() - g_seenLast < SEEN_APART)
     {
         std::vector<int> seen;
         for (int x : ok)
@@ -50,6 +53,7 @@ static int SeenPick(const std::vector<int>& ok)
             return seen[rand() % seen.size()];
     }
     g_seenNew = (std::max)(0.0, g_seenNew - 1);
+    g_seenLast = GetTickCount64();
     g_seenWeapons.insert(id);
     return id;
 }
