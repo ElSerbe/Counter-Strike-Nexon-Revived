@@ -49,6 +49,7 @@ struct RoomOptions
     bool endless = false;
     bool zombieWeapons = true;
     int flashlights = 1;
+    int gdmWeapons = 1;   // Gun Deathmatch's weapon set: 1 Revived (the game's tables), 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event, 6 Random
     int shelterCraft = 1; // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 };
 static RoomOptions g_roomOpts;
@@ -83,6 +84,7 @@ static void SetRoomOptions(const std::string& json)
         o.endless = JsonInt(obj, "endless", 0) != 0;
         o.zombieWeapons = JsonInt(obj, "zombieWeapons", 1) != 0;
         o.flashlights = (std::max)(0, (std::min)(2, JsonInt(obj, "flashlights", 1)));
+        o.gdmWeapons = (std::max)(1, (std::min)(6, JsonInt(obj, "gdmWeapons", 1)));
         o.shelterCraft = (std::max)(0, (std::min)(2, JsonInt(obj, "shelterCraft", 1)));
         o.zombieHealth = JsonInt(obj, "zombieHealth", 0);
         if (o.zombieHealth)

@@ -205,6 +205,17 @@
     <p class="card-help">Which weapons can be used.</p>
     <div id="native-weapons" class="rows"></div>
     <div class="rows">
+      <div class="row" id="gdmrow">
+        <div class="row-text"><span class="row-name">Weapon set</span><span class="row-help">Which weapons each level gives. <span id="gdminfo"></span></span></div>
+        <select id="gdmweapons" class="select">
+          <option value="1">Revived</option>
+          <option value="2">Classic</option>
+          <option value="3">Classic (Cash)</option>
+          <option value="4">Crazy Event</option>
+          <option value="5">Premium Event</option>
+          <option value="6">Random</option>
+        </select>
+      </div>
       <div class="row" id="buyrow">
         <div class="row-text"><span class="row-name">Buy zones</span><span class="row-help">Fight Yard: weapons can be bought at each side's buy zone. Off: only the weapons on the floor.</span></div>
         <span class="onoff" id="buyzones"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>

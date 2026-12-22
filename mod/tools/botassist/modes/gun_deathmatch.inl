@@ -3,19 +3,19 @@
 // returns and GdmMove isn't called unless GameMode() == MODE_GDM.
 //
 // The mode: two teams, everyone respawns, every few kills the rules give the next level's weapon, strong ones first, down to
-// the Glock 18 (level 18, 60 kills) and then an HE grenade; a grenade kill wins the match. The levels are in
+// the Glock 18 (level 24, 67 kills) and then an HE grenade; a grenade kill wins the match. The levels are in
 // resource/GDMWeaponList.cso (GDMWeaponListCash.cso for "Lucky Gunman"), read into two vectors at rules +0x2e0 and +0x2ec, 0x24
 // bytes a row: level, type (0 fixed, 1 draw), kills, 3 weapon ids (Item.csv column 5, not item ids), 3 chances. FUN_114285c0
 // draws from a level's row when a player reaches it.
 //
 // What botassist does:
-//   - Weapons: those rows only name 2 or 3 weapons (about 45 in all, of the game's hundreds). botassist detours the draw
-//     (FUN_114285c0, thiscall rules, player, rows; player +0x2f88 kills, +0x2f8c level, +0x2f90 weapon id): just before
-//     it, the row the player is reaching gets one weapon drawn for that player alone from the whole of
-//     botassist_gdm_weapons.txt, any kind at any level, never one the player already had this match (2026-11-20, the
-//     user: the same weapons came up again and again; the rows used to be refilled every 2 s by kind, so everybody
-//     levelling up in those 2 s drew from the same 3). The Glock 18 and the grenade at the end stay as the game has them.
-//     If the detour can't go in, GdmWatch still fills the rows every 2 s by kind. The vectors are the server's: the
+//   - Weapon sets (gun_deathmatch_sets.inl, the room's option gdmWeapons, 2026-12-22): the game's own levels, the original's
+//     older and event ones, or Random. Before, every room was Random up to level 17.
+//   - Weapons: botassist detours the draw (FUN_114285c0, thiscall rules, player, rows; player +0x2f88 kills, +0x2f8c level,
+//     +0x2f90 weapon id): just before it, the row the player is reaching names one weapon drawn for that player alone, one
+//     of its level's that works. With Random, one from the whole of botassist_gdm_weapons.txt, any kind at any level, never
+//     one the player already had this match (2026-11-20). The last level and the grenade stay as the set has them.
+//     If the detour can't go in, Random fills the rows every 2 s by kind (GdmWatch). The vectors are the server's: the
 //     client's table isn't touched, a player's weapon goes to its HUD by id.
 //   - Broken weapons: some weapons of this client's mp.dll have no working server code: the shot plays on the client and
 //     nothing comes out (the user's "Arcana 2", and bots shooting without hurting anyone). GdmTrack watches drawn GDM pool
@@ -35,8 +35,7 @@
 static const DWORD MP_GDM_RULES_VT = 0x11961354, MP_GDM_GIVE = 0x114285c0;
 static const float GDM_REDRAW = 2.0f, GDM_RETARGET = 1.0f, GDM_CLOSE = 320.0f, GDM_TOO_CLOSE = 140.0f, GDM_STRAFE = 0.9f;
 static const float GDM_ENGAGE = 900.0f, GDM_VIA_REACHED = 180.0f, GDM_VIA_TIME = 20.0f, GDM_SHARED_TARGET = 500.0f;
-static const int GDM_TIERS[] = { 4, 6, 4, 4, 4, 6, 4, 4, 3, 3, 2, 5, 6, 3, 1, 3, 1 }; // level 1.., the game's kinds; 18: Glock 18
-static const int GDM_DRAWN_LEVELS = sizeof(GDM_TIERS) / sizeof(GDM_TIERS[0]); // the rows botassist draws (not the Glock, grenade)
+static const int GDM_TIERS[] = { 4, 6, 4, 4, 4, 6, 4, 4, 3, 3, 2, 5, 6, 3, 1, 3, 1 }; // level 1.., the game's old kinds (without the detour)
 static const int GDM_ROW = 0x24, GDM_KILLS = 0x2f88, GDM_LEVEL = 0x2f8c, GDM_WEAPON = 0x2f90;
 static const int GDM_EV_BUTTON = 0x1a4, GDM_ITEM_CLIP = 0x160; // entvars button (mp.dll's save table), weapon's clip
 static const float GDM_DEAD_HELD = 4.0f;
@@ -50,6 +49,7 @@ struct GdmWeapon
 };
 static std::vector<GdmWeapon> g_gdmAll;              // every weapon that can be drawn
 static std::map<int, std::vector<int>> g_gdmPool;    // tier -> weapon ids (the rows filled by kind, without the detour)
+static std::map<int, std::string> g_gdmNames;         // weapon id -> class, the broken ones too
 static std::set<std::string> g_gdmBroken;            // weapons that do nothing (botassist_gdm_broken.txt)
 static std::map<void*, std::set<int>> g_gdmHad;      // player -> weapons it got this match
 static void* g_gdmRules = nullptr;                   // the draw's last arguments (to give another weapon)
@@ -92,6 +92,7 @@ static void GdmLoadPool()
             if (line[0] == ';' || sscanf(line, "%d %d ; %127s", &id, &tier, res) < 2)
                 continue;
             std::string cls = res[0] ? "weapon_" + GdmLower(res) : "";
+            g_gdmNames[id] = cls;
             if (!cls.empty() && (g_gdmBroken.count(cls) || CrashingWeapon(res)))
             {
                 broken++; // (CrashingWeapon: the game crashes when it's fired, whatever the player's list says)
@@ -109,11 +110,11 @@ static void GdmLoadPool()
 
 static const char* GdmClassOf(int id)
 {
-    for (auto& w : g_gdmAll)
-        if (w.id == id)
-            return w.cls.c_str();
-    return "?";
+    auto it = g_gdmNames.find(id);
+    return it == g_gdmNames.end() ? "?" : it->second.c_str();
 }
+
+#include "gun_deathmatch_sets.inl"
 
 // one weapon for this player: any of the list it hasn't had this match (all of them again once it had them all)
 static int GdmDrawFor(void* player)
@@ -136,10 +137,33 @@ static int GdmDrawFor(void* player)
     return 0;
 }
 
+// one of the level's weapons by their chances, without those that don't work; its place in the row (-1: none works)
+static int GdmDrawOf(const GdmRow& r)
+{
+    float all = 0, chance[3];
+    for (int k = 0; k < 3; k++)
+    {
+        std::string cls = r.weapon[k] ? GdmClassOf(r.weapon[k]) : "";
+        bool works = r.weapon[k] && !g_gdmBroken.count(cls) && !(cls.size() > 7 && CrashingWeapon(cls.c_str() + 7));
+        all += chance[k] = works ? r.chance[k] : 0.0f;
+    }
+    float x = Rnd() * all;
+    int last = -1;
+    for (int k = 0; k < 3; k++)
+        if (chance[k] > 0)
+        {
+            last = k;
+            if (x < chance[k])
+                break;
+            x -= chance[k];
+        }
+    return last;
+}
+
 // just before the game's draw: the row the player is reaching names one weapon, drawn for this player
 static void GdmPickFor(unsigned char* player, int* rows)
 {
-    if (g_gdmAll.empty() || !Readable(player, GDM_WEAPON + 4) || !Readable(rows, 8))
+    if (!Readable(player, GDM_WEAPON + 4) || !Readable(rows, 8))
         return;
     unsigned char* first = (unsigned char*)rows[0];
     int count = first && rows[1] > rows[0] ? (rows[1] - rows[0]) / GDM_ROW : 0;
@@ -148,18 +172,31 @@ static void GdmPickFor(unsigned char* player, int* rows)
     int kills = *(int*)(player + GDM_KILLS), i = count - 1;
     while (i >= 0 && kills < *(int*)(first + i * GDM_ROW + 8))
         i--;
-    if (i < 0 || i >= GDM_DRAWN_LEVELS || i >= count - 1)
-        return; // before level 1, or the Glock and the grenade at the end
+    if (i < 0 || i >= count - 1)
+        return; // before level 1, or the last level and its grenade
     unsigned char* row = first + i * GDM_ROW;
     if (*(int*)(row + 4) != 1 || *(int*)row == *(int*)(player + GDM_LEVEL))
         return; // a fixed level, or no level up (nothing is given)
-    int id = GdmDrawFor(player);
+    const std::vector<GdmRow>& table = g_gdmTable[g_gdmRules && rows == (int*)((unsigned char*)g_gdmRules + GDM_RULES_ROWS[1]) ? 1 : 0];
+    int at = 0, id = 0;
+    if (g_gdmSet != GDM_SET_RANDOM && i < (int)table.size())
+    {
+        at = GdmDrawOf(table[i]);
+        id = at < 0 ? 0 : table[i].weapon[at];
+    }
+    if (!id)
+    {
+        at = 0;
+        id = GdmDrawFor(player); // Random, or a level whose weapons are all broken
+    }
+    else
+        g_gdmHad[player].insert(id);
     if (!id)
         return;
     for (int k = 0; k < 3; k++)
     {
-        *(int*)(row + 0xc + k * 4) = id;
-        *(float*)(row + 0x18 + k * 4) = k == 2 ? 34.0f : 33.0f;
+        *(int*)(row + 0xc + k * 4) = k == at ? id : 0;
+        *(float*)(row + 0x18 + k * 4) = k == at ? 101.0f : 0.0f; // (the place counts: the client is told when it's the third)
     }
     unsigned char* pev = Readable(player + 8, 4) ? *(unsigned char**)(player + 8) : nullptr;
     const char* name = pev && Readable(pev + EV_NETNAME, 4) ? String(*(int*)(pev + EV_NETNAME)) : nullptr;
@@ -193,6 +230,7 @@ static void* __fastcall HookedGdmGive(void* rules, void* edx, unsigned char* pla
     {
         g_gdmRules = rules;
         g_gdmRows = rows;
+        GdmApplySet((unsigned char*)rules);
         SafeGdmPickFor(player, rows);
     }
     return g_gdmGive(rules, edx, player, rows);
@@ -271,7 +309,7 @@ static void GdmHookGive()
         return;
     }
     g_gdmGive = (GdmGiveFn)DetourCdecl(fn, sizeof(code), (void*)HookedGdmGive);
-    Log("GDM: level-up draw detoured: every player draws its own weapon from the whole list, no repeats");
+    Log("GDM: level-up draw detoured: every player draws its own weapon");
 }
 
 // ---- weapons that do nothing
@@ -523,14 +561,15 @@ static void GdmWatch()
     }
     GdmHookGive();
     GdmHookFalloff();
+    unsigned char* rules = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
+    GdmApplySet(rules);
     GdmTrack();
     float now = Now();
     if (now >= next - 10.0f && now < next)
         return;
     next = now + GDM_REDRAW;
-    if (g_gdmGive)
+    if (g_gdmGive || g_gdmSet != GDM_SET_RANDOM)
         return; // every player draws in the detour
-    unsigned char* rules = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
     if (!rules || !Readable(rules, 0x300) || *(DWORD*)rules != MP_GDM_RULES_VT + g_mpDelta)
         return;
     GdmDrawRows(rules, 0x2e0);

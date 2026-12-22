@@ -19,7 +19,7 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
     weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true, bossHealth: 0, botCostumes: true, bigHeads: false, economy: 0, economyLimit: 16000, economyRewards: 100 },
@@ -89,6 +89,15 @@
 
   function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]); }
 
+  // Gun Deathmatch's weapon sets (botassist's modes/gun_deathmatch_sets.inl)
+  const GDM_SETS = {
+    1: "The game's latest: 23 levels, from the M4A1 and the HK416 to the AT4-CS and the RPG-7. The Glock 18 comes after 67 kills.",
+    2: "The first one: 17 levels of standard weapons, from the M4A1 and the AK-47 to the P228. The Glock 18 comes after 60 kills.",
+    3: "17 levels of the weapons once sold for cash, from the M14 EBR to the Infinity Silver. The Glock 18 comes after 60 kills.",
+    4: "17 levels of toys, gold editions and sci-fi weapons. The last one is the Wild Wing, after 61 kills.",
+    5: "17 levels of high-grade weapons, from the AK-47 Paladin to the Divine Lock. The last one is the Triple Tactical Knife, after 60 kills.",
+    6: "Any primary or secondary weapon at any level, never the same one twice for a player. 23 levels, and the Glock 18 after 67 kills.",
+  };
   const SECTIONS = ["match", "weapons", "players", "camera", "zombies", "bots"];
 
   function nativeRow(o, edit) {
@@ -182,6 +191,11 @@
     $("flashlights").value = String(room.options.flashlights ?? 1);
     $("flashlights").disabled = !edit;
     $("flashrow").classList.toggle("hidden", !room.flashlightsMode);
+    const set = room.options.gdmWeapons ?? 1;
+    $("gdmweapons").value = String(set);
+    $("gdmweapons").disabled = !edit;
+    $("gdminfo").textContent = GDM_SETS[set] || "";
+    $("gdmrow").classList.toggle("hidden", !room.gunDeathMode);
     $("sheltercraft").value = String(room.options.shelterCraft ?? 1);
     $("sheltercraft").disabled = !edit;
     $("craftrow").classList.toggle("hidden", !room.shelterMode);
@@ -285,6 +299,7 @@
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   $("flashlights").addEventListener("change", () => send({ options: { flashlights: Number($("flashlights").value) } }));
+  $("gdmweapons").addEventListener("change", () => send({ options: { gdmWeapons: Number($("gdmweapons").value) } }));
   $("sheltercraft").addEventListener("change", () => send({ options: { shelterCraft: Number($("sheltercraft").value) } }));
   const flag = (id, make) => $(id).addEventListener("click", e => {
     const b = e.target.closest("button");

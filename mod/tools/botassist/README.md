@@ -978,15 +978,19 @@ time; zombies wait for a countdown at the start and get stronger in the last 30 
 ## Gun Deathmatch (mode 22) with room bots
 
 `modes/gun_deathmatch.inl` (rules CSOGameRulesGunDeath, vtable 0x11961354). Two teams, respawns, a new weapon every few kills
-from strong to weak: 18 levels, 60 kills to the Glock 18, then an HE grenade whose kill wins. Levels from
-`resource/GDMWeaponList.cso` (`GDMWeaponListCash.cso` with Lucky Gunman), which name weapon ids (Item.csv column 5, not item ids).
-- Random weapons: those tables name only 2 or 3 weapons a level. botassist detours the level-up draw (0x114285c0, thiscall
-  rules, player, rows; player +0x2f88 kills, +0x2f8c level, +0x2f90 weapon id): just before it, the row the player reaches
-  (rules +0x2e0 / +0x2ec, 0x24 bytes each: level, type, kills, 3 ids, 3 chances) names one weapon drawn for that player from
-  all of `botassist_gdm_weapons.txt` (`gen_gdm_weapons.py`), any kind at any level, none the player already had this match.
-  The Glock 18 and the grenade at the end stay. Without the detour, `GdmWatch` refills the rows by kind every 2 s (`GDM_TIERS`;
-  before 2026-11-20 that was the only way, and players levelling up in the same 2 s drew from the same 3 weapons). Delete
-  lines from that file to keep a weapon out. botassist.log: "GDM: '<name>' level N draws weapon ...".
+from strong to weak, a pistol at the last level, then an HE grenade whose kill wins. Levels from
+`resource/GDMWeaponList.cso` (`GDMWeaponListCash.cso` with Lucky Gunman), which name weapon ids (Item.csv column 5, not item ids):
+23 levels and the Glock 18 at 67 kills.
+- Weapon sets (`modes/gun_deathmatch_sets.inl`, Extra Settings -> Weapon set, option `gdmWeapons`, 2026-12-22): 1 Revived (default,
+  the game's own tables), 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event (CSO wiki; 17 levels), 6 Random. The rules
+  read the tables into two vectors (rules +0x2e0 and +0x2ec, 0x24 bytes a row: level, type, kills, 3 ids, 3 chances; last level
+  +0x2dc); `GdmApplySet` writes the set over them at the map's first frame, the end moved. A first row whose chances add up to 101
+  is ours; 100 means the game read its table again. botassist.log: "GDM: weapon set ...".
+- The draw: botassist detours it (0x114285c0, thiscall rules, player, rows; player +0x2f88 kills, +0x2f8c level, +0x2f90 weapon id):
+  just before it, the row the player reaches names one weapon drawn for that player, among the level's that work. With Random it
+  comes from all of `botassist_gdm_weapons.txt` (`gen_gdm_weapons.py`), any kind at any level, none the player already had this
+  match (every room was like that up to level 17 before 2026-12-22). Delete lines from that file to keep a weapon out of it.
+  botassist.log: "GDM: '<name>' level N draws weapon ...".
 - Broken weapons: some weapons have no working server code in this mp.dll (the shot plays, nothing comes out). `GdmTrack`
   watches drawn GDM pool weapons in active, unfrozen hands (clip at item +0x160, trigger at pev +0x1a4, ignoring
   `IN_RELOAD`): 4 s of trigger over 4 presses with rounds and not one round used or hit, or 40 rounds fired while aimed
