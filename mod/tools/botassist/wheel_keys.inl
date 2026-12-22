@@ -5,10 +5,27 @@
 // anything else (changing weapon, or nothing) it zooms as always.
 // The two cvars it asks for are 0 only during the call: what a key runs goes to the command buffer, for later.
 // Untested in game (2026-12-22).
+// The report itself (#279) turned out to be in first person, holding the right button with the Gungnir. Nothing in the game's
+// code explains it: the window handler, Key_Event, the client's key filter, +jump/+duck and the Gungnir's charge all treat the
+// wheel the same with the button held. So the log says what reaches the game then (WkNote): no line = the wheel never arrives.
 static const DWORD WK_KEY_EVENT = 0x02428900, WK_FIND_CVAR = 0x023e2e50, WK_BINDINGS = 0x0458bf80;
-static const int WK_WHEEL_DOWN = 0xef, WK_WHEEL_UP = 0xf0;
+static const DWORD WK_KEYS_DOWN = 0x0458ab80, WK_KEY_DEST = 0x035ba078;
+static const int WK_WHEEL_DOWN = 0xef, WK_WHEEL_UP = 0xf0, WK_MOUSE2 = 0xf2;
 static void (*g_wkKeyEvent)(int key, int down);
 static DWORD g_wkHw = 0;
+
+// The wheel used while the right button is held: what it is bound to and what could take it away. A few lines a session.
+static void WkNote(int key, const char* bound, float thirdPerson, float wheelZoom)
+{
+    static int lines = 0;
+    static DWORD last = 0;
+    if (lines >= 12 || !((int*)(WK_KEYS_DOWN + g_wkHw))[WK_MOUSE2] || GetTickCount() - last < 2000)
+        return;
+    last = GetTickCount();
+    lines++;
+    Log("wheel keys: %s with the right button held, bound to \"%.40s\" (keys go to %d, third person %.0f, wheel zoom %.0f)",
+        key == WK_WHEEL_UP ? "up" : "down", bound, *(int*)(WK_KEY_DEST + g_wkHw), thirdPerson, wheelZoom);
+}
 
 static void HookedWkKeyEvent(int key, int down)
 {
@@ -24,6 +41,7 @@ static void HookedWkKeyEvent(int key, int down)
             was[i] = *value[i];
             *value[i] = 0;
         }
+    WkNote(key, bound, was[0], was[1]);
     g_wkKeyEvent(key, down);
     for (int i = 0; i < 2; i++)
         if (value[i])
