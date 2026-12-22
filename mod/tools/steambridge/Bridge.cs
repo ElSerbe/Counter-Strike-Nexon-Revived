@@ -574,7 +574,7 @@ namespace SteamBridge
                     {
                         Native.SteamAPI_ISteamMatchmaking_AddRequestLobbyListStringFilter(steam.Matchmaking, Steam.Utf8Z(Tag), Steam.Utf8Z(Protocol), Steam.ComparisonEqual);
                         Native.SteamAPI_ISteamMatchmaking_AddRequestLobbyListDistanceFilter(steam.Matchmaking, Steam.DistanceWorldwide);
-                        Native.SteamAPI_ISteamMatchmaking_AddRequestLobbyListResultCountFilter(steam.Matchmaking, 50);
+                        Native.SteamAPI_ISteamMatchmaking_AddRequestLobbyListResultCountFilter(steam.Matchmaking, 250); // (at 50, Steam's own number, busy evenings left rooms out)
                         pendingList = Native.SteamAPI_ISteamMatchmaking_RequestLobbyList(steam.Matchmaking);
                         nextList = now.AddSeconds(5);
                     }
@@ -678,7 +678,7 @@ namespace SteamBridge
                 if (now >= p.NextEcho)
                 {
                     p.NextEcho = now.AddMilliseconds(500);
-                    cloud.Playing(kv.Key);
+                    cloud.Playing(kv.Key, t == Transport.Cloud);
                     if (t == Transport.Steam)
                         SendEcho(kv.Key, Echo, p.Steam.Next(), 0);
                 }
@@ -1110,6 +1110,8 @@ namespace SteamBridge
             if (!hosts.TryGetValue(owner, out var h))
             {
                 int port = FreePort();
+                if (port == 0 && roomsText.Contains("\"entry\""))
+                    port = MakeRoom();
                 if (port == 0)
                     return null;
                 h = new Host { SteamID = owner, Port = port, Via = viaTransport };
@@ -1217,6 +1219,18 @@ namespace SteamBridge
                 if (!hosts.Values.Any(h => h.Port == p))
                     return p;
             return 0;
+        }
+
+        // every tunnel port is taken (197 players online): one whose PC has no room open gives theirs to one that has
+        int MakeRoom()
+        {
+            var h = hosts.Values.FirstOrDefault(x => x.Rooms.Count == 0 && !remotes.ContainsKey(x.SteamID) && x.PendingJoin == 0 &&
+                !conns.Values.Any(c => c.Peer == x.SteamID && !c.Closed));
+            if (h == null)
+                return 0;
+            h.Seen = DateTime.MinValue;
+            ExpireHosts();
+            return FreePort();
         }
 
         void WriteRemoteRooms()

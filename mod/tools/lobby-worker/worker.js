@@ -8,6 +8,9 @@
 //  - signalling ("sig"): two bridges swap their addresses through here to open a direct UDP link between their PCs;
 //  - the relay: a binary message [to: u64 LE][payload] is passed to that player as [from: u64 LE][payload]. It carries
 //    what can't go direct: the game's TCP connections (lobby, login), and the match traffic when no direct link opens.
+// The room list is one for the whole world. Only match packets can take a nearer way: when two players get no direct link,
+// their bridges meet in a relay object of their part of the world (class Relay, /relay/<region>) and use it if it's faster
+// than this one. It costs the same: a packet is one message through either.
 // Nothing is kept but the id bindings: the room list lives in memory and the bridges publish again after a restart
 // ("repub"). Players' IP addresses only go to the player they're connecting to (in "sig"), never into the room list.
 //
@@ -16,8 +19,8 @@
 //   {"t":"pub","data":{"rooms":"..","studio":"..",...}}            (strings; replaces what was published)
 //   {"t":"sig","to":"<u64>","body":{...}}
 // Server -> client:
-//   {"t":"welcome","ip":"<the client's public IP>"} | {"t":"denied","why":".."}
-//   {"t":"list","hosts":[{"id","name","ver","data"}...]} | {"t":"host",...one of them} | {"t":"gone","id"} | {"t":"repub"}
+//   {"t":"welcome","ip":"<the client's public IP>","region":"weur"} | {"t":"denied","why":".."}
+//   {"t":"list","hosts":[{"id","name","ver","region","data"}...]} | {"t":"host",...one of them} | {"t":"gone","id"} | {"t":"repub"}
 //   {"t":"sig","from":"<u64>","ip":"<the sender's public IP>","body":{...}} | {"t":"nopeer","id"}
 // The text "ping" is answered "pong" without waking the object (the bridges' keep-alive every 30 s).
 
@@ -30,6 +33,26 @@ const PROTO = 2;
 const RELAY_PING = 8, RELAY_PONG = 9;
 const BINDING_DAYS = 30;
 
+// the parts of the world with a relay: Cloudflare's location hints (where the object is made, best effort; it stays there)
+const REGIONS = ["wnam", "enam", "sam", "weur", "eeur", "apac", "apac-ne", "apac-se", "oc", "afr", "me"];
+export function regionOf(cf) {
+  if (!cf || !cf.continent)
+    return "";
+  const lon = parseFloat(cf.longitude);
+  switch (cf.continent) {
+    case "NA": return lon < -100 ? "wnam" : "enam";
+    case "SA": return "sam";
+    case "EU": return lon > 16 ? "eeur" : "weur";
+    case "AF": return "afr";
+    case "OC": return "oc";
+    case "AS":
+      if (["JP", "KR", "KP", "TW", "HK", "MO", "CN", "MN"].includes(cf.country))
+        return "apac-ne";
+      return lon < 60 ? "me" : lon < 90 ? "apac" : "apac-se";
+  }
+  return "";
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -37,6 +60,14 @@ export default {
       if (req.headers.get("Upgrade") !== "websocket")
         return new Response("WebSocket expected", { status: 426 });
       return env.LOBBY.get(env.LOBBY.idFromName("main")).fetch(req);
+    }
+    if (url.pathname.startsWith("/relay/")) {
+      const region = url.pathname.slice(7);
+      if (!REGIONS.includes(region))
+        return new Response("Not found\n", { status: 404 });
+      if (req.headers.get("Upgrade") !== "websocket")
+        return new Response("WebSocket expected", { status: 426 });
+      return env.RELAY.get(env.RELAY.idFromName(region), { locationHint: region }).fetch(req);
     }
     if (url.pathname === "/status")
       return env.LOBBY.get(env.LOBBY.idFromName("main")).fetch(req);
@@ -64,7 +95,7 @@ export class Lobby {
     for (const ws of ctx.getWebSockets()) {
       const a = ws.deserializeAttachment();
       if (a && a.id)
-        this.peers.set(a.id, { ws, id: a.id, name: a.name, ver: a.ver, ip: a.ip, data: null });
+        this.peers.set(a.id, { ws, id: a.id, name: a.name, ver: a.ver, ip: a.ip, region: a.region || "", data: null });
     }
     this.repubPending = this.peers.size > 0;
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
@@ -78,10 +109,16 @@ export class Lobby {
         if (p.data) hosting++;
       return new Response(JSON.stringify({ online: this.peers.size, hosting }), { headers: { "content-type": "application/json" } });
     }
+    if (url.pathname === "/check") {
+      // a relay asks (nobody outside reaches this path): is this id this PC's?
+      const { id, hash } = await req.json();
+      const bound = await this.ctx.storage.get("id:" + id);
+      return new Response(null, { status: bound && bound.hash === hash ? 204 : 403 });
+    }
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     this.ctx.acceptWebSocket(server);
-    server.serializeAttachment({ ip: req.headers.get("CF-Connecting-IP") || "" });
+    server.serializeAttachment({ ip: req.headers.get("CF-Connecting-IP") || "", region: regionOf(req.cf) });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -97,7 +134,7 @@ export class Lobby {
   }
 
   listing(p) {
-    return { id: p.id, name: p.name, ver: p.ver, data: p.data };
+    return { id: p.id, name: p.name, ver: p.ver, region: p.region, data: p.data };
   }
 
   async webSocketMessage(ws, msg) {
@@ -160,13 +197,14 @@ export class Lobby {
         try { old.ws.close(4004, "replaced"); } catch (e) { }
       const name = String(m.name || "").slice(0, 64);
       const ver = String(m.ver || "").slice(0, 32);
-      ws.serializeAttachment({ id, name, ver, ip: a.ip || "" });
-      this.peers.set(id, { ws, id, name, ver, ip: a.ip || "", data: null });
+      const region = a.region || "";
+      ws.serializeAttachment({ id, name, ver, ip: a.ip || "", region });
+      this.peers.set(id, { ws, id, name, ver, ip: a.ip || "", region, data: null });
       const hosts = [];
       for (const p of this.peers.values())
         if (p.id !== id && p.data)
           hosts.push(this.listing(p));
-      this.send(ws, { t: "welcome", ip: a.ip || "" });
+      this.send(ws, { t: "welcome", ip: a.ip || "", region });
       this.send(ws, { t: "list", hosts });
       return;
     }
@@ -217,6 +255,104 @@ export class Lobby {
       this.peers.delete(a.id);
       this.broadcast({ t: "gone", id: a.id });
     }
+  }
+
+  async webSocketClose(ws, code, reason, wasClean) {
+    this.gone(ws);
+    try { ws.close(1000, "bye"); } catch (e) { }
+  }
+
+  async webSocketError(ws, error) {
+    this.gone(ws);
+  }
+}
+
+// The match packets of players near each other with no direct link between them (Region.cs in the bridge). It keeps nothing:
+//   client: {"t":"hello","id","secret"} -> {"t":"welcome"} or closed
+//   {"t":"with","to","relay":<ms>,"main":<ms>,"ack":bool}: passed on with "from" instead of "to" ({"t":"nopeer","id"} when they
+//     aren't here): both tell how far this relay and the lobby are from them, and use the nearer one
+//   binary [to: u64 LE][packet] -> [from: u64 LE][packet]; {"t":"gone","id"} when somebody leaves
+export class Relay {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.peers = new Map(); // id -> ws
+    for (const ws of ctx.getWebSockets()) {
+      const a = ws.deserializeAttachment();
+      if (a && a.id)
+        this.peers.set(a.id, ws);
+    }
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
+  }
+
+  async fetch(req) {
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  send(ws, obj) {
+    try { ws.send(JSON.stringify(obj)); } catch (e) { }
+  }
+
+  async webSocketMessage(ws, msg) {
+    const a = ws.deserializeAttachment() || {};
+    if (typeof msg !== "string") {
+      const buf = new Uint8Array(msg);
+      if (!a.id || buf.length < 9 || buf.length > 1300)
+        return;
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.byteLength);
+      const to = view.getBigUint64(0, true).toString();
+      const p = this.peers.get(to);
+      if (!p) {
+        this.send(ws, { t: "nopeer", id: to });
+        return;
+      }
+      view.setBigUint64(0, BigInt(a.id), true);
+      try { p.send(buf); } catch (e) { }
+      return;
+    }
+    let m;
+    try { m = JSON.parse(msg); } catch (e) { return; }
+    if (!m)
+      return;
+    if (m.t === "hello" && !a.id) {
+      const id = String(m.id || ""), secret = String(m.secret || "");
+      let ok = U64.test(id) && secret.length >= 32 && secret.length <= 128;
+      if (ok) {
+        const r = await this.env.LOBBY.get(this.env.LOBBY.idFromName("main"))
+          .fetch("https://lobby/check", { method: "POST", body: JSON.stringify({ id, hash: await sha256(secret) }) });
+        ok = r.status === 204;
+      }
+      if (!ok) {
+        ws.close(4003, "not this PC's id");
+        return;
+      }
+      const old = this.peers.get(id);
+      ws.serializeAttachment({ id });
+      this.peers.set(id, ws);
+      if (old && old !== ws)
+        try { old.close(4004, "replaced"); } catch (e) { }
+      this.send(ws, { t: "welcome" });
+      return;
+    }
+    if (m.t === "with" && a.id) {
+      const to = String(m.to || "");
+      const p = this.peers.get(to);
+      if (p)
+        this.send(p, { t: "with", from: a.id, relay: +m.relay || 0, main: +m.main || 0, ack: !!m.ack });
+      else
+        this.send(ws, { t: "nopeer", id: to });
+    }
+  }
+
+  gone(ws) {
+    const a = ws.deserializeAttachment() || {};
+    if (!a.id || this.peers.get(a.id) !== ws)
+      return;
+    this.peers.delete(a.id);
+    for (const p of this.peers.values())
+      this.send(p, { t: "gone", id: a.id });
   }
 
   async webSocketClose(ws, code, reason, wasClean) {

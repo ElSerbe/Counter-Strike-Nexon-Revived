@@ -5,7 +5,7 @@
 //  - Direct links for the match traffic: one UDP socket (IPv4 + IPv6), its public address from STUN (Cloudflare's and
 //    Google's public servers), addresses swapped through the lobby ("sig"), then both PCs send probes to each other's
 //    addresses at once (UDP hole punching). When no probe gets through (both behind strict NATs), the match traffic
-//    goes through the relay too.
+//    goes through the relay too, or through one near both players (Region.cs).
 // Direct packets: ['C']['Z'][kind u8][link key u64 LE][payload]; kind 1 probe, 2 probe answer, 3 data, 4 keep-alive. The
 // link key is both PCs' random link tokens XORed: only the two PCs know it (the tokens went through the lobby over TLS).
 using System;
@@ -27,7 +27,7 @@ namespace SteamBridge
     class CloudHost
     {
         public ulong ID;
-        public string Name = "", Version = "";
+        public string Name = "", Version = "", Region = "";
         public Dictionary<string, string> Data = new Dictionary<string, string>();
     }
 
@@ -140,7 +140,12 @@ namespace SteamBridge
         public void Start(Func<bool> keepRunning)
         {
             this.keepRunning = keepRunning;
-            try { ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12; } catch { }
+            try
+            {
+                ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
+                ServicePointManager.UseNagleAlgorithm = false; // (small match packets would wait for the answer to the one before)
+            }
+            catch { }
             if (!NoDirect)
                 OpenUdp();
             new Thread(ConnectLoop) { IsBackground = true, Name = "cloud" }.Start();
@@ -161,6 +166,7 @@ namespace SteamBridge
                     c.Options.KeepAliveInterval = TimeSpan.FromSeconds(20);
                     c.ConnectAsync(new Uri(url), CancellationToken.None).GetAwaiter().GetResult();
                     ws = c;
+                    lobbyPing.Restart();
                     QueueText(json.Serialize(new Dictionary<string, object> {
                         { "t", "hello" }, { "id", MyID.ToString() }, { "secret", secret }, { "name", MyName ?? "" }, { "ver", version }, { "proto", Proto } }));
                     ReceiveLoop(c);
@@ -233,7 +239,10 @@ namespace SteamBridge
                 }
                 var text = Encoding.UTF8.GetString(data);
                 if (text == "pong")
+                {
+                    lobbyPing.Answer();
                     continue;
+                }
                 try { HandleText(text); }
                 catch (Exception ex) { log("Online lobby: bad message (" + ex.Message + ")"); }
             }
@@ -248,6 +257,7 @@ namespace SteamBridge
                 case "welcome":
                     Connected = true;
                     Denied = null;
+                    myRegion = m.TryGetValue("region", out var reg) ? reg?.ToString() ?? "" : "";
                     PublicIP = m.TryGetValue("ip", out var ip) ? ip?.ToString() ?? "" : "";
                     log("Online lobby: connected as " + MyID + ". Rooms of players without Steam show up too.");
                     if (published != null)
@@ -300,6 +310,7 @@ namespace SteamBridge
             if (!ulong.TryParse(h["id"]?.ToString(), out ulong id) || id == MyID)
                 return;
             var host = new CloudHost { ID = id, Name = h["name"]?.ToString() ?? "", Version = h["ver"]?.ToString() ?? "" };
+            host.Region = h.TryGetValue("region", out var reg) ? reg?.ToString() ?? "" : "";
             if (h.TryGetValue("data", out var d) && d is Dictionary<string, object> data)
                 foreach (var kv in data)
                     host.Data[kv.Key] = kv.Value?.ToString() ?? "";
@@ -354,6 +365,8 @@ namespace SteamBridge
                     continue; // dropped: the bridge's messages are re-sent by their own timeouts
                 try
                 {
+                    if (item.Item2 && item.Item1.Length == 4)
+                        lobbyPing.Sent(); // "ping"
                     c.SendAsync(new ArraySegment<byte>(item.Item1), item.Item2 ? WebSocketMessageType.Text : WebSocketMessageType.Binary, true, CancellationToken.None).GetAwaiter().GetResult();
                 }
                 catch (Exception ex) { detail("Online lobby: send failed (" + ex.Message + ")"); }
@@ -377,6 +390,14 @@ namespace SteamBridge
                     SendDirect(l, 3, msg, msg.Length);
                     l.LastMatchOut = DateTime.UtcNow;
                     directOut++;
+                    return true;
+                }
+                RegionRelay near;
+                lock (relays)
+                    nearRelay.TryGetValue(peer, out near);
+                if (near != null && near.Send(peer, msg))
+                {
+                    nearOut++;
                     return true;
                 }
                 if (sendQueue.Count > 500)
@@ -413,13 +434,18 @@ namespace SteamBridge
 
         // a match with this PC is being played, called again and again: a direct link is tried at once and then every minute while
         // there's none (what the room list's tries left could be minutes of waiting), and measured when there is
-        public void Playing(ulong peer)
+        public void Playing(ulong peer, bool relayed)
         {
             var now = DateTime.UtcNow;
+            bool direct;
             lock (links)
             {
                 if (!links.TryGetValue(peer, out var l))
                     links[peer] = l = new Link { Peer = peer };
+                if (now > l.PlayingUntil)
+                    l.PlayingSince = now;
+                // (a direct link gets a few seconds to open first)
+                direct = l.Confirmed || (now - l.PlayingSince).TotalSeconds < 5;
                 if (now > l.PlayingUntil && now >= l.PunchUntil)
                     l.NextOffer = now;
                 else if (l.NextOffer > now.AddSeconds(60))
@@ -427,6 +453,46 @@ namespace SteamBridge
                 l.PlayingUntil = now.AddSeconds(15);
             }
             Want(peer);
+            if (relayed && !direct)
+                WantNear(peer);
+        }
+
+        // ------------------------------------------------------------ a relay near both players (Region.cs)
+        readonly PingTimes lobbyPing = new PingTimes();
+        volatile string myRegion = ""; // this PC's part of the world; "" = a lobby without relays
+        readonly Dictionary<string, RegionRelay> relays = new Dictionary<string, RegionRelay>();
+        readonly Dictionary<ulong, RegionRelay> nearRelay = new Dictionary<ulong, RegionRelay>();
+        DateTime nextLobbyPing;
+        long nearOut, nearIn;
+
+        void WantNear(ulong peer)
+        {
+            string theirs;
+            lock (hostLock)
+                theirs = hosts.TryGetValue(peer, out var h) ? h.Region : "";
+            if (!Connected || myRegion == "" || theirs == "" || !url.EndsWith("/ws"))
+                return;
+            var now = DateTime.UtcNow;
+            if (lobbyPing.Count < 3 && now >= nextLobbyPing)
+            {
+                nextLobbyPing = now.AddMilliseconds(300);
+                QueueText("ping");
+            }
+            string region = MyID < peer ? myRegion : theirs;
+            RegionRelay r;
+            lock (relays)
+            {
+                if (!relays.TryGetValue(region, out r))
+                    relays[region] = r = new RegionRelay(url.Substring(0, url.Length - 3) + "/relay/" + region, region, MyID.ToString(), secret, lobbyPing,
+                        (from, m) =>
+                        {
+                            nearIn++;
+                            Inbox.Enqueue(Tuple.Create(from, m));
+                            Wake?.Set();
+                        }, id => NameOf(id), log, detail);
+                nearRelay[peer] = r;
+            }
+            r.Want(peer);
         }
 
         // the direct link went quiet: match packets go through Steam as well, until it's known which way works (the game passes over
@@ -465,11 +531,16 @@ namespace SteamBridge
                 !Connected ? "the online lobby isn't connected" :
                 l != null && DateTime.UtcNow < l.PunchUntil ? "through the online lobby's relay (a direct link is being tried)" :
                 "through the online lobby's relay";
+            RegionRelay near;
+            lock (relays)
+                nearRelay.TryGetValue(peer, out near);
+            if (near != null && near.Uses(peer) && !(l != null && l.Confirmed))
+                how += " (match packets: the relay near you, " + near.Region + ")";
             return "Online connection to " + name + ": " + how + ", " + sendQueue.Count + " messages waiting to be sent from this PC";
         }
 
         public string Totals() => "online: " + directOut + " direct packets sent, " + directIn + " received; " + relayOut + " relay messages sent, " +
-            relayIn + " received, " + relayDropped + " match packets dropped (relay backed up)";
+            relayIn + " received; " + nearOut + " by a relay near you sent, " + nearIn + " received; " + relayDropped + " match packets dropped (relay backed up)";
 
         // ------------------------------------------------------------ direct links (UDP hole punching)
         class Link
@@ -483,7 +554,7 @@ namespace SteamBridge
             public DateTime LastMatchOut, LastMatchIn, NextPing; // match packets over this link, and the asking when it goes quiet
             public int Tries, Pings;
             public bool LostLogged, QuietLogged;
-            public DateTime PlayingUntil, NextEcho; // in a match with them: the link's round trip is measured (MatchPath.cs)
+            public DateTime PlayingSince, PlayingUntil, NextEcho; // in a match with them: the link's round trip is measured (MatchPath.cs)
             public readonly PathMeter Meter = new PathMeter();
         }
         const double QuietAfter = 2; // seconds

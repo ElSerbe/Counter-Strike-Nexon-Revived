@@ -10,6 +10,15 @@ workers_dev = true
 name = "LOBBY"
 class_name = "Lobby"
 
+# the relays near the players, one per part of the world (worker.js, class Relay)
+[[durable_objects.bindings]]
+name = "RELAY"
+class_name = "Relay"
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Lobby"]
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Relay"]
