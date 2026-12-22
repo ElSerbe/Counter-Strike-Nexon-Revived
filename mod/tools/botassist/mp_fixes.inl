@@ -772,3 +772,27 @@ static void GuardObjectListCall(DWORD delta)
     FlushInstructionCache(GetCurrentProcess(), fn, 5);
     Log("list 0x110974d0: objects without a valid vfunc 0x78 are skipped (no crash)");
 }
+
+// ---- rounds past 31 (#260)
+// The zombie modes' round manager keeps something for each round in 32 bits (+0xcf4), and its reader (0x10872b80, asked
+// by every AI player's update) throws "invalid bitset position" for round 32 and later, which nobody catches: the game
+// closed 75 minutes into a Zombie Z match. Past the table the answer is now "no".
+static void FixRoundsPast31(DWORD delta)
+{
+    unsigned char* p = (unsigned char*)(0x10872bac + delta);
+    static const unsigned char before[] = { 0x73, 0x1e }; // jae, at 0x10872b8c, to p
+    // pop esi; xor al, al; pop ebp; ret 4 (over the call that throws and the padding after it)
+    static const unsigned char now[] = { 0x5e, 0x30, 0xc0, 0x5d, 0xc2, 0x04, 0x00 };
+    if (!Readable(p - 0x20, 0x30) || memcmp(p - 0x20, before, 2) || p[0] != 0xe8 || p[5] != 0xcc || p[6] != 0xcc)
+    {
+        Log("rounds past 31: unexpected code in mp.dll, left alone");
+        return;
+    }
+    DWORD old;
+    if (!VirtualProtect(p, sizeof(now), PAGE_EXECUTE_READWRITE, &old))
+        return;
+    memcpy(p, now, sizeof(now));
+    VirtualProtect(p, sizeof(now), old, &old);
+    FlushInstructionCache(GetCurrentProcess(), p, sizeof(now));
+    Log("rounds past 31: the game's AI no longer closes the game there");
+}

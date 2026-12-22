@@ -186,10 +186,15 @@ static CRITICAL_SECTION g_logLock;
 
 static void Log(const char* fmt, ...)
 {
-    char path[MAX_PATH];
-    snprintf(path, sizeof(path), "%sbotassist.log", g_dir);
+    // kept open, others can read it (opened and closed for each line it took 0.3 ms, more with an antivirus looking on)
+    static FILE* f = nullptr;
     EnterCriticalSection(&g_logLock);
-    FILE* f = fopen(path, "a");
+    if (!f)
+    {
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "%sbotassist.log", g_dir);
+        f = _fsopen(path, "aN", _SH_DENYNO);
+    }
     if (f)
     {
         SYSTEMTIME t;
@@ -200,7 +205,7 @@ static void Log(const char* fmt, ...)
         vfprintf(f, fmt, ap);
         va_end(ap);
         fputc('\n', f);
-        fclose(f);
+        fflush(f);
     }
     LeaveCriticalSection(&g_logLock);
 }
@@ -507,11 +512,17 @@ template <class Fn> static void ForEntitiesNear(V3 center, float radius, Fn fn)
     }
 }
 
+static double PerfNow();
+static double g_perfTraceSec = 0; // the lines of sight (PerfReport)
+static int g_perfTraces = 0;
 static bool Trace(V3 from, V3 to, void* skip, int noMonsters, TraceResult& tr)
 {
     float a[3] = { from.x, from.y, from.z }, b[3] = { to.x, to.y, to.z };
     memset(&tr, 0, sizeof(tr));
+    double t0 = PerfNow();
     g_TraceLine(a, b, noMonsters, skip, &tr);
+    g_perfTraceSec += PerfNow() - t0;
+    g_perfTraces++;
     return tr.flFraction >= 0.99f;
 }
 static bool CanSee(void* bot, V3 eye, void* target)
@@ -5271,10 +5282,14 @@ static void UpdateBarricades()
 // ---------------------------------------------------------------- debug
 static void DLog(const char* fmt, ...)
 {
-    char path[MAX_PATH];
-    snprintf(path, sizeof(path), "%sbotassist_debug.log", g_dir);
+    static FILE* f = nullptr; // (kept open: see Log)
     EnterCriticalSection(&g_logLock);
-    FILE* f = fopen(path, "a");
+    if (!f)
+    {
+        char path[MAX_PATH];
+        snprintf(path, sizeof(path), "%sbotassist_debug.log", g_dir);
+        f = _fsopen(path, "aN", _SH_DENYNO);
+    }
     if (f)
     {
         SYSTEMTIME t;
@@ -5285,7 +5300,7 @@ static void DLog(const char* fmt, ...)
         vfprintf(f, fmt, ap);
         va_end(ap);
         fputc('\n', f);
-        fclose(f);
+        fflush(f);
     }
     LeaveCriticalSection(&g_logLock);
 }
@@ -6357,6 +6372,7 @@ static void InstallTrainingMenuSpawns(DWORD delta)
 static void HookBotManager(DWORD delta)
 {
     FixDivineTitanEx(delta);
+    FixRoundsPast31(delta);
     GuardTimerCalls(delta);
     GuardObjectListCall(delta);
     FixScenarioDropBoxes(delta);
@@ -7149,6 +7165,18 @@ static void (*g_StartFrameTramp)();
 static void ConsoleFrame();
 static void CommandFile();
 
+// how much of the 4 GB a 32-bit game can have is left: near the end, the game closes on the next thing it loads
+static std::string MemoryUsed()
+{
+    MEMORYSTATUSEX m = { sizeof(m) };
+    if (!GlobalMemoryStatusEx(&m))
+        return "memory unknown";
+    char b[96];
+    snprintf(b, sizeof(b), "the game's memory: %u MB used, %u MB free", (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20),
+             (unsigned)(m.ullAvailVirtual >> 20));
+    return b;
+}
+
 // every 30 s with bots playing: how many bot moves, and the time botassist took in them, in paths and in the frame hook
 static void PerfReport()
 {
@@ -7177,6 +7205,8 @@ static void PerfReport()
                 parts += b;
             }
             Log("perf: bot move hook by part (ms/s): %s", parts.c_str());
+            Log("perf: lines of sight %.1f ms/s (%.0f/s); %s", g_perfTraceSec * 1000.0 / span, g_perfTraces / span,
+                MemoryUsed().c_str());
             Log("perf: stuck reports %d (a player in the way %d, something %d, nothing %d; %d of them held still)",
                 g_stuckCounts[0] + g_stuckCounts[1] + g_stuckCounts[2], g_stuckCounts[0], g_stuckCounts[1], g_stuckCounts[2],
                 g_stuckCounts[3]);
@@ -7186,7 +7216,8 @@ static void PerfReport()
     }
     for (double& d : g_perfPart)
         d = 0;
-    g_perfMoves = g_perfPaths = g_perfAreaAt = 0;
+    g_perfMoves = g_perfPaths = g_perfAreaAt = g_perfTraces = 0;
+    g_perfTraceSec = 0;
     for (int& c : g_stuckCounts)
         c = 0;
     for (int& c : g_ladderCounts)
@@ -9440,37 +9471,7 @@ static void HookedClientCommand(void* player)
 }
 
 // ---------------------------------------------------------------- installation
-// VirtualQuery is a system call, and botassist checks memory before nearly every read of the game's objects: hundreds
-// of times per bot move (31 bots: 0.5-0.75 ms per move, a third of a second of every second). The readable regions it
-// finds are remembered for READABLE_KEEP_MS (per thread): the game's heap and module regions don't go away that fast,
-// and the risky reads are under __try anyway.
-static const DWORD READABLE_KEEP_MS = 100;
-static bool Readable(const void* p, size_t n)
-{
-    struct Region
-    {
-        const char* lo;
-        const char* hi;
-        DWORD at;
-    };
-    static thread_local Region known[32] = {};
-    static thread_local int next = 0;
-    const char* a = (const char*)p;
-    DWORD now = GetTickCount();
-    for (const Region& r : known)
-        if (a >= r.lo && a < r.hi && n <= (size_t)(r.hi - a) && now - r.at < READABLE_KEEP_MS)
-            return true;
-    MEMORY_BASIC_INFORMATION mbi;
-    if (!VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT || (mbi.Protect & (PAGE_GUARD | PAGE_NOACCESS)))
-        return false;
-    const char* lo = (const char*)mbi.BaseAddress;
-    const char* hi = lo + mbi.RegionSize;
-    if (a + n > hi)
-        return false;
-    known[next] = { lo, hi, now };
-    next = (next + 1) % 32;
-    return true;
-}
+#include "readable.inl" // Readable: whether memory can be read, at the same small cost however much is loaded
 
 // entvars_t lives inside edict_t; pev->pContainingEntity points back to the edict
 static void CalibrateEdict(void* edict)

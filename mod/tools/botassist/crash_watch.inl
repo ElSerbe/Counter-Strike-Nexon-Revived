@@ -259,6 +259,14 @@ static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
         DWORD code = ep->ExceptionRecord->ExceptionCode;
         DWORD info = ep->ExceptionRecord->NumberParameters >= 2 ? (DWORD)ep->ExceptionRecord->ExceptionInformation[1] : 0;
         CrashDescribe("THE GAME CRASHED", code, (DWORD)ep->ExceptionRecord->ExceptionAddress, info, ep->ContextRecord);
+        MEMORYSTATUSEX m = { sizeof(m) };
+        if (GlobalMemoryStatusEx(&m)) // (a 32-bit game out of memory crashes anywhere)
+        {
+            char line[96];
+            wnsprintfA(line, sizeof(line), "  the game's memory: %u MB used, %u MB free\r\n",
+                       (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20), (unsigned)(m.ullAvailVirtual >> 20));
+            CrashWrite(line);
+        }
         g_crashDumps = 0; // the fatal one always gets its dump
         CrashDump(ep, "crash");
     }

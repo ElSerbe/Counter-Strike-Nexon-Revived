@@ -442,7 +442,11 @@ Every 30 s with bots, `perf:` lines: the moves per second and botassist's time i
 nav (NavTraverse), fire (HoldFire).
 First reading (Zombie Hero, 31 bots): 500-760 us per move, nearly all in setup and zombies/orders. The cause was
 `Readable()`: VirtualQuery costs about 2.3 us (a test program: 0.005 us with the cache) and was asked hundreds of times
-per move. It now remembers the readable regions it found for 100 ms (per thread). The zombie modes' human bots also
+per move. It now remembers what it found for 100 ms (per thread).
+VirtualQuery also takes longer the more memory is in use after the address (0.08 ms with 16 MB, 2.5 ms with 256 MB), and
+the engine's heap is one block of 256 MB: the more had been loaded, the slower every bot move, up to 85% of the server's
+time in Zombie Scenario (#243, #258, #273; 2026-12-22). `readable.inl` asks about single pages (QueryWorkingSetEx), which
+always costs the same. The perf lines also give the time in lines of sight and the memory the game has left. The zombie modes' human bots also
 list the players once per server frame (`ZfPlayers`) instead of looking over every entity up to three times per move,
 and keep a line of sight 0.15 s (`ZfSees`); the Zombie Hero check (`HeroIsHero`) runs 4 times a second per bot.
 ## Weapons without models of their own (model_aliases.inl)
