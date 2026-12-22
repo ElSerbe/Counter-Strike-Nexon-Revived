@@ -2537,6 +2537,30 @@
     "Name": "Xuan Lin",
     "Price": 180,
     "Kind": "Character"
+   },
+   {
+    "ItemID": 9920,
+    "Name": "Black Pillar Kai",
+    "Price": 160,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9956,
+    "Name": "Tripi",
+    "Price": 160,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 31110,
+    "Name": "Airi",
+    "Price": 160,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 31071,
+    "Name": "Midnight Miho",
+    "Price": 160,
+    "Kind": "Character"
    }
   ]
  }

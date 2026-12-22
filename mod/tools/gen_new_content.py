@@ -8,11 +8,13 @@ ranges: a map's files, not the 680 MB), checks each one's CRC-32 and writes the 
 mounts them after the game's own folders, so the game's own files win. More files in a list later: only those are downloaded.
 
 Out: mod/tools/data/newcontent/
-  newcso.json            {"commit", "url", "nar", "folder", "files": [[path in the repository, name in the archive, size, CRC-32], ...]}
+  newcso.json            {"commit", "url", "nar", "folder", "edits", "files": [[path in the repository, name in the archive, size, CRC-32], ...]}
+                         edits: {name in the archive: {"from": another name in it, "drop": [first cells], "add": [rows]}}, tables the
+                         launcher makes from one of theirs (a .cso is decrypted and encrypted again)
   newvoice_<zh|ko>.json  the same, for the voices (optional downloads)
   maps.json              {"rows": [MapList.csv rows], "texts": {token: text}}: the server's (custommaps.cpp), put in its Data
                          folder by the launcher once the archive is there
-  ../../server/CSNZ_Server/bin/Data/NewItems.json  the weapons: {"rows": [Item.csv rows], "texts", "bases"} (customitems.cpp)
+  ../../server/CSNZ_Server/bin/Data/NewItems.json  the weapons and the characters: {"rows": [Item.csv rows], "texts", "bases"} (customitems.cpp)
 Usage: python mod/tools/gen_new_content.py <clone of the repository, at COMMIT> [--no-voices]
 """
 import csv
@@ -28,6 +30,7 @@ import zlib
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import csodec  # noqa: E402
 from export_shop_assets import run_nartool  # noqa: E402
 
 COMMIT = "1c224550dc817dcc8b9f537f5eff059128e92736"
@@ -51,7 +54,26 @@ MAPS = {
 WEAPONS = os.path.join(HERE, "botassist", "mods", "nexon_weapons", "mod.json")
 SERVER_DATA = os.path.join(HERE, "..", "server", "CSNZ_Server", "bin", "Data")
 TABLES = {"Resource/MapLoading/MapLoading.csv": "newcso_tables/maploading.csv",
-          "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/maploadingtip.csv"}
+          "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/maploadingtip.csv",
+          "classes2/emotion.csv": "newcso_tables/emotion.csv",
+          "models/costume/costume_class.csv": "newcso_tables/costume_class.csv",
+          "gfx/tattoo/tattoo.cso": "newcso_tables/tattoo.cso",
+          # (these with changes, EDITS)
+          "Resource/shop_class_animation.csv": "newcso_tables/from/shop_class_animation.csv",
+          "Resource/buff/ClassModPreset.csv": "newcso_tables/from/classmodpreset.csv",
+          "Resource/buff/BuffWeapon.cso": "newcso_tables/from/buffweapon.cso",
+          "Resource/ZBSVER2/ZBS_class.cso": "newcso_tables/from/zbs_class.cso"}
+# the characters: resource -> number here (Nexon's, but for Kai: 9907 is this mod's Teleport item), Nexon's, the class number
+# (tools/botassist/new_characters.inl), its mark's sprite and number, and its traits: the ones this game can do. Tripi's own skill
+# (a sanctuary that hurts, and shields) and Airi's (+20 % attack, health back from damage) came after it: they have the nearest
+# ones it has, Status Effect Zone's (9759) and the Feast of Blood (9742)
+CHARACTERS = {
+    "buffclasspass26s2tr": (9920, 9907, 35, "killmark_pass26s2tr", 58, "1,9720,9722,9724,9725,9742,9781,9784,-1,-1,-1,9810"),
+    "buffclass26s3ct": (9956, 9956, 36, "killmark_26s3ct", 59, "1,9720,9721,9724,9725,9759,9782,9786,-1,-1,-1,9806"),
+    "buffclass26s4tr": (31110, 31110, 37, "killmark_26s4tr", 60, "1,9720,9722,9724,9725,9742,9785,9784,-1,-1,-1,9812"),
+    "buffclasspass26s3ct": (31071, 31071, 38, "killmark_pass26s3ct", 61, "1,9720,9721,9724,9725,9760,9781,9784,-1,-1,-1,9817"),
+}
+EMOTIONS = ["CSO_EmotionBF", "CSO_EmotionBG", "CSO_EmotionBH", "CSO_EmotionBI"]
 SKY = ["up", "dn", "lf", "rt", "ft", "bk"]
 
 
@@ -128,13 +150,59 @@ def write_json(name, value):
             f.write("\n")
 
 
-def archive(repo, name, folder, files):
+def table(data):
+    return [r for r in csv.reader(io.StringIO(data.decode("latin1").rstrip("\0"), newline="")) if r]
+
+
+def edits(repo):
+    """the tables made from theirs: Kai's other number, the traits this game can do, the marks"""
+    theirs = [str(c[1]) for c in CHARACTERS.values()]
+    zbs = {r[0]: r for r in table(csodec.decrypt(repo.read("resource/zbsver2/zbs_class.cso")))}
+    made = {
+        "shop_class_animation.csv": ["%d,resource/shop_weapon_animation.csv" % c[0] for c in CHARACTERS.values()],
+        "classmodpreset.csv": ["%d,%s%s,%s" % (c[0], c[5], ",-1" * 9, res) for res, c in CHARACTERS.items()],
+        "zbs_class.cso": [",".join([str(c[0])] + zbs[str(c[1])][1:]) for c in CHARACTERS.values()],
+        # (as the game's last character's: the bonus of having it, and its mark, type 20)
+        "buffweapon.cso": [",".join([str(c[0])] + [str(c[4]) if i == 9 and r[7] == "20" else x for i, x in enumerate(r)][1:])
+                           for c in CHARACTERS.values() for r in table(csodec.decrypt(repo.read("resource/buff/buffweapon.cso"))) if r[0] == "9889"],
+    }
+    return {"newcso_tables/" + n: {"from": "newcso_tables/from/" + n, "drop": theirs, "add": rows} for n, rows in made.items()}
+
+
+def server_tables(repo):
+    """the server's copies of two of them"""
+    folder = os.path.join(SERVER_DATA, "..")
+    for name, made in (("ClassModPreset.csv", "classmodpreset.csv"), ("ZBS_class.csv", "zbs_class.cso")):
+        path, rows = os.path.join(folder, name), edits(repo)["newcso_tables/" + made]["add"]
+        with open(path, encoding="latin1", newline="") as f:
+            text = f.read()
+        mine = {r.split(",")[0] for r in rows}
+        kept = [l for l in text.splitlines() if l.split(",")[0] not in mine]
+        with open(path, "w", encoding="latin1", newline="") as f:
+            f.write("\r\n".join(kept + rows) + "\r\n")
+
+
+def character_files(repo):
+    want = set()
+    for res, c in CHARACTERS.items():
+        ours = {n for n in repo.names if n.startswith(("models/player/%s/" % res, "models/shop/s_player/%s-shop" % res, "gfx/tattoo/%s_" % res))
+                or re.fullmatch(r"sound/(player|radio|vox)/%s/.*" % res, n)}
+        ours |= {"resource/hud/portrait/hud_%s.tga" % res, "classes2/%s.res" % res, "gfx/vgui/%s.tga" % res, "gfx/vgui/basket/%s.tga" % res,
+                 "gfx/vgui/basket/small/%s.tga" % res, "sprites/%s.spr" % c[3], "models/player/%s/%s.mdl" % (res, res)}
+        missing = sorted(ours - set(repo.names))
+        if missing:
+            fail("the repository has no " + ", ".join(missing))
+        want |= ours
+    return want
+
+
+def archive(repo, name, folder, files, more=None):
     """files: {path in the repository (lower case): name in the archive}"""
     rows = []
     for low in sorted(files, key=files.get):
         body = repo.read(low)
         rows.append([repo.names[low], files[low], len(body), "%08x" % zlib.crc32(body)])
-    write_json(name + ".json", {"commit": COMMIT, "url": URL, "nar": name + ".nar", "folder": folder, "files": rows})
+    write_json(name + ".json", {"commit": COMMIT, "url": URL, "nar": name + ".nar", "folder": folder, **(more or {}), "files": rows})
     print("%s: %d files, %.1f MB" % (name, len(rows), sum(r[2] for r in rows) / 1e6))
 
 
@@ -190,8 +258,8 @@ def weapon_files(repo):
     return {n for n in want if n in repo.names or not n.startswith(("models/shop/", "gfx/", "models/v_"))}
 
 
-def weapon_rows(repo):
-    """Nexon's rows of the weapons for the server (Data/NewItems.json): in the match each is its carrier's weapon"""
+def item_rows(repo):
+    """Nexon's rows of the weapons and characters for the server (Data/NewItems.json): in the match a weapon is its carrier's"""
     def rows(text):
         return {r[0]: r for r in csv.reader(text.splitlines()) if r}
     with open(os.path.join(SERVER_DATA, "Item.csv"), encoding="latin1", newline="") as f:
@@ -217,14 +285,33 @@ def weapon_rows(repo):
         texts["CSO_Item_Name_" + w["id"]] = texts["CSO_" + w["id"]] = w["name"]
         texts["CSO_Item_Desc_" + w["id"]] = about
         bases[number] = w["base"]
+    for res, c in CHARACTERS.items():
+        number, r = str(c[0]), list(theirs[str(c[1])])
+        if number in ours:
+            fail("Item.csv has an item %s already" % number)
+        if len(r) != len(ours["9889"]) or r[5] != str(c[2]):
+            fail("the row of %s isn't as expected" % res)
+        r[0] = number
+        out.append(",".join('"%s"' % x if "," in x else x for x in r))
+        name = names["cso_item_name_" + res]
+        clean = lambda key: re.sub(r'\\"', "'", names.get(key, "")).replace("\\n", "\n")
+        for key in ("CSO_", "CSO_Item_Name_", "Cstrike_%s_Name"):
+            texts[key % res if "%" in key else key + res] = name
+        texts["Cstrike_%s_Label" % res] = clean("cstrike_%s_label" % res)
+        texts["CSO_Item_Desc_" + res] = clean("cso_item_desc_" + res)
+        # (their line with one weapon isn't in this game's code)
+        texts["CSO_Item_Buff_Desc_" + res] = "\n".join(l for l in clean("cso_item_buff_desc_" + res).split("\n") if "unique line when" not in l)
+    for key in EMOTIONS:
+        texts[key] = names.get(key.lower(), "Tripi" if key == "CSO_EmotionBG" else "")
     with open(os.path.join(SERVER_DATA, "NewItems.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"rows": out, "texts": texts, "bases": bases}, f, ensure_ascii=False, indent=1)
         f.write("\n")
     print("weapons:", ", ".join(w["name"] for w in weapon_list()))
+    print("characters:", ", ".join(texts["CSO_" + res] for res in CHARACTERS))
 
 
 def maps(repo):
-    want, seen = weapon_files(repo), set()
+    want, seen = weapon_files(repo) | character_files(repo), set()
     for m in MAPS:
         want.update(n for n in repo.names if re.fullmatch(r"(maps|overviews)/%s[._].*" % m, n))
         want.update({"gfx/maps/%s_cso.tga" % m, "resource/maploading/loadingbg_%s.tga" % m})
@@ -249,7 +336,7 @@ def maps(repo):
         print("neither the game nor the repository has:", ", ".join(lost))
     files = {n: n for n in take - game}
     files.update({k.lower(): v for k, v in TABLES.items()})
-    archive(repo, "newcso", "newcso", files)
+    archive(repo, "newcso", "newcso", files, {"edits": edits(repo)})
 
 
 def map_rows(repo):
@@ -291,7 +378,8 @@ def main():
     repo = Repo(sys.argv[1])
     maps(repo)
     map_rows(repo)
-    weapon_rows(repo)
+    item_rows(repo)
+    server_tables(repo)
     if "--no-voices" not in sys.argv:  # (they take two minutes, and only change with COMMIT)
         voices(repo)
 

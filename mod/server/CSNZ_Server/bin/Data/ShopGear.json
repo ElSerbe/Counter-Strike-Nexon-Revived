@@ -67,7 +67,11 @@
   {"ItemID": 9056, "Name": "Millia", "Kind": "Character", "Price": 180},
   {"ItemID": 9128, "Name": "Lady Ji Yoon Choi", "Kind": "Character", "Price": 180},
   {"ItemID": 9289, "Name": "Amy", "Kind": "Character", "Price": 180},
-  {"ItemID": 9588, "Name": "Xuan Lin", "Kind": "Character", "Price": 180}
+  {"ItemID": 9588, "Name": "Xuan Lin", "Kind": "Character", "Price": 180},
+  {"ItemID": 9920, "Name": "Black Pillar Kai", "Kind": "Character", "Price": 160},
+  {"ItemID": 9956, "Name": "Tripi", "Kind": "Character", "Price": 160},
+  {"ItemID": 31110, "Name": "Airi", "Kind": "Character", "Price": 160},
+  {"ItemID": 31071, "Name": "Midnight Miho", "Kind": "Character", "Price": 160}
  ],
  "RiftExchange": [
   {"ItemID": 8458, "Name": "Bear Fury Mk. 1", "Kind": "Weapon", "Price": 90},

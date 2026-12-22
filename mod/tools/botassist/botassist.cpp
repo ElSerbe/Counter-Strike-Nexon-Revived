@@ -184,6 +184,7 @@ static struct
 } cfg;
 
 static char g_dir[MAX_PATH];
+static void NchToBots(); // new_characters.inl
 static bool g_aimLines = false; // the bots' aim lasers (botassist.ini AimLines; the scenario orders menu turns them on/off)
 static CRITICAL_SECTION g_logLock;
 
@@ -324,6 +325,7 @@ static void LoadSettings()
         }
         fclose(f);
     }
+    NchToBots(); // new_characters.inl
     // "<item id> <category>" per line (1 pistol, 2 shotgun, 3 SMG, 4 rifle, 5 machine gun, 11 melee), from Item.csv
     char list[MAX_PATH];
     snprintf(list, sizeof(list), "%sbotassist_weapons.txt", g_dir);
@@ -4038,6 +4040,7 @@ static void MaFriendlyFire(void* bot, unsigned short& buttons); // Metal Arena: 
 static bool MaAim(void* bot, float& yaw, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void InstallCustomEnemies(DWORD delta); // custom_enemies.inl
+static void InstallNewCharactersServer(); // new_characters.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
@@ -6417,6 +6420,7 @@ static bool HwGameThread();
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"
+#include "new_characters.inl" // Nexon's last characters in the game's list of classes
 #include "scifi_weapons.inl"
 #include "bomb_to_players.inl" // bomb modes: the round's C4 goes to a player, not a bot
 #include "studio_guns.inl" // Studio's rifle, pistol and minigun outside Studio: exploding objects and blocks
@@ -6564,6 +6568,7 @@ static void HookBotManager(DWORD delta)
     BrInstall(delta);
     AotPatchAppearances(delta);
     InstallCustomEnemies(delta); // (after it: the table is copied)
+    InstallNewCharactersServer(); // new_characters.inl
     AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
@@ -10740,6 +10745,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             InstallModHands(client);    // mod_hands.inl
             InstallModClassNames(client); // mod_class_names.inl
+            InstallNewCharacterVoices(client); // new_characters.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);

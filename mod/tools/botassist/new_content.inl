@@ -2,11 +2,14 @@
 // Maps and voices Nexon made after the version everybody has. The launcher builds these archives on each PC from gaz's
 // repository (launcher/NewContent.cs, tools/gen_new_content.py). Mounted like the lost content (lost_content.inl): after the
 // game's folders, so the game's own files win. Two exceptions, opened under other names (NcFile):
-//   - the loading screens' tables (maploading.csv, maploadingtip.csv): the game's rows and the new maps'
+//   - tables with the game's rows and the new things': the loading screens' and the characters' (NC_TABLES)
 //   - the voices in Chinese or Korean, when the player chose them (botassist.ini [Game] VoiceLanguage, launcher > More):
 //     sound/<x> is read from voz/sound/<x> when the language has it, else it's the game's
 static volatile LONG g_newMounted = 0;
 static bool g_ncTables = false, g_ncVoice = false;
+static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
+                                         "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso" };
+static void InstallNewCharacters(); // new_characters.inl
 
 static bool NcMount(void* fs, const std::string& root, const char* name)
 {
@@ -30,6 +33,8 @@ static void MountNewContent(void* fs)
     if (root.empty())
         return;
     g_ncTables = NcMount(fs, root, "newcso");
+    if (g_ncTables)
+        InstallNewCharacters();
     char voice[8] = "";
     GetPrivateProfileStringA("Game", "VoiceLanguage", "", voice, sizeof(voice), (root + "\\Bin\\botassist.ini").c_str());
     if (!strcmp(voice, "zh") || !strcmp(voice, "ko"))
@@ -53,7 +58,7 @@ static std::string NcFile(const char* name)
         return n;
     }
     size_t len = strlen(name);
-    for (const char* table : { "maploading.csv", "maploadingtip.csv" })
+    for (const char* table : NC_TABLES)
     {
         size_t n = strlen(table);
         if (g_ncTables && len >= n && !_stricmp(name + len - n, table) && (len == n || name[len - n - 1] == '/' || name[len - n - 1] == '\\') && _strnicmp(name, "newcso_tables", 13))

@@ -32,6 +32,14 @@ namespace CsnzLauncher
         {
             public string Url = "", Nar = "", Folder = "";
             public List<Entry> Files = new List<Entry>();
+            public List<Edit> Edits = new List<Edit>();
+        }
+        // a table made from another of the archive: without the rows whose first cell is in Drop, and with those of Add
+        class Edit
+        {
+            public string Name, From;
+            public HashSet<string> Drop;
+            public List<string> Add;
         }
         class Zipped
         {
@@ -64,13 +72,20 @@ namespace CsnzLauncher
                 var r = ((System.Collections.IEnumerable)row).Cast<object>().ToList();
                 p.Files.Add(new Entry { Source = (string)r[0], Name = (string)r[1], Size = Convert.ToInt64(r[2]), Crc = Convert.ToUInt32((string)r[3], 16) });
             }
+            if (d.TryGetValue("edits", out var edits))
+                foreach (var e in (Dictionary<string, object>)edits)
+                {
+                    var how = (Dictionary<string, object>)e.Value;
+                    List<string> Strings(string key) => ((System.Collections.IEnumerable)how[key]).Cast<object>().Select(x => (string)x).ToList();
+                    p.Edits.Add(new Edit { Name = e.Key, From = (string)how["from"], Drop = new HashSet<string>(Strings("drop")), Add = Strings("add") });
+                }
             return p;
         }
 
         // before the game starts: the maps, and the voices the player chose. Never throws: the game works without them
         public static void Ensure(string game, string voice, Logger log)
         {
-            Get(game, "newcso", "the maps and weapons of Nexon's last updates", log);
+            Get(game, "newcso", "the maps, weapons and characters of Nexon's last updates", log);
             if (voice == "zh" || voice == "ko")
                 Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
             WriteVoice(game, voice);
@@ -139,7 +154,7 @@ namespace CsnzLauncher
             bool whole = false;
             try
             {
-                using (var to = File.Create(part))
+                using (var to = new FileStream(part, FileMode.Create, FileAccess.ReadWrite))
                 {
                     to.Write(Mods.NarHead, 0, Mods.NarHead.Length);
                     try
@@ -148,6 +163,8 @@ namespace CsnzLauncher
                             Reuse(old, prefix, left, to, done);
                         if (left.Count > 0)
                             Download(pack, prefix, left, to, done, what, log);
+                        foreach (var e in pack.Edits)
+                            Make(e, prefix, to, done);
                         whole = true;
                     }
                     finally
@@ -176,6 +193,58 @@ namespace CsnzLauncher
                 File.Delete(got);
             File.WriteAllText(StampFile(game, name), Stamp(game, name));
             log("Ready: " + what + " (" + done.Count + " files, Data\\" + pack.Nar + ").");
+        }
+
+        static void Make(Edit e, string prefix, Stream to, List<Mods.NarEntry> done)
+        {
+            var from = done.First(x => x.Name == prefix + e.From);
+            var body = new byte[from.Size];
+            to.Position = from.At;
+            for (int have = 0, n; have < body.Length; have += n)
+                if ((n = to.Read(body, have, body.Length - have)) <= 0)
+                    throw new IOException("the archive can't be read back");
+            bool secret = e.Name.EndsWith(".cso");
+            var latin = Encoding.GetEncoding(28591); // (every byte as it is)
+            string text = latin.GetString(secret ? Tea(body, false) : body).TrimEnd('\0');
+            var rows = text.Split('\n').Select(r => r.TrimEnd('\r')).Where(r => r.Length > 0 && !e.Drop.Contains(r.Split(',')[0].Trim())).Concat(e.Add);
+            body = latin.GetBytes(string.Join("\r\n", rows) + "\r\n");
+            if (secret)
+                body = Tea(body, true);
+            long end = done.Max(x => x.At + x.Size);
+            to.Position = end;
+            to.Write(body, 0, body.Length);
+            done.Add(new Mods.NarEntry { Name = prefix + e.Name, At = end, Size = body.Length, Crc = ~Mods.Crc(0xffffffff, body, body.Length) });
+        }
+
+        // the game's encrypted tables (tools/csodec.py): TEA, blocks of 8 bytes, zeros at the end
+        static byte[] Tea(byte[] data, bool encrypt)
+        {
+            const uint delta = 0x9E3779B9, k0 = 0xB38520FD, k1 = 0x5F30E75F, k2 = 0xE2EB67E0, k3 = 0xFC67A521;
+            var r = new byte[(data.Length + 7) / 8 * 8];
+            Array.Copy(data, r, data.Length);
+            unchecked
+            {
+                for (int i = 0; i < r.Length; i += 8)
+                {
+                    uint a = BitConverter.ToUInt32(r, i), b = BitConverter.ToUInt32(r, i + 4), sum = encrypt ? 0 : delta << 5;
+                    for (int n = 0; n < 32; n++)
+                        if (encrypt)
+                        {
+                            sum += delta;
+                            a += ((b << 4) + k0) ^ (b + sum) ^ ((b >> 5) + k1);
+                            b += ((a << 4) + k2) ^ (a + sum) ^ ((a >> 5) + k3);
+                        }
+                        else
+                        {
+                            b -= ((a << 4) + k2) ^ (a + sum) ^ ((a >> 5) + k3);
+                            a -= ((b << 4) + k0) ^ (b + sum) ^ ((b >> 5) + k1);
+                            sum -= delta;
+                        }
+                    BitConverter.GetBytes(a).CopyTo(r, i);
+                    BitConverter.GetBytes(b).CopyTo(r, i + 4);
+                }
+            }
+            return r;
         }
 
         static void Reuse(string old, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done)
