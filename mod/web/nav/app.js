@@ -16,7 +16,7 @@
     { id: "select", name: "Select", icon: "M5 3l14 8-6 1.6L10 19z", hint: "Click an area. Shift adds more, and Shift + drag takes all in a box. Drag a yellow handle to move an edge." },
     { id: "draw", name: "Draw", icon: "M4 7h16v10H4zM9 12h6M12 9v6", hint: "Drag over the floor to draw an area. It links itself to the ones it touches." },
     { id: "fill", name: "Fill", icon: "M5 12l7-7 7 7-7 7zM19 15s2 2.5 2 4a2 2 0 01-4 0c0-1.500 2-4 2-4zM5 12h14", hint: "Click floor with no mesh: areas are made as far as a player can walk from there, joined to the mesh around." },
-    { id: "connect", name: "Connect", icon: "M4 8h6v8H4zM14 8h6v8h-6zM10 12h4", hint: "Click an area, then another: links them, or takes their link away." },
+    { id: "connect", name: "Connect", icon: "M4 8h6v8H4zM14 8h6v8h-6zM10 12h4", hint: "Click an area, then another: links them, or takes their link away. One way: bots only go from the first to the second." },
     { id: "split", name: "Split", icon: "M4 5h16v14H4zM12 3v18", hint: "Click where to cut an area in two. R turns the cut." },
     { id: "link", name: "Jumps", icon: "M4 18c2-10 14-10 16 0M16 15l4 3 1.500-5", hint: "Click where the bot leaves the ground, then where it lands. Also ladders and drops: choose the kind on the right." },
     { id: "point", name: "Points", icon: "M12 21s6-6.500 6-11a6 6 0 10-12 0c0 4.500 6 11 6 11zM12 8v4", hint: "Click the floor to add a place bots like or one they avoid." },
@@ -28,7 +28,7 @@
   let view, worker, bsp, phys, ladders = [], places = [], doc = null;
   let tool = TOOLS[0], selected = new Set(), hover = null, first = null, drag = null, cutVertical = true;
   let routeFrom = null, routeTo = null, routeFound = null, check = null, pickedLink = -1;
-  const options = { colour: "kind", places: true, through: false, light: true, cut: 1, kind: "jump", oneway: false, avoid: false, radius: 128, name: "", fillRadius: 0 };
+  const options = { colour: "kind", places: true, through: false, light: true, cut: 1, kind: "jump", oneway: false, connectOneway: false, avoid: false, radius: 128, name: "", fillRadius: 0 };
   let live = null, liveTimer = 0, dirtyAreas = true, dirtyOverlay = true, ways = null, parts = null, jobs = 0;
   const waiting = new Map(), keys = new Set();
   // Studio maps (the voxel worlds players build): "studio_<the map's id>", read by vxl.js instead of bsp.js
@@ -441,6 +441,8 @@
     if (tool.id === "select") s.append(...selectionPanel());
     if (tool.id === "fill")
       s.append(field("How far", choice([["0", "All it can reach"], ["256", "256 units"], ["512", "512 units"], ["1024", "1024 units"]], String(options.fillRadius), (v) => (options.fillRadius = +v))));
+    if (tool.id === "connect")
+      s.append(tick("One way", options.connectOneway, (v) => (options.connectOneway = v), "Only from the first area to the second, like a drop. Orange from the area it leaves, blue from the one it reaches: see them with Select."));
     if (tool.id === "link") {
       s.append(field("Kind", choice([["jump", "Jump"], ["drop", "Drop down"], ["ladder", "Ladder"], ["crouch", "Crawl"], ["walk", "Walk"]], options.kind, (v) => { options.kind = v; panel(); })),
         tick("One way", options.oneway || options.kind === "drop", (v) => (options.oneway = v)));
@@ -836,11 +838,15 @@
     if (tool.id === "connect" && h.area) {
       if (!first) first = { id: h.area.id };
       else if (first.id !== h.area.id) {
-        const a = doc.areas.get(first.id), b = h.area, linked = doc.isLinked(a, b) || doc.isLinked(b, a);
-        edit(linked ? "Unlink" : "Connect", () => {
-          if (linked) { doc.unlink(a, b); doc.unlink(doc.areas.get(b.id), a); } else { doc.link(a, b); doc.link(doc.areas.get(b.id), a); }
+        const a = doc.areas.get(first.id), b = h.area, there = doc.isLinked(a, b), back = doc.isLinked(b, a), oneway = options.connectOneway;
+        // what's wanted is there already: it's taken away. A link of another kind turns into the one wanted
+        const linked = oneway ? there && !back : there && back;
+        edit(linked ? "Unlink" : oneway ? "Connect one way" : "Connect", () => {
+          if (linked) { doc.unlink(a, b); doc.unlink(doc.areas.get(b.id), doc.areas.get(a.id)); return; }
+          doc.link(a, b);
+          if (oneway) doc.unlink(doc.areas.get(b.id), doc.areas.get(a.id)); else doc.link(doc.areas.get(b.id), doc.areas.get(a.id));
         });
-        toast(linked ? "Link taken away." : "Linked both ways.");
+        toast(linked ? "Link taken away." : oneway ? "Linked one way, from the first area to the second." : "Linked both ways.");
         first = null;
       } else first = null;
       dirtyOverlay = true;

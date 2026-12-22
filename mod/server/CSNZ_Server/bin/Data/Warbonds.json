@@ -8,9 +8,8 @@
 	// won or lost, times this (2.5 since 1.1.46). ScenarioModes use ScenarioKillsPerMedal as a flat bonus after MatchMultiplier. (200 since 1.1.74: half the kill medals, those modes have many enemies.)
 	"Medals": { "PerMatch": 2, "PerWin": 2, "KillsPerMedal": 6, "ScenarioKillsPerMedal": 200, "ScenarioModes": [15, 17, 28, 39, 59], "MaxKillMedals": 0, "MatchMultiplier": 2.5, "LevelUpPerLevel": 3, "CheatPenalty": 60 },
 
-	// LogKills: kill events and match results in the server log. HeadshotKillType: the kill events' victimKillType
-	// value that means a headshot (-1 until the telemetry shows which one); headshots show in the match report
-	"Telemetry": { "LogKills": true, "HeadshotKillType": -1 },
+	// LogKills: kill events and match results in the server log
+	"Telemetry": { "LogKills": true },
 
 	// Period: Daily, Weekly or Challenge (permanent, the challenge book; "Group" is its section).
 	// Type: Matches, Wins, Kills, TopPlayer (finish 1st), Unlocks (battle pass items), LevelUps add up;

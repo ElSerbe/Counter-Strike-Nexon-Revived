@@ -312,8 +312,80 @@ static void FirstPlaceFrame()
     MePostAsync(L"/api/teamscore", "{\"first\":" + MeJsonString(is.c_str()) + "}");
 }
 
+// ---- headshots
+// The kill events the host's game sends the server have no headshot in them (#277: the server took part of the victim's
+// weapon number for one). The game marks a player killed by one, player +0xe54 (the game writes its death
+// notice's headshot byte from it), until their next spawn: each death is looked at here, and each person's headshot kills since the
+// map started go to the server whole on every change: {"number":K,"headshots":{"<name>":N}} (CGameMatch::OnHeadshots;
+// each post is its own thread: the number tells one that came late). Killed by whom:
+// pev->dmg_inflictor, the shooter, or the owner of what they threw or fired.
+static const int ME_PL_HEADSHOT = 0xe54, ME_EV_DMG_INFLICTOR = 0x1b0;
+
+static void* MeKillerOf(void* victim)
+{
+    __try
+    {
+        void* by = F<void*>(Vars(victim), ME_EV_DMG_INFLICTOR);
+        for (int i = 0; i < 2 && by && Readable(by, 8) && Vars(by); i++)
+        {
+            if (F<int>(Vars(by), EV_FLAGS) & FL_CLIENT)
+                return by;
+            by = F<void*>(Vars(by), ME_EV_OWNER);
+        }
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return nullptr;
+}
+
+static void HeadshotFrame()
+{
+    static int level = -1, told = 0, number = 0;
+    static bool dead[33];
+    static std::map<std::string, int> counts;
+    static float resend = 0;
+    float now = Now();
+    int lv = CheckClock();
+    if (lv != level)
+    {
+        level = lv, resend = 0, counts.clear();
+        for (bool& d : dead)
+            d = true; // (counted only after they're seen alive)
+    }
+    bool changed = false;
+    for (int i = 1; i <= 32; i++)
+    {
+        void* e = SfEdictOf(i);
+        unsigned char* p = e ? (unsigned char*)PrivateOf(e) : nullptr;
+        if (!p || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+        {
+            dead[i] = true;
+            continue;
+        }
+        bool was = dead[i];
+        dead[i] = F<int>(Vars(e), EV_DEADFLAG) != 0 || F<float>(Vars(e), EV_HEALTH) <= 0;
+        if (was || !dead[i] || !Readable(p + ME_PL_HEADSHOT, 1) || !p[ME_PL_HEADSHOT])
+            continue;
+        void* killer = MeKillerOf(e);
+        const char* name = killer && killer != e ? MePersonName(killer) : nullptr;
+        if (!name)
+            continue;
+        int n = ++counts[name];
+        changed = true;
+        if (told++ < 10)
+            Log("headshot: '%s' has %d in this map", name, n);
+    }
+    if (counts.empty() || (!changed && now < resend && resend - now <= 30.0f))
+        return;
+    resend = now + 30.0f;
+    std::string all;
+    for (const auto& c : counts)
+        all += (all.empty() ? "" : ",") + MeJsonString(c.first.c_str()) + ":" + std::to_string(c.second);
+    MePostAsync(L"/api/teamscore", "{\"number\":" + std::to_string(++number) + ",\"headshots\":{" + all + "}}");
+}
+
 static void MatchEventsFrame()
 {
+    HeadshotFrame();
     FirstPlaceFrame();
     SoccerScoreFrame();
     MatchScoreFrame();
