@@ -1,7 +1,7 @@
 // Demolition Hammer (83) and Black Dragon (121). Restore server behavior
 // while retaining the native helper's property initialization and client FX.
 static bool g_dhInstalled=false;
-static void* g_dhVtables[2][37];
+static void* g_dhVtables[2][38]; // (one more than the other knives: the last was read past the end of our copy)
 static std::string g_dhMap;
 struct DhAttack {FvIdentity owner,weapon;float at;bool secondary,smash,charged;};
 struct DhPole {FvIdentity owner,effect;V3 at;float until;};
