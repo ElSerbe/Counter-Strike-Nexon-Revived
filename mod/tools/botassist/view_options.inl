@@ -267,6 +267,8 @@ static DWORD VcDelta(HMODULE m)
     return (DWORD)m - nt->OptionalHeader.ImageBase;
 }
 
+#include "wheel_keys.inl" // the wheel's own keys in third person
+
 static void InstallViewOptions(HMODULE client)
 {
     g_vcClient = VcDelta(client);
@@ -285,6 +287,7 @@ static void InstallViewOptions(HMODULE client)
     if (hw && !g_vcShake)
     {
         g_vcHw = VcDelta(hw);
+        InstallWheelKeys(g_vcHw);
         VcHook(VC_HW_SHAKE + g_vcHw, shake, sizeof(shake), 6, (void*)HookedVcShake, (void**)&g_vcShake);
         VcHook(VC_HW_SPRITE + g_vcHw, sprite, sizeof(sprite), 6, (void*)HookedVcSprite, (void**)&g_vcSprite);
     }
