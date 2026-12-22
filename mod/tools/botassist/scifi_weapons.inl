@@ -110,13 +110,18 @@ static bool SfLive(void* e)
     return e && *(int*)e == 0 /* edict_t free */ && Alive(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f;
 }
 
+static bool SfActor(void* e)
+{
+    return e && Readable(e,4) && !*(int*)e && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_MONSTER));
+}
+
 static bool SfEnemy(void* e, void* attacker)
 {
     if (!e || e == attacker || !SfLive(e))
         return false;
     int flags = F<int>(Vars(e), EV_FLAGS);
     if (flags & FL_CLIENT)
-        return TeamOf(e) != TeamOf(attacker);
+        return GameMode()==1 || TeamOf(e) != TeamOf(attacker);
     return (flags & FL_MONSTER) != 0;
 }
 
@@ -179,7 +184,7 @@ static bool SfBoss(void* e)
 
 static void SfKnock(void* e, V3 from, float force, float up)
 {
-    if (SfBoss(e)) return;
+    if (!SfActor(e) || SfBoss(e)) return;
     V3 d = Origin(e) - from;
     d.z = 0;
     float l = Len(d);
@@ -411,9 +416,26 @@ static bool SfScenarioCombat()
 }
 static bool SfObstacle(void* e,void* owner)
 {
-    if(!e||e==owner||!SfScenarioCombat())return false;
+    if(!e||!Readable(e,4)||*(int*)e||e==owner||!SfScenarioCombat())return false;
     unsigned char* v=nullptr;void** vt=nullptr;
     return SfCanTake(e,&v,&vt)&&!(F<int>(v,EV_FLAGS)&(FL_CLIENT|FL_MONSTER));
+}
+static bool SfDamageTarget(void* e,void* owner)
+{
+    return SfEnemy(e,owner)||SfObstacle(e,owner);
+}
+static bool SfPreferDamageTarget(void* candidate,void* current,float distance,float best)
+{
+    if(!current)return distance<best;
+    if(SfActor(candidate)!=SfActor(current))return SfActor(candidate);
+    return distance<best;
+}
+static V3 SfDamagePoint(void* e,V3 from,void* owner)
+{
+    if(!SfObstacle(e,owner))return Center(e);
+    auto v=Vars(e);
+    V3 lo=F<V3>(v,EV_ABSMIN),hi=F<V3>(v,EV_ABSMAX);
+    return {(std::max)(lo.x,(std::min)(hi.x,from.x)),(std::max)(lo.y,(std::min)(hi.y,from.y)),(std::max)(lo.z,(std::min)(hi.z,from.z))};
 }
 static bool SfObstacleReach(void* e,V3 at,float radius,void* owner)
 {
@@ -425,6 +447,11 @@ static bool SfObstacleReach(void* e,V3 at,float radius,void* owner)
     TraceResult tr={};Trace(at,Center(e),owner,0,tr);
     return tr.flFraction>=1.f || tr.pHit==e;
 }
+
+// Native RadiusDamage may ignore scenario brushes; the shared blast fallback
+// preserves its normal visual, falloff and single-hit behavior.
+static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=nullptr,
+                      unsigned char* excluded=nullptr,float knock=0,float up=0,int scale=0);
 
 // the game's blast at `at` (TE_EXPLOSION + RadiusDamage, the attacker unhurt) and a push for the enemies around;
 // returns how many enemies were in reach
@@ -438,8 +465,7 @@ static int SfArea(V3 at, void* attacker, float damage, float radius, float knock
         if (knock > 0)
             SfKnock(e, at, knock, up);
     });
-    float a[3] = { at.x, at.y, at.z };
-    GunBlast(a, Vars(attacker), damage, radius, scale);
+    SfGbBlast(at,attacker,damage,radius,nullptr,nullptr,0,0,scale);
     return n;
 }
 
@@ -825,8 +851,8 @@ static void SfLsgShot(void* player, void* weapon, const float* hit, void* direct
         });
     // A projectile that contacts an enemy deals its full impact damage. The
     // blast still falls off for enemies around that hit and cannot hit it twice.
-    const bool directHit = !ex && SfEnemy(directTarget, player);
-    GunBlast(hit, Vars(player), damage, radius, 0, directHit ? Vars(directTarget) : nullptr);
+    const bool directHit = !ex && SfDamageTarget(directTarget, player);
+    SfGbBlast(at,player,damage,radius,directTarget,directHit?Vars(directTarget):nullptr);
     if (directHit)
         FvDeal(directTarget, player, damage);
     SfLsgSprite(ex, LSG_FX_HIT, at, 6, 30);
@@ -839,8 +865,7 @@ static void SfLsgShot(void* player, void* weapon, const float* hit, void* direct
     if (owner && g_sf[owner].phase == 2)
         pulseDamage *= SfProp(weapon, LSGP_AMODE_BMODE_RATIO, 2.0f);
     const float pulseRadius = SfProp(weapon, LSGP_AMODE_RADIUS, 10.0f) * SF_METER;
-    const float center[3] = { torso.x, torso.y, torso.z };
-    GunBlast(center, Vars(player), pulseDamage, pulseRadius, 0);
+    SfGbBlast(torso,player,pulseDamage,pulseRadius);
     SfFxSpawn(at, nullptr, ex ? "weapons/leapstrikegunex-1_exp.wav" : "weapons/leapstrikegun-1_exp.wav", 1.0f);
 }
 
@@ -912,9 +937,9 @@ static int SfLsgShockwave(void* player, V3 at, float damage, float radius)
     const V3 landing = Origin(player);
     int hits = 0;
     ForEntitiesNear(landing, radius, [&](void* target) {
-        if (!SfEnemy(target, player))
+        if (!SfDamageTarget(target, player))
             return;
-        const float distance = Len(Origin(target) - landing);
+        const float distance = SfObstacle(target,player)?Len(SfDamagePoint(target,landing,player)-landing):Len(Origin(target)-landing);
         if (distance >= radius || !FvSight(at, target, player))
             return;
         const float health = F<float>(Vars(target), EV_HEALTH);
@@ -1183,13 +1208,13 @@ static bool FvValid(const FvIdentity& id)
 
 // Native blast damage may skip damageable brushes. Remember their health
 // and apply the bullet-compatible fallback only if RadiusDamage missed them.
-static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=nullptr,
-                      unsigned char* excluded=nullptr,float knock=0,float up=0)
+static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct,
+                      unsigned char* excluded,float knock,float up,int scale)
 {
     struct ObjectHit {FvIdentity id;float health;};
     std::vector<ObjectHit> objects;
     auto collect=[&](void* e){
-        if(!SfObstacle(e,player))return;
+        if(!SfObstacle(e,player)||(excluded&&Vars(e)==excluded))return;
         for(const auto& h:objects)if(h.id.edict==e)return;
         objects.push_back({FvId(e),F<float>(Vars(e),EV_HEALTH)});
     };
@@ -1199,7 +1224,7 @@ static void SfGbBlast(V3 at,void* player,float damage,float radius,void* direct=
         if(SfObstacleReach(e,at,radius,player))collect(e);
     });
     float point[3]={at.x,at.y,at.z};
-    GunBlast(point,Vars(player),damage,radius,0,excluded);
+    GunBlast(point,Vars(player),damage,radius,scale,excluded);
     for(const auto& h:objects)
         if(FvValid(h.id)&&SfObstacle(h.id.edict,player)&&
            F<float>(Vars(h.id.edict),EV_HEALTH)>=h.health)
@@ -1542,7 +1567,7 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
         const float outer = SfProp(weapon, GBP_WING_OUTER, 8.0f) * SF_METER;
         std::vector<std::pair<float, void*>> targets;
         ForEntitiesNear(eye, outer, [&](void* enemy) {
-            if (!SfEnemy(enemy, player) || !FvSight(eye, enemy, player))
+            if (!SfDamageTarget(enemy, player) || !FvSight(eye, enemy, player))
                 return;
             const float distance = Len(Center(enemy) - eye);
             if (distance <= outer)

@@ -77,7 +77,7 @@ static void NbDeal(void* enemy,NbPlayer& s,float damage){
     __finally{g_nbCreditOwner=oldOwner;g_nbCreditWeapon=oldWeapon;}
 }
 static void NbPulse(NbPlayer& s,V3 at,float radius,float damage,float side,float up,bool heal=false){
-    ForEntitiesNear(at,radius,[&](void* e){if(!SfEnemy(e,s.owner.edict)||!RvInRadius(e,at,radius)||!FvSight(at,e,s.owner.edict))return;
+    ForEntitiesNear(at,radius,[&](void* e){if(!SfDamageTarget(e,s.owner.edict)||!RvInRadius(e,at,radius)||!FvSight(at,e,s.owner.edict))return;
         NbDeal(e,s,damage);if(Alive(e))SfKnock(e,at,side,up);
         if(heal){unsigned char* v=Vars(s.owner.edict);float cap=ElMode(s.weapon.priv,6160,0,1200,2000);float amount=ElMode(s.weapon.priv,5992,0,300,200);if(cap>0 && F<float>(v,EV_HEALTH)<cap)F<float>(v,EV_HEALTH)=(std::min)(cap,F<float>(v,EV_HEALTH)+amount);}
     });
@@ -87,7 +87,7 @@ static void NbHelixShot(NbPlayer& s){
     TraceResult wall={};Trace(at,at+d*range,s.owner.edict,1,wall);range=Len(Vec(wall.vecEndPos)-at);
     // Native event supplies the original muzzle attachment, sound and rings.
     NbEvent(s,3,radius,range);NbAnimation(s,7);s.visualUntil=Now()+1.0f;
-    ForEntitiesNear(at,range+radius,[&](void* e){if(!SfEnemy(e,s.owner.edict))return;V3 delta=Center(e)-at;float along=delta.x*d.x+delta.y*d.y+delta.z*d.z;
+    ForEntitiesNear(at,range+radius,[&](void* e){if(!SfDamageTarget(e,s.owner.edict))return;V3 delta=Center(e)-at;float along=delta.x*d.x+delta.y*d.y+delta.z*d.z;
         if(along<0 || along>range || Len(delta-d*along)>radius || !FvSight(at,e,s.owner.edict))return;
         NbDeal(e,s,ElMode(w,4200,32,11263,30400));if(Alive(e))FvSlowEnemy(e,SfProp(w,4368,2),SfProp(w,4424,50),SfProp(w,4480,2));
     });
@@ -118,7 +118,7 @@ static void __fastcall NbPrimary(void* w,void* edx){
     // never applies them. Add this separate close-range cone once per shot.
     V3 at=Eye(s->owner.edict),d=FvBeamAim(s->owner.edict);float range=SfProp(w,840,9)*SF_METER;
     float cosine=cosf(SfProp(w,896,120)*.5f/RAD);
-    ForEntitiesNear(at,range,[&](void* e){if(!SfEnemy(e,s->owner.edict))return;V3 v=Center(e)-at;float l=Len(v);if(l>.001f && (v.x*d.x+v.y*d.y+v.z*d.z)/l>=cosine && FvSight(at,e,s->owner.edict))NbDeal(e,*s,ElMode(w,952,6,240,1024));});
+    ForEntitiesNear(at,range,[&](void* e){if(!SfDamageTarget(e,s->owner.edict))return;V3 v=Center(e)-at;float l=Len(v);if(l>.001f && (v.x*d.x+v.y*d.y+v.z*d.z)/l>=cosine && FvSight(at,e,s->owner.edict))NbDeal(e,*s,ElMode(w,952,6,240,1024));});
 }
 static void __fastcall NbPostFrame(void* w,void* edx){
     NbPlayer* s=NbState(w);if(!s){g_nbPostFrame(w,edx);return;}s->active=true;
@@ -190,8 +190,8 @@ static void NbFrame(){
                 unsigned char* v=Vars(s.armorFx.edict);F<float>(v,SF_EV_FRAME)=fmodf((now-s.armorFxStart)*30*256/39,256.0f);F<float>(v,SF_EV_FRAMERATE)=0;F<float>(v,SF_EV_ANIMTIME)=now;
             }
         }else if(FvValid(s.armorFx)){FvKillFx(s.armorFx);s.armorFx={};}
-        if(s.armed&&s.energy>=SfProp(w,1400,20)&&now>=s.nextOrb&&!s.helix){void* target=nullptr;float range=SfProp(w,1456,5)*SF_METER;V3 eye=Eye(s.owner.edict);
-            ForEntitiesNear(eye,range,[&](void* e){float distance=Len(Center(e)-eye);if(distance<range&&SfEnemy(e,s.owner.edict)&&FvSight(eye,e,s.owner.edict)){range=distance;target=e;}});if(target)NbLaunch(s,Center(target)-eye);}
+        if(s.armed&&s.energy>=SfProp(w,1400,20)&&now>=s.nextOrb&&!s.helix){void* target=nullptr;float range=SfProp(w,1456,5)*SF_METER,best=range;V3 eye=Eye(s.owner.edict);
+            ForEntitiesNear(eye,range,[&](void* e){float distance=Len(Center(e)-eye);if(distance<range&&SfDamageTarget(e,s.owner.edict)&&FvSight(eye,e,s.owner.edict)&&SfPreferDamageTarget(e,target,distance,best)){best=distance;target=e;}});if(target)NbLaunch(s,Center(target)-eye);}
     }
     for(size_t i=0;i<g_nbProjectiles.size();){auto& p=g_nbProjectiles[i];bool remove=!NbOwns(p.owner,p.weapon);if(!remove){float dt=(std::max)(0.0f,(std::min)(now,p.until)-p.last);V3 end=p.at+p.direction*(SfProp(p.weapon.priv,1624,1900)*dt);TraceResult tr={};Trace(p.at,end,p.owner.edict,0,tr);p.at=Vec(tr.vecEndPos);p.last=now;PhMove(p.effect,p.at);
         if(tr.flFraction<1||tr.fStartSolid||tr.fAllSolid){NbPlayer* s=NbState(p.weapon.priv);if(s){NbPulse(*s,p.at,SfProp(p.weapon.priv,1680,3.5f)*SF_METER,ElMode(p.weapon.priv,1736,22,5800,14000),ElMode(p.weapon.priv,1904,0,1500,200),ElMode(p.weapon.priv,1960,0,100,100));PhFx(p.at,NbAsset(p.weapon.priv,"sprites/ef_soulreaper_Bmode.spr","sprites/ef_soulreaperex_Bmode.spr"),32.0f/30,1,32);SfSound(p.owner.edict,"weapons/soulreaper-2_exp.wav");}remove=true;}else if(now>=p.until)remove=true;}

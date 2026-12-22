@@ -124,7 +124,7 @@ static void DkPulse(DkPlayer& s,bool final)
     float damage=DkMode(weapon,(final?finishBase:damageBase)+168*s.stage,final?10:4,final?2040:1420,final?2830:1610);
     V3 eye=Eye(owner),aim=J1Aim(owner);
     ForEntitiesNear(eye,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,owner) || !DkInside(Center(enemy)-eye,aim,radius,angle) || !FvSight(eye,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner) || !DkInside(Center(enemy)-eye,aim,radius,angle) || !FvSight(eye,enemy,owner))return;
         FvDeal(enemy,owner,damage,false,weapon);DhBlood(enemy,owner,damage);
         if(!Alive(enemy))return;
         if(final){

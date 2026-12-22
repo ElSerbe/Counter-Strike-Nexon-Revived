@@ -117,10 +117,10 @@ static void PrismMelee(PrismUser& s, bool secondary, bool full)
     TraceResult forward = {};
     KdTrace(eye, eye + aim * reach, owner, forward);
     void* first = forward.pHit;
-    if (first && SfEnemy(first, owner)) PrismDeal(s, first, damage, &forward);
+    if (first && SfDamageTarget(first, owner)) PrismDeal(s, first, damage, &forward);
     if (secondary) return;
     ForEntitiesNear(eye, reach + 32, [&](void* enemy) {
-        if (enemy == first || !SfEnemy(enemy, owner) || !TmInSwing(eye, aim, Center(enemy), reach, 100.f)) return;
+        if (enemy == first || !SfDamageTarget(enemy, owner) || !TmInSwing(eye, aim, SfDamagePoint(enemy,eye,owner), reach, 100.f)) return;
         const V3 direction = Center(enemy) - eye;
         const float length = Len(direction);
         if (length < .001f) return;
@@ -133,7 +133,7 @@ static void PrismMelee(PrismUser& s, bool secondary, bool full)
 static bool PrismCanMark(const PrismUser& s, void* enemy)
 {
     const V3 eye = Eye(s.owner.edict);
-    return SfEnemy(enemy, s.owner.edict) && TmInSwing(eye, J1Aim(s.owner.edict), Center(enemy), 20.f * SF_METER, 100.f)
+    return SfDamageTarget(enemy, s.owner.edict) && TmInSwing(eye, J1Aim(s.owner.edict), Center(enemy), 20.f * SF_METER, 100.f)
         && FvSight(eye, enemy, s.owner.edict);
 }
 

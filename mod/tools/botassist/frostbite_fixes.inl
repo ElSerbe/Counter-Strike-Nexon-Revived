@@ -140,6 +140,7 @@ static FvPlayer* FvState(void* player, void* weapon)
 static bool FvSight(V3 from, void* enemy, void* owner)
 {
     TraceResult tr;
+    if(SfObstacle(enemy,owner))return Trace(from,Center(enemy),owner,0,tr)||tr.pHit==enemy;
     return Trace(from, Center(enemy), owner, 1, tr);
 }
 
@@ -147,8 +148,9 @@ static bool FvSight(V3 from, void* enemy, void* owner)
 // vfunc. Suppress passive recursion while the damage/balance hooks run.
 static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, void* sourceWeapon = nullptr)
 {
-    if (!SfEnemy(enemy, owner) || damage <= 0)
-        return;
+    if (damage <= 0) return;
+    if (SfObstacle(enemy,owner)) { SfHurt(enemy,owner,damage,2); return; }
+    if (!SfEnemy(enemy, owner)) return;
     void* priv = PrivateOf(enemy);
     if (!priv || !Readable(*(void***)priv + 17, 4))
         return;
@@ -202,7 +204,7 @@ static void FvDeal(void* enemy, void* owner, float damage)
 
 static void FvSlowEnemy(void* enemy, float duration, float speed, float gravity = 0, float delay = 0)
 {
-    if (duration <= 0 || speed <= 0 || SfBoss(enemy))
+    if (duration <= 0 || speed <= 0 || !SfActor(enemy) || SfBoss(enemy))
         return;
     for (FvSlow& slow : g_fvSlows)
         if (FvValid(slow.target) && slow.target.edict == enemy)
@@ -372,7 +374,7 @@ static void FvCharge(void* weapon, float amount)
 static void FvBlast(void* owner, V3 at, float damage, float radius, float knock = 0, float up = 0)
 {
     ForEntitiesNear(at, radius, [&](void* e) {
-        if (SfEnemy(e, owner) && FvSight(at, e, owner))
+        if (SfDamageTarget(e, owner) && FvSight(at, e, owner))
         {
             if (knock > 0)
                 SfKnock(e, at, knock, up);
@@ -386,7 +388,7 @@ static void FvBlast(void* owner, V3 at, float damage, float radius, float knock 
 static void FvHit(void* owner, void* weapon, void* enemy, int mode)
 {
     FvPlayer* s = FvState(owner, weapon);
-    if (!s || !enemy)
+    if (!s || !SfActor(enemy))
         return;
     s->hits++;
     if (!SfEnemy(enemy, owner))
@@ -498,9 +500,9 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
     bool damaged = false;
     __try
     {
-        if (!SfEnemy(e, owner))
+        if (!SfDamageTarget(e, owner))
             return false;
-        V3 d = Center(e) - start;
+        V3 d = SfDamagePoint(e,start,owner) - start;
         float along = d.x * direction.x + d.y * direction.y + d.z * direction.z;
         if (along < 0 || along > range || Len(d - direction * along) > radius || !FvSight(start, e, owner))
             return false;
@@ -515,7 +517,7 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
         if (healthLogs++ < 16)
             Log("Frost Viper beam: target %s health %.1f -> %.1f", ClassName(e), hpBefore, F<float>(Vars(e), EV_HEALTH));
         stage = "beam target spike";
-        FvHit(owner, weapon, e, 3);
+        if(SfActor(e))FvHit(owner, weapon, e, 3);
         stage = "beam target slow";
         FvSlowEnemy(e, FvPropMode(weapon, 0xb98, 0xc40, 0xce8, 0, 2, 2),
                     FvPropMode(weapon, 0xbd0, 0xc78, 0xd20, 0, 50, 50),
@@ -639,7 +641,7 @@ static void FvPrimaryBody(void* weapon, void* edx)
         ForEntitiesNear(at, radius, [&](void* e) {
             V3 d = Center(e) - at;
             float length = Len(d);
-            if (e != first && SfEnemy(e, owner) && length > 1 &&
+            if (e != first && SfDamageTarget(e, owner) && length > 1 &&
                 (d.x * forward.x + d.y * forward.y + d.z * forward.z) / length >= cosine && FvSight(at, e, owner))
                 FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499), false, weapon);
         });
@@ -928,10 +930,12 @@ static void FvFrame()
         if (now < s.shieldUntil && now >= s.nextShield)
         {
             void* target = nullptr;
-            float best = SfProp(w, 0x1730, 5.5f) * SF_METER;
-            ForEntitiesNear(Origin(e), best, [&](void* enemy) {
+            const float range = SfProp(w, 0x1730, 5.5f) * SF_METER;
+            float best = range;
+            ForEntitiesNear(Origin(e), range, [&](void* enemy) {
                 float distance = Len(Center(enemy) - Center(e));
-                if (SfEnemy(enemy, e) && distance < best && FvSight(Eye(e), enemy, e))
+                if (distance<range && SfDamageTarget(enemy,e) && FvSight(Eye(e),enemy,e) &&
+                    SfPreferDamageTarget(enemy,target,distance,best))
                 {
                     best = distance;
                     target = enemy;
@@ -972,14 +976,14 @@ static void FvFrame()
         orb.at = from + orb.direction * travel;
         orb.last = now;
         ForEntitiesNear((from + orb.at) * 0.5f, travel * 0.5f + orb.radius + orb.height, [&](void* enemy) {
-            if (!SfEnemy(enemy, orb.owner.edict))
+            if (!SfDamageTarget(enemy, orb.owner.edict))
                 return;
             for (const FvIdentity& hit : orb.hits)
                 if (FvValid(hit) && hit.edict == enemy)
                     return;
             V3 d = Center(enemy) - from;
             float along = (std::max)(0.0f, (std::min)(travel, d.x * orb.direction.x + d.y * orb.direction.y + d.z * orb.direction.z));
-            V3 closest = from + orb.direction * along, offset = Center(enemy) - closest;
+            V3 closest = from + orb.direction * along, offset = SfDamagePoint(enemy,closest,orb.owner.edict) - closest;
             if (fabsf(offset.z) > orb.height || sqrtf(offset.x * offset.x + offset.y * offset.y) > orb.radius ||
                 !FvSight(closest, enemy, orb.owner.edict))
                 return;

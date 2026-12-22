@@ -135,7 +135,7 @@ static void __fastcall MdPrimary(void* weapon,void* edx)
     float length=SfProp(weapon,1568,10)*SF_METER;
     float radius=SfProp(weapon,1512,1.8f)*SF_METER,width=SfProp(weapon,1624,4.5f)*SF_METER,height=SfProp(weapon,1680,2.5f)*SF_METER;
     ForEntitiesNear(eye,length+radius,[&](void* enemy){
-        if(!SfEnemy(enemy,s->owner.edict) || !MdBreathRange(Center(enemy)-eye,aim,length,radius,width,height) ||
+        if(!SfDamageTarget(enemy,s->owner.edict) || !MdBreathRange(Center(enemy)-eye,aim,length,radius,width,height) ||
             !FvSight(eye,enemy,s->owner.edict))return;
         hit=true;float damage=MdMode(weapon,1736,5,900,900);
         FvDeal(enemy,s->owner.edict,damage,false,weapon);DhBlood(enemy,s->owner.edict,damage);
@@ -170,7 +170,7 @@ static void MdScan(MdPlayer& s)
     void* owner=s.owner.edict;void* weapon=s.weapon.priv;V3 eye=Eye(owner),aim=J1Aim(owner);
     float range=SfProp(weapon,2128,10)*SF_METER,degrees=SfProp(weapon,2184,180);
     ForEntitiesNear(eye,range,[&](void* enemy){
-        if(s.marks.size()>=64 || !SfEnemy(enemy,owner) || !MdMarkRange(Center(enemy)-eye,aim,range,degrees) || !FvSight(eye,enemy,owner))return;
+        if(s.marks.size()>=64 || !SfDamageTarget(enemy,owner) || !MdMarkRange(Center(enemy)-eye,aim,range,degrees) || !FvSight(eye,enemy,owner))return;
         for(auto& m:s.marks)if(FvValid(m.target) && m.target.edict==enemy)return;
         s.marks.push_back({FvId(enemy),MdSprite(MdMarkPosition(enemy,owner),"sprites/ef_m3dragonex_start.spr",1,30),Now()});
     });
@@ -187,7 +187,7 @@ static void MdRelease(MdPlayer& s)
         SfSound(owner,"weapons/m3dragonex_charge_attack.wav");
         FvSlowEnemy(owner,SfProp(w,2352,1),SfProp(w,2408,50));
         for(auto& m:s.marks){
-            if(!FvValid(m.target) || !SfEnemy(m.target.edict,owner) || !FvSight(Eye(owner),m.target.edict,owner))continue;
+            if(!FvValid(m.target) || !SfDamageTarget(m.target.edict,owner) || !FvSight(Eye(owner),m.target.edict,owner))continue;
             V3 at=Center(m.target.edict);
             MdSprite(at,"sprites/ef_m3dragonex_exp01.spr",.7f,21,false,1);
             float damage=MdMode(w,1960,20,5000,5000);
@@ -242,7 +242,7 @@ static void MdFrame()
         }
         if(Now()>=s.nextScan){MdScan(s);s.nextScan=Now()+.05f;}
         for(auto& m:s.marks){
-            if(!FvValid(m.target) || !SfEnemy(m.target.edict,owner)){FvKillFx(m.effect);continue;}
+            if(!FvValid(m.target) || !SfDamageTarget(m.target.edict,owner)){FvKillFx(m.effect);continue;}
             if(!m.loop && Now()>=m.started+1){
                 FvKillFx(m.effect);m.effect=MdSprite(MdMarkPosition(m.target.edict,owner),"sprites/ef_m3dragonex_loop.spr",120,30,true);m.loop=true;
             }

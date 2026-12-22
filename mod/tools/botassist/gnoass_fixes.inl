@@ -26,10 +26,10 @@ static void GnoStopCharge(GnoUser& s){if(s.charging){GnoLoop(s,s.tier==5?"weapon
  // Tiers I–III store deploy configuration here; only IV–VI have charge timers.
  if(s.tier>=3&&GnoTier(s.weapon.priv)==s.tier)F<float>((unsigned char*)s.weapon.priv,0x22c)=-1;}
 static void GnoBuff(GnoUser& s){void* w=s.weapon.priv;if(s.tier==5)SyClearSlow(s.owner.edict);if(Now()>=s.buffUntil)s.baseSpeed=F<float>(Vars(s.owner.edict),EV_MAXSPEED);s.buffUntil=Now()+GnoMode(w,5204,2);s.immuneUntil=Now()+(s.tier==5?GnoMode(w,8996):0);s.airJump=false;}
-static void GnoHit(void* e,const FvIdentity& owner,void* w,float damage,int tier){if(!SfEnemy(e,owner.edict)||damage<=0)return;float before=F<float>(Vars(e),EV_HEALTH);DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage,false,w);if(tier>=3&&F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner.edict);}
+static void GnoHit(void* e,const FvIdentity& owner,void* w,float damage,int tier){if(!SfDamageTarget(e,owner.edict)||damage<=0)return;if(SfObstacle(e,owner.edict)){SfHurt(e,owner.edict,damage,2);return;}float before=F<float>(Vars(e),EV_HEALTH);DhBlood(e,owner.edict,damage);FvDeal(e,owner.edict,damage,false,w);if(tier>=3&&F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner.edict);}
 static FvIdentity GnoBanIcon(void* e,float duration);
 struct GnoBan{FvIdentity target;float until;FvIdentity fx;};static std::vector<GnoBan> g_gnoBans;
-static void GnoBanSkills(void* e,float duration){if(duration<=0)return;for(auto& b:g_gnoBans)if(b.target.edict==e&&FvValid(b.target)){b.until=(std::max)(b.until,Now()+duration);FvKillFx(b.fx);b.fx=GnoBanIcon(e,b.until-Now());return;}g_gnoBans.push_back({FvId(e),Now()+duration,GnoBanIcon(e,duration)});}
+static void GnoBanSkills(void* e,float duration){if(duration<=0||!SfActor(e)||SfBoss(e))return;for(auto& b:g_gnoBans)if(b.target.edict==e&&FvValid(b.target)){b.until=(std::max)(b.until,Now()+duration);FvKillFx(b.fx);b.fx=GnoBanIcon(e,b.until-Now());return;}g_gnoBans.push_back({FvId(e),Now()+duration,GnoBanIcon(e,duration)});}
 static bool GnoBlocksCommand(void* e,const char* command){if(!command||strlen(command)!=9||strncmp(command,"zb_skill",8)||command[8]<'0'||command[8]>'3')return false;for(auto& b:g_gnoBans)if(b.target.edict==e&&FvValid(b.target)&&Now()<b.until)return true;return false;}
 // Studio models use a normalized 0..255 frame value; sprites use frame indices.
 static FvIdentity GnoFx(V3 at,const char* model,float scale,float life,int frames,bool loop=false){
@@ -82,7 +82,7 @@ static void GnoPrimaryImpact(const GnoUser& s,const GnoImpact& impact){
  GnoFragments(at,w,false);
  if(s.tier==0)return;
  float radius=GnoMode(w,1564,2)*SF_METER,damage=GnoMode(w,1396);
- ForEntitiesNear(at,radius+64,[&](void* e){if(SfEnemy(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at,e,s.owner.edict))GnoHit(e,s.owner,w,damage,s.tier);});
+ ForEntitiesNear(at,radius+64,[&](void* e){if(SfDamageTarget(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at,e,s.owner.edict))GnoHit(e,s.owner,w,damage,s.tier);});
 }
 static void GnoFeedback(V3 at,int tier,void* w,bool vortex){
  const char* mdl=vortex?(tier==5?"models/ef_gnomepistol6C_absorb.mdl":"models/ef_gnomepistolC_absorb.mdl"):(tier==5?"models/ef_gnomepistol6_B01.mdl":"models/ef_gnomepistol_B01.mdl");
@@ -92,7 +92,7 @@ static void GnoFeedback(V3 at,int tier,void* w,bool vortex){
  AsuSound(at,vortex?"weapons/gnomepistol6_exp2.wav":"weapons/gnomepistol6_exp1.wav",vortex?4.3f:6.f);
 }
 static void GnoBurst(GnoUser& s){void* w=s.weapon.priv;if(F<int>((unsigned char*)w,0x168)<=0)return;--F<int>((unsigned char*)w,0x168);GnoStopCharge(s);s.next=Now()+GnoMode(w,2460,1);s.charge=Now()+GnoProp(w,3132,.6f)+GnoMode(w,2964,30);GnoAnim(s,4,25/30.f,2);GnoBuff(s);V3 at=Origin(s.owner.edict);GnoFeedback(BpFeet(s.owner.edict),s.tier,w,false);
- float radius=GnoMode(w,3524,4)*SF_METER;ForEntitiesNear(at,radius+64,[&](void* e){if(!SfEnemy(e,s.owner.edict)||!RvInRadius(e,at,radius)||!FvSight(Eye(s.owner.edict),e,s.owner.edict))return;GnoHit(e,s.owner,w,GnoMode(w,2292),s.tier);GnoBanSkills(e,GnoMode(w,4700));SfKnock(e,at,GnoMode(w,3188)*1.5f,GnoMode(w,3356));FvSlowEnemy(e,GnoMode(w,3860),GnoMode(w,4028),GnoMode(w,4196));});
+ float radius=GnoMode(w,3524,4)*SF_METER;ForEntitiesNear(at,radius+64,[&](void* e){if(!SfDamageTarget(e,s.owner.edict)||!RvInRadius(e,at,radius)||!FvSight(Eye(s.owner.edict),e,s.owner.edict))return;GnoHit(e,s.owner,w,GnoMode(w,2292),s.tier);GnoBanSkills(e,GnoMode(w,4700));SfKnock(e,at,GnoMode(w,3188)*1.5f,GnoMode(w,3356));FvSlowEnemy(e,GnoMode(w,3860),GnoMode(w,4028),GnoMode(w,4196));});
  ImTimer(w,0x134,.83f);ImTimer(w,0x13c,GnoMode(w,2460,1));}
 static void GnoLaunch(GnoUser& s){void* w=s.weapon.priv;if(F<int>((unsigned char*)w,0x168)<=0){GnoStopCharge(s);return;}--F<int>((unsigned char*)w,0x168);GnoStopCharge(s);s.next=Now()+GnoMode(w,2460,1);s.charge=Now()+GnoProp(w,3132,.6f)+GnoMode(w,2964,30);GnoAnim(s,8,27/30.f,1);GnoBuff(s);V3 aim=J1Aim(s.owner.edict),eye=Eye(s.owner.edict),at=eye+aim*48;TraceResult launchTrace={};Trace(eye,at,s.owner.edict,0,launchTrace);at=Vec(launchTrace.vecEndPos);auto fx=GnoFx(at,s.tier==5?"models/ef_gnomepistol6C_trail.mdl":"models/ef_gnomepistolC_trail.mdl",.25f,GnoProp(w,6260,3),51,true);
  if(FvValid(fx))F<V3>(Vars(fx.edict),EV_ANGLES)={-PitchOf(aim),YawOf(aim),0};
@@ -125,7 +125,7 @@ static void __fastcall GnoPost(void* w,void* edx)
  F<int>(v,SF_EV_BUTTON)&=~SF_IN_ATTACK2;
  __try{g_gnoPost[s->tier](w,edx);}__finally{F<int>(v,SF_EV_BUTTON)|=right;}
 }
-static void GnoExplode(const GnoRock& a){void* w=a.weapon.priv;GnoFeedback(a.at,a.tier,w,true);float radius=GnoMode(w,6372,5)*SF_METER;ForEntitiesNear(a.at,radius+64,[&](void* e){if(!SfEnemy(e,a.owner.edict)||!RvInRadius(e,a.at,radius)||!FvSight(a.at,e,a.owner.edict))return;GnoHit(e,a.owner,w,GnoMode(w,5924),a.tier);GnoBanSkills(e,GnoMode(w,8724));FvSlowEnemy(e,GnoMode(w,7884),GnoMode(w,8052),GnoMode(w,8220));});g_gnoPulls.push_back({a.owner,a.weapon,a.at,Now()+GnoMode(w,7324,1),Now()});}
+static void GnoExplode(const GnoRock& a){void* w=a.weapon.priv;GnoFeedback(a.at,a.tier,w,true);float radius=GnoMode(w,6372,5)*SF_METER;ForEntitiesNear(a.at,radius+64,[&](void* e){if(!SfDamageTarget(e,a.owner.edict)||!RvInRadius(e,a.at,radius)||!FvSight(a.at,e,a.owner.edict))return;GnoHit(e,a.owner,w,GnoMode(w,5924),a.tier);GnoBanSkills(e,GnoMode(w,8724));FvSlowEnemy(e,GnoMode(w,7884),GnoMode(w,8052),GnoMode(w,8220));});g_gnoPulls.push_back({a.owner,a.weapon,a.at,Now()+GnoMode(w,7324,1),Now()});}
 static void GnoFrame(){if(!g_gnoInstalled)return;float now=Now();g_gnoBans.erase(std::remove_if(g_gnoBans.begin(),g_gnoBans.end(),[&](const GnoBan& b){if(!FvValid(b.target)||!Alive(b.target.edict)||now>=b.until){FvKillFx(b.fx);return true;}if(FvValid(b.fx))PhMove(b.fx,Center(b.target.edict)+V3{0,0,48});return false;}),g_gnoBans.end());for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;if(!e||!Alive(e))continue;SfActiveClass(e,&w);if(GnoTier(w)>=0)GnoState(w);}
  for(size_t i=0;i<g_gnoUsers.size();){auto& s=g_gnoUsers[i];if(!GnoOwns(s)){if(FvValid(s.weapon))GnoStopCharge(s);g_gnoUsers.erase(g_gnoUsers.begin()+i);continue;}auto w=(unsigned char*)s.weapon.priv,v=Vars(s.owner.edict);int buttons=F<int>(v,SF_EV_BUTTON);
   if(s.tier>0){int& sp=F<int>(w,0x168);int cap=(int)GnoMode(w,2628);sp=(std::max)(0,(std::min)(sp,cap));if(sp>=cap)s.charge=now+GnoMode(w,2964,30);else if(now>=s.charge){sp=(std::min)(cap,sp+(int)GnoMode(w,2796,1));static int reports=0;if(reports++<16)Log("Gnoass recharge: tier=%d SP=%d/%d",s.tier+1,sp,cap);s.charge=now+GnoMode(w,2964,30);}}

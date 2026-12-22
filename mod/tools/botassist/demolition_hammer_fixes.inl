@@ -112,6 +112,7 @@ static V3 DhGroundAim(void* owner,V3 direction)
 // Direct TakeDamage restores health loss but omits this visual feedback.
 static void DhBlood(void* enemy,void* owner,float damage)
 {
+    if(!SfActor(enemy))return;
     void* priv=PrivateOf(enemy);if(!priv || damage<=0)return;
     typedef int(__fastcall* BloodColorFn)(void*,void*);
     int color=((BloodColorFn)(*(void***)priv)[0x58/4])(priv,nullptr);
@@ -151,7 +152,7 @@ static void DhPoleWave(const DhPole& pole,V3 direction)
     // ef_dvhammer2 is the complete electric field, extending along local -X.
     DhEffect(pole.at,"models/ef_dvhammer2.mdl",1,direction*(-1),"weapons/dvhammer_skill_exp.wav");
     ForEntitiesNear(pole.at,DhProp(4536,500),[&](void* e){
-        if(SfEnemy(e,pole.owner.edict) && TmInSwing(pole.at+V3{0,0,32},direction,Center(e),DhProp(4536,500),DhProp(4592,85)) && FvSight(pole.at+V3{0,0,32},e,pole.owner.edict))
+        if(SfDamageTarget(e,pole.owner.edict) && TmInSwing(pole.at+V3{0,0,32},direction,Center(e),DhProp(4536,500),DhProp(4592,85)) && FvSight(pole.at+V3{0,0,32},e,pole.owner.edict))
             DhDamage(pole.owner.edict,e,DhMode(4648,60,7400,8100),pole.at,4816,0,0,1000,200);
     });
 }
@@ -183,7 +184,7 @@ static void DhHit(const DhAttack& a)
     float damage=a.secondary?DhMode(damageOffset,60,6500,7700):a.smash?DhMode(damageOffset,60,a.charged?2500:2300,a.charged?7220:7020):DhMode(damageOffset,50,a.charged?2350:2100,a.charged?6700:6500);
     int knockOffset=a.secondary?3640:a.smash?(a.charged?2800:2296):(a.charged?1680:1176);
     ForEntitiesNear(hitOrigin,range,[&](void* e){
-        if(!SfEnemy(e,owner) || !TmInSwing(hitOrigin,direction,Center(e),range,angle) || !FvSight(eye,e,owner))return;
+        if(!SfDamageTarget(e,owner) || !TmInSwing(hitOrigin,direction,Center(e),range,angle) || !FvSight(eye,e,owner))return;
         float dealt=damage;V3 delta=Center(e)-eye;float distance=Len(delta);
         unsigned char* v=Vars(e);float yaw=F<float>(v,(F<int>(v,EV_FLAGS)&FL_CLIENT)?EV_VANGLE+4:EV_ANGLES+4)/RAD;
         if(!a.secondary && distance>0 && (delta.x*cosf(yaw)+delta.y*sinf(yaw))/distance>0.8f)dealt*=DhProp(224,3);
@@ -252,7 +253,7 @@ static void DhFrame()
         if(Now()<pole.until){++i;continue;}g_dhPoles.erase(g_dhPoles.begin()+i);FvKillFx(pole.effect);
         DhEffect(pole.at,"sprites/ef_dvhammer_explo.spr",1,V3{1,0,0},"weapons/dvhammer_skill_exp1.wav",30);
         ForEntitiesNear(pole.at,DhProp(5152,100),[&](void* e){
-            if(SfEnemy(e,pole.owner.edict) && FvSight(pole.at+V3{0,0,16},e,pole.owner.edict))
+            if(SfDamageTarget(e,pole.owner.edict) && FvSight(pole.at+V3{0,0,16},e,pole.owner.edict))
                 DhDamage(pole.owner.edict,e,DhMode(5208,20,2500,5400),pole.at,5376,0,0,200,300);
         });
     }

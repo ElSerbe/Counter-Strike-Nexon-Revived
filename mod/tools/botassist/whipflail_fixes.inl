@@ -103,18 +103,18 @@ static void FlailPrimaryHit(const FlailState& s)
     float damage = FlailMode(s, 168, 44, 2080, 7084);
     TraceResult forward = {};
     KdTrace(eye, eye + aim * range, owner, forward);
-    void* direct = forward.flFraction < 1 && SfEnemy(forward.pHit, owner) ? forward.pHit : nullptr;
+    void* direct = forward.flFraction < 1 && SfDamageTarget(forward.pHit, owner) ? forward.pHit : nullptr;
     auto hit = [&](void* enemy, TraceResult* trace) {
         V3 target = Center(enemy), direction = target - eye;
         float yaw = F<float>(Vars(enemy), ((F<int>(Vars(enemy), EV_FLAGS) & FL_CLIENT) ? EV_VANGLE : EV_ANGLES) + 4) / RAD;
         float power = damage;
-        if (direction.x * cosf(yaw) + direction.y * sinf(yaw) > .8f * Len(direction))
+        if (SfActor(enemy) && direction.x * cosf(yaw) + direction.y * sinf(yaw) > .8f * Len(direction))
             power *= FlailProp(s, 336, 3);
         FlailHit(s, enemy, power, true, trace);
     };
     if (direct) hit(direct, &forward);
     ForEntitiesNear(eye, range + 48, [&](void* enemy) {
-        if (enemy == direct || !SfEnemy(enemy, owner) || !TmInSwing(eye, aim, Center(enemy), range, angle)
+        if (enemy == direct || !SfDamageTarget(enemy, owner) || !TmInSwing(eye, aim, SfDamagePoint(enemy,eye,owner), range, angle)
             || !FvSight(eye, enemy, owner)) return;
         hit(enemy, nullptr);
     });
@@ -126,7 +126,7 @@ static void FlailSpinHit(const FlailState& s)
     V3 origin = Origin(owner);
     float radius = FlailProp(s, 2240, 236);
     ForEntitiesNear(origin, radius + 48, [&](void* enemy) {
-        if (!SfEnemy(enemy, owner) || !RvInRadius(enemy, origin, radius) || !FvSight(Eye(owner), enemy, owner)) return;
+        if (!SfDamageTarget(enemy, owner) || !RvInRadius(enemy, origin, radius) || !FvSight(Eye(owner), enemy, owner)) return;
         FlailHit(s, enemy, FlailMode(s, 2072, 7, 1092, 1880), true);
         FvSlowEnemy(enemy, FlailMode(s, 2352, 0, 1.5f, 1.5f), FlailMode(s, 2520, 0, 100, 100));
     });
@@ -151,7 +151,7 @@ static void FlailFinisher(const FlailState& s)
     AsuSound(effect, s.center ? "weapons/whipflail_skill1_exp1.wav" : "weapons/whipflail_skill1_exp2.wav", 2.f);
     ForEntitiesNear((eye + end) * .5f, reach * .5f + width, [&](void* enemy) {
         V3 target = Center(enemy), offset = target - eye;
-        if (!SfEnemy(enemy, owner) || offset.x*aim.x + offset.y*aim.y + offset.z*aim.z <= 0
+        if (!SfDamageTarget(enemy, owner) || offset.x*aim.x + offset.y*aim.y + offset.z*aim.z <= 0
             || HgDistance(target, eye, end) > width || !FvSight(eye, enemy, owner)) return;
         FlailHit(s, enemy, FlailMode(s, 3752, 56, 5990, 13980), true);
         if (s.center) {
@@ -182,7 +182,13 @@ static void FlailBurstWave(const FlailBuster& burst)
         V3 at = start + aim * distance;
         TraceResult wall = {};
         Trace(start, at, owner, 1, wall);
-        if (wall.flFraction < .99f) continue;
+        if (wall.flFraction < .99f) {
+            if(!SfObstacle(wall.pHit,owner))continue;
+            void* object=wall.pHit;bool damaged=false;
+            for(const auto& previous:hit)if(FvValid(previous)&&previous.edict==object){damaged=true;break;}
+            if(!damaged){hit.push_back(FvId(object));FlailHit(s,object,FlailMode(s,6216,30,7148,8768),false,&wall);}
+            at=Vec(wall.vecEndPos)-aim*2;
+        }
         TraceResult floor = {};
         Trace(at + V3{0,0,floorTrace}, at - V3{0,0,floorTrace}, owner, 1, floor);
         if (floor.fStartSolid || floor.fAllSolid) continue;
@@ -193,7 +199,7 @@ static void FlailBurstWave(const FlailBuster& burst)
             sounded = true;
         }
         ForEntitiesNear(at, radius + 64, [&](void* enemy) {
-            if (!SfEnemy(enemy, owner) || !RvInRadius(enemy, at, radius)
+            if (!SfDamageTarget(enemy, owner) || !RvInRadius(enemy, at, radius)
                 || !FvSight(at + V3{0,0,16}, enemy, owner)) return;
             for (const auto& previous : hit) if (previous.edict == enemy && FvValid(previous)) return;
             hit.push_back(FvId(enemy));

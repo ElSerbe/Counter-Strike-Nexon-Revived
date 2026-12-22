@@ -186,14 +186,15 @@ static void TmHit(const TmSwing& swing)
                 : variant==2 ? TmMode(5600,5656,5712,63,1964,4880) : TmMode(1064,1120,1176,63,1764,5180);
     bool hit=false;
     ForEntitiesNear(eye,range,[&](void* enemy){
-        if (!SfEnemy(enemy,owner) || !TmInSwing(eye,direction,Center(enemy),range,angle) || !FvSight(eye,enemy,owner)) return;
+        if (!SfDamageTarget(enemy,owner) || !TmInSwing(eye,direction,SfDamagePoint(enemy,eye,owner),range,angle) || !FvSight(eye,enemy,owner)) return;
         V3 d=Center(enemy)-eye; float distance=Len(d);
         unsigned char* v=Vars(enemy);
         float yaw=F<float>(v,(F<int>(v,EV_FLAGS)&FL_CLIENT) ? EV_VANGLE+4 : EV_ANGLES+4)/RAD;
         float dealt=damage;
-        if (distance>0 && (d.x*cosf(yaw)+d.y*sinf(yaw))/distance>0.8f) dealt*=TmProp(1232,3);
+        if (SfActor(enemy) && distance>0 && (d.x*cosf(yaw)+d.y*sinf(yaw))/distance>0.8f) dealt*=TmProp(1232,3);
         float health=F<float>(v,EV_HEALTH);
         FvDeal(enemy,owner,dealt);
+        if(!SfActor(enemy)){hit=true;return;}
         float lost=(std::max)(0.0f,health-F<float>(v,EV_HEALTH));
         float ratio=variant==1 ? TmMode(3584,3640,3696,0.1f,0.0026f,0.001f)
                    : variant==2 ? TmMode(4704,4760,4816,0.1f,0.0311f,0.005f) : TmMode(112,168,224,0.1f,0.0196f,0.001f);
@@ -232,7 +233,7 @@ static void __fastcall TmSecondary(void* self,void*,void* weapon)
     float radius=TmProp(1624,4.6f)*SF_METER;
     float damage=variant==1 ? TmMode(4312,4368,4424,20,900,1500) : TmMode(1680,1736,1792,20,800,1500);
     ForEntitiesNear(Origin(owner),radius,[&](void* enemy){
-        if (!SfEnemy(enemy,owner) || !FvSight(Eye(owner),enemy,owner)) return;
+        if (!SfDamageTarget(enemy,owner) || !FvSight(Eye(owner),enemy,owner)) return;
         FvDeal(enemy,owner,damage);
         if (CoopMode() || FvZombieMode()) SfKnock(enemy,Origin(owner),TmProp(1848,950),TmProp(1904,200));
     });
@@ -285,7 +286,7 @@ static void TmFrame()
         if (!FvValid(area.owner) || !Alive(area.owner.edict) || Now()>=area.until)
         {g_tmAreas.erase(g_tmAreas.begin()+k);continue;}
         ForEntitiesNear(area.at,area.radius,[&](void* enemy){
-            if (!SfEnemy(enemy,area.owner.edict) || !FvSight(area.at+V3{0,0,16},enemy,area.owner.edict)) return;
+            if (!SfDamageTarget(enemy,area.owner.edict) || !FvSight(area.at+V3{0,0,16},enemy,area.owner.edict)) return;
             for (const FvIdentity& id:area.hits) if (FvValid(id) && id.edict==enemy) return;
             area.hits.push_back(FvId(enemy));
             FvDeal(enemy,area.owner.edict,area.damage,false,FvValid(area.weapon)?area.weapon.priv:nullptr);

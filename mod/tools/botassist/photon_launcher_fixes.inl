@@ -57,7 +57,7 @@ static bool PhOwns(const FvIdentity& owner,const FvIdentity& weapon)
 }
 static bool PhInside(const PhZone& zone,void* enemy)
 {
-    if(!SfEnemy(enemy,zone.owner.edict))return false;
+    if(!SfDamageTarget(enemy,zone.owner.edict))return false;
     // Large scenario monsters can intersect the sphere while their center is
     // outside it; test the nearest point on the real collision bounds.
     unsigned char* v=Vars(enemy);V3 lo=Vec((float*)(v+EV_ABSMIN)),hi=Vec((float*)(v+EV_ABSMAX));

@@ -82,15 +82,15 @@ static void AcGuided(AcPlayer& s)
     int cap=(std::max)(1,(std::min)(32,(int)AcProp(w,224,3)));std::vector<std::pair<float,FvIdentity>> targets;
     float flat=sqrtf(aim.x*aim.x+aim.y*aim.y);V3 horizontal=flat>.001f?V3{aim.x/flat,aim.y/flat,0}:V3{1,0,0};
     ForEntitiesNear(eye,range+height,[&](void* enemy){
-        if(!SfEnemy(enemy,owner)||!FvSight(eye,enemy,owner))return;V3 delta=Center(enemy)-eye;float xy=sqrtf(delta.x*delta.x+delta.y*delta.y);
+        if(!SfDamageTarget(enemy,owner)||!FvSight(eye,enemy,owner))return;V3 delta=Center(enemy)-eye;float xy=sqrtf(delta.x*delta.x+delta.y*delta.y);
         if(flat>.001f){
             if(xy>range||fabsf(delta.z-xy*aim.z/flat)>height)return;
             if(xy>.001f&&(delta.x*horizontal.x+delta.y*horizontal.y)/xy<cosf(angle*.5f/RAD))return;
         }else if(Len(delta)>range||delta.z*aim.z<0||xy>height)return;
         targets.push_back({Len(delta),FvId(enemy)});
     });
-    std::sort(targets.begin(),targets.end(),[](const std::pair<float,FvIdentity>& a,const std::pair<float,FvIdentity>& b){return a.first<b.first;});
-    int count=0;for(auto& entry:targets){if(count>=cap)break;if(!FvValid(entry.second)||!SfEnemy(entry.second.edict,owner))continue;
+    std::sort(targets.begin(),targets.end(),[](const std::pair<float,FvIdentity>& a,const std::pair<float,FvIdentity>& b){if(SfActor(a.second.edict)!=SfActor(b.second.edict))return SfActor(a.second.edict);return a.first<b.first;});
+    int count=0;for(auto& entry:targets){if(count>=cap)break;if(!FvValid(entry.second)||!SfDamageTarget(entry.second.edict,owner))continue;
         void* target=entry.second.edict;V3 at=Center(target);AcPublishVisual(s,target,at);float damage=AcMode(w,280,24,1000,3000);
         TraceResult tr={};Trace(eye,at,owner,0,tr);
         if(tr.pHit==target)DehTraceDamage(target,owner,damage,aim,tr,false);else{DhBlood(target,owner,damage);FvDeal(target,owner,damage,false,w);}++count;
@@ -143,7 +143,7 @@ static void AcMissileHit(AcMissile& m,V3 from,V3 to)
     V3 segment=to-from;float length=segment.x*segment.x+segment.y*segment.y+segment.z*segment.z;void* w=m.weapon.priv;
     float radius=AcProp(w,1736,4)*SF_METER;
     ForEntitiesNear((from+to)*.5f,radius+sqrtf(length)*.5f,[&](void* enemy){
-        if(!SfEnemy(enemy,m.owner.edict))return;for(auto& h:m.hits)if(FvValid(h)&&h.edict==enemy)return;
+        if(!SfDamageTarget(enemy,m.owner.edict))return;for(auto& h:m.hits)if(FvValid(h)&&h.edict==enemy)return;
         V3 delta=Center(enemy)-from;float t=length>.001f?(delta.x*segment.x+delta.y*segment.y+delta.z*segment.z)/length:0;t=(std::max)(0.0f,(std::min)(1.0f,t));V3 nearest=from+segment*t;
         if(!RvInRadius(enemy,nearest,radius)||!FvSight(nearest,enemy,m.owner.edict))return;
         m.hits.push_back(FvId(enemy));float damage=AcMode(w,1792,31,9800,28000);DhBlood(enemy,m.owner.edict,damage);FvDeal(enemy,m.owner.edict,damage,false,w);

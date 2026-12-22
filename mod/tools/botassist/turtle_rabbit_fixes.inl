@@ -32,7 +32,7 @@ static void TrHit(void* w,void* owner,bool reload)
     float radius=SfProp(w,reload?896:1680,reload?4.5f:8)*SF_METER;
     float damage=reload?PhMode(w,1176,10,500,800):PhMode(w,1904,20,2300,3550);
     ForEntitiesNear(reload?origin:eye,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,owner)||!FvSight(eye,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner)||!FvSight(eye,enemy,owner))return;
         if(reload){
             if(!RvInRadius(enemy,origin,radius)||!TmInSwing(eye,aim,Center(enemy),radius+Len(eye-origin),SfProp(w,952,360)))return;
         }else if(!TrInFront(eye,aim,Center(enemy),radius,SfProp(w,1736,40),SfProp(w,1792,40)))return;

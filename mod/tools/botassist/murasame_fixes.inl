@@ -62,15 +62,16 @@ static FvIdentity MraFx(V3 at,const char* model,float life,V3 aim,float scale=1,
 }
 static void MraDeal(void* enemy,void* owner,void* weapon,float damage,TraceResult* traced=nullptr)
 {
- if(!SfEnemy(enemy,owner)||damage<=0)return;
+ if(!SfDamageTarget(enemy,owner)||damage<=0)return;
  ((void(__stdcall*)(void*,float*))(0x110b0f40+g_mpDelta))(weapon,&damage);
+ if(SfObstacle(enemy,owner)){SfHurt(enemy,owner,damage,2);return;}
  if(traced&&traced->pHit==enemy)DehTraceDamage(enemy,owner,damage,J1Aim(owner),*traced,false);
  else {DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);}
  if(DhIndex(weapon)>=109)SboNativeHit(owner);
 }
 static void MraDeterrence(void* h,void* w,void* owner,void* enemy,int combo)
 {
- if(!Alive(enemy)||SfBoss(enemy))return;
+ if(!SfActor(enemy)||!Alive(enemy)||SfBoss(enemy))return;
  if(combo==2){
   float force=MraPairMode(h,w,4480),up=MraPairMode(h,w,4536);
   if(force>0||up>0)SfKnock(enemy,Eye(owner),force,up);
@@ -113,11 +114,11 @@ static void MraPrimaryHit(const MraHit& a)
  ((void(__fastcall*)(void*,void*,float*))(0x110a6f50+g_mpDelta))(w,nullptr,&range);
  V3 eye=Eye(owner),aim=J1Aim(owner);TraceResult forward={};KdTrace(eye,eye+aim*range,owner,forward);void* first=nullptr;
  auto dealt=[&](void* e){float result=damage;V3 d=Center(e)-eye;float n=Len(d);float yaw=F<float>(Vars(e),(F<int>(Vars(e),EV_FLAGS)&FL_CLIENT)?EV_VANGLE+4:EV_ANGLES+4)/RAD;if(n>0&&(d.x*cosf(yaw)+d.y*sinf(yaw))/n>.8f)result*=MraProp(h,w,840+shift,1);return result;};
- if(forward.flFraction<1&&forward.pHit&&SfEnemy(forward.pHit,owner)){first=forward.pHit;MraDeal(first,owner,w,dealt(first),&forward);MraDeterrence(h,w,owner,first,a.combo);}
- ForEntitiesNear(eye,range+32,[&](void* e){if(e==first||!SfEnemy(e,owner)||!TmInSwing(eye,aim,Center(e),range,angle)||!FvSight(eye,e,owner))return;
+ if(forward.flFraction<1&&forward.pHit&&SfDamageTarget(forward.pHit,owner)){first=forward.pHit;MraDeal(first,owner,w,dealt(first),&forward);MraDeterrence(h,w,owner,first,a.combo);}
+ ForEntitiesNear(eye,range+32,[&](void* e){if(e==first||!SfDamageTarget(e,owner)||!TmInSwing(eye,aim,SfDamagePoint(e,eye,owner),range,angle)||!FvSight(eye,e,owner))return;
   V3 d=Center(e)-eye;float n=Len(d);if(n<.001f)return;TraceResult tr={};KdTrace(eye,eye+d*(range/n),owner,tr);if(tr.pHit==e){MraDeal(e,owner,w,dealt(e),&tr);MraDeterrence(h,w,owner,e,a.combo);}
  });
- if(!first&&forward.flFraction<1&&(!forward.pHit||!SfEnemy(forward.pHit,owner)))DhWallSound(w);
+ if(!first&&forward.flFraction<1&&(!forward.pHit||!SfDamageTarget(forward.pHit,owner)))DhWallSound(w);
 }
 static void __fastcall MraPrimary(void* h,void* edx,void* w)
 {
@@ -194,7 +195,7 @@ static void MraFrame()
  for(size_t i=0;i<g_mraWaves.size();){auto& a=g_mraWaves[i];if(!FvValid(a.owner)||!FvValid(a.weapon)){FvKillFx(a.fx);g_mraWaves.erase(g_mraWaves.begin()+i);continue;}
   if(now<a.last){++i;continue;}
   float step=(std::min)(a.remaining,(std::max)(0.f,now-a.last)*MraProp(a.helper,a.weapon.priv,6720,900));a.last=now;V3 next=a.at+a.aim*step;TraceResult wall={};Trace(a.at,next,a.owner.edict,1,wall);next=Vec(wall.vecEndPos);
-  ForEntitiesNear((a.at+next)*.5f,step*.5f+a.radius,[&](void* e){if(!SfEnemy(e,a.owner.edict)||HgDistance(Center(e),a.at,next)>a.radius||!FvSight(a.at,e,a.owner.edict))return;for(auto& hit:a.hit)if(hit.edict==e&&FvValid(hit))return;a.hit.push_back(FvId(e));MraDeal(e,a.owner.edict,a.weapon.priv,a.damage);
+  ForEntitiesNear((a.at+next)*.5f,step*.5f+a.radius,[&](void* e){if(!SfDamageTarget(e,a.owner.edict)||HgDistance(SfDamagePoint(e,next,a.owner.edict),a.at,next)>a.radius||!FvSight(a.at,e,a.owner.edict))return;for(auto& hit:a.hit)if(hit.edict==e&&FvValid(hit))return;a.hit.push_back(FvId(e));MraDeal(e,a.owner.edict,a.weapon.priv,a.damage);
    MraFx(Center(e),MraModel(MraTier(a.helper),2),MraTier(a.helper)==5?51/30.f:31/30.f,a.aim);FvSlowEnemy(e,MraPairMode(a.helper,a.weapon.priv,6048),MraPairMode(a.helper,a.weapon.priv,6104));
   });a.at=next;a.remaining-=step;if(FvValid(a.fx))PhMove(a.fx,a.at);
   if(a.remaining<=0||wall.flFraction<1){FvKillFx(a.fx);g_mraWaves.erase(g_mraWaves.begin()+i);}else ++i;
@@ -202,13 +203,13 @@ static void MraFrame()
  for(size_t i=0;i<g_mraSkills.size();){auto& a=g_mraSkills[i];if(!FvValid(a.owner)||!FvValid(a.weapon)||!Alive(a.owner.edict)){FvKillFx(a.shadow);FvKillFx(a.orb);g_mraSkills.erase(g_mraSkills.begin()+i);continue;}auto h=a.helper;auto w=a.weapon.priv;int tier=MraTier(h);float elapsed=now-a.start;
   // Cast position and direction remain fixed for this remnant.
   float delay=MraProp(h,w,9072,.6f),range=MraProp(h,w,9128,8)*SF_METER,radius=MraProp(h,w,9184,2.5f)*SF_METER;
-  if(!a.struck&&elapsed>=MraProp(h,w,8512,.1f)){a.struck=true;ForEntitiesNear(a.origin,MraProp(h,w,7896,4)*SF_METER,[&](void* e){if(!SfEnemy(e,a.owner.edict)||!FvSight(a.origin+V3{0,0,30},e,a.owner.edict))return;MraDeal(e,a.owner.edict,w,MraMode(h,w,8568));if(!TmInSwing(a.origin,a.aim,Center(e),range,MraProp(h,w,7952,240)))SfKnock(e,a.origin,MraPairMode(h,w,8736),MraPairMode(h,w,8792));});MraFx(a.origin,MraModel(tier,3),51/30.f,a.aim,MraProp(h,w,10248,.8f));}
+  if(!a.struck&&elapsed>=MraProp(h,w,8512,.1f)){a.struck=true;ForEntitiesNear(a.origin,MraProp(h,w,7896,4)*SF_METER,[&](void* e){if(!SfDamageTarget(e,a.owner.edict)||!FvSight(a.origin+V3{0,0,30},e,a.owner.edict))return;MraDeal(e,a.owner.edict,w,MraMode(h,w,8568));if(!TmInSwing(a.origin,a.aim,Center(e),range,MraProp(h,w,7952,240)))SfKnock(e,a.origin,MraPairMode(h,w,8736),MraPairMode(h,w,8792));});MraFx(a.origin,MraModel(tier,3),51/30.f,a.aim,MraProp(h,w,10248,.8f));}
   if(elapsed<delay&&now>=a.next){a.next=now+(std::max)(.01f,MraProp(h,w,8064,.1f));V3 gather=a.origin+a.aim*MraProp(h,w,8456,60);
    ForEntitiesNear(a.origin,MraProp(h,w,7840,7)*SF_METER,[&](void* e){if(!SfEnemy(e,a.owner.edict)||!TmInSwing(a.origin,a.aim,Center(e),MraProp(h,w,7840,7)*SF_METER,MraProp(h,w,7952,240))||!FvSight(a.origin+V3{0,0,30},e,a.owner.edict))return;V3 d=gather-Origin(e);float n=Len(d);if(n>20&&!SfBoss(e)){float force=(std::max)(MraMode(h,w,8120),(std::min)(MraMode(h,w,8288),n*5));F<V3>(Vars(e),EV_VELOCITY)=d*(force/n);}});
   }
   if(!a.slashed&&elapsed>=delay){a.slashed=true;V3 end=a.origin+a.aim*range;TraceResult wall={};Trace(a.origin+V3{0,0,30},end+V3{0,0,30},a.owner.edict,1,wall);end=Vec(wall.vecEndPos)-V3{0,0,30};
    MraFx(a.origin+a.aim*MraProp(h,w,10696)+V3{0,0,MraProp(h,w,10640)},MraModel(tier,6),21/30.f,a.aim,MraProp(h,w,10584,.3f));MraFx(end,MraModel(tier,7),21/30.f,a.aim,MraProp(h,w,10752,.7f));
-   ForEntitiesNear((a.origin+end)*.5f,range*.5f+radius,[&](void* e){if(!SfEnemy(e,a.owner.edict)||HgDistance(Center(e),a.origin,end)>radius||!FvSight(a.origin+V3{0,0,30},e,a.owner.edict))return;MraDeal(e,a.owner.edict,w,MraMode(h,w,9240));MraFx(Center(e),MraModel(tier,4),21/30.f,a.aim,MraProp(h,w,10752,.7f));SfKnock(e,a.origin,MraPairMode(h,w,9408),MraPairMode(h,w,9464));FvSlowEnemy(e,MraPairMode(h,w,9744),MraPairMode(h,w,9800));});if(tier==5)SfSound(a.owner.edict,"weapons/murasameex_cmode_exp.wav");
+   ForEntitiesNear((a.origin+end)*.5f,range*.5f+radius,[&](void* e){if(!SfDamageTarget(e,a.owner.edict)||HgDistance(SfDamagePoint(e,end,a.owner.edict),a.origin,end)>radius||!FvSight(a.origin+V3{0,0,30},e,a.owner.edict))return;MraDeal(e,a.owner.edict,w,MraMode(h,w,9240));MraFx(Center(e),MraModel(tier,4),21/30.f,a.aim,MraProp(h,w,10752,.7f));SfKnock(e,a.origin,MraPairMode(h,w,9408),MraPairMode(h,w,9464));FvSlowEnemy(e,MraPairMode(h,w,9744),MraPairMode(h,w,9800));});if(tier==5)SfSound(a.owner.edict,"weapons/murasameex_cmode_exp.wav");
   }
   if(elapsed>=delay+.8f)g_mraSkills.erase(g_mraSkills.begin()+i);else ++i;
  }

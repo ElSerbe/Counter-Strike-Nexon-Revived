@@ -92,7 +92,7 @@ static FvIdentity IcSprite(V3 at,const char* asset,float life,float scale,bool l
 }
 static V3 IcMarkPosition(void* target)
 {
-    return Origin(target)+V3{0,0,IcProp(3752,40)};
+    return (SfActor(target)?Origin(target):Center(target))+V3{0,0,IcProp(3752,40)};
 }
 static void IcApplyMark(void* owner,void* target,const FvIdentity& weapon)
 {
@@ -150,7 +150,7 @@ static void IcHit(const IcSwing& swing)
             IcMark mark=g_icMarks[i];
             if (mark.owner.edict!=owner || !FvValid(mark.owner)) {++i;continue;}
             g_icMarks.erase(g_icMarks.begin()+i);FvKillFx(mark.fx);
-            if (!FvValid(mark.target) || !SfEnemy(mark.target.edict,owner) || Now()>mark.until) continue;
+            if (!FvValid(mark.target) || !SfDamageTarget(mark.target.edict,owner) || Now()>mark.until) continue;
             void* target=mark.target.edict;
             V3 at=Origin(target);
             IcSprite(at,"sprites/ef_y25s1runeblade_explo1.spr",1,IcProp(3864,0.9f),false);
@@ -164,11 +164,11 @@ static void IcHit(const IcSwing& swing)
     V3 eye=Eye(owner),aim=J1Aim(owner);bool hit=false;
     float range=IcProp(112,165),angle=IcProp(168,165);
     ForEntitiesNear(eye,range,[&](void* enemy){
-        if (!SfEnemy(enemy,owner) || !TmInSwing(eye,aim,Center(enemy),range,angle) || !FvSight(eye,enemy,owner)) return;
+        if (!SfDamageTarget(enemy,owner) || !TmInSwing(eye,aim,SfDamagePoint(enemy,eye,owner),range,angle) || !FvSight(eye,enemy,owner)) return;
         float damage=IcMode(560,616,672,63,1000,3400);
         V3 d=Center(enemy)-eye;float length=Len(d);
         auto v=Vars(enemy);float yaw=F<float>(v,(F<int>(v,EV_FLAGS)&FL_CLIENT)?EV_VANGLE+4:EV_ANGLES+4)/RAD;
-        if (length>0 && (d.x*cosf(yaw)+d.y*sinf(yaw))/length>0.8f) damage*=IcProp(728,3);
+        if (SfActor(enemy) && length>0 && (d.x*cosf(yaw)+d.y*sinf(yaw))/length>0.8f) damage*=IcProp(728,3);
         FvDeal(enemy,owner,damage,false,swing.weapon.priv);hit=true;
         if (Alive(enemy))
         {
@@ -199,7 +199,7 @@ static void IcFrame()
     for (size_t i=0;i<g_icMarks.size();)
     {
         auto& mark=g_icMarks[i];
-        if (!FvValid(mark.owner)||!FvValid(mark.target)||!Alive(mark.owner.edict)||!SfEnemy(mark.target.edict,mark.owner.edict))
+        if (!FvValid(mark.owner)||!FvValid(mark.target)||!Alive(mark.owner.edict)||!SfDamageTarget(mark.target.edict,mark.owner.edict))
         {FvKillFx(mark.fx);g_icMarks.erase(g_icMarks.begin()+i);continue;}
         if (FvValid(mark.fx)) PhMove(mark.fx,IcMarkPosition(mark.target.edict));
         if (Now()>=mark.tick && mark.tick<=mark.until)

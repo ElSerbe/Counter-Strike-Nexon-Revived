@@ -84,7 +84,7 @@ static V3 GncGround(V3 at,void* owner,float down)
 }
 static void GncHit(void* e,void* owner,float damage,float duration,float speed,float gravity, void* weapon)
 {
-    if(!SfEnemy(e,owner))return;DhBlood(e,owner,damage);FvDeal(e,owner,damage,false,weapon);
+    if(!SfDamageTarget(e,owner))return;DhBlood(e,owner,damage);FvDeal(e,owner,damage,false,weapon);
     if(Alive(e))FvSlowEnemy(e,duration,speed,gravity);
 }
 static void GncResetRun(GncUser& s)
@@ -109,7 +109,7 @@ static void GncRelease(GncUser& s)
     GncFx(at,"models/ef_satellitemg_hitB.mdl",scale,2.05f);
     GncSound(at,false);
     float radius=SfProp(w,1340,4)*SF_METER,damage=GncDamage(w,true,s.stage);
-    ForEntitiesNear(at,radius+128,[&](void* e){if(SfEnemy(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at+V3{0,0,8},e,s.owner.edict))
+    ForEntitiesNear(at,radius+128,[&](void* e){if(SfDamageTarget(e,s.owner.edict)&&RvInRadius(e,at,radius)&&FvSight(at+V3{0,0,8},e,s.owner.edict))
         GncHit(e,s.owner.edict,damage,GncProp(w,1620,1.2f,1,5804,5860),SfProp(w,1676,150),SfProp(w,1732,1),w);});
     GncResetRun(s);
 }
@@ -144,14 +144,17 @@ static void GncStormStep(GncStorm& a,float now)
         // The satellite sweep passes through targets, but never hurts through
         // a solid wall. Record each victim so the first wave hits it once.
         TraceResult tr={};Trace(from,to,a.owner.edict,1,tr);to=Vec(tr.vecEndPos);
-        ForEntitiesNear((from+to)*.5f,Len(to-from)*.5f+radius+128,[&](void* e){
-            if(!SfEnemy(e,a.owner.edict)||HgDistance(Center(e),from,to)>radius||!FvSight(from,e,a.owner.edict))return;
+        auto strike=[&](void* e){
+            bool direct=SfObstacle(e,a.owner.edict)&&tr.pHit==e;
+            if(!SfDamageTarget(e,a.owner.edict)||(!direct&&(HgDistance(SfDamagePoint(e,to,a.owner.edict),from,to)>radius||!FvSight(from,e,a.owner.edict))))return;
             for(const auto& id:a.hit)if(FvValid(id)&&id.edict==e)return;
             a.hit.push_back(FvId(e));V3 at=GncGround(Center(e),a.owner.edict,7*SF_METER);
             GncFx(at,"models/ef_satellitemg_explosion.mdl",1,2.05f);
             if(!a.sounded){GncSound(at,true);a.sounded=true;}
             GncHit(e,a.owner.edict,GncDamage(w,false,1),SfProp(w,3012,1.5f),SfProp(w,3068,100),SfProp(w,3124,1),w);
-        });
+        };
+        if(SfObstacle(tr.pHit,a.owner.edict))strike(tr.pHit);
+        ForEntitiesNear((from+to)*.5f,Len(to-from)*.5f+radius+128,strike);
         a.at=to;a.last=end;PhMove(a.wave,GncGround(a.at,a.owner.edict,7*SF_METER));
         if(tr.flFraction<1)a.travelEnd=end;
     }
@@ -160,10 +163,10 @@ static void GncStormStep(GncStorm& a,float now)
         V3 eye=Eye(a.owner.edict),aim=J1Aim(a.owner.edict);float radius=GncProp(w,3684,15,2,6812,6868)*SF_METER;
         float angle=GncProp(w,3572,120,2,6700,6756),vertical=SfProp(w,3628,120);
         std::vector<void*> targets;ForEntitiesNear(eye,radius+128,[&](void* e){
-            if(!SfEnemy(e,a.owner.edict)||!TmInSwing(eye,aim,Center(e),radius,angle)||!FvSight(eye,e,a.owner.edict))return;
-            V3 d=Center(e)-eye;float z=fabsf(PitchOf(d)-PitchOf(aim));if(z<=vertical*.5f)targets.push_back(e);
+            if(!SfDamageTarget(e,a.owner.edict)||!TmInSwing(eye,aim,SfDamagePoint(e,eye,a.owner.edict),radius,angle)||!FvSight(eye,e,a.owner.edict))return;
+            V3 d=SfDamagePoint(e,eye,a.owner.edict)-eye;float z=fabsf(PitchOf(d)-PitchOf(aim));if(z<=vertical*.5f)targets.push_back(e);
         });
-        std::sort(targets.begin(),targets.end(),[&](void* x,void* y){return Len(Center(x)-eye)<Len(Center(y)-eye);});
+        std::sort(targets.begin(),targets.end(),[&](void* x,void* y){if(SfActor(x)!=SfActor(y))return SfActor(x);return Len(Center(x)-eye)<Len(Center(y)-eye);});
         int count=(std::min)((int)targets.size(),(std::max)(0,(int)SfProp(w,3740,5)));
         for(int i=0;i<count;++i){void* e=targets[i];V3 at=GncGround(Center(e),a.owner.edict,7*SF_METER);
             GncFx(at,"models/ef_satellitemg_explosion2.mdl",1,2.05f);

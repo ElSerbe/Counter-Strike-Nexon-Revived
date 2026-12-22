@@ -175,7 +175,7 @@ static void BlitzArea(const BlitzUser& s, V3 at, int field, float radius, float 
     const float power = BlitzMode(s, field + (incendiary ? -168 : 168), damage, damage, damage);
     const int knockback = field + (incendiary ? 168 : 336);
     ForEntitiesNear(at, reach + 48, [&](void* enemy) {
-        if (!SfEnemy(enemy, owner) || !RvInRadius(enemy, at, reach) || !FvSight(at, enemy, owner)) return;
+        if (!SfDamageTarget(enemy, owner) || !RvInRadius(enemy, at, reach) || !FvSight(at, enemy, owner)) return;
         float health = F<float>(Vars(enemy), EV_HEALTH);
         DhBlood(enemy, owner, power);
         FvDeal(enemy, owner, power, false, s.weapon.priv);
@@ -202,7 +202,7 @@ static void __fastcall BlitzIncendiary(void* weapon, void*)
     KdTrace(eye, eye + aim * KraProp(weapon, 0x2808, 4096), owner, tr);
     if (tr.flFraction >= 1 || tr.fAllSolid) return;
     V3 at = Vec(tr.vecEndPos) - aim * 3;
-    if (tr.pHit && SfEnemy(tr.pHit, owner)) at = Center(tr.pHit);
+    if (tr.pHit && SfDamageTarget(tr.pHit, owner)) at = Center(tr.pHit);
     const float scale = BlitzMode(s, 0x10a0, .5f, .5f, .5f);
     if (g_sfFx.size() < 384) PhFx(at, models[4], .65f, scale, 21);
     AsuSound(at, "weapons/backfliphg-1_exp.wav", 3.f);

@@ -155,8 +155,8 @@ static void __fastcall UmSecondary(void* weapon,void* edx)
 }
 static void* UmTarget(const UmShadow& s)
 {
-    float nearest=SfProp(s.weapon.priv,1400,20)*SF_METER;void* target=nullptr;V3 eye=s.at+V3{0,0,48};
-    ForEntitiesNear(eye,nearest,[&](void* enemy){float d=Len(Center(enemy)-eye);if(d<nearest && SfEnemy(enemy,s.owner.edict) && FvSight(eye,enemy,s.owner.edict)){nearest=d;target=enemy;}});
+    float range=SfProp(s.weapon.priv,1400,20)*SF_METER,best=range;void* target=nullptr;V3 eye=s.at+V3{0,0,48};
+    ForEntitiesNear(eye,range,[&](void* enemy){float d=Len(Center(enemy)-eye);if(d<range&&SfDamageTarget(enemy,s.owner.edict)&&FvSight(eye,enemy,s.owner.edict)&&SfPreferDamageTarget(enemy,target,d,best)){best=d;target=enemy;}});
     return target;
 }
 static void UmLaunchRocket(UmShadow& s)
@@ -179,9 +179,9 @@ static void UmExplosion(const UmRocket& r,void* direct)
 {
     void* w=r.weapon.priv;float damage=ElMode(w,3696,20,6800,9300),radius=SfProp(w,3640,5)*SF_METER;
     FvIdentity fx=PhFx(r.at,"sprites/zerogxplode.spr",.5f,2,15);SfSound(FvValid(fx)?fx.edict:r.owner.edict,"weapons/explode3.wav");
-    if(direct && SfEnemy(direct,r.owner.edict))UmDeal(direct,r.owner,r.weapon,ElMode(w,3864,20,2000,9300));
+    if(direct && SfDamageTarget(direct,r.owner.edict))UmDeal(direct,r.owner,r.weapon,ElMode(w,3864,20,2000,9300));
     ForEntitiesNear(r.at,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,r.owner.edict) || !RvInRadius(enemy,r.at,radius) || !FvSight(r.at,enemy,r.owner.edict))return;
+        if(!SfDamageTarget(enemy,r.owner.edict) || !RvInRadius(enemy,r.at,radius) || !FvSight(r.at,enemy,r.owner.edict))return;
         UmDeal(enemy,r.owner,r.weapon,damage);
         if(Alive(enemy))FvSlowEnemy(enemy,SfProp(w,4032,1.25f),SfProp(w,4088,70),SfProp(w,4144,100)*.01f);
     });
@@ -214,7 +214,7 @@ static void UmFrame()
                 if(target){V3 from=s.at+V3{0,0,48},d=Center(target)-from;float l=Len(d);d=l>.001f?d*(1/l):s.direction;
                     F<float>(Vars(s.body.edict),EV_ANGLES+4)=atan2f(d.y,d.x)*RAD;UmSequence(s,s.kind==0?40:91);
                     TraceResult tr={};Trace(from,Center(target)+d,s.owner.edict,0,tr);
-                    if(tr.pHit && SfEnemy(tr.pHit,s.owner.edict)){
+                    if(tr.pHit && SfDamageTarget(tr.pHit,s.owner.edict)){
                         UmDeal(tr.pHit,s.owner,s.weapon,ElMode(w,base,s.kind==0?2:3,s.kind==0?190:200,s.kind==0?410:430));
                         if(Alive(tr.pHit))FvSlowEnemy(tr.pHit,SfProp(w,base+336,.1f),SfProp(w,base+392,150));
                     }

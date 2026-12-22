@@ -76,7 +76,7 @@ static bool AgPulse(AgGuard& guard, bool summon)
     float radius = (std::max)(guard.width,(std::max)(guard.height,
                         (std::max)(guard.attackX,guard.attackY)));
     ForEntitiesNear(middle, radius, [&](void* enemy) {
-        if (!SfEnemy(enemy,guard.owner.edict) || !AgInside(guard,Center(enemy),summon) ||
+        if (!SfDamageTarget(enemy,guard.owner.edict) || !AgInside(guard,Center(enemy),summon) ||
             !FvSight(guard.at+V3{0,0,36},enemy,guard.owner.edict))
             return;
         if (summon)

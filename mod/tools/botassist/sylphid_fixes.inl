@@ -169,10 +169,11 @@ static void SyRememberImpulse(void* target, float until) {
 static void SyPulse(const FvIdentity& owner, const FvIdentity& weapon, V3 at, float radius, float birdHeight = 52) {
     std::vector<std::pair<float, void*>> targets;
     ForEntitiesNear(at, radius, [&](void* e) {
-        if (SfEnemy(e, owner.edict) && RvInRadius(e, at, radius) && FvSight(at, e, owner.edict))
+        if (SfDamageTarget(e, owner.edict) && RvInRadius(e, at, radius) && FvSight(at, e, owner.edict))
             targets.push_back({ Len(Center(e) - at), e });
     });
     std::sort(targets.begin(), targets.end(), [](const std::pair<float, void*>& a, const std::pair<float, void*>& b) {
+        if(SfActor(a.second)!=SfActor(b.second))return SfActor(a.second);
         return a.first < b.first;
     });
     int cap = (std::max)(0, (std::min)(3, (int)SfProp(weapon.priv, 2856, 3)));

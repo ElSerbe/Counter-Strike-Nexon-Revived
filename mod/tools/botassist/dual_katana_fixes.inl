@@ -34,13 +34,13 @@ static bool KdHit(void* helper,void* weapon,bool secondary,bool full)
     ((void(__stdcall*)(void*,float*))(0x110b0f40+g_mpDelta))(weapon,&damage);
     TraceResult forward={};KdTrace(eye,eye+aim*range,owner,forward);
     bool hit=false;void* first=nullptr;
-    if(forward.flFraction<1 && forward.pHit && SfEnemy(forward.pHit,owner)){
+    if(forward.flFraction<1 && forward.pHit && SfDamageTarget(forward.pHit,owner)){
         first=forward.pHit;DehTraceDamage(first,owner,damage,aim,forward,secondary);hit=true;
     }
     // Two-Handed Slash is single-target. Only the ordinary slashes sweep.
     if(!secondary)ForEntitiesNear(eye,range+32,[&](void* enemy){
-        if(enemy==first || !SfEnemy(enemy,owner) ||
-           !TmInSwing(eye,aim,Center(enemy),range,DehProp(helper,1736,120)))return;
+        if(enemy==first || !SfDamageTarget(enemy,owner) ||
+           !TmInSwing(eye,aim,SfDamagePoint(enemy,eye,owner),range,DehProp(helper,1736,120)))return;
         V3 direction=Center(enemy)-eye;float length=Len(direction);if(length<0.001f)return;
         direction=direction*(1.0f/length);
         TraceResult tr={};KdTrace(eye,eye+direction*range,owner,tr);

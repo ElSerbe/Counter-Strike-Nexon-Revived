@@ -58,9 +58,10 @@ static void GhRecock(GhPlayer& s)
 }
 static void GhDirect(GhSpear& p,TraceResult& tr)
 {
-    if(!tr.pHit || !SfEnemy(tr.pHit,p.owner.edict))return;void* victim=PrivateOf(tr.pHit);if(!victim)return;
+    if(!tr.pHit || !SfDamageTarget(tr.pHit,p.owner.edict))return;void* victim=PrivateOf(tr.pHit);if(!victim)return;
     int off=p.charge==2?4424:p.charge==1?3528:112;
     float damage=ElMode(p.weapon.priv,off,p.charge==2?110:p.charge==1?100:95,p.charge==2?5000:p.charge==1?3000:2500,p.charge==2?18000:p.charge==1?16500:13500);
+    if(SfObstacle(tr.pHit,p.owner.edict)){SfHurt(tr.pHit,p.owner.edict,damage,2);return;}
     ((void(__cdecl*)())(0x11523bc0+g_mpDelta))();
     typedef int(__fastcall* NativeTraceFn)(void*,void*,void*,float,V3,TraceResult*,int,int);
     ((NativeTraceFn)(0x10c25980+g_mpDelta))(victim,nullptr,Vars(p.owner.edict),damage,p.direction,&tr,0x1002,0);
@@ -77,7 +78,7 @@ static void GhExplosion(const GhSpear& p)
     int off=full?4704:p.charge?3808:280;
     float damage=ElMode(w,off,full?40:p.charge?20:25,full?5000:p.charge?2500:1000,full?6500:p.charge?5000:2000);
     ForEntitiesNear(p.at,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,p.owner.edict) || !FvSight(p.at,enemy,p.owner.edict))return;
+        if(!SfDamageTarget(enemy,p.owner.edict) || !FvSight(p.at,enemy,p.owner.edict))return;
         DhBlood(enemy,p.owner.edict,damage);FvDeal(enemy,p.owner.edict,damage,false,w);
         if(Alive(enemy) && p.charge)SfKnock(enemy,p.at,SfProp(w,full?4928:4032,full?2000:1500),SfProp(w,full?4984:4088,200));
     });

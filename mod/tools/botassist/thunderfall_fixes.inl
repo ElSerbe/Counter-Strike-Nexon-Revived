@@ -40,14 +40,14 @@ static bool AsuInCylinder(void* e,V3 at,float radius,float height)
 {V3 d=Center(e)-at;return d.x*d.x+d.y*d.y<=radius*radius&&fabsf(d.z)<=height;}
 static void AsuDamage(void* e,void* owner,float damage, void* weapon)
 {
-    if(damage<=0||!SfEnemy(e,owner))return;float before=F<float>(Vars(e),EV_HEALTH);
+    if(damage<=0||!SfDamageTarget(e,owner))return;if(SfObstacle(e,owner)){SfHurt(e,owner,damage,2);return;}float before=F<float>(Vars(e),EV_HEALTH);
     DhBlood(e,owner,damage);FvDeal(e,owner,damage,false,weapon);
     if(F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner);
 }
 static void AsuArea(const AsuUser& s,V3 at,float radius,float height,float damage,float duration,float speed)
 {
     ForEntitiesNear(at,sqrtf(radius*radius+height*height)+128,[&](void* e){
-        if(!SfEnemy(e,s.owner.edict)||!AsuInCylinder(e,at,radius,height)||!FvSight(at,e,s.owner.edict))return;
+        if(!SfDamageTarget(e,s.owner.edict)||!AsuInCylinder(e,at,radius,height)||!FvSight(at,e,s.owner.edict))return;
         AsuDamage(e,s.owner.edict,damage,s.weapon.priv);if(Alive(e)&&duration>0&&speed>0)FvSlowEnemy(e,duration,speed);
     });
 }
@@ -57,7 +57,7 @@ static void __fastcall AsuPrimary(void* w,void* edx)
     struct Before {FvIdentity entity;float hp;};std::vector<Before> before;
     int threshold=(int)AsuMode(w,392,0,5,5),clip=F<int>((unsigned char*)w,0x160);
     if(threshold>0)ForEntitiesNear(Eye(s->owner.edict),SfProp(w,1456,7000)+128,[&](void* e){
-        if(SfEnemy(e,s->owner.edict))before.push_back({FvId(e),F<float>(Vars(e),EV_HEALTH)});
+        if(SfDamageTarget(e,s->owner.edict))before.push_back({FvId(e),F<float>(Vars(e),EV_HEALTH)});
     });
     g_asuPrimary(w,edx);
     if(threshold<=0||F<int>((unsigned char*)w,0x160)!=clip-1)return;
@@ -102,7 +102,7 @@ static bool AsuStep(AsuBall& b,float dt)
     // Swept authored projectile size catches grazing players without tunneling
     // through them or selecting an enemy behind the world trace endpoint.
     if(length2>.0001f)ForEntitiesNear((b.at+end)*.5f,Len(delta)*.5f+size+128,[&](void* e){
-        if(!SfEnemy(e,b.owner.edict))return;V3 d=Center(e)-b.at;
+        if(!SfDamageTarget(e,b.owner.edict))return;V3 d=Center(e)-b.at;
         float t=(std::max)(0.f,(std::min)(1.f,(d.x*delta.x+d.y*delta.y+d.z*delta.z)/length2));
         if(t>best||!RvInRadius(e,b.at+delta*t,size)||!FvSight(b.at,e,b.owner.edict))return;
         best=t;hit=true;
@@ -131,7 +131,7 @@ static void AsuStrike(AsuStorm& storm)
 {
     void* w=storm.weapon.priv;float radius=AsuMode(w,3472,10,10,10)*SF_METER,height=SfProp(w,3640,15)*SF_METER;
     std::vector<FvIdentity> targets;ForEntitiesNear(storm.at,sqrtf(radius*radius+height*height)+128,[&](void* e){
-        if(SfEnemy(e,storm.owner.edict)&&AsuInCylinder(e,storm.at,radius,height)&&FvSight(storm.at,e,storm.owner.edict))targets.push_back(FvId(e));
+        if(SfDamageTarget(e,storm.owner.edict)&&AsuInCylinder(e,storm.at,radius,height)&&FvSight(storm.at,e,storm.owner.edict))targets.push_back(FvId(e));
     });
     // Reacquire each pulse so dead/out-of-range targets cannot soak later hits.
     // A stable per-shot shuffle distributes strikes without changing gameplay RNG.

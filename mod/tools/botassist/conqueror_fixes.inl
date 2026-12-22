@@ -1,7 +1,7 @@
 // USAS-12 Conqueror: the shotgun and RMB animation/cost/cooldown survive.
 // Restore the omitted special-ammo recharge, whirlwind and flying hatchet.
 static WeaponFn g_cqSecondary=nullptr,g_cqPostFrame=nullptr;
-struct CqPlayer {FvIdentity owner,weapon,ring;float refill=0,start=0,until=0,pulse=0;};
+struct CqPlayer {FvIdentity owner,weapon,ring;float refill=0,start=0,until=0,pulse=0;int deathmatchAmmo=-1;};
 struct CqAxe {FvIdentity owner,weapon,effect;V3 at,velocity;float start,last,until;};
 static CqPlayer g_cq[33];
 static std::vector<CqAxe> g_cqAxes;
@@ -14,6 +14,23 @@ static bool CqOwns(const FvIdentity& owner,const FvIdentity& weapon)
 {
     return FvValid(owner)&&FvValid(weapon)&&Alive(owner.edict)&&CqWeapon(weapon.priv)&&TmOwner(weapon.priv)==owner.edict;
 }
+static float CqRechargeInterval(void* w)
+{
+    float interval=PhMode(w,1004,4,4,4);
+    if(GameMode()==1&&interval<=0)interval=SfProp(w,1060,4);
+    return (std::max)(.01f,interval);
+}
+static void CqSyncDeathmatchAmmo(CqPlayer& s,void* w)
+{
+    if(GameMode()!=1||!FvValid(s.weapon)||s.weapon.priv!=w)return;
+    int& ammo=F<int>((unsigned char*)w,0x168);
+    if(s.deathmatchAmmo<0)s.deathmatchAmmo=(std::max)(0,ammo);
+    ammo=s.deathmatchAmmo;
+}
+static void CqRememberSpend(CqPlayer& s,void* w)
+{
+    if(GameMode()==1&&FvValid(s.weapon)&&s.weapon.priv==w)s.deathmatchAmmo=(std::max)(0,F<int>((unsigned char*)w,0x168));
+}
 static CqPlayer* CqState(void* w)
 {
     void* owner=TmOwner(w);int i=owner?SfIndex(owner):0;
@@ -21,7 +38,7 @@ static CqPlayer* CqState(void* w)
     CqPlayer& s=g_cq[i];
     if(!CqOwns(s.owner,s.weapon)||s.weapon.priv!=w){
         FvKillFx(s.ring);s=CqPlayer();s.owner=FvId(owner);s.weapon=TmWeaponId(w);
-        s.refill=Now()+(std::max)(.01f,PhMode(w,1004,4,4,4));
+        s.refill=Now()+CqRechargeInterval(w);
     }
     return &s;
 }
@@ -33,7 +50,7 @@ static void CqAnimate(const FvIdentity& fx,float start,float period)
 }
 static void CqDamage(void* owner,void* enemy,float damage,float duration,float speed, void* weapon)
 {
-    if(!SfEnemy(enemy,owner))return;
+    if(!SfDamageTarget(enemy,owner))return;
     DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,weapon);
     if(Alive(enemy))FvSlowEnemy(enemy,duration,speed);
 }
@@ -41,14 +58,14 @@ static void CqImpact(CqAxe& a,TraceResult& tr)
 {
     void* w=a.weapon.priv;V3 at=Vec(tr.vecEndPos);
     void* direct=tr.pHit;
-    if(direct&&SfEnemy(direct,a.owner.edict))
+    if(direct&&SfDamageTarget(direct,a.owner.edict))
         CqDamage(a.owner.edict,direct,PhMode(w,1788,30,500,1000),SfProp(w,2180,.5f),SfProp(w,2236,100),w);
     float radius=SfProp(w,1956,2.5f)*SF_METER;
     // Offset out of the touched surface so it cannot hide the blast's LOS.
     float speed=Len(a.velocity);V3 direction=speed>.001f?a.velocity*(1/speed):V3{1,0,0};
     V3 blast=at-direction;
     ForEntitiesNear(blast,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,a.owner.edict)||!RvInRadius(enemy,blast,radius)||!FvSight(blast,enemy,a.owner.edict))return;
+        if(!SfDamageTarget(enemy,a.owner.edict)||!RvInRadius(enemy,blast,radius)||!FvSight(blast,enemy,a.owner.edict))return;
         CqDamage(a.owner.edict,enemy,PhMode(w,2012,10,2500,2000),SfProp(w,2180,.5f),SfProp(w,2236,100),w);
     });
     FvIdentity burst=PhFx(at,"sprites/ef_y24s2usas12_hatchet_hit.spr",.6f,SfProp(w,2572,10)*.1f,18);
@@ -66,9 +83,11 @@ static bool CqCanSpend(void* weapon)
 }
 static void __fastcall CqSecondary(void* weapon,void*)
 {
-    CqPlayer* s=CqState(weapon);if(!s||s->until>Now()||!CqCanSpend(weapon))return;
+    CqPlayer* s=CqState(weapon);if(!s||s->until>Now())return;
+    CqSyncDeathmatchAmmo(*s,weapon);if(!CqCanSpend(weapon))return;
     unsigned char* w=(unsigned char*)weapon;
     F<int>(w,0x168)-=(std::max)(1,(int)SfProp(w,1228,1));
+    CqRememberSpend(*s,weapon);
     float now=Now(),duration=(std::max)(.01f,SfProp(w,1676,4));
     s->start=now;s->until=now+duration;s->pulse=now;
     FvKillFx(s->ring);s->ring=SyEffect(Origin(s->owner.edict),"models/y24s2usas12_hatchet_slash.mdl",duration);
@@ -78,10 +97,19 @@ static void __fastcall CqSecondary(void* weapon,void*)
 }
 static void CqThrow(void* weapon,void* edx)
 {
-    CqPlayer* s=CqState(weapon);if(!s||!CqCanSpend(weapon))return;
+    CqPlayer* s=CqState(weapon);if(!s)return;
+    CqSyncDeathmatchAmmo(*s,weapon);if(!CqCanSpend(weapon))return;
     unsigned char* w=(unsigned char*)weapon;int before=F<int>(w,0x168);
     g_cqSecondary(weapon,edx); // native throw animation 5, SP cost and .5s timers
-    if(F<int>(w,0x168)>=before)return;
+    if(F<int>(w,0x168)>=before){
+        if(GameMode()!=1)return;
+        // The native throw callback can consume zero when Deathmatch has no
+        // special-ammo property entry. The accepted attack still owes its cost.
+        F<int>(w,0x168)=before-(std::max)(1,(int)SfProp(w,1228,1));
+        float cycle=(std::max)(.01f,SfProp(w,1732,.5f));
+        ImTimer(w,0x134,cycle);ImTimer(w,0x13c,cycle);ImTimer(w,0x144,(std::max)(cycle,SfProp(w,836,.5f)));
+    }
+    CqRememberSpend(*s,weapon);
     // Client suppresses special-attack prediction. Send the accepted throw
     // to the owner as well, instead of skipping the predicting local player.
     if(g_sendWeaponAnim)g_sendWeaponAnim(weapon,nullptr,5,0);
@@ -99,6 +127,7 @@ static void CqThrow(void* weapon,void* edx)
 static void __fastcall CqPostFrame(void* weapon,void* edx)
 {
     CqPlayer* s=CqState(weapon);if(!s){g_cqPostFrame(weapon,edx);return;}
+    CqSyncDeathmatchAmmo(*s,weapon);
     int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);
     int combo=buttons&(SF_IN_ATTACK2|1);
     if(combo&SF_IN_ATTACK2){
@@ -108,7 +137,7 @@ static void __fastcall CqPostFrame(void* weapon,void* edx)
         buttons&=~(SF_IN_ATTACK2|1);
     }else combo=0;
     __try{g_cqPostFrame(weapon,edx);}
-    __finally{buttons|=combo;}
+    __finally{buttons|=combo;CqSyncDeathmatchAmmo(*s,weapon);}
 }
 static void CqFrame()
 {
@@ -121,22 +150,24 @@ static void CqFrame()
         if(!CqOwns(s.owner,s.weapon)){
             FvKillFx(s.ring);s=CqPlayer();continue;
         }
-        void* w=s.weapon.priv;int& ammo=F<int>((unsigned char*)w,0x168);
+        void* w=s.weapon.priv;CqSyncDeathmatchAmmo(s,w);int& ammo=F<int>((unsigned char*)w,0x168);
         int cap=(std::max)(0,(int)SfProp(w,1172,12));
-        float interval=(std::max)(.01f,PhMode(w,1004,4,4,4));
+        if(GameMode()==1&&cap<=0)cap=12;
+        float interval=CqRechargeInterval(w);
         ammo=(std::max)(0,(std::min)(cap,ammo));
         if(ammo>=cap)s.refill=now+interval;
         else if(now>=s.refill){
             int count=(int)((now-s.refill)/interval)+1;ammo=(std::min)(cap,ammo+count);s.refill+=count*interval;
             if(active==w)SfSound(owner,"weapons/y24s2usas12_ready.wav");
         }
+        CqRememberSpend(s,w);
         if(active!=w||now>=s.until){FvKillFx(s.ring);s.ring=FvIdentity();s.until=0;continue;}
         PhMove(s.ring,Origin(owner));CqAnimate(s.ring,s.start,SfProp(w,1676,4));
         if(now<s.pulse)continue;
         s.pulse=now+(std::max)(.01f,SfProp(w,1452,.25f));
         V3 at=Origin(owner);float radius=SfProp(w,1508,7)*SF_METER;
         ForEntitiesNear(at,radius,[&](void* enemy){
-            if(SfEnemy(enemy,owner)&&RvInRadius(enemy,at,radius)&&FvSight(at,enemy,owner))
+            if(SfDamageTarget(enemy,owner)&&RvInRadius(enemy,at,radius)&&FvSight(at,enemy,owner))
                 CqDamage(owner,enemy,PhMode(w,1284,10,250,200),SfProp(w,1564,1),SfProp(w,1620,150),w);
         });
     }
@@ -204,8 +235,15 @@ static void* CqcAuthority()
 static void* CqcSyncAmmo(void* weapon)
 {
     void* server=CqcAuthority();
-    if(server)F<int>((unsigned char*)weapon,0x168)=F<int>((unsigned char*)server,0x168);
-    if(!server)if(auto net=WeaponNet(NetCq,weapon))F<int>((unsigned char*)weapon,0x168)=net->data[0];
+    auto net=server?nullptr:WeaponNet(NetCq,weapon);
+    if(server||net){
+        int ammo=server?F<int>((unsigned char*)server,0x168):net->data[0];
+        F<int>((unsigned char*)weapon,0x168)=ammo;
+        // The native client accessor (025d04c0) reloads +168 from this
+        // HUD entry during Think; synchronizing only the weapon lost the charge.
+        int id=F<int>((unsigned char*)weapon,0xe4);
+        if(id>0&&id<0x2e7){auto cache=(unsigned char*)(0x39f1348+g_cqcDelta+id*0x30c+0xa4);if(Readable(cache,4))F<int>(cache,0)=ammo;}
+    }
     return server;
 }
 static int CqcBody(int body,int ammo,int needed)

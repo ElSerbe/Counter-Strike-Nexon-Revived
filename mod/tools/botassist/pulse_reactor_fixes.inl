@@ -53,7 +53,7 @@ static void PrHit(void* w,void* owner,bool blast,int gauge)
     int variant=TmVariant(w);
     float damage=blast?PhMode(w,2744,33,1820,7070):PhMode(w,variant==2?2072:1904,4,variant==2?636:604,variant==2?1753:1670);
     ForEntitiesNear(at,radius,[&](void* enemy){
-        if(!SfEnemy(enemy,owner)||!RvInRadius(enemy,at,radius)||!FvSight(eye,enemy,owner))return;
+        if(!SfDamageTarget(enemy,owner)||!RvInRadius(enemy,at,radius)||!FvSight(eye,enemy,owner))return;
         V3 d=Center(enemy)-at;d.z=0;float distance=Len(d);
         if(!blast&&distance>.001f&&(d.x*aim.x+d.y*aim.y)/distance<cosf(halfAngle/RAD))return;
         if(blast){
