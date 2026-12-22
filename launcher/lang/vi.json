@@ -438,5 +438,7 @@
  "The launcher can't install this mod's file: download it from its page.": "Launcher không thể cài tệp của mod này: hãy tải từ trang của mod.",
  "Players of my rooms can get the mods that are only on this PC": "Người chơi trong phòng của tôi có thể lấy các mod chỉ có trên PC này",
  "Game console": "Bảng điều khiển trò chơi",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Bảng điều khiển của trò chơi và nhật ký của mod hiện ở đây khi trò chơi đang chạy. Đóng cửa sổ này không đóng trò chơi."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Bảng điều khiển của trò chơi và nhật ký của mod hiện ở đây khi trò chơi đang chạy. Đóng cửa sổ này không đóng trò chơi.",
+ "This file of the mod is damaged:": "Tệp này của mod bị hỏng:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "Hãy tải lại mod từ trang của nó và giải nén đè lên bản này: tài khoản, cài đặt và tiến trình của bạn vẫn còn."
 }

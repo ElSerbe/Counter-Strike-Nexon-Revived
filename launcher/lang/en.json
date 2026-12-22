@@ -441,5 +441,7 @@
  "The launcher can't install this mod's file: download it from its page.": "The launcher can't install this mod's file: download it from its page.",
  "Players of my rooms can get the mods that are only on this PC": "Players of my rooms can get the mods that are only on this PC",
  "Game console": "Game console",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.",
+ "This file of the mod is damaged:": "This file of the mod is damaged:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay."
 }

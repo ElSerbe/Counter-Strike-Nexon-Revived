@@ -241,7 +241,7 @@
       t.classList.toggle("active", t.dataset.slot === pickSlot);
       t.querySelector(".pt").innerHTML = slotHtml(b, t.dataset.slot, true);
     });
-    let items = catalog[pickSlot] || [];
+    let items = (catalog[pickSlot] || []).filter(i => !i.people); // (what only people get is for the room's weapon filters)
     if (pickSlot === "character" && !isCoop())
       items = items.filter(c => !c.team || c.team === b.team);
     const cats = ["All", ...new Set(items.map(i => i.category))];

@@ -441,5 +441,7 @@
  "The launcher can't install this mod's file: download it from its page.": "Zaganjalnik ne more namestiti datoteke tega moda: prenesi jo z njegove strani.",
  "Players of my rooms can get the mods that are only on this PC": "Igralci v mojih sobah lahko dobijo mode, ki so samo na tem računalniku",
  "Game console": "Konzola igre",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Tukaj se med igranjem prikazujeta konzola igre in dnevnik moda. Zapiranje tega okna ne zapre igre."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Tukaj se med igranjem prikazujeta konzola igre in dnevnik moda. Zapiranje tega okna ne zapre igre.",
+ "This file of the mod is damaged:": "Ta datoteka moda je poškodovana:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "Znova prenesite mod z njegove strani in ga razpakirajte čez tega: vaši računi, nastavitve in napredek ostanejo."
 }

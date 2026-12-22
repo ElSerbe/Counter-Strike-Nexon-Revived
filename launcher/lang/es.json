@@ -436,5 +436,7 @@
  "The launcher can't install this mod's file: download it from its page.": "El launcher no puede instalar el archivo de este mod: descárgalo desde su página.",
  "Players of my rooms can get the mods that are only on this PC": "Los jugadores de mis salas pueden descargar los mods que solo están en este PC",
  "Game console": "Consola del juego",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Aquí aparecen la consola del juego y el registro del mod mientras el juego está abierto. Cerrar esta ventana no cierra el juego."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Aquí aparecen la consola del juego y el registro del mod mientras el juego está abierto. Cerrar esta ventana no cierra el juego.",
+ "This file of the mod is damaged:": "Este archivo del mod está dañado:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "Descarga otra vez el mod desde su página y descomprímelo encima de este: tus cuentas, ajustes y progreso se conservan."
 }

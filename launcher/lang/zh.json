@@ -441,5 +441,7 @@
  "The launcher can't install this mod's file: download it from its page.": "启动器无法安装此模组的文件：请从它的页面下载。",
  "Players of my rooms can get the mods that are only on this PC": "我房间里的玩家可以下载仅存在于这台电脑上的模组",
  "Game console": "游戏控制台",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "游戏运行时，游戏控制台和模组日志会显示在这里。关闭此窗口不会关闭游戏。"
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "游戏运行时，游戏控制台和模组日志会显示在这里。关闭此窗口不会关闭游戏。",
+ "This file of the mod is damaged:": "模组的这个文件已损坏：",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "请从模组页面重新下载并解压覆盖到此处：你的账号、设置和进度都会保留。"
 }

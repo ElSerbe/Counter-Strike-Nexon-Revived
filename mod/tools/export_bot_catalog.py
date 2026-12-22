@@ -19,8 +19,18 @@ BOTASSIST = os.path.join(shop.MOD, "tools", "botassist")
 OUT = os.path.join(shop.MOD, "web", "bots", "catalog.json")
 CATEGORY_NAMES = {1: "Pistol", 2: "Shotgun", 3: "SMG", 4: "Rifle", 5: "Machine gun", 11: "Melee", 7: "Character", 6: "Equipment"}
 # category 6 too, but gear everybody has and things only a mode gives
-NOT_WEAPONS = {"nightvision", "kevlar", "kevlar_helmet", "defuser", "cartfrag", "vxlgrenade", "poisongun",
+NOT_WEAPONS = {"nightvision", "kevlar", "kevlar_helmet", "defuser", "vxlgrenade",
                "fireextinguisher", "throwingstone", "throwingbottle", "herochainsaw"}
+# in the lists of weapons too, but only what a mode or the game itself puts in the hands: bare hands, Studio's knife,
+# Zombie Shelter's axe, a first aid kit, the Snowman's gun, and two Balrogs with no name (#281)
+NOT_FOR_LISTS = {"zhehand", "standalonehands", "standaloneknife", "vxlknife", "zhebox03", "shelteraxe", "beast-snowman",
+                 "balrog9wc", "balrog11wc"}
+# guns people have and bots don't buy: only the room's weapon filters show them ("people" in the row, see bots.js)
+# (the server keeps them from the bots by id: warbondmanager.cpp, PeopleOnly)
+PEOPLE_GUNS = {"monkeywpnset1": ("primary", 5), "monkeywpnset2": ("secondary", 1)}
+# where the game's text and ItemNames.json have no name
+NAMES = {"heartbomb": "Heart Grenade", "fgrenade2": "Frag Grenade", "mooncake": "Mooncake Grenade", "cartfrag": "Dao Grenade", "pumpkin": "Pumpkin Grenade",
+         "waterbomb": "Water Balloon Grenade", "huntgrenade": "Thunder Flash V"}
 
 
 def read_list(name):
@@ -55,8 +65,17 @@ def main():
         entries[item_id] = {"slot": "character", "category": 7, "team": team}
 
     for item_id, it in items.items():
-        if it["category"] == "6" and it["class"] == "Equipment" and it["resource"].lower() not in NOT_WEAPONS:
+        if it["category"] == "6" and it["class"] in ("Equipment", "PeriodicItem") and it["resource"].lower() not in NOT_WEAPONS:
             entries[item_id] = {"slot": "equipment", "category": 6}
+        elif it["resource"].lower() in PEOPLE_GUNS:
+            slot, cat = PEOPLE_GUNS[it["resource"].lower()]
+            entries[item_id] = {"slot": slot, "category": cat, "people": True}
+        elif item_id == 438:
+            entries[item_id] = {"slot": "primary", "category": 3, "as": "MP7A1"}
+        elif item_id == 408:
+            entries[item_id] = {"slot": "primary", "category": 4, "as": "AK47 Custom"}
+    for item_id in [i for i in entries if items.get(i, {}).get("resource", "").lower() in NOT_FOR_LISTS]:
+        del entries[item_id]
 
     available = shop.nar_files()
     candidates = {}
@@ -98,12 +117,16 @@ def main():
     # the items the game's text has no name for (the Umbra and Blank ones...): the names the shop uses
     known = json.load(open(os.path.join(shop.SERVER_DATA, "ItemNames.json"), encoding="utf-8"))
     catalog = {"primary": [], "secondary": [], "melee": [], "character": [], "equipment": []}
+    twins = []
     first = {}  # (slot, resource, name) -> its row: MG3 148, 6002 and 6006 are the same gun three times (#251)
     for item_id, e in sorted(entries.items()):
         it = items.get(item_id, {})
         res = it.get("resource", "")
-        name = (loc.get(f"cso_item_name_{res}") or loc.get(f"cso_{res}") or known_name(known, item_id) or it.get("name")
+        name = (NAMES.get(res.lower()) or loc.get(f"cso_item_name_{res}") or loc.get(f"cso_{res}") or known_name(known, item_id) or it.get("name")
                 or str(item_id))
+        if e.get("as"):  # another item of a gun in the lists: chosen with it
+            twins.append((item_id, e))
+            continue
         same = first.get((e["slot"], res, name)) if res and e["slot"] != "character" else None
         if same:
             same.setdefault("also", []).append(item_id)  # (what's saved with this id still finds it: bots.js byId)
@@ -113,8 +136,14 @@ def main():
             row["icon"] = f"/shop/icons/{item_id}.png"
         if "team" in e:
             row["team"] = e["team"]
+        if e.get("people"):
+            row["people"] = True
         first[e["slot"], res, name] = row
         catalog[e["slot"]].append(row)
+    for item_id, e in twins:
+        row = next((r for r in catalog[e["slot"]] if r["name"] == e["as"]), None)
+        if row:
+            row.setdefault("also", []).append(item_id)
     for rows in catalog.values():
         rows.sort(key=lambda r: (r["category"], r["name"].lower()))
 

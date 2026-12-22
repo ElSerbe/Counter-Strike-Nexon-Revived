@@ -452,7 +452,7 @@ namespace CsnzLauncher
         public List<Patch> patches = new List<Patch>();
         public List<Extra> files = new List<Extra>();
 
-        public static PatchList Load() => MiniJson.Deserialize<PatchList>(File.ReadAllText(Paths.PatchList));
+        public static PatchList Load() => MiniJson.File<PatchList>(Paths.PatchList);
     }
 
     public static class Patcher

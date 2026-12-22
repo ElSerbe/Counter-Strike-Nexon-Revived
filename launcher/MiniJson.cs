@@ -30,6 +30,19 @@ namespace CsnzLauncher
 
         public static T Deserialize<T>(string text) => (T)Convert(Parse(text), typeof(T));
 
+        // one of the mod's own files. A damaged one (all zeros after a power cut, #284) said only "JSON: unexpected '": it's
+        // named, with what puts it right
+        public static T File<T>(string path)
+        {
+            var text = System.IO.File.ReadAllText(path, Encoding.UTF8);
+            try { return Deserialize<T>(text); }
+            catch (Exception e) when (e is FormatException || e is InvalidCastException)
+            {
+                throw new Exception(Lang.T("This file of the mod is damaged:") + "\n" + path + "\n\n" +
+                                    Lang.T("Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay."), e);
+            }
+        }
+
         static void Space(string s, ref int i)
         {
             while (i < s.Length && char.IsWhiteSpace(s[i]))
@@ -125,7 +138,7 @@ namespace CsnzLauncher
             while (i < s.Length && "+-0123456789.eE".IndexOf(s[i]) >= 0)
                 i++;
             if (i == start)
-                throw new FormatException("JSON: unexpected '" + c + "' at " + i);
+                throw new FormatException("JSON: unexpected " + (c < ' ' ? "character " + (int)c : "'" + c + "'") + " at " + i);
             string num = s.Substring(start, i - start);
             if (num.IndexOfAny(new[] { '.', 'e', 'E' }) < 0)
             {

@@ -29,7 +29,7 @@ namespace CsnzLauncher
         {
             if (!File.Exists(ListFile))
                 return null;
-            var json = MiniJson.Deserialize<Dictionary<string, object>>(File.ReadAllText(ListFile));
+            var json = MiniJson.File<Dictionary<string, object>>(ListFile);
             if (!(json.TryGetValue("files", out var o) && o is Dictionary<string, object> files))
                 return null;
             var r = new Result();

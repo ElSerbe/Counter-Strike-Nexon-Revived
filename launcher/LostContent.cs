@@ -65,7 +65,7 @@ namespace CsnzLauncher
         static Manifest Load()
         {
             var path = Path.Combine(DataDir, "lostcso.json");
-            return File.Exists(path) ? MiniJson.Deserialize<Manifest>(File.ReadAllText(path)) : null;
+            return File.Exists(path) ? MiniJson.File<Manifest>(path) : null;
         }
 
         static string Md5Of(string path)

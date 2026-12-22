@@ -440,5 +440,7 @@
  "The launcher can't install this mod's file: download it from its page.": "Лаунчер не может установить файл этого мода: скачайте его с его страницы.",
  "Players of my rooms can get the mods that are only on this PC": "Игроки в моих комнатах могут скачать моды, которые есть только на этом ПК",
  "Game console": "Консоль игры",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Здесь появляются консоль игры и журнал мода, пока игра запущена. Закрытие этого окна не закрывает игру."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "Здесь появляются консоль игры и журнал мода, пока игра запущена. Закрытие этого окна не закрывает игру.",
+ "This file of the mod is damaged:": "Этот файл мода повреждён:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "Скачайте мод ещё раз с его страницы и распакуйте поверх этого: ваши аккаунты, настройки и прогресс сохранятся."
 }

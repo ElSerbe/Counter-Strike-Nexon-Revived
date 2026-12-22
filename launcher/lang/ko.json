@@ -438,5 +438,7 @@
  "The launcher can't install this mod's file: download it from its page.": "런처가 이 모드의 파일을 설치할 수 없습니다. 모드 페이지에서 다운로드하세요.",
  "Players of my rooms can get the mods that are only on this PC": "내 방의 플레이어가 이 PC에만 있는 모드를 받을 수 있음",
  "Game console": "게임 콘솔",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "게임이 실행되는 동안 게임 콘솔과 모드 로그가 여기에 표시됩니다. 이 창을 닫아도 게임은 닫히지 않습니다."
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "게임이 실행되는 동안 게임 콘솔과 모드 로그가 여기에 표시됩니다. 이 창을 닫아도 게임은 닫히지 않습니다.",
+ "This file of the mod is damaged:": "모드의 이 파일이 손상되었습니다:",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "모드 페이지에서 다시 내려받아 이 위에 압축을 푸세요. 계정, 설정, 진행 상황은 그대로 유지됩니다."
 }

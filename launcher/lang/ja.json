@@ -437,5 +437,7 @@
  "The launcher can't install this mod's file: download it from its page.": "ランチャーはこのMODのファイルをインストールできません。MODのページからダウンロードしてください。",
  "Players of my rooms can get the mods that are only on this PC": "自分の部屋のプレイヤーは、このPCにしかないMODをダウンロードできる",
  "Game console": "ゲームコンソール",
- "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "ゲームの実行中、ゲームのコンソールとMODのログがここに表示されます。このウィンドウを閉じてもゲームは閉じません。"
+ "The game's console and the mod's log appear here while the game runs. Closing this window doesn't close the game.": "ゲームの実行中、ゲームのコンソールとMODのログがここに表示されます。このウィンドウを閉じてもゲームは閉じません。",
+ "This file of the mod is damaged:": "MOD のこのファイルが壊れています：",
+ "Download the mod again from its page and unpack it over this one: your accounts, settings and progress stay.": "MOD のページからもう一度ダウンロードし、ここに上書き解凍してください。アカウント、設定、進行状況はそのまま残ります。"
 }
