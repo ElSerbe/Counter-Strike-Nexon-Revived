@@ -20832,7 +20832,7 @@ index 0e1d7d2..ab074ea 100644
  	SQLite::Database m_Database;
  	SQLite::Transaction* m_pTransaction;
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
-index b426874..fa3ba33 100644
+index b426874..b606831 100644
 --- a/src/manager/usermanager.cpp
 +++ b/src/manager/usermanager.cpp
 @@ -1,3 +1,12 @@
@@ -21534,12 +21534,12 @@ index b426874..fa3ba33 100644
 +	{
 +		const char* text = OBFUSCATE("Welcome to Counter-Strike Nexon: Revived!\n\nThe local server is CSNZ_Server, made by Jusic, Hardee, NekoMeow, Smilex_Gamer and xRiseless (based on Ochii's CSO2 server). Thank you for making it!\nOffline port and rework by ItsYuri: bot AI, game modes, items, shop, missions, gameplay, new features and quality of life.\n\nDiscord: https://discord.gg/fjxubwyhYv");
 +		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, text);
++
++		if (!g_pServerConfig->welcomeMessage.empty())
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
  
 -	if (!g_pServerConfig->welcomeMessage.empty())
 -		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
-+		if (!g_pServerConfig->welcomeMessage.empty())
-+			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, g_pServerConfig->welcomeMessage);
-+
 +		// offline build: the day's login reward (Data/DailyLogin.json), shown after the welcome box
 +		g_MissionManager.OnLogin(user); // Login Supplies: the calendar, and a chat line when today's is ready
 +		SupplyBoxes::Check(user);       // decoder supply boxes' daily decoders, Red Envelopes (supplyboxes.h)
@@ -21813,7 +21813,7 @@ index b426874..fa3ba33 100644
  	int enabledSlot = -1;
  	if (g_ClassModManager.EnableSlot(user, dbslot, category, enabledSlot, info))
  	{
-@@ -1688,13 +2390,8 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
+@@ -1688,22 +2390,24 @@ void CUserManager::OnApplyMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21828,8 +21828,25 @@ index b426874..fa3ba33 100644
 +		return;
  	CUserInventoryItem applyitem;
  	g_UserDatabase.GetInventoryItemBySlot(user->GetID(), newdbslot, applyitem);
++	if (applyitem.m_nItemID <= 0)
++	{
++		Logger().Warn("[User '%s'] Class Awakening: no trait in inventory slot %d\n", user->GetLogName(), newdbslot);
++		return;
++	}
  
-@@ -1719,13 +2416,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
+ 	if (g_ClassModManager.ApplyMod(user, dbslot, category, slot, applyitem.m_nItemID, info))
+ 	{
+ 		std::vector<ClassModInfo_t> v;
+ 		v.push_back(info);
+ 		g_PacketManager.SendClassModLoadOut(user->GetExtendedSocket(), v);
+-		g_PacketManager.SendClassModUpdate(user->GetExtendedSocket(), 0, ClassModPacketType::ApplyMod, gameslot);
++		// here the value is the trait's item id: the window looks it up to say which one was applied, and an id that isn't
++		// any item's (the class's inventory slot, before) crashed it (GameUI.dll+0x2cbad0 and +0x2cbb97, issues #292, #195)
++		g_PacketManager.SendClassModUpdate(user->GetExtendedSocket(), 0, ClassModPacketType::ApplyMod, applyitem.m_nItemID);
+ 	}
+ }
+ 
+@@ -1719,13 +2423,8 @@ void CUserManager::OnRemoveMod(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21845,7 +21862,7 @@ index b426874..fa3ba33 100644
  	if (g_ClassModManager.RemoveMod(user, dbslot, category, slot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1747,13 +2439,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
+@@ -1747,13 +2446,8 @@ void CUserManager::OnClassModInterchange(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21861,7 +21878,7 @@ index b426874..fa3ba33 100644
  	if (g_ClassModManager.InterchangeMod(user, dbslot, category, oldslot, newslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1772,13 +2459,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
+@@ -1772,13 +2466,8 @@ void CUserManager::OnChangeStats(CReceivePacket* msg, IUser* user)
  	ClassModInfo_t info;
  	if (g_ClassModManager.HasClassMod(user, dbslot))
  		info = g_ClassModManager.GetClassModBySlot(user, dbslot);
@@ -21877,7 +21894,7 @@ index b426874..fa3ba33 100644
  	if (g_ClassModManager.ChangeStats(user, dbslot, info))
  	{
  		std::vector<ClassModInfo_t> v;
-@@ -1804,7 +2486,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
+@@ -1804,7 +2493,7 @@ void CUserManager::OnClassModUnk5(CReceivePacket* msg, IUser* user)
  void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  {
  	std::vector<CUserInventoryItem> items;
@@ -21886,7 +21903,7 @@ index b426874..fa3ba33 100644
  	items.erase(remove_if(items.begin(), items.end(), [](const CUserInventoryItem& item) -> bool {
  		if (item.m_nItemID == 0)
  			return true;
-@@ -1823,9 +2505,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
+@@ -1823,9 +2512,9 @@ void CUserManager::OnClassModLoadOut(CReceivePacket* msg, IUser* user)
  			infos.push_back(g_ClassModManager.GetClassModBySlot(user, item.m_nSlot));
  			continue;
  		}
