@@ -16,7 +16,7 @@ struct SyBird {
 struct SyField {
     FvIdentity owner, weapon, effect;
     V3 at, normal;
-    float start, until, nextPulse;
+    float start, until, lastPulse;
 };
 struct SyRecipient { FvIdentity target; float next = 0; };
 struct SyPush { FvIdentity target; V3 velocity; float until; };
@@ -201,6 +201,9 @@ static bool SyFieldTrigger(SyField& f) {
         if (!e || !Alive(e) || !SyImpulseReady(e) || !RvInRadius(e, f.at, radius) ||
             !FvSight(f.at, e, f.owner.edict)) return;
         if (e != f.owner.edict && !SfEnemy(e, f.owner.edict)) return;
+        // A boss can't be blown away: it doesn't use the spirit up, which stays next to it and keeps attacking (#291:
+        // launched at a boss it was gone at once).
+        if (SfBoss(e)) return;
         if (std::find(recipients.begin(), recipients.end(), e) == recipients.end()) recipients.push_back(e);
     };
     consider(f.owner.edict); ForEntitiesNear(f.at, radius, consider);
@@ -210,7 +213,6 @@ static bool SyFieldTrigger(SyField& f) {
         bool zombie = (flags & FL_MONSTER) ||
             ((ZombieMode(GameMode()) || GameMode() == MODE_TRAINING) && (flags & FL_CLIENT) && TeamOf(e) == 1);
         if (zombie) {
-            if (SfBoss(e)) continue;
             SfKnock(e, f.at, SfProp(f.weapon.priv, 1960, 1510), SfProp(f.weapon.priv, 1904, 200));
             V3 velocity = F<V3>(Vars(e), EV_VELOCITY);
             if (g_syPushes.size() < 512)
@@ -246,7 +248,7 @@ static void SyFieldSpawn(const SyBird& b, V3 normal = V3{0, 0, 1}) {
         CoopMode() && TmVariant(b.weapon.priv) == 1 ? 8 : 7);
     FvIdentity field = SyEffect(b.at, "models/ef_jumpspirit_field.mdl", life);
     if (FvValid(field)) F<V3>(Vars(field.edict), EV_ANGLES) = { 0, 0, 0 };
-    g_syFields.push_back({ b.owner, b.weapon, field, b.at, normal, Now(), Now() + life, Now() });
+    g_syFields.push_back({ b.owner, b.weapon, field, b.at, normal, Now(), Now() + life, 0 });
 }
 static void SyLaunch(SyPlayer& s) {
     int count = 0; for (const auto& b : g_syBirds) if (b.owner.edict == s.owner.edict) ++count;
@@ -357,9 +359,10 @@ static void SyFrame() {
         SyModelFrame(f.effect, f.start, 0, true);
         if (SyFieldTrigger(f)) { SyKillField(f); g_syFields.erase(g_syFields.begin() + i); continue; }
         float level = SyLevel(f.owner, f.weapon);
-        if (now >= f.nextPulse) {
+        // From the last attack, not to a time set then: holding fire speeds it up at once (#291: up to 2 s late of its 7).
+        if (now >= f.lastPulse + SyInterval(f.weapon.priv, level, true)) {
+            f.lastPulse = now;
             SyPulse(f.owner, f.weapon, f.at, SyRadius(f.weapon.priv, level, true), 66);
-            f.nextPulse = now + SyInterval(f.weapon.priv, level, true);
         }
         ++i;
     }
