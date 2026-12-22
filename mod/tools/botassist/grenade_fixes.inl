@@ -344,8 +344,66 @@ static void GrenadeFixFrame()
     }
 }
 
+// A grenade without a type (#261, Gun Deathmatch: its last level is an HE grenade, given also to who has none equipped). The
+// player's type is -1 then: the server's Deploy (0x11050190) refuses to draw it, and the client got it in a byte, 255, which
+// isn't the -1 it looks for: it took the 256th row of a table of 23 for its model and closed the game (hw.dll+0x57a40a). With
+// a grenade to throw and no type, it's an HE grenade.
+static const DWORD MP_HEGRENADE_DEPLOY = 0x11050190, CL_GRENADE_TYPE_OF = 0x02a52530, CL_GRENADE_TYPE = 0x03b633ac;
+static const int PLAYER_GRENADE_TYPE = 0x219c, WEAPON_OWNER = 0xd0, WEAPON_AMMO_TYPE = 0x158, GREN_TYPES = 23;
+typedef int(__fastcall* GrenadeDeployFn)(void* self, void* edx);
+static GrenadeDeployFn g_grenadeDeploy;
+static DWORD g_grenadeClient = 0;
+
+static void GrenadeTypeCheck(unsigned char* weapon)
+{
+    __try
+    {
+        unsigned char* pl = *(unsigned char**)(weapon + WEAPON_OWNER);
+        int ammo = *(int*)(weapon + WEAPON_AMMO_TYPE);
+        if (!pl || (unsigned)*(int*)(pl + PLAYER_GRENADE_TYPE) < (unsigned)GREN_TYPES || ammo <= 0 || ammo >= 0x102 ||
+            *(int*)(pl + PLAYER_AMMO + 4 * ammo) <= 0)
+            return;
+        Log("grenade without a type (%d): an HE grenade", *(int*)(pl + PLAYER_GRENADE_TYPE));
+        *(int*)(pl + PLAYER_GRENADE_TYPE) = GREN_HE;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static int __fastcall HookedGrenadeDeploy(void* self, void* edx)
+{
+    GrenadeTypeCheck((unsigned char*)self);
+    return g_grenadeDeploy(self, edx);
+}
+
+// client.dll: the type its Deploy asks for; also as a guest in somebody else's match
+static int ClientGrenadeType()
+{
+    int type = *(int*)(CL_GRENADE_TYPE + g_grenadeClient);
+    return (unsigned)type < (unsigned)GREN_TYPES ? type : GREN_HE;
+}
+
+static void FixGrenadesClient(HMODULE client)
+{
+    IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)((unsigned char*)client + ((IMAGE_DOS_HEADER*)client)->e_lfanew);
+    DWORD delta = (DWORD)client - nt->OptionalHeader.ImageBase;
+    unsigned char *fn = (unsigned char*)(CL_GRENADE_TYPE_OF + delta), code[] = { 0xa1, 0, 0, 0, 0, 0xc3 }; // mov eax, [type]; ret
+    *(DWORD*)(code + 1) = CL_GRENADE_TYPE + delta;
+    bool ok = Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code));
+    if (ok)
+    {
+        g_grenadeClient = delta;
+        ok = DetourCdecl(fn, sizeof(code), (void*)ClientGrenadeType) != nullptr;
+    }
+    Log("grenades: one without a type %s", ok ? "is an HE grenade (no crash)" : "left as it is: client.dll isn't the expected one");
+}
+
 static void FixGrenades()
 {
+    const unsigned char dep[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 }; // push ebp; mov ebp, esp; sub esp, 8
+    if (!g_grenadeDeploy)
+        g_grenadeDeploy = (GrenadeDeployFn)DetourChecked(MP_HEGRENADE_DEPLOY, dep, sizeof(dep), (void*)HookedGrenadeDeploy, "grenade without a type");
     const unsigned char thr[] = { 0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08 };       // push ebp; mov ebp, esp; mov eax, [ebp+8]
     unsigned char pre[] = { 0x56, 0x68, 0, 0, 0, 0 };                          // push esi; push "weapons/..." (string)
     *(DWORD*)(pre + 2) = 0x118c7fb0 + g_mpDelta;

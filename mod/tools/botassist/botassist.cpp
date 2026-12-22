@@ -10530,6 +10530,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
+            FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);
             FixConquerorClientModels(client);

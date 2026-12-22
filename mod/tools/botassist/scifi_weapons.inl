@@ -143,7 +143,14 @@ static const char* SfActiveClass(void* player, void** weaponOut)
         return "";
     }
     void* ce = *(void**)(pev + EV_CONTAINING_ENTITY);
-    return ce && Readable(ce, 4) ? ClassName(ce) : "";
+    // (and one being freed has a pev that isn't one any more: its name was read at 0xd2264756, #278)
+    unsigned char* its = ce && Readable(ce, 0x84) ? Vars(ce) : nullptr;
+    const char* name = its && Readable(its + EV_CLASSNAME, 4) ? ClassName(ce) : "";
+    if (Readable(name, 1))
+        return name;
+    if (weaponOut)
+        *weaponOut = nullptr;
+    return "";
 }
 
 static V3 SfAim(void* player)
