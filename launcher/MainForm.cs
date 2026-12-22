@@ -246,6 +246,18 @@ namespace CsnzLauncher
                 Log(settings.FpsUncapped ? "Frame rate uncapped (fps_max 1000) from the next Play." : "Frame rate capped as the game does (fps_max 101) from the next Play.");
             });
 
+            more.Add("Crosshair and camera...", "Make your own crosshair or paste a code of one, and make the camera shake less.", () =>
+            {
+                var g = Game();
+                if (!GameLocator.IsGame(g))
+                {
+                    DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Crosshair and camera");
+                    return;
+                }
+                using (var f = new CrosshairForm(g, Log))
+                    f.ShowDialog(this);
+            });
+
             more.Heading("Network");
             more.Add("Add the hosts block", "Points the game's Nexon addresses at this PC in Windows' hosts file, so it uses the local server. Windows asks for administrator rights.",
                      () => _ = Run("hosts", () => Hosts.Run("add", Log)));
@@ -1954,6 +1966,26 @@ namespace CsnzLauncher
                         bmp.Save(png);
                     }
                 }
+                return;
+            }
+            if (args.Length > 2 && args[0] == "--preview-crosshair")
+            {
+                // the crosshair window of that game folder into a picture, off screen
+                using (var f = new CrosshairForm(args[1], m => { }) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
+                {
+                    f.Show();
+                    Application.DoEvents();
+                    using (var bmp = new Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        bmp.Save(args[2]);
+                    }
+                }
+                return;
+            }
+            if (args.Length > 0 && args[0] == "--preview-3d")
+            {
+                ModView.Preview(args.Skip(1).ToArray()); // the mod editor's 3D view into a picture
                 return;
             }
             int pp = Array.IndexOf(args, "--preview-pictures");

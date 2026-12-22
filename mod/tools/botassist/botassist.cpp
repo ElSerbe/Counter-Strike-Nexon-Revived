@@ -7156,6 +7156,7 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
+#include "view_options.inl" // less camera shake, the player's own crosshair
 
 // ---------------------------------------------------------------- the frame hook (every mode)
 // The end of mp.dll's StartFrame (DLL function 0x113f8a80) runs botassist's per-frame work: the console, the command
@@ -10504,6 +10505,7 @@ static DWORD WINAPI Watcher(LPVOID)
     for (;;)
     {
         CrashWatchTick();
+        VcReadFile(); // view_options.inl
         if (!displayDone && GetModuleHandleA("GameUI.dll"))
         {
             if (!uiSince)
@@ -10523,6 +10525,7 @@ static DWORD WINAPI Watcher(LPVOID)
         {
             clientFixed = client;
             FixScoreboard(client);
+            InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);
             FixConquerorClientModels(client);

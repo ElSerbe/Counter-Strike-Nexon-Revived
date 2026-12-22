@@ -108,8 +108,12 @@ namespace CsnzLauncher
         int top;
         Panel body; // what the page has in it
 
-        ModEditor(Mods.Mod mod, Logger log)
+        readonly string game;
+        ModView seen; // the 3D view, while it's open
+
+        ModEditor(string game, Mods.Mod mod, Logger log)
         {
+            this.game = game;
             this.mod = mod;
             this.log = log;
             file = Mods.InfoFile(mod);
@@ -149,6 +153,7 @@ namespace CsnzLauncher
             remove = Button("Delete", new Rectangle(145, 584, 121, 34), Delete);
             Button("Guide", new Rectangle(16, 628, 121, 34), () => Try(() => Process.Start("notepad.exe", "\"" + Path.Combine(Paths.Mod, "tools", "botassist", "mods", "README.md") + "\"")));
             Button("Open as text", new Rectangle(145, 628, 162, 34), AsText);
+            Button("3D view", new Rectangle(315, 628, 162, 34), See);
             Button("Save", new Rectangle(652, 628, 142, 34), () => { if (Save()) Close(); }, true);
             Button("Cancel", new Rectangle(802, 628, 142, 34), Close);
             FormClosing += (s, e) =>
@@ -163,10 +168,10 @@ namespace CsnzLauncher
         }
 
         // false: its mod.json can't be read, and it was opened as text
-        public static void Edit(IWin32Window owner, Mods.Mod mod, Logger log)
+        public static void Edit(IWin32Window owner, string game, Mods.Mod mod, Logger log)
         {
             ModEditor f;
-            try { f = new ModEditor(mod, log); }
+            try { f = new ModEditor(game, mod, log); }
             catch (FormatException ex)
             {
                 DarkBox.Show(owner, "mod.json: " + ex.Message + "\n\n" + Lang.T("It opens as text to put it right."), mod.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
@@ -176,6 +181,30 @@ namespace CsnzLauncher
             using (f)
                 f.ShowDialog(owner);
         }
+
+        // how it looks (ModView.cs), beside this window and following what's chosen and written here
+        void See()
+        {
+            if (seen != null)
+            {
+                seen.Activate();
+                return;
+            }
+            Try(() =>
+            {
+                seen = new ModView(game, mod, p => doc.Value(p), (json, p) => { doc.Set(json, p); }, Again);
+                seen.FormClosed += (s, e) => seen = null;
+                var room = Screen.FromControl(this).WorkingArea;
+                // both side by side, when they fit
+                int left = Math.Max(room.Left, Math.Min(Location.X, room.Right - Width - seen.Width - 8));
+                Location = new Point(left, Top);
+                seen.Location = new Point(Math.Min(Right + 8, room.Right - seen.Width), Math.Max(room.Top, Math.Min(Top, room.Bottom - seen.Height)));
+                seen.Show(this);
+                Follow();
+            });
+        }
+
+        void Follow() => seen?.Look(Chosen?.Group ?? "", Chosen?.Path ?? new object[0]);
 
         void Try(Action a)
         {
@@ -339,6 +368,7 @@ namespace CsnzLauncher
             old?.Dispose();
             page.ResumeLayout();
             page.AutoScrollPosition = new Point(0, -at.Y);
+            Follow();
         }
 
         void Fields(Entry e)
@@ -528,7 +558,8 @@ namespace CsnzLauncher
         void Again() => BeginInvoke(new Action(() => { if (!IsDisposed) Open(); }));
 
         // ---- the boxes
-        const int Left = 16, Wide = 616, Half = 300;
+        new const int Left = 16;
+        const int Wide = 616, Half = 300;
         bool half; // the next short one goes on the right
 
         void Flush()
@@ -573,6 +604,7 @@ namespace CsnzLauncher
                     doc.Set(json, path);
                 wrong.Remove(key);
                 then?.Invoke();
+                seen?.Changed();
             }
 
             if (kind == Kind.Yes)

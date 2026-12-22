@@ -568,7 +568,7 @@ namespace CsnzLauncher
 
         void Edit(Mods.Mod m)
         {
-            Try(() => ModEditor.Edit(this, m, log));
+            Try(() => ModEditor.Edit(this, game, m, log));
             shown = null;
             Fill();
         }

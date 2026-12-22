@@ -55,6 +55,8 @@ static void ChatTell(void* player, const std::string& line)
         ShPrintAs(player, 3 /* HUD_PRINTTALK */, (line.substr(at, 180) + "\n").c_str());
 }
 
+static bool VcChat(void* player, const std::string& text); // view_options.inl
+
 // true: the line was a server command (done here, not said to everyone)
 static bool ChatCommandInMatch(void* player, const char* said)
 {
@@ -68,6 +70,8 @@ static bool ChatCommandInMatch(void* player, const char* said)
     auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
     if (!entOf || entOf(1) != player)
         return false;
+    if (VcChat(player, text)) // view_options.inl: this PC's own
+        return true;
     std::string body = "{\"text\":\"";
     for (char ch : text)
     {

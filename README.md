@@ -177,6 +177,18 @@ same way: through Steam, or through the online lobby.
 To play another of your characters, or make a new one, without closing the game: VIP button > Characters, or
 `/character <name>` in the lobby chat (not while you are in a room).
 
+### Your own crosshair, and less camera shake
+
+Launcher > More > **Crosshair and camera**. Make a crosshair of any colour, length, thickness and gap, with a dot, a T shape
+or an outline, still or moving with your aim. **Copy** gives you its code and **Paste** takes anybody's, Counter-Strike's own
+`CSGO-xxxxx-...` codes included. Weapons with a crosshair of their own keep it.
+
+The same window lowers how much the camera kicks when you shoot and shakes with explosions, from 100% to 0%. The crosshair
+and the weapon in your hands still move, so the shots go where the crosshair is; with a scope on, nothing changes.
+
+Changes are seen at once, in a match too. In a match you host, the chat does it as well: `/crosshair <code>`,
+`/crosshair off`, `/kick 60` and `/shake 60`.
+
 ### Your save, and taking it to another PC
 
 Everything of yours lives in the launcher's folder, not in the game's: the accounts with their inventory and progress

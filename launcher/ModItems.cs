@@ -288,6 +288,8 @@ namespace CsnzLauncher
         // ---- what the mods' weapons lack (ModModels.cs), next to their own files in the archive: botassist takes the models by the
         // weapon's id (custom_weapons.inl, CwMade), the game the shop's by the item's name
         static readonly Dictionary<int, int> CarrierLengths = new Dictionary<int, int> { { 3, 8 }, { 6, 9 }, { 2, 8 }, { 4, 10 }, { 5, 7 }, { 7, 36 }, { 8, 34 }, { 9, 17 }, { 10, 12 }, { 11, 22 }, { 12, 24 }, { 13, 24 }, { 20, 34 }, { 23, 40 }, { 21, 37 }, { 15, 41 }, { 16, 34 }, { 19, 30 }, { 17, 41 }, { 14, 40 }, { 18, 37 }, { 22, 42 }, { 24, 44 } };
+        // (for the 3D view, by the carrier's name)
+        internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : 10;
         static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
 
         static void Models(List<ItemInfo> items, Dictionary<string, Item> files, Logger log)

@@ -9,6 +9,8 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, character, accessory or pet that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
 
+**Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
+
 **Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher asks whether to add them as new weapons (an AK-105 next to the AK-47) or to show them in place of the game's, and makes a mod of it, with a `mod.json` ready to change. In a pack with a folder for each weapon, each takes the name in brackets of its folder: `AK47 (Krebs KTR08)` is the Krebs KTR08. Ask their authors before you share that mod: the models and sounds are their work.
 
 ## In the inventory
