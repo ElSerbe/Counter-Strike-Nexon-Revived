@@ -289,10 +289,10 @@ static bool ZombieFleeMove(void* bot, BotState& st, float viewYaw, float range, 
             return true;
         }
     }
-    bool jumpSafe = !DropAhead(bot, me, moveYaw, 120.0f, FLEE_FREE_DROP);
-    if (jumpSafe && LedgeAhead(bot, me, moveYaw))
+    JumpRoom jumpSafe{ bot, me, moveYaw, FLEE_FREE_DROP };
+    if (LedgeAhead(bot, me, moveYaw) && jumpSafe())
         buttons |= IN_JUMP;
-    if (jumpSafe && nearest < 160.0f && now >= z.nextJump)
+    if (nearest < 160.0f && now >= z.nextJump && jumpSafe())
     {
         z.nextJump = now + 1.0f + Rnd();
         if (Rnd() < 0.4f)
@@ -309,7 +309,7 @@ static bool ZombieFleeMove(void* bot, BotState& st, float viewYaw, float range, 
         st.lastProgress = now;
         st.nextRepath = 0;
         z.goalUntil = 0;
-        if (jumpSafe)
+        if (jumpSafe())
             buttons |= IN_JUMP;
     }
     float rel = (moveYaw - viewYaw) / RAD;
@@ -443,26 +443,25 @@ static bool ZombieCloakAimOnly(void* bot, float* aim, unsigned short& buttons)
     if (!p || !Readable(p, 0x2170) || p[0x2166])
         return false;
     V3 me = Origin(bot), eye = Eye(bot);
-    float nearest = 1e9f, nearestCloaked = 1e9f;
+    // (the cloak first, then the line of sight: nearly always nobody is cloaked, and every zombie near was looked at)
+    float nearestCloaked = 1e9f;
     void* cloaked = nullptr;
     for (const ZfPlayer& pl : ZfPlayers())
     {
-        void* e = pl.e;
-        unsigned char* q = pl.q;
         float d = Len(pl.at - me);
-        if (e == bot || !pl.zombie || d > CLOAK_SHOOT_RANGE || !ZfSees(bot, eye, e))
-            continue;
-        nearest = min(nearest, d);
-        if (d < nearestCloaked && ZombieCloaked(e, q))
+        if (pl.e != bot && pl.zombie && d <= CLOAK_SHOOT_RANGE && d < nearestCloaked && ZombieCloaked(pl.e, pl.q) && ZfSees(bot, eye, pl.e))
         {
             nearestCloaked = d;
-            cloaked = e;
+            cloaked = pl.e;
         }
     }
+    if (!cloaked)
+        return false;
+    for (const ZfPlayer& pl : ZfPlayers())
+        if (pl.e != bot && pl.zombie && Len(pl.at - me) < nearestCloaked && ZfSees(bot, eye, pl.e))
+            return false; // one in plain sight is nearer
     ZfBot& z = g_zf[bot];
     float now = Now();
-    if (!cloaked || nearest < nearestCloaked)
-        return false;
     if (now - z.cloakLast > 0.5f)
         z.cloakSince = now; // a new one: a moment to notice it
     z.cloakLast = now;
@@ -500,17 +499,19 @@ static bool ZombieAwareAim(void* bot, float* aim, unsigned short& buttons)
     V3 me = Origin(bot), eye = Eye(bot);
     void* target = nullptr;
     float nearest = AWARE_RANGE;
+    static std::vector<std::pair<float, void*>> close; // nearest first: the first one in sight is it
+    close.clear();
     for (const ZfPlayer& pl : ZfPlayers())
-    {
-        if (pl.e == bot || !pl.zombie)
-            continue;
-        float d = Len(pl.at - me);
-        if (d < nearest && ZfSees(bot, eye, pl.e))
+        if (pl.e != bot && pl.zombie && Len(pl.at - me) < AWARE_RANGE)
+            close.push_back({ Len(pl.at - me), pl.e });
+    std::sort(close.begin(), close.end());
+    for (auto& c : close)
+        if (ZfSees(bot, eye, c.second))
         {
-            nearest = d;
-            target = pl.e;
+            nearest = c.first;
+            target = c.second;
+            break;
         }
-    }
     ZfBot& z = g_zf[bot];
     float now = Now();
     if (!target)

@@ -764,8 +764,8 @@ static bool ZConMoveAt(void* bot, BotState& st, const ZConBase& base, float rall
         maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
     float moveYaw = wantYaw;
     bool canMove = ZConSafeYaw(bot, me, wantYaw, maxDrop, moveYaw);
-    bool jumpSafe = canMove && !DropAhead(bot, me, moveYaw, 120.0f, ZCON_FREE_DROP);
-    bool jump = jumpSafe && LedgeAhead(bot, me, moveYaw);
+    JumpRoom jumpSafe{ bot, me, moveYaw, ZCON_FREE_DROP };
+    bool jump = canMove && LedgeAhead(bot, me, moveYaw) && jumpSafe();
     if (Len2D(me - st.lastPos) > 24.0f)
     {
         st.lastPos = me;
@@ -784,7 +784,7 @@ static bool ZConMoveAt(void* bot, BotState& st, const ZConBase& base, float rall
         z.passSide = -z.passSide;
         z.dodgeYaw = z.stuck % 2 ? wayYaw + 90.0f * z.passSide : wayYaw + 180.0f;
         z.dodgeUntil = now + 0.5f;
-        jump = jumpSafe;
+        jump = canMove && jumpSafe();
         if (z.stuck >= 2)
             ZConBlockWay(z, wp);
         if (z.stuck >= 4)

@@ -673,8 +673,8 @@ static bool GdmWalk(void* bot, BotState& st, GdmBot& z, V3 me, float now, float 
         z.yawSet = false;
         return true;
     }
-    bool jumpSafe = !DropAhead(bot, me, moveYaw, 120.0f, ZCON_FREE_DROP);
-    bool jump = jumpSafe && LedgeAhead(bot, me, moveYaw);
+    JumpRoom jumpSafe{ bot, me, moveYaw, ZCON_FREE_DROP };
+    bool jump = LedgeAhead(bot, me, moveYaw) && jumpSafe();
     if (Len2D(me - st.lastPos) > 24.0f)
     {
         st.lastPos = me;
@@ -690,7 +690,7 @@ static bool GdmWalk(void* bot, BotState& st, GdmBot& z, V3 me, float now, float 
         z.strafe = -z.strafe;
         z.dodgeYaw = z.stuck % 2 ? wayYaw + 90.0f * z.strafe : wayYaw + 180.0f;
         z.dodgeUntil = now + 0.5f;
-        jump = jumpSafe;
+        jump = jumpSafe();
     }
     if (jump && now - z.jumpAt > 0.7f)
     {

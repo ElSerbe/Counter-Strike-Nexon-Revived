@@ -1276,10 +1276,13 @@ static bool DropAhead(void* bot, V3 pos, float yaw, float ahead, float maxDrop)
     TraceResult tr;
     V3 dir{ cosf(yaw / RAD), sinf(yaw / RAD), 0 };
     V3 feet = pos - V3{ 0, 0, 36 };
+    // (the walls by one line as far as it goes: it was one from the start to each point, half of the lines of a backing-off
+    // bot, and those were most of botassist's time in a zombie match with 31 bots; #297's log)
+    float room = Trace(pos, pos + dir * ahead, bot, 1, tr) ? ahead : tr.flFraction * ahead;
     for (float d = 24.0f; d <= ahead; d += 24.0f)
     {
         V3 at = pos + dir * d;
-        if (!Trace(pos, at, bot, 1, tr))
+        if (room < d * 0.99f)
             return false; // a wall first: no drop that way
         V3 down = at - V3{ 0, 0, 36 + maxDrop };
         if (Trace(at, down, bot, 1, tr))
@@ -1290,6 +1293,22 @@ static bool DropAhead(void* bot, V3 pos, float yaw, float ahead, float maxDrop)
     }
     return false;
 }
+
+// Room for a jump that way: no drop within its length. Looked at only when a jump is wanted, and once: it was up to ten
+// lines in every move of a bot backing off, nearly always for nothing.
+struct JumpRoom
+{
+    void* bot;
+    V3 pos;
+    float yaw, maxDrop;
+    int known = -1;
+    bool operator()()
+    {
+        if (known < 0)
+            known = !DropAhead(bot, pos, yaw, 120.0f, maxDrop);
+        return known != 0;
+    }
+};
 
 // ---- does a player's body fit? A line has no width: it passes a corner the 32 units of a player catch on, it doesn't see the clip
 // brushes that only block players, and with "ignore monsters" it goes through every solid that isn't a brush (the engine skips all
