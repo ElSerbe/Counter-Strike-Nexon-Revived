@@ -8,7 +8,7 @@
 // Orders: a finished daily or weekly order gives one of these Boxes (by Weight) with this Chance in %.
 {
 	"Orders": {
-		"DailyChance": 8,
+		"DailyChance": 10,
 		"WeeklyChance": 40,
 		"Boxes": [ {"Item": 2773, "Weight": 70}, {"Item": 2633, "Weight": 25}, {"Item": 2685, "Weight": 5} ]
 	},
@@ -34,7 +34,7 @@
 		"2685": {
 			"Name": "Mystery Box",
 			"Text": "For those who finish everything an event asks and then some more.",
-			"From": "The event's bonus missions. Very rarely, a daily or weekly order.",
+			"From": "The event's bonus missions, and completing every challenge. Very rarely, a daily or weekly order.",
 			"Open": "Choose",
 			"Cards": 3,
 			"Prizes": [

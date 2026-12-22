@@ -388,6 +388,12 @@
     view.innerHTML = '<div class="orders"><p class="lead-text orders-note">In the scenario modes 10 monsters count as one kill.</p>' + column("Daily", "Daily orders") + column("Weekly", "Weekly orders") + "</div>";
   }
 
+  function challengeRewards() {
+    const r = state.challengeRewards || {}, n = r.decoders;
+    return (n ? " and also gives " + (n > 1 ? n + " random decoders" : "a random decoder") : "") +
+      (r.allBox ? ". Complete them all for a " + esc(r.allBox) : "");
+  }
+
   function renderChallenges() {
     const list = state.orders.filter(o => o.period === "Challenge");
     const done = list.filter(o => o.completed);
@@ -400,7 +406,7 @@
       '<div class="progress"><span style="width:' + pct(o.progress, o.target) + '%"></span></div>' +
       '<div class="sub">' + (o.completed ? "Completed" : num(o.progress) + " / " + num(o.target)) + "</div></div>";
     view.innerHTML = '<div class="challenges">' +
-      '<div class="book-head"><div><h2>Challenge book</h2><p>Permanent goals. Each one pays out once. In the scenario modes 10 monsters count as one kill.</p></div>' +
+      '<div class="book-head"><div><h2>Challenge book</h2><p>Permanent goals. Each one pays out once' + challengeRewards() + '. In the scenario modes 10 monsters count as one kill.</p></div>' +
       '<div class="book-stats"><div><span class="label">Completed</span><span class="value">' + done.length + " / " + list.length + "</span></div>" +
       '<div><span class="label">Medals earned</span><span class="value">' + medal() + earned + " / " + total + "</span></div></div>" +
       '<div class="progress book-progress"><span style="width:' + pct(done.length, list.length) + '%"></span></div></div>' + orderBonus("challenge") +
@@ -591,6 +597,7 @@
     }
     if (path === "/api/state")
       return { medals: mock.medals, characterItem: mock.characterItem,
+        challengeRewards: { decoders: 1, allBox: "Mystery Box" },
         orderBonus: { daily: { every: 5, decoders: 5, done: 7, claimed: 0, total: 4, ready: 1 }, challenge: { every: 5, decoders: 5, done: 13, claimed: 2, total: 11, ready: 0 } }, orders: [
         { period: "Daily", text: "Play 3 matches", reward: 10, progress: 1, target: 3, completed: false, resetsIn: 30000 },
         { period: "Weekly", text: "Win 10 matches", reward: 40, progress: 10, target: 10, completed: true, resetsIn: 300000 },

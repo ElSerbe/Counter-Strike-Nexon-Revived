@@ -251,7 +251,7 @@ infected, until you give another order.
 
 **Shop**: a whole page of a pass can be bought at once, with the total shown first. The Daily Armory, the Black Market and
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
-for 500 to 4,000 medals. You can hold up to 100,000 medals.
+for 500 to 4,000 medals. You can hold up to 25,000 medals.
 
 **Economy in the zombie modes** (new, please report how it goes): off by default, in **Extra Settings**. Weapons cost their
 price there: you choose the starting money, the limit and how much damage, kills, infections and rounds pay. The bots pay too.
@@ -267,10 +267,10 @@ level 3) and the Bonus Box draw one. Winning matches gives some too. Most prizes
 permanent weapon is very rare. The Missions page shows every chance. To make your own boxes, edit
 `mod/server/CSNZ_Server/bin/Data/RewardBoxes.json`: any of the game's 380 box items can have the contents you want.
 
-Daily orders have an 8% chance of coming with a reward box, weekly ones 40%.
+Daily orders have a 10% chance of coming with a reward box, weekly ones 40%.
 
 **Orders and challenges** (Missions): 22 daily orders and 59 challenges. Every 5 you complete give 5 random decoders to claim;
-the daily orders start again each day. In the scenario modes 10 monsters count as one kill for them.
+the daily orders start again each day. Each challenge also gives a random decoder, and completing them all, a Mystery Box. In the scenario modes 10 monsters count as one kill for them.
 
 **Crafting**: the craft menu of the game has a **Crafting** tab again. Pick a Combat Blueprint and a Durable to make a weapon.
 Blueprints go from [E], the commonest, which always works and costs little, to [S], the rarest: it works 3 times in 10 and can
@@ -370,13 +370,14 @@ Keep the launcher open while you edit.
 ### What each mode gives
 
 Every finished match gives EXP and medals, and advances orders, bingo and Zombie Disaster Zone traits. Matches with **Endless
-rounds** on give nothing at all. Every 500 kills give a random decoder (1,375 in the scenario modes). On top of that
+rounds** on give nothing at all. Every 500 kills give a random decoder (5,000 in Zombie Scenario, Human
+Scenario and Zombie Disaster Zone). On top of that
 (`mod\server\CSNZ_Server\bin\Data\ModeRewards.json`, from the game's own item texts and the
 [CSO wiki](https://cso.fandom.com/wiki/Item)):
 
 - **Zombie Scenario**: a clear gives a Daily Reward Box by difficulty (a harder clear upgrades it while it's unopened;
   once opened, the next comes after midnight), and each season 1 to 4 map gives its clue. Rift Tickets as before. The
-  supply boxes give up to 40 medals a match; their items have no limit.
+  supply boxes give up to 15 medals a match; their items have no limit.
 - **Human Scenario**: Desert Storm, Hellfire and Blaze each give their data item, Sidewinder one of the three, and
   Mosque an EXP Medal to the top 3. Rift Tickets as before.
 - **Challenge**: an EXP Medal to the top 3. **Zombie File**: a 1-Day or 2-3 Day Durable. Rift Tickets as before.

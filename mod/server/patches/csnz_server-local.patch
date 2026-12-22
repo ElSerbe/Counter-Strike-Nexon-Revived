@@ -168,7 +168,7 @@ index c9e37eb..08cde83 100644
  		{
  			Load(pPath, pLabelParams, pSeparatorParams, pConverterParams, pLineReaderParams);
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..d541153 100644
+index e96eb5f..eacb112 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -258,7 +258,7 @@ index e96eb5f..d541153 100644
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
 +// most medals (points) an account can hold (the user, 2026-12-05)
-+#define USER_POINTS_MAX 100000
++#define USER_POINTS_MAX 25000
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
@@ -21712,10 +21712,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..2d3e8f9
+index 0000000..fbd96e0
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1888 @@
+@@ -0,0 +1,1919 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -21822,10 +21822,13 @@ index 0000000..2d3e8f9
 +		m_Medals.levelUpPerLevel = medals.value("LevelUpPerLevel", 3);
 +		m_Medals.cheatPenalty = min(100, max(0, medals.value("CheatPenalty", 60)));
 +		m_Medals.scenarioKillsPerOrderKill = max(1, medals.value("ScenarioKillsPerOrderKill", 10));
-+		m_Medals.supplyBoxMedalsPerMatch = medals.value("SupplyBoxMedalsPerMatch", 40);
++		m_Medals.supplyBoxMedalsPerMatch = medals.value("SupplyBoxMedalsPerMatch", 15);
 +		json bonus = cfg.value("OrderBonus", json::object());
 +		m_BonusEvery = max(1, bonus.value("Every", 5));
 +		m_BonusDecoders = max(0, bonus.value("Decoders", 5));
++		json each = cfg.value("ChallengeRewards", json::object());
++		m_ChallengeDecoders = max(0, each.value("Decoders", 1));
++		m_ChallengeAllBox = each.value("AllBox", 2685);
 +		json telemetry = cfg.value("Telemetry", json::object());
 +		m_Medals.logKills = telemetry.value("LogKills", true);
 +
@@ -23114,6 +23117,8 @@ index 0000000..2d3e8f9
 +	}
 +
 +	state["orderBonus"] = { { "daily", OrderBonusJson("Daily", progress) }, { "challenge", OrderBonusJson("Challenge", progress) } };
++	state["challengeRewards"] = { { "decoders", m_ChallengeDecoders },
++		{ "allBox", RewardBoxes::Has(m_ChallengeAllBox) ? RewardBoxes::Name(m_ChallengeAllBox) : "" } };
 +
 +	return state;
 +}
@@ -23458,6 +23463,14 @@ index 0000000..2d3e8f9
 +				if (!box.empty())
 +					reward += string(reward.empty() ? "" : ", ") + "a " + box;
 +			}
++			else
++				// every challenge a random decoder (the user, 2026-12-22)
++				for (int i = 0; i < m_ChallengeDecoders; i++)
++				{
++					string decoder = g_MissionManager.RandomDecoder(user, 100, "challenge");
++					if (!decoder.empty())
++						reward += string(reward.empty() ? "" : ", ") + "a " + decoder;
++				}
 +			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
 +				va("%s complete: %s (%s)", o.period == "Challenge" ? "Challenge" : "Order", o.text.c_str(), reward.c_str()));
 +			if (o.tickets)
@@ -23491,6 +23504,24 @@ index 0000000..2d3e8f9
 +		if (!known)
 +			progress.push_back(current);
 +	}
++
++	// and all the challenges a reward box, once: kept as the progress of an order -3 (see OrderBonusID). With the
++	// inventory full it's tried again after the next match
++	if (!RewardBoxes::Has(m_ChallengeAllBox))
++		return;
++	int left = 0;
++	for (auto& p : progress)
++		if (p.orderID == -3)
++			return;
++	for (auto& o : m_Orders)
++		if (o.period == "Challenge")
++			left += !any_of(progress.begin(), progress.end(), [&](const OrderProgress_s& p) { return p.orderID == o.id && p.completed; });
++	if (left || g_ItemManager.AddItem(user->GetID(), user, m_ChallengeAllBox, 1, 0) != ITEM_ADD_SUCCESS)
++		return;
++	g_UserDatabase.SetOrderProgress(user->GetID(), { -3, CurrentPeriodStart("Challenge"), 1, true });
++	string box = RewardBoxes::Name(m_ChallengeAllBox);
++	g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "All the challenges complete: a " + box + "! Open it in your inventory.");
++	Logger().Info("WarbondManager: user %d completed the challenge book: %s\n", user->GetID(), box.c_str());
 +}
 +
 +bool CWarbondManager::IsScenarioMode(int gameMode) const
@@ -23606,10 +23637,10 @@ index 0000000..2d3e8f9
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..9b26951
+index 0000000..8db7276
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,151 @@
+@@ -0,0 +1,152 @@
 +#pragma once
 +
 +#include <string>
@@ -23678,7 +23709,7 @@ index 0000000..9b26951
 +	int maxKillMedals = 0; // 0: no limit
 +	int levelUpPerLevel = 3; // medals for reaching level N: N x this
 +	int scenarioKillsPerOrderKill = 10; // the orders' and challenges' "Kills": this many scenario monsters are one
-+	int supplyBoxMedalsPerMatch = 40; // the most medals one match's Scenario supply boxes give (-1: no limit)
++	int supplyBoxMedalsPerMatch = 15; // the most medals one match's Scenario supply boxes give (-1: no limit)
 +	bool logKills = true; // telemetry: log every kill event and each player's match summary
 +	int cheatPenalty = 60; // % of a match's medals (match, orders, level-ups) lost when sv_cheats was on in it
 +};
@@ -23732,6 +23763,7 @@ index 0000000..9b26951
 +	nlohmann::json OrderBonusJson(const std::string& period, const std::vector<struct OrderProgress_s>& progress);
 +	nlohmann::json ClaimOrderBonus(IUser* user, const std::string& period, int& status);
 +	int m_BonusEvery = 5, m_BonusDecoders = 5;
++	int m_ChallengeDecoders = 1, m_ChallengeAllBox = 0; // each challenge done, and all of them (Warbonds.json ChallengeRewards)
 +	nlohmann::json UnlockPass(IUser* user, int warbondID, int& status);
 +	nlohmann::json UnlockPage(IUser* user, int warbondID, int page, int total, int& status);
 +	nlohmann::json RoomBotsApi(IUser* user, const WebRequest& req, int& status);
@@ -25185,7 +25217,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..373aa94 100644
+index 65418d8..292e4ac 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -25345,19 +25377,19 @@ index 65418d8..373aa94 100644
  
 -	character.killsToGetGachaponItem--;
 -	if (character.killsToGetGachaponItem <= 0)
-+	// offline build: kills counted in points, 5500 for a decoder: a kill is 11 (500 kills; 100 until 2026-12-22, the user),
-+	// in Zombie Scenario and Human Scenario 4 (1375 kills; the user, 2026-12-11: 2.75 times as many). Stored as 10000 + the points left; a value up to 100 is the old
-+	// count of kills left (x11)
-+	int left = character.killsToGetGachaponItem > 10000 ? character.killsToGetGachaponItem - 10000 :
-+		max(1, min(100, character.killsToGetGachaponItem)) * 11;
++	// offline build: kills counted in points, 5000 for a decoder: a kill is 10 (500 kills; 100 until 2026-12-22, the user),
++	// in Zombie Scenario and Human Scenario 1 (5000 kills; 275 until 2026-12-22). Stored as 100000 + the points left;
++	// before 2.0.4 it was 10000 + points of 11 a kill, and before that the kills left, up to 100
++	int stored = character.killsToGetGachaponItem;
++	int left = stored > 100000 ? stored - 100000 : stored > 10000 ? (stored - 10000) * 10 / 11 : max(1, min(100, stored)) * 10;
 +	// (and Zombie Disaster Zone, 59, as a scenario: the user, 2026-12-15)
 +	bool scenario = m_nGameMode == GAMEMODE_ZOMBI_SURVIVAL || m_nGameMode == GAMEMODE_HUMAN_SCENARIO || m_nGameMode == 59;
-+	left -= scenario ? 4 : 11;
-+	character.killsToGetGachaponItem = 10000 + max(left, 0);
++	left -= scenario ? 1 : 10;
++	character.killsToGetGachaponItem = 100000 + max(left, 0);
 +	if (left <= 0)
  	{
 -		character.killsToGetGachaponItem = 100;
-+		character.killsToGetGachaponItem = 10000 + 5500;
++		character.killsToGetGachaponItem = 100000 + 5000;
  
 -		Randomer rand(1);
 -		int randomIndex = (int)rand();
@@ -25387,7 +25419,7 @@ index 65418d8..373aa94 100644
 +			{
 +				string name = g_WarbondManager.ItemName(decoder);
 +				g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
-+					va("%d kills: %s added to your inventory.", scenario ? 1375 : 500, name.empty() ? "a decoder" : name.c_str()));
++					va("%d kills: %s added to your inventory.", scenario ? 5000 : 500, name.empty() ? "a decoder" : name.c_str()));
 +			}
 +		}
  	}

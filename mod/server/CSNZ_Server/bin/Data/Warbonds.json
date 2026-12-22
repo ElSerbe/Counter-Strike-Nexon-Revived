@@ -6,7 +6,7 @@
 	// 0 = no limit); reaching level N gives N x LevelUpPerLevel. CheatPenalty: % of the medals lost (match, orders
 	// and level-ups) when sv_cheats was on in the match. MatchMultiplier: a finished match's medals (match + win + kills),
 	// won or lost, times this (2.5 since 1.1.46). ScenarioModes use ScenarioKillsPerMedal as a flat bonus after MatchMultiplier. (200 since 1.1.74: half the kill medals, those modes have many enemies.)
-	"Medals": { "PerMatch": 2, "PerWin": 2, "KillsPerMedal": 6, "ScenarioKillsPerMedal": 200, "ScenarioKillsPerOrderKill": 10, "SupplyBoxMedalsPerMatch": 40, "ScenarioModes": [15, 17, 28, 39, 59], "MaxKillMedals": 0, "MatchMultiplier": 2.5, "LevelUpPerLevel": 3, "CheatPenalty": 60 },
+	"Medals": { "PerMatch": 2, "PerWin": 2, "KillsPerMedal": 6, "ScenarioKillsPerMedal": 200, "ScenarioKillsPerOrderKill": 10, "SupplyBoxMedalsPerMatch": 15, "ScenarioModes": [15, 17, 28, 39, 59], "MaxKillMedals": 0, "MatchMultiplier": 2.5, "LevelUpPerLevel": 3, "CheatPenalty": 60 },
 
 	// LogKills: kill events and match results in the server log
 	"Telemetry": { "LogKills": true },
@@ -21,6 +21,8 @@
 	// MonsterKills: monsters of the scenario modes. For Kills and BestKills, ScenarioKillsPerOrderKill of them are one kill.
 	// OrderBonus: every "Every" daily orders done in a day, and every "Every" challenges, "Decoders" random decoders to claim.
 	"OrderBonus": { "Every": 5, "Decoders": 5 },
+	// Each challenge done gives "Decoders" random decoders too, and all of them the reward box "AllBox" (RewardBoxes.json; 0: none), once.
+	"ChallengeRewards": { "Decoders": 1, "AllBox": 2685 },
 	"Orders": [
 		{"ID": 1, "Period": "Daily", "Text": "Play 3 matches", "Type": "Matches", "Target": 3, "Reward": 20},
 		{"ID": 2, "Period": "Daily", "Text": "Win 2 matches", "Type": "Wins", "Target": 2, "Reward": 20},
