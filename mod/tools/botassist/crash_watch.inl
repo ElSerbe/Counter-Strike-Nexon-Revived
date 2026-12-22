@@ -125,6 +125,34 @@ static int CrashWhere(DWORD addr, char* out, int size)
     return wnsprintfA(out, size, "%s+0x%lx (0x%08lX)", base ? base + 1 : path, off, image + off);
 }
 
+// an exception botassist catches in its own code: where it was and what called it, the first 5 of each place. ("exception in the
+// bot hook (ignored)" alone couldn't be looked into.)
+static int ExceptNote(EXCEPTION_POINTERS* ep, const char* where, int& faults)
+{
+    if (faults++ >= 5)
+        return EXCEPTION_EXECUTE_HANDLER;
+    char at[160], from[600] = "";
+    CrashWhere((DWORD)ep->ExceptionRecord->ExceptionAddress, at, sizeof(at));
+    HMODULE self = nullptr;
+    GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCSTR)&ExceptNote, &self);
+    const DWORD* sp = (const DWORD*)ep->ContextRecord->Esp;
+    int n = 0;
+    for (int i = 0, found = 0; i < 512 && found < 6 && n < 440 && Readable(sp + i, 4); i++)
+    {
+        // botassist's own calls: those tell which part of it was at work
+        HMODULE m = nullptr;
+        if (sp[i] < 0x10000 || !GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                                                   (LPCSTR)sp[i], &m) || m != self)
+            continue;
+        n += wnsprintfA(from + n, sizeof(from) - n, " < +0x%lx", sp[i] - (DWORD)self);
+        found++;
+    }
+    DWORD info = ep->ExceptionRecord->NumberParameters >= 2 ? (DWORD)ep->ExceptionRecord->ExceptionInformation[1] : 0;
+    Log("exception 0x%08lX in %s (ignored) at %s, address 0x%08lX; botassist.asi%s", ep->ExceptionRecord->ExceptionCode, where, at,
+        info, from);
+    return EXCEPTION_EXECUTE_HANDLER;
+}
+
 static bool GameModule(DWORD addr)
 {
     HMODULE m = nullptr;
@@ -347,12 +375,9 @@ static int LoadingStall(DWORD eip, const DWORD* stack, DWORD words)
     return kind;
 }
 
-static bool CaptureWindowThread(HWND window, CONTEXT& c, DWORD* stackCopy, DWORD capWords, DWORD& words)
+static bool CaptureThread(DWORD tid, CONTEXT& c, DWORD* stackCopy, DWORD capWords, DWORD& words)
 {
     words = 0;
-    if (!window)
-        return false;
-    DWORD tid = GetWindowThreadProcessId(window, nullptr);
     HANDLE th = OpenThread(THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION, FALSE, tid);
     if (!th)
         return false;
@@ -378,6 +403,12 @@ static bool CaptureWindowThread(HWND window, CONTEXT& c, DWORD* stackCopy, DWORD
     }
     CloseHandle(th);
     return got;
+}
+
+static bool CaptureWindowThread(HWND window, CONTEXT& c, DWORD* stackCopy, DWORD capWords, DWORD& words)
+{
+    words = 0;
+    return window && CaptureThread(GetWindowThreadProcessId(window, nullptr), c, stackCopy, capWords, words);
 }
 
 struct WatchdogNoticeArgs

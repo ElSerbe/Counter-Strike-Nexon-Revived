@@ -96,7 +96,11 @@ static int __fastcall HookedFsRead(void* self, void* edx, void* buf, int size, v
             r = &e;
             break;
         }
+    bool mine = HwGameThread(); // hitch_watch.inl: the time a long frame spent in files
+    double since = mine ? PerfNow() : 0;
     int got = g_fsRead(self, edx, buf, size, h);
+    if (mine)
+        HwFileTime(PerfNow() - since, nullptr, got);
     if (r && got > 0 && r->data)
     {
         // a made picture of the pack file's exact size: its bytes stand in for the ones just read
@@ -203,7 +207,7 @@ static std::string SgHudFile(void* self, const char* name, const char* pathID); 
 static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
-static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
+static void* FsOpenRemapped(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
     if (!g_lostMounted)
         MountLostContent(self); // lost_content.inl: Data/lostcso.nar, once
@@ -354,6 +358,16 @@ static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, co
     static int reports = 0;
     if (reports++ < 60)
         Log("model aliases: %s isn't in the game files: %s shown instead%s", name, alias.c_str(), h ? "" : " (not there either)");
+    return h;
+}
+
+static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)
+{
+    if (!HwGameThread())
+        return FsOpenRemapped(self, edx, name, options, pathID);
+    double since = PerfNow();
+    void* h = FsOpenRemapped(self, edx, name, options, pathID);
+    HwFileTime(PerfNow() - since, name ? name : "?", 0);
     return h;
 }
 

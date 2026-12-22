@@ -1943,11 +1943,8 @@ static void SfFrame()
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));
         }
-        __except (EXCEPTION_EXECUTE_HANDLER)
+        __except (ExceptNote(GetExceptionInformation(), "the sci-fi weapons", g_faultsScifi))
         {
-            static int faults = 0;
-            if (faults++ < 5)
-                Log("sci-fi weapons: exception 0x%08lX", GetExceptionCode());
         }
     }
     __try

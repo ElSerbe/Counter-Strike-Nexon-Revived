@@ -663,7 +663,6 @@ static void ReadGunPrices()
 static const DWORD HW_IMAGE_BASE = 0x1d00000, HW_BUYMENU_MGR = 0x3f25314, HW_BUYMENU_PRICE = 0x2542f40,
                    HW_BUYMENU_FIND = 0x2542650, HW_BUYMENU_RECORD = 0x2541e90;
 static const int BUYREC_PRICE = 0x18;
-#include "inventory_load_fix.inl"
 typedef int(__fastcall* BmFindFn)(void* mgr, void* edx, int id);
 typedef unsigned char*(__fastcall* BmRecordFn)(void* mgr, void* edx, int index);
 static CRITICAL_SECTION g_menuPriceLock;
@@ -727,11 +726,8 @@ static void FixBuyMenuPrices() // Watcher thread, every 0.5 s
             LeaveCriticalSection(&g_menuPriceLock);
         }
     }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (ExceptNote(GetExceptionInformation(), "the buy menu's prices", g_faultsPrices))
     {
-        static int faults = 0;
-        if (faults++ < 3)
-            Log("prices: exception 0x%08lX setting the buy menu's prices", GetExceptionCode());
     }
 }
 

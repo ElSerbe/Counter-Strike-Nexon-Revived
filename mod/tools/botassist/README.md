@@ -88,14 +88,27 @@ Room options of their own: `bossHealth` (boss_health.inl: monsters with 20,000 h
 59, scaled once) and `botCostumes` (bot_costumes.inl: the ten accessory ids of a bot are emptied before 0x113f6f60 tells
 everyone about them).
 
-## Debugging (`Debug=` in botassist.ini)
+## Debugging (`DebugLog=` in botassist.ini)
+
+Off by default since 2026-12-22 (it was `Debug=2` for everyone: lines of sight and texts for each bot every second, a write to the
+disk a line, for a file that no report includes). Past 10 MB (botassist.log) or 20 MB (botassist_debug.log) a log is kept as
+`<name>.old.log` when the game starts.
 
 `botassist_debug.log`: every second per bot, the angles the stock AI asked for, the angles botassist sent, the
 real `v_angle` after the command, and what each line hits (class, flags, health, takedamage, team, names, model);
 its target/threat; every 5 s a census of the entities that can take damage within 1500 units of you, and every
 change of what you look at. The lasers (TE_BEAMPOINTS: engine MessageBegin 49, MessageEnd 50, WriteByte 51,
 WriteShort 53, WriteCoord 58 (float); sprite index from the short at 0x12183278) are `AimLines=1` now, off by default,
-and the orders menu (6) or `/lines` turns them on and off; `Debug=2` no longer draws them.
+and the orders menu (6) or `/lines` turns them on and off; `DebugLog=2` doesn't draw them.
+
+A `hitch:` line (a server frame over 250 ms late) is followed by what the game's thread was doing (hitch_watch.inl): the files it
+opened and read and the longest one, botassist's longest part when its frame hook took over 50 ms, and its stack at 200, 600 and
+1000 ms (`module+offset < caller < ...`; look the offsets up with otro/tools/crashat.py). An exception botassist catches in its own
+hooks is logged with its place and botassist's own callers (`ExceptNote`; the offsets are of that build's botassist.asi).
+
+missing_records.inl guards three reads of a table's missing entry that closed the game: the buy menu's prices with a weapon that has
+no buy menu record (a player can own weapons Nexon never sold), a room in a mode without maps, and drawing Studio's Connector
+(item 794, which Hide-Out's buy menu offers) outside Studio.
 
 ## Barricades and aim behaviour
 
@@ -489,7 +502,7 @@ botassist.log when it wasn't installed.
 - Kept from before: Dual Uzi W stays away from the bots (`CrashingWeapon`) until it's been tried in a match with the
   guard of gun_fixes.inl `PropOrZero` (a property read past the end of its table is 0 instead of a crash), and the raised
   prices of botassist_prices.txt stay off (issue #22: buying at the raised price closed the game, at the game's it doesn't).
-- inventory_load_fix.inl says "not installed": apply_patches.py already patches that call (`_BUYREC_SITES`).
+- The item checks as a match begins are guarded by apply_patches.py (`_BUYREC_SITES`); inventory_load_fix.inl did the same and is gone.
 
 ## Arcana II fires bullets (gun_fixes.inl)
 
@@ -787,6 +800,11 @@ that load (0x105bcd2b) at its own mask with bit 45 added. Rift levels unlock one
 `UnlockByClearing`): the highest one unlocked is the best clear + 1, sent in Packet_ZSRift type 0.
 
 ## Manhunt (mode 51, ZHE) with room bots
+
+Orders (`ZheObey`, 2026-12-22): follow, cover and hold are one of the mode's goals; a zombie seen in the last 4 s, fleeing, a fight,
+healing and helping come first, and a generator within 400 u of the leader is still repaired. Before, the shared order walk ran first
+and the mode threw it away, the two sharing the bot's one path: two searches a move (3 bots: 45 ms a second). Modes that move their
+bots whole set `BotState::modeMovedAt` (Manhunt, Zombie Tag, Soccer, Prop Hunt) and the shared walk is skipped.
 One random player is the zombie (CSOGameRulesZHE 0x107a6290 shuffles every living client, bots included); the others
 repair generators (`esc_generator`, CZHEGenerator: one of the 3 spots of each of the 7 groups is used, the others stay
 EF_NODRAW) and leave through an exit (`esc_exitzone`: always lets humans out, but the map's doors `exit_door1..4` block

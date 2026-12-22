@@ -96,6 +96,7 @@ struct ZheBot
     int throwClass = 0;
     float throwReadyAt = 0;
     bool fireToggle = false;
+    bool busy = false;              // in a fight, or being healed: no order takes it away
     bool fleeing = false;           // on the way to somewhere out of the zombie's sight
     float gunUntil = 0;             // the gun out until (else the knife)
     // the zombie
@@ -832,6 +833,7 @@ static void ZheHumanThink(void* bot, ZheBot& z, int state, V3 me, V3 eye, float 
     if (state != ZHE_DOWN)
         ZheFight(bot, z, zom, inSight, me, eye, now, act, lookAt, b);
     bool fighting = act;
+    z.busy = act;
     float since = now - z.zombieSeenAt, zdist = Len(z.zombiePos - me);
     z.sweep = 25; // looks around while walking
 
@@ -841,7 +843,7 @@ static void ZheHumanThink(void* bot, ZheBot& z, int state, V3 me, V3 eye, float 
     {
         z.doing = state == ZHE_DOWN ? "down, being picked up" : "being healed";
         z.fleeing = false;
-        act = true;
+        z.busy = act = true;
         lookAt = Eye(helper);
         b = 0;
         return;
@@ -1495,6 +1497,44 @@ static bool ZheInExit(void* bot, V3 me)
 }
 
 // a room bot in Manhunt: botassist plays it (true: aim, movement and buttons replaced)
+// "Follow me", "cover me" and "hold this position" (#292's log, 2026-12-22): the orders' own walk was worked out and thrown away
+// each move, since the mode moves its bots, so they ignored them, and the two took turns at the bot's one path: a new search
+// for each, every move (3 bots, 45 ms a second). The order is one of the mode's goals now. What keeps a human alive or a
+// teammate up comes first (a zombie about, fleeing, a fight, helping); a generator or a machine by the leader is still seen to.
+static void ZheObey(ZheBot& z, BotState& st, int state, V3 me, float now, V3& goal, bool& hasGoal, float& arrive, bool& act,
+                    unsigned short& b)
+{
+    const float NEAR_LEADER = 400.0f, NEAR_HOLD = 200.0f, ZOMBIE_ABOUT = 4.0f;
+    bool working = act; // (turned to a generator: aiming at it, then +use)
+    if (!st.ordered || st.order == ORDER_INDEPENDENT || !ZheStanding(state) || z.fleeing || z.helping || z.busy ||
+        now - z.zombieSeenAt < ZOMBIE_ABOUT)
+        return;
+    V3 at, spot;
+    float dist = 0, keep = NEAR_HOLD;
+    if (st.order == ORDER_HOLD)
+        at = spot = st.holdSpot;
+    else
+    {
+        void* leader = st.commander;
+        int ls = leader && IsHuman(leader) && Alive(leader) ? ZheState(leader) : -1;
+        if (ls < 0 || ls == ZHE_ZOMBIE || ls == ZHE_ESCAPED)
+            return;
+        at = Origin(leader);
+        dist = st.order == ORDER_ESCORT ? 100.0f : cfg.followDistance;
+        spot = FormationSpot(leader, st.slot, dist);
+        keep = NEAR_LEADER;
+    }
+    if (working ? Len(at - me) < keep : hasGoal && Len(at - goal) < keep)
+        return; // its own errand is close by
+    act = false;
+    b &= ~IN_USE;
+    z.speedScale = 1;
+    hasGoal = st.order == ORDER_HOLD || Len(at - me) >= dist + 90.0f;
+    goal = spot;
+    arrive = st.order == ORDER_HOLD ? 48.0f : 60.0f;
+    z.doing = st.order == ORDER_HOLD ? "holding, as ordered" : "with its leader, as ordered";
+}
+
 static bool DriveZheBot(void* bot, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
     if (GameMode() != MODE_ZHE || !Alive(bot) || g_edictToPrivate < 0)
@@ -1556,7 +1596,10 @@ static bool DriveZheBot(void* bot, float& yaw, float& pitch, float& fwd, float& 
     if (state == ZHE_ZOMBIE)
         ZheZombieThink(bot, z, me, eye, now, goal, hasGoal, arrive, act, lookAt, lookPitch, b);
     else
+    {
         ZheHumanThink(bot, z, state, me, eye, now, goal, hasGoal, arrive, act, lookAt, lookPitch, b);
+        ZheObey(z, st, state, me, now, goal, hasGoal, arrive, act, b);
+    }
 
     float moveYaw = z.yaw;
     bool move = false;

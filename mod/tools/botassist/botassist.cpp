@@ -147,7 +147,9 @@ static struct
     float objectiveRange = 1500.0f; // bots shoot objectives (breakables the players must destroy) this close
     float leash = 420.0f;
     int apiPort = 30080;            // CSNZ_Server's web API (the room's AI players: GET /api/matchbots)           // in follow mode, never farther than this from you (fighting or not)              // bots spread out around you instead of all following to the same place
-    int debug = 1;             // 1: botassist_debug.log (what bots look at / shoot, entities around you); 2: also laser beams
+    // botassist.ini DebugLog. It was "Debug", on for everyone (2 in the ini that came with the mod): each bot's lines of sight
+    // and descriptions every second and a write to the disk a line, for a file no report includes. The old key is ignored.
+    int debug = 0;             // 1: botassist_debug.log (what bots look at / shoot, entities around you); 2: also laser beams
     bool buyAnyWeapon = true;  // bots buy random weapons from the whole game (botassist_weapons.txt)
     float buyDelayMin = 0.2f, buyDelayMax = 1.5f;
     float buyDelayCoopMin = 1.5f, buyDelayCoopMax = 4.0f;
@@ -185,17 +187,26 @@ static char g_dir[MAX_PATH];
 static bool g_aimLines = false; // the bots' aim lasers (botassist.ini AimLines; the scenario orders menu turns them on/off)
 static CRITICAL_SECTION g_logLock;
 
+// the logs only grew (23 MB of botassist.log and 227 MB of botassist_debug.log on the user's PC, 2026-12-22): past its limit
+// one is kept as <name>.old.log when the game starts, in the place of the one before
+static FILE* OpenLog(const char* name, unsigned limitMb)
+{
+    char path[MAX_PATH], old[MAX_PATH];
+    snprintf(path, sizeof(path), "%s%s.log", g_dir, name);
+    snprintf(old, sizeof(old), "%s%s.old.log", g_dir, name);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (GetFileAttributesExA(path, GetFileExInfoStandard, &a) && (a.nFileSizeHigh || a.nFileSizeLow > limitMb << 20))
+        MoveFileExA(path, old, MOVEFILE_REPLACE_EXISTING);
+    return _fsopen(path, "aN", _SH_DENYNO);
+}
+
 static void Log(const char* fmt, ...)
 {
     // kept open, others can read it (opened and closed for each line it took 0.3 ms, more with an antivirus looking on)
     static FILE* f = nullptr;
     EnterCriticalSection(&g_logLock);
     if (!f)
-    {
-        char path[MAX_PATH];
-        snprintf(path, sizeof(path), "%sbotassist.log", g_dir);
-        f = _fsopen(path, "aN", _SH_DENYNO);
-    }
+        f = OpenLog("botassist", 10);
     if (f)
     {
         SYSTEMTIME t;
@@ -242,7 +253,7 @@ static void LoadSettings()
     cfg.fireCone = IniFloat(ini, "FireCone", "6");
     cfg.fleeDistance = IniFloat(ini, "FleeDistance", "350");
     cfg.logAim = GetPrivateProfileIntA("BotAssist", "LogAim", 1, ini) != 0;
-    cfg.debug = GetPrivateProfileIntA("BotAssist", "Debug", 2, ini);
+    cfg.debug = GetPrivateProfileIntA("BotAssist", "DebugLog", 0, ini);
     g_aimLines = GetPrivateProfileIntA("BotAssist", "AimLines", 0, ini) != 0;
     cfg.barricadeDamage = (float)GetPrivateProfileIntA("BotAssist", "ZombieBarricadeDamage", 40, ini);
     GetPrivateProfileStringA("BotAssist", "Barricades", "zbsbreak", buf, sizeof(buf), ini);
@@ -1973,6 +1984,7 @@ struct BotState
     std::string probedFrom;
     void* commander = nullptr;   // who gave it
     bool driven = false;         // botassist drove this bot in the last command
+    float modeMovedAt = -1;     // when the mode itself last moved the bot whole (Manhunt, Zombie Tag, Soccer, Prop Hunt)
     bool pvpControl = false;     // mode 0: botassist has its aim and trigger (pvp_mixed.inl)
     float nextDebug = 0, nextBeam = 0;
     float stockYaw = 0, stockPitch = 0; // angles the stock AI asked for in the last command
@@ -5299,11 +5311,7 @@ static void DLog(const char* fmt, ...)
     static FILE* f = nullptr; // (kept open: see Log)
     EnterCriticalSection(&g_logLock);
     if (!f)
-    {
-        char path[MAX_PATH];
-        snprintf(path, sizeof(path), "%sbotassist_debug.log", g_dir);
-        f = _fsopen(path, "aN", _SH_DENYNO);
-    }
+        f = OpenLog("botassist_debug", 20);
     if (f)
     {
         SYSTEMTIME t;
@@ -6322,6 +6330,10 @@ static void UnionCensus();                     // modes/zombie_union.inl
 static void UnionPlayerCommand(void* player, const std::string& c); // modes/zombie_union.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
+static int ExceptNote(EXCEPTION_POINTERS* ep, const char* where, int& faults); // crash_watch.inl
+static int g_faultsFrame = 0, g_faultsBot = 0, g_faultsPrices = 0, g_faultsScifi = 0;
+static void HwFileTime(double sec, const char* opened, int bytes); // hitch_watch.inl
+static bool HwGameThread();
 #include "custom_files.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
@@ -7420,39 +7432,7 @@ static void GameNavFrame()
         "the only way between two parts)", g_nav.map.c_str(), removed, kept);
 }
 
-// what a mode did last that could cost a frame (a bot on a turret, ...), for the hitch report
-static char g_hitchNote[160] = "";
-static double g_hitchNoteAt = 0;
-static void HitchNote(const char* what)
-{
-    snprintf(g_hitchNote, sizeof(g_hitchNote), "%s", what);
-    g_hitchNoteAt = PerfNow();
-}
-
-// a server frame that came over 250 ms after the one before: logged with botassist's share of the frame before it
-static double g_lastHookSec = 0; // botassist's frame hook, the frame before
-static void HitchWatch(double start, double gameTook)
-{
-    static double last = 0, movesMark = 0, pathsMark = 0;
-    static int reports = 0, level = -1;
-    double gap = last ? start - last : 0;
-    double moves = g_perfMoveSec - movesMark, paths = (std::max)(0.0, g_perfPathSec - pathsMark);
-    if (moves < 0)
-        moves = 0; // (the perf report just reset it)
-    if (gap > 0.25 && gap < 30.0 && GameMode() >= 0)
-    {
-        if (level != g_nav.level)
-            level = g_nav.level, reports = 0;
-        bool note = g_hitchNote[0] && start - g_hitchNoteAt < 2.0;
-        if (reports++ < 60)
-            Log("hitch: %.0f ms between server frames (the game's StartFrame %.1f ms now; botassist in the frame before: bot "
-                "moves %.1f ms (path searches %.1f), frame hook %.1f ms)%s%s", gap * 1000.0, gameTook * 1000.0, moves * 1000.0, paths * 1000.0, g_lastHookSec * 1000.0,
-                note ? "; last: " : "", note ? g_hitchNote : "");
-    }
-    last = start;
-    movesMark = g_perfMoveSec;
-    pathsMark = g_perfPathSec;
-}
+#include "hitch_watch.inl" // the long frames in the log, and what they were doing
 
 static void HookedStartFrame()
 {
@@ -7462,6 +7442,7 @@ static void HookedStartFrame()
     HitchWatch(gameStart, perfStart - gameStart);
     __try
     {
+        HwPart("the room's options");
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
@@ -7472,10 +7453,12 @@ static void HookedStartFrame()
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
+        HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
         TdmDropCleanupFrame();
         ConsoleFrame();
         CommandFile();
+        HwPart("the mode's watch");
         static int lastFrameMode = -99;
         int fm = GameMode();
         bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
@@ -7516,27 +7499,37 @@ static void HookedStartFrame()
             SsmFrame(); // modes/scenario_stuck_monsters.inl: monsters frozen in a corner moved out (#160)
             SdbFrame(); // modes/scenario_drop_boxes.inl: supply boxes out of reach (#159)
         }
+        HwPart("personalities");
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
+        HwPart("navigation tools");
         NavToolsFrame();
         NavLiveFrame();
+        HwPart("the game's mesh");
         GameNavFrame(); // the game's own mesh: the links through what never moves or breaks out (its own bots)
+        HwPart("weapon balance");
         WbFrame();
+        HwPart("the mods' weapons and looks");
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         SafeCgFrame();  // custom_guns.inl: the guns of the mods
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
         SafeMpFrame();  // mod_paints.inl: the mods' paints that change the model
+        HwPart("weapon fixes");
         WarFanFrame();
         GrenadeFixFrame();
         SfFrame();
+        HwPart("play record");
         PlayRecFrame(); // play_record.inl: off unless botassist.ini [PlayData] Enabled=1
+        HwPart("Studio guns");
         StudioGunsFrame();
+        HwPart("reports, match events");
         CrowdReport();
         TutorialFrame();
         TutorAmmoNoticeFrame();
         MatchEventsFrame();
         PendingKicksFrame();
+        HwPart("barricades");
         if (CoopMode())
         {
             UpdateBarricades(); // zombies against barricades, bots or not
@@ -7545,12 +7538,10 @@ static void HookedStartFrame()
         else
             g_zbsAimed.clear();
     }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (ExceptNote(GetExceptionInformation(), "the frame hook", g_faultsFrame))
     {
-        static int faults = 0;
-        if (faults++ < 5)
-            Log("exception 0x%08lX in the frame hook (ignored)", GetExceptionCode());
     }
+    HwPart("");
     g_lastHookSec = PerfNow() - perfStart;
     g_perfFrameSec += g_lastHookSec;
     PerfReport();
@@ -8961,7 +8952,12 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 {
                     float f = fwd, sd = side;
                     unsigned short bt = buttons;
-                    if (OrderedMove(fakeclient, st, aim[1], f, sd, bt))
+                    // (a mode that moves its bots whole threw this walk away, and the two took turns at the bot's one path: two
+                    // searches a move. modes/manhunt.inl follows orders itself)
+                    bool modeMoves = Now() >= st.modeMovedAt && Now() - st.modeMovedAt < 0.5f;
+                    if (modeMoves)
+                        OrderTeamCheck(fakeclient, st);
+                    else if (OrderedMove(fakeclient, st, aim[1], f, sd, bt))
                     {
                         fwd = f;
                         side = sd;
@@ -9005,6 +9001,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     unsigned short bt = buttons;
                     if (DriveZheBot(fakeclient, y, p, f, sd, bt))
                     {
+                        st.modeMovedAt = Now();
                         aim[0] = p;
                         aim[1] = y;
                         fwd = f;
@@ -9053,6 +9050,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     unsigned short bt = buttons;
                     if (GameMode() == MODE_ZTAG ? DriveZtBot(fakeclient, y, p, f, sd, bt) : DriveSoccerBot(fakeclient, y, p, f, sd, bt))
                     {
+                        st.modeMovedAt = Now();
                         aim[0] = p;
                         aim[1] = y;
                         fwd = f;
@@ -9087,6 +9085,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         : GameMode() == MODE_CHALLENGE ? DriveChallenge(fakeclient, st, y, p, f, sd, bt) // modes/challenge.inl
                                                   : DriveBazooka(fakeclient, st, y, p, f, sd, bt))
                     {
+                        if (GameMode() == MODE_PH)
+                            st.modeMovedAt = Now();
                         aim[0] = p;
                         aim[1] = y;
                         fwd = f;
@@ -9276,11 +9276,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
             }
         }
     }
-    __except (EXCEPTION_EXECUTE_HANDLER)
+    __except (ExceptNote(GetExceptionInformation(), "the bot hook", g_faultsBot))
     {
-        static int faults = 0;
-        if (faults++ < 5)
-            Log("exception 0x%08lX in the bot hook (ignored)", GetExceptionCode());
     }
     PerfMark(3, perfPart);
     if (dbg)
@@ -9946,6 +9943,7 @@ static void FixScoreboard(HMODULE client)
 }
 
 #include "gameui_guards.inl"
+#include "missing_records.inl" // three tables' missing entries the game crashed on
 
 static void HookAiSettingsButton(HMODULE gameUi)
 {
@@ -10664,6 +10662,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookFarmTabs();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);
+            GuardGameUiNoMaps(ui); // missing_records.inl
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");
             HookTaskbarButton(GAMEUI_STATISTIC_PAGE, GAMEUI_STATISTIC_RETURN, (void*)StatisticStub, &g_statisticReturn, "Info");
@@ -10704,7 +10703,7 @@ static DWORD WINAPI Watcher(LPVOID)
                 }
             }
             CheckClock();
-            FixInventoryLoadCrash();
+            GuardMissingRecords(mp); // missing_records.inl
             FixBuyMenuPrices(); // gun_fixes.inl: the buy menu shows the new prices
         }
         if (cfg.enabled)
