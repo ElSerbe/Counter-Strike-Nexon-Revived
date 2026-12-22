@@ -9,13 +9,13 @@
   },
   {
    "ItemID": 167,
-   "Name": "Newyearspray",
+   "Name": "Fortune Pouch Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 168,
-   "Name": "Newyearspraykor",
+   "Name": "New Year Celebration Spray",
    "Kind": "Spray",
    "Price": 15
   },
@@ -1383,7 +1383,7 @@
   },
   {
    "ItemID": 8096,
-   "Name": "10thbirth (Head)",
+   "Name": "10th Anniversary Celebration Cake Costume",
    "Kind": "Head",
    "Price": 45
   },
@@ -1413,7 +1413,7 @@
   },
   {
    "ItemID": 8166,
-   "Name": "Stoneboomer_sr",
+   "Name": "Stone Venom Guard (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
@@ -2073,7 +2073,7 @@
   },
   {
    "ItemID": 8416,
-   "Name": "Floatingdamageskin 02",
+   "Name": "Brush Stroke Font",
    "Kind": "Damage Font",
    "Price": 35
   },
@@ -2181,349 +2181,349 @@
   },
   {
    "ItemID": 8441,
-   "Name": "Buffclass 20s 4tr (Back)",
+   "Name": "Jennifer's Enhancement Booster",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8442,
-   "Name": "Buffclass 20s 4ct_face",
+   "Name": "Soi's Smart Glasses",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8444,
-   "Name": "Floatingdamageskin 05",
+   "Name": "Christmas Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8445,
-   "Name": "Zbrespawneffect 005",
+   "Name": "Nine Lives Zombification",
    "Kind": "Zombification",
    "Price": 45
   },
   {
    "ItemID": 8446,
-   "Name": "Killermarkeffect 003",
+   "Name": "(Animated) Giggling Kill Taunt",
    "Kind": "Kill Taunt",
    "Price": 45
   },
   {
    "ItemID": 8447,
-   "Name": "Lobbybg 015_webm",
+   "Name": "(Animated) Burning Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8448,
-   "Name": "Weaponpaintchn 12th",
+   "Name": "XII Weapon Paint Design",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8449,
-   "Name": "Weaponpaint 20cn",
+   "Name": "2020 CN Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8450,
-   "Name": "Weaponpaint 20kr",
+   "Name": "2020 KR Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8451,
-   "Name": "Weaponpaint 20tw",
+   "Name": "2020 TW Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8452,
-   "Name": "Weaponpaint 20na",
+   "Name": "2020 NA Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8454,
-   "Name": "Weaponpaintflake",
+   "Name": "Snowflake Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8455,
-   "Name": "Weaponpaintcracked",
+   "Name": "Cracked Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8461,
-   "Name": "S 1aksha",
+   "Name": "Snowman Monster Aksha (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8462,
-   "Name": "S 1flyingzombie",
+   "Name": "Ice Queen Rusty Wing (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8463,
-   "Name": "S 1sword (Back)",
+   "Name": "Ice Sword",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8464,
-   "Name": "S 1bearbag (Back)",
+   "Name": "Polar Bear Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8465,
-   "Name": "S 1dragonbag (Back)",
+   "Name": "Ice Dragon Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8466,
-   "Name": "S 1snowman (Back)",
+   "Name": "Snowman Sprite",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8467,
-   "Name": "S 1snowhelmet (Head)",
+   "Name": "Snowman Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8468,
-   "Name": "S 1snowflower (Back)",
+   "Name": "Enchanted Snowflake",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8469,
-   "Name": "S 1spraya",
+   "Name": "Ice Queen Rusty Wing Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8470,
-   "Name": "S 1sprayb",
+   "Name": "Snowman Monster Aksha Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8471,
-   "Name": "S 1sprayc",
+   "Name": "Snowman Leader Soi Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8472,
-   "Name": "S 1sprayd",
+   "Name": "Snowman Super Soldier Jennifer Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8473,
-   "Name": "S 1sprayp",
+   "Name": "Ice Kingdom Venom Sting Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8475,
-   "Name": "Lobbybg 003",
+   "Name": "Zombie League Season 3 Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8478,
-   "Name": "Lobbybg 016",
+   "Name": "Happy New Year Nameplate (2021)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8479,
-   "Name": "Floatingdamageskin 06",
+   "Name": "Happy New Year Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8484,
-   "Name": "Lobbybg 004",
+   "Name": "Zombie League Season 4 Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8490,
-   "Name": "Buffclass 21s 1tr (Back)",
+   "Name": "Kyrix's Dragon Knight Shield",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8491,
-   "Name": "Buffclass 21s 1ct (Back)",
+   "Name": "Natasha's Orb",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8492,
-   "Name": "Backpack",
+   "Name": "CSN Brand Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8493,
-   "Name": "Floatingdamageskin 07",
+   "Name": "Spring Flower Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8494,
-   "Name": "Lobbybg 017",
+   "Name": "Spring Flower Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8496,
-   "Name": "Weaponpaint 21rb",
+   "Name": "Red Baron Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8497,
-   "Name": "Lobbybg 018",
+   "Name": "Venom Sting Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8498,
-   "Name": "Lobbybg 019",
+   "Name": "Cluckin' Chicken Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8499,
-   "Name": "Lobbybg 020_webm",
+   "Name": "(Animated) Pursuit Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8500,
-   "Name": "Lobbybg 005",
+   "Name": "Violet Spot Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8506,
-   "Name": "S 2deimosskin",
+   "Name": "Orc Warrior Deimos (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8507,
-   "Name": "S 2witchskin",
+   "Name": "Dark Elf Witch Banshee (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8508,
-   "Name": "S21-2 Head Costume A",
+   "Name": "Dragon Knight Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8509,
-   "Name": "S21-2 Head Costume B",
+   "Name": "Seelie Tiara",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8510,
-   "Name": "S21-2 Back Costume A",
+   "Name": "Dragon Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8511,
-   "Name": "S21-2 Back Costume B",
+   "Name": "Seelie Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8512,
-   "Name": "S21-2 Pet Costume A",
+   "Name": "Dragon Pet",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8513,
-   "Name": "S21-2 Pet Costume B",
+   "Name": "Forest Sprite",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8514,
-   "Name": "S 2spraya",
+   "Name": "Orc Warrior Deimos Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8515,
-   "Name": "S 2sprayb",
+   "Name": "Dark Elf Witch Banshee Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8516,
-   "Name": "S 2sprayc",
+   "Name": "Dragon Knight Kyrix Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8517,
-   "Name": "S 2sprayd",
+   "Name": "High Elf Natasha Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8518,
-   "Name": "S 2sprayp",
+   "Name": "Fantasy World Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8519,
-   "Name": "Weaponpaintdknight",
+   "Name": "Dragon Knight Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8520,
-   "Name": "Weaponpainthighelf",
+   "Name": "High Elf Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8528,
-   "Name": "Buffclass 21s 2tr (Back)",
+   "Name": "Anemone's Drone",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8529,
-   "Name": "Buffclass 21s 2ct (Head)",
+   "Name": "Mirage's VR HMD",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8533,
-   "Name": "Lobbybg 021",
+   "Name": "Twin Shadow Axes Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
@@ -2535,1339 +2535,1339 @@
   },
   {
    "ItemID": 8535,
-   "Name": "Lobbybg 023",
+   "Name": "Sprout Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8540,
-   "Name": "S 3deimos 2skin",
+   "Name": "Armored Soldier Ganymede",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8541,
-   "Name": "S 3boosterzombiskin",
+   "Name": "Clockwork Chaser",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8542,
-   "Name": "Weaponpaintclock",
+   "Name": "Clockwork Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8543,
-   "Name": "Weaponpaintcopper",
+   "Name": "Brass Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8544,
-   "Name": "S 3spraya",
+   "Name": "Armored Soldier Ganymede Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8545,
-   "Name": "S 3sprayb",
+   "Name": "Clockwork Chaser Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8546,
-   "Name": "S 3sprayc",
+   "Name": "Chibi Mirage Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8547,
-   "Name": "S 3sprayd",
+   "Name": "Chibi Anemone Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8548,
-   "Name": "S 3sprayp",
+   "Name": "Steampunk Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8549,
-   "Name": "S21-3 Head Costume A",
+   "Name": "Clockwork Peaked Cap",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8550,
-   "Name": "S21-3 Head Costume B",
+   "Name": "Gothic Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8551,
-   "Name": "S21-3 Back Costume A",
+   "Name": "Steam Power Bank Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8552,
-   "Name": "S21-3 Back Costume B",
+   "Name": "Large Gear Decoration",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8553,
-   "Name": "S21-3 Pet Costume A",
+   "Name": "Vacuum Tube Gas Lamp",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8554,
-   "Name": "S21-3 Pet Costume B",
+   "Name": "Automata Clock",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8556,
-   "Name": "Hipsack",
+   "Name": "CSN-Brand Hip Sack",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8557,
-   "Name": "Lobbybg 024",
+   "Name": "Summer Night Sea Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8561,
-   "Name": "Buffclass 21s 3tr (Back)",
+   "Name": "Black Rose Shuriken",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8562,
-   "Name": "Buffclass 21s 3ct (Back)",
+   "Name": "Inquisitor's Hourglass",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8564,
-   "Name": "Lobbybg 025",
+   "Name": "Autumn Leaves Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8565,
-   "Name": "Lobbybg 026",
+   "Name": "Halloween Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8569,
-   "Name": "Lobbybg 027",
+   "Name": "Winter Snowflake Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8574,
-   "Name": "Buffclass 21s 4tr (Back)",
+   "Name": "Romy's Survival Pack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8575,
-   "Name": "Buffclass 21s 4ct (Pelvis)",
+   "Name": "Roy's Keepsake Hat",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8577,
-   "Name": "Lobbybg 028",
+   "Name": "Great Influencer Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8583,
-   "Name": "S 4bloterskin",
+   "Name": "Dilopho Blotter (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8584,
-   "Name": "S 4boomerskin",
+   "Name": "Panoplo Venom Guard (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8585,
-   "Name": "Weaponpainttyranno",
+   "Name": "Tyranno Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8586,
-   "Name": "Weaponpainttricera",
+   "Name": "Tricera Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8587,
-   "Name": "S 4spraya",
+   "Name": "Dilopho Blotter Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8588,
-   "Name": "S 4sprayb",
+   "Name": "Panoplo Venom Guard Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8589,
-   "Name": "S 4sprayc",
+   "Name": "SD Ethan Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8590,
-   "Name": "S 4sprayd",
+   "Name": "SD Ismael Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8591,
-   "Name": "S 4sprayp",
+   "Name": "Mecha Dino Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8592,
-   "Name": "S21-4 Head Costume A",
+   "Name": "Mecha Dino Head",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8593,
-   "Name": "S21-4 Back Costume A",
+   "Name": "Mecha Dino Steak",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8594,
-   "Name": "S21-4 Back Costume B",
+   "Name": "Mecha Dino Back Shell",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8595,
-   "Name": "S21-4 Pelvis Costume A",
+   "Name": "Mecha Dino Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8596,
-   "Name": "S21-4 Pelvis Costume B",
+   "Name": "Mecha Dino Egg",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8597,
-   "Name": "S21-4 Pet Costume A",
+   "Name": "Mecha Pterodactyl",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8598,
-   "Name": "Lobbybg 029",
+   "Name": "Voodoo Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8599,
-   "Name": "Lobbybg 030",
+   "Name": "Banshee's Grasp Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8600,
-   "Name": "Lobbybg 031",
+   "Name": "Zombie Bomb Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8601,
-   "Name": "Lobbybg 032",
+   "Name": "Banshee Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8602,
-   "Name": "Lobbybg 033",
+   "Name": "Light and Heavy Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8603,
-   "Name": "Lobbybg 034",
+   "Name": "SD Light Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8604,
-   "Name": "Lobbybg 035",
+   "Name": "Jiangshi Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8605,
-   "Name": "Lobbybg 036",
+   "Name": "Chaser Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8606,
-   "Name": "Lobbybg 037",
+   "Name": "Rose Skin Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8607,
-   "Name": "Lobbybg 038",
+   "Name": "SD BOSS Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8608,
-   "Name": "Lobbybg 039_webm",
+   "Name": "Christmas Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8609,
-   "Name": "Lobbybg 040",
+   "Name": "CSO22 New Year Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8610,
-   "Name": "Floatingdamageskin 08",
+   "Name": "CSO22 New Year Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8612,
-   "Name": "Lobbybg 006",
+   "Name": "Two Tone Color Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8613,
-   "Name": "Lobbybg 007",
+   "Name": "Square Tile Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8614,
-   "Name": "Lobbybg 008",
+   "Name": "CSN Logo Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8615,
-   "Name": "Lobbybg 009",
+   "Name": "CSN Logo Nameplate 2",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8618,
-   "Name": "Weaponpaintchn 13th",
+   "Name": "CSO22 New Year Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8619,
-   "Name": "Letteringglass_face",
+   "Name": "CSN Sunglasses",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8625,
-   "Name": "Lobbybg 041",
+   "Name": "Happy New Year Nameplate (2022)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8626,
-   "Name": "Tttiger 22",
+   "Name": "Black Tiger Tattoo",
    "Kind": "Tattoo",
    "Price": 25
   },
   {
    "ItemID": 8631,
-   "Name": "Buffclass 22s 1tr (Back)",
+   "Name": "Pink Crystal",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8632,
-   "Name": "Buffclass 22s 1ct (Head)",
+   "Name": "Agent Sunglasses",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8636,
-   "Name": "Weaponpaintpark",
+   "Name": "Amusement Park Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8637,
-   "Name": "S 1spraya",
+   "Name": "SD Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8638,
-   "Name": "S 1sprayb",
+   "Name": "SD Ritsuka Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8639,
-   "Name": "S 1sprayp",
+   "Name": "Ferris Wheel Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8640,
-   "Name": "S 1parkhairband (Head)",
+   "Name": "Amusement Park Heart Headband",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8641,
-   "Name": "S 1parkballoon (Back)",
+   "Name": "Amusement Park Balloon",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8642,
-   "Name": "S 1parksnackbag (Pelvis)",
+   "Name": "Amusement Snack Bag",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8643,
-   "Name": "Dicespray",
+   "Name": "Dice Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8644,
-   "Name": "Earplug (Head)",
+   "Name": "CSN Headband",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8645,
-   "Name": "Lobbybg 042",
+   "Name": "Season Pass Nameplate (12)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8646,
-   "Name": "Floatingdamageskin 09",
+   "Name": "Season Pass Font (12)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8647,
-   "Name": "Emoticon_sweat_spray",
+   "Name": "Flustered Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8648,
-   "Name": "Emoticon_tongue_spray",
+   "Name": "Bleh Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8649,
-   "Name": "Emoticon_smile_spray",
+   "Name": "Grin Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8650,
-   "Name": "Emoticon_cry_spray",
+   "Name": "Sad Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8651,
-   "Name": "Emoticon_heart_spray",
+   "Name": "Heart Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8652,
-   "Name": "Emoticon_laugh_spray",
+   "Name": "Laugh Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8653,
-   "Name": "Emoticon_angry_spray",
+   "Name": "Angry Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8661,
-   "Name": "Buffclass 22s 2tr_face",
+   "Name": "Tactical Goggles",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8662,
-   "Name": "Buffclass 22s 2ct_face",
+   "Name": "Black Dragon Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8664,
-   "Name": "Lobbybg 043",
+   "Name": "Festive Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8671,
-   "Name": "Lobbybg 044",
+   "Name": "Season Pass Nameplate (13)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8672,
-   "Name": "Floatingdamageskin 10",
+   "Name": "Season Pass Font (13)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8673,
-   "Name": "Lobbybg 045",
+   "Name": "FGT 2022 Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8674,
-   "Name": "Lobbybg 046",
+   "Name": "Human Poster Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8675,
-   "Name": "Lobbybg 047",
+   "Name": "Human Poster Nameplate 2",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8676,
-   "Name": "Lobbybg 048",
+   "Name": "Human Poster Nameplate 3",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8677,
-   "Name": "Lobbybg 049",
+   "Name": "Human Poster Nameplate 4",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8678,
-   "Name": "Lobbybg 050",
+   "Name": "Human Poster Nameplate 5",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8679,
-   "Name": "Lobbybg 051",
+   "Name": "Fluorescent Curve Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8680,
-   "Name": "Lobbybg 052",
+   "Name": "Dot Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8681,
-   "Name": "Lobbybg 053",
+   "Name": "Rainbow Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8682,
-   "Name": "Lobbybg 054",
+   "Name": "Slash Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8683,
-   "Name": "Lobbybg 055",
+   "Name": "Green Calligraphy Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8684,
-   "Name": "Lobbybg 056_webm",
+   "Name": "(Animated) Purple Particle Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8685,
-   "Name": "Lobbybg 057_webm",
+   "Name": "(Animated) Blue Smoke Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8686,
-   "Name": "Weaponpaintlunar",
+   "Name": "Moon Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8687,
-   "Name": "S 2spraya",
+   "Name": "SD Kai Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8688,
-   "Name": "S 2sprayb",
+   "Name": "SD Lynn Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8689,
-   "Name": "S 2sprayp",
+   "Name": "Milky Way Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8690,
-   "Name": "S22-2 Head Costume",
+   "Name": "Astronaut Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8691,
-   "Name": "S22-2 Back Costume",
+   "Name": "Astronaut Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8692,
-   "Name": "S22-2 Pelvis Costume",
+   "Name": "Mini Planets",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8693,
-   "Name": "Mask (Head)",
+   "Name": "CSN Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8700,
-   "Name": "Lobbybg 059_webm",
+   "Name": "Sandalphon Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8701,
-   "Name": "Wing_divinetitan (Back)",
+   "Name": "Protector Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8705,
-   "Name": "Buffclass 22s 3tr (Back)",
+   "Name": "Mary's Cube",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8706,
-   "Name": "Buffclass 22s 3ct (Head)",
+   "Name": "Eric's Hero Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8707,
-   "Name": "Lobbybg 060_webm",
+   "Name": "Zombie Conquest Master Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8708,
-   "Name": "Lobbybg 061",
+   "Name": "Zombie Conquest Diamond Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8710,
-   "Name": "Weaponpaintlizard",
+   "Name": "Lizard Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8711,
-   "Name": "S 3spraya",
+   "Name": "SD Smile Mary Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8712,
-   "Name": "S 3sprayb",
+   "Name": "SD Immortal Eric Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8713,
-   "Name": "S 3sprayp",
+   "Name": "Rainforest Falls Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8714,
-   "Name": "S22-3 Head Costume",
+   "Name": "Explorer Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8715,
-   "Name": "S22-3 Back Costume",
+   "Name": "Explorer Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8716,
-   "Name": "S22-3 Pelvis Costume",
+   "Name": "Explorer Canteen",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8721,
-   "Name": "Emoticon_wink_spray",
+   "Name": "Wink Emoji Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8722,
-   "Name": "Emoticon_sweat_sz_spray",
+   "Name": "Flustered Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8723,
-   "Name": "Emoticon_tongue_sz_spray",
+   "Name": "Bleh Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8724,
-   "Name": "Emoticon_smile_sz_spray",
+   "Name": "Grin Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8725,
-   "Name": "Emoticon_cry_sz_spray",
+   "Name": "Sad Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8726,
-   "Name": "Emoticon_heart_sz_spray",
+   "Name": "Heart Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8727,
-   "Name": "Emoticon_laugh_sz_spray",
+   "Name": "Laugh Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8728,
-   "Name": "Emoticon_angry_sz_spray",
+   "Name": "Angry Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8729,
-   "Name": "Emoticon_wink_sz_spray",
+   "Name": "Wink Emoji Spray (Light Zombie)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8730,
-   "Name": "Lobbybg 062",
+   "Name": "Pink Slash Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8731,
-   "Name": "Lobbybg 063",
+   "Name": "Zombie Mark Nameplate ",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8732,
-   "Name": "Lobbybg 064_webm",
+   "Name": "(Animated) Subtle Ember Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8733,
-   "Name": "Lobbybg 065",
+   "Name": "Season Pass Nameplate (14)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8734,
-   "Name": "Floatingdamageskin 11",
+   "Name": "Season Pass Font (14)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8735,
-   "Name": "Spraykit (Pelvis)",
+   "Name": "CSN Spray",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8736,
-   "Name": "Emoticon_sweat_wz_spray",
+   "Name": "Flustered Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8737,
-   "Name": "Emoticon_tongue_wz_spray",
+   "Name": "Bleh Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8738,
-   "Name": "Emoticon_smile_wz_spray",
+   "Name": "Grin Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8739,
-   "Name": "Emoticon_cry_wz_spray",
+   "Name": "Sad Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8740,
-   "Name": "Emoticon_heart_wz_spray",
+   "Name": "Heart Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8741,
-   "Name": "Emoticon_laugh_wz_spray",
+   "Name": "Laugh Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8742,
-   "Name": "Emoticon_angry_wz_spray",
+   "Name": "Angry Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8743,
-   "Name": "Emoticon_wink_wz_spray",
+   "Name": "Wink Emoji Spray (Banshee)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8749,
-   "Name": "Buffclass 22s 4tr (Back)",
+   "Name": "Moonlight Orb",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8750,
-   "Name": "Buffclass 22s 4ct (Back)",
+   "Name": "Sword Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8751,
-   "Name": "Lobbybg 066",
+   "Name": "Find the Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8754,
-   "Name": "Weaponpaintchn 14th",
+   "Name": "Black Neon Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8755,
-   "Name": "Competitioncos_chn (Head)",
+   "Name": "Wanderer's Veil Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8756,
-   "Name": "Competitioncos_chn (Pet)",
+   "Name": "Wanderer's Guardian Blue Dragon",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8757,
-   "Name": "Competitioncos_chn (Pelvis)",
+   "Name": "Wanderer's Tri-color Gourd",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8758,
-   "Name": "Competitioncos_kr (Head)",
+   "Name": "Wild Sheriff's Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8759,
-   "Name": "Competitioncos_kr (Back)",
+   "Name": "Wild Sheriff's Badge",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8760,
-   "Name": "Competitioncos_kr (Pelvis)",
+   "Name": "Wild Sheriff's Horse Doll",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8761,
-   "Name": "Competitioncos_tw (Head)",
+   "Name": "Nine-tailed Fox Ears",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8762,
-   "Name": "Competitioncos_tw (Pet)",
+   "Name": "Young Nine-tailed Fox",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8763,
-   "Name": "Competitioncos_tw (Pelvis)",
+   "Name": "Nine-tailed Fox Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8764,
-   "Name": "Competitioncos_na (Head)",
+   "Name": "Pirate Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8765,
-   "Name": "Competitioncos_na (Back)",
+   "Name": "Pirate Cutlass",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8766,
-   "Name": "Competitioncos_na (Pelvis)",
+   "Name": "Pirate Treasure Chest",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8768,
-   "Name": "Emoticon_sweat_yr_spray",
+   "Name": "Flustered Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8769,
-   "Name": "Emoticon_tongue_yr_spray",
+   "Name": "Bleh Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8770,
-   "Name": "Emoticon_smile_yr_spray",
+   "Name": "Grin Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8771,
-   "Name": "Emoticon_cry_yr_spray",
+   "Name": "Sad Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8772,
-   "Name": "Emoticon_heart_yr_spray",
+   "Name": "Heart Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8773,
-   "Name": "Emoticon_laugh_yr_spray",
+   "Name": "Laugh Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8774,
-   "Name": "Emoticon_angry_yr_spray",
+   "Name": "Angry Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8775,
-   "Name": "Emoticon_wink_yr_spray",
+   "Name": "Wink Emoji Spray (Yuri)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8776,
-   "Name": "Lobbybg 067",
+   "Name": "Puppy Light Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8777,
-   "Name": "Floatingdamageskin 12",
+   "Name": "Ice Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8778,
-   "Name": "Lobbybg 068",
+   "Name": "Neon Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8779,
-   "Name": "Floatingdamageskin 13",
+   "Name": "Neon Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8786,
-   "Name": "Lobbybg 070",
+   "Name": "Rank 1 Zombie Nameplate (2023)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8789,
-   "Name": "Lobbybg 071_webm",
+   "Name": "Happy New Year Nameplate (2023)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8790,
-   "Name": "Wingcos (Back)",
+   "Name": "Black Dragon Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8791,
-   "Name": "Newyearcos (Head)",
+   "Name": "Lion Mask Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8792,
-   "Name": "Lobbybg 072",
+   "Name": "First Lunar New Year Full Moon Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8795,
-   "Name": "Lobbybg 073",
+   "Name": "Season Pass Nameplate (15)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8796,
-   "Name": "Floatingdamageskin 14",
+   "Name": "Season Pass Font (15)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8797,
-   "Name": "Lobbybg 012",
+   "Name": "Clamp Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8798,
-   "Name": "Lobbybg 074",
+   "Name": "Green Curve Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8799,
-   "Name": "Lobbybg 075",
+   "Name": "Droplet Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8800,
-   "Name": "Lobbybg 076_webm",
+   "Name": "(Animated) Aurora Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8801,
-   "Name": "Weaponpaintcyborg",
+   "Name": "Cyborg Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8802,
-   "Name": "S 1spraya",
+   "Name": "SD Nyx Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8803,
-   "Name": "S 1sprayb",
+   "Name": "SD Skadi Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8804,
-   "Name": "S 1sprayp",
+   "Name": "Cyborg Awakening Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8805,
-   "Name": "S23-1 Head Costume",
+   "Name": "Cyborg Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8806,
-   "Name": "S23-1 Back Costume",
+   "Name": "Portable Nuclear Reactor",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8807,
-   "Name": "S23-1 Pelvis Costume",
+   "Name": "Holo-viewer",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8808,
-   "Name": "S 1normal",
+   "Name": "Cyborg Normal Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8809,
-   "Name": "Pendant (Back)",
+   "Name": "CSN Pendant",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8815,
-   "Name": "Buffclass 23s 1tr (Back)",
+   "Name": "Bomb Bot",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8816,
-   "Name": "Buffclass 23s 1ct (Back)",
+   "Name": "Mikey Panda",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8817,
-   "Name": "Floatingdamageskin 15",
+   "Name": "Season Pass Font (16)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8818,
-   "Name": "Lobbybg 077",
+   "Name": "Season Pass Nameplate (16)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8819,
-   "Name": "Lobbybg 078",
+   "Name": "Bunny Balloon Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8822,
-   "Name": "Lobbybg 079",
+   "Name": "Cute SD Character's Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8823,
-   "Name": "Foolsday (Head)",
+   "Name": "Plunger",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8824,
-   "Name": "Foolsday 2 (Head)",
+   "Name": "Ice Cream Cone",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8826,
-   "Name": "Lanternpelvis",
+   "Name": "Blue Lantern",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8828,
-   "Name": "Childrenday (Head)",
+   "Name": "Propeller Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8829,
-   "Name": "Childrenday (Back)",
+   "Name": "Rainbow Cotton Candy",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8830,
-   "Name": "Lobbybg 080",
+   "Name": "Feast of the Night Sky Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8836,
-   "Name": "Lobbybg 011",
+   "Name": "Four-leaf Clover Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8839,
-   "Name": "Weaponpainttrump",
+   "Name": "Card Guard Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8840,
-   "Name": "S 2witchskin",
+   "Name": "Queen of Hearts (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8841,
-   "Name": "S 2spraya",
+   "Name": "SD Pyromaniac Yuri Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8842,
-   "Name": "S 2sprayb",
+   "Name": "SD Special Agent Mei Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8843,
-   "Name": "S 2sprayp",
+   "Name": "Alice Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8844,
-   "Name": "S23-2 Back Costume",
+   "Name": "White Rabbit Doll Bag",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8845,
-   "Name": "S23-2 Head Costume",
+   "Name": "SD Alice's Cup Hat ",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8846,
-   "Name": "S23-2 Pet Costume",
+   "Name": "Curious Cat",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8852,
-   "Name": "Lobbybg 081",
+   "Name": "Military Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8853,
-   "Name": "Lobbybg 082",
+   "Name": "CSN Pattern Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8854,
-   "Name": "Lobbybg 083",
+   "Name": "What are you up to, Heavy Zombie? Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8855,
-   "Name": "Lobbybg 084",
+   "Name": "CSN Congratulations Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8856,
-   "Name": "Lobbybg 096",
+   "Name": "Sparkling Shores Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8859,
-   "Name": "Buffclass 23s 2tr (Pelvis)",
+   "Name": "Alpaca Keyring",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8860,
-   "Name": "Buffclass 23s 2ct (Back)",
+   "Name": "Giant Carrot",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8862,
-   "Name": "Arcadeconsole (Pelvis)",
+   "Name": "CSN Handheld ",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8863,
-   "Name": "Dano (Head)",
+   "Name": "Lotus Leaf Rice Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8864,
-   "Name": "Eidaladha (Head)",
+   "Name": "Lamb Doll Mask",
    "Kind": "Head",
    "Price": 45
   },
@@ -3879,7 +3879,7 @@
   },
   {
    "ItemID": 8870,
-   "Name": "Lobbybg 115",
+   "Name": "Al-Hijra Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
@@ -3903,2023 +3903,2023 @@
   },
   {
    "ItemID": 8880,
-   "Name": "Lobbybg 116_webm",
+   "Name": "Gravity Repulsor Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8881,
-   "Name": "Lobbybg 112",
+   "Name": "Great Vacation Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8882,
-   "Name": "Wingcos 2 (Back)",
+   "Name": "Repulsor Wing",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8887,
-   "Name": "Lobbybg 117",
+   "Name": "Summer Night Camping Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8888,
-   "Name": "Weaponpainty 23chn 77",
+   "Name": "Pink Chilseok Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8892,
-   "Name": "Eventmatchcup 2_costume 1 (Head)",
+   "Name": "Sephiroth",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8893,
-   "Name": "Eventmatchcup 2_costume 2 (Head)",
+   "Name": "CS Devil",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8894,
-   "Name": "Lobbybg 089",
+   "Name": "Streaming Mirage Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8895,
-   "Name": "Lobbybg 090",
+   "Name": "Musician Erica Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8896,
-   "Name": "Lobbybg 091",
+   "Name": "Catch the Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8897,
-   "Name": "Lobbybg 092",
+   "Name": "Shiho's Pink Wave Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8900,
-   "Name": "Lobbybg 124",
+   "Name": "Shy Light Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8902,
-   "Name": "Lobbybg 119",
+   "Name": "Steam 9-Year Celebration Event Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8905,
-   "Name": "Buffclass 23s 3tr (Pet)",
+   "Name": "Queen's Orb",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8906,
-   "Name": "Buffclass 23s 3ct (Head)",
+   "Name": "Butler's Horns",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8907,
-   "Name": "Lobbybg 105",
+   "Name": "Lazy Spring Cat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8908,
-   "Name": "Lobbybg 107",
+   "Name": "Cheerful Summer Cat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8909,
-   "Name": "Lobbybg 106",
+   "Name": "Quiet Autumn Cat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8910,
-   "Name": "Lobbybg 104",
+   "Name": "Smug Winter Cat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8917,
-   "Name": "S23-3 Head Costume",
+   "Name": "Horus Mask",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8918,
-   "Name": "S23-3 Back Costume",
+   "Name": "Pharaoh Crook and Flail",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8919,
-   "Name": "S23-3 Pelvis Costume",
+   "Name": "Winged Ankh",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8920,
-   "Name": "S 3spraya",
+   "Name": "SD Egyptian Anemone Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8921,
-   "Name": "S 3sprayb",
+   "Name": "SD Egyptian Mirage Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8922,
-   "Name": "S 3sprayp",
+   "Name": "Mystical Eyes Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8923,
-   "Name": "Weaponpaintegypt 1",
+   "Name": "Egyptian Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8924,
-   "Name": "Weaponpaintegypt 2",
+   "Name": "Pharaoh Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8925,
-   "Name": "S 3normal",
+   "Name": "Anubis Guard Normal Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8926,
-   "Name": "Lobbybg 123",
+   "Name": "Season Pass Nameplate (17)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8927,
-   "Name": "Floatingdamageskin 16",
+   "Name": "Season Pass Font (17)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8928,
-   "Name": "Beveragecan (Pelvis)",
+   "Name": "CSN Energy Drink ",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8929,
-   "Name": "Mapleleafspray",
+   "Name": "Autumn Leaf Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8930,
-   "Name": "Lobbybg 120",
+   "Name": "Motorhome Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8931,
-   "Name": "Chuseok",
+   "Name": "Chuseok Moonglow",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8934,
-   "Name": "Buffclass 23s 4tr (Pet)",
+   "Name": "Shiho's Jellyfish",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8935,
-   "Name": "Buffclass 23s 4ct (Head)",
+   "Name": "Miho's Orca Headband",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8937,
-   "Name": "Weaponpaintpurpledark",
+   "Name": "Moonlit Night Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8938,
-   "Name": "Treedollspray",
+   "Name": "Wooden Doll Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8940,
-   "Name": "Cookiespay",
+   "Name": "Crunchy Cookie Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8941,
-   "Name": "Lobbybg 126",
+   "Name": "Crunchy Cookie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8942,
-   "Name": "Lobbybg 098_webm",
+   "Name": "Blue Burn Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8943,
-   "Name": "Weaponpaintchn 15th",
+   "Name": "Faye Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8946,
-   "Name": "15thspraya",
+   "Name": "SD Laughing While Standing Faye Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8947,
-   "Name": "15thsprayb",
+   "Name": "SD Laughing While Sitting Faye Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8948,
-   "Name": "Floatingdamageskin 17",
+   "Name": "Party Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8953,
-   "Name": "Lobbybg 128",
+   "Name": "Veteran Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8962,
-   "Name": "Floatingdamageskin 18",
+   "Name": "Season Pass Font (18)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 8963,
-   "Name": "Lobbybg 127",
+   "Name": "Season Pass Nameplate (18)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8964,
-   "Name": "Deliverbag (Back)",
+   "Name": "CSN Messenger Bag",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8966,
-   "Name": "S24-1 Head Costume",
+   "Name": "Ranger Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8967,
-   "Name": "S24-1 Back Costume",
+   "Name": "Ranger Sword and Shield",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8968,
-   "Name": "S24-1 Pelvis Costume",
+   "Name": "Ranger Pistol",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 8969,
-   "Name": "Weaponpaintranger",
+   "Name": "Ranger Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 8970,
-   "Name": "S 1spraya",
+   "Name": "SD Pink Ranger Ismael Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8971,
-   "Name": "S 1sprayb",
+   "Name": "SD Blue Ranger Faust Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8972,
-   "Name": "S 1sprayp",
+   "Name": "CS Ranger Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8973,
-   "Name": "S 1aksha",
+   "Name": "Monstrous Villain Aksha (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 8978,
-   "Name": "Lobbybg 129",
+   "Name": "Achievement Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8979,
-   "Name": "Lobbybg 130",
+   "Name": "Faye Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8980,
-   "Name": "Lobbybg 131_webm",
+   "Name": "Happy New Year Nameplate (2024)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8982,
-   "Name": "Wingcos 1 (Back)",
+   "Name": "Soul Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 8983,
-   "Name": "Lobbybg 099",
+   "Name": "Happy New Year Celebration Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8984,
-   "Name": "Lobbybg 132",
+   "Name": "With Zombies Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 8985,
-   "Name": "Matchcup 24s 1_ 2_spray",
+   "Name": "Winter Deer Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8990,
-   "Name": "Buffclass 24s 1tr (Pet)",
+   "Name": "Fairy Wolfmother",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8991,
-   "Name": "Buffclass 24s 1ct (Pet)",
+   "Name": "Dumpling Fairy",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 8997,
-   "Name": "Event 2024_ 01_spray",
+   "Name": "I'm Not a Zombie! Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 8998,
-   "Name": "Foolsday 1 (Head)",
+   "Name": "Stir-fried Noodle Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 8999,
-   "Name": "Foolsday 2 (Back)",
+   "Name": "Steel Delivery Container",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9000,
-   "Name": "Buffclass 24s 1trspray",
+   "Name": "SD Gladius Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9001,
-   "Name": "Buffclass 24s 1ctspray",
+   "Name": "SD Xiaoming Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9008,
-   "Name": "Event 2024_ 02_spray",
+   "Name": "Bamboo Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9009,
-   "Name": "Lobbybg 135",
+   "Name": "Panda Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9010,
-   "Name": "Floatingdamageskin 19",
+   "Name": "Bamboo Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9011,
-   "Name": "Cathat (Head)",
+   "Name": "Feline Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9012,
-   "Name": "Lobbybg 136",
+   "Name": "Italian Chicken Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9014,
-   "Name": "S24-2 Head Costume",
+   "Name": "Viking Head",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9015,
-   "Name": "S24-2 Back Costume",
+   "Name": "Viking Shield",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9016,
-   "Name": "S24-2 Pelvis Costume",
+   "Name": "Viking Hammer",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9017,
-   "Name": "Weaponpaintviking",
+   "Name": "Viking Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9018,
-   "Name": "S 2spraya",
+   "Name": "SD Viking Shiho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9019,
-   "Name": "S 2sprayb",
+   "Name": "SD Viking Miho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9020,
-   "Name": "S 2sprayp",
+   "Name": "Viking Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9021,
-   "Name": "S 2deimos",
+   "Name": "Viking Deimos (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9027,
-   "Name": "Buffclass 24s 2tr (Pet)",
+   "Name": "Spotlight",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9028,
-   "Name": "Buffclass 24s 2ct (Pet)",
+   "Name": "Thunderstick",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9029,
-   "Name": "Buffclass 24s 2trspray",
+   "Name": "SD Angelina Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9030,
-   "Name": "Buffclass 24s 2ctspray",
+   "Name": "SD Evita Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9031,
-   "Name": "Lobbybg 145",
+   "Name": "Season Pass Nameplate (19)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9032,
-   "Name": "Floatingdamageskin 20",
+   "Name": "Season Pass Font (19)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9033,
-   "Name": "Sunflowerhat (Head)",
+   "Name": "Sunflower Head Decoration",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9034,
-   "Name": "Emoticon_sweat_cjy_spray",
+   "Name": "Flustered Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9035,
-   "Name": "Emoticon_tongue_cjy_spray",
+   "Name": "Bleh Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9036,
-   "Name": "Emoticon_smile_cjy_spray",
+   "Name": "Grin Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9037,
-   "Name": "Emoticon_cry_cjy_spray",
+   "Name": "Sad Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9038,
-   "Name": "Emoticon_heart_cjy_spray",
+   "Name": "Heart Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9039,
-   "Name": "Emoticon_laugh_cjy_spray",
+   "Name": "Laugh Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9040,
-   "Name": "Emoticon_angry_cjy_spray",
+   "Name": "Angry Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9041,
-   "Name": "Emoticon_wink_cjy_spray",
+   "Name": "Wink Emoji Spray (Ji Yoon Choi)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9042,
-   "Name": "Burger (Head)",
+   "Name": "Hamburger",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9043,
-   "Name": "Sodabag (Back)",
+   "Name": "Soda Cup",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9044,
-   "Name": "Event 2024_ 05_spray",
+   "Name": "Well Done Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9047,
-   "Name": "Lobbybg 146",
+   "Name": "Dragon Boat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9049,
-   "Name": "Weaponpaintgoldtiger",
+   "Name": "Gold Tiger Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9050,
-   "Name": "Weaponpaintsilvertiger",
+   "Name": "Silver Tiger Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9052,
-   "Name": "Lobbybg 147",
+   "Name": "Outing Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9059,
-   "Name": "Lobbybg 148",
+   "Name": "I Am A Creator Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9060,
-   "Name": "Buffclass 24s 3tr (Pet)",
+   "Name": "Small Ember",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9061,
-   "Name": "Buffclass 24s 3ct (Pet)",
+   "Name": "Pillow Fairy",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9062,
-   "Name": "Buffclass 24s 3trspray",
+   "Name": "SD Karin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9063,
-   "Name": "Buffclass 24s 3ctspray",
+   "Name": "SD Millia Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9064,
-   "Name": "Weaponpaintred",
+   "Name": "Weapon Paint - Red",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9065,
-   "Name": "Weaponpaintorange",
+   "Name": "Weapon Paint - Orange",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9066,
-   "Name": "Weaponpaintyellow",
+   "Name": "Weapon Paint - Yellow",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9067,
-   "Name": "Weaponpaintgreen",
+   "Name": "Weapon Paint - Green",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9068,
-   "Name": "Weaponpaintblue",
+   "Name": "Weapon Paint - Blue",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9069,
-   "Name": "Weaponpaintpurple",
+   "Name": "Weapon Paint - Purple",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9070,
-   "Name": "Chatcolor_influ",
+   "Name": "Influencer Exclusive Color",
    "Kind": "Chat Colour",
    "Price": 35
   },
   {
    "ItemID": 9071,
-   "Name": "Chatcolor_vip",
+   "Name": "VIP Exclusive Color",
    "Kind": "Chat Colour",
    "Price": 35
   },
   {
    "ItemID": 9072,
-   "Name": "Chatcolor_vvip",
+   "Name": "VVIP Exclusive Color",
    "Kind": "Chat Colour",
    "Price": 35
   },
   {
    "ItemID": 9073,
-   "Name": "Wingcos 2 (Back)",
+   "Name": "Brilliant Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9075,
-   "Name": "Lobbybg 149_webm",
+   "Name": "Brionac Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9078,
-   "Name": "Floatingdamageskin 21",
+   "Name": "10th Anniversary Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9079,
-   "Name": "Weaponpaintfever",
+   "Name": "FEVER Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9083,
-   "Name": "Matchcup 24s 2_spray",
+   "Name": "FEVER Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9085,
-   "Name": "Floatingdamageskin 22",
+   "Name": "Season Pass Font (20)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9086,
-   "Name": "Lobbybg 152",
+   "Name": "Season Pass Nameplate (20)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9087,
-   "Name": "S 3spraya",
+   "Name": "SD Neo Space Rabbit Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9088,
-   "Name": "S 3sprayb",
+   "Name": "SD Neo Space Turtle Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9089,
-   "Name": "S 3sprayp",
+   "Name": "Turtle and Rabbit Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9090,
-   "Name": "S24-3 Head Costume",
+   "Name": "Neo Rabbit Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9091,
-   "Name": "S24-3 Back Costume",
+   "Name": "Neo Rabbit Astronaut",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9092,
-   "Name": "S24-3 Pelvis Costume",
+   "Name": "Neo Rabbit Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9099,
-   "Name": "Pingpongpaddle (Back)",
+   "Name": "CSN Ping Pong Paddle",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9100,
-   "Name": "08_pig (Head)",
+   "Name": "Zhu Bajie Ear",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9101,
-   "Name": "08_pig (Pelvis)",
+   "Name": "Zhu Bajie Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9103,
-   "Name": "S 3speedskin",
+   "Name": "Space Rabbit Light Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9104,
-   "Name": "Lobbybg 140",
+   "Name": "Green Heavy Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9105,
-   "Name": "Lobbybg 139",
+   "Name": "Red Light Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9106,
-   "Name": "Lobbybg 138",
+   "Name": "Blue Psycho Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9107,
-   "Name": "Lobbybg 137",
+   "Name": "Purple Normal Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9111,
-   "Name": "Weaponpaintneo",
+   "Name": "Neo Space Weapon Paints",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9120,
-   "Name": "Lobbybg 100",
+   "Name": "Lion Mask Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9121,
-   "Name": "Lobbybg 125",
+   "Name": "Witch's Night Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9122,
-   "Name": "Octopus (Head)",
+   "Name": "Octopus Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9123,
-   "Name": "Sushi (Head)",
+   "Name": "Sushi Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9124,
-   "Name": "Turtle (Back)",
+   "Name": "Turtle Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9125,
-   "Name": "Rolledseaweed (Back)",
+   "Name": "Norimaki Sushi",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9129,
-   "Name": "Buffclass 24s 4tr (Head)",
+   "Name": "Pathfinder Ritsuka's Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9130,
-   "Name": "Buffclass 24s 4ct (Pelvis)",
+   "Name": "Lady Ji Yoon Choi's Keyring",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9131,
-   "Name": "Buffclass 24s 4trspray",
+   "Name": "SD Pathfinder Ritsuka Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9132,
-   "Name": "Buffclass 24s 4ctspray",
+   "Name": "SD Lady Ji Yoon Choi Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9139,
-   "Name": "Baseball (Head)",
+   "Name": "Baseball Fan Security Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9140,
-   "Name": "Baseball (Back)",
+   "Name": "CSN Baseball Cheer Balloon",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9141,
-   "Name": "Lobbybg 159",
+   "Name": "Baseball Fan Security Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9142,
-   "Name": "Baseball_spray",
+   "Name": "Baseball Fan Security Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9143,
-   "Name": "Floatingdamageskin 23",
+   "Name": "Baseball Fan Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9145,
-   "Name": "Shark (Head)",
+   "Name": "Shark Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9146,
-   "Name": "Sheephorn (Head)",
+   "Name": "Sheep Horns",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9162,
-   "Name": "Lobbybg 176",
+   "Name": "DigoyangBroo Family Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9163,
-   "Name": "Lobbybg 177",
+   "Name": "VNLegion Family Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9164,
-   "Name": "Lobbybg 178",
+   "Name": "VerTical Family Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9165,
-   "Name": "Lobbybg 179",
+   "Name": "Fearless Family Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9166,
-   "Name": "Lobbybg 180",
+   "Name": "ZnationsUnion Family Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9172,
-   "Name": "Ftwreward_flying 1 (Pet)",
+   "Name": "SD Rusty Wing (Gold)",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9173,
-   "Name": "Ftwreward_flying 2 (Pet)",
+   "Name": "SD Rusty Wing (Black)",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9174,
-   "Name": "Ftwreward_crown 3 (Head)",
+   "Name": "Hero's Crown",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9175,
-   "Name": "Ftwreward_crown 4 (Head)",
+   "Name": "Shining Sapphire Crown",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9176,
-   "Name": "Ftwreward_crown 5 (Head)",
+   "Name": "Brilliant Ruby Crown",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9186,
-   "Name": "Lobbybg 187",
+   "Name": "10th Anniversary Celebration Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9188,
-   "Name": "S25-1 Head Costume",
+   "Name": "Cookie Champion Head",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9189,
-   "Name": "S25-1 Back Costume",
+   "Name": "Cookie Champion Hammer",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9190,
-   "Name": "S25-1 Pelvis Costume",
+   "Name": "Cookie Champion Belt",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9191,
-   "Name": "S 1spraya",
+   "Name": "SD Cookie King Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9192,
-   "Name": "S 1sprayb",
+   "Name": "SD Cookie Queen Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9193,
-   "Name": "S 1sprayp",
+   "Name": "Brave Cookie Soldier Spray ",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9194,
-   "Name": "S 1normal",
+   "Name": "Patissier Normal Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9199,
-   "Name": "Weaponpaintcookie",
+   "Name": "Weapon Paint - Cookie Army",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9200,
-   "Name": "Lobbybg 186",
+   "Name": "Season Nameplate (21)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9201,
-   "Name": "Floatingdamageskin 24",
+   "Name": "Season Pass Font (21)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9202,
-   "Name": "Floatingdamageskin 25",
+   "Name": "Flame Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9203,
-   "Name": "Lobbybg 188",
+   "Name": "Flame Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9205,
-   "Name": "Chefknife (Back)",
+   "Name": "CSN Chinese Kitchen Knife",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9213,
-   "Name": "Lobbybg 189_webm",
+   "Name": "Happy New Year Nameplate (2025)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9216,
-   "Name": "Lobbybg 190",
+   "Name": "New Year Snake Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9217,
-   "Name": "Floatingdamageskin 26",
+   "Name": "New Year Snake Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9218,
-   "Name": "Newyearsnake_spray",
+   "Name": "New Year Snake Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9219,
-   "Name": "Wingcos 1 (Back)",
+   "Name": "Frost Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9222,
-   "Name": "Buffclass 25s 1tr (Pet)",
+   "Name": "Cat Broadcasting Camera",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9223,
-   "Name": "Buffclass 25s 1ct (Back)",
+   "Name": "Punching Bag",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9224,
-   "Name": "Buffclass 25s 1trspray",
+   "Name": "SD Headliner Ling Ling Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9225,
-   "Name": "Buffclass 25s 1ctspray",
+   "Name": "SD Champion Isabelle Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9227,
-   "Name": "Zbs 93boss (Back)",
+   "Name": "Wings of Dominus",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9260,
-   "Name": "Weaponpainttranslucent",
+   "Name": "Semitransparent Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9265,
-   "Name": "Lobbybg 097",
+   "Name": "Mother Nature Plant Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9271,
-   "Name": "Polaroid (Pelvis)",
+   "Name": "Instant Camera",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9272,
-   "Name": "Lobbybg 192",
+   "Name": "Season Nameplate (22)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9273,
-   "Name": "Floatingdamageskin 27",
+   "Name": "Season Pass Font (22)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9274,
-   "Name": "S25-2 Head Costume",
+   "Name": "Alien Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9275,
-   "Name": "S25-2 Back Costume",
+   "Name": "Alien Travel Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9276,
-   "Name": "S25-2 Pelvis Costume",
+   "Name": "Alien Spaceship",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9277,
-   "Name": "S 2spraya",
+   "Name": "Alien Traveler A Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9278,
-   "Name": "S 2sprayb",
+   "Name": "Alien Traveler B Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9279,
-   "Name": "S 2sprayp",
+   "Name": "I Have Arrived! Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9280,
-   "Name": "S 2resiskin",
+   "Name": "Alien Queen Venom Sting (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9285,
-   "Name": "Weaponpaintdark",
+   "Name": "Dark Universe Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9287,
-   "Name": "Cupidarrow (Back)",
+   "Name": "Cupid Arrows",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9291,
-   "Name": "Buffclass 25s 2tr (Back)",
+   "Name": "Syringe Robot",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9292,
-   "Name": "Buffclass 25s 2ct (Pet)",
+   "Name": "Emergency Medical Drone",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9293,
-   "Name": "Buffclass 25s 2trspray",
+   "Name": "SD Amy Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9294,
-   "Name": "Buffclass 25s 2ctspray",
+   "Name": "SD Pablo Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9295,
-   "Name": "Event 250429_spray",
+   "Name": "Lotus Leaf Rice Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9296,
-   "Name": "Floatingdamageskin 29",
+   "Name": "Lotus Leaf Rice Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9297,
-   "Name": "Lobbybg 010",
+   "Name": "Wave Pattern Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9298,
-   "Name": "Classic_normalhand",
+   "Name": "Normal Zombie Classic Skin",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9299,
-   "Name": "Classic_lighthand",
+   "Name": "Light Zombie Classic Skin",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9300,
-   "Name": "Classic_heavyhand",
+   "Name": "Heavy Zombie Classic Skin",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9378,
-   "Name": "Lobbybg 193",
+   "Name": "RAZE Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9379,
-   "Name": "Lobbybg 194",
+   "Name": "Victorious Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9380,
-   "Name": "Lobbybg 195",
+   "Name": "2025 Creator Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9383,
-   "Name": "Lobbybg 196",
+   "Name": "Toddler Zombie Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9385,
-   "Name": "25honoralin 01_spray",
+   "Name": "Depressed Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9386,
-   "Name": "25honoralin 02_spray",
+   "Name": "Photosynthesis Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9387,
-   "Name": "25honoralin 03_spray",
+   "Name": "Shocked Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9388,
-   "Name": "25honoralin 04_spray",
+   "Name": "Lonely Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9389,
-   "Name": "Match 25spray",
+   "Name": "2025 SUMMER Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9390,
-   "Name": "Weaponpaintmatch 25",
+   "Name": "2025 SUMMER Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9391,
-   "Name": "Lobbybg 197",
+   "Name": "2025 SUMMER Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9392,
-   "Name": "Goodshotspray",
+   "Name": "Good Shot Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9393,
-   "Name": "Floatingdamageskin 30",
+   "Name": "Good Week Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9396,
-   "Name": "Buffclass 25s 3tr (Head)",
+   "Name": "Witch Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9397,
-   "Name": "Buffclass 25s 3ct (Pet)",
+   "Name": "Witch Broomstick",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9398,
-   "Name": "Buffclass 25s 3trspray",
+   "Name": "SD Bloody the Witch of Blood Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9399,
-   "Name": "Buffclass 25s 3ctspray",
+   "Name": "SD Luna the Witch of Night Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9401,
-   "Name": "Lobbybg 198_webm",
+   "Name": "Lycaon Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9403,
-   "Name": "Wingcos 2 (Back)",
+   "Name": "Wolf Spirit Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9405,
-   "Name": "Floatingdamageskin 31",
+   "Name": "Survivor Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9406,
-   "Name": "Event 250710_spray",
+   "Name": "Survivor Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9407,
-   "Name": "Floatingdamageskin 32",
+   "Name": "Golden Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9408,
-   "Name": "Lobbybg 199",
+   "Name": "Rich Black Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9409,
-   "Name": "Es_spotlight_spray",
+   "Name": "Spotlight Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9410,
-   "Name": "KR 250710_spray",
+   "Name": "RatterGood Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9413,
-   "Name": "Orientalinkfan (Back)",
+   "Name": "Ink-and-Wash Fan",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9414,
-   "Name": "Lobbybg 209",
+   "Name": "Season Nameplate (23)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9415,
-   "Name": "Floatingdamageskin 28",
+   "Name": "Season Pass Font (23)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9416,
-   "Name": "S25-3 Pet Costume",
+   "Name": "Crane",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9417,
-   "Name": "S25-3 Back Costume",
+   "Name": "Scroll",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9418,
-   "Name": "S25-3 Pelvis Costume",
+   "Name": "Brush",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9419,
-   "Name": "S 3spraya",
+   "Name": "Broken Ink A Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9420,
-   "Name": "S 3sprayb",
+   "Name": "Broken Ink B Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9421,
-   "Name": "S 3sprayp",
+   "Name": "Valley of Paradise Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9422,
-   "Name": "S 3psycho",
+   "Name": "Sir Psycho Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9427,
-   "Name": "Weaponpaintbamboo",
+   "Name": "Ink-and-Wash Weapon Paint Design",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9429,
-   "Name": "Request_ 01_spray",
+   "Name": "Summer Vacation Dominique Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9430,
-   "Name": "Request_ 02_spray",
+   "Name": "Summer Vacation Alin Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9431,
-   "Name": "Request_ 03_spray",
+   "Name": "Alpaca Anemone Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9432,
-   "Name": "Request_ 04_spray",
+   "Name": "Blue Rabbit Mirage Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9433,
-   "Name": "Request_ 05_spray",
+   "Name": "Special Agent Mei Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9434,
-   "Name": "Request_ 06_spray",
+   "Name": "Pyromaniac Yuri Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9435,
-   "Name": "Request_ 07_spray",
+   "Name": "Idol Miho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9436,
-   "Name": "Request_ 08_spray",
+   "Name": "Idol Shiho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9437,
-   "Name": "Lobbybg 201",
+   "Name": "Summer Vacation Dominique Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9438,
-   "Name": "Lobbybg 202",
+   "Name": "Summer Vacation Alin Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9439,
-   "Name": "Lobbybg 203",
+   "Name": "Alpaca Anemone Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9440,
-   "Name": "Lobbybg 204",
+   "Name": "Blue Rabbit Mirage Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9441,
-   "Name": "Lobbybg 205",
+   "Name": "Special Agent Mei Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9442,
-   "Name": "Lobbybg 206",
+   "Name": "Pyromaniac Yuri Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9443,
-   "Name": "Lobbybg 207",
+   "Name": "Idol Miho Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9444,
-   "Name": "Lobbybg 208",
+   "Name": "Idol Shiho Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9445,
-   "Name": "Weaponpaintdominique",
+   "Name": "Lifeguard Dominique Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9446,
-   "Name": "Weaponpaintalin",
+   "Name": "Vacation Alin Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9447,
-   "Name": "Weaponpaintanemo",
+   "Name": "Alpaca Anemone Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9448,
-   "Name": "Weaponpaintmirajoo",
+   "Name": "Blue Rabbit Mirage Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9449,
-   "Name": "Weaponpaintmei",
+   "Name": "Special Agent Mei Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9450,
-   "Name": "Weaponpaintyuri",
+   "Name": "Pyromaniac Yuri Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9451,
-   "Name": "Weaponpaintmiho",
+   "Name": "Idol Miho Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9452,
-   "Name": "Weaponpaintsiho",
+   "Name": "Idol Shiho Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9456,
-   "Name": "Lobbybg 210",
+   "Name": "Cartoon Streaming Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9457,
-   "Name": "Lobbybg 211",
+   "Name": "Cartoon Vacation Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9458,
-   "Name": "Lobbybg 212",
+   "Name": "Cartoon Chaser Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9459,
-   "Name": "Lobbybg 213",
+   "Name": "Cartoon Concert Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9460,
-   "Name": "Emoticon_heart_bear_spray",
+   "Name": "Heart Emoji Spray (Teddy Terror)",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9463,
-   "Name": "Bfmarkspray",
+   "Name": "Vestige of Battlefield Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9491,
-   "Name": "Survmarkspray",
+   "Name": "Survivor Marking Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9492,
-   "Name": "Weaponpaintvenomviper",
+   "Name": "Venom Viper Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9504,
-   "Name": "Weaponpaintlunarhalo",
+   "Name": "Moonglow Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9505,
-   "Name": "Floatingdamageskin 33",
+   "Name": "Moonglow Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9507,
-   "Name": "Muine_a_spray",
+   "Name": "Muine Flat Shiho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9508,
-   "Name": "Muine_b_spray",
+   "Name": "Muine Senior Center Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9509,
-   "Name": "Muine_ 01_spray",
+   "Name": "MuineXGo.DaeBalJabE Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9511,
-   "Name": "Muine_ 03_spray",
+   "Name": "MuineXEomWonJunShik Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9525,
-   "Name": "Soulreaperex (Pelvis)",
+   "Name": "Arcane Light Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9526,
-   "Name": "Floatingdamageskin 34",
+   "Name": "Arcane Light Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9527,
-   "Name": "Soulreaperex_spray",
+   "Name": "Arcane Light Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9538,
-   "Name": "Buffclass 25s 4tr (Pet)",
+   "Name": "Exploration Vessel ABA",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9539,
-   "Name": "Buffclass 25s 4ct (Pet)",
+   "Name": "Guardian Shark Sia",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9540,
-   "Name": "Buffclass 25s 4trspray",
+   "Name": "SD Abia Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9541,
-   "Name": "Buffclass 25s 4ctspray",
+   "Name": "SD Gracia Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9542,
-   "Name": "Weaponpaintdeathrose",
+   "Name": "Death Rose Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9543,
-   "Name": "Weaponpaintsweetkiller",
+   "Name": "Sweet Slayer Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9544,
-   "Name": "Floatingdamageskin 35",
+   "Name": "Death Rose Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9545,
-   "Name": "Floatingdamageskin 36",
+   "Name": "Sweet Slayer Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9546,
-   "Name": "Sweetkillerspray",
+   "Name": "Sweet Slayer Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9573,
-   "Name": "Lobbybg 215",
+   "Name": "Season Nameplate (24)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9574,
-   "Name": "Floatingdamageskin 37",
+   "Name": "Season Pass Font (24)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9575,
-   "Name": "S25-4 Head Costume",
+   "Name": "Whale Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9576,
-   "Name": "S25-4 Back Costume",
+   "Name": "Golden Trident",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9577,
-   "Name": "S25-4 Pelvis Costume",
+   "Name": "Seahorse Tube",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9578,
-   "Name": "S 4spraya",
+   "Name": "Soldiers of the Depths A Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9579,
-   "Name": "S 4sprayb",
+   "Name": "Soldiers of the Depths B Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9580,
-   "Name": "S 4sprayp",
+   "Name": "Riders of the Depths Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9581,
-   "Name": "S 4witchskin",
+   "Name": "Siren Banshee (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9586,
-   "Name": "Coralcrown (Head)",
+   "Name": "Coral Crown",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9587,
-   "Name": "Weaponpainttidal",
+   "Name": "Tidal Storm Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9589,
-   "Name": "Muine_ 13_spray",
+   "Name": "MuineXAbia Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9590,
-   "Name": "Muine_ 14_spray",
+   "Name": "MuineXGracia Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9595,
-   "Name": "Rockspray 2",
+   "Name": "Rock Spray 2",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9596,
-   "Name": "Paperspray 2",
+   "Name": "Paper Spray 2",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9597,
-   "Name": "Scissorsspray 2",
+   "Name": "Scissors Spray 2",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9598,
-   "Name": "Lobbybg 216",
+   "Name": "CSN Black Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9599,
-   "Name": "Lobbybg 217",
+   "Name": "Calm Winter Cat Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9600,
-   "Name": "Lobbybg 218",
+   "Name": "Xuan Lin Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9601,
-   "Name": "17thspraya",
+   "Name": "SD Xuan Lin Victory Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9602,
-   "Name": "17thsprayb",
+   "Name": "SD Xuan Lin Frustration Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9603,
-   "Name": "Weaponpaint 17tha",
+   "Name": "Black Dragon Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9608,
-   "Name": "Weaponpaint 17thb",
+   "Name": "Strawberry Cake Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9611,
-   "Name": "Petcosc 17th",
+   "Name": "SD Teddy Terror",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9612,
-   "Name": "Petcosd 17th",
+   "Name": "Miniature Angra",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9622,
-   "Name": "Silverdeercos (Pet)",
+   "Name": "Silver Deer",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9623,
-   "Name": "Silverantlerscos (Head)",
+   "Name": "Silver Antlers",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9624,
-   "Name": "Luckycharmcos (Pelvis)",
+   "Name": "Lucky Charm",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9625,
-   "Name": "Luckypocketcos (Back)",
+   "Name": "Lucky Bag",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9626,
-   "Name": "Weaponpaintneonholytree",
+   "Name": "Neon Holiday Tree Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9627,
-   "Name": "2025lucky_spray",
+   "Name": "Wishing You Luck Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9628,
-   "Name": "Wintertreecos (Head)",
+   "Name": "Wonder Tree Star Crown",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9629,
-   "Name": "Wintertreecos (Pelvis)",
+   "Name": "Wonder Tree Twinkle Belt",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9630,
-   "Name": "Wintertreecos_back_m",
+   "Name": "Wonder Tree Sparkle Back",
    "Kind": "Back",
    "Price": 50
   },
@@ -5931,391 +5931,391 @@
   },
   {
    "ItemID": 9636,
-   "Name": "Assaultbackpack",
+   "Name": "Assault Backpack",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9639,
-   "Name": "Wingcos 1 (Back)",
+   "Name": "Giga Break Wings",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9640,
-   "Name": "Lobbybg 221_webm",
+   "Name": "Happy New Year Nameplate (2026)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9650,
-   "Name": "Weaponpaintkronos",
+   "Name": "Kronos Weapon Paint",
    "Kind": "Weapon Paint",
    "Price": 40
   },
   {
    "ItemID": 9651,
-   "Name": "S 1heavyskin",
+   "Name": "Chronobotics Heavy Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55
   },
   {
    "ItemID": 9652,
-   "Name": "S26-1 Head Costume",
+   "Name": "Mammon Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9653,
-   "Name": "S26-1 Back Costume",
+   "Name": "Mammon Fuel Tank",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9654,
-   "Name": "S26-1 Pelvis Costume",
+   "Name": "Mammon Belt",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9655,
-   "Name": "Agenth (Pet)",
+   "Name": "Miniature Agent H",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9656,
-   "Name": "S 1spraya",
+   "Name": "SD Agent B Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9657,
-   "Name": "S 1sprayb",
+   "Name": "SD Agent C Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9658,
-   "Name": "S 1sprayp",
+   "Name": "Mastermind Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9659,
-   "Name": "Lobbybg 222",
+   "Name": "Season Nameplate (25)",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9660,
-   "Name": "Floatingdamageskin 39",
+   "Name": "Season Pass Font (25)",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9661,
-   "Name": "Detectivecos (Head)",
+   "Name": "Detective Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9662,
-   "Name": "Detectivecos (Pelvis)",
+   "Name": "Detective Magnifying Lens",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9663,
-   "Name": "Detectivecos (Pet)",
+   "Name": "Detective Pipe",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9670,
-   "Name": "Chickknitcos (Head)",
+   "Name": "Chick Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9671,
-   "Name": "Snowbeaniecos (Head)",
+   "Name": "Snowflake Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9672,
-   "Name": "Snowboardcos (Back)",
+   "Name": "Snowboard",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9673,
-   "Name": "Domshispray",
+   "Name": "Dominique x Shiho Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9675,
-   "Name": "Newyear 2026_spray",
+   "Name": "New Year Horse Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9676,
-   "Name": "Floatingdamageskin 40",
+   "Name": "New Year Horse Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9677,
-   "Name": "Lobbybg 223",
+   "Name": "New Year Horse Nameplate",
    "Kind": "Nameplate",
    "Price": 35
   },
   {
    "ItemID": 9678,
-   "Name": "Beamguncos (Head)",
+   "Name": "Giga Vision Glasses",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9679,
-   "Name": "Beamguncos (Pelvis)",
+   "Name": "Giga Mechanic Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9680,
-   "Name": "Spwinspray",
+   "Name": "Surprise Window Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9681,
-   "Name": "Spseaspray",
+   "Name": "Surprise Ocean Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9682,
-   "Name": "Spcliffspray",
+   "Name": "Surprise Cliff Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9688,
-   "Name": "S 1gift (Pet)",
+   "Name": "Miniature Mammon",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9689,
-   "Name": "Kronosagentcos (Head)",
+   "Name": "Kronos Tactical Visor",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9690,
-   "Name": "Kronosagentcos (Back)",
+   "Name": "Kronos Tactical Unit",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9691,
-   "Name": "Tianmacos (Pet)",
+   "Name": "Giga Blitz Knight",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9694,
-   "Name": "Muine_ 15_spray",
+   "Name": "Great Communicator Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9695,
-   "Name": "Muine_ 16_spray",
+   "Name": "Defense Against Infection Arts Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9696,
-   "Name": "Muine_ 17_spray",
+   "Name": "Hey, You Crying? Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9697,
-   "Name": "Muine_ 18_spray",
+   "Name": "Betrayal Is Survival Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9698,
-   "Name": "Muine_ 19_spray",
+   "Name": "Deog Is Watching You! Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9699,
-   "Name": "Muine_ 20_spray",
+   "Name": "Zombie Punch Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9700,
-   "Name": "Muine_ 21_spray",
+   "Name": "Finally Got You Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9701,
-   "Name": "Muine_ 22_spray",
+   "Name": "You're Responsible for It Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9702,
-   "Name": "Muine_ 23_spray",
+   "Name": "I Want You Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9703,
-   "Name": "Muine_ 24_spray",
+   "Name": "Wind Blast Master Simzimhae Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9704,
-   "Name": "Muine_ 25_spray",
+   "Name": "Broadcaster Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9705,
-   "Name": "Muine_ 26_spray",
+   "Name": "Angry Dorothy Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9712,
-   "Name": "Buffclass 26s 1tr (Head)",
+   "Name": "Jiangshi Talisman Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9713,
-   "Name": "Buffclass 26s 1trspray",
+   "Name": "SD Cao Lu Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9874,
-   "Name": "Kronosbeltcos_pelvis_m",
+   "Name": "Data Core Belt",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9875,
-   "Name": "Kronoskitcos (Back)",
+   "Name": "Kronos Repair Kit",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9877,
-   "Name": "Dimensioncrackspray",
+   "Name": "Dimensional Rupture Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9878,
-   "Name": "Floatingdamageskin 41",
+   "Name": "Steel Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9879,
-   "Name": "Floatingdamageskin 42",
+   "Name": "Luminous Brionac Font",
    "Kind": "Damage Font",
    "Price": 35
   },
   {
    "ItemID": 9880,
-   "Name": "Divinespearexspray",
+   "Name": "Luminous Brionac Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9881,
-   "Name": "Divinespearexcos (Pelvis)",
+   "Name": "Luminous Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9885,
-   "Name": "Kronosagentcos_head 2",
+   "Name": "Kronos Tactical Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9886,
-   "Name": "Kronosagentcos_back 2",
+   "Name": "Kronos Tactical Unit Bluecore",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9890,
-   "Name": "Buffclass 26s 2ct (Pelvis)",
+   "Name": "Sage Hand Bell",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9891,
-   "Name": "Buffclass 26s 2ctspray",
+   "Name": "SD Vivian Spray",
    "Kind": "Spray",
    "Price": 15
   },
   {
    "ItemID": 9895,
-   "Name": "Zsmegalodon",
+   "Name": "Miniature Megalodon",
    "Kind": "Pet",
    "Price": 60
   },
   {
    "ItemID": 9896,
-   "Name": "Zshelmet",
+   "Name": "Heavy-Duty Assault Helmet",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9897,
-   "Name": "Zsscorpion",
+   "Name": "Rusty Scorpion's Tail",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9903,
-   "Name": "Danocoshead",
+   "Name": "Lotus Leaf Hat",
    "Kind": "Head",
    "Price": 45
   },
   {
    "ItemID": 9904,
-   "Name": "Danocospelvis",
+   "Name": "Lotus Leaf Rice Tassel Charm",
    "Kind": "Pelvis",
    "Price": 35
   },
   {
    "ItemID": 9905,
-   "Name": "Danocosback",
+   "Name": "Eastern Landscape",
    "Kind": "Back",
    "Price": 50
   },
   {
    "ItemID": 9906,
-   "Name": "Danospray",
+   "Name": "Afternoon Dragon Boat Festival Spray",
    "Kind": "Spray",
    "Price": 15
   },
@@ -6341,7 +6341,8 @@
    "ItemID": 8459,
    "Name": "Bear Fury Mk. 2",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 8502,
@@ -6359,7 +6360,8 @@
    "ItemID": 8504,
    "Name": "Lighting Tracker",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 8536,
@@ -6377,7 +6379,8 @@
    "ItemID": 8538,
    "Name": "Gear-Bird Cannon Mk. 3",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 8580,
@@ -6389,7 +6392,8 @@
    "ItemID": 8581,
    "Name": "Mecha Dino MK-3",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9521,
@@ -6407,13 +6411,15 @@
    "ItemID": 9582,
    "Name": "UTS-15 Kraken",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9583,
    "Name": "F2000 Deep Legacy",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9584,
@@ -6515,7 +6521,8 @@
    "ItemID": 9343,
    "Name": "[ZHC] Crossbow",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9347,
@@ -6551,7 +6558,8 @@
    "ItemID": 9361,
    "Name": "[ZHC] Tempest",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9363,
@@ -6569,25 +6577,29 @@
    "ItemID": 9464,
    "Name": "[ZHC] Ripper",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9465,
    "Name": "[ZHC] Thunderbolt",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9466,
    "Name": "[ZHC] Plasma Gun",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9467,
    "Name": "[ZHC] Savery",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9468,
@@ -6599,13 +6611,15 @@
    "ItemID": 9469,
    "Name": "[ZHC] OICW",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9470,
    "Name": "[ZHC] FG Launcher",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9471,
@@ -6683,7 +6697,8 @@
    "ItemID": 9483,
    "Name": "[ZHC] Green Dragon Sword",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 9484,
@@ -6695,7 +6710,8 @@
    "ItemID": 9493,
    "Name": "[ZHC] Gaebolg",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9494,
@@ -6725,7 +6741,8 @@
    "ItemID": 9498,
    "Name": "[ZHC] Guillotine",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9499,
@@ -6773,13 +6790,15 @@
    "ItemID": 9553,
    "Name": "[ZHC] M4A1 Dark Knight",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9554,
    "Name": "[ZHC] AK-47 Paladin",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9555,
@@ -6821,25 +6840,29 @@
    "ItemID": 9570,
    "Name": "[ZHC] Magnum Drill",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9571,
    "Name": "[ZHC] Warhammer Storm Giant",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9619,
    "Name": "[ZHC] Desert Eagle Crimson Hunter",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9620,
    "Name": "[ZHC] SG552 Lycanthrope",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9667,
@@ -6851,25 +6874,29 @@
    "ItemID": 9692,
    "Name": "[ZHC] Dual Sword Phantom Slayer",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9693,
    "Name": "[ZHC] Dual Beretta Gunslinger",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9714,
    "Name": "[ZHC] M249 Phoenix",
    "Kind": "Weapon",
-   "Price": 150
+   "Price": 150,
+   "Exclusive": true
   },
   {
    "ItemID": 9898,
    "Name": "[ZHC] Star Chaser SR",
    "Kind": "Weapon",
-   "Price": 120
+   "Price": 120,
+   "Exclusive": true
   },
   {
    "ItemID": 933,

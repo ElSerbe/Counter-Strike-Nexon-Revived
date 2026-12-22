@@ -217,3 +217,5 @@
 .order-bonus .count { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .orders { align-content: start; }
 .orders-note { grid-column: 1 / -1; margin: 0; }
+.only { margin-left: 6px; padding: 1px 6px; border: 1px solid #d9a441; color: #f0c060; font-size: 9px; letter-spacing: 1.5px; }
+.only-note { margin: 4px 0 8px; color: #f0c060; font-size: 12px; }

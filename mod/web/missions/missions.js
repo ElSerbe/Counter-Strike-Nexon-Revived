@@ -269,6 +269,9 @@
   const buyButton = it => it.owned ? '<span class="owned-tag">Owned</span>'
     : `<button type="button" class="btn buyhold" data-buy="${it.itemID}" title="Hold to buy"${data.badges < it.price ? " disabled" : ""}><span class="label">Buy</span></button>`;
 
+  // a weapon no other shop, pass or box gives for good
+  const onlyHere = it => (it.exclusive ? ' <span class="only" title="Only sold here: boxes can only lend it for a few days">Exclusive</span>' : "");
+
   function renderMarket() {
     if (!data.market.some(it => it.itemID === marketPick))
       marketPick = (data.market.find(it => it.kind === "Costume") || data.market[0] || {}).itemID;
@@ -280,13 +283,13 @@
       <div class="market-grid">${data.market.map(it => `
         <div class="mitem${it.kind === "Costume" ? " costume" : ""}${it.owned ? " owned" : ""}${it.itemID === marketPick ? " selected" : ""}" data-pick="${it.itemID}">
           <div class="art"><img src="../shop/icons/${it.itemID}.png" alt="" onerror="this.outerHTML='<span class=&quot;none&quot;>No picture</span>'"></div>
-          <div class="info"><div><div class="nm" title="${esc(it.name)}">${esc(it.name)}</div><div class="kind">${esc(it.kind)}</div></div>
+          <div class="info"><div><div class="nm" title="${esc(it.name)}">${esc(it.name)}</div><div class="kind">${esc(it.kind)}${onlyHere(it)}</div></div>
             <div class="buy"><span class="price">${badge(true)}${num(it.price)}</span>${buyButton(it)}</div></div>
         </div>`).join("")}</div></div>
       <aside class="preview">${pick ? `
         <div class="stage" id="stage"><div class="art"><img src="../shop/icons/${pick.itemID}.png" alt="" onerror="this.remove()"></div></div>
         <div class="category">${esc(pick.kind)}${previewModel(pick) && previewModel(pick).costume ? " &middot; worn by your character" : ""}</div>
-        <h3>${esc(pick.name)}</h3>
+        <h3>${esc(pick.name)}</h3>${pick.exclusive ? '<div class="only-note">Exclusive to the Black Market. Boxes can only lend it for a few days.</div>' : ""}
         <div class="buy-row"><div class="price">${badge()}${num(pick.price)}</div>${buyButton(pick)}</div>
         <div class="note">Drag the model to turn it.</div>` : '<div class="empty">Nothing in stock.</div>'}</aside>
     </div>`;
@@ -315,7 +318,7 @@
     return `<div class="mitem rift-item${it.held ? " held" : ""}${it.owned ? " owned" : ""}${it.itemID === riftPick ? " selected" : ""}" data-rpick="${it.itemID}">
       <div class="art"><img src="../shop/icons/${it.itemID}.png" alt="" onerror="this.outerHTML='<span class=&quot;none&quot;>No picture</span>'"></div>
       <div class="info"><div><div class="nm" title="${esc(it.name)}">${esc(it.name)}</div>
-        <div class="kind">${esc(it.kind)}</div>${it.held ? `<div class="held-tag">${heldText(it)}</div>` : ""}</div>
+        <div class="kind">${esc(it.kind)}${onlyHere(it)}</div>${it.held ? `<div class="held-tag">${heldText(it)}</div>` : ""}</div>
         <div class="buy"><span class="price">${ticket(true)}${num(it.price)}</span>${riftButtons(it)}</div></div>
     </div>`;
   }

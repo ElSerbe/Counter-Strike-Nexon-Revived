@@ -231,7 +231,7 @@
 		]},
 		"2059": {"Name": "S BOX", "Open": "Spin", "Text": "A special box containing all SKULL series. By pressing the [Use] button, a SKULL gun or a weapon effective against zombies can be obtained.", "Prizes": [
 			{"Weight": 50, "Items": [327, 363, 367, 407, 427, 437, 538, 562, 577, 828, 8611, 9023, 9348, 9353, 9355, 9360, 9366, 9370, 9424, 9471, 9472, 9473, 9667], "Days": 10, "Label": "SKULL weapon (10 days)"},
-			{"Weight": 5, "Items": [327, 363, 367, 407, 427, 437, 538, 562, 577, 828, 8611, 9023, 9348, 9353, 9355, 9360, 9366, 9370, 9424, 9471, 9472, 9473, 9667], "Label": "SKULL weapon (permanent)"},
+			{"Weight": 5, "Items": [327, 363, 367, 407, 427, 437, 538, 562, 577, 828, 9023, 9348, 9353, 9355, 9360, 9366, 9370, 9424, 9471, 9472, 9473, 9667], "Label": "SKULL weapon (permanent)"},
 			{"Weight": 45, "Items": [169, 170, 172, 202, 203, 220, 221, 222, 243, 244, 282, 309, 310, 311, 312, 327, 330, 341, 342, 346, 354, 363, 364, 367, 379, 380, 398, 399, 405, 406, 407, 415, 420, 421, 427, 429, 434, 435, 437, 440, 441, 457, 458, 466, 482, 483, 484, 487, 488, 495, 496, 504, 517, 520, 530, 531, 532, 538, 548, 549, 554, 562, 563, 564, 565, 577, 582, 583, 587, 589, 591, 595, 598, 601, 602, 610, 611, 673, 677, 679, 680, 681, 683, 684, 685, 686, 687, 688, 689, 690, 691, 698, 703, 711, 719, 720, 726, 727, 728, 741, 742, 743, 752, 764, 771, 783, 784, 787, 788, 789, 796, 804, 812, 814, 815, 816, 828, 832, 833, 834, 840, 842, 845, 848, 849, 857, 858, 867, 875, 876, 892, 893, 895, 899, 918, 920, 921, 923, 924, 929, 934, 945, 954, 960, 962, 964, 969, 981, 984, 8041, 8045, 8046, 8048, 8050, 8054, 8077, 8078, 8086, 8088, 8100, 8104, 8111, 8113, 8118, 8119, 8132, 8136, 8137, 8149, 8150, 8151, 8152, 8153, 8154, 8155, 8156, 8157, 8158, 8159, 8160, 8161, 8162, 8164, 8172, 8173, 8174, 8175, 8176, 8177, 8178, 8192, 8193, 8199, 8200, 8201, 8202, 8203, 8205, 8219, 8220, 8229, 8230, 8231, 8232, 8233, 8234, 8235, 8247, 8249, 8262, 8263, 8264, 8265, 8266, 8267, 8268, 8282, 8295, 8316, 8317, 8320, 8321, 8322, 8323, 8327, 8328, 8329, 8330, 8331, 8332, 8333, 8334, 8350, 8358, 8359, 8360, 8361, 8384, 8393, 8394, 8395, 8396, 8752, 8851, 8886], "Days": 7, "Label": "Weapon good against zombies (7 days)"}
 		]},
 		"2060": {"Name": "J BOX", "Open": "Spin", "Text": "A special box containing all JANUS series. By pressing the [Use] button, a JANUS gun or a weapon effective against zombies can be obtained.", "Prizes": [
@@ -329,7 +329,7 @@
 		]},
 		"2091": {"Name": "Black Friday Lucky Transcendence Weapon Box", "Open": "Spin", "Prizes": [
 			{"Weight": 1, "Items": [8568], "Label": "Laevateinn"},
-			{"Weight": 1, "Items": [8656], "Label": "Whip Sword"},
+			{"Weight": 1, "Items": [8656], "Label": "Whip Sword (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8286, 877, 761, 8356, 891, 8258, 8385, 825, 8117, 518, 8148, 8106, 8414, 841, 8055, 8753, 8221, 8194], "Label": "One of 18 Transcendence weapons (permanent)"}
 		]},
 		"2092": {"Name": "Lucky Transcendence Class Box", "Open": "Spin", "Prizes": [
@@ -585,7 +585,7 @@
 			{"Weight": 4, "Items": [365, 518, 809, 810, 877], "Days": 15, "Level": 9, "Label": "Transcendence weapon +9 (15 days)"},
 			{"Weight": 8, "Items": [169, 170, 172, 202, 203, 220, 221, 222, 243, 244, 282, 309, 310, 330, 341, 342, 346, 354, 364, 379, 380, 398, 399, 405, 406, 415, 420, 421, 429, 434, 435, 440, 441, 457, 458, 483, 484, 487, 488, 495, 496, 520, 530, 531, 548, 549, 564, 565, 582, 583, 589, 601, 602, 610, 611, 677, 685, 686, 687, 691, 703, 719, 720, 727, 728, 771, 783, 788, 789, 796, 814, 815, 832, 845, 849, 857, 875, 876, 892, 893, 899, 921, 924, 929, 945, 954, 960, 964, 984, 8046, 8048, 8050, 8078, 8088, 8104, 8111, 8113, 8118, 8119, 8132, 8136, 8137, 8164, 8192, 8193, 8205, 8219, 8220, 8234, 8235, 8247, 8249, 8262, 8282, 8295, 8316, 8317, 8320, 8321, 8322, 8323, 8327, 8328, 8329, 8333, 8334, 8350, 8360, 8361, 8384, 8395, 8396, 8752, 8851, 8886], "Label": "Unique weapon (permanent)"},
 			{"Weight": 3, "Items": [283, 365, 428, 518, 609, 761, 763, 809, 810, 825, 841, 844, 877, 891, 919, 959, 978, 8033, 8047, 8055, 8094, 8106, 8108, 8110, 8117, 8133, 8143, 8148, 8194, 8221, 8258, 8286, 8351, 8356, 8382, 8383, 8385, 8414, 8426, 8753], "Label": "Transcendence weapon (permanent)"},
-			{"Weight": 1, "Items": [8787, 9098, 8530, 8901, 8876, 9286], "Label": "Arbalest or Space Arbalest or Twin Shadow Axes or another Epic weapon (permanent)"}
+			{"Weight": 1, "Items": [8787, 9098, 8530, 8901, 8876], "Label": "Arbalest or Space Arbalest or Twin Shadow Axes or another Epic weapon (permanent)"}
 		]},
 		"2223": {"Name": "ZS Combat Assistance Box (3 Days)", "Open": "All", "Prizes": [
 			{"Weight": 1, "Items": [287], "Days": 3, "Label": "Secret Research Funding (3 days)"},
@@ -869,7 +869,7 @@
 		]},
 		"2561": {"Name": "Black Friday Lucky Transcendence Weapon Box", "Open": "Spin", "Prizes": [
 			{"Weight": 1, "Items": [8568], "Label": "Laevateinn"},
-			{"Weight": 1, "Items": [8656], "Label": "Whip Sword"},
+			{"Weight": 1, "Items": [8656], "Label": "Whip Sword (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [877, 8143, 8385, 8383, 428, 609, 8414, 841, 283, 365, 8194, 8108, 978, 8148, 825, 761, 8426, 959], "Label": "One of 18 Transcendence weapons (permanent)"}
 		]},
 		"2562": {"Name": "Lucky Transcendence Class Box", "Open": "Spin", "Prizes": [
@@ -1110,7 +1110,7 @@
 			{"Weight": 4, "Items": [365, 518, 809, 810, 877], "Days": 15, "Level": 9, "Label": "Transcendence weapon +9 (15 days)"},
 			{"Weight": 8, "Items": [169, 170, 172, 202, 203, 220, 221, 222, 243, 244, 282, 309, 310, 330, 341, 342, 346, 354, 364, 379, 380, 398, 399, 405, 406, 415, 420, 421, 429, 434, 435, 440, 441, 457, 458, 483, 484, 487, 488, 495, 496, 520, 530, 531, 548, 549, 564, 565, 582, 583, 589, 601, 602, 610, 611, 677, 685, 686, 687, 691, 703, 719, 720, 727, 728, 771, 783, 788, 789, 796, 814, 815, 832, 845, 849, 857, 875, 876, 892, 893, 899, 921, 924, 929, 945, 954, 960, 964, 984, 8046, 8048, 8050, 8078, 8088, 8104, 8111, 8113, 8118, 8119, 8132, 8136, 8137, 8164, 8192, 8193, 8205, 8219, 8220, 8234, 8235, 8247, 8249, 8262, 8282, 8295, 8316, 8317, 8320, 8321, 8322, 8323, 8327, 8328, 8329, 8333, 8334, 8350, 8360, 8361, 8384, 8395, 8396, 8752, 8851, 8886], "Label": "Unique weapon (permanent)"},
 			{"Weight": 3, "Items": [283, 365, 428, 518, 609, 761, 763, 809, 810, 825, 841, 844, 877, 891, 919, 959, 978, 8033, 8047, 8055, 8094, 8106, 8108, 8110, 8117, 8133, 8143, 8148, 8194, 8221, 8258, 8286, 8351, 8356, 8382, 8383, 8385, 8414, 8426, 8753], "Label": "Transcendence weapon (permanent)"},
-			{"Weight": 1, "Items": [8787, 9098, 8530, 8901, 8876, 9286], "Label": "Arbalest or Space Arbalest or Twin Shadow Axes or another Epic weapon (permanent)"}
+			{"Weight": 1, "Items": [8787, 9098, 8530, 8901, 8876], "Label": "Arbalest or Space Arbalest or Twin Shadow Axes or another Epic weapon (permanent)"}
 		]},
 		"2608": {"Name": "Lucky Bag 6", "Open": "Spin", "Unnamed": true, "Text": "", "Prizes": [
 			{"Weight": 30, "Kind": "Medals", "Min": 20, "Max": 80, "Label": "20-80 medals"},
@@ -1241,9 +1241,9 @@
 			{"Weight": 1, "Items": [279], "Label": "M4A1 Dragon"},
 			{"Weight": 1, "Items": [280], "Label": "AK-47 Dragon"},
 			{"Weight": 1, "Items": [281], "Label": "Dragon Knife"},
-			{"Weight": 1, "Items": [937], "Label": "Warhammer Blood Lord"},
-			{"Weight": 1, "Items": [936], "Label": "AK47 Royal Knight"},
-			{"Weight": 1, "Items": [935], "Label": "M4A1 Shadow Knight"}
+			{"Weight": 1, "Items": [937], "Label": "Warhammer Blood Lord (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [936], "Label": "AK47 Royal Knight (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [935], "Label": "M4A1 Shadow Knight (7 days)", "Days": 7}
 		]},
 		"2624": {"Name": "Spring Flower Box", "Open": "Spin", "Prizes": [
 			{"Weight": 1, "Items": [8094], "Label": "Magnum Launcher"},
@@ -1829,18 +1829,18 @@
 			{"Weight": 1, "Items": [2738], "Min": 30, "Max": 30, "Label": "30 x All-in-One Box"}
 		]},
 		"2750": {"Name": "Counter-Strike Illusion Weapon Box", "Open": "Choose", "Prizes": [
-			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter"},
+			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8555], "Label": "SG552 Cerberus"},
-			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper"}
+			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper (7 days)", "Days": 7}
 		]},
 		"2752": {"Name": "Special Transcendence Weapon Box", "Open": "Choose", "Prizes": [
 			{"Weight": 1, "Items": [9185], "Label": "Star Forge"},
-			{"Weight": 1, "Items": [9054], "Label": "Windwalker"},
+			{"Weight": 1, "Items": [9054], "Label": "Windwalker (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8955], "Label": "Hyper Gaebolg"},
-			{"Weight": 1, "Items": [8611], "Label": "SKULL-T9"},
-			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter"},
+			{"Weight": 1, "Items": [8611], "Label": "SKULL-T9 (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8555], "Label": "SG552 Cerberus"},
-			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper"},
+			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8767], "Label": "Twin Hawk"},
 			{"Weight": 1, "Items": [8865], "Label": "Demolition Hammer"}
 		]},
@@ -1945,14 +1945,14 @@
 		]},
 		"2764": {"Name": "Special Transcendence Weapon Selection Box", "Open": "Choose", "Prizes": [
 			{"Weight": 1, "Items": [9384], "Label": "Vortex Drill"},
-			{"Weight": 1, "Items": [8611], "Label": "SKULL-T9"},
-			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter"},
+			{"Weight": 1, "Items": [8611], "Label": "SKULL-T9 (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [8456], "Label": "Magnum Shooter (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8555], "Label": "SG552 Cerberus"},
-			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper"},
+			{"Weight": 1, "Items": [8667], "Label": "Laser Ripper (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8767], "Label": "Twin Hawk"},
 			{"Weight": 1, "Items": [8865], "Label": "Demolition Hammer"},
 			{"Weight": 1, "Items": [8955], "Label": "Hyper Gaebolg"},
-			{"Weight": 1, "Items": [9054], "Label": "Windwalker"},
+			{"Weight": 1, "Items": [9054], "Label": "Windwalker (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9185], "Label": "Star Forge"}
 		]},
 		"2765": {"Name": "2023 Event Rewards Selection Box", "Open": "Choose", "Prizes": [
@@ -1994,7 +1994,7 @@
 		]},
 		"2766": {"Name": "Epic Weapon Selection Box", "Open": "Choose", "Prizes": [
 			{"Weight": 1, "Items": [8876], "Label": "Gravity Repulsor"},
-			{"Weight": 1, "Items": [9286], "Label": "Abyss Repulsor"},
+			{"Weight": 1, "Items": [9286], "Label": "Abyss Repulsor (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9098], "Label": "Space Arbalest"},
 			{"Weight": 1, "Items": [8787], "Label": "Arbalest"},
 			{"Weight": 1, "Items": [8709], "Label": "Asura Hell Splitter"},
@@ -2066,11 +2066,11 @@
 		"2784": {"Name": "Zombie Hero Supply Box", "Open": "Spin", "Text": "A box that grants one of 71 weapons (probability varies by item) when opened.", "Prizes": [
 			{"Weight": 60, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9343, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9361, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9464, 9465, 9466, 9467, 9468, 9469, 9470, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9483, 9484, 9493, 9494, 9495, 9496, 9497, 9498, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9553, 9554, 9555, 9556, 9557, 9558, 9559, 9560, 9570, 9571, 9619, 9620, 9667, 9692, 9693, 9714, 9898], "Days": 7, "Label": "[ZHC] weapon (7 days)"},
 			{"Weight": 33, "Items": [169, 170, 172, 202, 203, 220, 221, 222, 243, 244, 282, 309, 310, 330, 341, 342, 346, 354, 364, 379, 380, 398, 399, 405, 406, 415, 420, 421, 429, 434, 435, 440, 441, 457, 458, 483, 484, 487, 488, 495, 496, 520, 530, 531, 548, 549, 564, 565, 582, 583, 589, 601, 602, 610, 611, 677, 685, 686, 687, 691, 703, 719, 720, 727, 728, 771, 783, 788, 789, 796, 814, 815, 832, 845, 849, 857, 875, 876, 892, 893, 899, 921, 924, 929, 945, 954, 960, 964, 984, 8046, 8048, 8050, 8078, 8088, 8104, 8111, 8113, 8118, 8119, 8132, 8136, 8137, 8164, 8192, 8193, 8205, 8219, 8220, 8234, 8235, 8247, 8249, 8262, 8282, 8295, 8316, 8317, 8320, 8321, 8322, 8323, 8327, 8328, 8329, 8333, 8334, 8350, 8360, 8361, 8384, 8395, 8396, 8752, 8851, 8886], "Days": 7, "Label": "Unique weapon (7 days)"},
-			{"Weight": 7, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9343, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9361, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9464, 9465, 9466, 9467, 9468, 9469, 9470, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9483, 9484, 9493, 9494, 9495, 9496, 9497, 9498, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9553, 9554, 9555, 9556, 9557, 9558, 9559, 9560, 9570, 9571, 9619, 9620, 9667, 9692, 9693, 9714, 9898], "Label": "[ZHC] weapon (permanent)"}
+			{"Weight": 7, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9468, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9484, 9494, 9495, 9496, 9497, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9555, 9556, 9557, 9558, 9559, 9560, 9667], "Label": "[ZHC] weapon (permanent)"}
 		]},
 		"2785": {"Name": "Zombie Classic Supply Box", "Open": "Spin", "Unnamed": true, "Text": "", "Prizes": [
 			{"Weight": 93, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9343, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9361, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9464, 9465, 9466, 9467, 9468, 9469, 9470, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9483, 9484, 9493, 9494, 9495, 9496, 9497, 9498, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9553, 9554, 9555, 9556, 9557, 9558, 9559, 9560, 9570, 9571, 9619, 9620, 9667, 9692, 9693, 9714, 9898], "Days": 7, "Label": "[ZHC] weapon (7 days)"},
-			{"Weight": 7, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9343, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9361, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9464, 9465, 9466, 9467, 9468, 9469, 9470, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9483, 9484, 9493, 9494, 9495, 9496, 9497, 9498, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9553, 9554, 9555, 9556, 9557, 9558, 9559, 9560, 9570, 9571, 9619, 9620, 9667, 9692, 9693, 9714, 9898], "Label": "[ZHC] weapon (permanent)"}
+			{"Weight": 7, "Items": [9328, 9329, 9331, 9332, 9334, 9335, 9336, 9339, 9340, 9341, 9342, 9345, 9346, 9347, 9348, 9349, 9350, 9351, 9353, 9354, 9355, 9356, 9357, 9358, 9359, 9360, 9362, 9363, 9364, 9365, 9366, 9367, 9368, 9369, 9370, 9468, 9471, 9472, 9473, 9474, 9475, 9476, 9477, 9478, 9479, 9480, 9481, 9482, 9484, 9494, 9495, 9496, 9497, 9499, 9500, 9501, 9502, 9503, 9529, 9552, 9555, 9556, 9557, 9558, 9559, 9560, 9667], "Label": "[ZHC] weapon (permanent)"}
 		]},
 		"2786": {"Name": "Dehancement Material Rate Box", "Open": "Spin", "Prizes": [
 			{"Weight": 1, "Items": [5257, 5258, 5259, 5260, 5261, 5262], "Min": 10, "Max": 10, "Label": "10 Dehancement Material Parts"}
@@ -2326,10 +2326,10 @@
 			{"Weight": 1, "Items": [9533], "Label": "Gnoass IV"},
 			{"Weight": 1, "Items": [9534], "Label": "Gnoass V"},
 			{"Weight": 1, "Items": [9564], "Label": "Thunder Flash IV"},
-			{"Weight": 1, "Items": [9604], "Label": "Hyper Gaebolg Black Dragon"},
-			{"Weight": 1, "Items": [9605], "Label": "Hauteclere Black Dragon"},
-			{"Weight": 1, "Items": [9606], "Label": "Devastator Black Dragon"},
-			{"Weight": 1, "Items": [9607], "Label": "Demolition Hammer Black Dragon"}
+			{"Weight": 1, "Items": [9604], "Label": "Hyper Gaebolg Black Dragon (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9605], "Label": "Hauteclere Black Dragon (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9606], "Label": "Devastator Black Dragon (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9607], "Label": "Demolition Hammer Black Dragon (7 days)", "Days": 7}
 		]},
 		"2849": {"Name": "Class Decoder Reward Box", "Open": "All", "Prizes": [
 			{"Weight": 1, "Items": [8311], "Min": 5, "Max": 5, "Label": "5 x Class Decoder"}
@@ -2384,11 +2384,11 @@
 			{"Weight": 1, "Items": [8901], "Label": "Twin Light Axes"}
 		]},
 		"2864": {"Name": "All-in-One Transcendence Weapon Selection Box", "Open": "Choose", "Prizes": [
-			{"Weight": 1, "Items": [8835], "Label": "Tyrant's Mace"},
-			{"Weight": 1, "Items": [8523], "Label": "Blue Storm"},
+			{"Weight": 1, "Items": [8835], "Label": "Tyrant's Mace (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [8523], "Label": "Blue Storm (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8286], "Label": "Hellhound"},
-			{"Weight": 1, "Items": [9002], "Label": "Sylphid"},
-			{"Weight": 1, "Items": [9045], "Label": "Pulse Reactor"}
+			{"Weight": 1, "Items": [9002], "Label": "Sylphid (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9045], "Label": "Pulse Reactor (7 days)", "Days": 7}
 		]},
 		"2865": {"Name": "All-in-One Transcendence Class Selection Box", "Open": "Choose", "Prizes": [
 			{"Weight": 1, "Items": [8903], "Label": "Queen Ismael"},
@@ -2401,9 +2401,9 @@
 			{"Weight": 1, "Items": [8957], "Label": "M134 Minigun Umbra"},
 			{"Weight": 1, "Items": [8869], "Label": "M3 Azhi Dahaka"},
 			{"Weight": 1, "Items": [8794], "Label": "Hécate II Umbra"},
-			{"Weight": 1, "Items": [8702], "Label": "Gigantic Drill"},
+			{"Weight": 1, "Items": [8702], "Label": "Gigantic Drill (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8622], "Label": "Psychic Sizer"},
-			{"Weight": 1, "Items": [8532], "Label": "Astra"},
+			{"Weight": 1, "Items": [8532], "Label": "Astra (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8480], "Label": "Thunder Force"},
 			{"Weight": 1, "Items": [8382], "Label": "Infernal Cannon"},
 			{"Weight": 1, "Items": [8327], "Label": "Scorching Auto-Shotgun"}
@@ -2413,9 +2413,9 @@
 			{"Weight": 1, "Items": [8957], "Label": "M134 Minigun Umbra"},
 			{"Weight": 1, "Items": [8869], "Label": "M3 Azhi Dahaka"},
 			{"Weight": 1, "Items": [8794], "Label": "Hécate II Umbra"},
-			{"Weight": 1, "Items": [8702], "Label": "Gigantic Drill"},
+			{"Weight": 1, "Items": [8702], "Label": "Gigantic Drill (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8622], "Label": "Psychic Sizer"},
-			{"Weight": 1, "Items": [8532], "Label": "Astra"},
+			{"Weight": 1, "Items": [8532], "Label": "Astra (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8480], "Label": "Thunder Force"},
 			{"Weight": 1, "Items": [8382], "Label": "Infernal Cannon"},
 			{"Weight": 1, "Items": [8327], "Label": "Scorching Auto-Shotgun"}
@@ -2517,29 +2517,29 @@
 		]},
 		"2913": {"Name": "[ZHC] Daily Selection Box", "Open": "Choose", "Prizes": [
 			{"Weight": 1, "Items": [9367], "Label": "[ZHC] Black Dragon Cannon"},
-			{"Weight": 1, "Items": [9464], "Label": "[ZHC] Ripper"},
+			{"Weight": 1, "Items": [9464], "Label": "[ZHC] Ripper (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9529], "Label": "[ZHC] M950"},
 			{"Weight": 1, "Items": [9552], "Label": "[ZHC] Air Buster"},
-			{"Weight": 1, "Items": [9498], "Label": "[ZHC] Guillotine"},
+			{"Weight": 1, "Items": [9498], "Label": "[ZHC] Guillotine (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9342], "Label": "[ZHC] Dual Infinity Final"},
-			{"Weight": 1, "Items": [9483], "Label": "[ZHC] Green Dragon Sword"},
-			{"Weight": 1, "Items": [9465], "Label": "[ZHC] Thunderbolt"},
+			{"Weight": 1, "Items": [9483], "Label": "[ZHC] Green Dragon Sword (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9465], "Label": "[ZHC] Thunderbolt (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9353], "Label": "[ZHC] SKULL-9"}
 		]},
 		"2914": {"Name": "[ZHC] Special Weapon Selection Box", "Open": "Choose", "Prizes": [
-			{"Weight": 1, "Items": [9898], "Label": "[ZHC] Star Chaser SR"},
-			{"Weight": 1, "Items": [9714], "Label": "[ZHC] M249 Phoenix"},
-			{"Weight": 1, "Items": [9692], "Label": "[ZHC] Dual Sword Phantom Slayer"},
-			{"Weight": 1, "Items": [9693], "Label": "[ZHC] Dual Beretta Gunslinger"},
-			{"Weight": 1, "Items": [9619], "Label": "[ZHC] Desert Eagle Crimson Hunter"},
-			{"Weight": 1, "Items": [9620], "Label": "[ZHC] SG552 Lycanthrope"},
-			{"Weight": 1, "Items": [9570], "Label": "[ZHC] Magnum Drill"},
-			{"Weight": 1, "Items": [9571], "Label": "[ZHC] Warhammer Storm Giant"},
-			{"Weight": 1, "Items": [9553], "Label": "[ZHC] M4A1 Dark Knight"},
-			{"Weight": 1, "Items": [9554], "Label": "[ZHC] AK-47 Paladin"},
-			{"Weight": 1, "Items": [9493], "Label": "[ZHC] Gaebolg"},
-			{"Weight": 1, "Items": [9498], "Label": "[ZHC] Guillotine"},
-			{"Weight": 1, "Items": [9464], "Label": "[ZHC] Ripper"},
+			{"Weight": 1, "Items": [9898], "Label": "[ZHC] Star Chaser SR (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9714], "Label": "[ZHC] M249 Phoenix (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9692], "Label": "[ZHC] Dual Sword Phantom Slayer (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9693], "Label": "[ZHC] Dual Beretta Gunslinger (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9619], "Label": "[ZHC] Desert Eagle Crimson Hunter (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9620], "Label": "[ZHC] SG552 Lycanthrope (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9570], "Label": "[ZHC] Magnum Drill (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9571], "Label": "[ZHC] Warhammer Storm Giant (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9553], "Label": "[ZHC] M4A1 Dark Knight (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9554], "Label": "[ZHC] AK-47 Paladin (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9493], "Label": "[ZHC] Gaebolg (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9498], "Label": "[ZHC] Guillotine (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9464], "Label": "[ZHC] Ripper (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9367], "Label": "[ZHC] Black Dragon Cannon"}
 		]},
 		"2915": {"Name": "11th Anniversary Box", "Open": "Spin", "Text": "Open to immediately get 1 of a variety of Epic/Transcendence/Unique prizes.\n* Weapons may be durational or permanent.\n* There is a chance to obtain a permanent version of the Arbalest or Sandalphon.\n* Unused boxes will automatically be used during the 10/1 maintenance.", "Prizes": [
@@ -2580,14 +2580,14 @@
 			{"Weight": 1, "Items": [9127], "Label": "Pathfinder Ritsuka"}
 		]},
 		"2920": {"Name": "Daily Weapon Selection Box", "Open": "Choose", "Prizes": [
-			{"Weight": 1, "Items": [8936], "Label": "Photon Launcher"},
-			{"Weight": 1, "Items": [9002], "Label": "Sylphid"},
-			{"Weight": 1, "Items": [9045], "Label": "Pulse Reactor"},
+			{"Weight": 1, "Items": [8936], "Label": "Photon Launcher (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9002], "Label": "Sylphid (7 days)", "Days": 7},
+			{"Weight": 1, "Items": [9045], "Label": "Pulse Reactor (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9096], "Label": "Arcana Ⅴ"},
 			{"Weight": 1, "Items": [9187], "Label": "Thunder Flash V"},
-			{"Weight": 1, "Items": [8656], "Label": "Whip Sword"},
+			{"Weight": 1, "Items": [8656], "Label": "Whip Sword (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8820], "Label": "Cousteau"},
-			{"Weight": 1, "Items": [8835], "Label": "Tyrant's Mace"},
+			{"Weight": 1, "Items": [8835], "Label": "Tyrant's Mace (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [8351], "Label": "Lightning Fury"}
 		]},
 		"2921": {"Name": "Moonglow Weapon Trial Box", "Open": "All", "Prizes": [
@@ -2748,7 +2748,7 @@
 			{"Weight": 1, "Items": [8084], "Label": "Sonya Lycanthrope"},
 			{"Weight": 1, "Items": [8527], "Label": "Mirage"},
 			{"Weight": 1, "Items": [8748], "Label": "Skadi"},
-			{"Weight": 1, "Items": [9214], "Label": "Frost Viper"},
+			{"Weight": 1, "Items": [9214], "Label": "Frost Viper (7 days)", "Days": 7},
 			{"Weight": 1, "Items": [9367], "Label": "[ZHC] Black Dragon Cannon"},
 			{"Weight": 1, "Items": [9051], "Label": "Brionac"}
 		]},
@@ -2891,7 +2891,7 @@
 			{"Weight": 1, "Items": [8474], "Label": "Divine Blaster"},
 			{"Weight": 1, "Items": [9074], "Label": "OICW Hellfire"},
 			{"Weight": 1, "Items": [8382], "Label": "Infernal Cannon"},
-			{"Weight": 1, "Items": [8532], "Label": "Astra"}
+			{"Weight": 1, "Items": [8532], "Label": "Astra (7 days)", "Days": 7}
 		]},
 		"2987": {"Name": "Glass Shard x1 + Exploration Slot Expansion Coupon (7 Days)", "Open": "All", "Prizes": [
 			{"Weight": 1, "Items": [2986], "Label": "Glass Shard"},

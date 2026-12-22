@@ -187,7 +187,7 @@ def main():
     # the weapons and characters no other shop sells (Data/ShopGear.json)
     gear_path = os.path.join(DATA, "ShopGear.json")
     if os.path.exists(gear_path):
-        market += [{k: g[k] for k in ("ItemID", "Name", "Price", "Kind")}
+        market += [{k: g[k] for k in ("ItemID", "Name", "Price", "Kind", "Exclusive") if k in g}
                    for g in json.load(open(gear_path, encoding="utf-8"))["BlackMarket"]]
     available = esa.nar_files()
     wanted = []

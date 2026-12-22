@@ -11132,10 +11132,10 @@ index 0000000..130470c
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..819b8ac
+index 0000000..0b3ea2a
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,609 @@
+@@ -0,0 +1,613 @@
 +#include "missionmanager.h"
 +#include "rewardboxes.h"
 +#include "stockperiod.h"
@@ -11285,7 +11285,7 @@ index 0000000..819b8ac
 +		m_MarketCostumes = market.value("Costumes", 2);
 +		m_MarketCharacters = market.value("Characters", 2);
 +		for (auto& i : market.value("Items", json::array()))
-+			m_Market.push_back({ i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Weapon"), i.value("Price", 30) });
++			m_Market.push_back({ i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Weapon"), i.value("Price", 30), i.value("Exclusive", false) });
 +	}
 +	catch (exception& e)
 +	{
@@ -11358,6 +11358,10 @@ index 0000000..819b8ac
 +	shuffle(weapons.begin(), weapons.end(), rng);
 +	shuffle(costumes.begin(), costumes.end(), rng);
 +	shuffle(characters.begin(), characters.end(), rng);
++	// one of the weapons only sold here in every stock
++	auto rare = find_if(weapons.begin(), weapons.end(), [](const MarketItem* m) { return m->exclusive; });
++	if (rare != weapons.end())
++		rotate(weapons.begin(), rare, rare + 1);
 +	weapons.resize(min((int)weapons.size(), m_MarketWeapons));
 +	costumes.resize(min((int)costumes.size(), m_MarketCostumes));
 +	characters.resize(min((int)characters.size(), m_MarketCharacters));
@@ -11561,7 +11565,7 @@ index 0000000..819b8ac
 +	json stock = json::array();
 +	for (auto* item : Stock(StockPeriod::Now()))
 +		stock.push_back({ { "itemID", item->itemID }, { "name", item->name }, { "kind", item->kind }, { "price", item->price },
-+			{ "owned", owned.count(item->itemID) > 0 } });
++			{ "owned", owned.count(item->itemID) > 0 }, { "exclusive", item->exclusive } });
 +
 +	// the decoders a claimed request or a finished daily/weekly order can also give (Data/DailyDecoders.json), with their
 +	// odds, for the page's icons (they weren't shown anywhere: the user, 2026-11-27)
@@ -11747,10 +11751,10 @@ index 0000000..819b8ac
 +}
 diff --git a/src/manager/missionmanager.h b/src/manager/missionmanager.h
 new file mode 100644
-index 0000000..85d5820
+index 0000000..c3272f7
 --- /dev/null
 +++ b/src/manager/missionmanager.h
-@@ -0,0 +1,190 @@
+@@ -0,0 +1,191 @@
 +#pragma once
 +
 +#include <string>
@@ -11815,6 +11819,7 @@ index 0000000..85d5820
 +	int itemID;
 +	std::string name, kind; // "Weapon" or "Costume"
 +	int price;
++	bool exclusive; // nothing else gives it for good
 +};
 +
 +// a day of Login Supplies (Data/DailyLogin.json), a bonus for days collected, or a tutorial reward (Data/Tutorial.json):
@@ -14705,10 +14710,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..500ada4
+index 0000000..4cf1fa6
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,949 @@
+@@ -0,0 +1,1098 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -14724,6 +14729,7 @@ index 0000000..500ada4
 +#include <fstream>
 +#include <sstream>
 +#include <vector>
++#include <set>
 +
 +using namespace std;
 +using json = nlohmann::json;
@@ -15181,7 +15187,7 @@ index 0000000..500ada4
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
-+			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons },
++			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "bigHeads", o.bigHeads }, { "economy", o.economy }, { "economyLimit", o.economyLimit }, { "economyRewards", o.economyRewards } };
@@ -15199,7 +15205,7 @@ index 0000000..500ada4
 +		o.advancedPvp = j.value("advancedPvp", o.advancedPvp);
 +		o.noTopWeapons = j.value("noTopWeapons", o.noTopWeapons);
 +		if (o.filterOwner != owner)
-+			o.allowFilter = o.banFilter = 0, o.filterOwner = owner; // (another host's filters)
++			o.allowFilter = o.banFilter = o.gdmList = o.gdmFilter = 0, o.filterOwner = owner; // (another host's filters)
 +		o.allowFilter = max(0, j.value("allowFilter", o.allowFilter));
 +		o.banFilter = max(0, j.value("banFilter", o.banFilter));
 +		o.buyZones = j.value("buyZones", o.buyZones);
@@ -15208,7 +15214,9 @@ index 0000000..500ada4
 +		o.endless = j.value("endless", o.endless);
 +		o.zombieWeapons = j.value("zombieWeapons", o.zombieWeapons);
 +		o.flashlights = max(0, min(2, j.value("flashlights", o.flashlights)));
-+		o.gdmWeapons = max(1, min(6, j.value("gdmWeapons", o.gdmWeapons)));
++		o.gdmWeapons = max(1, min(8, j.value("gdmWeapons", o.gdmWeapons)));
++		o.gdmList = max(0, j.value("gdmList", o.gdmList));
++		o.gdmFilter = max(0, j.value("gdmFilter", o.gdmFilter));
 +		o.shelterCraft = max(0, min(2, j.value("shelterCraft", o.shelterCraft)));
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
 +		if (o.zombieHealth)
@@ -15346,6 +15354,70 @@ index 0000000..500ada4
 +			name.erase(0, 1);
 +		return name.size() > 40 ? "" : name;
 +	}
++
++	// Gun Deathmatch: the players' own lists of weapons by level, {"_gdmLists": {"<user id>": [{id, name, levels:
++	// [{kills, weapons: [item ids]}]}]}} of the same file. The game's table has room for 23 levels of up to 3 weapons
++	const int GDM_MAX_LISTS = 10, GDM_MAX_LEVELS = 23, GDM_MAX_KILLS = 20;
++	json& GdmLists(int userID)
++	{
++		json& all = Defaults()["_gdmLists"];
++		if (!all.is_object())
++			all = json::object();
++		json& list = all[to_string(userID)];
++		if (!list.is_array())
++			list = json::array();
++		return list;
++	}
++	json GdmListsJson(int userID)
++	{
++		json& d = Defaults();
++		return d.contains("_gdmLists") && d["_gdmLists"].is_object() && d["_gdmLists"].contains(to_string(userID)) ? GdmLists(userID) : json::array();
++	}
++	// the number the game knows a weapon by (Item.csv InGameID); 0: it isn't one
++	int GameWeapon(int itemID)
++	{
++		try
++		{
++			string id = to_string(itemID);
++			if (g_pItemTable->GetCell<string>("ClassName", id) != "Equipment")
++				return 0;
++			return max(0, g_pItemTable->GetCell<int>("InGameID", id));
++		}
++		catch (exception&)
++		{
++			return 0;
++		}
++	}
++	// what the page sent, checked; `error` says what is wrong with it
++	json GdmListFrom(const json& body, string& error)
++	{
++		json j = body.contains("list") && body["list"].is_object() ? body["list"] : json::object();
++		string name = PresetName(j);
++		if (name.empty())
++			error = "Give the list a name (40 letters at most).";
++		json levels = json::array();
++		if (j.contains("levels") && j["levels"].is_array())
++			for (auto& l : j["levels"])
++			{
++				json weapons = json::array();
++				if (l.is_object() && l.contains("weapons") && l["weapons"].is_array())
++					for (auto& w : l["weapons"])
++						if (w.is_number_integer() && weapons.size() < 3 && GameWeapon(w.get<int>()))
++							weapons.push_back(w);
++				if (weapons.empty())
++				{
++					if (error.empty())
++						error = "Level " + to_string(levels.size() + 1) + " has no weapon.";
++					break;
++				}
++				int kills = l.contains("kills") && l["kills"].is_number_integer() ? l["kills"].get<int>() : 3;
++				levels.push_back({ { "kills", max(1, min(GDM_MAX_KILLS, kills)) }, { "weapons", weapons } });
++			}
++		if (error.empty() && (levels.size() < 2 || (int)levels.size() > GDM_MAX_LEVELS))
++			error = "A list has from 2 to " + to_string(GDM_MAX_LEVELS) + " levels.";
++		return { { "id", j.contains("id") && j["id"].is_number_integer() ? j["id"].get<int>() : 0 }, { "name", name }, { "levels", levels } };
++	}
++
 +	json BotsJson(CRoom* room)
 +	{
 +		json out = json::array();
@@ -15429,7 +15501,7 @@ index 0000000..500ada4
 +		// the host's weapon filters; a filter that is gone, or another host's, shows as none
 +		int hostID = room->GetHostUser() ? room->GetHostUser()->GetID() : 0;
 +		json filters = g_WarbondManager.WeaponFilterList(hostID), options = OptionsJson(room->GetOptions());
-+		for (const char* k : { "allowFilter", "banFilter" })
++		for (const char* k : { "allowFilter", "banFilter", "gdmFilter" })
 +		{
 +			bool there = false;
 +			for (auto& f : filters)
@@ -15437,7 +15509,13 @@ index 0000000..500ada4
 +			if (!there || room->GetOptions().filterOwner != hostID)
 +				options[k] = 0;
 +		}
-+		return { { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
++		json lists = GdmListsJson(hostID);
++		bool listThere = false;
++		for (auto& l : lists)
++			listThere = listThere || l["id"] == options["gdmList"];
++		if (!listThere || room->GetOptions().filterOwner != hostID)
++			options["gdmList"] = 0;
++		return { { "gdmLists", mode == 22 ? lists : json::array() }, { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
 +			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "bossHealthMode", BossHealthMode(mode) }, { "economyMode", EconomyMode(mode) }, { "presets", PresetList(user->GetID()) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "endlessMode", EndlessMode(mode) },
 +			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 }, { "shelterMode", mode == 28 || mode == 52 }, { "gunDeathMode", mode == 22 },
@@ -15452,6 +15530,38 @@ index 0000000..500ada4
 +bool RoomOptionsPage::EndlessMatch(IRoom* room, int mode)
 +{
 +	return room && static_cast<CRoom*>(room)->GetOptions().endless && EndlessMode(mode);
++}
++
++// for botassist: "<kills>:<weapon>,<weapon>;..." a level each, by the game's own numbers
++string RoomOptionsPage::GdmLevels(int userID, int listID)
++{
++	string out;
++	for (auto& l : GdmListsJson(userID))
++	{
++		if (!listID || l.value("id", 0) != listID)
++			continue;
++		for (auto& level : l["levels"])
++		{
++			string weapons;
++			for (auto& w : level["weapons"])
++				if (int id = GameWeapon(w.get<int>()))
++					weapons += (weapons.empty() ? "" : ",") + to_string(id);
++			if (!weapons.empty())
++				out += (out.empty() ? "" : ";") + to_string(level.value("kills", 3)) + ":" + weapons;
++		}
++	}
++	return out;
++}
++
++string RoomOptionsPage::GdmPool(int userID, int filterID)
++{
++	string out;
++	set<int> had;
++	for (int item : g_WarbondManager.WeaponFilterGuns(userID, filterID))
++		if (int id = GameWeapon(item))
++			if (had.insert(id).second)
++				out += (out.empty() ? "" : ",") + to_string(id);
++	return out;
 +}
 +
 +json RoomOptionsPage::MatchJson()
@@ -15583,6 +15693,50 @@ index 0000000..500ada4
 +		SaveDefaults();
 +		return PageJson(room, user);
 +	}
++	if (action == "saveGdmList" || action == "deleteGdmList")
++	{
++		json& lists = GdmLists(user->GetID());
++		int id = action == "deleteGdmList" && body.contains("id") && body["id"].is_number_integer() ? body["id"].get<int>() : 0;
++		json fresh;
++		if (action == "saveGdmList")
++		{
++			string error;
++			fresh = GdmListFrom(body, error);
++			if (!error.empty())
++			{
++				status = 400;
++				return { { "error", error } };
++			}
++			id = fresh["id"];
++		}
++		size_t at = 0;
++		int top = 0;
++		for (auto& l : lists)
++			top = max(top, l.value("id", 0));
++		while (at < lists.size() && lists[at].value("id", 0) != id)
++			at++;
++		if (action == "deleteGdmList")
++		{
++			if (at < lists.size())
++				lists.erase(lists.begin() + at);
++		}
++		else if (at < lists.size())
++			lists[at] = fresh;
++		else if ((int)lists.size() >= GDM_MAX_LISTS)
++		{
++			status = 409;
++			return { { "error", "You can keep " + to_string(GDM_MAX_LISTS) + " lists. Delete one first." } };
++		}
++		else
++		{
++			fresh["id"] = id = top + 1;
++			lists.push_back(fresh);
++		}
++		SaveDefaults();
++		json out = PageJson(room, user);
++		out["savedList"] = action == "saveGdmList" ? id : 0;
++		return out;
++	}
 +	if (action != "set" && action != "loadPreset")
 +	{
 +		status = 400;
@@ -15660,10 +15814,10 @@ index 0000000..500ada4
 +}
 diff --git a/src/manager/roomoptions.h b/src/manager/roomoptions.h
 new file mode 100644
-index 0000000..2add06c
+index 0000000..0a5e8ae
 --- /dev/null
 +++ b/src/manager/roomoptions.h
-@@ -0,0 +1,29 @@
+@@ -0,0 +1,31 @@
 +#pragma once
 +
 +// offline build: the room's Extra Settings page (web/room). The room's Extra Settings button (botassist.asi) opens it
@@ -15690,6 +15844,8 @@ index 0000000..2add06c
 +	bool SavedWeaponBalance(int userID, int mode);
 +	// /api/matchbots "options" for botassist.asi (the last match's)
 +	nlohmann::json MatchJson();
++	std::string GdmLevels(int userID, int listID); // Gun Deathmatch: a player's own list, for botassist
++	std::string GdmPool(int userID, int filterID); // and the weapons of one of their filters
 +	// the room plays this mode with "Endless rounds" on: nobody can win, so the match gives no rewards (CGameMatch)
 +	bool EndlessMatch(IRoom* room, int mode);
 +}
@@ -22144,10 +22300,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..c007715
+index 0000000..63ca2e3
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2041 @@
+@@ -0,0 +1,2058 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -22423,6 +22579,11 @@ index 0000000..c007715
 +		result["options"] = opts;
 +		// the room's weapon filters: what can't be bought
 +		bool mine = g_LastMatchOptions.filterOwner == g_LastMatchHostID;
++		if (mine && g_LastMatchMode == 22) // Gun Deathmatch: the host's own list, or the filter its weapons come from
++		{
++			result["gdmLevels"] = g_LastMatchOptions.gdmWeapons == 7 ? RoomOptionsPage::GdmLevels(g_LastMatchHostID, g_LastMatchOptions.gdmList) : "";
++			result["gdmPool"] = g_LastMatchOptions.gdmWeapons == 8 ? RoomOptionsPage::GdmPool(g_LastMatchHostID, g_LastMatchOptions.gdmFilter) : "";
++		}
 +		result["weaponFilter"] = WeaponFilterMatch(g_LastMatchHostID, mine ? g_LastMatchOptions.allowFilter : 0, mine ? g_LastMatchOptions.banFilter : 0);
 +	}
 +	else if (req.method == "GET" && req.path == "/api/moditems")
@@ -23007,6 +23168,18 @@ index 0000000..c007715
 +			SaveBotPresets();
 +	}
 +	return presets;
++}
++
++vector<int> CWarbondManager::WeaponFilterGuns(int userID, int filterID)
++{
++	vector<int> out;
++	for (auto& p : BotPresets(userID))
++		if (filterID && p.value("id", 0) == filterID)
++			for (const char* slot : { "primary", "secondary" })
++				for (auto& v : p.value(slot, json::array()))
++					if (v.is_number_integer() && v.get<int>() > 0)
++						out.push_back(v.get<int>());
++	return out;
 +}
 +
 +json CWarbondManager::WeaponFilterList(int userID)
@@ -24191,10 +24364,10 @@ index 0000000..c007715
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..2e4acb4
+index 0000000..e54b4aa
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,160 @@
+@@ -0,0 +1,161 @@
 +#pragma once
 +
 +#include <string>
@@ -24308,6 +24481,7 @@ index 0000000..2e4acb4
 +
 +	// the host's weapon filters (the AI players page's): for the room's options, their names and how many weapons they have
 +	nlohmann::json WeaponFilterList(int userID);
++	std::vector<int> WeaponFilterGuns(int userID, int filterID); // item ids of its primary and secondary weapons
 +	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, allowMelee, none: bits}
 +	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID);
 +
@@ -24357,10 +24531,10 @@ index 0000000..2e4acb4
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..791f342
+index 0000000..bc3927b
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,682 @@
+@@ -0,0 +1,690 @@
 +#include "zsriftmanager.h"
 +#include "stockperiod.h"
 +#include "usermanager.h"
@@ -24424,7 +24598,7 @@ index 0000000..791f342
 +	if (cfg.is_object())
 +		for (auto& i : cfg.value("Items", json::array()))
 +		{
-+			RiftExchangeItem item = { i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Costume"), i.value("Price", 50) };
++			RiftExchangeItem item = { i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Costume"), i.value("Price", 50), i.value("Exclusive", false) };
 +			if (item.itemID > 0 && item.price > 0)
 +				m_Exchange.push_back(item);
 +		}
@@ -24898,6 +25072,14 @@ index 0000000..791f342
 +			pool.push_back(&i);
 +	mt19937 rng(seed);
 +	shuffle(pool.begin(), pool.end(), rng);
++	// one of the weapons only sold here in every stock, while there are any left for this player
++	auto isRare = [](const RiftExchangeItem* i) { return i && i->exclusive; };
++	if (none_of(stock.begin(), stock.end(), [&](const json& id) { return isRare(FindItem(id.get<int>())); }))
++	{
++		auto rare = find_if(pool.begin(), pool.end(), isRare);
++		if (rare != pool.end())
++			rotate(pool.begin(), rare, rare + 1);
++	}
 +	bool added = false;
 +	for (int g : { 1, 2, 0 }) // (weapons and characters first on the page)
 +		for (auto* i : pool)
@@ -24945,7 +25127,7 @@ index 0000000..791f342
 +	set<int> owned = g_WarbondManager.OwnedItems(user);
 +	auto itemJson = [&](const RiftExchangeItem& i) {
 +		return json{ { "itemID", i.itemID }, { "name", i.name }, { "kind", i.kind }, { "price", i.price },
-+			{ "holdCost", HoldCost(i) }, { "owned", owned.count(i.itemID) > 0 } };
++			{ "holdCost", HoldCost(i) }, { "owned", owned.count(i.itemID) > 0 }, { "exclusive", i.exclusive } };
 +	};
 +	json stock = json::array(), held = json::array();
 +	for (auto& id : ex["stock"])
@@ -25045,10 +25227,10 @@ index 0000000..791f342
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..108d32a
+index 0000000..165a230
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,113 @@
+@@ -0,0 +1,114 @@
 +#pragma once
 +
 +#include <map>
@@ -25101,6 +25283,7 @@ index 0000000..108d32a
 +	int itemID;
 +	std::string name, kind;
 +	int price;
++	bool exclusive; // nothing else gives it for good
 +};
 +
 +class CZSRiftManager : public CBaseManager<IZSRiftManager>
@@ -27178,10 +27361,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..344364a 100644
+index 13a4ee8..c6cde96 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,89 @@ public:
+@@ -25,6 +25,91 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -27220,7 +27403,9 @@ index 13a4ee8..344364a 100644
 +	int filterOwner = 0;         // the account those two belong to: with another host they count as none
 +	bool weaponTactics = true;   // bots fight by the weapon they carry: shotguns close in, snipers wait behind (weapon_tactics.inl)
 +	bool endless = false;        // the match never ends by itself, round after round (botassist's endless_rounds.inl, issue #212)
-+	int gdmWeapons = 1;          // Gun Deathmatch's weapon set (botassist's modes/gun_deathmatch_sets.inl): 1 Revived, 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event, 6 Random
++	int gdmWeapons = 1;          // Gun Deathmatch's weapon set (botassist's modes/gun_deathmatch_sets.inl): 1 Revived, 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event, 6 Random, 7 one of the host's own lists (gdmList), 8 random from one of the host's weapon filters (gdmFilter)
++	int gdmList = 0;             // id of the list, 0: none chosen (roomoptions.cpp, "_gdmLists")
++	int gdmFilter = 0;           // id of the filter, 0: none chosen (both belong to filterOwner)
 +	int shelterCraft = 1;        // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 +	int flashlights = 1;         // Hidden: the human bots' flashlights, 0 off, 1 when alert, 2 always on (botassist's modes/hidden.inl)
 +	bool zombieWeapons = true;   // the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades in every mode (zombie_weapons.inl)
@@ -27271,7 +27456,7 @@ index 13a4ee8..344364a 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +186,46 @@ public:
+@@ -103,11 +188,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

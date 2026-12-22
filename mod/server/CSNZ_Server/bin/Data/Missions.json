@@ -1613,445 +1613,445 @@
   "Items": [
    {
     "ItemID": 9655,
-    "Name": "Agenth (Pet)",
+    "Name": "Miniature Agent H",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9586,
-    "Name": "Coralcrown (Head)",
+    "Name": "Coral Crown",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9413,
-    "Name": "Orientalinkfan (Back)",
+    "Name": "Ink-and-Wash Fan",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9271,
-    "Name": "Polaroid (Pelvis)",
+    "Name": "Instant Camera",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9205,
-    "Name": "Chefknife (Back)",
+    "Name": "CSN Chinese Kitchen Knife",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9099,
-    "Name": "Pingpongpaddle (Back)",
+    "Name": "CSN Ping Pong Paddle",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9033,
-    "Name": "Sunflowerhat (Head)",
+    "Name": "Sunflower Head Decoration",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8964,
-    "Name": "Deliverbag (Back)",
+    "Name": "CSN Messenger Bag",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8928,
-    "Name": "Beveragecan (Pelvis)",
+    "Name": "CSN Energy Drink ",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8862,
-    "Name": "Arcadeconsole (Pelvis)",
+    "Name": "CSN Handheld ",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8809,
-    "Name": "Pendant (Back)",
+    "Name": "CSN Pendant",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8693,
-    "Name": "Mask (Head)",
+    "Name": "CSN Mask",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8644,
-    "Name": "Earplug (Head)",
+    "Name": "CSN Headband",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8556,
-    "Name": "Hipsack",
+    "Name": "CSN-Brand Hip Sack",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8492,
-    "Name": "Backpack",
+    "Name": "CSN Brand Backpack",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8735,
-    "Name": "Spraykit (Pelvis)",
+    "Name": "CSN Spray",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8496,
-    "Name": "Weaponpaint 21rb",
+    "Name": "Red Baron Weapon Paint",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9423,
-    "Name": "Sflaser (S25-3)",
+    "Name": "Ink-and-Wash Dragon Conqueror",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9426,
-    "Name": "Ironfan (S25-3)",
+    "Name": "War Fan Mountainscape",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9425,
-    "Name": "Python (S25-3)",
+    "Name": "Battle Python Mountainscape",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9424,
-    "Name": "M 249ex (S25-3)",
+    "Name": "SKULL-7 Mountainscape",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9281,
-    "Name": "HK 121 (S25-2)",
+    "Name": "Prometheus",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9284,
-    "Name": "Sfsword (S25-2)",
+    "Name": "Beam Sword Universe",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9282,
-    "Name": "Sfsmg (S25-2)",
+    "Name": "Tempest Universe",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9283,
-    "Name": "Vulcanus 1 (S25-2)",
+    "Name": "VULCANUS-1 Universe",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9195,
-    "Name": "Runeblade (S25-1)",
+    "Name": "Ice Cream Blade",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9196,
-    "Name": "Sfgun (S25-1)",
+    "Name": "Blaster Chocolate",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9197,
-    "Name": "Turbulent 1 (S25-1)",
+    "Name": "TURBULENT-1 Chocolate",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9198,
-    "Name": "Spknife (S25-1)",
+    "Name": "Papin Chocolate",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9093,
-    "Name": "P 90 (S24-3)",
+    "Name": "P90 Turtle Rabbit",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9108,
-    "Name": "Balrog 7 (S24-3)",
+    "Name": "BALROG-VII Turtle",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9109,
-    "Name": "Kingcobra (S24-3)",
+    "Name": "King Cobra Turtle",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9110,
-    "Name": "Crow 9 (S24-3)",
+    "Name": "CROW-9 Turtle",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9013,
-    "Name": "Usas 12 (S24-2)",
+    "Name": "USAS-12 Conqueror",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9024,
-    "Name": "Hammer (S24-2)",
+    "Name": "Hammer Valhalla",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9023,
-    "Name": "Skull 2 (S24-2)",
+    "Name": "SKULL-2 Valhalla",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9022,
-    "Name": "MG 3 (S24-2)",
+    "Name": "MG3 Valhalla",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8956,
-    "Name": "Laserminigun (S24-1)",
+    "Name": "Rolling Vulcan",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8974,
-    "Name": "Ethereal (S24-1)",
+    "Name": "Ethereal Hero",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8975,
-    "Name": "Crow 1 (S24-1)",
+    "Name": "CROW-1 Hero",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8976,
-    "Name": "Nataknife (S24-1)",
+    "Name": "Nata Knife Hero",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8913,
-    "Name": "Buffm 249 (S23-3)",
+    "Name": "M249 Ra",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8914,
-    "Name": "Sfsniper (S23-3)",
+    "Name": "Thunderbolt Anubis",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8915,
-    "Name": "Sapientia (S23-3)",
+    "Name": "Sapientia Anubis",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8916,
-    "Name": "Katanad (S23-3)",
+    "Name": "Dual Katana Anubis",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8850,
-    "Name": "Buffaug (S23-2)",
+    "Name": "AUG Guardians",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8847,
-    "Name": "SL 8 (S23-2)",
+    "Name": "Queen's SL8",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8848,
-    "Name": "Dfpistol (S23-2)",
+    "Name": "Queen's Special Duck Foot Gun",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8849,
-    "Name": "Tomahawk (S23-2)",
+    "Name": "Queen's Tomahawk",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8780,
-    "Name": "Sfsmg (S23-1)",
+    "Name": "Laser Storm",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8781,
-    "Name": "Sfmg (S23-1)",
+    "Name": "Avalanche TECH",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8782,
-    "Name": "Dartpistol (S23-1)",
+    "Name": "Dart Pistol TECH",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8783,
-    "Name": "Crowbarcraft (S23-1)",
+    "Name": "Crowbar Maverick TECH",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8717,
-    "Name": "Janus 7 (S22-3)",
+    "Name": "Ancient Keeper",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8719,
-    "Name": "Dragonsword (S22-3)",
+    "Name": "Ancient Berserker",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8718,
-    "Name": "Bufffiveseven (S22-3)",
+    "Name": "Ancient Bringer",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8669,
-    "Name": "Sfpistol (S22-2)",
+    "Name": "Star Tail",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8670,
-    "Name": "Sfsword (S22-2)",
+    "Name": "Starlight Sword",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8668,
-    "Name": "Lunarcannon (S22-2)",
+    "Name": "Luna Cannon",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8633,
-    "Name": "Waterpistolma (S22-1)",
+    "Name": "Pierrot Chameleon Gun",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8635,
-    "Name": "Crossbowex 21mc (S22-1)",
+    "Name": "Pierrot Magic Bow",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8634,
-    "Name": "Holyswordmb (S22-1)",
+    "Name": "Pierrot Blessing Sword",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8505,
-    "Name": "Lockongunmd (S21-2)",
+    "Name": "Elemental Tracker",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8539,
-    "Name": "Cannonexmd (S21-3)",
+    "Name": "Gran Bird Cannon",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 8582,
-    "Name": "Janusd (S21-4)",
+    "Name": "Mecha Dino MK-4",
     "Price": 30,
     "Kind": "Weapon"
    },
    {
     "ItemID": 9422,
-    "Name": "Psycho (S25-3)",
+    "Name": "Sir Psycho Zombie (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9280,
-    "Name": "Resiskin (S25-2)",
+    "Name": "Alien Queen Venom Sting (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9194,
-    "Name": "Normal (S25-1)",
+    "Name": "Patissier Normal Zombie (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9103,
-    "Name": "Speedskin (S24-3)",
+    "Name": "Space Rabbit Light Zombie (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 9021,
-    "Name": "Deimos (S24-2)",
+    "Name": "Viking Deimos (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8973,
-    "Name": "Aksha (S24-1)",
+    "Name": "Monstrous Villain Aksha (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8925,
-    "Name": "Normal (S23-3)",
+    "Name": "Anubis Guard Normal Zombie (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8840,
-    "Name": "Witchskin (S23-2)",
+    "Name": "Queen of Hearts (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8808,
-    "Name": "Normal (S23-1)",
+    "Name": "Cyborg Normal Zombie (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
@@ -2063,37 +2063,37 @@
    },
    {
     "ItemID": 8506,
-    "Name": "Deimosskin (S21-2)",
+    "Name": "Orc Warrior Deimos (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8507,
-    "Name": "Witchskin (S21-2)",
+    "Name": "Dark Elf Witch Banshee (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8540,
-    "Name": "Deimos 2skin (S21-3)",
+    "Name": "Armored Soldier Ganymede",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8541,
-    "Name": "Boosterzombiskin (S21-3)",
+    "Name": "Clockwork Chaser",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8583,
-    "Name": "Bloterskin (S21-4)",
+    "Name": "Dilopho Blotter (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
    {
     "ItemID": 8584,
-    "Name": "Boomerskin (S21-4)",
+    "Name": "Panoplo Venom Guard (Costume)",
     "Price": 300,
     "Kind": "Costume"
    },
@@ -2113,61 +2113,71 @@
     "ItemID": 935,
     "Name": "M4A1 Shadow Knight",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 936,
     "Name": "AK47 Royal Knight",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 937,
     "Name": "Warhammer Bloodlord",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8456,
     "Name": "Magnum Launcher XII",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8523,
     "Name": "Blue Storm",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8532,
     "Name": "Astra",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8611,
     "Name": "SKULL-T9",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8656,
     "Name": "Whip Sword",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8667,
     "Name": "Laser Ripper",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8702,
     "Name": "Gigantic Drill",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8752,
@@ -2179,7 +2189,8 @@
     "ItemID": 8835,
     "Name": "Tyrant's Mace",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8851,
@@ -2209,7 +2220,8 @@
     "ItemID": 8936,
     "Name": "Photon Launcher",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 8945,
@@ -2221,19 +2233,22 @@
     "ItemID": 9002,
     "Name": "Sylphid",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9045,
     "Name": "Pulse Reactor",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9054,
     "Name": "Windwalker",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9167,
@@ -2245,25 +2260,29 @@
     "ItemID": 9214,
     "Name": "Frost Viper",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9286,
     "Name": "Abyss Repulsor",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9402,
     "Name": "Lycaon",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9506,
     "Name": "Arcane Naberius",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9617,
@@ -2305,13 +2324,15 @@
     "ItemID": 9709,
     "Name": "Luminous Brionac",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9876,
     "Name": "Luminous Brionac LE",
     "Price": 150,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9168,
@@ -2341,25 +2362,29 @@
     "ItemID": 9604,
     "Name": "Hyper Gaebolg Black Dragon",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9605,
     "Name": "Hauteclere Black Dragon",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9606,
     "Name": "Devastator Black Dragon",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 9607,
     "Name": "Demolition Hammer Black Dragon",
     "Price": 120,
-    "Kind": "Weapon"
+    "Kind": "Weapon",
+    "Exclusive": true
    },
    {
     "ItemID": 250,
