@@ -155,12 +155,51 @@ static void ErKeepLimitsAway()
     }
 }
 
+// The zombie modes (8, 9, 14, 20, 29, 45, 54, 58) put the room's limits back at every round: 0x114980b0 (cdecl, the
+// CHalfLifeMultiplay) asks the mode's settings which rounds and minutes it allows (vfunc +0x394) and writes those over
+// ours, and the round restart (0x1141ab20) calls it right before it counts the round and compares. Our push once a
+// second couldn't help: past the room's rounds each restart ended the match instead of starting a round, we took the
+// mark off, it tried again... so the win stayed on screen while the round number went up (#247, #264; Zombie Union
+// isn't in that list, so it worked there). With the option on, the limits go away again before that comparison.
+static const DWORD MP_CLAMP_LIMITS = 0x114980b0;
+static const unsigned char ER_CLAMP_CODE[] = { 0x55, 0x8b, 0xec, 0x56, 0x8b, 0x75, 0x08 };
+typedef void(__cdecl* ErClampFn)(unsigned char* match);
+static ErClampFn g_erClamp;
+
+static void __cdecl ErClampLimits(unsigned char* match)
+{
+    g_erClamp(match);
+    if (!EndlessOn() || !match || !Readable(match, ER_END_FRAGS + 4))
+        return;
+    __try
+    {
+        ErPushLimits(match);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
+static void ErHookClamp()
+{
+    static DWORD doneFor; // (mp.dll's place: once per load)
+    if (doneFor == g_mpDelta)
+        return;
+    doneFor = g_mpDelta;
+    void* original = DetourChecked(MP_CLAMP_LIMITS, ER_CLAMP_CODE, sizeof(ER_CLAMP_CODE), (void*)&ErClampLimits,
+        "endless rounds");
+    if (original)
+        g_erClamp = (ErClampFn)original;
+    Log("endless rounds: the round restart's own limits %s", g_erClamp ? "are kept away" : "couldn't be hooked");
+}
+
 // each frame, with the option on: the limits kept out of reach, and the rules' class gets our GoToIntermission (once
 // per vtable)
 static void EndlessFrame()
 {
     if (!g_mpDelta || !EndlessOn())
         return;
+    ErHookClamp();
     ErKeepLimitsAway();
     unsigned char* rules = *(unsigned char**)(MP_GAMERULES + g_mpDelta);
     if (!rules || !Readable(rules, 4))
