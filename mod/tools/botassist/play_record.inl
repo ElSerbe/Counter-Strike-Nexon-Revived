@@ -294,8 +294,8 @@ static void PlayRecFrame()
         int people = 0, bots = 0;
         for (void* p : players)
             (PrPerson(p) ? people : bots)++;
-        PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"room\",\"people\":%d,\"bots\":%d,\"monsters\":%d,\"navareas\":%d}\n", now, people, bots,
-                (int)monsters.size(), (int)g_nav.areas.size());
+        PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"room\",\"people\":%d,\"bots\":%d,\"monsters\":%d,\"navareas\":%d,\"mesh\":\"%s\"}\n", now, people, bots,
+                (int)monsters.size(), (int)g_nav.areas.size(), FileThere(NavFileOf(CurrentMap())) ? "own" : "shipped");
     }
 
     PwFrame(now, players);
@@ -465,10 +465,20 @@ static void PlayRecFrame()
             unsigned char* pv = Vars(p);
             V3 po = Origin(p);
             int pf = F<int>(pv, EV_FLAGS);
-            char b[200];
-            snprintf(b, sizeof(b), "%s[\"%s\",%d,%.0f,%.0f,%.0f,%.0f,%.0f,\"%s\",%d,%d,%d]", list.empty() ? "" : ",", PrWho(p).c_str(),
+            // last: the order it follows (-1 none) and, while botassist walks it, the point it goes to and where its path ends.
+            // Without them nobody could tell who moved the bots piled up on cs_assault (#200), nor where to
+            BotState* bs = FindBotState(p);
+            char go[96] = "";
+            if (bs && !bs->path.empty() && bs->pathIndex < bs->path.size() && now >= bs->navLastCall && now - bs->navLastCall < 0.5f)
+            {
+                V3 wp = bs->path[bs->pathIndex], end = bs->path.back();
+                snprintf(go, sizeof(go), ",%.0f,%.0f,%.0f,%.0f,%.0f,%.0f", wp.x, wp.y, wp.z, end.x, end.y, end.z);
+            }
+            char b[320];
+            snprintf(b, sizeof(b), "%s[\"%s\",%d,%.0f,%.0f,%.0f,%.0f,%.0f,\"%s\",%d,%d,%d,%d%s]", list.empty() ? "" : ",", PrWho(p).c_str(),
                      TeamOf(p), po.x, po.y, po.z, F<float>(pv, EV_VANGLE + 4), F<float>(pv, EV_HEALTH), PrWeapon(p).c_str(),
-                     F<int>(pv, PR_EV_BUTTON) & 0xffff, (pf & 0x4000) ? 1 : 0, (pf & 0x200) ? 1 : 0);
+                     F<int>(pv, PR_EV_BUTTON) & 0xffff, (pf & 0x4000) ? 1 : 0, (pf & 0x200) ? 1 : 0,
+                     bs && bs->ordered ? (int)bs->order : -1, go);
             list += b;
         }
         if (!list.empty())
