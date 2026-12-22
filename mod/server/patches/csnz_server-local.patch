@@ -20092,7 +20092,7 @@ index ee72a34..61a9799 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..abd3aab 100644
+index ed5fefb..94d3631 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -20104,7 +20104,16 @@ index ed5fefb..abd3aab 100644
  #endif
  
  using namespace std;
-@@ -49,19 +51,59 @@ bool CUserDatabaseSQLite::Init()
+@@ -29,6 +31,8 @@ CUserDatabaseSQLite g_UserDatabase;
+ CUserDatabaseSQLite::CUserDatabaseSQLite()
+ try : CBaseManager(REAL_DATABASE_NAME, true, true), m_Database(OBFUSCATE("UserDatabase.db3"), SQLite::OPEN_READWRITE | SQLite::OPEN_CREATE)
+ {
++	// another program reading the file (a backup, an antivirus) made every write at that moment fail at once: wait for it
++	m_Database.setBusyTimeout(3000);
+ 	m_bInited = false;
+ 	m_pTransaction = NULL;
+ }
+@@ -49,19 +53,59 @@ bool CUserDatabaseSQLite::Init()
  		m_Database.exec(OBFUSCATE("PRAGMA synchronous=OFF"));
  		m_Database.exec(OBFUSCATE("PRAGMA foreign_keys=ON"));
  
@@ -20165,7 +20174,7 @@ index ed5fefb..abd3aab 100644
  // check if tables we need exist, if not create them
  bool CUserDatabaseSQLite::CheckForTables()
  {
-@@ -2085,6 +2127,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+@@ -2085,6 +2129,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
  			if (character.lowFlag & UFLAG_LOW_POINTS)
  			{
  				character.points = statement.getColumn(index++);
@@ -20174,7 +20183,7 @@ index ed5fefb..abd3aab 100644
  			}
  			if (character.lowFlag & UFLAG_LOW_STAT)
  			{
-@@ -2203,6 +2247,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
+@@ -2203,6 +2249,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
  		}
  		if (character.lowFlag & UFLAG_LOW_POINTS)
  		{
@@ -20183,7 +20192,7 @@ index ed5fefb..abd3aab 100644
  			statement.bind(index++, character.points);
  		}
  		if (character.lowFlag & UFLAG_LOW_STAT)
-@@ -3010,7 +3056,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
+@@ -3010,7 +3058,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
  {
  	try
  	{
@@ -20192,7 +20201,7 @@ index ed5fefb..abd3aab 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -3702,17 +3748,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
+@@ -3702,17 +3750,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
  		}
  		else
  		{
@@ -20211,7 +20220,7 @@ index ed5fefb..abd3aab 100644
  			{
  				SQLite::Statement query(m_Database, OBFUSCATE("SELECT EXISTS(SELECT 1 FROM UserBanList WHERE userID = ? AND gameName = ? LIMIT 1)"));
  				query.bind(1, userID);
-@@ -4101,6 +4137,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4101,6 +4139,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -20878,7 +20887,7 @@ index ed5fefb..abd3aab 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4894,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4896,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -20887,7 +20896,7 @@ index ed5fefb..abd3aab 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4904,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4906,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -20896,7 +20905,7 @@ index ed5fefb..abd3aab 100644
  			{
  				return 0;
  			}
-@@ -5891,7 +6587,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5891,7 +6589,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  	{
  		// process inventory
  		{
@@ -20906,7 +20915,7 @@ index ed5fefb..abd3aab 100644
  			query.bind(1, curTime);
  
  			while (query.executeStep())
-@@ -5900,19 +6597,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6599,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -20945,7 +20954,7 @@ index ed5fefb..abd3aab 100644
  			}
  
  			query.reset();
-@@ -6437,7 +7143,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7145,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
