@@ -1,0 +1,721 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Windows.Forms;
+
+namespace CsnzLauncher
+{
+    public static partial class Mods
+    {
+        public static IEnumerable<string> GunCarriers => CarrierItems.Keys.Where(k => k != "mp5navy" && k != "grenade");
+
+        // a file for the mod, from wherever it is: its place inside the mod, copied there when it was somewhere else
+        public static string Bring(Mod m, string file, string kind)
+        {
+            var root = Path.GetFullPath(m.Folder) + "\\";
+            file = Path.GetFullPath(file);
+            string own = Regex.Replace(m.Name.ToLowerInvariant(), "[^a-z0-9]+", "").PadRight(1, 'x'), name = Path.GetFileName(file), rel;
+            if (file.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+                rel = file.Substring(root.Length).Replace('\\', '/');
+            else
+            {
+                var bare = Path.GetFileNameWithoutExtension(name);
+                rel = kind == "icon" ? "icons/" + name : kind == "sound" ? "sound/mods/" + own + "/" + name :
+                    kind == "player" ? "models/player/" + bare + "/" + name : name.EndsWith(".spr", StringComparison.OrdinalIgnoreCase) ? "sprites/mods/" + own + "/" + name : "models/mods/" + own + "/" + name;
+                var to = Path.Combine(m.Folder, rel);
+                if (File.Exists(to) && !File.ReadAllBytes(to).SequenceEqual(File.ReadAllBytes(file)))
+                    throw new Exception(Lang.F("The mod already has another file with that name: {0}", rel));
+                Directory.CreateDirectory(Path.GetDirectoryName(to));
+                File.Copy(file, to, true);
+                foreach (var with in new[] { "T", "01", "02", "03" }) // a model's textures and animations, when they're apart
+                {
+                    var more = Path.Combine(Path.GetDirectoryName(file), bare + with + ".mdl");
+                    if (name.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) && File.Exists(more) && !File.Exists(Path.Combine(Path.GetDirectoryName(to), bare + with + ".mdl")))
+                        File.Copy(more, Path.Combine(Path.GetDirectoryName(to), bare + with + ".mdl"));
+                }
+            }
+            return kind == "sound" && rel.StartsWith("sound/", StringComparison.OrdinalIgnoreCase) ? rel.Substring(6) : rel; // (written without it)
+        }
+
+        public static string NewId(string name, IEnumerable<string> taken)
+        {
+            var bare = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_');
+            if (bare.Length == 0)
+                bare = "item";
+            var have = new HashSet<string>(taken.Select(ModId));
+            var id = ModId(bare);
+            for (int i = 2; have.Contains(id); i++)
+                id = ModId(BareId(bare) + i);
+            return id;
+        }
+    }
+
+    // ------------------------------------------------------------ mod.json in a window (#286)
+    // The mod's details, weapons, characters, accessories, pets and maps, each setting in its box. It changes only what's touched
+    // (JsonText.cs): comments and the settings that have no box here stay. What each does: mod\tools\botassist\mods\README.md.
+    class ModEditor : Form
+    {
+        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Json, Modes }
+
+        class Entry
+        {
+            public string Group;  // "" the mod itself
+            public object[] Path;
+            public string Name;   // null: the group's name
+        }
+
+        static readonly (string Key, string Title)[] Groups =
+            { ("weapons", "Weapons"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("maps", "Maps") };
+        // (their names in the game's menus)
+        static readonly (int Id, string Name)[] ModeNames =
+        {
+            (0, "Original"), (1, "Deathmatch"), (2, "Team Deathmatch"), (3, "Original (bots)"), (4, "Deathmatch (bots)"), (5, "Team Deathmatch (bots)"), (8, "Zombie"),
+            (9, "Zombie 2: Mutation"), (14, "Zombie 3: Hero"), (45, "Zombie Z"), (54, "Zombie Evolution"), (58, "Zombie 3 Classic"), (22, "Gun Deathmatch"), (31, "Fight Yard"),
+            (57, "Super Soldier"), (15, "Zombie Scenario"), (17, "Human Scenario"), (12, "Challenge"), (16, "Soccer"), (20, "Zombie Escape"), (37, "Hide and Seek"),
+        };
+
+        // what a new one starts as: made with files the game has, so it works at once
+        static readonly (string Text, string Group, string Json)[] News =
+        {
+            ("Gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"ak47\",\n  \"viewModel\": \"models/v_ak47.mdl\",\n  \"gun\": { \"damage\": 1, \"rate\": 1, \"recoil\": 1, \"magazine\": 30 }\n}"),
+            ("Laser gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"deagle\",\n  \"viewModel\": \"models/v_deagle.mdl\",\n  \"gun\": { \"magazine\": 20 },\n  \"shot\": { \"type\": \"beam\", \"damage\": 45, \"rate\": 0.22, \"color\": [60, 220, 255], \"sounds\": [\"weapons/sflaser-1.wav\"] }\n}"),
+            ("Rocket launcher", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"m249\",\n  \"viewModel\": \"models/v_rpg7.mdl\",\n  \"playerModel\": \"models/p_rpg7.mdl\",\n  \"gun\": { \"magazine\": 1, \"reloadTime\": 2.2 },\n  \"shot\": { \"type\": \"projectile\", \"model\": \"models/rpg7_rocket.mdl\", \"damage\": 320, \"radius\": 220, \"speed\": 1400, \"trail\": true, \"sounds\": [\"weapons/rpg7-1.wav\"] }\n}"),
+            ("Flamethrower", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"p90\",\n  \"viewModel\": \"models/v_flamethrower.mdl\",\n  \"playerModel\": \"models/p_flamethrower.mdl\",\n  \"gun\": { \"magazine\": 100 },\n  \"shot\": { \"type\": \"flame\", \"damage\": 9, \"rate\": 0.09, \"range\": 380, \"spread\": 14, \"sounds\": [\"weapons/flamegun-1.wav\"], \"endSounds\": [\"weapons/flamegun-2.wav\"] }\n}"),
+            ("Grenade", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"hegrenade\",\n  \"viewModel\": \"models/v_hegrenade.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"models/w_hegrenade.mdl\", \"damage\": 100, \"radius\": 200, \"gravity\": 0.8, \"bounce\": 0.45, \"fuse\": 1.6 }\n}"),
+            ("Knife", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"knife\",\n  \"carrierItem\": 161,\n  \"viewModel\": \"models/v_knife.mdl\",\n  \"playerModel\": \"models/p_knife.mdl\",\n  \"primary\": {\n    \"type\": \"melee\",\n    \"damage\": 50,\n    \"range\": 80,\n    \"moves\": [ { \"animation\": 1, \"duration\": 0.5, \"hits\": [0.15] }, { \"animation\": 2, \"duration\": 0.5, \"hits\": [0.15] } ]\n  }\n}"),
+            ("Character", "characters", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/player/joker/joker.mdl\" }"),
+            ("Accessory", "accessories", "{ \"id\": ID, \"name\": NAME, \"place\": \"head\", \"model\": \"models/costume/pumpkin_head.mdl\", \"offset\": [0, 0, 12] }"),
+            ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
+        };
+
+        readonly Mods.Mod mod;
+        readonly Logger log;
+        readonly string file;
+        readonly JsonText doc;
+        string saved;
+        readonly ListBox list = new ListBox { Bounds = new Rectangle(16, 16, 250, 520), BorderStyle = BorderStyle.None, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26 };
+        readonly Panel page = new Panel { AutoScroll = true, Bounds = new Rectangle(276, 16, 668, 602), BackColor = Theme.Field };
+        readonly Dictionary<string, string> wrong = new Dictionary<string, string>(); // the boxes that can't be read, and whose they are
+        readonly FlatButton copy, remove;
+        readonly ToolTip tips = new ToolTip { AutoPopDelay = 30000, InitialDelay = 300 };
+        bool filling;
+        int top;
+        Panel body; // what the page has in it
+
+        ModEditor(Mods.Mod mod, Logger log)
+        {
+            this.mod = mod;
+            this.log = log;
+            file = Mods.InfoFile(mod);
+            saved = File.ReadAllText(file, Encoding.UTF8);
+            doc = new JsonText(saved);
+            if (doc.Root.Kind != '{')
+                throw new FormatException(Lang.F("There's a mistake in the text, in line {0}.", 1));
+
+            Text = Lang.T("Edit the mod") + ": " + mod.Name;
+            BackColor = Theme.Panel;
+            ForeColor = Theme.Text;
+            Font = Theme.UiFont(14);
+            FormBorderStyle = FormBorderStyle.FixedDialog;
+            MaximizeBox = MinimizeBox = false;
+            StartPosition = FormStartPosition.CenterParent;
+            ClientSize = new Size(960, 674);
+            Theme.Dark(list);
+            list.DrawItem += DrawEntry;
+            list.SelectedIndexChanged += (s, e) => { if (!filling) Open(); };
+            foreach (var c in new Control[] { list, page })
+                ModsForm.Dark(c);
+            Controls.AddRange(new Control[] { list, page });
+
+            FlatButton Button(string text, Rectangle at, Action click, bool primary = false)
+            {
+                var b = new FlatButton { Text = Lang.T(text), Primary = primary, Font = Theme.Display(15), Bounds = at };
+                b.Click += (s, e) => click();
+                Controls.Add(b);
+                return b;
+            }
+            var add = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), Font = Font };
+            foreach (var n in News)
+                add.Items.Add(Lang.T(n.Text), null, (s, e) => New(n.Group, n.Text, n.Json));
+            FlatButton plus = null;
+            plus = Button("Add...", new Rectangle(16, 544, 250, 34), () => add.Show(plus, new Point(0, plus.Height)), true);
+            copy = Button("Duplicate", new Rectangle(16, 584, 121, 34), Duplicate);
+            remove = Button("Delete", new Rectangle(145, 584, 121, 34), Delete);
+            Button("Guide", new Rectangle(16, 628, 121, 34), () => Try(() => Process.Start("notepad.exe", "\"" + Path.Combine(Paths.Mod, "tools", "botassist", "mods", "README.md") + "\"")));
+            Button("Open as text", new Rectangle(145, 628, 162, 34), AsText);
+            Button("Save", new Rectangle(652, 628, 142, 34), () => { if (Save()) Close(); }, true);
+            Button("Cancel", new Rectangle(802, 628, 142, 34), Close);
+            FormClosing += (s, e) =>
+            {
+                if (doc.Text == saved && wrong.Count == 0)
+                    return;
+                var how = DarkBox.Show(this, Lang.T("Save the changes?"), mod.Name, MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question,
+                    new[] { Lang.T("Save"), Lang.T("Don't save") });
+                e.Cancel = how == DialogResult.Cancel || how == DialogResult.Yes && !Save();
+            };
+            FillList(null);
+        }
+
+        // false: its mod.json can't be read, and it was opened as text
+        public static void Edit(IWin32Window owner, Mods.Mod mod, Logger log)
+        {
+            ModEditor f;
+            try { f = new ModEditor(mod, log); }
+            catch (FormatException ex)
+            {
+                DarkBox.Show(owner, "mod.json: " + ex.Message + "\n\n" + Lang.T("It opens as text to put it right."), mod.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                Process.Start("notepad.exe", "\"" + Mods.InfoFile(mod) + "\"");
+                return;
+            }
+            using (f)
+                f.ShowDialog(owner);
+        }
+
+        void Try(Action a)
+        {
+            try { a(); }
+            catch (Exception ex) { log(ex.Message); DarkBox.Show(this, ex.Message, mod.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning); }
+        }
+
+        bool Save()
+        {
+            page.Focus(); // (the box being written in)
+            if (wrong.Count > 0)
+            {
+                DarkBox.Show(this, Lang.T("These boxes have something that can't be used:") + "\n\n" + string.Join("\n", wrong.Values.Distinct()), mod.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return false;
+            }
+            bool done = false;
+            Try(() =>
+            {
+                if (File.Exists(file) && File.ReadAllText(file, Encoding.UTF8) != saved &&
+                    DarkBox.Show(this, Lang.T("mod.json was changed by another program meanwhile. Replace it with what's here?"), mod.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                    return;
+                var fresh = file + ".new";
+                File.WriteAllText(fresh, doc.Text, new UTF8Encoding(false));
+                if (File.Exists(file))
+                    File.Replace(fresh, file, null);
+                else
+                    File.Move(fresh, file);
+                saved = doc.Text;
+                done = true;
+            });
+            return done;
+        }
+
+        void AsText()
+        {
+            if ((doc.Text != saved || wrong.Count > 0) && !Save())
+                return;
+            Try(() => Process.Start("notepad.exe", "\"" + file + "\""));
+            Close();
+        }
+
+        // ---- the list
+        void FillList(object[] choose)
+        {
+            filling = true;
+            list.BeginUpdate();
+            list.Items.Clear();
+            list.Items.Add(new Entry { Group = "", Path = new object[0], Name = Lang.T("The mod") });
+            foreach (var (key, title) in Groups)
+            {
+                var all = new List<Entry>();
+                if (key == "maps")
+                {
+                    var have = doc.Find("maps")?.Kind == '{' ? doc.Find("maps").Items.Select(i => i.Key).ToList() : new List<string>();
+                    all.AddRange(have.Concat(mod.MapNames.Where(n => !have.Contains(n, StringComparer.OrdinalIgnoreCase))).Select(n => new Entry { Group = key, Path = new object[] { key, n }, Name = n }));
+                }
+                else if (doc.Find(key)?.Kind == '[')
+                    for (int i = 0; i < doc.Count(key); i++)
+                        all.Add(new Entry { Group = key, Path = new object[] { key, i }, Name = NameOf(key, i) });
+                if (all.Count == 0)
+                    continue;
+                list.Items.Add(new Entry { Group = key, Name = null });
+                list.Items.AddRange(all.ToArray());
+            }
+            list.EndUpdate();
+            list.SelectedIndex = Math.Max(0, list.Items.Cast<Entry>().ToList().FindIndex(e => e.Path != null && choose != null && e.Path.SequenceEqual(choose)));
+            filling = false;
+            Open();
+        }
+
+        string NameOf(string group, int i) =>
+            doc.Value(group, i, "name") is string n && n.Trim().Length > 0 ? n : doc.Value(group, i, "id") as string ?? "?";
+
+        void DrawEntry(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0)
+                return;
+            var i = (Entry)list.Items[e.Index];
+            bool head = i.Name == null, on = (e.State & DrawItemState.Selected) != 0 && !head;
+            using (var b = new SolidBrush(on ? Theme.AccentDark : Theme.Field))
+                e.Graphics.FillRectangle(b, e.Bounds);
+            var at = new Rectangle(e.Bounds.X + (head || i.Group == "" ? 8 : 20), e.Bounds.Y, e.Bounds.Width - 24, e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, head ? Lang.T(Groups.First(g => g.Key == i.Group).Title) : i.Name, Font, at, head ? Theme.Muted : Theme.Text,
+                TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+        }
+
+        Entry Chosen => list.SelectedItem as Entry;
+
+        void New(string group, string what, string json)
+        {
+            var name = DarkBox.Prompt(this, "Its name in the game:", what, "");
+            if (string.IsNullOrWhiteSpace(name))
+                return;
+            Try(() =>
+            {
+                var id = Mods.NewId(name.Trim(), Ids());
+                doc.Add(json.Replace("ID", MiniJson.Serialize(id)).Replace("NAME", MiniJson.Serialize(name.Trim())), group);
+                FillList(new object[] { group, doc.Count(group) - 1 });
+            });
+        }
+
+        List<string> Ids() => Groups.Where(g => g.Key != "maps" && doc.Find(g.Key)?.Kind == '[')
+            .SelectMany(g => Enumerable.Range(0, doc.Count(g.Key)).Select(i => doc.Value(g.Key, i, "id") as string ?? "")).ToList();
+
+        void Duplicate()
+        {
+            var e = Chosen;
+            if (e?.Path == null || e.Path.Length != 2 || e.Group == "maps")
+                return;
+            Try(() =>
+            {
+                doc.Add(doc.Copy(e.Path), e.Group);
+                int at = doc.Count(e.Group) - 1;
+                var name = e.Name + " 2";
+                doc.Set(MiniJson.Serialize(Mods.NewId(name, Ids())), e.Group, at, "id");
+                doc.Set(MiniJson.Serialize(name), e.Group, at, "name");
+                FillList(new object[] { e.Group, at });
+            });
+        }
+
+        void Delete()
+        {
+            var e = Chosen;
+            if (e?.Path == null || e.Path.Length != 2 ||
+                DarkBox.Show(this, Lang.F("Take {0} out of the mod? Its models and sounds stay in the folder.", e.Name), mod.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            Try(() =>
+            {
+                doc.Remove(e.Path);
+                wrong.Clear();
+                FillList(null);
+            });
+        }
+
+        // ---- the settings of the chosen one
+        void Open()
+        {
+            var e = Chosen;
+            if (e != null && e.Name == null) // a group's name
+            {
+                list.SelectedIndex++;
+                return;
+            }
+            copy.Enabled = e != null && e.Group != "" && e.Group != "maps";
+            remove.Enabled = e != null && e.Group != "" && (e.Group != "maps" || doc.Find(e.Path) != null);
+            page.SuspendLayout();
+            var at = page.Tag == e ? page.AutoScrollPosition : Point.Empty;
+            page.Tag = e;
+            page.AutoScrollPosition = Point.Empty;
+            // (made apart and put in at once: box by box, a page took most of a second)
+            tips.RemoveAll();
+            var old = body;
+            body = new Panel { Width = Left + Wide + 4, BackColor = page.BackColor };
+            top = 12;
+            half = false;
+            if (e != null)
+                Fields(e);
+            Flush();
+            body.Height = top + 12;
+            page.Controls.Add(body);
+            old?.Dispose();
+            page.ResumeLayout();
+            page.AutoScrollPosition = new Point(0, -at.Y);
+        }
+
+        void Fields(Entry e)
+        {
+            object[] P(params object[] more) => e.Path.Concat(more).ToArray();
+            string S(params object[] more) => doc.Value(P(more)) as string ?? "";
+            if (e.Group == "")
+            {
+                Field(Kind.Text, "Name", P("name"), then: null);
+                Field(Kind.Text, "Author", P("author"));
+                Field(Kind.Text, "Version", P("version"));
+                Field(Kind.Text, "Made (year-month-day)", P("created"));
+                Field(Kind.List, "Labels (comma between)", P("tags"));
+                Field(Kind.Lines, "Description", P("description"));
+                return;
+            }
+            if (e.Group == "maps")
+            {
+                Field(Kind.Text, "Name", P("name"));
+                Field(Kind.Lines, "Description", P("description"));
+                Field(Kind.Number, "Players", P("players"));
+                Field(Kind.Modes, "Game modes (none: chosen from the map)", P("modes"));
+                return;
+            }
+            Field(Kind.Text, "Name", P("name"), then: () =>
+            {
+                e.Name = NameOf(e.Group, (int)e.Path[1]);
+                list.Invalidate();
+            });
+            Field(Kind.Text, "Id (don't change it later)", P("id"));
+            Field(Kind.Lines, "Description", P("description"));
+            Field(Kind.Icon, "Picture", P("icon"));
+            if (e.Group == "weapons")
+            {
+                var carrier = S("carrier").ToLowerInvariant();
+                bool knife = carrier == "" || carrier == "knife", grenade = carrier == "hegrenade" || carrier == "grenade";
+                Field(Kind.Choice, "Works like (carrier)", P("carrier"), Mods.GunCarriers.Select(c => (c, c)).ToArray(), then: Again);
+                Field(Kind.List, "Only on these maps", P("maps"));
+                Head("Models");
+                Field(Kind.Model, "In first person", P("viewModel"));
+                Field(Kind.Model, "In others' hands", P("playerModel"));
+                if (knife)
+                {
+                    Head("Attacks");
+                    Field(Kind.Number, "Seconds to take it out", P("drawTime"));
+                    Field(Kind.Json, "Left button", P("primary"));
+                    Field(Kind.Json, "Right button", P("secondary"));
+                    return;
+                }
+                Field(Kind.Model, "On the ground", P("worldModel"));
+                if (!grenade)
+                {
+                    Field(Kind.Sound, "Sounds of its bullets", P("fireSounds"));
+                    bool own = doc.Find(P("shot")) != null;
+                    Head("The gun");
+                    Field(Kind.Number, "Magazine", P("gun", "magazine"));
+                    Field(Kind.Number, "Damage, times", P("gun", "damage"));
+                    Field(Kind.Number, "Damage to zombies, times", P("gun", "zombieDamage"));
+                    Field(Kind.Number, "With weapon balance, times", P("gun", "balancedDamage"));
+                    if (own)
+                        Field(Kind.Number, "Seconds to reload", P("gun", "reloadTime"));
+                    else
+                    {
+                        Field(Kind.Number, "Speed of fire, times", P("gun", "rate"));
+                        Field(Kind.Number, "Recoil, times", P("gun", "recoil"));
+                    }
+                }
+                Shot("Left button", P("shot"), grenade, false);
+                if (!grenade)
+                {
+                    Shot("Right button", P("altShot"), false, true);
+                    Head("Script");
+                    Field(Kind.Json, "When something happens, do this", P("script"));
+                }
+                return;
+            }
+            Field(e.Group == "characters" ? Kind.Player : Kind.Model, "Model", P("model"));
+            if (e.Group == "characters")
+            {
+                Field(Kind.Choice, "Team", P("team"), new[] { ("ct", "Counter-Terrorists"), ("t", "Terrorists") });
+                Field(Kind.Choice, "Hands", P("hands"), new[] { ("male", "A man's"), ("female", "A woman's") });
+            }
+            else
+            {
+                if (e.Group == "accessories")
+                    Field(Kind.Choice, "Place", P("place"), new[] { ("head", "Head"), ("back", "Back"), ("body", "Body") });
+                Field(Kind.Numbers, "Forward, right, up", P("offset"));
+                Field(Kind.Number, "Turned (degrees)", P("yaw"));
+                Field(Kind.Number, "Size", P("scale"));
+            }
+            Field(Kind.Number, "Bots that wear it, of each 100", P("bots"));
+            if (e.Group == "pets")
+            {
+                Field(Kind.Number, "Speed", P("speed"));
+                Field(Kind.Number, "Distance to its owner", P("distance"));
+                Field(Kind.Yes, "It flies", P("fly"));
+                Field(Kind.Text, "Animation standing", P("idle"));
+                Field(Kind.Text, "Animation walking", P("walk"));
+                Shot("What it fires", P("shot"), false, false);
+                if (doc.Find(P("shot")) != null)
+                    Field(Kind.Number, "Fires at enemies this near", P("range"));
+            }
+        }
+
+        // what a button fires. "": the game's own bullets, or nothing
+        void Shot(string title, object[] path, bool grenade, bool alt)
+        {
+            object[] P(params object[] more) => path.Concat(more).ToArray();
+            Head(title);
+            var type = (doc.Value(P("type")) as string ?? (doc.Find(path)?.Kind == '{' ? "projectile" : "")).ToLowerInvariant(); // (the game's reader takes it so too)
+            var kinds = grenade ? new[] { ("projectile", "Something that flies and explodes") } :
+                new[] { ("projectile", "Something that flies and explodes"), ("beam", "A beam or pellets"), ("flame", "Flames") };
+            Field(Kind.Choice, "It fires", P("type"), kinds, then: () =>
+            {
+                if (doc.Find(P("type")) == null) // nothing of its own any more
+                    doc.Remove(path);
+                Again();
+            }, fallback: type, none: path[0] as string == "pets" ? "Nothing" : "The weapon's own");
+            if (type == "")
+                return;
+            Field(Kind.Number, "Damage", P("damage"));
+            Field(Kind.Number, "Damage to zombies", P("zombieDamage"));
+            Field(Kind.Number, "With weapon balance", P("balancedDamage"));
+            if (!grenade)
+            {
+                Field(Kind.Number, "Seconds between shots", P("rate"));
+                Field(Kind.Number, "How many at once", P("count"));
+                Field(Kind.Number, "Spread (degrees)", P("spread"));
+                Field(Kind.Number, "Kick of the view", P("kick"));
+                Field(Kind.Number, "Bullets it takes", P("ammo"));
+                if (alt)
+                    Field(Kind.Number, "Rounds of its own", P("rounds"));
+                Field(Kind.Yes, "Goes on while the button is held", P("automatic"), yes: true);
+            }
+            if (type == "projectile")
+            {
+                Field(Kind.Number, "Radius of the blast", P("radius"));
+                Field(Kind.Number, "Size of the fireball", P("explosion"));
+                Field(Kind.Number, "Seconds until it explodes", P("fuse"));
+                if (!grenade)
+                {
+                    Field(Kind.Number, "Speed", P("speed"));
+                    Field(Kind.Number, "Speed upwards", P("lift"));
+                }
+                Field(Kind.Number, "Gravity (0 to 1)", P("gravity"));
+                Field(Kind.Number, "Bounce (0 to 1)", P("bounce"));
+                Field(Kind.Number, "Follows enemies (0 to 10)", P("homing"));
+                Field(Kind.Number, "Goes off near an enemy", P("proximity"));
+                Field(Kind.Number, "Size", P("scale"));
+                Field(Kind.Number, "Spin", P("spin"));
+                Field(Kind.Yes, "Stays where it lands", P("stick"));
+                Field(Kind.Yes, "Leaves a trail", P("trail"));
+            }
+            else
+            {
+                Field(Kind.Number, "Range", P("range"));
+                if (type == "beam")
+                {
+                    Field(Kind.Number, "Enemies it goes through", P("pierce"));
+                    Field(Kind.Number, "Radius of the blast", P("radius"));
+                    Field(Kind.Yes, "It's seen", P("visible"), yes: true);
+                }
+            }
+            Field(Kind.Number, "Pushes enemies", P("push"));
+            Field(Kind.Number, "Pushes them up", P("up"));
+            Field(Kind.Number, "Burns: damage", P("burn", "damage"));
+            Field(Kind.Number, "Burns: seconds", P("burn", "seconds"));
+            Field(Kind.Number, "Slows: to this speed", P("slow", "speed"));
+            Field(Kind.Number, "Slows: seconds", P("slow", "seconds"));
+            if (type != "flame")
+                Field(Kind.Numbers, "Colour: red, green, blue", P("color"));
+            if (type == "projectile")
+                Field(Kind.Model, "Model", P("model"));
+            if (!grenade)
+                Field(Kind.Sound, "Sounds", P("sounds"));
+            if (type == "flame")
+                Field(Kind.Sound, "Sounds when it ends", P("endSounds"));
+            if (type == "projectile")
+            {
+                Field(Kind.Sound, "Sounds of the blast", P("explodeSounds"));
+                Field(Kind.Sound, "Sounds of its bounces", P("bounceSounds"));
+                Field(Kind.Json, "Bursts into", P("split"));
+            }
+        }
+
+        // the page again, once the box that asked is done
+        void Again() => BeginInvoke(new Action(() => { if (!IsDisposed) Open(); }));
+
+        // ---- the boxes
+        const int Left = 16, Wide = 616, Half = 300;
+        bool half; // the next short one goes on the right
+
+        void Flush()
+        {
+            if (half)
+                top += 36;
+            half = false;
+        }
+
+        void Head(string text)
+        {
+            Flush();
+            body.Controls.Add(new Label { Text = Lang.T(text), Font = Theme.Display(18), ForeColor = Theme.Accent, Bounds = new Rectangle(Left, top + 10, Wide, 26), UseMnemonic = false });
+            top += 42;
+        }
+
+        static string Number(object v) => v is string s ? s : Convert.ToString(v, CultureInfo.InvariantCulture);
+
+        static bool Numbers(string text, out string json)
+        {
+            var all = Regex.Split(text.Trim(), @"[\s;,]+");
+            json = "[" + string.Join(", ", all) + "]";
+            return all.Length == 3 && all.All(n => Regex.IsMatch(n, @"\A-?\d{1,6}(\.\d{1,4})?\z"));
+        }
+
+        void Field(Kind kind, string label, object[] path, (string Value, string Text)[] choices = null, Action then = null, bool yes = false, string none = "", string fallback = "")
+        {
+            var now = doc.Value(path);
+            var key = string.Join("/", path);
+            label = Lang.T(label);
+            bool small = kind == Kind.Number || kind == Kind.Yes;
+            if (!small)
+                Flush();
+            int x = small && half ? Left + Wide - Half : Left, height = kind == Kind.Lines ? 66 : kind == Kind.Json ? 130 : kind == Kind.Modes ? 200 : 28;
+            bool under = kind == Kind.Json || kind == Kind.Modes; // its name above it
+
+            void Put(string json) // null: not set, the game's own
+            {
+                if (json == null)
+                    doc.Remove(path);
+                else
+                    doc.Set(json, path);
+                wrong.Remove(key);
+                then?.Invoke();
+            }
+
+            if (kind == Kind.Yes)
+            {
+                var t = new Toggle { Text = label, Checked = now is bool b ? b : yes, Bounds = new Rectangle(x, top + 2, Half, 28) };
+                t.CheckedChanged += (s, e) => Try(() => Put(t.Checked ? "true" : "false"));
+                body.Controls.Add(t);
+                Next();
+                return;
+            }
+
+            int name = small ? 206 : under ? Wide : 206;
+            var l = new Label { Text = label, ForeColor = Theme.Muted, Bounds = new Rectangle(x, top + 4, name, 24), UseMnemonic = false };
+            body.Controls.Add(l);
+            if (TextRenderer.MeasureText(label, l.Font).Width > name)
+            {
+                l.AutoEllipsis = true;
+                tips.SetToolTip(l, label);
+            }
+            var at = under ? new Rectangle(Left, top + 28, Wide, height) : new Rectangle(x + name + 4, top, small ? Half - name - 4 : Wide - name - 4, height);
+
+            if (kind == Kind.Choice)
+            {
+                var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Panel, ForeColor = Theme.Text, Bounds = at, AccessibleName = label };
+                var values = new List<string> { "" };
+                c.Items.Add(none.Length > 0 ? Lang.T(none) : "-");
+                foreach (var (value, text) in choices)
+                {
+                    values.Add(value);
+                    c.Items.Add(Lang.T(text));
+                }
+                var have = now as string ?? fallback;
+                if (!values.Contains(have, StringComparer.OrdinalIgnoreCase))
+                {
+                    values.Add(have);
+                    c.Items.Add(have);
+                }
+                c.SelectedIndex = values.FindIndex(v => v.Equals(have, StringComparison.OrdinalIgnoreCase));
+                c.SelectedIndexChanged += (s, e) => Try(() => Put(c.SelectedIndex == 0 ? null : MiniJson.Serialize(values[c.SelectedIndex])));
+                c.MouseWheel += (s, e) => ((HandledMouseEventArgs)e).Handled = !c.DroppedDown; // (the page rolls, the choice stays)
+                body.Controls.Add(c);
+                Next();
+                return;
+            }
+
+            if (kind == Kind.Modes)
+            {
+                var c = new CheckedListBox { Bounds = at, CheckOnClick = true, MultiColumn = true, ColumnWidth = 196, IntegralHeight = false, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Text, AccessibleName = label };
+                var on = (now as List<object> ?? new List<object>()).Select(v => { try { return Convert.ToInt32(v); } catch { return -1; } }).ToList();
+                foreach (var m in ModeNames)
+                    c.Items.Add(m.Name, on.Contains(m.Id));
+                var others = on.Where(i => i >= 0 && ModeNames.All(m => m.Id != i)).ToList(); // (one that's not here stays)
+                c.ItemCheck += (s, e) => BeginInvoke(new Action(() => Try(() =>
+                {
+                    var ids = c.CheckedIndices.Cast<int>().Select(i => ModeNames[i].Id).Concat(others).ToList();
+                    Put(ids.Count == 0 ? null : "[" + string.Join(", ", ids) + "]");
+                })));
+                body.Controls.Add(c);
+                Next();
+                return;
+            }
+
+            bool pick = kind == Kind.Model || kind == Kind.Player || kind == Kind.Sound || kind == Kind.Icon, listed = kind == Kind.List || kind == Kind.Sound;
+            var box = new TextBox { Bounds = at, BackColor = Theme.Panel, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, AccessibleName = label };
+            if (pick)
+                box.Width -= 40;
+            if (kind == Kind.Lines || kind == Kind.Json)
+            {
+                box.Multiline = true;
+                box.Height = height;
+                box.ScrollBars = ScrollBars.Vertical;
+            }
+            if (kind == Kind.Json)
+            {
+                box.Font = new Font("Consolas", 9.5f);
+                box.AcceptsReturn = box.AcceptsTab = true;
+                box.WordWrap = false;
+                box.ScrollBars = ScrollBars.Both;
+                ModsForm.Dark(box);
+            }
+            box.Text = kind == Kind.Json ? (doc.Copy(path) ?? "").Replace("\n", "\r\n") : now is List<object> items ? string.Join(", ", items.Select(Number)) :
+                now == null || now is Dictionary<string, object> ? "" : Number(now).Replace("\r\n", "\n").Replace("\n", "\r\n");
+            box.TextChanged += (s, e) =>
+            {
+                var text = box.Text.Trim();
+                string json = null;
+                bool ok = true;
+                if (text.Length == 0)
+                    ok = !(path.Last() as string == "id");
+                else if (kind == Kind.Number)
+                {
+                    json = text.Replace(',', '.');
+                    ok = Regex.IsMatch(json, @"\A-?\d{1,7}(\.\d{1,4})?\z");
+                }
+                else if (kind == Kind.Numbers)
+                    ok = Numbers(text, out json);
+                else if (kind == Kind.Json)
+                    json = text.Replace("\r\n", "\n");
+                else if (listed)
+                    json = "[" + string.Join(", ", text.Split(',').Select(t => t.Trim()).Where(t => t.Length > 0).Select(t => MiniJson.Serialize(t))) + "]";
+                else
+                    json = MiniJson.Serialize(text.Replace("\r\n", "\n"));
+                try
+                {
+                    if (ok)
+                        Put(json);
+                }
+                catch (FormatException) { ok = false; }
+                if (!ok)
+                    wrong[key] = (Chosen?.Name ?? "") + ": " + label;
+                box.ForeColor = ok ? Theme.Text : Theme.Bad;
+            };
+            body.Controls.Add(box);
+            if (pick)
+            {
+                var b = new FlatButton { Text = "...", Font = Theme.Display(15), Bounds = new Rectangle(at.Right - 34, top, 34, 28), AccessibleName = label };
+                b.Click += (s, e) => Pick(kind, box);
+                body.Controls.Add(b);
+            }
+            Next();
+
+            void Next()
+            {
+                if (small && !half)
+                {
+                    half = true;
+                    return;
+                }
+                half = false;
+                top += under ? height + 38 : height + 8;
+            }
+        }
+
+        void Pick(Kind kind, TextBox box)
+        {
+            var filter = kind == Kind.Icon ? "PNG, JPG|*.png;*.jpg;*.jpeg" : kind == Kind.Sound ? "WAV|*.wav" : kind == Kind.Player ? "MDL|*.mdl" : "MDL, SPR|*.mdl;*.spr";
+            using (var d = new OpenFileDialog { Filter = filter, InitialDirectory = mod.Folder, Multiselect = kind == Kind.Sound })
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    Try(() =>
+                    {
+                        var all = d.FileNames.Select(f => Mods.Bring(mod, f, kind == Kind.Icon ? "icon" : kind == Kind.Sound ? "sound" : kind == Kind.Player ? "player" : "model")).ToList();
+                        box.Text = string.Join(", ", all);
+                    });
+        }
+    }
+}

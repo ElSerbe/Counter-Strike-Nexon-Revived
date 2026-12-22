@@ -124,7 +124,7 @@ namespace CsnzLauncher
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, string l);
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr window, string app, string ids);
-        static void Dark(Control c) => c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
+        internal static void Dark(Control c) => c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };
 
         static ComboBox Choice(int x, int width) => new ComboBox
         {
@@ -501,7 +501,7 @@ namespace CsnzLauncher
                 if (i.Got == null) // the player's own
                 {
                     buttons.Add(("Share...", () => Share(i.Mod), false));
-                    buttons.Add(("Edit details", () => Try(() => Process.Start("notepad.exe", "\"" + Mods.InfoFile(i.Mod) + "\"")), false));
+                    buttons.Add(("Edit details", () => Edit(i.Mod), false));
                     buttons.Add(("Choose an icon...", () => PickIcon(i.Mod), false));
                 }
                 buttons.Add(("Delete", () => Delete(i), false));
@@ -563,6 +563,13 @@ namespace CsnzLauncher
             if (DarkBox.Show(this, Lang.F("Delete {0}? Its folder goes to the Recycle Bin.", i.Name), Lang.T("Mods"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
             Try(() => Mods.Delete(i.Mod));
+            Fill();
+        }
+
+        void Edit(Mods.Mod m)
+        {
+            Try(() => ModEditor.Edit(this, m, log));
+            shown = null;
             Fill();
         }
 

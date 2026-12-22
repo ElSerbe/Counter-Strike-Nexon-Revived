@@ -560,6 +560,8 @@ Without ""maps"" the launcher works the options out from the map. The modes' num
   15 Zombie Scenario, 17 Human Scenario, 12 Challenge, 16 Soccer, 20 Zombie Escape, 37 Hide and Seek: maps made for them
 How to make maps, for every mode: launcher > Map Editor > Guide.
 
+To change all of this in a window: launcher > Mods, choose the mod, Edit details.
+
 Weapons of any kind (guns, rockets, lasers, flames, grenades, knives), characters, accessories and pets go in
 mod.json too. They are items of the game: in your inventory, in the weapon sets and in the buy menu. The mod ""Examples""
 here has one of each, with notes: turn it on and press Play. Everything is explained in mod\tools\botassist\mods\README.md, in the launcher's folder.

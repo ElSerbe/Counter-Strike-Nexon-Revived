@@ -374,6 +374,7 @@ namespace SteamBridge
                 if (l != null && l.Confirmed && l.Remote != null)
                 {
                     SendDirect(l, 3, msg, msg.Length);
+                    l.LastMatchOut = DateTime.UtcNow;
                     directOut++;
                     return true;
                 }
@@ -429,9 +430,11 @@ namespace SteamBridge
             public IPEndPoint Remote;
             public bool Confirmed;
             public DateTime PunchUntil, NextProbe, LastRecv, LastKeepAlive, NextOffer, WantedUntil;
-            public int Tries;
-            public bool LostLogged;
+            public DateTime LastMatchOut, LastMatchIn, NextPing; // match packets over this link, and the asking when it goes quiet
+            public int Tries, Pings;
+            public bool LostLogged, QuietLogged;
         }
+        const double QuietAfter = 2; // seconds
         readonly Dictionary<ulong, Link> links = new Dictionary<ulong, Link>();
         readonly Dictionary<ulong, Link> byKey = new Dictionary<ulong, Link>();
         public Func<ulong, string> NameOf = id => id.ToString();
@@ -559,14 +562,21 @@ namespace SteamBridge
             {
                 if (!byKey.TryGetValue(key, out l))
                     return;
+                bool quiet = (DateTime.UtcNow - l.LastRecv).TotalSeconds > QuietAfter;
                 l.LastRecv = DateTime.UtcNow;
                 l.LostLogged = false;
+                l.Pings = 0;
+                if (kind == 3)
+                {
+                    l.LastMatchIn = l.LastRecv;
+                    l.QuietLogged = false;
+                }
                 if (kind == 1)
                     SendDirect(l, 2, null, 0, src);
                 else if (kind == 2 || kind == 3)
                 {
                     bool was = l.Confirmed;
-                    if (!l.Confirmed || (l.Remote != null && !l.Remote.Equals(src) && kind == 3))
+                    if (!l.Confirmed || (l.Remote != null && !l.Remote.Equals(src) && (kind == 3 || quiet)))
                         l.Remote = src;
                     l.Confirmed = true;
                     if (!was)
@@ -847,7 +857,24 @@ namespace SteamBridge
                 }
                 if (l.Confirmed)
                 {
-                    if ((now - l.LastRecv).TotalSeconds > 30)
+                    // in a match packets come all the time: a link that goes quiet is asked twice a second, and with no answer
+                    // the relay takes over at once. (It kept a dead link for 30 seconds, longer than the game waits, #280)
+                    bool playing = (now - l.LastMatchOut).TotalSeconds < 2;
+                    double silent = (now - l.LastRecv).TotalSeconds;
+                    if (playing && silent > QuietAfter && now >= l.NextPing)
+                    {
+                        l.NextPing = now.AddMilliseconds(500);
+                        l.Pings++;
+                        foreach (var c in l.Cands.Concat(new[] { l.Remote }).Where(c => c != null).Distinct().ToList())
+                            SendDirect(l, 1, null, 0, c);
+                    }
+                    // (for the reports: the connection is fine and it's their game that stopped)
+                    if (playing && !l.QuietLogged && silent < 3 && l.LastMatchIn != default && (now - l.LastMatchIn).TotalSeconds > 8)
+                    {
+                        l.QuietLogged = true;
+                        log(NameOf(l.Peer) + "'s PC answers, but their game has sent nothing for 8 seconds (it's loading, busy or closed).");
+                    }
+                    if (silent > 30 || (playing && silent > QuietAfter + 5 && l.Pings >= 8))
                     {
                         lock (links)
                         {

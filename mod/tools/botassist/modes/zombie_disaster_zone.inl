@@ -480,13 +480,18 @@ static void ZsrEventsFrame()
 // (0x115158a0, which leaves it up there when that point is inside a ceiling or a wall) and flies straight, through
 // walls, towards where its player stood when it appeared; it hurts only who stands between its feet and its height, so
 // on another floor it never touched anyone (#167). Its think takes its course from the entity (+0xdc, a unit vector)
-// every frame: here it's turned to the nearest living player, and brought to that player's floor when it's close.
+// every frame: here it's turned to a living player, and brought to that player's floor when it's close. It goes after the
+// same one for some seconds and then after another; it never stops on top of someone, it flies on and turns back (#283:
+// after the nearest one only, it went one way, stood still over them and was gone).
 static void ZsrSteerHurricanes()
 {
     static const int HURRICANE_COURSE = 0xdc;
     static const float CLOSE = 500.0f, CLIMB = 24.0f; // per step: ten steps a second
+    static const float CHASE = 7.0f, OVER = 60.0f; // seconds after one player; that near, it keeps its course
+    struct Chase { void* storm; int serial; int prey; float until; };
+    static std::vector<Chase> chases;
     static float next = 0;
-    static int told = 0;
+    static int told = 0, turns = 0;
     float now = Now();
     if (now < next && next - now <= 0.5f)
         return;
@@ -503,23 +508,42 @@ static void ZsrSteerHurricanes()
     {
         unsigned char* ent = (unsigned char*)PrivateOf(s);
         V3 at = Origin(s);
-        void* prey = nullptr;
-        float best = 1e9f;
-        for (void* p : players)
-        {
-            float d = Len2D(Origin(p) - at);
-            if (d < best)
-            {
-                best = d;
-                prey = p;
-            }
-        }
-        if (!ent || !Readable(ent, HURRICANE_COURSE + 12) || !prey)
+        if (!ent || !Readable(ent, HURRICANE_COURSE + 12) || players.empty())
             continue;
+        int serial = ((int*)s)[1]; // (edict_t's serial number)
+        auto c = std::find_if(chases.begin(), chases.end(), [&](const Chase& x) { return x.storm == s; });
+        if (c == chases.end())
+            c = chases.insert(chases.end(), Chase{ s, serial, 0, 0 });
+        else if (c->serial != serial) // another one in its place
+            *c = Chase{ s, serial, 0, 0 };
+        void* prey = nullptr;
+        for (void* p : players)
+            if (SfIndex(p) == c->prey)
+                prey = p;
+        if (!prey || now >= c->until || c->until - now > CHASE + 1.0f)
+        {
+            // the nearest one first, then anyone but the one it was after
+            std::vector<void*> others;
+            for (void* p : players)
+                if (p != prey)
+                    others.push_back(p);
+            if (c->prey && !others.empty())
+                prey = others[rand() % others.size()];
+            else if (!c->prey)
+                prey = *std::min_element(players.begin(), players.end(), [&](void* a, void* b) { return Len2D(Origin(a) - at) < Len2D(Origin(b) - at); });
+            c->prey = SfIndex(prey);
+            c->until = now + CHASE;
+            if (turns++ < 20)
+                Log("ZSRift: a hurricane goes after player %d, %.0f u away (%d alive)", c->prey, Len2D(Origin(prey) - at), (int)players.size());
+        }
+        float best = Len2D(Origin(prey) - at);
         V3 to = Origin(prey) - at;
         float* course = (float*)(ent + HURRICANE_COURSE);
-        course[0] = best > 16.0f ? to.x / best : 0.0f;
-        course[1] = best > 16.0f ? to.y / best : 0.0f;
+        if (best > OVER || (course[0] == 0.0f && course[1] == 0.0f))
+        {
+            course[0] = best > 1.0f ? to.x / best : 1.0f;
+            course[1] = best > 1.0f ? to.y / best : 0.0f;
+        }
         course[2] = 0.0f;
         if (best > CLOSE)
             continue;
