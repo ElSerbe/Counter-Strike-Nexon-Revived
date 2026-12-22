@@ -79,8 +79,8 @@ SKILLS = {
     9: [800, 3, 6, 60, 0.1],
     # 10 Beast (0x10659590): swing damage, radius, push up, push away; stomp damage, seconds between stomps, radius, push up, push away
     10: [800, 140, 150, 500, 1200, 8, 400, 300, 500],
-    # 11 Chicken (0x1065b4e0): seconds between eggs
-    11: [5],
+    # 11 Chicken (0x1065b4e0): seconds between eggs (what one does: modes/all_star_kit.inl)
+    11: [2.5],
     # 12 SoccerBall (0x106668e0): every so many seconds it scores this many points and loses that much health
     12: [5, 1],
     # 13 DrRex (0x1065bad0): tentacles: damage, rows, columns, radius, seconds between uses, row spacing; 6-11 the same for its stronger attack

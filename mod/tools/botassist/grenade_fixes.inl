@@ -18,7 +18,7 @@
 static const DWORD MP_GRENADE_THROW = 0x11050670, MP_HEGRENADE_PRECACHE = 0x110504f0, MP_DETONATE_VXL = 0x11482ee0;
 static const DWORD MP_CREATE_NAMED = 0x113e6830, MP_VT_BARRELBOMB = 0x119705dc, MP_BARREL_KILLED = 0x11479fc0;
 static const DWORD MP_PRECACHE_MODEL = 0x121d3a5c, MP_PRECACHE_SOUND = 0x121d3a60; // mp.dll's engine function pointers
-static const int GREN_HE = 0, GREN_FLAME = 3, GREN_IGNITE = 0x15;
+static const int GREN_HE = 0, GREN_FLAME = 3, GREN_EGG = 0xe, GREN_IGNITE = 0x15;
 static const int EV_OWNER = 0x1bc, EV_SOLID_OFS = 0x11c;
 static const int BARREL_SPAWN_RATIO = 0xbc, BARREL_DAMAGE = 0xc0, BARREL_RANGE = 0xc4, BARREL_BIG_RATIO = 0xc8;
 static const int BARRELS_PER_GRENADE = 5, BARRELS_MAX = 25;
@@ -77,6 +77,8 @@ static void SgPrecache(PrecacheFn model, PrecacheFn sound);    // studio_guns.in
 static void CwPrecache(PrecacheFn model, PrecacheFn sound); // custom_weapons.inl
 static void MaPrecache(PrecacheFn sound); // modes/metal_arena.inl: the robots' sounds
 static void SdPrecache(PrecacheFn model); // modes/sudden_death.inl: the C4
+static void AsPrecache(PrecacheFn model); // modes/all_star.inl: the egg
+static void AsEggLaid(DWORD grenade, DWORD ownerPev);
 static void ZtdPrecache(PrecacheFn model); // modes/zombie_touchdown.inl: the goal
 static GrenadeThrowFn g_grenadeThrow;
 static ThisFn g_heGrenadePrecache, g_detonateVxl;
@@ -119,7 +121,12 @@ static DWORD __cdecl HookedGrenadeThrow(int type, DWORD pev, DWORD sx, DWORD sy,
             return 0; // (the caller doesn't look at it)
     }
     if (type != GREN_IGNITE)
-        return g_grenadeThrow(type, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
+    {
+        DWORD made = g_grenadeThrow(type, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
+        if (type == GREN_EGG)
+            AsEggLaid(made, pev);
+        return made;
+    }
     // Preserve native throw physics; replace only Ignite-10's missing callbacks.
     DWORD grenade = g_grenadeThrow(GREN_HE, pev, sx, sy, sz, vx, vy, vz, time, team, ev, extra);
     if (grenade)
@@ -195,6 +202,7 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         CwPrecache(model, sound);    // the custom weapons of this map (custom_weapons.inl: mods' mod.json)
         MaPrecache(sound);           // Metal Arena's robots' sounds (modes/metal_arena.inl)
         SdPrecache(model);           // Sudden Death's C4 (modes/sudden_death.inl)
+        AsPrecache(model);           // All Star's egg (modes/all_star_kit.inl)
         ZtdPrecache(model);          // Zombie Touchdown's goal (modes/zombie_touchdown.inl)
         g_drumsMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
     }

@@ -119,7 +119,7 @@ static const AsClass AS_CLASSES[AS_CHARACTERS + 1] = {
     { true, 170, IN_ATTACK, 0, 0, 900, 250, 0 },               // 8 Revenant: slash, fire at range
     { false, AS_GUN_RANGE, AS_IN_ATTACK2, 0, 1000, 0, 0, 0 },  // 9 XT-300: machine gun on the right button, 3 rockets
     { true, 170, IN_ATTACK, 0, 0, 400, 0, 0 },                 // 10 Snowbeast: arms, a stomp when close
-    { true, 0, 0, 0, 250, 0, 0, 0 },                           // 11 Chicken: lays a grenade and has to run
+    { true, 0, 0, 0, 250, 0, 0, 2.7f },                        // 11 Chicken: lays a grenade and has to run
     { false, 0, 0, 0, 0, 0, 0, 0 },                            // 12 Soccer ball: scores while it lives, so it hides
     { false, 0, 0, 0, 900, 900, 0, 0 },                        // 13 Dr. Rex: tentacles
     { true, 0, 0, 0, 0, 0, 0, 0 },                             // 14 Mosquito: drinks from whoever is near
@@ -199,6 +199,8 @@ static void AsClaw(unsigned char* pl)
     typedef void(__cdecl * MeleeFn)(void* player, float damage, float radius, float reach, float a, float b, float c);
     ((MeleeFn)(MP_ALLSTAR_MELEE + g_mpDelta))(pl, AS_CLAW_DAMAGE, AS_CLAW_RADIUS, AS_CLAW_REACH, AS_MELEE_HURT_A, AS_MELEE_HURT_B, AS_MELEE_HURT_C);
 }
+
+#include "all_star_kit.inl" // the chicken's eggs, the bots' grenades and C4
 
 static bool AsSomeoneAt(void* e, V3 at)
 {
@@ -282,7 +284,7 @@ static void AsThink(void* e, ZgPlayer& z, BotState& st, unsigned char* pl, float
     float d = Len(at - me);
     bool seen = CanSee(e, eye, g.target);
     V3 goal = at;
-    bool stay = false;
+    bool stay = false, busy = false, facing = false;
     if (seen)
     {
         g.lastSeen = now;
@@ -293,8 +295,9 @@ static void AsThink(void* e, ZgPlayer& z, BotState& st, unsigned char* pl, float
         V3 aim = Center(g.target);
         z.yaw = Approach(z.yaw, YawOf(aim - eye) + (Rnd() - 0.5f) * error, AS_TURN);
         z.pitch += AngleDiff(PitchOf(aim - eye) + (Rnd() - 0.5f) * error, z.pitch) * 0.4f;
-        bool facing = fabsf(AngleDiff(z.yaw, YawOf(aim - eye))) < AS_FIRE_ANGLE + error;
-        if (facing && fights.button && d < fights.reach)
+        facing = fabsf(AngleDiff(z.yaw, YawOf(aim - eye))) < AS_FIRE_ANGLE + error;
+        busy = AsUseKit(e, z, now, character, true, facing, d, buttons, stay);
+        if (facing && !busy && fights.button && d < fights.reach)
         {
             if (now >= z.nextFire)
             {
@@ -304,7 +307,7 @@ static void AsThink(void* e, ZgPlayer& z, BotState& st, unsigned char* pl, float
             }
         }
         bool first = d < fights.attack1Reach, second = d < fights.attack2Reach && d >= fights.attack2From, other = d < fights.secondFrom;
-        if (now >= z.nextSkill && (first || second || other))
+        if (!busy && now >= z.nextSkill && (first || second || other))
         {
             z.nextSkill = now + (fights.skillEvery > 0 ? fights.skillEvery : AS_SKILL_MIN + Rnd() * AS_SKILL_MORE);
             if (other)
@@ -319,7 +322,9 @@ static void AsThink(void* e, ZgPlayer& z, BotState& st, unsigned char* pl, float
         }
         if (now < z.aimUntil)
             buttons |= AS_IN_ATTACK2;
-        if (melee)
+        if (stay)
+            ; // planting
+        else if (melee)
             stay = d < 56.0f;
         else if (d < GDM_CLOSE)
         {
@@ -332,6 +337,8 @@ static void AsThink(void* e, ZgPlayer& z, BotState& st, unsigned char* pl, float
             goal = me + V3{ cosf(around / RAD), sinf(around / RAD), 0 } * 120.0f;
         }
     }
+    else
+        AsUseKit(e, z, now, character, false, false, d, buttons, stay);
     // the ball hides and the chicken runs from its grenade
     bool flee = (character == AS_BALL && seen && d < AS_FLEE_FROM) || (character == AS_CHICKEN && now < z.sprintUntil);
     if (flee)
@@ -426,6 +433,7 @@ static void DriveAllStarPlayer(ZgPlayer& z, float now, float dt)
             z.yaw = F<float>(v, EV_VANGLE + 4);
             z.pitch = 0;
             z.nextSkill = now + AS_SKILL_MIN + Rnd() * AS_SKILL_MORE;
+            AsKitNew(e, now, *(int*)(pl + AS_CHARACTER));
             static int reports = 0;
             if (reports++ < 60)
                 Log("All Star: '%s' spawns as character %d (team %d, health %.0f)", z.name.c_str(), *(int*)(pl + AS_CHARACTER), *(int*)(pl + PLAYER_TEAM), F<float>(v, EV_HEALTH));
@@ -502,6 +510,7 @@ static void AsWatch()
     UpdateZgPlayers();
     float now = Now();
     AsAllPlayers(now);
+    AsEggs(now);
     static void* ladderChecked = nullptr;
     if (ladderChecked != rules)
     {
