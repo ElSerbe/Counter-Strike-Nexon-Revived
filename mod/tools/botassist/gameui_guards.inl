@@ -118,3 +118,63 @@ static void GuardGameUiRandomMap(HMODULE gameUi)
     FlushInstructionCache(GetCurrentProcess(), site, 6);
     Log("GameUI: the random map pick survives a mode with no map for the room's size");
 }
+
+// ---------------------------------------------------------------- GameUI: the second Sonya's Secret Box
+// The game crashed after choosing a card of Sonya's Secret Box (#275, #294, crash dump: a call through text, 0x656d6568, from
+// 0x103362c3). RewardItemPopupMgr keeps every window of cards (CHiddenItemAcceptDlg) in a list (+0xb4 begin, +0xb8 end; pushed at
+// 0x10330630) and never takes one out, not even when it's closed and freed. When the cards' contents come (UMsg 68), 0x10336270 looks
+// for the first window with their reward number (+0x1f8). A box's number is always the same, so from the second box of a session on
+// it could find an old one. Now the freed ones and the older ones with the same number leave the list first: nothing else reads it.
+static const DWORD GAMEUI_CARDS_REVEAL = 0x10336270, GAMEUI_CARDS_VTABLE = 0x108e1434;
+typedef void(__fastcall* CardsRevealFn)(void* mgr, void* edx, void* reward);
+static CardsRevealFn g_cardsRevealTramp = nullptr;
+static DWORD g_cardsVtable = 0;
+
+static int CleanCardWindows(unsigned char* mgr, unsigned char* reward)
+{
+    __try
+    {
+        DWORD** begin = *(DWORD***)(mgr + 0xb4);
+        DWORD**& end = *(DWORD***)(mgr + 0xb8);
+        DWORD number = *(DWORD*)(reward + 0xc);
+        DWORD** newest = nullptr;
+        for (DWORD** w = begin; w < end; w++)
+            if (Readable(*w, 0x1fc) && **w == g_cardsVtable && (*w)[0x1f8 / 4] == number)
+                newest = w;
+        DWORD** to = begin;
+        for (DWORD** w = begin; w < end; w++)
+            if (Readable(*w, 0x1fc) && **w == g_cardsVtable && ((*w)[0x1f8 / 4] != number || w == newest))
+                *to++ = *w;
+        int gone = (int)(end - to);
+        end = to;
+        return gone;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return -1;
+    }
+}
+
+static void __fastcall GuardedCardsReveal(void* mgr, void* edx, void* reward)
+{
+    int gone = CleanCardWindows((unsigned char*)mgr, (unsigned char*)reward);
+    if (gone)
+        Log("GameUI: %d closed windows of cards were still in the list: taken out", gone);
+    if (gone >= 0)
+        g_cardsRevealTramp(mgr, edx, reward);
+}
+
+static void GuardGameUiCards(HMODULE gameUi)
+{
+    unsigned char* fn = (unsigned char*)(GAMEUI_CARDS_REVEAL - 0x10000000 + (DWORD)gameUi);
+    // push ebp; mov ebp, esp; push esi; mov esi, ecx (6 bytes, no relative jumps); mov ecx, [...]
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x56, 0x8b, 0xf1, 0x8b, 0x0d };
+    if (!Readable(fn, sizeof(code)) || memcmp(fn, code, sizeof(code)))
+    {
+        Log("GameUI: unexpected code in the windows of cards: no guard for closed ones");
+        return;
+    }
+    g_cardsVtable = GAMEUI_CARDS_VTABLE - 0x10000000 + (DWORD)gameUi;
+    g_cardsRevealTramp = (CardsRevealFn)DetourCdecl(fn, 6, (void*)GuardedCardsReveal);
+    Log("GameUI: closed windows of cards are forgotten %s", g_cardsRevealTramp ? "(no crash with a second box)" : "(NOT hooked)");
+}

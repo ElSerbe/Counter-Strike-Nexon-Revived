@@ -1190,11 +1190,52 @@ namespace CsnzLauncher
         {
             for (int i = 0; i < 60 && !GameRunning(); i++)
                 Thread.Sleep(1000);
+            ExitCode = null;
+            Process game = null;
+            try
+            {
+                game = Process.GetProcessesByName("cstrike-online").FirstOrDefault();
+                if (game != null && game.Handle == IntPtr.Zero) // (asked for now: it keeps the code for when the game is gone)
+                    game = null;
+            }
+            catch (Exception) { game = null; }
             while (GameRunning())
             {
                 each?.Invoke();
                 Thread.Sleep(1000);
             }
+            try { if (game != null && game.WaitForExit(2000)) ExitCode = game.ExitCode; }
+            catch (Exception) { }
+        }
+        // what the game said to Windows when it ended; null: it couldn't be known
+        public static int? ExitCode;
+
+        // What Windows wrote about the game's crash. Some never reach the game's own crash watch (botassist's crash_watch.inl): when
+        // the memory is damaged (0xC0000374) Windows ends the program at once (#243, #293: no line about it in any log)
+        public static string WindowsCrash(DateTime since)
+        {
+            try
+            {
+                for (int wait = 0; wait < 4; wait++) // (it's written a moment after)
+                {
+                    using (var log = new EventLog("Application"))
+                    {
+                        var all = log.Entries;
+                        for (int i = all.Count - 1; i >= 0 && i > all.Count - 300; i--)
+                        {
+                            var e = all[i];
+                            if (e.TimeGenerated < since)
+                                break;
+                            var s = e.Source == "Application Error" ? e.ReplacementStrings : null;
+                            if (s != null && s.Length > 7 && s[0].StartsWith("cstrike-online", StringComparison.OrdinalIgnoreCase))
+                                return "error 0x" + s[6].ToUpperInvariant().Replace("0X", "") + " in " + s[3] + " at 0x" + s[7].ToLowerInvariant().Replace("0x", "");
+                        }
+                    }
+                    Thread.Sleep(1000);
+                }
+            }
+            catch (Exception) { }
+            return null;
         }
     }
 

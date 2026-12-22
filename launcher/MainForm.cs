@@ -1530,6 +1530,8 @@ namespace CsnzLauncher
                     if (fatal != null)
                         Log("The game stopped with an error: " + fatal);
                     else Log(crashed ? "The game closed unexpectedly (its log doesn't say it closed): a crash." : "The game was closed.");
+                    if (crashed)
+                        Log("Windows says: " + (Runner.WindowsCrash(playStart) ?? "nothing about it") + "; the game's exit code: " + (Runner.ExitCode is int code ? "0x" + code.ToString("X8") : "unknown") + ".");
                     Leftovers.CloseAfterGame(game, Log); // (a helper left over keeps Steam showing the game as running)
                 }
                 finally

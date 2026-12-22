@@ -1536,6 +1536,8 @@ static int g_laddersIdleRetries = 0, g_laddersLinked = 0; // retries that linked
 // a ladder bots keep falling off costs more each time, so another way goes first; it stays a way when it's the only one
 static float LadderFailCost(const NavLadder& l) { return l.fails < 3 ? 0.0f : 500.0f * (l.fails < 8 ? l.fails - 2 : 6); }
 
+static float LadderQueueCost(int ladder, V3 from, float now); // the bots in line ahead of one that starts at `from`
+
 static void BuildLadders()
 {
     float now = Now();
@@ -1785,7 +1787,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             int nb = l.bottom == cur ? l.top : l.top == cur ? l.bottom : -1;
             if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                 continue;
-            float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + LadderFailCost(l) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
+            float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + LadderFailCost(l) + LadderQueueCost((int)li, from, pathNow) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                       PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
             if (c < cost[nb])
             {
@@ -1799,7 +1801,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         LadderExitEdges(cur, cost, [&](int nb, float c, int dir) {
             if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal))
                 return;
-            c += NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) + PvpDeathAreaCost(nb);
+            c += NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) + PvpDeathAreaCost(nb) + LadderQueueCost(g_ladderExits[(dir - 3000) / 2].ladder, from, pathNow);
             if (c < cost[nb])
             {
                 cost[nb] = c;
@@ -8166,6 +8168,19 @@ static float LadderGap(const NavLadder& l, V3 p)
     return sqrtf(dx * dx + dy * dy);
 }
 
+// What the line at a ladder adds to a way over it (FindPath). cs_assault, 15 bots of one team (#200, 2026-12-22): all of them took
+// the ladder to the roof, 8 to 14 stood at its foot for minutes and 19 got up in 510 s
+static float LadderQueueCost(int ladder, V3 from, float now)
+{
+    if (g_ladderQueue.empty())
+        return 0.0f;
+    float mine = LadderGap(g_ladders[ladder], from);
+    int ahead = 0;
+    for (const LadderApproach& a : g_ladderQueue)
+        ahead += a.ladder == ladder && now >= a.at && now - a.at <= 1.0f && a.dist + LADDER_TIE < mine; // (never itself)
+    return LadderLineCost(ahead);
+}
+
 // true: the bot waits this move (fwd/side set)
 static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const float* aim, float& fwd, float& side,
                             unsigned short& buttons, float now)
@@ -10684,6 +10699,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookFarmTabs();
             GuardGameUiImages(ui);
             GuardGameUiRandomMap(ui);
+            GuardGameUiCards(ui);
             GuardGameUiNoMaps(ui); // missing_records.inl
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");

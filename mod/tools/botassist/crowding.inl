@@ -77,12 +77,22 @@ static int LadderAhead(float myDist, long long myKey, const std::vector<LadderOt
 }
 
 // how long a bot waits for its turn before it goes another way: 8 s, and 3 s more for each one ahead of it, at most
-// 20 s (at round start 5 bots wanted one ladder, and the last ones gave up while the line was moving)
-static const float LADDER_WAIT_MIN = 8.0f, LADDER_WAIT_EACH = 3.0f, LADDER_WAIT_CAP = 20.0f;
+// 40 s (at round start 5 bots wanted one ladder, and the last ones gave up while the line was moving; with 20 s, ten at the
+// foot of cs_assault's gave up together, went for it without a turn and pushed each other off it)
+static const float LADDER_WAIT_MIN = 8.0f, LADDER_WAIT_EACH = 3.0f, LADDER_WAIT_CAP = 40.0f;
 static float LadderWaitLimit(int ahead)
 {
     float t = LADDER_WAIT_MIN + LADDER_WAIT_EACH * (float)(ahead > 0 ? ahead : 0);
     return t < LADDER_WAIT_CAP ? t : LADDER_WAIT_CAP;
+}
+
+// a line at a ladder makes the way over it longer: the first one ahead is free, each more is LADDER_LINE_EACH units, so the ones
+// at the back go round when there's another way. It stays a way when it's the only one
+static const float LADDER_LINE_EACH = 400.0f, LADDER_LINE_CAP = 3200.0f;
+static float LadderLineCost(int ahead)
+{
+    float c = LADDER_LINE_EACH * (float)(ahead > 1 ? ahead - 1 : 0);
+    return c < LADDER_LINE_CAP ? c : LADDER_LINE_CAP;
 }
 
 // the place (0 .. places-1) the fewest of taken stand on, the lowest of those
