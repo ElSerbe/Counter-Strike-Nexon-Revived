@@ -251,6 +251,8 @@ The game has a limit of enemies at once: more lines don't always mean more enemi
 
 `skill`, `Killtype` and `propensity` are 0 for soldiers.
 
+**appearance** can also be an enemy of your own, by its id: write it under `enemies` in the mod's `mod.json`, with its model, what it fires and how it ends ([how](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#enemies)). The numbers of this table are the ones it has. A name that's neither the game's nor yours would close the game while the map loads, so the launcher warns about it.
+
 **appearance** for soldiers: `bot_light`, `bot_sniper`, `bot_rocket`, `bot_heavy`, `bot_heavy_boss`. The game's maps also have `comanche` (helicopter), `goliath`, `airbot_drone` and `airbot_osprey`. Those need more tables (`zbs_heli`, `zbs_path_d`, `zbs_abot`), which aren't explained here yet: start without them.
 
 ### 6.6 The routes: zbs_ap and zbs_move

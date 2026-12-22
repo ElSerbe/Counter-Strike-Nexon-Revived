@@ -3984,6 +3984,7 @@ static void MaBotThink(void* bot); // Metal Arena: see modes/metal_arena.inl
 static void MaFriendlyFire(void* bot, unsigned short& buttons); // Metal Arena: see modes/metal_arena.inl
 static bool MaAim(void* bot, float& yaw, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
+static void InstallCustomEnemies(DWORD delta); // custom_enemies.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
@@ -6508,6 +6509,7 @@ static void HookBotManager(DWORD delta)
     InstallAllStarTables(delta);
     BrInstall(delta);
     AotPatchAppearances(delta);
+    InstallCustomEnemies(delta); // (after it: the table is copied)
     AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
@@ -7202,7 +7204,9 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "custom_looks.inl"   // and characters, accessories and pets
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
 #include "mod_paints.inl"     // and paints for the game's own weapons
+static int CeSequence(void* studio, const char* label, int seq);
 #include "modes/attack_on_titan.inl"
+#include "custom_enemies.inl" // the enemies of the mods, for the scenario modes
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
@@ -7551,6 +7555,7 @@ static void HookedStartFrame()
         SafeCgFrame();  // custom_guns.inl: the guns of the mods
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
+        SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
         SafeMpFrame();  // mod_paints.inl: the mods' paints that change the model
         HwPart("weapon fixes");

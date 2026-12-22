@@ -195,8 +195,26 @@ namespace CsnzLauncher
             new Stage("4 5 3", "3 2 1"), new Stage("4 5 6", "4 2 1"), new Stage("4 5 6", "3 3 1"), new Stage("4 5 6", "3 3 2", 7),
         };
 
+        // every monster the game has a look for (mp.dll's tables), by the name "appearance" uses
+        public static readonly string[] Monsters = (
+            "bot_heavy bot_light bot_sniper bot_rocket comanche airbot_drone airbot_hmissile airbot_osprey bot_heavy_boss goliath zombi_host zombi_origin speed_zombi_host " +
+            "speed_zombi_origin heavy_zombi_host heavy_zombi_origin pc_zombi_host pc_zombi_origin heal_zombi_host heal_zombi_origin zbs_bossS_jun00 bonus_mon zbs_bossL_big00 " +
+            "deimos_zombi_host deimos_zombi_origin bonus_mon02 zbs_bossL_big01 zbs_bossS_jun01 zbs_bossL_big02 zbs_bossS_jun02 zbs_bossS_jun03 stamper_zombi_host stamper_zombi_origin " +
+            "witch_zombi_host witch_zombi_origin zbs_bossL_big03 zbs_bossL_big04 zbs_bossL_big05 zbs_bossL_big06 resident_zombi_host resident_zombi_origin boomer_zombi_host " +
+            "boomer_zombi_origin zombiedog zbs_bossL_big07 zbs_bossL_big07_friend zbs_bossL_big08 zbs_bossL_big09 zbs_bossL_big09_nohealthbar kraken_tentacle krakenbody " +
+            "krakenbody_Laser frozenterror frozenterror2 gluttony envy_zavist envy_neid zbs_bossL_big06_shelter bearboss drrex infectedrex grasshopper zombieclimber zombiejack " +
+            "cronobotics53 cronobotics54 flydrone mx2000 mr-x_zb elite_forceC elite_forceT lightzombieboss bootleg bootlegArmorDummy brachyura zbs64 zbs64Comanche zbsgoliath zbs71 " +
+            "zbs72 zbs73 cosspeed1_host cosspeed1_origin devilskinlight_host devilskinlight_origin santaskinlight_host santaskinlight_origin studentlight_host studentlight_origin " +
+            "y19s2lightskin_host y19s2lightskin_origin chefskinheavy_host chefskinheavy_origin santaskinheavy_host santaskinheavy_origin twskinheavy_host twskinheavy_origin " +
+            "y19s4psycho_host y19s4psycho_origin y20s1doctorskin_host y20s1doctorskin_origin stonedeimos2_host stonedeimos2_origin stoneboomer_host stoneboomer_origin " +
+            "nurseskinresi_host nurseskinresi_origin mummystamper_host mummystamper_origin y20s1witchskin_host y20s1witchskin_origin flyingzombi_host flyingzombi_origin " +
+            "y19s4rustywing_host y19s4rustywing_origin pass_zombi_host pass_zombi_origin y19s2bloterskin_host y19s2bloterskin_origin booster_zombi_host booster_zombi_origin " +
+            "revival_zombi_host revival_zombi_origin teleport_zombi_host teleport_zombi_origin akshazombi_host akshazombi_origin china_zombi_host china_zombi_origin zbs_elite_01 zbs74 " +
+            "zbs81mid zbs81 zbs82 zbs83 zbs83Tail zombielarva zbs83TailMidBoss zbs84mx2000 zbs84 zbs8defense zbs91 zbs92 zbs92_midboss91 zbs93 littlegiant armorgiant").Split(' ');
+
         // ---- what would stop the map from working, in words its author can act on
-        public static List<string> Check(string name, List<Dictionary<string, string>> map, Dictionary<string, List<string[]>> own, int mode)
+        // mods: the ids of its mod's own enemies ("enemies" in mod.json)
+        public static List<string> Check(string name, List<Dictionary<string, string>> map, Dictionary<string, List<string[]>> own, int mode, IEnumerable<string> mods = null)
         {
             var wrong = new List<string>();
             if (mode != Zombies && mode != Humans)
@@ -232,6 +250,11 @@ namespace CsnzLauncher
             foreach (var kind in new[] { "wave", "zt" })
                 if (all[kind].Count > 0 && int.TryParse(all[kind][0][0], out _))
                     wrong.Add(file(kind) + ": its first line has to be the names of the columns, the game skips it");
+            // (one the game doesn't know closes it while the map loads)
+            var known = new HashSet<string>(Monsters.Concat((mods ?? new string[0]).SelectMany(m => new[] { m, m.EndsWith("_m") ? m.Substring(0, m.Length - 2) : m + "_m" })), StringComparer.OrdinalIgnoreCase);
+            var strange = all["zt"].Skip(1).Select(r => cell(r, 1)).Where(a => !known.Contains(a)).Distinct().ToList();
+            if (strange.Count > 0)
+                wrong.Add(file("zt") + ": appearances that are neither the game's nor an enemy of this mod: " + string.Join(", ", strange));
             HashSet<int> waves = ids("wave", 1), enemies = ids("zt", 1), moves = ids("move", 1), routes = ids("ap", 1);
             var unknownWaves = rounds.Skip(head).SelectMany(r => numbers(cell(r, 1))).Concat(all.TryGetValue("trg", out var trg) ? trg.Skip(1).SelectMany(r => numbers(cell(r, 3))) : new int[0]).Where(w => !waves.Contains(w)).Distinct().ToList();
             if (unknownWaves.Count > 0)

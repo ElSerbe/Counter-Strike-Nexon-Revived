@@ -77,6 +77,7 @@ struct CsDealing
 };
 
 static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_guns.inl
+static void CeBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_enemies.inl, by a monster
 
 static float CsNum(const Jv& j, const char* key, float def, float lo, float hi)
 {
@@ -309,12 +310,18 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
 }
 
 // the burn, slow and push of a shot on one it reached
+static bool CsMonster(void* e) // an enemy of a mod can fire too
+{
+    int flags = F<int>(Vars(e), EV_FLAGS);
+    return (flags & FL_MONSTER) && !(flags & FL_CLIENT);
+}
+
 static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
 {
     if (!SfEnemy(e, owner))
         return;
     if (s.burnDamage > 0 && s.burnSeconds > 0)
-        CgBurnFor(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
+        (CsMonster(owner) ? CeBurnFor : CgBurnFor)(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
     if (s.slowSeconds > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
         SfSlowPlayer(e, s.slowSeconds, s.slowSpeed);
     if (s.push != 0 || s.up > 0)
@@ -455,7 +462,7 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
         return false;
     unsigned char* v = Vars(o.edict);
     const CsShot& s = *o.shot;
-    if (!SgOwnerOk(o.owner) || PrivateOf(o.owner) != o.ownerPriv || now < o.born - 1.0f) // whoever fired it left
+    if ((!SgOwnerOk(o.owner) && !(o.owner && *(int*)o.owner == 0 && CsMonster(o.owner))) || PrivateOf(o.owner) != o.ownerPriv || now < o.born - 1.0f) // whoever fired it left
     {
         SgKill(o.edict);
         return false;

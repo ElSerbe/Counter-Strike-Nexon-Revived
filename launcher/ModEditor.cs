@@ -71,7 +71,7 @@ namespace CsnzLauncher
         }
 
         static readonly (string Key, string Title)[] Groups =
-            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("maps", "Maps") };
+            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("enemies", "Enemies"), ("maps", "Maps") };
         // (their names in the game's menus)
         static readonly (int Id, string Name)[] ModeNames =
         {
@@ -96,6 +96,9 @@ namespace CsnzLauncher
             ("Character", "characters", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/player/joker/joker.mdl\" }"),
             ("Accessory", "accessories", "{ \"id\": ID, \"name\": NAME, \"place\": \"head\", \"model\": \"models/costume/pumpkin_head.mdl\", \"offset\": [0, 0, 12] }"),
             ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
+            ("Enemy", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"heavy_zombi_origin\",\n  \"healthTimes\": 2,\n  \"glow\": [255, 60, 0],\n  \"appears\": { \"chance\": 10 }\n}"),
+            ("Enemy that shoots", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"zombi_origin\",\n  \"model\": \"models/player/joker/joker.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"sprites/flame_puff01.spr\", \"speed\": 700, \"damage\": 15, \"radius\": 60 },\n  \"shotEvery\": 4,\n  \"appears\": { \"chance\": 10 }\n}"),
+            ("Enemy that explodes", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"speed_zombi_origin\",\n  \"glow\": [120, 255, 0],\n  \"explode\": { \"damage\": 40, \"radius\": 150 },\n  \"appears\": { \"chance\": 10 }\n}"),
         };
 
         readonly Mods.Mod mod;
@@ -404,6 +407,11 @@ namespace CsnzLauncher
             });
             Field(Kind.Text, "Id (don't change it later)", P("id"));
             Field(Kind.Lines, "Description", P("description"));
+            if (e.Group == "enemies")
+            {
+                Enemy(P);
+                return;
+            }
             Field(Kind.Icon, "Picture", P("icon"));
             if (e.Group == "weapons")
             {
@@ -513,6 +521,49 @@ namespace CsnzLauncher
             }
         }
 
+        // one of the scenario modes' enemies (custom_enemies.inl)
+        void Enemy(Func<object[], object[]> P)
+        {
+            object[] At(params object[] more) => P(more);
+            Field(Kind.Choice, "Made from", At("base"), Scenario.Monsters.Select(m => (m, m)).ToArray(), fallback: "zombi_origin");
+            Field(Kind.Model, "Model", At("model"));
+            Field(Kind.Number, "Size", At("scale"));
+            Field(Kind.Numbers, "Width and height", At("hull"));
+            Field(Kind.Numbers, "Glow: red, green, blue", At("glow"));
+            Field(Kind.Sound, "Sound when it dies", At("dieSound"));
+            Head("In the game's maps");
+            Field(Kind.Number, "Of each 100 monsters", At("appears", "chance"));
+            Field(Kind.Number, "The most at once", At("appears", "most"));
+            Field(Kind.List, "Instead of (none: common)", At("appears", "replaces"));
+            Field(Kind.List, "Only on these maps", At("appears", "maps"));
+            Head("How strong it is");
+            Field(Kind.Number, "Health", At("health"));
+            Field(Kind.Number, "Health, times", At("healthTimes"));
+            Field(Kind.Number, "Damage", At("damage"));
+            Field(Kind.Number, "Damage, times", At("damageTimes"));
+            Field(Kind.Number, "Speed", At("speed"));
+            Field(Kind.Number, "Speed, times", At("speedTimes"));
+            Field(Kind.Number, "Reach of its attack", At("range"));
+            Field(Kind.Number, "Seconds between attacks", At("interval"));
+            Field(Kind.Number, "Armor", At("armor"));
+            Field(Kind.Number, "Money for killing it", At("money"));
+            Shot("What it fires", At("shot"), false, false);
+            if (doc.Find(At("shot")) != null)
+            {
+                Field(Kind.Number, "Seconds between shots", At("shotEvery"));
+                Field(Kind.Number, "Fires at players this near", At("shotRange"));
+            }
+            Head("Explodes when it dies");
+            Field(Kind.Number, "Damage", At("explode", "damage"));
+            Field(Kind.Number, "Radius of the blast", At("explode", "radius"));
+            Head("Its model's animations");
+            Field(Kind.Text, "Animation standing", At("animations", "idle"));
+            Field(Kind.Text, "Animation walking", At("animations", "walk"));
+            Field(Kind.Text, "Animation running", At("animations", "run"));
+            Field(Kind.Text, "Animation attacking", At("animations", "attack"));
+            Field(Kind.Text, "Animation dying", At("animations", "die"));
+        }
+
         // what a button fires. "": the game's own bullets, or nothing
         void Shot(string title, object[] path, bool grenade, bool alt)
         {
@@ -526,19 +577,28 @@ namespace CsnzLauncher
                 if (doc.Find(P("type")) == null) // nothing of its own any more
                     doc.Remove(path);
                 Again();
-            }, fallback: type, none: path[0] as string == "pets" ? "Nothing" : "The weapon's own");
+            }, fallback: type, none: path[0] as string == "pets" || path[0] as string == "enemies" ? "Nothing" : "The weapon's own");
             if (type == "")
                 return;
             Field(Kind.Number, "Damage", P("damage"));
-            Field(Kind.Number, "Damage to zombies", P("zombieDamage"));
-            Field(Kind.Number, "With weapon balance", P("balancedDamage"));
+            var who = path[0] as string;
+            bool held = who != "pets" && who != "enemies"; // nobody's hands: no kick, bullets nor button
+            if (who != "enemies")
+            {
+                Field(Kind.Number, "Damage to zombies", P("zombieDamage"));
+                Field(Kind.Number, "With weapon balance", P("balancedDamage"));
+            }
             if (!grenade)
             {
-                Field(Kind.Number, "Seconds between shots", P("rate"));
+                if (who != "enemies") // (theirs is "shotEvery")
+                    Field(Kind.Number, "Seconds between shots", P("rate"));
                 Field(Kind.Number, "How many at once", P("count"));
                 Field(Kind.Number, "Spread (degrees)", P("spread"));
-                Field(Kind.Number, "Kick of the view", P("kick"));
-                Field(Kind.Number, "Bullets it takes", P("ammo"));
+                if (held)
+                {
+                    Field(Kind.Number, "Kick of the view", P("kick"));
+                    Field(Kind.Number, "Bullets it takes", P("ammo"));
+                }
                 if (alt)
                 {
                     Field(Kind.Number, "Rounds of its own", P("rounds"));
@@ -547,7 +607,8 @@ namespace CsnzLauncher
                     Field(Kind.Text, "Name of this ammunition", P("ammoName"));
                     Field(Kind.Picture, "Icon of this ammunition", P("ammoIcon"));
                 }
-                Field(Kind.Yes, "Goes on while the button is held", P("automatic"), yes: true);
+                if (held)
+                    Field(Kind.Yes, "Goes on while the button is held", P("automatic"), yes: true);
             }
             if (type == "projectile")
             {

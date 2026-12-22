@@ -265,7 +265,7 @@ namespace CsnzLauncher
             files = files.Where(f => f.Size <= MaxSkinFile).ToList();
             var views = files.Where(f => CarrierOf(f.Name) != null).OrderBy(f => f.Path, StringComparer.OrdinalIgnoreCase).ToList();
             // the ids of the other mods' weapons are theirs
-            var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets", "paints" }.SelectMany(k =>
+            var taken = new HashSet<string>(All(game).SelectMany(m => new[] { "weapons", "characters", "accessories", "pets", "enemies", "paints" }.SelectMany(k =>
                 m.Json.TryGetValue(k, out var w) && w is System.Collections.IEnumerable l && !(w is string)
                 ? l.OfType<Dictionary<string, object>>().Select(x => BareId(Str(x, "id", 60))) : new string[0])), StringComparer.OrdinalIgnoreCase);
             var made = new List<string>();

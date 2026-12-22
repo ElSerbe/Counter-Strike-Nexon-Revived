@@ -348,6 +348,13 @@ static void ClRead(const Jv& root, const std::string& mod);
 static void ClClear();
 static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
 static void MpPrecache(PrecacheFn model, bool again); // mod_paints.inl
+// custom_enemies.inl: the monsters
+static void CeRead(const Jv& root, const std::string& mod);
+static void CeClear();
+static void CePrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
+static bool CeConsoleList();
+static bool CeConsoleGive(const char* id);
+static bool g_ceOnly = false; // only the enemies are being read
 static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
 extern std::unordered_map<int, std::wstring> g_cgHudNames;
@@ -398,6 +405,9 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         return;
     }
     std::string mod = root.str("name", modName.c_str());
+    CeRead(root, mod);
+    if (g_ceOnly)
+        return;
     ClRead(root, mod);
     const Jv* weapons = root.get("weapons");
     if (!weapons || weapons->t != Jv::ARR)
@@ -480,6 +490,7 @@ static void CwLoadAll()
     g_cwDefs.clear();
     CgClear();
     ClClear();
+    CeClear();
     std::string bin = g_dir; // ...\Bin\ (with the slash)
     while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
         bin.pop_back();
@@ -487,6 +498,17 @@ static void CwLoadAll()
     g_cwMarks = true;
     CwLoadFolder(ModsRootDir()); // custom_files.inl
     g_cwMarks = false;
+}
+
+static void CeReadMods() // the map's table asks for an enemy before the mods are read (custom_enemies.inl)
+{
+    std::string bin = g_dir;
+    while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
+        bin.pop_back();
+    g_ceOnly = true;
+    CwLoadFolder(bin + "\\botassist_mods");
+    CwLoadFolder(ModsRootDir());
+    g_ceOnly = false;
 }
 
 // ---- the view model's sequences, through the game's file system (the files are in .nar archives)
@@ -691,6 +713,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         CgPrecache(model, sound, map, true);
         ClPrecache(model, sound, map, true);
         MpPrecache(model, true);
+        CePrecache(model, sound, map, true);
         return;
     }
     g_cwMap = map ? map : "";
@@ -749,6 +772,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
     CgPrecache(model, sound, map, false);
     ClPrecache(model, sound, map, false);
     MpPrecache(model, false);
+    CePrecache(model, sound, map, false);
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
 }
@@ -1326,6 +1350,7 @@ static void SafeCwHudFrame()
 static void CmdCwList()
 {
     bool looks = ClConsoleList();
+    looks |= CeConsoleList();
     if (g_cwDefs.empty() && !CgOn())
     {
         if (looks)
@@ -1353,7 +1378,7 @@ static void CmdCwGive()
         Con("cw_give: you aren't in a match\n");
         return;
     }
-    if (CgConsoleGive(you, id) || ClConsoleGive(you, id))
+    if (CgConsoleGive(you, id) || ClConsoleGive(you, id) || CeConsoleGive(id))
         return;
     int d = CwFind(id);
     if (d < 0)

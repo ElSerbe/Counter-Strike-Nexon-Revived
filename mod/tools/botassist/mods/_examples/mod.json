@@ -156,5 +156,30 @@
       "range": 500,
       "shot": { "type": "beam", "damage": 5, "rate": 1.5, "color": [255, 230, 120] }
     }
+  ],
+
+  // Enemies for Zombie Scenario and Human Scenario, made from the game's: "appears" puts some of them in every map.
+  // To see one at once, type in the console: cw_give ex_burning_m
+  "enemies": [
+    {
+      "id": "ex_burning_m",
+      "name": "Burning Brute",
+      "base": "heavy_zombi_origin",
+      "scale": 1.2,
+      "glow": [255, 60, 0],
+      "healthTimes": 2,
+      "shot": { "type": "projectile", "model": "sprites/flame_puff01.spr", "speed": 700, "damage": 12, "radius": 60, "burn": { "damage": 2, "seconds": 2 } },
+      "shotEvery": 5,
+      "appears": { "chance": 6, "most": 3 }
+    },
+    {
+      "id": "ex_bomber_m",
+      "name": "Mad Bomber",
+      "base": "speed_zombi_origin",
+      "model": "models/player/joker/joker.mdl",
+      "speedTimes": 1.2,
+      "explode": { "damage": 40, "radius": 150 },
+      "appears": { "chance": 4, "most": 2 }
+    }
   ]
 }

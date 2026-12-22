@@ -1,13 +1,13 @@
-# Weapons, paints, characters, accessories and pets (mods)
+# Weapons, paints, characters, accessories, pets and enemies (mods)
 
 A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
 - `Mods\<mod>\mod.json`: your own mods, in the folder chosen in the launcher (Mods > Mods folder...).
 - `<game>\Bin\botassist_mods\<mod>\mod.json`: the ones that ship with CSNZ Revived (this folder, copied by the patcher).
 
-**The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories and a pet, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
+**The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories, a pet and two enemies, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
 
-**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory or pet that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
+**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory, pet or enemy that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
 
 **Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
 
@@ -310,6 +310,51 @@ It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted o
 
 It follows its owner at `distance`, walking or with `"fly": true` next to their shoulder. `idle` and `walk` are its animations (without them, the ones with those names). A `"shot"`, like a gun's, is fired at the nearest enemy within `range`; without one, the pet is only company. The third number of `offset` lifts a model whose feet aren't at its origin.
 
+## Enemies
+
+Monsters and soldiers of your own for Zombie Scenario, Human Scenario and the modes that play like them. An enemy is made from one of the game's (`base`): it walks, attacks and finds its way as that one does, with your model, numbers, shots and explosion.
+
+```json
+"enemies": [
+  { "id": "firebrute_m", "name": "Fire Brute", "base": "heavy_zombi_origin", "model": "models/mods/firebrute.mdl",
+    "scale": 1.2, "glow": [255, 60, 0], "healthTimes": 3, "speed": 160,
+    "shot": { "type": "projectile", "model": "sprites/flame_puff01.spr", "speed": 700, "damage": 15, "radius": 60 }, "shotEvery": 5,
+    "explode": { "damage": 40, "radius": 150 },
+    "appears": { "chance": 8, "most": 3, "replaces": ["heavy_zombi_origin", "heavy_zombi_host"] } }
+]
+```
+
+There are two ways to meet it, and it can have both:
+
+- **In the game's own maps**, with `appears`: some of the map's monsters are born as yours.
+- **In your own map**: write its id under `appearance` in the map's [table of enemies](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/hammer/MAPPING.md#65-the-enemies-zbs_zt_mapcsv), like any of the game's. Its health, damage, speed and the rest are then the table's.
+
+| Setting | What it is |
+| --- | --- |
+| `base` | The game's monster it's made from: `zombi_origin`, `speed_zombi_origin`, `heavy_zombi_origin`, `zombiedog`, `bot_light`, `bot_heavy`... The launcher's editor has the whole list. The `bot_` ones are for Human Scenario. Without it, `zombi_origin` |
+| `model` | Its model. Without one, the look of its `base` |
+| `scale` | Its size, 1 is the model's. The body that gets hit grows with it |
+| `hull` | `[width, height]` of that body, when the model's shape is another |
+| `glow` | A coloured glow around it: red, green, blue, 0 to 255 |
+| `dieSound` | Its last cry, inside `sound/`: `"mods/mine/die.wav"`. Only for those made from a zombie |
+| `animations` | Which of its model's animations it uses: `"idle"`, `"walk"`, `"run"`, `"attack"`, `"die"`, `"flinch"`, one name each. Without it they are found by their names, in the game's zombies, in players and in most Half-Life monsters |
+| `shot` | Something it fires at the nearest player it sees, like a gun's [shot](#shots). `shotEvery`: seconds between shots (3). `shotRange`: from how far (900) |
+| `explode` | It blows up when it dies: `damage` and `radius`, and anything else a projectile has when it bursts (`burn`, `slow`, `push`, `split`...) |
+
+What `appears` has, and the numbers of one that comes that way:
+
+| Setting | What it is |
+| --- | --- |
+| `appears.chance` | Of each 100 monsters it could come instead of, how many are it (10) |
+| `appears.most` | The most of them alive at once. 0: no limit |
+| `appears.replaces` | The monsters it can come instead of, by their names. Without it, the common ones. The bosses with a fight of their own always stay |
+| `appears.maps` | Only on these maps: `["zs_dday", "zs_l*"]` |
+| `appears.modes` | Only in these modes, by number: 15 Zombie Scenario, 17 Human Scenario. Without it, everywhere monsters like its `base` do |
+| `health`, `damage`, `speed` | Its own numbers. In rounds where everybody gets stronger, `healthTimes`, `damageTimes` and `speedTimes` are better: times what the monster in its place has |
+| `range`, `interval`, `armor`, `money` | How far its attack reaches, seconds between attacks, armor, money for killing it |
+
+**To try one**, open the console in a match and type `cw_give firebrute_m`: the next five monsters are it. `cw_list` says which ones are on the map. When something is wrong with one (a missing model, an animation that isn't there), `Bin\botassist.log` says so.
+
 ## Knives
 
 ```json
@@ -410,4 +455,4 @@ A mod brings its files in the folders `models`, `sound` and `sprites`, as in Cou
 
 ## For developers
 
-`custom_weapons.inl` reads the mods and plays the knives, `custom_guns.inl` the guns and their scripts, `custom_shots.inl` what they fire, and `custom_looks.inl` characters, accessories and pets. It all runs on the PC that hosts the match. A folder whose name starts with `_` is a mod turned off.
+`custom_weapons.inl` reads the mods and plays the knives, `custom_guns.inl` the guns and their scripts, `custom_shots.inl` what they fire, `custom_looks.inl` characters, accessories and pets, and `custom_enemies.inl` the enemies. It all runs on the PC that hosts the match. A folder whose name starts with `_` is a mod turned off.

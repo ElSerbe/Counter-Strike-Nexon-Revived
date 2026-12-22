@@ -141,7 +141,7 @@ static const char* AotTitanSequence(const char* label, bool armored)
 
 static int __cdecl HookedLookupSequence(void* studio, const char* label)
 {
-    int seq = g_lookupSeq(studio, label);
+    int seq = CeSequence(studio, label, g_lookupSeq(studio, label)); // (the mods' enemies)
     if (seq != -1 || !studio || !Readable((char*)studio + 8, 64))
         return seq;
     const char* model = (const char*)studio + 8; // studiohdr_t name

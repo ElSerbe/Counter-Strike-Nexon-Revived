@@ -116,14 +116,19 @@ static bool SfActor(void* e)
     return e && Readable(e,4) && !*(int*)e && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_MONSTER));
 }
 
+static bool SfByMonster(void* attacker) // (an enemy of a mod: against people, not its own)
+{
+    int flags = attacker ? F<int>(Vars(attacker), EV_FLAGS) : 0;
+    return (flags & FL_MONSTER) != 0 && !(flags & FL_CLIENT);
+}
 static bool SfEnemy(void* e, void* attacker)
 {
     if (!e || e == attacker || !SfLive(e))
         return false;
     int flags = F<int>(Vars(e), EV_FLAGS);
     if (flags & FL_CLIENT)
-        return GameMode()==1 || GameMode()==4 || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
-    return (flags & FL_MONSTER) != 0;
+        return SfByMonster(attacker) || GameMode()==1 || GameMode()==4 || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
+    return (flags & FL_MONSTER) != 0 && !SfByMonster(attacker);
 }
 
 // Native inventory handles are valid even before an item has been deployed.
@@ -332,8 +337,9 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, 
         return 0;
     unsigned char* apev = Vars(attacker);
     int n = 0, slowed = 0;
+    bool byMonster = SfByMonster(attacker);
     ForEntitiesNear(at, radius, [&](void* e) {
-        if (e == attacker)
+        if (e == attacker || (byMonster && (F<int>(Vars(e), EV_FLAGS) & FL_MONSTER) && !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT)))
             return;
         unsigned char* v = nullptr;
         void** vt = nullptr;

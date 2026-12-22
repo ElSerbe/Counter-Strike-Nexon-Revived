@@ -121,7 +121,7 @@ namespace CsnzLauncher
             try
             {
                 var ids = Catalog.Load(game).GroupBy(kv => kv.Value.Folder, StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => g.First().Key, StringComparer.OrdinalIgnoreCase);
-                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count + m.PaintNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
+                var list = mods.Where(m => m.Maps + m.Weapons + m.CharacterNames.Count + m.AccessoryNames.Count + m.PetNames.Count + m.PaintNames.Count + m.EnemyNames.Count > 0 || m.Tags.Intersect(new[] { "Models", "Sounds", "Sprites" }).Any())
                     .Select(m => new KeyValuePair<Dictionary<string, object>, Mod>(new Dictionary<string, object> { { "id", ids.TryGetValue(Path.GetFileName(m.Folder).TrimStart('_'), out var id) ? id : "" }, { "name", m.Name } }, m)).ToList();
                 SessionMods.Share(game, list, ShareOwn, log);
             }
@@ -232,7 +232,7 @@ namespace CsnzLauncher
                     tables.Remove(f);
                 }
             var entities = Scenario.Parse(Entities(map.Bsp));
-            foreach (var wrong in Scenario.Check(map.File, entities, own, map.Scenario))
+            foreach (var wrong in Scenario.Check(map.File, entities, own, map.Scenario, Entries(m, "enemies").Select(d => Str(d, "id", 60).ToLowerInvariant())))
                 log("Map " + map.File + ": " + wrong + ".");
             var made = Scenario.Make(entities, own, map.Scenario);
             foreach (var kv in made)
@@ -264,7 +264,8 @@ namespace CsnzLauncher
                     wrong.Add("put one info_player_start too, next to the playerspawns");
                 if (count("func_buyzone") == 0)
                     wrong.Add("it has no func_buyzone: nobody can buy");
-                wrong.AddRange(Scenario.Check(name, map, Scenario.Own(Path.GetDirectoryName(file), name), scenario));
+                wrong.AddRange(Scenario.Check(name, map, Scenario.Own(Path.GetDirectoryName(file), name), scenario,
+                    game == null ? null : All(game).SelectMany(m => Entries(m, "enemies")).Select(d => Str(d, "id", 60).ToLowerInvariant())));
             }
             else if (ct + t == 0)
                 wrong.Add("it has no places to spawn (info_player_start, info_player_deathmatch)");
