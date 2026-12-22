@@ -8840,7 +8840,7 @@ index 0000000..42a49c4
 +	const char* KindName(int kind);
 +}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..9ac3b97 100644
+index ad8d88a..c27a678 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,16 @@
@@ -9147,7 +9147,19 @@ index ad8d88a..9ac3b97 100644
  	if (className == "LotteryKeyItem")
  	{
  		int openedDecoderCount = g_LuckyItemManager.OpenItemBox(user, item.m_nItemID, additionalArg);
-@@ -1450,14 +1563,21 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1444,20 +1557,33 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+ 	}
+ 	else if (className == "Requirement" || className == "RewardItem" || className == "NicknameChange")
+ 	{
++		// offline build: a box that has nothing inside isn't spent
++		if (className == "RewardItem" && !GetRewardByID(g_pItemTable->GetCell<int>("rewardID", to_string(item.m_nItemID))))
++		{
++			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "This item was for an event of the original servers and has nothing inside. You keep it.");
++			return ITEM_USE_WRONG_ITEM;
++		}
+ 		OnItemUse(user, item, additionalArg);
+ 		return ITEM_USE_SUCCESS;
+ 	}
  
  	switch (item.m_nItemID)
  	{
@@ -9171,7 +9183,90 @@ index ad8d88a..9ac3b97 100644
  		break;
  	}
  	default:
-@@ -1798,8 +1918,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1508,6 +1634,82 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+ 	return ITEM_USE_SUCCESS;
+ }
+ 
++// offline build: a weapon that comes enhanced to +level (its points go to its attributes at random, as far as each one goes)
++// and with parts on, for the boxes that give them
++int CItemManager::AddEnhancedItem(IUser* user, int itemID, int duration, int level, const vector<int>& parts)
++{
++	vector<CUserInventoryItem> items;
++	set<int> before;
++	g_UserDatabase.GetInventoryItemsByID(user->GetID(), itemID, items);
++	for (auto& i : items)
++		before.insert(i.m_nSlot);
++	int status = AddItem(user->GetID(), user, itemID, 1, duration);
++	if (status != ITEM_ADD_SUCCESS)
++		return status;
++
++	items.clear();
++	g_UserDatabase.GetInventoryItemsByID(user->GetID(), itemID, items);
++	CUserInventoryItem* target = NULL;
++	for (auto& i : items)
++		if (!before.count(i.m_nSlot))
++			target = &i;
++	for (auto& i : items) // its days were added to a timed one the player had
++		if (!target && duration && i.m_nExpiryDate && (i.m_nEnhancementLevel < level || (!parts.empty() && !i.m_nPartSlot1)))
++			target = &i;
++	if (!target)
++		return status;
++
++	int flag = 0;
++	string id = to_string(itemID);
++	if (target->m_nEnhancementLevel < level && m_pReinforceMaxLvTable->GetRowIdx(id) >= 0)
++	{
++		level = min(level, m_pReinforceMaxLvTable->GetCell<int>("TotalMaxLv", id));
++		int caps[7], value[7] = {};
++		for (int i = 0; i < 7; i++)
++			caps[i] = m_pReinforceMaxLvTable->GetCell<int>(i + 1, id);
++		swap(caps[0], caps[1]); // the table has damage first, the item accuracy
++		int done = 0;
++		for (; done < min(level, 8); done++)
++		{
++			vector<int> room;
++			for (int i = 0; i < 6; i++)
++				if (value[i] < caps[i])
++					room.push_back(i);
++			if (room.empty())
++				break;
++			value[room[Randomer((int)room.size() - 1)()]]++;
++		}
++		if (level == 9 && done == 8 && caps[6])
++			value[6] = 1, done++;
++		target->m_nEnhancementLevel = done;
++		target->m_nEnhanceValue = 0;
++		for (int i = 0; i < 7; i++)
++			target->m_nEnhanceValue |= value[i] << (4 * i);
++		flag |= UITEM_FLAG_ENHANCEMENTLEVEL | UITEM_FLAG_ENHANCEVALUE;
++	}
++	for (int part : parts)
++		if (Crafting::PartFits(itemID, part) && !target->m_nPartSlot1)
++		{
++			target->m_nPartSlot1 = part;
++			flag |= UITEM_FLAG_PARTSLOT1;
++		}
++		else if (Crafting::PartFits(itemID, part) && !target->m_nPartSlot2 && !Crafting::SamePartKind(target->m_nPartSlot1, part))
++		{
++			target->m_nPartSlot2 = part;
++			flag |= UITEM_FLAG_PARTSLOT2;
++		}
++		else // the workshop's rules don't let this weapon have it: it comes loose
++			AddItem(user->GetID(), user, part, 1, 0);
++	if (flag)
++	{
++		g_UserDatabase.UpdateInventoryItem(user->GetID(), *target, flag);
++		vector<CUserInventoryItem> update;
++		target->PushItem(update, *target);
++		g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), update);
++	}
++	return status;
++}
++
+ bool CItemManager::OnItemUse(IUser* user, CUserInventoryItem& item, int count)
+ {
+ 	if (item.m_nCount <= 0 || item.m_nCount < count)
+@@ -1798,8 +2000,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -9182,7 +9277,7 @@ index ad8d88a..9ac3b97 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2062,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2144,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -9191,7 +9286,7 @@ index ad8d88a..9ac3b97 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,27 +2159,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2241,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -9231,7 +9326,7 @@ index ad8d88a..9ac3b97 100644
 -		break;
 +		Logger().Warn("Enhancement: Data/Metadata_ReinforceItemsExp.bin is missing, materials give no EXP\n");
 +		return;
-+	}
+ 	}
 +	std::vector<unsigned char> b;
 +	unsigned char buf[4096];
 +	size_t n;
@@ -9252,7 +9347,7 @@ index ad8d88a..9ac3b97 100644
 +		if (!u32(g.exp) || !u16(g.perLevel) || !u16(g.sameItem))
 +			return;
 +		s_EnhGradeExp.push_back(g);
- 	}
++	}
 +	if (!u8(count))
 +		return;
 +	for (int i = 0; i < count; i++)
@@ -9330,7 +9425,7 @@ index ad8d88a..9ac3b97 100644
  		int totalExp = 0;
  
  		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
-@@ -2068,40 +2287,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+@@ -2068,40 +2369,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
  
  		for (auto& i : items)
  		{
@@ -9385,7 +9480,7 @@ index ad8d88a..9ac3b97 100644
  		if (targetItem.m_nEnhancementExp > 0)
  		{
  			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
-@@ -2366,7 +2571,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2366,7 +2653,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  		for (int i = 0; i < EXPMaterialCount; i++)
  		{
  			CUserInventoryItem item;
@@ -9394,7 +9489,7 @@ index ad8d88a..9ac3b97 100644
  			if (!item.m_nSlot)
  			{
  				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
-@@ -2378,52 +2583,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2378,52 +2665,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  			int unk = msg->ReadUInt8();
  		}
  
@@ -9448,7 +9543,7 @@ index ad8d88a..9ac3b97 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2634,8 +2794,9 @@ bool CItemManager::OnWeaponPaintRequest(IUser* user, CReceivePacket* msg)
+@@ -2634,8 +2876,9 @@ bool CItemManager::OnWeaponPaintRequest(IUser* user, CReceivePacket* msg)
  	// update client inventory
  	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
  
@@ -9460,7 +9555,7 @@ index ad8d88a..9ac3b97 100644
  
  	g_PacketManager.SendItemWeaponPaintReply(user->GetExtendedSocket());
  
-@@ -2751,7 +2912,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2751,7 +2994,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		if (weaponCategory != 11 && (weaponCategory < 1 || weaponCategory > 6) || partCategory != 13)
  			return false;
  
@@ -9482,7 +9577,7 @@ index ad8d88a..9ac3b97 100644
  		switch (partID)
  		{
  		case 0:
-@@ -2779,6 +2954,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2779,6 +3036,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
  		break;
  	}
@@ -9492,7 +9587,7 @@ index ad8d88a..9ac3b97 100644
  	default:
  		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
  		break;
-@@ -2859,6 +3037,134 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +3119,134 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -9627,7 +9722,7 @@ index ad8d88a..9ac3b97 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3180,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3262,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -9639,7 +9734,7 @@ index ad8d88a..9ac3b97 100644
  	if (expiryNotices.size())
  	{
  		g_PacketManager.SendUMsgExpiryNotice(user->GetExtendedSocket(), expiryNotices);
-@@ -2893,9 +3204,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
+@@ -2893,9 +3286,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
  	int rewardSelectID = msg->ReadUInt32();
  	int rewardID = msg->ReadUInt32();
  
@@ -9662,7 +9757,7 @@ index ad8d88a..9ac3b97 100644
  {
  	CUserInventoryItem item;
 diff --git a/src/manager/itemmanager.h b/src/manager/itemmanager.h
-index ee188d8..dabb320 100644
+index ee188d8..236624b 100644
 --- a/src/manager/itemmanager.h
 +++ b/src/manager/itemmanager.h
 @@ -27,6 +27,7 @@ public:
@@ -9673,14 +9768,17 @@ index ee188d8..dabb320 100644
  	int AddItem(int userID, IUser* user, int itemId, int count, int duration, int lockStatus = 0);
  	int AddItems(int userID, IUser* user, std::vector<RewardItem>& item);
  	bool RemoveItem(int userID, IUser* user, CUserInventoryItem& item);
-@@ -40,6 +41,7 @@ public:
+@@ -40,8 +41,10 @@ public:
  	void OnUserLogin(IUser* user);
  	void OnNicknameChangeUse(IUser* user, std::string newNickname);
  	void OnRewardSelect(CReceivePacket* msg, IUser* user);
 +	void OnRewardHiddenPick(CReceivePacket* msg, IUser* user);
  	void OnCostumeEquip(IUser* user, int slot);
  	bool OnItemUse(IUser* user, CUserInventoryItem& item, int count = 1);
++	int AddEnhancedItem(IUser* user, int itemID, int duration, int level, const std::vector<int>& parts);
  
+ 	Reward* GetRewardByID(int rewardID);
+ 	std::vector<WeaponPaint> GetWeaponPaints();
 diff --git a/src/manager/loginsupplies.cpp b/src/manager/loginsupplies.cpp
 new file mode 100644
 index 0000000..b5024a4
@@ -13455,10 +13553,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/rewardboxes.cpp b/src/manager/rewardboxes.cpp
 new file mode 100644
-index 0000000..f0a083d
+index 0000000..d7c1010
 --- /dev/null
 +++ b/src/manager/rewardboxes.cpp
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,632 @@
 +// Offline build: the game has some 380 box items whose contents lived in Nexon's servers. Data/RewardBoxes.json gives
 +// contents to the ones we want; they are opened with Use in the inventory, in the game's own windows (client RE, 2026-12-19):
 +//  - "Cards": UMsg 68/0 shows N question mark cards (GameUI CHiddenItemAcceptDlg). The player turns one, the client
@@ -13466,6 +13564,9 @@ index 0000000..f0a083d
 +//  - "Choose": UMsg 67/0 shows the prizes face up (CSelectiveItemAcceptDlg), the answer is UMsg 67 (u32 the prize's id, u32
 +//    reward id).
 +//  - "Spin": UMsg 84, the reward window with the lottery effect and a burst of the colour of the prize's grade.
++//  - "All": everything in the box, in the reward window. What doesn't fit in the inventory waits in the box.
++// Data/BoxContents.json has the rest of the game's boxes with what their descriptions say they gave (tools/gen_box_contents.py);
++// a box of RewardBoxes.json wins over it.
 +// The cards of a box are drawn once and kept (UserMission rows "B<item>.<i>") until one is taken, so closing the game doesn't
 +// draw again. The box leaves the inventory when its prize is in it.
 +#include "rewardboxes.h"
@@ -13494,16 +13595,16 @@ index 0000000..f0a083d
 +namespace
 +{
 +	const int REWARD_BASE = 0x10000000; // a window's reward id: this + the box's item (ItemRewards.json's are small)
-+	enum Open { OPEN_CARDS, OPEN_CHOOSE, OPEN_SPIN };
++	enum Open { OPEN_CARDS, OPEN_CHOOSE, OPEN_SPIN, OPEN_ALL };
 +	enum RowState { ROW_CARD = 1, ROW_PERMANENT = 2, ROW_TAKEN = 3 }; // taken: chosen, but the inventory was full
 +
-+	struct Card { int item = 0, count = 0, days = 0; bool permanent = false; }; // item 0: medals
++	struct Card { int item = 0, count = 0, days = 0, level = 0; bool permanent = false; vector<int> parts; }; // item 0: medals; level: enhancement
 +	struct Prize
 +	{
 +		string label, kind; // Medals | Item | Addon | Weapon | PermanentWeapon
 +		double weight = 0;
-+		int min = 1, max = 1, days = 0;
-+		vector<int> items, decoders;
++		int min = 1, max = 1, days = 0, level = 0;
++		vector<int> items, decoders, parts;
 +	};
 +	struct Drop { vector<int> modes; int minDifficulty = 0, maxDifficulty = 99, perDay = 0; double chance = 0; };
 +	struct Box
@@ -13511,6 +13612,8 @@ index 0000000..f0a083d
 +		string name, text, from;
 +		Open open = OPEN_SPIN;
 +		int cards = 4;
++		bool stock = false, unnamed = false; // of BoxContents.json; without a name in the game's texts
++		bool ShowsAll() const { return open == OPEN_CHOOSE && cards >= (int)prizes.size(); }
 +		double total = 0;
 +		vector<Prize> prizes;
 +		vector<Drop> drops;
@@ -13518,6 +13621,7 @@ index 0000000..f0a083d
 +
 +	map<int, Box> g_Boxes;
 +	vector<int> g_Addons;
++	map<int, string> g_Names; // things in the boxes that ItemNames.json doesn't name
 +	double g_OrderDaily = 0, g_OrderWeekly = 0; // chances in %
 +	vector<pair<int, double>> g_OrderBoxes;     // box, weight
 +
@@ -13537,13 +13641,14 @@ index 0000000..f0a083d
 +		return (int)((mktime(&local) + 43200) / 86400);
 +	}
 +
-+	long long Pack(const Card& c) { return ((long long)c.item << 28) | ((long long)(c.count & 0xffff) << 12) | (c.days & 0xfff); }
++	long long Pack(const Card& c) { return ((long long)c.level << 52) | ((long long)c.item << 28) | ((long long)(c.count & 0xffff) << 12) | (c.days & 0xfff); }
 +	Card Unpack(const UserMission_s& row)
 +	{
 +		Card c;
 +		c.item = (int)((row.value >> 28) & 0xffffff);
 +		c.count = (int)((row.value >> 12) & 0xffff);
 +		c.days = (int)(row.value & 0xfff);
++		c.level = (int)((row.value >> 52) & 0xf);
 +		c.permanent = row.state == ROW_PERMANENT;
 +		return c;
 +	}
@@ -13553,7 +13658,9 @@ index 0000000..f0a083d
 +	{
 +		if (!c.item)
 +			return to_string(c.count) + " medals";
-+		string name = RewardBoxes::Has(c.item) ? RewardBoxes::Name(c.item) : g_WarbondManager.ItemName(c.item);
++		string name = RewardBoxes::Has(c.item) ? RewardBoxes::Name(c.item) : g_Names.count(c.item) ? g_Names[c.item] : g_WarbondManager.ItemName(c.item);
++		if (c.level)
++			name += " +" + to_string(c.level);
 +		if (c.days)
 +			return name + " (" + to_string(c.days) + " days)";
 +		return (c.count > 1 ? to_string(c.count) + " x " : "") + name + (c.permanent ? " (permanent)" : "");
@@ -13596,7 +13703,8 @@ index 0000000..f0a083d
 +		return true;
 +	}
 +
-+	bool DrawPrize(const Prize& p, const set<int>& owned, Card& c)
++	// (repeats: a permanent item the player already has is fine)
++	bool DrawPrize(const Prize& p, const set<int>& owned, Card& c, bool repeats)
 +	{
 +		c = Card();
 +		c.count = Between(p.min, p.max);
@@ -13607,11 +13715,19 @@ index 0000000..f0a083d
 +			c.permanent = p.kind == "PermanentWeapon";
 +			return DrawWeapon(p, owned, c);
 +		}
-+		const vector<int>& items = p.kind == "Addon" ? g_Addons : p.items;
++		const vector<int>& all = p.kind == "Addon" ? g_Addons : p.items;
++		vector<int> items;
++		for (int item : all)
++			if (p.days || !owned.count(item) || g_ItemManager.IsCountableItem(item))
++				items.push_back(item);
++		if (items.empty() && repeats)
++			items = all;
 +		if (items.empty())
 +			return false;
 +		c.item = items[Between(0, (int)items.size() - 1)];
 +		c.days = p.days;
++		c.level = p.level;
++		c.parts = p.parts;
 +		return true;
 +	}
 +
@@ -13627,10 +13743,23 @@ index 0000000..f0a083d
 +			while (i + 1 < box.prizes.size() && at >= box.prizes[i].weight)
 +				at -= box.prizes[i++].weight;
 +			Card c;
-+			if ((distinct && used.count(i)) || !DrawPrize(box.prizes[i], owned, c))
++			if ((distinct && used.count(i)) || !DrawPrize(box.prizes[i], owned, c, tries >= 200))
 +				continue;
 +			used.insert(i);
 +			cards.push_back(c);
++		}
++		return cards;
++	}
++
++	// one of each line, in order
++	vector<Card> DrawEach(const Box& box, const set<int>& owned)
++	{
++		vector<Card> cards;
++		for (auto& p : box.prizes)
++		{
++			Card c;
++			if (DrawPrize(p, owned, c, true))
++				cards.push_back(c);
 +		}
 +		return cards;
 +	}
@@ -13642,7 +13771,8 @@ index 0000000..f0a083d
 +			user->UpdatePoints(c.count);
 +			return true;
 +		}
-+		int status = g_ItemManager.AddItem(user->GetID(), user, c.item, c.count, c.days);
++		int status = c.level || !c.parts.empty() ? g_ItemManager.AddEnhancedItem(user, c.item, c.days, c.level, c.parts) :
++			g_ItemManager.AddItem(user->GetID(), user, c.item, c.count, c.days);
 +		if (status != ITEM_ADD_SUCCESS)
 +			Logger().Warn("RewardBoxes: user %d: item %d x%d not added (%d)\n", user->GetID(), c.item, c.count, status);
 +		return status == ITEM_ADD_SUCCESS;
@@ -13655,10 +13785,18 @@ index 0000000..f0a083d
 +		RewardNotice notice = {};
 +		notice.status = true;
 +		for (auto& c : cards)
-+			if (c.item)
-+				notice.items.push_back(ToItem(c, 0));
-+			else
++		{
++			if (!c.item)
++			{
 +				notice.points += c.count;
++				continue;
++			}
++			auto same = find_if(notice.items.begin(), notice.items.end(), [&](const RewardItem& i) { return i.itemID == c.item && i.duration == c.days && !c.days; });
++			if (same != notice.items.end()) // several boxes at once
++				same->count += c.count;
++			else
++				notice.items.push_back(ToItem(c, 0));
++		}
 +		g_PacketManager.SendUMsgRewardNotice(user->GetExtendedSocket(), notice, box.name, "You obtained the following:", false, false, false, true);
 +	}
 +
@@ -13685,17 +13823,33 @@ index 0000000..f0a083d
 +		Logger().Error("RewardBoxes: Data/RewardBoxes.json is missing or broken, its boxes have nothing inside\n");
 +		return;
 +	}
-+	json boxes = cfg.value("Boxes", json::object());
-+	for (auto& it : boxes.items())
++	ifstream stockFile("Data/BoxContents.json");
++	json stock = json::parse(stockFile, nullptr, false, true);
++	if (!stock.is_object())
++	{
++		Logger().Error("RewardBoxes: Data/BoxContents.json is missing or broken, most of the game's boxes can't be opened\n");
++		stock = json::object();
++	}
++	g_Names.clear();
++	json names = stock.value("Names", json::object());
++	for (auto& n : names.items())
++		if (n.value().is_string())
++			g_Names[atoi(n.key().c_str())] = n.value().get<string>();
++	for (bool own : { true, false })
++	for (auto& it : (own ? cfg : stock)["Boxes"].items())
 +		try
 +		{
++			if (!own && g_Boxes.count(atoi(it.key().c_str())))
++				continue;
 +			const json& j = it.value();
 +			Box b;
++			b.stock = !own;
++			b.unnamed = j.value("Unnamed", false);
 +			b.name = j.value("Name", "Reward Box");
 +			b.text = j.value("Text", "");
 +			b.from = j.value("From", "");
 +			string open = j.value("Open", "Spin");
-+			b.open = open == "Cards" ? OPEN_CARDS : open == "Choose" ? OPEN_CHOOSE : OPEN_SPIN;
++			b.open = open == "Cards" ? OPEN_CARDS : open == "Choose" ? OPEN_CHOOSE : open == "All" ? OPEN_ALL : OPEN_SPIN;
 +			b.cards = max(2, min(12, j.value("Cards", 4)));
 +			for (auto& e : j.value("Prizes", json::array()))
 +			{
@@ -13706,6 +13860,8 @@ index 0000000..f0a083d
 +				p.min = max(1, e.value("Min", 1));
 +				p.max = max(p.min, e.value("Max", p.min));
 +				p.days = max(0, min(4095, e.value("Days", 0)));
++				p.level = max(0, min(9, e.value("Level", 0)));
++				p.parts = e.value("Parts", vector<int>());
 +				p.items = e.value("Items", vector<int>());
 +				p.decoders = e.value("Decoders", vector<int>());
 +				if (p.weight <= 0)
@@ -13723,12 +13879,14 @@ index 0000000..f0a083d
 +				d.chance = e.value("Chance", 0.0);
 +				b.drops.push_back(d);
 +			}
++			if (b.stock && b.open == OPEN_CHOOSE)
++				b.cards = (int)b.prizes.size();
 +			if (int id = atoi(it.key().c_str()); id > 0 && !b.prizes.empty())
 +				g_Boxes[id] = b;
 +		}
 +		catch (exception& e)
 +		{
-+			Logger().Error("RewardBoxes: box %s of Data/RewardBoxes.json: %s\n", it.key().c_str(), e.what());
++			Logger().Error("RewardBoxes: box %s of Data/%s.json: %s\n", it.key().c_str(), own ? "RewardBoxes" : "BoxContents", e.what());
 +		}
 +	json orders = cfg.value("Orders", json::object());
 +	g_OrderDaily = orders.value("DailyChance", 0.0);
@@ -13781,6 +13939,58 @@ index 0000000..f0a083d
 +	}
 +
 +	map<int, UserMission_s> rows = Rows(user, boxID);
++	if (box.open == OPEN_ALL)
++	{
++		vector<Card> got;
++		count = max(1, min(count, min(100, item.m_nCount)));
++		int opened = 0;
++		for (; opened < count; opened++)
++		{
++			vector<Card> cards;
++			const bool resumed = !rows.empty();
++			for (auto& r : rows) // what didn't fit the last time
++			{
++				cards.push_back(Unpack(r.second));
++				if (r.first < (int)box.prizes.size())
++					cards.back().parts = box.prizes[r.first].parts;
++			}
++			if (cards.empty())
++				cards = DrawEach(box, g_WarbondManager.OwnedForGood(user));
++			vector<UserMission_s> left;
++			auto row = rows.begin();
++			for (size_t i = 0; i < cards.size(); i++)
++			{
++				int line = rows.empty() ? (int)i : (row++)->first;
++				if (left.empty() && Give(user, cards[i]))
++					got.push_back(cards[i]);
++				else
++					left.push_back({ Prefix(boxID) + to_string(line), Pack(cards[i]), ROW_CARD, Today() });
++			}
++			if (!rows.empty())
++				g_UserDatabase.DeleteMissions(user->GetID(), Prefix(boxID));
++			rows.clear();
++			if (left.empty())
++				continue;
++			if (left.size() < cards.size() || resumed) // some of it is out already: the rest waits
++				g_UserDatabase.SetMissions(user->GetID(), left);
++			break;
++		}
++		if (opened)
++			g_ItemManager.OnItemUse(user, item, opened);
++		if (!got.empty())
++		{
++			ShowSpin(user, box, got);
++			Logger().Info("RewardBoxes: user %d opens %d x %s: %d things\n", user->GetID(), opened, box.name.c_str(), (int)got.size());
++		}
++		if (opened < count)
++			Say(user, "Your inventory is full: make room and use the " + box.name + " again to get the rest.");
++		return true;
++	}
++	if (box.ShowsAll() && !rows.empty() && none_of(rows.begin(), rows.end(), [](const pair<const int, UserMission_s>& r) { return r.second.state == ROW_TAKEN; }))
++	{
++		g_UserDatabase.DeleteMissions(user->GetID(), Prefix(boxID)); // nothing was drawn: always what the box has now
++		rows.clear();
++	}
 +	for (auto& r : rows)
 +		if (r.second.state == ROW_TAKEN) // the prize that didn't fit
 +		{
@@ -13797,7 +14007,8 @@ index 0000000..f0a083d
 +		}
 +	if (rows.empty())
 +	{
-+		vector<Card> cards = DrawCards(box, box.cards, g_WarbondManager.OwnedForGood(user), box.open == OPEN_CHOOSE);
++		vector<Card> cards = box.ShowsAll() ? DrawEach(box, g_WarbondManager.OwnedForGood(user)) :
++			DrawCards(box, box.cards, g_WarbondManager.OwnedForGood(user), box.open == OPEN_CHOOSE);
 +		if (cards.empty())
 +			return true;
 +		vector<UserMission_s> fresh;
@@ -13812,9 +14023,15 @@ index 0000000..f0a083d
 +	else
 +	{
 +		vector<RewardItem> items;
++		int level = 15; // the window doesn't show it
 +		for (auto& r : rows)
-+			items.push_back(ToItem(Unpack(r.second), r.first + 1));
-+		g_PacketManager.SendUMsgRewardCards(user->GetExtendedSocket(), false, items, box.name, "Choose one. The others are lost.", REWARD_BASE + boxID);
++		{
++			Card c = Unpack(r.second);
++			level = min(level, c.level);
++			items.push_back(ToItem(c, r.first + 1));
++		}
++		g_PacketManager.SendUMsgRewardCards(user->GetExtendedSocket(), false, items, box.name,
++			level ? "Choose one: it comes enhanced to +" + to_string(level) + ". The others are lost." : "Choose one. The others are lost.", REWARD_BASE + boxID);
 +	}
 +	return true;
 +}
@@ -13930,14 +14147,22 @@ index 0000000..f0a083d
 +		string res = g_pItemTable->GetCell<string>("recourcename", to_string(b.first));
 +		if (res.empty())
 +			continue;
++		if (b.second.unnamed || !b.second.stock)
++			out["CSO_Item_Name_" + res] = b.second.name;
 +		string text = b.second.text;
-+		const bool all = b.second.open == OPEN_CHOOSE && b.second.cards >= (int)b.second.prizes.size(); // every prize is always there
-+		text += all ? "\nChoose one of these:" : b.second.open == OPEN_CARDS ? "\nTurn one of " + to_string(b.second.cards) + " cards: each one hides one of these." :
++		if (b.second.stock && text.empty() && !b.second.unnamed)
++			continue; // the game's own description says what's inside
++		if (b.second.stock && b.second.prizes.size() == 1 && b.second.open == OPEN_ALL)
++		{
++			out["CSO_Item_Desc_" + res] = text.empty() ? "Contains " + b.second.prizes[0].label + "." : text;
++			continue;
++		}
++		const bool all = b.second.ShowsAll() || b.second.open == OPEN_ALL; // every prize is always there
++		text += b.second.open == OPEN_ALL ? "\nInside:" : all ? "\nChoose one of these:" : b.second.open == OPEN_CARDS ? "\nTurn one of " + to_string(b.second.cards) + " cards: each one hides one of these." :
 +			b.second.open == OPEN_CHOOSE ? "\nChoose one of " + to_string(b.second.cards) + " of these." : "\nOne of these at random:";
 +		text += "\n";
 +		for (auto& p : b.second.prizes) // (no percent signs: the game puts some descriptions through printf)
 +			text += "\n- " + p.label + (all ? "" : " (1 in " + to_string((int)(b.second.total / p.weight + 0.5)) + ")");
-+		out["CSO_Item_Name_" + res] = b.second.name;
 +		out["CSO_Item_Desc_" + res] = text;
 +	}
 +	return out;
@@ -13954,6 +14179,8 @@ index 0000000..f0a083d
 +	json out = json::array();
 +	for (auto& b : g_Boxes)
 +	{
++		if (b.second.stock)
++			continue; // hundreds; the page is about ours
 +		json odds = json::array();
 +		for (auto& p : b.second.prizes)
 +			odds.push_back({ { "label", p.label }, { "odds", p.weight * 100.0 / b.second.total }, { "permanent", p.kind == "PermanentWeapon" } });
