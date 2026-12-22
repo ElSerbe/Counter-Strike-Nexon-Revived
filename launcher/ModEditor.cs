@@ -614,11 +614,14 @@ namespace CsnzLauncher
             {
                 Field(Kind.Number, "Radius of the blast", P("radius"));
                 Field(Kind.Number, "Size of the fireball", P("explosion"));
+                Field(Kind.Text, "Sprite of the blast (.spr)", P("explosionSprite"));
+                Field(Kind.Number, "Size of that sprite", P("explosionSize"));
                 Field(Kind.Number, "Seconds until it explodes", P("fuse"));
                 if (!grenade)
                 {
                     Field(Kind.Number, "Speed", P("speed"));
                     Field(Kind.Number, "Speed upwards", P("lift"));
+                    Field(Kind.Number, "Rains around you, this far", P("rain"));
                 }
                 Field(Kind.Number, "Gravity (0 to 1)", P("gravity"));
                 Field(Kind.Number, "Bounce (0 to 1)", P("bounce"));

@@ -64,11 +64,22 @@ SKINS = {
 }
 
 
-def load_items():
+NEW_ITEMS = os.path.join(SERVER_DATA, "NewItems.json")   # Nexon's last weapons (gen_new_content.py)
+# their pictures and models are in an archive of the launcher's (NewContent.cs), which nartool only reads when told
+if os.path.exists(os.path.join(GAME, "Data", "newcso.nar")):
+    os.environ.setdefault("NAR_EXTRA", os.path.join(GAME, "Data", "newcso.nar") + "|newcso")
+
+
+def new_items():
+    return json.load(open(NEW_ITEMS, encoding="utf-8")) if os.path.exists(NEW_ITEMS) else {"rows": [], "texts": {}}
+
+
+def load_items(with_new=False):
+    """Item.csv; with_new: and Nexon's last weapons, which the shops sell and bots don't use"""
     items = {}
     header = []
     with open(os.path.join(SERVER_DATA, "Item.csv"), encoding="latin1") as f:
-        for row in csv.reader(f):
+        for row in list(csv.reader(f)) + (list(csv.reader(new_items()["rows"])) if with_new else []):
             if row and row[0] == ";ID":
                 header = [h.lstrip(";") for h in row]
             if row and row[0].isdigit() and len(row) > 4:
@@ -632,7 +643,7 @@ def load_names(path):
 
 
 def main():
-    items = load_items()
+    items = load_items(with_new=True)
     if "--all" in sys.argv:
         wanted = [i for i, it in items.items() if it["class"] in ("Equipment", "Class")]
     else:
@@ -679,6 +690,7 @@ def main():
                 made += 1
 
         loc = load_names(os.path.join(tmp, "resource", "cso_na_en.txt"))
+        loc.update({k.lower(): v for k, v in new_items()["texts"].items()})
         model_index = export_models(items, wanted, available, tmp)
         promos = export_promo_art(tmp)
         promos += export_backgrounds(tmp)

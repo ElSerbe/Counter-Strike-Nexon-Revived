@@ -167,7 +167,7 @@ def main():
 
     # Black Market: the game's black badge shop (weapons 30, costumes at least COSTUME_MIN_PRICE); names from
     # ItemNames.json / the game
-    items = esa.load_items()
+    items = esa.load_items(with_new=True)
     item_names = json.load(open(os.path.join(DATA, "ItemNames.json"), encoding="utf-8"))
     market = []
     for row in csv.reader(open(os.path.join(DATA, "BlackBadgeShop.csv"), encoding="latin1")):

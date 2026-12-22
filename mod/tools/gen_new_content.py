@@ -12,7 +12,8 @@ Out: mod/tools/data/newcontent/
   newvoice_<zh|ko>.json  the same, for the voices (optional downloads)
   maps.json              {"rows": [MapList.csv rows], "texts": {token: text}}: the server's (custommaps.cpp), put in its Data
                          folder by the launcher once the archive is there
-Usage: python mod/tools/gen_new_content.py <clone of the repository, at COMMIT>
+  ../../server/CSNZ_Server/bin/Data/NewItems.json  the weapons: {"rows": [Item.csv rows], "texts", "bases"} (customitems.cpp)
+Usage: python mod/tools/gen_new_content.py <clone of the repository, at COMMIT> [--no-voices]
 """
 import csv
 import io
@@ -46,6 +47,9 @@ MAPS = {
     "dm_magictree": (410, DM, "CSO_magictree", ""),
 }
 # tables of theirs with everything the game's has and more: read instead of the game's (new_content.inl)
+# the weapons: what each one is (tools/botassist/mods/nexon_weapons/mod.json) and where the server's rows of them go
+WEAPONS = os.path.join(HERE, "botassist", "mods", "nexon_weapons", "mod.json")
+SERVER_DATA = os.path.join(HERE, "..", "server", "CSNZ_Server", "bin", "Data")
 TABLES = {"Resource/MapLoading/MapLoading.csv": "newcso_tables/maploading.csv",
           "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/maploadingtip.csv"}
 SKY = ["up", "dn", "lf", "rt", "ft", "bk"]
@@ -134,8 +138,93 @@ def archive(repo, name, folder, files):
     print("%s: %d files, %.1f MB" % (name, len(rows), sum(r[2] for r in rows) / 1e6))
 
 
+def weapon_list():
+    text = open(WEAPONS, encoding="utf-8").read()
+    return json.loads(re.sub(r"(?m)^\s*//.*$", "", text))["weapons"]
+
+
+def strings(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, (dict, list)):
+        for v in value.values() if isinstance(value, dict) else value:
+            yield from strings(v)
+
+
+def events_of_model(data):
+    """the sounds and the muzzle flashes of a view model's animations"""
+    out = set()
+    count, at = struct.unpack_from("<ii", data, 164)
+    for i in range(count):
+        n, first = struct.unpack_from("<ii", data, at + 176 * i + 48)
+        for k in range(n):
+            what = struct.unpack_from("<i", data, first + 76 * k + 4)[0]
+            text = data[first + 76 * k + 12:first + 76 * k + 76].split(b"\0")[0].decode("latin1").strip().lower()
+            if what == 5004 and text:
+                out.add("sound/" + text)
+            elif 5001 <= what <= 5049 and text.startswith("#i"):
+                out.add("sprites/muzzleflash%s.spr" % re.match(r"#i(\d+)", text).group(1))
+    return out
+
+
+def weapon_files(repo):
+    want = set()
+    for w in weapon_list():
+        for s in strings(w):
+            s = s.lower()
+            if s.endswith((".mdl", ".spr")):
+                want.add(s)
+            elif s.endswith(".wav"):
+                want.add("sound/" + s)
+        view = w["viewModel"].lower()
+        stem = view[len("models/v_"):-4]
+        want.update({view[:-4] + ".json", "models/shop/s_weapon/s_%s.mdl" % w["id"], "gfx/vgui/basket/%s.tga" % w["id"], "gfx/vgui/basket/desc/%s.tga" % w["id"]})
+        want.update(n for n in repo.names if n.startswith("models/texture/") and re.search(r"(?<![a-z])%s(?![a-z])" % re.escape(stem), n.rsplit("/", 1)[1].replace("_", " ").replace("256256", " ")))
+        want |= events_of_model(repo.read(view))
+        if view[:-4] + ".json" in repo.names:
+            want.update(s.lower() for s in re.findall(r'"(sprites/[^"]*\.spr)"', text_of(repo.read(view[:-4] + ".json"))))
+        for need in ("gfx/vgui/basket/%s.tga" % w["id"], view):
+            if need not in repo.names:
+                fail("the repository has no " + need)
+    # (nobody has these: the game draws the carrier's or nothing)
+    return {n for n in want if n in repo.names or not n.startswith(("models/shop/", "gfx/", "models/v_"))}
+
+
+def weapon_rows(repo):
+    """Nexon's rows of the weapons for the server (Data/NewItems.json): in the match each is its carrier's weapon"""
+    def rows(text):
+        return {r[0]: r for r in csv.reader(text.splitlines()) if r}
+    with open(os.path.join(SERVER_DATA, "Item.csv"), encoding="latin1", newline="") as f:
+        ours = rows(f.read())
+    theirs = rows(repo.read("resource/item.csv").decode("latin1"))
+    names = {k.lower(): v for k, v in re.findall(r'^\s*"([^"]+)"\s+"((?:[^"\\]|\\.)*)"', text_of(repo.read("resource/cso_na_en.txt")), re.M)}
+    top = max(int(r[47]) for r in ours.values() if len(r) > 47 and r[4] in ("1", "2", "3", "4", "5", "6", "11") and r[47].isdigit())
+    out, texts, bases = [], {}, {}
+    for w in weapon_list():
+        number, base = str(w["item"]), ours[str(w["base"])]
+        if number in ours:
+            fail("Item.csv has an item %s already" % number)
+        r = list(theirs[number])
+        if len(r) != len(base):
+            fail("the row of %s has %d cells, not %d" % (number, len(r), len(base)))
+        r[2] = w["id"]
+        r[5], r[54] = base[5], base[54]          # the weapon it is in a match, and the parts it takes
+        r[47] = str(min(int(r[47] or 0), top))   # (their game has one grade more)
+        out.append(",".join('"%s"' % c if "," in c else c for c in r))
+        about = names.get("cso_item_desc_" + w["id"], "")
+        # some tell a long story: its first paragraph
+        about = re.sub(r'\\"', "'", about).split("\\n\\n")[0].replace("\\n", "\n")
+        texts["CSO_Item_Name_" + w["id"]] = texts["CSO_" + w["id"]] = w["name"]
+        texts["CSO_Item_Desc_" + w["id"]] = about
+        bases[number] = w["base"]
+    with open(os.path.join(SERVER_DATA, "NewItems.json"), "w", encoding="utf-8", newline="\n") as f:
+        json.dump({"rows": out, "texts": texts, "bases": bases}, f, ensure_ascii=False, indent=1)
+        f.write("\n")
+    print("weapons:", ", ".join(w["name"] for w in weapon_list()))
+
+
 def maps(repo):
-    want, seen = set(), set()
+    want, seen = weapon_files(repo), set()
     for m in MAPS:
         want.update(n for n in repo.names if re.fullmatch(r"(maps|overviews)/%s[._].*" % m, n))
         want.update({"gfx/maps/%s_cso.tga" % m, "resource/maploading/loadingbg_%s.tga" % m})
@@ -196,13 +285,15 @@ def voices(repo):
 
 
 def main():
-    if len(sys.argv) != 2:
+    if len([a for a in sys.argv if a != "--no-voices"]) != 2:
         sys.exit(__doc__)
     os.makedirs(OUT, exist_ok=True)
     repo = Repo(sys.argv[1])
     maps(repo)
     map_rows(repo)
-    voices(repo)
+    weapon_rows(repo)
+    if "--no-voices" not in sys.argv:  # (they take two minutes, and only change with COMMIT)
+        voices(repo)
 
 
 if __name__ == "__main__":

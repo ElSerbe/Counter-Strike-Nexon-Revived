@@ -4153,10 +4153,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..7094acf
+index 0000000..aca5479
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,348 @@
+@@ -0,0 +1,420 @@
 +#include "customitems.h"
 +#include "itemmanager.h"
 +#include "userdatabase.h"
@@ -4189,6 +4189,73 @@ index 0000000..7094acf
 +	map<int, vector<int>> paints; // a weapon of the game -> the mods' paints for it
 +	json texts = json::object();
 +};
++
++// Nexon's last weapons: rows and texts of tools/gen_new_content.py
++struct NewItemData_s
++{
++	string rows;
++	set<int> ids;
++	json texts = json::object();
++	bool files = false; // the launcher has downloaded what they look and sound like
++};
++
++static int Cells(const string& row);
++
++static NewItemData_s LoadNewItems()
++{
++	NewItemData_s data;
++	ifstream f("Data/NewItems.json", ios::binary);
++	if (!f.is_open())
++		return data;
++	try
++	{
++		json j = json::parse(f);
++		ifstream list("Data/Item.csv", ios::binary);
++		string line;
++		int cells = 0;
++		set<int> used;
++		for (int n = 0; getline(list, line); n++)
++			if (n >= 2)
++			{
++				if (n == 2)
++					cells = Cells(line.substr(0, line.find('\r')));
++				used.insert(atoi(line.c_str()));
++			}
++		for (auto& r : j.at("rows"))
++		{
++			string row = r.get<string>();
++			int id = atoi(row.c_str());
++			if (id <= 0 || Cells(row) != cells || row.find_first_of("\r\n") != string::npos || !used.insert(id).second)
++			{
++				Logger().Warn("New items: a row of Data/NewItems.json doesn't fit Item.csv, left out (%d)\n", id);
++				continue;
++			}
++			data.rows += row + "\r\n";
++			data.ids.insert(id);
++		}
++		data.texts = j.value("texts", json::object());
++		// (NewMaps.json is there only with the archive that has the files of both: launcher/NewContent.cs)
++		data.files = ifstream("Data/NewMaps.json").is_open();
++		Logger().Info("New items: %d of Nexon's last weapons%s\n", (int)data.ids.size(), data.files ? "" : ", not sold: their files aren't here");
++	}
++	catch (exception& e)
++	{
++		Logger().Error("New items: Data/NewItems.json: %s\n", e.what());
++		data = NewItemData_s();
++	}
++	return data;
++}
++
++static const NewItemData_s& New()
++{
++	static const NewItemData_s data = LoadNewItems();
++	return data;
++}
++
++bool CustomItems::Missing(int itemID)
++{
++	return !New().files && New().ids.count(itemID);
++}
 +
 +static bool InRange(int id)
 +{
@@ -4291,7 +4358,7 @@ index 0000000..7094acf
 +{
 +	const CustomItemData_s& d = Data();
 +	size_t notes = itemCsv.find('\n'), header = notes == string::npos ? notes : itemCsv.find('\n', notes + 1);
-+	if (d.ids.empty() || header == string::npos)
++	if ((d.ids.empty() && New().ids.empty()) || header == string::npos)
 +		return itemCsv;
 +	string text = itemCsv, more;
 +	if (text.back() != '\n')
@@ -4315,7 +4382,7 @@ index 0000000..7094acf
 +		moved[base->second] = text.substr(at, n);
 +		text.replace(at, n, row);
 +	}
-+	text += d.rows + more;
++	text += New().rows + d.rows + more;
 +	for (auto& m : moved)
 +		text += m.second + "\r\n";
 +	return text;
@@ -4323,7 +4390,12 @@ index 0000000..7094acf
 +
 +const json& CustomItems::Texts()
 +{
-+	return Data().texts;
++	static const json all = [] {
++		json t = New().texts;
++		t.update(Data().texts);
++		return t;
++	}();
++	return all;
 +}
 +
 +// The mods' paints go with the ones a weapon of the game can have. One that had none gets the item that takes them off too
@@ -4469,7 +4541,7 @@ index 0000000..7094acf
 +json CustomItems::Worn()
 +{
 +	json players = json::array();
-+	if (!Data().ids.empty())
++	if (!Data().ids.empty() || !New().ids.empty())
 +		for (IUser* user : g_UserManager.GetUsers())
 +		{
 +			if (!user || !user->IsCharacterExists())
@@ -4489,7 +4561,7 @@ index 0000000..7094acf
 +				character.curLoadout >= 0 && character.curLoadout < (int)sets[character.curGroup].size())
 +			{
 +				const vector<int>& set = sets[character.curGroup][character.curLoadout].items;
-+				if (set.size() > 2 && Data().ids.count(set[2]))
++				if (set.size() > 2 && (Data().ids.count(set[2]) || New().ids.count(set[2])))
 +					items.push_back(set[2]);
 +			}
 +			// the mods' characters in the class order (the buy menu's pages 6 and 13): the game sends only the class's number
@@ -4507,10 +4579,10 @@ index 0000000..7094acf
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..20a0369
+index 0000000..aaebcf1
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,31 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -4533,6 +4605,9 @@ index 0000000..20a0369
 +	void AddPaints(std::vector<WeaponPaint>& paints);
 +	// whether an item is one of them (now or of a mod that isn't on any more)
 +	bool Is(int itemID);
++	// Nexon's last weapons (Data/NewItems.json): items of the shop with Nexon's own numbers, nobody is given them. Their rows are
++	// always in the list, so whoever has one keeps it; true: their files aren't on this PC (yet), so nothing sells it
++	bool Missing(int itemID);
 +	// before anything else of a login: the items of the mods that are off leave the account (nothing of the server can look
 +	// them up any more), and the ones it lacks are given
 +	void OnUserLogin(IUser* user);
@@ -11152,11 +11227,12 @@ index 0000000..130470c
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..0b3ea2a
+index 0000000..17316d8
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,613 @@
+@@ -0,0 +1,615 @@
 +#include "missionmanager.h"
++#include "customitems.h"
 +#include "rewardboxes.h"
 +#include "stockperiod.h"
 +#include "medalmanager.h"
@@ -11305,7 +11381,8 @@ index 0000000..0b3ea2a
 +		m_MarketCostumes = market.value("Costumes", 2);
 +		m_MarketCharacters = market.value("Characters", 2);
 +		for (auto& i : market.value("Items", json::array()))
-+			m_Market.push_back({ i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Weapon"), i.value("Price", 30), i.value("Exclusive", false) });
++			if (!CustomItems::Missing(i.value("ItemID", 0)))
++				m_Market.push_back({ i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Weapon"), i.value("Price", 30), i.value("Exclusive", false) });
 +	}
 +	catch (exception& e)
 +	{
@@ -22329,10 +22406,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..63ca2e3
+index 0000000..d7a835b
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2058 @@
+@@ -0,0 +1,2065 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -22491,16 +22568,23 @@ index 0000000..63ca2e3
 +				for (auto& colour : w["Theme"])
 +					if (colour.is_string())
 +						warbond.theme.push_back(colour.get<std::string>());
++			int away = 0;
 +			for (auto& p : w.value("Pages", json::array()))
 +			{
 +				WarbondPage page;
 +				page.unlockSpent = p.value("Unlock", 0);
 +				page.title = p.value("Title", "");
 +				for (auto& i : p.value("Items", json::array()))
-+					page.items.push_back({ i.value("ItemID", 0), i.value("Cost", 0), i.value("Name", ""),
-+						i.value("Repeatable", false), i.value("Days", 0) });
++					if (!CustomItems::Missing(i.value("ItemID", 0)))
++						page.items.push_back({ i.value("ItemID", 0), i.value("Cost", 0), i.value("Name", ""),
++							i.value("Repeatable", false), i.value("Days", 0) });
++				if (page.items.empty() && !p.value("Items", json::array()).empty())
++					away++;
 +				warbond.pages.push_back(page);
 +			}
++			// (a pass of Nexon's last weapons before their files are here)
++			if (away && away == (int)warbond.pages.size())
++				continue;
 +			m_Warbonds.push_back(warbond);
 +		}
 +	}

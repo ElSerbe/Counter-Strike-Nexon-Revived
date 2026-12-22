@@ -22,6 +22,9 @@ struct CsShot
     std::string model;
     float speed = 1000, lift = 0, gravity = 0, bounce = 0, fuse = 5, homing = 0, scale = 1, spin = 0, proximity = 0;
     bool stick = false;
+    std::string blast;      // "explosionSprite": seen where it goes off, "explosionSize" tenths of its size (0: by the radius)
+    int blastSprite = 0, blastFrames = 0;
+    float blastSize = 0, rain = 0; // rain: they fall around whoever fires, this far at most, instead of leaving the gun
     float explosion = -1, push = 0, up = 0, burnDamage = 0, burnSeconds = 0, slowSpeed = 0, slowSeconds = 0;
     int color[3] = { 255, 60, 40 };
     bool visible = true, trail = false;
@@ -135,6 +138,9 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->stick = CsFlag(*j, "stick", false);
     s->proximity = CsNum(*j, "proximity", 0, 0, 400);
     s->explosion = CsNum(*j, "explosion", -1, -1, 100);
+    s->blast = j->str("explosionSprite");
+    s->blastSize = CsNum(*j, "explosionSize", 0, 0, 60);
+    s->rain = CsNum(*j, "rain", 0, 0, 1000);
     s->push = CsNum(*j, "push", 0, -2000, 2000);
     s->up = CsNum(*j, "up", 0, 0, 1000);
     if (const Jv* b = j->get("burn"))
@@ -221,6 +227,19 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
                 }
         s->flame = s->type == CS_FLAME && s->model == "sprites/flame_puff01.spr" ? CsFlameEvent() : 0;
     }
+    if (check && !s->blast.empty())
+    {
+        std::string head;
+        bool there = GameFileRead(s->blast.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4);
+        s->blastFrames = there ? (std::max)(1, *(const int*)(head.data() + 28)) : 0;
+        if (!there)
+        {
+            Log("custom shots: '%s': %s isn't in the game's files, or isn't a sprite", id.c_str(), s->blast.c_str());
+            s->blast.clear();
+        }
+    }
+    if (!s->blast.empty())
+        s->blastSprite = model(CwIntern(s->blast));
     if (!s->model.empty())
         model(CwIntern(s->model));
     for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds })
@@ -334,6 +353,24 @@ static void CsHurt(void* owner, void* e, const CsShot& s)
         CwTakeDamage(PrivateOf(e), Vars(owner), s.damage);
 }
 
+// its own sprite where it goes off: the message of the game's explosions, without their sound, light and sparks
+static void CsBlastSprite(const CsShot& s, const float* at)
+{
+    if (s.blastSprite <= 0 || !g_MessageBegin || !g_WriteByte || !g_WriteShort || !g_WriteCoord || !g_MessageEnd)
+        return;
+    float size = s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13); // (a sprite of 256 pixels at 10 is 256 units wide)
+    g_MessageBegin(4 /* MSG_PVS */, 23 /* SVC_TEMPENTITY */, at, nullptr);
+    g_WriteByte(3); // TE_EXPLOSION
+    for (int k = 0; k < 3; k++)
+        g_WriteCoord(at[k]);
+    g_WriteShort(s.blastSprite);
+    g_WriteByte((int)size);
+    g_WriteByte((std::max)(15, (std::min)(60, s.blastFrames * 5 / 3))); // seen for 0.6 s
+    g_WriteByte(2 | 4 | 8);
+    g_WriteByte(0); // (GunExplosion: one more than Half-Life's)
+    g_MessageEnd();
+}
+
 // where a projectile (or a beam with a radius) ends. speaker: the entity its sound comes from
 static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, void* speaker, bool own)
 {
@@ -344,6 +381,7 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
     float p[3] = { at.x, at.y, at.z };
     if (scale >= 1)
         GunExplosion(p, (int)scale);
+    CsBlastSprite(*s, p);
     if (speaker)
         CwSound(speaker, s->explodeSounds);
     if (s->radius > 0)
@@ -380,6 +418,18 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
     for (int k = 0; k < n; k++)
     {
         TraceResult tr;
+        if (s->type == CS_PROJECTILE && s->rain > 0 && !thrown)
+        {
+            // from the sky over a point around the shooter, or from the ceiling; not all at the same time
+            float a = 6.2832f * SgRand(0, 1), far_ = s->rain * sqrtf(SgRand(0.02f, 1));
+            V3 out = from + V3{ cosf(a) * far_, sinf(a) * far_, 0 };
+            Trace(from, out, owner, 1, tr);
+            V3 over = tr.flFraction < 1.0f ? from + (out - from) * (tr.flFraction * 0.9f) : out;
+            Trace(over, over + V3{ 0, 0, 600 }, owner, 1, tr);
+            V3 top = Vec(tr.vecEndPos) - V3{ 0, 0, 12 };
+            CsSpawn(owner, s, top.z > over.z ? top : over, V3{ 0, 0, -s->speed * SgRand(0.35f, 1) }, own, false);
+            continue;
+        }
         if (s->type == CS_PROJECTILE)
         {
             V3 d = CsSpread(dir, s->spread);

@@ -19,6 +19,40 @@ struct MiItem
 static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
 static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
 
+// Nexon's last weapons (mods/nexon_weapons/mod.json, "item" and "base"): items of the shop with Nexon's own numbers, whose rows
+// the server adds (NewItems.json). Only with their files here (Data/newcso.nar)
+static void MiReadNew()
+{
+    FILE* f = g_ncTables ? fopen((std::string(g_dir) + "botassist_mods\\nexon_weapons\\mod.json").c_str(), "rb") : nullptr;
+    if (!f)
+        return;
+    std::string text;
+    char buf[4096];
+    for (size_t got; (got = fread(buf, 1, sizeof(buf), f)) > 0;)
+        text.append(buf, got);
+    fclose(f);
+    Jv root;
+    const char* p = text.c_str();
+    const Jv* list = JvParse(p, text.c_str() + text.size(), root, 0) ? root.get("weapons") : nullptr;
+    int n = 0;
+    for (size_t k = 0; list && k < list->a.size(); k++)
+    {
+        const Jv& j = list->a[k];
+        MiItem m;
+        m.item = (int)j.num("item", 0);
+        m.base = (int)j.num("base", 0);
+        m.kind = j.str("carrier") == "knife" ? "knife" : "gun";
+        m.id = j.str("id");
+        m.title = j.str("name");
+        m.view = j.str("viewModel");
+        m.player = j.str("playerModel");
+        m.world = j.str("worldModel");
+        if (m.item > 0 && m.base > 0 && !m.id.empty())
+            g_miItems[m.item] = m, n++;
+    }
+    Log("mod items: %d of Nexon's last weapons", n);
+}
+
 static bool MiAny()
 {
     if (g_miState == 2)
@@ -54,6 +88,7 @@ static bool MiAny()
                 }
         Log("mod items: %d of the mods' weapons and looks are items of the game", (int)g_miItems.size());
     }
+    MiReadNew();
     InterlockedExchange(&g_miState, 2);
     return !g_miItems.empty();
 }

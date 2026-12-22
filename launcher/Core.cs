@@ -1842,6 +1842,14 @@ namespace CsnzLauncher
                     set.Add(int.Parse((m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Value)); // (and the event boxes)
             }
             catch { }
+            // Nexon's last weapons have pictures only once their files are here (NewContent.cs): they are new to the shop then
+            if (!File.Exists(Path.Combine(data, "NewMaps.json")))
+                try
+                {
+                    foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(Path.Combine(data, "NewItems.json")), "\"(\\d+),"))
+                        set.Remove(int.Parse(m.Groups[1].Value));
+                }
+                catch { }
             // the Craft page's blueprints, Durables, recipes and materials (export_shop_assets.py CRAFT_ITEMS)
             foreach (var (first, last) in new[] { (5015, 5050), (5101, 5106), (5201, 5204) })
                 set.UnionWith(Enumerable.Range(first, last - first + 1));

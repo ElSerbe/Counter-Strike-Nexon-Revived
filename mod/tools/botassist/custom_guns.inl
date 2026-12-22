@@ -1436,7 +1436,7 @@ static std::vector<int> CgList(int group)
 {
     std::vector<int> out;
     for (size_t d = 0; d < g_cgDefs.size(); d++)
-        if (g_cgDefs[d].base.ready && (group < 0 || g_cgCarriers[g_cgDefs[d].carrier].group == group))
+        if (g_cgDefs[d].base.ready && !g_cgDefs[d].base.item && (group < 0 || g_cgCarriers[g_cgDefs[d].carrier].group == group))
             out.push_back((int)d);
     return out;
 }
@@ -1557,6 +1557,8 @@ static void CgConsoleList()
 static bool CgConsoleGive(void* you, const char* id)
 {
     int d = CgFind(ModId(id));
+    if (d < 0)
+        d = CgFind(id);
     if (d < 0)
         return false;
     if (!g_cgDefs[d].base.ready)

@@ -28,7 +28,8 @@
       "shot": { "type": "beam", "damage": 45, "zombieDamage": 160, "balancedDamage": 220, "rate": 0.22, "color": [60, 220, 255], "pierce": 2, "kick": 0.6, "automatic": false, "sounds": ["weapons/sflaser-1.wav"] }
     },
 
-    // A rocket launcher: one rocket in the tube. "homing": 3 would make it follow enemies
+    // A rocket launcher: one rocket in the tube. "homing": 3 would make it follow enemies. The right button calls a bombardment:
+    // with "rain" they fall from the sky around you, this far at most ("explosionSprite" would be a blast of your own, a .spr)
     {
       "id": "ex_rocket_m",
       "name": "Rocket Launcher",
@@ -36,7 +37,8 @@
       "viewModel": "models/v_rpg7.mdl",
       "playerModel": "models/p_rpg7.mdl",
       "gun": { "magazine": 1, "reloadTime": 2.2 },
-      "shot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "damage": 320, "zombieDamage": 1500, "balancedDamage": 2200, "radius": 220, "speed": 1400, "trail": true, "color": [255, 170, 60], "push": 400, "up": 220, "kick": 6, "sounds": ["weapons/rpg7-1.wav"] }
+      "shot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "damage": 320, "zombieDamage": 1500, "balancedDamage": 2200, "radius": 220, "speed": 1400, "trail": true, "color": [255, 170, 60], "push": 400, "up": 220, "kick": 6, "sounds": ["weapons/rpg7-1.wav"] },
+      "altShot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "count": 6, "rain": 500, "damage": 120, "zombieDamage": 700, "radius": 200, "speed": 900, "trail": true, "color": [255, 170, 60], "rounds": 1, "maxRounds": 2, "roundEvery": 30, "ammoName": "Air strikes", "rate": 2, "automatic": false, "sounds": ["weapons/rpg7-1.wav"] }
     },
 
     // A flamethrower: a short cone, and whoever it touches goes on burning. "endSounds": when the fire goes out

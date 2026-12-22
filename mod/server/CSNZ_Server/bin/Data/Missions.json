@@ -2335,6 +2335,20 @@
     "Exclusive": true
    },
    {
+    "ItemID": 9928,
+    "Name": "Eclipse Shifter LE",
+    "Price": 150,
+    "Kind": "Weapon",
+    "Exclusive": true
+   },
+   {
+    "ItemID": 9951,
+    "Name": "Demonic Viper LE",
+    "Price": 150,
+    "Kind": "Weapon",
+    "Exclusive": true
+   },
+   {
     "ItemID": 9168,
     "Name": "XM1014 Magma",
     "Price": 60,

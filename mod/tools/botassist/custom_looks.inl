@@ -663,7 +663,7 @@ static std::vector<int> ClReady(int menu)
     if (menu == 3)
     {
         for (size_t k = 0; k < g_cwDefs.size(); k++)
-            if (g_cwDefs[k].ready)
+            if (g_cwDefs[k].ready && !g_cwDefs[k].item)
                 out.push_back((int)k);
     }
     else

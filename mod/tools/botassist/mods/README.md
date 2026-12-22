@@ -170,6 +170,8 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 | `fuse` | seconds until it goes off |
 | `radius` | of the blast; 0: it only hurts what it hits |
 | `explosion` | the size of the fireball; 0: none |
+| `explosionSprite`, `explosionSize` | a `.spr` of yours seen where it goes off, and its size (10: as wide as 256 units; without it, by the `radius`). With `"explosion": 0` it takes the fireball's place |
+| `rain` | instead of leaving the gun, they fall from above around you, this far at most: a bombardment, with a `count` |
 | `homing` | follows enemies: 3 a little, 10 a lot |
 | `stick`, `proximity` | `true`: it stays where it lands; and it goes off with an enemy this near: a mine |
 | `split` | another projectile, with a `count`: what it bursts into (and those can have a `split` too) |
@@ -377,6 +379,9 @@ What `appears` has, and the numbers of one that comes that way:
     "damage": 80,                        // each cut
     "range": 90,                         // units from the eye
     "spread": 8,                         // degrees around the aim also checked (more forgiving)
+    "zombieDamage": 900,                 // optional: to zombies and monsters, instead of "damage"
+    "area": 0,                           // optional: everyone this near is cut too, whatever you aim at
+    "push": 0,                           // optional: how hard they are pushed away
     "moves": [                           // taken in turns
       { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
       { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100, "sound": "weapons/myblade_slash2.wav" }

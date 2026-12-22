@@ -35,6 +35,8 @@
   {"ItemID": 9674, "Name": "AS50 Gold Stallion", "Kind": "Weapon", "Price": 90},
   {"ItemID": 9709, "Name": "Luminous Brionac", "Kind": "Weapon", "Price": 150, "Exclusive": true},
   {"ItemID": 9876, "Name": "Luminous Brionac LE", "Kind": "Weapon", "Price": 150, "Exclusive": true},
+  {"ItemID": 9928, "Name": "Eclipse Shifter LE", "Kind": "Weapon", "Price": 150, "Exclusive": true},
+  {"ItemID": 9951, "Name": "Demonic Viper LE", "Kind": "Weapon", "Price": 150, "Exclusive": true},
   {"ItemID": 9168, "Name": "XM1014 Magma", "Kind": "Weapon", "Price": 60},
   {"ItemID": 9169, "Name": "Broad Magma", "Kind": "Weapon", "Price": 90},
   {"ItemID": 9170, "Name": "Dual Beretta Magma", "Kind": "Weapon", "Price": 120},

@@ -655,6 +655,28 @@
 			]
 		},
 		{
+			"ID": 70, "Name": "Last Transmission", "Type": "Season", "Cost": 150,
+			"Description": "The last weapons Nexon made, which never reached this version of the game: the cursed ship Blackwater, the Freezeburn Twin Arms, the Viper Fang daggers, the Demonic Viper and more.",
+			"Image": "", "Background": "resource/maploading/loadingbg_dm_watergrotto.tga", "Theme": ["#0a1420", "#5fd0ff"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
+					{ "ItemID": 9992, "Cost": 135, "Name": "AutoMag V Blank" }, { "ItemID": 31040, "Cost": 150, "Name": "Viper Fang T1" }, { "ItemID": 9986, "Cost": 165, "Name": "Blackwater T1" }, { "ItemID": 9899, "Cost": 180, "Name": "Freezeburn Twin Arms T1" }
+				] },
+				{ "Unlock": 330, "Items": [
+					{ "ItemID": 31041, "Cost": 225, "Name": "Viper Fang T2" }, { "ItemID": 9987, "Cost": 240, "Name": "Blackwater T2" }, { "ItemID": 9900, "Cost": 255, "Name": "Freezeburn Twin Arms T2" }, { "ItemID": 9923, "Cost": 255, "Name": "Pulse Reactor SIGNAL LOST" }
+				] },
+				{ "Unlock": 800, "Items": [
+					{ "ItemID": 9902, "Cost": 300, "Name": "Eclipse Shifter" }, { "ItemID": 31066, "Cost": 300, "Name": "Drakar III Midnight" }, { "ItemID": 9894, "Cost": 300, "Name": "Cluster Bomb" }, { "ItemID": 9973, "Cost": 330, "Name": "AK47 Blood Lord" }
+				] },
+				{ "Unlock": 1500, "Items": [
+					{ "ItemID": 9970, "Cost": 375, "Name": "K1A Deimos" }, { "ItemID": 9971, "Cost": 375, "Name": "Barrett M95 High Elf" }, { "ItemID": 9924, "Cost": 405, "Name": "Death Cue" }, { "ItemID": 31042, "Cost": 420, "Name": "Viper Fang T3" }
+				] },
+				{ "Unlock": 2450, "Items": [
+					{ "ItemID": 9988, "Cost": 450, "Name": "Blackwater T3" }, { "ItemID": 9901, "Cost": 480, "Name": "Freezeburn Twin Arms T3" }, { "ItemID": 9950, "Cost": 525, "Name": "Demonic Viper" }
+				] }
+			]
+		},
+		{
 			"ID": 2, "Name": "Thanatos Protocol", "Type": "Season", "Cost": 120,
 			"Description": "The full Thanatos series, from sidearm to scythe.",
 			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_panic.tga", "Theme": ["#240f12", "#ff5a4f"],

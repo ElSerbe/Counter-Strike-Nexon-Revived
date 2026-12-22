@@ -215,6 +215,7 @@ struct CwAttack
 {
     bool on = false;
     float damage = 0, range = 0, spread = 0, fastSpeed = 0;
+    float zombieDamage = -1, area = 0, push = 0; // -1: the same; area: everyone this near is cut too
     std::vector<CwMove> moves, fastMoves;
     std::vector<std::string> swing, miss, hit, hitWall;
 };
@@ -223,6 +224,7 @@ struct CwDef
 {
     std::string id, name, mod, carrier = "knife";
     int carrierItem = 0;
+    int item = 0; // Nexon's last weapons (mods/nexon_weapons): a weapon of the shop, not one for the taking (/guns, /mods)
     std::vector<std::string> carrierViews; // the carrier's own view models ("models/v_knife.mdl"); empty: any
     std::vector<std::string> maps;         // empty: every map
     std::string viewModel, playerModel;
@@ -305,6 +307,9 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
     a.on = true;
     a.damage = (float)j->num("damage", 50);
     a.range = (float)j->num("range", 80);
+    a.zombieDamage = (float)j->num("zombieDamage", -1);
+    a.area = (std::max)(0.0f, (std::min)(400.0f, (float)j->num("area", 0)));
+    a.push = (std::max)(-2000.0f, (std::min)(2000.0f, (float)j->num("push", 0)));
     a.spread = (std::max)(0.0f, (std::min)(45.0f, (float)j->num("spread", 0)));
     CwReadMoves(j->get("moves"), a.moves);
     if (a.moves.empty())
@@ -340,6 +345,7 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
 static bool CgRead(const Jv& w, const CwDef& d);
 static void CgClear();
 static bool CgOn();
+static bool CgIsZombie(void* e);
 static void CgPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
 static void CgConsoleList();
 static bool CgConsoleGive(void* you, const char* id);
@@ -426,6 +432,9 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
             d.id = ModId(d.id);
             d.name = ModName(d.name);
         }
+        d.item = (int)w.num("item", 0); // (one of the game's own: the shipped mods', mod_items.inl)
+        if (g_cwMarks)
+            d.item = 0;
         d.mod = mod;
         d.carrier = w.str("carrier", "knife");
         d.carrierItem = (int)w.num("carrierItem", 0);
@@ -919,8 +928,45 @@ static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
 static int g_cwHitgroup = -1;
 static V3 g_cwHitPos = { 0, 0, 0 };
 
+static float CwDamageTo(void* hit, const CwAttack& a, float damage)
+{
+    return a.zombieDamage >= 0 && a.damage > 0 && CgIsZombie(hit) ? damage * a.zombieDamage / a.damage : damage;
+}
+
+// everyone within "area", in sight. True: somebody was
+static bool CwHitArea(void* e, const CwDef& d, const CwAttack& a, float damage)
+{
+    V3 eye = Eye(e);
+    std::vector<void*> near_;
+    ForEntitiesNear(eye, a.area, [&](void* o) {
+        if (o != e && PrivateOf(o) && SfEnemy(o, e))
+            near_.push_back(o);
+    });
+    bool any = false;
+    for (void* o : near_)
+    {
+        TraceResult tr;
+        V3 to = Eye(o);
+        Trace(eye, to, e, 1, tr); // (only the walls)
+        if (tr.flFraction < 1.0f || *(int*)o != 0 || !PrivateOf(o))
+            continue;
+        any = true;
+        if (a.push != 0)
+            SfKnock(o, eye, a.push, 60);
+        DWORD code = CwTakeDamage(PrivateOf(o), Vars(e), CwDamageTo(o, a, damage));
+        if (code)
+            Log("custom weapons: the %s's area: TakeDamage faulted", d.name.c_str());
+    }
+    return any;
+}
+
 static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
+    if (a.area > 0 && CwHitArea(e, d, a, damage))
+    {
+        CwSound(e, a.hit);
+        return;
+    }
     unsigned char* v = Vars(e);
     float* va = (float*)(v + EV_VANGLE);
     V3 eye = Eye(e);
@@ -941,6 +987,9 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
         {
             g_cwHitgroup = tr.iHitgroup;
             g_cwHitPos = Vec(tr.vecEndPos);
+            damage = CwDamageTo(hit, a, damage);
+            if (a.push != 0 && SfEnemy(hit, e))
+                SfKnock(hit, eye, a.push, 0);
             DWORD code = CwTakeDamage(PrivateOf(hit), v, damage);
             g_cwHitgroup = -1;
             CwSound(e, a.hit);

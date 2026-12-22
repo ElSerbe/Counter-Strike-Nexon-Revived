@@ -70,7 +70,7 @@ namespace CsnzLauncher
         // before the game starts: the maps, and the voices the player chose. Never throws: the game works without them
         public static void Ensure(string game, string voice, Logger log)
         {
-            Get(game, "newcso", "the maps of Nexon's last updates", log);
+            Get(game, "newcso", "the maps and weapons of Nexon's last updates", log);
             if (voice == "zh" || voice == "ko")
                 Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
             WriteVoice(game, voice);
@@ -267,15 +267,28 @@ namespace CsnzLauncher
             }
         }
 
-        // the files wanted, in the zip's order, those near each other in one request
+        // the files wanted, in the zip's order, those near each other in one request. The repository's server only takes so many
+        // requests in a while (it answered 429 after some fifty): what's between two files is read and thrown away when it's
+        // little, and more of it when they would still be too many
         static List<List<KeyValuePair<Entry, Zipped>>> Runs(IEnumerable<Entry> files, Dictionary<string, Zipped> zip)
+        {
+            var all = files.ToList();
+            for (long gap = 512 << 10; ; gap *= 2)
+            {
+                var runs = Runs(all, zip, gap);
+                if (runs.Count <= 24 || gap >= 4 << 20)
+                    return runs;
+            }
+        }
+
+        static List<List<KeyValuePair<Entry, Zipped>>> Runs(IEnumerable<Entry> files, Dictionary<string, Zipped> zip, long gap)
         {
             var runs = new List<List<KeyValuePair<Entry, Zipped>>>();
             foreach (var x in files.Select(f => new KeyValuePair<Entry, Zipped>(f, zip.TryGetValue(f.Source, out var z) ? z : throw new InvalidDataException("the repository has no " + f.Source)))
                 .OrderBy(x => x.Value.At))
             {
                 var last = runs.LastOrDefault()?.Last().Value;
-                if (last == null || x.Value.At - last.At - last.Packed > 512 << 10)
+                if (last == null || x.Value.At - last.At - last.Packed > gap)
                     runs.Add(new List<KeyValuePair<Entry, Zipped>>());
                 runs.Last().Add(x);
             }
@@ -317,6 +330,21 @@ namespace CsnzLauncher
         // bytes [from, to) of the file; from null: its last `to` bytes
         static Net Open(HttpClient http, string url, long? from, long to)
         {
+            for (int busy = 0; ; busy++)
+            {
+                var answer = Ask(http, url, from, to, out int wait);
+                if (answer != null)
+                    return answer;
+                if (busy >= 5)
+                    throw new IOException("git.gtahub.st has too many requests now");
+                Thread.Sleep(wait);
+            }
+        }
+
+        // null: too many requests, again in `wait` (it says how long)
+        static Net Ask(HttpClient http, string url, long? from, long to, out int wait)
+        {
+            wait = 0;
             using (var req = new HttpRequestMessage(HttpMethod.Get, url))
             {
                 req.Headers.Range = new RangeHeaderValue(from, from == null ? to : to - 1);
@@ -324,6 +352,13 @@ namespace CsnzLauncher
                 if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
                 {
                     int code = (int)resp.StatusCode;
+                    if (code == 429)
+                    {
+                        double s = resp.Headers.RetryAfter?.Delta?.TotalSeconds ?? 10;
+                        wait = (int)(Math.Max(1, Math.Min(60, s)) * 1000) + 500;
+                        resp.Dispose();
+                        return null;
+                    }
                     resp.Dispose();
                     throw new HttpRequestException("git.gtahub.st answered " + code);
                 }
