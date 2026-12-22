@@ -318,6 +318,7 @@ static void SboStep(SboPlayer& s)
 }
 static int __fastcall SboDeploy(void* self,void* edx,void* w)
 {
+    KnifeRunSpeed(self,w,56);
     int result=((int(__fastcall*)(void*,void*,void*))(0x10da8340+g_mpDelta))(self,edx,w);
     auto s=SboState(w);if(s){SboParts(*s,SboGlow(*s));SboAnimate(*s,6,1.03f);SboTimers(*s,SboProp(w,112,.3f),SboProp(w,168,.3f));}
     return result;

@@ -209,6 +209,7 @@ static void FlailBurstWave(const FlailBuster& burst)
 
 static int __fastcall FlailDeploy(void* h, void* edx, void* weapon)
 {
+    KnifeRunSpeed(h, weapon, 112);
     if (!g_flailDeploy(h, edx, weapon)) return 0;
     using Deploy = int(__fastcall*)(void*, void*, const char*, const char*, int, const char*, int, float, float);
     return ((Deploy)(0x11524130 + g_mpDelta))(weapon, nullptr,

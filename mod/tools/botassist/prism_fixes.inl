@@ -67,6 +67,7 @@ static void PrismAnim(PrismUser& s, int sequence, float length)
 static int __fastcall PrismDeploy(void* helper, void*, void* weapon)
 {
     using Deploy = int(__fastcall*)(void*, void*, const char*, const char*, int, const char*, int, float, float);
+    KnifeRunSpeed(helper, weapon, 784);
     // This archive contains the regular model only. Use it for the alternate
     // item too, so a missing Silver Black file cannot disconnect the client.
     const int result = ((Deploy)(0x11524130 + g_mpDelta))(weapon, nullptr,

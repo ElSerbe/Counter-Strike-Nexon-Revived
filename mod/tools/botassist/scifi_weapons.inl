@@ -1571,6 +1571,7 @@ static void SfIgniteThrown(void* grenade,void* ownerPev){IbThrown(grenade,ownerP
 #include "janus1_fixes.inl"
 #include "vortex_drill_fixes.inl"
 #include "aug_guardians_fixes.inl"
+static void KnifeRunSpeed(void* helper, void* weapon, int offset); // (murasame_fixes.inl)
 #include "tyrant_mace_fixes.inl"
 #include "demolition_hammer_fixes.inl"
 #include "ignite7_fixes.inl"

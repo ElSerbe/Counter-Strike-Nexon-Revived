@@ -91,8 +91,9 @@ static int __fastcall TmHelperPrecache(void* self,void*)
     return result;
 }
 
-static int __fastcall TmDeploy(void*,void*,void* weapon)
+static int __fastcall TmDeploy(void* helper,void*,void* weapon)
 {
+    KnifeRunSpeed(helper,weapon,1568);
     typedef int(__fastcall* DeployFn)(void*,void*,const char*,const char*,int,const char*,int,float,float);
     return ((DeployFn)(0x11524130+g_mpDelta))(weapon,nullptr,"models/v_tyrantmace.mdl",
         "models/p_tyrantmace.mdl",1,"knife",0,TmProp(56,0.3f),31.0f/30.0f);

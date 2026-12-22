@@ -66,8 +66,9 @@ static int __fastcall DhHelperPrecache(void*,void*)
 {
     DhPrecache(*(PrecacheFn*)(MP_PRECACHE_MODEL+g_mpDelta),*(PrecacheFn*)(MP_PRECACHE_SOUND+g_mpDelta));return 1;
 }
-static int __fastcall DhDeploy(void*,void*,void* weapon)
+static int __fastcall DhDeploy(void* helper,void*,void* weapon)
 {
+    KnifeRunSpeed(helper,weapon,56);
     unsigned char* w=(unsigned char*)weapon;F<int>(w,0x64)=0;
     DhGauge(weapon,F<int>(w,WPN_CLIP));F<float>(w,0x248)=Now()+DhProp(336,0.5f);
     bool black=DhIndex(weapon)==121;

@@ -58,8 +58,9 @@ static void IcCancel(void* weapon)
     g_icSwings.erase(std::remove_if(g_icSwings.begin(),g_icSwings.end(),
         [&](const IcSwing& s){return s.weapon.priv==weapon;}),g_icSwings.end());
 }
-static int __fastcall IcDeploy(void*,void*,void* weapon)
+static int __fastcall IcDeploy(void* helper,void*,void* weapon)
 {
+    KnifeRunSpeed(helper,weapon,56);
     IcCancel(weapon);
     F<int>((unsigned char*)weapon,0x64)=0;
     F<int>((unsigned char*)weapon,0x1c0)=0;

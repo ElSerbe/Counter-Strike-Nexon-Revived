@@ -22,6 +22,14 @@ static float MraProp(void* helper,void* weapon,int offset,float fallback=0)
  using Getter=float(__fastcall*)(void*,void*,void*,int);
  float value=((Getter)(0x106452d0+g_mpDelta))(prop,nullptr,v,F<int>((unsigned char*)weapon,0x130));return value==value?value:fallback;
 }
+// The running speed with a knife in hand is the weapon's field +0x188 (its GetMaxSpeed, 0x11036000). The game's own knives set
+// it from their table's MaxSpeed when they are drawn; the ones whose drawing was rebuilt have to do it too: left at 0 the
+// engine sets no limit at all, and with any bonus added the player crawls (#287)
+static void KnifeRunSpeed(void* helper,void* weapon,int offset)
+{
+ float speed=MraProp(helper,weapon,offset,250);
+ F<float>((unsigned char*)weapon,0x188)=speed>=100&&speed<=400?speed:250;
+}
 static float MraMode(void* h,void* w,int offset,float fallback=0)
 {return MraProp(h,w,offset+(CoopMode()?112:(ZombieMode(GameMode())||GameMode()==MODE_TRAINING)?56:0),fallback);}
 static float MraPairMode(void* h,void* w,int offset,float fallback=0)
