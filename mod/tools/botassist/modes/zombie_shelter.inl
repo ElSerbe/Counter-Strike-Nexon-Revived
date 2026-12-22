@@ -3641,8 +3641,13 @@ static void ShCraft(unsigned char* rules, void* bot, ShBot& b, ShRole role, V3 m
             return;
         // the shelter's next step keeps its cost in the storage, and so do two fifths of the storage's room (for what the
         // players want to build): a craft uses what it carries and what's above that, the pistol too
-        int keepW = (std::max)(g_shReserve.wood, ShStorageMax(rules, team, 0) * 2 / 5), keepI = (std::max)(g_shReserve.iron, ShStorageMax(rules, team, 1) * 2 / 5);
+        // (2026-12-22, #259: still seen as stealing the iron. Without "everything" only what the storage has left over goes to
+        // the Worktable: four fifths of its room stay, and what the bot carries is for the storage)
+        int fifths = crafts < 2 ? 4 : 2;
+        int keepW = (std::max)(g_shReserve.wood, ShStorageMax(rules, team, 0) * fifths / 5), keepI = (std::max)(g_shReserve.iron, ShStorageMax(rules, team, 1) * fifths / 5);
         int spareW = ShStorage(rules, team, 0) - keepW, spareI = ShStorage(rules, team, 1) - keepI;
+        if (crafts < 2 && ((wood > 0 && spareW < wood) || (iron > 0 && spareI < iron)))
+            continue;
         if (ShCarried(rules, bot, 0) + (spareW > 0 ? spareW : 0) < wood || ShCarried(rules, bot, 1) + (spareI > 0 ? spareI : 0) < iron)
             continue;
         if (ShCarried(rules, bot, 0) < wood || ShCarried(rules, bot, 1) < iron)
