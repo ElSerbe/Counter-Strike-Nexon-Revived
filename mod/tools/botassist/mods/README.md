@@ -188,6 +188,36 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 
 **`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees. Its fire is the one of the game's flamethrower, always the same length; with a `model` (a `.spr`) it's puffs of that sprite, as long as `range`. `sounds` goes on while it burns and `endSounds` is for when it goes out.
 
+**`burst`**: a blast around whoever fires, within `radius`. Its `split` leaves from there.
+
+### More than a shot
+
+A gun can have a third one, `"special"`, fired with the reload key, or with `"button": "both"` by holding the two buttons. It spends the `rounds` of the `altShot` (or its own, if the `altShot` has none), and each shot takes as many as its `cost`. When there aren't enough, the key only reloads.
+
+| Setting of any shot | |
+|---|---|
+| `self` | what it does to whoever fires: `invincible` (seconds), `hide` (seconds almost unseen), `dash` (a leap where you aim: its speed), `speed` for `seconds`, `ammo` (bullets back into the magazine), `rage` (seconds of faster fire, with `rate` and `recoil` as in `"gun"`; only for guns that fire the game's bullets) |
+| `healAllies` | health for you and your side within its blast |
+| `cost` | how many `rounds` it takes |
+
+| Setting of a `projectile` | |
+|---|---|
+| `guard` | a guardian: it goes around you for `fuse` seconds and attacks whoever comes within `radius`, once each so many seconds. `count`: how many. With one alone it's your model that has to go around |
+| `stay` | `true`: the guardian stays where you called it |
+| `through` | `true`: it goes through everyone, and hits each one once, within `radius` |
+| `rainSeconds`, `rainEvery`, `rainGrow` | a `rain` that goes on: how long, how often, and how much stronger each second (0.1: 10 %). Called again it lasts longer and stays as strong |
+| `sequence` | the number of its model's animation |
+
+```json
+"altShot": { "type": "projectile", "guard": 0.5, "count": 3, "fuse": 10, "radius": 300, "model": "models/w_hegrenade.mdl", "damage": 20,
+             "rounds": 2, "roundEvery": 15 },
+"special": { "type": "burst", "damage": 60, "radius": 200, "push": 500, "cost": 2, "self": { "invincible": 1 } }
+```
+
+In `"gun"`, `refill` gives a bullet back each so many seconds, with no reload (for guns with a `"shot"`), and for a thrown grenade `recharge` brings another one after so many seconds, up to `carry`.
+
+**Knives** can have a `"special"` too, with the reload key and its own `rounds`, and a `"power"` that grows with the hits of the left button and is spent by the right one: `{ "hits": 5, "stages": 2, "seconds": 4, "damage": 1.25 }` is 25 % more damage each five hits, twice, and a stage less after 4 seconds without hitting.
+
 **Grenades**: with `"carrier": "hegrenade"`, the throw is the game's and `"shot"` (a `projectile`) is what flies. Its `speed` and `lift` aren't used, since the arm throws it. A cluster grenade:
 
 ```json
@@ -250,6 +280,7 @@ A gun's `"script"` is a list of rules: **when** something happens, if the condit
 | `every` | only each so many times |
 | `cooldown` | seconds before it can happen again |
 | `clipBelow` | only with fewer bullets than this in the magazine |
+| `button` | only the shots of `left`, `right` or `special` (with `shoot` and `hit`) |
 
 | Action | |
 |---|---|
@@ -258,7 +289,8 @@ A gun's `"script"` is a list of rules: **when** something happens, if the condit
 | `burn` | `amount` each `every` seconds, for `seconds` |
 | `slow` | the victim's speed is `amount` for `seconds` |
 | `push` | the victim goes back (a negative `amount` brings them closer) |
-| `heal`, `armor` | `amount`, up to `max` |
+| `heal`, `armor` | `amount`, up to `max`. `heal` also takes a `percent` of all your health, and `allies`: your side within so many units heals too |
+| `fire` | another `shot`, written as any other, for free |
 | `ammo` | `amount` bullets into the magazine |
 | `rounds` | `amount` more rounds of the `altShot`'s own, up to its `maxRounds` |
 | `speed` | your speed is `amount` for `seconds` |
@@ -381,6 +413,7 @@ What `appears` has, and the numbers of one that comes that way:
     "spread": 8,                         // degrees around the aim also checked (more forgiving)
     "zombieDamage": 900,                 // optional: to zombies and monsters, instead of "damage"
     "area": 0,                           // optional: everyone this near is cut too, whatever you aim at
+    "angle": 360,                        // optional: of "area", only the ones in front, this wide
     "push": 0,                           // optional: how hard they are pushed away
     "moves": [                           // taken in turns
       { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts

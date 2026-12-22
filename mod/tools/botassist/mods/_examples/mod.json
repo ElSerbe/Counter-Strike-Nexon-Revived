@@ -41,6 +41,20 @@
       "altShot": { "type": "projectile", "model": "models/rpg7_rocket.mdl", "count": 6, "rain": 500, "damage": 120, "zombieDamage": 700, "radius": 200, "speed": 900, "trail": true, "color": [255, 170, 60], "rounds": 1, "maxRounds": 2, "roundEvery": 30, "ammoName": "Air strikes", "rate": 2, "automatic": false, "sounds": ["weapons/rpg7-1.wav"] }
     },
 
+    // Not only shots: the right button leaps, unhurt for a second, and leaves a guardian where it began; the reload key is a
+    // blast around that spends two of its rounds ("button": "both" would be holding the two buttons)
+    {
+      "id": "ex_phase_m",
+      "name": "Phase Pistol",
+      "carrier": "deagle",
+      "viewModel": "models/v_deagle.mdl",
+      "playerModel": "models/p_deagle.mdl",
+      "gun": { "magazine": 30, "refill": 0.3 },
+      "shot": { "type": "beam", "damage": 30, "zombieDamage": 250, "rate": 0.25, "color": [150, 190, 255], "sounds": ["weapons/sflaser-1.wav"] },
+      "altShot": { "type": "projectile", "guard": 0.5, "stay": true, "fuse": 6, "radius": 260, "model": "models/w_hegrenade.mdl", "damage": 20, "zombieDamage": 300, "rounds": 3, "maxRounds": 3, "roundEvery": 10, "ammoName": "Energy", "rate": 1, "automatic": false, "self": { "invincible": 1, "hide": 1, "dash": 800 } },
+      "special": { "type": "burst", "damage": 60, "zombieDamage": 900, "radius": 200, "push": 500, "up": 150, "cost": 2, "rate": 1.5, "self": { "ammo": 30 } }
+    },
+
     // A flamethrower: a short cone, and whoever it touches goes on burning. "endSounds": when the fire goes out
     {
       "id": "ex_flame_m",

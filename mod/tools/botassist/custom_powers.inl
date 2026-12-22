@@ -1,0 +1,438 @@
+// ---------------------------------------------------------------- custom powers (mods)
+// What a shot of mod.json (custom_shots.inl) does besides hitting:
+//   - "self": to whoever fires it: a moment in which nothing hurts, a leap, being hardly seen, speed, bullets back, a rage
+//     (faster shots and less recoil);
+//   - "guard": the shot is a guardian that goes around its owner (or stays where it was called, "stay") and attacks by itself;
+//   - "rainSeconds": a bombardment that goes on, stronger with time. Called again it lasts longer and keeps what it had grown;
+//   - "recharge": a thrown grenade that comes back with time;
+//   - the "special" of a knife (the reload key) and its "power", which grows with each hit.
+// Written for Nexon's last weapons (mods/nexon_weapons), whose code never reached this version: what each one does is in the
+// game's own texts of them (CSO_Combo_<item>_desc). Any mod can use it: mods/README.md.
+// Untested in game (2026-12-23).
+struct CpPlayer
+{
+    void* who = nullptr;
+    float safe = 0, hide = 0, rage = 0, rageRate = 1, rageRecoil = 1;
+    bool hidden = false;
+    int mode = 0;
+    float amount = 0;
+};
+static CpPlayer g_cp[65];
+
+static bool CpUntil(float t)
+{
+    return t > Now() && t < Now() + 120; // (the clock starts again with each map)
+}
+
+static CpPlayer* CpOf(void* e)
+{
+    int i = e ? CwIndex(e) : 0;
+    return i && g_cp[i].who && g_cp[i].who == PrivateOf(e) ? &g_cp[i] : nullptr;
+}
+
+// weapon_balance.inl, before each hit: nothing hurts this one now
+static bool CpSafe(void* self)
+{
+    __try
+    {
+        void* e = CgVictim(self);
+        CpPlayer* c = e && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) ? CpOf(e) : nullptr;
+        return c && CpUntil(c->safe);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static float CpRageRate(int i)
+{
+    return CpUntil(g_cp[i].rage) ? g_cp[i].rageRate : 1.0f;
+}
+
+static float CpRageRecoil(int i)
+{
+    return CpUntil(g_cp[i].rage) ? g_cp[i].rageRecoil : 1.0f;
+}
+
+static void CpSelf(void* e, const CsShot& s)
+{
+    int i = CwIndex(e);
+    if (!i)
+        return;
+    float now = Now();
+    CpPlayer& c = g_cp[i];
+    if (c.who != PrivateOf(e))
+    {
+        c = CpPlayer();
+        c.who = PrivateOf(e);
+    }
+    if (s.safe > 0)
+        c.safe = (std::max)(CpUntil(c.safe) ? c.safe : 0.0f, now + s.safe);
+    if (s.hide > 0)
+        c.hide = now + s.hide;
+    if (s.rage > 0)
+    {
+        c.rage = now + s.rage;
+        c.rageRate = s.rageRate;
+        c.rageRecoil = s.rageRecoil;
+    }
+    if (s.selfSpeed > 0)
+        SfSlowPlayer(e, s.selfSeconds, s.selfSpeed);
+    if (s.dash > 0)
+    {
+        V3 d = SfAim(e) * s.dash;
+        float* vel = (float*)(Vars(e) + EV_VELOCITY);
+        vel[0] = d.x, vel[1] = d.y, vel[2] = (std::max)(d.z, 140.0f); // (off the ground, which would stop it)
+    }
+}
+
+static void CpHeal(void* e, float amount, float percent, float most)
+{
+    float top = F<float>(Vars(e), WB_EV_MAX_HEALTH), &hp = F<float>(Vars(e), EV_HEALTH);
+    if (top < 1)
+        top = 100;
+    if (percent > 0)
+        amount += top * percent / 100, most = top;
+    if (amount > 0 && hp > 0 && hp < most)
+        hp = (std::min)(most, hp + amount);
+}
+
+// the owner's side within `radius` (and the owner)
+static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent)
+{
+    std::vector<void*> near_;
+    ForEntitiesNear(at, radius, [&](void* e) {
+        if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && PrivateOf(e) && Alive(e) && (e == owner || !SfEnemy(e, owner)))
+            near_.push_back(e);
+    });
+    for (void* e : near_)
+        if (!CgIsZombie(e) || e == owner)
+            CpHeal(e, amount, percent, (std::max)(100.0f, F<float>(Vars(e), WB_EV_MAX_HEALTH)));
+}
+
+// ---- guardians
+static bool CpGuardFrame(CsObject& o, float now)
+{
+    CsShotPtr shot = o.shot;
+    const CsShot& s = *shot;
+    if (now >= o.fuse || (!s.stay && !Alive(o.owner)))
+    {
+        SgKill(o.edict);
+        return false;
+    }
+    if (!s.stay)
+    {
+        float a = 6.2832f * o.slot / (std::max)(1, s.count) + (now - o.born) * 1.5f;
+        o.pos = s.count == 1 ? Origin(o.owner) : Eye(o.owner) + V3{ cosf(a) * 55, sinf(a) * 55, 14 }; // (one alone: a model made to go around)
+        float at[3] = { o.pos.x, o.pos.y, o.pos.z };
+        ((SgSetOriginFn)(SG_UTIL_SETORIGIN + g_mpDelta))(Vars(o.edict), at);
+    }
+    if (now < o.nextHit)
+        return true;
+    o.nextHit = now + 0.1f;
+    void* best = nullptr;
+    float least = s.radius;
+    V3 eye = o.pos + V3{ 0, 0, s.stay ? 40.0f : 0.0f };
+    ForEntitiesNear(o.pos, s.radius, [&](void* e) {
+        if (!SfEnemy(e, o.owner) || !Alive(e))
+            return;
+        float far_ = Len(Center(e) - o.pos);
+        TraceResult tr;
+        if (far_ < least && (Trace(eye, Center(e), o.owner, 0, tr) || tr.pHit == e))
+            least = far_, best = e;
+    });
+    if (!best)
+        return true;
+    o.nextHit = now + s.guard + SgRand(0, 0.1f);
+    V3 at = Center(best);
+    float p[3] = { at.x, at.y, at.z };
+    CsDealing dealing(shot.get());
+    bool was = g_cgOwnDamage;
+    g_cgOwnDamage = true;
+    CsTouch(o.owner, best, s, o.pos);
+    CsHurt(o.owner, best, s);
+    g_cgOwnDamage = was;
+    if (s.visible)
+        Beam(eye, at, s.color[0], s.color[1], s.color[2], 2);
+    CsBlastSprite(s, p);
+    CwSound(o.edict, s.explodeSounds);
+    return true;
+}
+
+// the ones called before by the same shot go: three are three
+static void CpGuardAgain(void* owner, const CsShot* s)
+{
+    for (size_t k = 0; k < g_csObjects.size();)
+        if (g_csObjects[k].owner == owner && g_csObjects[k].shot.get() == s)
+        {
+            if (CsThere(g_csObjects[k]))
+                SgKill(g_csObjects[k].edict);
+            g_csObjects.erase(g_csObjects.begin() + k);
+        }
+        else
+            k++;
+}
+
+// a big thing that goes through everyone, each one hit once
+static void CpThrough(CsObject& o, V3 cur, V3 dir)
+{
+    CsShotPtr shot = o.shot;
+    std::vector<void*> now_;
+    ForEntitiesNear(cur, shot->radius, [&](void* e) {
+        if (SfEnemy(e, o.owner) && Alive(e) && std::find(o.cut.begin(), o.cut.end(), e) == o.cut.end())
+            now_.push_back(e);
+    });
+    CsDealing dealing(shot.get());
+    bool was = g_cgOwnDamage;
+    g_cgOwnDamage |= o.own;
+    for (void* e : now_)
+    {
+        o.cut.push_back(e);
+        CsTouch(o.owner, e, *shot, cur - dir * 80.0f);
+        CsHurt(o.owner, e, *shot);
+    }
+    g_cgOwnDamage = was;
+}
+
+// ---- bombardments
+struct CpRain
+{
+    void* owner;
+    void* priv;
+    CsShotPtr shot;
+    float start, until, next;
+    int level;
+    bool own;
+};
+static std::vector<CpRain> g_cpRains;
+
+static void CpRainCall(void* owner, const CsShotPtr& s, bool own)
+{
+    float now = Now();
+    for (auto& r : g_cpRains)
+        if (r.owner == owner && r.shot == s)
+        {
+            r.until = now + s->rainSeconds;
+            return;
+        }
+    if (g_cpRains.size() < 32)
+        g_cpRains.push_back({ owner, PrivateOf(owner), s, now, now + s->rainSeconds, now, g_nav.level, own });
+}
+
+static void CpRainFrame(float now)
+{
+    for (size_t k = 0; k < g_cpRains.size();)
+    {
+        CpRain& r = g_cpRains[k];
+        if (r.level != g_nav.level || now >= r.until || now < r.start - 1 || *(int*)r.owner || PrivateOf(r.owner) != r.priv || !Alive(r.owner))
+        {
+            g_cpRains.erase(g_cpRains.begin() + k);
+            continue;
+        }
+        if (now >= r.next)
+        {
+            r.next = now + r.shot->rainEvery;
+            float more = (std::min)(3.0f, 1 + r.shot->rainGrow * (now - r.start));
+            auto drop = std::make_shared<CsShot>(*r.shot);
+            drop->rainSeconds = 0;
+            drop->damage *= more;
+            if (drop->zombieDamage > 0)
+                drop->zombieDamage *= more;
+            if (drop->balancedDamage > 0)
+                drop->balancedDamage *= more;
+            CsFire(r.owner, drop, Eye(r.owner), SfAim(r.owner), r.own);
+        }
+        k++;
+    }
+}
+
+static void CpFrame()
+{
+    float now = Now();
+    CpRainFrame(now);
+    for (int i = 1; i < 65; i++)
+    {
+        CpPlayer& c = g_cp[i];
+        if (!c.who)
+            continue;
+        void* e = CgPerson(i);
+        if (!e || PrivateOf(e) != c.who)
+        {
+            c = CpPlayer();
+            continue;
+        }
+        bool hide = CpUntil(c.hide) && Alive(e);
+        unsigned char* v = Vars(e);
+        if (hide && !c.hidden)
+        {
+            c.mode = F<int>(v, SF_EV_RENDERMODE);
+            c.amount = F<float>(v, SF_EV_RENDERAMT);
+            F<int>(v, SF_EV_RENDERMODE) = 2; // translucent
+            F<float>(v, SF_EV_RENDERAMT) = 25;
+        }
+        else if (!hide && c.hidden)
+        {
+            F<int>(v, SF_EV_RENDERMODE) = c.mode;
+            F<float>(v, SF_EV_RENDERAMT) = c.amount;
+        }
+        c.hidden = hide;
+    }
+}
+
+// ---- grenades that come back ("gun": "recharge" seconds each, "carry" the most)
+static void CpGrenadeFrame(void* e, int i, unsigned char* p)
+{
+    CgPlayer& s = g_cgPlayers[i];
+    if (!Alive(e))
+    {
+        s.grenade = -1;
+        return;
+    }
+    unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * 4);
+    int d = -1;
+    for (int n = 0; w && n < 16; n++, w = ItemHandle(w + ITEM_NEXT))
+        if ((d = CgDefOf(i, w)) >= 0)
+            break;
+    if (d >= 0 && g_cgDefs[d].recharge > 0 && s.grenade != d)
+        s.grenade = d, s.grenadeAt = 0;
+    if (s.grenade < 0 || s.grenade >= (int)g_cgDefs.size())
+        return;
+    const CgDef& g = g_cgDefs[s.grenade];
+    if (d >= 0 && d != s.grenade)
+        return;
+    int type = d >= 0 ? *(int*)(w + WPN_AMMO_TYPE) : 0;
+    int* has = type > 0 && type < 0x100 ? (int*)(p + PL_AMMO + type * 4) : nullptr;
+    if (d >= 0 && (!has || *has >= g.carry))
+    {
+        s.grenadeAt = 0;
+        return;
+    }
+    float now = Now();
+    if (s.grenadeAt <= 0 || s.grenadeAt > now + g.recharge)
+        s.grenadeAt = now + g.recharge;
+    if (now < s.grenadeAt)
+        return;
+    if (has)
+        ++*has;
+    else if (CgHeld(e, g.carrier)) // (one of the game's in its place)
+        return;
+    else
+    {
+        GiveItem(PrivateOf(e), g_cgCarriers[g.carrier].cls);
+        unsigned char* got = CgHeld(e, g.carrier);
+        if (!got)
+        {
+            s.grenadeAt = now + 2;
+            return;
+        }
+        CgMark(got, g.base.id);
+    }
+    s.grenadeAt = 0;
+    ShPrint(e, (g.base.name + ": ready").c_str());
+}
+
+// ---- knives
+static void CpKnifeRead(const Jv& w, CwDef& d)
+{
+    d.special = CsRead(w.get("special"), d.id, 0);
+    if (d.special)
+        d.special->group = 0; // (as its cuts: the weapon balance leaves it alone)
+    const Jv* j = w.get("power");
+    if (!j || j->t != Jv::OBJ)
+        return;
+    d.powerHits = (int)CsNum(*j, "hits", 4, 1, 100);
+    d.powerStages = (int)CsNum(*j, "stages", 2, 1, 10);
+    d.powerSeconds = CsNum(*j, "seconds", 4, 0.5f, 60);
+    d.powerDamage = CsNum(*j, "damage", 1.25f, 1, 5);
+}
+
+static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check)
+{
+    if (!d.special)
+        return;
+    if (!CsPrecache(d.special.get(), d.id, model, sound, check))
+        d.special = nullptr;
+    else if (check)
+    {
+        d.special->anims.clear();
+        for (auto& n : d.special->animations)
+            d.special->anims.push_back(CwSequence(d, n));
+    }
+}
+
+static int CpKnifeStage(const CwDef& d, const CwPlayer& s)
+{
+    return d.powerHits > 0 && s.power > 0 ? (std::min)(d.powerStages, s.power / d.powerHits) : 0;
+}
+
+static float CpKnifePower(void* e, const CwDef& d)
+{
+    int i = CwIndex(e);
+    return i ? 1 + CpKnifeStage(d, g_cw[i]) * (d.powerDamage - 1) : 1.0f;
+}
+
+// a cut reached somebody: the left button's make it stronger, the right one's spend it
+static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a)
+{
+    int i = CwIndex(e);
+    if (!i || d.powerHits <= 0)
+        return;
+    CwPlayer& s = g_cw[i];
+    int before = CpKnifeStage(d, s);
+    s.power = &a == &d.secondary ? 0 : (std::min)(s.power + 1, d.powerHits * d.powerStages);
+    s.powerAt = Now() + d.powerSeconds;
+    if (CpKnifeStage(d, s) > before)
+        ShPrint(e, (d.name + ": power " + std::to_string(before + 1)).c_str());
+}
+
+// the reload key. True: it was used now
+static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, unsigned char* p, float now)
+{
+    int buttons = F<int>(Vars(e), CW_EV_BUTTON), pressed = buttons & ~s.buttons;
+    s.buttons = buttons;
+    if (s.power > 0 && (now >= s.powerAt || s.powerAt > now + 120)) // a while without hitting: a stage less
+    {
+        s.power = (std::max)(0, s.power - d.powerHits);
+        s.powerAt = now + d.powerSeconds;
+    }
+    CsShotPtr shot = d.special;
+    if (!shot)
+        return false;
+    if (shot->rounds)
+    {
+        if (s.rounds < 0)
+            s.rounds = shot->rounds;
+        if (s.rounds < shot->maxRounds && shot->roundEvery > 0)
+        {
+            if (s.roundAt <= 0 || s.roundAt > now + shot->roundEvery)
+                s.roundAt = now + shot->roundEvery;
+            else if (now >= s.roundAt)
+                s.rounds++, s.roundAt = 0;
+        }
+    }
+    if (!(pressed & CG_IN_RELOAD) || now < s.nextAttack || now < s.nextSpecial || F<float>(Vars(e), EV_MAXSPEED) <= 1.0f)
+        return false;
+    if (shot->rounds && s.rounds < shot->cost)
+    {
+        CgTellRounds(e, *shot, 0);
+        return false;
+    }
+    if (shot->rounds)
+    {
+        s.rounds -= shot->cost;
+        std::string left = (shot->ammoName.empty() ? "Special" : shot->ammoName) + ": " + std::to_string(s.rounds);
+        ShPrint(e, left.c_str());
+    }
+    int anim = shot->anims.empty() ? -1 : shot->anims[0];
+    float time = (std::min)(shot->rate, CwSeqTime(d, anim, shot->rate));
+    CwSendAnim(w, anim);
+    CwPlayerAnim(p);
+    CwSound(e, shot->sounds);
+    s.nextSpecial = now + shot->rate;
+    s.nextAttack = now + time;
+    s.idleAt = now + time;
+    CpSelf(e, *shot);
+    CsFire(e, shot, Eye(e), SfAim(e), false);
+    return true;
+}

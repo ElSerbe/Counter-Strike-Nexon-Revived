@@ -7255,6 +7255,7 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
 #include "custom_shots.inl"   // what they can fire: projectiles, beams, flames
 #include "custom_guns.inl"    // and guns, each on one of the classic ones, with their script
+#include "custom_powers.inl"  // leaps, guardians, bombardments, moments in which nothing hurts...
 #include "custom_looks.inl"   // and characters, accessories and pets
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
 #include "mod_paints.inl"     // and paints for the game's own weapons

@@ -362,6 +362,7 @@ static bool PwOn(); // play_weapons.inl: the play data is being recorded
 static void SafePwOnDamage(void* victimPev, void* inflictor, void* attacker, float raw, float bal, float before);
 static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the Studio rooms without fall damage
 
+static bool CpSafe(void* self); // custom_powers.inl: a mod's moment in which nothing hurts
 static bool CgOn(); // custom_guns.inl: the guns of the mods
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage);
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
@@ -492,6 +493,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     // Stop the native callback too: zero HP damage alone can still infect
     // a human during Ascalon VI's protected Boomerang skill.
     if(damage>0&&SafeGnoBeforeDamage(self,damage)<=0)return 0;
+    if(damage>0&&CpSafe(self))return 0;
     if(damage>0&&FlailBlocksDamage(self))return 0;
     if(damage>0&&BlitzBlocksDamage(self))return 0;
     if(damage>0&&SafeMraBeforeDamage(self,damage)<=0)return 0;

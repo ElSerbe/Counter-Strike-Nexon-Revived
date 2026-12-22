@@ -428,6 +428,8 @@ namespace CsnzLauncher
                     Field(Kind.Number, "Seconds to take it out", P("drawTime"));
                     Field(Kind.Json, "Left button", P("primary"));
                     Field(Kind.Json, "Right button", P("secondary"));
+                    Field(Kind.Json, "Reload key", P("special"));
+                    Field(Kind.Json, "Power with each hit", P("power"));
                     return;
                 }
                 var kind = Mods.CarrierKind(carrier);
@@ -438,6 +440,7 @@ namespace CsnzLauncher
                     Field(Kind.Number, "Damage to zombies, times", P("gun", "zombieDamage"));
                     Field(Kind.Number, "With weapon balance, times", P("gun", "balancedDamage"));
                     Shot("Right button", P("altShot"), false, true);
+                    Shot("Reload key or both buttons", P("special"), false, true);
                     Head("Script");
                     Field(Kind.Json, "When something happens, do this", P("script"));
                     return;
@@ -470,6 +473,7 @@ namespace CsnzLauncher
                 if (!grenade)
                 {
                     Shot("Right button", P("altShot"), false, true);
+                    Shot("Reload key or both buttons", P("special"), false, true);
                     Head("Script");
                     Field(Kind.Json, "When something happens, do this", P("script"));
                 }
@@ -571,7 +575,7 @@ namespace CsnzLauncher
             Head(title);
             var type = (doc.Value(P("type")) as string ?? (doc.Find(path)?.Kind == '{' ? "projectile" : "")).ToLowerInvariant(); // (the game's reader takes it so too)
             var kinds = grenade ? new[] { ("projectile", "Something that flies and explodes") } :
-                new[] { ("projectile", "Something that flies and explodes"), ("beam", "A beam or pellets"), ("flame", "Flames") };
+                new[] { ("projectile", "Something that flies and explodes"), ("beam", "A beam or pellets"), ("flame", "Flames"), ("burst", "A blast around you") };
             Field(Kind.Choice, "It fires", P("type"), kinds, then: () =>
             {
                 if (doc.Find(P("type")) == null) // nothing of its own any more
@@ -604,6 +608,7 @@ namespace CsnzLauncher
                     Field(Kind.Number, "Rounds of its own", P("rounds"));
                     Field(Kind.Number, "The most it can carry", P("maxRounds"));
                     Field(Kind.Number, "Seconds until there's one more", P("roundEvery"));
+                    Field(Kind.Number, "Rounds each shot takes", P("cost"));
                     Field(Kind.Text, "Name of this ammunition", P("ammoName"));
                     Field(Kind.Picture, "Icon of this ammunition", P("ammoIcon"));
                 }
@@ -631,6 +636,11 @@ namespace CsnzLauncher
                 Field(Kind.Number, "Spin", P("spin"));
                 Field(Kind.Yes, "Stays where it lands", P("stick"));
                 Field(Kind.Yes, "Leaves a trail", P("trail"));
+                if (held && !grenade)
+                {
+                    Field(Kind.Number, "Guardian: seconds between attacks", P("guard"));
+                    Field(Kind.Yes, "Goes through everyone", P("through"));
+                }
             }
             else
             {
@@ -642,6 +652,8 @@ namespace CsnzLauncher
                     Field(Kind.Yes, "It's seen", P("visible"), yes: true);
                 }
             }
+            if (held && !grenade)
+                Field(Kind.Json, "What it does to you", P("self"));
             Field(Kind.Number, "Pushes enemies", P("push"));
             Field(Kind.Number, "Pushes them up", P("up"));
             Field(Kind.Number, "Burns: damage", P("burn", "damage"));

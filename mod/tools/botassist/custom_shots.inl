@@ -6,10 +6,12 @@
 //     into more projectiles with their own settings (cluster grenade, the banana bomb). "stick" + "proximity": a mine.
 //   - "beam": a straight line at once, seen as a coloured beam (laser) or not seen (plain pellets: "count" + "spread").
 //   - "flame": a short cone in front of the player, with puffs of fire.
+//   - "burst": a blast around whoever fires.
+// What else a shot can do ("self", guardians, bombardments that go on) is in custom_powers.inl.
 // The projectiles are moved the proven way of studio_guns.inl: info_target, not solid, MOVETYPE_NOCLIP, each frame's step
 // traced here. The format is in mods/README.md. custom_guns.inl decides when one is fired.
 // Untested in game (2026-12-19).
-enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME };
+enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME, CS_PULSE };
 static const int CS_OBJECTS_MAX = 96, CS_COUNT_MAX = 16, CS_SPLIT_MAX = 12;
 static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn't set a gun's rules off
 
@@ -39,7 +41,16 @@ struct CsShot
     int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
     int maxRounds = 0;      // the most of them ("roundEvery" and the script's "rounds" can add some)
     float roundEvery = 0;   // seconds until there's one more (0: never)
+    int cost = 1;           // and how many of them each shot takes
     std::string ammoName;   // what they are called
+    // custom_powers.inl
+    float safe = 0, hide = 0, dash = 0, selfSpeed = 0, selfSeconds = 0, rage = 0, rageRate = 1, rageRecoil = 1; // "self"
+    int selfAmmo = 0;
+    float allies = 0;       // health given to the shooter's side in the blast
+    float guard = 0;        // a guardian: seconds between its attacks
+    bool stay = false, through = false, both = false; // both: the "special" with the two buttons, not with the reload key
+    int sequence = 0;       // the model's animation
+    float rainSeconds = 0, rainEvery = 1, rainGrow = 0;
     std::vector<std::string> endSounds; // a flame's, when it stops
     int endAnim = -1;
     unsigned short flame = 0; // the game's own flamethrower event (0: puffs of "model")
@@ -63,6 +74,9 @@ struct CsObject
     bool resting, own, puff; // puff: a flame's, only to be seen
     int level;
     void* target;
+    int slot = 0; // custom_powers.inl: which of the guardians, when it attacks again, who was hit already
+    float nextHit = 0;
+    std::vector<void*> cut;
 };
 static std::vector<CsObject> g_csObjects;
 
@@ -82,6 +96,13 @@ struct CsDealing
 static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_guns.inl
 static void CeBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_enemies.inl, by a monster
 
+static bool CpGuardFrame(CsObject& o, float now); // custom_powers.inl
+static void CpGuardAgain(void* owner, const CsShot* s);
+static void CpThrough(CsObject& o, V3 cur, V3 dir);
+static void CpRainCall(void* owner, const CsShotPtr& s, bool own);
+static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent);
+static void CpFrame();
+
 static float CsNum(const Jv& j, const char* key, float def, float lo, float hi)
 {
     return (std::max)(lo, (std::min)(hi, (float)j.num(key, def)));
@@ -100,10 +121,10 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     auto s = std::make_shared<CsShot>();
     std::string type = j->str("type", "projectile");
     s->type = !_stricmp(type.c_str(), "projectile") ? CS_PROJECTILE : !_stricmp(type.c_str(), "beam") ? CS_BEAM
-              : !_stricmp(type.c_str(), "flame") ? CS_FLAME : CS_NONE;
+              : !_stricmp(type.c_str(), "flame") ? CS_FLAME : !_stricmp(type.c_str(), "burst") ? CS_PULSE : CS_NONE;
     if (s->type == CS_NONE)
     {
-        Log("custom shots: '%s': type \"%s\" (projectile, beam or flame): left out", id.c_str(), type.c_str());
+        Log("custom shots: '%s': type \"%s\" (projectile, beam, flame or burst): left out", id.c_str(), type.c_str());
         return nullptr;
     }
     bool flame = s->type == CS_FLAME, beam = s->type == CS_BEAM;
@@ -116,7 +137,32 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->rounds = (int)CsNum(*j, "rounds", 0, 0, 100);
     s->maxRounds = (std::max)(s->rounds, (int)CsNum(*j, "maxRounds", 0, 0, 100));
     s->roundEvery = CsNum(*j, "roundEvery", 0, 0, 600);
+    s->cost = (int)CsNum(*j, "cost", 1, 1, 100);
     s->ammoName = j->str("ammoName").substr(0, 40);
+    if (const Jv* b = j->get("self"))
+        if (b->t == Jv::OBJ)
+        {
+            s->safe = CsNum(*b, "invincible", 0, 0, 10);
+            s->hide = CsNum(*b, "hide", 0, 0, 30);
+            s->dash = CsNum(*b, "dash", 0, 0, 1500);
+            s->selfSpeed = CsNum(*b, "speed", 0, 0, 800);
+            s->selfSeconds = CsNum(*b, "seconds", 3, 0, 30);
+            s->selfAmmo = (int)CsNum(*b, "ammo", 0, 0, 250);
+            s->rage = CsNum(*b, "rage", 0, 0, 60);
+            s->rageRate = CsNum(*b, "rate", 1, 0.2f, 5);
+            s->rageRecoil = CsNum(*b, "recoil", 1, 0, 3);
+        }
+    s->allies = CsNum(*j, "healAllies", 0, 0, 1000);
+    s->guard = CsNum(*j, "guard", 0, 0, 30);
+    if (s->guard > 0)
+        s->guard = (std::max)(0.1f, s->guard);
+    s->sequence = (int)CsNum(*j, "sequence", 0, 0, 200);
+    s->stay = CsFlag(*j, "stay", false);
+    s->through = CsFlag(*j, "through", false);
+    s->both = !_stricmp(j->str("button").c_str(), "both");
+    s->rainSeconds = CsNum(*j, "rainSeconds", 0, 0, 60);
+    s->rainEvery = CsNum(*j, "rainEvery", 1, 0.1f, 30);
+    s->rainGrow = CsNum(*j, "rainGrow", 0, 0, 2);
     s->radius = CsNum(*j, "radius", beam || flame ? 0.0f : 150.0f, 0, 800);
     s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
     s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);
@@ -126,7 +172,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->count = (int)CsNum(*j, "count", 1, 1, (float)CS_COUNT_MAX);
     s->pierce = (int)CsNum(*j, "pierce", 0, 0, 10);
     s->automatic = CsFlag(*j, "automatic", true);
-    s->model = j->str("model", flame ? "sprites/flame_puff01.spr" : beam ? "" : "models/w_hegrenade.mdl");
+    s->model = j->str("model", flame ? "sprites/flame_puff01.spr" : beam || s->type == CS_PULSE ? "" : "models/w_hegrenade.mdl");
     s->speed = CsNum(*j, "speed", 1000, 0, 4000);
     s->lift = CsNum(*j, "lift", 0, -1000, 1000);
     s->gravity = CsNum(*j, "gravity", 0, -2, 4);
@@ -137,7 +183,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->spin = CsNum(*j, "spin", 0, 0, 2000);
     s->stick = CsFlag(*j, "stick", false);
     s->proximity = CsNum(*j, "proximity", 0, 0, 400);
-    s->explosion = CsNum(*j, "explosion", -1, -1, 100);
+    s->explosion = CsNum(*j, "explosion", s->type == CS_PULSE ? 0.0f : -1.0f, -1, 100);
     s->blast = j->str("explosionSprite");
     s->blastSize = CsNum(*j, "explosionSize", 0, 0, 60);
     s->rain = CsNum(*j, "rain", 0, 0, 1000);
@@ -302,7 +348,7 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
     unsigned char* v = Vars(e);
     F<int>(v, EV_SOLID_OFS) = SG_SOLID_NOT;
     F<int>(v, SG_EV_MOVETYPE) = SG_MOVETYPE_NOCLIP;
-    F<int>(v, SF_EV_SEQUENCE) = 0;
+    F<int>(v, SF_EV_SEQUENCE) = s->sprite ? 0 : s->sequence;
     F<float>(v, SF_EV_FRAME) = 0;
     F<float>(v, SF_EV_ANIMTIME) = Now();
     F<float>(v, SF_EV_FRAMERATE) = s->sprite ? 0.0f : 1.0f;
@@ -397,6 +443,8 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
         CsHurt(owner, hit, *s);
     }
     g_cgOwnDamage = was;
+    if (s->allies > 0)
+        CpHealAllies(owner, at, (std::max)(60.0f, s->radius), s->allies, 0);
     if (s->split)
         for (int k = 0; k < s->splitCount; k++)
         {
@@ -414,7 +462,25 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
     right = l > 0.01f ? right * (1.0f / l) : V3{ 0, 0, 0 };
     V3 muzzle = own || thrown ? from : from + dir * 20.0f + right * 5.0f - V3{ 0, 0, 5 };
     int n = s->type == CS_FLAME ? 1 : s->count;
+    if (s->type == CS_PROJECTILE && s->rain > 0 && s->rainSeconds > 0 && !thrown)
+    {
+        CpRainCall(owner, s, own);
+        return;
+    }
     CsDealing dealing(s.get());
+    if (s->type == CS_PULSE)
+    {
+        CsBurst(owner, s, Center(owner), dir, nullptr, nullptr, own);
+        return;
+    }
+    if (s->type == CS_PROJECTILE && s->guard > 0)
+    {
+        CpGuardAgain(owner, s.get());
+        for (int k = 0; k < n; k++)
+            if (CsSpawn(owner, s, s->stay ? Origin(owner) - V3{ 0, 0, 30 } : from, V3{ 0, 0, 0 }, true, false))
+                g_csObjects.back().slot = k;
+        return;
+    }
     for (int k = 0; k < n; k++)
     {
         TraceResult tr;
@@ -527,6 +593,8 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
             SgKill(o.edict);
         return now < o.fuse;
     }
+    if (s.guard > 0)
+        return CpGuardFrame(o, now);
     V3 cur = Origin(o.edict);
     float* fv = (float*)(v + EV_VELOCITY);
     V3 vel = Vec(fv), dir = vel * (1.0f / (std::max)(1.0f, Len(vel)));
@@ -534,6 +602,14 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
         CsShotPtr shot = o.shot; // (the split adds to the list this one is in)
         void *owner = o.owner, *edict = o.edict;
         bool own = o.own;
+        if (shot->through) // (everyone in its way was hit already)
+        {
+            float p[3] = { at.x, at.y, at.z };
+            CsBlastSprite(*shot, p);
+            CwSound(edict, shot->explodeSounds);
+            SgKill(edict);
+            return false;
+        }
         SgKill(edict);
         CsBurst(owner, shot, at, dir, hit, edict, own);
         return false;
@@ -541,7 +617,9 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
     if (!o.resting && Len(cur - o.pos) > 0.1f)
     {
         TraceResult tr;
-        Trace(o.pos, cur, o.owner, 0, tr);
+        if (s.through)
+            CpThrough(o, cur, dir);
+        Trace(o.pos, cur, o.owner, s.through ? 1 : 0, tr);
         if (tr.flFraction < 1.0f || tr.fStartSolid)
         {
             V3 hit = Vec(tr.vecEndPos), n = Vec(tr.vecPlaneNormal);
@@ -614,6 +692,7 @@ static void CsFrame()
             still.push_back(o);
     still.insert(still.end(), g_csObjects.begin(), g_csObjects.end());
     g_csObjects.swap(still);
+    CpFrame();
 }
 
 static void SafeCsFrame()

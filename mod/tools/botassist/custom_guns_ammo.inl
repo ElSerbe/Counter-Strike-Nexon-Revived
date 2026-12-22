@@ -135,7 +135,7 @@ static void CgHudFrame(void* you)
     int i = you ? CwIndex(you) : 0, d = i ? g_cgPlayers[i].def : -1;
     unsigned char* w = d >= 0 && d < (int)g_cgDefs.size() ? (unsigned char*)g_cgPlayers[i].weapon : nullptr;
     const CgDef* g = w && Readable(w + CG_WPN_ID, 4) ? &g_cgDefs[d] : nullptr;
-    CgTag* tag = g && g->shot[1] && g->shot[1]->rounds ? CgTagOf(CgEdict(w)) : nullptr;
+    CgTag* tag = g && CgPool(*g) ? CgTagOf(CgEdict(w)) : nullptr;
     int rounds = tag ? (std::max)(0, tag->rounds) : -1;
     if (!g || (rounds < 0 && g->icons[0].empty() && g->icons[1].empty()))
         CgHudUndo();
