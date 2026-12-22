@@ -157,6 +157,11 @@
       const a = newArea(+t[0], { attr: +t[1] });
       [a.x0, a.y0, a.nw, a.x1, a.y1, a.se, a.ne, a.sw] = t.slice(2, 10).map(Number);
       for (let d = 0; d < 4; d++) if (t[10 + d] !== "-") for (const i of t[10 + d].split(",")) a.adj[d].add(+i);
+      // its hiding spots, "id:x:y:z:flags" each (not in every file)
+      for (const s of (t[14] || "").split(",")) {
+        const v = s.split(":").map(Number);
+        if (v.length === 5 && v.every(Number.isFinite)) a.spots.push({ id: v[0], at: v.slice(1, 4), flags: v[4] });
+      }
       areas.push(a);
     }
     if (!areas.length) throw new Error("This isn't a .navtxt mesh.");
@@ -166,7 +171,8 @@
     const L = [`# navigation mesh of ${doc.map}.bsp (the navigation mesh editor)`, `version 5 bspsize ${doc.bspSize} areas ${doc.areas.size}`];
     for (const a of doc.areas.values())
       L.push([a.id, a.attr, ...[a.x0, a.y0, a.nw, a.x1, a.y1, a.se, a.ne, a.sw].map(num),
-        ...a.adj.map((s) => [...s].filter((i) => doc.areas.has(i)).sort((p, q) => p - q).join(",") || "-")].join(" "));
+        ...a.adj.map((s) => [...s].filter((i) => doc.areas.has(i)).sort((p, q) => p - q).join(",") || "-"),
+        ...(a.spots.length ? [a.spots.map((s) => [s.id, ...s.at.map(num), s.flags].join(":")).join(",")] : [])].join(" "));
     return L.concat(ridesText(doc)).join("\n") + "\n";
   }
 

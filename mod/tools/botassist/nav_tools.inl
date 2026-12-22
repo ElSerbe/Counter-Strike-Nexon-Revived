@@ -72,7 +72,8 @@ static std::set<void*> g_navBuffers;
 
 // A mesh shipped as text (<map>.navtxt, tools/botassist/gen_nav.py: the maps whose own .nav is wrong) turned into the game's
 // version 5 file: "# comment", "version 5 bspsize N areas N", then one area per line: id attr lo.x lo.y lo.z hi.x hi.y hi.z
-// neZ swZ and the four lists of linked area ids (north east south west), comma separated or "-".
+// neZ swZ and the four lists of linked area ids (north east south west), comma separated or "-"; then, not in every file, the
+// area's hiding spots, "id:x:y:z:flags" each, comma separated.
 static bool NavFromText(const std::string& path, std::vector<unsigned char>& out)
 {
     FILE* f = fopen(path.c_str(), "r");
@@ -103,9 +104,9 @@ static bool NavFromText(const std::string& path, std::vector<unsigned char>& out
         }
         unsigned id, attr;
         float v[10];
-        char lists[4][4096];
-        if (sscanf(line, "%u %u %f %f %f %f %f %f %f %f %4095s %4095s %4095s %4095s", &id, &attr, &v[0], &v[1], &v[2], &v[3], &v[4],
-                   &v[5], &v[6], &v[7], lists[0], lists[1], lists[2], lists[3]) != 14)
+        char lists[4][4096], hiding[4096] = "";
+        if (sscanf(line, "%u %u %f %f %f %f %f %f %f %f %4095s %4095s %4095s %4095s %4095s", &id, &attr, &v[0], &v[1], &v[2], &v[3], &v[4],
+                   &v[5], &v[6], &v[7], lists[0], lists[1], lists[2], lists[3], hiding) < 14)
             break;
         u32(id);
         unsigned char a = (unsigned char)attr;
@@ -121,8 +122,22 @@ static bool NavFromText(const std::string& path, std::vector<unsigned char>& out
             for (unsigned x : ids)
                 u32(x);
         }
-        unsigned char zero = 0;
-        put(&zero, 1); // hiding spots
+        unsigned char zero = 0, spots = 0;
+        size_t spotsAt = out.size();
+        put(&spots, 1); // hiding spots
+        for (char* tok = strtok(hiding, ","); tok && spots < 255; tok = strtok(nullptr, ","))
+        {
+            unsigned sid, flags;
+            float at[3];
+            if (sscanf(tok, "%u:%f:%f:%f:%u", &sid, &at[0], &at[1], &at[2], &flags) != 5)
+                continue;
+            u32(sid);
+            put(at, 3 * 4);
+            unsigned char fl = (unsigned char)flags;
+            put(&fl, 1);
+            spots++;
+        }
+        out[spotsAt] = spots;
         put(&zero, 1); // approach areas
         u32(0);        // encounter paths
         unsigned short place = 0;

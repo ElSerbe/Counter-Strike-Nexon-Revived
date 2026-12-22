@@ -1,0 +1,64 @@
+; dm_skygarden: made with the navigation mesh editor by B1tzin (import_navpack.js)
+point -1152.0 208.0 -24.0
+point -1152.0 112.0 -86.0
+point 288.0 -224.0 16.0
+point 288.0 -256.0 47.0
+point 672.0 352.0 12.0
+point 720.0 352.0 28.0
+point -976.0 64.0 -24.0
+point -1056.0 64.0 -92.0
+point 704.0 352.0 28.0
+point 640.0 352.0 -46.9
+point -1040.0 336.0 -24.0
+point -1040.0 256.0 -46.0
+point 704.0 288.0 -55.9
+point -1184.0 112.0 -24.0
+point -1136.0 112.0 -86.0
+point -1136.0 48.0 -128.0
+point -1088.0 48.0 -224.0
+point -1136.0 256.0 -24.0
+point -1024.0 256.0 -46.0
+point -1040.0 272.0 -46.0
+point 704.0 416.0 -55.9
+point -928.0 256.0 -24.0
+point 1279.9 585.9 128.0
+point 1139.2 522.4 -64.0
+point 1306.6 581.7 128.0
+point 1218.5 514.5 -64.0
+point 1343.6 586.1 128.0
+point 1258.7 534.2 -64.0
+link 0 1 jump oneway
+link 2 3 jump oneway
+link 4 5 jump oneway
+link 6 7 jump oneway
+link 8 9 jump oneway
+link 10 11 jump oneway
+link 8 12 jump oneway
+link 13 14 jump oneway
+link 15 16 jump oneway
+link 17 18 jump oneway
+link 19 10 jump oneway
+link 8 20 jump oneway
+link 21 11 jump oneway
+link 22 23 jump oneway
+link 24 25 jump oneway
+link 26 27 jump oneway
+; added: ways up the mesh lacked, found on the map's floor
+point -1264.0 -1216.0 -48.0
+point -1264.0 -1232.0 0.0
+point -976.0 1280.0 -64.0
+point -976.0 1264.0 -34.0
+point -976.0 1248.0 -24.0
+point -1120.0 592.0 -320.0
+point -1120.0 608.0 -272.0
+point -1120.0 624.0 -272.0
+point -112.0 720.0 0.0
+point -112.0 736.0 40.0
+point -112.0 752.0 40.0
+link 28 29 jump oneway
+link 30 31 jump oneway
+link 31 32 walk
+link 33 34 jump oneway
+link 34 35 walk
+link 36 37 jump oneway
+link 37 38 walk
