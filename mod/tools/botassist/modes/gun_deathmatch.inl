@@ -10,7 +10,7 @@
 //
 // What botassist does:
 //   - Weapon sets (gun_deathmatch_sets.inl, the room's option gdmWeapons, 2026-12-22): the game's own levels, the original's
-//     older and event ones, or Random. Before, every room was Random up to level 17.
+//     older and event ones, Random, a list of the host's own or one of their weapon filters. Before, every room was Random up to level 17.
 //   - Weapons: botassist detours the draw (FUN_114285c0, thiscall rules, player, rows; player +0x2f88 kills, +0x2f8c level,
 //     +0x2f90 weapon id): just before it, the row the player is reaching names one weapon drawn for that player alone, one
 //     of its level's that works. With Random, one from the whole of botassist_gdm_weapons.txt, any kind at any level, never
@@ -120,11 +120,14 @@ static const char* GdmClassOf(int id)
 static int GdmDrawFor(void* player)
 {
     std::set<int>& had = g_gdmHad[player];
+    bool only = false; // (a filter whose weapons are all broken limits nothing)
+    for (auto& w : g_gdmAll)
+        only = only || g_gdmOnly.count(w.id);
     for (int pass = 0; pass < 2; pass++)
     {
         std::vector<int> can;
         for (auto& w : g_gdmAll)
-            if (!had.count(w.id))
+            if (!had.count(w.id) && (!only || g_gdmOnly.count(w.id)))
                 can.push_back(w.id);
         if (!can.empty())
         {
@@ -179,7 +182,7 @@ static void GdmPickFor(unsigned char* player, int* rows)
         return; // a fixed level, or no level up (nothing is given)
     const std::vector<GdmRow>& table = g_gdmTable[g_gdmRules && rows == (int*)((unsigned char*)g_gdmRules + GDM_RULES_ROWS[1]) ? 1 : 0];
     int at = 0, id = 0;
-    if (g_gdmSet != GDM_SET_RANDOM && i < (int)table.size())
+    if (g_gdmSet != GDM_SET_RANDOM && g_gdmSet != GDM_SET_FILTER && i < (int)table.size())
     {
         at = GdmDrawOf(table[i]);
         id = at < 0 ? 0 : table[i].weapon[at];
@@ -568,7 +571,7 @@ static void GdmWatch()
     if (now >= next - 10.0f && now < next)
         return;
     next = now + GDM_REDRAW;
-    if (g_gdmGive || g_gdmSet != GDM_SET_RANDOM)
+    if (g_gdmGive || (g_gdmSet != GDM_SET_RANDOM && g_gdmSet != GDM_SET_FILTER))
         return; // every player draws in the detour
     if (!rules || !Readable(rules, 0x300) || *(DWORD*)rules != MP_GDM_RULES_VT + g_mpDelta)
         return;

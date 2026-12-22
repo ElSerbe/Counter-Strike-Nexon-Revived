@@ -6,8 +6,10 @@
 // levels and the last one after about 60. They're all shorter than the game's, so they go into its rows in place (rules
 // +0x2e0 and, for Lucky Gunman, +0x2ec: begin, end, capacity) with the end and the last level (rules +0x2dc) moved.
 // "Random" keeps the game's levels and draws any primary or secondary weapon at each (botassist_gdm_weapons.txt).
-enum { GDM_SET_REVIVED = 1, GDM_SET_CLASSIC, GDM_SET_CASH, GDM_SET_CRAZY, GDM_SET_PREMIUM, GDM_SET_RANDOM };
-static const char* const GDM_SET_NAMES[] = { "?", "Revived", "Classic", "Classic (Cash)", "Crazy Event", "Premium Event", "Random" };
+// The host's own list (7) says each level's weapons and kills; the host's filter (8) is Random among the weapons of one of
+// their weapon filters. Both are made in the room's Extra Settings and come with the match's options.
+enum { GDM_SET_REVIVED = 1, GDM_SET_CLASSIC, GDM_SET_CASH, GDM_SET_CRAZY, GDM_SET_PREMIUM, GDM_SET_RANDOM, GDM_SET_OWN, GDM_SET_FILTER };
+static const char* const GDM_SET_NAMES[] = { "?", "Revived", "Classic", "Classic (Cash)", "Crazy Event", "Premium Event", "Random", "of the host's own", "from the host's filter" };
 
 struct GdmRow // the game's, 0x24 bytes
 {
@@ -103,6 +105,57 @@ static const GdmSetLevel GDM_PREMIUM[] = {
     { 0, { 220 } },           // Triple Tactical Knife
 };
 
+static std::set<int> g_gdmOnly; // what a random draw is limited to (GDM_SET_FILTER; empty: everything)
+
+static std::vector<int> GdmNumbers(const std::string& s)
+{
+    std::vector<int> out;
+    for (size_t i = 0; i < s.size();)
+    {
+        size_t end = s.find(',', i);
+        if (end == std::string::npos)
+            end = s.size();
+        int n = atoi(s.substr(i, end - i).c_str());
+        if (n > 0)
+            out.push_back(n);
+        i = end + 1;
+    }
+    return out;
+}
+
+// "<kills>:<weapon>,<weapon>;...": the levels that can be played. A weapon the mode can't give (botassist_gdm_weapons.txt
+// doesn't have it: no model, no code, knives) is left out
+static std::vector<GdmSetLevel> GdmOwnLevels(const std::string& s)
+{
+    std::vector<GdmSetLevel> out;
+    int left = 0;
+    for (size_t i = 0; i < s.size() && out.size() < 23;)
+    {
+        size_t end = s.find(';', i);
+        if (end == std::string::npos)
+            end = s.size();
+        std::string level = s.substr(i, end - i);
+        i = end + 1;
+        size_t colon = level.find(':');
+        if (colon == std::string::npos)
+            continue;
+        GdmSetLevel l = { (std::max)(1, (std::min)(20, atoi(level.c_str()))), {} };
+        int n = 0;
+        for (int id : GdmNumbers(level.substr(colon + 1)))
+            if (n < 3 && g_gdmNames.count(id))
+                l.weapon[n++] = id;
+            else
+                left++;
+        if (n)
+            out.push_back(l);
+    }
+    if (!out.empty())
+        out.back().kills = 0;
+    if (left)
+        Log("GDM: %d weapons of the host's list left out: the mode can't give them", left);
+    return out;
+}
+
 static const int GDM_RULES_LAST = 0x2dc, GDM_RULES_ROWS[2] = { 0x2e0, 0x2ec }; // the last level; the two vectors
 static std::vector<GdmRow> g_gdmOwn[2];   // the game's rows as it read them
 static std::vector<GdmRow> g_gdmTable[2]; // the match's: what a draw starts from (the game's copy names one weapon after it)
@@ -112,12 +165,22 @@ static std::vector<GdmRow> GdmSetRows(int set, const std::vector<GdmRow>& own)
 {
     const GdmSetLevel* from = nullptr;
     int count = 0;
+    std::vector<GdmSetLevel> mine;
     switch (set)
     {
     case GDM_SET_CLASSIC: from = GDM_CLASSIC, count = sizeof(GDM_CLASSIC) / sizeof(*from); break;
     case GDM_SET_CASH: from = GDM_CASH, count = sizeof(GDM_CASH) / sizeof(*from); break;
     case GDM_SET_CRAZY: from = GDM_CRAZY, count = sizeof(GDM_CRAZY) / sizeof(*from); break;
     case GDM_SET_PREMIUM: from = GDM_PREMIUM, count = sizeof(GDM_PREMIUM) / sizeof(*from); break;
+    case GDM_SET_OWN:
+        mine = GdmOwnLevels(g_roomOpts.gdmLevels);
+        if (mine.size() < 2)
+        {
+            Log("GDM: the host's own list has nothing to play: the game's own weapons");
+            return own;
+        }
+        from = mine.data(), count = (int)mine.size();
+        break;
     default: return own;
     }
     std::vector<GdmRow> rows;
@@ -149,6 +212,14 @@ static void GdmApplySet(unsigned char* rules)
     bool ours = v[0]->chance[0] + v[0]->chance[1] + v[0]->chance[2] > 100.5f;
     if (ours && set == g_gdmSet)
         return;
+    g_gdmOnly.clear();
+    if (set == GDM_SET_FILTER)
+    {
+        for (int id : GdmNumbers(g_roomOpts.gdmPool))
+            if (g_gdmNames.count(id))
+                g_gdmOnly.insert(id);
+        Log("GDM: the host's filter has %d weapons for the mode%s", (int)g_gdmOnly.size(), g_gdmOnly.empty() ? ": any weapon instead" : "");
+    }
     for (int k = 0; k < 2; k++)
     {
         v = (GdmRow**)(rules + GDM_RULES_ROWS[k]);

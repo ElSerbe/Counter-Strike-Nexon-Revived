@@ -33,3 +33,35 @@ main.room-main { display: block; height: auto; padding: 14px 20px 0; -webkit-col
 .templates .bar-gap { width: 14px; }
 .templates input { width: 180px; padding: 8px 10px; background: #0c0f13; border: 1px solid var(--line-strong); color: var(--text); font: inherit; font-size: 13px; }
 .templates input:focus { outline: none; border-color: var(--accent); }
+
+/* Gun Deathmatch's own lists (gdmlists.js); the frame is the weapon filters' (bots.css) */
+.gl-pick { display: flex; flex: none; flex-direction: column; gap: 6px; }
+.gl-pick .small { padding: 7px 10px; }
+#gl-lists { display: flex; flex-direction: column; gap: 6px; }
+#gdmlists .fm-list { width: 170px; }
+.gl-edit { flex: 1; min-width: 0; display: flex; }
+.gl-left, .gl-right { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; }
+.gl-left { border-right: 1px solid var(--line); }
+.gl-left .cta, .gl-left .small { flex: none; padding: 8px 12px; letter-spacing: 1px; }
+.gl-left #gl-name { min-width: 0; }
+.gl-sum { font-size: 12px; color: var(--muted); }
+.gl-levels { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
+.gl-level { flex: none; display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 4px 6px; border: 1px solid var(--line); background: var(--panel); cursor: pointer; }
+.gl-level.on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.gl-n { flex: none; width: 20px; text-align: center; font-size: 13px; font-weight: 600; color: var(--accent); }
+.gl-guns { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 4px; }
+.gl-guns em { font-style: normal; font-size: 12px; color: var(--t); }
+.gl-gun { display: flex; align-items: center; gap: 5px; max-width: 100%; padding: 2px 6px; background: #0c0f13; border: 1px solid var(--line-strong); color: var(--text); font-size: 11px; }
+.gl-gun:hover { border-color: var(--danger); }
+.gl-gun img { max-width: 44px; max-height: 20px; }
+.gl-gun span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gl-kills { flex: none; width: 66px; display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted); }
+.gl-kills b { color: var(--text); }
+.gl-kills button { width: 22px; height: 22px; padding: 0; background: #0c0f13; border: 1px solid var(--line-strong); color: var(--text); }
+.gl-move { flex: none; display: flex; gap: 2px; }
+.gl-move .icon-btn { width: 20px; height: 22px; font-size: 10px; }
+.gl-right .grid { border: 1px solid var(--line); background: var(--panel); grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+.gl-right .cats button { padding: 4px 7px; letter-spacing: .5px; }
+.gl-right .cats button:disabled { opacity: .35; cursor: default; }
+.gl-right .search { flex: 1; min-width: 80px; }
+#gdmlists { color-scheme: dark; }

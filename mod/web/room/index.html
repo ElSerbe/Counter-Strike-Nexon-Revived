@@ -214,7 +214,17 @@
           <option value="4">Crazy Event</option>
           <option value="5">Premium Event</option>
           <option value="6">Random</option>
+          <option value="8">From a weapon filter</option>
+          <option value="7">Your own list</option>
         </select>
+      </div>
+      <div class="row" id="gdmfilterrow">
+        <div class="row-text"><span class="row-name">Weapons from</span><span class="row-help">One of your weapon filters: each level gives a random primary or secondary weapon of it.</span><span class="note" id="gdmfilterinfo"></span></div>
+        <select id="gdmfilter" class="select"></select>
+      </div>
+      <div class="row" id="gdmlistrow">
+        <div class="row-text"><span class="row-name">Your list</span><span class="row-help">You choose the weapons of each level and the kills it takes.</span><span class="note" id="gdmlistinfo"></span></div>
+        <span class="gl-pick"><select id="gdmlist" class="select"></select><button id="gdmedit" class="small" type="button">Edit lists</button></span>
       </div>
       <div class="row" id="buyrow">
         <div class="row-text"><span class="row-name">Buy zones</span><span class="row-help">Fight Yard: weapons can be bought at each side's buy zone. Off: only the weapons on the floor.</span></div>
@@ -341,6 +351,33 @@
 </div>
 
 <div id="toast" class="toast hidden"></div>
+<div id="gdmlists" class="overlay hidden">
+  <div class="fm">
+    <div class="fm-head">
+      <h2>Your lists</h2>
+      <span class="fm-help">Gun Deathmatch: from the first level to the last. A level with more than one weapon gives each player one of them.</span>
+      <button id="gl-close" class="close" type="button">Close</button>
+    </div>
+    <div class="fm-body">
+      <div class="fm-list"><button id="gl-new" class="small wide" type="button">+ New list</button><div id="gl-lists"></div></div>
+      <div id="gl-empty" class="fm-edit"><span class="fm-help">Make a list, or choose one on the left.</span></div>
+      <div id="gl-edit" class="gl-edit">
+        <div class="gl-left">
+          <div class="fm-row"><input id="gl-name" class="search" type="text" maxlength="40" autocomplete="off" spellcheck="false" placeholder="Name"><button id="gl-save" class="cta" type="button">Save</button><button id="gl-delete" class="small danger" type="button">Delete</button></div>
+          <div class="fm-row"><span id="gl-sum" class="gl-sum"></span></div>
+          <div id="gl-levels" class="gl-levels"></div>
+          <div class="fm-row"><button id="gl-add" class="small" type="button">+ Level</button><button id="gl-fill" class="small" type="button" title="Puts a random weapon of the ones shown on the right in each level that has none">Fill the empty ones</button><span id="gl-state" class="fm-count"></span></div>
+        </div>
+        <div class="gl-right">
+          <div class="fm-row"><div id="gl-slots" class="cats"></div><input id="gl-search" class="search" type="text" autocomplete="off" spellcheck="false" placeholder="Search"></div>
+          <div id="gl-cats" class="cats"></div>
+          <div id="gl-grid" class="grid"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<script src="gdmlists.js?v=20261222"></script>
 <script src="room.js"></script>
 </body>
 </html>

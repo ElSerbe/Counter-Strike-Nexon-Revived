@@ -20,6 +20,7 @@
   const PREVIEW = location.port !== "30080";
   const mock = {
     host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
+    gdmLists: [{ id: 1, name: "Golden guns", levels: [{ kills: 3, weapons: [148] }, { kills: 2, weapons: [197, 304] }, { kills: 1, weapons: [385] }] }],
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
     weaponBalance: false, newBotSkill: -2, options: { allowFilter: 0, banFilter: 0, orderCount: 0, obey: 100, farChance: 0, groups: true, walkers: true, watchBack: true, voices: "radio", playerNames: false, advancedPvp: false, noTopWeapons: false, zombieHealth: 0, buyZones: false, weaponTactics: true, flashlights: 1, endless: false, zombieWeapons: true, bossHealth: 0, botCostumes: true, bigHeads: false, economy: 0, economyLimit: 16000, economyRewards: 100 },
@@ -54,6 +55,13 @@
       return Object.assign(JSON.parse(JSON.stringify(mock)), { saved: true });
     }
     if (body.action === "forgetDefaults") mock.defaults = null;
+    if (body.action === "saveGdmList") {
+      const l = JSON.parse(JSON.stringify(body.list));
+      l.id = l.id || 1 + Math.max(0, ...mock.gdmLists.map(x => x.id));
+      mock.gdmLists = mock.gdmLists.filter(x => x.id !== l.id).concat(l);
+      return Object.assign(JSON.parse(JSON.stringify(mock)), { savedList: l.id });
+    }
+    if (body.action === "deleteGdmList") mock.gdmLists = mock.gdmLists.filter(x => x.id !== body.id);
     if (body.action === "savePreset" || body.action === "deletePreset") {
       mock.presets = mock.presets.filter(p => p.name !== body.name);
       if (body.action === "savePreset") mock.presets.push({ name: body.name, mode: 14, bots: 5 });
@@ -98,6 +106,8 @@
     5: "17 levels of high-grade weapons, from the AK-47 Paladin to the Divine Lock. The last one is the Triple Tactical Knife, after 60 kills.",
     6: "Any primary or secondary weapon at any level, never the same one twice for a player. 23 levels, and the Glock 18 after 67 kills.",
   };
+  GDM_SETS[7] = "The weapons of each level are yours to choose.";
+  GDM_SETS[8] = "Any weapon of one of your filters at any level. 23 levels, and the Glock 18 after 67 kills.";
   const SECTIONS = ["match", "weapons", "players", "camera", "zombies", "bots"];
 
   function nativeRow(o, edit) {
@@ -141,6 +151,24 @@
     const text = f ? [part(f.primary, "primary"), part(f.secondary, "secondary"), part(f.melee, "melee"), part(f.equipment, "equipment")].filter(x => x).join(", ") : "";
     $(info).textContent = !list.length ? "You have no weapon filters yet: make one in the room's AI settings, Weapon filters."
       : f ? (ban ? `Banned: ${text || "nothing, the filter has no weapons"}` : `Allowed: ${text}`) : "";
+  }
+
+  // Gun Deathmatch: the filter its weapons come from, or the host's own list (gdmlists.js)
+  function fillSelect(id, html, value, disabled) {
+    const el = $(id);
+    if (el.dataset.html !== html) { el.innerHTML = html; el.dataset.html = html; }
+    el.value = String(value);
+    el.disabled = disabled;
+  }
+  function renderGdm(edit) {
+    const filters = (room.filters || []).filter(f => f.primary > 0 || f.secondary > 0), lists = room.gdmLists || [];
+    const f = filters.find(x => x.id === room.options.gdmFilter), l = lists.find(x => x.id === room.options.gdmList);
+    fillSelect("gdmfilter", `<option value="0">Choose one</option>` + filters.map(x => `<option value="${x.id}">${esc(x.name || "Filter " + x.id)}</option>`).join(""), f ? f.id : 0, !edit || !filters.length);
+    $("gdmfilterinfo").textContent = !filters.length ? "You have no weapon filters with weapons yet: make one in the room's AI settings, Weapon filters."
+      : f ? `${Math.max(0, f.primary) + Math.max(0, f.secondary)} weapons` : "None chosen: the match plays Random.";
+    fillSelect("gdmlist", `<option value="0">Choose one</option>` + lists.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join(""), l ? l.id : 0, !edit || !lists.length);
+    $("gdmlistinfo").textContent = l ? `${l.levels.length} levels, the last one after ${l.levels.slice(0, -1).reduce((n, x) => n + x.kills, 0)} kills` : "None chosen: the match plays Revived.";
+    $("gdmedit").disabled = !room.host;
   }
 
   // the host's room templates: the list keeps the one chosen while the page refreshes
@@ -196,6 +224,9 @@
     $("gdmweapons").disabled = !edit;
     $("gdminfo").textContent = GDM_SETS[set] || "";
     $("gdmrow").classList.toggle("hidden", !room.gunDeathMode);
+    $("gdmfilterrow").classList.toggle("hidden", !room.gunDeathMode || set !== 8);
+    $("gdmlistrow").classList.toggle("hidden", !room.gunDeathMode || set !== 7);
+    renderGdm(edit);
     $("sheltercraft").value = String(room.options.shelterCraft ?? 1);
     $("sheltercraft").disabled = !edit;
     $("craftrow").classList.toggle("hidden", !room.shelterMode);
@@ -300,6 +331,13 @@
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   $("flashlights").addEventListener("change", () => send({ options: { flashlights: Number($("flashlights").value) } }));
   $("gdmweapons").addEventListener("change", () => send({ options: { gdmWeapons: Number($("gdmweapons").value) } }));
+  $("gdmfilter").addEventListener("change", () => send({ options: { gdmFilter: Number($("gdmfilter").value) } }));
+  $("gdmlist").addEventListener("change", () => send({ options: { gdmList: Number($("gdmlist").value) } }));
+  $("gdmedit").addEventListener("click", () => window.GdmLists.open(room.gdmLists, api, (fresh, saved) => {
+    room = fresh;
+    render();
+    if (saved && canEdit() && !room.options.gdmList) send({ options: { gdmList: saved } }); // the first one is what they came for
+  }, room.options.gdmList));
   $("sheltercraft").addEventListener("change", () => send({ options: { shelterCraft: Number($("sheltercraft").value) } }));
   const flag = (id, make) => $(id).addEventListener("click", e => {
     const b = e.target.closest("button");
@@ -375,8 +413,8 @@
     if (name && sure("preset-delete", "Sure?")) preset("deletePreset", name, () => "Deleted: " + name);
   });
   $("close").addEventListener("click", close);
-  document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape") window.GdmLists.shown() ? window.GdmLists.close() : close(); });
 
   load();
-  setInterval(() => { if (document.visibilityState === "visible" && !document.activeElement.matches("select")) load(); }, 4000);
+  setInterval(() => { if (document.visibilityState === "visible" && !document.activeElement.matches("select") && !window.GdmLists.shown()) load(); }, 4000);
 })();
