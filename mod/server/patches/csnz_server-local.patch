@@ -11132,10 +11132,10 @@ index 0000000..130470c
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..96b7234
+index 0000000..819b8ac
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,605 @@
+@@ -0,0 +1,609 @@
 +#include "missionmanager.h"
 +#include "rewardboxes.h"
 +#include "stockperiod.h"
@@ -11283,6 +11283,7 @@ index 0000000..96b7234
 +		json market = cfg.value("BlackMarket", json::object());
 +		m_MarketWeapons = market.value("Weapons", 6);
 +		m_MarketCostumes = market.value("Costumes", 2);
++		m_MarketCharacters = market.value("Characters", 2);
 +		for (auto& i : market.value("Items", json::array()))
 +			m_Market.push_back({ i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Weapon"), i.value("Price", 30) });
 +	}
@@ -11350,14 +11351,17 @@ index 0000000..96b7234
 +// the Black Market of one stock period (StockPeriod: six hours)
 +vector<const MarketItem*> CMissionManager::Stock(int period)
 +{
-+	vector<const MarketItem*> weapons, costumes;
++	vector<const MarketItem*> weapons, costumes, characters;
 +	for (auto& m : m_Market)
-+		(m.kind == "Costume" ? costumes : weapons).push_back(&m);
++		(m.kind == "Costume" ? costumes : m.kind == "Character" ? characters : weapons).push_back(&m);
 +	mt19937 rng((unsigned)(period * 2654435761u));
 +	shuffle(weapons.begin(), weapons.end(), rng);
 +	shuffle(costumes.begin(), costumes.end(), rng);
++	shuffle(characters.begin(), characters.end(), rng);
 +	weapons.resize(min((int)weapons.size(), m_MarketWeapons));
 +	costumes.resize(min((int)costumes.size(), m_MarketCostumes));
++	characters.resize(min((int)characters.size(), m_MarketCharacters));
++	weapons.insert(weapons.end(), characters.begin(), characters.end());
 +	weapons.insert(weapons.end(), costumes.begin(), costumes.end());
 +	return weapons;
 +}
@@ -11743,7 +11747,7 @@ index 0000000..96b7234
 +}
 diff --git a/src/manager/missionmanager.h b/src/manager/missionmanager.h
 new file mode 100644
-index 0000000..95935a0
+index 0000000..85d5820
 --- /dev/null
 +++ b/src/manager/missionmanager.h
 @@ -0,0 +1,190 @@
@@ -11911,7 +11915,7 @@ index 0000000..95935a0
 +	std::vector<MissionRequest> m_Requests;
 +	std::vector<MissionEvent> m_Events;
 +	std::vector<MarketItem> m_Market;
-+	int m_RequestOffers = 4, m_RequestSlots = 3, m_MarketWeapons = 6, m_MarketCostumes = 2;
++	int m_RequestOffers = 4, m_RequestSlots = 3, m_MarketWeapons = 6, m_MarketCostumes = 2, m_MarketCharacters = 2;
 +	bool m_LoginEnabled = false;
 +	int m_PeriodDays = 28;
 +	std::vector<LoginReward> m_LoginDays, m_LoginBonuses, m_TutorialRewards;
@@ -22140,10 +22144,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..17d2390
+index 0000000..fa989b2
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1982 @@
+@@ -0,0 +1,2041 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -22286,6 +22290,11 @@ index 0000000..17d2390
 +			warbond.description = w.value("Description", "");
 +			warbond.image = w.value("Image", "");
 +			warbond.cost = w.value("Cost", 0);
++			if (w.contains("Background"))
++				// (?full: a drawing, not a loading screen with its frame and the map's name: style.css)
++				warbond.background = "shop/promo/background-" + to_string(warbond.id) + ".png"
++					+ (w.value("Background", "").find("maploading/") == string::npos ? "?full" : "");
++			warbond.splitFrom = w.value("SplitFrom", 0);
 +			if (w.contains("Rotation") && w["Rotation"].is_object())
 +			{
 +				warbond.rotateCount = max(0, w["Rotation"].value("Count", 6));
@@ -23315,6 +23324,64 @@ index 0000000..17d2390
 +	return owned;
 +}
 +
++/**
++ * The player's unlocks by the passes of today. A pass that was split (Warbonds.json "SplitFrom") keeps its unlocks in the
++ * database under its old number: here the items count for the pass they are in now, so the medals spent on them open its pages.
++ * Whoever had the old pass gets its parts, once per player (a counter says it's done): the old number is still the first
++ * part's, and buying only that one later isn't having all of them.
++ */
++vector<WarbondUnlock_s> CWarbondManager::PassUnlocks(IUser* user)
++{
++	vector<WarbondUnlock_s> unlocks;
++	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++
++	set<string> done;
++	vector<UserCounter_s> counters;
++	g_UserDatabase.GetCounters(user->GetID(), counters);
++	for (auto& c : counters)
++		if (c.mode == -1 && c.name.compare(0, 10, "PassSplit:") == 0)
++			done.insert(c.name);
++
++	set<int> had, bought; // (item 0: the pass itself)
++	for (auto& u : unlocks)
++	{
++		had.insert(u.warbondID);
++		if (!u.itemID)
++			bought.insert(u.warbondID);
++	}
++	map<pair<int, int>, int> movedTo; // (old pass, item) -> the pass it's in now
++	for (auto& w : m_Warbonds)
++	{
++		if (!w.splitFrom)
++			continue;
++		for (auto& page : w.pages)
++			for (auto& item : page.items)
++				movedTo[{ w.splitFrom, item.itemID }] = w.id;
++		string counter = "PassSplit:" + to_string(w.id);
++		if (done.count(counter))
++			continue;
++		if (had.count(w.splitFrom))
++		{
++			// (the old one too, for whoever only had items of it: they may all be in the other parts)
++			for (int id : { w.id, w.splitFrom })
++				if (bought.insert(id).second)
++				{
++					g_UserDatabase.AddWarbondUnlock(user->GetID(), { id, 0, 0 });
++					unlocks.push_back({ id, 0, 0 });
++				}
++			Logger().Info("WarbondManager: user %d had battle pass %d: gets %d too (split)\n", user->GetID(), w.splitFrom, w.id);
++		}
++		g_UserDatabase.SetCounter(user->GetID(), { -1, counter, 1 });
++	}
++	for (auto& u : unlocks)
++	{
++		auto moved = movedTo.find({ u.warbondID, u.itemID });
++		if (moved != movedTo.end())
++			u.warbondID = moved->second;
++	}
++	return unlocks;
++}
++
 +// what the items of a pass the player has without having unlocked them there cost: they count for its pages (#267)
 +static int OwnedUnbought(const Warbond& w, const set<int>& owned, const vector<WarbondUnlock_s>& unlocks)
 +{
@@ -23501,8 +23568,7 @@ index 0000000..17d2390
 +
 +	CUserCharacter character = user->GetCharacter(UFLAG_LOW_POINTS | UFLAG_LOW_GAMENAME);
 +
-+	vector<WarbondUnlock_s> unlocks;
-+	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++	vector<WarbondUnlock_s> unlocks = PassUnlocks(user);
 +
 +	// "owned" means it's in the inventory right now: items unlocked earlier can be gone (used for crafting,
 +	// deleted...), and then they can be unlocked again. Unlock records only count the medals spent per pass.
@@ -23539,7 +23605,7 @@ index 0000000..17d2390
 +	{
 +		const Warbond& w = Today(passAsLoaded);
 +		json jw = { { "id", w.id }, { "name", w.name }, { "type", w.type }, { "description", w.description },
-+			{ "image", w.image }, { "spent", spent[w.id] }, { "cost", w.cost }, { "purchased", w.cost <= 0 || passes.count(w.id) > 0 } };
++			{ "image", w.image }, { "background", w.background }, { "spent", spent[w.id] }, { "cost", w.cost }, { "purchased", w.cost <= 0 || passes.count(w.id) > 0 } };
 +		if (w.theme.size() == 2)
 +			jw["theme"] = w.theme;
 +		if (w.rotateCount > 0)
@@ -23691,8 +23757,7 @@ index 0000000..17d2390
 +	if (!item)
 +		return fail(400, "That item isn't in this battle pass.");
 +
-+	vector<WarbondUnlock_s> unlocks;
-+	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++	vector<WarbondUnlock_s> unlocks = PassUnlocks(user);
 +	int spent = 0;
 +	bool rebuy = false, purchased = warbond->cost <= 0;
 +	for (auto& u : unlocks)
@@ -23856,8 +23921,7 @@ index 0000000..17d2390
 +	if (warbond->cost <= 0)
 +		return fail(409, "This battle pass is free.");
 +
-+	vector<WarbondUnlock_s> unlocks;
-+	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++	vector<WarbondUnlock_s> unlocks = PassUnlocks(user);
 +	for (auto& u : unlocks)
 +		if (u.warbondID == warbondID)
 +			return fail(409, "You already have this battle pass.");
@@ -24056,8 +24120,7 @@ index 0000000..17d2390
 +int CWarbondManager::CompletedPasses(IUser* user)
 +{
 +	set<int> owned = OwnedItems(user);
-+	vector<WarbondUnlock_s> unlocks;
-+	g_UserDatabase.GetWarbondUnlocks(user->GetID(), unlocks);
++	vector<WarbondUnlock_s> unlocks = PassUnlocks(user);
 +	set<pair<int, int>> unlocked;
 +	for (auto& u : unlocks)
 +		unlocked.insert({ u.warbondID, u.itemID });
@@ -24128,10 +24191,10 @@ index 0000000..17d2390
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..f9453ef
+index 0000000..2e4acb4
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,160 @@
 +#pragma once
 +
 +#include <string>
@@ -24143,6 +24206,8 @@ index 0000000..f9453ef
 +#include "manager.h"
 +#include "net/webserver.h"
 +#include "nlohmann/json.hpp"
++
++struct WarbondUnlock_s; // (userdatabase)
 +
 +struct WarbondItem
 +{
@@ -24167,6 +24232,8 @@ index 0000000..f9453ef
 +	std::string type; // "Season", "Event", ...
 +	std::string description;
 +	std::string image;
++	std::string background; // a picture behind the item icons of a pass without promotional art
++	int splitFrom = 0;      // the pass this one was part of: whoever had that one has this one too
 +	int cost; // medals to unlock the pass itself (0 = free)
 +	std::vector<std::string> theme; // optional [dark, light] colours of the pass page
 +	std::vector<WarbondPage> pages;
@@ -24234,6 +24301,7 @@ index 0000000..f9453ef
 +	std::vector<std::pair<int, int>> PassItems() const;
 +	std::set<int> OwnedItems(IUser* user);
 +	std::set<int> OwnedForGood(IUser* user);
++	std::vector<WarbondUnlock_s> PassUnlocks(IUser* user);
 +	bool MakePermanent(IUser* user, int itemID);
 +	// battle passes whose every item (supplies aside) the player owns or has unlocked
 +	int CompletedPasses(IUser* user);
@@ -24289,10 +24357,10 @@ index 0000000..f9453ef
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..4f2e90f
+index 0000000..791f342
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,666 @@
+@@ -0,0 +1,682 @@
 +#include "zsriftmanager.h"
 +#include "stockperiod.h"
 +#include "usermanager.h"
@@ -24391,6 +24459,8 @@ index 0000000..4f2e90f
 +	r.ticketsPerLevel = max(0, cfg.value("TicketsPerLevel", r.ticketsPerLevel));
 +	r.levelsPerTicket = max(1, cfg.value("LevelsPerTicket", r.levelsPerTicket));
 +	r.exchangeStock = max(1, cfg.value("ExchangeStock", r.exchangeStock));
++	r.exchangeWeapons = max(0, cfg.value("ExchangeWeapons", r.exchangeWeapons));
++	r.exchangeCharacters = max(0, cfg.value("ExchangeCharacters", r.exchangeCharacters));
 +	r.holdCostPercent = max(0, cfg.value("HoldCostPercent", r.holdCostPercent));
 +	r.holdMinCost = max(0, cfg.value("HoldMinCost", r.holdMinCost));
 +	r.maxHoldDays = max(1, cfg.value("MaxHoldDays", r.maxHoldDays));
@@ -24806,6 +24876,40 @@ index 0000000..4f2e90f
 +	return { { "ok", true }, { "level", level }, { "tickets", tickets } };
 +}
 +
++// Adds to the stock what is missing of each kind: ExchangeStock cosmetics, ExchangeWeapons weapons and ExchangeCharacters
++// characters, of what the player doesn't own and isn't holding. false: nothing was missing.
++bool CZSRiftManager::FillStock(IUser* user, json& stock, const json& holds, unsigned seed)
++{
++	auto group = [](const RiftExchangeItem& i) { return i.kind == "Weapon" ? 1 : i.kind == "Character" ? 2 : 0; };
++	int missing[3] = { m_Rules.exchangeStock, m_Rules.exchangeWeapons, m_Rules.exchangeCharacters };
++	set<int> taken;
++	for (auto& id : stock)
++	{
++		taken.insert(id.get<int>());
++		if (const RiftExchangeItem* i = FindItem(id.get<int>()))
++			missing[group(*i)]--;
++	}
++	if (missing[0] <= 0 && missing[1] <= 0 && missing[2] <= 0)
++		return false;
++	set<int> owned = g_WarbondManager.OwnedItems(user);
++	vector<const RiftExchangeItem*> pool;
++	for (auto& i : m_Exchange)
++		if (!owned.count(i.itemID) && !taken.count(i.itemID) && !holds.contains(to_string(i.itemID)))
++			pool.push_back(&i);
++	mt19937 rng(seed);
++	shuffle(pool.begin(), pool.end(), rng);
++	bool added = false;
++	for (int g : { 1, 2, 0 }) // (weapons and characters first on the page)
++		for (auto* i : pool)
++			if (group(*i) == g && missing[g] > 0)
++			{
++				stock.push_back(i->itemID);
++				missing[g]--;
++				added = true;
++			}
++	return added;
++}
++
 +json& CZSRiftManager::Exchange(IUser* user)
 +{
 +	json& st = State(user);
@@ -24813,26 +24917,12 @@ index 0000000..4f2e90f
 +	if (!ex.is_object())
 +		ex = { { "period", 0 }, { "stock", json::array() }, { "holds", json::object() } };
 +	int today = DayNumber(), period = StockPeriod::Now();
++	unsigned seed = (unsigned)period * 2654435761u ^ (unsigned)user->GetID() * 40503u;
 +	if (ex.value("period", 0) == period)
 +	{
-+		// ExchangeStock went up: the stock gets the extra items now
-+		json& stock = ex["stock"];
-+		if ((int)stock.size() < m_Rules.exchangeStock)
-+		{
-+			set<int> owned = g_WarbondManager.OwnedItems(user);
-+			set<int> taken;
-+			for (auto& id : stock)
-+				taken.insert(id.get<int>());
-+			vector<int> pool;
-+			for (auto& i : m_Exchange)
-+				if (!owned.count(i.itemID) && !taken.count(i.itemID) && !ex["holds"].contains(to_string(i.itemID)))
-+					pool.push_back(i.itemID);
-+			mt19937 rng((unsigned)period * 2654435761u ^ (unsigned)user->GetID() * 40503u ^ (unsigned)stock.size());
-+			shuffle(pool.begin(), pool.end(), rng);
-+			for (size_t i = 0; i < pool.size() && (int)stock.size() < m_Rules.exchangeStock; i++)
-+				stock.push_back(pool[i]);
++		// the stock got bigger with an update: the extra items come now
++		if (FillStock(user, ex["stock"], ex["holds"], seed ^ (unsigned)ex["stock"].size()))
 +			Save();
-+		}
 +		return ex;
 +	}
 +
@@ -24841,15 +24931,9 @@ index 0000000..4f2e90f
 +	for (auto& h : ex["holds"].items())
 +		if (h.value().value("until", 0) >= today)
 +			holds[h.key()] = h.value();
-+	set<int> owned = g_WarbondManager.OwnedItems(user);
-+	vector<int> pool;
-+	for (auto& i : m_Exchange)
-+		if (!owned.count(i.itemID) && !holds.contains(to_string(i.itemID)))
-+			pool.push_back(i.itemID);
-+	mt19937 rng((unsigned)period * 2654435761u ^ (unsigned)user->GetID() * 40503u);
-+	shuffle(pool.begin(), pool.end(), rng);
-+	pool.resize(min((int)pool.size(), m_Rules.exchangeStock));
-+	ex = { { "period", period }, { "stock", pool }, { "holds", holds } };
++	json stock = json::array();
++	FillStock(user, stock, holds, seed);
++	ex = { { "period", period }, { "stock", stock }, { "holds", holds } };
 +	Save();
 +	return ex;
 +}
@@ -24961,10 +25045,10 @@ index 0000000..4f2e90f
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..c193ae9
+index 0000000..108d32a
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,113 @@
 +#pragma once
 +
 +#include <map>
@@ -24994,6 +25078,8 @@ index 0000000..c193ae9
 +	int clearTickets = 3, ticketsPerLevel = 1, levelsPerTicket = 2;
 +	// the Rift Exchange: exchangeStock cosmetics a day for each player; holding one keeps it for one more day for
 +	// holdCostPercent of its price (at least holdMinCost), up to maxHoldDays after the first hold, maxHolds at once
++	// (exchangeWeapons and exchangeCharacters: how many of those come with the cosmetics)
++	int exchangeWeapons = 2, exchangeCharacters = 1;
 +	int exchangeStock = 9, holdCostPercent = 0, holdMinCost = 2, maxHoldDays = 7, maxHolds = 3;
 +	// Emergency Revival (item 9634: R when dead respawns at once, the match's own code): each day a player with fewer
 +	// gets up to dailyRevivals of them, as the game's "Disaster Zone Resupply" did at midnight
@@ -25060,7 +25146,8 @@ index 0000000..c193ae9
 +	long long Tickets(IUser* user);
 +	int HoldCost(const RiftExchangeItem& item);
 +	const RiftExchangeItem* FindItem(int itemID);
-+	nlohmann::json& Exchange(IUser* user); // the player's stock of the day and holds (made at the first look each day)
++	nlohmann::json& Exchange(IUser* user);
++	bool FillStock(IUser* user, nlohmann::json& stock, const nlohmann::json& holds, unsigned seed); // the player's stock of the day and holds (made at the first look each day)
 +	nlohmann::json BuildExchange(IUser* user);
 +	int ClearTickets(int level); // Rift Tickets for clearing the rift at that level (before the sv_cheats cut)
 +	void PayScenarioTickets(IUser* user, int gameMode, bool won);
@@ -25182,10 +25269,10 @@ index d35947b..d6445d7 100644
  	}
 diff --git a/src/net/webserver.cpp b/src/net/webserver.cpp
 new file mode 100644
-index 0000000..5498c9b
+index 0000000..6d91340
 --- /dev/null
 +++ b/src/net/webserver.cpp
-@@ -0,0 +1,283 @@
+@@ -0,0 +1,290 @@
 +#include "webserver.h"
 +
 +#include <winsock2.h>
@@ -25410,6 +25497,13 @@ index 0000000..5498c9b
 +		<< "Connection: close\r\n\r\n";
 +	// headers and body go together: sent apart, the body sometimes never reached the page (a small second packet waits
 +	// for the first one's acknowledgement, and the connection is closed right after)
++	// and without a send buffer: send() comes back when the page has the data. With one, the end of the connection went right
++	// behind the last piece, and in about 3 of 100 larger files (with several at once) Windows never delivered that piece: a
++	// picture missing in the shop, a page that never finished loading
++	int noBuffer = 0;
++	DWORD sendTimeout = 30000;
++	setsockopt(client, SOL_SOCKET, SO_SNDBUF, (const char*)&noBuffer, sizeof(noBuffer));
++	setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, (const char*)&sendTimeout, sizeof(sendTimeout));
 +	string all = out.str() + resp.body;
 +	for (size_t at = 0; at < all.size();)
 +	{

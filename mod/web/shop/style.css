@@ -88,8 +88,8 @@ main { height: calc(100% - 56px); }
 .pass-card:hover { border-color: var(--line-strong); }
 .pass-card.selected { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
 .pass-card .art { position: absolute; inset: 0; opacity: .55; }
-.pass-card .info { position: relative; padding: 12px 14px; height: 100%; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(90deg, rgba(9,11,14,.92) 45%, rgba(9,11,14,.2)); }
-.pass-card .name { font-size: 16px; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; }
+.pass-card .info { position: relative; padding: 10px 14px; height: 100%; display: flex; flex-direction: column; justify-content: space-between; background: linear-gradient(90deg, rgba(9,11,14,.92) 45%, rgba(9,11,14,.2)); }
+.pass-card .name { font-size: 16px; line-height: 1.1; font-weight: 600; letter-spacing: 1.5px; text-transform: uppercase; }
 .pass-card .meta { font-size: 11px; color: var(--muted); letter-spacing: 1px; text-transform: uppercase; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
 .badge { display: inline-block; padding: 2px 7px; font-size: 10px; letter-spacing: 1.5px; text-transform: uppercase; border: 1px solid currentColor; }
@@ -221,6 +221,11 @@ main { height: calc(100% - 56px); }
 
 /* ---------- battle pass art: promotional picture or a cover made from the pass's item icons ---------- */
 .art img.promo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+/* the loading screens have a tilted frame, their map's name in the lower left corner: scaled up, both stay outside */
+.art img.backdrop { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; transform: scale(1.3); transform-origin: 60% 35%; opacity: .75; }
+.art img.backdrop[src$="?full"] { transform: none; object-position: center 12%; }
+.art .tint { position: absolute; inset: 0; background: radial-gradient(circle at 75% 45%, var(--glow), transparent 60%), linear-gradient(90deg, var(--dark), transparent 75%); }
+.pass-card .art, .banner .art, .pass-hero .art { overflow: hidden; }
 .art img.cover-icon { position: absolute; height: auto; filter: drop-shadow(0 6px 10px rgba(0,0,0,.7)); }
 .pass-card .art, .banner .art, .pass-hero .art { z-index: 0; }   /* keeps the cover icons under the captions */
 .pass-card .art img.cover-icon { width: 34% !important; }

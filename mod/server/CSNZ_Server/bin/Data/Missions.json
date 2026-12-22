@@ -1609,6 +1609,7 @@
  "BlackMarket": {
   "Weapons": 6,
   "Costumes": 2,
+  "Characters": 2,
   "Items": [
    {
     "ItemID": 9655,
@@ -2107,6 +2108,396 @@
     "Name": "SAF Scout",
     "Price": 300,
     "Kind": "Costume"
+   },
+   {
+    "ItemID": 935,
+    "Name": "M4A1 Shadow Knight",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 936,
+    "Name": "AK47 Royal Knight",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 937,
+    "Name": "Warhammer Bloodlord",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8456,
+    "Name": "Magnum Launcher XII",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8523,
+    "Name": "Blue Storm",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8532,
+    "Name": "Astra",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8611,
+    "Name": "SKULL-T9",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8656,
+    "Name": "Whip Sword",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8667,
+    "Name": "Laser Ripper",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8702,
+    "Name": "Gigantic Drill",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8752,
+    "Name": "Electron-V",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8835,
+    "Name": "Tyrant's Mace",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8851,
+    "Name": "Ignite-7",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8886,
+    "Name": "Ignite-10",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8889,
+    "Name": "Drakar I",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8890,
+    "Name": "Drakar II",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8936,
+    "Name": "Photon Launcher",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 8945,
+    "Name": "Electron-III",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9002,
+    "Name": "Sylphid",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9045,
+    "Name": "Pulse Reactor",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9054,
+    "Name": "Windwalker",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9167,
+    "Name": "Electron-XI",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9214,
+    "Name": "Frost Viper",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9286,
+    "Name": "Abyss Repulsor",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9402,
+    "Name": "Lycaon",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9506,
+    "Name": "Arcane Naberius",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9617,
+    "Name": "Electron-VII",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9638,
+    "Name": "Giga Break LE",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9664,
+    "Name": "Lightning Fury Silver Black",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9665,
+    "Name": "Battle Python Burgundy",
+    "Price": 60,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9666,
+    "Name": "Miracle Prism Sword Silver Black",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9674,
+    "Name": "AS50 Gold Stallion",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9709,
+    "Name": "Luminous Brionac",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9876,
+    "Name": "Luminous Brionac LE",
+    "Price": 150,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9168,
+    "Name": "XM1014 Magma",
+    "Price": 60,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9169,
+    "Name": "Broad Magma",
+    "Price": 90,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9170,
+    "Name": "Dual Beretta Magma",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9171,
+    "Name": "Dual Sword Magma",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9604,
+    "Name": "Hyper Gaebolg Black Dragon",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9605,
+    "Name": "Hauteclere Black Dragon",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9606,
+    "Name": "Devastator Black Dragon",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 9607,
+    "Name": "Demolition Hammer Black Dragon",
+    "Price": 120,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 250,
+    "Name": "SVDEX",
+    "Price": 30,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 461,
+    "Name": "Poison Launcher",
+    "Price": 30,
+    "Kind": "Weapon"
+   },
+   {
+    "ItemID": 932,
+    "Name": "Ian",
+    "Price": 90,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8134,
+    "Name": "Transcendence Fernando",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8196,
+    "Name": "Aetheris",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8224,
+    "Name": "Kal-El",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8252,
+    "Name": "Black Rose Miho",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8353,
+    "Name": "Drill Instructor Gerard",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8440,
+    "Name": "Leader Soi",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8526,
+    "Name": "Anemone",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8559,
+    "Name": "Ismael",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8572,
+    "Name": "Romy",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8630,
+    "Name": "Agent Ritsuka",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8660,
+    "Name": "Lynn",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8814,
+    "Name": "Special Agent May",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8858,
+    "Name": "Blue Rabbit Mirage",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8904,
+    "Name": "Butler Faust",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 8988,
+    "Name": "Gladius",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9026,
+    "Name": "Evita",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9056,
+    "Name": "Millia",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9128,
+    "Name": "Lady Ji Yoon Choi",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9289,
+    "Name": "Amy",
+    "Price": 180,
+    "Kind": "Character"
+   },
+   {
+    "ItemID": 9588,
+    "Name": "Xuan Lin",
+    "Price": 180,
+    "Kind": "Character"
    }
   ]
  }

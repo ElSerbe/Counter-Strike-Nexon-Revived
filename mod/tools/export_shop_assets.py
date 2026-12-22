@@ -200,6 +200,38 @@ def export_promo_art(tmp):
     return made
 
 
+def warbond_backgrounds():
+    """{warbond ID: "[archive:]game path"} of the pictures behind the item icons of the passes without promotional art."""
+    text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
+    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
+    return {w["ID"]: w["Background"] for w in cfg["Warbonds"] if w.get("Background")}
+
+
+def export_backgrounds(tmp):
+    """Backgrounds of the battle passes' covers -> web/shop/promo/background-<ID>.png"""
+    os.makedirs(PROMO_DIR, exist_ok=True)
+    wanted = warbond_backgrounds()
+    out = os.path.join(tmp, "backgrounds")
+    by_archive = {}
+    for art in wanted.values():
+        archive, _, path = art.rpartition(":")
+        by_archive.setdefault(archive, set()).add(path)
+    for archive, paths in by_archive.items():
+        run_nartool(sorted(paths), os.path.join(out, archive or "any"), only=archive or None)
+    made = 0
+    for pass_id, art in wanted.items():
+        archive, _, path = art.rpartition(":")
+        src = os.path.join(out, archive or "any", path)
+        try:
+            png = tga_to_png(open(src, "rb").read())
+        except (OSError, ValueError) as e:
+            print(f"no background {art} for battle pass {pass_id}: {e}")
+            continue
+        open(os.path.join(PROMO_DIR, f"background-{pass_id}.png"), "wb").write(png)
+        made += 1
+    return made
+
+
 def export_sounds(tmp):
     """Interface sounds of the shop (hold-to-unlock) -> web/shop/sounds/"""
     os.makedirs(SOUND_DIR, exist_ok=True)
@@ -649,6 +681,7 @@ def main():
         loc = load_names(os.path.join(tmp, "resource", "cso_na_en.txt"))
         model_index = export_models(items, wanted, available, tmp)
         promos = export_promo_art(tmp)
+        promos += export_backgrounds(tmp)
         export_sounds(tmp)
 
     infos = {str(i): item_info(items[i], loc) for i in wanted if i in items}

@@ -134,6 +134,10 @@
 
 	// Image: promotional art (shop/promo/warbond-<ID>.png, exported from "Art" = [archive:]game path by
 	// tools/export_shop_assets.py). Passes without one get a cover made from their item icons.
+	// Background: a picture of the game ([archive:]path, exported as shop/promo/background-<ID>.png) behind the item icons of a
+	// pass without promotional art.
+	// SplitFrom: this pass was part of that one (a pass has 20 items at most): whoever had it has this one too, and the
+	// medals spent on items that are here now count here. Never remove it.
 	// Theme (optional): ["dark", "light"] colours of the pass; without it one is picked from its name.
 	// Cost: medals to unlock the pass itself (0 = free); its items are bought separately.
 	// Items with "Repeatable": true (supplies) can be bought any number of times; "Days": duration per unit
@@ -143,7 +147,7 @@
 		{
 			"ID": 12, "Name": "Standard Issue", "Type": "Core", "Cost": 0,
 			"Description": "Free for every soldier: real-world rifles, SMGs, shotguns and machine guns that fit right next to the classic arsenal.",
-			"Image": "", "Theme": ["#161a10", "#c9b26b"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_victor2.tga", "Theme": ["#161a10", "#c9b26b"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 36, "Cost": 65 }, { "ItemID": 37, "Cost": 65 }, { "ItemID": 38, "Cost": 70 }, { "ItemID": 149, "Cost": 60 }
@@ -195,7 +199,7 @@
 		{
 			"ID": 22, "Name": "Daily Armory", "Type": "Daily", "Cost": 0,
 			"Description": "Free for everyone. Eight random weapons from all the battle passes, new every six hours. You don't need their battle pass or its pages, but they cost twice as much.",
-			"Image": "", "Theme": ["#1f1a08", "#ffd34f"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_defense.tga", "Theme": ["#1f1a08", "#ffd34f"],
 			// Rotation: Count random weapons of the other passes every six hours, at PriceFactor x their price (rounded up to 5)
 			"Rotation": { "Count": 8, "PriceFactor": 2 },
 			"Pages": []
@@ -203,7 +207,7 @@
 		{
 			"ID": 61, "Name": "Box Vault", "Type": "Daily", "Cost": 0,
 			"Description": "The game's own boxes: weapon and character selections, sets and lucky boxes. Eight of them, new every six hours, and only one of each per stock. Open them with Use in your inventory.",
-			"Image": "", "Theme": ["#17101f", "#e2a8ff"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_conspiracy.tga", "Theme": ["#17101f", "#e2a8ff"],
 			// Rotation with Boxes: Count of these every six hours (the more Weight, the more often; Months: only in those), one of
 			// each per player. What they have inside is in BoxContents.json. A box costs more than the best thing it lets you choose.
 			"Rotation": { "Count": 8, "Boxes": [
@@ -268,7 +272,7 @@
 		{
 			"ID": 21, "Name": "Supply Depot", "Type": "Supply", "Cost": 0,
 			"Description": "Every consumable of the game: boosters, tools, room host options and supplies you can buy again and again, and every decoder, at a very high price. Pick how many you want. Damage Display, Killer Display, Minimap Improvement, Retry, Round Retry and Advanced Body Armor are yours for good, free.",
-			"Image": "", "Theme": ["#0c1a1c", "#3fd0c9"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_rendezvous2.tga", "Theme": ["#0c1a1c", "#3fd0c9"],
 			"Pages": [
 				{ "Unlock": 0, "Title": "Boosters", "Items": [
 					{ "ItemID": 59, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 73, "Cost": 6, "Repeatable": true, "Days": 1 }, { "ItemID": 108, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 182, "Cost": 4, "Repeatable": true, "Days": 1 }, { "ItemID": 180, "Cost": 5, "Repeatable": true, "Days": 1 }, { "ItemID": 181, "Cost": 4, "Repeatable": true, "Days": 1 }, { "ItemID": 455, "Cost": 4, "Repeatable": true, "Days": 1 }
@@ -581,7 +585,10 @@
 				{ "Unlock": 90, "Items": [
 					{ "ItemID": 222, "Cost": 100 }, { "ItemID": 458, "Cost": 100 }, { "ItemID": 832, "Cost": 100 }, { "ItemID": 398, "Cost": 100 }, { "ItemID": 243, "Cost": 100 }
 				] },
-				{ "Unlock": 90, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 385, "Items": [
+					{ "ItemID": 8932, "Cost": 300 }, { "ItemID": 8933, "Cost": 300 }, { "ItemID": 8629, "Cost": 300 }, { "ItemID": 9220, "Cost": 300 }
+				] },
+				{ "Unlock": 385, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 772, "Cost": 60 }
 				] }
 			]
@@ -631,7 +638,7 @@
 		{
 			"ID": 1, "Name": "Transcendence", "Type": "Season", "Cost": 75,
 			"Description": "Balrog and Skull weapons forged for the front line.",
-			"Image": "",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_contact.tga",
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 517, "Cost": 30 }, { "ItemID": 407, "Cost": 75 }, { "ItemID": 532, "Cost": 55 }, { "ItemID": 151, "Cost": 155 }
@@ -641,13 +648,16 @@
 				] },
 				{ "Unlock": 330, "Items": [
 					{ "ItemID": 466, "Cost": 175 }, { "ItemID": 327, "Cost": 175 }, { "ItemID": 483, "Cost": 90 }, { "ItemID": 154, "Cost": 155 }
+				] },
+				{ "Unlock": 650, "Items": [
+					{ "ItemID": 1055, "Cost": 300 }, { "ItemID": 1056, "Cost": 300 }, { "ItemID": 8107, "Cost": 300 }
 				] }
 			]
 		},
 		{
 			"ID": 2, "Name": "Thanatos Protocol", "Type": "Season", "Cost": 120,
 			"Description": "The full Thanatos series, from sidearm to scythe.",
-			"Image": "", "Theme": ["#240f12", "#ff5a4f"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_panic.tga", "Theme": ["#240f12", "#ff5a4f"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 812, "Cost": 105 }, { "ItemID": 834, "Cost": 185 }, { "ItemID": 776, "Cost": 255 }
@@ -660,7 +670,7 @@
 		{
 			"ID": 3, "Name": "Winter Holidays", "Type": "Event", "Cost": 45,
 			"Description": "Seasonal gear from the Christmas events.",
-			"Image": "", "Theme": ["#0f1f2c", "#9ad8ff"],
+			"Image": "", "Background": "resource/maploading/loadingbg_sm_blizzard.tga", "Theme": ["#0f1f2c", "#9ad8ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 9228, "Cost": 35, "Name": "XM1014 Snow" }, { "ItemID": 9229, "Cost": 30, "Name": "Nata Knife Snow" }, { "ItemID": 591, "Cost": 55 }, { "ItemID": 573, "Cost": 75 }
@@ -668,7 +678,10 @@
 				{ "Unlock": 120, "Items": [
 					{ "ItemID": 424, "Cost": 85 }, { "ItemID": 268, "Cost": 150 }, { "ItemID": 267, "Cost": 175 }, { "ItemID": 840, "Cost": 190 }, { "ItemID": 503, "Cost": 135 }
 				] },
-				{ "Unlock": 120, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 465, "Items": [
+					{ "ItemID": 8748, "Cost": 300 }
+				] },
+				{ "Unlock": 465, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 508, "Cost": 50 }, { "ItemID": 946, "Cost": 60 }
 				] }
 			]
@@ -676,7 +689,7 @@
 		{
 			"ID": 4, "Name": "Janus Arsenal", "Type": "Season", "Cost": 120,
 			"Description": "Transforming JANUS weapons that switch to a devastating second mode.",
-			"Image": "", "Theme": ["#0e1c22", "#4fd1c5"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_anothertruth2.tga", "Theme": ["#0e1c22", "#4fd1c5"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 598, "Cost": 125 }, { "ItemID": 711, "Cost": 230 }, { "ItemID": 673, "Cost": 160 }
@@ -689,26 +702,32 @@
 		{
 			"ID": 5, "Name": "Hunter-Killer", "Type": "Season", "Cost": 90,
 			"Description": "The X-series: precision hardware built to track and finish the target.",
-			"Image": "",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_omen3.tga",
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8219, "Cost": 75 }, { "ItemID": 8119, "Cost": 150 }, { "ItemID": 8132, "Cost": 150 }
 				] },
 				{ "Unlock": 100, "Items": [
 					{ "ItemID": 8118, "Cost": 150 }, { "ItemID": 8193, "Cost": 230 }, { "ItemID": 8327, "Cost": 150 }
+				] },
+				{ "Unlock": 450, "Items": [
+					{ "ItemID": 8084, "Cost": 300 }, { "ItemID": 8085, "Cost": 300 }
 				] }
 			]
 		},
 		{
 			"ID": 6, "Name": "Vulcanus Forge", "Type": "Season", "Cost": 120,
 			"Description": "Heat-forged VULCANUS weapons with a burning second mode.",
-			"Image": "", "Theme": ["#2a120a", "#ff5a26"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_mschoi1.tga", "Theme": ["#2a120a", "#ff5a26"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 858, "Cost": 125 }, { "ItemID": 867, "Cost": 230 }, { "ItemID": 816, "Cost": 210 }
 				] },
 				{ "Unlock": 330, "Items": [
 					{ "ItemID": 804, "Cost": 300 }, { "ItemID": 833, "Cost": 250 }, { "ItemID": 787, "Cost": 660 }
+				] },
+				{ "Unlock": 890, "Items": [
+					{ "ItemID": 8167, "Cost": 300 }, { "ItemID": 8488, "Cost": 300 }
 				] }
 			]
 		},
@@ -739,7 +758,10 @@
 				{ "Unlock": 120, "Items": [
 					{ "ItemID": 8231, "Cost": 85 }, { "ItemID": 8234, "Cost": 85 }, { "ItemID": 8235, "Cost": 175 }, { "ItemID": 8239, "Cost": 155 }, { "ItemID": 8233, "Cost": 160 }
 				] },
-				{ "Unlock": 120, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 490, "Items": [
+					{ "ItemID": 9290, "Cost": 300 }, { "ItemID": 9537, "Cost": 300 }
+				] },
+				{ "Unlock": 490, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 8242, "Cost": 50 }
 				] }
 			]
@@ -747,7 +769,7 @@
 		{
 			"ID": 9, "Name": "Elegant Frontier", "Type": "Event", "Cost": 60,
 			"Description": "Engraved Wild West classics for sheriffs and outlaws.",
-			"Image": "", "Theme": ["#1e170c", "#d9a35b"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_lastride2.tga", "Theme": ["#1e170c", "#d9a35b"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8204, "Cost": 35 }, { "ItemID": 8202, "Cost": 35 }, { "ItemID": 8199, "Cost": 45 }, { "ItemID": 8210, "Cost": 155 }
@@ -761,9 +783,9 @@
 			]
 		},
 		{
-			"ID": 10, "Name": "Apocalypse", "Type": "Season", "Cost": 150,
+			"ID": 10, "Name": "Apocalypse", "Type": "Season", "Cost": 75,
 			"Description": "Scavenged, rebuilt and overkill: everything a survivor needs when the world has ended.",
-			"Image": "", "Theme": ["#141a0c", "#9bd84a"],
+			"Image": "", "Background": "resource/helppage/tutorial_botzombie_bg_02.tga", "Theme": ["#141a0c", "#9bd84a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 670, "Cost": 45 }, { "ItemID": 671, "Cost": 45 }, { "ItemID": 683, "Cost": 55 }, { "ItemID": 709, "Cost": 155 }
@@ -776,23 +798,33 @@
 				] },
 				{ "Unlock": 480, "Items": [
 					{ "ItemID": 518, "Cost": 50 }, { "ItemID": 8316, "Cost": 55 }, { "ItemID": 769, "Cost": 55 }, { "ItemID": 593, "Cost": 155 }
-				] },
-				{ "Unlock": 710, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 62, "SplitFrom": 10, "Name": "Apocalypse: Aftermath", "Type": "Season", "Cost": 75,
+			"Description": "Years after the end: flamethrowers, miniguns and rock drills, for those still standing.",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_lastclue.tga", "Theme": ["#1c140a", "#e0b04a"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 389, "Cost": 55 }, { "ItemID": 8317, "Cost": 65 }, { "ItemID": 8319, "Cost": 85 }, { "ItemID": 759, "Cost": 170 }
 				] },
-				{ "Unlock": 960, "Items": [
+				{ "Unlock": 250, "Items": [
 					{ "ItemID": 718, "Cost": 55 }, { "ItemID": 921, "Cost": 65 }, { "ItemID": 8046, "Cost": 55 }, { "ItemID": 760, "Cost": 170 }
 				] },
-				{ "Unlock": 1250, "Items": [
+				{ "Unlock": 540, "Items": [
 					{ "ItemID": 8091, "Cost": 55 }, { "ItemID": 8318, "Cost": 175 }, { "ItemID": 8111, "Cost": 55 }, { "ItemID": 376, "Cost": 170 }
 				] },
-				{ "Unlock": 1250, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 590, "Items": [
+					{ "ItemID": 8813, "Cost": 300 }, { "ItemID": 8703, "Cost": 300 }
+				] },
+				{ "Unlock": 590, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 8021, "Cost": 60 }
 				] }
 			]
 		},
 		{
-			"ID": 11, "Name": "Cyberpunk", "Type": "Season", "Cost": 150,
+			"ID": 11, "Name": "Cyberpunk", "Type": "Season", "Cost": 75,
 			"Description": "Neon, plasma and lasers from the edge of tomorrow's war.",
 			"Image": "shop/promo/warbond-11.png", "Art": "resource/season/bg_season_banner.tga", "Theme": ["#1d1028", "#ff4fd8"],
 			"Pages": [
@@ -807,25 +839,35 @@
 				] },
 				{ "Unlock": 540, "Items": [
 					{ "ItemID": 564, "Cost": 80 }, { "ItemID": 435, "Cost": 150 }, { "ItemID": 8221, "Cost": 340 }, { "ItemID": 8128, "Cost": 155 }
-				] },
-				{ "Unlock": 790, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 63, "SplitFrom": 11, "Name": "Cyberpunk: Overdrive", "Type": "Season", "Cost": 75,
+			"Description": "The prototypes that never left the lab: coil guns, plasma rifles and laser fists.",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_envymask.tga", "Theme": ["#0c1428", "#4fc3ff"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 789, "Cost": 175 }, { "ItemID": 899, "Cost": 85 }, { "ItemID": 8381, "Cost": 225 }, { "ItemID": 8129, "Cost": 170 }
 				] },
-				{ "Unlock": 1080, "Items": [
+				{ "Unlock": 290, "Items": [
 					{ "ItemID": 8393, "Cost": 85 }, { "ItemID": 8394, "Cost": 85 }, { "ItemID": 8258, "Cost": 340 }, { "ItemID": 8195, "Cost": 170 }
 				] },
-				{ "Unlock": 1400, "Items": [
+				{ "Unlock": 610, "Items": [
 					{ "ItemID": 815, "Cost": 165 }, { "ItemID": 924, "Cost": 55 }, { "ItemID": 8385, "Cost": 340 }, { "ItemID": 8288, "Cost": 170 }
 				] },
-				{ "Unlock": 1400, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 1030, "Items": [
+					{ "ItemID": 8287, "Cost": 300 }, { "ItemID": 8704, "Cost": 300 }
+				] },
+				{ "Unlock": 1030, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 8399, "Cost": 50 }
 				] }
 			]
 		},
 		{
-			"ID": 13, "Name": "Gold Rush", "Type": "Season", "Cost": 105,
+			"ID": 13, "Name": "Gold Rush", "Type": "Season", "Cost": 55,
 			"Description": "Every gold-plated edition in the armoury. Pure prestige, at a premium.",
-			"Image": "", "Theme": ["#1f1a08", "#ffd24a"],
+			"Image": "", "Background": "resource/shop_banner_02.tga", "Theme": ["#1f1a08", "#ffd24a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 341, "Cost": 60 }, { "ItemID": 172, "Cost": 75 }, { "ItemID": 549, "Cost": 60 }, { "ItemID": 416, "Cost": 60 }
@@ -838,25 +880,35 @@
 				] },
 				{ "Unlock": 960, "Items": [
 					{ "ItemID": 170, "Cost": 160 }, { "ItemID": 244, "Cost": 160 }, { "ItemID": 221, "Cost": 160 }, { "ItemID": 420, "Cost": 160 }
-				] },
-				{ "Unlock": 1410, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 64, "SplitFrom": 13, "Name": "Gold Rush: High Rollers", "Type": "Season", "Cost": 50,
+			"Description": "The heavy end of the gold vault: rifles, machine guns and those who can afford them.",
+			"Image": "", "Background": "resource/maploading/loadingbg_de_vegas.tga", "Theme": ["#24160a", "#ffb03a"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 342, "Cost": 160 }, { "ItemID": 434, "Cost": 160 }, { "ItemID": 380, "Cost": 160 }, { "ItemID": 484, "Cost": 160 }
 				] },
-				{ "Unlock": 1910, "Items": [
+				{ "Unlock": 500, "Items": [
 					{ "ItemID": 590, "Cost": 160 }, { "ItemID": 354, "Cost": 330 }, { "ItemID": 406, "Cost": 330 }, { "ItemID": 488, "Cost": 330 }
 				] },
-				{ "Unlock": 2470, "Items": [
+				{ "Unlock": 1060, "Items": [
 					{ "ItemID": 531, "Cost": 330 }, { "ItemID": 602, "Cost": 330 }
 				] },
-				{ "Unlock": 2470, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 1225, "Items": [
+					{ "ItemID": 8418, "Cost": 300 }, { "ItemID": 8419, "Cost": 300 }
+				] },
+				{ "Unlock": 1225, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 819, "Cost": 50 }
 				] }
 			]
 		},
 		{
-			"ID": 14, "Name": "Eastern Legends", "Type": "Season", "Cost": 135,
+			"ID": 14, "Name": "Eastern Legends", "Type": "Season", "Cost": 70,
 			"Description": "Dragons, tigers and ancient blades: legendary arms and warriors from the East.",
-			"Image": "", "Theme": ["#0b1d17", "#3fd69a"],
+			"Image": "", "Background": "resource/maploading/loadingbg_zm_chosun.tga", "Theme": ["#0b1d17", "#3fd69a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8329, "Cost": 30 }, { "ItemID": 8334, "Cost": 45 }, { "ItemID": 519, "Cost": 55 }, { "ItemID": 328, "Cost": 155 }
@@ -869,14 +921,24 @@
 				] },
 				{ "Unlock": 430, "Items": [
 					{ "ItemID": 279, "Cost": 85 }, { "ItemID": 280, "Cost": 85 }, { "ItemID": 405, "Cost": 55 }, { "ItemID": 8110, "Cost": 315 }
-				] },
-				{ "Unlock": 640, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 65, "SplitFrom": 14, "Name": "Eastern Legends: Dynasty", "Type": "Season", "Cost": 65,
+			"Description": "Cannons, war fans and the White Tiger: what the dynasties kept under lock and key.",
+			"Image": "", "Background": "resource/maploading/loadingbg_de_truth_cz.tga", "Theme": ["#1f0d0d", "#e8603a"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8331, "Cost": 85 }, { "ItemID": 480, "Cost": 55 }, { "ItemID": 610, "Cost": 65 }, { "ItemID": 8328, "Cost": 55 }
 				] },
-				{ "Unlock": 870, "Items": [
+				{ "Unlock": 230, "Items": [
 					{ "ItemID": 428, "Cost": 270 }, { "ItemID": 679, "Cost": 165 }, { "ItemID": 8143, "Cost": 675 }, { "ItemID": 959, "Cost": 330 }, { "ItemID": 929, "Cost": 100 }
 				] },
-				{ "Unlock": 870, "Title": "Cosmetics", "Items": [
+				{ "Unlock": 900, "Items": [
+					{ "ItemID": 8989, "Cost": 300 }, { "ItemID": 9711, "Cost": 300 }
+				] },
+				{ "Unlock": 900, "Title": "Cosmetics", "Items": [
 					{ "ItemID": 375, "Cost": 30 }
 				] }
 			]
@@ -884,7 +946,7 @@
 		{
 			"ID": 39, "Name": "Infinity Collection", "Type": "Collection", "Cost": 30,
 			"Description": "The Infinity handgun family: the original pair, the Custom and the Final, the coloured editions, the AutoMag V and the Attack M950.",
-			"Image": "", "Theme": ["#14141c", "#d8dcf0"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_carlito1.tga", "Theme": ["#14141c", "#d8dcf0"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 242, "Cost": 45 }, { "ItemID": 245, "Cost": 45 }, { "ItemID": 270, "Cost": 45 }, { "ItemID": 308, "Cost": 35 }
@@ -897,7 +959,7 @@
 		{
 			"ID": 40, "Name": "Red & Camo", "Type": "Collection", "Cost": 60,
 			"Description": "Classic CS weapons in red and camouflage finishes: Glock, USP, Desert Eagle, XM1014, Scout, AK47, M4A1, AWP and M249.",
-			"Image": "", "Theme": ["#220c0c", "#ff5a5a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_trace.tga", "Theme": ["#220c0c", "#ff5a5a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 450, "Cost": 45 }, { "ItemID": 451, "Cost": 45 }, { "ItemID": 453, "Cost": 45 }, { "ItemID": 452, "Cost": 75 }
@@ -910,7 +972,7 @@
 		{
 			"ID": 41, "Name": "Custom Workshop", "Type": "Collection", "Cost": 90,
 			"Description": "Veteran and Maverick rebuilds and custom jobs: reworked rifles, machine guns and a crowbar with a few upgrades of its own.",
-			"Image": "", "Theme": ["#1a1610", "#d6a65a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_chaos.tga", "Theme": ["#1a1610", "#d6a65a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 698, "Cost": 60 }, { "ItemID": 726, "Cost": 75 }, { "ItemID": 697, "Cost": 90 }, { "ItemID": 539, "Cost": 90 }
@@ -926,7 +988,7 @@
 		{
 			"ID": 42, "Name": "Battle Line", "Type": "Collection", "Cost": 100,
 			"Description": "The Battle series: frontline versions of familiar weapons, from the Battle Glock 18C to the Battle Hecate II.",
-			"Image": "", "Theme": ["#101a10", "#8fd66b"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_hs_desertstorm.tga", "Theme": ["#101a10", "#8fd66b"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 570, "Cost": 35 }, { "ItemID": 571, "Cost": 35 }, { "ItemID": 922, "Cost": 45 }, { "ItemID": 8049, "Cost": 45 }
@@ -945,7 +1007,7 @@
 		{
 			"ID": 43, "Name": "Skull Legion", "Type": "Collection", "Cost": 100,
 			"Description": "The SKULL series and the blue BALROG editions: weapons made to tear through zombie hordes.",
-			"Image": "", "Theme": ["#170d0d", "#e2483c"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_nightmare3.tga", "Theme": ["#170d0d", "#e2483c"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 828, "Cost": 150 }, { "ItemID": 363, "Cost": 75 }, { "ItemID": 427, "Cost": 100 }, { "ItemID": 437, "Cost": 100 }
@@ -961,7 +1023,7 @@
 		{
 			"ID": 44, "Name": "Crow Squadron", "Type": "Collection", "Cost": 75,
 			"Description": "The CROW series and the CHARGER rifles: fast handling and quick reloads.",
-			"Image": "", "Theme": ["#0c0f17", "#7f9cff"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_carlito2.tga", "Theme": ["#0c0f17", "#7f9cff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 969, "Cost": 60 }, { "ItemID": 923, "Cost": 100 }, { "ItemID": 895, "Cost": 75 }, { "ItemID": 918, "Cost": 100 }
@@ -974,7 +1036,7 @@
 		{
 			"ID": 45, "Name": "Turbulent Storm", "Type": "Collection", "Cost": 55,
 			"Description": "The TURBULENT series, six weapons that build up a storm the longer they fire.",
-			"Image": "", "Theme": ["#0b1a1d", "#4fe0e8"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_decoy.tga", "Theme": ["#0b1a1d", "#4fe0e8"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8086, "Cost": 60 }, { "ItemID": 8077, "Cost": 100 }, { "ItemID": 8041, "Cost": 75 }, { "ItemID": 8100, "Cost": 100 }
@@ -987,7 +1049,7 @@
 		{
 			"ID": 46, "Name": "Legendary Heroes", "Type": "Collection", "Cost": 150,
 			"Description": "Weapons of legend: the Dark Knight, the Paladin, the Elven Ranger, the Lycanthrope, the Phoenix and the blades of the giants.",
-			"Image": "", "Theme": ["#1d1608", "#ffcf4a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_bosschase.tga", "Theme": ["#1d1608", "#ffcf4a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 877, "Cost": 150 }, { "ItemID": 8047, "Cost": 340 }, { "ItemID": 919, "Cost": 225 }, { "ItemID": 8383, "Cost": 225 }
@@ -997,13 +1059,16 @@
 				] },
 				{ "Unlock": 440, "Items": [
 					{ "ItemID": 891, "Cost": 270 }, { "ItemID": 8033, "Cost": 340 }, { "ItemID": 825, "Cost": 170 }, { "ItemID": 8117, "Cost": 495 }, { "ItemID": 8414, "Cost": 495 }
+				] },
+				{ "Unlock": 1850, "Items": [
+					{ "ItemID": 943, "Cost": 300 }, { "ItemID": 944, "Cost": 300 }
 				] }
 			]
 		},
 		{
 			"ID": 47, "Name": "CSOGS Edition", "Type": "Collection", "Cost": 120,
 			"Description": "The championship editions of the CSO Global Series: classic weapons in tournament colours.",
-			"Image": "", "Theme": ["#0f1420", "#7fb2ff"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_hs_sidewinder.tga", "Theme": ["#0f1420", "#7fb2ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8155, "Cost": 75 }, { "ItemID": 8150, "Cost": 150 }, { "ItemID": 8160, "Cost": 75 }, { "ItemID": 8157, "Cost": 95 }
@@ -1022,7 +1087,7 @@
 		{
 			"ID": 48, "Name": "2019 Season 1", "Type": "Season", "Cost": 105,
 			"Description": "The first season of 2019 (January to April): the Trans-Gear weapons, converted by an unknown engineering magic. First the free rewards, then the Season Pass Compensation.",
-			"Image": "", "Theme": ["#0d1a20", "#5fd6ff"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_behind.tga", "Theme": ["#0d1a20", "#5fd6ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8172, "Cost": 100 }, { "ItemID": 8173, "Cost": 60 }, { "ItemID": 8186, "Cost": 50 }, { "ItemID": 8187, "Cost": 40 }
@@ -1044,7 +1109,7 @@
 		{
 			"ID": 49, "Name": "Land of Oz", "Type": "Collection", "Cost": 75,
 			"Description": "Down the yellow brick road: the Tin Man's machine gun, the Lion's pistol, the Scarecrow's pickaxe and the four SCAR OZ rifles.",
-			"Image": "", "Theme": ["#0e1a0e", "#7fe07a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_anothertruth3.tga", "Theme": ["#0e1a0e", "#7fe07a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 742, "Cost": 60 }, { "ItemID": 743, "Cost": 75 }, { "ItemID": 8358, "Cost": 120 }, { "ItemID": 8359, "Cost": 120 }
@@ -1060,7 +1125,7 @@
 		{
 			"ID": 50, "Name": "Arcane Arsenal", "Type": "Collection", "Cost": 150,
 			"Description": "Spells in weapon form: rods, lances, prisms, a harmonium and the spears of the gods.",
-			"Image": "", "Theme": ["#160c22", "#c08bff"],
+			"Image": "", "Background": "resource/shop_banner_03.tga", "Theme": ["#160c22", "#c08bff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 788, "Cost": 80 }, { "ItemID": 8192, "Cost": 225 }, { "ItemID": 8248, "Cost": 340 }, { "ItemID": 8384, "Cost": 150 }
@@ -1070,13 +1135,16 @@
 				] },
 				{ "Unlock": 340, "Items": [
 					{ "ItemID": 8249, "Cost": 300 }, { "ItemID": 8356, "Cost": 450 }, { "ItemID": 8314, "Cost": 660 }, { "ItemID": 8171, "Cost": 660 }, { "ItemID": 8425, "Cost": 660 }
+				] },
+				{ "Unlock": 2090, "Items": [
+					{ "ItemID": 9394, "Cost": 300 }, { "ItemID": 9395, "Cost": 300 }
 				] }
 			]
 		},
 		{
 			"ID": 51, "Name": "Steam Age", "Type": "Collection", "Cost": 65,
 			"Description": "Weapons named after the pioneers of steam: Savery, Papin, Newcomen, Aeolis and Batista.",
-			"Image": "", "Theme": ["#1c140c", "#e0a060"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_anothertruth1.tga", "Theme": ["#1c140c", "#e0a060"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 727, "Cost": 100 }, { "ItemID": 771, "Cost": 135 }, { "ItemID": 875, "Cost": 130 }, { "ItemID": 601, "Cost": 200 }, { "ItemID": 691, "Cost": 245 }
@@ -1086,7 +1154,7 @@
 		{
 			"ID": 52, "Name": "Demolition Crew", "Type": "Collection", "Cost": 150,
 			"Description": "Launchers, drills, mines and grenades for when the door won't open the easy way.",
-			"Image": "", "Theme": ["#1f1208", "#ff8a3a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_rendezvous1.tga", "Theme": ["#1f1208", "#ff8a3a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 845, "Cost": 225 }, { "ItemID": 8148, "Cost": 300 }, { "ItemID": 8333, "Cost": 225 }, { "ItemID": 8104, "Cost": 225 }
@@ -1105,7 +1173,7 @@
 		{
 			"ID": 53, "Name": "Heavy Metal", "Type": "Collection", "Cost": 150,
 			"Description": "Miniguns, gatlings and cannons: the heaviest firepower the armoury can carry.",
-			"Image": "", "Theme": ["#141414", "#c8c8c8"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_allout3.tga", "Theme": ["#141414", "#c8c8c8"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 365, "Cost": 180 }, { "ItemID": 767, "Cost": 75 }, { "ItemID": 8382, "Cost": 270 }, { "ItemID": 719, "Cost": 135 }
@@ -1121,7 +1189,7 @@
 		{
 			"ID": 54, "Name": "Lightning Arcade", "Type": "Collection", "Cost": 50,
 			"Description": "The arcade's Lightning series: Dao and Bazzie's rifles, the BIG-EYE, the LZ-1, the HZ-1 and the Lightning Rail.",
-			"Image": "", "Theme": ["#0c1426", "#ffd84a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_mschoi2.tga", "Theme": ["#0c1426", "#ffd84a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 330, "Cost": 80 }, { "ItemID": 311, "Cost": 120 }, { "ItemID": 312, "Cost": 120 }, { "ItemID": 467, "Cost": 90 }
@@ -1134,7 +1202,7 @@
 		{
 			"ID": 55, "Name": "Hunter's Lodge", "Type": "Collection", "Cost": 90,
 			"Description": "Bows, crossbows, knives and the rifles a hunter trusts.",
-			"Image": "", "Theme": ["#141a0c", "#b8d46a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_multiboss.tga", "Theme": ["#141a0c", "#b8d46a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 158, "Cost": 45 }, { "ItemID": 8051, "Cost": 75 }, { "ItemID": 8321, "Cost": 100 }, { "ItemID": 611, "Cost": 100 }
@@ -1147,7 +1215,7 @@
 		{
 			"ID": 56, "Name": "Prototype Division", "Type": "Collection", "Cost": 60,
 			"Description": "Experimental weapons that never made it to standard issue: stun rifles, bouncing shells and a gun that fires duck feet.",
-			"Image": "", "Theme": ["#0a1a16", "#4fe0b0"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_paranoia.tga", "Theme": ["#0a1a16", "#4fe0b0"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 954, "Cost": 80 }, { "ItemID": 8351, "Cost": 225 }, { "ItemID": 8050, "Cost": 130 }, { "ItemID": 487, "Cost": 165 }
@@ -1160,7 +1228,7 @@
 		{
 			"ID": 57, "Name": "VICTORY Nations", "Type": "Collection", "Cost": 65,
 			"Description": "The VICTORY machine gun in the colours of Japan, Indonesia, the United States, Canada, Turkey and Germany.",
-			"Image": "", "Theme": ["#101626", "#ffd24a"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_hs_hellfire.tga", "Theme": ["#101626", "#ffd24a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 904, "Cost": 135 }, { "ItemID": 905, "Cost": 135 }, { "ItemID": 906, "Cost": 135 }, { "ItemID": 907, "Cost": 135 }, { "ItemID": 908, "Cost": 135 }, { "ItemID": 910, "Cost": 135 }
@@ -1170,7 +1238,7 @@
 		{
 			"ID": 58, "Name": "Brick Works", "Type": "Collection", "Cost": 55,
 			"Description": "Weapons built brick by brick: the Brick Piece rifle, shotgun, machine gun and submachine gun.",
-			"Image": "", "Theme": ["#1f140a", "#ff9f3a"],
+			"Image": "", "Background": "resource/maploading/loadingbg_vxl_39.tga", "Theme": ["#1f140a", "#ff9f3a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 964, "Cost": 135 }, { "ItemID": 728, "Cost": 165 }, { "ItemID": 796, "Cost": 135 }, { "ItemID": 876, "Cost": 245 }
@@ -1178,9 +1246,9 @@
 			]
 		},
 		{
-			"ID": 59, "Name": "X Weapons", "Type": "Collection", "Cost": 200,
+			"ID": 59, "Name": "X Weapons I", "Type": "Collection", "Cost": 40,
 			"Description": "The arsenal of the Random Weapons maps that no shop sells: extremely powerful weapons, at five times the usual price.",
-			"Image": "", "Theme": ["#1a0808", "#ff4a3a"],
+			"Image": "", "Background": "resource/shop_banner_01.tga", "Theme": ["#1a0808", "#ff4a3a"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 9119, "Cost": 300, "Name": "M1887 Craft B" }, { "ItemID": 9342, "Cost": 300, "Name": "Infinity EX2 (Hero)" }, { "ItemID": 8885, "Cost": 300, "Name": "Infinity EX2 Desert" }, { "ItemID": 9336, "Cost": 300, "Name": "Infinity EX1 (Hero)" }
@@ -1196,65 +1264,93 @@
 				] },
 				{ "Unlock": 2030, "Items": [
 					{ "ItemID": 176, "Cost": 375 }, { "ItemID": 9005, "Cost": 375, "Name": "Hunting Dagger B" }, { "ItemID": 8874, "Cost": 375, "Name": "Hammer Desert" }, { "ItemID": 821, "Cost": 375 }
-				] },
-				{ "Unlock": 2630, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 66, "SplitFrom": 59, "Name": "X Weapons II", "Type": "Collection", "Cost": 40,
+			"Description": "More of the Random Weapons maps that no shop sells: blades, shotguns and rifles, at five times the usual price.",
+			"Image": "", "Background": "resource/ui/entry_lobby_0.tga", "Theme": ["#1a1008", "#ff8a3a"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 762, "Cost": 375, "Name": "Sheep Sword" }, { "ItemID": 751, "Cost": 375 }, { "ItemID": 436, "Cost": 375 }, { "ItemID": 345, "Cost": 375 }
 				] },
-				{ "Unlock": 3230, "Items": [
+				{ "Unlock": 600, "Items": [
 					{ "ItemID": 281, "Cost": 375 }, { "ItemID": 248, "Cost": 375 }, { "ItemID": 237, "Cost": 375 }, { "ItemID": 9338, "Cost": 375, "Name": "Master Combat Knife (Hero)" }
 				] },
-				{ "Unlock": 3830, "Items": [
+				{ "Unlock": 1200, "Items": [
 					{ "ItemID": 9207, "Cost": 375, "Name": "QBS-09 B" }, { "ItemID": 7, "Cost": 375 }, { "ItemID": 8873, "Cost": 375, "Name": "SPAS-12 Desert" }, { "ItemID": 9354, "Cost": 375, "Name": "Gatling (Hero)" }
 				] },
-				{ "Unlock": 4430, "Items": [
+				{ "Unlock": 1800, "Items": [
 					{ "ItemID": 9368, "Cost": 375, "Name": "SPAS-12 EX2 (Hero)" }, { "ItemID": 9370, "Cost": 375, "Name": "Skull-11 (Hero)" }, { "ItemID": 9345, "Cost": 375, "Name": "Double Barrel (Hero)" }, { "ItemID": 9288, "Cost": 450, "Name": "Gilboa EX W" }
 				] },
-				{ "Unlock": 5060, "Items": [
+				{ "Unlock": 2430, "Items": [
 					{ "ItemID": 9324, "Cost": 450, "Name": "Bow W" }, { "ItemID": 8875, "Cost": 450, "Name": "WA2000 Desert" }, { "ItemID": 9004, "Cost": 450, "Name": "PGM B" }, { "ItemID": 8977, "Cost": 450, "Name": "Classic Crossbow" }
-				] },
-				{ "Unlock": 5780, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 67, "SplitFrom": 59, "Name": "X Weapons III", "Type": "Collection", "Cost": 40,
+			"Description": "More of the Random Weapons maps: rocket pistols, Titans and grenades nobody else throws.",
+			"Image": "", "Background": "resource/helppage/tutorial_zombiescenario_bg_02.tga", "Theme": ["#0e1408", "#b6e04a"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8944, "Cost": 450, "Name": "AK-47 L3" }, { "ItemID": 8884, "Cost": 450, "Name": "M95 Desert" }, { "ItemID": 8579, "Cost": 450, "Name": "Janus A" }, { "ItemID": 22, "Cost": 450 }
 				] },
-				{ "Unlock": 6500, "Items": [
+				{ "Unlock": 720, "Items": [
 					{ "ItemID": 9355, "Cost": 450, "Name": "Skull-5 (Hero)" }, { "ItemID": 9365, "Cost": 450, "Name": "M95 Xmas (Hero)" }, { "ItemID": 18, "Cost": 450 }, { "ItemID": 9329, "Cost": 500 }
 				] },
-				{ "Unlock": 7240, "Items": [
+				{ "Unlock": 1460, "Items": [
 					{ "ItemID": 8767, "Cost": 500, "Name": "Rocket Pistol" }, { "ItemID": 9360, "Cost": 500, "Name": "Skull-1 (Hero)" }, { "ItemID": 9353, "Cost": 500, "Name": "Skull Axe (Hero)" }, { "ItemID": 9206, "Cost": 575, "Name": "Destroyer B" }
 				] },
-				{ "Unlock": 8070, "Items": [
+				{ "Unlock": 2290, "Items": [
 					{ "ItemID": 9007, "Cost": 600, "Name": "Divine Titan EX" }, { "ItemID": 8699, "Cost": 600, "Name": "Divine Titan" }, { "ItemID": 8483, "Cost": 600, "Name": "SB Mine" }, { "ItemID": 8114, "Cost": 600 }
 				] },
-				{ "Unlock": 9030, "Items": [
+				{ "Unlock": 3250, "Items": [
 					{ "ItemID": 31, "Cost": 600 }, { "ItemID": 313, "Cost": 600 }, { "ItemID": 215, "Cost": 600 }, { "ItemID": 212, "Cost": 600 }
-				] },
-				{ "Unlock": 9990, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 68, "SplitFrom": 59, "Name": "X Weapons IV", "Type": "Collection", "Cost": 40,
+			"Description": "More of the Random Weapons maps: machine guns, forge swords and the Divine Hammer.",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_angra.tga", "Theme": ["#0a1020", "#6fa0ff"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 26, "Cost": 600 }, { "ItemID": 9357, "Cost": 600, "Name": "Holy Bomb (Hero)" }, { "ItemID": 8955, "Cost": 750, "Name": "Spear Gun EX" }, { "ItemID": 9259, "Cost": 825, "Name": "M134 W" }
 				] },
-				{ "Unlock": 11100, "Items": [
+				{ "Unlock": 1110, "Items": [
 					{ "ItemID": 9057, "Cost": 825, "Name": "MG36 B" }, { "ItemID": 8883, "Cost": 825, "Name": "M60 Desert" }, { "ItemID": 8872, "Cost": 825, "Name": "M2 Desert" }, { "ItemID": 8871, "Cost": 825, "Name": "MG3 Desert" }
 				] },
-				{ "Unlock": 12420, "Items": [
+				{ "Unlock": 2430, "Items": [
 					{ "ItemID": 9359, "Cost": 825, "Name": "M134 EX (Hero)" }, { "ItemID": 9340, "Cost": 825, "Name": "M134 Xmas (Hero)" }, { "ItemID": 525, "Cost": 825 }, { "ItemID": 9348, "Cost": 825, "Name": "M249 EX (Hero)" }
 				] },
-				{ "Unlock": 13740, "Items": [
+				{ "Unlock": 3750, "Items": [
 					{ "ItemID": 9341, "Cost": 825, "Name": "MG3 Xmas (Hero)" }, { "ItemID": 9646, "Cost": 1000, "Name": "M32 MGL (2026)" }, { "ItemID": 9367, "Cost": 1000, "Name": "Black Dragon Cannon (Hero)" }, { "ItemID": 8568, "Cost": 1500, "Name": "Five-seveN Buff" }
 				] },
-				{ "Unlock": 15470, "Items": [
+				{ "Unlock": 5480, "Items": [
 					{ "ItemID": 9185, "Cost": 1500, "Name": "Forge Sword" }, { "ItemID": 8753, "Cost": 1500, "Name": "Bombard Sword" }, { "ItemID": 8865, "Cost": 1500, "Name": "Divine Hammer" }, { "ItemID": 9400, "Cost": 1500, "Name": "USAS-12 AS" }
-				] },
-				{ "Unlock": 17870, "Items": [
+				] }
+			]
+		},
+		{
+			"ID": 69, "SplitFrom": 59, "Name": "X Weapons V", "Type": "Collection", "Cost": 40,
+			"Description": "The top of the Random Weapons maps: axes, reapers and winged guns.",
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_zs_nightmare4.tga", "Theme": ["#160a20", "#c86bff"],
+			"Pages": [
+				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8869, "Cost": 1500, "Name": "M3 Dragon EX" }, { "ItemID": 9212, "Cost": 1500, "Name": "Bizon Fox" }, { "ItemID": 9074, "Cost": 1500, "Name": "Shift EX" }, { "ItemID": 8563, "Cost": 1500, "Name": "Hunter's Bow" }
 				] },
-				{ "Unlock": 20270, "Items": [
+				{ "Unlock": 2400, "Items": [
 					{ "ItemID": 8555, "Cost": 1500, "Name": "SG552 Buff EX" }, { "ItemID": 8480, "Cost": 1500, "Name": "Crossbow EX21" }, { "ItemID": 8622, "Cost": 1500, "Name": "Piano Gun EX" }, { "ItemID": 8525, "Cost": 1650, "Name": "MG-SM" }
 				] },
-				{ "Unlock": 22730, "Items": [
+				{ "Unlock": 4860, "Items": [
 					{ "ItemID": 8530, "Cost": 2250, "Name": "Dread Axe" }, { "ItemID": 8901, "Cost": 2250, "Name": "Dread Axe EX" }, { "ItemID": 9051, "Cost": 2250, "Name": "Divine Spear" }, { "ItemID": 9669, "Cost": 2250, "Name": "Whip Flail" }
 				] },
-				{ "Unlock": 26330, "Items": [
+				{ "Unlock": 8460, "Items": [
 					{ "ItemID": 8487, "Cost": 2250, "Name": "Summon Knife EX" }, { "ItemID": 8794, "Cost": 2250, "Name": "Chain Sniper" }, { "ItemID": 8957, "Cost": 2250, "Name": "Chain MG" }, { "ItemID": 8825, "Cost": 2250, "Name": "Wing Gun EX" }
 				] },
-				{ "Unlock": 29930, "Items": [
+				{ "Unlock": 12060, "Items": [
 					{ "ItemID": 8965, "Cost": 2250, "Name": "Soul Reaper" }, { "ItemID": 8474, "Cost": 2250, "Name": "Wing Gun" }, { "ItemID": 8621, "Cost": 2250, "Name": "Revive Gun" }
 				] }
 			]
@@ -1262,7 +1358,7 @@
 		{
 			"ID": 60, "Name": "Space Weapons", "Type": "Collection", "Cost": 150,
 			"Description": "Beams, voids and halos: the science-fiction weapons of the Random Weapons maps at five times the usual price, with the Star Chaser pair and the Tiamat plasma rifles.",
-			"Image": "", "Theme": ["#060a1f", "#7ad7ff"],
+			"Image": "", "Background": "resource/maploading/scen/loadingbg_hs_blaze.tga", "Theme": ["#060a1f", "#7ad7ff"],
 			"Pages": [
 				{ "Unlock": 0, "Items": [
 					{ "ItemID": 8113, "Cost": 165 }, { "ItemID": 8395, "Cost": 165 }, { "ItemID": 8078, "Cost": 200 }, { "ItemID": 8396, "Cost": 200 }

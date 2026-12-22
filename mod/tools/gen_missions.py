@@ -184,6 +184,11 @@ def main():
         name = (item_names.get(str(item_id)) or strings.get(f"cso_item_name_{res.lower()}") or strings.get(f"cso_{res.lower()}")
                 or pretty_name(res, kind))
         market.append({"ItemID": item_id, "Name": name, "Price": price, "Kind": kind})
+    # the weapons and characters no other shop sells (Data/ShopGear.json)
+    gear_path = os.path.join(DATA, "ShopGear.json")
+    if os.path.exists(gear_path):
+        market += [{k: g[k] for k in ("ItemID", "Name", "Price", "Kind")}
+                   for g in json.load(open(gear_path, encoding="utf-8"))["BlackMarket"]]
     available = esa.nar_files()
     wanted = []
     for m in market:
@@ -206,7 +211,7 @@ def main():
                     pass
 
     out = {"Version": 1, "RequestOffers": 4, "RequestSlots": 3, "Requests": requests, "Events": events,
-           "BlackMarket": {"Weapons": 6, "Costumes": 2, "Items": market}}
+           "BlackMarket": {"Weapons": 6, "Costumes": 2, "Characters": 2, "Items": market}}
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1, ensure_ascii=False)
     print(len(requests), "requests,", len(events), "events,", len(market), "black market items ->", OUT_JSON)

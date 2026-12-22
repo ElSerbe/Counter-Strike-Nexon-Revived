@@ -41,6 +41,9 @@
 	// HoldMinCost; 0 % = HoldMinCost tickets a day for every item), up to MaxHoldDays days after the first hold,
 	// MaxHolds items at once
 	"ExchangeStock": 9,
+	// and these many weapons and characters no other shop sells (Data/ShopGear.json)
+	"ExchangeWeapons": 2,
+	"ExchangeCharacters": 1,
 	"HoldCostPercent": 0,
 	"HoldMinCost": 2,
 	"MaxHoldDays": 7,

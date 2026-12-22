@@ -275,7 +275,7 @@
     const pick = data.market.find(it => it.itemID === marketPick);
     const scroll = view.querySelector(".market-main") ? view.querySelector(".market-main").scrollTop : 0;
     view.innerHTML = `<div class="market"><div class="market-main">
-      <div class="market-head"><div><h2>Black Market</h2><p>Rare gear paid with Black Badges. Missions are the only way to earn them.</p></div>
+      <div class="market-head"><div><h2>Black Market</h2><p>Rare weapons, characters and costumes paid with Black Badges. Missions are the only way to earn them.</p></div>
         <span class="refresh">New stock in ${timeLeft(data.marketRefreshIn)}</span></div>
       <div class="market-grid">${data.market.map(it => `
         <div class="mitem${it.kind === "Costume" ? " costume" : ""}${it.owned ? " owned" : ""}${it.itemID === marketPick ? " selected" : ""}" data-pick="${it.itemID}">

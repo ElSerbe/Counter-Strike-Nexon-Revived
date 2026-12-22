@@ -51,19 +51,19 @@
   }
 
   // Banner for a battle pass: its promotional art from the game when there is one, otherwise a cover made
-  // from its items over the pass colours.
+  // from its items over a picture of the game (Warbonds.json "Background") in the pass colours.
   window.passArt = function (pass) {
     const { dark, light } = passTheme(pass);
     const h = hash(pass.name);
     const angle = 20 + (h % 40);
-    const generated =
+    const generated = '--dark:' + dark + ';--glow:' + light + '38;' +
       'background:' +
       'repeating-linear-gradient(' + angle + 'deg, rgba(255,255,255,.035) 0 2px, transparent 2px 14px),' +
       'radial-gradient(circle at 75% 40%, ' + light + '40, transparent 60%),' +
       'linear-gradient(135deg, ' + dark + ', #07090b 80%);';
     const content = pass.image
       ? '<img class="promo" src="/' + pass.image + '" alt="" onerror="this.remove()">'
-      : cover(pass);
+      : (pass.background ? '<img class="backdrop" loading="lazy" src="/' + pass.background + '" alt="" onerror="this.remove()"><span class="tint"></span>' : '') + cover(pass);
     return '<div class="art" style="' + generated + '">' + content + '</div>';
   };
 })();

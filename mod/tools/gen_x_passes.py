@@ -1,4 +1,6 @@
-"""Adds two battle passes to Data/Warbonds.json: "X Weapons" and "Space Weapons" (IDs 59 and 60).
+"""(Ran once: X Weapons is five passes since, 59 and 66-69, "SplitFrom" in Warbonds.json. Don't run it again.)
+
+Adds two battle passes to Data/Warbonds.json: "X Weapons" and "Space Weapons" (IDs 59 and 60).
 
 They hold the weapons the Random Weapons maps can give (Data/RandomWeaponList.json) that no shop sold: extremely
 strong ones, so each costs 5 times its normal price (the user's rule, 2026-11-19). The normal price is what

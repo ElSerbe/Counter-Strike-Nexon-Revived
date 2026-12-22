@@ -111,6 +111,8 @@ def main():
                 or item_name(res, kind))
         out.append({"ItemID": item_id, "Name": name, "Kind": kind, "Price": price})
 
+    # the weapons and characters no other shop sells (Data/ShopGear.json)
+    out += load_json(os.path.join(DATA, "ShopGear.json"))["RiftExchange"]
     with open(OUT_JSON, "w", encoding="utf-8") as f:
         json.dump({"Version": 1, "Items": out}, f, indent=1, ensure_ascii=False)
     counts = {}

@@ -6330,6 +6330,678 @@
    "Name": "Road Blocks Prohibited Text Tattoo",
    "Kind": "Tattoo",
    "Price": 25
+  },
+  {
+   "ItemID": 8458,
+   "Name": "Bear Fury Mk. 1",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8459,
+   "Name": "Bear Fury Mk. 2",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 8502,
+   "Name": "Wind Tracker",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8503,
+   "Name": "Fire Tracker",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8504,
+   "Name": "Lighting Tracker",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 8536,
+   "Name": "Gear-Bird Cannon Mk. 1",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8537,
+   "Name": "Gear-Bird Cannon Mk. 2",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8538,
+   "Name": "Gear-Bird Cannon Mk. 3",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 8580,
+   "Name": "Mecha Dino MK-2",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 8581,
+   "Name": "Mecha Dino MK-3",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9521,
+   "Name": "Winchester M1887 Blank",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9632,
+   "Name": "Sawed Off M79 Blank",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9710,
+   "Name": "Dual UZI Blank",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9582,
+   "Name": "UTS-15 Kraken",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9583,
+   "Name": "F2000 Deep Legacy",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9584,
+   "Name": "Desert Eagle 50C Deep Legacy",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9585,
+   "Name": "Katana Deep Legacy",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9647,
+   "Name": "Plasma Gun Techno",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9648,
+   "Name": "Dual Desert Eagles Techno",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9649,
+   "Name": "BALROG-IX Techno",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9372,
+   "Name": "Genocider I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9453,
+   "Name": "Arcana I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9485,
+   "Name": "Murasame I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9530,
+   "Name": "Gnoass I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9561,
+   "Name": "Thunder Flash I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9641,
+   "Name": "Ascalon I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9882,
+   "Name": "Recoil Blitz I",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9328,
+   "Name": "[ZHC] Nata Knife",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9331,
+   "Name": "[ZHC] Hammer",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9332,
+   "Name": "[ZHC] SL8",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9334,
+   "Name": "[ZHC] M134 Minigun",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9343,
+   "Name": "[ZHC] Crossbow",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9347,
+   "Name": "[ZHC] Kriss Super V",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9349,
+   "Name": "[ZHC] Barrett M95",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9350,
+   "Name": "[ZHC] MP5 Gold Edition",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9351,
+   "Name": "[ZHC] Dual Kriss",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9356,
+   "Name": "[ZHC] SL8 Custom",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9361,
+   "Name": "[ZHC] Tempest",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9363,
+   "Name": "[ZHC] SPAS-12",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9364,
+   "Name": "[ZHC] SPAS-12 Deluxe",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9464,
+   "Name": "[ZHC] Ripper",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9465,
+   "Name": "[ZHC] Thunderbolt",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9466,
+   "Name": "[ZHC] Plasma Gun",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9467,
+   "Name": "[ZHC] Savery",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9468,
+   "Name": "[ZHC] Leviathan",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9469,
+   "Name": "[ZHC] OICW",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9470,
+   "Name": "[ZHC] FG Launcher",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9471,
+   "Name": "[ZHC] SKULL-4",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9472,
+   "Name": "[ZHC] SKULL-6",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9473,
+   "Name": "[ZHC] SKULL-8",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9474,
+   "Name": "[ZHC] BALROG-I",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9475,
+   "Name": "[ZHC] BALROG-III",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9476,
+   "Name": "[ZHC] BALROG-V",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9477,
+   "Name": "[ZHC] BALROG-VII",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9478,
+   "Name": "[ZHC] BALROG-XI",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9479,
+   "Name": "[ZHC] JANUS-1",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9480,
+   "Name": "[ZHC] JANUS-5",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9481,
+   "Name": "[ZHC] JANUS-7",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9482,
+   "Name": "[ZHC] Triple Barrel Shotgun",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9483,
+   "Name": "[ZHC] Green Dragon Sword",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 9484,
+   "Name": "[ZHC] BALROG-IX",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9493,
+   "Name": "[ZHC] Gaebolg",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9494,
+   "Name": "[ZHC] Eruptor",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9495,
+   "Name": "[ZHC] Slasher",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9496,
+   "Name": "[ZHC] JANUS-11",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9497,
+   "Name": "[ZHC] THANATOS-7",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9498,
+   "Name": "[ZHC] Guillotine",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9499,
+   "Name": "[ZHC] JANUS-3",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9500,
+   "Name": "[ZHC] THANATOS-11",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9501,
+   "Name": "[ZHC] THANATOS-5",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9502,
+   "Name": "[ZHC] THANATOS-9",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9503,
+   "Name": "[ZHC] JANUS-9",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9529,
+   "Name": "[ZHC] M950",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9552,
+   "Name": "[ZHC] Air Buster",
+   "Kind": "Weapon",
+   "Price": 60
+  },
+  {
+   "ItemID": 9553,
+   "Name": "[ZHC] M4A1 Dark Knight",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9554,
+   "Name": "[ZHC] AK-47 Paladin",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9555,
+   "Name": "[ZHC] VULCANUS-7",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9556,
+   "Name": "[ZHC] VULCANUS-5",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9557,
+   "Name": "[ZHC] VULCANUS-9",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9558,
+   "Name": "[ZHC] VULCANUS-11",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9559,
+   "Name": "[ZHC] VULCANUS-1",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9560,
+   "Name": "[ZHC] VULCANUS-3",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9570,
+   "Name": "[ZHC] Magnum Drill",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9571,
+   "Name": "[ZHC] Warhammer Storm Giant",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9619,
+   "Name": "[ZHC] Desert Eagle Crimson Hunter",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9620,
+   "Name": "[ZHC] SG552 Lycanthrope",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9667,
+   "Name": "[ZHC] SKULL-9 Burgundy",
+   "Kind": "Weapon",
+   "Price": 90
+  },
+  {
+   "ItemID": 9692,
+   "Name": "[ZHC] Dual Sword Phantom Slayer",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9693,
+   "Name": "[ZHC] Dual Beretta Gunslinger",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9714,
+   "Name": "[ZHC] M249 Phoenix",
+   "Kind": "Weapon",
+   "Price": 150
+  },
+  {
+   "ItemID": 9898,
+   "Name": "[ZHC] Star Chaser SR",
+   "Kind": "Weapon",
+   "Price": 120
+  },
+  {
+   "ItemID": 933,
+   "Name": "Yuwei",
+   "Kind": "Character",
+   "Price": 90
+  },
+  {
+   "ItemID": 8135,
+   "Name": "Transcendence Blair",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8223,
+   "Name": "Medea",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8251,
+   "Name": "Pink Heart Shiho",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8352,
+   "Name": "Private Erica",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8439,
+   "Name": "Super Soldier Jennifer",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8489,
+   "Name": "High Elf Natasha",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8527,
+   "Name": "Mirage",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8560,
+   "Name": "Ethan",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8573,
+   "Name": "Roy",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8659,
+   "Name": "Kai",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8747,
+   "Name": "Nyx",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8857,
+   "Name": "Alpaca Anemone",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8903,
+   "Name": "Queen Ismael",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 8952,
+   "Name": "Faye",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9025,
+   "Name": "Angelina",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9055,
+   "Name": "Karin",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9127,
+   "Name": "Pathfinder Ritsuka",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9221,
+   "Name": "Champion Isabelle",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9536,
+   "Name": "Abia",
+   "Kind": "Character",
+   "Price": 160
+  },
+  {
+   "ItemID": 9889,
+   "Name": "Vivian",
+   "Kind": "Character",
+   "Price": 160
   }
  ]
 }
