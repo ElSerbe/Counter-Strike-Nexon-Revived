@@ -3,7 +3,7 @@
 static const DWORD MRA_OBJECTS[]={0x11c0faa4,0x11c0fa98,0x11c0fa8c,0x11c0fa80,0x11c0fa74,0x11c0fa68};
 static const DWORD MRA_TABLES[]={0x11863678,0x118635d4,0x11863530,0x1186348c,0x118633e8,0x11863344};
 static bool g_mraInstalled=false;static void* g_mraTables[6][40];
-struct MraUser {FvIdentity owner,weapon;void* helper=nullptr;int tier=0,anim=0;float animUntil=0,charge=0,parryUntil=0,immuneUntil=0;unsigned serial=0,played=0;};
+struct MraUser {FvIdentity owner,weapon;void* helper=nullptr;int tier=0,anim=0;float animUntil=0,charge=0,parryUntil=0,immuneUntil=0;unsigned serial=0,played=0;bool rightBlocked=false;};
 struct MraHit {FvIdentity owner,weapon;void* helper;int combo;float at;};
 struct MraWave {FvIdentity owner,weapon,fx;void* helper;V3 at,aim;float last,remaining,damage,radius;std::vector<FvIdentity> hit;};
 struct MraSkill {FvIdentity owner,weapon;void* helper;V3 origin,aim;float start,next;bool struck=false,slashed=false;FvIdentity shadow,orb;};
@@ -44,7 +44,7 @@ static void MraAnim(MraUser& s,int seq,float life)
 static int __fastcall MraDeploy(void* h,void* edx,void* w)
 {
  int result=((int(__fastcall*)(void*,void*,void*))(0x10d88430+g_mpDelta))(h,edx,w);
- if(auto s=MraState(h,w)){F<float>((unsigned char*)w,0x24c)=0;F<float>((unsigned char*)w,0x250)=0;MraAnim(*s,1,31/30.f);}
+ if(auto s=MraState(h,w)){s->rightBlocked=false;F<float>((unsigned char*)w,0x24c)=0;F<float>((unsigned char*)w,0x250)=0;MraAnim(*s,1,31/30.f);}
  return result;
 }
 static FvIdentity MraFx(V3 at,const char* model,float life,V3 aim,float scale=1,bool additive=true)
@@ -62,7 +62,7 @@ static void MraDeal(void* enemy,void* owner,void* weapon,float damage,TraceResul
 }
 static void MraDeterrence(void* h,void* w,void* owner,void* enemy,int combo)
 {
- if(!Alive(enemy))return;
+ if(!Alive(enemy)||SfBoss(enemy))return;
  if(combo==2){
   float force=MraPairMode(h,w,4480),up=MraPairMode(h,w,4536);
   if(force>0||up>0)SfKnock(enemy,Eye(owner),force,up);
@@ -119,7 +119,7 @@ static void __fastcall MraPrimary(void* h,void* edx,void* w)
 }
 static void __fastcall MraSecondary(void* h,void* edx,void* w)
 {
- auto s=MraState(h,w);if(!s||s->tier<1||(s->anim==8&&Now()<s->animUntil)||F<float>((unsigned char*)w,0x24c)>0)return;((TmHelperFn)(0x10d88af0+g_mpDelta))(h,edx,w);MraAnim(*s,5,.7f);
+ auto s=MraState(h,w);if(!s||s->tier<1||s->rightBlocked||((s->anim==1||s->anim==8)&&Now()<s->animUntil)||F<float>((unsigned char*)w,0x24c)>0)return;((TmHelperFn)(0x10d88af0+g_mpDelta))(h,edx,w);MraAnim(*s,5,.7f);
 }
 static void MraRelease(MraUser& s,float charged)
 {
@@ -138,9 +138,10 @@ static void MraRelease(MraUser& s,float charged)
 }
 static void __fastcall MraPost(void* h,void* edx,void* w)
 {
- auto s=MraState(h,w);if(!s)return;float before=F<float>((unsigned char*)w,0x24c);
+ auto s=MraState(h,w);if(!s)return;bool right=(F<int>(Vars(s->owner.edict),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0;
+ if(!right)s->rightBlocked=false;float before=F<float>((unsigned char*)w,0x24c);
  ((TmHelperFn)(0x10d891b0+g_mpDelta))(h,edx,w);
- if(before>0&&F<float>((unsigned char*)w,0x24c)==0)MraRelease(*s,F<float>((unsigned char*)w,0x250));
+ if(before>0&&F<float>((unsigned char*)w,0x24c)==0){s->rightBlocked=right;MraRelease(*s,F<float>((unsigned char*)w,0x250));}
  else if(before>0){float elapsed=Now()-before;int seq=elapsed>=2.37f?7:elapsed>=.7f?6:5;if(seq!=s->anim)MraAnim(*s,seq,seq==6?50/30.f:seq==5?.7f:20/30.f);}
 }
 static V3 MraCastFloor(void* owner)
@@ -234,9 +235,11 @@ static void __fastcall MraClientPost(void* h,void* edx,void* w)
  auto get=*(CqcEntityFn*)(0x3a83a68+g_mracDelta);auto local=get?get():nullptr;int index=local&&Readable(local,4)?F<int>(local,0):0;
  MraUser* state=nullptr;for(auto& s:g_mraUsers)if(MraActive(s.owner,s.weapon)&&SfIndex(s.owner.edict)==index){state=&s;break;}
  if(state)for(int off:{0x160,0x220,0x248,0x24c,0x250})F<int>((unsigned char*)w,off)=F<int>((unsigned char*)state->weapon.priv,off);
- if(g_mracPost)g_mracPost(h,edx,w);
- if(!state||!*(int*)(0x3b636f4+g_mracDelta))return;
- int desired=Now()<state->animUntil?state->anim:0;
+ if(!state){if(g_mracPost)g_mracPost(h,edx,w);return;}
+ // The host already processed the native charge helper. Keep its animation
+ // until the next transition, including the held looping charge.
+ if(!*(int*)(0x3b636f4+g_mracDelta)||state->serial==state->played)return;
+ state->played=state->serial;int desired=state->anim;
  if(*(int*)(0x3b6371c+g_mracDelta)!=desired){using AnimFn=void(__fastcall*)(void*,void*,int,int);auto vt=*(void***)w;if(Readable(vt+165,4)&&vt[165])((AnimFn)vt[165])(w,nullptr,desired,1);}
 }
 static TmHelperFn g_mracSecondary=nullptr;
@@ -245,9 +248,9 @@ static void __fastcall MraClientSecondary(void* h,void* edx,void* w)
  if(!w||!Readable(w,0xe8)||F<int>((unsigned char*)w,0xe4)!=29)return;
  auto get=*(CqcEntityFn*)(0x3a83a68+g_mracDelta);auto local=get?get():nullptr;int index=local&&Readable(local,4)?F<int>(local,0):0;
  for(auto& s:g_mraUsers)if(MraActive(s.owner,s.weapon)&&SfIndex(s.owner.edict)==index){
-  if((s.anim==8&&Now()<s.animUntil)||F<float>((unsigned char*)s.weapon.priv,0x24c)>0)return;
-  break;
+  return; // server helper owns the host's deploy and charge transitions
  }
+ if(*(int*)(0x3b6371c+g_mracDelta)==1&&F<float>((unsigned char*)w,0x144)>0)return;
  if(g_mracSecondary)g_mracSecondary(h,edx,w);
 }
 static void FixMurasameClient(HMODULE client)

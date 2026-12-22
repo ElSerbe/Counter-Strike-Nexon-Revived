@@ -108,8 +108,8 @@ static void __fastcall FfSecondary(void* w,void* edx)
 }
 static bool FfCylinder(void* e,V3 at,float radius,float height)
 {V3 d=Center(e)-at;return d.x*d.x+d.y*d.y<=radius*radius&&fabsf(d.z)<=height;}
-static void FfDamage(void* e,void* owner,float damage)
-{if(damage>0){DhBlood(e,owner,damage);FvDeal(e,owner,damage);}}
+static void FfDamage(void* e,void* owner,float damage, void* weapon)
+{if(damage>0){DhBlood(e,owner,damage);FvDeal(e,owner,damage,false,weapon);}}
 static void FfPassive(FfUser& u)
 {
     void* w=u.weapon.priv;V3 at=Origin(u.owner.edict);float radius=SfProp(w,952,10)*SF_METER,height=SfProp(w,1008,4)*SF_METER;
@@ -122,7 +122,7 @@ static void FfPassive(FfUser& u)
 static void FfExplode(FfBomb& b)
 {
     void* w=b.weapon.priv;float radius=SfProp(w,2128,5)*SF_METER,height=SfProp(w,2184,4)*SF_METER;
-    ForEntitiesNear(b.at,radius+height,[&](void* e){if(SfEnemy(e,b.owner.edict)&&FfCylinder(e,b.at,radius,height)&&FvSight(b.at,e,b.owner.edict))FfDamage(e,b.owner.edict,FfMode(w,1904,2,500,500));});
+    ForEntitiesNear(b.at,radius+height,[&](void* e){if(SfEnemy(e,b.owner.edict)&&FfCylinder(e,b.at,radius,height)&&FvSight(b.at,e,b.owner.edict))FfDamage(e,b.owner.edict,FfMode(w,1904,2,500,500),w);});
     // 30 authored frames at 30fps, including the bright flash and fox outline.
     FfEffect(b.at,"sprites/ef_bisonfox_explo.spr",1,1.5f);
     SfSound(FvValid(b.effect)?b.effect.edict:b.owner.edict,b.target.edict?"weapons/bisonfox_fx_exp2.wav":"weapons/bisonfox_fx_exp1.wav");
@@ -134,7 +134,7 @@ static void FfBombStep(FfBomb& b,float dt)
     if(FvValid(b.target)&&SfEnemy(b.target.edict,owner))
     {
         b.at=Center(b.target.edict);
-        if(Now()>=b.tick&&Now()<b.until){FfDamage(b.target.edict,owner,FfMode(w,1904,2,500,500));SfSound(b.target.edict,"weapons/bisonfox_fx_damage.wav");b.tick=Now()+(std::max)(.01f,SfProp(w,2072,.5f));}
+        if(Now()>=b.tick&&Now()<b.until){FfDamage(b.target.edict,owner,FfMode(w,1904,2,500,500),w);SfSound(b.target.edict,"weapons/bisonfox_fx_damage.wav");b.tick=Now()+(std::max)(.01f,SfProp(w,2072,.5f));}
         return;
     }
     if(b.target.edict){b.until=Now();return;}
@@ -167,7 +167,7 @@ static void FfFrame()
         if(FfSpecialMode()&&now>=u.passive){FfPassive(u);u.passive=now+(std::max)(.01f,SfProp(w,840,.7f));}++i;
     }
     for(size_t i=0;i<g_ffBurns.size();){auto b=g_ffBurns[i];if(!FfActive(b.owner,b.weapon)||!FvValid(b.target)||!SfEnemy(b.target.edict,b.owner.edict)){g_ffBurns.erase(g_ffBurns.begin()+i);continue;}
-        if(now<b.at){++i;continue;}FfDamage(b.target.edict,b.owner.edict,FfMode(b.weapon.priv,1120,0,200,200));g_ffBurns.erase(g_ffBurns.begin()+i);}
+        if(now<b.at){++i;continue;}FfDamage(b.target.edict,b.owner.edict,FfMode(b.weapon.priv,1120,0,200,200),b.weapon.priv);g_ffBurns.erase(g_ffBurns.begin()+i);}
     for(size_t i=0;i<g_ffBombs.size();)
     {
         auto& b=g_ffBombs[i];bool remove=!FfOwns(b.owner,b.weapon);

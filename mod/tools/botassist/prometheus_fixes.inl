@@ -55,8 +55,8 @@ static FvIdentity PmFx(void* w,V3 at,bool explosion)
     fx.fps=explosion?25/life:30*(std::max)(.01f,SfProp(w,2912,1));
     return FvId(fx.edict);
 }
-static void PmDamage(void* enemy,void* owner,float amount)
-{if(amount>0&&SfEnemy(enemy,owner)){DhBlood(enemy,owner,amount);FvDeal(enemy,owner,amount);}}
+static void PmDamage(void* enemy,void* owner,float amount, void* weapon)
+{if(amount>0&&SfEnemy(enemy,owner)){DhBlood(enemy,owner,amount);FvDeal(enemy,owner,amount,false,weapon);}}
 static void PmExplode(PmOrb& b)
 {
     FvKillFx(b.effect);void* w=b.weapon.priv;
@@ -67,7 +67,7 @@ static void PmExplode(PmOrb& b)
     float radius=(std::max)(0.f,SfProp(w,2240,4))*SF_METER;
     ForEntitiesNear(b.at,radius+128,[&](void* e){
         if(SfEnemy(e,b.owner.edict)&&RvInRadius(e,b.at,radius)&&FvSight(b.at,e,b.owner.edict))
-            PmDamage(e,b.owner.edict,PmMode(w,2072,10,910,1520));
+            PmDamage(e,b.owner.edict,PmMode(w,2072,10,910,1520),w);
     });
 }
 static FvIdentity PmSeek(const PmOrb& b)
@@ -103,7 +103,7 @@ static void PmAttached(PmOrb& b,float now)
     int count=(std::max)(1,(int)SfProp(w,2352,3));
     b.at=Center(b.target.edict)+b.attachment;
     while(b.ticks<count&&now>=b.tick){
-        PmDamage(b.target.edict,b.owner.edict,PmMode(w,1904,5,612,800));
+        PmDamage(b.target.edict,b.owner.edict,PmMode(w,1904,5,612,800),w);
         if(Alive(b.target.edict))FvSlowEnemy(b.target.edict,SfProp(w,2464,.5f),SfProp(w,2408,130));
         ++b.ticks;b.tick+=interval;
         // Explode just after the third hit, matching the native review cadence.

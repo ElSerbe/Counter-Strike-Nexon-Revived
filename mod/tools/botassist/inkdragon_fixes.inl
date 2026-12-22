@@ -100,7 +100,7 @@ static void InkDamage(InkUser& s,void* enemy,float damage,TraceResult* trace=nul
 {
     if(!SfEnemy(enemy,s.owner.edict)||damage<=0)return;float hp=F<float>(Vars(enemy),EV_HEALTH);
     if(trace&&trace->pHit==enemy)DehTraceDamage(enemy,s.owner.edict,damage,J1Aim(s.owner.edict),*trace,false);
-    else{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage);}
+    else{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);}
     if(F<float>(Vars(enemy),EV_HEALTH)<hp)SboNativeHit(s.owner.edict);
 }
 static void __fastcall InkPrimary(void* w,void* edx)

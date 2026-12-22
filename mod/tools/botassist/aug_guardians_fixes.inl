@@ -7,7 +7,7 @@ static ThisFn g_agSecondary;
 static std::string g_agMap;
 struct AgGuard
 {
-    FvIdentity owner, effect;
+    FvIdentity owner, weapon, effect;
     V3 at, forward, right;
     float until, appearUntil, nextSummon, nextAttack, animUntil;
     float summonTime, attackTime, summonDamage, attackDamage;
@@ -86,7 +86,7 @@ static bool AgPulse(AgGuard& guard, bool summon)
                     return;
             guard.summonedHits.push_back(FvId(enemy));
         }
-        FvDeal(enemy,guard.owner.edict,summon ? guard.summonDamage : guard.attackDamage);
+        FvDeal(enemy,guard.owner.edict,summon ? guard.summonDamage : guard.attackDamage,false,FvValid(guard.weapon)?guard.weapon.priv:nullptr);
         float side = summon ? guard.summonSide : guard.attackSide;
         float up = summon ? guard.summonUp : guard.attackUp;
         if (side > 0 || up > 0)
@@ -135,6 +135,7 @@ static void AgSummon(void* weapon)
         return;
     AgGuard guard;
     guard.owner = FvId(owner);
+    guard.weapon = TmWeaponId(weapon);
     guard.at = Vec(floor.vecEndPos)+V3{0,0,1};
     guard.forward = forward; guard.right = right;
     guard.until = Now()+SfProp(weapon,1960,5);

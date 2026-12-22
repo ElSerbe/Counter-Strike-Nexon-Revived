@@ -36,7 +36,7 @@ static float DehRange(void* helper,void* weapon,bool special)
     ((void(__fastcall*)(void*,void*,float*))((special?0x110a7020:0x110a6f50)+g_mpDelta))(weapon,nullptr,&range);
     return range;
 }
-static void DehTraceDamage(void* enemy,void* owner,float damage,V3 direction,TraceResult& tr,bool special)
+static void DehTraceDamage(void* enemy,void* owner,float damage,V3 direction,TraceResult& tr,bool special,void* weapon=nullptr)
 {
     void* victim=PrivateOf(enemy);if(!victim)return;
     int back=special?((int(__cdecl*)(void*,void*))(0x11096ee0+g_mpDelta))(victim,PrivateOf(owner)):0;
@@ -45,9 +45,16 @@ static void DehTraceDamage(void* enemy,void* owner,float damage,V3 direction,Tra
     // Native wrapper builds the required 32-byte TraceAttack options block.
     // V3 is passed by value: the original caller reserves 12 stack bytes.
     typedef int(__fastcall* NativeTraceFn)(void*,void*,void*,float,V3,TraceResult*,int,int);
-    ((NativeTraceFn)(0x10c25980+g_mpDelta))(victim,nullptr,Vars(owner),damage,direction,&tr,
-        special?(0x14001002|(back?1:0)):0x20001002,0);
-    ((int(__cdecl*)(void*,void*))(0x11522ae0+g_mpDelta))(Vars(owner),Vars(owner));
+    auto previousSource=g_partDamageSource;
+    if(!weapon) weapon=CustomActiveItem((unsigned char*)PrivateOf(owner));
+    if(weapon && Readable((unsigned char*)weapon+WPN_PLAYER,4) &&
+       F<void*>((unsigned char*)weapon,WPN_PLAYER)==PrivateOf(owner))
+        g_partDamageSource={PrivateOf(owner),weapon};
+    __try {
+        ((NativeTraceFn)(0x10c25980+g_mpDelta))(victim,nullptr,Vars(owner),damage,direction,&tr,
+            special?(0x14001002|(back?1:0)):0x20001002,0);
+        ((int(__cdecl*)(void*,void*))(0x11522ae0+g_mpDelta))(Vars(owner),Vars(owner));
+    } __finally { g_partDamageSource=previousSource; }
 }
 static void DehHit(void* helper,void* weapon,bool special)
 {

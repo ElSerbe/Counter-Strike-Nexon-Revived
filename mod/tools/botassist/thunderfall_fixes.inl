@@ -38,17 +38,17 @@ static void AsuSound(V3 at,const char* sound,float life)
 {if(g_sfFx.size()<384)SfFxSpawn(at,nullptr,sound,life);}
 static bool AsuInCylinder(void* e,V3 at,float radius,float height)
 {V3 d=Center(e)-at;return d.x*d.x+d.y*d.y<=radius*radius&&fabsf(d.z)<=height;}
-static void AsuDamage(void* e,void* owner,float damage)
+static void AsuDamage(void* e,void* owner,float damage, void* weapon)
 {
     if(damage<=0||!SfEnemy(e,owner))return;float before=F<float>(Vars(e),EV_HEALTH);
-    DhBlood(e,owner,damage);FvDeal(e,owner,damage);
+    DhBlood(e,owner,damage);FvDeal(e,owner,damage,false,weapon);
     if(F<float>(Vars(e),EV_HEALTH)<before)SboNativeHit(owner);
 }
 static void AsuArea(const AsuUser& s,V3 at,float radius,float height,float damage,float duration,float speed)
 {
     ForEntitiesNear(at,sqrtf(radius*radius+height*height)+128,[&](void* e){
         if(!SfEnemy(e,s.owner.edict)||!AsuInCylinder(e,at,radius,height)||!FvSight(at,e,s.owner.edict))return;
-        AsuDamage(e,s.owner.edict,damage);if(Alive(e)&&duration>0&&speed>0)FvSlowEnemy(e,duration,speed);
+        AsuDamage(e,s.owner.edict,damage,s.weapon.priv);if(Alive(e)&&duration>0&&speed>0)FvSlowEnemy(e,duration,speed);
     });
 }
 static void __fastcall AsuPrimary(void* w,void* edx)
@@ -140,7 +140,7 @@ static void AsuStrike(AsuStorm& storm)
     V3 at=target?Center(target):storm.at;
     if(target){
         AsuFx(at,"models/ef_asusas12_ball02.mdl",1,31/30.f,31);
-        AsuDamage(target,storm.owner.edict,AsuMode(w,3696,1,530,3100));
+        AsuDamage(target,storm.owner.edict,AsuMode(w,3696,1,530,3100),w);
         float duration=AsuMode(w,4424,0,1.5f,0),speed=AsuMode(w,4592,0,100,0);
         if(Alive(target)&&duration>0&&speed>0)FvSlowEnemy(target,duration,speed);
     }

@@ -6,7 +6,7 @@ static const DWORD BP_OBJECTS[]={0x11c077c0,0x11faabf0,0x11fab060};
 static const DWORD BP_TABLES[]={0x1185ea1c,0x1185f264,0x1185f2fc};
 static void* g_bpTables[3][37];
 static TmHelperFn g_bpOriginalFrame[3]={};
-struct BpPlayer {FvIdentity owner,weapon,chargeFx;int variant=0,combo=0,buttons=0,phase=0,chargeAnim=0;float recharge=0,next=0,lastBasic=-100,chargeStart=0,pulse=0,invuln=0,loop=0,shield=0;bool readyFx=false;};
+struct BpPlayer {FvIdentity owner,weapon,chargeFx;int variant=0,combo=0,buttons=0,phase=0,chargeAnim=0;float recharge=0,next=0,lastBasic=-100,chargeStart=0,pulse=0,invuln=0,loop=0,shield=0;bool readyFx=false;int animation=-1;unsigned serial=0,played=0;float animationUntil=0;};
 struct BpAttack {FvIdentity owner,weapon;int variant,kind,stage;float at;};
 struct BpCyclone {FvIdentity owner,weapon,effect;int variant;bool storm;V3 at,velocity;float start,last,until,next;std::vector<FvIdentity> hit;};
 struct BpSpear {FvIdentity owner,weapon,effect,target;int variant;V3 at,velocity;float start,last,until;};
@@ -66,6 +66,7 @@ static BpPlayer* BpState(void* helper,void* weapon)
 }
 static void BpAnimate(BpPlayer& s,int sequence,float cycle)
 {
+    s.animation=sequence;s.animationUntil=Now()+cycle;++s.serial;
     if((sequence>=1&&sequence<=6)||sequence==9||sequence==11||sequence==12){auto player=s.owner.priv;if(player)((void(__fastcall*)(void*,void*,int))(*(void***)player)[139])(player,nullptr,5);}
     if(g_sendWeaponAnim)g_sendWeaponAnim(s.weapon.priv,nullptr,sequence,0);
     ImTimer(s.weapon.priv,0x134,cycle);ImTimer(s.weapon.priv,0x13c,cycle);ImTimer(s.weapon.priv,0x144,(std::max)(cycle,1.03f));
@@ -78,7 +79,7 @@ static void BpEnergy(BpPlayer& s)
 }
 static void BpSlow(int v,void* enemy,float time,float speed){if(BpZombie())FvSlowEnemy(enemy,time,speed);}
 static void BpKnock(int v,void* enemy,V3 at,float force,float up){if(BpZombie())SfKnock(enemy,at,force,up);}
-static void BpDeal(void* enemy,void* owner,float damage){DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);}
+static void BpDeal(void* enemy,void* owner,float damage,const FvIdentity& weapon){if(SfObstacle(enemy,owner)){SfHurt(enemy,owner,damage,2);return;}DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,FvValid(weapon)?weapon.priv:nullptr);}
 static void BpMarkEnemy(const BpAttack& a,void* enemy)
 {
     if(!SfEnemy(enemy,a.owner.edict))return;
@@ -93,7 +94,10 @@ static void BpMelee(const BpAttack& a)
     static const float p[]={60,60,70,90},z[]={1000,1000,1690,2300},sc[]={4500,4500,5500,7000};
     float damage=slash?BpMode(a.variant,1120,100,4000,12000):BpMode(a.variant,504,p[a.stage],z[a.stage],sc[a.stage],a.stage);
     float range=BpProp(a.variant,slash?1400:1008,225),angle=BpProp(a.variant,slash?1456:1064,slash?300:210);TraceResult aimed={};Trace(eye,eye+aim*range,owner,0,aimed);
+    void* directObject=SfObstacle(aimed.pHit,owner)?aimed.pHit:nullptr;
+    if(directObject)SfHurt(directObject,owner,damage,2);
     ForEntitiesNear(eye,range,[&](void* enemy){
+        if(SfObstacle(enemy,owner)){if(enemy!=directObject&&SfObstacleReach(enemy,eye,range,owner)&&TmInSwing(eye,aim,Center(enemy),range,angle))SfHurt(enemy,owner,damage,2);return;}
         if(!SfEnemy(enemy,owner)||!TmInSwing(eye,aim,Center(enemy),range,angle)||!FvSight(eye,enemy,owner))return;
         TraceResult tr=aimed;if(tr.pHit!=enemy){Trace(eye,Center(enemy),owner,0,tr);if(tr.pHit!=enemy)return;}
         // Native TraceAttack applies head/body multipliers, armor and backstab.
@@ -148,10 +152,11 @@ static void BpSpearImpact(BpSpear& s,TraceResult& tr)
 {
     V3 at=Vec(tr.vecEndPos),dir=s.velocity;float len=Len(dir);if(len>.01f)at=at-dir*(1/len);
     BpAttack a={s.owner,s.weapon,s.variant,4,0,Now()};void* direct=tr.pHit;
-    if(direct&&SfEnemy(direct,s.owner.edict)){BpDeal(direct,s.owner.edict,BpMode(s.variant,4872,50,s.variant?6313:5900,s.variant?1070:1000));BpMarkEnemy(a,direct);}
+    if(SfObstacle(direct,s.owner.edict))BpDeal(direct,s.owner.edict,BpMode(s.variant,4872,50,s.variant?6313:5900,s.variant?1070:1000),s.weapon);
+    if(direct&&SfEnemy(direct,s.owner.edict)){BpDeal(direct,s.owner.edict,BpMode(s.variant,4872,50,s.variant?6313:5900,s.variant?1070:1000),s.weapon);BpMarkEnemy(a,direct);}
     float radius=BpProp(s.variant,6552,2.7f)*SF_METER;
-    ForEntitiesNear(at,radius,[&](void* enemy){if(!SfEnemy(enemy,s.owner.edict)||!RvInRadius(enemy,at,radius)||!FvSight(at,enemy,s.owner.edict))return;
-        BpDeal(enemy,s.owner.edict,BpMode(s.variant,5040,s.variant?26:25,s.variant?3210:3000,s.variant?3210:3000));if(enemy!=direct)BpMarkEnemy(a,enemy);
+    ForEntitiesNear(at,radius,[&](void* enemy){if(SfObstacleReach(enemy,at,radius,s.owner.edict)){BpDeal(enemy,s.owner.edict,BpMode(s.variant,5040,s.variant?26:25,s.variant?3210:3000,s.variant?3210:3000),s.weapon);return;}if(!SfEnemy(enemy,s.owner.edict)||!RvInRadius(enemy,at,radius)||!FvSight(at,enemy,s.owner.edict))return;
+        BpDeal(enemy,s.owner.edict,BpMode(s.variant,5040,s.variant?26:25,s.variant?3210:3000,s.variant?3210:3000),s.weapon);if(enemy!=direct)BpMarkEnemy(a,enemy);
         BpKnock(s.variant,enemy,at,BpMode(s.variant,5544,0,500,50),0);BpSlow(s.variant,enemy,BpProp(s.variant,5824,3),BpProp(s.variant,5880,70));
     });
     PhFx(at,BpAsset(s.variant,5),25.0f/30,.75f,25);SfSound(s.owner.edict,"weapons/divinespear_exp.wav");FvKillFx(s.effect);
@@ -159,8 +164,8 @@ static void BpSpearImpact(BpSpear& s,TraceResult& tr)
 static void BpChargePulse(BpPlayer& s)
 {
     int v=s.variant;void* owner=s.owner.edict;float farRadius=BpProp(v,1848,7.5f)*SF_METER,nearRadius=BpProp(v,2184,6)*SF_METER;
-    ForEntitiesNear(Origin(owner),farRadius,[&](void* e){if(!SfEnemy(e,owner)||!RvInRadius(e,Origin(owner),farRadius)||!FvSight(Eye(owner),e,owner))return;bool close=RvInRadius(e,Origin(owner),nearRadius);
-        BpDeal(e,owner,close?BpMode(v,2352,v?8:7,v?728:700,v?2704:2600):BpMode(v,2016,v?6:5,v?624:600,v?2392:2300));
+    ForEntitiesNear(Origin(owner),farRadius,[&](void* e){if(SfObstacleReach(e,Eye(owner),farRadius,owner)){bool close=SfObstacleReach(e,Eye(owner),nearRadius,owner);BpDeal(e,owner,close?BpMode(v,2352,v?8:7,v?728:700,v?2704:2600):BpMode(v,2016,v?6:5,v?624:600,v?2392:2300),s.weapon);return;}if(!SfEnemy(e,owner)||!RvInRadius(e,Origin(owner),farRadius)||!FvSight(Eye(owner),e,owner))return;bool close=RvInRadius(e,Origin(owner),nearRadius);
+        BpDeal(e,owner,close?BpMode(v,2352,v?8:7,v?728:700,v?2704:2600):BpMode(v,2016,v?6:5,v?624:600,v?2392:2300),s.weapon);
         BpSlow(v,e,BpProp(v,close?2240:1904,close?.75f:1),BpProp(v,close?2296:1960,close?65:150));
     });
 }
@@ -173,6 +178,29 @@ static void BpUpdate(BpPlayer& s,int buttons)
 {
     void* w=s.weapon.priv;int v=s.variant;float now=Now();BpEnergy(s);
     bool right=(buttons&SF_IN_ATTACK2)!=0,left=(buttons&1)!=0,reload=(buttons&8192)!=0;
+    int& energy=F<int>((unsigned char*)w,0x160);
+    const bool throwInput=reload&&energy>=(int)BpProp(v,4816,25);
+    // A short RMB press is the slash. A held press goes straight into
+    // charging_start, without starting or interrupting the slash sequence.
+    constexpr float holdThreshold=.12f;
+    if(s.phase==2){
+        if(!right&&!throwInput){
+            BpCancel(s);
+            float cycle=(std::max)(BpProp(v,1344,1),40/30.f);
+            BpAnimate(s,6,cycle);
+            SfSound(s.owner.edict,"weapons/divinespear_attack4.wav");
+            s.next=now+cycle;
+            g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
+        }else if(right&&now>=s.chargeStart+holdThreshold&&
+                 !(left&&energy>=(int)BpProp(v,2632,50))&&!throwInput){
+            s.phase=3;s.chargeAnim=1;
+            s.pulse=s.shield=(std::max)(now,s.chargeStart+BpProp(v,1624,.25f));
+            s.loop=now+6/30.f;
+            BpAnimate(s,7,6/30.f);
+            BpChargeEvent(s,2);
+            SfSound(s.owner.edict,"weapons/divinespear_charging_start.wav");
+        }
+    }
     bool charged=s.phase==3&&now>=s.chargeStart+BpProp(v,1624,.25f)+BpProp(v,1680,v?2.8f:3.3f);
     if(s.phase==3){
         // Native event 1 creates the player-attached chrg model: XYZ scale
@@ -181,31 +209,26 @@ static void BpUpdate(BpPlayer& s,int buttons)
         if(now>=s.pulse){BpChargePulse(s);s.pulse=now+(std::max)(.01f,BpProp(v,1792,.25f));}
         // Sequence 8 has STUDIO_LOOPING in all three shipped viewmodels.
         // Enter it once; resending it every .63s resets the model and its FX.
-        if(s.chargeAnim<2&&now>=s.loop){bool starting=s.chargeAnim++==0;BpAnimate(s,starting?7:8,.1f);if(starting){BpChargeEvent(s,2);SfSound(s.owner.edict,"weapons/divinespear_charging_start.wav");}s.loop=now+BpProp(v,2520,.23f);}
+        if(s.chargeAnim==1&&now>=s.loop){s.chargeAnim=2;BpAnimate(s,8,18/30.f);}
         if(charged&&!s.readyFx){s.readyFx=true;BpChargeEvent(s,3);}
         // Keep native WeaponIdle from replacing the held looping sequence.
         ImTimer(w,0x144,1.03f);
         if(!right){
-            bool animated=s.chargeAnim>0;float began=s.chargeStart;BpCancel(s);
+            BpCancel(s);
             if(charged){float delay=BpProp(v,3360,.3f),cycle=BpProp(v,3416,1);BpAnimate(s,9,cycle);SfSound(s.owner.edict,"weapons/divinespear_end_shoot.wav");s.next=now+cycle;s.invuln=now+cycle+BpProp(v,4032,2);g_bpAttacks.push_back({s.owner,s.weapon,v,3,0,now+delay});}
-            else if(animated){BpAnimate(s,10,.23f);SfSound(s.owner.edict,"weapons/divinespear_charging_end.wav");s.next=now+.23f;}else s.next=began+BpProp(v,1344,1);
+            else{BpAnimate(s,10,.23f);SfSound(s.owner.edict,"weapons/divinespear_charging_end.wav");s.next=now+.23f;}
         }
     }
     if(now<s.next){s.buttons=buttons;BpPublish(s);return;}
-    int& energy=F<int>((unsigned char*)w,0x160);
-    if(reload&&energy>=(int)BpProp(v,4816,25)){
+    if(throwInput){
         BpCancel(s);energy-=(int)BpProp(v,4816,25);float cycle=BpProp(v,5992,.75f);BpAnimate(s,12,cycle);s.next=now+cycle;s.invuln=now+cycle+BpProp(v,5936,1.5f);g_bpAttacks.push_back({s.owner,s.weapon,v,4,0,now+BpProp(v,6048,.1f)});
     }else if(left&&right&&energy>=(int)BpProp(v,2632,50)){
         // Create Storm in this input frame, before committing its energy cost.
         if(BpCycloneSpawn({s.owner,s.weapon,v,2,0,now},true)){
             BpCancel(s);energy-=(int)BpProp(v,2632,50);float cycle=BpProp(v,2688,1);BpAnimate(s,11,cycle);SfSound(s.owner.edict,"weapons/divinespear_end_shoot.wav");s.next=now+cycle;s.invuln=now+cycle+BpProp(v,3304,2);
         }
-    }else if(right&&s.phase!=3){
-        BpCancel(s);s.phase=3;s.chargeAnim=0;s.chargeStart=now;s.pulse=now+BpProp(v,1624,.25f);s.loop=s.pulse;s.shield=s.pulse;
-        // Charging is displayed by the held viewmodel and its native client FX.
-        // The chrg model is not a ground-radius indicator: scaling it by the
-        // damage range creates the giant triangular overlay seen in testing.
-        BpAnimate(s,6,BpProp(v,1288,.15f));SfSound(s.owner.edict,"weapons/divinespear_attack4.wav");s.next=now+BpProp(v,1624,.25f);g_bpAttacks.push_back({s.owner,s.weapon,v,1,0,now+BpProp(v,1288,.15f)});
+    }else if(right&&s.phase==0){
+        BpCancel(s);s.phase=2;s.chargeAnim=0;s.chargeStart=now;
     }else if(left&&!right&&s.phase!=3){
         if(now-s.lastBasic>1.0f)s.combo=0;int stage=s.combo++%4;static const float delays[]={.2f,.2f,.3f,.3f},cycles[]={.3f,.3f,.4f,.7f};
         float cycle=BpProp(v,728,cycles[stage],stage);BpAnimate(s,stage+1,cycle);s.next=now+cycle;s.lastBasic=now;
@@ -215,19 +238,21 @@ static void BpUpdate(BpPlayer& s,int buttons)
 }
 static void __fastcall BpPerFrame(void* helper,void* edx,void* weapon)
 {
-    int v=BpVariant(helper);if(v<0)return;g_bpOriginalFrame[v](helper,edx,weapon);BpPlayer* s=BpState(helper,weapon);if(s)BpUpdate(*s,F<int>(Vars(s->owner.edict),SF_EV_BUTTON));
+    int v=BpVariant(helper);if(v<0)return;BpPlayer* s=BpState(helper,weapon);
+    if(s&&s->phase==3)ImTimer(weapon,0x144,1.03f);
+    g_bpOriginalFrame[v](helper,edx,weapon);if(s)BpUpdate(*s,F<int>(Vars(s->owner.edict),SF_EV_BUTTON));
 }
 static void BpFrame()
 {
     if(!g_bpInstalled)return;float now=Now();
-    for(auto& s:g_bp){if(!s.weapon.priv)continue;if(!BpOwns(s.owner,s.weapon,s.variant)){BpCancel(s);s=BpPlayer();continue;}BpEnergy(s);if(!BpActive(s.owner,s.weapon,s.variant)&&s.phase==3){BpCancel(s);BpPublish(s);}}
+    for(auto& s:g_bp){if(!s.weapon.priv)continue;if(!BpOwns(s.owner,s.weapon,s.variant)){BpCancel(s);s=BpPlayer();continue;}BpEnergy(s);if(!BpActive(s.owner,s.weapon,s.variant)&&s.phase!=0){BpCancel(s);BpPublish(s);}}
     for(size_t i=0;i<g_bpAttacks.size();){BpAttack a=g_bpAttacks[i];if(now<a.at){++i;continue;}g_bpAttacks.erase(g_bpAttacks.begin()+i);if(a.kind<2)BpMelee(a);else if(a.kind==4)BpSpearSpawn(a);else BpCycloneSpawn(a,a.kind==2);}
     for(size_t i=0;i<g_bpCyclones.size();){BpCyclone& c=g_bpCyclones[i];if(!BpOwns(c.owner,c.weapon,c.variant)||now>=c.until){FvKillFx(c.effect);g_bpCyclones.erase(g_bpCyclones.begin()+i);continue;}
         c.at=c.at+c.velocity*(std::max)(0.0f,now-c.last);c.last=now;PhMove(c.effect,c.at);
         if(FvValid(c.effect)){F<float>(Vars(c.effect.edict),SF_EV_FRAME)=fmodf((now-c.start)*256,256.0f);F<float>(Vars(c.effect.edict),SF_EV_FRAMERATE)=0;}
         if(now>=c.next){int v=c.variant;float radius=BpProp(v,c.storm?2800:3528,c.storm?7:4)*SF_METER;c.next=now+BpProp(v,c.storm?3136:3864,c.storm?.4f:.3f);
-            ForEntitiesNear(c.at,radius,[&](void* enemy){if(!SfEnemy(enemy,c.owner.edict)||!RvInRadius(enemy,c.at,radius))return;bool hit=false;for(auto& h:c.hit)if(FvValid(h)&&h.edict==enemy)hit=true;
-                if(!hit){c.hit.push_back(FvId(enemy));BpDeal(enemy,c.owner.edict,c.storm?BpMode(v,2856,v?52:50,v?10400:10000,v?29120:28000):BpMode(v,3584,v?21:20,v?5200:5000,v?15600:15000));BpMarkEnemy({c.owner,c.weapon,v,0,0,now},enemy);}
+            ForEntitiesNear(c.at,radius,[&](void* enemy){bool obstacle=SfObstacleReach(enemy,c.at,radius,c.owner.edict);if(!obstacle&&(!SfEnemy(enemy,c.owner.edict)||!RvInRadius(enemy,c.at,radius)))return;bool hit=false;for(auto& h:c.hit)if(FvValid(h)&&h.edict==enemy)hit=true;
+                if(!hit){c.hit.push_back(FvId(enemy));BpDeal(enemy,c.owner.edict,c.storm?BpMode(v,2856,v?52:50,v?10400:10000,v?29120:28000):BpMode(v,3584,v?21:20,v?5200:5000,v?15600:15000),c.weapon);if(!obstacle)BpMarkEnemy({c.owner,c.weapon,v,0,0,now},enemy);}if(obstacle)return;
                 BpKnock(v,enemy,c.at,BpProp(v,c.storm?3192:3920,c.storm?300:400),BpProp(v,c.storm?3248:3976,c.storm?200:50));
             });
         }++i;
@@ -244,7 +269,7 @@ static void BpFrame()
     static const float damageS[]={6000,500,400,400,300,300,300,300,200,200,200,200,100,100,100,100,50,50,50,50};
     static const float intervals[]={.5f,.5f,.5f,.5f,.4f,.4f,.3f,.3f,.2f,.2f,.2f,.2f,.2f,.1f,.1f,.1f,.1f,.1f,.1f,.1f};
     for(size_t i=0;i<g_bpMarks.size();){BpMark& m=g_bpMarks[i];if(!FvValid(m.owner)||!FvValid(m.weapon)||!FvValid(m.victim)||!Alive(m.victim.edict)||now>=m.until||m.index>=20){FvKillFx(m.effect);g_bpMarks.erase(g_bpMarks.begin()+i);continue;}
-        PhMove(m.effect,Center(m.victim.edict)+V3{0,0,38});if(now>=m.next){int k=m.index++;float damage=BpMode(m.variant,4368,2,damageZ[k],damageS[k],k);BpDeal(m.victim.edict,m.owner.edict,damage);m.next=now+BpProp(m.variant,4536,intervals[k],k);}++i;
+        PhMove(m.effect,Center(m.victim.edict)+V3{0,0,38});if(now>=m.next){int k=m.index++;float damage=BpMode(m.variant,4368,2,damageZ[k],damageS[k],k);BpDeal(m.victim.edict,m.owner.edict,damage,m.weapon);m.next=now+BpProp(m.variant,4536,intervals[k],k);}++i;
     }
 }
 static float BpBeforeDamage(void* victim,void* attacker,float damage,int bits)
@@ -311,8 +336,18 @@ static void __fastcall BpClientThink(void* w,void* edx){BpPlayer* s=BpClientStat
 static void __fastcall BpClientPost(void* w,void* edx)
 {
     BpPlayer* s=BpClientState();unsigned char* p=F<unsigned char*>((unsigned char*)w,0xd0);unsigned char* v=p?F<unsigned char*>(p,8):nullptr;
-    auto net=WeaponNet(NetBp,w);if((!s&&!net)||!v){g_bpClientPost(w,edx);return;}if(s)BpSync(w,*s);else BpRemoteSync(w,*net);int saved=F<int>(v,SF_EV_BUTTON)&(1|SF_IN_ATTACK2|8192);F<int>(v,SF_EV_BUTTON)&=~(1|SF_IN_ATTACK2|8192);
-    __try{g_bpClientPost(w,edx);}__finally{F<int>(v,SF_EV_BUTTON)|=saved;if(s)BpSync(w,*s);else BpRemoteSync(w,*net);}
+    auto net=WeaponNet(NetBp,w);if((!s&&!net)||!v){g_bpClientPost(w,edx);return;}if(s)BpSync(w,*s);else BpRemoteSync(w,*net);
+    auto masked=RepairMaskButtons(p,true,1|SF_IN_ATTACK2|8192);
+    bool charging=s?s->phase==3:net->data[2]!=0;
+    __try{if(!charging)g_bpClientPost(w,edx);}__finally{RepairRestoreButtons(masked);if(s)BpSync(w,*s);else BpRemoteSync(w,*net);}
+    static void* shownWeapon=nullptr;static unsigned shownSerial=0;
+    int animation=s?s->animation:net->data[12]==1?net->data[9]:-1;
+    unsigned serial=s?s->serial:(unsigned)net->data[10];
+    bool visible=s?(charging||Now()<s->animationUntil):(net->data[12]==1&&(charging||net->data[11]>0));
+    if(animation>=0&&visible&&(shownWeapon!=w||shownSerial!=serial)&&*(int*)(0x3b636f4+g_bpClientDelta)){
+        if(*(int*)(0x3b6371c+g_bpClientDelta)!=animation)((SendWeaponAnimFn)(*(void***)w)[165])(w,nullptr,animation,1);
+        shownWeapon=w;shownSerial=serial;
+    }
 }
 static void FixBrionacClient(HMODULE client)
 {

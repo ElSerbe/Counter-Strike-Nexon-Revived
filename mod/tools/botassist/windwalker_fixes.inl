@@ -74,7 +74,7 @@ static void WwDamage(void* w,void* owner,void* enemy,bool secondary,bool boosted
     SfKnock(enemy,Origin(owner),force,0);
     unsigned char* p=(unsigned char*)PrivateOf(enemy);
     if((flags&FL_CLIENT)&&p&&Readable(p,0xc90))F<float>(p,0xc8c)=SfProp(w,secondary?(boosted?2968:2688):(boosted?1064:784),boosted?.8f:secondary?.3f:.4f);
-    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+    DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,w);
 }
 static FvIdentity WwTarget(V3 at,V3 aim,void* owner,void* w)
 {

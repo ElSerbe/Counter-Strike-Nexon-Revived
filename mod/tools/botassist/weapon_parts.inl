@@ -33,6 +33,7 @@ static float g_partStackAddedKeep = 0.05f; // PartStackAddedKeep: an added weapo
 static int g_partNoLifestealGrade = 6; // PartNoLifestealGrade: lifesteal does nothing on Epic weapons and better
 static float g_partScale[9] = { 1.0f, 1.0f, 0.9f, 0.75f, 0.55f, 0.45f, 0.35f, 0.35f, 0.35f };
 static std::map<int, int> g_partGradeById, g_partGradeByInGame;
+static std::map<int, std::string> g_partResourceById;
 static std::map<std::string, int> g_partGradeByRes;
 
 static void PartLoad()
@@ -68,6 +69,7 @@ static void PartLoad()
                 // packed: grade | (% its parts keep + 1) << 8 (0 = by grade, PartScale) | no lifesteal << 16
                 int packed = (grade & 0xff) | ((keep >= 0 && keep <= 200 ? keep + 1 : 0) << 8) | (lifesteal ? 0 : 1 << 16);
                 g_partGradeById[id] = packed;
+                g_partResourceById[id] = res;
                 g_partGradeByRes.emplace(res, packed);
             }
         }
@@ -88,6 +90,29 @@ static void PartLoad()
         g_partScale[5] * 100, g_partScale[6] * 100, g_partScale[8] * 100, (int)g_partGradeById.size());
 }
 
+// Most melee variants use the generic weapon_knife class and weapon ID 29.
+// Decode their real resource from the same native knife selector used by
+// the repaired helpers, including training-room weapons without item IDs.
+static const char* PartRepairedKnife(unsigned char* w)
+{
+    if (!w || !Readable(w + 0xe4,4) || F<int>(w,0xe4) != 29) return nullptr;
+    int index = ((int(__cdecl*)(void*))(0x110974b0+g_mpDelta))(w);
+    static const struct { int index; const char* resource; } knives[] = {
+        {15,"katanad"}, {70,"magicknife"}, {81,"tyrantmace"}, {83,"dvhammer"}, {84,"hammerdesert"},
+        {86,"y23s3katanad"},
+        {88,"hdaggerb"}, {90,"divinespear"}, {92,"forgesword"}, {93,"y25s1runeblade"},
+        {94,"anniv24dualsword"}, {97,"sfboomerang"}, {105,"y25s3ironfan"},
+        {106,"murasame1"}, {107,"murasame2"}, {108,"murasame3"},
+        {109,"murasame4"}, {110,"murasame5"}, {111,"murasame6"},
+        {121,"dvhammer17th"}, {122,"sfboomerang1"}, {123,"sfboomerang2"},
+        {124,"sfboomerang3"}, {125,"sfboomerang4"}, {126,"sfboomerang6"},
+        {127,"magicknifezf"}, {129,"whipflail"}, {132,"divinespearex"}, {133,"divinespearexle"}
+    };
+    for (const auto& knife : knives)
+        if (knife.index == index) return knife.resource;
+    return nullptr;
+}
+
 // the weapon's line of botassist_weapon_quality.txt, packed (PartLoad), -1 when unknown
 static int PartWeaponPacked(unsigned char* w)
 {
@@ -95,17 +120,25 @@ static int PartWeaponPacked(unsigned char* w)
     auto a = g_partGradeById.find(id);
     if (a != g_partGradeById.end())
         return a->second;
-    auto b = g_partGradeByInGame.find(id);
-    if (b != g_partGradeByInGame.end())
-        return b->second;
-    unsigned char* pev = Readable(w + 4, 4) ? *(unsigned char**)(w + 4) : nullptr;
+    // Training-room weapons can have no inventory item ID. The native
+    // CBaseEntity entvars pointer is at +8, including reconstructed guns.
+    unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
     const char* cls = pev && Readable(pev, 4) ? String(*(int*)pev) : nullptr;
+    if (const char* knife = PartRepairedKnife(w))
+    {
+        auto k = g_partGradeByRes.find(knife);
+        if (k != g_partGradeByRes.end()) return k->second;
+    }
     if (cls && !strncmp(cls, "weapon_", 7))
     {
         auto c = g_partGradeByRes.find(cls + 7);
         if (c != g_partGradeByRes.end())
             return c->second;
     }
+    int ingame = Readable(w + 0xe4, 4) ? F<int>(w, 0xe4) : 0;
+    auto b = g_partGradeByInGame.find(ingame ? ingame : id);
+    if (b != g_partGradeByInGame.end())
+        return b->second;
     return -1;
 }
 
@@ -123,13 +156,53 @@ static bool PartHas(unsigned char* w, int part)
 
 static unsigned char* PartEntityOfHandle(unsigned char* handle)
 {
-    if (!Readable(handle, 4))
-        return nullptr;
-    void* edict = *(void**)handle;
-    if (!edict || !Readable(edict, 8) || !*(int*)((unsigned char*)edict + 4))
-        return nullptr;
-    return (unsigned char*)PrivateOf(edict);
+    return Readable(handle, 8) ? ItemHandle(handle) : nullptr;
 }
+
+// The native TakeDamage morale branch only accepts DMG_BULLET, and skips
+// knife attacks. Apply the same native game-rules bonus to reconstructed
+// damage that would otherwise bypass it; ordinary firearm damage stays native.
+static float CombatMoraleDamage(unsigned char* attackerPev, float damage, int bits)
+{
+    if (!(bits & (2 | 4 | 64 | 0x1000000)) || damage <= 0 || !attackerPev || !Readable(attackerPev + EV_FLAGS, 4) ||
+        !(F<int>(attackerPev, EV_FLAGS) & FL_CLIENT)) return damage;
+    __try
+    {
+        void* edict = F<void*>(attackerPev, EV_CONTAINING_ENTITY);
+        auto player = edict ? (unsigned char*)PrivateOf(edict) : nullptr;
+        if (!player || !Readable(player + 0x2166, 1) || player[0x2166]) return damage;
+        if (bits & 2)
+        {
+            auto weapon = PartEntityOfHandle(player + PL_ACTIVE_HANDLE);
+            if (!weapon || !Readable(weapon + 0xe4, 4)) return damage;
+            auto table = *(void***)weapon;
+            using IsKnife = bool(__fastcall*)(void*, void*);
+            bool knife = F<int>(weapon, 0xe4) == 29;
+            if (!knife && Readable(table + 0x234/4, 4) && table[0x234/4])
+                knife = ((IsKnife)table[0x234/4])(weapon, nullptr) != 0;
+            if (!knife) return damage;
+        }
+        void* rules = *(void**)(0x121cac30 + g_mpDelta);
+        auto table = rules && Readable(rules, 4) ? *(void***)rules : nullptr;
+        if (!table || !Readable(table + 0x298/4, 8)) return damage;
+        using Eligible = bool(__fastcall*)(void*, void*, void*);
+        using Bonus = float(__fastcall*)(void*, void*, void*);
+        if (!table[0x298/4] || !table[0x29c/4] ||
+            !((Eligible)table[0x298/4])(rules, nullptr, player)) return damage;
+        float bonus = ((Bonus)table[0x29c/4])(rules, nullptr, player);
+        if (std::isfinite(bonus) && bonus > 0.f) return damage * (1.f + bonus);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+    return damage;
+}
+
+// A delayed reconstructed projectile can hit after its shooter switches
+// weapons. The active parts still belong to the weapon that fired it.
+struct PartDamageSource { void* player; void* weapon; };
+static thread_local PartDamageSource g_partDamageSource = {};
+static thread_local void* g_partAppliedPlayer = nullptr;
+static thread_local void* g_partBossDamagePlayer = nullptr;
+static thread_local bool g_partRepairCollecting = false;
 
 // the carried weapon with this part (the active one first)
 static unsigned char* PartFindWeapon(unsigned char* player, int part)
@@ -258,74 +331,106 @@ static void PartStackWeaken(unsigned char* begin, int i, float f)
     PartScaleRecord(rec, f);
 }
 
+// Gun Boost and Power Up have the same native damage effect type, but are
+// distinct parts. Only copies of the same part kind should share a stacking
+// penalty when summing repaired-weapon damage.
+static int PartDamageKind(int id)
+{
+    if ((id >= 4001 && id <= 4005) || id == 4601) return 0;
+    if ((id >= 4006 && id <= 4010) || id == 4602) return 1;
+    return 2;
+}
+
+static void PartStackGroup(unsigned char* player, unsigned char* weapon, unsigned char* begin,
+                           const int* indices, int count, int type)
+{
+    if (count < 2) return;
+    int packed[64], originals = 0;
+    for (int n = 0; n < count; ++n)
+    {
+        int i = indices[n];
+        unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)(begin + i * PART_REC_SIZE));
+        packed[n] = w ? PartWeaponPacked(w) : -1;
+        if (packed[n] >= 0 && ((packed[n] >> 8) & 0xff) == 101) ++originals;
+    }
+    static int told = 0;
+    if (originals == count) return;
+    if (originals > 0)
+    {
+        int cut = 0;
+        for (int n = 0; n < count; ++n)
+        {
+            int keep = packed[n] < 0 ? 0 : (packed[n] >> 8) & 0xff;
+            if (keep == 101) continue;
+            int grade = packed[n] < 0 ? 4 : packed[n] & 0xff;
+            float own = keep > 0 ? (keep - 1) / 100.0f : g_partScale[grade >= 0 && grade <= 8 ? grade : 4];
+            if (own > g_partStackAddedKeep)
+            {
+                PartStackWeaken(begin, indices[n], g_partStackAddedKeep / own);
+                ++cut;
+            }
+        }
+        if (told < 12 && cut)
+        {
+            ++told;
+            Log("weapon parts: %d parts of type %d stack, %d original, %d added keep %.0f%%",
+                count, type, originals, cut, g_partStackAddedKeep * 100);
+        }
+        return;
+    }
+    int best = 0;
+    for (int n = 1; n < count; ++n)
+        if (PartStrength(begin + indices[n] * PART_REC_SIZE) > PartStrength(begin + indices[best] * PART_REC_SIZE))
+            best = n;
+    unsigned char* rec = begin + indices[best] * PART_REC_SIZE;
+    int grade = packed[best] < 0 ? -1 : packed[best] & 0xff;
+    float keep = g_partStackKeep[grade >= 0 && grade <= 8 ? grade : 4];
+    if (keep >= 1.0f) return;
+    double before = *(double*)(rec + PART_REC_ARGS);
+    PartStackWeaken(begin, indices[best], keep);
+    if (told < 12)
+    {
+        ++told;
+        Log("weapon parts: %d parts of type %d stack, strongest part %d (grade %d, arg1 %.3f) keeps %.0f%%: %.3f",
+            count, type, *(int*)rec, grade, before, keep*100, *(double*)(rec + PART_REC_ARGS));
+    }
+}
+
 static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned char* begin, int count, int countBefore, void* out, int type)
 {
     if (countBefore != 0 && g_partStack.out == out && g_partStack.type == type)
-        for (int k = 0; k < g_partStack.n; k++) // the same collection, longer now: as it was first
+        for (int k = 0; k < g_partStack.n; k++)
             if (g_partStack.idx[k] < count)
                 memcpy(begin + g_partStack.idx[k] * PART_REC_SIZE + PART_REC_ARGS, g_partStack.orig[k], sizeof(g_partStack.orig[0]));
     g_partStack.out = out;
     g_partStack.type = type;
     g_partStack.n = 0;
-    if (count < 2 || count > 64 || type == PART_SELFDAMAGE)
-        return;
-    // each part's weapon: its quality, and whether it had part slots in the game (its parts keep 100%)
-    int packed[64], originals = 0;
-    for (int i = 0; i < count; i++)
+    if (count < 2 || count > 64 || type == PART_SELFDAMAGE) return;
+
+    int indices[64];
+    if (type == PART_DAMAGE && g_partRepairCollecting)
     {
-        unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)(begin + i * PART_REC_SIZE));
-        packed[i] = w ? PartWeaponPacked(w) : -1;
-        if (packed[i] >= 0 && ((packed[i] >> 8) & 0xff) == 101)
-            originals++;
-    }
-    static int told = 0;
-    if (originals == count)
-        return; // every one on a weapon that always had parts: as the game made them
-    if (originals > 0)
-    {
-        int cut = 0;
-        for (int i = 0; i < count; i++)
+        for (int kind = 0; kind < 3; ++kind)
         {
-            int keep = packed[i] < 0 ? 0 : (packed[i] >> 8) & 0xff;
-            if (keep == 101)
-                continue;
-            // the part already holds its weapon's own % (PartScaleNew): down to PartStackAddedKeep of the whole part
-            int grade = packed[i] < 0 ? 4 : packed[i] & 0xff;
-            float own = keep > 0 ? (keep - 1) / 100.0f : g_partScale[grade >= 0 && grade <= 8 ? grade : 4];
-            if (own > g_partStackAddedKeep)
-                PartStackWeaken(begin, i, g_partStackAddedKeep / own), cut++;
+            int n = 0;
+            for (int i = 0; i < count; ++i)
+                if (PartDamageKind(*(int*)(begin + i * PART_REC_SIZE)) == kind)
+                    indices[n++] = i;
+            PartStackGroup(player, weapon, begin, indices, n, type);
         }
-        if (told < 12 && cut)
-        {
-            told++;
-            Log("weapon parts: %d parts of type %d stack, %d on weapons that always had parts (untouched): the %d on added weapons keep "
-                "%.0f%% of the part", count, type, originals, cut, g_partStackAddedKeep * 100);
-        }
-        return;
     }
-    int best = 0;
-    for (int i = 1; i < count; i++)
-        if (PartStrength(begin + i * PART_REC_SIZE) > PartStrength(begin + best * PART_REC_SIZE))
-            best = i;
-    unsigned char* rec = begin + best * PART_REC_SIZE;
-    int grade = packed[best] < 0 ? -1 : packed[best] & 0xff;
-    float keep = g_partStackKeep[grade >= 0 && grade <= 8 ? grade : 4]; // (unknown: as a gold one)
-    if (keep >= 1.0f)
-        return;
-    double before = *(double*)(rec + PART_REC_ARGS);
-    PartStackWeaken(begin, best, keep);
-    if (told < 12)
+    else
     {
-        told++;
-        Log("weapon parts: %d parts of type %d stack, all on added weapons: the strongest (part %d, weapon grade %d, arg1 %.3f) keeps "
-            "%.0f%%: %.3f", count, type, *(int*)rec, grade, before, keep * 100, *(double*)(rec + PART_REC_ARGS));
+        for (int i = 0; i < count; ++i) indices[i] = i;
+        PartStackGroup(player, weapon, begin, indices, count, type);
     }
 }
 
 static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* out, int type, void* weapon)
 {
     unsigned char* o = (unsigned char*)out;
-    bool track = g_partOn > 0 && o && Readable(o, 12);
+    bool bossControl=player==g_partBossDamagePlayer&&player&&(type==PART_KNOCKBACK||type==PART_FLINCH||type==PART_SLOW);
+    bool track = (g_partOn > 0||bossControl) && o && Readable(o, 12);
     int countBefore = track && *(unsigned char**)o ? (int)((*(unsigned char**)(o + 4) - *(unsigned char**)o) / PART_REC_SIZE) : 0;
     tramp(player, nullptr, out, type, weapon);
     if (!track)
@@ -340,8 +445,16 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
         if (countBefore > count)
             countBefore = 0;
         // (counted, not the old end pointer: a vector that grew moved into new storage)
-        PartScaleNew((unsigned char*)player, o, begin + countBefore * PART_REC_SIZE, (unsigned char*)weapon, passive);
-        PartStackRule((unsigned char*)player, (unsigned char*)weapon, begin, count, countBefore, out, type);
+        if(g_partOn>0){
+            PartScaleNew((unsigned char*)player,o,begin+countBefore*PART_REC_SIZE,(unsigned char*)weapon,passive);
+            PartStackRule((unsigned char*)player,(unsigned char*)weapon,begin,count,countBefore,out,type);
+        }
+        // The second argument of knockback/flinch parts is a damage bonus.
+        // Preserve it while removing the control effect on bosses.
+        if(bossControl)for(int i=0;i<count;++i){
+            auto rec=begin+i*PART_REC_SIZE;auto args=(double*)(rec+PART_REC_ARGS);args[0]=0;
+            if(type==PART_SLOW)args[2]=0;
+        }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -356,12 +469,108 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
 
 static void __fastcall PartActiveHook(void* player, void* edx, void* out, int type, void* weapon)
 {
+    if (type == PART_DAMAGE && player == g_partAppliedPlayer) return;
+    if (g_partDamageSource.player == player && g_partDamageSource.weapon)
+        weapon = g_partDamageSource.weapon;
     PartCollect(g_partActiveTramp, false, player, out, type, weapon);
 }
 
 static void __fastcall PartPassiveHook(void* player, void* edx, void* out, int type, void* weapon)
 {
+    if (type == PART_DAMAGE && player == g_partAppliedPlayer) return;
+    if (weapon && g_partDamageSource.player == player && g_partDamageSource.weapon)
+        weapon = g_partDamageSource.weapon;
     PartCollect(g_partPassiveTramp, true, player, out, type, weapon);
+}
+
+// Reconstructed skills and native attacks of repaired families share the
+// normal damage-part sum. Use the game's own collector: Gun Boost is active,
+// Power Up is passive, and the existing grade/stack rules still apply.
+static bool PartRepairedWeapon(unsigned char* weapon)
+{
+    if (!weapon || !Readable(weapon + WPN_ITEM_ID, 4)) return false;
+    auto pev = F<unsigned char*>(weapon, 8);
+    const char* cls = pev && Readable(pev, 4) ? String(F<int>(pev,0)) : nullptr;
+    if (PartRepairedKnife(weapon)) return true;
+    // Exact native weapon vtables used by the repair predicates.
+    static const DWORD tables[] = {
+        0x11932190, 0x11931d6c, 0x1190ac3c, 0x11909a78, 0x1190a8ec,
+        0x11909dc8, 0x1190a59c, 0x1190a118, 0x11875a6c, 0x11875390,
+        0x1187677c, 0x118763e4, 0x1181ee30, 0x1181f178, 0x118a28ac,
+        0x118a2564, 0x118a5ec8, 0x118a5b58, 0x118a69a4, 0x118a665c,
+        0x1192dcec, 0x1192e034, 0x1187f470, 0x1187f004, 0x11834aa4,
+        0x11834738, 0x118a3e3c, 0x118a3a30, 0x118a4a08, 0x118a4674,
+        0x118770e0, 0x11876d6c, 0x11934de4, 0x11935208, 0x11816848,
+        0x11816414, 0x119306e0, 0x119302ac, 0x11933a24, 0x119336dc,
+        0x11813358, 0x11813010
+    };
+    for (DWORD table : tables)
+        if (*(DWORD*)weapon == table + g_mpDelta) return true;
+    auto res = g_partResourceById.find(F<int>(weapon,WPN_ITEM_ID));
+    const char* family = res != g_partResourceById.end() ? res->second.c_str() :
+        cls && !strncmp(cls,"weapon_",7) ? cls+7 : nullptr;
+    if (!family) return false;
+    static const char* names[] = {
+        "accelerator", "anniv24dualsword", "asusas12", "backfliphg", "beamgun",
+        "bisonfox", "burstdischarge", "chainmg", "coindart", "destroyer",
+        "dgaxe", "divinespear", "divinetitanex", "dvhammer", "forgesword",
+        "frostbite", "gnomepistol", "halogunex", "hammerdesert", "hdaggerb",
+        "huntgrenade", "ignitemg", "ignitebomb", "janus1", "jumpspirit",
+        "katanad", "lightningmg36", "lightningsg", "lightningsmg", "linkattacksg",
+        "leapstrikegun", "m3dragonex", "magicknife", "murasame", "satellitemg",
+        "sfboomerang", "sgdrillvortex", "shiftexpar", "soulreaper", "speargun",
+        "transformgun", "tyrantmace", "whipflail", "wolfpack", "y23s2buffaug",
+        "y23s3buffm249", "y23s3katanad", "y24s1laserminigun", "y24s2usas12",
+        "y24s3p90", "y25s1runeblade", "y25s2hk121", "y25s3ironfan", "y25s3sflaser",
+        "y25s4uts15", "y26s1m32"
+    };
+    for (const char* name : names)
+        if (!strncmp(family, name, strlen(name))) return true;
+    return false;
+}
+
+static float PartRepairDamage(void* attacker, void* inflictor, float damage, int bits,
+                              bool reconstructed, void** appliedPlayer)
+{
+    *appliedPlayer = nullptr;
+    if (!g_partActiveTramp || g_partActiveTramp == (PartCollectFn)1 || !g_partPassiveTramp ||
+        damage <= 0 || !(bits & (2 | 4 | 64 | 0x1000000)) || !attacker) return damage;
+    __try
+    {
+        auto av = (unsigned char*)attacker;
+        if (!Readable(av + EV_FLAGS, 4) || !(F<int>(av, EV_FLAGS) & FL_CLIENT)) return damage;
+        auto player = (unsigned char*)PrivateOf(F<void*>(av,EV_CONTAINING_ENTITY));
+        if (!player || !Readable(player + 0x3460, 1) || player[0x2166] || player[0x3460] ||
+            player == g_partAppliedPlayer) return damage;
+        auto weapon = g_partDamageSource.player == player && g_partDamageSource.weapon ?
+            (unsigned char*)g_partDamageSource.weapon : PartEntityOfHandle(player + PL_ACTIVE_HANDLE);
+        if (!reconstructed && g_partDamageSource.player != player && !PartRepairedWeapon(weapon)) return damage;
+
+        // For reconstructed hits the inflictor is the player, and the active
+        // collector receives the firing weapon from PartDamageSource.
+        // Native projectiles retain the engine's own inflictor-based lookup.
+        typedef double(__fastcall* PartSum)(void*, void*, int, int, void*);
+        double bonus = 0;
+        bool previousCollecting = g_partRepairCollecting;
+        g_partRepairCollecting = true;
+        __try {
+            bonus = ((PartSum)(0x114b95f0 + g_mpDelta))(player, nullptr, PART_DAMAGE, 0,
+                reconstructed || g_partDamageSource.player == player ? attacker : inflictor);
+        } __finally { g_partRepairCollecting = previousCollecting; }
+        if (!std::isfinite(bonus) || bonus <= 0) return damage;
+        *appliedPlayer = player;
+        float applied = damage * (1.f + (float)bonus);
+        static int reports = 0;
+        if (reports++ < 120)
+        {
+            auto pev = weapon && Readable(weapon + 8, 4) ? F<unsigned char*>(weapon,8) : nullptr;
+            const char* cls = pev && Readable(pev,4) ? String(F<int>(pev,0)) : nullptr;
+            Log("weapon parts: repaired %s damage %.2f -> %.2f (Gun Boost + Power Up %.3f%%)",
+                cls ? cls : "skill", damage, applied, bonus * 100.0);
+        }
+        return applied;
+    }
+    __except(EXCEPTION_EXECUTE_HANDLER) { return damage; }
 }
 
 static void PartInstallHooks()

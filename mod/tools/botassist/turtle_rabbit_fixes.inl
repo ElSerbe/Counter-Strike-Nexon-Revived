@@ -36,7 +36,7 @@ static void TrHit(void* w,void* owner,bool reload)
         if(reload){
             if(!RvInRadius(enemy,origin,radius)||!TmInSwing(eye,aim,Center(enemy),radius+Len(eye-origin),SfProp(w,952,360)))return;
         }else if(!TrInFront(eye,aim,Center(enemy),radius,SfProp(w,1736,40),SfProp(w,1792,40)))return;
-        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage);
+        DhBlood(enemy,owner,damage);FvDeal(enemy,owner,damage,false,w);
         if(!Alive(enemy))return;
         if(reload){
             float xy=CoopMode()?SfProp(w,1456,145):(ZombieMode(GameMode())||GameMode()==MODE_TRAINING)?SfProp(w,1344,600):0;

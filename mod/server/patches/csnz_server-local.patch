@@ -168,7 +168,7 @@ index c9e37eb..08cde83 100644
  		{
  			Load(pPath, pLabelParams, pSeparatorParams, pConverterParams, pLineReaderParams);
 diff --git a/src/definitions.h b/src/definitions.h
-index e96eb5f..31a3a44 100644
+index e96eb5f..0b2e9d0 100644
 --- a/src/definitions.h
 +++ b/src/definitions.h
 @@ -6,6 +6,8 @@
@@ -242,7 +242,18 @@ index e96eb5f..31a3a44 100644
  	std::vector<CUserLoadout> loadouts;
  	std::vector<CUserBuyMenu> buyMenu;
  };
-@@ -835,6 +861,8 @@ enum RoomStatus
+@@ -585,8 +611,9 @@ struct GameMatch_KillEvent
+ 	int gunID;
+ 	int killerTeam;
+ 	int victimUserID;
++	int victimGunID; // the weapon they held
+ 	int victimTeam;
+-	int victimKillType;
++	int victimKillType = 0; // the game doesn't send it
+ 	float killerPos[3];
+ 	float victimPos[3];
+ };
+@@ -835,6 +862,8 @@ enum RoomStatus
  #define	UFLAG_LOW_EXP				(1<<5)
  #define	UFLAG_LOW_CASH				(1<<6)
  #define	UFLAG_LOW_POINTS			(1<<7)
@@ -251,7 +262,7 @@ index e96eb5f..31a3a44 100644
  #define	UFLAG_LOW_STAT				(1<<8)
  #define UFLAG_LOW_LOCATION			(1<<9)
  #define	UFLAG_LOW_CASH2				(1<<10)
-@@ -1390,6 +1418,7 @@ enum UMsgReceiveType
+@@ -1390,6 +1419,7 @@ enum UMsgReceiveType
  	PartyChat = 5,
  	ServerYellChat = 6,
  	RewardSelect = 67,
@@ -259,7 +270,7 @@ index e96eb5f..31a3a44 100644
  };
  
  enum UMsgWhisperType
-@@ -1441,6 +1470,71 @@ enum UserSurveyAnswerResult
+@@ -1441,6 +1471,71 @@ enum UserSurveyAnswerResult
  	ANSWER_DB_ERROR,
  };
  
@@ -331,7 +342,7 @@ index e96eb5f..31a3a44 100644
  // ROOM LOW FLAGS
  #define	ROOM_LOW_ROOMNAME				(1<<0)
  #define	ROOM_LOW_UNK					(1<<1)
-@@ -1720,6 +1814,7 @@ struct RandomWeapon
+@@ -1720,6 +1815,7 @@ struct RandomWeapon
  };
  
  // Studio mode flags
@@ -575,10 +586,10 @@ index e2e0a48..1cf6e1b 100644
  	virtual IUser* AddUser(IExtendedSocket* socket, int userID, const std::string& userName) = 0;
 diff --git a/src/interface/iwarbondmanager.h b/src/interface/iwarbondmanager.h
 new file mode 100644
-index 0000000..ac1fbdd
+index 0000000..9ad1a29
 --- /dev/null
 +++ b/src/interface/iwarbondmanager.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,22 @@
 +#pragma once
 +
 +#include "imanager.h"
@@ -597,9 +608,7 @@ index 0000000..ac1fbdd
 +	// medals for a finished match (also advances the player's orders and challenges); returns the medals earned by
 +	// the match itself
 +	virtual int OnMatchResult(IUser* user, int gameMode, int kills, int headshots, bool won, bool topPlayer, int roundWins = 0) = 0;
-+	// headshots among a match's kills, by kill type (victimKillType of the host's kill events), see Telemetry in
 +	// Data/Warbonds.json
-+	virtual int CountHeadshots(const std::map<int, int>& killTypes) = 0;
 +	// medals for levelling up (LevelUpPerLevel x each new level)
 +	virtual void OnLevelUp(IUser* user, int oldLevel, int newLevel) = 0;
 +};
@@ -2691,7 +2700,7 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..d39acd1
+index 0000000..33bd16c
 --- /dev/null
 +++ b/src/manager/crafting.cpp
 @@ -0,0 +1,1378 @@
@@ -3903,7 +3912,6 @@ index 0000000..d39acd1
 +		int before = polish;
 +		polish += 1 << (4 * attr);
 +		SetAscend(user->GetID(), weapon, 0, polish);
-+		Resend(user, weapon);
 +		Logger().Info("Weapon Ascend: user %d polished %d: attribute %d, %08x -> %08x\n", user->GetID(), weapon.m_nItemID, attr, before, polish);
 +		CSendPacket* reply = g_PacketManager.CreatePacket(socket, PacketId::Item);
 +		reply->BuildHeader();
@@ -3912,6 +3920,7 @@ index 0000000..d39acd1
 +		reply->WriteUInt32(before);
 +		reply->WriteUInt32(polish);
 +		socket->Send(reply);
++		Resend(user, weapon);
 +		return;
 +	}
 +	fail("unknown request");
@@ -8395,7 +8404,7 @@ index 0000000..d465b24
 +	int Spent(int userID);
 +}
 diff --git a/src/manager/hostmanager.cpp b/src/manager/hostmanager.cpp
-index 24d1ccc..80ce2bf 100644
+index 24d1ccc..0e64104 100644
 --- a/src/manager/hostmanager.cpp
 +++ b/src/manager/hostmanager.cpp
 @@ -1,10 +1,12 @@
@@ -8541,7 +8550,19 @@ index 24d1ccc..80ce2bf 100644
  		// send zbs addon info
  		if (destRoom->GetSettings()->gameModeId == 15)
  		{
-@@ -481,6 +527,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+@@ -343,8 +389,10 @@ bool CHostManager::OnKillEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
+ 	killEvent.gunID = msg->ReadInt16();
+ 	killEvent.killerTeam = msg->ReadInt8();
+ 	killEvent.victimUserID = msg->ReadInt32();
++	// offline build: the weapon the victim held (an item ID), then their team. Read the other way round (int8, int16)
++	// they gave a team and a "kill type" at random, and the headshots were counted from them (#277)
++	killEvent.victimGunID = msg->ReadInt16();
+ 	killEvent.victimTeam = msg->ReadInt8();
+-	killEvent.victimKillType = msg->ReadInt16();
+ 	killEvent.killerPos[0] = msg->ReadFloat();
+ 	killEvent.killerPos[1] = msg->ReadFloat();
+ 	killEvent.killerPos[2] = msg->ReadFloat();
+@@ -481,6 +529,10 @@ bool CHostManager::OnGameEvent(CReceivePacket* msg, IRoom* room, CGameMatch* gam
  		//Logger().Info(LOG_INTERNAL, CON_WARNING, OBFUSCATE("[User '%s'] Game event - dropbox: userID: %d, rewardID: %d\n"), user->GetLogName(), userID, rewardID);
  		gameMatch->OnDropBoxPickup(destUser, rewardID);
  	}
@@ -8552,7 +8573,7 @@ index 24d1ccc..80ce2bf 100644
  	else if (type == 35) // round restart
  	{
  	}
-@@ -575,10 +625,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -575,10 +627,65 @@ bool CHostManager::OnUserSpawn(CReceivePacket* msg, IExtendedSocket* socket)
  	return true;
  }
  
@@ -10143,10 +10164,10 @@ index 3774259..0b28e49 100644
  	ItemBox* GetItemBoxByItemId(int itemId);
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
-index 0000000..57fd116
+index 0000000..451b833
 --- /dev/null
 +++ b/src/manager/medalmanager.cpp
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,598 @@
 +#include "medalmanager.h"
 +#include "honorshop.h"
 +#include "warbondmanager.h"
@@ -10299,9 +10320,6 @@ index 0000000..57fd116
 +void CMedalManager::OnKill(CGameMatchUserStat* stat, CGameMatch* match, const GameMatch_KillEvent& ev)
 +{
 +	auto& c = stat->m_Counters;
-+	// victimKillType: the killer's side in the high byte (0x100 / 0x200), flags in the low one (1: headshot)
-+	if (ev.victimKillType & 1)
-+		c["Headshots"]++;
 +	if (ev.victimUserID == 0)
 +		c["BotKills"]++;
 +	if (ev.gunID > 0 && g_pItemTable->GetRowIdx(to_string(ev.gunID)) >= 0)
@@ -11953,7 +11971,7 @@ index 0000000..4de865d
 +	void OnMatchEnd(IUser* user, int gameMode, int mapID, int difficulty, bool won, int place, int kills);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..f268965 100644
+index 0defb02..f4fa043 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,19 @@
@@ -12786,7 +12804,22 @@ index 0defb02..f268965 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3636,6 +4107,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3615,8 +4086,12 @@ void CPacketManager::SendHostUserInventory(IExtendedSocket* socket, int userId,
+ 			msg->WriteUInt8(1);
+ 			msg->WriteUInt16(item.m_nPartSlot2);
+ 		}
+-		
+-		msg->WriteUInt32(0);
++
++		// Match inventory uses the same packed polishing levels as the lobby.
++		// Resolve the item owner, not the host that receives this packet.
++		int ascendExp = 0, polish = 0;
++		Crafting::AscendValues(userId, item, ascendExp, polish);
++		msg->WriteUInt32(polish);
+ 	}
+ 
+ 	socket->Send(msg);
+@@ -3636,6 +4111,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -12812,7 +12845,7 @@ index 0defb02..f268965 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +4152,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4156,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -12821,15 +12854,15 @@ index 0defb02..f268965 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6562,93 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6566,90 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
 +	msg->WriteUInt8(0); // read by the client too (Packet_Title type 0: u16 title, u8), passed to its listeners
- 
- 	socket->Send(msg);
- }
- 
++
++	socket->Send(msg);
++}
++
 +// offline build: the medals as the client's honor quests (hw.dll Packet_Quest type 1, the full quest list): they are
 +// what My Info's Medals tab shows, with a gauge per requirement. Quest ID = 2000 + title ID.
 +void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints, float completion)
@@ -12877,7 +12910,7 @@ index 0defb02..f268965 100644
 +
 +	socket->Send(msg);
 +}
-+
+ 
 +// offline build: the game's Steam achievements (hw.dll Packet_Steam, id 192, calls ISteamUserStats). Type 0: stats
 +// (SetStat, optionally IndicateAchievementProgress); type 1: achievements (SetAchievement), then StoreStats.
 +// Only for clients started through Steam: the game has no ISteamUserStats otherwise.
@@ -12909,13 +12942,10 @@ index 0defb02..f268965 100644
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
-+	socket->Send(msg);
-+}
-+
- void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
- {
- 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
-@@ -6186,9 +6759,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
+ 	socket->Send(msg);
+ }
+ 
+@@ -6186,9 +6763,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -21436,10 +21466,10 @@ index c7d2bdb..2c9fbfe 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..4cb8228
+index 0000000..5b34bc4
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1783 @@
+@@ -0,0 +1,1800 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -21546,7 +21576,6 @@ index 0000000..4cb8228
 +		m_Medals.levelUpPerLevel = medals.value("LevelUpPerLevel", 3);
 +		m_Medals.cheatPenalty = min(100, max(0, medals.value("CheatPenalty", 60)));
 +		json telemetry = cfg.value("Telemetry", json::object());
-+		m_Medals.headshotKillType = telemetry.value("HeadshotKillType", -1);
 +		m_Medals.logKills = telemetry.value("LogKills", true);
 +
 +		m_Orders.clear();
@@ -21643,6 +21672,22 @@ index 0000000..4cb8228
 +bool ClipboardGet(std::string& text);
 +
 +// runs with g_ServerCriticalSection held; leaves it
++// offline build: the guns only people get, which the weapon filters list too (export_bot_catalog.py, PEOPLE_GUNS): the AI
++// players don't take them from a filter (#281)
++static bool PeopleOnly(int id)
++{
++	return id == 679 || id == 680;
++}
++
++static json ForBots(const json& ids)
++{
++	json out = json::array();
++	for (auto& v : ids)
++		if (!v.is_number_integer() || !PeopleOnly(v.get<int>()))
++			out.push_back(v);
++	return out;
++}
++
 +WebResponse CWarbondManager::HandleApiRequest(const WebRequest& req)
 +{
 +	WebResponse resp;
@@ -21666,8 +21711,8 @@ index 0000000..4cb8228
 +			for (auto& p : presets)
 +				if (b.preset && p.value("id", 0) == b.preset)
 +				{
-+					bot["allowPrimary"] = p.value("primary", json::array());
-+					bot["allowSecondary"] = p.value("secondary", json::array());
++					bot["allowPrimary"] = ForBots(p.value("primary", json::array()));
++					bot["allowSecondary"] = ForBots(p.value("secondary", json::array()));
 +					bot["allowMelee"] = p.value("melee", json::array());
 +					bot["allowCharacter"] = p.value("character", json::array());
 +				}
@@ -21878,6 +21923,15 @@ index 0000000..4cb8228
 +		// every mode: {"first":"<name>"}, the person with the most kills, the AI players counted
 +		if (match && body.is_object() && body.contains("first") && body["first"].is_string())
 +			match->m_strFirst = body["first"].get<string>();
++		// every mode: {"number":K,"headshots":{"<name>":N}} (CGameMatch::OnHeadshots)
++		if (match && body.is_object() && body.contains("headshots") && body["headshots"].is_object())
++		{
++			std::map<std::string, int> counts;
++			for (auto& h : body["headshots"].items())
++				if (h.value().is_number_integer() && h.value() >= 0 && h.value() < 100000)
++					counts[h.key()] = h.value().get<int>();
++			match->OnHeadshots(body.value("number", 0), counts);
++		}
 +		result = { { "ok", match != NULL } };
 +	}
 +	else if (req.method == "POST" && req.path == "/api/bomb")
@@ -22367,7 +22421,7 @@ index 0000000..4cb8228
 +					c = (char)tolower((unsigned char)c);
 +				bool tool = res == "knife" || res.find("toolbox") != string::npos || res.find("firstaid") != string::npos;
 +				tool = tool || res == "nightvision" || res == "kevlar" || res == "kevlar_helmet" || res == "defuser"; // (gear, not weapons)
-+				for (const char* p : { "vxl", "zhe", "standalone", "zsh_", "zbs", "monkeywpnset", "hand", "dummy" })
++				for (const char* p : { "vxl", "zhe", "standalone", "zsh_", "zbs", "hand", "dummy" })
 +					tool = tool || res.compare(0, strlen(p), p) == 0;
 +				if (!tool)
 +					banned.insert(atoi(id.c_str()));
@@ -22385,7 +22439,8 @@ index 0000000..4cb8228
 +			if (!banned.count(id))
 +			{
 +				left = true;
-+				out[s == 0 ? "allowPrimary" : s == 1 ? "allowSecondary" : "allowMelee"].push_back(id);
++				if (!PeopleOnly(id))
++					out[s == 0 ? "allowPrimary" : s == 1 ? "allowSecondary" : "allowMelee"].push_back(id);
 +			}
 +		if (!left)
 +			none |= 1 << s;
@@ -23104,14 +23159,6 @@ index 0000000..4cb8228
 +	}
 +}
 +
-+int CWarbondManager::CountHeadshots(const map<int, int>& killTypes)
-+{
-+	if (m_Medals.headshotKillType < 0)
-+		return 0;
-+	auto it = killTypes.find(m_Medals.headshotKillType);
-+	return it != killTypes.end() ? it->second : 0;
-+}
-+
 +bool CWarbondManager::IsScenarioMode(int gameMode) const
 +{
 +	return find(m_Medals.scenarioModes.begin(), m_Medals.scenarioModes.end(), gameMode) != m_Medals.scenarioModes.end();
@@ -23225,10 +23272,10 @@ index 0000000..4cb8228
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..d845548
+index 0000000..1885806
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,146 @@
+@@ -0,0 +1,144 @@
 +#pragma once
 +
 +#include <string>
@@ -23296,7 +23343,6 @@ index 0000000..d845548
 +	float matchMultiplier = 1.0f; // a finished match's medals (match + win + kills) times this
 +	int maxKillMedals = 0; // 0: no limit
 +	int levelUpPerLevel = 3; // medals for reaching level N: N x this
-+	int headshotKillType = -1; // victimKillType value meaning a headshot (-1: unknown yet, see the telemetry log)
 +	bool logKills = true; // telemetry: log every kill event and each player's match summary
 +	int cheatPenalty = 60; // % of a match's medals (match, orders, level-ups) lost when sv_cheats was on in it
 +};
@@ -23311,7 +23357,6 @@ index 0000000..d845548
 +
 +	virtual int OnMatchResult(IUser* user, int gameMode, int kills, int headshots, bool won, bool topPlayer, int roundWins = 0);
 +	bool IsScenarioMode(int gameMode) const;
-+	virtual int CountHeadshots(const std::map<int, int>& killTypes);
 +	// the orders' progress from a match's events (Matches, Wins, Kills, Headshots...); also for a player leaving early
 +	void AdvanceOrders(IUser* user, int gameMode, const std::map<std::string, int>& events);
 +	bool LogKills() const { return m_Medals.logKills; }
@@ -24799,7 +24844,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..e19f408 100644
+index 65418d8..371b161 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -24867,9 +24912,9 @@ index 65418d8..e19f408 100644
 +		// and their orders get those kills too (not the match or a win): they counted only at the end of the match, so a
 +		// player who left before it (a guest going home from another PC's room, say) got nothing for them (the user,
 +		// 2026-11-27: "none of my missions moved")
-+		if (user && (stat->m_nKills > 0 || !stat->m_KillTypes.empty() || stat->m_nRoundWins > 0))
++		if (user && (stat->m_nKills > 0 || stat->m_nRoundWins > 0))
 +		{
-+			int headshots = g_WarbondManager.CountHeadshots(stat->m_KillTypes);
++			int headshots = stat->m_nHeadshots;
 +			Logger().Info("CGameMatch: user %d left before the end: orders get %d kills, %d headshots\n", user->GetID(),
 +				stat->m_nKills, headshots);
 +			g_WarbondManager.AdvanceOrders(user, m_nGameMode, { { "Kills", stat->m_nKills }, { "Headshots", headshots },
@@ -24887,7 +24932,41 @@ index 65418d8..e19f408 100644
  	}
  }
  
-@@ -290,9 +329,26 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -284,15 +323,59 @@ void CGameMatch::OnUpdateDeathCounter(IUser* user, int deaths)
+ 	}
+ }
+ 
++// offline build: {"number":K,"headshots":{"<name>":N}} from botassist (the host's game), each person's headshot kills since the map
++// started: the kill events don't say which kill was one. The report grows and is sent again whole, so one lost post or a
++// player whose statistics began later costs nothing; a smaller number is a map that started again.
++void CGameMatch::OnHeadshots(int number, const std::map<std::string, int>& counts)
++{
++	if (number <= m_nHeadshotsNumber) // one that came late
++		return;
++	m_nHeadshotsNumber = number;
++	for (auto& c : counts)
++	{
++		int& seen = m_HeadshotsSeen[c.first];
++		int more = c.second >= seen ? c.second - seen : c.second;
++		if (more <= 0)
++			continue;
++		for (auto stat : m_UserStats)
++			if (stat->m_pUser && stat->m_pUser->GetCharacter(UFLAG_LOW_GAMENAME).gameName == c.first)
++			{
++				seen = c.second;
++				if (!Endless()) // (nothing is given there, see OnKillEvent)
++				{
++					stat->m_nHeadshots += more;
++					stat->m_Counters["Headshots"] += more;
++				}
++				break;
++			}
++	}
++}
++
+ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+ {
+ 	CGameMatchUserStat* stat = GetGameUserStat(user);
  	if (!stat)
  		return;
  
@@ -24904,17 +24983,16 @@ index 65418d8..e19f408 100644
  	if (killEvent.killerUserID != killEvent.victimUserID)
 +	{
  		stat->IncrementKillCount();
-+		stat->m_KillTypes[killEvent.victimKillType]++;
 +		g_MedalManager.OnKill(stat, this, killEvent);
 +		Family::OnKill(stat, killEvent.gunID); // the weapon kinds of the Family achievements
 +	}
 +	if (g_WarbondManager.LogKills())
-+		Logger().Info("KillEvent: killer %d (team %d) gun %d -> victim %d (team %d), killType %d, kills now %d\n", killEvent.killerUserID, killEvent.killerTeam,
-+			killEvent.gunID, killEvent.victimUserID, killEvent.victimTeam, killEvent.victimKillType, stat->m_nKills);
++		Logger().Info("KillEvent: killer %d (team %d) gun %d -> victim %d (team %d, gun %d), kills now %d\n", killEvent.killerUserID, killEvent.killerTeam,
++			killEvent.gunID, killEvent.victimUserID, killEvent.victimTeam, killEvent.victimGunID, stat->m_nKills);
  
  	g_QuestManager.OnKillEvent(stat, this, killEvent);
  
-@@ -315,23 +371,79 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
+@@ -315,23 +398,79 @@ void CGameMatch::OnKillEvent(IUser* user, GameMatch_KillEvent& killEvent)
  	character.flag = EXT_UFLAG_KILLSTOGETGACHAPONITEM;
  	g_UserDatabase.GetCharacterExtended(user->GetID(), character);
  
@@ -25004,7 +25082,7 @@ index 65418d8..e19f408 100644
  void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  {
  	m_nCtWinCount = ctWinCount;
-@@ -340,6 +452,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
+@@ -340,6 +479,89 @@ void CGameMatch::OnUpdateWinCounter(int ctWinCount, int tWinCount)
  	//UpdateRoundWinCount(ctWinCount, tWinCount);
  }
  
@@ -25094,7 +25172,7 @@ index 65418d8..e19f408 100644
  void CGameMatch::OnUpdateClass(IUser* user, int classItemID)
  {
  	CGameMatchUserStat* stat = GetGameUserStat(user);
-@@ -356,7 +551,12 @@ void CGameMatch::OnBombExplode(IUser* user)
+@@ -356,7 +578,12 @@ void CGameMatch::OnBombExplode(IUser* user)
  	if (!stat)
  		return;
  
@@ -25108,7 +25186,7 @@ index 65418d8..e19f408 100644
  }
  
  void CGameMatch::OnBombDefuse(IUser* user)
-@@ -365,7 +565,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
+@@ -365,7 +592,14 @@ void CGameMatch::OnBombDefuse(IUser* user)
  	if (!stat)
  		return;
  
@@ -25124,7 +25202,7 @@ index 65418d8..e19f408 100644
  }
  
  void CGameMatch::OnHostageEscape(IUser* user)
-@@ -374,7 +581,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
+@@ -374,7 +608,9 @@ void CGameMatch::OnHostageEscape(IUser* user)
  	if (!stat)
  		return;
  
@@ -25135,7 +25213,7 @@ index 65418d8..e19f408 100644
  }
  
  void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
-@@ -383,14 +592,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
+@@ -383,14 +619,45 @@ void CGameMatch::OnMonsterKill(IUser* user, int monsterType)
  	if (!stat)
  		return;	
  
@@ -25181,7 +25259,7 @@ index 65418d8..e19f408 100644
  
  #ifndef PUBLIC_RELEASE
  	if (m_nGameMode != 15 && m_nGameMode != 17 && m_nGameMode != 26 && m_nGameMode != 28)
-@@ -405,9 +645,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
+@@ -405,9 +672,68 @@ void CGameMatch::OnDropBoxPickup(IUser* user, int rewardID)
  		return;
  	}
  #endif	
@@ -25252,7 +25330,7 @@ index 65418d8..e19f408 100644
  }
  
  void CGameMatch::OnMosquitoKill(IUser* user)
-@@ -428,12 +727,104 @@ void CGameMatch::OnKiteKill(IUser* user)
+@@ -428,12 +754,104 @@ void CGameMatch::OnKiteKill(IUser* user)
  	g_QuestManager.OnKiteKill(stat, this);
  }
  
@@ -25357,7 +25435,7 @@ index 65418d8..e19f408 100644
  }
  
  int CGameMatch::GetExpCoefficient()
-@@ -532,7 +923,6 @@ void CGameMatch::CalculateGameResult()
+@@ -532,7 +950,6 @@ void CGameMatch::CalculateGameResult()
  	CalculateFirstPlace();
  
  	int expCoef = GetExpCoefficient();
@@ -25365,7 +25443,7 @@ index 65418d8..e19f408 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -540,9 +930,37 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +957,33 @@ void CGameMatch::CalculateGameResult()
  
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
@@ -25384,13 +25462,9 @@ index 65418d8..e19f408 100644
 +		// m_UserStats is sorted by CalculateFirstPlace
 +		bool topPlayer = (m_UserStats.size() > 1 && stat == m_UserStats.front()) ||
 +			(user && !m_strFirst.empty() && user->GetCharacter(UFLAG_LOW_GAMENAME).gameName == m_strFirst);
-+		stat->m_nHeadshots = g_WarbondManager.CountHeadshots(stat->m_KillTypes);
 +		if (g_WarbondManager.LogKills())
 +		{
-+			string types;
-+			for (auto& kt : stat->m_KillTypes)
-+				types += va("%d:%d ", kt.first, kt.second);
-+			Logger().Info("KillTypes: user %d -> %s\n", user->GetID(), types.c_str());
++			Logger().Info("Headshots: user %d -> %d\n", user->GetID(), stat->m_nHeadshots);
 +		}
 +		int matchKills = stat->m_nKills;
 +		if (g_WarbondManager.IsScenarioMode(m_nGameMode))
@@ -25406,7 +25480,7 @@ index 65418d8..e19f408 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1019,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,10 +1042,37 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -25444,7 +25518,7 @@ index 65418d8..e19f408 100644
  		if (stat->m_nPointsEarned > 9999)
  		{
  			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1068,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1091,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -25463,16 +25537,15 @@ index 65418d8..e19f408 100644
  }
  
 diff --git a/src/room/gamematch.h b/src/room/gamematch.h
-index 68a4dc7..919ee3b 100644
+index 68a4dc7..6876e90 100644
 --- a/src/room/gamematch.h
 +++ b/src/room/gamematch.h
-@@ -57,6 +57,29 @@ public:
+@@ -57,6 +57,28 @@ public:
  
  	// zbs
  	int m_nRank;
 +
-+	// offline build: kills by victimKillType (telemetry, headshots) and headshots in this match
-+	std::map<int, int> m_KillTypes;
++	// offline build: headshots in this match (CGameMatch::OnHeadshots)
 +	int m_nHeadshots;
 +	// offline build: statistics of this match for the profile and medals (CMedalManager), saved once
 +	std::map<std::string, long long> m_Counters;
@@ -25496,7 +25569,7 @@ index 68a4dc7..919ee3b 100644
  };
  
  class CGameMatch
-@@ -67,7 +90,9 @@ public:
+@@ -67,7 +89,9 @@ public:
  
  	void Connect(IUser* user);
  	void Disconnect(IUser* user);
@@ -25506,7 +25579,7 @@ index 68a4dc7..919ee3b 100644
  
  	// ingame events
  	void OnUpdateScore(IUser* user, int score);
-@@ -82,6 +107,7 @@ public:
+@@ -82,6 +106,7 @@ public:
  	void OnHostageEscape(IUser* user);
  	void OnMonsterKill(IUser* user, int monsterType);
  	void OnDropBoxPickup(IUser* user, int rewardID);
@@ -25514,7 +25587,7 @@ index 68a4dc7..919ee3b 100644
  	void OnMosquitoKill(IUser* user);
  	void OnKiteKill(IUser* user);
  
-@@ -91,6 +117,7 @@ public:
+@@ -91,6 +116,7 @@ public:
  	void SetSaveData(const std::vector<unsigned char>& saveData);
  	std::vector<unsigned char>& GetSaveData();
  	void OnHostChanged(IUser* newHost);
@@ -25522,7 +25595,7 @@ index 68a4dc7..919ee3b 100644
  	void CalculateFirstPlace();
  	void CalculateGameResult();
  	void ApplyGameResult();
-@@ -102,6 +129,31 @@ public:
+@@ -102,6 +128,33 @@ public:
  
  	int m_nGameMode;
  	int m_nMapID;
@@ -25534,6 +25607,7 @@ index 68a4dc7..919ee3b 100644
 +	void OnTeamScore(int ct, int t);
 +	// each person's side in the game now: the sides swap halfway in some modes, the room's teams don't (#238)
 +	void OnPeopleTeams(const std::map<std::string, int>& teams) { m_PeopleTeams = teams; }
++	void OnHeadshots(int number, const std::map<std::string, int>& counts);
 +	std::map<std::string, int> m_PeopleTeams;
 +	int m_nScoreCt = 0, m_nScoreT = 0;
 +	bool m_bScoreReported = false;
@@ -25544,6 +25618,7 @@ index 68a4dc7..919ee3b 100644
 +	std::string m_strLeader;
 +	// offline build: the person first of the match, the AI players counted ("" one of them), botassist.asi, {"first"} (#267)
 +	std::string m_strFirst;
++	std::map<std::string, int> m_HeadshotsSeen; int m_nHeadshotsNumber = 0; // the last report, by name (OnHeadshots)
 +	bool m_bLeaderReported = false;
 +	// offline build: a bomb planted or defused by a person (botassist.asi, POST /api/bomb): planting counted only when the
 +	// bomb went off, so a planted bomb that was defused didn't count for "plant or defuse" orders and missions

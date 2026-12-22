@@ -376,6 +376,28 @@ static void SafeUmAfterDamage(void* victim,void* attacker,float before);
 
 static float SafeGncBeforeDamage(void* victim,float damage);
 
+// Calculate the damage part bonus before entering the game's damage callback.
+// The two native collectors skip only damage records during this one hit, so
+// the same bonuses cannot be applied twice. Other part effects stay native.
+static int PartRepairTakeDamage(TakeDamageFn fn, void* self, void* edx, void* inflictor,
+                                void* attacker, float damage, int bits, int extra)
+{
+    void* applied = nullptr;
+    damage = PartRepairDamage(attacker, inflictor, damage, bits, g_fvApplying, &applied);
+    void* previous = g_partAppliedPlayer;
+    void* previousBoss=g_partBossDamagePlayer;
+    if (applied) g_partAppliedPlayer = applied;
+    auto v=F<unsigned char*>((unsigned char*)self,8);
+    void* victim=v?F<void*>(v,EV_CONTAINING_ENTITY):nullptr;
+    if(victim&&SfBoss(victim)&&attacker&&Readable((unsigned char*)attacker+EV_FLAGS,4)&&(F<int>((unsigned char*)attacker,EV_FLAGS)&FL_CLIENT))
+        g_partBossDamagePlayer=PrivateOf(F<void*>((unsigned char*)attacker,EV_CONTAINING_ENTITY));
+    __try
+    {
+        return fn(self, edx, inflictor, attacker, damage, bits, extra);
+    }
+    __finally { g_partAppliedPlayer = previous;g_partBossDamagePlayer=previousBoss; }
+}
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
@@ -421,9 +443,20 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         Readable((unsigned char*)attacker + EV_FLAGS, 4) && (F<int>((unsigned char*)attacker, EV_FLAGS) & FL_CLIENT);
     FvIdentity boss = preserveMotion ? FvId(victim) : FvIdentity{};
     V3 motion = preserveMotion ? F<V3>(victimVars, EV_VELOCITY) : V3{};
-    int result = it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
+    float bossSpeed = preserveMotion ? F<float>(victimVars,EV_MAXSPEED) : 0.f;
+    float bossGravity = preserveMotion ? F<float>(victimVars,SF_EV_GRAVITY) : 0.f;
+    if (victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT))
+        finalDamage = CombatMoraleDamage((unsigned char*)attacker, finalDamage, bits);
+    int result = victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT) ?
+        PartRepairTakeDamage(it->second, self, edx, inflictor, attacker, finalDamage, bits, extra) :
+        it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
     if (preserveMotion && FvValid(boss) && Alive(boss.edict))
-        F<V3>(Vars(boss.edict), EV_VELOCITY) = motion;
+    {
+        auto v = Vars(boss.edict);
+        F<V3>(v,EV_VELOCITY) = motion;
+        F<float>(v,EV_MAXSPEED) = bossSpeed;
+        F<float>(v,SF_EV_GRAVITY) = bossGravity;
+    }
     SafeUmAfterDamage(self, attacker, umBefore);
     SafeNbAfterDamage(self, attacker, nbBefore);
     SafeHfAfterDamage(self, attacker);
@@ -442,9 +475,10 @@ static TakeDamageFn g_gbNativePlayerDamage;
 static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflictor, void* attacker,
                                            float damage, int bits, int extra)
 {
+    damage = CombatMoraleDamage((unsigned char*)attacker, damage, bits);
     if (SafeGbShieldBlocks(self, attacker, damage, false))
         return 0;
-    return g_gbNativePlayerDamage(self, edx, inflictor, attacker, damage, bits, extra);
+    return PartRepairTakeDamage(g_gbNativePlayerDamage, self, edx, inflictor, attacker, damage, bits, extra);
 }
 
 static void GbInstallNativeDamage()
@@ -457,6 +491,40 @@ static void GbInstallNativeDamage()
                       reinterpret_cast<void*>(GbNativePlayerDamage), "Giga Break direct player damage"));
     if (g_gbNativePlayerDamage)
         Log("Giga Break and LE revision 9: native shield damage and Training infection protection");
+}
+
+// Native bullets may apply the impulse during TraceAttack, before
+// TakeDamage is invoked. Hook only boss vtables and preserve their motion
+// around the native trace while retaining its queued damage and hit effects.
+using WbTraceFn=void(__fastcall*)(void*,void*,void*,float,V3,TraceResult*,int,void*,int);
+static std::map<void*,WbTraceFn> g_wbBossTrace;
+static void __fastcall WbBossTrace(void* self,void* edx,void* attacker,float damage,V3 direction,
+                                  TraceResult* tr,int bits,void* info,int extra)
+{
+    auto it=g_wbBossTrace.find(*(void**)self);if(it==g_wbBossTrace.end())return;
+    auto v=F<unsigned char*>((unsigned char*)self,8);
+    void* victim=v?F<void*>(v,EV_CONTAINING_ENTITY):nullptr;
+    bool protect=victim&&SfBoss(victim)&&attacker&&Readable((unsigned char*)attacker+EV_FLAGS,4)&&
+        (F<int>((unsigned char*)attacker,EV_FLAGS)&FL_CLIENT);
+    FvIdentity id=protect?FvId(victim):FvIdentity{};
+    V3 motion=protect?F<V3>(v,EV_VELOCITY):V3{};
+    float speed=protect?F<float>(v,EV_MAXSPEED):0.f,gravity=protect?F<float>(v,SF_EV_GRAVITY):0.f;
+    void* previous=g_partBossDamagePlayer;
+    if(protect)g_partBossDamagePlayer=PrivateOf(F<void*>((unsigned char*)attacker,EV_CONTAINING_ENTITY));
+    auto original=it->second;
+    __try{original(self,edx,attacker,damage,direction,tr,bits,info,extra);}
+    __finally{g_partBossDamagePlayer=previous;}
+    if(protect&&FvValid(id)&&Alive(victim)){
+        F<V3>(v,EV_VELOCITY)=motion;F<float>(v,EV_MAXSPEED)=speed;F<float>(v,SF_EV_GRAVITY)=gravity;
+    }
+}
+static void WbHookBossTrace(void* p)
+{
+    auto vt=*(void***)p;const int slot=0x3c/4;
+    if(!WbInMp(vt)||!Readable(vt+slot,4)||!WbInMp(vt[slot])||g_wbBossTrace.count(vt))return;
+    DWORD old;if(!VirtualProtect(vt+slot,4,PAGE_READWRITE,&old))return;
+    g_wbBossTrace[vt]=(WbTraceFn)vt[slot];vt[slot]=(void*)WbBossTrace;
+    VirtualProtect(vt+slot,4,old,&old);
 }
 
 static void WbHookVtable(void* entityPrivate)
@@ -477,6 +545,59 @@ static void WbHookVtable(void* entityPrivate)
 }
 
 // every frame (the frame hook): new classes hooked, the scales worked out again, the measures saved
+// The common knife speed accessor can return a zero limit in Zombie Z
+// and Scenario for reconstructed melee helpers. Recover only invalid
+// movement during live rounds; native freeze and timed stun still win.
+static void RepairMeleeMovement(void* player)
+{
+    if (!player || (GameMode()!=45 && !SfScenarioCombat())) return;
+    auto p=(unsigned char*)PrivateOf(player), v=Vars(player);
+    if (!p || !Readable(p+0x2e08,4) || !v || !Alive(player) ||
+        p[0x2166] || p[0xe21] || (F<int>(v,EV_FLAGS)&FL_FROZEN) ||
+        F<float>(v,EV_MAXSPEED)>1.f) return;
+    auto w=CustomActiveItem(p);
+    if (!PartRepairedKnife(w)) return;
+    auto match=*(unsigned char**)(0x121d3ec4+g_mpDelta);
+    if (!match || !Readable(match+4,4) || F<int>(match,4)) return;
+    if (F<float>(p,0x2df8)>Now() && F<short>(p,0x2dfc)<=1) return;
+    for (const FvSlow& slow:g_fvSlows)
+        if (FvValid(slow.target) && slow.target.edict==player && Now()<slow.until && slow.speed<=1.f) return;
+    using SpeedFn=float(__fastcall*)(void*,void*);
+    auto vt=*(void***)w;
+    float speed=vt&&Readable(vt+0x1dc/4,4)&&vt[0x1dc/4]?
+        ((SpeedFn)vt[0x1dc/4])(w,nullptr):0.f;
+    if(!std::isfinite(speed)||speed<=1.f){
+        int tier=SboTier(w);
+        if(tier>=0)speed=SboProp(w,56,tier<3?250.f:260.f);
+    }
+    if (!std::isfinite(speed)||speed<=1.f) speed=F<float>(p,0x2e08);
+    if (!std::isfinite(speed)||speed<=1.f) speed=250.f;
+    F<float>(p,0x2e08)=speed;
+    F<float>(v,EV_MAXSPEED)=speed;
+    static int told=0;
+    if(told++<30)Log("repaired melee: recovered %s movement %.1f in mode %d",PartRepairedKnife(w),speed,GameMode());
+}
+static void SafeRepairMeleeMovement(void* player)
+{
+    __try { RepairMeleeMovement(player); }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+static SfResetSpeedFn g_repairedMeleeResetSpeed;
+static void __fastcall RepairedMeleeResetSpeed(void* player,void* edx)
+{
+    g_repairedMeleeResetSpeed(player,edx);
+    auto v=F<unsigned char*>((unsigned char*)player,8);
+    if(v)SafeRepairMeleeMovement(F<void*>(v,EV_CONTAINING_ENTITY));
+}
+static void FixRepairedMeleeResetSpeed()
+{
+    if(g_repairedMeleeResetSpeed)return;
+    static const unsigned char prologue[]={0x55,0x8b,0xec,0x6a,0xff};
+    g_repairedMeleeResetSpeed=(SfResetSpeedFn)DetourChecked(0x114c9960,prologue,sizeof(prologue),
+        (void*)RepairedMeleeResetSpeed,"repaired melee native movement");
+}
+
 static void WbFrame()
 {
     if (!g_FindEntityInSphere)
@@ -491,6 +612,9 @@ static void WbFrame()
         g_wbMpHi = (DWORD)mp + nt->OptionalHeader.SizeOfImage;
     }
     GbInstallNativeDamage();
+    FixRepairedMeleeResetSpeed();
+    if (GameMode()==45 || SfScenarioCombat())
+        for(int i=1;i<=32;++i) if(void* e=SfEdictOf(i)) SafeRepairMeleeMovement(e);
     if (!g_wbLoaded)
         WbLoad();
     float now = Now();
@@ -505,8 +629,10 @@ static void WbFrame()
             if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER)) || SfBoss(e)))
                 return;
             void* p = PrivateOf(e);
-            if (p && Readable(p, 4))
+            if (p && Readable(p, 4)){
                 WbHookVtable(p);
+                if(SfBoss(e))WbHookBossTrace(p);
+            }
         });
     }
     if (g_wbNeedCalc && now >= g_wbNextCalc)

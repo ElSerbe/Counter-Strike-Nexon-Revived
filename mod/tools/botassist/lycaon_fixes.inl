@@ -147,7 +147,7 @@ static void WpDamage(WpPlayer& s,void* enemy,float damage)
 {
     if(!SfEnemy(enemy,s.owner.edict)||damage<=0)return;
     // Use the same native hit blood path as the other restored weapons.
-    float hp=F<float>(Vars(enemy),EV_HEALTH);DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage);
+    float hp=F<float>(Vars(enemy),EV_HEALTH);DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);
     if(F<float>(Vars(enemy),EV_HEALTH)<hp)SboNativeHit(s.owner.edict);
     if(hp>0&&(!Alive(enemy)||F<float>(Vars(enemy),EV_HEALTH)<=0)&&s.rushing){
         auto killed=FvId(enemy);for(auto& k:s.kills)if(k.edict==killed.edict&&k.serial==killed.serial)return;

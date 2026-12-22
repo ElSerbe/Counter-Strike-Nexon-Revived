@@ -73,7 +73,7 @@ static void NbEndHelix(NbPlayer& s){
 }
 static void NbDeal(void* enemy,NbPlayer& s,float damage){
     FvIdentity oldOwner=g_nbCreditOwner,oldWeapon=g_nbCreditWeapon;g_nbCreditOwner=s.owner;g_nbCreditWeapon=s.weapon;
-    __try{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage);}
+    __try{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);}
     __finally{g_nbCreditOwner=oldOwner;g_nbCreditWeapon=oldWeapon;}
 }
 static void NbPulse(NbPlayer& s,V3 at,float radius,float damage,float side,float up,bool heal=false){
