@@ -2346,7 +2346,6 @@
 			{"Weight": 1, "Items": [2682], "Label": "Gold Weapon Selection Box"}
 		]},
 		"2852": {"Name": "Blank Series Weapon Selection Box", "Open": "Choose", "Prizes": [
-			{"Weight": 1, "Items": [9710], "Label": "Dual UZI Blank"},
 			{"Weight": 1, "Items": [9632], "Label": "Sawed Off M79 Blank"},
 			{"Weight": 1, "Items": [9521], "Label": "Winchester M1887 Blank"},
 			{"Weight": 1, "Items": [9324], "Label": "Compound Bow Blank"},

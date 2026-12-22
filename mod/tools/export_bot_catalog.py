@@ -27,7 +27,9 @@ NOT_FOR_LISTS = {"zhehand", "standalonehands", "standaloneknife", "vxlknife", "z
                  "balrog9wc", "balrog11wc"}
 # guns people have and bots don't buy: only the room's weapon filters show them ("people" in the row, see bots.js)
 # (the server keeps them from the bots by id: warbondmanager.cpp, PeopleOnly)
-PEOPLE_GUNS = {"monkeywpnset1": ("primary", 5), "monkeywpnset2": ("secondary", 1)}
+# Dual UZI Blank closed the game in the zombie modes when it was fired (guarded since 2.0.0: gun_fixes.inl PropOrZero, to be
+# tried in game): the bots keep away from it, and no shop or box gives it
+PEOPLE_GUNS = {"monkeywpnset1": ("primary", 5), "monkeywpnset2": ("secondary", 1), "dualuziw": ("primary", 3)}
 # where the game's text and ItemNames.json have no name
 NAMES = {"heartbomb": "Heart Grenade", "fgrenade2": "Frag Grenade", "mooncake": "Mooncake Grenade", "cartfrag": "Dao Grenade", "pumpkin": "Pumpkin Grenade",
          "waterbomb": "Water Balloon Grenade", "huntgrenade": "Thunder Flash V"}

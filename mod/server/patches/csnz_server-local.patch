@@ -22144,7 +22144,7 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..fa989b2
+index 0000000..c007715
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
 @@ -0,0 +1,2041 @@
@@ -22369,7 +22369,7 @@ index 0000000..fa989b2
 +// players don't take them from a filter (#281)
 +static bool PeopleOnly(int id)
 +{
-+	return id == 679 || id == 680;
++	return id == 679 || id == 680 || id == 9710;
 +}
 +
 +static json ForBots(const json& ids)

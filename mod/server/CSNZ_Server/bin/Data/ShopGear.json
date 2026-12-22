@@ -80,7 +80,6 @@
   {"ItemID": 8581, "Name": "Mecha Dino MK-3", "Kind": "Weapon", "Price": 120},
   {"ItemID": 9521, "Name": "Winchester M1887 Blank", "Kind": "Weapon", "Price": 60},
   {"ItemID": 9632, "Name": "Sawed Off M79 Blank", "Kind": "Weapon", "Price": 60},
-  {"ItemID": 9710, "Name": "Dual UZI Blank", "Kind": "Weapon", "Price": 60},
   {"ItemID": 9582, "Name": "UTS-15 Kraken", "Kind": "Weapon", "Price": 120},
   {"ItemID": 9583, "Name": "F2000 Deep Legacy", "Kind": "Weapon", "Price": 120},
   {"ItemID": 9584, "Name": "Desert Eagle 50C Deep Legacy", "Kind": "Weapon", "Price": 60},
