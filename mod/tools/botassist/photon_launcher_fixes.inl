@@ -151,7 +151,7 @@ static void PhotonLauncherFrame()
     if(!g_phPrimary)return;float now=Now();
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i),*weapon=nullptr;
-        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))SfActiveClass(owner,&weapon);
+        if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))weapon=SfOwnedWeapon(owner,PhWeapon);
         if(!PhWeapon(weapon)){g_ph[i]=PhPlayer();continue;}
         PhPlayer* state=PhState(weapon);if(!state)continue;PhPlayer& s=*state;
         int& ammo=F<int>((unsigned char*)weapon,0x168);int cap=(std::max)(0,(int)SfProp(weapon,840,3));

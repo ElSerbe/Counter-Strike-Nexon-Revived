@@ -310,12 +310,13 @@ static void ImFrame()
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i);void* weapon=nullptr;
         bool live=owner && !*(int*)owner && PrivateOf(owner) && Alive(owner);
-        if(live)SfActiveClass(owner,&weapon);
-        bool held=live && ImWeapon(weapon);
-        if(!held){ImStop(g_im[i]);g_im[i]=ImPlayer();continue;}
+        if(live)weapon=SfOwnedWeapon(owner,ImWeapon);
+        if(!ImWeapon(weapon)){ImStop(g_im[i]);g_im[i]=ImPlayer();continue;}
+        bool held=CustomActiveItem((unsigned char*)PrivateOf(owner))==weapon;
         ImPlayer* state=ImState(weapon);if(!state)continue;ImPlayer& s=*state;
         unsigned char* w=(unsigned char*)weapon;
-        bool pressed=s.inputCaptured?s.rmbHeld:(F<int>(Vars(owner),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0;
+        if(!held){ImStop(s);s.inputCaptured=false;s.releaseRequired=false;}
+        bool pressed=held&&(s.inputCaptured?s.rmbHeld:(F<int>(Vars(owner),SF_EV_BUTTON)&SF_IN_ATTACK2)!=0);
         if(!pressed)s.releaseRequired=false;
         // ItemPostFrame can skip its native secondary dispatch for item flags.
         // Read the held button here as well, respecting the normal cooldown.

@@ -173,8 +173,8 @@ static void NbFrame(){
         if(!FvValid(m.victim)||m.hits.empty())g_nbMarks.erase(g_nbMarks.begin()+i);else ++i;}
     for(int i=1;i<=32;++i){void* o=SfEdictOf(i);void* w=nullptr;if(o&&Alive(o))SfActiveClass(o,&w);if(NbWeapon(w))NbState(w);
         NbPlayer& s=g_nb[i];if(!NbOwns(s.owner,s.weapon)){NbForget(s);continue;}bool active=w==s.weapon.priv;s.active=active;float dt=(std::max)(0.0f,now-s.last);s.last=now;w=s.weapon.priv;
-        if(active){s.held+=dt;s.recharge+=dt;float cycle=(std::max)(.01f,ElMode(w,2968,.67f,.67f,.67f));int n=(int)(s.recharge/cycle);if(n>0){s.recharge-=n*cycle;if(!s.helix)NbCharge(s,n*(int)ElMode(w,2464,2,2,2));}}
-        else {NbEndHelix(s);s.recharge=0;}
+        if(active)s.held+=dt;else NbEndHelix(s);
+        s.recharge+=dt;float cycle=(std::max)(.01f,ElMode(w,2968,.67f,.67f,.67f));int n=(int)(s.recharge/cycle);if(n>0){s.recharge-=n*cycle;if(!s.helix)NbCharge(s,n*(int)ElMode(w,2464,2,2,2));}
         NbFinishExit(s);NbSyncSkin(w,s.returnAt>0?2:(s.helix||s.exitAt>0)?1:0);
         if(s.helix){float cycle=(std::max)(.01f,SfProp(w,3192,.054f));if(now>=s.nextConsume){int n=1+(int)((now-s.nextConsume)/cycle);NbCharge(s,-n);s.nextConsume+=n*cycle;}
             if(NbGauge(s)<=0)NbEndHelix(s);else if(now>=s.nextHelix){NbHelixShot(s);s.nextHelix=now+SfProp(w,3416,1.15f);}}

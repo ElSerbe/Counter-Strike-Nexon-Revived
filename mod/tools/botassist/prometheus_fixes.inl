@@ -186,7 +186,7 @@ static void PmFrame()
         float elapsed=(std::max)(0.f,now-s.last);s.last=now;
         float interval=(std::max)(.01f,PmMode(w,1624,20,10,10));
         if(ammo==cap)s.charge=0;
-        else if(PmActive(s)){
+        else {
             s.charge+=elapsed;int amount=(int)(s.charge/interval);
             if(amount){ammo=(std::min)(cap,ammo+amount);s.charge-=amount*interval;if(ammo==cap)s.charge=0;}
         }

@@ -161,9 +161,9 @@ static void FfFrame()
     {
         auto& u=g_ffUsers[i];if(!FfOwns(u.owner,u.weapon)){g_ffUsers.erase(g_ffUsers.begin()+i);continue;}void* w=u.weapon.priv;
         float interval=(std::max)(.01f,FfMode(w,1344,10,4,4));
-        if(!FfActive(u.owner,u.weapon)){u.recharge=now+interval;u.passive=now;++i;continue;}
         if(F<int>((unsigned char*)w,0x168)>=(int)SfProp(w,1288,5))u.recharge=now+interval;
         else if(now>=u.recharge){int count=1+(int)((now-u.recharge)/interval);int& ammo=F<int>((unsigned char*)w,0x168);ammo=(std::min)((int)SfProp(w,1288,5),ammo+count);u.recharge=now+interval;}
+        if(!FfActive(u.owner,u.weapon)){u.passive=now;++i;continue;}
         if(FfSpecialMode()&&now>=u.passive){FfPassive(u);u.passive=now+(std::max)(.01f,SfProp(w,840,.7f));}++i;
     }
     for(size_t i=0;i<g_ffBurns.size();){auto b=g_ffBurns[i];if(!FfActive(b.owner,b.weapon)||!FvValid(b.target)||!SfDamageTarget(b.target.edict,b.owner.edict)){g_ffBurns.erase(g_ffBurns.begin()+i);continue;}

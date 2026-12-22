@@ -190,7 +190,7 @@ static void UmFrame()
 {
     if(!g_umSecondary)return;float now=Now();
     for(int i=1;i<=32;++i){void* owner=SfEdictOf(i);void* w=nullptr;if(!owner || !Alive(owner)){g_um[i]=UmUser();continue;}
-        SfActiveClass(owner,&w);if(!UmWeapon(w)){g_um[i]=UmUser();continue;}UmUser& u=g_um[i];
+        w=SfOwnedWeapon(owner,UmWeapon);if(!UmWeapon(w)){g_um[i]=UmUser();continue;}UmUser& u=g_um[i];
         if(!FvValid(u.owner) || !FvValid(u.weapon) || u.owner.edict!=owner || u.weapon.priv!=w){u=UmUser();u.owner=FvId(owner);u.weapon=TmWeaponId(w);u.last=now;}
         float interval=(std::max)(.01f,ElMode(w,1120,.28f,.28f,.28f));u.remainder+=(std::max)(0.0f,now-u.last);u.last=now;
         int gain=(int)(u.remainder/interval);if(gain>0){u.remainder-=gain*interval;int& sp=F<int>((unsigned char*)w,0x168);sp=(std::min)((int)SfProp(w,1008,100),sp+gain);}

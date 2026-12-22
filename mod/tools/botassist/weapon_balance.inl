@@ -398,11 +398,85 @@ static int PartRepairTakeDamage(TakeDamageFn fn, void* self, void* edx, void* in
     __finally { g_partAppliedPlayer = previous;g_partBossDamagePlayer=previousBoss; }
 }
 
+// Scenario brush entities use their own TakeDamage methods. Observe the actual
+// health change and use the same native damage-number channel as actor hits.
+struct WbObstacleReport {
+    void* shooter;
+    void* target;
+    bool reported;
+    WbObstacleReport* parent;
+};
+static thread_local WbObstacleReport* g_wbObstacleReport = nullptr;
+using WbDamageNumberFn = void(__fastcall*)(void*, void*, int, int, int, void*, void*, SfDmgInfo*);
+static WbDamageNumberFn g_wbDamageNumber = nullptr;
+
+static void __fastcall WbObserveDamageNumber(void* rules, void* edx, int type, int flags, int damage,
+                                             void* shooter, void* target, SfDmgInfo* info)
+{
+    for (auto report = g_wbObstacleReport; report; report = report->parent)
+        if (report->shooter == shooter && report->target == target && damage > 0)
+            report->reported = true;
+    g_wbDamageNumber(rules, edx, type, flags, damage, shooter, target, info);
+}
+
+static void WbInstallDamageNumberObserver()
+{
+    if (g_wbDamageNumber) return;
+    const unsigned char prologue[] = {0x55, 0x8b, 0xec, 0x56, 0x8b, 0x75, 0x14};
+    g_wbDamageNumber = reinterpret_cast<WbDamageNumberFn>(DetourChecked(
+        0x1141be90, prologue, sizeof(prologue), (void*)WbObserveDamageNumber, "Scenario breakable damage numbers"));
+}
+
+static void WbSendObstacleDamage(const FvIdentity& shooter, const FvIdentity& target, float damage, int bits)
+{
+    if (damage < 1.f || !FvValid(shooter) || !FvValid(target)) return;
+    void* rules = *(void**)(0x121cac30 + g_mpDelta);
+    auto table = rules && Readable(rules, 4) ? *(void***)rules : nullptr;
+    const int slot = 0x3f0 / 4;
+    if (!table || !Readable(table + slot, 4) || !table[slot]) return;
+    SfDmgInfo info;
+    SfFillDmgInfo(info);
+    using SendDamage = void(__fastcall*)(void*, void*, void*, void*, float, int*, SfDmgInfo*);
+    __try {
+        ((SendDamage)table[slot])(rules, nullptr, shooter.priv, target.priv, damage, &bits, &info);
+    } __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
+static int WbObstacleDamage(TakeDamageFn original, void* self, void* edx, void* inflictor,
+                             void* attacker, float damage, int bits, int extra, void* victim)
+{
+    auto av = (unsigned char*)attacker;
+    void* shooterEdict = av && Readable(av + EV_FLAGS, 4) && (F<int>(av, EV_FLAGS) & FL_CLIENT)
+        ? F<void*>(av, EV_CONTAINING_ENTITY) : nullptr;
+    if (!shooterEdict || damage <= 0 || !SfObstacle(victim, shooterEdict))
+        return original(self, edx, inflictor, attacker, damage, bits, extra);
+
+    const FvIdentity shooter = FvId(shooterEdict), target = FvId(victim);
+    const float before = F<float>(Vars(victim), EV_HEALTH);
+    WbObstacleReport report = {shooter.priv, target.priv, false, g_wbObstacleReport};
+    int result;
+    g_wbObstacleReport = &report;
+    __try {
+        result = original(self, edx, inflictor, attacker, damage, bits, extra);
+    } __finally {
+        g_wbObstacleReport = report.parent;
+    }
+    if (!report.reported && FvValid(target)) {
+        float dealt = before - (std::max)(0.f, F<float>(Vars(victim), EV_HEALTH));
+        WbSendObstacleDamage(shooter, target, dealt, bits);
+    }
+    return result;
+}
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
     if (it == g_wbOrig.end())
         return 0; // can't happen: only hooked vtables get here
+    auto entityVars = Readable((unsigned char*)self + 8, 4) ? F<unsigned char*>((unsigned char*)self, 8) : nullptr;
+    void* entity = entityVars ? F<void*>(entityVars, EV_CONTAINING_ENTITY) : nullptr;
+    if (entity && !SfActor(entity))
+        return WbObstacleDamage(it->second, self, edx, inflictor, attacker, damage, bits, extra, entity);
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
     unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
@@ -527,21 +601,45 @@ static void WbHookBossTrace(void* p)
     VirtualProtect(vt+slot,4,old,&old);
 }
 
-static void WbHookVtable(void* entityPrivate)
+static void WbHookDamageTable(void** vt)
 {
-    void** vt = *(void***)entityPrivate;
     if (!WbInMp(vt) || g_wbOrig.count(vt) || !Readable(vt + VT_TAKEDAMAGE, 4))
         return;
     void* fn = vt[VT_TAKEDAMAGE];
     if (fn == (void*)WbTakeDamage || !WbInMp(fn))
         return;
-    g_wbOrig[vt] = (TakeDamageFn)fn;
     DWORD old;
-    VirtualProtect(vt + VT_TAKEDAMAGE, 4, PAGE_READWRITE, &old);
+    if (!VirtualProtect(vt + VT_TAKEDAMAGE, 4, PAGE_READWRITE, &old)) return;
+    g_wbOrig[vt] = (TakeDamageFn)fn;
     vt[VT_TAKEDAMAGE] = (void*)WbTakeDamage;
     VirtualProtect(vt + VT_TAKEDAMAGE, 4, old, &old);
     Log("weapon balance: TakeDamage of vtable 0x%08lX hooked (%s)", (DWORD)vt - g_mpDelta,
         fn == (void*)(MP_PLAYER_TAKEDAMAGE + g_mpDelta) ? "players" : "its own");
+}
+
+static void WbHookVtable(void* entityPrivate)
+{
+    WbHookDamageTable(*(void***)entityPrivate);
+}
+
+static void WbHookScenarioBreakables()
+{
+    // These are the native brush/Scenario breakable vtables, including
+    // obstacles that spawn and can be shot between the periodic entity scans.
+    static const struct {DWORD table, damage;} types[] = {
+        {0x11970450, 0x1147b850}, // CBreakable
+        {0x117ae5f0, 0x11376f30}, // CZBSBreak
+        {0x119465c4, 0x11377170}, // CZBSObjBreak
+        {0x11944d60, 0x113e80a0}, // CZBSBreakDontUpgrade
+        {0x11970948, 0x1147c2f0}, // CPushable
+        {0x11964158, 0x1143b2e0}, // CZSHBreak
+        {0x117bf75c, 0x10916780} // GiantBreakable
+    };
+    for (const auto& type : types) {
+        auto vt = (void**)(type.table + g_mpDelta);
+        if (Readable(vt + VT_TAKEDAMAGE, 4) && vt[VT_TAKEDAMAGE] == (void*)(type.damage + g_mpDelta))
+            WbHookDamageTable(vt);
+    }
 }
 
 // every frame (the frame hook): new classes hooked, the scales worked out again, the measures saved
@@ -610,8 +708,10 @@ static void WbFrame()
         IMAGE_NT_HEADERS* nt = (IMAGE_NT_HEADERS*)((unsigned char*)mp + ((IMAGE_DOS_HEADER*)mp)->e_lfanew);
         g_wbMpLo = (DWORD)mp;
         g_wbMpHi = (DWORD)mp + nt->OptionalHeader.SizeOfImage;
+        WbHookScenarioBreakables();
     }
     GbInstallNativeDamage();
+    WbInstallDamageNumberObserver();
     FixRepairedMeleeResetSpeed();
     if (GameMode()==45 || SfScenarioCombat())
         for(int i=1;i<=32;++i) if(void* e=SfEdictOf(i)) SafeRepairMeleeMovement(e);
@@ -626,7 +726,7 @@ static void WbFrame()
         bool monsters = WbZombieMonsterMode();
         ForEntitiesNear(V3{ 0, 0, 0 }, 65536.0f, [&](void* e) {
             int flags = F<int>(Vars(e), EV_FLAGS);
-            if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER)) || SfBoss(e)))
+            if (!((flags & FL_CLIENT) || (monsters && (flags & FL_MONSTER)) || SfBoss(e) || SfObstacle(e, nullptr)))
                 return;
             void* p = PrivateOf(e);
             if (p && Readable(p, 4)){

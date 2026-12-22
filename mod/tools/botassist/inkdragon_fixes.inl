@@ -167,13 +167,15 @@ static void InkFrame()
     for(size_t i=0;i<g_inkUsers.size();){auto& s=g_inkUsers[i];if(!InkOwns(s)){InkFireSound(s,true);g_inkUsers.erase(g_inkUsers.begin()+i);continue;}
         auto w=(unsigned char*)s.weapon.priv;float interval=(std::max)(.01f,SfProp(w,1792,.7f));int cap=(std::max)(0,(int)SfProp(w,1848,30));
         int& gauge=F<int>(w,0x168);gauge=(std::max)(0,(std::min)(cap,gauge));
-        if(!InkActive(s)){InkStop(s,false);s.wasActive=false;s.charge=now+interval;++i;continue;}
-        if(!s.wasActive){s.wasActive=true;++s.equipSerial;s.equipAt=now;s.state=0;s.sequence=0;F<int>(w,0x1c0)=0;}
+        bool active=InkActive(s);
+        if(!active){InkStop(s,false);s.wasActive=false;}
+        else if(!s.wasActive){s.wasActive=true;++s.equipSerial;s.equipAt=now;s.state=0;s.sequence=0;F<int>(w,0x1c0)=0;}
         // Reference30->25->20->15: B casts pause recharge until the
         // cast/hold ends, then the original.7s charge interval resumes.
         if(s.state==3||now<s.chargeBlockedUntil)s.charge=(std::max)(now,s.chargeBlockedUntil)+interval;
         else if(gauge>=cap)s.charge=now+interval;
         else if(now>=s.charge){int n=1+(int)((now-s.charge)/interval);gauge=(std::min)(cap,gauge+n);s.charge+=n*interval;}
+        if(!active){++i;continue;}
         InkReady(s);
         int buttons=F<int>(Vars(s.owner.edict),SF_EV_BUTTON);
         if(F<int>(w,0x174)){InkStop(s,false);++i;continue;}

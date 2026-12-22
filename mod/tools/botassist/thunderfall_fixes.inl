@@ -164,7 +164,7 @@ static void AsuFrame()
     if(!g_asuSecondary)return;float now=Now();
     for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);if(AsuWeapon(w))AsuState(w);}
     for(size_t i=0;i<g_asuUsers.size();){auto& s=g_asuUsers[i];if(!AsuOwns(s.owner,s.weapon)){g_asuUsers.erase(g_asuUsers.begin()+i);continue;}
-        if(AsuActive(s))((void(__fastcall*)(void*,void*,int))(0x10b96e80+g_mpDelta))(s.weapon.priv,nullptr,0);++i;
+        ((void(__fastcall*)(void*,void*,int))(0x10b96e80+g_mpDelta))(s.weapon.priv,nullptr,0);++i;
     }
     for(size_t i=0;i<g_asuBalls.size();){auto& b=g_asuBalls[i];bool remove=!AsuOwns(b.owner,b.weapon),explode=false;
         if(!remove){float end=(std::min)(now,b.end),at=b.last;while(at<end&&!explode){float dt=(std::min)(.02f,end-at);at+=dt;explode=AsuStep(b,dt);}b.last=end;PhMove(b.effect,b.at);

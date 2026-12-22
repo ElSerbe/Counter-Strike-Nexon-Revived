@@ -203,7 +203,7 @@ static void GncFrame()
         if(s.tier>=3){int& gauge=F<int>((unsigned char*)w,0x168);int cap=(int)GncProp(w,2508,90,2,6588,6644);
             gauge=(std::max)(0,(std::min)(cap,gauge));
             if(gauge==cap)s.charge=0;
-            else if(active){float step=(std::max)(.01f,SfProp(w,2620,1));s.charge+=dt;
+            else {float step=(std::max)(.01f,SfProp(w,2620,1));s.charge+=dt;
                 int ticks=(int)(s.charge/step);if(ticks){gauge=(std::min)(cap,gauge+ticks*(int)SfProp(w,2564,3));s.charge-=ticks*step;}}
         }
         ++i;

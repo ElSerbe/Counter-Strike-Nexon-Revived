@@ -229,16 +229,16 @@ static void DhFrame()
     if(!g_dhInstalled)return;
     for(int i=1;i<=32;++i){
         void* e=SfEdictOf(i);if(!e || *(int*)e || !PrivateOf(e) || !Alive(e))continue;
-        void* weapon=nullptr;const char* name=SfActiveClass(e,&weapon);
-        if(!weapon || (strcmp(name,"weapon_knife") && !strstr(name,"dvhammer")))continue;
-        int index=DhIndex(weapon);if(index!=83 && index!=121)continue;
+        void* weapon=SfOwnedWeapon(e,[](void* w){if(F<int>((unsigned char*)w,0xe4)!=29)return false;int i=DhIndex(w);return i==83||i==121;});
+        if(!weapon)continue;
+        bool active=CustomActiveItem((unsigned char*)PrivateOf(e))==weapon;
         unsigned char* w=(unsigned char*)weapon;float interval=(std::max)(0.01f,DhProp(336,0.5f));
         if(F<float>(w,0x248)>Now()+interval*2 || F<float>(w,0x248)<=0)F<float>(w,0x248)=Now()+interval;
         if(Now()>=F<float>(w,0x248)){
             int ticks=(std::min)(100,1+(int)((Now()-F<float>(w,0x248))/interval));
             bool was=F<int>(w,0x1c0)!=0;DhGauge(weapon,F<int>(w,WPN_CLIP)+ticks*(int)DhProp(392,7));
             F<float>(w,0x248)=Now()+interval;
-            if(!was && F<int>(w,0x1c0) && F<float>(w,0x134)<=((float(__cdecl*)())(0x10657cf0+g_mpDelta))())
+            if(active && !was && F<int>(w,0x1c0) && F<float>(w,0x134)<=((float(__cdecl*)())(0x10657cf0+g_mpDelta))())
                 {if(g_sendWeaponAnim)g_sendWeaponAnim(weapon,nullptr,4,0);F<float>(w,0x144)=((float(__cdecl*)())(0x10657cf0+g_mpDelta))()+31.0f/30.0f;}
         }
     }

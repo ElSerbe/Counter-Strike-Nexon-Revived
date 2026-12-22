@@ -349,8 +349,9 @@ static void __fastcall SboSecondary(void*,void*,void* w)
 static void SboUpdate(SboPlayer& s)
 {
     void* w=s.weapon.priv;float now=Now();
-    if(!SboActive(s)){SboParts(s,false);if(s.throws||s.shot.phase||s.launchAt)SboEndChain(s);return;}
-    SboParts(s,SboGlow(s));
+    const bool active=SboActive(s);
+    if(!active){SboParts(s,false);if(s.throws||s.shot.phase||s.launchAt||s.catchUntil)SboEndChain(s);}
+    else SboParts(s,SboGlow(s));
     if(s.catchUntil&&now>=s.catchUntil)SboEndChain(s);
     if(!s.shot.phase&&!s.launchAt&&!s.catchUntil&&now>=s.chargeAt){
         float interval=SboMode(w,392,3,.5f,.5f),amount=SboMode(w,224,0,7,8);
@@ -358,6 +359,7 @@ static void SboUpdate(SboPlayer& s)
             SboGauge(s,(std::min)(100,F<int>((unsigned char*)w,0x160)+(int)(n*amount)));s.chargeAt+=n*interval;}
         else{s.chargeAt=now+.5f;if(s.tier==0)SboGauge(s,0);}
     }
+    if(!active)return;
     if(s.launchAt&&now>=s.launchAt)SboLaunch(s);
     if(s.shot.phase)SboStep(s);
     if(!s.shot.phase&&!s.launchAt&&now>=s.animationUntil&&s.anim>0){
