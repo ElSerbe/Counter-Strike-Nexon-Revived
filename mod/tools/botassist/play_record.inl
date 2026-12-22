@@ -356,17 +356,21 @@ static void PlayRecFrame()
     bool ground = (flags & 0x200) != 0, duck = (flags & 0x4000) != 0;
     bool ladder = F<int>(v, PR_EV_MOVETYPE) == 5;
     // what the crosshair is on
+    // (only looked at when a line needs it: a ray across the map in every frame cost more the higher the frame rate)
     void* aimed = nullptr;
     float aimDist = 0;
-    if (meAlive)
-    {
+    bool aimLooked = false;
+    auto lookAim = [&]() {
+        if (aimLooked || !meAlive)
+            return;
+        aimLooked = true;
         TraceResult tr;
         Trace(eye, eye + fwd * 8192.0f, me, 0, tr);
         aimDist = tr.flFraction * 8192.0f;
         for (void* p : watched)
             if (p == tr.pHit && p != me)
                 aimed = p;
-    }
+    };
     // the live enemy nearest the crosshair (within 3000, in sight), and how far off it is
     auto aimError = [&](void*& best) {
         float bestErr = 999.0f;
@@ -403,6 +407,7 @@ static void PlayRecFrame()
         {
             void* target = nullptr;
             float err = aimError(target);
+            lookAim();
             PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"shot\",\"wpn\":\"%s\",\"n\":%d,\"clip\":%d,\"yaw\":%.1f,\"pitch\":%.1f,\"punch\":[%.1f,%.1f],"
                     "\"speed\":%.0f,\"duck\":%d,\"ground\":%d,\"aim\":\"%s\",\"aimdist\":%.0f,\"near\":\"%s\",\"err\":%.1f,\"neard\":%.0f}\n",
                     now, wpn.c_str(), lastClip - clip, clip, yaw, pitch, punch.x, punch.y, Len2D(vel), duck, ground,
@@ -442,6 +447,7 @@ static void PlayRecFrame()
     if (fire != firing)
     {
         firing = fire;
+        lookAim();
         PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"%s\",\"weapon\":\"%s\",\"aim\":\"%s\",\"aimteam\":%d,\"aimdist\":%.0f}\n", now,
                 fire ? "fire" : "cease", PrWeapon(me).c_str(), PrWho(aimed).c_str(),
                 aimed && (F<int>(Vars(aimed), EV_FLAGS) & FL_CLIENT) ? TeamOf(aimed) : 0, aimDist);
@@ -474,6 +480,7 @@ static void PlayRecFrame()
     nextRow = now + 0.1f;
     if (!meAlive)
         return;
+    lookAim();
     // free space around him: at chest height front, right, back, left (as before), then 8 ways (from the front, clockwise)
     // at the height of standing eyes and at knee height
     float walls[4], eyeW[8], lowW[8];

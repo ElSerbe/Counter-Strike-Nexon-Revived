@@ -1390,8 +1390,7 @@ static void SfDroneRemove(SfPlayer& s)
 
 static void SfDroneFrame(void* player, SfPlayer& s, bool want, bool le)
 {
-    std::string map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
-    if (!want || g_drumsMap.empty() || map != g_drumsMap)
+    if (!want || g_drumsMap.empty() || g_drumsMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
     {
         SfDroneRemove(s);
         return;

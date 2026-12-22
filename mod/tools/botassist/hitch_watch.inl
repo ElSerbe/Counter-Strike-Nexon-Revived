@@ -52,9 +52,19 @@ static void HwLoadLine(double gap)
 // the longest part of botassist's frame hook this frame
 static const char* g_hwPart = "", *g_hwWorstPart = "";
 static double g_hwPartAt = 0, g_hwWorstPartSec = 0;
+struct HwSum { const char* name; double sec; };
+static HwSum g_hwSums[20] = {}; // each part's time since the last "perf:" lines
 static void HwPart(const char* name) // the part that begins ("" = the hook's end)
 {
     double now = PerfNow();
+    if (*g_hwPart)
+        for (HwSum& s : g_hwSums)
+            if (s.name == g_hwPart || !s.name)
+            {
+                s.name = g_hwPart;
+                s.sec += now - g_hwPartAt;
+                break;
+            }
     if (*g_hwPart && now - g_hwPartAt > g_hwWorstPartSec)
     {
         g_hwWorstPartSec = now - g_hwPartAt;
@@ -62,6 +72,28 @@ static void HwPart(const char* name) // the part that begins ("" = the hook's en
     }
     g_hwPart = name;
     g_hwPartAt = now;
+}
+
+// the parts that took the most of those `span` seconds, and back to 0: "play record 9.1, weapon fixes 3.0, ..." (ms/s)
+static std::string HwPartsText(double span)
+{
+    std::string text;
+    for (int n = 0; n < 5; n++)
+    {
+        HwSum* most = nullptr;
+        for (HwSum& s : g_hwSums)
+            if (s.name && s.sec > 0 && (!most || s.sec > most->sec))
+                most = &s;
+        if (!most)
+            break;
+        char b[80];
+        snprintf(b, sizeof(b), "%s%s %.1f", n ? ", " : "", most->name, most->sec * 1000.0 / span);
+        text += b;
+        most->sec = 0;
+    }
+    for (HwSum& s : g_hwSums)
+        s.sec = 0;
+    return text;
 }
 
 // a return address: code, after a call

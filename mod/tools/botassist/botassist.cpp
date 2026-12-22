@@ -7208,8 +7208,23 @@ static std::string MemoryUsed()
 }
 
 // every 30 s with bots playing: how many bot moves, and the time botassist took in them, in paths and in the frame hook
+static int g_perfFrames = 0;            // server frames since the last report
+static std::string HwPartsText(double span); // hitch_watch.inl
+
+// Watches of the players that needn't run in every frame (at 500 frames a second they looked at 32 players 500 times):
+// true once in `ms`.
+static bool EveryMs(DWORD& last, DWORD ms)
+{
+    DWORD now = GetTickCount();
+    if (now - last < ms)
+        return false;
+    last = now;
+    return true;
+}
+
 static void PerfReport()
 {
+    g_perfFrames++;
     static double next = 0, since = 0;
     double now = PerfNow();
     if (!since)
@@ -7235,6 +7250,7 @@ static void PerfReport()
                 parts += b;
             }
             Log("perf: bot move hook by part (ms/s): %s", parts.c_str());
+            Log("perf: frame hook by part (ms/s, %.0f frames/s): %s", g_perfFrames / span, HwPartsText(span).c_str());
             Log("perf: lines of sight %.1f ms/s (%.0f/s); %s", g_perfTraceSec * 1000.0 / span, g_perfTraces / span,
                 MemoryUsed().c_str());
             Log("perf: stuck reports %d (a player in the way %d, something %d, nothing %d; %d of them held still)",
@@ -7253,6 +7269,7 @@ static void PerfReport()
     for (int& c : g_ladderCounts)
         c = 0;
     g_perfMoveSec = g_perfPathSec = g_perfFrameSec = 0;
+    g_perfFrames = 0;
     since = now;
     next = now + 30.0;
 }
@@ -7525,9 +7542,14 @@ static void HookedStartFrame()
         StudioGunsFrame();
         HwPart("reports, match events");
         CrowdReport();
-        TutorialFrame();
-        TutorAmmoNoticeFrame();
-        MatchEventsFrame();
+        static DWORD tutorAt = 0, eventsAt = 0;
+        if (EveryMs(tutorAt, 50))
+        {
+            TutorialFrame();
+            TutorAmmoNoticeFrame();
+        }
+        if (EveryMs(eventsAt, 20)) // (a death is seen between two spawns)
+            MatchEventsFrame();
         PendingKicksFrame();
         HwPart("barricades");
         if (CoopMode())
