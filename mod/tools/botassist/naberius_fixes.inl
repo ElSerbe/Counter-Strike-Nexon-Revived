@@ -76,9 +76,20 @@ static void NbDeal(void* enemy,NbPlayer& s,float damage){
     __try{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);}
     __finally{g_nbCreditOwner=oldOwner;g_nbCreditWeapon=oldWeapon;}
 }
-static void NbPulse(NbPlayer& s,V3 at,float radius,float damage,float side,float up,bool heal=false){
+static void NbPulse(NbPlayer& s,V3 at,float radius,float damage,float side,float up,bool heal=false,bool orb=false){
     ForEntitiesNear(at,radius,[&](void* e){if(!SfDamageTarget(e,s.owner.edict)||!RvInRadius(e,at,radius)||!FvSight(at,e,s.owner.edict))return;
-        NbDeal(e,s,damage);if(Alive(e))SfKnock(e,at,side,up);
+        const bool horizontal=orb&&SfActor(e)&&!SfBoss(e);
+        float vertical=horizontal?F<float>(Vars(e),EV_VELOCITY+8):0.f;
+        FvIdentity target=FvId(e);
+        NbDeal(e,s,damage);
+        if(FvValid(target)&&Alive(e)){
+            if(horizontal){
+                // Preserve the orb's authored impulse magnitude, but direct
+                // it horizontally and retain the enemy's existing vertical speed.
+                SfKnock(e,at,sqrtf(side*side+up*up),0);
+                F<float>(Vars(e),EV_VELOCITY+8)=vertical;
+            }else SfKnock(e,at,side,up);
+        }
         if(heal){unsigned char* v=Vars(s.owner.edict);float cap=ElMode(s.weapon.priv,6160,0,1200,2000);float amount=ElMode(s.weapon.priv,5992,0,300,200);if(cap>0 && F<float>(v,EV_HEALTH)<cap)F<float>(v,EV_HEALTH)=(std::min)(cap,F<float>(v,EV_HEALTH)+amount);}
     });
 }
@@ -194,7 +205,7 @@ static void NbFrame(){
             ForEntitiesNear(eye,range,[&](void* e){float distance=Len(Center(e)-eye);if(distance<range&&SfDamageTarget(e,s.owner.edict)&&FvSight(eye,e,s.owner.edict)&&SfPreferDamageTarget(e,target,distance,best)){best=distance;target=e;}});if(target)NbLaunch(s,Center(target)-eye);}
     }
     for(size_t i=0;i<g_nbProjectiles.size();){auto& p=g_nbProjectiles[i];bool remove=!NbOwns(p.owner,p.weapon);if(!remove){float dt=(std::max)(0.0f,(std::min)(now,p.until)-p.last);V3 end=p.at+p.direction*(SfProp(p.weapon.priv,1624,1900)*dt);TraceResult tr={};Trace(p.at,end,p.owner.edict,0,tr);p.at=Vec(tr.vecEndPos);p.last=now;PhMove(p.effect,p.at);
-        if(tr.flFraction<1||tr.fStartSolid||tr.fAllSolid){NbPlayer* s=NbState(p.weapon.priv);if(s){NbPulse(*s,p.at,SfProp(p.weapon.priv,1680,3.5f)*SF_METER,ElMode(p.weapon.priv,1736,22,5800,14000),ElMode(p.weapon.priv,1904,0,1500,200),ElMode(p.weapon.priv,1960,0,100,100));PhFx(p.at,NbAsset(p.weapon.priv,"sprites/ef_soulreaper_Bmode.spr","sprites/ef_soulreaperex_Bmode.spr"),32.0f/30,1,32);SfSound(p.owner.edict,"weapons/soulreaper-2_exp.wav");}remove=true;}else if(now>=p.until)remove=true;}
+        if(tr.flFraction<1||tr.fStartSolid||tr.fAllSolid){NbPlayer* s=NbState(p.weapon.priv);if(s){NbPulse(*s,p.at,SfProp(p.weapon.priv,1680,3.5f)*SF_METER,ElMode(p.weapon.priv,1736,22,5800,14000),ElMode(p.weapon.priv,1904,0,1500,200),ElMode(p.weapon.priv,1960,0,100,100),false,true);PhFx(p.at,NbAsset(p.weapon.priv,"sprites/ef_soulreaper_Bmode.spr","sprites/ef_soulreaperex_Bmode.spr"),32.0f/30,1,32);SfSound(p.owner.edict,"weapons/soulreaper-2_exp.wav");}remove=true;}else if(now>=p.until)remove=true;}
         if(remove){FvKillFx(p.effect);g_nbProjectiles.erase(g_nbProjectiles.begin()+i);}else ++i;}
 }
 static void NbPrecache(PrecacheFn model,PrecacheFn sound){if(!g_nbPrimary)return;

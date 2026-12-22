@@ -30,7 +30,7 @@ struct FvPlayer
     float last = 0, held = 0, cooldown = 0, immune = 0, nextSpecial = 0, nextShield = 0;
     float shieldUntil = 0;
     int hits = 0;
-    bool ready = false, armorBlast = false, shieldAnnounced = false;
+    bool ready = false, armorBlast = false, shieldAnnounced = false, armorGlow = false;
 };
 struct FvSpike { FvIdentity target, owner, effect; float until; };
 struct FvSlow { FvIdentity target; float start, until, speed, gravity, oldSpeed, oldGravity; };
@@ -121,6 +121,19 @@ static void FvReset()
     g_fvShooting = nullptr;
 }
 
+// MPToCL2 case 37, armor type 6 is the native frostbite_loop.webm overlay.
+static bool FvArmorGlow(FvPlayer& s, bool enable)
+{
+    int message=*(int*)(0x121d298c+g_mpDelta);
+    if(!FvValid(s.owner)||!message||!g_MessageBegin||!g_WriteByte||!g_WriteShort||!g_MessageEnd)return false;
+    g_MessageBegin(1,message,nullptr,s.owner.edict);
+    g_WriteByte(37);g_WriteShort(SfIndex(s.owner.edict));g_WriteByte(enable?1:0);g_WriteShort(6);
+    g_MessageEnd();
+    s.armorGlow=enable;
+    return true;
+}
+static void FvClearShield(FvPlayer& s);
+
 static FvPlayer* FvState(void* player, void* weapon)
 {
     FvReset();
@@ -128,8 +141,11 @@ static FvPlayer* FvState(void* player, void* weapon)
     if (!i || !FvIsWeapon(weapon))
         return nullptr;
     FvPlayer& s = g_fv[i];
-    if (!FvValid(s.owner) || s.owner.edict != player)
+    if (!FvValid(s.owner) || s.owner.edict != player ||
+        (s.weapon.priv && (!FvValid(s.weapon) || s.weapon.priv != weapon)))
     {
+        if (s.armorGlow) FvArmorGlow(s,false);
+        FvClearShield(s);
         s = FvPlayer();
         s.owner = FvId(player);
     }
@@ -229,7 +245,7 @@ static void FvKillFx(const FvIdentity& effect)
             fx.until = 0;
 }
 
-static void FvFx(V3 at, const char* model, float life, void* follow = nullptr, V3* direction = nullptr)
+static void FvFx(V3 at, const char* model, float life, void* follow = nullptr, V3* direction = nullptr, float scale = 0)
 {
     if (g_fvMap != String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)))
         return;
@@ -243,6 +259,7 @@ static void FvFx(V3 at, const char* model, float life, void* follow = nullptr, V
     // drawing those planes as opaque rectangles around the projectile.
     F<int>(v, SF_EV_RENDERMODE) = 5;
     F<float>(v, SF_EV_RENDERAMT) = 255.0f;
+    if (scale > 0) F<V3>(v,SF_EV_SCALE)={scale,scale,scale};
     if (follow)
     {
         F<int>(v, LSG_EV_MOVETYPE) = SF_MOVETYPE_FOLLOW;
@@ -371,14 +388,15 @@ static void FvCharge(void* weapon, float amount)
     energy = (std::min)((int)SfProp(weapon, 0xd90, 100), energy + (int)amount);
 }
 
-static void FvBlast(void* owner, V3 at, float damage, float radius, float knock = 0, float up = 0)
+static void FvBlast(void* owner, void* weapon, V3 at, float damage, float radius, float knock = 0, float up = 0)
 {
     ForEntitiesNear(at, radius, [&](void* e) {
         if (SfDamageTarget(e, owner) && FvSight(at, e, owner))
         {
-            if (knock > 0)
+            FvIdentity target=FvId(e);
+            FvDeal(e, owner, damage*2.f, false, weapon);
+            if (knock > 0 && FvValid(target) && Alive(e))
                 SfKnock(e, at, knock, up);
-            FvDeal(e, owner, damage);
         }
     });
 }
@@ -404,7 +422,7 @@ static void FvHit(void* owner, void* weapon, void* enemy, int mode)
             g_fvSpikes.erase(g_fvSpikes.begin() + k);
             V3 at = Center(enemy);
             float radius = SfProp(weapon, 0x1ed8, 2.5f) * SF_METER;
-            FvBlast(owner, at, FvMode(weapon, 0x1f10, 8, 8610, 22280), radius);
+            FvBlast(owner, weapon, at, FvMode(weapon, 0x1f10, 8, 8610, 22280), radius);
             ForEntitiesNear(at, radius, [&](void* e) {
                 if (SfEnemy(e, owner) && FvSight(at, e, owner))
                     FvSlowEnemy(e, FvPropMode(weapon, 0x1fb8, 0x2060, 0x2108, 0, 1.5f, 1.5f),
@@ -509,7 +527,7 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
         float hpBefore = F<float>(Vars(e), EV_HEALTH);
         FvIdentity victim = FvId(e);
         stage = "beam target damage";
-        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f, false, weapon); // requested +15% beam damage
+        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f * 2.f, false, weapon); // requested +15% beam damage
         damaged = true;
         if (!FvValid(victim))
             return true;
@@ -637,13 +655,13 @@ static void FvPrimaryBody(void* weapon, void* edx)
         V3 at = Center(first), forward = shotDirection;
         float radius = SfProp(weapon, 0x428, 6) * SF_METER;
         float cosine = cosf(SfProp(weapon, 0x460, 150) * 0.5f / RAD);
-        FvFx(at, "models/ef_frostbite_Amode.mdl", 0.5f, nullptr, &forward);
+        FvFx(at, "models/ef_frostbite_Amode.mdl", 0.5f, nullptr, &forward, 1.f);
         ForEntitiesNear(at, radius, [&](void* e) {
             V3 d = Center(e) - at;
             float length = Len(d);
             if (e != first && SfDamageTarget(e, owner) && length > 1 &&
                 (d.x * forward.x + d.y * forward.y + d.z * forward.z) / length >= cosine && FvSight(at, e, owner))
-                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499), false, weapon);
+                FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499) * 2.f, false, weapon);
         });
     }
     for (const FvIdentity& hit : g_fvBulletHits)
@@ -723,6 +741,48 @@ static void __fastcall HookedFvSecondary(void* weapon, void* edx)
 // kevlar/mode/module reductions and integer rounding, before health is taken.
 // Gate the final damage there instead of mistaking a raw, survivable hit for
 // a fatal hit. Other players continue through the unchanged original callee.
+static void FvConsumeArmor(FvPlayer& s)
+{
+    s.ready=false;
+    s.held=0;
+    s.hits=0;
+    float invuln=SfProp(s.weapon.priv,0x11f0,2);
+    s.immune=Now()+(invuln>0?invuln:2.f);
+    float cooldown=FvMode(s.weapon.priv,0x1148,99999,80,60);
+    s.cooldown=Now()+(cooldown>0?cooldown:(CoopMode()?60.f:80.f));
+    s.armorBlast=true;
+    if(s.armorGlow)FvArmorGlow(s,false);
+}
+
+static bool FvArmorEarlyBlocks(void* victimPriv, void* attackerPev, float damage)
+{
+    if(!g_fvPrimary||damage<=0||!victimPriv)return false;
+    auto v=F<unsigned char*>((unsigned char*)victimPriv,8);
+    if(!v||!(F<int>(v,EV_FLAGS)&FL_CLIENT))return false;
+    void* victim=F<void*>(v,EV_CONTAINING_ENTITY);
+    const int index=SfIndex(victim);
+    if(index<1||index>32)return false;
+    auto& s=g_fv[index];
+    if(!FvValid(s.owner)||s.owner.edict!=victim)return false;
+    if(Now()<s.immune)return true;
+    if(!s.ready||!FvValid(s.weapon)||F<void*>((unsigned char*)s.weapon.priv,WPN_PLAYER)!=victimPriv||
+       CoopMode()||!FvZombieMode()||!attackerPev)return false;
+    auto av=(unsigned char*)attackerPev;
+    if(!Readable(av,EV_CONTAINING_ENTITY+4)||!(F<int>(av,EV_FLAGS)&FL_CLIENT))return false;
+    void* attacker=F<void*>(av,EV_CONTAINING_ENTITY);
+    auto ap=(unsigned char*)PrivateOf(attacker), vp=(unsigned char*)victimPriv;
+    bool zombie=attacker&&attacker!=victim&&((ap&&Readable(ap+0x2166,1)&&ap[0x2166])||
+        (TeamOf(attacker)==1&&TeamOf(victim)==2));
+    if(!zombie||!Readable(vp+0x2166,1)||vp[0x2166])return false;
+    FvConsumeArmor(s); // Zombie infection would bypass the final HP damage call.
+    return true;
+}
+static bool SafeFvArmorEarlyBlocks(void* victim,void* attacker,float damage)
+{
+    __try { return FvArmorEarlyBlocks(victim,attacker,damage); }
+    __except(EXCEPTION_EXECUTE_HANDLER) {return false;}
+}
+
 static bool FvArmorBlocks(void* victimPriv, float damage)
 {
     if (damage <= 0)
@@ -732,20 +792,15 @@ static bool FvArmorBlocks(void* victimPriv, float damage)
         return false;
     void* victim = *(void**)(v + EV_CONTAINING_ENTITY);
     int vi = SfIndex(victim);
-    if (!vi || !FvValid(g_fv[vi].owner) || g_fv[vi].owner.edict != victim)
+    if (vi < 1 || vi > 32 || !FvValid(g_fv[vi].owner) || g_fv[vi].owner.edict != victim)
         return false;
     FvPlayer& s = g_fv[vi];
     if (Now() < s.immune)
         return true;
-    if (!s.ready || !FvValid(s.weapon) ||
+    if (!s.ready || !(FvZombieMode() || CoopMode()) || !FvValid(s.weapon) ||
         *(void**)((unsigned char*)s.weapon.priv + WPN_PLAYER) != victimPriv || damage < F<float>(v, EV_HEALTH))
         return false;
-    s.ready = false;
-    s.held = 0;
-    s.hits = 0;
-    s.immune = Now() + SfProp(s.weapon.priv, 0x11f0, 2);
-    s.cooldown = Now() + FvMode(s.weapon.priv, 0x1148, 99999, 80, 60);
-    s.armorBlast = true;
+    FvConsumeArmor(s);
     return true;
 }
 
@@ -759,6 +814,23 @@ static int __fastcall HookedFvFinalDamage(void* victim, void* edx, void* inflict
     return block ? 0 : g_fvFinalDamage(victim, edx, inflictor, attacker, damage, bits, extra);
 }
 
+// Only this native property read feeds FireBullets3's damage argument.
+// Scale before the engine's normal damage, morale and part calculations.
+static float __fastcall FvPrimaryDamageProp(void* value,void* edx,int index)
+{
+    return 2.f*((SfPropGetFn)(SF_PROP_GET+g_mpDelta))(value,edx,index);
+}
+static void FvFixPrimaryDamage(DWORD delta)
+{
+    auto site=(unsigned char*)(0x10c8c2a8+delta);
+    if(!Readable(site,5)||site[0]!=0xe8||
+       (DWORD)(site+5)+*(DWORD*)(site+1)!=SF_PROP_GET+delta)return;
+    DWORD protection;
+    if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return;
+    *(DWORD*)(site+1)=(DWORD)FvPrimaryDamageProp-(DWORD)(site+5);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+    VirtualProtect(site,5,protection,&protection);
+}
 static void FixFrostbite(DWORD delta)
 {
     char ini[MAX_PATH];
@@ -809,8 +881,10 @@ static void FixFrostbite(DWORD delta)
         VirtualProtect(vt + 0x29c / 4, 8, old, &old);
         installed++;
     }
-    if (installed)
+    if (installed) {
         g_fvFinalDamage = (TakeDamageFn)(0x11407280 + delta);
+        FvFixPrimaryDamage(delta);
+    }
     for (int i = 0; i < 3; i++)
     {
         unsigned char* site = (unsigned char*)(damageSites[i] + delta);
@@ -868,6 +942,7 @@ static void FvFrame()
         void* e = SfEdictOf(i);
         if (!e || *(int*)e || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
         {
+            if(g_fv[i].armorGlow)FvArmorGlow(g_fv[i],false);
             FvClearShield(g_fv[i]);
             g_fv[i] = FvPlayer();
             continue;
@@ -880,18 +955,18 @@ static void FvFrame()
         }
         if (!Alive(e))
         {
+            if(s.armorGlow)FvArmorGlow(s,false);
             FvClearShield(s);
             s = FvPlayer();
             continue;
         }
-        void* active = nullptr;
-        bool held = !strcmp(SfActiveClass(e, &active), "weapon_frostbite");
-        if (held)
-            s.weapon = FvWeaponId(active);
+        void* owned=SfOwnedWeapon(e,FvIsWeapon);
+        if(owned)FvState(e,owned);
         float dt = s.last > 0 && now >= s.last ? now - s.last : 0;
         s.last = now;
         if (!FvValid(s.weapon) || *(void**)((unsigned char*)s.weapon.priv + WPN_PLAYER) != PrivateOf(e))
         {
+            if(s.armorGlow)FvArmorGlow(s,false);
             FvClearShield(s);
             s.ready = false;
             s.held = 0;
@@ -902,29 +977,35 @@ static void FvFrame()
         void* w = s.weapon.priv;
         if (s.shieldAnnounced && now >= s.shieldUntil)
             FvClearShield(s);
-        if (held && (ZombieMode(GameMode()) || CoopMode()))
+        if (FvZombieMode() || CoopMode())
         {
-            // Trial: accumulate armor readiness only while Frost Viper is held.
+            // Possession time and successful enemy hits both gate Frost Armor.
             s.held += dt;
-            if (!s.ready && now >= s.cooldown && s.held >= FvMode(w, 0x10a0, 99999, 80, 60) &&
-                s.hits >= FvMode(w, 0xff8, 99999, 20, 20))
+            float needTime=CoopMode()?60.f:80.f;
+            if (!s.ready && now >= s.cooldown && s.held >= needTime && s.hits >= 20)
             {
                 s.ready = true;
                 SfSay(e, "Frost Viper: Frost Armor ready");
             }
         }
+        if(s.armorGlow!=s.ready)FvArmorGlow(s,s.ready);
         if (s.armorBlast)
         {
             s.armorBlast = false;
-            FvBlast(e, Origin(e), FvMode(w, 0x1228, 0, 6000, 16000), SfProp(w, 0x12d0, 7) * SF_METER,
-                    FvMode(w, 0x1308, 0, 1700, 500), FvMode(w, 0x13b0, 0, 150, 100));
+            FvBlast(e, w, Origin(e), FvMode(w, 0x1228, 0, 6000, 16000), SfProp(w, 0x12d0, 7) * SF_METER,
+                    (std::max)(1700.f,FvMode(w, 0x1308, 0, 1700, 500)),
+                    (std::max)(150.f,FvMode(w, 0x13b0, 0, 150, 100)));
             ForEntitiesNear(Origin(e), SfProp(w, 0x12d0, 7) * SF_METER, [&](void* enemy) {
                 if (SfEnemy(enemy, e) && FvSight(Eye(e), enemy, e))
                     FvSlowEnemy(enemy, FvPropMode(w, 0x1500, 0x15a8, 0x1650, 0, 2.5f, 2.5f),
                                 FvPropMode(w, 0x1538, 0x15e0, 0x1688, 0, 100, 100),
                                 FvPropMode(w, 0x1570, 0x1618, 0x16c0, 0, 1, 1), 0.5f);
             });
-            FvFx(Origin(e), "models/ef_frostbite_shield02.mdl", 1);
+            V3 at=Origin(e);TraceResult ground={};
+            Trace(at,at-V3{0,0,1024},e,1,ground);
+            if(ground.flFraction<1&&!ground.fStartSolid&&!ground.fAllSolid)at=Vec(ground.vecEndPos)+V3{0,0,1};
+            else at=at-V3{0,0,36};
+            FvFx(at,"models/ef_frostbite_skill.mdl",1.2f,nullptr,nullptr,1.f);
             SfSound(e, "weapons/frostbite_fx_exp.wav");
         }
         if (now < s.shieldUntil && now >= s.nextShield)
@@ -945,7 +1026,7 @@ static void FvFrame()
             if (target)
             {
                 V3 at = Center(target);
-                FvBlast(e, at, FvMode(w, 0x1810, 10, 2410, 6120), SfProp(w, 0x1768, 2.5f) * SF_METER);
+                FvBlast(e, w, at, FvMode(w, 0x1810, 10, 2410, 6120), SfProp(w, 0x1768, 2.5f) * SF_METER);
                 ForEntitiesNear(at, SfProp(w, 0x1768, 2.5f) * SF_METER, [&](void* enemy) {
                     if (SfEnemy(enemy, e) && FvSight(at, enemy, e))
                     {
@@ -989,7 +1070,7 @@ static void FvFrame()
                 return;
             orb.hits.push_back(FvId(enemy));
             FvOrbImpact(Center(enemy));
-            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964), false, orb.weapon.priv);
+            FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964) * 2.f, false, orb.weapon.priv);
             FvHit(orb.owner.edict, orb.weapon.priv, enemy, 2);
             FvSlowEnemy(enemy, FvPropMode(orb.weapon.priv, 0x7a8, 0x850, 0x8f8, 0, 1.5f, 1.5f),
                         FvPropMode(orb.weapon.priv, 0x7e0, 0x888, 0x930, 0, 120, 120),

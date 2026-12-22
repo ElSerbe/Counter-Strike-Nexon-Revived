@@ -483,6 +483,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     // Infection can happen before HP damage is considered. Check the raw hit.
     if (SafeGbShieldBlocks(self, attacker, damage, true)) return 0;
+    if (SafeFvArmorEarlyBlocks(self, attacker, damage)) return 0;
     // Consume Soul Armor before native zombie damage can infect the player.
     if(SafeNbArmorBlocks(self,attacker,damage))return 0;
     // Arcana's temporary protection must stop zombie infection as well as HP
@@ -550,6 +551,7 @@ static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflicto
                                            float damage, int bits, int extra)
 {
     damage = CombatMoraleDamage((unsigned char*)attacker, damage, bits);
+    if (SafeFvArmorEarlyBlocks(self, attacker, damage)) return 0;
     if (SafeGbShieldBlocks(self, attacker, damage, false))
         return 0;
     return PartRepairTakeDamage(g_gbNativePlayerDamage, self, edx, inflictor, attacker, damage, bits, extra);

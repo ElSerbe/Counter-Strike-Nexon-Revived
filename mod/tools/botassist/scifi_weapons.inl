@@ -1506,45 +1506,36 @@ static void SfDroneFrame(void* player, SfPlayer& s, bool want, bool le)
     F<float>(v, SF_EV_ANIMTIME) = now;
 }
 
-static int g_gbWingmanSprites[2] = {};
+// The original Wingman renderer is shared by enemies and breakables.
+static void SfGbObstacleEvent(void* player, void* weapon, void* target, V3 point);
+struct GbWingmanPending {
+    FvIdentity owner, target;
+    void* weapon = nullptr;
+    float at = 0;
+};
+static GbWingmanPending g_gbWingmanPending[33];
 
-static void SfGbPrecache(PrecacheFn model, PrecacheFn sound)
+static bool SfGbWingmanShot(void* player, void* weapon, void* target)
 {
-    g_gbWingmanSprites[0] = model("sprites/ef_beamgun_wingman.spr");
-    g_gbWingmanSprites[1] = model("sprites/ef_beamgunle_wingman.spr");
-    sound("weapons/beamgun-5.wav");
-}
-
-// The client's Wingman event expects animated actor entities. Brush models
-// can have a zero origin, so network their actual surface hit as beam points.
-static void SfGbObstacleBeam(void* player, SfPlayer& state, void* target, int turret, bool le)
-{
-    int sprite = g_gbWingmanSprites[le ? 1 : 0];
-    if (sprite <= 0 || !g_MessageBegin || !g_MessageEnd || !g_WriteByte || !g_WriteShort || !g_WriteCoord)
-        return;
-    float yaw = F<float>(Vars(player), EV_VANGLE + 4) / RAD;
-    V3 right = { sinf(yaw), -cosf(yaw), 0 };
-    V3 from = Origin(player) + V3{0, 0, 40} + right * (turret ? 8.f : -8.f);
-    if (SfDroneAlive(state)) {
-        using AttachmentFn = void(*)(void*, int, float*, float*);
-        auto attachment = (AttachmentFn)((void**)(MP_ENGFUNCS + g_mpDelta))[83];
-        if (attachment) {
-            V3 position{}, angles{};
-            __try { attachment(state.droneEdict, turret, &position.x, &angles.x); }
-            __except (EXCEPTION_EXECUTE_HANDLER) { position = {}; }
-            if (Len(position - from) < 48.f) from = position;
-        }
+    if (!SfDamageTarget(target,player)) return false;
+    const V3 eye=Eye(player);
+    const bool obstacle=SfObstacle(target,player);
+    const float inner=SfProp(weapon,GBP_WING_INNER,5.f)*SF_METER;
+    const float outer=SfProp(weapon,GBP_WING_OUTER,8.f)*SF_METER;
+    const float distance=Len(SfDamagePoint(target,eye,player)-eye);
+    if (distance>outer || (obstacle ? !SfObstacleReach(target,eye,outer,player) : !FvSight(eye,target,player)))
+        return false;
+    if (obstacle) {
+        TraceResult tr={}; Trace(eye,Center(target),player,0,tr);
+        V3 point=tr.pHit==target?Vec(tr.vecEndPos):SfDamagePoint(target,eye,player);
+        SfGbObstacleEvent(player,weapon,target,point);
+    } else {
+        SfGbEvent(player,weapon,GBEV_WINGMAN,0,0,g_IndexOfEdict(target),0,0);
     }
-    TraceResult trace = {};
-    Trace(from, Center(target), player, 0, trace);
-    V3 to = trace.pHit == target ? Vec(trace.vecEndPos) : SfDamagePoint(target, from, player);
-    if (Len(to - from) < 1.f) return;
-    g_MessageBegin(4, 23, &from.x, nullptr);
-    g_WriteByte(0); // TE_BEAMPOINTS
-    for (float component : {from.x, from.y, from.z, to.x, to.y, to.z}) g_WriteCoord(component);
-    g_WriteShort(sprite);
-    for (int value : {0, 0, 2, 10, 0, 255, 255, 255, 255, 0}) g_WriteByte(value);
-    g_MessageEnd();
+    float damage=distance<=inner?SfGbMode(weapon,GBP_WING_CLOSE_DMG,0,75,75):
+        SfGbMode(weapon,GBP_WING_DMG,0,100,250);
+    FvDeal(target,player,damage);
+    return true;
 }
 
 static void SfGbRecharge(SfPlayer& state, void* weapon, float dt)
@@ -1609,6 +1600,8 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
 
     if (!active)
     {
+        int index=SfIndex(player);
+        if(index>=1&&index<=32)g_gbWingmanPending[index]={};
         state.gbSwingWeapon = nullptr;
         state.waveAt = 0;
         state.shotRun = 0;
@@ -1648,46 +1641,42 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
             SfBgMelee(player, weapon, state.gbSwing);
     }
 
-    if (SfWingmanMode() && now >= state.nextWingman)
-    {
-        const V3 eye = Eye(player);
-        const float inner = SfProp(weapon, GBP_WING_INNER, 5.0f) * SF_METER;
-        const float outer = SfProp(weapon, GBP_WING_OUTER, 8.0f) * SF_METER;
-        std::vector<std::pair<float, void*>> targets;
-        ForEntitiesNear(eye, outer, [&](void* enemy) {
-            if (!SfDamageTarget(enemy, player)) return;
-            const bool obstacle = SfObstacle(enemy, player);
-            if (obstacle ? !SfObstacleReach(enemy, eye, outer, player) : !FvSight(eye, enemy, player))
+    const int wingIndex=SfIndex(player);
+    if (!SfWingmanMode() || wingIndex<1 || wingIndex>32) return;
+    auto& pending=g_gbWingmanPending[wingIndex];
+    if (pending.at) {
+        if (!FvValid(pending.owner) || pending.owner.edict!=player || pending.weapon!=weapon ||
+            !FvValid(pending.target)) pending={};
+        else if (now>=pending.at) {
+            void* target=pending.target.edict;
+            pending={};
+            if (SfGbWingmanShot(player,weapon,target)) {
+                // Preserve separation even after an unusually long server frame.
+                state.nextWingman=(std::max)(state.nextWingman,now+.05f);
                 return;
-            const float distance = Len(SfDamagePoint(enemy, eye, player) - eye);
-            if (distance <= outer)
-                targets.push_back({distance, enemy});
-        });
-        std::sort(targets.begin(), targets.end());
-        const bool close = !targets.empty() && targets.front().first <= inner;
-        const float interval = close ? SfProp(weapon, GBP_WING_CLOSE_TIME, 0.3f)
-                                     : SfProp(weapon, GBP_WING_TIME, 0.6f);
-        state.nextWingman = now + (std::max)(0.05f, interval);
-        int indices[2] = {};
-        const size_t count = (std::min)(targets.size(), size_t{2});
-        int actors = 0;
-        for (size_t k = 0; k < count; ++k)
-            if (!SfObstacle(targets[k].second, player))
-                indices[actors++] = g_IndexOfEdict(targets[k].second);
-        if (actors)
-            SfGbEvent(player, weapon, GBEV_WINGMAN, 0, 0, indices[0], indices[1], 0);
-        else if (count)
-            SfSound(player, "weapons/beamgun-5.wav");
-        int turret = actors;
-        for (size_t k = 0; k < count; ++k)
-        {
-            const float damage = targets[k].first <= inner
-                ? SfGbMode(weapon, GBP_WING_CLOSE_DMG, 0.0f, 75.0f, 75.0f)
-                : SfGbMode(weapon, GBP_WING_DMG, 0.0f, 100.0f, 250.0f);
-            if (SfObstacle(targets[k].second, player))
-                SfGbObstacleBeam(player, state, targets[k].second, turret++, !strcmp(SfWeaponClass(weapon), "weapon_beamgunle"));
-            FvDeal(targets[k].second, player, damage);
+            }
         }
+    }
+    if (!pending.at && now>=state.nextWingman) {
+        const V3 eye=Eye(player);
+        const float inner=SfProp(weapon,GBP_WING_INNER,5.f)*SF_METER;
+        const float outer=SfProp(weapon,GBP_WING_OUTER,8.f)*SF_METER;
+        std::vector<std::pair<float,void*>> targets;
+        ForEntitiesNear(eye,outer,[&](void* target) {
+            if (!SfDamageTarget(target,player)) return;
+            const bool obstacle=SfObstacle(target,player);
+            if (obstacle ? !SfObstacleReach(target,eye,outer,player) : !FvSight(eye,target,player)) return;
+            float distance=Len(SfDamagePoint(target,eye,player)-eye);
+            if (distance<=outer) targets.push_back({distance,target});
+        });
+        std::sort(targets.begin(),targets.end());
+        bool close=!targets.empty()&&targets.front().first<=inner;
+        float interval=(std::max)(.05f,close?SfProp(weapon,GBP_WING_CLOSE_TIME,.3f):
+            SfProp(weapon,GBP_WING_TIME,.6f));
+        state.nextWingman=now+interval;
+        if (targets.size()>1)
+            pending={FvId(player),FvId(targets[1].second),weapon,now+interval*.5f};
+        if (!targets.empty()) SfGbWingmanShot(player,weapon,targets[0].second);
     }
 
 }
@@ -1843,7 +1832,7 @@ static void GbSelectSkin(unsigned char* header, unsigned char* entity)
 }
 
 
-enum WeaponNetKind { NetNone, NetCq, NetWw, NetBp, NetAc, NetFg, NetFf, NetSbo, NetPm, NetGnc, NetWp, NetAcWorld, NetAcVisual };
+enum WeaponNetKind { NetNone, NetCq, NetWw, NetBp, NetAc, NetFg, NetFf, NetSbo, NetPm, NetGnc, NetWp, NetAcWorld, NetAcVisual, NetGbWingman };
 struct WeaponNetState
 {
     unsigned char type, magic, version, kind;
@@ -1866,12 +1855,39 @@ static const WeaponNetState* WeaponNet(WeaponNetKind kind,void* weapon=nullptr)
     return &g_weaponNetClient;
 }
 static void AcReceiveVisual(const WeaponNetState& packet);
+static void SfGbObstacleEvent(void* player, void* weapon, void* target, V3 point)
+{
+    const int message=*(int*)(0x121d298c+g_mpDelta);
+    if (!message || !g_MessageBegin || !g_WriteByte || !g_MessageEnd || !g_IndexOfEdict) return;
+    WeaponNetState packet={0xe7,0xa9,1,NetGbWingman,
+        !strcmp(SfWeaponClass(weapon),"weapon_beamgunle")?726:725,{}};
+    packet.data[0]=SfIndex(player);
+    packet.data[1]=g_IndexOfEdict(target);
+    V3 origin=Origin(player),angles=F<V3>(Vars(player),EV_VANGLE);
+    memcpy(packet.data+2,&origin,sizeof origin);
+    memcpy(packet.data+5,&angles,sizeof angles);
+    memcpy(packet.data+8,&point,sizeof point);
+    g_MessageBegin(2,message,nullptr,nullptr);
+    auto bytes=(unsigned char*)&packet;
+    for(size_t i=0;i<sizeof packet;++i)g_WriteByte(bytes[i]);
+    g_MessageEnd();
+}
+static void GbReceiveWingman(const WeaponNetState& packet)
+{
+    V3 origin,angles,point;
+    memcpy(&origin,packet.data+2,sizeof origin);
+    memcpy(&angles,packet.data+5,sizeof angles);
+    memcpy(&point,packet.data+8,sizeof point);
+    __try { GbClientObstacleEvent(packet.id,packet.data[0],packet.data[1],origin,angles,point); }
+    __except(EXCEPTION_EXECUTE_HANDLER) {}
+}
 static int __cdecl WeaponNetMessage(const char* name,int size,void* data)
 {
     if(size==sizeof(WeaponNetState)&&data){
         WeaponNetState next;memcpy(&next,data,sizeof next);
-        if(next.type==0xe7&&next.magic==0xa9&&next.version==1&&next.kind<=NetAcVisual){
+        if(next.type==0xe7&&next.magic==0xa9&&next.version==1&&next.kind<=NetGbWingman){
             if(next.kind==NetAcVisual){AcReceiveVisual(next);return 1;}
+            if(next.kind==NetGbWingman){GbReceiveWingman(next);return 1;}
             if(next.kind==NetAcWorld){g_weaponNetBusterPlayers=(unsigned)next.data[0];g_weaponNetBusterReceived=GetTickCount();return 1;}
             if(next.kind!=g_weaponNetClient.kind||next.id!=g_weaponNetClient.id||next.data[15]!=g_weaponNetClient.data[15])++g_weaponNetGeneration;
             g_weaponNetClient=next;g_weaponNetReceived=GetTickCount();return 1;
@@ -2090,6 +2106,7 @@ static void SfFrame()
         {
             if (s.droneEdict)
                 SfDroneRemove(s); // (the player left)
+            g_gbWingmanPending[i]={};
             continue;
         }
         float dt = s.lastFrame > 0 && now > s.lastFrame && now - s.lastFrame < 1.0f ? now - s.lastFrame : 0.0f;
@@ -2100,6 +2117,7 @@ static void SfFrame()
                 F<float>(Vars(e), SF_EV_GRAVITY) = 1.0f; // (hovering or falling: the gravity back)
             s.phase = 0;
             s.crashUntil = s.waveAt = 0;
+            g_gbWingmanPending[i]={};
             GbResetShield(e, s);
             s.gbChargeWeapon = nullptr;
             s.lsgChargeWeapon = nullptr;

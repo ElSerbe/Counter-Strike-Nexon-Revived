@@ -30,7 +30,6 @@ typedef void(__fastcall* BarrelKilledFn)(void* self, void* edx, void* attackerPe
 typedef void* (*CreateNamedFn)(int name, int flag);
 typedef int (*PrecacheFn)(const char* name);
 static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound);
-static void SfGbPrecache(PrecacheFn model, PrecacheFn sound);
 static void FvPrecache(PrecacheFn model, PrecacheFn sound);
 static void VdPrecache(PrecacheFn model, PrecacheFn sound);
 static void AgPrecache(PrecacheFn model, PrecacheFn sound);
@@ -146,7 +145,6 @@ static void __fastcall HookedHeGrenadePrecache(void* self, void* edx)
         model("models/w_ignitebomb.mdl"); // the IGNITE-10 lying on the ground (scifi_weapons.inl)
         model("models/ef_beamgun_wingman.mdl"); // the Giga Break's Wingman (scifi_weapons.inl)
         model("models/ef_beamgunle_wingman.mdl"); // the Giga Break LE's
-        SfGbPrecache(model, sound);
         SfLsgPrecache(model, sound); // the Gravity Repulsor's effects (scifi_weapons.inl)
         FvPrecache(model, sound);
         VdPrecache(model, sound);
