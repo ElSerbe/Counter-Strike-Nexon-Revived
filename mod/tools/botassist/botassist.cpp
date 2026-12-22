@@ -141,6 +141,7 @@ static struct
     float extremeThreat = 160.0f;  // a monster this close takes over from the current target
     std::unordered_map<std::string, int> weaponCategory; // "p_<res>.mdl" -> 1 pistol .. 5 machine gun
     std::unordered_map<int, std::string> weaponModel;     // item id -> "models/p_<res>.mdl"
+    std::unordered_map<int, int> weaponOfClass;           // the weapon's number in a match (InGameID) -> an item that is it
     std::vector<int> coopModes{ 15, 17, 28, 33, 48, 52, 53, 59 }; // modes with CT spawns only: every bot plays CT
     bool roam = true;
     float objectiveRange = 1500.0f; // bots shoot objectives (breakables the players must destroy) this close
@@ -320,9 +321,10 @@ static void LoadSettings()
     cfg.melees.clear();
     if (FILE* f = fopen(list, "r"))
     {
-        int id, cat, crashing = 0;
+        int id, cat, ingame, crashing = 0;
         char line[256], res[128];
         cfg.weaponCategory.clear();
+        cfg.weaponOfClass.clear();
         while (fgets(line, sizeof(line), f))
         {
             if (line[0] == ';' || sscanf(line, "%d %d", &id, &cat) != 2)
@@ -342,6 +344,8 @@ static void LoadSettings()
                     ch = (char)tolower(ch);
                 cfg.weaponCategory[model] = cat;
                 cfg.weaponModel[id] = model;
+                if (sscanf(line, "%*d %*d %d", &ingame) == 1 && ingame > 0)
+                    cfg.weaponOfClass.emplace(ingame, id);
             }
         }
         fclose(f);

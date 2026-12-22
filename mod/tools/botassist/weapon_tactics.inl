@@ -91,21 +91,33 @@ static bool WtOn()
     return g_roomOpts.weaponTactics;
 }
 
-static int WtItemKind(unsigned char* item)
+static int FilterSlotItem(void* player, int slot); // (weapon_grades.inl) the item it carries there
+
+// The weapon's own number (+0xe4) is its class in the match, not the item: the item's list is asked with the item. Until
+// 2026-12-22 it was asked with the class, and most shotguns, SMGs and machine guns were taken for something else.
+static int WtItemKind(void* player, unsigned char* item)
 {
-    int id = *(int*)(item + WT_ITEM_ID);
-    static std::map<int, int> known;
-    auto it = known.find(id);
+    int weapon = *(int*)(item + WT_ITEM_ID), id = FilterSlotItem(player, 1);
+    static std::map<std::pair<int, int>, int> known;
+    auto it = known.find({ weapon, id });
     if (it != known.end())
         return it->second;
     typedef int(__fastcall * SniperFn)(void* item, void* edx);
     bool sniper = ((SniperFn)(*(void***)item)[WT_VT_SNIPER / 4])(item, nullptr) != 0;
     auto m = cfg.weaponModel.find(id);
+    if (m == cfg.weaponModel.end()) // (a mod's gun: what the game's gun it's made on is)
+    {
+        auto same = cfg.weaponOfClass.find(weapon);
+        if (same != cfg.weaponOfClass.end())
+            m = cfg.weaponModel.find(same->second);
+    }
     auto c = m != cfg.weaponModel.end() ? cfg.weaponCategory.find(m->second) : cfg.weaponCategory.end();
     int cat = c != cfg.weaponCategory.end() ? c->second : 0;
     sniper = sniper || (cat == 4 && m->second.size() > 9 && SniperRes(m->second.substr(9))); // ("models/p_")
     int kind = sniper ? WT_SNIPER : cat == 1 ? WT_PISTOL : cat == 2 ? WT_SHOTGUN : cat == 3 ? WT_SMG : cat == 5 ? WT_MG : WT_RIFLE;
-    known[id] = kind;
+    known[{ weapon, id }] = kind;
+    if (cfg.debug)
+        Log("fight by weapon: weapon %d, item %d (%s): kind %d", weapon, id, m != cfg.weaponModel.end() ? m->second.c_str() : "?", kind);
     return kind;
 }
 
@@ -126,7 +138,7 @@ static int WtReadKind(void* bot, bool& empty)
             if (clip <= 0 && reserve <= 0)
                 continue;
             empty = held == it && clip <= 0;
-            return slot == 2 ? WT_PISTOL : WtItemKind(it);
+            return slot == 2 ? WT_PISTOL : WtItemKind(pl, it);
         }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
