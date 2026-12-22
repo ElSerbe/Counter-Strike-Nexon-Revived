@@ -1711,8 +1711,8 @@ namespace CsnzLauncher
             try
             {
                 foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(
-                             File.ReadAllText(Path.Combine(data, "RewardBoxes.json")), "\"(\\d+)\"\\s*:\\s*\\{"))
-                    set.Add(int.Parse(m.Groups[1].Value));
+                             File.ReadAllText(Path.Combine(data, "RewardBoxes.json")), "\"(\\d+)\"\\s*:\\s*\\{|\"Item\"\\s*:\\s*(\\d+)"))
+                    set.Add(int.Parse((m.Groups[1].Success ? m.Groups[1] : m.Groups[2]).Value)); // (and the event boxes)
             }
             catch { }
             // the Craft page's blueprints, Durables, recipes and materials (export_shop_assets.py CRAFT_ITEMS)

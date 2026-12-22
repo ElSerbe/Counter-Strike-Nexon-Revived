@@ -115,7 +115,8 @@ def item_info(item, loc):
 def warbond_item_ids():
     text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
     cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
-    return {i["ItemID"] for w in cfg["Warbonds"] for p in w["Pages"] for i in p["Items"]}
+    return {i["ItemID"] for w in cfg["Warbonds"] for p in w["Pages"] for i in p["Items"]} | \
+        {b["ItemID"] for w in cfg["Warbonds"] for b in w.get("Rotation", {}).get("Boxes", [])}  # (the Box Vault)
 
 
 def market_item_ids():
@@ -170,7 +171,9 @@ def reward_box_item_ids():
     if not os.path.exists(path):
         return set()
     cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
-    return {int(i) for i in cfg.get("Boxes", {})}
+    # (the event boxes orders and challenges give, and the ones won in matches, are of the game: Data/BoxContents.json)
+    return {int(i) for i in cfg.get("Boxes", {})} | {e["Item"] for e in cfg.get("EventBoxes", {}).get("List", [])} | \
+        {d["Item"] for d in cfg.get("Drops", [])}
 
 
 def warbond_art():

@@ -13553,10 +13553,10 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/rewardboxes.cpp b/src/manager/rewardboxes.cpp
 new file mode 100644
-index 0000000..d7c1010
+index 0000000..aa543d8
 --- /dev/null
 +++ b/src/manager/rewardboxes.cpp
-@@ -0,0 +1,632 @@
+@@ -0,0 +1,712 @@
 +// Offline build: the game has some 380 box items whose contents lived in Nexon's servers. Data/RewardBoxes.json gives
 +// contents to the ones we want; they are opened with Use in the inventory, in the game's own windows (client RE, 2026-12-19):
 +//  - "Cards": UMsg 68/0 shows N question mark cards (GameUI CHiddenItemAcceptDlg). The player turns one, the client
@@ -13606,7 +13606,8 @@ index 0000000..d7c1010
 +		int min = 1, max = 1, days = 0, level = 0;
 +		vector<int> items, decoders, parts;
 +	};
-+	struct Drop { vector<int> modes; int minDifficulty = 0, maxDifficulty = 99, perDay = 0; double chance = 0; };
++	struct Drop { vector<int> modes; int minDifficulty = 0, maxDifficulty = 99, perDay = 0; double chance = 0; string counter; };
++	struct EventBox { int item = 0; double weight = 0; vector<int> months; };
 +	struct Box
 +	{
 +		string name, text, from;
@@ -13624,6 +13625,8 @@ index 0000000..d7c1010
 +	map<int, string> g_Names; // things in the boxes that ItemNames.json doesn't name
 +	double g_OrderDaily = 0, g_OrderWeekly = 0; // chances in %
 +	vector<pair<int, double>> g_OrderBoxes;     // box, weight
++	double g_EventWeight = 0, g_ChallengeChance = 0;
++	vector<EventBox> g_EventBoxes; // the game's own event boxes, some only in their months
 +
 +	mt19937& Rng()
 +	{
@@ -13704,6 +13707,42 @@ index 0000000..d7c1010
 +	}
 +
 +	// (repeats: a permanent item the player already has is fine)
++	double EventTotal(vector<EventBox>* now = NULL)
++	{
++		time_t t = time(NULL);
++		int month = localtime(&t)->tm_mon + 1;
++		double total = 0;
++		for (auto& e : g_EventBoxes)
++			if (e.months.empty() || find(e.months.begin(), e.months.end(), month) != e.months.end())
++			{
++				total += e.weight;
++				if (now)
++					now->push_back(e);
++			}
++		return total;
++	}
++	int DrawEventBox()
++	{
++		vector<EventBox> now;
++		double at = Roll(EventTotal(&now));
++		size_t i = 0;
++		while (i + 1 < now.size() && at >= now[i].weight)
++			at -= now[i++].weight;
++		return now.empty() ? 0 : now[i].item;
++	}
++
++	Drop ReadDrop(const json& e)
++	{
++		Drop d;
++		d.modes = e.value("Modes", vector<int>());
++		d.minDifficulty = e.value("MinDifficulty", 0);
++		d.maxDifficulty = e.value("MaxDifficulty", 99);
++		d.perDay = e.value("PerDay", 0);
++		d.chance = e.value("Chance", 0.0);
++		d.counter = e.value("Counter", "");
++		return d;
++	}
++
 +	bool DrawPrize(const Prize& p, const set<int>& owned, Card& c, bool repeats)
 +	{
 +		c = Card();
@@ -13870,15 +13909,7 @@ index 0000000..d7c1010
 +				b.prizes.push_back(p);
 +			}
 +			for (auto& e : j.value("Drops", json::array()))
-+			{
-+				Drop d;
-+				d.modes = e.value("Modes", vector<int>());
-+				d.minDifficulty = e.value("MinDifficulty", 0);
-+				d.maxDifficulty = e.value("MaxDifficulty", 99);
-+				d.perDay = e.value("PerDay", 0);
-+				d.chance = e.value("Chance", 0.0);
-+				b.drops.push_back(d);
-+			}
++				b.drops.push_back(ReadDrop(e));
 +			if (b.stock && b.open == OPEN_CHOOSE)
 +				b.cards = (int)b.prizes.size();
 +			if (int id = atoi(it.key().c_str()); id > 0 && !b.prizes.empty())
@@ -13895,6 +13926,20 @@ index 0000000..d7c1010
 +	for (auto& e : orders.value("Boxes", json::array()))
 +		if (g_Boxes.count(e.value("Item", 0)) && e.value("Weight", 0.0) > 0)
 +			g_OrderBoxes.push_back({ e.value("Item", 0), e.value("Weight", 0.0) });
++	g_EventWeight = max(0.0, orders.value("EventWeight", 0.0));
++	json events = cfg.value("EventBoxes", json::object());
++	g_ChallengeChance = events.value("ChallengeChance", 0.0);
++	g_EventBoxes.clear();
++	for (auto& e : events.value("List", json::array()))
++		if (g_Boxes.count(e.value("Item", 0)) && e.value("Weight", 0.0) > 0)
++			g_EventBoxes.push_back({ e.value("Item", 0), e.value("Weight", 0.0), e.value("Months", vector<int>()) });
++	if (EventTotal() <= 0)
++		g_EventWeight = g_ChallengeChance = 0;
++	for (auto& e : cfg.value("Drops", json::array()))
++		if (g_Boxes.count(e.value("Item", 0)))
++			g_Boxes[e.value("Item", 0)].drops.push_back(ReadDrop(e));
++		else
++			Logger().Warn("RewardBoxes: Drops: item %d has nothing inside\n", e.value("Item", 0));
 +	Logger().Info("RewardBoxes: %d boxes\n", (int)g_Boxes.size());
 +}
 +
@@ -14082,7 +14127,7 @@ index 0000000..d7c1010
 +		{
 +			if (find(d.modes.begin(), d.modes.end(), gameMode) == d.modes.end() || difficulty < d.minDifficulty || difficulty > d.maxDifficulty || Roll(100) >= d.chance)
 +				continue;
-+			string counter = "BoxDrop:" + to_string(b.first);
++			string counter = "BoxDrop:" + (d.counter.empty() ? to_string(b.first) : d.counter);
 +			vector<UserCounter_s> counters;
 +			g_UserDatabase.GetCounters(user->GetID(), counters);
 +			long long today = (long long)Today() * 1000, had = 0;
@@ -14103,17 +14148,31 @@ index 0000000..d7c1010
 +
 +string RewardBoxes::OnOrderDone(IUser* user, bool weekly)
 +{
-+	if (g_OrderBoxes.empty() || Roll(100) >= (weekly ? g_OrderWeekly : g_OrderDaily))
++	if ((g_OrderBoxes.empty() && !g_EventWeight) || Roll(100) >= (weekly ? g_OrderWeekly : g_OrderDaily))
 +		return "";
-+	double total = 0;
++	double total = g_EventWeight;
 +	for (auto& b : g_OrderBoxes)
 +		total += b.second;
 +	double at = Roll(total);
++	if (at < g_EventWeight)
++		return GiveWon(user, DrawEventBox(), weekly ? "weekly order" : "daily order");
++	at -= g_EventWeight;
 +	size_t i = 0;
 +	while (i + 1 < g_OrderBoxes.size() && at >= g_OrderBoxes[i].second)
 +		at -= g_OrderBoxes[i++].second;
-+	const int boxID = g_OrderBoxes[i].first;
-+	if (g_ItemManager.AddItem(user->GetID(), user, boxID, 1, 0) != ITEM_ADD_SUCCESS)
++	return GiveWon(user, g_OrderBoxes[i].first, weekly ? "weekly order" : "daily order");
++}
++
++string RewardBoxes::OnChallengeDone(IUser* user)
++{
++	return Roll(100) < g_ChallengeChance ? GiveWon(user, DrawEventBox(), "challenge") : "";
++}
++
++bool RewardBoxes::ChallengeGivesBox() { return g_ChallengeChance > 0; }
++
++string RewardBoxes::GiveWon(IUser* user, int boxID, const string& from)
++{
++	if (!boxID || g_ItemManager.AddItem(user->GetID(), user, boxID, 1, 0) != ITEM_ADD_SUCCESS)
 +		return "";
 +	// the game's reward window, with the box's icon
 +	Card c;
@@ -14123,19 +14182,40 @@ index 0000000..d7c1010
 +	notice.status = true;
 +	notice.items.push_back(ToItem(c, 0));
 +	g_PacketManager.SendUMsgRewardNotice(user->GetExtendedSocket(), notice, "Reward box",
-+		string("Your ") + (weekly ? "weekly" : "daily") + " order came with a " + Name(boxID) + ". Open it in your inventory.", false);
-+	Logger().Info("RewardBoxes: user %d gets a %s from a %s order\n", user->GetID(), Name(boxID).c_str(), weekly ? "weekly" : "daily");
++		"Your " + from + " came with a " + Name(boxID) + ". Open it in your inventory.", false);
++	Logger().Info("RewardBoxes: user %d gets a %s from a %s\n", user->GetID(), Name(boxID).c_str(), from.c_str());
 +	return Name(boxID);
++}
++
++json RewardBoxes::Contents(int itemID)
++{
++	auto it = g_Boxes.find(itemID);
++	if (it == g_Boxes.end())
++		return json();
++	const Box& b = it->second;
++	json lines = json::array();
++	for (auto& p : b.prizes)
++		lines.push_back({ { "label", p.label }, { "odds", p.weight * 100.0 / b.total } });
++	return { { "open", b.open == OPEN_ALL ? "all" : b.ShowsAll() ? "choose" : "random" }, { "list", lines } };
 +}
 +
 +json RewardBoxes::OrdersJson()
 +{
-+	double total = 0;
++	double total = g_EventWeight;
 +	for (auto& b : g_OrderBoxes)
 +		total += b.second;
 +	json list = json::array();
 +	for (auto& b : g_OrderBoxes)
 +		list.push_back({ { "itemID", b.first }, { "name", Name(b.first) }, { "odds", b.second * 100.0 / total } });
++	if (g_EventWeight)
++	{
++		vector<EventBox> now;
++		EventTotal(&now);
++		json names = json::array();
++		for (auto& e : now)
++			names.push_back(Name(e.item));
++		list.push_back({ { "itemID", now[0].item }, { "name", "Event box" }, { "odds", g_EventWeight * 100.0 / total }, { "oneOf", names } });
++	}
 +	return { { "daily", g_OrderDaily }, { "weekly", g_OrderWeekly }, { "list", list } };
 +}
 +
@@ -14191,10 +14271,10 @@ index 0000000..d7c1010
 +}
 diff --git a/src/manager/rewardboxes.h b/src/manager/rewardboxes.h
 new file mode 100644
-index 0000000..79f4275
+index 0000000..b326694
 --- /dev/null
 +++ b/src/manager/rewardboxes.h
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,39 @@
 +#pragma once
 +// Offline build: the game's own box items with contents of ours (Data/RewardBoxes.json), opened from the inventory with
 +// the game's reward windows. See rewardboxes.cpp.
@@ -14220,6 +14300,13 @@ index 0000000..79f4275
 +	void OnMatchEnd(IUser* user, int gameMode, int difficulty, bool won, RewardNotice& notice);
 +	// a daily or weekly order done: now and then a box ("Orders"); its name, or "" if none came
 +	std::string OnOrderDone(IUser* user, bool weekly);
++	// a challenge done: one of the event boxes; its name, or "" if none came
++	std::string OnChallengeDone(IUser* user);
++	bool ChallengeGivesBox();
++	// a box into the inventory with the game's reward window; its name, or "" if it didn't fit
++	std::string GiveWon(IUser* user, int boxID, const std::string& from);
++	// what a box has inside and how it's given, for the shop
++	nlohmann::json Contents(int itemID);
 +	// the orders' chances and the boxes they give, for the Missions page
 +	nlohmann::json OrdersJson();
 +	// names and descriptions for the game (GET /api/questtexts)
@@ -22035,10 +22122,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..fbd96e0
+index 0000000..17d2390
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,1919 @@
+@@ -0,0 +1,1982 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -22185,6 +22272,8 @@ index 0000000..fbd96e0
 +			{
 +				warbond.rotateCount = max(0, w["Rotation"].value("Count", 6));
 +				warbond.priceFactor = max(0.1, w["Rotation"].value("PriceFactor", 1.5));
++				for (auto& b : w["Rotation"].value("Boxes", json::array()))
++					warbond.rotateBoxes.push_back({ b.value("ItemID", 0), b.value("Cost", 0), b.value("Weight", 1.0), b.value("Months", vector<int>()) });
 +			}
 +			if (w.contains("Theme") && w["Theme"].is_array())
 +				for (auto& colour : w["Theme"])
@@ -23296,6 +23385,34 @@ index 0000000..fbd96e0
 +	if (cached.first == period && !cached.second.pages.empty())
 +		return cached.second;
 +
++	if (!w.rotateBoxes.empty())
++	{
++		time_t t = time(NULL);
++		int month = localtime(&t)->tm_mon + 1;
++		// each box a random number made uneven by its weight; the first ones are on sale
++		vector<pair<double, WarbondItem>> drawn;
++		mt19937 dice((unsigned)period * 2654435761u + (unsigned)w.id);
++		for (auto& b : w.rotateBoxes)
++		{
++			double roll = (dice() + 1.0) / 4294967297.0;
++			if (b.weight > 0 && b.cost > 0 && RewardBoxes::Has(b.item) && (b.months.empty() || find(b.months.begin(), b.months.end(), month) != b.months.end()))
++				drawn.push_back({ log(roll) / b.weight, { b.item, b.cost, RewardBoxes::Name(b.item), true, 0 } });
++		}
++		sort(drawn.begin(), drawn.end(), [](const pair<double, WarbondItem>& a, const pair<double, WarbondItem>& b) { return a.first > b.first; });
++		drawn.resize(min(drawn.size(), (size_t)w.rotateCount));
++		sort(drawn.begin(), drawn.end(), [](const pair<double, WarbondItem>& a, const pair<double, WarbondItem>& b) { return a.second.cost < b.second.cost; });
++		Warbond stock = w;
++		stock.pages.clear();
++		WarbondPage page;
++		page.unlockSpent = 0;
++		page.title = "Boxes on sale now";
++		for (auto& d : drawn)
++			page.items.push_back(d.second);
++		stock.pages.push_back(page);
++		cached = { period, stock };
++		return cached.second;
++	}
++
 +	vector<WarbondItem> pool;
 +	set<int> seen;
 +	for (auto& other : m_Warbonds)
@@ -23339,6 +23456,18 @@ index 0000000..fbd96e0
 +	return cached.second;
 +}
 +
++// The boxes of a "Rotation" with "Boxes" a player already took from this stock (a counter holds the stock's number)
++static set<int> BoxesTaken(IUser* user)
++{
++	set<int> taken;
++	vector<UserCounter_s> counters;
++	g_UserDatabase.GetCounters(user->GetID(), counters);
++	for (auto& c : counters)
++		if (c.mode == -1 && c.name.compare(0, 9, "BoxStock:") == 0 && c.value == StockPeriod::Now())
++			taken.insert(atoi(c.name.c_str() + 9));
++	return taken;
++}
++
 +json CWarbondManager::BuildState(IUser* user)
 +{
 +	// a page asked for by the game (once)
@@ -23361,6 +23490,7 @@ index 0000000..fbd96e0
 +	// deleted...), and then they can be unlocked again. Unlock records only count the medals spent per pass.
 +	set<int> owned = OwnedForGood(user);
 +	map<int, int> copies = GoodCopies(user);
++	set<int> boxesTaken = BoxesTaken(user);
 +	map<int, int> spent;
 +	set<int> unlockedBefore, passes;
 +	for (auto& u : unlocks)
@@ -23413,6 +23543,12 @@ index 0000000..fbd96e0
 +					{ "owned", isOwned }, { "copies", copies.count(item.itemID) ? copies[item.itemID] : 0 }, { "again", isOwned ? AgainCost(item.cost, item.itemID, copies) : 0 }, { "rebuy", rebuy }, { "repeatable", item.repeatable }, { "days", item.days },
 +					{ "name", !item.name.empty() ? item.name : m_ItemNames.count(item.itemID) ? m_ItemNames[item.itemID] : ItemCell(item.itemID, "Name") }, { "category", CategoryName(item.itemID) },
 +					{ "resource", ItemCell(item.itemID, "recourcename") }, { "stats", WeaponStats(item.itemID) } });
++				if (!w.rotateBoxes.empty())
++				{
++					jp["items"].back()["stock"] = boxesTaken.count(item.itemID) ? 0 : 1;
++					jp["items"].back()["inside"] = RewardBoxes::Contents(item.itemID);
++					jp["items"].back()["category"] = "Boxes";
++				}
 +			}
 +			jw["pages"].push_back(jp);
 +		}
@@ -23440,7 +23576,7 @@ index 0000000..fbd96e0
 +	}
 +
 +	state["orderBonus"] = { { "daily", OrderBonusJson("Daily", progress) }, { "challenge", OrderBonusJson("Challenge", progress) } };
-+	state["challengeRewards"] = { { "decoders", m_ChallengeDecoders },
++	state["challengeRewards"] = { { "decoders", m_ChallengeDecoders }, { "eventBox", RewardBoxes::ChallengeGivesBox() },
 +		{ "allBox", RewardBoxes::Has(m_ChallengeAllBox) ? RewardBoxes::Name(m_ChallengeAllBox) : "" } };
 +
 +	return state;
@@ -23555,6 +23691,12 @@ index 0000000..fbd96e0
 +	{
 +		// supplies: any quantity, nothing is recorded (they don't count towards pages or orders)
 +		quantity = min(max(quantity, 1), 99);
++		if (!warbond->rotateBoxes.empty())
++		{
++			quantity = 1;
++			if (BoxesTaken(user).count(itemID))
++				return fail(409, "You already bought this box. Come back for the next stock.");
++		}
 +		int total = item->cost * quantity;
 +		if (spent < page->unlockSpent)
 +			return fail(409, "This page is still locked.");
@@ -23568,6 +23710,8 @@ index 0000000..fbd96e0
 +		if (added != ITEM_ADD_SUCCESS)
 +			return fail(500, "Couldn't add the item.");
 +		user->UpdatePoints(-total);
++		if (!warbond->rotateBoxes.empty())
++			g_UserDatabase.SetCounter(user->GetID(), { -1, "BoxStock:" + to_string(itemID), StockPeriod::Now() });
 +		Logger().Info("WarbondManager: user %d bought %d x item %d (supplies) for %d medals\n", user->GetID(), quantity, itemID, total);
 +		return BuildState(user);
 +	}
@@ -23794,6 +23938,12 @@ index 0000000..fbd96e0
 +					if (!decoder.empty())
 +						reward += string(reward.empty() ? "" : ", ") + "a " + decoder;
 +				}
++			if (o.period == "Challenge")
++			{
++				string box = RewardBoxes::OnChallengeDone(user); // and one of the game's event boxes
++				if (!box.empty())
++					reward += string(reward.empty() ? "" : ", ") + "a " + box;
++			}
 +			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(),
 +				va("%s complete: %s (%s)", o.period == "Challenge" ? "Challenge" : "Order", o.text.c_str(), reward.c_str()));
 +			if (o.tickets)
@@ -23960,10 +24110,10 @@ index 0000000..fbd96e0
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..8db7276
+index 0000000..f9453ef
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,152 @@
+@@ -0,0 +1,155 @@
 +#pragma once
 +
 +#include <string>
@@ -24006,6 +24156,9 @@ index 0000000..8db7276
 +	// at priceFactor x their price there (0: a normal pass)
 +	int rotateCount = 0;
 +	double priceFactor = 1.0;
++	// "Rotation" with "Boxes": the page has rotateCount of these boxes, one of each per player and stock
++	struct RotationBox { int item, cost; double weight; std::vector<int> months; };
++	std::vector<RotationBox> rotateBoxes;
 +};
 +
 +struct WarbondOrder

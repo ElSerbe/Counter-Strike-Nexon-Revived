@@ -77,6 +77,16 @@
   const num = (label, value) => '<div class="stat-row plain"><span>' + label + '</span><span></span><span class="num">' + value + "</span></div>";
 
   // withDesc: tooltips show the description; the preview panel has no room for it
+  // what a box has inside (the Box Vault)
+  function insideHtml(it) {
+    const b = it.inside;
+    if (!b || !b.list || !b.list.length) return "";
+    const lead = b.open === "all" ? "Everything inside" : b.open === "choose" ? "Choose one of " + b.list.length : "One at random";
+    const odds = n => (n >= 10 ? Math.round(n) : n >= 1 ? n.toFixed(1) : n.toFixed(2)) + "%";
+    return '<div class="inside"><h4>' + lead + "</h4><ul>" + b.list.map(x => "<li><span>" + esc(x.label) + "</span>" +
+      (b.open === "random" && b.list.length > 1 ? "<b>" + odds(x.odds) + "</b>" : "") + "</li>").join("") + "</ul></div>";
+  }
+
   function sheetHtml(it, withDesc) {
     const info = itemInfo[it.id] || {};
     let html = "";
@@ -250,7 +260,7 @@
           '<div class="caption"><span class="badge ' + esc(pass.type.toLowerCase()) + '">' + esc(pass.type) + "</span>" +
           "<h2>" + esc(pass.name) + "</h2></div></div>" +
         '<p class="desc">' + esc(pass.description) + "</p>" + foundHere +
-        (pass.resetsIn !== undefined ? '<p class="restock">New weapons in ' + restock(pass.resetsIn) + "</p>" : "") +
+        (pass.resetsIn !== undefined ? '<p class="restock">New stock in ' + restock(pass.resetsIn) + "</p>" : "") +
         '<div class="stats">' +
           '<div class="stat grow"><div class="label">Unlocked</div><div class="value">' + pass.owned + " / " + pass.total + "</div>" +
             '<div class="progress" style="margin-top:8px"><span style="width:' + pct(pass.owned, pass.total) + '%"></span></div></div>' +
@@ -292,8 +302,9 @@
   let passOpen = true;   // the browsed pass has been bought (or is free)
   let quantity = 1;      // how many of a repeatable supply to buy
   const unitsCost = it => it.cost * (it.repeatable ? quantity : 1);
-  const buyable = it => it && passOpen && !it.owned && it.pageUnlocked && state.medals >= unitsCost(it);
-  const perUnit = it => it.repeatable ? (it.days ? " / " + it.days + (it.days === 1 ? " day" : " days") : " each") : "";
+  const soldOut = it => it.stock === 0;   // a box of the Box Vault: one of each per stock
+  const buyable = it => it && passOpen && !it.owned && !soldOut(it) && it.pageUnlocked && state.medals >= unitsCost(it);
+  const perUnit = it => it.stock !== undefined ? "" : it.repeatable ? (it.days ? " / " + it.days + (it.days === 1 ? " day" : " days") : " each") : "";
 
   // what's left to buy of a page, at once (supplies are bought one kind at a time)
   const pageLeft = p => p.items.filter(it => !it.repeatable && !it.owned);
@@ -332,13 +343,13 @@
           (isSel && buyable(it2) ? '<span class="hold-hint">Hold to unlock</span>' : "") +
           '<span class="charge"></span>' +
           '<div class="foot"><span class="name">' + esc(it.name || ("Item " + it.id)) + "</span>" +
-          '<span class="cost">' + (it.owned ? "Owned" : medal(true) + (it.rebuy ? "<s>" + it.fullCost + "</s>" : "") + it.cost +
+          '<span class="cost">' + (it.owned ? "Owned" : soldOut(it) ? "Sold out" : medal(true) + (it.rebuy ? "<s>" + it.fullCost + "</s>" : "") + it.cost +
             (it.repeatable ? '<small>' + perUnit(it) + "</small>" : "")) + "</span></div>" +
         "</button>";
       }).join("");
       return '<section class="page' + (p.unlocked ? "" : " locked") + '">' +
         '<div class="page-head"><span class="title">' + esc(p.title || "Page " + (i + 1)) + "</span>" + lockNote +
-        '<span class="count">' + (p.items.every(it => it.repeatable) ? p.items.length + " supplies" : owned + " / " + p.items.length + " unlocked") + "</span>" + pageButton(pass, p, i) + "</div>" +
+        '<span class="count">' + (p.items.every(it => it.repeatable) ? p.items.length + (p.items[0] && p.items[0].stock !== undefined ? " boxes" : " supplies") : owned + " / " + p.items.length + " unlocked") + "</span>" + pageButton(pass, p, i) + "</div>" +
         '<div class="grid">' + tiles + "</div></section>";
     }).join("");
 
@@ -346,8 +357,8 @@
       '<div class="pass-hero">' + passArt(pass) +
         '<div class="caption"><span class="badge ' + esc(pass.type.toLowerCase()) + '">' + esc(pass.type) + "</span>" +
         '<p>' + esc(pass.description) + "</p>" +
-        '<div class="hero-stats">' + (pass.resetsIn !== undefined ? "<span>New weapons in " + restock(pass.resetsIn) + "</span>" : "") +
-          "<span>" + (pass.total ? pass.owned + " / " + pass.total + " unlocked" : "Buy as many as you want") + "</span><span>" +
+        '<div class="hero-stats">' + (pass.resetsIn !== undefined ? "<span>New stock in " + restock(pass.resetsIn) + "</span>" : "") +
+          "<span>" + (pass.total ? pass.owned + " / " + pass.total + " unlocked" : pass.resetsIn !== undefined ? "One of each" : "Buy as many as you want") + "</span><span>" +
           pass.pages.filter(p => p.unlocked).length + " / " + pass.pages.length + " pages open</span><span>" + medal(true) + pass.spent + " spent</span></div>" +
       "</div></div>";
 
@@ -366,12 +377,13 @@
         note = "You have " + (sel.copies === 1 ? "one" : sel.copies) + ". Another copy, to enhance or to keep, costs double each time.";
       }
       else if (sel.owned) { label = "Owned"; note = "Already in your inventory."; }
+      else if (soldOut(sel)) { label = "Sold out"; note = "You already bought this one. The next stock comes in " + restock(pass.resetsIn) + "."; }
       else if (!sel.pageUnlocked) { label = "Locked"; note = "Spend " + (sel.pageUnlock - pass.spent) + " more medals in this pass to open page " + (sel.page + 1) + "."; }
       else if (state.medals < sel.cost) { label = "Not enough medals"; note = "You need " + (sel.cost - state.medals) + " more medals."; }
       else if (sel.repeatable && state.medals < unitsCost(sel)) { label = "Not enough medals"; note = "You can afford " + Math.floor(state.medals / sel.cost) + "."; }
       else if (sel.repeatable) {
-        label = "Hold to buy ×" + quantity; disabled = false;
-        note = sel.days ? "Each one adds " + sel.days + (sel.days === 1 ? " day" : " days") + ": " + sel.days * quantity + " days in total." : "Goes straight to your inventory.";
+        label = sel.stock !== undefined ? "Hold to buy" : "Hold to buy ×" + quantity; disabled = false;
+        note = sel.stock !== undefined ? "Goes to your inventory. Open it there with Use." : sel.days ? "Each one adds " + sel.days + (sel.days === 1 ? " day" : " days") + ": " + sel.days * quantity + " days in total." : "Goes straight to your inventory.";
       }
       else if (sel.rebuy) { label = "Hold to buy again"; disabled = false; note = "No longer in your inventory: buying it again costs half."; }
       else { label = "Hold to unlock"; disabled = false; note = "Hold the button or the item. Goes straight to your inventory."; }
@@ -379,7 +391,7 @@
       preview =
         '<div class="stage" id="stage"><div class="art">' + itemImage(sel) + "</div></div>" +
         '<div class="category">' + esc(sel.category) + " &middot; " + esc(pass.pages[sel.page].title || "Page " + (sel.page + 1)) + "</div>" +
-        (sel.repeatable && pass.purchased ?
+        (sel.repeatable && sel.stock === undefined && pass.purchased ?
           '<div class="qty"><span class="label">Quantity</span><button type="button" data-q="-1">−</button><span class="n">' + quantity +
           '</span><button type="button" data-q="1">+</button><button type="button" data-qs="5">5</button><button type="button" data-qs="10">10</button>' +
           '<button type="button" data-qs="25">25</button></div>' : "") +
@@ -390,7 +402,7 @@
           '<button type="button" class="cta hold" id="' + (passBuy ? "unlock-pass" : "unlock") + '"' + (disabled ? " disabled" : "") + '><span class="fill"></span><span class="label">' + esc(label) + "</span></button>" +
         "</div>" +
         '<div class="note">' + esc(note) + "</div>" +
-        sheetHtml(sel, false);
+        insideHtml(sel) + sheetHtml(sel, false);
     }
 
     const oldPages = view.querySelector(".pages");

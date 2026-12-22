@@ -52,7 +52,7 @@
     const b = data && data.orderBoxes;
     if (!b || !chance || !b.list || !b.list.length) return "";
     return '<div class="decoder-bonus order-box"><span class="lead">' + Math.round(chance) + "% chance of a reward box</span><span class=\"icons\">" +
-      b.list.map(x => '<span class="obox"><img src="../shop/icons/' + x.itemID + '.png" alt="" onerror="this.remove()"><span>' + esc(x.name) + "<b>" + Math.round(x.odds) + "%</b></span></span>").join("") +
+      b.list.map(x => '<span class="obox"><img src="../shop/icons/' + x.itemID + '.png" alt="" onerror="this.remove()"><span' + (x.oneOf ? ' title="' + esc(x.oneOf.join(", ")) + '"' : "") + ">" + esc(x.name) + "<b>" + Math.round(x.odds) + "%</b></span></span>").join("") +
       "</span></div>";
   };
   function timeLeft(seconds) {
@@ -390,7 +390,7 @@
 
   function challengeRewards() {
     const r = state.challengeRewards || {}, n = r.decoders;
-    return (n ? " and also gives " + (n > 1 ? n + " random decoders" : "a random decoder") : "") +
+    return (n ? " and also gives " + (n > 1 ? n + " random decoders" : "a random decoder") + (r.eventBox ? " and an event box" : "") : "") +
       (r.allBox ? ". Complete them all for a " + esc(r.allBox) : "");
   }
 
@@ -597,7 +597,7 @@
     }
     if (path === "/api/state")
       return { medals: mock.medals, characterItem: mock.characterItem,
-        challengeRewards: { decoders: 1, allBox: "Mystery Box" },
+        challengeRewards: { decoders: 1, eventBox: true, allBox: "Mystery Box" },
         orderBonus: { daily: { every: 5, decoders: 5, done: 7, claimed: 0, total: 4, ready: 1 }, challenge: { every: 5, decoders: 5, done: 13, claimed: 2, total: 11, ready: 0 } }, orders: [
         { period: "Daily", text: "Play 3 matches", reward: 10, progress: 1, target: 3, completed: false, resetsIn: 30000 },
         { period: "Weekly", text: "Win 10 matches", reward: 40, progress: 10, target: 10, completed: true, resetsIn: 300000 },

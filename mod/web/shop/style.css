@@ -311,3 +311,9 @@ main { height: calc(100% - 56px); }
 .badge.daily { color: #ffd34f; }
 .badge.collection { color: #b9a6ff; }
 .restock { margin: 6px 0 0; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: #ffd34f; }
+/* what a box of the Box Vault has inside */
+.inside { margin-top: 12px; }
+.inside h4 { margin: 0 0 6px; font-size: 12px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--theme, #ffd34f); }
+.inside ul { margin: 0; padding: 0; list-style: none; }
+.inside li { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; font-size: 13px; line-height: 1.35; border-bottom: 1px solid rgba(255, 255, 255, .07); }
+.inside li b { flex: none; color: var(--muted); font-weight: 600; }

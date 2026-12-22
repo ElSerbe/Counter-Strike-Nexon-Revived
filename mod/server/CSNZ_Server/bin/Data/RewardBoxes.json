@@ -10,8 +10,71 @@
 	"Orders": {
 		"DailyChance": 10,
 		"WeeklyChance": 40,
-		"Boxes": [ {"Item": 2773, "Weight": 70}, {"Item": 2633, "Weight": 25}, {"Item": 2685, "Weight": 5} ]
+		"Boxes": [ {"Item": 2773, "Weight": 70}, {"Item": 2633, "Weight": 25}, {"Item": 2685, "Weight": 5} ],
+		"EventWeight": 100
 	},
+	// The game's own event boxes (Data/BoxContents.json): one of these by Weight, the ones of the month (Months) if they have one.
+	// An order's box is one of them EventWeight times out of EventWeight + the weights above, and every challenge gives one
+	// with ChallengeChance in %.
+	"EventBoxes": {
+		"ChallengeChance": 100,
+		"List": [
+			{"Item": 2001, "Weight": 10},
+			{"Item": 2002, "Weight": 10},
+			{"Item": 2003, "Weight": 10},
+			{"Item": 2608, "Weight": 10},
+			{"Item": 2521, "Weight": 14},
+			{"Item": 7210, "Weight": 14},
+			{"Item": 2734, "Weight": 12},
+			{"Item": 2712, "Weight": 8},
+			{"Item": 2992, "Weight": 6},
+			{"Item": 2959, "Weight": 8},
+			{"Item": 2069, "Weight": 6},
+			{"Item": 2068, "Weight": 2},
+			{"Item": 1025, "Weight": 16, "Months": [3, 4]},
+			{"Item": 2624, "Weight": 8, "Months": [3, 4, 5]},
+			{"Item": 2667, "Weight": 16, "Months": [3, 4, 5]},
+			{"Item": 2580, "Weight": 16, "Months": [6, 7, 8]},
+			{"Item": 2855, "Weight": 14, "Months": [5, 6, 7]},
+			{"Item": 2634, "Weight": 16, "Months": [9, 10, 11]},
+			{"Item": 2080, "Weight": 8, "Months": [9]},
+			{"Item": 2635, "Weight": 20, "Months": [10, 11]},
+			{"Item": 2642, "Weight": 10, "Months": [10, 11]},
+			{"Item": 2643, "Weight": 16, "Months": [12, 1, 2]},
+			{"Item": 2964, "Weight": 16, "Months": [12, 1, 2]},
+			{"Item": 2004, "Weight": 14, "Months": [12]},
+			{"Item": 2006, "Weight": 4, "Months": [12]},
+			{"Item": 2827, "Weight": 4, "Months": [12]},
+			{"Item": 1035, "Weight": 8, "Months": [1, 2]},
+			{"Item": 1037, "Weight": 8, "Months": [1, 2]},
+			{"Item": 1042, "Weight": 8, "Months": [1, 2]},
+			{"Item": 2943, "Weight": 10, "Months": [1]},
+			{"Item": 2045, "Weight": 12, "Months": [1, 2]},
+			{"Item": 2046, "Weight": 4, "Months": [1, 2]},
+			{"Item": 2659, "Weight": 16, "Months": [2, 3]}
+		]
+	},
+	// The game's own boxes won by completing a match, like a box's Drops below. The ones with the same Counter share PerDay.
+	"Drops": [
+		// Zombie Scenario has levels 1 to 7 (0: a Quick Start room, the easiest): the first clear of the day gives its Daily Reward Box
+		{"Item": 3301, "Modes": [15], "MinDifficulty": 0, "MaxDifficulty": 1, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3303, "Modes": [15], "MinDifficulty": 2, "MaxDifficulty": 2, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3304, "Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 3, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3305, "Modes": [15], "MinDifficulty": 4, "MaxDifficulty": 4, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3306, "Modes": [15], "MinDifficulty": 5, "MaxDifficulty": 5, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3307, "Modes": [15], "MinDifficulty": 6, "MaxDifficulty": 6, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3308, "Modes": [15], "MinDifficulty": 7, "MaxDifficulty": 99, "Chance": 100, "PerDay": 1, "Counter": "ScenarioDaily"},
+		{"Item": 3705, "Modes": [15], "MinDifficulty": 0, "MaxDifficulty": 2, "Chance": 25, "PerDay": 3, "Counter": "ScenarioParts"},
+		{"Item": 3706, "Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 3, "Chance": 25, "PerDay": 3, "Counter": "ScenarioParts"},
+		{"Item": 3712, "Modes": [15], "MinDifficulty": 4, "MaxDifficulty": 4, "Chance": 25, "PerDay": 3, "Counter": "ScenarioParts"},
+		{"Item": 3708, "Modes": [15], "MinDifficulty": 5, "MaxDifficulty": 6, "Chance": 25, "PerDay": 3, "Counter": "ScenarioParts"},
+		{"Item": 3719, "Modes": [15], "MinDifficulty": 7, "MaxDifficulty": 99, "Chance": 25, "PerDay": 3, "Counter": "ScenarioParts"},
+		{"Item": 1041, "Modes": [17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 20, "PerDay": 2, "Counter": "DrA"},
+		{"Item": 1040, "Modes": [17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 10, "PerDay": 2, "Counter": "DrA"},
+		{"Item": 1039, "Modes": [17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 4, "PerDay": 1, "Counter": "DrA"},
+		{"Item": 2630, "Modes": [15, 17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 10, "PerDay": 2},
+		{"Item": 2923, "Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 99, "Chance": 4, "PerDay": 1}
+	],
 	"Boxes": {
 		"2633": {
 			"Name": "Sonya's Secret Box",
