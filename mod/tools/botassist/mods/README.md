@@ -28,7 +28,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 | a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set |
 | a knife | a melee weapon |
 | a paint | a weapon paint, for the weapon it says |
-| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Phoenix, Arctic, Militia; Urban, GSG-9, SAS, Spetsnaz). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it. The menu of the match still writes the class's own name |
+| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Phoenix, Arctic, Militia; Urban, GSG-9, SAS, Spetsnaz). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it, and the menu of the match writes its name on that class |
 | an accessory | a costume for the head, the back or the pelvis (`place`) |
 | a pet with a `shot` | a weapon of the Equipment: buying it calls it to you, for free |
 | a pet without one | a pet costume |
@@ -235,6 +235,14 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 ```
 
 A player model with Counter-Strike 1.6's 111 animations. It has to be at `models/player/<name>/<name>.mdl`, the only place where the game looks. Only the looks change: health and speed stay the same, and zombies look like zombies.
+
+`"hands": "female"` puts it on a class with a woman's hands. `"handTexture"` changes the gloves and the skin seen in first person, with every weapon that has the game's hands:
+
+```json
+{ "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "handTexture": "hands.png" }
+```
+
+It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To get those, open the mod with **Edit details**, choose the character and press **Save the game's, to paint over...** The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. Weapons of mods with hands of their own keep them. Whoever watches through your eyes sees them too, if they have the mod.
 
 `"bots"` is how many bots of each hundred wear it. Accessories and pets have it too. The room's option for the bots' accessories turns it off.
 

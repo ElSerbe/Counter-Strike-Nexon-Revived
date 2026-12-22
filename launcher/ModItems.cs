@@ -44,6 +44,8 @@ namespace CsnzLauncher
             public Bitmap Drawn;     // its picture, made from its model
             public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
             public int Weapon;       // the game's weapon it's for
+            public string HandPicture; // a character's hands (ModHands.cs)
+            public bool Woman;
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public bool Pictured => ViewPicture != null || PlayerPicture != null || Textures.Count > 0;
             public bool Native;      // an accessory of the game's: the game itself puts it on
@@ -136,7 +138,11 @@ namespace CsnzLauncher
                         var body = (team == "t" || team == "terrorist" || team == "terrorists" ? "t" : "ct") + (Str(d, "hands", 10).ToLowerInvariant() == "female" ? " female" : "");
                         item = bodies[body][given[body]++ % bodies[body].Length];
                     }
-                    Add(m, d, new ItemInfo { Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)) });
+                    Add(m, d, new ItemInfo
+                    {
+                        Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
+                        HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log)
+                    });
                 }
                 foreach (var d in Entries(m, "accessories"))
                 {
@@ -273,6 +279,7 @@ namespace CsnzLauncher
                 Models(items, rows, files, log);
                 try { Paints(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
+                Hands(items, files, log);
                 Pictures(game, items, rows, files, log);
             }
 
@@ -297,7 +304,7 @@ namespace CsnzLauncher
             // botassist's
             var list = items.Select(i => (object)new Dictionary<string, object>
             {
-                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
+                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
                 { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World },
             }).ToList();

@@ -14,7 +14,7 @@ struct MiItem
 {
     int item = 0, base = 0, cls = 0, team = 0;
     bool native = false;
-    std::string kind, id, like, res, view, player, world;
+    std::string kind, id, title, like, res, view, player, world;
 };
 static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
 static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
@@ -43,6 +43,7 @@ static bool MiAny()
                     m.native = native && native->b;
                     m.kind = j.str("kind");
                     m.id = ModId(j.str("id"));
+                    m.title = j.str("title");
                     m.like = j.str("like");
                     m.res = j.str("res");
                     m.view = j.str("view");

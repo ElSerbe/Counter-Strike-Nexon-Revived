@@ -7172,6 +7172,8 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "modes/attack_on_titan.inl"
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
+#include "mod_hands.inl"    // the hands of the mods' characters
+#include "mod_class_names.inl" // and their names in the match's class menu
 
 // ---------------------------------------------------------------- the frame hook (every mode)
 // The end of mp.dll's StartFrame (DLL function 0x113f8a80) runs botassist's per-frame work: the console, the command
@@ -10592,6 +10594,7 @@ static DWORD WINAPI Watcher(LPVOID)
     {
         CrashWatchTick();
         VcReadFile(); // view_options.inl
+        MnAsk(); // mod_class_names.inl
         if (!displayDone && GetModuleHandleA("GameUI.dll"))
         {
             if (!uiSince)
@@ -10612,6 +10615,8 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
+            InstallModHands(client);    // mod_hands.inl
+            InstallModClassNames(client); // mod_class_names.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);

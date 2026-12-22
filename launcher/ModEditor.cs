@@ -463,6 +463,11 @@ namespace CsnzLauncher
             {
                 Field(Kind.Choice, "Team", P("team"), new[] { ("ct", "Counter-Terrorists"), ("t", "Terrorists") });
                 Field(Kind.Choice, "Hands", P("hands"), new[] { ("male", "A man's"), ("female", "A woman's") });
+                Field(Kind.Picture, "Gloves and skin", P("handTexture"));
+                var save = new FlatButton { Text = Lang.T("Save the game's, to paint over..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 300, 28) };
+                save.Click += (s, a) => SaveHands((doc.Value(P("hands")) as string ?? "").Equals("female", StringComparison.OrdinalIgnoreCase));
+                body.Controls.Add(save);
+                top += 38;
             }
             else
             {
@@ -749,6 +754,18 @@ namespace CsnzLauncher
                 half = false;
                 top += under ? height + 38 : height + 8;
             }
+        }
+
+        // the game's own hands as a picture, for "handTexture"
+        void SaveHands(bool woman)
+        {
+            using (var d = new SaveFileDialog { Filter = "PNG|*.png", FileName = woman ? "hands_woman.png" : "hands_man.png", InitialDirectory = mod.Folder })
+                if (d.ShowDialog(this) == DialogResult.OK)
+                    Try(() =>
+                    {
+                        if (!Mods.SaveGameHands(game, woman, d.FileName))
+                            throw new Exception(Lang.T("The game's hands couldn't be read."));
+                    });
         }
 
         void Pick(Kind kind, TextBox box)
