@@ -2905,13 +2905,14 @@ static bool TypeAllowsWeapon(int id, int limit)
 }
 static bool KnifeRoom() { return g_roomWeaponType == 5 || g_roomWeaponLimit == 5; }
 // a random one of the list that the room allows, 0 none
+#include "seen_weapons.inl" // random weapons: mostly ones already loaded
 static int AllowedFrom(const std::vector<int>& list)
 {
     std::vector<int> ok;
     for (int x : list)
         if (RoomAllowsWeapon(x))
             ok.push_back(x);
-    return ok.empty() ? 0 : ok[rand() % ok.size()];
+    return ok.empty() ? 0 : SeenPick(ok);
 }
 #include "room_options.inl"
 #include "weapon_filter.inl" // the room's weapon filters: only these weapons, or all but these
@@ -3631,6 +3632,7 @@ static void BuyAs(void* bot, int item)
 {
     if (!EcoAllowBuy(bot, item))
         return;
+    SeenWeapon(item);
     char cmd[32];
     snprintf(cmd, sizeof(cmd), "item_%d", item);
     FakeCommand(bot, cmd);
@@ -4109,7 +4111,7 @@ static void UpdateBuying(void* bot, BotState& st)
         for (int x : allow)
             if (gun ? gunListed(x) : RoomGradeOk(x))
                 ok.push_back(x);
-        return ok.empty() ? 0 : ok[rand() % ok.size()];
+        return ok.empty() ? 0 : SeenPick(ok);
     };
     // the same, falling back on any weapon of the slot (BuyAnyWeapon)
     auto pickAny = [&](int fixed, const std::vector<int>& allow, const std::vector<int>& any, bool gun) {
@@ -4335,7 +4337,7 @@ static void UpdateBuying(void* bot, BotState& st)
                 if (x > 0 && gunListed(x))
                     real.push_back(x);
             if (!real.empty())
-                roomPrimary = real[rand() % real.size()];
+                roomPrimary = SeenPick(real);
         }
         if (rb && st.buyTries == 0)
             st.nonePrimary = roomPrimary < 0;
