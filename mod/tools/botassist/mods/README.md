@@ -11,6 +11,8 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
 
+**The game's own models:** **The game's models**, in the **Mods** window, has all of them by kind (weapons, characters, costumes, monsters, objects of the maps...), with a search by file or by the name in the game. Each is seen in 3D with its animations, and **Save the model...** takes it out of the game with its textures as `.png`, to change it or to make another from it. In **Edit details**, the `...` next to a model can take one of the game's without copying it. They're Nexon's: don't upload the untouched ones.
+
 **Weapons and player models made for Counter-Strike 1.6:** drop the `.zip` or the folder on the **Mods** window. The launcher asks what you want of them and makes a mod of it, with a `mod.json` ready to change. The choices:
 
 - **Paint**: a skin for the game's weapon, which you put on in the crafting window. The weapon keeps its stats. See [Paints](#paints).
@@ -235,6 +237,8 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 ```
 
 A player model with Counter-Strike 1.6's 111 animations. It has to be at `models/player/<name>/<name>.mdl`, the only place where the game looks. Only the looks change: health and speed stay the same, and zombies look like zombies.
+
+**An ability:** `"class"` says which of the game's characters it plays as, and it has that one's ability where the game gives it. `"class": "buffclass19s4ct"` is Cyborg with your looks. In **Edit details** it's **Plays as**, a list with their names, the ones with an ability first. The class sets the team too. Without it, the character is an ordinary soldier.
 
 `"hands": "female"` puts it on a class with a woman's hands. `"handTexture"` changes the gloves and the skin seen in first person, with every weapon that has the game's hands:
 

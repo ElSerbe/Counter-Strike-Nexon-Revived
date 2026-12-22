@@ -83,6 +83,9 @@ namespace CsnzLauncher
             AddButton(mineButtons, "New mod...", New);
             AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
             AddButton(mineButtons, "Mods folder...", ChangeFolder);
+            var models = new FlatButton { Text = Lang.T("The game's models"), Font = Theme.Display(15), Bounds = new Rectangle(find.Left - 16 - 226, 14, 226, 30) };
+            models.Click += (s, e) => { using (var f = new GameModelsForm(game)) f.ShowDialog(this); };
+            Controls.Add(models);
             AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
             AddButton(getButtons, "Open GameBanana", () => Browse(GameBanana.Page));
             kinds.SelectedIndexChanged += (s, e) => Picked((kindKeys.ElementAtOrDefault(kinds.SelectedIndex) ?? "", picked[getTab.Selected].Order));
@@ -122,6 +125,7 @@ namespace CsnzLauncher
 
         [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern IntPtr SendMessage(IntPtr window, int message, IntPtr w, string l);
+        internal static void Hint(TextBox box, string text) => SendMessage(box.Handle, 0x1501, (IntPtr)1, text);
         [System.Runtime.InteropServices.DllImport("uxtheme.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
         static extern int SetWindowTheme(IntPtr window, string app, string ids);
         internal static void Dark(Control c) => c.HandleCreated += (s, e) => { try { SetWindowTheme(c.Handle, "DarkMode_Explorer", null); } catch { } };

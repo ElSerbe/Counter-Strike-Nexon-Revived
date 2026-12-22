@@ -1983,6 +1983,11 @@ namespace CsnzLauncher
                 }
                 return;
             }
+            if (args.Length > 2 && args[0] == "--game-models")
+            {
+                GameModels.Test(args.Skip(1).ToArray());
+                return;
+            }
             if (args.Length > 0 && args[0] == "--preview-3d")
             {
                 ModView.Preview(args.Skip(1).ToArray()); // the mod editor's 3D view into a picture

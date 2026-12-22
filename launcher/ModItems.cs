@@ -58,6 +58,16 @@ namespace CsnzLauncher
 
         static bool Is(Dictionary<string, object> d, string key, bool value) => d.TryGetValue(key, out var v) && v is bool b && b == value;
 
+        // the game's characters a mod's can be on ("class"), those with an ability of their own first
+        internal static List<(string Value, string Text)> Classes(string game)
+        {
+            var names = GameModels.Names(game);
+            return File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(Cells)
+                .Where(r => r.Length > ClassCell && r[4] == "7" && r[2].Length > 0)
+                .Select(r => (Value: r[2].ToLowerInvariant(), Text: (names.TryGetValue(r[2], out var n) ? n : r[2]) + (r[ClassCell] == "2" ? " (CT)" : " (T)")))
+                .GroupBy(c => c.Value).Select(g => g.First()).OrderBy(c => c.Value.StartsWith("buffclass") ? 0 : 1).ThenBy(c => c.Text, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         // a row of the table by its commas (some cells are quoted and have commas inside)
         static string[] Cells(string row)
         {

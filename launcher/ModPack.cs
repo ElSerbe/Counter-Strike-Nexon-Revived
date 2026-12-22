@@ -622,6 +622,31 @@ namespace CsnzLauncher
             File.Move(part, nar);
         }
 
+        // the names in an archive of the game (GameModels.cs)
+        internal static List<string> NarNames(string nar)
+        {
+            using (var f = new BinaryReader(new FileStream(nar, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
+            {
+                f.BaseStream.Seek(-8, SeekOrigin.End);
+                long size = f.ReadUInt32() ^ 0x4076551F;
+                if (size > 16 << 20 || size > f.BaseStream.Length - 16)
+                    throw new Exception(Path.GetFileName(nar) + " isn't an archive of the game");
+                f.BaseStream.Seek(-8 - size, SeekOrigin.End);
+                var blob = f.ReadBytes((int)size);
+                for (int i = 0; i < blob.Length; i++)
+                    blob[i] ^= NarKey[i % 16];
+                var d = new BinaryReader(new MemoryStream(Bzip2.Decompress(blob)));
+                d.BaseStream.Position = 16;
+                var r = new List<string>();
+                for (int i = 0, n = d.ReadInt32(); i < n; i++)
+                {
+                    r.Add(Encoding.ASCII.GetString(d.ReadBytes(d.ReadUInt16())));
+                    d.BaseStream.Position += 24;
+                }
+                return r;
+            }
+        }
+
         static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(i =>
         {
             uint c = (uint)i;
@@ -635,6 +660,155 @@ namespace CsnzLauncher
     // a directory is a few KB
     static class Bzip2
     {
+        // (without checking its sums: what's read says itself whether it makes sense)
+        public static byte[] Decompress(byte[] data)
+        {
+            long at = 32; // the bit; after "BZh9"
+            Exception Bad() => new Exception("a damaged archive");
+            int Get(int n)
+            {
+                int v = 0;
+                for (; n > 0; n--, at++)
+                {
+                    if (at >> 3 >= data.Length)
+                        throw Bad();
+                    v = v << 1 | data[at >> 3] >> (int)(7 - (at & 7)) & 1;
+                }
+                return v;
+            }
+            if (data.Length < 14 || data[0] != 'B' || data[1] != 'Z' || data[2] != 'h' || data[3] < '1' || data[3] > '9')
+                throw Bad();
+            int most = (data[3] - '0') * 100000;
+            var to = new MemoryStream();
+            for (;;)
+            {
+                int a = Get(24), b = Get(24);
+                Get(32); // its sum
+                if (a == 0x177245 && b == 0x385090) // the end
+                    return to.ToArray();
+                if (a != 0x314159 || b != 0x265359 || Get(1) != 0)
+                    throw Bad();
+                int origin = Get(24), rows = Get(16);
+                var used = new List<byte>();
+                for (int i = 0; i < 16; i++)
+                    if ((rows >> (15 - i) & 1) != 0)
+                        for (int k = 0, row = Get(16); k < 16; k++)
+                            if ((row >> (15 - k) & 1) != 0)
+                                used.Add((byte)(i * 16 + k));
+                int tables = Get(3), selectors = Get(15), symbols = used.Count + 2;
+                if (tables < 2 || tables > 6 || selectors == 0 || used.Count == 0)
+                    throw Bad();
+                var front = Enumerable.Range(0, tables).ToList();
+                var which = new int[selectors];
+                for (int i = 0; i < selectors; i++)
+                {
+                    int j = 0;
+                    while (Get(1) != 0)
+                        if (++j >= tables)
+                            throw Bad();
+                    which[i] = front[j];
+                    front.RemoveAt(j);
+                    front.Insert(0, which[i]);
+                }
+                var limit = new int[tables][];
+                var first = new int[tables][];
+                var order = new int[tables][];
+                for (int t = 0; t < tables; t++)
+                {
+                    var length = new int[symbols];
+                    for (int i = 0, n = Get(5); i < symbols; i++)
+                    {
+                        while (Get(1) != 0)
+                            n += Get(1) == 0 ? 1 : -1;
+                        if (n < 1 || n > 20)
+                            throw Bad();
+                        length[i] = n;
+                    }
+                    order[t] = Enumerable.Range(0, symbols).OrderBy(i => length[i]).ToArray(); // (it keeps the order of the equal ones)
+                    limit[t] = new int[21]; // the last code of each length
+                    first[t] = new int[21]; // code - this: its place in the order
+                    for (int n = 1, code = 0, before = 0; n <= 20; n++, code <<= 1)
+                    {
+                        int here = length.Count(l => l == n);
+                        first[t][n] = code - before;
+                        code += here;
+                        before += here;
+                        limit[t][n] = here == 0 ? -1 : code - 1;
+                    }
+                }
+                var next = new int[most];
+                var counts = new int[256];
+                int size = 0, run = 0, step = 1;
+                for (int s = 0, left = 0, group = -1; ; left--)
+                {
+                    if (left == 0)
+                    {
+                        if (++group >= selectors)
+                            throw Bad();
+                        left = 50;
+                    }
+                    int t = which[group], code = 0, n = 0;
+                    do
+                    {
+                        if (++n > 20)
+                            throw Bad();
+                        code = code << 1 | Get(1);
+                    } while (code > limit[t][n]);
+                    s = order[t][code - first[t][n]];
+                    if (s < 2)
+                    {
+                        run += step << s;
+                        step <<= 1;
+                        if (run > most)
+                            throw Bad();
+                        continue;
+                    }
+                    if (size + run >= most && s != symbols - 1 || size + run > most)
+                        throw Bad();
+                    for (; run > 0; run--)
+                    {
+                        next[size++] = used[0];
+                        counts[used[0]]++;
+                    }
+                    step = 1;
+                    if (s == symbols - 1)
+                        break;
+                    var x = used[s - 1];
+                    used.RemoveAt(s - 1);
+                    used.Insert(0, x);
+                    next[size++] = x;
+                    counts[x]++;
+                }
+                if (origin >= size)
+                    throw Bad();
+                for (int i = 0, sum = 0; i < 256; i++)
+                {
+                    int c = counts[i];
+                    counts[i] = sum;
+                    sum += c;
+                }
+                for (int i = 0; i < size; i++)
+                    next[counts[next[i] & 255]++] |= i << 8;
+                int p = next[origin] >> 8, same = 0, was = -1;
+                for (int i = 0; i < size; i++)
+                {
+                    int v = next[p] & 255;
+                    p = next[p] >> 8;
+                    if (same == 4) // after four alike, how many more
+                    {
+                        for (int k = 0; k < v; k++)
+                            to.WriteByte((byte)was);
+                        same = 0;
+                        was = -1;
+                        continue;
+                    }
+                    same = v == was ? same + 1 : 1;
+                    was = v;
+                    to.WriteByte((byte)v);
+                }
+            }
+        }
+
         public static byte[] Compress(byte[] data)
         {
             var bits = new Bits();

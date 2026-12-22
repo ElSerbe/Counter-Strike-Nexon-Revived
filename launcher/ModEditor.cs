@@ -462,6 +462,7 @@ namespace CsnzLauncher
             if (e.Group == "characters")
             {
                 Field(Kind.Choice, "Team", P("team"), new[] { ("ct", "Counter-Terrorists"), ("t", "Terrorists") });
+                Field(Kind.Choice, "Plays as", P("class"), Classes(), none: "An ordinary soldier");
                 Field(Kind.Choice, "Hands", P("hands"), new[] { ("male", "A man's"), ("female", "A woman's") });
                 Field(Kind.Picture, "Gloves and skin", P("handTexture"));
                 var save = new FlatButton { Text = Lang.T("Save the game's, to paint over..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 300, 28) };
@@ -739,7 +740,19 @@ namespace CsnzLauncher
             if (pick)
             {
                 var b = new FlatButton { Text = "...", Font = Theme.Display(15), Bounds = new Rectangle(at.Right - 34, top, 34, 28), AccessibleName = label };
-                b.Click += (s, e) => Pick(kind, box);
+                b.Click += (s, e) =>
+                {
+                    if (kind != Kind.Model && kind != Kind.Player)
+                    {
+                        Pick(kind, box);
+                        return;
+                    }
+                    var menu = new ContextMenuStrip { ShowImageMargin = false };
+                    menu.Items.Add(Lang.T("A file of this PC..."), null, (x, y) => Pick(kind, box));
+                    menu.Items.Add(Lang.T("One of the game's..."), null, (x, y) => PickOfGame(kind, path, box));
+                    menu.Closed += (x, y) => BeginInvoke(new Action(menu.Dispose));
+                    menu.Show(b, new Point(0, b.Height));
+                };
                 body.Controls.Add(b);
             }
             Next();
@@ -756,6 +769,15 @@ namespace CsnzLauncher
             }
         }
 
+        (string, string)[] classes;
+        (string, string)[] Classes()
+        {
+            if (classes == null)
+                try { classes = Mods.Classes(game).ToArray(); }
+                catch (Exception) { return new (string, string)[0]; }
+            return classes;
+        }
+
         // the game's own hands as a picture, for "handTexture"
         void SaveHands(bool woman)
         {
@@ -766,6 +788,15 @@ namespace CsnzLauncher
                         if (!Mods.SaveGameHands(game, woman, d.FileName))
                             throw new Exception(Lang.T("The game's hands couldn't be read."));
                     });
+        }
+
+        void PickOfGame(Kind kind, object[] path, TextBox box)
+        {
+            var last = path.Last() as string ?? "";
+            int which = kind == Kind.Player ? 3 : last == "viewModel" ? 0 : last == "playerModel" ? 1 : last == "worldModel" ? 2 : path[0] as string == "accessories" ? 4 : -1;
+            using (var f = new GameModelsForm(game, which < 0 ? null : GameModels.Kinds[which], true))
+                if (f.ShowDialog(this) == DialogResult.OK)
+                    box.Text = f.Chosen;
         }
 
         void Pick(Kind kind, TextBox box)
