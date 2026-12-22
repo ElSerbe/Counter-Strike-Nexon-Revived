@@ -51,10 +51,14 @@ namespace CsnzLauncher
         {
             int n;
             if (i.Kind != "paint")
-                return CarrierLengths.TryGetValue(i.Base, out n) ? n : 10;
+                return CarrierLengths.TryGetValue(i.Base, out n) ? n : i.Kind == "gun" && i.Base != 31 ? KindLength(rows[i.Base][4]) : 10;
             if (CarrierLengths.TryGetValue(i.Weapon, out n))
                 return n;
-            switch (rows[i.Weapon][4]) { case "1": return 9; case "2": return 35; case "3": return 22; case "4": return 38; case "5": return 44; default: return 10; }
+            return KindLength(rows[i.Weapon][4]);
+        }
+        static int KindLength(string kind)
+        {
+            switch (kind) { case "1": return 9; case "2": return 35; case "3": return 22; case "4": return 38; case "5": return 44; default: return 10; }
         }
 
         // a picture of a mod, wherever it is in its folder; null, and why in the log

@@ -34,6 +34,20 @@ namespace CsnzLauncher
             { "knife", 161 },
         };
 
+        // any other gun of the game, by its name in Item.csv: "janus7" (custom_guns_game.inl). Not the melee weapons nor the grenades
+        static bool GameGun(string[] r) => r.Length > ClassCell && r[3] == "Equipment" && Regex.IsMatch(r[4], "^[1-6]$") && int.TryParse(r[5], out int n) && n > 0 && n < 2000 &&
+            Regex.IsMatch(r[2], @"^[A-Za-z0-9_\-]{1,40}$") && !Regex.IsMatch(r[2], "^(nightvision|kevlar|kevlar_helmet|defuser)$", RegexOptions.IgnoreCase);
+
+        internal static List<(string Value, string Text)> Guns(string game)
+        {
+            var names = GameModels.Names(game);
+            var classics = new HashSet<int>(CarrierItems.Values);
+            return File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(Cells)
+                .Where(r => GameGun(r) && int.TryParse(r[0], out int n) && !classics.Contains(n) && !CarrierItems.ContainsKey(r[2]))
+                .Select(r => (Value: r[2].ToLowerInvariant(), Text: names.TryGetValue(r[2], out var n) ? n + " (" + r[2].ToLowerInvariant() + ")" : r[2]))
+                .GroupBy(c => c.Value).Select(g => g.First()).OrderBy(c => c.Text, StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
         class ItemInfo
         {
             public string Kind = "", Id = "", Title = "", About = "", Like = "", Place = "", View = "", Player = "";
@@ -98,6 +112,7 @@ namespace CsnzLauncher
         static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Logger log)
         {
             var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
+            var guns = rows.Values.Where(GameGun).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
             var classes = rows.Values.Where(r => r[4] == "7").GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
             void Add(Mod m, Dictionary<string, object> d, ItemInfo i)
             {
@@ -136,7 +151,12 @@ namespace CsnzLauncher
                         carrier = carrier.Substring(7);
                     if (carrier.Length == 0)
                         carrier = "knife";
-                    if (!CarrierItems.TryGetValue(carrier, out int item) || Str(d, "viewModel", 120).Length == 0)
+                    if (!CarrierItems.TryGetValue(carrier, out int item) && !guns.TryGetValue(carrier, out item))
+                    {
+                        log("Mod " + m.Name + ": the carrier of " + Str(d, "id", 60) + " (" + carrier + ") isn't a gun of the game.");
+                        continue;
+                    }
+                    if (Str(d, "viewModel", 120).Length == 0)
                         continue; // (botassist leaves it out too, and says why)
                     Add(m, d, new ItemInfo { Kind = item == 161 ? "knife" : "gun", Base = item, View = Slash(Str(d, "viewModel", 120)), Player = Slash(Str(d, "playerModel", 120)) });
                 }
@@ -327,7 +347,7 @@ namespace CsnzLauncher
         // weapon's id (custom_weapons.inl, CwMade), the game the shop's by the item's name
         static readonly Dictionary<int, int> CarrierLengths = new Dictionary<int, int> { { 3, 8 }, { 6, 9 }, { 2, 8 }, { 4, 10 }, { 5, 7 }, { 7, 36 }, { 8, 34 }, { 9, 17 }, { 10, 12 }, { 11, 22 }, { 12, 24 }, { 13, 24 }, { 20, 34 }, { 23, 40 }, { 21, 37 }, { 15, 41 }, { 16, 34 }, { 19, 30 }, { 17, 41 }, { 14, 40 }, { 18, 37 }, { 22, 42 }, { 24, 44 } };
         // (for the 3D view, by the carrier's name)
-        internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : 10;
+        internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : carrier.Length == 0 || CarrierItems.ContainsKey(carrier) ? 10 : 36;
         static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
 
         static void Models(List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
@@ -348,7 +368,7 @@ namespace CsnzLauncher
                     if (!paint || i.World.Length == 0)
                         mine[world] = m.World(gun);
                     if (gun && !paint)
-                        mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) ? "Bip01 R Thigh" : "Bip01 R Hand");
+                        mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) || (rows[i.Base][4] == "3") ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) || rows[i.Base][4] == "1" ? "Bip01 R Thigh" : "Bip01 R Hand");
                     if (i.Icon == null)
                         i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun);
                     mine[i.View] = m.View(); // (last: it moves the model to its shot)

@@ -73,6 +73,13 @@ static std::string MiGunOf(int item)
     return m && m->kind == "gun" ? m->id : "";
 }
 
+// the game's item a gun is a copy of
+static int MiBaseOf(const std::string& id)
+{
+    const MiItem* m = MiFind(MiNumberOf(id));
+    return m ? m->base : 0;
+}
+
 static int MiNumberOf(const std::string& id)
 {
     if (MiAny())
@@ -125,6 +132,7 @@ struct MiDeal
     char cmd[32] = {};  // what the game sells instead ("": what was asked)
     void* edict = nullptr;
     int player = 0, def = -1, item = 0;
+    unsigned char* before = nullptr; // what was in the slot
 };
 
 static void MiBefore(void* player, const char* cmd, MiDeal& t)
@@ -160,7 +168,7 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
             p.knifeItem = false;
             g_cw[i] = CwPlayer();
         }
-        for (int k = 0; k < CG_CARRIERS; k++)
+        for (int k = 0; k < (int)g_cgCarriers.size(); k++)
         {
             unsigned char* had = g_cgCarriers[k].slot != 4 ? CgHeld(e, k) : nullptr;
             if (had && CgDefOf(i, had) >= 0 && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon && !CgSwap(e, k, weapon))
@@ -214,6 +222,7 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
         return;
     }
     t.def = d;
+    t.before = ItemHandle((unsigned char*)player + PLAYER_ITEMS + 16 * g_cgCarriers[k].slot);
 }
 
 static void MiAfter(MiDeal& t)
@@ -221,6 +230,7 @@ static void MiAfter(MiDeal& t)
     if (t.def < 0 || t.done)
         return;
     const CgDef& g = g_cgDefs[t.def];
+    CgGameBought(t.edict, g.carrier, t.before);
     unsigned char* w = CgHeld(t.edict, g.carrier);
     if (w)
         CgMark(w, g.base.id);

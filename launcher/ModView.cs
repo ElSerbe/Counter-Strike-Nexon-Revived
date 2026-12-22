@@ -106,7 +106,7 @@ namespace CsnzLauncher
             { "mp5", "mp5" }, { "mp5navy", "mp5" }, { "sg552", "mp5" }, { "g3sg1", "mp5" }, { "m3", "shotgun" }, { "xm1014", "m249" }, { "m249", "m249" }, { "elite", "dualpistols_1" }, { "knife", "knife" }, { "", "knife" },
             { "hegrenade", "grenade" }, { "grenade", "grenade" }, { "c4", "c4" },
         };
-        string Hold => Holds.TryGetValue(Carrier, out var h) ? h : "onehanded";
+        string Hold => Holds.TryGetValue(Carrier, out var h) ? h : Mods.GunCarriers.Contains(Carrier) ? "onehanded" : "rifle";
 
         public bool OnPlayer => Group == "weapons" && View == 1 || Group == "characters" || Group == "accessories";
         

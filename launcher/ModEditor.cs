@@ -84,6 +84,7 @@ namespace CsnzLauncher
         static readonly (string Text, string Group, string Json)[] News =
         {
             ("Gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"ak47\",\n  \"viewModel\": \"models/v_ak47.mdl\",\n  \"gun\": { \"damage\": 1, \"rate\": 1, \"recoil\": 1, \"magazine\": 30 }\n}"),
+            ("Gun with the functions of one of the game's", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"janus7\",\n  \"viewModel\": \"models/v_janus7.mdl\",\n  \"gun\": { \"damage\": 1, \"magazine\": 0 }\n}"),
             ("Laser gun", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"deagle\",\n  \"viewModel\": \"models/v_deagle.mdl\",\n  \"gun\": { \"magazine\": 20 },\n  \"shot\": { \"type\": \"beam\", \"damage\": 45, \"rate\": 0.22, \"color\": [60, 220, 255], \"sounds\": [\"weapons/sflaser-1.wav\"] }\n}"),
             ("Rocket launcher", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"m249\",\n  \"viewModel\": \"models/v_rpg7.mdl\",\n  \"playerModel\": \"models/p_rpg7.mdl\",\n  \"gun\": { \"magazine\": 1, \"reloadTime\": 2.2 },\n  \"shot\": { \"type\": \"projectile\", \"model\": \"models/rpg7_rocket.mdl\", \"damage\": 320, \"radius\": 220, \"speed\": 1400, \"trail\": true, \"sounds\": [\"weapons/rpg7-1.wav\"] }\n}"),
             ("Flamethrower", "weapons", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"carrier\": \"p90\",\n  \"viewModel\": \"models/v_flamethrower.mdl\",\n  \"playerModel\": \"models/p_flamethrower.mdl\",\n  \"gun\": { \"magazine\": 100 },\n  \"shot\": { \"type\": \"flame\", \"damage\": 9, \"rate\": 0.09, \"range\": 380, \"spread\": 14, \"sounds\": [\"weapons/flamegun-1.wav\"], \"endSounds\": [\"weapons/flamegun-2.wav\"] }\n}"),
@@ -406,7 +407,7 @@ namespace CsnzLauncher
             {
                 var carrier = S("carrier").ToLowerInvariant();
                 bool knife = carrier == "" || carrier == "knife", grenade = carrier == "hegrenade" || carrier == "grenade";
-                Field(Kind.Choice, "Works like (carrier)", P("carrier"), Mods.GunCarriers.Select(c => (c, c)).ToArray(), then: Again);
+                Field(Kind.Choice, "Works like (carrier)", P("carrier"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns()).ToArray(), then: Again);
                 Field(Kind.List, "Only on these maps", P("maps"));
                 Head("Models");
                 Field(Kind.Model, "In first person", P("viewModel"));
@@ -437,10 +438,14 @@ namespace CsnzLauncher
                         Field(Kind.Number, "Recoil, times", P("gun", "recoil"));
                     }
                 }
-                Shot("Left button", P("shot"), grenade, false);
+                if (carrier.StartsWith("weapon_"))
+                    carrier = carrier.Substring(7);
+                if (carrier == "mp5navy" || grenade || Mods.GunCarriers.Contains(carrier)) // (the others fire as the game's weapon does)
+                    Shot("Left button", P("shot"), grenade, false);
                 if (!grenade)
                 {
-                    Shot("Right button", P("altShot"), false, true);
+                    if (carrier == "mp5navy" || Mods.GunCarriers.Contains(carrier))
+                        Shot("Right button", P("altShot"), false, true);
                     Head("Script");
                     Field(Kind.Json, "When something happens, do this", P("script"));
                 }
@@ -448,7 +453,7 @@ namespace CsnzLauncher
             }
             if (e.Group == "paints")
             {
-                Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).ToArray());
+                Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns()).ToArray());
                 Head("Another picture on the game's models");
                 Field(Kind.Picture, "In first person", P("viewTexture"));
                 Field(Kind.Picture, "For everybody else", P("playerTexture"));
@@ -776,6 +781,15 @@ namespace CsnzLauncher
                 try { classes = Mods.Classes(game).ToArray(); }
                 catch (Exception) { return new (string, string)[0]; }
             return classes;
+        }
+
+        (string, string)[] guns;
+        (string, string)[] Guns()
+        {
+            if (guns == null)
+                try { guns = Mods.Guns(game).ToArray(); }
+                catch (Exception) { return new (string, string)[0]; }
+            return guns;
         }
 
         // the game's own hands as a picture, for "handTexture"

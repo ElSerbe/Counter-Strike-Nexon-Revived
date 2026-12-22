@@ -350,7 +350,7 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
 static void MpPrecache(PrecacheFn model, bool again); // mod_paints.inl
 static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
-extern wchar_t g_cgHudNames[64][64];
+extern std::unordered_map<int, std::wstring> g_cgHudNames;
 
 // What the player's mods add is told apart from the game's own: its id ends in _m and its name in (Mod), whatever its mod.json says
 // (the launcher does the same, ModItems.cs). Not the weapons of the modes, Bin\botassist_mods.
@@ -441,7 +441,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
             continue;
         if (_stricmp(d.carrier.c_str(), "knife"))
         {
-            Log("custom weapons: '%s' (%s): carrier '%s' is neither the knife nor a classic gun: left out", d.id.c_str(),
+            Log("custom weapons: '%s' (%s): carrier '%s' isn't a weapon it can be on: left out", d.id.c_str(),
                 mod.c_str(), d.carrier.c_str());
             continue;
         }
@@ -1194,7 +1194,8 @@ static void __stdcall HookedClWeaponName(void* weapon, void* out)
     __try
     {
         int id = weapon && Readable((unsigned char*)weapon + CL_WEAPON_ID, 4) ? *(int*)((unsigned char*)weapon + CL_WEAPON_ID) : 0;
-        const wchar_t* name = id == CL_ID_KNIFE ? g_cwHudName : id > 0 && id < 64 ? g_cgHudNames[id] : L"";
+        auto gun = id > 0 ? g_cgHudNames.find(id) : g_cgHudNames.end();
+        const wchar_t* name = id == CL_ID_KNIFE ? g_cwHudName : gun != g_cgHudNames.end() ? gun->second.c_str() : L"";
         if (name[0])
             CwSetUString((unsigned char*)out, name);
         static bool told[64];

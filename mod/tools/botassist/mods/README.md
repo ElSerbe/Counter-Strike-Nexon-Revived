@@ -95,6 +95,18 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
 
 Carriers: `glock18 usp p228 deagle fiveseven elite`, `m3 xm1014`, `tmp mac10 p90 mp5 ump45`, `famas galil ak47 m4a1 aug sg552`, `scout awp sg550 g3sg1`, `m249`, `hegrenade` and `knife` (see Knives).
 
+**The game's special weapons**: the carrier can also be any other pistol, shotgun, submachine gun, rifle, machine gun or launcher of the game, by its name in the game's Item.csv: `"carrier": "janus7"`, `"thanatos11"`, `"balrog7"`... Yours then does everything that weapon does (its second form, its charged shot...) with your models, name, damage and magazine:
+
+```json
+{ "id": "myjanus", "name": "My Janus", "carrier": "janus7", "viewModel": "models/v_myjanus.mdl", "gun": { "damage": 1.2 } }
+```
+
+- The view model needs the animations of that weapon, in the same order. The easy way: in the launcher, Mods > The game's models, save its `v_` model and edit that one.
+- `"shot"` and `"altShot"` are for the classic carriers only: here the game fires.
+- `"damage"` is for its bullets. What flies by itself (rockets, blades) keeps the game's damage.
+- `"fireSounds"` takes the place of its ordinary shot. The sounds of its other forms stay.
+- In the mod editor, "Works like (carrier)" lists them all by name, after the classic ones.
+
 Without a "shot", the game plays the carrier's animations by their number, so the view model needs them in the same order as the carrier's. Models made for Counter-Strike 1.6 have it.
 
 ## Shots
