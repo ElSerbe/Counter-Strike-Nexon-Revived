@@ -704,5 +704,13 @@
  "Its model's animations": "模型动画",
  "Animation running": "奔跑动画",
  "Animation attacking": "攻击动画",
- "Animation dying": "死亡动画"
+ "Animation dying": "死亡动画",
+ "Character voices": "角色语音",
+ "Character voices:": "角色语音:",
+ "the game's": "游戏原有",
+ "Chinese": "中文",
+ "Korean": "韩文",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "角色和播报员的中文或韩文语音（Nexon 制作过的部分）。点击切换。每种语言需下载约 160 MB，仅一次。下次开始游戏时生效。",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "现在下载中文语音吗？约 160 MB，在游戏文件夹中占用 300 MB。",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "现在下载韩文语音吗？约 160 MB，在游戏文件夹中占用 300 MB。"
 }

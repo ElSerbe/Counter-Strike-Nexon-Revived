@@ -704,5 +704,13 @@
  "Its model's animations": "Its model's animations",
  "Animation running": "Animation running",
  "Animation attacking": "Animation attacking",
- "Animation dying": "Animation dying"
+ "Animation dying": "Animation dying",
+ "Character voices": "Character voices",
+ "Character voices:": "Character voices:",
+ "the game's": "the game's",
+ "Chinese": "Chinese",
+ "Korean": "Korean",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder."
 }

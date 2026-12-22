@@ -700,5 +700,13 @@
  "Its model's animations": "モデルのアニメーション",
  "Animation running": "走るアニメーション",
  "Animation attacking": "攻撃のアニメーション",
- "Animation dying": "死亡のアニメーション"
+ "Animation dying": "死亡のアニメーション",
+ "Character voices": "キャラクターの音声",
+ "Character voices:": "キャラクターの音声:",
+ "the game's": "ゲーム標準",
+ "Chinese": "中国語",
+ "Korean": "韓国語",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "キャラクターとアナウンサーの音声を、Nexon が収録したものに限り中国語か韓国語にします。クリックで切り替え。言語ごとに約 160 MB を一度だけダウンロードします。次のプレイから有効です。",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "中国語の音声を今ダウンロードしますか？約 160 MB で、ゲームのフォルダーで 300 MB を使います。",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "韓国語の音声を今ダウンロードしますか？約 160 MB で、ゲームのフォルダーで 300 MB を使います。"
 }

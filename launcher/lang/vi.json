@@ -701,5 +701,13 @@
  "Its model's animations": "Hoạt ảnh của mô hình",
  "Animation running": "Hoạt ảnh chạy",
  "Animation attacking": "Hoạt ảnh tấn công",
- "Animation dying": "Hoạt ảnh chết"
+ "Animation dying": "Hoạt ảnh chết",
+ "Character voices": "Giọng nhân vật",
+ "Character voices:": "Giọng nhân vật:",
+ "the game's": "của trò chơi",
+ "Chinese": "tiếng Trung",
+ "Korean": "tiếng Hàn",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "Giọng của nhân vật và người dẫn bằng tiếng Trung hoặc tiếng Hàn, ở những chỗ Nexon đã làm. Nhấn để đổi. Mỗi ngôn ngữ tải khoảng 160 MB, một lần. Từ lần Chơi tiếp theo.",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Tải giọng tiếng Trung ngay bây giờ? Khoảng 160 MB, chiếm 300 MB trong thư mục trò chơi.",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Tải giọng tiếng Hàn ngay bây giờ? Khoảng 160 MB, chiếm 300 MB trong thư mục trò chơi."
 }

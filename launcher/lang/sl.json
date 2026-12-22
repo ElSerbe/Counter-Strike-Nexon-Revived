@@ -704,5 +704,13 @@
  "Its model's animations": "Animacije modela",
  "Animation running": "Animacija teka",
  "Animation attacking": "Animacija napada",
- "Animation dying": "Animacija smrti"
+ "Animation dying": "Animacija smrti",
+ "Character voices": "Glasovi likov",
+ "Character voices:": "Glasovi likov:",
+ "the game's": "iz igre",
+ "Chinese": "kitajski",
+ "Korean": "korejski",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "Glasovi likov in napovedovalca v kitajščini ali korejščini, kjer jih je Nexon posnel. Klikni za spremembo. Vsak jezik je enkraten prenos približno 160 MB. Od naslednje igre naprej.",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Prenesem kitajske glasove zdaj? Približno 160 MB, v mapi igre zasedejo 300 MB.",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Prenesem korejske glasove zdaj? Približno 160 MB, v mapi igre zasedejo 300 MB."
 }

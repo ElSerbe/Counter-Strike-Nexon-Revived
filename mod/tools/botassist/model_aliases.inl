@@ -211,6 +211,8 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
 {
     if (!g_lostMounted)
         MountLostContent(self); // lost_content.inl: Data/lostcso.nar, once
+    if (!g_newMounted)
+        MountNewContent(self); // new_content.inl: Data/newcso.nar and the voices, once
     if (!g_customMounted)
         MountCustomMods(self); // custom_files.inl: Data/custommods.nar, once
     if (g_fileSwapsRead && !g_fileSwaps.empty() && name && options && options[0] == 'r')
@@ -269,6 +271,19 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
             if (o)
                 return o;
         }
+    }
+    // Nexon's last maps in the loading screens' tables, the voices of another language
+    if (options && options[0] == 'r')
+    {
+        std::string other = NcFile(name);
+        if (!other.empty())
+            if (void* o = g_fsOpen(self, edx, other.c_str(), options, pathID))
+            {
+                static int told = 0;
+                if (told++ < 12)
+                    Log("new content: %s: %s", name, other.c_str());
+                return o;
+            }
     }
     // the game's table of accessories with the mods' after it (launcher/ModItems.cs)
     size_t len = name ? strlen(name) : 0;

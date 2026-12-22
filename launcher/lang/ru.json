@@ -703,5 +703,13 @@
  "Its model's animations": "Анимации модели",
  "Animation running": "Анимация бега",
  "Animation attacking": "Анимация атаки",
- "Animation dying": "Анимация смерти"
+ "Animation dying": "Анимация смерти",
+ "Character voices": "Голоса персонажей",
+ "Character voices:": "Голоса персонажей:",
+ "the game's": "из игры",
+ "Chinese": "китайские",
+ "Korean": "корейские",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "Голоса персонажей и диктора на китайском или корейском, там, где Nexon их записала. Нажмите, чтобы сменить. Каждый язык — разовая загрузка около 160 МБ. Со следующего запуска игры.",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Скачать китайские голоса сейчас? Это около 160 МБ, в папке игры они займут 300 МБ.",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "Скачать корейские голоса сейчас? Это около 160 МБ, в папке игры они займут 300 МБ."
 }

@@ -1,0 +1,436 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
+using System.Linq;
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace CsnzLauncher
+{
+    // ------------------------------------------------------------ Nexon's last updates (Data\newcso.nar, Data\newvoice_*.nar)
+    // Maps and voices Nexon made after the version everybody has. They aren't in the mod (Nexon's files can't be in a public
+    // repository): gaz keeps them in https://git.gtahub.st/gaz/test and lets every player download them from there. The mod has
+    // the lists (mod\tools\data\newcontent, gen_new_content.py: names, sizes and checksums). From the repository's zip of one commit
+    // only the files of the list are read (HTTP ranges), each one is checked, and they go into an archive of the game that
+    // botassist mounts after the game's own (new_content.inl). What an archive of before already has isn't downloaded again,
+    // nor what an interrupted download got (<archive>.got).
+    // The new maps are in the room window only when their files are here: then the server gets their list (Data\NewMaps.json).
+    public static class NewContent
+    {
+        class Entry
+        {
+            public string Source, Name; // in the repository, in the archive
+            public long Size;
+            public uint Crc;
+        }
+        class Pack
+        {
+            public string Url = "", Nar = "", Folder = "";
+            public List<Entry> Files = new List<Entry>();
+        }
+        class Zipped
+        {
+            public long At, Packed; // its local header, its compressed size
+            public int Method;
+        }
+
+        static string DataDir => Path.Combine(Paths.Mod, "tools", "data", "newcontent");
+        static string ServerMaps => Path.Combine(Paths.ServerBin, "Data", "NewMaps.json");
+        static string ListFile(string name) => Path.Combine(DataDir, name + ".json");
+        static string NarFile(string game, string name) => Path.Combine(game, "Data", name + ".nar");
+        static string StampFile(string game, string name) => Path.Combine(game, "Data", name + ".txt");
+        static readonly string[] Names = { "newcso", "newvoice_zh", "newvoice_ko" };
+
+        // the archive is the one this list made
+        static string Stamp(string game, string name) =>
+            BitConverter.ToString(System.Security.Cryptography.SHA256.Create().ComputeHash(File.ReadAllBytes(ListFile(name)))).Replace("-", "") + "|" + new FileInfo(NarFile(game, name)).Length;
+        static bool UpToDate(string game, string name)
+        {
+            try { return File.ReadAllText(StampFile(game, name)) == Stamp(game, name); }
+            catch { return false; }
+        }
+
+        static Pack Load(string name)
+        {
+            var d = (Dictionary<string, object>)MiniJson.Parse(File.ReadAllText(ListFile(name), Encoding.UTF8));
+            var p = new Pack { Url = (string)d["url"], Nar = (string)d["nar"], Folder = (string)d["folder"] };
+            foreach (var row in (System.Collections.IEnumerable)d["files"])
+            {
+                var r = ((System.Collections.IEnumerable)row).Cast<object>().ToList();
+                p.Files.Add(new Entry { Source = (string)r[0], Name = (string)r[1], Size = Convert.ToInt64(r[2]), Crc = Convert.ToUInt32((string)r[3], 16) });
+            }
+            return p;
+        }
+
+        // before the game starts: the maps, and the voices the player chose. Never throws: the game works without them
+        public static void Ensure(string game, string voice, Logger log)
+        {
+            Get(game, "newcso", "the maps of Nexon's last updates", log);
+            if (voice == "zh" || voice == "ko")
+                Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
+            WriteVoice(game, voice);
+            ShowMaps(game, log);
+        }
+
+        public static bool HasVoice(string game, string voice) => UpToDate(game, "newvoice_" + voice);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
+        static extern bool WritePrivateProfileString(string section, string key, string value, string file);
+        static void WriteVoice(string game, string voice)
+        {
+            try { WritePrivateProfileString("Game", "VoiceLanguage", voice ?? "", Path.Combine(game, "Bin", "botassist.ini")); } catch { }
+        }
+
+        // the server offers the maps only when the game can load them
+        static void ShowMaps(string game, Logger log)
+        {
+            try
+            {
+                if (UpToDate(game, "newcso"))
+                    File.Copy(ListFile("maps"), ServerMaps, true);
+                else if (File.Exists(ServerMaps))
+                    File.Delete(ServerMaps);
+            }
+            catch (Exception ex) { log("Couldn't tell the server about the new maps (" + ex.Message + ")."); }
+        }
+
+        // their rows of MapList.csv, for whoever reads that list (ModPack.cs)
+        public static IEnumerable<string> MapRows()
+        {
+            try
+            {
+                if (File.Exists(ServerMaps) && MiniJson.Parse(File.ReadAllText(ServerMaps, Encoding.UTF8)) is Dictionary<string, object> d)
+                    return ((System.Collections.IEnumerable)d["rows"]).Cast<string>().ToList();
+            }
+            catch { }
+            return new string[0];
+        }
+
+        static void Get(string game, string name, string what, Logger log)
+        {
+            try
+            {
+                if (!File.Exists(ListFile(name)) || UpToDate(game, name))
+                    return;
+                Task.Run(() => Build(game, name, what, log)).GetAwaiter().GetResult();
+            }
+            catch (Exception ex)
+            {
+                while (ex is AggregateException && ex.InnerException != null)
+                    ex = ex.InnerException;
+                log("Couldn't get " + what + " (" + ex.Message + "). The game works without them; the next Play goes on from there.");
+            }
+        }
+
+        static void Build(string game, string name, string what, Logger log)
+        {
+            var pack = Load(name);
+            string nar = NarFile(game, name), part = nar + ".part", got = nar + ".got", prefix = "/" + pack.Folder + "/";
+            long total = pack.Files.Sum(f => f.Size);
+            if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(game))).AvailableFreeSpace < total + (200L << 20))
+                throw new Exception("there isn't enough free space on the game's drive: " + (total >> 20) + " MB and some room are needed");
+            var done = new List<Mods.NarEntry>();
+            var left = pack.Files.ToDictionary(f => f.Name);
+            bool whole = false;
+            try
+            {
+                using (var to = File.Create(part))
+                {
+                    to.Write(Mods.NarHead, 0, Mods.NarHead.Length);
+                    try
+                    {
+                        foreach (var old in new[] { nar, got })
+                            Reuse(old, prefix, left, to, done);
+                        if (left.Count > 0)
+                            Download(pack, prefix, left, to, done, what, log);
+                        whole = true;
+                    }
+                    finally
+                    {
+                        // (an interrupted download: what it got makes a valid archive, for the next time)
+                        long end = done.Count == 0 ? Mods.NarHead.Length : done.Max(e => e.At + e.Size);
+                        to.SetLength(end);
+                        to.Position = end;
+                        Mods.WriteNarDirectory(to, done);
+                    }
+                }
+            }
+            finally
+            {
+                if (!whole && File.Exists(part))
+                {
+                    if (File.Exists(got))
+                        File.Delete(got);
+                    File.Move(part, got);
+                }
+            }
+            if (File.Exists(nar))
+                File.Delete(nar);
+            File.Move(part, nar);
+            if (File.Exists(got))
+                File.Delete(got);
+            File.WriteAllText(StampFile(game, name), Stamp(game, name));
+            log("Ready: " + what + " (" + done.Count + " files, Data\\" + pack.Nar + ").");
+        }
+
+        static void Reuse(string old, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done)
+        {
+            if (!File.Exists(old))
+                return;
+            List<Mods.NarEntry> has;
+            try { has = Mods.NarEntries(old); }
+            catch { return; } // (a damaged one: everything is downloaded)
+            using (var from = File.OpenRead(old))
+                foreach (var e in has)
+                {
+                    if (!e.Name.StartsWith(prefix) || !left.TryGetValue(e.Name.Substring(prefix.Length), out var want) || e.Crc != want.Crc || e.Size != want.Size)
+                        continue;
+                    from.Position = e.At;
+                    if (Put(new Part(from, e.Size), want, prefix, to, done))
+                        left.Remove(want.Name);
+                }
+        }
+
+        // a file into the archive; false when it isn't the one expected (the next one is written over it)
+        static bool Put(Stream from, Entry f, string prefix, Stream to, List<Mods.NarEntry> done)
+        {
+            long at = to.Position, size = 0;
+            uint crc = 0xffffffff;
+            var buffer = new byte[81920];
+            for (int n; (n = from.Read(buffer, 0, buffer.Length)) > 0 && size <= f.Size; size += n)
+            {
+                crc = Mods.Crc(crc, buffer, n);
+                to.Write(buffer, 0, n);
+            }
+            if (size != f.Size || ~crc != f.Crc)
+            {
+                to.Position = at;
+                return false;
+            }
+            done.Add(new Mods.NarEntry { Name = prefix + f.Name, At = at, Size = (int)size, Crc = ~crc });
+            return true;
+        }
+
+        // ---- the repository's zip, read in pieces
+        static void Download(Pack pack, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done, string what, Logger log)
+        {
+            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) }) // (the zip of a commit may have to be made first)
+            {
+                http.DefaultRequestHeaders.UserAgent.ParseAdd("CSNZ-Revived-Launcher");
+                log("Getting " + what + " from gaz's repository (git.gtahub.st)...");
+                for (int failures = 0; ;)
+                {
+                    int before = left.Count;
+                    try
+                    {
+                        var zip = Directory_(http, pack.Url);
+                        var runs = Runs(left.Values, zip);
+                        long total = runs.Sum(r => r.Sum(x => x.Value.Packed)), read = 0;
+                        int told = 0;
+                        foreach (var run in runs)
+                            using (var s = Open(http, pack.Url, run[0].Value.At, run.Last().Value.At + run.Last().Value.Packed + 2048))
+                                foreach (var x in run)
+                                {
+                                    s.SkipTo(x.Value.At - run[0].Value.At);
+                                    var head = s.Exactly(30);
+                                    if (BitConverter.ToUInt32(head, 0) != 0x04034b50)
+                                        throw new InvalidDataException("the repository's zip isn't as expected");
+                                    s.Exactly(BitConverter.ToUInt16(head, 26) + BitConverter.ToUInt16(head, 28));
+                                    var body = new Part(s, x.Value.Packed);
+                                    using (var plain = x.Value.Method == 8 ? new DeflateStream(body, CompressionMode.Decompress, true) : (Stream)body)
+                                        if (!Put(plain, x.Key, prefix, to, done))
+                                            throw new InvalidDataException(x.Key.Source + " isn't the expected one");
+                                    left.Remove(x.Key.Name);
+                                    read += x.Value.Packed;
+                                    if (total > 0 && read * 10 / total > told)
+                                    {
+                                        told = (int)(read * 10 / total);
+                                        log("  " + told * 10 + "% of " + Math.Max(1, total >> 20) + " MB");
+                                    }
+                                }
+                        return;
+                    }
+                    catch (Exception ex) when (ex is IOException && !(ex is InvalidDataException) || ex is HttpRequestException || ex is OperationCanceledException)
+                    {
+                        failures = left.Count < before ? 1 : failures + 1;
+                        if (failures > 3 || done.Count == 0 && ex is HttpRequestException) // (no Internet: Play doesn't wait for it)
+                            throw new Exception("the repository doesn't answer: " + ex.Message);
+                        log("  the connection dropped, trying again...");
+                        Thread.Sleep(3000);
+                    }
+                }
+            }
+        }
+
+        // the files wanted, in the zip's order, those near each other in one request
+        static List<List<KeyValuePair<Entry, Zipped>>> Runs(IEnumerable<Entry> files, Dictionary<string, Zipped> zip)
+        {
+            var runs = new List<List<KeyValuePair<Entry, Zipped>>>();
+            foreach (var x in files.Select(f => new KeyValuePair<Entry, Zipped>(f, zip.TryGetValue(f.Source, out var z) ? z : throw new InvalidDataException("the repository has no " + f.Source)))
+                .OrderBy(x => x.Value.At))
+            {
+                var last = runs.LastOrDefault()?.Last().Value;
+                if (last == null || x.Value.At - last.At - last.Packed > 512 << 10)
+                    runs.Add(new List<KeyValuePair<Entry, Zipped>>());
+                runs.Last().Add(x);
+            }
+            return runs;
+        }
+
+        // the zip's directory, at its end
+        static Dictionary<string, Zipped> Directory_(HttpClient http, string url)
+        {
+            byte[] tail;
+            using (var s = Open(http, url, null, 65536 + 22))
+                tail = s.Rest();
+            int end = tail.Length - 22;
+            while (end >= 0 && BitConverter.ToUInt32(tail, end) != 0x06054b50)
+                end--;
+            if (end < 0)
+                throw new InvalidDataException("the repository's zip isn't as expected");
+            int count = BitConverter.ToUInt16(tail, end + 10);
+            long size = BitConverter.ToUInt32(tail, end + 12), at = BitConverter.ToUInt32(tail, end + 16);
+            if (count == 0xffff || at == 0xffffffff || size > 64 << 20)
+                throw new InvalidDataException("the repository's zip isn't as expected");
+            byte[] dir;
+            using (var s = Open(http, url, at, at + size))
+                dir = s.Exactly((int)size);
+            var r = new Dictionary<string, Zipped>();
+            for (int i = 0, p = 0; i < count; i++)
+            {
+                if (p + 46 > dir.Length || BitConverter.ToUInt32(dir, p) != 0x02014b50)
+                    throw new InvalidDataException("the repository's zip isn't as expected");
+                int name = BitConverter.ToUInt16(dir, p + 28);
+                var file = Encoding.UTF8.GetString(dir, p + 46, name);
+                r[file.Substring(file.IndexOf('/') + 1)] = new Zipped // (everything is in a folder with the repository's name)
+                { At = BitConverter.ToUInt32(dir, p + 42), Packed = BitConverter.ToUInt32(dir, p + 20), Method = BitConverter.ToUInt16(dir, p + 10) };
+                p += 46 + name + BitConverter.ToUInt16(dir, p + 30) + BitConverter.ToUInt16(dir, p + 32);
+            }
+            return r;
+        }
+
+        // bytes [from, to) of the file; from null: its last `to` bytes
+        static Net Open(HttpClient http, string url, long? from, long to)
+        {
+            using (var req = new HttpRequestMessage(HttpMethod.Get, url))
+            {
+                req.Headers.Range = new RangeHeaderValue(from, from == null ? to : to - 1);
+                var resp = http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead).GetAwaiter().GetResult();
+                if (resp.StatusCode != System.Net.HttpStatusCode.PartialContent)
+                {
+                    int code = (int)resp.StatusCode;
+                    resp.Dispose();
+                    throw new HttpRequestException("git.gtahub.st answered " + code);
+                }
+                return new Net(resp);
+            }
+        }
+
+        // an answer's bytes; a connection that sends nothing for 60 s counts as dropped
+        class Net : Stream
+        {
+            readonly HttpResponseMessage resp;
+            readonly Stream s;
+            long at;
+            public Net(HttpResponseMessage r) { resp = r; s = r.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); }
+            public override int Read(byte[] b, int o, int n)
+            {
+                using (var idle = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
+                using (idle.Token.Register(resp.Dispose)) // (.NET Framework's network streams don't look at the token)
+                    try
+                    {
+                        int got = s.ReadAsync(b, o, n, idle.Token).GetAwaiter().GetResult();
+                        at += got;
+                        return got;
+                    }
+                    catch (Exception ex) when (!(ex is IOException)) { throw new IOException(ex.Message, ex); }
+            }
+            public byte[] Exactly(int n)
+            {
+                var b = new byte[n];
+                for (int have = 0; have < n;)
+                {
+                    int got = Read(b, have, n - have);
+                    if (got <= 0)
+                        throw new IOException("the connection was cut");
+                    have += got;
+                }
+                return b;
+            }
+            public void SkipTo(long to)
+            {
+                if (to < at)
+                    throw new InvalidDataException("the repository's zip isn't as expected");
+                while (at < to)
+                    Exactly((int)Math.Min(65536, to - at));
+            }
+            public byte[] Rest()
+            {
+                using (var m = new MemoryStream())
+                {
+                    CopyTo(m);
+                    return m.ToArray();
+                }
+            }
+            protected override void Dispose(bool all) { if (all) resp.Dispose(); base.Dispose(all); }
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => at; set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin w) => throw new NotSupportedException();
+            public override void SetLength(long v) => throw new NotSupportedException();
+            public override void Write(byte[] b, int o, int n) => throw new NotSupportedException();
+        }
+
+        // the next `size` bytes of another stream
+        class Part : Stream
+        {
+            readonly Stream s;
+            long left;
+            public Part(Stream from, long size) { s = from; left = size; }
+            public override int Read(byte[] b, int o, int n)
+            {
+                if (left <= 0 || n <= 0)
+                    return 0;
+                int got = s.Read(b, o, (int)Math.Min(n, left));
+                if (got <= 0)
+                    throw new IOException("the connection was cut");
+                left -= got;
+                return got;
+            }
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long o, SeekOrigin w) => throw new NotSupportedException();
+            public override void SetLength(long v) => throw new NotSupportedException();
+            public override void Write(byte[] b, int o, int n) => throw new NotSupportedException();
+        }
+
+        // "Restore the original game": the archives out of Data
+        public static void Remove(string game, Logger log)
+        {
+            foreach (var name in Names)
+                foreach (var f in new[] { NarFile(game, name), StampFile(game, name), NarFile(game, name) + ".got", NarFile(game, name) + ".part" })
+                    try
+                    {
+                        if (!File.Exists(f))
+                            continue;
+                        File.Delete(f);
+                        if (f.EndsWith(".nar"))
+                            log("  removed Data\\" + Path.GetFileName(f));
+                    }
+                    catch (Exception ex) { log("  couldn't remove Data\\" + Path.GetFileName(f) + ": " + ex.Message); }
+            try { if (File.Exists(ServerMaps)) File.Delete(ServerMaps); } catch { }
+        }
+    }
+}

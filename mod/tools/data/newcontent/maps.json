@@ -1,0 +1,18 @@
+{
+ "rows": [
+  "407,#CSO_watergrotto,dm_watergrotto,,20407,20407,,20407,20407,,,20407,,1,1,1,1,1,1,1,1,,,,,,,,32,,,20407,1,1,,1,,,,,,,,,,,20407,,,,,,,,,,,,,,,,,,20407,,20407,,,,,,,,,,20407,,,,,,,1,,,,,20407,,,,,20407,,,1,,,,,20407,,,,,,,,",
+  "408,#CSO_dragonpeak,dm_dragonpeak,,20408,20408,,20408,20408,,,20408,,1,1,1,1,1,1,1,1,,,,,,,,32,,,20408,1,1,,1,,,,,,,,,,,20408,,,,,,,,,,,,,,,,,,20408,,20408,,,,,,,,,,,,,,,,,1,,,,,20408,,,,,20408,,,1,,,,,20408,,,,,20408,,,",
+  "409,#CSO_roseheats,de_roseheats,20409,20409,20409,20409,20409,20409,,,20409,,1,1,1,1,1,1,1,1,,,,,,,,32,,,20409,1,1,,1,,,,,,,,,,,20409,,,,,,,,,,,,,,1,,,,20409,,20409,,,,,,,,,,20409,,,,,,,1,,,,,20409,,,,,20409,,,1,,,,,20409,,,,,,,,",
+  "410,#CSO_magictree,dm_magictree,,20410,20410,,20410,20410,,,20410,,1,1,1,1,1,1,1,1,,,,,,,,32,,,20410,1,1,,1,,,,,,,,,,,20410,,,,,,,,,,,,,,,,,,20410,,20410,,,,,,,,,,20410,,,,,,,1,,,,,20410,,,,,20410,,,1,,,,,20410,,,,,,,,"
+ ],
+ "texts": {
+  "CSO_watergrotto": "Water Grotto",
+  "CSO_MapInfo_dm_watergrotto": "[Water Grotto]\nLocation: Monkey Basin in a Rocky Canyon\nSize: Medium\nLayout: Simple\nDifficulty: Easy",
+  "CSO_dragonpeak": "Dragon Peak",
+  "CSO_MapInfo_dm_dragonpeak": "[Dragon Peak]\nLocation: Sky Temple\nSize: Small\nLayout: Multi-level\nDifficulty: Easy",
+  "CSO_roseheats": "Rosehearts Street",
+  "CSO_MapInfo_de_roseheats": "[Rosehearts Street]\nLocation: Downtown\nSize: Medium\nLayout: Complex\nDifficulty: Normal",
+  "CSO_magictree": "Magic Tree",
+  "CSO_MapInfo_dm_magictree": "[Magic Tree]\nLocation: Smart Farm\nSize: Medium\nLayout: Simple\nDifficulty: Easy"
+ }
+}

@@ -228,6 +228,31 @@ namespace CsnzLauncher
                 settings.Save();
                 Log(settings.LaunchArgs.Length == 0 ? "Launch options cleared." : "Launch options saved, from the next Play: " + settings.LaunchArgs);
             });
+            // Nexon's own voices in other languages (NewContent.cs): downloaded when chosen, used from the next Play
+            string[] voiceNames = { "the game's", "Chinese", "Korean" }, voiceCodes = { "", "zh", "ko" };
+            more.Add(() => "Character voices: " + voiceNames[Math.Max(0, Array.IndexOf(voiceCodes, settings.Voice))],
+                     "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.", async () =>
+            {
+                var g = Game();
+                if (!GameLocator.IsGame(g))
+                {
+                    DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Character voices");
+                    return;
+                }
+                // the next one; a language whose download is declined is passed over
+                int v = Math.Max(0, Array.IndexOf(voiceCodes, settings.Voice));
+                do
+                    v = (v + 1) % voiceCodes.Length;
+                while (v > 0 && !NewContent.HasVoice(g, voiceCodes[v]) &&
+                       DarkBox.Show(this, Lang.T(v == 1 ? "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder." : "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder."),
+                           "Character voices", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes);
+                var code = voiceCodes[v];
+                settings.Voice = code;
+                settings.Save();
+                if (code != "" && !NewContent.HasVoice(g, code))
+                    await Run("Voices", () => NewContent.Ensure(g, code, Log));
+                Log("Character voices: " + voiceNames[Array.IndexOf(voiceCodes, code)] + ", from the next Play.");
+            }, () => Runner.OursRunning().Length == 0);
             // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
             more.Add(() => "Field of view: " + (settings.Fov == 0 ? "90 (the game's)" : settings.Fov.ToString()),
                      "How wide the view is in the game. Click to change it: 90, 100, 110 or 120. From the next Play.", () =>
@@ -1511,6 +1536,7 @@ namespace CsnzLauncher
                     Runner.CloseServers(Log);
                 }
                 Mods.ShareOwn = settings.ShareOwnMods && (online || lan);
+                NewContent.Ensure(game, settings.Voice, Log); // Nexon's last maps and the chosen voices (downloaded once)
                 Mods.Pack(game, Log);                      // the player's mods (<game>\\Mods) for the game and the server
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
@@ -1892,6 +1918,10 @@ namespace CsnzLauncher
                     var nar = LostContent.NarPath(args[lc + 1]);
                     lines.Add("lost content: " + (File.Exists(nar) ? new FileInfo(nar).Length + " bytes" : "missing"));
                 }
+                int nc = Array.IndexOf(args, "--new-content");
+                if (nc > 0 && nc + 1 < args.Length)
+                    // --new-content <game> [zh|ko]: what Play does for Nexon's last maps and the voices
+                    NewContent.Ensure(args[nc + 1], nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
                 int bd = Array.IndexOf(args, "--bridge-dll");
                 if (bd > 0 && bd + 1 < args.Length)
                     lines.Add("bridge dll: " + SteamApi.ForBridge(args[bd + 1], l => lines.Add(l)));

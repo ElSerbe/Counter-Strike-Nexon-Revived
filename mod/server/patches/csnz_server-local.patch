@@ -4541,10 +4541,10 @@ index 0000000..20a0369
 +}
 diff --git a/src/manager/custommaps.cpp b/src/manager/custommaps.cpp
 new file mode 100644
-index 0000000..dc1274d
+index 0000000..ea659c8
 --- /dev/null
 +++ b/src/manager/custommaps.cpp
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,101 @@
 +#include "custommaps.h"
 +#include "common/logger.h"
 +
@@ -4558,15 +4558,17 @@ index 0000000..dc1274d
 +struct CustomMapData_s
 +{
 +	string rows;
++	set<int> ids;
 +	json texts = json::object();
 +};
 +
-+static CustomMapData_s LoadCustomMaps()
++// file: NewMaps.json (Nexon's last maps, there once the launcher downloaded them: launcher/NewContent.cs) or CustomMaps.json
++static void LoadMaps(CustomMapData_s& all, const string& file)
 +{
-+	CustomMapData_s data;
-+	ifstream f("Data/CustomMaps.json", ios::binary);
++	CustomMapData_s data = all;
++	ifstream f("Data/" + file, ios::binary);
 +	if (!f.is_open())
-+		return data;
++		return;
 +	try
 +	{
 +		json j = json::parse(f);
@@ -4575,11 +4577,20 @@ index 0000000..dc1274d
 +		ifstream list("Data/MapList.csv", ios::binary);
 +		string line;
 +		size_t columns = 0;
-+		set<int> ids;
++		set<int> ids = data.ids;
 +		while (getline(list, line))
 +		{
 +			if (!columns)
-+				columns = count(line.begin(), line.end(), ',') + 1;
++			{
++				// (two of the header's names have commas inside quotes)
++				bool quoted = false;
++				columns = 1;
++				for (char ch : line)
++					if (ch == '"')
++						quoted = !quoted;
++					else if (ch == ',' && !quoted)
++						columns++;
++			}
 +			else
 +				ids.insert(atoi(line.c_str()));
 +		}
@@ -4592,23 +4603,31 @@ index 0000000..dc1274d
 +			int id = atoi(row.c_str());
 +			if (id <= 0 || id > 65535 || (size_t)count(row.begin(), row.end(), ',') + 1 != columns || row.find_first_of("\r\n\"") != string::npos || !ids.insert(id).second)
 +			{
-+				Logger().Warn("Custom maps: a row of Data/CustomMaps.json doesn't fit MapList.csv, left out\n");
++				Logger().Warn("Custom maps: a row of Data/%s doesn't fit MapList.csv, left out\n", file.c_str());
 +				continue;
 +			}
 +			data.rows += row + "\r\n";
++			data.ids.insert(id);
 +			maps++;
 +		}
 +		for (auto& t : texts.items())
 +			if (t.value().is_string())
 +				data.texts[t.key()] = t.value();
 +		if (maps)
-+			Logger().Info("Custom maps: %d from the player's mods\n", maps);
++			Logger().Info("Custom maps: %d from Data/%s\n", maps, file.c_str());
++		all = data;
 +	}
 +	catch (exception& e)
 +	{
-+		Logger().Error("Custom maps: Data/CustomMaps.json: %s\n", e.what());
-+		data = CustomMapData_s();
++		Logger().Error("Custom maps: Data/%s: %s\n", file.c_str(), e.what());
 +	}
++}
++
++static CustomMapData_s LoadCustomMaps()
++{
++	CustomMapData_s data;
++	LoadMaps(data, "NewMaps.json");
++	LoadMaps(data, "CustomMaps.json");
 +	return data;
 +}
 +
@@ -4629,13 +4648,14 @@ index 0000000..dc1274d
 +}
 diff --git a/src/manager/custommaps.h b/src/manager/custommaps.h
 new file mode 100644
-index 0000000..465cb78
+index 0000000..e17f062
 --- /dev/null
 +++ b/src/manager/custommaps.h
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +#pragma once
 +// Offline build: the maps of the player's mods (<game>\Mods\<mod>\maps). The launcher packs them for the game and writes
 +// Data/CustomMaps.json (launcher/ModPack.cs): a row of MapList.csv for each, with a number of its own, and their texts.
++// Nexon's last maps too, from Data/NewMaps.json (launcher/NewContent.cs).
 +// Read once, when the server starts (the launcher writes it right before).
 +#include <string>
 +#include "nlohmann/json.hpp"

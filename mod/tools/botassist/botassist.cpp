@@ -6410,6 +6410,7 @@ static int g_faultsFrame = 0, g_faultsBot = 0, g_faultsPrices = 0, g_faultsScifi
 static void HwFileTime(double sec, const char* opened, int bytes); // hitch_watch.inl
 static bool HwGameThread();
 #include "custom_files.inl"
+#include "new_content.inl"
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
 #include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)

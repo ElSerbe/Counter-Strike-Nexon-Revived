@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 11; // raised when what Pack writes changes
+        const int PackVersion = 12; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -72,6 +72,7 @@ namespace CsnzLauncher
                 var stamp = new StringBuilder("v" + PackVersion + "\n");
                 foreach (var f in new[] { Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Path.Combine(game, "Data", "cstrike.nar") }.Where(File.Exists))
                     stamp.Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
+                stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
@@ -136,7 +137,7 @@ namespace CsnzLauncher
         }
 
         static List<string[]> MapListRows() =>
-            File.ReadLines(Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Latin).Select(l => l.Split(',')).ToList();
+            File.ReadLines(Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Latin).Concat(NewContent.MapRows()).Select(l => l.Split(',')).ToList();
 
         static void Collect(Mod m, Dictionary<string, Item> items, List<MapInfo> maps, HashSet<string> official, Logger log)
         {
@@ -510,7 +511,7 @@ namespace CsnzLauncher
         static void WriteMaps(List<MapInfo> maps)
         {
             var rows = MapListRows();
-            int width = rows[0].Length;
+            int width = rows[1].Length; // (not the header's: two of its names have commas)
             var used = new HashSet<int>(rows.Skip(1).Select(r => int.TryParse(r[0], out int n) ? n : 0));
             var ids = new Dictionary<string, object>();
             try
@@ -579,12 +580,9 @@ namespace CsnzLauncher
         {
             var part = nar + ".part";
             using (var to = File.Create(part))
-            using (var dir = new MemoryStream())
             {
-                to.Write(new byte[] { (byte)'N', (byte)'A', (byte)'R', 0, 0, 0, 0, 1 }, 0, 8);
-                var w = new BinaryWriter(dir);
-                w.Write(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0x2a, 0x10, 0, 0, 1, 0, 0, 0 });
-                w.Write(items.Count);
+                to.Write(NarHead, 0, NarHead.Length);
+                var entries = new List<NarEntry>();
                 var buffer = new byte[81920];
                 foreach (var i in items)
                 {
@@ -593,22 +591,56 @@ namespace CsnzLauncher
                     using (var from = i.Bytes != null ? (Stream)new MemoryStream(i.Bytes) : File.OpenRead(i.Source))
                         for (int n; (n = from.Read(buffer, 0, buffer.Length)) > 0;)
                         {
-                            for (int k = 0; k < n; k++)
-                                crc = CrcTable[(crc ^ buffer[k]) & 255] ^ (crc >> 8);
+                            crc = Crc(crc, buffer, n);
                             to.Write(buffer, 0, n);
                         }
                     if (to.Position > int.MaxValue)
                         throw new Exception("the mods that are on add up to more than 2 GB: turn some off");
-                    int size = (int)(to.Position - at);
-                    var name = Encoding.ASCII.GetBytes(Prefix + i.Name);
+                    entries.Add(new NarEntry { Name = Prefix + i.Name, At = at, Size = (int)(to.Position - at), Crc = ~crc });
+                }
+                WriteNarDirectory(to, entries);
+            }
+            if (File.Exists(nar))
+                File.Delete(nar);
+            File.Move(part, nar);
+        }
+
+        // ---- an archive's parts, for NewContent.cs too
+        internal class NarEntry
+        {
+            public string Name;
+            public long At;
+            public int Size;
+            public uint Crc;
+        }
+        internal static readonly byte[] NarHead = { (byte)'N', (byte)'A', (byte)'R', 0, 0, 0, 0, 1 };
+
+        internal static uint Crc(uint crc, byte[] data, int n)
+        {
+            for (int k = 0; k < n; k++)
+                crc = CrcTable[(crc ^ data[k]) & 255] ^ (crc >> 8);
+            return crc;
+        }
+
+        // the list of files that ends an archive
+        internal static void WriteNarDirectory(Stream to, List<NarEntry> entries)
+        {
+            using (var dir = new MemoryStream())
+            {
+                var w = new BinaryWriter(dir);
+                w.Write(new byte[] { 1, 0, 0, 0, 0, 0, 0, 0, 0x2a, 0x10, 0, 0, 1, 0, 0, 0 });
+                w.Write(entries.Count);
+                foreach (var e in entries)
+                {
+                    var name = Encoding.ASCII.GetBytes(e.Name);
                     w.Write((ushort)name.Length);
                     w.Write(name);
                     w.Write(0); // stored
-                    w.Write((int)at);
-                    w.Write(size);
-                    w.Write(size);
+                    w.Write((int)e.At);
+                    w.Write(e.Size);
+                    w.Write(e.Size);
                     w.Write(0x6ADDAB54); // the time lostcso.nar's files have
-                    w.Write(~crc);
+                    w.Write(e.Crc);
                 }
                 w.Flush();
                 var blob = Bzip2.Compress(dir.ToArray());
@@ -616,15 +648,13 @@ namespace CsnzLauncher
                     blob[i] ^= NarKey[i % 16];
                 to.Write(blob, 0, blob.Length);
                 to.Write(BitConverter.GetBytes((uint)blob.Length ^ 0x4076551F), 0, 4);
-                to.Write(new byte[] { (byte)'N', (byte)'A', (byte)'R', 0 }, 0, 4);
+                to.Write(NarHead, 0, 4);
             }
-            if (File.Exists(nar))
-                File.Delete(nar);
-            File.Move(part, nar);
         }
 
         // the names in an archive of the game (GameModels.cs)
-        internal static List<string> NarNames(string nar)
+        internal static List<string> NarNames(string nar) => NarEntries(nar).Select(e => e.Name).ToList();
+        internal static List<NarEntry> NarEntries(string nar)
         {
             using (var f = new BinaryReader(new FileStream(nar, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)))
             {
@@ -638,11 +668,17 @@ namespace CsnzLauncher
                     blob[i] ^= NarKey[i % 16];
                 var d = new BinaryReader(new MemoryStream(Bzip2.Decompress(blob)));
                 d.BaseStream.Position = 16;
-                var r = new List<string>();
+                var r = new List<NarEntry>();
                 for (int i = 0, n = d.ReadInt32(); i < n; i++)
                 {
-                    r.Add(Encoding.ASCII.GetString(d.ReadBytes(d.ReadUInt16())));
-                    d.BaseStream.Position += 24;
+                    var e = new NarEntry { Name = Encoding.ASCII.GetString(d.ReadBytes(d.ReadUInt16())) };
+                    d.ReadInt32(); // how it's kept
+                    e.At = d.ReadUInt32();
+                    d.ReadInt32();
+                    e.Size = d.ReadInt32();
+                    d.ReadInt32(); // its time
+                    e.Crc = d.ReadUInt32();
+                    r.Add(e);
                 }
                 return r;
             }

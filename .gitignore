@@ -73,6 +73,7 @@ mod/server/CSNZ_Server/bin/Data/StudioNet.json
 mod/server/CSNZ_Server/bin/Data/GuestCheckouts.json
 mod/server/CSNZ_Server/bin/Data/RoomDefaults.json
 mod/server/CSNZ_Server/bin/Data/CustomMaps.json
+mod/server/CSNZ_Server/bin/Data/NewMaps.json
 mod/server/CSNZ_Server/bin/Data/CustomItems.json
 mod/server/CSNZ_Server/bin/Data/FamilyState.json
 mod/server/CSNZ_Server/bin/Data/FamilyAway.json

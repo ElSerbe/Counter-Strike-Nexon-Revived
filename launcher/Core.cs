@@ -74,6 +74,7 @@ namespace CsnzLauncher
         public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
         public string ModsFolder = "";       // Mods > Mods folder (ModsFolder.cs): "launcher", "game" or a folder; empty: next to the launcher, or where they already are
         public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)
+        public string Voice = "";            // More > Character voices (NewContent.cs): zh, ko; empty: the game's own
         public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()
@@ -617,6 +618,7 @@ namespace CsnzLauncher
             SteamApi.ForPlayMode(game, true, log);
             Display.DpiAwareOff(game, log);
             LostContent.Remove(game, log);
+            NewContent.Remove(game, log);
             Mods.Remove(game); // what was made from the mods; the Mods folder stays
             var bin = Path.Combine(game, "Bin");
             var list = PatchList.Load();

@@ -701,5 +701,13 @@
  "Its model's animations": "모델 애니메이션",
  "Animation running": "달리기 애니메이션",
  "Animation attacking": "공격 애니메이션",
- "Animation dying": "죽는 애니메이션"
+ "Animation dying": "죽는 애니메이션",
+ "Character voices": "캐릭터 음성",
+ "Character voices:": "캐릭터 음성:",
+ "the game's": "게임 기본",
+ "Chinese": "중국어",
+ "Korean": "한국어",
+ "The characters' and announcer's voices in Chinese or Korean, where Nexon made them. Click to change it. Each language is a download of about 160 MB, once. From the next Play.": "캐릭터와 아나운서의 음성을 Nexon이 만든 부분에 한해 중국어나 한국어로 바꿉니다. 클릭하여 변경합니다. 언어마다 약 160 MB를 한 번 다운로드합니다. 다음 플레이부터 적용됩니다.",
+ "Download the Chinese voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "중국어 음성을 지금 다운로드할까요? 약 160 MB이며 게임 폴더에서 300 MB를 차지합니다.",
+ "Download the Korean voices now? It's about 160 MB, and they take 300 MB in the game's folder.": "한국어 음성을 지금 다운로드할까요? 약 160 MB이며 게임 폴더에서 300 MB를 차지합니다."
 }
