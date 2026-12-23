@@ -4190,6 +4190,8 @@ static void ShPrintAs(void* player, int dest, const char* text)
         return;
     g_MessageBegin(1 /* MSG_ONE */, msg, nullptr, player);
     g_WriteByte(dest);
+    for (int i = 0; i < 3; i++) // this game's own (mp.dll 0x11515390): without them the text's first three letters were read as these
+        g_WriteByte(0);
     g_WriteString(text);
     g_MessageEnd();
 }

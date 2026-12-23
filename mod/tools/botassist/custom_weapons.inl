@@ -1097,6 +1097,10 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
     CwSound(e, hitWall && !a.hitWall.empty() ? a.hitWall : a.miss);
 }
 
+// (a plain knife somebody buys takes the mod's off, mod_items.inl; not this one, which is bought for it. It did: a mod's knife
+// chosen in the inventory was the game's in every match, #312)
+static bool g_cwCarrierBuy = false;
+
 static bool CwHoldsKnife(unsigned char* p)
 {
     if (!p || !Readable(p + CW_KNIFE_SLOT + 8, 4))
@@ -1141,7 +1145,9 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         if (reports++ < 60)
             Log("custom weapons: '%s': item %d bought to carry the %s (try %d, knife in hand: %s)", name, d.carrierItem,
                 d.name.c_str(), s.buys, s.ownView.empty() ? "not seen yet" : s.ownView.c_str());
+        g_cwCarrierBuy = true;
         BuyAs(e, d.carrierItem);
+        g_cwCarrierBuy = false;
         s.ownView.clear(); // what the new knife shows is seen when it's in hand
         return;            // the new knife's deploy sets its own models: seen next frame
     }

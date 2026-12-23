@@ -194,7 +194,26 @@ struct MiDeal
     void* edict = nullptr;
     int player = 0, def = -1, item = 0;
     unsigned char* before = nullptr; // what was in the slot
+    unsigned char* plain = nullptr;  // a mod's grenade that is one of the game's if it's sold
 };
+
+// A grenade that is never thrown (CgIsThrown) would be in the way of any other for good. Without its ammunition the game sells
+// another one, in the same entity. Returns it, or null when it isn't one of those
+static unsigned char* MiEmptyHeld(void* e, int i, int carrier)
+{
+    unsigned char* had = CgHeld(e, carrier);
+    int d = had ? CgDefOf(i, had) : -1, type = d >= 0 && g_cgCarriers[carrier].slot == 4 && !CgIsThrown(g_cgDefs[d]) ? *(int*)(had + WPN_AMMO_TYPE) : 0;
+    if (type <= 0 || type >= 0x100)
+        return nullptr;
+    *(int*)((unsigned char*)PrivateOf(e) + PL_AMMO + type * 4) = 0;
+    return had;
+}
+
+static void MiHeldBack(void* e, unsigned char* w) // not sold: it stays
+{
+    int& n = *(int*)((unsigned char*)PrivateOf(e) + PL_AMMO + *(int*)(w + WPN_AMMO_TYPE) * 4);
+    n = (std::max)(n, 1);
+}
 
 static void MiBefore(void* player, const char* cmd, MiDeal& t)
 {
@@ -223,7 +242,7 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
         int weapon = 0, category = 0, w = 0, c = 0;
         if (item <= 0 || !MiGameItem(item, weapon, category))
             return;
-        if (category == 11 && p.knifeItem)
+        if (category == 11 && p.knifeItem && !g_cwCarrierBuy)
         {
             p.knife.clear();
             p.knifeItem = false;
@@ -237,6 +256,8 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
             if (had && CgDefOf(i, had) >= 0 && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon && !CgSwap(e, k, weapon))
                 t.done = true; // (the mod's gun stays)
         }
+        if (category == 6 && weapon == 2003)
+            t.plain = MiEmptyHeld(e, i, CgCarrierOf("hegrenade"));
         return;
     }
     if (m)
@@ -296,7 +317,9 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
         }
         return;
     }
-    if (had && (g_cgCarriers[k].slot == 4 || !MiGameItem(g_cgCarriers[k].item, weapon, category) || !CgSwap(e, k, weapon)))
+    if (unsigned char* held = MiEmptyHeld(e, i, k))
+        t.plain = held;
+    else if (had && (g_cgCarriers[k].slot == 4 || !MiGameItem(g_cgCarriers[k].item, weapon, category) || !CgSwap(e, k, weapon)))
     {
         if (g_cgCarriers[k].slot == 4)
             ShPrintAs(e, 3, "Throw the grenade you carry first.\n");
@@ -309,6 +332,16 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
 
 static void MiAfter(MiDeal& t)
 {
+    if (t.plain && !t.done)
+    {
+        int type = *(int*)(t.plain + WPN_AMMO_TYPE);
+        if (*(int*)((unsigned char*)PrivateOf(t.edict) + PL_AMMO + type * 4) <= 0)
+        {
+            MiHeldBack(t.edict, t.plain);
+            return;
+        }
+        CgMark(t.plain, "");
+    }
     if (t.def < 0 || t.done)
         return;
     const CgDef& g = g_cgDefs[t.def];
@@ -417,7 +450,74 @@ static int __fastcall HookedMiState(void* mgr, void* edx, int item, int team)
     return m && m->kind == "pet" ? 0 : g_miItemState(mgr, edx, item, team);
 }
 
-static void MiHookMenu()
+// The menu's melee weapons (its page, "all" and the search) are the ones of a table of the game's, item -> the weapon it is in a
+// match (0x02bf5ab8; 0x025419b0 gives the weapon, 0x02541af0 the row's number): the mods' and Nexon's last ones weren't in it, so they
+// were in no list (#312). They're the knife they're made from there, as the guns are the gun
+typedef int(__fastcall* MiMeleeFn)(void* mgr, void* edx, int item);
+static MiMeleeFn g_miMeleeWeapon = nullptr, g_miMeleeRow = nullptr;
+static int MiMeleeBase(int item)
+{
+    const MiItem* m = MiFind(item);
+    return m && m->kind == "knife" && m->base > 0 ? m->base : item;
+}
+static int __fastcall HookedMiMeleeWeapon(void* mgr, void* edx, int item)
+{
+    return g_miMeleeWeapon(mgr, edx, MiMeleeBase(item));
+}
+static int __fastcall HookedMiMeleeRow(void* mgr, void* edx, int item)
+{
+    return g_miMeleeRow(mgr, edx, MiMeleeBase(item));
+}
+
+// The grenades are another table (0x02bf5698, item -> weapon and row). And whether an item is one is a list of numbers written into
+// the code in seven places (hw.dll 0x025f6140, GameUI.dll 0x104645e0, inside its "Equip" 0x104e6fa0...), so the Blackwater, the
+// Cluster Bomb and the mods' grenades had no "Equip" and a set changed them for the HE (#312). What isn't in the list is asked
+// for by its weapon (0x025e8ec0: is it a grenade, of which kind), in all of them: there they are the one they're made from
+static int MiGrenadeBase(int item)
+{
+    const MiItem* m = MiFind(item);
+    return m && m->kind == "gun" && m->base > 0 ? m->base : item;
+}
+typedef bool(__fastcall* MiIsGrenadeFn)(void* weapons, void* edx, int weapon, int kind); // kind: 0 any, 1 as the HE, 2 flash, 3 smoke
+static MiIsGrenadeFn g_miIsGrenade = nullptr;
+static bool __fastcall HookedMiIsGrenade(void* weapons, void* edx, int weapon, int kind)
+{
+    return g_miIsGrenade(weapons, edx, weapon, kind) || ((kind == 0 || kind == 1) && (weapon == 2003 || (weapon >= 2007 && weapon < 2500)));
+}
+static MiMeleeFn g_miGrenadeWeapon = nullptr, g_miGrenadeRow = nullptr, g_miGrenadeOf = nullptr;
+static int __fastcall HookedMiGrenadeWeapon(void* mgr, void* edx, int item)
+{
+    return g_miGrenadeWeapon(mgr, edx, MiGrenadeBase(item));
+}
+static int __fastcall HookedMiGrenadeRow(void* mgr, void* edx, int item)
+{
+    return g_miGrenadeRow(mgr, edx, MiGrenadeBase(item));
+}
+static int __fastcall HookedMiGrenadeOf(void* mgr, void* edx, int item)
+{
+    return g_miGrenadeOf(mgr, edx, MiGrenadeBase(item));
+}
+typedef int(__fastcall* MiGrenadeForFn)(void* mgr, void* edx, int item, int what);
+static MiGrenadeForFn g_miGrenadeFor = nullptr;
+static int __fastcall HookedMiGrenadeFor(void* mgr, void* edx, int item, int what)
+{
+    return g_miGrenadeFor(mgr, edx, MiGrenadeBase(item), what);
+}
+
+static bool MiSlot(int at, DWORD was, void* now, void** old, DWORD delta, DWORD table = 0x02bfc9f8) // one of the buy menu's functions
+{
+    void** slot = (void**)(table + at + delta);
+    if (!Readable(slot, 4) || *slot != (void*)(was + delta))
+        return false;
+    *old = *slot;
+    DWORD before;
+    VirtualProtect(slot, 4, PAGE_READWRITE, &before);
+    *slot = now;
+    VirtualProtect(slot, 4, before, &before);
+    return true;
+}
+
+static void MiHookMenu() // Watcher thread, before the login: the sets come with it
 {
     static bool done = false;
     if (done)
@@ -425,17 +525,16 @@ static void MiHookMenu()
     done = true;
     HMODULE hw = GetModuleHandleA("hw.dll");
     DWORD delta = (DWORD)hw - HW_BASE;
-    void** slot = (void**)(0x02bfc9f8 + 0xd4 + delta);
-    if (!hw || !Readable(slot, 4) || *slot != (void*)(0x025426e0 + delta))
-    {
+    if (!hw || !MiSlot(0xd4, 0x025426e0, (void*)HookedMiState, (void**)&g_miItemState, delta))
         Log("mod items: hw.dll's buy menu isn't the expected one: pets may be greyed there");
-        return;
-    }
-    g_miItemState = (MiStateFn)*slot;
-    DWORD old;
-    VirtualProtect(slot, 4, PAGE_READWRITE, &old);
-    *slot = (void*)HookedMiState;
-    VirtualProtect(slot, 4, old, &old);
+    if (!hw || !MiSlot(0x110, 0x025419b0, (void*)HookedMiMeleeWeapon, (void**)&g_miMeleeWeapon, delta) ||
+        !MiSlot(0x118, 0x02541af0, (void*)HookedMiMeleeRow, (void**)&g_miMeleeRow, delta))
+        Log("mod items: hw.dll's buy menu isn't the expected one: the mods' knives aren't in its lists");
+    if (!hw || !MiSlot(0x18, 0x025e8ec0, (void*)HookedMiIsGrenade, (void**)&g_miIsGrenade, delta, 0x02c0b8e0) || !MiSlot(0x148, 0x02541770, (void*)HookedMiGrenadeWeapon, (void**)&g_miGrenadeWeapon, delta) ||
+        !MiSlot(0x13c, 0x02541910, (void*)HookedMiGrenadeRow, (void**)&g_miGrenadeRow, delta) ||
+        !MiSlot(0x154, 0x025423e0, (void*)HookedMiGrenadeOf, (void**)&g_miGrenadeOf, delta) ||
+        !MiSlot(0x18c, 0x025450c0, (void*)HookedMiGrenadeFor, (void**)&g_miGrenadeFor, delta))
+        Log("mod items: hw.dll isn't the expected one: the mods' grenades can't be put in a set");
 }
 
 // ---- what the players have on in their inventory
@@ -553,7 +652,6 @@ static void MiFrame()
 {
     if (!g_pGlobals || !*g_pGlobals || !MiAny() || !CwMapIsCurrent())
         return;
-    MiHookMenu();
     static float next = 0, askAt = 0;
     static int level = -1;
     float now = Now();

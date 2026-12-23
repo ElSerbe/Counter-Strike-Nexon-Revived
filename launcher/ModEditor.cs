@@ -460,7 +460,12 @@ namespace CsnzLauncher
                 }
                 if (kind == "grenade" && !grenade)
                     return;
-                Field(Kind.Model, "On the ground", P("worldModel"));
+                bool held = carrier == "hegrenade" && doc.Value(P("gun", "held")) is bool inHand && inHand; // (it fires from the hand, like a gun)
+                if (!held)
+                    Field(Kind.Model, "On the ground", P("worldModel"));
+                if (carrier == "hegrenade")
+                    Field(Kind.Yes, "It isn't thrown: it fires from the hand", P("gun", "held"), then: Again);
+                grenade &= !held;
                 if (!grenade)
                 {
                     Field(Kind.Sound, "Sounds of its bullets", P("fireSounds"));

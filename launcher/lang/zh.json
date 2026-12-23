@@ -872,5 +872,6 @@
  "Its hands with a weapon, with the picture of the mod.": "持武器时的手，使用模组的图片。",
  "Its hands with a weapon, made from its model.": "持武器时的手，由模型生成。",
  "The game's hands: the arms of its model can't be told apart.": "使用游戏的手：无法识别模型的手臂。",
- "Empty: they're made from its model.": "留空：由模型生成。"
+ "Empty: they're made from its model.": "留空：由模型生成。",
+ "It isn't thrown: it fires from the hand": "不投掷：在手中发射"
 }

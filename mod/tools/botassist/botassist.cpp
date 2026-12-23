@@ -10631,22 +10631,25 @@ static void __fastcall ModeDlgWheel(unsigned char* dlg, void*, int delta)
     ModeScrollUpdate(dlg, delta); // the dialog itself does nothing with the wheel (Panel's passes it to the parent)
 }
 
-static void HookModeDialog()
+// false: not yet (vgui2.dll comes a second or two after GameUI.dll: asked for only once, the grid was left without scrolling now and then)
+static bool HookModeDialog()
 {
     HMODULE vgui = GetModuleHandleA("vgui2.dll");
+    if (!vgui)
+        return false;
     typedef void*(__cdecl * CreateInterfaceFn)(const char*, int*);
     CreateInterfaceFn ci = vgui ? (CreateInterfaceFn)GetProcAddress(vgui, "CreateInterface") : nullptr;
     g_ipanel = ci ? ci("VGUI_Panel007", nullptr) : nullptr;
     if (!g_ipanel)
     {
         Log("mode list: vgui2 IPanel not found, no scrolling");
-        return;
+        return true;
     }
     for (int i = 0; i < 3; i++)
     {
         void** vt = (void**)(GAMEUI_MODEDLG_VTABLES[i] + g_gameUiDelta);
         if (!Readable(vt + 117, 4) || vt[104] == (void*)ModeDlgThink)
-            return;
+            return true;
         g_modeThink[i] = vt[104];
         g_modeWheel[i] = vt[117];
         DWORD old;
@@ -10656,6 +10659,7 @@ static void HookModeDialog()
         VirtualProtect(vt + 104, 14 * 4, old, &old);
     }
     Log("mode list: the create-room mode grid scrolls");
+    return true;
 }
 
 // ---------------------------------------------------------------- medal texts
@@ -10801,23 +10805,36 @@ static std::map<std::string, std::wstring>* ParseTexts(const std::string& json)
     return out;
 }
 
-static DWORD WINAPI QuestTexts(LPVOID)
+// The game's ILocalize. The game loads vgui2.dll as it starts, lets go of it and loads it again some seconds later: one asked for
+// in between was read when it was no longer there, and the game closed as it started (seen 2026-12-24, with the server's answer
+// ready at once). So: only once GameUI.dll, which comes after it, and the same vgui2.dll have been there for a while; and held
+// from then on.
+static void** FindLocalize()
 {
     typedef void*(__cdecl * CreateInterfaceFn)(const char*, int*);
-    void** loc = nullptr;
-    for (int i = 0; i < 600 && !loc; i++)
+    HMODULE seen = nullptr;
+    int times = 0;
+    for (int i = 0; i < 2400; i++)
     {
-        HMODULE vgui = GetModuleHandleA("vgui2.dll");
-        CreateInterfaceFn ci = vgui ? (CreateInterfaceFn)GetProcAddress(vgui, "CreateInterface") : nullptr;
-        loc = ci ? (void**)ci("VGUI_Localize003", nullptr) : nullptr;
-        if (!loc)
-            Sleep(1000);
+        HMODULE vgui = GetModuleHandleA("GameUI.dll") ? GetModuleHandleA("vgui2.dll") : nullptr;
+        times = vgui && vgui == seen ? times + 1 : 0;
+        seen = vgui;
+        HMODULE held = nullptr;
+        if (times >= 8 && GetModuleHandleExA(0, "vgui2.dll", &held))
+        {
+            CreateInterfaceFn ci = (CreateInterfaceFn)GetProcAddress(held, "CreateInterface");
+            void** loc = ci ? (void**)ci("VGUI_Localize003", nullptr) : nullptr;
+            if (loc)
+                return loc;
+            FreeLibrary(held);
+        }
+        Sleep(250);
     }
-    if (!loc)
-    {
-        Log("medal texts: vgui2 ILocalize not found");
-        return 0;
-    }
+    return nullptr;
+}
+
+static DWORD WINAPI QuestTexts(LPVOID)
+{
     std::string json;
     for (int i = 0; i < 120 && json.size() < 2; i++)
     {
@@ -10833,6 +10850,12 @@ static DWORD WINAPI QuestTexts(LPVOID)
     g_questTexts = ParseTexts(json);
     if (g_questTexts) FvTrialTexts(*g_questTexts);
 
+    void** loc = FindLocalize();
+    if (!loc)
+    {
+        Log("medal texts: vgui2 ILocalize not found");
+        return 0;
+    }
     void** vt = *(void***)loc;
     if (vt[3] == (void*)LocFind3)
         return 0;
@@ -11028,6 +11051,7 @@ static DWORD WINAPI Watcher(LPVOID)
     AskForFineTimer();
     HMODULE hooked = NULL;
     HMODULE uiHooked = NULL;
+    bool modesHooked = false;
     HMODULE clientFixed = NULL;
     DWORD uiSince = 0;
     bool displayDone = false;
@@ -11050,6 +11074,7 @@ static DWORD WINAPI Watcher(LPVOID)
         }
         InstallStudioBaseMap(); // studio_base_map.inl
         InstallModelAliases(); // weapons this client has no model for
+        MiHookMenu(); // mod_items.inl: the mods' knives and grenades in the buy menu and in the sets
         InstallUnionPanelReload(); // modes/zombie_union_texts.inl: the team panels loaded before botassist
         HMODULE client = GetModuleHandleA("client.dll");
         if (client && client != clientFixed)
@@ -11124,12 +11149,14 @@ static DWORD WINAPI Watcher(LPVOID)
             HookTaskbarButton(GAMEUI_VIP_PAGE, GAMEUI_VIP_RETURN, (void*)VipStub, &g_vipReturn, "VIP");
             HookTaskbarButton(GAMEUI_QUEST_PAGE, GAMEUI_QUEST_RETURN, (void*)MissionsStub, &g_questReturn, "Missions");
             HookTaskbarButton(GAMEUI_STATISTIC_PAGE, GAMEUI_STATISTIC_RETURN, (void*)StatisticStub, &g_statisticReturn, "Info");
-            HookModeDialog();
+            modesHooked = false;
             InstallZsrMonsterRates();
             FixRiftTooltip(ui);
             BzMapColumn(ui); // modes/bazooka.inl: mode 21's map list
             FunModeMapColumns(ui); // fun_modes.inl: Hidden, Fight Yard, Sudden Death
         }
+        if (ui && ui == uiHooked && !modesHooked)
+            modesHooked = HookModeDialog();
         HMODULE mp = GetModuleHandleA("mp.dll");
         if (mp && mp != hooked)
         {

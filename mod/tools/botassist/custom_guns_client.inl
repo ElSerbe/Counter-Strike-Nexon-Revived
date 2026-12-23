@@ -60,7 +60,7 @@ static void CgClientFrame(void* you)
     if (d < 0 || d >= (int)g_cgDefs.size() || !g_cgPlayers[i].weapon)
         return;
     const CgDef& g = g_cgDefs[d];
-    if (g_cgCarriers[g.carrier].slot == 4 || (!g.shot[0] && !g.shot[1] && !CgScopeBlocked(you, g)))
+    if (CgIsThrown(g) || (!g.shot[0] && !g.shot[1] && !CgScopeBlocked(you, g)))
         return;
     HMODULE cl = GetModuleHandleA("client.dll");
     if (!tried && cl)

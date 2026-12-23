@@ -97,6 +97,7 @@ struct CgDef
 {
     CwDef base; // id, name, mod, maps, models (custom_weapons.inl)
     int carrier = 0, magazine = 0;
+    bool held = false; // a grenade that isn't thrown: CgIsThrown
     float balancedDamage = -1; // instead of zombieDamage with the room's weapon balance on (-1: the balance decides)
     float damage = 1, zombieDamage = 1, rate = 1, recoil = 1;
     float scenarioDamage = -1; // instead of zombieDamage in the scenarios
@@ -319,7 +320,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.balancedDamage = CgNum(s, "balancedDamage", -1, -1, 20);
     g.rate = CgNum(s, "rate", 1, 0.2f, 5);
     g.recoil = CgNum(s, "recoil", 1, 0, 3);
-    g.magazine = (int)CgNum(s, "magazine", 0, 0, 250); // (a melee weapon or a grenade has none: CgDrawn)
+    g.magazine = (int)CgNum(s, "magazine", 0, 0, 250); // (a melee weapon or a grenade that's thrown has none: CgDrawn)
     CgReadScript(w.get("script"), g);
     g.shot[0] = CsRead(w.get("shot"), d.id, 0);
     g.shot[1] = CsRead(w.get("altShot"), d.id, 0);
@@ -361,6 +362,11 @@ static bool CgRead(const Jv& w, const CwDef& d)
     {
         Log("custom guns: '%s': \"shot\" is for the classic carriers only (\"altShot\" isn't): its left button does what the %s's does", d.id.c_str(), g_cgCarriers[carrier].name);
         g.shot[0] = nullptr;
+    }
+    if (g_cgCarriers[carrier].slot == 4)
+    {
+        g.held = s && CsFlag(*s, "held", false) && !g_cgCarriers[carrier].weapon && (g.shot[0] || g.shot[1] || g.shot[2]);
+        g.magazine = g.held ? (std::max)(1, g.magazine) : 0;
     }
     g.reloadTime = CgNum(s, "reloadTime", 0, 0, 20);
     for (int k = 0; k < 3; k++)
@@ -612,6 +618,13 @@ static void CgMark(unsigned char* weapon, const std::string& id)
 }
 
 static int CgGameItemOf(unsigned char* weapon); // custom_guns_game.inl
+// A grenade with "held" is never thrown (the Blackwater, a ship's anchor and its cannons, which Nexon's game carries with the
+// grenades): it fires its "shot", its "altShot" and its "special" from the hand like a gun, and its "magazine" is its own
+static bool CgIsThrown(const CgDef& g)
+{
+    return g_cgCarriers[g.carrier].slot == 4 && !g.held;
+}
+
 // whether a weapon is of a carrier's class (all the game's grenades are of one: the HE only)
 static bool CgIsCarrier(unsigned char* weapon, int carrier)
 {
@@ -1313,7 +1326,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     s.buttons = buttons;
     int& clip = *(int*)(w + WPN_CLIP);
     int type = *(int*)(w + WPN_AMMO_TYPE), size = CgMagazineSize(g, w);
-    int* reserve = type > 0 && type < 0x100 ? (int*)(p + PL_AMMO + type * 4) : nullptr;
+    int* reserve = type > 0 && type < 0x100 && g_cgCarriers[g.carrier].slot != 4 ? (int*)(p + PL_AMMO + type * 4) : nullptr; // (a grenade's is itself)
     bool frozen = F<float>(v, EV_MAXSPEED) <= 1.0f; // the round hasn't started
     // what the right button carries apart: full in a new weapon, a new life and a new round, and when ammunition is bought
     CgTag* tag = CgPool(g) ? CgTagOf(CgEdict(w)) : nullptr;
@@ -1567,7 +1580,7 @@ static bool CgThrown(unsigned char* pev, V3 start, V3 vel)
         if (!e || !PrivateOf(e) || (F<int>(pev, EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) != FL_CLIENT)
             return false;
         int i = CwIndex(e), d = CgDefOf(i, ItemHandle((unsigned char*)PrivateOf(e) + PLAYER_ACTIVE_ITEM));
-        if (d < 0 || g_cgCarriers[g_cgDefs[d].carrier].slot != 4 || !g_cgDefs[d].shot[0] || g_cgDefs[d].shot[0]->type != CS_PROJECTILE)
+        if (d < 0 || !CgIsThrown(g_cgDefs[d]) || !g_cgDefs[d].shot[0] || g_cgDefs[d].shot[0]->type != CS_PROJECTILE)
             return false;
         CgThrow(e, i, d, start, vel);
         return true;
@@ -1598,9 +1611,9 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     s.ownPlayer.clear();
     s.reload = *(int*)(w + CG_WPN_IN_RELOAD);
     CgTag* tag = CgTagOf(CgEdict(w));
-    if (g.magazine > 0 && g_cgCarriers[g.carrier].slot < 3 && tag && !tag->filled)
+    if (g.magazine > 0 && g_cgCarriers[g.carrier].slot != 3 && tag && !tag->filled)
     {
-        if (clip == CgOwnMaxClip(w)) // a new one: its first magazine is ours too
+        if (clip == CgOwnMaxClip(w) || g_cgCarriers[g.carrier].slot == 4) // a new one: its first magazine is ours too
             clip = g.magazine;
         tag->filled = true;
     }
@@ -1613,7 +1626,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     s.flaming = s.looped = -1;
     s.after.clear();
     s.rightAt = 0;
-    if (g.shot[0] && g_cgCarriers[g.carrier].slot != 4)
+    if (g.shot[0] && !CgIsThrown(g))
     {
         float time = (std::max)(0.4f, (std::min)(1.5f, CwSeqTime(g.base, g.base.draw, 0.75f)));
         CwSendAnim(w, g.base.draw);
@@ -1741,7 +1754,7 @@ static void CgPlayerFrame(void* e, int i)
         CpBarrier(e, g.base, Now());
     if (reload && !s.reload && !g.shot[0] && g.reloadTime > 0) // (the magazine is full when this gets to 0)
         F<float>(p, CG_PL_NEXT_ATTACK) = g.reloadTime;
-    if ((g.shot[0] || g.shot[1] || g.shot[2]) && g_cgCarriers[g.carrier].slot != 4)
+    if ((g.shot[0] || g.shot[1] || g.shot[2]) && !CgIsThrown(g))
     {
         CgShotFrame(e, i, d, w);
         clip = *(int*)(w + WPN_CLIP);

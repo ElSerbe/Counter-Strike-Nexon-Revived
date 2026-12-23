@@ -1245,18 +1245,20 @@
     },
 
     // the ship. Left: a small anchor, and a giant one falls where it hits. Right: an order to bombard: cannonballs around for some seconds,
-    // stronger all the time; another order while it lasts makes it longer. From T2 on, the reload key sends the ship forward, through everyone
+    // stronger all the time; another order while it lasts makes it longer. From T2 on, the reload key sends the ship forward, through everyone.
+    // In Nexon's game it's carried with the grenades (its row's sorting index and parts, the wiki's "Type: Grenade"): on the M249, as until
+    // 2026-12-24, the inventory had no "Equip" for it, a set showed a machine gun, and it was one on the ground
     {
       "id": "blackwater1",
       "name": "Blackwater T1",
       "item": 9986,
-      "base": 24, "weapon": 20,
-      "carrier": "m249",
+      "base": 31, "weapon": 2003,
+      "carrier": "hegrenade",
       "viewModel": "models/v_blackwater.mdl",
       "playerModel": "models/p_blackwater.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"price": 5500, "magazine": 2, "refill": 12, "speed": 250, "drawTime": 0.87},
+      "gun": {"held": true, "price": 5500, "magazine": 2, "refill": 12, "speed": 250, "drawTime": 0.87},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trailx.mdl",
@@ -1330,13 +1332,13 @@
       "id": "blackwater2",
       "name": "Blackwater T2",
       "item": 9987,
-      "base": 24, "weapon": 20,
-      "carrier": "m249",
+      "base": 31, "weapon": 2003,
+      "carrier": "hegrenade",
       "viewModel": "models/v_blackwater.mdl",
       "playerModel": "models/p_blackwater.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"price": 6700, "magazine": 3, "refill": 10, "speed": 255, "drawTime": 0.5},
+      "gun": {"held": true, "price": 6700, "magazine": 3, "refill": 10, "speed": 255, "drawTime": 0.5},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trailx.mdl",
@@ -1432,13 +1434,13 @@
       "id": "blackwater3",
       "name": "Blackwater T3",
       "item": 9988,
-      "base": 24, "weapon": 20,
-      "carrier": "m249",
+      "base": 31, "weapon": 2003,
+      "carrier": "hegrenade",
       "viewModel": "models/v_blackwater3.mdl",
       "playerModel": "models/p_blackwater3.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"price": 7900, "magazine": 4, "refill": 8, "speed": 260, "drawTime": 0.4},
+      "gun": {"held": true, "price": 7900, "magazine": 4, "refill": 8, "speed": 260, "drawTime": 0.4},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trail.mdl",

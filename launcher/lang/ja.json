@@ -868,5 +868,6 @@
  "Its hands with a weapon, with the picture of the mod.": "武器を持った手（MODの画像を使用）。",
  "Its hands with a weapon, made from its model.": "武器を持った手（モデルから作成）。",
  "The game's hands: the arms of its model can't be told apart.": "ゲームの手：モデルの腕を判別できません。",
- "Empty: they're made from its model.": "空欄：モデルから作成されます。"
+ "Empty: they're made from its model.": "空欄：モデルから作成されます。",
+ "It isn't thrown: it fires from the hand": "投げずに手に持って撃つ"
 }

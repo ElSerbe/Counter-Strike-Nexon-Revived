@@ -308,6 +308,8 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 
 For a banana bomb, make `split` as strong as the grenade itself, with a lot of `bounce`.
 
+A grenade that isn't thrown, like the Blackwater: with `"gun": { "held": true, "magazine": 4, "refill": 8 }` it's carried in the grenades' place and fires from the hand. It can have a `"shot"`, an `"altShot"` and a `"special"` of any type, as a gun, and `magazine` and `refill` are its rounds. Another grenade can be bought in its place, and it doesn't fall to the ground when its owner dies.
+
 ## Damage to zombies
 
 All of this is optional. With nothing written, a weapon does to zombies the same `damage` as to people.
