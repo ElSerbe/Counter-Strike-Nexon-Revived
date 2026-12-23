@@ -7385,6 +7385,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_characters.inl" // and their voices, ability and scenario levels
 #include "mod_model_names.inl" // their model's name, whole, to every player
+#include "resource_list.inl"  // the list of a map's files, with room for all of them
 #include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
@@ -9854,6 +9855,9 @@ static bool OnPlayerCommand(void* player)
         const char* a1 = g_CmdArgv(1);
         void* pl = PrivateOf(player);
         unsigned char* p = (unsigned char*)pl;
+        if (int i = CwIndex(player))
+            if (i > 0 && i < 65)
+                g_clPlayers[i].picked = true; // custom_looks.inl
         Log("player joinclass %s (now: +0xcd4 %d, class index +0x2156 %d, default flag +0x2155 %d)", a1 ? a1 : "",
             p ? *(int*)(p + 0xcd4) : -1, p ? *(unsigned short*)(p + 0x2156) : -1, p ? p[0x2155] : -1);
     }
@@ -11055,6 +11059,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             InstallModHands(client);    // mod_hands.inl
             InstallModModelNames();     // mod_model_names.inl
+            InstallResourceList();      // resource_list.inl
             InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
