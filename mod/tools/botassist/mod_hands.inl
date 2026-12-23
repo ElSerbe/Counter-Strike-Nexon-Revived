@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- the hands of a mod's character ("handTexture", #272)
 // The first-person models of the game share a few pictures of hands, in three layouts for a man and two for a woman. The
 // launcher (ModHands.cs) makes all of them from the mod's one: csnzmods/hands/<the character's model>_<layout>.png.
-// hw.dll 0x020e6f40 (__stdcall: studio header, texture number) is asked for each texture of a model before it's drawn; it returns
+// hw.dll 0x020e6f40 (__thiscall, its skins' table in ecx: studio header, texture number) is asked for each texture of a model before it's drawn; it returns
 // 1 when it has put another in its place, as it does with the weapon paints and the hands of the zombies' costumes. For the
 // weapon in hand, a texture of hands and somebody whose "model" is one of a mod's, ours is put there.
 // On the PC of whoever plays, host or guest, with nothing asked of the server. Watching somebody through their eyes, their hands.
@@ -12,7 +12,7 @@ static const DWORD MH_OBSERVER = 0x039e6540 /* client.dll: g_iUser1, g_iUser2 */
 static const int MH_PLAYER_SIZE = 0x3d4, MH_IN_EYE = 4;
 static DWORD g_mhHw = 0, g_mhClient = 0;
 template <typename T> static T& MhHw(DWORD at) { return *(T*)(at + g_mhHw); }
-typedef int(__stdcall* MhSkinFn)(unsigned char* header, int texture);
+typedef int(__fastcall* MhSkinFn)(void* skins, void* edx, unsigned char* header, int texture);
 static MhSkinFn g_mhSkin;
 
 // the layout of a texture of hands; null: it isn't one of people's
@@ -79,14 +79,14 @@ static int MhOurs(unsigned char* header, int texture)
     return it->second;
 }
 
-static int __stdcall HookedMhSkin(unsigned char* header, int texture)
+static int __fastcall HookedMhSkin(void* skins, void* edx, unsigned char* header, int texture)
 {
     if (int t = MhOurs(header, texture))
     {
         ((void (*)(int))(MH_BIND + g_mhHw))(t);
         return 1;
     }
-    return g_mhSkin(header, texture);
+    return g_mhSkin(skins, edx, header, texture); // (without the table: a crash at the first model drawn, 2026-12-23)
 }
 
 static void InstallModHands(HMODULE client)
