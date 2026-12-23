@@ -1188,6 +1188,11 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     bool pair = g.shot[2] && g.shot[2]->both; // both buttons are another attack: the right one waits a moment for the left
     if (pressed & CW_IN_ATTACK2)
         s.rightAt = now;
+    // what a shot needs: one that is brought out first, enough for a few of them
+    auto needs = [&](int k, int cost) {
+        const CsShot& shot = *g.shot[k];
+        return shot.startAnim >= 0 && s.flaming != k && shot.rounds ? (std::min)(cost * 5, shot.maxRounds) : cost;
+    };
     bool busy = frozen || (!g.shot[0] && *(int*)(w + CG_WPN_IN_RELOAD));
     for (int k : { 2, 0, 1 }) // (the special first: with both buttons it isn't one of theirs)
     {
@@ -1199,21 +1204,23 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         int down = k < 2 && shot->automatic ? buttons : pressed;
         if (pair && k == 1)
         {
-            if (s.rightAt <= 0 || now < s.rightAt + 0.08f || s.rightAt > now)
-                continue;
+            if (s.rightAt <= 0 || now < s.rightAt + 0.08f || s.rightAt > now || (!shot->automatic && now > s.rightAt + 0.4f))
+                continue; // (a press isn't kept for later)
             down = shot->automatic ? buttons : CW_IN_ATTACK2;
         }
         if (k == 2 && shot->both ? (buttons & two) != two : !(down & (k == 2 ? CG_IN_RELOAD : k ? CW_IN_ATTACK2 : IN_ATTACK)))
             continue;
-        if (pair && k < 2 && (buttons & two) == two && (s.flaming == 2 || !tag || !g.shot[2]->rounds || CgRounds(g, *tag, 2) >= g.shot[2]->cost))
+        if (pair && k < 2 && (buttons & two) == two && (s.flaming == 2 || !tag || !g.shot[2]->rounds || CgRounds(g, *tag, 2) >= needs(2, g.shot[2]->cost)))
             continue; // (its own turn comes)
         int cost = k && now < s.again && s.again < now + 60 ? shot->againCost : shot->cost;
         int key = k == 2 ? (shot->both ? two : CG_IN_RELOAD) : CW_IN_ATTACK2;
         bool apart = tag && (k == 2 || (k == 1 && shot->rounds)); // (its own ammunition)
-        if (apart ? CgRounds(g, *tag, k) < cost : !melee && clip < shot->ammo) // (a melee weapon's has no end without "rounds")
+        if (apart ? CgRounds(g, *tag, k) < needs(k, cost) : !melee && clip < shot->ammo) // (a melee weapon's has no end without "rounds")
         {
-            if (apart && (pressed & key) && (k != 2 || shot->cost < 2)) // (a gauge that isn't full: the key only reloads)
+            if (apart && ((pressed & key) || (pair && k == 1 && !shot->automatic)) && (k != 2 || shot->cost < 2)) // (a gauge that isn't full: the key only reloads)
                 CgTellRounds(e, *shot, 0);
+            if (k == 1 && !shot->automatic)
+                s.rightAt = 0;
             continue;
         }
         if (!shot->automatic)
