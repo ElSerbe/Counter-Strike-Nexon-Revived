@@ -216,6 +216,28 @@ A gun can have a third one, `"special"`, fired with the reload key, or with `"bu
 
 In `"gun"`, `refill` gives a bullet back each so many seconds, with no reload (for guns with a `"shot"`), and for a thrown grenade `recharge` brings another one after so many seconds, up to `carry`.
 
+**More on what is seen and when** (`custom_effects.inl`):
+
+- `"wait": 0.4` in a shot: it leaves that long after the button, when the animation gets there. `"after": [ { "animation": "shootB_end", "at": 1.5 } ]`: animations that follow it.
+- `"start": { "animation": "aim_start", "seconds": 0.8, "sounds": [] }` and `"endAnimation"`: for a button that is held, what is seen before the first shot and after the last.
+- `"ground": true` with a projectile: its model lies on the ground instead of flying (a trap, a meteor whose model has the fall in it). It goes off after `"delay"` seconds and is still seen until its `"fuse"`. In a `"split"` it appears where the first one hit. `"low": true`: it goes along the ground.
+- `"hitSprite"` and `"hitSize"`: a sprite on each one it hurts. `"slow"` takes an `"icon"`, a sprite over the head of whoever is slowed.
+- With `"rain"`: `"rainWait"` seconds before the first falls, and `"rainModel"` (with `"rainModelScale"`), a model on the ground around the player while it lasts.
+- `"again": { "seconds": 3, "cost": 25 }`: for that long after it, the next `altShot` or `special` costs only that.
+- If both the `altShot` and the `special` have `rounds`, each spends its own.
+- `"aura"` in the weapon: a shot of type `burst` that hurts everyone within its `radius` every `rate` seconds while the weapon is in hand, with its `model` on the ground around the player.
+- `"gun"`: `speed` (the player's with it in hand; pistols and the M249), `drawTime` (seconds until its first shot), and for a grenade `killRecharge` (seconds less until the next with each kill).
+- `"gauges"`: up to six by the crosshair, seen by whoever hosts the match. `of`: `rounds`, `special`, `time` (what's left of `again`), `left` or `right` (how near a script's shot with `every` is) or `bullets`. `style`: `bar`, `bar2` (a thin one under it), `arc`, `strokeLeft` or `strokeRight`.
+
+```json
+"aura": { "type": "burst", "model": "models/ring.mdl", "radius": 200, "rate": 0.5, "damage": 5, "zombieDamage": 200 },
+"gauges": [ { "of": "rounds", "style": "bar", "color": [255, 214, 60] }, { "of": "time", "style": "bar2", "color": [60, 150, 255] } ]
+```
+
+In the script, a rule can have `"zoom": true` (only looking through the scope; `false`: only without it) and `"healthAbove": 30` (only with more than that part of the health). The action `damage` takes `"to": 500` for exactly that damage, with `"head": 4` for four times as much in the head; `hurt` takes `amount` or `percent` of the health of whoever fires, who never dies of it; `burst` makes its `"shot"` go off at whoever was hit.
+
+A knife's attacks take `"effects"`, the models of the light of each cut (one for each stage of its `power`), seen for `"effectSeconds"`, and `"anglePower"`, how much wider each stage makes `"angle"`. `"barrier": { "percent": 50, "below": 50, "every": 90 }`: with less than half of the health, half of it is added, once a life in the zombie modes and every 90 seconds in the scenarios.
+
 **Knives** can have a `"special"` too, with the reload key and its own `rounds`, and a `"power"` that grows with the hits of the left button and is spent by the right one: `{ "hits": 5, "stages": 2, "seconds": 4, "damage": 1.25 }` is 25 % more damage each five hits, twice, and a stage less after 4 seconds without hitting.
 
 **Grenades**: with `"carrier": "hegrenade"`, the throw is the game's and `"shot"` (a `projectile`) is what flies. Its `speed` and `lift` aren't used, since the arm throws it. A cluster grenade:

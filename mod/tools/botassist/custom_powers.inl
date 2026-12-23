@@ -18,6 +18,8 @@ struct CpPlayer
     float amount = 0;
 };
 static CpPlayer g_cp[65];
+static void CfShow(void* who, const void* key, const std::string& model, float seconds, int where, float scale, bool turned); // custom_effects.inl
+static void CfFire(void* e, const CsShotPtr& s);
 
 static bool CpUntil(float t)
 {
@@ -217,7 +219,7 @@ static void CpRainCall(void* owner, const CsShotPtr& s, bool own)
             return;
         }
     if (g_cpRains.size() < 32)
-        g_cpRains.push_back({ owner, PrivateOf(owner), s, now, now + s->rainSeconds, now, g_nav.level, own });
+        g_cpRains.push_back({ owner, PrivateOf(owner), s, now, now + s->rainWait + s->rainSeconds, now + s->rainWait, g_nav.level, own });
 }
 
 static void CpRainFrame(float now)
@@ -230,6 +232,7 @@ static void CpRainFrame(float now)
             g_cpRains.erase(g_cpRains.begin() + k);
             continue;
         }
+        CfShow(r.owner, r.shot.get(), r.shot->rainModel, 0.4f, 0, r.shot->rainScale, false);
         if (now >= r.next)
         {
             r.next = now + r.shot->rainEvery;
@@ -281,6 +284,14 @@ static void CpFrame()
 }
 
 // ---- grenades that come back ("gun": "recharge" seconds each, "carry" the most)
+// each kill with it brings the next one nearer ("killRecharge" seconds)
+static void CpGrenadeKill(int i, int d)
+{
+    CgPlayer& s = g_cgPlayers[i];
+    if (d == s.grenade && s.grenadeAt > 0)
+        s.grenadeAt -= g_cgDefs[d].killRecharge;
+}
+
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -338,6 +349,12 @@ static void CpKnifeRead(const Jv& w, CwDef& d)
     d.special = CsRead(w.get("special"), d.id, 0);
     if (d.special)
         d.special->group = 0; // (as its cuts: the weapon balance leaves it alone)
+    if (const Jv* b = w.get("barrier"))
+    {
+        d.barrier = CsNum(*b, "percent", 50, 0, 200);
+        d.barrierBelow = CsNum(*b, "below", 50, 1, 100);
+        d.barrierEvery = CsNum(*b, "every", 90, 5, 600);
+    }
     const Jv* j = w.get("power");
     if (!j || j->t != Jv::OBJ)
         return;
@@ -349,6 +366,15 @@ static void CpKnifeRead(const Jv& w, CwDef& d)
 
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check)
 {
+    for (CwAttack* a : { &d.primary, &d.secondary })
+        for (size_t k = 0; k < a->effects.size();)
+            if (!check || GameFileExists(a->effects[k].c_str()))
+                model(CwIntern(a->effects[k++]));
+            else
+            {
+                Log("custom weapons: '%s': %s isn't in the game's files", d.id.c_str(), a->effects[k].c_str());
+                a->effects.erase(a->effects.begin() + k);
+            }
     if (!d.special)
         return;
     if (!CsPrecache(d.special.get(), d.id, model, sound, check))
@@ -364,6 +390,23 @@ static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool c
 static int CpKnifeStage(const CwDef& d, const CwPlayer& s)
 {
     return d.powerHits > 0 && s.power > 0 ? (std::min)(d.powerStages, s.power / d.powerHits) : 0;
+}
+
+// each cut: its light, as wide as its power ("effects": one for each stage), and how wide it reaches
+static void CpKnifeEffect(void* e, const CwDef& d, const CwAttack& a)
+{
+    int i = CwIndex(e);
+    if (!i || a.effects.empty())
+        return;
+    int stage = (std::min)(CpKnifeStage(d, g_cw[i]), (int)a.effects.size() - 1);
+    static int turn = 0;
+    CfShow(e, (void*)(size_t)(1 + turn++ % 64), a.effects[stage], a.effectSeconds, 1, 1, true);
+}
+
+static float CpKnifeAngle(void* e, const CwDef& d, const CwAttack& a)
+{
+    int i = CwIndex(e);
+    return (std::min)(360.0f, a.angle + (i ? CpKnifeStage(d, g_cw[i]) * a.anglePower : 0));
 }
 
 static float CpKnifePower(void* e, const CwDef& d)
@@ -386,11 +429,31 @@ static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a)
         ShPrint(e, (d.name + ": power " + std::to_string(before + 1)).c_str());
 }
 
+// "barrier": below that much health, "percent" of the most is added, over it too: once a life in the zombie modes, again after
+// "every" seconds in the scenarios. (Nexon's is a second bar that is hurt first: the same number of points)
+static void CpBarrier(void* e, CwPlayer& s, const CwDef& d, float now)
+{
+    bool scenario = SfScenarioCombat();
+    if (d.barrier <= 0 || !Alive(e) || (!scenario && !ZombieMode(GameMode())))
+        return;
+    float life = g_cgPlayers[CwIndex(e)].aliveAt, most = F<float>(Vars(e), WB_EV_MAX_HEALTH), &hp = F<float>(Vars(e), EV_HEALTH);
+    if (most < 1)
+        most = 100;
+    bool ready = s.barrierLife != life || s.barrierAt > now + 1000 || (scenario && now >= s.barrierAt);
+    if (!ready || now < life + 2 || hp > most * d.barrierBelow / 100)
+        return;
+    hp += most * d.barrier / 100;
+    s.barrierLife = life;
+    s.barrierAt = now + d.barrierEvery;
+    ShPrint(e, (d.name + ": barrier").c_str());
+}
+
 // the reload key. True: it was used now
 static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, unsigned char* p, float now)
 {
     int buttons = F<int>(Vars(e), CW_EV_BUTTON), pressed = buttons & ~s.buttons;
     s.buttons = buttons;
+    CpBarrier(e, s, d, now);
     if (s.power > 0 && (now >= s.powerAt || s.powerAt > now + 120)) // a while without hitting: a stage less
     {
         s.power = (std::max)(0, s.power - d.powerHits);
@@ -433,6 +496,6 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
     s.nextAttack = now + time;
     s.idleAt = now + time;
     CpSelf(e, *shot);
-    CsFire(e, shot, Eye(e), SfAim(e), false);
+    CfFire(e, shot);
     return true;
 }

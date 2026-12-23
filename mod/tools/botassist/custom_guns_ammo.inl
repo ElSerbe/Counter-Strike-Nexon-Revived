@@ -123,8 +123,10 @@ static bool CgHudShow(int weapon, const std::string icons[2], int rounds)
 }
 
 // each frame of the server: what this PC's player has in hand
+static void CfOwnGauges(void* you); // custom_effects.inl
 static void CgHudFrame(void* you)
 {
+    CfOwnGauges(you);
     if (g_cgHud.level != g_nav.level) // (a new map: every entry was loaded again)
     {
         g_cgHud.level = g_nav.level;

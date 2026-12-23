@@ -181,7 +181,9 @@ static void VcAim(int& x, int& y)
 static int __fastcall HookedVcDraw(void* hud, void* edx, float time, int weapon)
 {
     g_vcDrawn = false;
-    return g_vcDraw(hud, edx, time, weapon);
+    int got = g_vcDraw(hud, edx, time, weapon);
+    CfGauges(VcC<int>(VC_WIDTH), VcC<int>(VC_HEIGHT), (void (*)(int, int, int, int, int, int, int, int))VcC<void*>(VC_FILL_BLEND));
+    return got;
 }
 
 static void VcDrawPart(VcDrawPartFn game, void* hud, void* edx, float gap, int length, int r, int g, int b, int a)

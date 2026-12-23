@@ -118,19 +118,19 @@ static void BotSkills(void* bot, const float* aim, unsigned short& buttons)
     if (mod)
     {
         const CgDef& g = g_cgDefs[mine];
-        const CgTag* tag = CgPool(g) ? CgTagOf(CgEdict(w)) : nullptr;
+        CgTag* tag = CgPool(g) ? CgTagOf(CgEdict(w)) : nullptr;
         for (int k : { 2, 1 })
         {
             const CsShotPtr& shot = g.shot[k];
             if (!shot || now < g_cgPlayers[i].nextShot[k])
                 continue;
             bool apart = tag && (k == 2 || shot->rounds);
-            if (apart ? tag->rounds < shot->cost : g_cgCarriers[g.carrier].slot != 3 && *(int*)(w + WPN_CLIP) < shot->ammo)
+            if (apart ? CgRounds(g, *tag, k) < shot->cost : g_cgCarriers[g.carrier].slot != 3 && *(int*)(w + WPN_CLIP) < shot->ammo)
                 continue;
             if (!BkInFront(bot, aim, (std::min)(shot->range, 2000.0f)))
                 return;
             s.holdKeys = k == 1 ? CW_IN_ATTACK2 : shot->both ? IN_ATTACK | CW_IN_ATTACK2 : CG_IN_RELOAD;
-            s.holdUntil = k == 1 && shot->automatic ? now + SgRand(0.4f, 1.2f) : 0;
+            s.holdUntil = shot->startAnim >= 0 ? now + SgRand(1.5f, 3.0f) : k == 1 ? now + (shot->automatic ? SgRand(0.4f, 1.2f) : 0.15f) : 0;
             s.nextAt = (std::max)(s.holdUntil, now) + SgRand(2, 5);
             buttons = (buttons & ~IN_ATTACK) | s.holdKeys;
             return;

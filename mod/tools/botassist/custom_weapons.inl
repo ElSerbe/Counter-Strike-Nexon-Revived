@@ -217,6 +217,8 @@ struct CwAttack
     float damage = 0, range = 0, spread = 0, fastSpeed = 0;
     float zombieDamage = -1, area = 0, push = 0; // -1: the same; area: everyone this near is cut too
     float angle = 360; // of "area": only in front, this wide
+    float anglePower = 0, effectSeconds = 0.7f; // custom_powers.inl: wider with each stage of its "power"; how long its light is seen
+    std::vector<std::string> effects;           // the models of its light, one for each stage
     std::vector<CwMove> moves, fastMoves;
     std::vector<std::string> swing, miss, hit, hitWall;
 };
@@ -240,6 +242,7 @@ struct CwDef
     int hudRect[4] = { 0, 0, 0, 0 }; // left, right, top, bottom (the client's wrect_t)
     CwAttack primary, secondary;
     std::shared_ptr<CsShot> special; // the reload key's (custom_powers.inl), and the power its hits give
+    float barrier = 0, barrierBelow = 50, barrierEvery = 0; // custom_powers.inl
     int powerHits = 0, powerStages = 1;
     float powerSeconds = 4, powerDamage = 1;
     std::vector<float> seqTime; // seconds of each view model sequence
@@ -315,6 +318,9 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
     a.zombieDamage = (float)j->num("zombieDamage", -1);
     a.area = (std::max)(0.0f, (std::min)(400.0f, (float)j->num("area", 0)));
     a.angle = (std::max)(10.0f, (std::min)(360.0f, (float)j->num("angle", 360)));
+    a.anglePower = (std::max)(0.0f, (std::min)(180.0f, (float)j->num("anglePower", 0)));
+    a.effects = CwStrings(j->get("effects"));
+    a.effectSeconds = (std::max)(0.05f, (std::min)(5.0f, (float)j->num("effectSeconds", 0.7)));
     a.push = (std::max)(-2000.0f, (std::min)(2000.0f, (float)j->num("push", 0)));
     a.spread = (std::max)(0.0f, (std::min)(45.0f, (float)j->num("spread", 0)));
     CwReadMoves(j->get("moves"), a.moves);
@@ -353,6 +359,8 @@ static void CpKnifeRead(const Jv& w, CwDef& d);
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check);
 static float CpKnifePower(void* e, const CwDef& d);
 static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a);
+static void CpKnifeEffect(void* e, const CwDef& d, const CwAttack& a);
+static float CpKnifeAngle(void* e, const CwDef& d, const CwAttack& a);
 static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, unsigned char* p, float now);
 // custom_guns.inl: the weapons carried by a gun
 static bool CgRead(const Jv& w, const CwDef& d);
@@ -829,7 +837,7 @@ struct CwPlayer
     int hits = 0;
     float hitDamage = 0;
     int buttons = -1, rounds = -1, power = 0; // custom_powers.inl
-    float roundAt = 0, nextSpecial = 0, powerAt = 0;
+    float roundAt = 0, nextSpecial = 0, powerAt = 0, barrierAt = 0, barrierLife = -1;
 };
 static CwPlayer g_cw[65];
 
@@ -958,11 +966,11 @@ static float CwDamageTo(void* hit, const CwAttack& a, float damage)
 static bool CwHitArea(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
     V3 eye = Eye(e), aim = SfAim(e);
-    float cone = cosf(a.angle * 0.5f / RAD);
+    float angle = CpKnifeAngle(e, d, a), cone = cosf(angle * 0.5f / RAD);
     std::vector<void*> near_;
     ForEntitiesNear(eye, a.area, [&](void* o) {
         V3 to = Center(o) - eye;
-        if (o != e && PrivateOf(o) && SfEnemy(o, e) && (a.angle >= 360 || (to.x * aim.x + to.y * aim.y + to.z * aim.z) >= cone * Len(to)))
+        if (o != e && PrivateOf(o) && SfEnemy(o, e) && (angle >= 360 || (to.x * aim.x + to.y * aim.y + to.z * aim.z) >= cone * Len(to)))
             near_.push_back(o);
     });
     bool any = false;
@@ -986,6 +994,7 @@ static bool CwHitArea(void* e, const CwDef& d, const CwAttack& a, float damage)
 static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
     damage *= CpKnifePower(e, d);
+    CpKnifeEffect(e, d, a);
     if (a.area > 0 && CwHitArea(e, d, a, damage))
     {
         CpKnifeHit(e, d, a);

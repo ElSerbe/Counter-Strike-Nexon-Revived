@@ -59,6 +59,16 @@ struct CsShot
     int group = 0;
     float dps = 0;
     bool fixed = false;
+    // custom_effects.inl
+    float wait = 0, delay = 0;                 // it leaves (it goes off) this long after the button (after it's there)
+    bool ground = false, low = false; // it lies on the ground; it goes along it
+    std::string startName, endName, slowIcon, rainModel, hitSprite;
+    int startAnim = -1, hitIndex = 0, hitFrames = 0;
+    float startTime = 0, hitSize = 0, againSeconds = 0, rainWait = 0, rainScale = 1;
+    int againCost = 0;
+    std::vector<std::string> startSounds;
+    struct After { std::string name; float at; int anim; };
+    std::vector<After> after;
 };
 typedef std::shared_ptr<CsShot> CsShotPtr;
 
@@ -77,6 +87,7 @@ struct CsObject
     int slot = 0; // custom_powers.inl: which of the guardians, when it attacks again, who was hit already
     float nextHit = 0;
     std::vector<void*> cut;
+    bool went = false; // it went off already ("delay")
 };
 static std::vector<CsObject> g_csObjects;
 
@@ -200,10 +211,37 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
         {
             s->slowSpeed = CsNum(*b, "speed", 120, 20, 800);
             s->slowSeconds = CsNum(*b, "seconds", 2, 0, 30);
+            s->slowIcon = b->str("icon");
         }
     if (const Jv* c = j->get("color"))
         for (size_t k = 0; c->t == Jv::ARR && k < 3 && k < c->a.size(); k++)
             s->color[k] = (std::max)(0, (std::min)(255, (int)c->a[k].n));
+    s->wait = CsNum(*j, "wait", 0, 0, 5);
+    s->delay = CsNum(*j, "delay", 0, 0, 30);
+    s->ground = CsFlag(*j, "ground", false);
+    s->low = CsFlag(*j, "low", false);
+    if (const Jv* b = j->get("start"))
+        if (b->t == Jv::OBJ)
+        {
+            s->startName = b->str("animation");
+            s->startTime = CsNum(*b, "seconds", 0, 0, 5);
+            s->startSounds = CwStrings(b->get("sounds"));
+        }
+    s->endName = j->str("endAnimation");
+    if (const Jv* list = j->get("after"))
+        for (size_t k = 0; list->t == Jv::ARR && k < 4 && k < list->a.size(); k++)
+            s->after.push_back({ list->a[k].str("animation"), CsNum(list->a[k], "at", 0.5f, 0.05f, 10), -1 });
+    if (const Jv* b = j->get("again"))
+        if (b->t == Jv::OBJ)
+        {
+            s->againSeconds = CsNum(*b, "seconds", 3, 0, 30);
+            s->againCost = (int)CsNum(*b, "cost", 1, 0, 100);
+        }
+    s->rainWait = CsNum(*j, "rainWait", 0, 0, 10);
+    s->rainModel = j->str("rainModel");
+    s->rainScale = CsNum(*j, "rainModelScale", 1, 0.05f, 10);
+    s->hitSprite = j->str("hitSprite");
+    s->hitSize = CsNum(*j, "hitSize", 4, 1, 60);
     s->visible = CsFlag(*j, "visible", true);
     s->trail = CsFlag(*j, "trail", false);
     s->sounds = CwStrings(j->get("sounds"));
@@ -262,7 +300,14 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
         }
         if (s->sprite && GameFileRead(s->model.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4))
             s->frames = (std::max)(1, *(const int*)(head.data() + 28));
-        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds })
+        for (auto* name : { &s->slowIcon, &s->rainModel, &s->hitSprite })
+            if (!name->empty() && !GameFileExists(name->c_str()))
+            {
+                Log("custom shots: '%s': %s isn't in the game's files", id.c_str(), name->c_str());
+                name->clear();
+            }
+        s->hitFrames = !s->hitSprite.empty() && GameFileRead(s->hitSprite.c_str(), head) && head.size() > 32 ? (std::max)(1, *(const int*)(head.data() + 28)) : 1;
+        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds })
             for (size_t k = 0; k < list->size();)
                 if (GameFileExists(("sound/" + (*list)[k]).c_str()))
                     k++;
@@ -286,9 +331,12 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
     }
     if (!s->blast.empty())
         s->blastSprite = model(CwIntern(s->blast));
-    if (!s->model.empty())
-        model(CwIntern(s->model));
-    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds })
+    for (auto* name : { &s->model, &s->slowIcon, &s->rainModel })
+        if (!name->empty())
+            model(CwIntern(*name));
+    if (!s->hitSprite.empty())
+        s->hitIndex = model(CwIntern(s->hitSprite));
+    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds })
         for (auto& x : *list)
             sound(CwIntern(x));
     if (s->split && !CsPrecache(s->split.get(), id, model, sound, check))
@@ -332,10 +380,17 @@ static void* CsSpriteTarget(V3 at, const char* model)
     return edict;
 }
 
+static V3 CfGround(V3 at, void* skip); // custom_effects.inl
+static void CfIcon(void* e, const CsShot& s);
+static void CfFrame(float now);
+
 static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bool puff)
 {
     if (s->model.empty())
         return false;
+    bool lies = s->ground && !puff;
+    if (lies)
+        at = CfGround(at, owner), vel = V3{ 0, 0, 0 };
     if ((int)g_csObjects.size() >= CS_OBJECTS_MAX) // the oldest goes, quietly
     {
         if (CsThere(g_csObjects[0]))
@@ -361,6 +416,8 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
     float* fv = (float*)(v + EV_VELOCITY);
     fv[0] = vel.x, fv[1] = vel.y, fv[2] = vel.z;
     CsFace(v, vel);
+    if (lies)
+        ((float*)(v + EV_ANGLES))[1] = ((float*)(Vars(owner) + EV_VANGLE))[1];
     if (s->spin > 0)
     {
         float* av = (float*)(v + SG_EV_AVELOCITY);
@@ -388,34 +445,49 @@ static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
     if (s.burnDamage > 0 && s.burnSeconds > 0)
         (CsMonster(owner) ? CeBurnFor : CgBurnFor)(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
     if (s.slowSeconds > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+    {
         SfSlowPlayer(e, s.slowSeconds, s.slowSpeed);
+        CfIcon(e, s);
+    }
     if (s.push != 0 || s.up > 0)
         SfKnock(e, from, s.push, s.up);
 }
 
-static void CsHurt(void* owner, void* e, const CsShot& s)
+// a sprite seen once: the message of the game's explosions, without their sound, light and sparks
+static void CsSpriteAt(int sprite, float size, int frames, const float* at)
 {
-    if (s.damage > 0 && e && *(int*)e == 0 && PrivateOf(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f)
-        CwTakeDamage(PrivateOf(e), Vars(owner), s.damage);
-}
-
-// its own sprite where it goes off: the message of the game's explosions, without their sound, light and sparks
-static void CsBlastSprite(const CsShot& s, const float* at)
-{
-    if (s.blastSprite <= 0 || !g_MessageBegin || !g_WriteByte || !g_WriteShort || !g_WriteCoord || !g_MessageEnd)
+    if (sprite <= 0 || !g_MessageBegin || !g_WriteByte || !g_WriteShort || !g_WriteCoord || !g_MessageEnd)
         return;
-    float size = s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13); // (a sprite of 256 pixels at 10 is 256 units wide)
     g_MessageBegin(4 /* MSG_PVS */, 23 /* SVC_TEMPENTITY */, at, nullptr);
     g_WriteByte(3); // TE_EXPLOSION
     for (int k = 0; k < 3; k++)
         g_WriteCoord(at[k]);
-    g_WriteShort(s.blastSprite);
+    g_WriteShort(sprite);
     g_WriteByte((int)size);
-    g_WriteByte((std::max)(15, (std::min)(60, s.blastFrames * 5 / 3))); // seen for 0.6 s
+    g_WriteByte((std::max)(15, (std::min)(60, frames * 5 / 3))); // seen for 0.6 s
     g_WriteByte(2 | 4 | 8);
     g_WriteByte(0); // (GunExplosion: one more than Half-Life's)
     g_MessageEnd();
 }
+
+// its own sprite where it goes off
+static void CsBlastSprite(const CsShot& s, const float* at)
+{
+    CsSpriteAt(s.blastSprite, s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13), s.blastFrames, at); // (a sprite of 256 pixels at 10 is 256 units wide)
+}
+
+static void CsHurt(void* owner, void* e, const CsShot& s)
+{
+    if (s.hitIndex > 0 && e && *(int*)e == 0 && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+    {
+        V3 c = Center(e);
+        float at[3] = { c.x, c.y, c.z };
+        CsSpriteAt(s.hitIndex, s.hitSize, s.hitFrames, at);
+    }
+    if (s.damage > 0 && e && *(int*)e == 0 && PrivateOf(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f)
+        CwTakeDamage(PrivateOf(e), Vars(owner), s.damage);
+}
+
 
 // where a projectile (or a beam with a radius) ends. speaker: the entity its sound comes from
 static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, void* speaker, bool own)
@@ -492,8 +564,20 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
             Trace(from, out, owner, 1, tr);
             V3 over = tr.flFraction < 1.0f ? from + (out - from) * (tr.flFraction * 0.9f) : out;
             Trace(over, over + V3{ 0, 0, 600 }, owner, 1, tr);
+            if (s->ground) // (its model is what falls)
+            {
+                CsSpawn(owner, s, over, V3{ 0, 0, 0 }, own, false);
+                continue;
+            }
             V3 top = Vec(tr.vecEndPos) - V3{ 0, 0, 12 };
             CsSpawn(owner, s, top.z > over.z ? top : over, V3{ 0, 0, -s->speed * SgRand(0.35f, 1) }, own, false);
+            continue;
+        }
+        if (s->type == CS_PROJECTILE && s->low && !thrown)
+        {
+            float len = sqrtf(dir.x * dir.x + dir.y * dir.y);
+            V3 d = len > 0.01f ? V3{ dir.x / len, dir.y / len, 0 } : V3{ 1, 0, 0 };
+            CsSpawn(owner, s, Origin(owner) - V3{ 0, 0, 12 }, d * s->speed, own, false);
             continue;
         }
         if (s->type == CS_PROJECTILE)
@@ -644,6 +728,17 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
                 CwSound(o.edict, s.bounceSounds);
         }
     }
+    if (s.delay > 0 && age >= s.delay && !o.went)
+    {
+        o.went = true;
+        CsShotPtr shot = o.shot;
+        CsBurst(o.owner, shot, cur + V3{ 0, 0, 4 }, V3{ 0, 0, -1 }, nullptr, o.edict, o.own);
+    }
+    if (now >= o.fuse && o.went)
+    {
+        SgKill(o.edict);
+        return false;
+    }
     if (now >= o.fuse)
         return end(cur + V3{ 0, 0, 4 }, nullptr);
     if (s.proximity > 0 && age > 0.6f && (o.resting || !s.stick))
@@ -693,6 +788,7 @@ static void CsFrame()
     still.insert(still.end(), g_csObjects.begin(), g_csObjects.end());
     g_csObjects.swap(still);
     CpFrame();
+    CfFrame(now);
 }
 
 static void SafeCsFrame()
