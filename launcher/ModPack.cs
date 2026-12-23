@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 12; // raised when what Pack writes changes
+        const int PackVersion = 13; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -73,6 +73,8 @@ namespace CsnzLauncher
                 foreach (var f in new[] { Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Path.Combine(game, "Data", "cstrike.nar") }.Where(File.Exists))
                     stamp.Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
                 stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
+                var last = new FileInfo(Path.Combine(game, "Data", "newcso.nar")); // (and their accessories' table)
+                stamp.Append(last.Exists ? last.Length : 0).Append('\n');
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');

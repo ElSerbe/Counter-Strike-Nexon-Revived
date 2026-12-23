@@ -6421,6 +6421,7 @@ static bool HwGameThread();
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"
 #include "new_characters.inl" // Nexon's last characters in the game's list of classes
+#include "new_sprays.inl"     // and their sprays
 #include "scifi_weapons.inl"
 #include "bomb_to_players.inl" // bomb modes: the round's C4 goes to a player, not a bot
 #include "studio_guns.inl" // Studio's rifle, pistol and minigun outside Studio: exploding objects and blocks

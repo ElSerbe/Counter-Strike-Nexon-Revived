@@ -8,8 +8,10 @@
 static volatile LONG g_newMounted = 0;
 static bool g_ncTables = false, g_ncVoice = false;
 static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
-                                         "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso" };
+                                         "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso",
+                                         "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv" };
 static void InstallNewCharacters(); // new_characters.inl
+static void InstallNewSprays();     // new_sprays.inl
 
 static bool NcMount(void* fs, const std::string& root, const char* name)
 {
@@ -34,7 +36,10 @@ static void MountNewContent(void* fs)
         return;
     g_ncTables = NcMount(fs, root, "newcso");
     if (g_ncTables)
+    {
         InstallNewCharacters();
+        InstallNewSprays();
+    }
     char voice[8] = "";
     GetPrivateProfileStringA("Game", "VoiceLanguage", "", voice, sizeof(voice), (root + "\\Bin\\botassist.ini").c_str());
     if (!strcmp(voice, "zh") || !strcmp(voice, "ko"))

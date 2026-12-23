@@ -85,7 +85,7 @@ namespace CsnzLauncher
         // before the game starts: the maps, and the voices the player chose. Never throws: the game works without them
         public static void Ensure(string game, string voice, Logger log)
         {
-            Get(game, "newcso", "the maps, weapons and characters of Nexon's last updates", log);
+            Get(game, "newcso", "the maps, weapons, characters and accessories of Nexon's last updates", log);
             if (voice == "zh" || voice == "ko")
                 Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
             WriteVoice(game, voice);
@@ -124,6 +124,30 @@ namespace CsnzLauncher
             }
             catch { }
             return new string[0];
+        }
+
+        // one of the tables the game reads instead of its own (botassist new_content.inl), or null
+        public static string Table(string game, string name)
+        {
+            try
+            {
+                var nar = Path.Combine(game, "Data", "newcso.nar");
+                if (!File.Exists(nar))
+                    return null;
+                var e = Mods.NarEntries(nar).FirstOrDefault(x => x.Name == "/newcso/newcso_tables/" + name);
+                if (e == null)
+                    return null;
+                var body = new byte[e.Size];
+                using (var f = File.OpenRead(nar))
+                {
+                    f.Position = e.At;
+                    for (int have = 0, n; have < body.Length; have += n)
+                        if ((n = f.Read(body, have, body.Length - have)) <= 0)
+                            return null;
+                }
+                return Encoding.GetEncoding(28591).GetString(body).TrimEnd('\0');
+            }
+            catch { return null; }
         }
 
         static void Get(string game, string name, string what, Logger log)

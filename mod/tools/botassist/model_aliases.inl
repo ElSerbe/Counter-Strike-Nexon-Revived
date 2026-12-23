@@ -206,6 +206,7 @@ static std::string ModelAlias(const char* name)
 static std::string SgHudFile(void* self, const char* name, const char* pathID); // studio_guns.inl
 static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
+static bool NspIsOurs(const char* name); // new_sprays.inl: one of their archives
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
 static void* FsOpenRemapped(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
@@ -272,6 +273,14 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
                 return o;
         }
     }
+    // the game's table of accessories with the mods' after it, and Nexon's last ones when they're here (launcher/ModItems.cs)
+    size_t len = name ? strlen(name) : 0;
+    if (len >= 11 && options && options[0] == 'r' && !_stricmp(name + len - 11, "costume.csv") && (len == 11 || name[len - 12] == '/' || name[len - 12] == '\\'))
+        if (void* o = g_fsOpen(self, edx, "models/costume/csnzmod_costume.csv", options, pathID))
+        {
+            Log("mod items: %s is read with the mods' accessories in it", name);
+            return o;
+        }
     // Nexon's last maps in the loading screens' tables, the voices of another language
     if (options && options[0] == 'r')
     {
@@ -285,14 +294,12 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
                 return o;
             }
     }
-    // the game's table of accessories with the mods' after it (launcher/ModItems.cs)
-    size_t len = name ? strlen(name) : 0;
-    if (len >= 11 && options && options[0] == 'r' && !_stricmp(name + len - 11, "costume.csv") && (len == 11 || name[len - 12] == '/' || name[len - 12] == '\\'))
-        if (void* o = g_fsOpen(self, edx, "models/costume/csnzmod_costume.csv", options, pathID))
-        {
-            Log("mod items: %s is read with the mods' accessories in it", name);
-            return o;
-        }
+    // (the game asks for them where it keeps its own)
+    if (NspIsOurs(name))
+    {
+        void* o = g_fsOpen(self, edx, name, options, pathID);
+        return o ? o : g_fsOpen(self, edx, name, options, nullptr);
+    }
     // the game's table of weapon paints with the mods' after it (launcher/ModPaints.cs)
     if (len >= 23 && options && options[0] == 'r' && !_stricmp(name + len - 23, "WeaponPaint_Texture.csv"))
         if (void* o = g_fsOpen(self, edx, "csnzmods/paint_textures.csv", options, pathID))

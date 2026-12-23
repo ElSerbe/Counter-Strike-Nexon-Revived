@@ -4153,7 +4153,7 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..aca5479
+index 0000000..b6a28a9
 --- /dev/null
 +++ b/src/manager/customitems.cpp
 @@ -0,0 +1,420 @@
@@ -4236,7 +4236,7 @@ index 0000000..aca5479
 +		data.texts = j.value("texts", json::object());
 +		// (NewMaps.json is there only with the archive that has the files of both: launcher/NewContent.cs)
 +		data.files = ifstream("Data/NewMaps.json").is_open();
-+		Logger().Info("New items: %d of Nexon's last weapons%s\n", (int)data.ids.size(), data.files ? "" : ", not sold: their files aren't here");
++		Logger().Info("New items: %d of Nexon's last updates%s\n", (int)data.ids.size(), data.files ? "" : ", not sold: their files aren't here");
 +	}
 +	catch (exception& e)
 +	{
@@ -24644,10 +24644,10 @@ index 0000000..e54b4aa
 +extern CWarbondManager g_WarbondManager;
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
-index 0000000..bc3927b
+index 0000000..61e44cd
 --- /dev/null
 +++ b/src/manager/zsriftmanager.cpp
-@@ -0,0 +1,690 @@
+@@ -0,0 +1,699 @@
 +#include "zsriftmanager.h"
 +#include "stockperiod.h"
 +#include "usermanager.h"
@@ -24655,6 +24655,7 @@ index 0000000..bc3927b
 +#include "medalmanager.h"
 +#include "warbondmanager.h"
 +#include "itemmanager.h"
++#include "customitems.h"
 +#include "userdatabase.h"
 +#include "room/room.h"
 +#include "room/gamematch.h"
@@ -24711,8 +24712,8 @@ index 0000000..bc3927b
 +	if (cfg.is_object())
 +		for (auto& i : cfg.value("Items", json::array()))
 +		{
-+			RiftExchangeItem item = { i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Costume"), i.value("Price", 50), i.value("Exclusive", false) };
-+			if (item.itemID > 0 && item.price > 0)
++			RiftExchangeItem item = { i.value("ItemID", 0), i.value("Name", ""), i.value("Kind", "Costume"), i.value("Price", 50), i.value("Exclusive", false), i.value("New", false) };
++			if (item.itemID > 0 && item.price > 0 && !CustomItems::Missing(item.itemID)) // (Nexon's last ones, before their files are here)
 +				m_Exchange.push_back(item);
 +		}
 +	Logger().Info("ZSRiftManager: %d Rift Exchange items%s\n", (int)m_Exchange.size(),
@@ -25193,6 +25194,14 @@ index 0000000..bc3927b
 +		if (rare != pool.end())
 +			rotate(pool.begin(), rare, rare + 1);
 +	}
++	// and one of Nexon's last cosmetics (their files are here): among a thousand others they would hardly be seen
++	auto isNew = [](const RiftExchangeItem* i) { return i && i->isNew; };
++	if (none_of(stock.begin(), stock.end(), [&](const json& id) { return isNew(FindItem(id.get<int>())); }))
++	{
++		auto last = find_if(pool.begin(), pool.end(), isNew);
++		if (last != pool.end())
++			rotate(pool.begin(), last, last + 1);
++	}
 +	bool added = false;
 +	for (int g : { 1, 2, 0 }) // (weapons and characters first on the page)
 +		for (auto* i : pool)
@@ -25340,10 +25349,10 @@ index 0000000..bc3927b
 +}
 diff --git a/src/manager/zsriftmanager.h b/src/manager/zsriftmanager.h
 new file mode 100644
-index 0000000..165a230
+index 0000000..1027688
 --- /dev/null
 +++ b/src/manager/zsriftmanager.h
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,115 @@
 +#pragma once
 +
 +#include <map>
@@ -25397,6 +25406,7 @@ index 0000000..165a230
 +	std::string name, kind;
 +	int price;
 +	bool exclusive; // nothing else gives it for good
++	bool isNew;     // of Nexon's last updates (NewItems.json)
 +};
 +
 +class CZSRiftManager : public CBaseManager<IZSRiftManager>

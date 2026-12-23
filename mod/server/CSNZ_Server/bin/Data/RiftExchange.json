@@ -6320,6 +6320,153 @@
    "Price": 15
   },
   {
+   "ItemID": 9915,
+   "Name": "Flying Nimbus Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9916,
+   "Name": "Mihuwang's Prank Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9917,
+   "Name": "Gate of the Heavens Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9921,
+   "Name": "Ruyi Jingu Bang",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 9922,
+   "Name": "SD Black Pillar Kai Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9925,
+   "Name": "Rampage Soldier Normal Zombie (Costume)",
+   "Kind": "Zombie Skin",
+   "Price": 55,
+   "New": true
+  },
+  {
+   "ItemID": 9926,
+   "Name": "Crimson Visor",
+   "Kind": "Head",
+   "Price": 45,
+   "New": true
+  },
+  {
+   "ItemID": 9927,
+   "Name": "Black Iron Gourd",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 9929,
+   "Name": "Eclipse Crown",
+   "Kind": "Head",
+   "Price": 45,
+   "New": true
+  },
+  {
+   "ItemID": 9930,
+   "Name": "Eclipse Tail",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 9931,
+   "Name": "Eclipse Wings",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 9932,
+   "Name": "Adamant-Z's Cannon",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 9933,
+   "Name": "Spirit of the Dark Dragon",
+   "Kind": "Pet",
+   "Price": 60,
+   "New": true
+  },
+  {
+   "ItemID": 9952,
+   "Name": "Demonic Tail",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 9953,
+   "Name": "Demonic Avatar",
+   "Kind": "Pet",
+   "Price": 60,
+   "New": true
+  },
+  {
+   "ItemID": 9954,
+   "Name": "Demonic Viper Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9957,
+   "Name": "Glory Halo",
+   "Kind": "Head",
+   "Price": 45,
+   "New": true
+  },
+  {
+   "ItemID": 9958,
+   "Name": "SD Tripi Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9982,
+   "Name": "Eclipse Fox",
+   "Kind": "Pet",
+   "Price": 60,
+   "New": true
+  },
+  {
+   "ItemID": 9989,
+   "Name": "Female Normal Zombie (Costume)",
+   "Kind": "Zombie Skin",
+   "Price": 55,
+   "New": true
+  },
+  {
+   "ItemID": 9995,
+   "Name": "Moon Blood Lord",
+   "Kind": "Pet",
+   "Price": 60,
+   "New": true
+  },
+  {
    "ItemID": 9998,
    "Name": "Revenge at the Speed of Light Text Tattoo",
    "Kind": "Tattoo",
@@ -6330,6 +6477,139 @@
    "Name": "Road Blocks Prohibited Text Tattoo",
    "Kind": "Tattoo",
    "Price": 25
+  },
+  {
+   "ItemID": 31072,
+   "Name": "Midnight Backpack",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31073,
+   "Name": "SD Midnight Miho Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31075,
+   "Name": "Fan Heavy Zombie (Costume)",
+   "Kind": "Zombie Skin",
+   "Price": 55,
+   "New": true
+  },
+  {
+   "ItemID": 31076,
+   "Name": "Midnight Ribbon Headband",
+   "Kind": "Head",
+   "Price": 45,
+   "New": true
+  },
+  {
+   "ItemID": 31077,
+   "Name": "Orca Keyring",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 31078,
+   "Name": "Night Street Guardian",
+   "Kind": "Pet",
+   "Price": 60,
+   "New": true
+  },
+  {
+   "ItemID": 31079,
+   "Name": "Midnight Ribbon Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31080,
+   "Name": "Gacha Capsule Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31081,
+   "Name": "Lovely Miho Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31084,
+   "Name": "Cheering Fan",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 31087,
+   "Name": "Viper Crossfang",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31088,
+   "Name": "Baby Elephant Bag",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31090,
+   "Name": "Cheer Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31092,
+   "Name": "Ita Bag",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31101,
+   "Name": "Snowfield Rabbit Backpack",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31102,
+   "Name": "Snowfield Ribbon",
+   "Kind": "Pelvis",
+   "Price": 35,
+   "New": true
+  },
+  {
+   "ItemID": 31103,
+   "Name": "Snowfield Rabbit Earmuffs",
+   "Kind": "Head",
+   "Price": 45,
+   "New": true
+  },
+  {
+   "ItemID": 31111,
+   "Name": "Airi's Royal Backpack",
+   "Kind": "Back",
+   "Price": 50,
+   "New": true
+  },
+  {
+   "ItemID": 31112,
+   "Name": "SD Airi Spray",
+   "Kind": "Spray",
+   "Price": 15,
+   "New": true
   },
   {
    "ItemID": 8458,

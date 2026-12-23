@@ -66,7 +66,9 @@ def item_name(res, kind):
 
 
 def main():
-    items = esa.load_items()
+    items = esa.load_items(with_new=True)
+    new_ids = {int(r.split(",")[0]) for r in esa.new_items()["rows"]}
+    new_texts = {k.lower(): v for k, v in esa.new_items()["texts"].items()}
     item_names = load_json(os.path.join(DATA, "ItemNames.json"))
 
     os.makedirs(WORK, exist_ok=True)
@@ -107,9 +109,11 @@ def main():
         it = items[item_id]
         res = it["resource"]
         kind, price = kind_of(it)
-        name = (item_names.get(str(item_id)) or strings.get(f"cso_item_name_{res.lower()}") or strings.get(f"cso_{res.lower()}")
+        name = (new_texts.get(f"cso_item_name_{res.lower()}") or item_names.get(str(item_id)) or strings.get(f"cso_item_name_{res.lower()}") or strings.get(f"cso_{res.lower()}")
                 or item_name(res, kind))
         out.append({"ItemID": item_id, "Name": name, "Kind": kind, "Price": price})
+        if item_id in new_ids:
+            out[-1]["New"] = True  # one of Nexon's last updates: there's always one in stock (zsriftmanager.cpp)
 
     # the weapons and characters no other shop sells (Data/ShopGear.json)
     out += load_json(os.path.join(DATA, "ShopGear.json"))["RiftExchange"]

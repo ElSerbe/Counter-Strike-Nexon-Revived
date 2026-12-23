@@ -440,7 +440,8 @@ namespace CsnzLauncher
                 // the accessories' pictures go by the name of their item, not of their model
                 StudioSamples.Extract(game, temp, new[] { Costumes });
                 var csv = Path.Combine(temp, Costumes);
-                var costumes = File.Exists(csv) ? File.ReadAllText(csv, Latin) : "";
+                // (the game reads one table: with Nexon's last accessories in it, when they are here)
+                var costumes = NewContent.Table(game, "costume.csv") ?? (File.Exists(csv) ? File.ReadAllText(csv, Latin) : "");
                 var known = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase); // model -> its row, the first
                 foreach (var l in costumes.Split('\n').Select(l => l.Trim().Split(',')).Where(l => l.Length >= 7))
                     if (!known.ContainsKey(l[1]))
