@@ -383,11 +383,13 @@ static bool HoldWalk(void* bot, BotState& st, float viewYaw, V3 place, float spe
         buttons &= ~IN_JUMP;
         return true;
     }
-    if (DropAhead(bot, me, moveYaw, 72.0f, HURT_DROP_MAX))
+    bool onLadder = F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY;
+    bool ladderActive = onLadder || st.climbing || now < st.ladderWaitUntil || now < st.exitHoldUntil || now < st.climbDismountUntil;
+    if (!ladderActive && DropAhead(bot, me, moveYaw, 72.0f, HURT_DROP_MAX))
         return false;
-    if (LedgeAhead(bot, me, moveYaw) && !DropAhead(bot, me, moveYaw, 120.0f, FLEE_FREE_DROP))
+    if (!ladderActive && LedgeAhead(bot, me, moveYaw) && !DropAhead(bot, me, moveYaw, 120.0f, FLEE_FREE_DROP))
         buttons |= IN_JUMP;
-    if (Len2D(me - st.lastPos) > 24.0f)
+    if (now < st.ladderWaitUntil || Len2D(me - st.lastPos) > 24.0f || fabsf(me.z - st.lastPos.z) > 24.0f)
     {
         st.lastPos = me;
         st.lastProgress = now;
@@ -396,7 +398,8 @@ static bool HoldWalk(void* bot, BotState& st, float viewYaw, V3 place, float spe
     {
         st.lastProgress = now;
         st.nextRepath = 0;
-        buttons |= IN_JUMP;
+        if (!ladderActive)
+            buttons |= IN_JUMP;
     }
     float rel = (moveYaw - viewYaw) / RAD;
     fwd = cosf(rel) * speed;
