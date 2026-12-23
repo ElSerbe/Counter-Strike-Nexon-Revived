@@ -580,9 +580,10 @@ enum
 static float SfLsgDamage(void* weapon, int normal, int zombie, int scenario,
                          float normalBase, float zombieBase, float scenarioBase)
 {
+    constexpr float damageScale = 1.7f;
     if (GameMode() == MODE_TRAINING)
-        return SfProp(weapon, zombie, zombieBase);
-    return SfPropMode(weapon, normal, zombie, scenario, normalBase, zombieBase, scenarioBase);
+        return SfProp(weapon, zombie, zombieBase) * damageScale;
+    return SfPropMode(weapon, normal, zombie, scenario, normalBase, zombieBase, scenarioBase) * damageScale;
 }
 
 static float SfLsgBonus(void* player, void* weapon)
@@ -2159,6 +2160,9 @@ static void SfFrame()
         {
         }
     }
+    // Conqueror charge must continue even if an unrelated weapon frame faults.
+    __try { CqFrame(); }
+    __except(EXCEPTION_EXECUTE_HANDLER) { static int faults=0;if(faults++<5)Log("Conqueror frame exception 0x%08lX",GetExceptionCode()); }
     __try
     {
         IbFrame();
@@ -2181,7 +2185,6 @@ static void SfFrame()
         UmFrame();
         NbFrame();
         SyFrame();
-        CqFrame();
         WwFrame();
         BpFrame();
         HfFrame();

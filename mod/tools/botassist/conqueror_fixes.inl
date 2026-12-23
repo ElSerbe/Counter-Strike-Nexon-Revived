@@ -1,7 +1,7 @@
 // USAS-12 Conqueror: the shotgun and RMB animation/cost/cooldown survive.
 // Restore the omitted special-ammo recharge, whirlwind and flying hatchet.
 static WeaponFn g_cqSecondary=nullptr,g_cqPostFrame=nullptr;
-struct CqPlayer {FvIdentity owner,weapon,ring;float refill=0,start=0,until=0,pulse=0;int specialAmmo=-1;};
+struct CqPlayer {FvIdentity owner,weapon,ring;float refill=0,chargeInterval=0,start=0,until=0,pulse=0;int specialAmmo=-1;};
 struct CqAxe {FvIdentity owner,weapon,effect;V3 at,velocity;float start,last,until;};
 static CqPlayer g_cq[33];
 static std::vector<CqAxe> g_cqAxes;
@@ -16,6 +16,8 @@ static bool CqOwns(const FvIdentity& owner,const FvIdentity& weapon)
 }
 static float CqRechargeInterval(void* w)
 {
+    // Keep the four-second interval verified in Deathmatch (4: Bot Deathmatch).
+    if(GameMode()==1||GameMode()==4)return 4.f;
     float interval=PhMode(w,1004,4,4,4);
     return std::isfinite(interval)&&interval>0.f?interval:4.f;
 }
@@ -38,7 +40,8 @@ static CqPlayer* CqState(void* w)
     if(!CqOwns(s.owner,s.weapon)||s.weapon.priv!=w){
         FvKillFx(s.ring);s=CqPlayer();s.owner=FvId(owner);s.weapon=TmWeaponId(w);
         s.specialAmmo=(std::max)(0,F<int>((unsigned char*)w,0x168));
-        s.refill=Now()+CqRechargeInterval(w);
+        s.chargeInterval=CqRechargeInterval(w);
+        s.refill=Now()+s.chargeInterval;
     }
     return &s;
 }
@@ -50,6 +53,30 @@ static int CqAmmo(void* w)
     if(i>=1&&i<=32&&g_cq[i].weapon.priv==w&&CqOwns(g_cq[i].owner,g_cq[i].weapon)&&g_cq[i].specialAmmo>=0)
         return g_cq[i].specialAmmo;
     return F<int>((unsigned char*)w,0x168);
+}
+// Tick the same authoritative clock from both inventory updates and the
+// native equipped-weapon callback. A deadline can only award ammo once.
+static void CqRecharge(CqPlayer& s,bool active)
+{
+    void* w=s.weapon.priv;
+    CqSyncChargeAmmo(s,w);
+    int& ammo=F<int>((unsigned char*)w,0x168);
+    int cap=(int)SfProp(w,1172,12);
+    if(cap<=0)cap=12;
+    float interval=CqRechargeInterval(w),now=Now();
+    if(interval!=s.chargeInterval || s.refill>now+interval*2) {
+        s.chargeInterval=interval;
+        s.refill=now+interval;
+    }
+    ammo=(std::max)(0,(std::min)(cap,ammo));
+    if(ammo>=cap)s.refill=now+interval;
+    else if(now>=s.refill){
+        int count=(int)((now-s.refill)/interval)+1;
+        ammo=(std::min)(cap,ammo+count);
+        s.refill+=count*interval;
+        if(active)SfSound(s.owner.edict,"weapons/y24s2usas12_ready.wav");
+    }
+    CqRememberAmmo(s,w);
 }
 static void CqAnimate(const FvIdentity& fx,float start,float period)
 {
@@ -136,7 +163,7 @@ static void CqThrow(void* weapon,void* edx)
 static void __fastcall CqPostFrame(void* weapon,void* edx)
 {
     CqPlayer* s=CqState(weapon);if(!s){g_cqPostFrame(weapon,edx);return;}
-    CqSyncChargeAmmo(*s,weapon);
+    CqRecharge(*s,true);
     int& buttons=F<int>(Vars(s->owner.edict),SF_EV_BUTTON);
     int combo=buttons&(SF_IN_ATTACK2|1);
     if(combo&SF_IN_ATTACK2){
@@ -154,22 +181,13 @@ static void CqFrame()
     for(int i=1;i<=32;++i){
         void* owner=SfEdictOf(i),*active=nullptr;
         if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&active);
-        if(CqWeapon(active))CqState(active);
+        void* owned=CqWeapon(active)?active:SfOwnedWeapon(owner,CqWeapon);
+        if(owned)CqState(owned);
         CqPlayer& s=g_cq[i];
         if(!CqOwns(s.owner,s.weapon)){
             FvKillFx(s.ring);s=CqPlayer();continue;
         }
-        void* w=s.weapon.priv;CqSyncChargeAmmo(s,w);int& ammo=F<int>((unsigned char*)w,0x168);
-        int cap=(int)SfProp(w,1172,12);
-        if(cap<=0)cap=12;
-        float interval=CqRechargeInterval(w);
-        ammo=(std::max)(0,(std::min)(cap,ammo));
-        if(ammo>=cap)s.refill=now+interval;
-        else if(now>=s.refill){
-            int count=(int)((now-s.refill)/interval)+1;ammo=(std::min)(cap,ammo+count);s.refill+=count*interval;
-            if(active==w)SfSound(owner,"weapons/y24s2usas12_ready.wav");
-        }
-        CqRememberAmmo(s,w);
+        void* w=s.weapon.priv;CqRecharge(s,active==w);
         if(active!=w||now>=s.until){FvKillFx(s.ring);s.ring=FvIdentity();s.until=0;continue;}
         PhMove(s.ring,Origin(owner));CqAnimate(s.ring,s.start,SfProp(w,1676,4));
         if(now<s.pulse)continue;
@@ -209,7 +227,7 @@ static void FixConqueror(DWORD delta)
         vt[168]=(void*)CqSecondary;vt[111]=(void*)CqPostFrame;
         VirtualProtect(vt+111,58*4,old,&old);++installed;
     }
-    Log("USAS-12 Conqueror revision 3: authoritative special animations; RMB summons and RMB+LMB throws on %d tables",installed);
+    Log("USAS-12 Conqueror revision 4: authoritative special animations; RMB summons and RMB+LMB throws on %d tables",installed);
 }
 
 // The authored viewmodel has hands (base 1) and light_on (base 2).
