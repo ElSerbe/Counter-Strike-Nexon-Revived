@@ -2151,6 +2151,9 @@ static void SfFrame()
                 Log("sci-fi weapons: exception 0x%08lX", GetExceptionCode());
         }
     }
+    // Conqueror charge must continue even if an unrelated weapon frame faults.
+    __try { CqFrame(); }
+    __except(EXCEPTION_EXECUTE_HANDLER) { static int faults=0;if(faults++<5)Log("Conqueror frame exception 0x%08lX",GetExceptionCode()); }
     __try
     {
         IbFrame();
@@ -2173,7 +2176,6 @@ static void SfFrame()
         UmFrame();
         NbFrame();
         SyFrame();
-        CqFrame();
         WwFrame();
         BpFrame();
         HfFrame();
