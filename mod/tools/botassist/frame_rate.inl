@@ -10,6 +10,19 @@ static const double FR_EVERY = 30.0, FR_GAP = 3.0; // (longer without a picture:
 
 static std::string MemoryUsed(); // botassist.cpp
 
+// The game's own option "hardware acceleration" (Options > Video; r_hwaccel, kept in the registry as "hwaccel", on unless changed).
+// Off, the map is drawn polygon by polygon: the frames of 300 ms of 2026-12-23 were all there (No Way Out, 13 fps with a card that
+// can do everything). Which parts of it the card does: AccelFlag, 255 = all.
+static const char* HwAccel()
+{
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    if (!hw)
+        return "unknown";
+    static char b[24];
+    snprintf(b, sizeof(b), *(float*)((char*)hw + 0x0111552c) != 0 ? "on (%u)" : "OFF", *(unsigned*)((char*)hw + 0x0122c230));
+    return b;
+}
+
 static void FrameRateTick()
 {
     static double last = 0, since = 0, secondAt = 0, ours = 0, oursSlow = 0, slowTime = 0, longest = 0, marked = 0, time = 0;
@@ -52,9 +65,9 @@ static void FrameRateTick()
         return;
     if (reports++ < 600)
         Log("fps: %.0f on average, worst second %d; frames over 33 ms: %d, over 100 ms: %d, longest %.0f ms; slow frames %d (%.0f ms/s); "
-            "botassist %.1f%% of the time, %.1f%% of the slow frames'; %d s with another window in front; mode %d; %s",
+            "botassist %.1f%% of the time, %.1f%% of the slow frames'; %d s with another window in front; mode %d; hardware acceleration %s; %s",
             frames / time, worst, over33, over100, longest * 1000.0, slow, slowTime * 1000.0 / time, ours * 100.0 / time,
-            slowTime > 0 ? oursSlow * 100.0 / slowTime : 0.0, away, GameMode(), MemoryUsed().c_str());
+            slowTime > 0 ? oursSlow * 100.0 / slowTime : 0.0, away, GameMode(), HwAccel(), MemoryUsed().c_str());
     since = now;
     ours = oursSlow = slowTime = longest = time = 0;
     frames = over33 = over100 = slow = away = 0;
