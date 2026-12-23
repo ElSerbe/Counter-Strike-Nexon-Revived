@@ -1,6 +1,7 @@
 // The launcher's look: the dark, teal-striped style of Counter-Strike Nexon's key art and the game's own dark menus.
 // Everything is drawn here (no picture from the game ships with the launcher); ItsYuri's logo is an embedded resource.
 using System;
+using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -125,6 +126,41 @@ namespace CsnzLauncher
             base.OnClick(e);
         }
 
+        // a text always whole (#309: the longer languages' went on to a second line that didn't fit): in one line or in two,
+        // whichever leaves it bigger
+        static void Fitted(Graphics g, string text, Font font, Brush brush, Rectangle r, StringFormat sf)
+        {
+            float room = r.Width - 8;
+            if (g.MeasureString(text, font).Width <= room)
+            {
+                g.DrawString(text, font, brush, r, sf);
+                return;
+            }
+            const float Least = 0.5f;
+            float one = 1, two = 1;
+            while (one > Least && !Fits(g, text, font, one, room, 0))
+                one -= 0.02f;
+            while (two > Least && !Fits(g, text, font, two, room, r.Height - 6))
+                two -= 0.02f;
+            bool single = one + 0.08f >= two;
+            using (var f = new Font(font.FontFamily, font.Size * (single ? one : two), font.Style, font.Unit))
+            using (var how = (StringFormat)sf.Clone())
+            {
+                if (single)
+                    how.FormatFlags |= StringFormatFlags.NoWrap;
+                how.Trimming = StringTrimming.EllipsisCharacter;
+                g.DrawString(text, f, brush, new RectangleF(r.X + 4, r.Y, room, r.Height), how);
+            }
+        }
+
+        // tall 0: in one line; else in lines of whole words, no taller than that
+        static bool Fits(Graphics g, string text, Font font, float size, float room, float tall)
+        {
+            using (var f = new Font(font.FontFamily, font.Size * size, font.Style, font.Unit))
+                return tall <= 0 ? g.MeasureString(text, f).Width <= room
+                                 : g.MeasureString(text, f, (int)room).Height <= tall && text.Split(' ').All(w => g.MeasureString(w, f).Width <= room);
+        }
+
         public FlatButton()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
@@ -188,15 +224,15 @@ namespace CsnzLauncher
                 using (var tb = new SolidBrush(text))
                 {
                     if (string.IsNullOrEmpty(Sub))
-                        g.DrawString(Text.ToUpperInvariant(), Font, tb, r, sf);
+                        Fitted(g, Text.ToUpperInvariant(), Font, tb, r, sf);
                     else
                     {
                         var main = new Rectangle(0, 0, Width, Height * 2 / 3);
                         var sub = new Rectangle(0, Height / 2 + 4, Width, Height / 2 - 6);
-                        g.DrawString(Text.ToUpperInvariant(), Font, tb, main, sf);
+                        Fitted(g, Text.ToUpperInvariant(), Font, tb, main, sf);
                         using (var f = Theme.UiFont(12))
                         using (var sb = new SolidBrush(Color.FromArgb(Primary ? 170 : 150, text)))
-                            g.DrawString(Sub, f, sb, sub, sf);
+                            Fitted(g, Sub, f, sb, sub, sf);
                     }
                 }
             }
@@ -552,9 +588,18 @@ namespace CsnzLauncher
             using (var f = Theme.Title(26))
             using (var b = new SolidBrush(Theme.Accent))
                 g.DrawString("NEXON: REVIVED", f, b, 32, 134);
-            using (var f = Theme.UiFont(12))
             using (var b = new SolidBrush(Color.FromArgb(150, 170, 170)))
-                g.DrawString(Credits, f, b, 33, 170);
+            {
+                float px = 12, room = w - 178; // (up to the logo's line)
+                while (px > 9.5f)
+                    using (var f = Theme.UiFont(px))
+                        if (33 + g.MeasureString(Credits, f).Width <= room)
+                            break;
+                        else
+                            px -= 0.25f;
+                using (var f = Theme.UiFont(px))
+                    g.DrawString(Credits, f, b, 33, 170);
+            }
             if (online.Length > 0)
                 using (var f = Theme.UiFont(12))
                 using (var b = new SolidBrush(offline ? Color.FromArgb(235, 88, 78) : Theme.Accent))
