@@ -311,10 +311,11 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         // cfg.wbBoss of that. With x3 for its health and up to x4 for the weapon it went down in moments (user,
         // 2026-11-28: "it should last easily 10 times longer")
         float k = (std::min)(1.0f, w.scale) * cfg.wbBoss;
-        static unsigned char* reported = nullptr;
-        if (reported != vpev)
+        static std::map<unsigned char*, float> reported; // (with two bosses at once, "not the last one" was every shot)
+        auto told = reported.find(vpev);
+        if (told == reported.end() || now - told->second > 60 || now < told->second)
         {
-            reported = vpev;
+            reported[vpev] = now;
             Log("weapon balance: a boss (%.0f health): weapons do x%.2f of their normal damage to it (%s: x%.2f)", maxHp, k,
                 key.c_str(), k);
         }

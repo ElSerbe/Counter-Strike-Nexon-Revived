@@ -646,7 +646,10 @@ static void SfLsgPrecache(PrecacheFn model, PrecacheFn sound)
     sound("weapons/leapstrikegunex-1.wav");
     sound("weapons/leapstrikegunex-1_exp.wav");
     sound("weapons/leapstrikegun_change_fly_exp.wav");
-    g_lsgFxMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    std::string map = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (map == g_lsgFxMap)
+        return; // (this comes with every weapon somebody buys: 4,000 pairs of the lines below in the log of #308)
+    g_lsgFxMap = map;
     Log("Gravity Repulsor revision 5: scaled Gravity Strike landing shockwave");
     Log("Abyss Repulsor revision 3: shared scaled landing shockwave");
 }
