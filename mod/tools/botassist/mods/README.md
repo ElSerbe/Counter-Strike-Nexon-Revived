@@ -360,6 +360,8 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 
 A player model with Counter-Strike 1.6's 111 animations. It has to be at `models/player/<name>/<name>.mdl`, the only place where the game looks. Only the looks change: health and speed stay the same, and zombies look like zombies.
 
+The launcher makes the rest from that file: the model the inventory and the shop show, and the poses for this game's own weapons (katanas, the AT4, the slingshot, the ball...) and the emotions, taken from the game's character it plays as. For that its bones need the usual names (`Bip01 Head`, `Bip01 L Hand`...), as Counter-Strike 1.6's skins have. If you made those poses yourself, put your `myhero1.seq` beside the model and yours are used.
+
 **An ability:** `"class"` says which of the game's characters it plays as, and it has that one's ability where the game gives it. `"class": "buffclass19s4ct"` is Cyborg with your looks. In **Edit details** it's **Plays as**, a list with their names, the ones with an ability first. The class sets the team too. Without it, the character is an ordinary soldier.
 
 `"hands": "female"` puts it on a class with a woman's hands. `"handTexture"` changes the gloves and the skin seen in first person, with every weapon that has the game's hands:

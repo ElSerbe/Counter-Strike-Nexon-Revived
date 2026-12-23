@@ -373,6 +373,8 @@ namespace CsnzLauncher
                 try { Paints(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
                 Hands(items, files, log);
+                try { Players(game, items, rows, files, log); }
+                catch (Exception ex) { log("The mods' characters aren't seen in the inventory (" + ex.Message + ")."); }
                 try { MatchPictures(items, rows, files, log); }
                 catch (Exception ex) { log("The mods' weapons have the game's pictures in the match (" + ex.Message + ")."); }
                 Pictures(game, items, rows, files, log);

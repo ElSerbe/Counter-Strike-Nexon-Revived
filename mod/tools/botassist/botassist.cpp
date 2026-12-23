@@ -10371,6 +10371,7 @@ static void FixScoreboard(HMODULE client)
 
 #include "gameui_guards.inl"
 #include "missing_records.inl" // three tables' missing entries the game crashed on
+#include "missing_sprites.inl" // a model's sprite that isn't there
 
 static void HookAiSettingsButton(HMODULE gameUi)
 {
@@ -11045,6 +11046,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
             InstallMissingModels(); // missing_models.inl
+            InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game

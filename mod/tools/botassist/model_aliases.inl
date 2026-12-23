@@ -292,6 +292,13 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
             Log("mod paints: %s is read with the mods' paints in it", name);
             return o;
         }
+    // which table of poses each character has in the inventory's 3D view, with the mods' characters (launcher/ModPlayers.cs)
+    if (len >= 24 && options && options[0] == 'r' && !_stricmp(name + len - 24, "shop_class_animation.csv") && _strnicmp(name, "csnzmods", 8))
+        if (void* o = g_fsOpen(self, edx, "csnzmods/shop_class_animation.csv", options, pathID))
+        {
+            Log("mod characters: %s is read with the mods' characters in it", name);
+            return o;
+        }
     // Nexon's last maps in the loading screens' tables, the voices of another language
     if (options && options[0] == 'r')
     {

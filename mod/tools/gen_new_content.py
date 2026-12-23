@@ -473,6 +473,10 @@ def maps(repo):
                 want |= refs_of_map(repo.read(n))
             elif n.endswith(".mdl"):
                 want |= refs_of_model(repo, n, repo.read(n))
+                if n[:-4] + ".json" in repo.names:
+                    want.add(n[:-4] + ".json")
+            elif n.startswith("models/") and n.endswith(".json"):  # the sprites on its textures: hw.dll closed the game without one
+                want |= {s.lower() for s in re.findall(r'"(sprites/[^"]*\.spr)"', text_of(repo.read(n)))}
     game = in_game(ask | take)
     lost = sorted(ask - game)
     if lost:
