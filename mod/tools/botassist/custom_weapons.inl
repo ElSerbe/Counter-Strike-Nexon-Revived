@@ -526,6 +526,19 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
     }
 }
 
+// a mod that breaks something here is left out by itself: without this, nobody's weapons were there (2026-12-23, a grenade without "gun")
+static void CwLoadGuarded(const std::string& file, const std::string& mod)
+{
+    __try
+    {
+        CwLoadFile(file, mod);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("mods: '%s' couldn't be read whole (exception 0x%08lX in its mod.json): what comes after isn't there. Please report it", mod.c_str(), GetExceptionCode());
+    }
+}
+
 static void CwLoadFolder(const std::string& dir)
 {
     WIN32_FIND_DATAA fd;
@@ -540,7 +553,10 @@ static void CwLoadFolder(const std::string& dir)
     FindClose(h);
     std::sort(names.begin(), names.end());
     for (auto& n : names)
-        CwLoadFile(dir + "\\" + n + "\\mod.json", n);
+    {
+        const std::string file = dir + "\\" + n + "\\mod.json";
+        CwLoadGuarded(file, n);
+    }
 }
 
 static void CwLoadAll()

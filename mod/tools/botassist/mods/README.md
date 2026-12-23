@@ -9,7 +9,7 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory, pet or enemy that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
 
-**Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
+**Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has and the hands it will have, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations, and its hands in first person; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
 
 **The game's own models:** **The game's models**, in the **Mods** window, has all of them by kind (weapons, characters, costumes, monsters, objects of the maps...), with a search by file or by the name in the game. Each is seen in 3D with its animations, and **Save the model...** takes it out of the game with its textures as `.png`, to change it or to make another from it. In **Edit details**, the `...` next to a model can take one of the game's without copying it. They're Nexon's: don't upload the untouched ones.
 
@@ -42,6 +42,8 @@ Any of them can have these too, none needed:
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
 
 A weapon only needs its first-person model (`viewModel`). From it, the launcher makes the ones that are missing: in the hands of whoever carries it (`playerModel`), on the ground (`worldModel`), and on the character of the lobby and the inventory. It also marks the muzzle where the model doesn't, so the flash of the shots shows. Your files aren't touched, and a `playerModel`, `worldModel` or `icon` of your own always goes first. (It needs a model of Counter-Strike 1.6, version 10.)
+
+**The hands in first person.** Models made for Counter-Strike 1.6 bring arms of their own, always the same ones. The launcher takes them out and puts the game's hands on the same bones, so the weapon is held by whoever carries it: a man or a woman, with their gloves, their tattoo, or the hands of a mod's character. They follow every animation of your model. To keep the arms your model has, write `"hands": "own"` in the weapon, or choose **Hands** > **The ones of the model** in **Edit details**. A model also keeps its arms when the launcher can't tell them apart (robot arms, claws, a hand with three fingers): the launcher's log says so. This is for weapons and paints with a `viewModel` of the mod's own.
 
 ### Pictures
 
@@ -384,13 +386,15 @@ The launcher makes the rest from that file: the model the inventory and the shop
 
 **An ability:** `"class"` says which of the game's characters it plays as, and it has that one's ability where the game gives it. `"class": "buffclass19s4ct"` is Cyborg with your looks. In **Edit details** it's **Plays as**, a list with their names, the ones with an ability first. The class sets the team too. Without it, the character is an ordinary soldier.
 
-`"hands": "female"` puts it on a class with a woman's hands. `"handTexture"` changes the gloves and the skin seen in first person, with every weapon that has the game's hands:
+`"hands": "female"` puts it on a class with a woman's hands.
+
+**Its hands in first person** are made from its model: the launcher takes the sleeves, the gloves and the skin it has there and paints the game's hands with them, for every weapon. You don't have to do anything. To see them, open **3D view** and choose **Its hands in first person**. To paint them yourself, use `"handTexture"`:
 
 ```json
 { "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "handTexture": "hands.png" }
 ```
 
-It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To get those, open the mod with **Edit details**, choose the character and press **Save the game's, to paint over...** The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. They go over the tattoo you wear, which is painted on the same hands. Weapons of mods with hands of their own keep them. Whoever watches through your eyes sees them too, if they have the mod.
+It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To start from something, open the mod with **Edit details**, choose the character and press **Save the ones of its model, to retouch...** or **Save the game's, to paint over...** `"handTexture": "none"` leaves the game's gloves. The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. They go over the tattoo you wear, which is painted on the same hands. Weapons of mods have them too, except those with `"hands": "own"`. Whoever watches through your eyes sees them too, if they have the mod.
 
 `"bots"` is how many bots of each hundred of its team wear it. Accessories and pets have it too, for both teams. The room's option for the bots' accessories turns it off.
 
@@ -623,7 +627,7 @@ A paint is a skin for one of the game's weapons, like the game's own Weapon Pain
 | `textures` | for a model with several pictures, which one each of yours goes on, by the name it has inside the model: `{ "ak47_body": "paints/body.png" }` |
 | `viewModel`, `playerModel`, `worldModel` | models of its own: in first person, in others' hands and on the ground. The last two are made from the first when they're missing |
 
-To paint over the game's texture, take the weapon's model out of your game first (Mods > Map editor > The game's files) and save its texture from it with a model viewer. Pictures are best at 512 x 512. The hands are left alone.
+To paint over the game's texture, take the weapon's model out of your game first (Mods > Map editor > The game's files) and save its texture from it with a model viewer. Pictures are best at 512 x 512. The hands are left alone. With a `viewModel` of its own, a paint has the hands of whoever carries it (`"hands": "own"` keeps the model's).
 
 A view model needs its animations in the same order as the weapon's, as Counter-Strike 1.6's have. A second form of a weapon that uses another model keeps the game's look. In a room, whoever has the mod sees the paint.
 

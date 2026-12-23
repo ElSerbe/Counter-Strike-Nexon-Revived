@@ -17,7 +17,7 @@ namespace CsnzLauncher
         public static readonly (string Key, string Text, string Try)[] Spots =
         {
             ("", "Only the character", ""), ("head", "On the head", "pumpkin_head"), ("face", "On the face", "idol_face"), ("back", "On the back", "angel_back"), ("hips", "On the hips", "cat_pelvis"),
-            ("arm", "On the left arm", "arm_armband"),
+            ("arm", "On the left arm", "arm_armband"), ("hands", "Its hands in first person", ""),
         };
         static readonly int[] SpotOf = { 1, 3, 4, 2, 1, 1, 1, 5, 2, 4, 2, 2, 1, 2, 2, 2, 4, 1, 2, 2, 1, 1, 3, 1, 2 }; // of each of the 25 (as ApGroup)
 
@@ -29,7 +29,7 @@ namespace CsnzLauncher
         public List<string> Tries = new List<string>();
         double[] spotMove = new double[3];
         double spotTurn, spotScale = 1;
-        public bool OnSpot => Group == "characters" && Spot.Length > 0;
+        public bool OnSpot => Group == "characters" && Spot.Length > 0 && !InHands;
         string TryFile => "models/costume/" + (Try.Length > 0 ? Try : Spots.First(s => s.Key == Spot).Try) + ".mdl";
 
         static string[][] Table(string name) =>

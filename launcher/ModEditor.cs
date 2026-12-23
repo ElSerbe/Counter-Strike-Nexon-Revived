@@ -433,6 +433,7 @@ namespace CsnzLauncher
                 Field(Kind.List, "Only on these maps", P("maps"));
                 Head("Models");
                 Field(Kind.Model, "In first person", P("viewModel"));
+                HandsOf(P);
                 Field(Kind.Model, "In others' hands", P("playerModel"));
                 if (knife)
                 {
@@ -499,6 +500,7 @@ namespace CsnzLauncher
                 Field(Kind.Picture, "For everybody else", P("playerTexture"));
                 Head("Or models of its own");
                 Field(Kind.Model, "In first person", P("viewModel"));
+                HandsOf(P);
                 Field(Kind.Model, "In others' hands", P("playerModel"));
                 Field(Kind.Model, "On the ground", P("worldModel"));
                 return;
@@ -510,10 +512,17 @@ namespace CsnzLauncher
                 Field(Kind.Choice, "Plays as", P("class"), Classes(), none: "An ordinary soldier");
                 Field(Kind.Choice, "Hands", P("hands"), new[] { ("male", "A man's"), ("female", "A woman's") });
                 Field(Kind.Picture, "Gloves and skin", P("handTexture"));
-                var save = new FlatButton { Text = Lang.T("Save the game's, to paint over..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 300, 28) };
-                save.Click += (s, a) => SaveHands((doc.Value(P("hands")) as string ?? "").Equals("female", StringComparison.OrdinalIgnoreCase));
-                body.Controls.Add(save);
-                top += 38;
+                body.Controls.Add(new Label { Text = Lang.T("Empty: they're made from its model."), ForeColor = Theme.Muted, Bounds = new Rectangle(Left + 210, top - 6, 406, 22), UseMnemonic = false });
+                top += 20;
+                bool Woman() => (doc.Value(P("hands")) as string ?? "").Equals("female", StringComparison.OrdinalIgnoreCase);
+                foreach (var (text, does) in new (string, Action)[] { ("Save the ones of its model, to retouch...", () => SaveHands(Woman(), doc.Value(P("model")) as string ?? "")), ("Save the game's, to paint over...", () => SaveHands(Woman(), null)) })
+                {
+                    var save = new FlatButton { Text = Lang.T(text), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 406, 28) };
+                    save.Click += (s, a) => does();
+                    body.Controls.Add(save);
+                    top += 34;
+                }
+                top += 4;
             }
             else
             {
@@ -985,13 +994,18 @@ namespace CsnzLauncher
         }
 
         // the game's own hands as a picture, for "handTexture"
-        void SaveHands(bool woman)
+        void HandsOf(Func<object[], object[]> P) => Field(Kind.Choice, "Hands", P(new object[] { "hands" }), new[] { ("own", "The ones of the model") }, none: "Those of whoever carries it");
+
+        // model: a character's, for the ones made from it; null: the game's
+        void SaveHands(bool woman, string model)
         {
             using (var d = new SaveFileDialog { Filter = "PNG|*.png", FileName = woman ? "hands_woman.png" : "hands_man.png", InitialDirectory = mod.Folder })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     Try(() =>
                     {
-                        if (!Mods.SaveGameHands(game, woman, d.FileName))
+                        if (model != null)
+                            Mods.SaveMadeHands(game, mod, model.Trim().Replace('\\', '/'), woman, d.FileName);
+                        else if (!Mods.SaveGameHands(game, woman, d.FileName))
                             throw new Exception(Lang.T("The game's hands couldn't be read."));
                     });
         }

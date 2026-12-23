@@ -19,6 +19,7 @@ namespace CsnzLauncher
     public static partial class Mods
     {
         const string ManHands = "models/texture/#512512cso_highq_hand__long_512.bmp", WomanHands = "models/texture/#512512cso_girl_hand_long.bmp";
+        internal static string HandsOf(bool woman) => woman ? WomanHands : ManHands;
         static readonly string[] ShortMan = // #512512cso_highq_hand_512, #508505cso_highq_hand_512
         {
             "0.8257 -0.0014 0.0066 -0.0004 0.8027 0.186|261 203 286 203 286 312 267 427 260 492 111 496 92 501 86 505 65 501 33 505 35 446 13 314 2 205 30 205 32 208 104 208 106 206",
@@ -81,7 +82,7 @@ namespace CsnzLauncher
             var to = new Bitmap(512, 512, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(to))
             {
-                g.Clear(Color.Black);
+                g.Clear(Color.Transparent);
                 g.InterpolationMode = InterpolationMode.HighQualityBilinear;
                 g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                 foreach (var piece in pieces) // the big ones first
@@ -105,6 +106,7 @@ namespace CsnzLauncher
                     }
                 }
             }
+            HandBake.Around(to); // (what's between the pieces has the colour next to it, or it's seen as black lines at the wrist)
             return to;
         }
 
@@ -132,19 +134,98 @@ namespace CsnzLauncher
             return all;
         }
 
-        static void Hands(List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
+        internal static bool GameHands(string picture) => picture.Equals("none", StringComparison.OrdinalIgnoreCase) || picture.Equals("game", StringComparison.OrdinalIgnoreCase);
+        internal static bool OwnHands(string hands) => hands.Equals("own", StringComparison.OrdinalIgnoreCase);
+
+        // the game's hands, to put on the mods' weapons and to see where each point of their picture is. null: they couldn't be read
+        static HandSwap.Donor GameHandsOf(string game, Logger log)
         {
-            foreach (var i in items.Where(i => i.HandPicture != null))
+            try
+            {
+                ModModelFiles.Fetch(game, null, new[] { HandSwap.From });
+                var d = new HandSwap.Donor(ModModelFiles.Load(game, null, HandSwap.From) ?? throw new Exception(HandSwap.From + " isn't in the game"));
+                return d.Rig != null && d.Pairs.Count == 2 ? d : throw new Exception(HandSwap.From + " isn't as expected");
+            }
+            catch (Exception e)
+            {
+                log("The game's hands couldn't be read (" + e.Message + "): the mods' weapons keep their own arms, and their characters the game's hands.");
+                return null;
+            }
+        }
+
+        // a mod's weapon with the hands of whoever carries it. null: it stays as it was
+        static HandSwap Held(ItemInfo i, HandSwap.Donor hold, Func<string, byte[]> bytes, Logger log)
+        {
+            string why;
+            try
+            {
+                var r = HandSwap.Make(new StudioModel(bytes(i.View), part => bytes(System.Text.RegularExpressions.Regex.Replace(i.View, @"\.mdl$", part + ".mdl", System.Text.RegularExpressions.RegexOptions.IgnoreCase))), hold);
+                if (r.Model != null)
+                    return r;
+                why = r.Why;
+            }
+            catch (Exception e) { why = e.Message; }
+            log("Mod " + i.Mod.Name + ": " + i.Id + " keeps the hands of its model: " + why + ".");
+            return null;
+        }
+
+        // a character without a picture of its hands: made from its model (HandBake.cs). null: its arms can't be told apart
+        internal static Bitmap MadeHands(string game, StudioModel who, HandSwap.Donor hold, bool woman)
+        {
+            ModModelFiles.Fetch(game, null, new[] { HandsOf(woman) });
+            using (var s = new MemoryStream(ModModelFiles.Bytes(null, HandsOf(woman)) ?? throw new Exception("the game's hands couldn't be read")))
+            using (var theirs = new Bitmap(s))
+                return HandBake.Make(who, hold, woman, theirs);
+        }
+
+        static void Hands(string game, List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
+        {
+            var who = items.Where(i => i.Kind == "character" && i.Player.Length > 0 && !i.OwnHands).ToList();
+            var hold = who.Any(i => i.HandPicture == null) ? GameHandsOf(game, log) : null;
+            byte[] Bytes(string name) => files.TryGetValue(name.ToLowerInvariant(), out var f) ? f.Bytes ?? File.ReadAllBytes(f.Source) : ModModelFiles.Bytes(null, name);
+            if (hold != null)
+                ModModelFiles.Fetch(game, null, who.Where(i => i.HandPicture == null && !files.ContainsKey(i.Player.ToLowerInvariant())).Select(i => i.Player));
+            var all = new List<Item>();
+            System.Threading.Tasks.Parallel.ForEach(who, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+            {
+                var made = new Dictionary<string, byte[]>();
+                string wrong = null;
                 try
                 {
-                    using (var picture = PaintPicture(i.HandPicture))
-                        foreach (var kv in HandPictures(picture, i.Woman))
-                        {
-                            var name = "csnzmods/hands/" + Path.GetFileNameWithoutExtension(i.Player).ToLowerInvariant() + "_" + kv.Key + ".png";
-                            files[name] = new Item { Name = name, Bytes = kv.Value };
-                        }
+                    Bitmap picture = null;
+                    if (i.HandPicture != null)
+                        picture = PaintPicture(i.HandPicture);
+                    else if (hold != null && Bytes(i.Player) is byte[] b)
+                    {
+                        var m = new StudioModel(b, part => Bytes(System.Text.RegularExpressions.Regex.Replace(i.Player, @"\.mdl$", part + ".mdl", System.Text.RegularExpressions.RegexOptions.IgnoreCase)));
+                        picture = MadeHands(game, ModModelFiles.Whole(game, null, m), hold, i.Woman);
+                        if (picture == null)
+                            wrong = "has the game's hands: the arms of its model can't be told apart";
+                    }
+                    if (picture != null)
+                        using (picture)
+                            made = HandPictures(picture, i.Woman);
                 }
-                catch (Exception e) { log("Mod " + i.Mod.Name + ": the picture of the hands of " + i.Id + " can't be read: " + e.Message); }
+                catch (Exception e) { wrong = i.HandPicture != null ? "has the game's hands: their picture can't be read (" + e.Message + ")" : "has the game's hands (" + e.Message + ")"; }
+                lock (all)
+                {
+                    if (wrong != null)
+                        log("Mod " + i.Mod.Name + ": " + i.Id + " " + wrong + ".");
+                    foreach (var kv in made)
+                        all.Add(new Item { Name = "csnzmods/hands/" + Path.GetFileNameWithoutExtension(i.Player).ToLowerInvariant() + "_" + kv.Key + ".png", Bytes = kv.Value });
+                }
+            });
+            foreach (var f in all)
+                files[f.Name] = f;
+        }
+
+        // the ones made from a character's model, to retouch
+        public static void SaveMadeHands(string game, Mod mod, string model, bool woman, string file)
+        {
+            ModModelFiles.Fetch(game, mod, new[] { model, HandSwap.From });
+            var who = ModModelFiles.Load(game, mod, model) ?? throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", model));
+            using (var b = MadeHands(game, who, new HandSwap.Donor(ModModelFiles.Load(game, null, HandSwap.From)), woman) ?? throw new Exception(Lang.T("The arms of its model can't be told apart.")))
+                b.Save(file, ImageFormat.Png);
         }
 
         // the game's own hands, to paint over

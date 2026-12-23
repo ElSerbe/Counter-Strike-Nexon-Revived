@@ -861,5 +861,16 @@
  "{0} isn't in your game: choose another accessory.": "{0} ni v tvoji igri: izberi drug dodatek.",
  "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Tukaj tvoj lik nosi dodatke iz igre. Premikaj ga, dokler ne sede: vsi dodatki na tem mestu se premaknejo enako. Desni gumb: premikanje. Kolesce: bliže ali dlje.",
  "Where it wears hats, bags and other accessories": "Kje nosi klobuke, torbe in druge dodatke",
- "Place them in the 3D view...": "Namesti jih v 3D-pogledu..."
+ "Place them in the 3D view...": "Namesti jih v 3D-pogledu...",
+ "Its hands in first person": "Njegove roke v prvi osebi",
+ "Save the ones of its model, to retouch...": "Shrani roke iz modela za popravke...",
+ "The ones of the model": "Tiste iz modela",
+ "Those of whoever carries it": "Tistega, ki ga nosi",
+ "The arms of its model can't be told apart.": "Rok njegovega modela ni mogoče razločiti.",
+ "The game's hands: chosen so.": "Roke iz igre: tako je izbrano.",
+ "With the hands of whoever carries it.": "Z rokami tistega, ki ga nosi.",
+ "Its hands with a weapon, with the picture of the mod.": "Njegove roke z orožjem, s sliko iz moda.",
+ "Its hands with a weapon, made from its model.": "Njegove roke z orožjem, narejene iz modela.",
+ "The game's hands: the arms of its model can't be told apart.": "Roke iz igre: rok njegovega modela ni mogoče razločiti.",
+ "Empty: they're made from its model.": "Prazno: narejene so iz modela."
 }

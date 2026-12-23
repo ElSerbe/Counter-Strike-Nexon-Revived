@@ -86,6 +86,7 @@ namespace CsnzLauncher
             public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
             public int Weapon;       // the game's weapon it's for
             public string HandPicture; // a character's hands (ModHands.cs)
+            public bool OwnHands;      // a weapon keeps the arms its model has (HandSwap.cs); a character, the game's gloves
             public object Places;      // and where it wears the game's accessories
             public bool Woman;
             public readonly int[] Levels = new int[5]; // a character's most of health, damage, speed, armor and ammunition in the scenarios, 0: its class's
@@ -203,6 +204,7 @@ namespace CsnzLauncher
                     it.HudIcon = PictureFile(m, Str(d, "id", 60), Str(d, "hudIcon", 160), log);
                     it.KillIcon = PictureFile(m, Str(d, "id", 60), Str(d, "killIcon", 160), log);
                     it.HudText = Clean(Str(d, "hudText", 17));
+                    it.OwnHands = OwnHands(Str(d, "hands", 10));
                     Add(m, d, it);
                 }
                 foreach (var d in Entries(m, "characters"))
@@ -218,7 +220,7 @@ namespace CsnzLauncher
                     var who = new ItemInfo
                     {
                         Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
-                        HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
+                        OwnHands = GameHands(Str(d, "handTexture", 160)), HandPicture = GameHands(Str(d, "handTexture", 160)) ? null : PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
                         ClassPicture = PictureFile(m, Str(d, "id", 60), Str(d, "classPicture", 160), log), Portrait = PictureFile(m, Str(d, "id", 60), Str(d, "portrait", 160), log)
                     };
                     if (d.TryGetValue("places", out var places) && places is Dictionary<string, object>)
@@ -380,11 +382,11 @@ namespace CsnzLauncher
 
             if (items.Count > 0)
             {
-                Models(items, rows, files, log);
+                Models(game, items, rows, files, log);
                 AmmoIcons(items, files, log);
                 try { Paints(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
-                Hands(items, files, log);
+                Hands(game, items, files, log);
                 try { Players(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' characters aren't seen in the inventory (" + ex.Message + ")."); }
                 try { MatchPictures(items, rows, files, log); }
@@ -432,11 +434,12 @@ namespace CsnzLauncher
         internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : carrier.Length == 0 || CarrierItems.ContainsKey(carrier) ? 10 : 36;
         static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
 
-        static void Models(List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
+        static void Models(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
         {
             byte[] Bytes(string name) => files.TryGetValue(name, out var f) ? f.Bytes ?? File.ReadAllBytes(f.Source) : null;
             var made = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             var weapons = items.Where(i => (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "paint") && files.ContainsKey(i.View)).ToList();
+            var hold = weapons.Any(i => !i.OwnHands) ? GameHandsOf(game, log) : null;
             System.Threading.Tasks.Parallel.ForEach(weapons, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
             {
                 try
@@ -455,7 +458,9 @@ namespace CsnzLauncher
                         i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun, i.Base == 31 && !paint);
                     if (!paint && i.HudIcon == null)
                         i.Flat = m.Picture(3 * StripW, 3 * StripH, gun, i.Base == 31 || GameGrenade(rows[i.Base]), false);
-                    mine[i.View] = m.View(); // (last: it moves the model to its shot)
+                    var held = i.OwnHands || hold == null ? null : Held(i, hold, Bytes, log);
+                    mine[i.View] = m.View(held?.Model) ?? held?.Model; // (last: it moves the model to its shot)
+                    mine[Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)] = held?.Textures;
                     lock (made)
                         foreach (var f in mine.Where(f => f.Value != null))
                         {

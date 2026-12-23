@@ -607,7 +607,8 @@ namespace CsnzLauncher
         // ---- the flash of a shot: the game draws it at the first of the model's marked points (the third for a gun without its
         // silencer). Many have none, and others are several times the game's size: the flash is too far away to be seen.
         // null: it's right as it is. It moves the model to its shot: the last thing to ask for
-        public byte[] View()
+        // onto: the same model with other hands (HandSwap.cs)
+        public byte[] View(byte[] onto = null)
         {
             int shot = Sequence(true, out int frame);
             double k = hand != null ? Math.Min(1, 0.7 * scale) : 1;
@@ -622,10 +623,6 @@ namespace CsnzLauncher
             var shells = new[] { (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, hi[2] };
             var r = new MemoryStream();
             var w = new BinaryWriter(r);
-            w.Write(b);
-            while (r.Length % 4 != 0)
-                w.Write((byte)0);
-            int at = (int)r.Length;
             foreach (var p in new[] { tip, shells, tip, tip })
             {
                 w.Write(new byte[40]); // (no name, on the first bone)
@@ -633,10 +630,7 @@ namespace CsnzLauncher
                     w.Write((float)x);
                 w.Write(new byte[36]);
             }
-            int size = (int)r.Length;
-            r.Position = 72; w.Write(size);
-            r.Position = 212; w.Write(4); w.Write(at);
-            return r.ToArray();
+            return HandSwap.Added(onto ?? b, r.ToArray(), 4, 212);
         }
 
         // ---- the item's picture: from its left side, pointing left, as the game's

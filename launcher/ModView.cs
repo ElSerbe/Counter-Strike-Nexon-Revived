@@ -61,10 +61,10 @@ namespace CsnzLauncher
             return own != null ? File.ReadAllBytes(own) : game.TryGetValue(name, out var b) ? b : null;
         }
 
-        public static StudioModel Load(string folder, Mods.Mod mod, string name)
+        public static StudioModel Load(string folder, Mods.Mod mod, string name, int body = 0)
         {
             var b = Bytes(mod, name);
-            return b == null ? null : Whole(folder, mod, new StudioModel(b, part => Bytes(mod, With(name, part))));
+            return b == null ? null : Whole(folder, mod, new StudioModel(b, part => Bytes(mod, With(name, part)), body));
         }
 
         public static StudioModel Whole(string folder, Mods.Mod mod, StudioModel m)
@@ -108,7 +108,7 @@ namespace CsnzLauncher
         };
         string Hold => Holds.TryGetValue(Carrier, out var h) ? h : Mods.GunCarriers.Contains(Carrier) ? "onehanded" : "rifle";
 
-        public bool OnPlayer => Group == "weapons" && View == 1 || Group == "characters" || Group == "accessories";
+        public bool OnPlayer => Group == "weapons" && View == 1 || Group == "characters" && !InHands || Group == "accessories";
         
         public string Paint = ""; // a paint's picture
         public bool CanMove => Group == "accessories" || Group == "pets" || Worn != null && SpotBone >= 0;
@@ -116,9 +116,13 @@ namespace CsnzLauncher
 
         string File => Group == "weapons" ? Files[View].Length > 0 ? Files[View] : View == 0 ? OfCarrier("v", Carrier) : OfCarrier(View == 1 ? "p" : "w", Carrier) : Files[0];
 
-        public IEnumerable<string> Needed()
+        public IEnumerable<string> Needed(Mods.Mod mod)
         {
             var r = new List<string> { File };
+            if (InHands)
+                r.AddRange(new[] { HandSwap.From, HandGun, Mods.HandsOf(Woman) });
+            else if (Swaps(mod))
+                r.Add(HandSwap.From);
             if (Group == "weapons" && Files[0].Length > 0)
                 r.Add(Files[0]);
             if (OnPlayer || Group == "pets")
@@ -133,7 +137,7 @@ namespace CsnzLauncher
         // reads them. Not on the window's thread: it takes its time
         public void Load(string game, Mods.Mod mod)
         {
-            ModModelFiles.Fetch(game, mod, Needed());
+            ModModelFiles.Fetch(game, mod, Needed(mod));
             var file = File;
             if (file.Length == 0)
                 throw new Exception(Lang.T("It has no model yet."));
@@ -155,10 +159,17 @@ namespace CsnzLauncher
                 }
                 catch { } // (then the carrier's, as the game does)
             }
+            if (Swaps(mod))
+                LoadHeld(game, mod);
             if (Main == null)
                 Main = ModModelFiles.Load(game, mod, file) ?? throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", file));
             if (Paint.Length > 0 && ModModelFiles.Own(mod, Paint) is string picture)
                 Main.Paint(Mods.PaintPicture(picture));
+            if (InHands)
+            {
+                LoadHands(game, mod);
+                return;
+            }
             if (OnPlayer || Group == "pets")
             {
                 Player = Group == "characters" ? Main : ModModelFiles.Load(game, null, Ct);
@@ -173,6 +184,49 @@ namespace CsnzLauncher
             Follows = Offset == null && Main.Bones.Any(b => b.Name.StartsWith("Bip01", StringComparison.OrdinalIgnoreCase));
             if (Native && file.StartsWith("models/costume/", StringComparison.OrdinalIgnoreCase))
                 OfGame(Path.GetFileNameWithoutExtension(file));
+        }
+
+        // ---- the hands in first person: a mod's weapon in those of whoever carries it (HandSwap.cs), and a character's own (HandBake.cs)
+        const string HandGun = "models/v_m4a1.mdl";
+        public bool Woman, OwnHands;
+        public string HandPicture = "", Note = "";
+        public bool InHands => Group == "characters" && Spot == "hands";
+        public bool FirstPerson => Group == "weapons" && View == 0 || InHands;
+        bool Swaps(Mods.Mod mod) => Group == "weapons" && View == 0 && !OwnHands && ModModelFiles.Own(mod, File) != null;
+        public string HandsKey(Mods.Mod mod) => FirstPerson ? Woman + "|" + OwnHands + "|" + HandPicture + (ModModelFiles.Own(mod, HandPicture) is string f ? System.IO.File.GetLastWriteTimeUtc(f).Ticks.ToString() : "") + "|" : "";
+
+        void LoadHeld(string game, Mods.Mod mod)
+        {
+            try
+            {
+                var own = ModModelFiles.Load(game, mod, File);
+                var r = HandSwap.Make(own, new HandSwap.Donor(ModModelFiles.Load(game, null, HandSwap.From)));
+                if (r.Model == null)
+                {
+                    Main = own;
+                    return;
+                }
+                Main = ModModelFiles.Whole(game, mod, new StudioModel(r.Model, part => part == "T" && r.Textures != null ? r.Textures : ModModelFiles.Bytes(mod, Regex.Replace(File, @"\.mdl$", part + ".mdl", RegexOptions.IgnoreCase))));
+                Note = "With the hands of whoever carries it.";
+            }
+            catch { } // (as its file is)
+        }
+
+        void LoadHands(string game, Mods.Mod mod)
+        {
+            Bitmap picture = null;
+            Note = "The game's hands: chosen so.";
+            if (!Mods.GameHands(HandPicture))
+            {
+                var own = ModModelFiles.Own(mod, HandPicture);
+                picture = own != null ? Mods.PaintPicture(own) : Mods.MadeHands(game, Main, new HandSwap.Donor(ModModelFiles.Load(game, null, HandSwap.From)), Woman);
+                Note = own != null ? "Its hands with a weapon, with the picture of the mod." : picture != null ? "Its hands with a weapon, made from its model." : "The game's hands: the arms of its model can't be told apart.";
+            }
+            Main = ModModelFiles.Load(game, null, HandGun, Woman ? 1 : 0) ?? throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", HandGun));
+            if (picture == null)
+                return;
+            using (picture)
+                HandBake.PutOn(Main, picture, Woman);
         }
 
         // where the game wears one of its own: costume.csv says which of the places of the character, costume_class.csv has them:
@@ -307,7 +361,7 @@ namespace CsnzLauncher
                 if (Gun != null && (a.Move >= 0 || Group == "pets"))
                     r.Add((Gun, Gun.World(Gun.Pose(0, Frame(Gun, 0)), middle, Player, person), 1));
             }
-            if (Group == "weapons" && View != 1)
+            if (Group == "weapons" && View != 1 || InHands)
                 r.Add((Main, Main.World(Main.Pose(a.Sequence, Frame(Main, a.Sequence)), middle), 1));
             else if (Group == "pets")
             {
@@ -492,6 +546,10 @@ namespace CsnzLauncher
             if (Of("offset") is List<object> o && o.Count == 3 && o.All(v => Number(v) != null))
                 s.Offset = o.Select(v => Number(v).Value).ToArray();
             ReadSpot(s);
+            var hands = Str("hands").ToLowerInvariant();
+            s.Woman = hands == "female";
+            s.OwnHands = hands == "own";
+            s.HandPicture = Str("handTexture");
             return s;
         }
 
@@ -522,7 +580,7 @@ namespace CsnzLauncher
                 return;
             }
             var fresh = Read();
-            string key = string.Join("|", fresh.Needed().Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Spot + fresh.Class + fresh.Paint + fresh.Native + (fresh.Offset == null);
+            string key = fresh.HandsKey(mod) + string.Join("|", fresh.Needed(mod).Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Spot + fresh.Class + fresh.Paint + fresh.Native + (fresh.Offset == null);
             if (key == asked)
             {
                 if (scene != null)
@@ -596,7 +654,8 @@ namespace CsnzLauncher
         }
 
         void Tell() => Say(scene.OnSpot && !view.Failed ? SpotNote() : view.Failed ? Lang.T("This PC can't draw in 3D (OpenGL is missing).") :
-            scene.Group == "weapons" && scene.View == 0 ? Lang.T("As you see it in the game, at 90 degrees.") :
+            scene.InHands ? Lang.T(scene.Note) :
+            scene.FirstPerson ? (scene.Note.Length > 0 ? Lang.T(scene.Note) + " " : "") + Lang.T("As you see it in the game, at 90 degrees.") :
             scene.ByGame ? Lang.T("The game wears this one where it always does. Move it and it goes where you leave it.") :
             scene.Follows ? Lang.T("Made on the player's bones: it moves with them. Move it and it stays where you leave it.") :
             scene.CanMove ? Lang.T("Drag: look around. Right button: move it. Wheel: nearer or farther.") :
@@ -685,7 +744,7 @@ namespace CsnzLauncher
         {
             int dx = e.X - from.X, dy = e.Y - from.Y;
             from = e.Location;
-            if (scene == null || scene.Group == "weapons" && scene.View == 0 || dx == 0 && dy == 0)
+            if (scene == null || scene.FirstPerson || dx == 0 && dy == 0)
                 return;
             if (e.Button == MouseButtons.Left)
             {
@@ -733,7 +792,7 @@ namespace CsnzLauncher
         {
             var r = new GlScene();
             r.Models.AddRange(scene.Put(a, at));
-            if (scene.Group == "weapons" && scene.View == 0)
+            if (scene.FirstPerson)
             {
                 r.Eye = new double[] { 0, 0, 0 };
                 r.Look = new double[] { 1, 0, 0 };
@@ -772,6 +831,7 @@ namespace CsnzLauncher
                 s.Try = spot[1];
                 s.Bone = spot[2];
                 s.Class = s.Carrier;
+                s.Woman = s.Carrier == "female";
                 s.Lean = spot[3].Length > 0 ? spot[3].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray() : new double[3];
                 s.Size = spot[4].Length > 0 ? double.Parse(spot[4], CultureInfo.InvariantCulture) : 1;
                 s.Move = s.Offset ?? new double[3];
@@ -785,7 +845,7 @@ namespace CsnzLauncher
             }
             var all = s.Animations();
             int n = a[8] == "-" ? s.FirstAnimation(all) : all.FindIndex(x => x.Name == a[8]);
-            Console.WriteLine(a[2] + ": " + all.Count + " animations, " + all[n].Name + ", read in " + watch.ElapsedMilliseconds + " ms, follows " + s.Follows + ", by game " + s.ByGame + ", made " + s.Made);
+            Console.WriteLine(a[2] + ": " + all.Count + " animations, " + all[n].Name + (s.Note.Length > 0 ? " (" + s.Note + ")" : "") + ", read in " + watch.ElapsedMilliseconds + " ms, follows " + s.Follows + ", by game " + s.ByGame + ", made " + s.Made);
             var centre = new double[3];
             double far = 105;
             if (s.Group == "weapons" && s.View == 2)

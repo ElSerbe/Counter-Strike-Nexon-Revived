@@ -857,5 +857,16 @@
  "{0} isn't in your game: choose another accessory.": "{0} はゲーム内にありません。別のアクセサリーを選んでください。",
  "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "ここにゲームのアクセサリーが付きます。合うまで動かしてください。同じ場所のアクセサリーはすべて同じだけ動きます。右ボタン：移動。ホイール：拡大・縮小。",
  "Where it wears hats, bags and other accessories": "帽子やバッグなどのアクセサリーの位置",
- "Place them in the 3D view...": "3D ビューで配置..."
+ "Place them in the 3D view...": "3D ビューで配置...",
+ "Its hands in first person": "一人称視点の手",
+ "Save the ones of its model, to retouch...": "モデルから作った手を保存して手直しする...",
+ "The ones of the model": "モデルの手",
+ "Those of whoever carries it": "持っている人の手",
+ "The arms of its model can't be told apart.": "モデルの腕を判別できません。",
+ "The game's hands: chosen so.": "ゲームの手：そのように選択されています。",
+ "With the hands of whoever carries it.": "持っている人の手で表示しています。",
+ "Its hands with a weapon, with the picture of the mod.": "武器を持った手（MODの画像を使用）。",
+ "Its hands with a weapon, made from its model.": "武器を持った手（モデルから作成）。",
+ "The game's hands: the arms of its model can't be told apart.": "ゲームの手：モデルの腕を判別できません。",
+ "Empty: they're made from its model.": "空欄：モデルから作成されます。"
 }

@@ -858,5 +858,16 @@
  "{0} isn't in your game: choose another accessory.": "{0} không có trong game của bạn: hãy chọn phụ kiện khác.",
  "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Đây là nơi nhân vật của bạn đeo phụ kiện của game. Di chuyển phụ kiện này cho đến khi vừa: mọi phụ kiện ở vị trí đó đều di chuyển theo. Nút phải: di chuyển. Con lăn: gần hoặc xa hơn.",
  "Where it wears hats, bags and other accessories": "Vị trí đeo mũ, túi và phụ kiện khác",
- "Place them in the 3D view...": "Đặt chúng trong khung nhìn 3D..."
+ "Place them in the 3D view...": "Đặt chúng trong khung nhìn 3D...",
+ "Its hands in first person": "Tay của nhân vật ở góc nhìn thứ nhất",
+ "Save the ones of its model, to retouch...": "Lưu tay lấy từ mô hình để chỉnh sửa...",
+ "The ones of the model": "Tay của mô hình",
+ "Those of whoever carries it": "Tay của người cầm",
+ "The arms of its model can't be told apart.": "Không nhận ra được cánh tay của mô hình.",
+ "The game's hands: chosen so.": "Tay của trò chơi: đã chọn như vậy.",
+ "With the hands of whoever carries it.": "Với tay của người cầm.",
+ "Its hands with a weapon, with the picture of the mod.": "Tay của nhân vật cầm vũ khí, với hình của mod.",
+ "Its hands with a weapon, made from its model.": "Tay của nhân vật cầm vũ khí, tạo từ mô hình.",
+ "The game's hands: the arms of its model can't be told apart.": "Tay của trò chơi: không nhận ra được cánh tay của mô hình.",
+ "Empty: they're made from its model.": "Để trống: tạo từ mô hình."
 }

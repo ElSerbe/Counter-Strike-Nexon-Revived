@@ -858,5 +858,16 @@
  "{0} isn't in your game: choose another accessory.": "{0}이(가) 게임에 없습니다. 다른 액세서리를 선택하세요.",
  "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "캐릭터가 게임의 액세서리를 착용하는 위치입니다. 맞을 때까지 움직이세요. 같은 부위의 액세서리는 모두 똑같이 움직입니다. 오른쪽 버튼: 이동. 휠: 확대/축소.",
  "Where it wears hats, bags and other accessories": "모자, 가방 등 액세서리의 위치",
- "Place them in the 3D view...": "3D 보기에서 배치..."
+ "Place them in the 3D view...": "3D 보기에서 배치...",
+ "Its hands in first person": "1인칭 시점의 손",
+ "Save the ones of its model, to retouch...": "모델에서 만든 손을 저장해 다듬기...",
+ "The ones of the model": "모델의 손",
+ "Those of whoever carries it": "들고 있는 사람의 손",
+ "The arms of its model can't be told apart.": "모델의 팔을 구분할 수 없습니다.",
+ "The game's hands: chosen so.": "게임의 손: 그렇게 선택되어 있습니다.",
+ "With the hands of whoever carries it.": "들고 있는 사람의 손으로 표시합니다.",
+ "Its hands with a weapon, with the picture of the mod.": "무기를 든 손, 모드의 그림을 사용합니다.",
+ "Its hands with a weapon, made from its model.": "무기를 든 손, 모델에서 만들었습니다.",
+ "The game's hands: the arms of its model can't be told apart.": "게임의 손: 모델의 팔을 구분할 수 없습니다.",
+ "Empty: they're made from its model.": "비워 두면 모델에서 만듭니다."
 }

@@ -17,22 +17,23 @@ namespace CsnzLauncher
     {
         public sealed class Bone { public string Name; public int Parent; public float[] Value = new float[6], Scale = new float[6]; }
         public sealed class Sequence { public string Name; public float Fps; public bool Loops; public int Frames, Blends, Anim, Group; }
-        public sealed class Texture { public string Name; public bool Masked, Additive, Chrome; public int W, H; public byte[] Rgba; public uint Id; public bool Apart; } // Apart: its picture is another file, models/texture/<name>
+        public sealed class Texture { public string Name; public bool Masked, Additive, Chrome; public int W, H; public byte[] Rgba; public uint Id; public bool Apart; public void Set(Bitmap b) { W = b.Width; H = b.Height; Rgba = Bytes(b); } } // Apart: its picture is another file, models/texture/<name>
         public sealed class Mesh { public Texture Texture; public int[] Vertex, Normal; public float[] St; } // three to a triangle
         sealed class Part { public float[] V, N; public byte[] Vb, Nb; public List<Mesh> Meshes = new List<Mesh>(); }
 
         public readonly List<Bone> Bones = new List<Bone>();
         public readonly List<Sequence> Sequences = new List<Sequence>();
         public readonly List<Texture> Textures = new List<Texture>();
+        public readonly byte[] File, TextureFile; // as they were made, not ciphered. The same one when the textures are inside
         readonly List<Part> parts = new List<Part>();
         readonly byte[][] groups;
 
         const int MaxTriangles = 400000;
 
-        // more: the bytes of "T", "01", "02"..., or null
-        public StudioModel(byte[] file, Func<string, byte[]> more)
+        // more: the bytes of "T", "01", "02"..., or null. body: which model of each part, as the game says it (1: a woman's hands)
+        public StudioModel(byte[] file, Func<string, byte[]> more, int body = 0)
         {
-            var b = Read(file);
+            var b = File = Read(file);
             byte[] Other(string with)
             {
                 var o = more?.Invoke(with);
@@ -76,6 +77,7 @@ namespace CsnzLauncher
                 if (t != null)
                     t = Read(t);
             }
+            TextureFile = t ?? b;
             var white = new Texture { Name = "", W = 1, H = 1, Rgba = new byte[] { 160, 160, 160, 255 } };
             for (int i = 0, n = t == null ? 0 : BitConverter.ToInt32(t, 180); i < n && i < 512; i++)
             {
@@ -112,7 +114,7 @@ namespace CsnzLauncher
                 int o = I(208) + 76 * i;
                 if (I(o + 64) < 1)
                     continue;
-                int m = I(o + 72), nv = Count(m + 80, 65536), nn = Count(m + 92, 65536); // (the first of each part, as the game shows them)
+                int m = I(o + 72) + 112 * (body / Math.Max(1, I(o + 68)) % I(o + 64)), nv = Count(m + 80, 65536), nn = Count(m + 92, 65536);
                 var p = new Part { V = new float[3 * nv], N = new float[3 * nn], Vb = new byte[nv], Nb = new byte[nn] };
                 Buffer.BlockCopy(b, I(m + 84), p.Vb, 0, nv);
                 Buffer.BlockCopy(b, I(m + 88), p.V, 0, 12 * nv);
@@ -174,17 +176,18 @@ namespace CsnzLauncher
             var to = Textures[i];
             using (with)
             using (var b = new Bitmap(with, Math.Min(2048, with.Width), Math.Min(2048, with.Height)))
-            {
-                var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
-                var px = new byte[b.Width * b.Height * 4];
-                Marshal.Copy(d.Scan0, px, 0, px.Length);
-                b.UnlockBits(d);
-                for (int k = 0; k < px.Length; k += 4)
-                    (px[k], px[k + 2]) = (px[k + 2], px[k]);
-                to.Rgba = px;
-                to.W = b.Width;
-                to.H = b.Height;
-            }
+                to.Set(b);
+        }
+
+        static byte[] Bytes(Bitmap b)
+        {
+            var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, PixelFormat.Format32bppArgb);
+            var px = new byte[b.Width * b.Height * 4];
+            Marshal.Copy(d.Scan0, px, 0, px.Length);
+            b.UnlockBits(d);
+            for (int k = 0; k < px.Length; k += 4)
+                (px[k], px[k + 2]) = (px[k + 2], px[k]);
+            return px;
         }
 
         // the pictures that are files of their own; null: it isn't there
@@ -340,6 +343,9 @@ namespace CsnzLauncher
             }
             return r;
         }
+
+        // what each part of it is made of, as the bones have it (HandBake.cs)
+        internal IEnumerable<(float[] V, float[] N, byte[] Vb, byte[] Nb, List<Mesh> Meshes)> Skin => parts.Select(p => (p.V, p.N, p.Vb, p.Nb, p.Meshes));
 
         // the triangles, ready to draw: x y z, normal, s t for each corner
         public IEnumerable<(Texture Texture, float[] Data)> Triangles(float[][] world)

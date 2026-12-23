@@ -78,6 +78,7 @@ namespace CsnzLauncher
             i.View = Slash(Str(d, "viewModel", 120));
             i.Player = Slash(Str(d, "playerModel", 120));
             i.World = Slash(Str(d, "worldModel", 120));
+            i.OwnHands = OwnHands(Str(d, "hands", 10));
             var id = Str(d, "id", 60);
             i.ViewPicture = PictureFile(m, id, Str(d, "viewTexture", 160), log);
             i.PlayerPicture = PictureFile(m, id, Str(d, "playerTexture", 160), log);

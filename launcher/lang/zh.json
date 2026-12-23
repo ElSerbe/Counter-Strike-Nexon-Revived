@@ -861,5 +861,16 @@
  "{0} isn't in your game: choose another accessory.": "你的游戏中没有 {0}：请选择其他配饰。",
  "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "你的角色会在这里佩戴游戏的配饰。移动它直到合适：该部位的所有配饰都会同样移动。右键：移动。滚轮：拉近或拉远。",
  "Where it wears hats, bags and other accessories": "帽子、背包和其他配饰的佩戴位置",
- "Place them in the 3D view...": "在 3D 视图中放置..."
+ "Place them in the 3D view...": "在 3D 视图中放置...",
+ "Its hands in first person": "第一人称下的手",
+ "Save the ones of its model, to retouch...": "保存由模型生成的手，用于修改...",
+ "The ones of the model": "模型自带的手",
+ "Those of whoever carries it": "持有者的手",
+ "The arms of its model can't be told apart.": "无法识别模型的手臂。",
+ "The game's hands: chosen so.": "使用游戏的手：已如此选择。",
+ "With the hands of whoever carries it.": "使用持有者的手。",
+ "Its hands with a weapon, with the picture of the mod.": "持武器时的手，使用模组的图片。",
+ "Its hands with a weapon, made from its model.": "持武器时的手，由模型生成。",
+ "The game's hands: the arms of its model can't be told apart.": "使用游戏的手：无法识别模型的手臂。",
+ "Empty: they're made from its model.": "留空：由模型生成。"
 }

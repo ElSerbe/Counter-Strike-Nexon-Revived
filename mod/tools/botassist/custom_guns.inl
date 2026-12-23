@@ -327,7 +327,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.refill = CgNum(s, "refill", 0, 0, 60);
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
     g.price = (int)CgNum(s, "price", 0, 0, 16000);
-    g.endless = CsFlag(*s, "endlessInScenario", false);
+    g.endless = s && CsFlag(*s, "endlessInScenario", false); // (a grenade may have no "gun")
     g.reserveOwn = !strcmp(g_cgCarriers[carrier].name, "buffak") ? 270 : 0;
     g.reserve = g.reserveOwn || carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
     if (const Jv* scope = w.get("scopeShot"))

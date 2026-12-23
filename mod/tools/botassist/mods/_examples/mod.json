@@ -16,6 +16,8 @@
   //   "balancedDamage"   the same, in rooms with the weapon balance option on. Without it, the balance works it out
   // In a "shot" they are damage, like "damage" itself. In "gun" they multiply the damage. The laser and the rocket have them.
 
+  // Hands: a weapon is held by the hands of whoever carries it, whatever arms its model brings. "hands": "own" keeps the model's.
+
   "weapons": [
     // A laser pistol: a straight beam at once, through up to 2 enemies
     {
@@ -155,6 +157,7 @@
   // Scenario, [first, most] or only the most. Its pictures ("icon", "classPicture" when choosing a class, "portrait" in the match) are
   // taken of its model by the launcher, or by you: Edit details > Take pictures... "voices": its own sounds for each moment (these are the game's; yours go in the
   // mod's sound/ folder), and the rest sound as "voicesOf"
+  // Its hands in first person are made from its model too. "handTexture": a picture of yours, or "none" for the game's
   "characters": [
     {
       "id": "ex_joker_m", "name": "Joker", "model": "models/player/joker/joker.mdl", "team": "t",
