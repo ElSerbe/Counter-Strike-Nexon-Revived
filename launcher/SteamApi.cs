@@ -252,6 +252,12 @@ namespace CsnzLauncher
                     File.Copy(Kept, inGame, true);
                     log("Online play is on: the game's steam_api.dll is Valve's again.");
                 }
+                else if (steamInstall && !File.Exists(inGame) && IsValves(Kept))
+                {
+                    // (an antivirus took the emulator's away)
+                    File.Copy(Kept, inGame, true);
+                    log("The game's steam_api.dll was gone: Valve's is back.");
+                }
             }
             catch (Exception ex)
             {

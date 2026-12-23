@@ -567,10 +567,47 @@ namespace CsnzLauncher
                    File.Exists(Path.Combine(bin, Path.ChangeExtension(x.dst.Replace('/', '\\'), ".nav")));
         }
 
+        // the game's own files that the mod changes and aren't there any more: a changed file loses its maker's signature, and an
+        // antivirus may take it away (#307). The launcher said Steam had updated the game, and to look for an update of the mod
+        public static List<string> Gone(string game)
+        {
+            if (!File.Exists(Paths.PatchList))
+                return new List<string>();
+            var bin = Path.Combine(game, "Bin");
+            return PatchList.Load().patches.Select(p => p.file).Distinct(StringComparer.OrdinalIgnoreCase)
+                .Where(f => !File.Exists(Path.Combine(bin, f))).ToList();
+        }
+
+        // the backup has that file as the game had it, for this version of the mod
+        public static bool HasCopy(string file)
+        {
+            var path = Path.Combine(Paths.BackupBin, file);
+            if (!File.Exists(path))
+                return false;
+            using (var f = File.OpenRead(path))
+                return PatchList.Load().patches.Where(p => p.file.Equals(file, StringComparison.OrdinalIgnoreCase)).All(p => Check(f, p) == State.Original);
+        }
+
+        // back from the backup, as the game had them: the next Play changes them again
+        public static void PutBack(string game, IEnumerable<string> files, Logger log)
+        {
+            foreach (var file in files)
+            {
+                var dst = Path.Combine(game, "Bin", file);
+                Directory.CreateDirectory(Path.GetDirectoryName(dst));
+                File.Copy(Path.Combine(Paths.BackupBin, file), dst, true);
+                log($"  put back {file}");
+            }
+        }
+
         public static void Apply(string game, Logger log)
         {
             var bin = Path.Combine(game, "Bin");
             var list = PatchList.Load();
+            var gone = Gone(game);
+            if (gone.Count > 0)
+                throw new Exception("These game files aren't there any more: " + string.Join(", ", gone) +
+                    ".\nAn antivirus probably removed them. Play offers to put them back; or use Steam's \"Verify integrity of game files\".");
             var states = Survey(bin, list);
             var bad = states.Where(kv => kv.Value.Contains(State.Different)).Select(kv => kv.Key).ToList();
             if (bad.Count > 0)
@@ -630,6 +667,12 @@ namespace CsnzLauncher
                 if (kv.Value.All(s => s == State.Original))
                     continue; // untouched already
                 var b = Path.Combine(Paths.BackupBin, file);
+                if (!File.Exists(Path.Combine(bin, file)) && HasCopy(file))
+                {
+                    File.Copy(b, Path.Combine(bin, file)); // (an antivirus took it away)
+                    log($"  put back {file}");
+                    continue;
+                }
                 if (!kv.Value.Contains(State.Patched) && !kv.Value.Contains(State.Outdated))
                 {
                     // not our bytes: Steam changed this file since the mod's release, an old backup would only break it

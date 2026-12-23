@@ -822,5 +822,22 @@
  "Extra content": "追加コンテンツ",
  "All the extra content is here. Check its files, and download again the damaged ones?": "追加コンテンツはすべて揃っています。ファイルを確認して、壊れているものをもう一度ダウンロードしますか？",
  "All the extra content is here. It's in the game from the next Play.": "追加コンテンツはすべて揃っています。次のプレイからゲームで使えます。",
- "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "追加コンテンツの一部をダウンロードできませんでした。理由はランチャーのログにあります。なくてもゲームは動き、ダウンロードできた分は残っています。あとでもう一度お試しください。"
+ "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "追加コンテンツの一部をダウンロードできませんでした。理由はランチャーのログにあります。なくてもゲームは動き、ダウンロードできた分は残っています。あとでもう一度お試しください。",
+ "Your antivirus removed part of the game": "ウイルス対策ソフトがゲームの一部を削除しました",
+ "YOUR ANTIVIRUS REMOVED PART OF THE GAME": "ウイルス対策ソフトがゲームの一部を削除しました",
+ "These files of the game aren't there any more. The mod changes them, and an antivirus may take a changed file for a virus:": "次のゲームファイルがなくなっています。MODが変更するファイルのため、ウイルス対策ソフトがウイルスと誤認することがあります：",
+ "The launcher keeps a copy of them from before the mod changed them. First add the folders below as exceptions, so it doesn't happen again, then put them back.": "ランチャーには、MODが変更する前のコピーがあります。再発を防ぐため、先に下のフォルダーを除外に追加してから、元に戻してください。",
+ "The launcher has no copy of all of them. Add the folders below as exceptions, then get them back with Steam: the game's Properties > Installed Files > Verify integrity of game files. Without Steam, restore them from the antivirus' quarantine.": "一部のファイルのコピーがありません。下のフォルダーを除外に追加してから、Steamで復元してください：ゲームのプロパティ > インストール済みファイル > ゲームファイルの整合性を確認。Steamがない場合は、ウイルス対策ソフトの隔離から復元してください。",
+ "Put them back": "元に戻す",
+ "The antivirus removed them again. Add the game's Bin folder as an exception in your antivirus (the window before shows it), then press Play.": "ウイルス対策ソフトがもう一度削除しました。ゲームのBinフォルダーを除外に追加し（前の画面に表示されています）、プレイを押してください。",
+ "Game: some of its files are gone (an antivirus?)": "ゲーム：一部のファイルがありません（ウイルス対策ソフト？）",
+ "These files of the mod aren't there any more (an antivirus usually moves them to its quarantine):": "次のMODファイルがなくなっています（ウイルス対策ソフトは通常、隔離に移します）：",
+ "Restore them from the antivirus' quarantine (or download the mod again below), then add the folders below as exceptions so it doesn't happen again.": "ウイルス対策ソフトの隔離から復元するか、下からMODをもう一度ダウンロードし、再発を防ぐため下のフォルダーを除外に追加してください。",
+ "Some antivirus programs, Microsoft Defender among them, may warn about this launcher or the mod's programs. It's a false alarm: the programs are new, they aren't signed with a paid certificate and few people have downloaded them yet, so the antivirus guesses (Defender's \"Wacatac.B!ml\" means a machine-learning guess, not a known virus). Everything is open source and built from the code on GitHub.": "Microsoft Defenderなど一部のウイルス対策ソフトが、このランチャーやMODのプログラムに警告を出すことがあります。これは誤検知です。プログラムが新しく、有料の証明書で署名されておらず、ダウンロードした人もまだ少ないため、推測で判定されています（Defenderの「Wacatac.B!ml」は機械学習による推測で、既知のウイルスではありません）。すべてオープンソースで、GitHubのコードからビルドしています。",
+ "What each program does:\n  •  the launcher: downloads the mod from GitHub, patches your game (keeping a backup of every file) and adds the hosts block, the only step that asks for administrator rights\n  •  botassist.asi: the bots' AI, loaded by the game\n  •  CSNZ_Server.exe: the local server;  CSNZ-SteamBridge.exe: Online play through Steam\n  •  nartool.exe: reads the item pictures out of your game's own files": "各プログラムの役割：\n  •  ランチャー：GitHubからMODをダウンロードし、ゲームにパッチを当て（すべてのファイルのバックアップを保存）、hostsの項目を追加します。管理者権限が必要なのはこの手順だけです\n  •  botassist.asi：ボットのAI。ゲームが読み込みます\n  •  CSNZ_Server.exe：ローカルサーバー。CSNZ-SteamBridge.exe：Steam経由のオンラインプレイ\n  •  nartool.exe：ゲームのファイルからアイテムの画像を読み取ります",
+ "If your antivirus blocks or removes one of them, add these two folders as exceptions (in Windows Security: Virus & threat protection settings > Exclusions > Add an exclusion > Folder). There's no need to turn the antivirus off.": "ウイルス対策ソフトがブロックまたは削除した場合は、次の2つのフォルダーを除外に追加してください（Windows セキュリティ：ウイルスと脅威の防止の設定 > 除外 > 除外の追加 > フォルダー）。ウイルス対策ソフトをオフにする必要はありません。",
+ "The mod's folder": "MODのフォルダー",
+ "The game's Bin": "ゲームのBin",
+ "(not found yet)": "（まだ見つかりません）",
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "このランチャーのSHA-256：{0}（誰かがこのバージョンをスキャンするまで、VirusTotalには「見つかりません」と表示されます）。"
 }

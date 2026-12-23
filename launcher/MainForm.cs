@@ -687,6 +687,10 @@ namespace CsnzLauncher
                     gameState.Text = Lang.T("Game: partly patched");
                     gameState.ForeColor = Theme.Warn;
                     break;
+                case Patcher.GameState.Mismatch when Patcher.Gone(settings.GamePath).Count > 0:
+                    gameState.Text = Lang.T("Game: some of its files are gone (an antivirus?)");
+                    gameState.ForeColor = Theme.Bad;
+                    break;
                 default:
                     gameState.Text = Lang.T("Game: doesn't match this mod (Steam updated it?)");
                     gameState.ForeColor = Theme.Bad;
@@ -1390,7 +1394,35 @@ namespace CsnzLauncher
         // ------------------------------------------------------------ antivirus
         // The explanation (first start, More), or, when an antivirus took some of the mod's programs away, the same
         // window with them listed and a "Download the mod again". True when nothing is missing (any more).
-        async Task<bool> CheckRemoved()
+        async Task<bool> CheckRemoved() => await CheckRemovedMod() && await CheckRemovedGame();
+
+        // the same with the game's own files that the mod changes: back from the launcher's copies
+        async Task<bool> CheckRemovedGame()
+        {
+            var game = settings.GamePath;
+            if (!GameLocator.IsGame(game) || Runner.GameRunning())
+                return true;
+            var gone = Patcher.Gone(game);
+            if (gone.Count == 0)
+                return true;
+            Log("Missing from the game (an antivirus removed them?): " + string.Join(", ", gone));
+            DialogResult answer;
+            using (var f = new AntivirusForm(gone.Select(g => "Bin\\" + g).ToArray(), game, gone.All(Patcher.HasCopy), true))
+                answer = f.ShowDialog(this);
+            if (answer != DialogResult.Retry)
+                return false;
+            if (!await Run("Putting the game's files back", () => { Patcher.PutBack(game, gone, Log); System.Threading.Thread.Sleep(1500); }))
+                return false;
+            gone = Patcher.Gone(game);
+            if (gone.Count == 0)
+                return true;
+            Log("Still missing after putting them back: " + string.Join(", ", gone));
+            DarkBox.Show(this, Lang.T("The antivirus removed them again. Add the game's Bin folder as an exception in your antivirus (the window before shows it), then press Play."),
+                         Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return false;
+        }
+
+        async Task<bool> CheckRemovedMod()
         {
             var missing = Antivirus.Missing();
             if (missing.Length == 0)
@@ -1963,6 +1995,16 @@ namespace CsnzLauncher
                 if (nc > 0 && nc + 1 < args.Length)
                     // --new-content <game> [zh|ko]: what Play does for Nexon's last updates and the voices
                     NewContent.Ensure(args[nc + 1], nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
+                int pg = Array.IndexOf(args, "--put-back");
+                if (pg > 0 && pg + 1 < args.Length)
+                {
+                    // --put-back <game>: the game's changed files that are gone, and back from the launcher's copies
+                    var gone = Patcher.Gone(args[pg + 1]);
+                    lines.Add("gone: " + string.Join(", ", gone.Select(g => g + (Patcher.HasCopy(g) ? "" : " (no copy)"))) + "; " + Patcher.Check(args[pg + 1]));
+                    try { Patcher.Apply(args[pg + 1], l => lines.Add(l)); } catch (Exception ex) { lines.Add("patching said: " + ex.Message); }
+                    Patcher.PutBack(args[pg + 1], gone.Where(Patcher.HasCopy), l => lines.Add(l));
+                    lines.Add("gone now: " + string.Join(", ", Patcher.Gone(args[pg + 1])) + "; " + Patcher.Check(args[pg + 1]));
+                }
                 int ow = Array.IndexOf(args, "--account-has-game");
                 if (ow > 0 && ow + 1 < args.Length)
                 {
@@ -2039,9 +2081,10 @@ namespace CsnzLauncher
             if (pa >= 0)
             {
                 // the antivirus window; "removed" after it: as when files were quarantined
-                var missing = args.Contains("removed") ? new[] { "botassist.asi", "nartool.exe" } : null;
+                bool ofGame = args.Contains("game"), noCopy = args.Contains("nocopy");
+                var missing = ofGame ? new[] { @"Bin\hw.dll", @"Bin\GameUI.dll" } : args.Contains("removed") ? new[] { "botassist.asi", "nartool.exe" } : null;
                 var png = args.FirstOrDefault(a => a.EndsWith(".png", StringComparison.OrdinalIgnoreCase));
-                using (var f = new AntivirusForm(missing, Settings.Load().GamePath, missing != null) { StartPosition = FormStartPosition.CenterScreen, ShowInTaskbar = true })
+                using (var f = new AntivirusForm(missing, Settings.Load().GamePath, missing != null && !noCopy, ofGame) { StartPosition = FormStartPosition.CenterScreen, ShowInTaskbar = true })
                 {
                     if (png == null)
                     {

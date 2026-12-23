@@ -50,13 +50,14 @@ namespace CsnzLauncher
     {
         const int W = 600, Pad = 18;
 
-        // missing: the programs an antivirus took away (null: the first start's explanation); offerDownload: the mod can
-        // be downloaded again (the latest release isn't older than the installed one)
-        public AntivirusForm(string[] missing, string gamePath, bool offerDownload)
+        // missing: the programs an antivirus took away (null: the first start's explanation); offer: the mod can be downloaded
+        // again (the latest release isn't older than the installed one). ofGame: files of the game itself, changed by the mod;
+        // offer: the launcher has a copy of every one
+        public AntivirusForm(string[] missing, string gamePath, bool offer, bool ofGame = false)
         {
             Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             bool removed = missing != null && missing.Length > 0;
-            Text = removed ? "Your antivirus removed part of the mod" : "About antivirus warnings";
+            Text = Lang.T(!removed ? "About antivirus warnings" : ofGame ? "Your antivirus removed part of the game" : "Your antivirus removed part of the mod");
             FormBorderStyle = FormBorderStyle.FixedDialog;
             StartPosition = FormStartPosition.CenterParent;
             MinimizeBox = MaximizeBox = false;
@@ -68,6 +69,7 @@ namespace CsnzLauncher
             int y = 10;
             Label Add(string text, Font font = null, Color? color = null, int gap = 8)
             {
+                text = Lang.T(text); // (before it's measured)
                 var l = new Label { Text = text, AutoSize = false, Font = font ?? Font, ForeColor = color ?? Theme.Text, UseMnemonic = false };
                 var h = TextRenderer.MeasureText(text, l.Font, new Size(W - 2 * Pad, int.MaxValue), TextFormatFlags.WordBreak).Height + 2;
                 l.SetBounds(Pad, y, W - 2 * Pad, h);
@@ -76,11 +78,21 @@ namespace CsnzLauncher
                 return l;
             }
 
-            Add(removed ? "YOUR ANTIVIRUS REMOVED PART OF THE MOD" : "IS THIS SAFE? ABOUT ANTIVIRUS WARNINGS", Theme.Display(22), Theme.Accent, 6);
-            if (removed)
+            Add(!removed ? "IS THIS SAFE? ABOUT ANTIVIRUS WARNINGS" : ofGame ? "YOUR ANTIVIRUS REMOVED PART OF THE GAME" :
+                "YOUR ANTIVIRUS REMOVED PART OF THE MOD", Theme.Display(22), Theme.Accent, 6);
+            if (removed && ofGame)
             {
-                Add("These files of the mod aren't there any more (an antivirus usually moves them to its quarantine):\n   " +
-                    string.Join("\n   ", missing), color: Theme.Warn);
+                Add("These files of the game aren't there any more. The mod changes them, and an antivirus may take a changed file for a virus:");
+                Add("   " + string.Join("\n   ", missing), color: Theme.Warn);
+                Add(offer ? "The launcher keeps a copy of them from before the mod changed them. First add the folders below as exceptions, so it " +
+                            "doesn't happen again, then put them back." :
+                    "The launcher has no copy of all of them. Add the folders below as exceptions, then get them back with Steam: the game's " +
+                    "Properties > Installed Files > Verify integrity of game files. Without Steam, restore them from the antivirus' quarantine.");
+            }
+            else if (removed)
+            {
+                Add("These files of the mod aren't there any more (an antivirus usually moves them to its quarantine):");
+                Add("   " + string.Join("\n   ", missing), color: Theme.Warn);
                 Add("Restore them from the antivirus' quarantine (or download the mod again below), then add the folders below as " +
                     "exceptions so it doesn't happen again.");
             }
@@ -101,11 +113,11 @@ namespace CsnzLauncher
             {
                 var l = new Label { Text = label, AutoSize = false, ForeColor = Theme.Muted };
                 l.SetBounds(Pad, y + 5, 118, 22);
-                var box = new TextBox { ReadOnly = true, TabStop = false, Text = path ?? "(not found yet)" };
+                var box = new TextBox { ReadOnly = true, TabStop = false, Text = path ?? Lang.T("(not found yet)") };
                 Theme.Dark(box);
-                box.SetBounds(Pad + 120, y + 2, W - 2 * Pad - 120 - 78, 26);
+                box.SetBounds(Pad + 120, y + 2, W - 2 * Pad - 120 - 118, 26);
                 var copy = new FlatButton { Text = "Copy", Enabled = path != null };
-                copy.SetBounds(W - Pad - 70, y, 70, 30);
+                copy.SetBounds(W - Pad - 110, y, 110, 30);
                 copy.Click += (s, e) => { try { Clipboard.SetText(path); copy.Text = Lang.T("Copied"); } catch { } };
                 Controls.AddRange(new Control[] { l, box, copy });
                 y += 38;
@@ -116,28 +128,35 @@ namespace CsnzLauncher
 
             var sha = Antivirus.LauncherSha256();
             var security = new FlatButton { Text = "Open Windows Security" };
-            security.SetBounds(Pad, y, 180, 34);
             security.Click += (s, e) => Open("windowsdefender://threatsettings");
             var vt = new FlatButton { Text = "This launcher on VirusTotal", Enabled = sha != null };
-            vt.SetBounds(security.Right + 10, y, 200, 34);
             vt.Click += (s, e) => Open("https://www.virustotal.com/gui/file/" + sha);
             var code = new FlatButton { Text = "Source code" };
-            code.SetBounds(vt.Right + 10, y, W - Pad - vt.Right - 10, 34);
             code.Click += (s, e) => Open(GitHub.PageUrl);
-            Controls.AddRange(new Control[] { security, vt, code });
+            // the row shared out by their texts' widths, in the launcher's language
+            var row = new[] { security, vt, code };
+            var wide = row.Select(b => TextRenderer.MeasureText(Lang.T(b.Text).ToUpperInvariant(), b.Font).Width + 24).ToArray();
+            int free = W - 2 * Pad - 10 * (row.Length - 1) - wide.Sum(), x = Pad;
+            for (int i = 0; i < row.Length; i++)
+            {
+                int w = i == row.Length - 1 ? W - Pad - x : wide[i] + free / row.Length;
+                row[i].SetBounds(x, y, w, 34);
+                x += w + 10;
+            }
+            Controls.AddRange(row);
             y += 42;
             if (sha != null)
-                Add("This launcher's SHA-256: " + sha + " (VirusTotal says \"not found\" until someone has scanned this version).",
+                Add(Lang.F("This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).", sha),
                     Theme.UiFont(11), Theme.Muted);
 
             y += 4;
-            var ok = new FlatButton { Text = removed ? "Close" : "Got it", Primary = !removed || !offerDownload, DialogResult = DialogResult.OK };
+            var ok = new FlatButton { Text = removed ? "Close" : "Got it", Primary = !removed || !offer, DialogResult = DialogResult.OK };
             ok.SetBounds(W - Pad - 110, y, 110, 36);
             Controls.Add(ok);
             AcceptButton = CancelButton = ok;
-            if (removed && offerDownload)
+            if (removed && offer)
             {
-                var again = new FlatButton { Text = "Download the mod again", Primary = true, DialogResult = DialogResult.Retry };
+                var again = new FlatButton { Text = ofGame ? "Put them back" : "Download the mod again", Primary = true, DialogResult = DialogResult.Retry };
                 again.SetBounds(ok.Left - 10 - 210, y, 210, 36);
                 Controls.Add(again);
                 AcceptButton = again;

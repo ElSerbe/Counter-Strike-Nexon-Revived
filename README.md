@@ -442,6 +442,9 @@ There's no need to turn your antivirus off. If it stops one of them:
    Windows Security and opens this launcher's VirusTotal page (by its SHA-256, nothing is uploaded).
 3. Tell us which antivirus and which file: we report them as false positives to the vendor.
 
+It may also take one of the game's own files that the mod changes (`hw.dll`, `GameUI.dll`...). The launcher notices when
+it starts and with **Play**, and puts them back from the copy it made before changing them.
+
 ### Reporting a problem
 
 Something doesn't work? In the launcher: **Logs > Report a problem on GitHub...** (also in **More**). It opens the
