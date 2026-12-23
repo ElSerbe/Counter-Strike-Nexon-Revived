@@ -86,6 +86,7 @@ namespace CsnzLauncher
             public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
             public int Weapon;       // the game's weapon it's for
             public string HandPicture; // a character's hands (ModHands.cs)
+            public object Places;      // and where it wears the game's accessories
             public bool Woman;
             public readonly int[] Levels = new int[5]; // a character's most of health, damage, speed, armor and ammunition in the scenarios, 0: its class's
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -97,6 +98,15 @@ namespace CsnzLauncher
         static IEnumerable<Dictionary<string, object>> Entries(Mod m, string key) =>
             m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable l && !(all is string)
                 ? l.OfType<Dictionary<string, object>>() : Enumerable.Empty<Dictionary<string, object>>();
+
+        // where the mods' characters wear the game's accessories (accessory_places.inl), by the name of their model
+        static Dictionary<string, object> WornPlaces(List<ItemInfo> items)
+        {
+            var r = new Dictionary<string, object>();
+            foreach (var i in items.Where(i => i.Kind == "character" && i.Places != null))
+                r[Path.GetFileNameWithoutExtension(i.Player).ToLowerInvariant()] = i.Places;
+            return r;
+        }
 
         static bool Is(Dictionary<string, object> d, string key, bool value) => d.TryGetValue(key, out var v) && v is bool b && b == value;
 
@@ -166,7 +176,7 @@ namespace CsnzLauncher
             // a match only by the class (#272)
             var bodies = new Dictionary<string, int[]>
             {
-                { "t", new[] { 42, 40, 41, 43, 44 } }, { "ct", new[] { 51, 49, 50, 52, 53 } }, // Leet..., GIGN...
+                { "t", new[] { 41, 40, 43, 44, 42 } }, { "ct", new[] { 51, 49, 50, 53, 52 } }, // Terror..., GIGN... (last, the two on which the game makes some hats 4 and 5 times bigger)
                 { "t female", new[] { 155, 153, 154, 433 } }, { "ct female", new[] { 151, 152, 419 } }, // Yuri..., Natasha...
             };
             var given = bodies.Keys.ToDictionary(k => k, k => 0);
@@ -211,6 +221,8 @@ namespace CsnzLauncher
                         HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
                         ClassPicture = PictureFile(m, Str(d, "id", 60), Str(d, "classPicture", 160), log), Portrait = PictureFile(m, Str(d, "id", 60), Str(d, "portrait", 160), log)
                     };
+                    if (d.TryGetValue("places", out var places) && places is Dictionary<string, object>)
+                        who.Places = places;
                     if (d.TryGetValue("scenario", out var levels) && levels is Dictionary<string, object> of)
                         for (int k = 0; k < 5; k++)
                             if (of.TryGetValue(LevelNames[k], out var most))
@@ -409,7 +421,7 @@ namespace CsnzLauncher
                 { "ownModel", (i.Player.Length > 0 ? files.ContainsKey(i.Player) : i.Hands != null) }, // (nobody else's: a guest knows the weapon by it)
             }).ToList();
             files["csnzmods/items.json"] = new Item
-            { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list } })) };
+            { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list }, { "places", WornPlaces(items) } })) };
             log("Mods: " + items.Count + " items for the inventory.");
         }
 

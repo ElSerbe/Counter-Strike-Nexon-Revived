@@ -845,5 +845,21 @@
  "The mod's folder": "模组文件夹",
  "The game's Bin": "游戏的 Bin",
  "(not found yet)": "（尚未找到）",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "本启动器的 SHA-256：{0}（在有人扫描此版本之前，VirusTotal 会显示“未找到”）。"
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "本启动器的 SHA-256：{0}（在有人扫描此版本之前，VirusTotal 会显示“未找到”）。",
+ "Only the character": "仅角色",
+ "On the head": "头部",
+ "On the face": "脸部",
+ "On the back": "背部",
+ "On the hips": "腰部",
+ "On the left arm": "左臂",
+ "Bone": "骨骼",
+ "Accessory to try": "试戴的配饰",
+ "Its usual bone: {0}": "默认骨骼：{0}",
+ "Leaning back (degrees)": "向后倾斜（度）",
+ "Leaning to the right (degrees)": "向右倾斜（度）",
+ "Your character has no bone called {0}: choose another.": "你的角色没有名为 {0} 的骨骼：请选择其他骨骼。",
+ "{0} isn't in your game: choose another accessory.": "你的游戏中没有 {0}：请选择其他配饰。",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "你的角色会在这里佩戴游戏的配饰。移动它直到合适：该部位的所有配饰都会同样移动。右键：移动。滚轮：拉近或拉远。",
+ "Where it wears hats, bags and other accessories": "帽子、背包和其他配饰的佩戴位置",
+ "Place them in the 3D view...": "在 3D 视图中放置..."
 }

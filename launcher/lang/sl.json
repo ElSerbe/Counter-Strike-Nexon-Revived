@@ -845,5 +845,21 @@
  "The mod's folder": "Mapa moda",
  "The game's Bin": "Bin igre",
  "(not found yet)": "(še ni najdena)",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 tega zaganjalnika: {0} (VirusTotal piše »ni najdeno«, dokler nekdo ne pregleda te različice)."
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 tega zaganjalnika: {0} (VirusTotal piše »ni najdeno«, dokler nekdo ne pregleda te različice).",
+ "Only the character": "Samo lik",
+ "On the head": "Na glavi",
+ "On the face": "Na obrazu",
+ "On the back": "Na hrbtu",
+ "On the hips": "Na bokih",
+ "On the left arm": "Na levi roki",
+ "Bone": "Kost",
+ "Accessory to try": "Dodatek za preizkus",
+ "Its usual bone: {0}": "Običajna kost: {0}",
+ "Leaning back (degrees)": "Nagib nazaj (stopinje)",
+ "Leaning to the right (degrees)": "Nagib v desno (stopinje)",
+ "Your character has no bone called {0}: choose another.": "Tvoj lik nima kosti z imenom {0}: izberi drugo.",
+ "{0} isn't in your game: choose another accessory.": "{0} ni v tvoji igri: izberi drug dodatek.",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Tukaj tvoj lik nosi dodatke iz igre. Premikaj ga, dokler ne sede: vsi dodatki na tem mestu se premaknejo enako. Desni gumb: premikanje. Kolesce: bliže ali dlje.",
+ "Where it wears hats, bags and other accessories": "Kje nosi klobuke, torbe in druge dodatke",
+ "Place them in the 3D view...": "Namesti jih v 3D-pogledu..."
 }

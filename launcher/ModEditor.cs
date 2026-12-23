@@ -588,6 +588,11 @@ namespace CsnzLauncher
 
         void Character(Func<object[], object[]> P)
         {
+            Head("Where it wears hats, bags and other accessories");
+            var fit = new FlatButton { Text = Lang.T("Place them in the 3D view..."), Font = Theme.Display(15), Bounds = new Rectangle(Left + 210, top, 300, 28) };
+            fit.Click += (s, a) => { See(); seen?.ShowPlaces(); };
+            body.Controls.Add(fit);
+            top += 38;
             Head("Ability");
             var able = Classes().Where(c => Regex.IsMatch(c.Item1, @"^buffclass(19s\d|2[0-5]s\d|26s[12])(tr|ct)$")).ToList();
             var game = able.Where(c => !Regex.IsMatch(c.Item1, "^buffclass(19s|20s[23])")); // (those have the ones with a name)

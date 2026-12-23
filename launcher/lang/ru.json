@@ -844,5 +844,21 @@
  "The mod's folder": "Папка мода",
  "The game's Bin": "Bin игры",
  "(not found yet)": "(пока не найдена)",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 этого лаунчера: {0} (VirusTotal пишет «не найдено», пока кто-нибудь не проверит эту версию)."
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 этого лаунчера: {0} (VirusTotal пишет «не найдено», пока кто-нибудь не проверит эту версию).",
+ "Only the character": "Только персонаж",
+ "On the head": "На голове",
+ "On the face": "На лице",
+ "On the back": "На спине",
+ "On the hips": "На поясе",
+ "On the left arm": "На левой руке",
+ "Bone": "Кость",
+ "Accessory to try": "Аксессуар для примерки",
+ "Its usual bone: {0}": "Обычная кость: {0}",
+ "Leaning back (degrees)": "Наклон назад (градусы)",
+ "Leaning to the right (degrees)": "Наклон вправо (градусы)",
+ "Your character has no bone called {0}: choose another.": "У вашего персонажа нет кости {0}: выберите другую.",
+ "{0} isn't in your game: choose another accessory.": "{0} нет в вашей игре: выберите другой аксессуар.",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Здесь ваш персонаж носит аксессуары игры. Двигайте этот, пока он не сядет как надо: все аксессуары этого места сдвинутся так же. Правая кнопка: двигать. Колесо: ближе или дальше.",
+ "Where it wears hats, bags and other accessories": "Где носит шляпы, сумки и другие аксессуары",
+ "Place them in the 3D view...": "Разместить в 3D-просмотре..."
 }

@@ -845,5 +845,21 @@
  "The mod's folder": "The mod's folder",
  "The game's Bin": "The game's Bin",
  "(not found yet)": "(not found yet)",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version)."
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).",
+ "Only the character": "Only the character",
+ "On the head": "On the head",
+ "On the face": "On the face",
+ "On the back": "On the back",
+ "On the hips": "On the hips",
+ "On the left arm": "On the left arm",
+ "Bone": "Bone",
+ "Accessory to try": "Accessory to try",
+ "Its usual bone: {0}": "Its usual bone: {0}",
+ "Leaning back (degrees)": "Leaning back (degrees)",
+ "Leaning to the right (degrees)": "Leaning to the right (degrees)",
+ "Your character has no bone called {0}: choose another.": "Your character has no bone called {0}: choose another.",
+ "{0} isn't in your game: choose another accessory.": "{0} isn't in your game: choose another accessory.",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.",
+ "Where it wears hats, bags and other accessories": "Where it wears hats, bags and other accessories",
+ "Place them in the 3D view...": "Place them in the 3D view..."
 }

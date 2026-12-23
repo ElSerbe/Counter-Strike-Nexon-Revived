@@ -78,7 +78,7 @@ namespace CsnzLauncher
     }
 
     // what's seen of a weapon, a character, an accessory or a pet: which models, how they're posed and from where
-    sealed class ModScene
+    sealed partial class ModScene
     {
         public const string Ct = "models/player/gign/gign.mdl", Costumes = "models/costume/costume.csv", Places = "models/costume/costume_class.csv";
         const int CtModel = 6; // (its row in Places)
@@ -111,7 +111,7 @@ namespace CsnzLauncher
         public bool OnPlayer => Group == "weapons" && View == 1 || Group == "characters" || Group == "accessories";
         
         public string Paint = ""; // a paint's picture
-        public bool CanMove => Group == "accessories" || Group == "pets";
+        public bool CanMove => Group == "accessories" || Group == "pets" || Worn != null && SpotBone >= 0;
         static string OfCarrier(string kind, string carrier) => "models/" + kind + "_" + (carrier == "mp5navy" ? "mp5" : carrier == "grenade" ? "hegrenade" : carrier == "" ? "knife" : carrier) + ".mdl";
 
         string File => Group == "weapons" ? Files[View].Length > 0 ? Files[View] : View == 0 ? OfCarrier("v", Carrier) : OfCarrier(View == 1 ? "p" : "w", Carrier) : Files[0];
@@ -123,8 +123,10 @@ namespace CsnzLauncher
                 r.Add(Files[0]);
             if (OnPlayer || Group == "pets")
                 r.AddRange(new[] { Ct, OfCarrier("p", "ak47") });
-            if (Group == "accessories")
+            if (Group == "accessories" || OnSpot)
                 r.AddRange(new[] { Costumes, Places });
+            if (OnSpot)
+                r.Add(TryFile);
             return r.Where(n => n.Length > 0);
         }
 
@@ -164,6 +166,8 @@ namespace CsnzLauncher
                 if (Player == null)
                     throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", Ct));
             }
+            if (OnSpot)
+                LoadSpot(game);
             if (Group != "accessories")
                 return;
             Follows = Offset == null && Main.Bones.Any(b => b.Name.StartsWith("Bip01", StringComparison.OrdinalIgnoreCase));
@@ -299,6 +303,7 @@ namespace CsnzLauncher
             {
                 person = Player.World(Pose(a, seconds, Group == "pets"), middle);
                 r.Add((Player, person, 1));
+                PutSpot(r, person, seconds);
                 if (Gun != null && (a.Move >= 0 || Group == "pets"))
                     r.Add((Gun, Gun.World(Gun.Pose(0, Frame(Gun, 0)), middle, Player, person), 1));
             }
@@ -334,7 +339,7 @@ namespace CsnzLauncher
         }
     }
 
-    sealed class ModView : Form
+    sealed partial class ModView : Form
     {
         readonly string game;
         readonly Mods.Mod mod;
@@ -378,8 +383,6 @@ namespace CsnzLauncher
             StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = false;
             KeyPreview = true;
-            foreach (var v in Views)
-                where.Items.Add(Lang.T(v));
             where.AccessibleName = Lang.T("3D view");
             animation.AccessibleName = Lang.T("Animation");
             where.SelectedIndexChanged += (s, e) =>
@@ -400,7 +403,7 @@ namespace CsnzLauncher
 
             Slider One(string name, double min, double max, double step, double normal, int row)
             {
-                var one = new Slider { Text = Lang.T(name), Min = min, Max = max, Step = step, Default = normal, Bounds = new Rectangle(12, 8 + 30 * row, 736, 28), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top, BackColor = Theme.Panel, AccessibleName = Lang.T(name) };
+                var one = new Slider { NameWidth = 240, Text = Lang.T(name), Min = min, Max = max, Step = step, Default = normal, Bounds = new Rectangle(12, 8 + 30 * row, 736, 28), Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Top, BackColor = Theme.Panel, AccessibleName = Lang.T(name) };
                 one.Moved += done => Write(done);
                 moves.Controls.Add(one);
                 return one;
@@ -411,6 +414,10 @@ namespace CsnzLauncher
             up = One("Up", -60, 80, 0.5, 0, 2);
             turn = One("Turned (degrees)", -180, 180, 1, 0, 3);
             size = One("Size", 0.1, 5, 0.05, 1, 4);
+            back = One("Leaning back (degrees)", -180, 180, 1, 0, 5);
+            side = One("Leaning to the right (degrees)", -180, 180, 1, 0, 6);
+            back.Visible = side.Visible = false;
+            Fits();
             int x = 12;
             foreach (var (text, y, p) in new[] { ("Front", 180.0, 5.0), ("Behind", 0.0, 5.0), ("Side", 90.0, 5.0), ("Above", 0.0, 80.0) })
             {
@@ -419,7 +426,7 @@ namespace CsnzLauncher
                 moves.Controls.Add(b);
                 x += 128;
             }
-            Controls.AddRange(new Control[] { view, moves, note, bar });
+            Controls.AddRange(new Control[] { view, moves, note, fit, bar });
 
             view.MouseDown += (s, e) => { from = e.Location; view.Focus(); };
             view.MouseMove += Drag;
@@ -438,7 +445,7 @@ namespace CsnzLauncher
         void Arrange()
         {
             int x = 12, w = bar.Width - 24 - 118;
-            if (where.Visible || group == "weapons")
+            if (where.Visible || group == "weapons" || group == "characters")
             {
                 where.Bounds = new Rectangle(x, 10, w * 2 / 5, 28);
                 x += w * 2 / 5 + 8;
@@ -484,6 +491,7 @@ namespace CsnzLauncher
             s.Native = !(Of("native") is bool n) || n;
             if (Of("offset") is List<object> o && o.Count == 3 && o.All(v => Number(v) != null))
                 s.Offset = o.Select(v => Number(v).Value).ToArray();
+            ReadSpot(s);
             return s;
         }
 
@@ -491,7 +499,13 @@ namespace CsnzLauncher
         public void Changed(bool other = false)
         {
             filling = true;
-            where.Visible = group == "weapons";
+            where.Visible = group == "weapons" || group == "characters";
+            var views = group == "characters" ? ModScene.Spots.Select(v => Lang.T(v.Text)).ToArray() : Views.Select(v => Lang.T(v)).ToArray();
+            if (!where.Items.Cast<string>().SequenceEqual(views))
+            {
+                where.Items.Clear();
+                where.Items.AddRange(views);
+            }
             where.SelectedIndex = chosenView;
             animation.Enabled = group != "";
             Arrange();
@@ -502,12 +516,13 @@ namespace CsnzLauncher
                 scene = null;
                 Say(Lang.T("Choose a weapon, a character, an accessory or a pet in the list."));
                 moves.Visible = false;
+                Lay();
                 view.Scene = new GlScene();
                 view.Invalidate();
                 return;
             }
             var fresh = Read();
-            string key = string.Join("|", fresh.Needed().Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Paint + fresh.Native + (fresh.Offset == null);
+            string key = string.Join("|", fresh.Needed().Select(n => n + ":" + (ModModelFiles.Own(mod, n) is string f ? File.GetLastWriteTimeUtc(f).Ticks.ToString() : ""))) + "|" + fresh.View + fresh.Carrier + fresh.Spot + fresh.Class + fresh.Paint + fresh.Native + (fresh.Offset == null);
             if (key == asked)
             {
                 if (scene != null)
@@ -519,6 +534,11 @@ namespace CsnzLauncher
                         scene.Scale = fresh.Scale;
                     }
                     scene.Place = fresh.Place;
+                    scene.Move = fresh.Move;
+                    scene.Lean = fresh.Lean;
+                    scene.Size = fresh.Size;
+                    scene.Bone = fresh.Bone;
+                    Lay();
                     Sliders();
                     Tick();
                 }
@@ -542,11 +562,12 @@ namespace CsnzLauncher
         {
             if (mine != token || IsDisposed)
                 return;
-            foreach (var m in new[] { scene?.Main, scene?.Player, scene?.Gun })
+            foreach (var m in new[] { scene?.Main, scene?.Player, scene?.Gun, scene?.Worn })
                 view.Forget(m);
             var before = animation.SelectedItem as string;
             scene = wrong == null ? fresh : null;
             moves.Visible = scene?.CanMove == true;
+            Lay();
             filling = true;
             animation.Items.Clear();
             all = scene?.Animations() ?? new List<(string, int, int)>();
@@ -574,7 +595,7 @@ namespace CsnzLauncher
             note.Text = text;
         }
 
-        void Tell() => Say(view.Failed ? Lang.T("This PC can't draw in 3D (OpenGL is missing).") :
+        void Tell() => Say(scene.OnSpot && !view.Failed ? SpotNote() : view.Failed ? Lang.T("This PC can't draw in 3D (OpenGL is missing).") :
             scene.Group == "weapons" && scene.View == 0 ? Lang.T("As you see it in the game, at 90 degrees.") :
             scene.ByGame ? Lang.T("The game wears this one where it always does. Move it and it goes where you leave it.") :
             scene.Follows ? Lang.T("Made on the player's bones: it moves with them. Move it and it stays where you leave it.") :
@@ -597,6 +618,12 @@ namespace CsnzLauncher
             }
             centre = new double[] { 0, 0, 0 };
             distance = 105;
+            if (scene.OnSpot)
+            {
+                yaw = scene.Spot == "back" || scene.Spot == "hips" ? 30 : scene.Spot == "arm" ? 235 : 205;
+                centre = new double[] { 0, 0, scene.Spot == "hips" ? 0 : scene.Spot == "back" || scene.Spot == "arm" ? 12 : 22 };
+                distance = scene.Spot == "back" ? 90 : 60;
+            }
             if (scene.Group == "accessories")
             {
                 yaw = scene.Place == "back" ? 30 : 205;
@@ -612,6 +639,11 @@ namespace CsnzLauncher
 
         void Sliders()
         {
+            if (scene.OnSpot)
+            {
+                SpotSliders();
+                return;
+            }
             var w = scene.Where;
             ahead.Value = w[0];
             right.Value = w[1];
@@ -626,6 +658,11 @@ namespace CsnzLauncher
         {
             if (scene?.CanMove != true)
                 return;
+            if (scene.OnSpot)
+            {
+                WriteSpot(done);
+                return;
+            }
             object[] P(string key) => path.Concat(new object[] { key }).ToArray();
             scene.Offset = new[] { ahead.Value, right.Value, up.Value };
             scene.Yaw = turn.Value;
@@ -662,7 +699,12 @@ namespace CsnzLauncher
                 double[] look = GlView.Unit(GlView.Less(view.Scene.Look, view.Scene.Eye)), side = GlView.Unit(GlView.Cross(look, new double[] { 0, 0, 1 })), above = GlView.Cross(side, look);
                 double k = 2 * distance * Math.Tan(view.Scene.Fov * Math.PI / 360) / Math.Max(1, view.Height);
                 var move = GlView.More(GlView.More(new double[3], side, dx * k), above, -dy * k);
-                var w = scene.Where;
+                var w = scene.OnSpot ? scene.Move : scene.Where;
+                if (scene.OnSpot)
+                {
+                    move = scene.Along(move, all[animation.SelectedIndex], at);
+                    move[1] = -move[1];
+                }
                 ahead.Value = Math.Max(ahead.Min, Math.Min(ahead.Max, w[0] + move[0]));
                 right.Value = Math.Max(right.Min, Math.Min(right.Max, w[1] - move[1]));
                 up.Value = Math.Max(up.Min, Math.Min(up.Max, w[2] + move[2]));
@@ -723,6 +765,17 @@ namespace CsnzLauncher
             var s = new ModScene { Group = a[3], View = int.Parse(a[4]), Carrier = a[5], Place = a[6], Offset = a[7] == "-" ? null : a[7].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray() };
             s.Files = a.Skip(10).Concat(new[] { "", "", "" }).Take(3).Select(f => f == "-" ? "" : f).ToArray();
             s.Paint = a.Length > 13 ? a[13] : "";
+            if (s.Group == "characters" && a[6] != "-") // place:accessory:bone:leaning back, right, turned:size; the offset is its own
+            {
+                var spot = (a[6] + "::::").Split(':');
+                s.Spot = spot[0];
+                s.Try = spot[1];
+                s.Bone = spot[2];
+                s.Class = s.Carrier;
+                s.Lean = spot[3].Length > 0 ? spot[3].Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray() : new double[3];
+                s.Size = spot[4].Length > 0 ? double.Parse(spot[4], CultureInfo.InvariantCulture) : 1;
+                s.Move = s.Offset ?? new double[3];
+            }
             var watch = Stopwatch.StartNew();
             s.Load(a[0], mod);
             if (a[4] == "9") // placed by the mod where the game has it: it should look the same

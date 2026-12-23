@@ -841,5 +841,21 @@
  "The mod's folder": "MODのフォルダー",
  "The game's Bin": "ゲームのBin",
  "(not found yet)": "（まだ見つかりません）",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "このランチャーのSHA-256：{0}（誰かがこのバージョンをスキャンするまで、VirusTotalには「見つかりません」と表示されます）。"
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "このランチャーのSHA-256：{0}（誰かがこのバージョンをスキャンするまで、VirusTotalには「見つかりません」と表示されます）。",
+ "Only the character": "キャラクターのみ",
+ "On the head": "頭",
+ "On the face": "顔",
+ "On the back": "背中",
+ "On the hips": "腰",
+ "On the left arm": "左腕",
+ "Bone": "ボーン",
+ "Accessory to try": "試すアクセサリー",
+ "Its usual bone: {0}": "通常のボーン：{0}",
+ "Leaning back (degrees)": "後ろへの傾き（度）",
+ "Leaning to the right (degrees)": "右への傾き（度）",
+ "Your character has no bone called {0}: choose another.": "キャラクターに {0} というボーンがありません。別のボーンを選んでください。",
+ "{0} isn't in your game: choose another accessory.": "{0} はゲーム内にありません。別のアクセサリーを選んでください。",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "ここにゲームのアクセサリーが付きます。合うまで動かしてください。同じ場所のアクセサリーはすべて同じだけ動きます。右ボタン：移動。ホイール：拡大・縮小。",
+ "Where it wears hats, bags and other accessories": "帽子やバッグなどのアクセサリーの位置",
+ "Place them in the 3D view...": "3D ビューで配置..."
 }

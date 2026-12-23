@@ -842,5 +842,21 @@
  "The mod's folder": "Thư mục của mod",
  "The game's Bin": "Bin của trò chơi",
  "(not found yet)": "(chưa tìm thấy)",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 của launcher này: {0} (VirusTotal báo \"không tìm thấy\" cho đến khi có người quét phiên bản này)."
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 của launcher này: {0} (VirusTotal báo \"không tìm thấy\" cho đến khi có người quét phiên bản này).",
+ "Only the character": "Chỉ nhân vật",
+ "On the head": "Trên đầu",
+ "On the face": "Trên mặt",
+ "On the back": "Trên lưng",
+ "On the hips": "Ở hông",
+ "On the left arm": "Trên tay trái",
+ "Bone": "Xương",
+ "Accessory to try": "Phụ kiện để thử",
+ "Its usual bone: {0}": "Xương mặc định: {0}",
+ "Leaning back (degrees)": "Nghiêng ra sau (độ)",
+ "Leaning to the right (degrees)": "Nghiêng sang phải (độ)",
+ "Your character has no bone called {0}: choose another.": "Nhân vật của bạn không có xương tên {0}: hãy chọn xương khác.",
+ "{0} isn't in your game: choose another accessory.": "{0} không có trong game của bạn: hãy chọn phụ kiện khác.",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Đây là nơi nhân vật của bạn đeo phụ kiện của game. Di chuyển phụ kiện này cho đến khi vừa: mọi phụ kiện ở vị trí đó đều di chuyển theo. Nút phải: di chuyển. Con lăn: gần hoặc xa hơn.",
+ "Where it wears hats, bags and other accessories": "Vị trí đeo mũ, túi và phụ kiện khác",
+ "Place them in the 3D view...": "Đặt chúng trong khung nhìn 3D..."
 }

@@ -840,5 +840,21 @@
  "The mod's folder": "Carpeta del mod",
  "The game's Bin": "Bin del juego",
  "(not found yet)": "(aún no encontrada)",
- "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 de este launcher: {0} (VirusTotal dice «no encontrado» hasta que alguien analiza esta versión)."
+ "This launcher's SHA-256: {0} (VirusTotal says \"not found\" until someone has scanned this version).": "SHA-256 de este launcher: {0} (VirusTotal dice «no encontrado» hasta que alguien analiza esta versión).",
+ "Only the character": "Solo el personaje",
+ "On the head": "En la cabeza",
+ "On the face": "En la cara",
+ "On the back": "En la espalda",
+ "On the hips": "En la cadera",
+ "On the left arm": "En el brazo izquierdo",
+ "Bone": "Hueso",
+ "Accessory to try": "Accesorio de prueba",
+ "Its usual bone: {0}": "Su hueso de siempre: {0}",
+ "Leaning back (degrees)": "Inclinado hacia atrás (grados)",
+ "Leaning to the right (degrees)": "Inclinado a la derecha (grados)",
+ "Your character has no bone called {0}: choose another.": "Tu personaje no tiene ningún hueso llamado {0}: elige otro.",
+ "{0} isn't in your game: choose another accessory.": "{0} no está en tu juego: elige otro accesorio.",
+ "Here your character wears the game's accessories. Move this one until it fits: all of that place move the same. Right button: move it. Wheel: nearer or farther.": "Aquí lleva tu personaje los accesorios del juego. Mueve este hasta que encaje: todos los de ese sitio se mueven igual. Botón derecho: moverlo. Rueda: acercar o alejar.",
+ "Where it wears hats, bags and other accessories": "Dónde lleva gorros, mochilas y otros accesorios",
+ "Place them in the 3D view...": "Colócalos en la vista 3D..."
 }
