@@ -7378,6 +7378,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_characters.inl" // and their voices, ability and scenario levels
+#include "mod_model_names.inl" // their model's name, whole, to every player
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "missing_models.inl" // a match whose host has files this PC doesn't
@@ -11043,6 +11044,7 @@ static DWORD WINAPI Watcher(LPVOID)
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             InstallModHands(client);    // mod_hands.inl
+            InstallModModelNames();     // mod_model_names.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
             InstallMissingModels(); // missing_models.inl

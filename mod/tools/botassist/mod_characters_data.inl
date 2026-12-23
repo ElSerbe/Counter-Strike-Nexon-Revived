@@ -51,7 +51,9 @@ static const int MC_STATS = 5, MC_MOST = 30;
 struct McCharacter
 {
     std::map<std::string, std::vector<std::string>> voices; // the game's sentence -> sounds, without "sound/"
-    std::vector<std::string> kill, spawn;                   // these two the game doesn't say: said out loud, for everyone near
+    // these four the game doesn't say: said out loud, for everyone near. multikill: another one within seconds of the last; killzombie:
+    // in the modes with zombies (each of the two, with "kill" when it's empty)
+    std::vector<std::string> kill, spawn, multikill, killzombie;
     float killChance = 40;
     std::string voicesOf, cls;
     bool woman = false;
@@ -127,6 +129,10 @@ static void McRead(const Jv& j, McCharacter& c, const std::string& id)
                 c.kill = files;
             else if (!_stricmp(name.c_str(), "spawn"))
                 c.spawn = files;
+            else if (!_stricmp(name.c_str(), "multikill"))
+                c.multikill = files;
+            else if (!_stricmp(name.c_str(), "killzombie"))
+                c.killzombie = files;
             else
             {
                 for (auto& p : g_mcPhrases)

@@ -3,8 +3,8 @@
 //   - Voices: the radio, the pain, the death, the round's start and end... all go through one message: the name of a sentence and
 //     the number of a bank (mp.dll 0x114e50b0 to one, 0x114e5120 to all; the number comes from 0x114b9160), and each PC looks up
 //     its sound (hw.dll LookupVoice 0x020c7c30). A character's own is a bank after the game's: whoever hasn't the mod hears an
-//     ordinary man or woman. The hooks are new_characters.inl's, which ask here first. "kill" and "spawn" aren't in the game: said
-//     by the player, as any sound.
+//     ordinary man or woman. The hooks are new_characters.inl's, which ask here first. "kill", "multikill", "killzombie" and "spawn"
+//     aren't in the game: said by the player, as any sound.
 //   - Ability: mp.dll 0x109358a0 makes a player's (each has an object in the list at 0x11e65ed4, made for the modes with abilities)
 //     when their class changes: 0x10938b50 asks hw.dll's ClassModManager which one the class has (0x01fd7a80: record of a type,
 //     10 the ability), 0x107266e0 its two times (0x01fd7b50). While one of those two works for a player with an ability of
@@ -91,6 +91,27 @@ static int McGameBank(const std::string& res, bool woman)
     return woman;
 }
 
+// one of the sounds of a moment: all of them, in any order, before one is heard again, and never the same twice in a row
+static const char* McPick(const std::vector<std::string>& list)
+{
+    struct Bag { std::vector<std::string> left; std::string last; };
+    static std::map<std::string, Bag> bags; // by what's in the list: it may be read again, or be another mod's
+    if (list.size() < 2)
+        return list.empty() ? nullptr : CwIntern(list[0]);
+    std::string key;
+    for (auto& f : list)
+        key += f + '|';
+    Bag& bag = bags[key];
+    if (bag.left.empty())
+        bag.left = list;
+    size_t at = rand() % bag.left.size();
+    if (bag.left[at] == bag.last)
+        at = (at + 1) % bag.left.size();
+    bag.last = bag.left[at];
+    bag.left.erase(bag.left.begin() + at);
+    return CwIntern(bag.last);
+}
+
 static const char* McVoice(const char* sentence, int bank)
 {
     if (bank < MC_BANKS || bank >= MC_BANKS_END || !sentence)
@@ -101,7 +122,7 @@ static const char* McVoice(const char* sentence, int bank)
     const char* name = !strncmp(sentence, "%!", 2) ? sentence + 2 : sentence;
     auto v = c->voices.find(name);
     if (v != c->voices.end() && !v->second.empty())
-        return CwIntern(v->second[rand() % v->second.size()]);
+        return McPick(v->second);
     int game = McGameBank(c->voicesOf.empty() ? c->cls : c->voicesOf, c->woman);
     const char* sound = HookedNchLookup(sentence, game);
     return sound || game <= 1 ? sound : g_nchLookup(sentence, c->woman);
@@ -135,12 +156,12 @@ static int McClientBank()
 static void McSay(void* e, const std::vector<std::string>& list) // out loud
 {
     if (!list.empty())
-        ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, 2 /* CHAN_VOICE */, CwIntern(list[rand() % list.size()]), 1.0f, 0.8f, 0, 100);
+        ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, 2 /* CHAN_VOICE */, McPick(list), 1.0f, 0.8f, 0, 100);
 }
 
 static void McPrecache(McCharacter& c, PrecacheFn sound, bool check)
 {
-    for (auto* list : { &c.kill, &c.spawn })
+    for (auto* list : { &c.kill, &c.spawn, &c.multikill, &c.killzombie })
     {
         if (check)
             list->erase(std::remove_if(list->begin(), list->end(), [](const std::string& f) { return !GameFileExists(("sound/" + f).c_str()); }), list->end());
@@ -275,7 +296,8 @@ static void __fastcall HookedMcLevels(int* holder, void* edx)
 }
 
 // ---- each frame, from custom_looks.inl
-struct McSeen { bool alive = false; float frags = 0; };
+struct McSeen { bool alive = false; float frags = 0, killedAt = 0, saidAt = 0; };
+static const float MC_MULTIKILL = 6; // seconds from one to the next
 static McSeen g_mcSeen[65];
 static void McFrame(void* e, int i, unsigned char* pl)
 {
@@ -287,8 +309,22 @@ static void McFrame(void* e, int i, unsigned char* pl)
     {
         if (!s.alive)
             McSay(e, c->spawn);
-        else if (frags > s.frags && frags < s.frags + 20 && rand() % 100 < c->killChance)
-            McSay(e, c->kill);
+        else if (frags > s.frags && frags < s.frags + 20)
+        {
+            float now = Now(), since = now - s.killedAt;
+            bool several = frags > s.frags + 1 || (since >= 0 && since < MC_MULTIKILL);
+            s.killedAt = now;
+            // (not over what it's still saying: a horde would be one line cut by the next)
+            if (rand() % 100 < c->killChance && (now < s.saidAt || now > s.saidAt + 2.5f))
+            {
+                s.saidAt = now;
+                bool zombies = !c->killzombie.empty() && ZombieMode(GameMode());
+                if (several && !c->multikill.empty() && !(zombies && rand() % 2))
+                    McSay(e, c->multikill);
+                else
+                    McSay(e, zombies && (c->kill.empty() || rand() % 2) ? c->killzombie : c->kill);
+            }
+        }
     }
     s.alive = alive;
     s.frags = frags;

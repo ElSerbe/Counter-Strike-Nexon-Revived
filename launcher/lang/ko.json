@@ -740,6 +740,8 @@
  "Dies": "죽을 때",
  "Kills": "처치할 때",
  "Kills with a headshot": "헤드샷으로 처치할 때",
+ "Kills a zombie": "좀비를 처치할 때",
+ "Several kills in a row": "연속 처치할 때",
  "Kills with a knife": "칼로 처치할 때",
  "Revenge": "복수",
  "Uses the ability": "능력을 쓸 때",

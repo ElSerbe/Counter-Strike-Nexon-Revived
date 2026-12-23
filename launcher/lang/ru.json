@@ -742,6 +742,8 @@
  "Dies": "Умирает",
  "Kills": "Убивает",
  "Kills with a headshot": "Убивает в голову",
+ "Kills a zombie": "Убивает зомби",
+ "Several kills in a row": "Несколько убийств подряд",
  "Kills with a knife": "Убивает ножом",
  "Revenge": "Месть",
  "Uses the ability": "Использует способность",

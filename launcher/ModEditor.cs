@@ -575,7 +575,7 @@ namespace CsnzLauncher
         static readonly (string Key, string Text)[] Phrases =
         {
             ("spawn", "Appears"), ("roundstart", "The round starts"), ("win", "The round is won"), ("lose", "The round is lost"), ("hurt", "Hurt"), ("hurthead", "Hurt in the head"),
-            ("death", "Dies"), ("kill", "Kills"), ("headshot", "Kills with a headshot"), ("knifekill", "Kills with a knife"), ("revenge", "Revenge"), ("ability", "Uses the ability"),
+            ("death", "Dies"), ("kill", "Kills"), ("multikill", "Several kills in a row"), ("killzombie", "Kills a zombie"), ("headshot", "Kills with a headshot"), ("knifekill", "Kills with a knife"), ("revenge", "Revenge"), ("ability", "Uses the ability"),
             ("sprint", "Sprints"), ("sprintend", "Stops sprinting"), ("deadlyshot", "Deadly Shot"), ("infected", "Infected"), ("grenade", "Throws a grenade"),
         }, Orders =
         {

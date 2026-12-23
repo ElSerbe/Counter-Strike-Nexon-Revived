@@ -743,6 +743,8 @@
  "Dies": "死亡",
  "Kills": "击杀",
  "Kills with a headshot": "爆头击杀",
+ "Kills a zombie": "击杀僵尸",
+ "Several kills in a row": "连续击杀",
  "Kills with a knife": "用刀击杀",
  "Revenge": "复仇",
  "Uses the ability": "使用技能",

@@ -739,6 +739,8 @@
  "Dies": "死んだとき",
  "Kills": "倒したとき",
  "Kills with a headshot": "ヘッドショットで倒したとき",
+ "Kills a zombie": "ゾンビを倒したとき",
+ "Several kills in a row": "連続で倒したとき",
  "Kills with a knife": "ナイフで倒したとき",
  "Revenge": "リベンジ",
  "Uses the ability": "能力を使うとき",
