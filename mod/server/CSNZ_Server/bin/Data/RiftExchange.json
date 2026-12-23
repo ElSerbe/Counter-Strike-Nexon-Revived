@@ -6411,6 +6411,13 @@
    "New": true
   },
   {
+   "ItemID": 9934,
+   "Name": "Cumulus Weapon Paint",
+   "Kind": "Weapon Paint",
+   "Price": 40,
+   "New": true
+  },
+  {
    "ItemID": 9952,
    "Name": "Demonic Tail",
    "Kind": "Pelvis",
@@ -6429,6 +6436,13 @@
    "Name": "Demonic Viper Spray",
    "Kind": "Spray",
    "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 9955,
+   "Name": "Full Moon Weapon Paint",
+   "Kind": "Weapon Paint",
+   "Price": 40,
    "New": true
   },
   {
@@ -6457,6 +6471,13 @@
    "Name": "Female Normal Zombie (Costume)",
    "Kind": "Zombie Skin",
    "Price": 55,
+   "New": true
+  },
+  {
+   "ItemID": 9993,
+   "Name": "Seventh Night Weapon Paint",
+   "Kind": "Weapon Paint",
+   "Price": 40,
    "New": true
   },
   {
@@ -6490,6 +6511,13 @@
    "Name": "SD Midnight Miho Spray",
    "Kind": "Spray",
    "Price": 15,
+   "New": true
+  },
+  {
+   "ItemID": 31074,
+   "Name": "Pink Rush Paint",
+   "Kind": "Weapon Paint",
+   "Price": 40,
    "New": true
   },
   {

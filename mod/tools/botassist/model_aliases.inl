@@ -281,6 +281,13 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
             Log("mod items: %s is read with the mods' accessories in it", name);
             return o;
         }
+    // the game's table of weapon paints with the mods' after it (launcher/ModPaints.cs)
+    if (len >= 23 && options && options[0] == 'r' && !_stricmp(name + len - 23, "WeaponPaint_Texture.csv"))
+        if (void* o = g_fsOpen(self, edx, "csnzmods/paint_textures.csv", options, pathID))
+        {
+            Log("mod paints: %s is read with the mods' paints in it", name);
+            return o;
+        }
     // Nexon's last maps in the loading screens' tables, the voices of another language
     if (options && options[0] == 'r')
     {
@@ -300,13 +307,6 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
         void* o = g_fsOpen(self, edx, name, options, pathID);
         return o ? o : g_fsOpen(self, edx, name, options, nullptr);
     }
-    // the game's table of weapon paints with the mods' after it (launcher/ModPaints.cs)
-    if (len >= 23 && options && options[0] == 'r' && !_stricmp(name + len - 23, "WeaponPaint_Texture.csv"))
-        if (void* o = g_fsOpen(self, edx, "csnzmods/paint_textures.csv", options, pathID))
-        {
-            Log("mod paints: %s is read with the mods' paints in it", name);
-            return o;
-        }
     if (name && options && options[0] == 'r' && g_fsRead && g_fsClose)
         if (const auto* data = MraPaletteData(self, name, pathID))
             if (void* model = g_fsOpen(self, edx, name, options, pathID))

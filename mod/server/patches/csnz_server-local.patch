@@ -4153,10 +4153,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..b6a28a9
+index 0000000..2035383
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,420 @@
+@@ -0,0 +1,429 @@
 +#include "customitems.h"
 +#include "itemmanager.h"
 +#include "userdatabase.h"
@@ -4195,6 +4195,7 @@ index 0000000..b6a28a9
 +{
 +	string rows;
 +	set<int> ids;
++	map<int, vector<int>> paints; // a weapon -> those of them that go on it
 +	json texts = json::object();
 +	bool files = false; // the launcher has downloaded what they look and sound like
 +};
@@ -4234,6 +4235,11 @@ index 0000000..b6a28a9
 +			data.ids.insert(id);
 +		}
 +		data.texts = j.value("texts", json::object());
++		const json paints = j.value("paints", json::object());
++		for (auto& p : paints.items())
++			for (auto& id : p.value())
++				if (data.ids.count(id.get<int>()))
++					data.paints[atoi(p.key().c_str())].push_back(id.get<int>());
 +		// (NewMaps.json is there only with the archive that has the files of both: launcher/NewContent.cs)
 +		data.files = ifstream("Data/NewMaps.json").is_open();
 +		Logger().Info("New items: %d of Nexon's last updates%s\n", (int)data.ids.size(), data.files ? "" : ", not sold: their files aren't here");
@@ -4398,10 +4404,13 @@ index 0000000..b6a28a9
 +	return all;
 +}
 +
-+// The mods' paints go with the ones a weapon of the game can have. One that had none gets the item that takes them off too
++// The mods' paints, and Nexon's last ones, go with the ones a weapon of the game can have. One that had none gets the item that takes them off too
 +void CustomItems::AddPaints(vector<WeaponPaint>& paints)
 +{
++	map<int, vector<int>> all = New().files ? New().paints : map<int, vector<int>>();
 +	for (auto& p : Data().paints)
++		all[p.first].insert(all[p.first].end(), p.second.begin(), p.second.end());
++	for (auto& p : all)
 +	{
 +		auto it = find_if(paints.begin(), paints.end(), [&](const WeaponPaint& w) { return w.itemID == p.first; });
 +		if (it == paints.end())

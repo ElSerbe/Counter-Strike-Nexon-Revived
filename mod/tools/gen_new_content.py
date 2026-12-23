@@ -66,11 +66,13 @@ TABLES = {"Resource/MapLoading/MapLoading.csv": "newcso_tables/maploading.csv",
           "models/costume/costume.csv": "newcso_tables/from/costume.csv",
           "models/costume/costume_variation.csv": "newcso_tables/from/costume_variation.csv",
           "models/ZombieSkinItem.csv": "newcso_tables/from/zombieskinitem.csv",
-          "Resource/spray.csv": "newcso_tables/from/spray.csv"}
+          "Resource/spray.csv": "newcso_tables/from/spray.csv",
+          "Resource/WeaponPaint/WeaponPaint_Texture.csv": "newcso_tables/from/weaponpaint_texture.csv"}
 # what is worn or painted: Nexon's number -> the number here, where Nexon's is one of this mod's own items
-COSMETICS = {9908: 9921, 9909: 9922, 9911: 9925, 9912: 9926, 9913: 9927, 9914: 9933}
+COSMETICS = {9908: 9921, 9909: 9922, 9911: 9925, 9912: 9926, 9913: 9927, 9914: 9933, 9910: 9934}
 COSMETICS.update({n: n for n in (9915, 9916, 9917, 9929, 9930, 9931, 9932, 9952, 9953, 9954, 9957, 9958, 9982, 9989, 9995, 31072, 31073, 31075, 31076,
-                                 31077, 31078, 31079, 31080, 31081, 31084, 31087, 31088, 31090, 31092, 31101, 31102, 31103, 31111, 31112)})
+                                 31077, 31078, 31079, 31080, 31081, 31084, 31087, 31088, 31090, 31092, 31101, 31102, 31103, 31111, 31112,
+                                 31074, 9955, 9993)})  # (these and 9910, weapon paints)
 # (left out: 32000, a zombie gaz was trying things with: it has no name nor picture)
 NOT_OURS = ("32000",)
 WOMEN = (36, 37, 38)  # of CHARACTERS
@@ -100,7 +102,16 @@ class Repo:
             fail("the clone is at %s, expected %s" % (head, COMMIT))
         names = subprocess.run(["git", "-C", root, "-c", "core.quotepath=off", "ls-tree", "-r", "--name-only", "HEAD"],
                                capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
-        self.names = {n.lower(): n for n in names}
+        self.names = {self.in_game_name(n): n for n in names}
+
+    @staticmethod
+    def in_game_name(name):
+        """models and paints ask for pictures whose names have #, $ and @: the repository writes them out"""
+        low = name.lower()
+        if low.startswith(("models/", "resource/weaponpaint/")):
+            for written, sign in (("_num_", "#"), ("_dol_", "$"), ("_at_", "@")):
+                low = low.replace(written, sign)
+        return low
 
     def read(self, low):
         with open(os.path.join(self.root, *self.names[low].split("/")), "rb") as f:
@@ -125,7 +136,7 @@ def refs_of_map(data):
     return out
 
 
-def refs_of_model(name, data):
+def refs_of_model(repo, name, data):
     """a studio model's other files: its textures' and its sequence groups'"""
     out = set()
     if data[:4] != b"IDST" or len(data) < 244:
@@ -134,6 +145,10 @@ def refs_of_model(name, data):
     if textures == 0:
         out.add(name[:-4] + "t.mdl")
     out.update("%s%02d.mdl" % (name[:-4], i) for i in range(1, groups))
+    at = struct.unpack_from("<i", data, 184)[0]
+    for i in range(textures if 0 < at < len(data) else 0):  # the pictures kept apart: only those the repository has count
+        picture = data[at + 80 * i:at + 80 * i + 64].split(b"\0")[0].decode("latin1").lower()
+        out.update(p for p in ("models/texture/" + picture, name.rsplit("/", 1)[0] + "/" + picture, "models/" + picture) if p in repo.names)
     return out
 
 
@@ -185,10 +200,12 @@ def edits(repo):
         rows = [(r, renumber(list(r))) for r in table(repo.read(path))[1:]]
         changed = [(a, b) for a, b in rows if a != b]
         out["newcso_tables/" + name] = {"from": "newcso_tables/from/" + name, "drop": sorted({a[0] for a, _ in changed} | set(drop)),
-                                        "add": [",".join(b) for _, b in changed]}
+                                        "add": [",".join(b) for a, b in rows if a[0] in {c[0] for c, _ in changed}]}
     change("costume.csv", "models/costume/costume.csv", lambda r: [moved.get(r[0], r[0])] + r[1:])
     change("zombieskinitem.csv", "models/zombieskinitem.csv", lambda r: [moved.get(r[0], r[0])] + r[1:], NOT_OURS)
     change("spray.csv", "resource/spray.csv", lambda r: r[:5] + [moved.get(r[5].strip(), r[5])] + r[6:])
+    # (its rows go by the model's name: all of a model's are written again)
+    change("weaponpaint_texture.csv", "resource/weaponpaint/weaponpaint_texture.csv", lambda r: r[:2] + [moved.get(r[2].strip(), r[2])] + r[3:])
     # an accessory's model for a woman: theirs gives two of them one number (8289 is the mask, 8348 the cap), and has no row
     # of the last characters
     rows = table(repo.read("models/costume/costume_variation.csv"))[1:]
@@ -234,12 +251,16 @@ def cosmetic_files(repo):
     """the accessories', the sprays' and the zombies' looks' own files; the models the game gives the old ones on each character"""
     theirs = {r[0]: r for r in csv.reader(repo.read("resource/item.csv").decode("latin1").splitlines()) if r}
     sprays = {r[5].strip(): r for r in table(repo.read("resource/spray.csv"))[1:]}
+    paints = table(repo.read("resource/weaponpaint/weaponpaint_texture.csv"))
     want = {n for n in repo.names if n.startswith(("spray/", "sprites/hhq_"))}
     for number in COSMETICS:
         res, kind = theirs[str(number)][2].lower(), theirs[str(number)][3]
         need = {"gfx/vgui/basket/%s.tga" % res}
         if kind == "PeriodicItem":
             need.add(sprays[str(number)][4].strip().lower() + ".tga")
+        elif kind == "WeaponPaintItem":
+            need |= {r[3].strip().lower() for r in paints if r[2].strip() == str(number)}
+            want |= {n for n in repo.names if re.fullmatch(r"gfx/vgui/basket/\w+%s\.tga" % res[len("weapon"):], n)}  # each weapon with it
         elif kind == "ZombieSkinCostume":
             need |= {"models/player/%s_%s/%s_%s.mdl" % (res, k, res, k) for k in ("host", "origin")}
             need |= {"models/v_knife_%s.mdl" % res, "models/v_zombibomb_%s.mdl" % res}
@@ -375,10 +396,24 @@ def item_rows(repo):
         texts["CSO_Item_Desc_" + res] = clean("cso_item_desc_" + res)
         if clean("cso_spray_" + res):
             texts["CSO_Spray_" + res] = clean("cso_spray_" + res)
+    # which weapons each paint goes on: the ones its pictures show with it (Data/WeaponPaints.json is the game's own list)
+    numbers = {r[2].lower(): int(n) for n, r in ours.items() if len(r) > 4 and r[4] in ("1", "2", "3", "4", "5", "6", "11")}
+    numbers.update({w["id"].lower(): w["item"] for w in weapon_list()})
+    paints = {}
+    for number, here in COSMETICS.items():
+        if theirs[str(number)][3] != "WeaponPaintItem":
+            continue
+        tail = theirs[str(number)][2].lower()[len("weapon"):]
+        on = [m.group(1) for m in (re.fullmatch(r"gfx/vgui/basket/(\w+)%s\.tga" % tail, n) for n in repo.names) if m and m.group(1) != "weapon"]
+        if not on or [w for w in on if w not in numbers]:
+            fail("weapons of %s: %s" % (tail, on))
+        for w in on:
+            paints.setdefault(str(numbers[w]), []).append(here)
+    paints = dict(sorted(paints.items(), key=lambda p: int(p[0])))
     for key in EMOTIONS:
         texts[key] = names.get(key.lower(), "Tripi" if key == "CSO_EmotionBG" else "")
     with open(os.path.join(SERVER_DATA, "NewItems.json"), "w", encoding="utf-8", newline="\n") as f:
-        json.dump({"rows": out, "texts": texts, "bases": bases}, f, ensure_ascii=False, indent=1)
+        json.dump({"rows": out, "texts": texts, "bases": bases, "paints": paints}, f, ensure_ascii=False, indent=1)
         f.write("\n")
     print("weapons:", ", ".join(w["name"] for w in weapon_list()))
     print("characters:", ", ".join(texts["CSO_" + res] for res in CHARACTERS))
@@ -404,7 +439,7 @@ def maps(repo):
             if n.endswith(".bsp"):
                 want |= refs_of_map(repo.read(n))
             elif n.endswith(".mdl"):
-                want |= refs_of_model(n, repo.read(n))
+                want |= refs_of_model(repo, n, repo.read(n))
     game = in_game(ask | take)
     lost = sorted(ask - game)
     if lost:

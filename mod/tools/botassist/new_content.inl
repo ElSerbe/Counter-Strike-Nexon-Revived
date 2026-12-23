@@ -9,7 +9,7 @@ static volatile LONG g_newMounted = 0;
 static bool g_ncTables = false, g_ncVoice = false;
 static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
                                          "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso",
-                                         "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv" };
+                                         "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv", "weaponpaint_texture.csv" };
 static void InstallNewCharacters(); // new_characters.inl
 static void InstallNewSprays();     // new_sprays.inl
 

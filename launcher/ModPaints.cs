@@ -143,7 +143,9 @@ namespace CsnzLauncher
                 string Apart(string model) => model.Substring(0, model.Length - 4) + "T.mdl";
                 StudioSamples.Extract(game, temp, paints.Select(p => p.Weapon).Distinct().SelectMany(ModelsOf).SelectMany(m => new[] { m, Apart(m) }).Concat(new[] { PaintTable }));
                 byte[] Bytes(string name) => File.Exists(Path.Combine(temp, name)) ? File.ReadAllBytes(Path.Combine(temp, name)) : null;
-                var table = Bytes(PaintTable);
+                // (the game reads one table: with Nexon's last paints in it, when they are here)
+                var newer = NewContent.Table(game, "weaponpaint_texture.csv");
+                var table = newer != null ? Latin.GetBytes(newer) : Bytes(PaintTable);
                 if (table == null)
                 {
                     log("The mods' paints with pictures can't be shown: the game's table of paints couldn't be read.");
