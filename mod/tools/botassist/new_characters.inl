@@ -6,6 +6,7 @@
 //   - the voices: mp.dll and client.dll turn a class into a "bank" of sentences.json (0-0x42) and hw.dll's LookupVoice gives a
 //     sound of it. Theirs are banks after the last one: the last one's sound, from their folder (Nexon records the same files
 //     for each character, except the ones about a weapon)
+//     (the characters of the mods have theirs after these: mod_characters.inl)
 //   - the mark they leave on who they kill: resource/buff/BuffWeapon.cso gives the character's number of it (type 20) and
 //     mp.dll has 58 sprites. 58-61 are theirs
 // Untested in game (2026-12-23).
@@ -39,10 +40,15 @@ static DWORD NchDelta(HMODULE m)
 }
 
 // ---- the voices
+static const char* McVoice(const char* sentence, int bank); // mod_characters.inl: the mods' characters, asked first
+static int McServerBank(unsigned char* player);
+static int McClientBank();
 typedef const char*(__cdecl* NchLookupFn)(const char* sentence, int bank);
 static NchLookupFn g_nchLookup;
 static const char* __cdecl HookedNchLookup(const char* sentence, int bank)
 {
+    if (const char* mod = McVoice(sentence, bank))
+        return mod;
     NewCharacter* c = bank >= NCH_BANKS ? NchFind(NCH_FIRST + bank - NCH_BANKS) : nullptr;
     if (!c)
         return g_nchLookup(sentence, bank < NCH_BANKS ? bank : 0);
@@ -72,6 +78,8 @@ typedef unsigned char(__fastcall* NchServerBankFn)(unsigned char* player, void* 
 static NchServerBankFn g_nchServerBank;
 static unsigned char __fastcall HookedNchServerBank(unsigned char* player, void* edx)
 {
+    if (int mod = McServerBank(player))
+        return (unsigned char)mod;
     unsigned char bank = g_nchServerBank(player, edx);
     if (bank <= 1) // (the usual man's or woman's: a zombie has its own)
         if (NewCharacter* c = NchFind(*(int*)(player + 0xcd4)))
@@ -80,21 +88,39 @@ static unsigned char __fastcall HookedNchServerBank(unsigned char* player, void*
 }
 
 typedef unsigned char(__cdecl* NchClientBankFn)();
-static NchClientBankFn g_nchClientBank;
+static NchClientBankFn g_nchClientBank, g_nchOwnBank; // of an animation's sounds, and of all the rest
 static const int* g_nchLocal;            // the local player's number
 static const unsigned char* g_nchClass;  // and the classes of all, 0x298 bytes each
-static unsigned char __cdecl HookedNchClientBank()
+static unsigned char NchClientBank(unsigned char bank)
 {
-    unsigned char bank = g_nchClientBank();
+    if (bank == 2 || bank == 3) // (a zombie's)
+        return bank;
+    if (int mod = McClientBank())
+        return (unsigned char)mod;
     if (bank <= 1)
         if (NewCharacter* c = NchFind(*(const int*)(g_nchClass + *g_nchLocal * 0x298)))
             return (unsigned char)(NCH_BANKS + c->cls - NCH_FIRST);
     return bank;
 }
+static unsigned char __cdecl HookedNchClientBank() { return NchClientBank(g_nchClientBank()); }
+static unsigned char __cdecl HookedNchOwnBank() { return NchClientBank(g_nchOwnBank()); }
+
+static void NchHookLookup() // hw.dll's; with the first library of a match at the latest
+{
+    static const unsigned char lookup[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 };
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    static volatile LONG done = 0;
+    if (!hw || InterlockedCompareExchange(&done, 1, 0) != 0)
+        return;
+    unsigned char* fn = (unsigned char*)(0x020c7c30 + NchDelta(hw));
+    if (Readable(fn, 10) && !memcmp(fn, lookup, sizeof(lookup)))
+        g_nchLookup = (NchLookupFn)DetourCdecl(fn, 10, (void*)HookedNchLookup);
+}
 
 static void InstallNewCharacterVoices(HMODULE client)
 {
-    if (!g_nchReady || !g_nchLookup || g_nchClientBank)
+    NchHookLookup();
+    if (!g_nchLookup || g_nchClientBank)
         return;
     unsigned char* fn = (unsigned char*)(0x02a35060 + NchDelta(client));
     // imul ecx, [local player], 0x298 / mov eax, [ecx + classes]
@@ -103,8 +129,28 @@ static void InstallNewCharacterVoices(HMODULE client)
         g_nchLocal = *(const int**)(fn + 2);
         g_nchClass = *(const unsigned char**)(fn + 12);
         g_nchClientBank = (NchClientBankFn)DetourCdecl(fn, 10, (void*)HookedNchClientBank);
+        unsigned char* own = (unsigned char*)(0x02ab7310 + NchDelta(client));
+        // push ebx / push esi / imul esi, [local player], 0x298
+        if (Readable(own, 12) && own[0] == 0x53 && own[1] == 0x56 && own[2] == 0x69 && own[3] == 0x35 && *(const int**)(own + 4) == g_nchLocal)
+            g_nchOwnBank = (NchClientBankFn)DetourCdecl(own, 12, (void*)HookedNchOwnBank);
     }
-    Log("new characters: their voices in client.dll: %s", g_nchClientBank ? "ok" : "it isn't the expected one, they have the usual ones");
+    // the two messages with somebody's voice: a bank after the game's (0x43-0xfd) was taken for "the voice of whoever hears it",
+    // which is only 0xfe now. lea ecx, [esi - 0x43] / cmp ecx, 0xba / jbe
+    int open = 0;
+    for (DWORD at : { 0x02aba984, 0x02ab82c5 })
+    {
+        static const unsigned char is[] = { 0x8d, 0x4e, 0xbd, 0x81, 0xf9, 0xba, 0x00, 0x00, 0x00, 0x76, 0x08 };
+        unsigned char* p = (unsigned char*)(at + NchDelta(client));
+        DWORD old;
+        if (!Readable(p, sizeof(is)) || memcmp(p, is, sizeof(is)) || !VirtualProtect(p + 9, 2, PAGE_EXECUTE_READWRITE, &old))
+            continue;
+        p[9] = p[10] = 0x90;
+        VirtualProtect(p + 9, 2, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p + 9, 2);
+        open++;
+    }
+    Log("new characters: their voices in client.dll: %s, %s, messages %d of 2", g_nchClientBank ? "ok" : "it isn't the expected one, they have the usual ones",
+        g_nchOwnBank ? "ok" : "NOT set", open);
 }
 
 // ---- the mark they leave
@@ -133,10 +179,11 @@ static __declspec(naked) void NchMarkStub()
 static void InstallNewCharactersServer()
 {
     static const unsigned char bank[] = { 0x53, 0x56, 0x8b, 0xf1, 0x80, 0xbe, 0x66, 0x21, 0x00, 0x00, 0x00 };
+    NchHookLookup();
+    if (g_nchLookup && !g_nchServerBank)
+        g_nchServerBank = (NchServerBankFn)DetourChecked(0x114b9160, bank, sizeof(bank), (void*)HookedNchServerBank, "characters' voices");
     if (!g_nchReady)
         return;
-    if (g_nchLookup && !g_nchServerBank)
-        g_nchServerBank = (NchServerBankFn)DetourChecked(0x114b9160, bank, sizeof(bank), (void*)HookedNchServerBank, "new characters' voices");
     // movzx eax, word ptr [edi*2 + marks]
     unsigned char* at = (unsigned char*)(0x114c197a + g_mpDelta);
     if (!g_nchGameMarks && Readable(at, 8) && at[0] == 0x0f && at[1] == 0xb7 && at[2] == 0x04 && at[3] == 0x7d)
@@ -208,10 +255,7 @@ static void InstallNewCharacters()
     g_nchReady = n > 0;
     if (g_nchReady)
     {
-        static const unsigned char lookup[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 };
-        unsigned char* fn = (unsigned char*)(0x020c7c30 + delta);
-        if (Readable(fn, 10) && !memcmp(fn, lookup, sizeof(lookup)))
-            g_nchLookup = (NchLookupFn)DetourCdecl(fn, 10, (void*)HookedNchLookup);
+        NchHookLookup();
         NchToBots();
     }
     Log("new characters: %d of %d in the game's list of classes, voices %s", n, NCH_COUNT, g_nchLookup ? "ok" : "NOT set");

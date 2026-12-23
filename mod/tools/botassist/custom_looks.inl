@@ -17,6 +17,11 @@ enum { CL_CHARACTER, CL_HEAD, CL_BACK, CL_BODY, CL_PET, CL_KINDS };
 static const char* const g_clKindNames[] = { "character", "head", "back", "body", "pet" };
 static const int CL_EV_OWNER = 0x1bc;
 
+#include "mod_characters_data.inl" // what a character has of its own: voices, ability, scenario levels
+static void McForget(); // mod_characters.inl
+static void McPrecache(McCharacter& c, PrecacheFn sound, bool check);
+static void McFrame(void* e, int i, unsigned char* pl);
+
 struct ClDef
 {
     int kind = CL_HEAD, bots = 0;
@@ -31,6 +36,7 @@ struct ClDef
     std::string idleName, walkName;
     int idle = 0, walk = 0;
     CsShotPtr shot;
+    McCharacter own; // a character's
 };
 static std::vector<ClDef> g_clDefs;
 
@@ -122,6 +128,7 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
                     d.id.c_str(), mod.c_str(), d.model.c_str());
                 continue;
             }
+            McRead(j, d.own, d.id);
         }
         if (d.id.empty() || d.model.empty())
         {
@@ -150,6 +157,7 @@ static void ClRead(const Jv& root, const std::string& mod)
 static void ClClear()
 {
     g_clDefs.clear();
+    McForget();
     g_clHidden.clear();
     for (auto& p : g_clPlayers)
         for (auto& t : p.things)
@@ -224,11 +232,15 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
             }
             if (d.shot && !CsPrecache(d.shot.get(), d.id, model, sound, true))
                 d.shot = nullptr;
+            if (d.kind == CL_CHARACTER)
+                McPrecache(d.own, sound, true);
             d.ready = true;
             ready++;
         }
         else if (d.ready && d.shot)
             CsPrecache(d.shot.get(), d.id, model, sound, false);
+        else if (d.ready && d.kind == CL_CHARACTER)
+            McPrecache(d.own, sound, false);
         if (d.ready && d.kind != CL_CHARACTER) // (a character's is loaded by the client by its name)
             model(CwIntern(d.model));
     }
@@ -618,6 +630,8 @@ static void ClFrame()
         bool human = Alive(e) && !pl[0x2166];
         if (Alive(e)) // (the dead keep theirs: the body is drawn with it)
             ClCharacterFrame(e, i, human);
+        if (!g_clDefs.empty())
+            McFrame(e, i, pl);
         for (int k = CL_HEAD; k < CL_KINDS; k++)
             if (human)
                 ClThingFrame(e, i, k, dt);

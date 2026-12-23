@@ -80,6 +80,7 @@ namespace CsnzLauncher
             public int Weapon;       // the game's weapon it's for
             public string HandPicture; // a character's hands (ModHands.cs)
             public bool Woman;
+            public readonly int[] Levels = new int[5]; // a character's most of health, damage, speed, armor and ammunition in the scenarios, 0: its class's
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public bool Pictured => ViewPicture != null || PlayerPicture != null || Textures.Count > 0;
             public bool Native;      // an accessory of the game's: the game itself puts it on
@@ -187,16 +188,25 @@ namespace CsnzLauncher
                 foreach (var d in Entries(m, "characters"))
                 {
                     var team = Str(d, "team", 10).ToLowerInvariant();
-                    if (!classes.TryGetValue(Str(d, "class", 40).ToLowerInvariant(), out int item))
+                    bool terrorist = team == "t" || team == "terrorist" || team == "terrorists";
+                    // (a "class" of the other team: an ordinary soldier of its own, and botassist gives it that one's ability)
+                    if (!classes.TryGetValue(Str(d, "class", 40).ToLowerInvariant(), out int item) || (team.Length > 0 && rows[item][ClassCell] != (terrorist ? "1" : "2")))
                     {
-                        var body = (team == "t" || team == "terrorist" || team == "terrorists" ? "t" : "ct") + (Str(d, "hands", 10).ToLowerInvariant() == "female" ? " female" : "");
+                        var body = (terrorist ? "t" : "ct") + (Str(d, "hands", 10).ToLowerInvariant() == "female" ? " female" : "");
                         item = bodies[body][given[body]++ % bodies[body].Length];
                     }
-                    Add(m, d, new ItemInfo
+                    var who = new ItemInfo
                     {
                         Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
                         HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log)
-                    });
+                    };
+                    if (d.TryGetValue("scenario", out var levels) && levels is Dictionary<string, object> of)
+                        for (int k = 0; k < 5; k++)
+                            if (of.TryGetValue(LevelNames[k], out var most))
+                                try { who.Levels[k] = Math.Max(1, Math.Min(30, Convert.ToInt32(most is System.Collections.IList two ? two[two.Count - 1] : most, CultureInfo.InvariantCulture))); }
+                                catch (Exception) { log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"scenario\": " + LevelNames[k] + " isn't a number from 1 to 30."); }
+                    MissingVoices(m, d, log);
+                    Add(m, d, who);
                 }
                 foreach (var d in Entries(m, "accessories"))
                 {
@@ -229,6 +239,20 @@ namespace CsnzLauncher
             if (found.Count > MaxItems)
                 log("Mods: only the first " + MaxItems + " of their " + found.Count + " items are in the inventory.");
             return found.Values.OrderBy(i => i.Kind, StringComparer.Ordinal).ThenBy(i => i.Id, StringComparer.Ordinal).Take(MaxItems).ToList();
+        }
+
+        static readonly string[] LevelNames = { "health", "damage", "speed", "armor", "ammo" };
+
+        // a character's own sounds have to be .wav: in the mod, or the game's
+        static void MissingVoices(Mod m, Dictionary<string, object> d, Logger log)
+        {
+            if (!d.TryGetValue("voices", out var v) || !(v is Dictionary<string, object> voices))
+                return;
+            foreach (var f in voices.Values.SelectMany(x => x is System.Collections.IList l ? l.OfType<string>() : x is string s ? new[] { s } : new string[0]).Distinct())
+                if (!f.EndsWith(".wav", StringComparison.OrdinalIgnoreCase))
+                    log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": the voice " + f + " has to be a .wav.");
+                else if (Slash(f).IndexOf("mods/", StringComparison.OrdinalIgnoreCase) >= 0 && !File.Exists(Path.Combine(m.Folder, "sound", Regex.Replace(Slash(f), "^sound/", "", RegexOptions.IgnoreCase))))
+                    log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": the voice " + f + " isn't in the mod.");
         }
 
         static string Slash(string s) => s.Replace('\\', '/');
@@ -306,6 +330,9 @@ namespace CsnzLauncher
             c[1] = Regex.Replace(i.Title, @"[^ -~]|[,"";]", "").Trim();
             c[2] = i.Res;
             c[38] = c[39] = c[40] = c[41] = "0"; // nothing for taking it apart, no enhancement: it's given again at each login
+            for (int k = 0; k < 5 && i.Kind == "character"; k++)
+                if (i.Levels[k] > 0)
+                    c[21 + k] = i.Levels[k].ToString(CultureInfo.InvariantCulture);
             if (i.Kind == "accessory")
             {
                 c[3] = i.Place == "back" ? "BackCostume" : i.Place == "body" ? "PelvisCostume" : "HeadCostume";

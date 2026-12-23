@@ -151,8 +151,21 @@
   ],
 
   // Characters: a player model of Counter-Strike 1.6, or one of the game's as here
+  // "team": ct or t. "ability": any of the game's, "abilityCooldown" and "abilitySeconds" its times. "scenario": its levels in Zombie
+  // Scenario, [first, most] or only the most. "voices": its own sounds for each moment (these are the game's; yours go in the
+  // mod's sound/ folder), and the rest sound as "voicesOf"
   "characters": [
-    { "id": "ex_joker_m", "name": "Joker", "model": "models/player/joker/joker.mdl" }
+    {
+      "id": "ex_joker_m", "name": "Joker", "model": "models/player/joker/joker.mdl", "team": "t",
+      "ability": "speed", "abilityCooldown": 30, "abilitySeconds": 8,
+      "scenario": { "health": [3, 25], "damage": 20, "speed": [5, 28], "armor": 15, "ammo": 20 },
+      "voicesOf": "man",
+      "voices": {
+        "followme": ["radio/buffclass19s1tr/followme1.wav", "radio/buffclass19s1tr/followme2.wav"],
+        "death": ["player/buffclass19s1tr/die1.wav", "player/buffclass19s1tr/die2.wav"],
+        "kill": "radio/enemydown.wav", "killChance": 30
+      }
+    }
   ],
 
   // Accessories: "place" is head, back or body, one of each at a time. "offset": forward, right and up from the player's middle

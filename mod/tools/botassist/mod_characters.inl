@@ -1,0 +1,330 @@
+// ---------------------------------------------------------------- the voices, the ability and the scenario levels of a mod's character
+// How it's written in mod.json is in mod_characters_data.inl; who wears which, in custom_looks.inl.
+//   - Voices: the radio, the pain, the death, the round's start and end... all go through one message: the name of a sentence and
+//     the number of a bank (mp.dll 0x114e50b0 to one, 0x114e5120 to all; the number comes from 0x114b9160), and each PC looks up
+//     its sound (hw.dll LookupVoice 0x020c7c30). A character's own is a bank after the game's: whoever hasn't the mod hears an
+//     ordinary man or woman. The hooks are new_characters.inl's, which ask here first. "kill" and "spawn" aren't in the game: said
+//     by the player, as any sound.
+//   - Ability: mp.dll 0x109358a0 makes a player's (each has an object in the list at 0x11e65ed4, made for the modes with abilities)
+//     when their class changes: 0x10938b50 asks hw.dll's ClassModManager which one the class has (0x01fd7a80: record of a type,
+//     10 the ability), 0x107266e0 its two times (0x01fd7b50). While one of those two works for a player with an ability of
+//     their own, the record is ours: +0xa the ability's number, +0xc and +0x10 the seconds to use it again and those it lasts.
+//   - Scenario: 0x10935a30 fills the five levels of a class (+0x64: start, most and gained of each) when somebody appears; ours
+//     go over them, and 0x10937750 tells the player's screen.
+// On the host: the bots with a mod's character too. Untested in game (2026-12-23).
+static McCharacter* McDef(int def)
+{
+    return def >= 0 && def < (int)g_clDefs.size() && g_clDefs[def].kind == CL_CHARACTER ? &g_clDefs[def].own : nullptr;
+}
+
+// the mod's character a player is now; -1 for a zombie
+static int McWorn(int i, unsigned char* pl)
+{
+    if (i < 1 || i > 64 || !pl || !Readable(pl, 0x2170) || pl[0x2166])
+        return -1;
+    const ClPlayer& p = g_clPlayers[i];
+    int def = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
+    return def >= 0 && g_clDefs[def].ready && McDef(def) && !MiCharacterWaits(p, pl) ? def : -1;
+}
+
+// ---- voices
+static bool g_mcBanked = false;
+static McCharacter* g_mcByBank[0x100];
+
+static void McForget() // the mods are read again (ClClear)
+{
+    g_mcBanked = false;
+    memset(g_mcByBank, 0, sizeof(g_mcByBank));
+}
+
+static bool McReady()
+{
+    if (g_mcBanked)
+        return true;
+    static bool read = false;
+    if (g_clDefs.empty() && !read && g_customMounted) // a guest: nothing has read them here
+    {
+        read = true;
+        McReadMods();
+    }
+    if (g_clDefs.empty())
+        return false;
+    g_mcBanked = true;
+    std::vector<std::pair<std::string, McCharacter*>> all;
+    for (auto& d : g_clDefs)
+        if (d.kind == CL_CHARACTER && d.own.Speaks())
+            all.push_back({ d.id, &d.own });
+    McBanks(all);
+    int missing = 0;
+    for (auto& c : all)
+    {
+        if (c.second->bank)
+            g_mcByBank[c.second->bank] = c.second;
+        for (auto& v : c.second->voices)
+        {
+            auto gone = std::remove_if(v.second.begin(), v.second.end(), [&](const std::string& f) {
+                bool here = GameFileExists(("sound/" + f).c_str());
+                if (!here && missing++ < 10)
+                    Log("mod characters: '%s': sound/%s isn't in the game's files", c.first.c_str(), f.c_str());
+                return !here;
+            });
+            v.second.erase(gone, v.second.end());
+        }
+    }
+    if (!all.empty())
+        Log("mod characters: %d with voices of their own", (int)all.size());
+    return true;
+}
+
+// the game's table of classes says who is a man
+static int McGameBank(const std::string& res, bool woman)
+{
+    if (!_stricmp(res.c_str(), "man") || !_stricmp(res.c_str(), "woman"))
+        return !_stricmp(res.c_str(), "woman");
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    NchRow* rows = hw ? (NchRow*)(0x02bfd4a8 + NchDelta(hw)) : nullptr;
+    if (res.empty() || !rows || !Readable(rows, sizeof(NchRow) * 166))
+        return woman;
+    for (int i = 0; i < 166; i++)
+        if (rows[i].cls == i && rows[i].res && Readable(rows[i].res, 32) && !_stricmp(rows[i].res, res.c_str()))
+            return McBankOf(i, !rows[i].male);
+    return woman;
+}
+
+static const char* McVoice(const char* sentence, int bank)
+{
+    if (bank < MC_BANKS || bank >= MC_BANKS_END || !sentence)
+        return nullptr;
+    McCharacter* c = McReady() ? g_mcByBank[bank] : nullptr;
+    if (!c)
+        return g_nchLookup(sentence, 0);
+    const char* name = !strncmp(sentence, "%!", 2) ? sentence + 2 : sentence;
+    auto v = c->voices.find(name);
+    if (v != c->voices.end() && !v->second.empty())
+        return CwIntern(v->second[rand() % v->second.size()]);
+    int game = McGameBank(c->voicesOf.empty() ? c->cls : c->voicesOf, c->woman);
+    const char* sound = HookedNchLookup(sentence, game);
+    return sound || game <= 1 ? sound : g_nchLookup(sentence, c->woman);
+}
+
+// the bank of whoever speaks, in the server; 0: the game's
+static int McServerBank(unsigned char* pl)
+{
+    void* pev = Readable(pl + 8, 4) ? *(void**)(pl + 8) : nullptr;
+    void* e = pev && Readable((unsigned char*)pev + EV_CONTAINING_ENTITY, 4) ? *(void**)((unsigned char*)pev + EV_CONTAINING_ENTITY) : nullptr;
+    int def = e ? McWorn(CwIndex(e), pl) : -1;
+    McCharacter* c = def >= 0 && McReady() ? McDef(def) : nullptr;
+    return c ? c->bank : 0;
+}
+
+// and of this PC's player, by the model they're drawn with
+static int McClientBank()
+{
+    int who = g_mhHw ? MhHw<int>(MH_LOCAL) : -1;
+    if (who < 0 || who >= 64 || !McReady())
+        return 0;
+    const char* model = &MhHw<char>(MH_MODEL) + who * MH_PLAYER_SIZE;
+    if (!memchr(model, 0, 64))
+        return 0;
+    for (auto& d : g_clDefs)
+        if (d.kind == CL_CHARACTER && d.own.bank && !_stricmp(d.key.c_str(), model))
+            return d.own.bank;
+    return 0;
+}
+
+static void McSay(void* e, const std::vector<std::string>& list) // out loud
+{
+    if (!list.empty())
+        ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, 2 /* CHAN_VOICE */, CwIntern(list[rand() % list.size()]), 1.0f, 0.8f, 0, 100);
+}
+
+static void McPrecache(McCharacter& c, PrecacheFn sound, bool check)
+{
+    for (auto* list : { &c.kill, &c.spawn })
+    {
+        if (check)
+            list->erase(std::remove_if(list->begin(), list->end(), [](const std::string& f) { return !GameFileExists(("sound/" + f).c_str()); }), list->end());
+        for (auto& f : *list)
+            sound(CwIntern(f));
+    }
+}
+
+// ---- ability
+typedef void*(__fastcall* McRecordFn)(void* self, void* edx, int user, int type);
+typedef void*(__fastcall* McRecordOfFn)(void* self, void* edx, int user, int type, int number);
+typedef void*(__fastcall* McMakeFn)(int* holder, void* edx, int cls);
+typedef void(__fastcall* McTellFn)(void* ability, void* edx, unsigned char* player);
+typedef void(__fastcall* McHolderFn)(int* holder, void* edx);
+static McRecordFn g_mcRecord;
+static McRecordOfFn g_mcRecordOf;
+static McMakeFn g_mcMake;
+static McTellFn g_mcTell;
+static McHolderFn g_mcLevels;
+static const int* g_mcAsked; // the record for the player being seen to; null: the game's
+static int g_mcMade[65];     // the character each one's ability was made for, + 1
+
+static void* __fastcall HookedMcRecord(void* self, void* edx, int user, int type)
+{
+    if (g_mcAsked && type == 10)
+        return *(const short*)((const char*)g_mcAsked + 0xa) ? (void*)g_mcAsked : nullptr;
+    return g_mcRecord(self, edx, user, type);
+}
+static void* __fastcall HookedMcRecordOf(void* self, void* edx, int user, int type, int number)
+{
+    if (g_mcAsked && (type & 0xffff) == 10)
+        return (void*)g_mcAsked;
+    return g_mcRecordOf(self, edx, user, type, number);
+}
+
+// which ability a player's character has: -1 the game's own for their class
+static int McSkillOf(const McCharacter& c, unsigned char* pl)
+{
+    if (c.skill >= 0)
+        return c.skill;
+    const McClass* k = McClassOf(c.cls); // ("class" of the other team: it's on an ordinary soldier of theirs, with its ability)
+    return k && *(int*)(pl + 0xcd4) != k->cls ? k->skill : -1;
+}
+
+static bool McRecordFor(int i, unsigned char* pl, int (&record)[16])
+{
+    McCharacter* c = McDef(McWorn(i, pl));
+    if (!c)
+        return false;
+    int skill = McSkillOf(*c, pl);
+    if (skill < 0 && (c->cooldown > 0 || c->seconds >= 0))
+        if (const McClass* k = McClassOf(c->cls))
+            skill = k->skill;
+    if (skill < 0)
+        return false;
+    memset(record, 0, sizeof(record));
+    ((short*)record)[4] = 10;
+    ((short*)record)[5] = (short)skill;
+    ((float*)record)[3] = c->cooldown > 0 ? c->cooldown : g_mcTimes[skill][0];
+    ((float*)record)[4] = c->seconds >= 0 ? c->seconds : g_mcTimes[skill][1];
+    return true;
+}
+
+static unsigned char* McPlayer(int i)
+{
+    void* e = CgPerson(i);
+    return e ? (unsigned char*)PrivateOf(e) : nullptr;
+}
+
+static void* __fastcall HookedMcMake(int* holder, void* edx, int cls)
+{
+    int i = holder ? *holder : 0, record[16];
+    unsigned char* pl = i > 0 && i < 65 ? McPlayer(i) : nullptr;
+    if (pl)
+        g_mcMade[i] = McWorn(i, pl) + 1;
+    bool ours = pl && McRecordFor(i, pl, record);
+    g_mcAsked = ours ? record : nullptr;
+    void* made = g_mcMake(holder, edx, cls);
+    g_mcAsked = nullptr;
+    static int reports = 0;
+    if (ours && reports++ < 20)
+        Log("mod characters: '%s' has the ability %d (%.0f s, again after %.0f s)", g_clPlayers[i].name.c_str(), ((short*)record)[5],
+            ((float*)record)[4], ((float*)record)[3]);
+    return made;
+}
+
+static void __fastcall HookedMcTell(void* ability, void* edx, unsigned char* player)
+{
+    int record[16];
+    void* pev = player ? *(void**)(player + 8) : nullptr;
+    void* e = pev ? *(void**)((unsigned char*)pev + EV_CONTAINING_ENTITY) : nullptr;
+    bool ours = e && McRecordFor(CwIndex(e), player, record);
+    g_mcAsked = ours ? record : nullptr;
+    g_mcTell(ability, edx, player);
+    g_mcAsked = nullptr;
+}
+
+// ---- the scenario's levels
+static const int MC_LEVELS = 0x19;
+static void McPutLevels(int* holder, const McCharacter& c)
+{
+    int first = 1, last = 1;
+    for (int k = 0; k < MC_STATS; k++)
+    {
+        int* s = holder + MC_LEVELS + 3 * k;
+        McStats(c, k, s[0], s[1]);
+        first += s[0] - 1;
+        last += s[1] - 1;
+    }
+    holder[0x14] = first;
+    holder[0x16] = last;
+}
+
+static void __fastcall HookedMcLevels(int* holder, void* edx)
+{
+    g_mcLevels(holder, edx);
+    int i = holder ? *holder : 0;
+    unsigned char* pl = i > 0 && i < 65 ? McPlayer(i) : nullptr;
+    McCharacter* c = pl ? McDef(McWorn(i, pl)) : nullptr;
+    if (!c || !c->Stats())
+        return;
+    McPutLevels(holder, *c);
+    ((McHolderFn)(0x10937750 + g_mpDelta))(holder, nullptr);
+    static int reports = 0;
+    if (reports++ < 20)
+    {
+        const int* s = holder + MC_LEVELS;
+        Log("mod characters: '%s' starts with health %d/%d, damage %d/%d, speed %d/%d, armor %d/%d, ammo %d/%d", g_clPlayers[i].name.c_str(), s[0], s[1],
+            s[3], s[4], s[6], s[7], s[9], s[10], s[12], s[13]);
+    }
+}
+
+// ---- each frame, from custom_looks.inl
+struct McSeen { bool alive = false; float frags = 0; };
+static McSeen g_mcSeen[65];
+static void McFrame(void* e, int i, unsigned char* pl)
+{
+    McSeen& s = g_mcSeen[i];
+    bool alive = Alive(e);
+    float frags = F<float>(Vars(e), ME_EV_FRAGS);
+    int def = alive ? McWorn(i, pl) : -1;
+    if (McCharacter* c = McDef(def))
+    {
+        if (!s.alive)
+            McSay(e, c->spawn);
+        else if (frags > s.frags && frags < s.frags + 20 && rand() % 100 < c->killChance)
+            McSay(e, c->kill);
+    }
+    s.alive = alive;
+    s.frags = frags;
+    // the character changed after the ability was made (or the server only told who wears which now): made again
+    if (!alive || pl[0x2166] || !g_mcMake || g_mcMade[i] == def + 1 || !Readable((void*)(0x11e65ed4 + g_mpDelta), 8))
+        return;
+    int** list = *(int***)(0x11e65ed4 + g_mpDelta);
+    int** end = *(int***)(0x11e65ed8 + g_mpDelta);
+    if (!list || end - list < i || !Readable(list + i - 1, 4))
+        return;
+    int* holder = list[i - 1];
+    if (!holder || !Readable(holder, 0xd0) || *holder != i || !holder[0x32]) // (not made yet: this one will be)
+        return;
+    g_mcMade[i] = def + 1;
+    holder[0x32] = 0;
+    ((McHolderFn)(0x109358a0 + g_mpDelta))(holder, nullptr);
+}
+
+static void InstallModCharacters(HMODULE client) // once the game's three libraries are there
+{
+    static const unsigned char record[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c, 0x83, 0x7d, 0x0c, 0x00 }, of[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08, 0x53, 0x56, 0x57 };
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    if (!hw || !client || g_mcRecord)
+        return;
+    DWORD delta = VcDelta(hw);
+    bool ok = VcHook(0x01fd7a80 + delta, record, sizeof(record), 6, (void*)HookedMcRecord, (void**)&g_mcRecord) &&
+              VcHook(0x01fd7b50 + delta, of, sizeof(of), 6, (void*)HookedMcRecordOf, (void**)&g_mcRecordOf);
+    Log("mod characters: hw.dll %s", ok ? "ok" : "isn't the expected one: no abilities of their own");
+}
+
+static void InstallModCharactersServer()
+{
+    static const unsigned char seh[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff }, tell[] = { 0x55, 0x8b, 0xec, 0x51, 0x53 };
+    if (g_mcMake)
+        return;
+    g_mcMake = (McMakeFn)DetourChecked(0x10938b50, seh, sizeof(seh), (void*)HookedMcMake, "mod characters' ability");
+    g_mcTell = (McTellFn)DetourChecked(0x107266e0, tell, sizeof(tell), (void*)HookedMcTell, "mod characters' ability");
+    g_mcLevels = (McHolderFn)DetourChecked(0x10935a30, seh, sizeof(seh), (void*)HookedMcLevels, "mod characters' levels");
+    Log("mod characters: abilities %s, scenario levels %s", g_mcMake && g_mcTell ? "ok" : "NOT set", g_mcLevels ? "ok" : "NOT set");
+}

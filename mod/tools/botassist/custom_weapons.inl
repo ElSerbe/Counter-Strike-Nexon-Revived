@@ -386,6 +386,7 @@ static void CePrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
 static bool CeConsoleList();
 static bool CeConsoleGive(const char* id);
 static bool g_ceOnly = false; // only the enemies are being read
+static bool g_clOnly = false; // only the characters, accessories and pets
 static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
 extern std::unordered_map<int, std::wstring> g_cgHudNames;
@@ -436,10 +437,13 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         return;
     }
     std::string mod = root.str("name", modName.c_str());
-    CeRead(root, mod);
+    if (!g_clOnly)
+        CeRead(root, mod);
     if (g_ceOnly)
         return;
     ClRead(root, mod);
+    if (g_clOnly)
+        return;
     const Jv* weapons = root.get("weapons");
     if (!weapons || weapons->t != Jv::ARR)
         return;
@@ -541,6 +545,18 @@ static void CwLoadAll()
     CwLoadFolder(ModsRootDir()); // custom_files.inl
     g_cwMarks = false;
     NwDefine(); // no_way_out.inl
+}
+
+static void McReadMods() // in somebody else's room: whose voice is which (mod_characters.inl)
+{
+    std::string bin = g_dir;
+    while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
+        bin.pop_back();
+    g_clOnly = true;
+    CwLoadFolder(bin + "\\botassist_mods");
+    g_cwMarks = true;
+    CwLoadFolder(ModsRootDir());
+    g_cwMarks = g_clOnly = false;
 }
 
 static void CeReadMods() // the map's table asks for an enemy before the mods are read (custom_enemies.inl)

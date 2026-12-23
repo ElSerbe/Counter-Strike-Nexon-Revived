@@ -4041,6 +4041,7 @@ static bool MaAim(void* bot, float& yaw, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void InstallCustomEnemies(DWORD delta); // custom_enemies.inl
 static void InstallNewCharactersServer(); // new_characters.inl
+static void InstallModCharactersServer(); // mod_characters.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
@@ -6571,6 +6572,7 @@ static void HookBotManager(DWORD delta)
     AotPatchAppearances(delta);
     InstallCustomEnemies(delta); // (after it: the table is copied)
     InstallNewCharactersServer(); // new_characters.inl
+    InstallModCharactersServer(); // mod_characters.inl
     AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
@@ -7276,6 +7278,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
+#include "mod_characters.inl" // and their voices, ability and scenario levels
 #include "mod_class_names.inl" // and their names in the match's class menu
 
 // ---------------------------------------------------------------- the frame hook (every mode)
@@ -10758,6 +10761,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModHands(client);    // mod_hands.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallNewCharacterVoices(client); // new_characters.inl
+            InstallModCharacters(client); // mod_characters.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);

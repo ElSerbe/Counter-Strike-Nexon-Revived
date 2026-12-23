@@ -61,7 +61,7 @@ namespace CsnzLauncher
     // (JsonText.cs): comments and the settings that have no box here stay. What each does: mod\tools\botassist\mods\README.md.
     class ModEditor : Form
     {
-        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Picture, Json, Modes }
+        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Picture, Json, Modes, Range }
 
         class Entry
         {
@@ -512,6 +512,8 @@ namespace CsnzLauncher
                 Field(Kind.Number, "Size", P("scale"));
             }
             Field(Kind.Number, "Bots that wear it, of each 100", P("bots"));
+            if (e.Group == "characters")
+                Character(P);
             if (e.Group == "pets")
             {
                 Field(Kind.Number, "Speed", P("speed"));
@@ -523,6 +525,45 @@ namespace CsnzLauncher
                 if (doc.Find(P("shot")) != null)
                     Field(Kind.Number, "Fires at enemies this near", P("range"));
             }
+        }
+
+        // a character's ability, scenario levels and voice (mod_characters.inl)
+        static readonly (string Value, string Text)[] Abilities =
+            { ("none", "None"), ("heal", "Heals"), ("damage", "More damage"), ("armor", "Armor back"), ("speed", "More speed"), ("ammo", "Endless magazine"), ("shield", "Shield"),
+              ("explosion", "Blast around"), ("anthem", "Heals and more damage around"), ("invincible", "Nothing hurts for a while") };
+        static readonly (string Key, string Text)[] Phrases =
+        {
+            ("spawn", "Appears"), ("roundstart", "The round starts"), ("win", "The round is won"), ("lose", "The round is lost"), ("hurt", "Hurt"), ("hurthead", "Hurt in the head"),
+            ("death", "Dies"), ("kill", "Kills"), ("headshot", "Kills with a headshot"), ("knifekill", "Kills with a knife"), ("revenge", "Revenge"), ("ability", "Uses the ability"),
+            ("sprint", "Sprints"), ("sprintend", "Stops sprinting"), ("deadlyshot", "Deadly Shot"), ("infected", "Infected"), ("grenade", "Throws a grenade"),
+        }, Orders =
+        {
+            ("go", "Go go go"), ("followme", "Follow me"), ("coverme", "Cover me"), ("takepoint", "You take the point"), ("holdposition", "Hold this position"), ("regroup", "Regroup team"),
+            ("takingfire", "Taking fire, need assistance"), ("fallback", "Team, fall back"), ("sticktogether", "Stick together, team"), ("getinposition", "Get in position and wait for my go"),
+            ("stormthefront", "Storm the front"), ("reportin", "Report in, team"), ("affirmative", "Affirmative"), ("negative", "Negative"), ("enemyspotted", "Enemy spotted"),
+            ("enemydown", "Enemy down"), ("backup", "Need backup"), ("sectorclear", "Sector clear"), ("inposition", "I'm in position"), ("reportingin", "Reporting in"),
+            ("getout", "Get out of there, it's gonna blow"), ("niceshot", "Nice shot"), ("thanks", "Thanks"), ("help", "Asks for help"), ("asite", "Go to A"), ("bsite", "Go to B"),
+        };
+
+        void Character(Func<object[], object[]> P)
+        {
+            Head("Ability");
+            var able = Classes().Where(c => Regex.IsMatch(c.Item1, @"^buffclass(19s\d|2[0-5]s\d|26s[12])(tr|ct)$")).ToList();
+            var game = able.Where(c => !Regex.IsMatch(c.Item1, "^buffclass(19s|20s[23])")); // (those have the ones with a name)
+            Field(Kind.Choice, "Its ability", P(new object[] { "ability" }), Abilities.Concat(game).ToArray(), none: "The one of who it plays as");
+            Field(Kind.Number, "Seconds until the next", P(new object[] { "abilityCooldown" }));
+            Field(Kind.Number, "Seconds it lasts", P(new object[] { "abilitySeconds" }));
+            Head("Levels in the scenario modes (first, most)");
+            foreach (var (key, text) in new[] { ("health", "Health"), ("damage", "Damage"), ("speed", "Speed"), ("armor", "Armor"), ("ammo", "Ammunition") })
+                Field(Kind.Range, text, P(new object[] { "scenario", key }));
+            Head("Its voice");
+            Field(Kind.Choice, "The rest, said by", P(new object[] { "voicesOf" }), new[] { ("man", "A man's"), ("woman", "A woman's") }.Concat(able).ToArray(), none: "Who it plays as");
+            Field(Kind.Number, "Times it speaks per 100 kills", P(new object[] { "voices", "killChance" }));
+            foreach (var (key, text) in Phrases)
+                Field(Kind.Sound, text, P(new object[] { "voices", key }));
+            Head("Its voice on the radio");
+            foreach (var (key, text) in Orders)
+                Field(Kind.Sound, text, P(new object[] { "voices", key }));
         }
 
         // one of the scenario modes' enemies (custom_enemies.inl)
@@ -712,7 +753,7 @@ namespace CsnzLauncher
             var now = doc.Value(path);
             var key = string.Join("/", path);
             label = Lang.T(label);
-            bool small = kind == Kind.Number || kind == Kind.Yes;
+            bool small = kind == Kind.Number || kind == Kind.Yes || kind == Kind.Range;
             if (!small)
                 Flush();
             int x = small && half ? Left + Wide - Half : Left, height = kind == Kind.Lines ? 66 : kind == Kind.Json ? 130 : kind == Kind.Modes ? 200 : 28;
@@ -823,6 +864,12 @@ namespace CsnzLauncher
                 }
                 else if (kind == Kind.Numbers)
                     ok = Numbers(text, out json);
+                else if (kind == Kind.Range) // 25, or 5, 25
+                {
+                    var two = Regex.Match(text, @"\A(\d{1,2})(?:[\s,;-]+(\d{1,2}))?\z");
+                    json = two.Groups[2].Success ? "[" + two.Groups[1].Value + ", " + two.Groups[2].Value + "]" : two.Groups[1].Value;
+                    ok = two.Success;
+                }
                 else if (kind == Kind.Json)
                     json = text.Replace("\r\n", "\n");
                 else if (listed)

@@ -353,6 +353,70 @@ It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted o
 
 `"bots"` is how many bots of each hundred wear it. Accessories and pets have it too. The room's option for the bots' accessories turns it off.
 
+### Its team
+
+`"team"` is `"ct"` or `"t"`, whoever it plays as. With a `class` of the other team, the character goes on an ordinary soldier of the team you say and keeps the ability of that `class`.
+
+### Its ability
+
+```json
+"ability": "shield", "abilityCooldown": 40, "abilitySeconds": 12
+```
+
+`"ability"` gives it any of the game's abilities, without playing as anyone. They work in the modes where the game has them, bots with the character use them too, and each keeps what the game does with it.
+
+| `ability` | |
+| --- | --- |
+| `heal`, `armor` | health or armor back |
+| `damage`, `speed` | more of it for a while |
+| `ammo` | the magazine doesn't run out |
+| `shield` | extra armor around you |
+| `explosion` | a blast around you |
+| `anthem` | heals you, and more damage for who is near |
+| `invincible` | nothing hurts for a while |
+| `buffclass21s3ct`... | the one of that character of the game's: any from `buffclass19s1tr` to `buffclass26s2ct`. **Edit details** has the list with their names |
+| `none` | none at all |
+
+`"abilityCooldown"` is the seconds until it can be used again and `"abilitySeconds"` those it lasts; without them, the game's (40 to 80, and 5 to 15).
+
+### Its levels in the scenario modes
+
+In Zombie Scenario and the modes like it, health, damage, speed, armor and ammunition go up by levels as you play, each up to the most your character has (15 to 26 in the game's). Yours:
+
+```json
+"scenario": { "health": 25, "damage": [3, 28], "speed": 20, "armor": 18, "ammo": 22 }
+```
+
+One number is the most it gets to; two, the level it starts with and the most. From 1 to 30. What you leave out is its class's.
+
+### Its voice
+
+`"voices"` are its own sounds, one or several for each moment (one at random each time). They're `.wav`, inside `sound/`, 16 bits or 8, mono, up to 44,100 Hz:
+
+```json
+"voices": {
+  "followme": "mods/mine/follow.wav",
+  "go": ["mods/mine/go1.wav", "mods/mine/go2.wav"],
+  "roundstart": "mods/mine/hello.wav",
+  "hurt": ["mods/mine/ouch1.wav", "mods/mine/ouch2.wav"],
+  "death": "mods/mine/die.wav",
+  "kill": "mods/mine/gotcha.wav", "killChance": 30
+},
+"voicesOf": "buffclass21s1ct"
+```
+
+| When | Names |
+| --- | --- |
+| In the match | `spawn`, `roundstart`, `win`, `lose`, `hurt`, `hurthead`, `death`, `kill`, `headshot`, `knifekill`, `revenge`, `ability`, `sprint`, `sprintend`, `deadlyshot`, `infected`, `grenade` |
+| Radio, orders | `go`, `followme`, `coverme`, `takepoint`, `holdposition`, `regroup`, `takingfire`, `fallback`, `sticktogether`, `getinposition`, `stormthefront`, `reportin`, `asite`, `bsite` |
+| Radio, answers | `affirmative`, `negative`, `enemyspotted`, `enemydown`, `backup`, `sectorclear`, `inposition`, `reportingin`, `getout`, `niceshot`, `thanks`, `help` |
+
+- What you leave out sounds as whoever it plays as; `"voicesOf"` chooses someone else: `"man"`, `"woman"` or one of the game's characters.
+- `hurt` is for hits in the body with no armor left: the armor has its own sound in the game.
+- `killChance`: of each 100 kills, how many it says something (40).
+- Any other sentence of the game works by its own name, such as `"MRAD_EMOTION_..."`. They're in `sound/sentences.json`.
+- Everybody with the mod hears them, bots included; anyone else hears an ordinary man or woman.
+
 ## Accessories
 
 ```json
@@ -525,4 +589,4 @@ A mod brings its files in the folders `models`, `sound` and `sprites`, as in Cou
 
 ## For developers
 
-`custom_weapons.inl` reads the mods and plays the knives, `custom_guns.inl` the guns and their scripts, `custom_shots.inl` what they fire, `custom_looks.inl` characters, accessories and pets, and `custom_enemies.inl` the enemies. It all runs on the PC that hosts the match. A folder whose name starts with `_` is a mod turned off.
+`custom_weapons.inl` reads the mods and plays the knives, `custom_guns.inl` the guns and their scripts, `custom_shots.inl` what they fire, `custom_looks.inl` characters, accessories and pets (`mod_characters.inl` the characters' voices, abilities and levels), and `custom_enemies.inl` the enemies. It all runs on the PC that hosts the match. A folder whose name starts with `_` is a mod turned off.
