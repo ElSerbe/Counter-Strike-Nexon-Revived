@@ -5,7 +5,9 @@
 //   - filesystem_nar.dll's ReadFile is timed. A read of the game's archives (Data\*.nar, *.pak) that takes over 3 ms came from
 //     the disk: its piece (1 MB) goes to Bin\botassist_reads.txt, "file piece m" a line, m = in a match, l = while loading;
 //   - the next time the game opens, a thread of the lowest priority (disk's too) reads those pieces once, a match's first. Windows
-//     keeps them in the memory nobody uses, and gives it up the moment a program wants it.
+//     keeps them in the memory nobody uses, and gives it up the moment a program wants it. It starts when the lobby is there and
+//     stops while the game reads: the lowest priority wasn't enough, each of its pieces took the disk's head away from the
+//     game's own files, and the game itself opened in 229 s instead of 75 (2026-12-23).
 // The loads: that PC's first match of a session took 55 to 79 s to load, waiting for the disk, and the next ones 17 s (2 GB, most
 // of it the same weapons and models on every map).
 // A solid state disk never takes that long: nothing is written, nothing is read.
@@ -68,17 +70,21 @@ static const std::string& DaArchiveOf(HANDLE h)
 }
 
 static DWORD g_daHooked = 0; // GetTickCount(): the game's own start isn't learnt (it can't be read before it)
+static volatile LONG g_daGameAt = 0; // GetTickCount() of the game's last read that went to the disk
+static volatile LONG g_daHeld = 0;   // ms spent out of its way
 static BOOL WINAPI DaReadFile(HANDLE h, LPVOID to, DWORD size, LPDWORD got, LPOVERLAPPED ov)
 {
     static int slow = 0; // reads that came from a disk with a seek
     DWORD now = GetTickCount();
     LONG drawn = g_daDrawnAt;
     int kind = drawn && (LONG)(now - (DWORD)drawn) <= 1500 ? 0 : 1;
-    if (ov || (kind == 1 && now - g_daHooked < 30000) || !HwGameThread())
-        return g_daRead(h, to, size, got, ov);
     double since = PerfNow();
     BOOL ok = g_daRead(h, to, size, got, ov);
     double took = PerfNow() - since;
+    if (took >= DA_SLOW_ON)
+        g_daGameAt = (LONG)(GetTickCount() | 1);
+    if (ov || (kind == 1 && now - g_daHooked < 30000) || !HwGameThread())
+        return ok;
     if (took < (slow >= 20 ? DA_SLOW_ON : DA_SLOW) || !ok || !got || !*got)
         return ok;
     if (took >= DA_SLOW)
@@ -99,6 +105,17 @@ static BOOL WINAPI DaReadFile(HANDLE h, LPVOID to, DWORD size, LPDWORD got, LPOV
     }
     SetLastError(error);
     return ok;
+}
+
+// out of the way while the game reads from the disk, and for 0.6 s after
+static bool DaWait()
+{
+    while (g_daGameAt && GetTickCount() - (DWORD)g_daGameAt < 600)
+    {
+        Sleep(50);
+        g_daHeld += 50;
+    }
+    return true;
 }
 
 // reads the pieces, in the disk's order, up to `room` of them (the newest); returns how many
@@ -137,13 +154,14 @@ static size_t DaReadAll(const char* what, const std::string& data, std::vector<D
         if (h == INVALID_HANDLE_VALUE || !SetFilePointerEx(h, at, nullptr, FILE_BEGIN))
             continue;
         DWORD got = 0;
-        for (size_t done = 0; done < DA_PIECE && ReadFile(h, buf, STEP, &got, nullptr) && got; done += got)
+        for (size_t done = 0; done < DA_PIECE && DaWait() && ReadFile(h, buf, STEP, &got, nullptr) && got; done += got)
             kb += got / 1024.0;
     }
     if (h != INVALID_HANDLE_VALUE)
         CloseHandle(h);
     VirtualFree(buf, 0, MEM_RELEASE);
-    Log("disk: what made %s wait before, read ahead: %.0f MB in %.1f s", what, kb / 1024.0, PerfNow() - since);
+    Log("disk: what made %s wait before, read ahead: %.0f MB in %.1f s (%.1f of them out of the game's way)", what, kb / 1024.0,
+        PerfNow() - since, InterlockedExchange(&g_daHeld, 0) / 1000.0);
     return pieces.size();
 }
 
@@ -164,7 +182,13 @@ static DWORD WINAPI DaThread(LPVOID)
         ReleaseSRWLockExclusive(&g_daLock);
         fclose(f);
     }
-    Sleep(5000); // the game's own start first
+    // the game's own start first: until its menus are in memory and it hasn't read for 6 s (5 minutes at most)
+    for (int i = 0, quiet = 0; i < 300 && quiet < 6; i++)
+    {
+        Sleep(1000);
+        bool reads = g_daGameAt && GetTickCount() - (DWORD)g_daGameAt < 1000;
+        quiet = GetModuleHandleA("GameUI.dll") && !reads ? quiet + 1 : 0;
+    }
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
     MEMORYSTATUSEX m = { sizeof(m) };
     if (GlobalMemoryStatusEx(&m))

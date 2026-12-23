@@ -186,6 +186,18 @@ PATCHES = [
         b"\xe9" + _rel32(0x256A1E6, 0x256A2B6) + b"\x90\x90\x90",  # always skip (#6 never called)
         "Anti-cheat: NGClient #5/#6 branch always skipped",
     ),
+    # At every start, before the first picture, the main thread asked filesystem_nar.dll for one number made of every byte of
+    # Data\Packer (608 .pak, 6.6 GB; IFileSystem's method at vtable + 0xf0) and waited: seconds with the packs still in memory,
+    # two to four minutes from a USB hard disk (2026-12-23). It only goes in the packet with the client's version, for Nexon to
+    # find changed files; our server reads it and does nothing with it. The branch for "already taken" is always the one: 0 is sent.
+    # (botassist.asi can't do it: Miles loads it when the game is already adding up.)
+    (
+        "hw.dll",
+        0x2680080,
+        bytes.fromhex("75158b0d20f81b03"),  # jne 0x2680097; mov ecx,[0x31bf820] (the file system)
+        bytes.fromhex("eb158b0d20f81b03"),  # jmp
+        "The game no longer reads all its packs (6.6 GB) at every start for a checksum nobody uses",
+    ),
     # hw.dll's only URL downloader (WinINet InternetOpenUrlA at 0x23ecb38) fetched the shop/lobby promotion
     # images from Nexon's S3 bucket; the URL list comes from packed resources, not from the binaries. Every
     # download now takes the downloader's own "open failed" path (error 6) before any connection is made.
