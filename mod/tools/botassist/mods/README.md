@@ -390,7 +390,7 @@ The launcher makes the rest from that file: the model the inventory and the shop
 { "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "handTexture": "hands.png" }
 ```
 
-It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To get those, open the mod with **Edit details**, choose the character and press **Save the game's, to paint over...** The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. Weapons of mods with hands of their own keep them. Whoever watches through your eyes sees them too, if they have the mod.
+It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To get those, open the mod with **Edit details**, choose the character and press **Save the game's, to paint over...** The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. They go over the tattoo you wear, which is painted on the same hands. Weapons of mods with hands of their own keep them. Whoever watches through your eyes sees them too, if they have the mod.
 
 `"bots"` is how many bots of each hundred of its team wear it. Accessories and pets have it too, for both teams. The room's option for the bots' accessories turns it off.
 
