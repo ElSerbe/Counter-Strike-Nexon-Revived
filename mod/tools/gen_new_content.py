@@ -168,7 +168,13 @@ def in_game(names):
     """which of these the game has"""
     with tempfile.TemporaryDirectory() as tmp:
         run_nartool(sorted(names), tmp)
-        return {os.path.relpath(os.path.join(r, f), tmp).replace("\\", "/").lower() for r, _, fs in os.walk(tmp) for f in fs}
+        have = {os.path.relpath(os.path.join(r, f), tmp).replace("\\", "/").lower() for r, _, fs in os.walk(tmp) for f in fs}
+    # a game with this content installed has it all: what the last list brings isn't the game's
+    ours = os.path.join(OUT, "newcso.json")
+    if os.path.exists(ours):
+        with open(ours, encoding="utf-8") as f:
+            have -= {name.lower() for row in json.load(f)["files"] for name in row[:2]}
+    return have
 
 
 def text_of(data):
