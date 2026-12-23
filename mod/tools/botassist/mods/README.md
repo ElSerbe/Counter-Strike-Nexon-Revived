@@ -194,7 +194,7 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 | `homing` | follows enemies: 3 a little, 10 a lot |
 | `stick`, `proximity` | `true`: it stays where it lands; and it goes off with an enemy this near: a mine |
 | `split` | another projectile, with a `count`: what it bursts into (and those can have a `split` too) |
-| `explodeSounds`, `bounceSounds` | |
+| `explodeSounds`, `bounceSounds` | heard where it goes off (a `beam` or a `burst` with a `radius` too), and each time it bounces |
 
 **`beam`**: lasers and pellets, at once and straight
 
@@ -240,13 +240,15 @@ In `"gun"`, `refill` gives a bullet back each so many seconds, with no reload (f
 - `"wait": 0.4` in a shot: it leaves that long after the button, when the animation gets there. `"after": [ { "animation": "shootB_end", "at": 1.5 } ]`: animations that follow it.
 - `"start": { "animation": "aim_start", "seconds": 0.8, "sounds": [] }` and `"endAnimation"`: for a button that is held, what is seen before the first shot and after the last.
 - `"ground": true` with a projectile: its model lies on the ground instead of flying (a trap, a meteor whose model has the fall in it). It goes off after `"delay"` seconds and is still seen until its `"fuse"`. In a `"split"` it appears where the first one hit. `"low": true`: it goes along the ground.
-- `"hitSprite"` and `"hitSize"`: a sprite on each one it hurts. `"slow"` takes an `"icon"`, a sprite over the head of whoever is slowed.
+- `"hitSprite"` and `"hitSize"`: a sprite on each one it hurts, and on the walls a `beam` hits. A `beam` with `"visible": false` is a bullet and leaves a hole there too: `"marks": false` takes it away, `true` gives it to any beam without a `radius`.
+- `"explosionModel": "models/mods/claw.mdl"`, with `"explosionModelSeconds"` (1) and `"explosionModelScale"` (1): a model with its animation where the shot goes off, on the floor if there is one near. For more than a sprite can show.
+- `"slow"` takes an `"icon"`, a sprite over the head of whoever is slowed.
 - With `"rain"`: `"rainWait"` seconds before the first falls, and `"rainModel"` (with `"rainModelScale"`), a model on the ground around the player while it lasts.
 - `"again": { "seconds": 3, "cost": 25 }`: for that long after it, the next `altShot` or `special` costs only that.
 - If both the `altShot` and the `special` have `rounds`, each spends its own.
 - `"aura"` in the weapon: a shot of type `burst` that hurts everyone within its `radius` every `rate` seconds while the weapon is in hand, with its `model` on the ground around the player.
 - `"gun"`: `speed` (the player's with it in hand; pistols and the M249), `drawTime` (seconds until its first shot), and for a grenade `killRecharge` (seconds less until the next with each kill).
-- `"gauges"`: up to six by the crosshair, seen by whoever hosts the match. `of`: `rounds`, `special`, `time` (what's left of `again`), `left` or `right` (how near a script's shot with `every` is) or `bullets`. `style`: `bar`, `bar2` (a thin one under it), `arc`, `strokeLeft` or `strokeRight`.
+- `"gauges"`: up to six by the crosshair, seen by whoever hosts the match. `of`: `rounds`, `special`, `time` (what's left of `again`), `left` or `right` (how near a script's shot with `every` is), `bullets`, `next` (a grenade with `recharge`: how near the next one is, which is a number beside your grenades too) or, for a melee weapon, `power` and `special`. `style`: `bar`, `bar2` (a thin one under it), `arc`, `strokeLeft` or `strokeRight`.
 
 ```json
 "aura": { "type": "burst", "model": "models/ring.mdl", "radius": 200, "rate": 0.5, "damage": 5, "zombieDamage": 200 },
@@ -260,6 +262,8 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 **By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
 
 `"reserve": 400` in `"gun"` (guns on the M249): the ammunition it takes besides its magazine, more than the M249's 200. `"free": true` in `self`: what slowed them down is over. `"price": 5900` in `"gun"`: what it costs in a match (without it, as much as the weapon it's on); not for melee weapons. `"endlessInScenario": true` in `"gun"`: the ammunition carried doesn't run out in the scenario modes. `"chargesAway": true` beside `roundEvery`: it also charges with another weapon in hand. `"mode"` in a `split`: only there are its pieces launched.
+
+**Sprites with their own transparency.** The game adds the light of explosions and flames to what is behind, and black is nothing. A sprite made with a real alpha channel, with its colour whole up to the edges, looks like a solid blob that way. List it in `"alphaSprites": ["sprites/mods/smoke.spr"]`, beside `"weapons"`, and it is blended by its alpha.
 
 **Through the scope.** On the AK-47 Paladin (`"carrier": "buffak"`), `"scopeShot"` is what the gun fires through its scope instead of the Paladin's blue ball: a shot of type `beam` (it hits at once) or `burst`. The script's rules see its hits as a bullet's, with `"zoom": true`. `"healthAbove": 30` in it: with 30 % of the health or less it doesn't fire. `"fireSounds"` and `"scopeSounds"`: what is heard without and with the scope.
 
@@ -454,6 +458,23 @@ One number is the most it gets to; two, the level it starts with and the most. F
 - `multikill` is for another kill within 6 seconds of the last one, and `killzombie` for the modes with zombies (half of the time, `kill` the other half). Without them, `kill`.
 - Any other sentence of the game works by its own name, such as `"MRAD_EMOTION_..."`. They're in `sound/sentences.json`.
 - Everybody with the mod hears them, bots included; anyone else hears an ordinary man or woman.
+
+### Where it wears the game's accessories
+
+The game's hats, bags and masks go where its own characters have them. On a taller head or a wider back they float or sink, so each character can say where its own are:
+
+```json
+"places": {
+  "head": { "move": [1, 0, 2.5], "turn": [5, 0, 0], "scale": 1.15 },
+  "back": { "bone": "Bip01 Spine2", "move": [-2, 0, 1] },
+  "arm": { "scale": 0.9 }
+}
+```
+
+- `head`, `face` (as `head` if it isn't there), `back`, `hips` and `arm`. A number from 0 to 24 is one of the game's 25 places, for a single kind of accessory.
+- `move`: units forward, to the right and up. `turn`: degrees leaning back, leaning to the right and turned to the left. `scale`: its size. `bone`: another of your model's bones to hang from.
+
+**The easy way:** open the mod with **Edit details**, choose the character and press **Place them in the 3D view...** It's worn by your model in the 3D view: choose the place, the accessory to try and the bone, and move it until it fits. Pets walk by themselves, so they have no place.
 
 ## Accessories
 

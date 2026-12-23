@@ -12,7 +12,7 @@
 //     moved here each frame to its place ("offset": forward, right, up from the player's middle). Not sent to whoever wears
 //     it (it would be in front of their eyes), unless they ask to see their own.
 //   - A pet is an entity that walks (or flies) behind its owner, and may have a "shot" of its own (custom_shots.inl).
-// Untested in game (2026-12-19).
+// Characters seen in the game on 2026-12-23 (body, hands, body on the ground); accessories and pets not yet.
 enum { CL_CHARACTER, CL_HEAD, CL_BACK, CL_BODY, CL_PET, CL_KINDS };
 static const char* const g_clKindNames[] = { "character", "head", "back", "body", "pet" };
 static const int CL_EV_OWNER = 0x1bc;
@@ -503,8 +503,11 @@ static void ClThingFrame(void* e, int i, int kind, float dt)
         unsigned char* v = Vars(e);
         float yaw = ((float*)(v + EV_VANGLE))[1], a = yaw / RAD;
         bool ducking = (F<int>(v, EV_FLAGS) & 0x4000) != 0; // FL_DUCKING
-        V3 at = me + V3{ cosf(a) * d.offset.x + sinf(a) * d.offset.y, sinf(a) * d.offset.x - cosf(a) * d.offset.y,
-                         d.offset.z - (ducking && d.offset.z > 15 ? 10.0f : 0.0f) };
+        V3 off = d.offset;
+        int own = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
+        if (own >= 0 && kind != CL_BODY) // (their character wears them somewhere else)
+            off = off + ApMoved(g_clDefs[own].key, kind == CL_BACK);
+        V3 at = me + V3{ cosf(a) * off.x + sinf(a) * off.y, sinf(a) * off.x - cosf(a) * off.y, off.z - (ducking && off.z > 15 ? 10.0f : 0.0f) };
         ClMove(t.edict, at, yaw + d.yaw);
         memcpy(Vars(t.edict) + EV_VELOCITY, v + EV_VELOCITY, sizeof(float) * 3);
     }
@@ -546,9 +549,9 @@ static void ClCharacterFrame(void* e, int i, bool human)
     {
         if (human && def >= 0 && g_clDefs[def].key == shown)
             return;
+        p.shownKey.clear(); // (before: while it's there the game can't put its own back, mod_model_names.inl)
         if (!p.ownKey.empty() && human) // another one, or none: the game's first (a zombie's is set by the game)
             g_SetClientKeyValue(i, info, "model", p.ownKey.c_str());
-        p.shownKey.clear();
         if (!human)
             return;
     }

@@ -151,6 +151,30 @@ static int CgGameCarrier(const std::string& name)
     return (int)g_cgCarriers.size() - 1;
 }
 
+// The class that makes it. Seven guns' isn't their item's name (buffak: weapon_buffak47; buffm4: weapon_buffm4a1; scar, xm8...): the
+// shortest of mp.dll's classes that starts with it. Until one had been bought, cw_give made nothing.
+static const char* CgGameClass(const char* cls)
+{
+    char* mp = (char*)GetModuleHandleA("mp.dll");
+    if (!mp || GetProcAddress((HMODULE)mp, cls))
+        return cls;
+    auto* nt = (IMAGE_NT_HEADERS*)(mp + ((IMAGE_DOS_HEADER*)mp)->e_lfanew);
+    DWORD at = nt->OptionalHeader.DataDirectory[IMAGE_DIRECTORY_ENTRY_EXPORT].VirtualAddress;
+    if (!at)
+        return cls;
+    auto* ex = (IMAGE_EXPORT_DIRECTORY*)(mp + at);
+    const DWORD* names = (const DWORD*)(mp + ex->AddressOfNames);
+    const char* best = nullptr;
+    size_t n = strlen(cls);
+    for (DWORD i = 0; i < ex->NumberOfNames; i++)
+    {
+        const char* name = mp + names[i];
+        if (!_strnicmp(name, cls, n) && (!best || strlen(name) < strlen(best)))
+            best = name;
+    }
+    return best ? CwIntern(best) : cls; // (mp.dll is loaded again with each match)
+}
+
 // at the map's start: which weapon it is. False: not on this map
 static bool CgGameReady(const CgDef& g)
 {
@@ -168,6 +192,8 @@ static bool CgGameReady(const CgDef& g)
     c.slot = category == 1 ? 2 : category == 11 ? 3 : weapon > 2000 ? 4 : 1;
     if (c.slot >= 3)
         c.cls = c.slot == 3 ? "weapon_knife" : "weapon_hegrenade";
+    else
+        c.cls = CgGameClass(c.cls);
     c.weapon = weapon;
     Log("custom guns: '%s' works like the game's %s (item %d, weapon %d, slot %d)", g.base.id.c_str(), c.name, item, weapon, c.slot);
     return true;

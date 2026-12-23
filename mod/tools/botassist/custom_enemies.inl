@@ -663,7 +663,7 @@ static void CeFrame()
             if (d.explode)
             {
                 CsShotPtr s = d.explode;
-                CsBurst(l.edict, s, Center(l.edict), V3{ 0, 0, 1 }, nullptr, l.edict, true);
+                CsBurst(l.edict, s, Center(l.edict), V3{ 0, 0, 1 }, nullptr, true);
             }
             continue;
         }

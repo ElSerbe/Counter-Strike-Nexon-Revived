@@ -363,6 +363,10 @@ def weapon_files(repo):
         for need in ("gfx/vgui/basket/%s.tga" % w["id"], view):
             if need not in repo.names:
                 fail("the repository has no " + need)
+    # what a model named there needs: the .json that plays its sprites, and those
+    for n in [n for n in want if n.endswith(".mdl") and n[:-4] + ".json" in repo.names]:
+        want.add(n[:-4] + ".json")
+        want.update(s.lower() for s in re.findall(r'"(sprites/[^"]*\.spr)"', text_of(repo.read(n[:-4] + ".json"))))
     # (nobody has these: the game draws the carrier's or nothing)
     return {n for n in want if n in repo.names or not n.startswith(("models/shop/", "gfx/", "models/v_"))}
 

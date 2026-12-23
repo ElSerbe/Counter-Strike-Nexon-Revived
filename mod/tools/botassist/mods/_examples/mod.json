@@ -165,7 +165,9 @@
         "followme": ["radio/buffclass19s1tr/followme1.wav", "radio/buffclass19s1tr/followme2.wav"],
         "death": ["player/buffclass19s1tr/die1.wav", "player/buffclass19s1tr/die2.wav"],
         "kill": "radio/enemydown.wav", "killChance": 30
-      }
+      },
+      // where the game's hats and bags go on this model: forward, right and up; "turn" in degrees; "scale" (Edit details has a window for it)
+      "places": { "head": { "move": [0, 0, 0.5], "scale": 1.05 } }
     }
   ],
 

@@ -44,7 +44,7 @@ static const DWORD MP_CLIENTCOMMAND = 0x113ebc60;       // void ClientCommand(ed
 // CBot::ClientCommand (0x113166e0) runs a command as a bot: argv[0..3] here, flag set while ClientCommand runs
 static const DWORD MP_FAKECMD_ARGS = 0x12182f8c, MP_FAKECMD_FLAG = 0x12182f9c;
 static const int ENG_FINDENTITYINSPHERE = 17, ENG_TRACELINE = 33, ENG_TRACEHULL = 36, ENG_TRACEMODEL = 37, ENG_CVARGETFLOAT = 62, ENG_CVARGETSTRING = 63,
-    ENG_CVARSETSTRING = 65, ENG_SERVERCOMMAND = 42, ENG_MESSAGEBEGIN = 49, ENG_MESSAGEEND = 50, ENG_WRITEBYTE = 51,
+    ENG_CVARSETSTRING = 65, ENG_SERVERCOMMAND = 42, ENG_AMBIENTSOUND = 32, ENG_DECALINDEX = 47, ENG_MESSAGEBEGIN = 49, ENG_MESSAGEEND = 50, ENG_WRITEBYTE = 51,
     ENG_WRITESHORT = 53, ENG_WRITECOORD = 58, ENG_CMD_ARGV = 88, ENG_LOADFILE = 100, ENG_FREEFILE = 101, ENG_RUNPLAYERMOVE = 110;
 static const int PLAYER_TEAM = 0x6c; // CBasePlayer::m_iTeam (1 TR, 2 CT); CBaseEntity::pev is at +8
 // entvars_t offsets (CSO adds fields; from mp.dll's gEntvarsDescription save table)
@@ -93,6 +93,10 @@ typedef void (*ClientCommandFn)(void* edict);
 
 static FindEntityInSphereFn g_FindEntityInSphere;
 static MessageBeginFn g_MessageBegin;
+typedef int (*DecalIndexFn)(const char* name);
+typedef void (*AmbientSoundFn)(void* edict, float* at, const char* sample, float volume, float attenuation, int flags, int pitch);
+static DecalIndexFn g_DecalIndex;
+static AmbientSoundFn g_AmbientSound; // a sound at a point of the map, on no entity's channel
 static MessageEndFn g_MessageEnd;
 static WriteIntFn g_WriteByte, g_WriteShort;
 static WriteCoordFn g_WriteCoord;
@@ -7366,6 +7370,7 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "custom_powers.inl"  // leaps, guardians, bombardments, moments in which nothing hurts...
 #include "custom_effects.inl" // auras, held shots, models on the ground, gauges by the crosshair
 #include "pulse_looks.inl"    // the Pulse Reactor SIGNAL LOST's own parts
+static V3 ApMoved(const std::string& model, bool back); // accessory_places.inl
 #include "custom_looks.inl"   // and characters, accessories and pets
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
 #include "item_prices.inl"    // and what they cost in a match
@@ -7379,6 +7384,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_characters.inl" // and their voices, ability and scenario levels
 #include "mod_model_names.inl" // their model's name, whole, to every player
+#include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "missing_models.inl" // a match whose host has files this PC doesn't
@@ -10171,6 +10177,8 @@ static bool Install(HMODULE mp)
     g_FreeEntPrivateData = (EdictFn)table[ENG_FREEENTPRIVATEDATA];
     g_SetClientMaxspeed = (SetClientMaxspeedFn)table[ENG_SETCLIENTMAXSPEED];
     g_MessageBegin = (MessageBeginFn)table[ENG_MESSAGEBEGIN];
+    g_DecalIndex = (DecalIndexFn)table[ENG_DECALINDEX];
+    g_AmbientSound = (AmbientSoundFn)table[ENG_AMBIENTSOUND];
     g_MessageEnd = (MessageEndFn)table[ENG_MESSAGEEND];
     g_WriteByte = (WriteIntFn)table[ENG_WRITEBYTE];
     g_WriteShort = (WriteIntFn)table[ENG_WRITESHORT];
@@ -10372,6 +10380,7 @@ static void FixScoreboard(HMODULE client)
 
 #include "gameui_guards.inl"
 #include "missing_records.inl" // three tables' missing entries the game crashed on
+#include "sprite_blend.inl" // the new effects' black squares
 #include "missing_sprites.inl" // a model's sprite that isn't there
 
 static void HookAiSettingsButton(HMODULE gameUi)
@@ -11045,9 +11054,11 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             InstallModHands(client);    // mod_hands.inl
             InstallModModelNames();     // mod_model_names.inl
+            InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
             InstallMissingModels(); // missing_models.inl
+            InstallSpriteBlend();    // sprite_blend.inl
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl

@@ -200,7 +200,7 @@ static bool CpGuardFrame(CsObject& o, float now)
     if (s.visible)
         Beam(eye, at, s.color[0], s.color[1], s.color[2], 2);
     CsBlastSprite(s, p);
-    CwSound(o.edict, s.explodeSounds);
+    CsBoomSound(at, s.explodeSounds);
     return true;
 }
 
@@ -334,6 +334,15 @@ static void CpGrenadeKill(int i, int d)
         s.grenadeAt -= g_cgDefs[d].killRecharge;
 }
 
+// how near the next grenade is, 0 to 1 (1: as many as can be carried); -1 without one that comes back
+static float CpGrenadePart(int i)
+{
+    const CgPlayer& s = g_cgPlayers[i];
+    if (s.grenade < 0 || s.grenade >= (int)g_cgDefs.size() || g_cgDefs[s.grenade].recharge <= 0)
+        return -1;
+    return s.grenadeAt <= 0 ? 1.0f : (std::max)(0.0f, (std::min)(0.99f, 1 - (s.grenadeAt - Now()) / g_cgDefs[s.grenade].recharge));
+}
+
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -396,6 +405,7 @@ static void CpKnifeRead(const Jv& w, CwDef& d)
     d.special = CsRead(w.get("special"), d.id, 0);
     if (d.special)
         d.special->group = 0; // (as its cuts: the weapon balance leaves it alone)
+    CfReadGauges(w.get("gauges"), d.gauges);
     const Jv* j = w.get("power");
     if (!j || j->t != Jv::OBJ)
         return;

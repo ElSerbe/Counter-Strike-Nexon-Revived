@@ -490,6 +490,9 @@
         "explosion": 0,
         "explosionSprite": "sprites/ef_Deimos_Shock3_hit1.spr",
         "explosionSize": 40,
+        "explosionModel": "models/ef_zombie_NewShock3.mdl",
+        "explosionModelSeconds": 0.9,
+        "explosionModelScale": 1.8,
         "explodeSounds": ["weapons/k1ascorpion_b_exp.wav"]
       },
       "script": [{"on": "shoot", "mode": ["zombie", "scenario"], "chance": 12, "do": [{"action": "ammo", "amount": 5}]}]
@@ -724,7 +727,6 @@
         "push": 300,
         "rounds": 10,
         "maxRounds": 10,
-        "roundEvery": 6,
         "ammoName": "grenades",
         "animations": ["shoot_b"],
         "sounds": ["weapons/deathcue-2.wav"],
@@ -794,6 +796,7 @@
       "item": 9894,
       "base": 31, "weapon": 2003,
       "carrier": "hegrenade",
+      "gauges": [{"of": "next", "style": "bar", "color": [235, 60, 45]}],
       "viewModel": "models/v_splitbomb.mdl",
       "playerModel": "models/p_splitbomb.mdl",
       "worldModel": "models/w_splitbomb.mdl",
@@ -1592,6 +1595,7 @@
       "idle": "idle",
       "draw": "draw",
       "drawTime": 0.9,
+      "gauges": [{"of": "power", "style": "bar", "color": [40, 150, 230]}, {"of": "special", "style": "bar2", "color": [255, 255, 255]}],
       "power": {"hits": 5, "stages": 2, "seconds": 4, "damage": 1.2},
       "special": {
         "type": "beam",
@@ -1665,6 +1669,7 @@
       "draw": "draw",
       "drawTime": 0.36,
       "barrier": {"percent": 50, "below": 50, "every": 90},
+      "gauges": [{"of": "power", "style": "bar", "color": [45, 210, 50]}, {"of": "special", "style": "bar2", "color": [255, 255, 255]}],
       "power": {"hits": 5, "stages": 2, "seconds": 4, "damage": 1.25},
       "special": {
         "type": "beam",

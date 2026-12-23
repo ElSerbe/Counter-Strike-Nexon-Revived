@@ -59,6 +59,8 @@ static void MiReadNew()
     Log("mod items: %d of Nexon's last weapons", n);
 }
 
+static void ApRead(const Jv* all); // accessory_places.inl
+
 static bool MiAny()
 {
     if (g_miState == 2)
@@ -70,7 +72,10 @@ static bool MiAny()
     if (GameFileRead("csnzmods/items.json", text))
     {
         const char* p = text.c_str();
-        if (JvParse(p, text.c_str() + text.size(), root, 0))
+        bool good = JvParse(p, text.c_str() + text.size(), root, 0);
+        if (good)
+            ApRead(root.get("places")); // accessory_places.inl
+        if (good)
             if (const Jv* list = root.get("items"))
                 for (auto& j : list->a)
                 {

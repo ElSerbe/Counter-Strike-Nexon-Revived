@@ -124,6 +124,7 @@ static bool CgHudShow(int weapon, const std::string icons[2], int rounds)
 
 // each frame of the server: what this PC's player has in hand
 static void CfOwnGauges(void* you); // custom_effects.inl
+static float CpGrenadePart(int i);  // custom_powers.inl
 static void CgHudFrame(void* you)
 {
     CfOwnGauges(you);
@@ -139,6 +140,8 @@ static void CgHudFrame(void* you)
     const CgDef* g = w && Readable(w + CG_WPN_ID, 4) ? &g_cgDefs[d] : nullptr;
     CgTag* tag = g && CgPool(*g) ? CgTagOf(CgEdict(w)) : nullptr;
     int rounds = tag && CgPool(*g)->counter ? (std::max)(0, tag->rounds) : -1; // (a gauge that isn't ammunition has no number: the Blood Pact)
+    if (g && rounds < 0 && g->recharge > 0) // a grenade that comes back: how near the next one is, in the hundred, as the game's
+        rounds = (int)(CpGrenadePart(i) * 100);
     if (!g || (rounds < 0 && g->icons[0].empty() && g->icons[1].empty()))
         CgHudUndo();
     else

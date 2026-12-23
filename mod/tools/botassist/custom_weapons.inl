@@ -225,6 +225,13 @@ struct CwAttack
 };
 
 struct CsShot; // custom_shots.inl
+struct CfGauge // by the crosshair (custom_effects.inl)
+{
+    // of: the rounds, the special's, the time a shot's "again" lasts, the left and the right button's shots until a script's extra one,
+    // the magazine, a knife's power, the next grenade
+    int of = 0, style = 0;
+    int color[3] = { 255, 214, 60 };
+};
 struct CwDef
 {
     std::string id, name, mod, carrier = "knife";
@@ -247,6 +254,7 @@ struct CwDef
     float barrier = 0, barrierBelow = 50, barrierEvery = 0; // custom_powers.inl
     int powerHits = 0, powerStages = 1;
     float powerSeconds = 4, powerDamage = 1;
+    std::vector<CfGauge> gauges;
     std::vector<float> seqTime; // seconds of each view model sequence
     std::vector<bool> seqLoop;
     std::vector<std::string> seqName;
@@ -358,6 +366,7 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
 
 // custom_powers.inl
 struct CwPlayer;
+static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out); // custom_effects.inl
 static void CpKnifeRead(const Jv& w, CwDef& d);
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check);
 static float CpKnifePower(void* e, const CwDef& d);
@@ -379,6 +388,7 @@ static void ClClear();
 static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
 static void MpPrecache(PrecacheFn model, bool again); // mod_paints.inl
 // custom_enemies.inl: the monsters
+static void SbAddAlpha(const std::string& name); // sprite_blend.inl
 static void CeRead(const Jv& root, const std::string& mod);
 static void CeClear();
 static void NwDefine(); // no_way_out.inl: Adamant
@@ -439,6 +449,8 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
     std::string mod = root.str("name", modName.c_str());
     if (!g_clOnly)
         CeRead(root, mod);
+    for (auto& s : CwStrings(root.get("alphaSprites")))
+        SbAddAlpha(s);
     if (g_ceOnly)
         return;
     ClRead(root, mod);
@@ -1301,6 +1313,12 @@ struct CwHud
 };
 static CwHud g_cwHud;
 
+static DWORD CwClientDelta()
+{
+    HMODULE cl = GetModuleHandleA("client.dll");
+    return cl ? (DWORD)cl - ((IMAGE_NT_HEADERS*)((char*)cl + ((IMAGE_DOS_HEADER*)cl)->e_lfanew))->OptionalHeader.ImageBase : 0;
+}
+
 static void CwSetUString(unsigned char* str, const wchar_t* name)
 {
     if (!Readable(str, 0x18))
@@ -1320,7 +1338,21 @@ static void CwSetUString(unsigned char* str, const wchar_t* name)
         pre = 0;
     unsigned n = (unsigned)wcslen(name);
     if (pre + n > cap)
-        n = cap - pre; // (the text can't grow past its buffer: a longer name is cut)
+    {
+        // longer than its buffer ("1 M249" has room for 7 letters): client.dll makes the room itself (std::wstring::assign)
+        static const DWORD CL_ASSIGN = 0x01e38580;
+        static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x51, 0x8b, 0x45, 0x0c, 0x53, 0x56, 0x57, 0x8b, 0xf9 };
+        unsigned char* assign = (unsigned char*)(CL_ASSIGN + (CwClientDelta()));
+        wchar_t whole[80];
+        if (pre + n < 80 && Readable(assign, sizeof(code)) && !memcmp(assign, code, sizeof(code)))
+        {
+            memcpy(whole, buf, pre * 2);
+            memcpy(whole + pre, name, n * 2);
+            ((void*(__fastcall*)(void*, void*, const wchar_t*, unsigned))assign)(str, nullptr, whole, pre + n);
+            return;
+        }
+        n = cap - pre; // (it can't grow: cut)
+    }
     memcpy(buf + pre, name, n * 2);
     buf[pre + n] = 0;
     *(unsigned*)(str + 0x10) = pre + n;

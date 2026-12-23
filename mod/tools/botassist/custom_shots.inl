@@ -79,6 +79,9 @@ struct CsShot
     float wait = 0, delay = 0;                 // it leaves (it goes off) this long after the button (after it's there)
     bool ground = false, low = false; // it lies on the ground; it goes along it
     std::string startName, endName, slowIcon, rainModel, hitSprite;
+    std::string boom; // "explosionModel": what is seen where it goes off, for boomSeconds
+    float boomSeconds = 1, boomScale = 1;
+    bool marks = false; // bullet holes on the walls
     int startAnim = -1, hitIndex = 0, hitFrames = 0;
     float startTime = 0, hitSize = 0, againSeconds = 0, rainWait = 0, rainScale = 1;
     int againCost = 0;
@@ -153,7 +156,8 @@ static int CgModes(const Jv* j)
 }
 static int CgModeNow()
 {
-    return SfScenarioCombat() ? 4 : ZombieMode(GameMode()) ? 2 : 1;
+    int mode = GameMode(); // (the Hide-Out's shooting ranges are for trying the weapons, on zombies)
+    return SfScenarioCombat() ? 4 : ZombieMode(mode) || mode == 41 || mode == 55 ? 2 : 1;
 }
 
 static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
@@ -291,7 +295,11 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->rainScale = CsNum(*j, "rainModelScale", 1, 0.05f, 10);
     s->hitSprite = j->str("hitSprite");
     s->hitSize = CsNum(*j, "hitSize", 4, 1, 60);
+    s->boom = j->str("explosionModel");
+    s->boomSeconds = CsNum(*j, "explosionModelSeconds", 1, 0.1f, 30);
+    s->boomScale = CsNum(*j, "explosionModelScale", 1, 0.05f, 20);
     s->visible = CsFlag(*j, "visible", true);
+    s->marks = CsFlag(*j, "marks", beam && !s->visible && s->radius <= 0);
     s->trail = CsFlag(*j, "trail", false);
     s->sounds = CwStrings(j->get("sounds"));
     s->endSounds = CwStrings(j->get("endSounds"));
@@ -349,7 +357,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
         }
         if (s->sprite && GameFileRead(s->model.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4))
             s->frames = (std::max)(1, *(const int*)(head.data() + 28));
-        for (auto* name : { &s->slowIcon, &s->rainModel, &s->hitSprite })
+        for (auto* name : { &s->slowIcon, &s->rainModel, &s->hitSprite, &s->boom })
             if (!name->empty() && !GameFileExists(name->c_str()))
             {
                 Log("custom shots: '%s': %s isn't in the game's files", id.c_str(), name->c_str());
@@ -380,7 +388,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
     }
     if (!s->blast.empty())
         s->blastSprite = model(CwIntern(s->blast));
-    for (auto* name : { &s->model, &s->slowIcon, &s->rainModel })
+    for (auto* name : { &s->model, &s->slowIcon, &s->rainModel, &s->boom })
         if (!name->empty())
             model(CwIntern(*name));
     if (!s->hitSprite.empty())
@@ -430,6 +438,7 @@ static void* CsSpriteTarget(V3 at, const char* model)
 }
 
 static V3 CfGround(V3 at, void* skip); // custom_effects.inl
+static void CfPlaceAt(V3 at, const std::string& model, float seconds, float scale, float yaw);
 static void CfIcon(void* e, const CsShot& s);
 static void CfFrame(float now);
 
@@ -547,6 +556,33 @@ static void CsBlastSprite(const CsShot& s, const float* at)
     CsSpriteAt(s.blastSprite, s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13), s.blastFrames, at); // (a sprite of 256 pixels at 10 is 256 units wide)
 }
 
+// a shot without a line of its own is a bullet: its hole and dust on what isn't alive, and its "hitSprite" there too
+static void CsWallMark(const CsShot& s, V3 at, V3 dir, void* hit)
+{
+    if (!hit || *(int*)hit || (F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+        return;
+    static int hole = -1;
+    if (hole < 0)
+        hole = g_DecalIndex ? (std::max)(0, g_DecalIndex("{shot1")) : 0;
+    int which = hole + (int)SgRand(0, 4.99f); // {shot1 to {shot5
+    if (s.marks && hole > 0 && which < 256 && g_IndexOfEdict)
+    {
+        g_MessageBegin(4 /* MSG_PVS */, 23 /* SVC_TEMPENTITY */, (float*)&at, nullptr);
+        g_WriteByte(109 /* TE_GUNSHOTDECAL */);
+        g_WriteCoord(at.x);
+        g_WriteCoord(at.y);
+        g_WriteCoord(at.z);
+        g_WriteShort(g_IndexOfEdict(hit));
+        g_WriteByte(which);
+        g_MessageEnd();
+    }
+    if (s.hitIndex > 0)
+    {
+        V3 out = at - dir * 6.0f;
+        CsSpriteAt(s.hitIndex, s.hitSize, s.hitFrames, (float*)&out);
+    }
+}
+
 static void CsHurt(void* owner, void* e, const CsShot& s)
 {
     if (s.hitIndex > 0 && e && *(int*)e == 0 && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
@@ -565,8 +601,19 @@ static void CsHurt(void* owner, void* e, const CsShot& s)
 }
 
 
-// where a projectile (or a beam with a radius) ends. speaker: the entity its sound comes from
-static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, void* speaker, bool own)
+// An explosion is heard where it is, on no entity's channel: on its shooter's it came at the same moment as the shot, and one of
+// the two was lost (the M95 High Elf's never had its own); a beam's had no entity to come from and was silent.
+static void CsBoomSound(V3 at, const std::vector<std::string>& list)
+{
+    void* world = ((EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX])(0);
+    if (list.empty() || !g_AmbientSound || !world)
+        return;
+    float p[3] = { at.x, at.y, at.z };
+    g_AmbientSound(world, p, CwIntern(list[rand() % list.size()]), 1.0f, 0.8f, 0, 100);
+}
+
+// where a projectile (or a beam with a radius) ends
+static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, bool own)
 {
     bool was = g_cgOwnDamage;
     g_cgOwnDamage = own || was;
@@ -576,8 +623,9 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
     if (scale >= 1)
         GunExplosion(p, (int)scale);
     CsBlastSprite(*s, p);
-    if (speaker)
-        CwSound(speaker, s->explodeSounds);
+    if (!s->boom.empty())
+        CfPlaceAt(at, s->boom, s->boomSeconds, s->boomScale, atan2f(dir.y, dir.x) * RAD);
+    CsBoomSound(at, s->explodeSounds);
     if (s->radius > 0)
     {
         // those around first: the dead of the blast aren't pushed any more
@@ -618,7 +666,7 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
     CsDealing dealing(s.get());
     if (s->type == CS_PULSE)
     {
-        CsBurst(owner, s, Center(owner), dir, nullptr, nullptr, own);
+        CsBurst(owner, s, Center(owner), dir, nullptr, own);
         return;
     }
     if (s->type == CS_PROJECTILE && s->guard > 0)
@@ -683,12 +731,15 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
                 CsHurt(owner, hit, *s);
                 g_cgOwnDamage = was;
                 if (!(F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
+                {
+                    CsWallMark(*s, end, d, hit);
                     break;
+                }
                 at = end + d * 2.0f;
                 skip = hit;
             }
             if (s->radius > 0)
-                CsBurst(owner, s, end - d * 8.0f, d, nullptr, nullptr, own);
+                CsBurst(owner, s, end - d * 8.0f, d, nullptr, own);
             if (s->visible && s->width > 0) // (a brighter one inside)
             {
                 int core[3];
@@ -774,12 +825,12 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
         {
             float p[3] = { at.x, at.y, at.z };
             CsBlastSprite(*shot, p);
-            CwSound(edict, shot->explodeSounds);
+            CsBoomSound(at, shot->explodeSounds);
             SgKill(edict);
             return false;
         }
         SgKill(edict);
-        CsBurst(owner, shot, at, dir, hit, edict, own);
+        CsBurst(owner, shot, at, dir, hit, own);
         return false;
     };
     if (!o.resting && Len(cur - o.pos) > 0.1f)
@@ -816,7 +867,7 @@ static bool CsObjectFrame(CsObject& o, float now, float dt)
     {
         o.went = true;
         CsShotPtr shot = o.shot;
-        CsBurst(o.owner, shot, cur + V3{ 0, 0, 4 }, V3{ 0, 0, -1 }, nullptr, o.edict, o.own);
+        CsBurst(o.owner, shot, cur + V3{ 0, 0, 4 }, V3{ 0, 0, -1 }, nullptr, o.own);
     }
     if (now >= o.fuse && o.went)
     {

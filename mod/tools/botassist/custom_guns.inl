@@ -93,12 +93,6 @@ struct CgRule
     int button = -1; // only this one's shots: 0 left, 1 right, 2 the special
     std::vector<CgAction> actions;
 };
-struct CfGauge // by the crosshair (custom_effects.inl)
-{
-    int of = 0, style = 0; // of: the rounds, the special's, the time a shot's "again" lasts, the left and the right button's shots until a script's extra one, the magazine
-    int color[3] = { 255, 214, 60 };
-};
-static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out);
 struct CgDef
 {
     CwDef base; // id, name, mod, maps, models (custom_weapons.inl)
@@ -1023,10 +1017,8 @@ static void CgAct(void* e, const CgLater& l)
             CsDealing dealing(a.shot.get());
             g_csSkip = !a.shot->around ? nullptr : l.victim ? l.victim : CgAimed(e, nullptr);
             V3 at = l.victim ? l.at : CgAim(e); // (of a shot, where it ended)
-            CsBurst(e, a.shot, at, V3{ 0, 0, -1 }, nullptr, nullptr, true);
+            CsBurst(e, a.shot, at, V3{ 0, 0, -1 }, nullptr, true);
             g_csSkip = nullptr;
-            if (!a.shot->explodeSounds.empty())
-                CwSound(e, a.shot->explodeSounds);
         }
         break;
     case CGD_KICK:
@@ -1315,7 +1307,9 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     if (!special && (g.shot[0] || g.shot[1]) && (g.shot[1] || g_cgCarriers[g.carrier].group != 4)) // (a sniper rifle keeps its scope)
         hold(CW_WPN_NEXT_SECONDARY);
     // (one of the game's special weapons never sees the right button: CgTakeButton)
-    int buttons = special && now >= s.rawAt && now - s.rawAt < 0.5f ? s.raw : F<int>(v, CW_EV_BUTTON), pressed = buttons & ~s.buttons;
+    // (written with the time of the player's own command, which can be a little ahead of the server's: asked for in the past only,
+    // the button was lost and the K1A Deimos never used its claw)
+    int buttons = special && fabsf(now - s.rawAt) < 0.5f ? s.raw : F<int>(v, CW_EV_BUTTON), pressed = buttons & ~s.buttons;
     s.buttons = buttons;
     int& clip = *(int*)(w + WPN_CLIP);
     int type = *(int*)(w + WPN_AMMO_TYPE), size = CgMagazineSize(g, w);
@@ -1388,6 +1382,19 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         return shot.startAnim >= 0 && s.flaming != k && shot.rounds ? (std::min)(cost * 5, shot.maxRounds) : cost;
     };
     bool busy = frozen || (!g.shot[0] && *(int*)(w + CG_WPN_IN_RELOAD));
+    if (g.shot[1] && (pressed & CW_IN_ATTACK2) && e == YourEdict()) // why nothing comes out, for who makes the mod
+    {
+        const CsShot& shot = *g.shot[1];
+        bool mode = !shot.modes || (shot.modes & CgModeNow());
+        static float told = 0;
+        if ((busy || !mode || now < s.nextShot[1]) && (now > told + 5 || now < told))
+        {
+            told = now;
+            Log("custom guns: the right button of '%s' does nothing now: %s (next shot in %.1f s, mode %d)", g.base.id.c_str(),
+                frozen ? "the round hasn't started" : busy ? "it's reloading" : !mode ? "not in this mode (\"mode\")" : "too soon after the last (\"rate\")",
+                s.nextShot[1] - now, GameMode());
+        }
+    }
     for (int k : { 2, 0, 1 }) // (the special first: with both buttons it isn't one of theirs)
     {
         const CsShotPtr& shot = g.shot[k];
@@ -1901,20 +1908,32 @@ static void CgChoose(void* e, int d, bool buy)
         FakeCommand(e, c.cls); // in hand
         return;
     }
-    if (buy || (c.weapon && c.slot >= 3)) // (a melee weapon or a grenade of the game can't be made by its class alone)
-    // (mod_items.inl, MiBefore: the one carried is dropped when it has to, and the new one marked)
-    {
+    auto bought = [&]() {
         int item = MiNumberOf(id);
         g_cgWant = d;
         BuyAs(e, item ? item : c.item);
         g_cgWant = -1;
-    }
+    };
+    if (buy || (c.weapon && c.slot >= 3)) // (a melee weapon or a grenade of the game can't be made by its class alone)
+    // (mod_items.inl, MiBefore: the one carried is dropped when it has to, and the new one marked)
+        bought();
     else if (c.slot == 4 ? !had : FreeSlot(e, c.slot))
+    {
         GiveItem(PrivateOf(e), c.cls);
+        if (c.weapon && !CgHeld(e, k)) // (a class the game calls something else altogether)
+            bought();
+    }
     unsigned char* w = CgHeld(e, k);
     if (w && w != had && CgDefOf(i, w) != d) // (given, or the purchase's hook isn't in)
         CgMark(w, id);
     bool has = w && CgDefOf(i, w) == d;
+    if (has && !buy && c.slot <= 2) // (cw_give, to try it: a gun made by its class comes with its magazine only)
+    {
+        int type = *(int*)(w + WPN_AMMO_TYPE);
+        int* have = type > 0 && type < 0x100 ? (int*)((unsigned char*)PrivateOf(e) + PL_AMMO + type * 4) : nullptr;
+        if (have && *have <= 0)
+            *have = g_cgDefs[d].reserve > 0 ? g_cgDefs[d].reserve : 4 * (std::max)(1, CgMagazineSize(g_cgDefs[d], w));
+    }
     if (has)
         FakeCommand(e, c.cls);
     else if (!buy && c.slot == 4 && had)

@@ -75,7 +75,7 @@ static char g_vlLive[VL_SITES][64];
 static DWORD g_vlDelta = 0;
 static int g_vlNow = 0, g_vlGauge = 0, g_vlAimLook = 0, g_vlShield[65];
 static unsigned char* g_vlAim = nullptr; // the crosshairs' owner
-typedef void(__cdecl* VlEventFn)(void* args);
+typedef void(__fastcall* VlEventFn)(void* manager, void* edx, void* args);
 typedef int(__cdecl* VlMessageFn)(const char* name, int size, void* data);
 typedef void(__cdecl* VlShieldFn)(void* effect, float frame, float now);
 typedef void(__fastcall* VlMethodFn)(void* self);
@@ -125,10 +125,12 @@ static void VlUse(int look)
     }
 }
 
-static void VlEvent(void* args)
+// (a method of the manager, "ret 4": as a cdecl it left the stack one argument off, and the game crashed at the first shot of any
+// Viper, the game's own too, 2026-12-23)
+static void __fastcall VlEvent(void* manager, void* edx, void* args)
 {
     VlUse(VlLookOf(*(int*)((unsigned char*)args + 4)));
-    ((VlEventFn)(VL_EVENT + g_vlDelta))(args);
+    ((VlEventFn)(VL_EVENT + g_vlDelta))(manager, edx, args);
 }
 
 // 0, 1: the mark over an enemy, to its owner; 2-4: somebody's barrier (the second byte)

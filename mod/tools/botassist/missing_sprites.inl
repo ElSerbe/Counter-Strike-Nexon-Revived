@@ -31,6 +31,7 @@ static void __fastcall MspLoad(unsigned char* mgr, void*, int model)
         {
             *(void**)(n + 0x2c) = sprite;
             *(int*)(n + 0x30) = *(int*)(data + 0xc) - 1;
+            SbSpriteOf(model, *(int*)(n + 8), name); // sprite_blend.inl
             continue;
         }
         unsigned char* stop = *(unsigned char**)(n + 0x38); // its sequences

@@ -95,6 +95,54 @@ static void CfFollowFrame(float now)
     }
 }
 
+// ---- models that stay where a shot went off
+struct CfPlaced
+{
+    void *edict, *priv;
+    float until;
+    int level;
+};
+static std::vector<CfPlaced> g_cfPlaced;
+
+static void CfPlaceAt(V3 at, const std::string& model, float seconds, float scale, float yaw)
+{
+    if (model.empty() || g_cfPlaced.size() >= 48)
+        return;
+    V3 floor_ = CfGround(at + V3{ 0, 0, 4 }, nullptr); // (a model made to stand on it)
+    if (at.z - floor_.z < 96)
+        at = floor_ + V3{ 0, 0, 1 };
+    void* e = SgSpawnTarget(at, CwIntern(model));
+    if (!e)
+        return;
+    unsigned char* v = Vars(e);
+    F<int>(v, EV_SOLID_OFS) = SG_SOLID_NOT;
+    F<int>(v, SG_EV_MOVETYPE) = SG_MOVETYPE_NOCLIP;
+    F<int>(v, SF_EV_SEQUENCE) = 0;
+    F<float>(v, SF_EV_FRAME) = 0;
+    F<float>(v, SF_EV_ANIMTIME) = Now();
+    F<float>(v, SF_EV_FRAMERATE) = 1.0f;
+    F<float>(v, SF_EV_SCALE) = scale;
+    ((float*)(v + EV_ANGLES))[1] = yaw;
+    g_cfPlaced.push_back({ e, PrivateOf(e), Now() + seconds, g_nav.level });
+}
+
+static void CfPlacedFrame(float now)
+{
+    for (size_t k = 0; k < g_cfPlaced.size();)
+    {
+        CfPlaced& p = g_cfPlaced[k];
+        bool there = p.level == g_nav.level && *(int*)p.edict == 0 && PrivateOf(p.edict) == p.priv;
+        if (there && now < p.until && p.until < now + 60)
+        {
+            k++;
+            continue;
+        }
+        if (there)
+            SgKill(p.edict);
+        g_cfPlaced.erase(g_cfPlaced.begin() + k);
+    }
+}
+
 static void CfIcon(void* e, const CsShot& s)
 {
     if (!s.slowIcon.empty() && s.slowSeconds > 0)
@@ -166,6 +214,7 @@ static void CfAura(void* e, const CsShotPtr& s, float& next)
 static void CfFrame(float now)
 {
     CfFollowFrame(now);
+    CfPlacedFrame(now);
     CfLaterFrame(now);
 }
 
@@ -180,7 +229,7 @@ static std::vector<CfDrawn> g_cfGauges; // of this PC's player, now
 
 static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out)
 {
-    static const char* const of[] = { "rounds", "special", "time", "left", "right", "bullets" };
+    static const char* const of[] = { "rounds", "special", "time", "left", "right", "bullets", "power", "next" };
     static const char* const styles[] = { "bar", "bar2", "arc", "strokeLeft", "strokeRight" };
     if (!list || list->t != Jv::ARR)
         return;
@@ -188,7 +237,7 @@ static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out)
     {
         CfGauge g;
         g.of = g.style = -1;
-        for (int k = 0; k < 6; k++)
+        for (int k = 0; k < 8; k++)
             if (!_stricmp(j.str("of").c_str(), of[k]))
                 g.of = k;
         for (int k = 0; k < 5; k++)
@@ -208,6 +257,24 @@ static void CfOwnGauges(void* you)
 {
     g_cfGauges.clear();
     int i = you && Alive(you) ? CwIndex(you) : 0, d = i ? g_cgPlayers[i].def : -1;
+    if (i && g_cw[i].weapon && g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() && !g_cwDefs[g_cw[i].def].gauges.empty())
+    {
+        const CwDef& k = g_cwDefs[g_cw[i].def]; // a knife's: its power and its special's
+        for (auto& x : k.gauges)
+        {
+            CfDrawn o;
+            o.style = x.style;
+            memcpy(o.color, x.color, sizeof(o.color));
+            if (x.of == 6 && k.powerHits > 0)
+                o.part = (float)g_cw[i].power / (std::max)(1, k.powerHits * k.powerStages);
+            else if (x.of <= 1 && k.special && k.special->maxRounds > 0)
+                o.part = (float)(g_cw[i].rounds < 0 ? k.special->rounds : g_cw[i].rounds) / k.special->maxRounds;
+            else
+                continue;
+            g_cfGauges.push_back(o);
+        }
+        return;
+    }
     if (d < 0 || d >= (int)g_cgDefs.size() || g_cgDefs[d].gauges.empty())
         return;
     const CgDef& g = g_cgDefs[d];
@@ -231,6 +298,8 @@ static void CfOwnGauges(void* you)
                 continue; // (only while it lasts)
             o.part = (s.again - now) / (std::max)(0.1f, s.againFor);
         }
+        else if (x.of == 7)
+            o.part = CpGrenadePart(i);
         else if (x.of == 5)
             o.part = (float)*(int*)(w + WPN_CLIP) / (std::max)(1, CgMagazineSize(g, w));
         else
