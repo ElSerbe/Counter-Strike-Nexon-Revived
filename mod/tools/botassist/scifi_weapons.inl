@@ -569,9 +569,10 @@ enum
 static float SfLsgDamage(void* weapon, int normal, int zombie, int scenario,
                          float normalBase, float zombieBase, float scenarioBase)
 {
+    constexpr float damageScale = 1.7f;
     if (GameMode() == MODE_TRAINING)
-        return SfProp(weapon, zombie, zombieBase);
-    return SfPropMode(weapon, normal, zombie, scenario, normalBase, zombieBase, scenarioBase);
+        return SfProp(weapon, zombie, zombieBase) * damageScale;
+    return SfPropMode(weapon, normal, zombie, scenario, normalBase, zombieBase, scenarioBase) * damageScale;
 }
 
 static float SfLsgBonus(void* player, void* weapon)
