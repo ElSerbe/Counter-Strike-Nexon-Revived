@@ -108,7 +108,7 @@ struct CgDef
     std::vector<CgRule> rules;
     CsShotPtr shot[3]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets, and the "special": the reload key, or both buttons
     float reloadTime = 0, refill = 0, recharge = 0; // refill: seconds for each bullet that comes back by itself; recharge: for each grenade
-    int carry = 1;
+    int carry = 1, reserve = 0; // reserve: the most ammunition it takes apart from its magazine (guns on the M249, which has 200)
     int grenadesAtStart = 1;
     std::vector<std::pair<int, float>> settings; // numbers of the carrier's own table (custom_guns_game.inl), by their offset
     float killRecharge = 0, speed = 0, drawTime = 0; // speed: the player's with it in hand; drawTime: until its first shot
@@ -318,6 +318,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.shot[2] = CsRead(w.get("special"), d.id, 0);
     g.refill = CgNum(s, "refill", 0, 0, 60);
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
+    g.reserve = carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
     g.carry = (int)CgNum(s, "carry", 1, 1, 10);
     g.grenadesAtStart = (int)CgNum(s, "start", 1, 1, 10);
     if (const Jv* own = s ? s->get("settings") : nullptr)
@@ -1274,6 +1275,8 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         tag->owner = i;
         tag->life = s.aliveAt;
     }
+    if (g.reserve > 200 && reserve && s.reserve >= 0 && *reserve > s.reserve) // each box of the game's brings as many more
+        *reserve = (std::min)(g.reserve, s.reserve + (*reserve - s.reserve) * g.reserve / 200);
     s.reserve = reserve ? *reserve : -1;
     if (g.aura && !frozen)
         CfAura(e, g.aura, s.auraAt);

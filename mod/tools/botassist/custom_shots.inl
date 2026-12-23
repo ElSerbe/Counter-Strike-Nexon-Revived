@@ -51,6 +51,8 @@ struct CsShot
     // custom_powers.inl
     float safe = 0, hide = 0, dash = 0, selfSpeed = 0, selfSeconds = 0, rage = 0, rageRate = 1, rageRecoil = 1; // "self"
     int selfAmmo = 0;
+    bool freed = false;     // "self": what slowed them down is over
+    float alliesSafe = 0;   // seconds in which nothing hurts who's healed
     float allies = 0;       // health given to the shooter's side in the blast
     float guard = 0;        // a guardian: seconds between its attacks
     bool stay = false, through = false, both = false; // both: the "special" with the two buttons, not with the reload key
@@ -116,7 +118,7 @@ static bool CpGuardFrame(CsObject& o, float now); // custom_powers.inl
 static void CpGuardAgain(void* owner, const CsShot* s);
 static void CpThrough(CsObject& o, V3 cur, V3 dir);
 static void CpRainCall(void* owner, const CsShotPtr& s, bool own);
-static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent);
+static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent, float safe = 0);
 static void CpFrame();
 
 static float CsNum(const Jv& j, const char* key, float def, float lo, float hi)
@@ -177,6 +179,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
         {
             s->safe = CsNum(*b, "invincible", 0, 0, 10);
             s->hide = CsNum(*b, "hide", 0, 0, 30);
+            s->freed = CsFlag(*b, "free", false);
             s->dash = CsNum(*b, "dash", 0, 0, 1500);
             s->selfSpeed = CsNum(*b, "speed", 0, 0, 800);
             s->selfSeconds = CsNum(*b, "seconds", 3, 0, 30);
@@ -185,6 +188,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
             s->rageRate = CsNum(*b, "rate", 1, 0.2f, 5);
             s->rageRecoil = CsNum(*b, "recoil", 1, 0, 3);
         }
+    s->alliesSafe = CsNum(*j, "safeAllies", 0, 0, 10);
     s->allies = CsNum(*j, "healAllies", 0, 0, 1000);
     s->guard = CsNum(*j, "guard", 0, 0, 30);
     if (s->guard > 0)
@@ -555,7 +559,7 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
     }
     g_cgOwnDamage = was;
     if (s->allies > 0)
-        CpHealAllies(owner, at, (std::max)(60.0f, s->radius), s->allies, 0);
+        CpHealAllies(owner, at, (std::max)(60.0f, s->radius), s->allies, 0, s->alliesSafe);
     if (s->split)
         for (int k = 0; k < s->splitCount; k++)
         {

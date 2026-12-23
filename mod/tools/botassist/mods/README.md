@@ -197,7 +197,7 @@ A gun can have a third one, `"special"`, fired with the reload key, or with `"bu
 | Setting of any shot | |
 |---|---|
 | `self` | what it does to whoever fires: `invincible` (seconds), `hide` (seconds almost unseen), `dash` (a leap where you aim: its speed), `speed` for `seconds`, `ammo` (bullets back into the magazine), `rage` (seconds of faster fire, with `rate` and `recoil` as in `"gun"`; only for guns that fire the game's bullets) |
-| `healAllies` | health for you and your side within its blast |
+| `healAllies` | health for you and your side within its blast; `safeAllies`: seconds in which nothing hurts them |
 | `cost` | how many `rounds` it takes |
 
 | Setting of a `projectile` | |
@@ -239,6 +239,8 @@ In the script, a rule can have `"zoom": true` (only looking through the scope; `
 A knife's attacks take `"effects"`, the models of the light of each cut (one for each stage of its `power`), seen for `"effectSeconds"`, and `"anglePower"`, how much wider each stage makes `"angle"`. `"barrier": { "percent": 50, "below": 50, "every": 90 }` (knives and guns): with less than half of the health, points of its own, half of the health, that are hurt first; once a life in the zombie modes and every 90 seconds in the scenarios.
 
 **By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
+
+`"reserve": 400` in `"gun"` (guns on the M249): the ammunition it takes besides its magazine, more than the M249's 200. `"free": true` in `self`: what slowed them down is over.
 
 **Numbers of the carrier's own.** On one of the game's special weapons, `"gun": { "settings": { "0x620": 14 } }` changes, for the mod's weapon only, a number of the carrier's own table, by its place there (the Pulse Reactor's: `0x620` the metres its right button reaches, `0xa80` its blast's, `0xa48` the special rounds that costs). It works for the attacks written in `<weapon>_fixes.inl`, where the places are. For a grenade, `"start"`: how many you get with it. `"noSkills"` in `slow` can be seconds of its own. A knife's attacks take `scenarioDamage` too.
 

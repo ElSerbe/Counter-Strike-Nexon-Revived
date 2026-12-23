@@ -10370,8 +10370,9 @@ static const wchar_t* QuestText(const char* token)
         return nullptr;
     if (*token == '#')
         token++;
-    // the medals' texts and a few others CSNZ_Server changes (the tutorial's rewards, the Point Coupon): all CSO_ tokens
-    if (_strnicmp(token, "CSO_", 4) != 0)
+    // the medals' texts and a few others CSNZ_Server changes (the tutorial's rewards, the Point Coupon) are CSO_ tokens; the names and
+    // stories in the class menu (classes2/<class>.res, those of the characters the game doesn't have) are Cstrike_ ones
+    if (_strnicmp(token, "CSO_", 4) != 0 && _strnicmp(token, "Cstrike_", 8) != 0)
         return nullptr;
     std::string key(token);
     for (char& c : key)

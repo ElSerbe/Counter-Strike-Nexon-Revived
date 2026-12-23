@@ -62,20 +62,42 @@ static float CpRageRecoil(int i)
     return CpUntil(g_cp[i].rage) ? g_cp[i].rageRecoil : 1.0f;
 }
 
-static void CpSelf(void* e, const CsShot& s)
+static CpPlayer& CpOf(void* e, int i)
 {
-    int i = CwIndex(e);
-    if (!i)
-        return;
-    float now = Now();
     CpPlayer& c = g_cp[i];
     if (c.who != PrivateOf(e))
     {
         c = CpPlayer();
         c.who = PrivateOf(e);
     }
+    return c;
+}
+
+static void CpKeepSafe(void* e, float seconds)
+{
+    if (int i = CwIndex(e))
+    {
+        CpPlayer& c = CpOf(e, i);
+        c.safe = (std::max)(CpUntil(c.safe) ? c.safe : 0.0f, Now() + seconds);
+    }
+}
+
+static void CpSelf(void* e, const CsShot& s)
+{
+    int i = CwIndex(e);
+    if (!i)
+        return;
+    float now = Now();
+    CpPlayer& c = CpOf(e, i);
     if (s.safe > 0)
-        c.safe = (std::max)(CpUntil(c.safe) ? c.safe : 0.0f, now + s.safe);
+        CpKeepSafe(e, s.safe);
+    if (s.freed)
+    {
+        unsigned char* p = (unsigned char*)PrivateOf(e);
+        if (p && Readable(p + 0xc8c, 4))
+            F<float>(p, 0xc8c) = 1; // (what a hit takes from the speed)
+        SfSlowPlayer(e, 0.05f, 250); // (the timed one: this takes its place, and is over at once)
+    }
     if (s.hide > 0)
         c.hide = now + s.hide;
     if (s.rage > 0)
@@ -106,7 +128,7 @@ static void CpHeal(void* e, float amount, float percent, float most)
 }
 
 // the owner's side within `radius` (and the owner)
-static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent)
+static void CpHealAllies(void* owner, V3 at, float radius, float amount, float percent, float safe)
 {
     std::vector<void*> near_;
     ForEntitiesNear(at, radius, [&](void* e) {
@@ -115,7 +137,11 @@ static void CpHealAllies(void* owner, V3 at, float radius, float amount, float p
     });
     for (void* e : near_)
         if (!CgIsZombie(e) || e == owner)
+        {
             CpHeal(e, amount, percent, (std::max)(100.0f, F<float>(Vars(e), WB_EV_MAX_HEALTH)));
+            if (safe > 0)
+                CpKeepSafe(e, safe);
+        }
 }
 
 // ---- guardians
