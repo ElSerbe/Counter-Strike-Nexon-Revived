@@ -10759,6 +10759,7 @@ static DWORD WINAPI Watcher(LPVOID)
             FixFireFoxClientModels(client);
             FixWindWalkerClient(client);
             FixBrionacClient(client);
+            FixViperClient(client); // viper_looks.inl
             FixHellfireClient(client);
             FixArcanaClient(client);
             FixThunderFlashClient(client);

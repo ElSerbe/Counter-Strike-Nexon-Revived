@@ -344,6 +344,9 @@ def weapon_files(repo):
         want.update({view[:-4] + ".json", "models/shop/s_weapon/s_%s.mdl" % w["id"], "gfx/vgui/basket/%s.tga" % w["id"], "gfx/vgui/basket/desc/%s.tga" % w["id"]})
         want.update(n for n in repo.names if n.startswith("models/texture/") and re.search(r"(?<![a-z])%s(?![a-z])" % re.escape(stem), n.rsplit("/", 1)[1].replace("_", " ").replace("256256", " ")))
         want |= events_of_model(repo.read(view))
+        # its effects, sounds and crosshair, by its name ("roboarm" of roboarm1): the code plays them
+        own = re.escape(re.sub(r"(?<=[a-z])[123]$", "", w["id"]))
+        want |= {n for n in repo.names if re.match(r"(models/ef_|sprites/(ef_)?|sound/weapons/)%s\d?(?![a-z0-9])" % own, n)}
         if view[:-4] + ".json" in repo.names:
             want.update(s.lower() for s in re.findall(r'"(sprites/[^"]*\.spr)"', text_of(repo.read(view[:-4] + ".json"))))
         for need in ("gfx/vgui/basket/%s.tga" % w["id"], view):

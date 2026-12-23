@@ -20,6 +20,13 @@ static const int CG_KNIFE = 29, CG_HEGRENADE = 4; // their numbers in the match
 static int MiNumberOf(const std::string& id);
 static int MiBaseOf(const std::string& id); // mod_items.inl
 
+// which of the Vipers a weapon_frostbite is (viper_looks.inl)
+static int FvLookOf(void* weapon)
+{
+    const CgTag* t = CgTagOf(CgEdict((unsigned char*)weapon));
+    return !t ? 0 : t->id == "frostbiteex" ? 1 : t->id == "frostbiteexle" ? 2 : 0;
+}
+
 // the game's item that a melee weapon or a grenade is in its owner's hands (0: it can't be told)
 static int CgGameItemOf(unsigned char* weapon)
 {

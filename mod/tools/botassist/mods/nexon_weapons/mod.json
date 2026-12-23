@@ -12,10 +12,10 @@
       "viewModel": "models/v_alterationammogunex.mdl", "playerModel": "models/p_alterationammogunex.mdl", "worldModel": "models/w_alterationammogunex.mdl" },
     { "id": "frostbiteex", "name": "Demonic Viper", "item": 9950, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteex.mdl", "playerModel": "models/p_frostbiteex.mdl", "worldModel": "models/w_frostbiteex.mdl",
-      "gun": { "damage": 1.1 } },
+      "gun": { "damage": 1.1, "magazine": 80 } },
     { "id": "frostbiteexle", "name": "Demonic Viper LE", "item": 9951, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteexle.mdl", "playerModel": "models/p_frostbiteexle.mdl", "worldModel": "models/w_frostbiteexle.mdl",
-      "gun": { "damage": 1.1 } },
+      "gun": { "damage": 1.1, "magazine": 80 } },
     // gaz's own weapon, by the settings of its files: the AK-47 Paladin's two ways of firing. What it hits gives health back, to the
     // allies near too, and fills the Blood Pact; at 100 the reload key starts the Crimson Fury
     { "id": "bak47buff", "name": "AK47 Blood Lord", "item": 9973, "base": 810, "carrier": "buffak",

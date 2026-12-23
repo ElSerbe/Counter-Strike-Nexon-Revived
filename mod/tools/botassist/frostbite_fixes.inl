@@ -1,4 +1,4 @@
-// Frost Viper (base weapon_frostbite, not the EX/LE weapons).
+// Frost Viper (base weapon_frostbite), and the Demonic Viper and its LE, which are played on it (viper_looks.inl).
 // mp.dll CFrostbite vtable 0x11844474: primary 0x10c84190 already fires
 // FireBullets3; secondary 0x10c84660 consumes energy and starts the shield
 // timer, but creates no frostbiteB_projectile. The remaining server effects
@@ -10,6 +10,8 @@
 // so combined input does not also invoke the 10-energy native orb attack.
 // Included by scifi_weapons.inl, after its entity/effect/property helpers.
 static FvIdentity TmWeaponId(void* weapon);
+#include "viper_looks.inl"
+static int FvLookOf(void* weapon); // custom_guns_game.inl: 1 the Demonic Viper, 2 its LE
 
 static bool FvIsWeapon(void* weapon)
 {
@@ -39,6 +41,8 @@ struct FvOrb
     FvIdentity owner, weapon, effect;
     V3 at, direction;
     float last, until, speed, radius, height;
+    int look;
+    bool refunded;
     std::vector<FvIdentity> hits;
 };
 static FvPlayer g_fv[33];
@@ -48,6 +52,7 @@ static std::vector<FvOrb> g_fvOrbs;
 static std::vector<FvIdentity> g_fvBulletHits;
 static void* g_fvShooting = nullptr;
 static bool g_fvApplying = false;
+static bool g_fvRefunded = false; // this attack has given special ammo back
 static WeaponFn g_fvPrimary, g_fvSecondary;
 static TakeDamageFn g_fvFinalDamage;
 static int g_fvLevel = -1;
@@ -104,6 +109,7 @@ static void FvPrecache(PrecacheFn model, PrecacheFn sound)
     sound("weapons/frostbite-3.wav");
     sound("weapons/frostbite-2_exp.wav");
     sound("weapons/frostbite_fx_exp.wav");
+    FvLooksPrecache(model, sound);
     g_fvMap = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
 }
 
@@ -353,21 +359,22 @@ static void FvClearShield(FvPlayer& s)
 // Its origin belongs on the supporting floor, not at
 // a victim's center. Trace world geometry below the hit point; omit the
 // visual over a void or inside solid geometry instead of leaving it floating.
-static void FvShieldBurst(V3 hit, void* target)
+static void FvShieldBurst(V3 hit, void* target, int look)
 {
     TraceResult floor;
     Trace(hit, hit - V3{ 0, 0, 1024 }, target, 1, floor);
     if (floor.fStartSolid || floor.fAllSolid || floor.flFraction >= 1.0f || floor.vecPlaneNormal[2] < 0.5f)
         return;
-    FvFx(Vec(floor.vecEndPos) + V3{ 0, 0, 1 }, "models/ef_frostbite_shield.mdl", 0.7f);
+    FvFx(Vec(floor.vecEndPos) + V3{ 0, 0, 1 }, FvArt(look, "models/ef_frostbite_shield.mdl"), 0.7f);
 }
 
 // This 30-frame sprite is the circular shard burst from the reference,
 // unlike ef_frostbite_skill.mdl, which is the raised ground ice attack.
-static void FvOrbImpact(V3 at)
+// (the Demonic Viper has one for the orb and another for the coil)
+static void FvOrbImpact(V3 at, int look, bool orb)
 {
     size_t before = g_sfFx.size();
-    FvFx(at, "sprites/ef_frostbite_debuff_exp.spr", 1.0f);
+    FvFx(at, FvArt(look, look && orb ? "sprites/ef_frostbite_bmode_exp.spr" : "sprites/ef_frostbite_debuff_exp.spr"), 1.0f);
     if (g_sfFx.size() == before)
         return;
     SfFx& fx = g_sfFx.back();
@@ -378,12 +385,17 @@ static void FvOrbImpact(V3 at)
     F<float>(v, SF_EV_FRAMERATE) = 0; // SfFxFrame advances sprite frames
     fx.start = Now();
     fx.fps = 30;
-    fx.frames = 30;
+    fx.frames = !look ? 30 : orb ? 25 : 28;
     SfSound(fx.edict, "weapons/frostbite-2_exp.wav");
 }
 
 static void FvCharge(void* weapon, float amount)
 {
+    // Once an attack. Given for every enemy in the way, a ray through a horde (30 of special ammo) gave back 26 to 52: it could be
+    // fired without end.
+    if (g_fvRefunded)
+        return;
+    g_fvRefunded = true;
     int& energy = *(int*)((unsigned char*)weapon + 0x168);
     energy = (std::min)((int)SfProp(weapon, 0xd90, 100), energy + (int)amount);
 }
@@ -429,7 +441,7 @@ static void FvHit(void* owner, void* weapon, void* enemy, int mode)
                                 FvPropMode(weapon, 0x1ff0, 0x2098, 0x2140, 0, 150, 150),
                                 FvPropMode(weapon, 0x2028, 0x20d0, 0x2178, 0, 1, 1));
             });
-            FvOrbImpact(Center(enemy));
+            FvOrbImpact(Center(enemy), FvLookOf(weapon), false);
             FvCharge(weapon, FvMode(weapon, 0x1ce0, 1, 2, 2));
             break;
         }
@@ -466,7 +478,7 @@ static void FvShield(void* owner, void* weapon)
         return;
     }
     size_t effects = g_sfFx.size();
-    FvFx(Origin(owner), "models/ef_frostbite_shield.mdl", duration, owner);
+    FvFx(Origin(owner), FvArt(FvLookOf(weapon), "models/ef_frostbite_shield.mdl"), duration, owner);
     s->shieldFx = effects != g_sfFx.size() ? FvId(g_sfFx.back().edict) : FvIdentity();
 }
 
@@ -564,11 +576,13 @@ static void FvBeam(void* owner, void* weapon)
     {
         if (g_sendWeaponAnim)
             g_sendWeaponAnim(weapon, nullptr, 9, 0);
-        SfSound(owner, "weapons/frostbite-3.wav");
-        FvFx(start, "models/ef_frostbite_shoot_c.mdl", 0.7f, nullptr, &direction);
-        FvFx(start + direction * range, "models/ef_frostbite_shoot_c02.mdl", 0.7f, nullptr, &direction);
+        const int look = FvLookOf(weapon);
+        SfSound(owner, FvArt(look, "weapons/frostbite-3.wav"));
+        FvFx(start, FvArt(look, "models/ef_frostbite_shoot_c.mdl"), 0.7f, nullptr, &direction);
+        FvFx(start + direction * range, FvArt(look, "models/ef_frostbite_shoot_c02.mdl"), 0.7f, nullptr, &direction);
     }
     FvShield(owner, weapon);
+    g_fvRefunded = false;
     int hitCount = 0;
     ForEntitiesNear(start, range + radius, [&](void* e) {
         if (FvBeamTarget(e, owner, weapon, start, direction, range, radius))
@@ -655,7 +669,7 @@ static void FvPrimaryBody(void* weapon, void* edx)
         V3 at = Center(first), forward = shotDirection;
         float radius = SfProp(weapon, 0x428, 6) * SF_METER;
         float cosine = cosf(SfProp(weapon, 0x460, 150) * 0.5f / RAD);
-        FvFx(at, "models/ef_frostbite_Amode.mdl", 0.5f, nullptr, &forward, 1.f);
+        FvFx(at, FvArt(FvLookOf(weapon), "models/ef_frostbite_Amode.mdl"), 0.5f, nullptr, &forward, 1.f);
         ForEntitiesNear(at, radius, [&](void* e) {
             V3 d = Center(e) - at;
             float length = Len(d);
@@ -664,6 +678,7 @@ static void FvPrimaryBody(void* weapon, void* edx)
                 FvDeal(e, owner, FvMode(weapon, 0x498, 8, 519, 2499) * 1.8f, false, weapon);
         });
     }
+    g_fvRefunded = false;
     for (const FvIdentity& hit : g_fvBulletHits)
         if (FvValid(hit))
             FvHit(owner, weapon, hit.edict, 1);
@@ -695,7 +710,7 @@ static void FvSecondaryBody(void* weapon, void* edx)
     {
         if (g_sendWeaponAnim)
             g_sendWeaponAnim(weapon, nullptr, 8, 0);
-        SfSound(owner, "weapons/frostbite-2.wav");
+        SfSound(owner, FvArt(FvLookOf(weapon), "weapons/frostbite-2.wav"));
     }
     FvOrb orb;
     orb.owner = FvId(owner);
@@ -707,8 +722,10 @@ static void FvSecondaryBody(void* weapon, void* edx)
     orb.speed = SfProp(weapon, 0x620, 1800);
     orb.radius = SfProp(weapon, 0x658, 3) * SF_METER;
     orb.height = SfProp(weapon, 0x690, 2.5f) * SF_METER;
+    orb.look = FvLookOf(weapon);
+    orb.refunded = false;
     size_t effects = g_sfFx.size();
-    FvFx(orb.at, "models/ef_frostbite_projectile.mdl", orb.until - Now(), nullptr, &orb.direction);
+    FvFx(orb.at, FvArt(orb.look, "models/ef_frostbite_projectile.mdl"), orb.until - Now(), nullptr, &orb.direction);
     if (effects != g_sfFx.size())
     {
         orb.effect = FvId(g_sfFx.back().edict);
@@ -1004,8 +1021,8 @@ static void FvFrame()
             Trace(at,at-V3{0,0,1024},e,1,ground);
             if(ground.flFraction<1&&!ground.fStartSolid&&!ground.fAllSolid)at=Vec(ground.vecEndPos)+V3{0,0,1};
             else at=at-V3{0,0,36};
-            FvFx(at,"models/ef_frostbite_skill.mdl",1.2f,nullptr,nullptr,1.f);
-            SfSound(e, "weapons/frostbite_fx_exp.wav");
+            FvFx(at,FvArt(FvLookOf(w),"models/ef_frostbite_skill.mdl"),1.2f,nullptr,nullptr,1.f);
+            SfSound(e, FvArt(FvLookOf(w), "weapons/frostbite_fx_exp.wav"));
         }
         if (now < s.shieldUntil && now >= s.nextShield)
         {
@@ -1034,7 +1051,7 @@ static void FvFrame()
                                     FvPropMode(w, 0x18f0, 0x1960, 0x19d0, 0, 140, 140), 0, 0.5f);
                     }
                 });
-                FvShieldBurst(at, target);
+                FvShieldBurst(at, target, FvLookOf(w));
             }
         }
     }
@@ -1068,16 +1085,18 @@ static void FvFrame()
                 !FvSight(closest, enemy, orb.owner.edict))
                 return;
             orb.hits.push_back(FvId(enemy));
-            FvOrbImpact(Center(enemy));
+            FvOrbImpact(Center(enemy), orb.look, true);
             FvDeal(enemy, orb.owner.edict, FvMode(orb.weapon.priv, 0x700, 14, 7718, 9964) * 1.8f, false, orb.weapon.priv);
+            g_fvRefunded = orb.refunded;
             FvHit(orb.owner.edict, orb.weapon.priv, enemy, 2);
+            orb.refunded = g_fvRefunded;
             FvSlowEnemy(enemy, FvPropMode(orb.weapon.priv, 0x7a8, 0x850, 0x8f8, 0, 1.5f, 1.5f),
                         FvPropMode(orb.weapon.priv, 0x7e0, 0x888, 0x930, 0, 120, 120),
                         FvPropMode(orb.weapon.priv, 0x818, 0x8c0, 0x968, 0, 7, 2));
         });
         if (tr.flFraction < 1)
         {
-            FvOrbImpact(orb.at - orb.direction * 2.0f);
+            FvOrbImpact(orb.at - orb.direction * 2.0f, orb.look, true);
             orb.until = now;
             FvKillFx(orb.effect);
         }
