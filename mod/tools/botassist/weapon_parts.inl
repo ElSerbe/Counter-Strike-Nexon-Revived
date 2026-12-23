@@ -15,11 +15,14 @@
 // active weapon (player +0x1018, an EHANDLE) or, passive, every carried weapon (slots player +0xfc8, stride 0x10, and
 // the list from +0xffc through weapon +0xdc). The sums (0x114b95f0, 0x114b9700: damage, knockback, flinch, boss
 // damage, evolution gauge, money, bloodsucking) and the direct readers (critical, max health, airbag) all use them, so
-// scaling the appended copies changes every effect. The weapon of a copy: w, else the carried weapon with that part.
-// Its quality: the weapon's item id (+0x1fc, checked against Item.csv ids and InGameIDs), else its class weapon_<res>.
+// scaling the appended copies changes every effect. The weapon of a copy: w, else the carried weapon it came from, by the
+// collectors' own order (PartSources: several weapons can carry the same part). Its quality: its class weapon_<res>, and
+// for melees and grenades (one class for all, numbers 29 and 4) the item the game says it is (0x114b8a10). +0x1fc isn't
+// the item: it's 0 or -1 in matches, and until 2026-12-23 an original melee counted as unknown and lost its parts' stack.
 static const DWORD MP_PART_ACTIVE = 0x114b7990, MP_PART_PASSIVE = 0x114b86b0;
 static const int WPN_PART_SLOTS = 0x1f4, WPN_ITEM_ID = 0x1fc, PL_ACTIVE_HANDLE = 0x1018, PL_WEAPON_SLOTS = 0xfc8,
-    PL_WEAPON_LIST_HANDLE = 0xff8, PL_WEAPON_LIST = 0xffc, WPN_NEXT_IN_LIST = 0xdc;
+    PL_WEAPON_LIST_HANDLE = 0xff8, PL_WEAPON_LIST = 0xffc, WPN_NEXT_IN_LIST = 0xdc, WPN_NUMBER = 0xe4;
+static const DWORD MP_PART_ITEM_OF = 0x114b8a10; // thiscall (player, weapon number) -> item id (weapon_grades.inl uses it too)
 static const int PART_REC_SIZE = 0x40, PART_REC_TYPE = 0x1c, PART_REC_ARGS = 0x20;
 enum { PART_DAMAGE = 1, PART_MAXHEALTH = 2, PART_KNOCKBACK = 6, PART_FLINCH = 7, PART_CRITICAL = 8, PART_BLOODSUCKING = 9,
     PART_SLOW = 11, PART_SELFDAMAGE = 17 };
@@ -113,13 +116,28 @@ static const char* PartRepairedKnife(unsigned char* w)
     return nullptr;
 }
 
-// the weapon's line of botassist_weapon_quality.txt, packed (PartLoad), -1 when unknown
-static int PartWeaponPacked(unsigned char* w)
+// the item of a weapon somebody carries, 0 when the game doesn't know
+static int PartItemOf(unsigned char* player, unsigned char* w)
 {
-    int id = Readable(w + WPN_ITEM_ID, 4) ? *(int*)(w + WPN_ITEM_ID) : 0;
-    auto a = g_partGradeById.find(id);
-    if (a != g_partGradeById.end())
-        return a->second;
+    typedef int(__fastcall * ItemOfFn)(void* player, void* edx, int weapon);
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 };
+    unsigned char* fn = (unsigned char*)(MP_PART_ITEM_OF + g_mpDelta);
+    int number = w && Readable(w + WPN_NUMBER, 4) ? *(int*)(w + WPN_NUMBER) : 0;
+    if (!player || number <= 0 || !Readable(fn, sizeof(code)) || memcmp(fn, code, sizeof(code)))
+        return 0;
+    return ((ItemOfFn)fn)(player, nullptr, number) & 0xffff;
+}
+
+// the weapon's line of botassist_weapon_quality.txt, packed (PartLoad), -1 when unknown
+static int PartWeaponPacked(unsigned char* player, unsigned char* w)
+{
+    int number = Readable(w + WPN_NUMBER, 4) ? *(int*)(w + WPN_NUMBER) : 0;
+    if (number == 29 || number == 4)
+    {
+        auto a = g_partGradeById.find(PartItemOf(player, w));
+        if (a != g_partGradeById.end())
+            return a->second;
+    }
     // Training-room weapons can have no inventory item ID. The native
     // CBaseEntity entvars pointer is at +8, including reconstructed guns.
     unsigned char* pev = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
@@ -135,18 +153,14 @@ static int PartWeaponPacked(unsigned char* w)
         if (c != g_partGradeByRes.end())
             return c->second;
     }
-    int ingame = Readable(w + 0xe4, 4) ? F<int>(w, 0xe4) : 0;
-    auto b = g_partGradeByInGame.find(ingame ? ingame : id);
+    // (a few classes aren't called like their item: weapon_buffm4a1 is buffm4)
+    auto a = g_partGradeById.find(PartItemOf(player, w));
+    if (a != g_partGradeById.end())
+        return a->second;
+    auto b = g_partGradeByInGame.find(number);
     if (b != g_partGradeByInGame.end())
         return b->second;
     return -1;
-}
-
-// the weapon's quality (ItemGrade), -1 when unknown
-static int PartWeaponGrade(unsigned char* w)
-{
-    int packed = PartWeaponPacked(w);
-    return packed < 0 ? -1 : packed & 0xff;
 }
 
 static bool PartHas(unsigned char* w, int part)
@@ -227,6 +241,50 @@ static unsigned char* PartFindWeapon(unsigned char* player, int part)
     return nullptr;
 }
 
+// The weapon each record of the vector came from. The passive collector without a weapon goes through the three slots and
+// then the grenades' list, the two parts of each: the records of one part are given to the weapons that carry it in that order.
+static struct { void* out; int type; int n; unsigned char* w[64]; } g_partSrc = { nullptr, 0, 0 };
+
+static void PartSources(unsigned char* player, unsigned char* weapon, bool passive, unsigned char* begin, int from, int count,
+                        void* out, int type)
+{
+    if (from == 0 || g_partSrc.out != out || g_partSrc.type != type || g_partSrc.n != from)
+        for (int i = 0; i < from && i < 64; i++) // (not ours: the best guess)
+            g_partSrc.w[i] = PartFindWeapon(player, *(int*)(begin + i * PART_REC_SIZE));
+    g_partSrc.out = out, g_partSrc.type = type, g_partSrc.n = count;
+    if (!weapon && !passive)
+        weapon = PartEntityOfHandle(player + PL_ACTIVE_HANDLE);
+    unsigned char* carried[32];
+    int n = 0;
+    if (!weapon)
+    {
+        for (int s = 0; s < 3; s++)
+            if (unsigned char* w = PartEntityOfHandle(player + PL_WEAPON_SLOTS + s * 0x10))
+                carried[n++] = w;
+        if (PartEntityOfHandle(player + PL_WEAPON_LIST_HANDLE))
+            for (unsigned char* w = *(unsigned char**)(player + PL_WEAPON_LIST); w && n < 32 && Readable(w + WPN_NEXT_IN_LIST, 4);
+                 w = PartEntityOfHandle(w + WPN_NEXT_IN_LIST - 4))
+                carried[n++] = w;
+    }
+    for (int i = from; i < count && i < 64; i++)
+    {
+        g_partSrc.w[i] = weapon;
+        if (weapon)
+            continue;
+        int part = *(int*)(begin + i * PART_REC_SIZE), records = 0, before = 0, holders = 0;
+        for (int k = from; k < count; k++)
+            if (*(int*)(begin + k * PART_REC_SIZE) == part)
+                records++, before += k < i;
+        unsigned char* holder[64];
+        for (int c = 0; c < n; c++)
+            for (int slot = 0; slot < 8; slot += 4)
+                if (Readable(carried[c] + WPN_PART_SLOTS, 8) && *(int*)(carried[c] + WPN_PART_SLOTS + slot) == part)
+                    holder[holders++] = carried[c];
+        if (holders) // (a part can have more than one record in a mode: the same number for each weapon)
+            g_partSrc.w[i] = holder[(std::min)(before / (std::max)(1, records / holders), holders - 1)];
+    }
+}
+
 static void PartScaleRecord(unsigned char* rec, float f)
 {
     int type = *(int*)(rec + PART_REC_TYPE);
@@ -258,26 +316,31 @@ static void PartScaleRecord(unsigned char* rec, float f)
     }
 }
 
-static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned char* before, unsigned char* weapon, bool passive)
+// each different case is written once: the first dozen used to be the same part over and over
+static bool PartTellOnce(int a, int b, int c, int d)
 {
-    unsigned char* end = *(unsigned char**)(out + 4);
-    static int told = 0;
-    for (unsigned char* rec = before; rec && rec + PART_REC_SIZE <= end; rec += PART_REC_SIZE)
+    static std::set<std::array<int, 4>> told;
+    std::array<int, 4> key = { { a, b, c, d } };
+    return told.size() < 80 && told.insert(key).second;
+}
+
+static void PartScaleNew(unsigned char* player, unsigned char* begin, int from, int count, bool passive)
+{
+    for (int i = from; i < count && i < 64; i++)
     {
+        unsigned char* rec = begin + i * PART_REC_SIZE;
         if (!Readable(rec, PART_REC_SIZE))
             break;
         int part = *(int*)rec;
-        unsigned char* w = weapon ? weapon : PartFindWeapon(player, part);
-        int packed = w ? PartWeaponPacked(w) : -1;
+        unsigned char* w = g_partSrc.w[i];
+        int packed = w ? PartWeaponPacked(player, w) : -1;
         int grade = packed < 0 ? -1 : packed & 0xff;
         if (grade < 0 || grade > 8)
         {
-            if (told < 12)
-            {
-                told++;
+            int item = w ? PartItemOf(player, w) : -1;
+            if (PartTellOnce(part, *(int*)(rec + PART_REC_TYPE), item, -1))
                 Log("weapon parts: part %d (type %d) on weapon item %d: quality unknown, kept as it is", part,
-                    *(int*)(rec + PART_REC_TYPE), w && Readable(w + WPN_ITEM_ID, 4) ? *(int*)(w + WPN_ITEM_ID) : -1);
-            }
+                    *(int*)(rec + PART_REC_TYPE), item);
             continue;
         }
         // the weapon's own % (gen_weapon_grades.py: 100 for the weapons that had part slots in the game, down to 10 for
@@ -289,13 +352,10 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
         if (*(int*)(rec + PART_REC_TYPE) == PART_BLOODSUCKING &&
             ((packed >> 16) & 1 || (g_partNoLifestealGrade > 0 && grade >= g_partNoLifestealGrade)))
             f = 0.0f;
-        if (told < 12)
-        {
-            told++;
+        int item = PartItemOf(player, w);
+        if (PartTellOnce(part, *(int*)(rec + PART_REC_TYPE), item, (int)(f * 100)))
             Log("weapon parts: part %d (type %d, %s, arg1 %.3f) on weapon item %d (grade %d): x%.2f", part,
-                *(int*)(rec + PART_REC_TYPE), passive ? "passive" : "active", *(double*)(rec + PART_REC_ARGS),
-                *(int*)(w + WPN_ITEM_ID), grade, f);
-        }
+                *(int*)(rec + PART_REC_TYPE), passive ? "passive" : "active", *(double*)(rec + PART_REC_ARGS), item, grade, f);
         if (f != 1.0f)
             PartScaleRecord(rec, f);
     }
@@ -308,6 +368,7 @@ static void PartScaleNew(unsigned char* player, unsigned char* out, unsigned cha
 //    first rule weakened them too, which a player pointed out wasn't what the notes promised;
 //  - next to such a part, the parts on weapons this build gave slots to keep PartStackAddedKeep % of the part's full
 //    strength (5: the user's "95% less"), so an added weapon can't be carried just to double an original one's part;
+//  - a weapon whose quality isn't known counts as one of the game's: its parts are never touched either;
 //  - when every one is on an added weapon, the old rule: the strongest keeps PartStackKeep % by its weapon's quality
 //    (25% weaker on a Normal weapon, 45% Advanced, 60% Premium, 80% on gold weapons and better), the others stay.
 // mp's sums collect the active parts and then the passive ones into the same vector, so the rule looks at the whole
@@ -341,28 +402,31 @@ static int PartDamageKind(int id)
     return 2;
 }
 
-static void PartStackGroup(unsigned char* player, unsigned char* weapon, unsigned char* begin,
-                           const int* indices, int count, int type)
+static void PartStackGroup(unsigned char* player, unsigned char* begin, const int* indices, int count, int type)
 {
     if (count < 2) return;
     int packed[64], originals = 0;
     for (int n = 0; n < count; ++n)
     {
-        int i = indices[n];
-        unsigned char* w = weapon ? weapon : PartFindWeapon(player, *(int*)(begin + i * PART_REC_SIZE));
-        packed[n] = w ? PartWeaponPacked(w) : -1;
-        if (packed[n] >= 0 && ((packed[n] >> 8) & 0xff) == 101) ++originals;
+        unsigned char* w = g_partSrc.w[indices[n]];
+        packed[n] = w ? PartWeaponPacked(player, w) : -1;
+        if (packed[n] < 0 || ((packed[n] >> 8) & 0xff) == 101) ++originals;
     }
-    static int told = 0;
-    if (originals == count) return;
+    if (originals == count)
+    {
+        if (PartTellOnce(type, count, -2, 0))
+            Log("weapon parts: %d parts of type %d stack, every one on the game's own weapons: all their strength", count, type);
+        return;
+    }
     if (originals > 0)
     {
         int cut = 0;
         for (int n = 0; n < count; ++n)
         {
-            int keep = packed[n] < 0 ? 0 : (packed[n] >> 8) & 0xff;
+            if (packed[n] < 0) continue;
+            int keep = (packed[n] >> 8) & 0xff;
             if (keep == 101) continue;
-            int grade = packed[n] < 0 ? 4 : packed[n] & 0xff;
+            int grade = packed[n] & 0xff;
             float own = keep > 0 ? (keep - 1) / 100.0f : g_partScale[grade >= 0 && grade <= 8 ? grade : 4];
             if (own > g_partStackAddedKeep)
             {
@@ -370,12 +434,9 @@ static void PartStackGroup(unsigned char* player, unsigned char* weapon, unsigne
                 ++cut;
             }
         }
-        if (told < 12 && cut)
-        {
-            ++told;
+        if (cut && PartTellOnce(type, count, originals, -3))
             Log("weapon parts: %d parts of type %d stack, %d original, %d added keep %.0f%%",
                 count, type, originals, cut, g_partStackAddedKeep * 100);
-        }
         return;
     }
     int best = 0;
@@ -383,20 +444,17 @@ static void PartStackGroup(unsigned char* player, unsigned char* weapon, unsigne
         if (PartStrength(begin + indices[n] * PART_REC_SIZE) > PartStrength(begin + indices[best] * PART_REC_SIZE))
             best = n;
     unsigned char* rec = begin + indices[best] * PART_REC_SIZE;
-    int grade = packed[best] < 0 ? -1 : packed[best] & 0xff;
+    int grade = packed[best] & 0xff;
     float keep = g_partStackKeep[grade >= 0 && grade <= 8 ? grade : 4];
     if (keep >= 1.0f) return;
     double before = *(double*)(rec + PART_REC_ARGS);
     PartStackWeaken(begin, indices[best], keep);
-    if (told < 12)
-    {
-        ++told;
+    if (PartTellOnce(type, count, *(int*)rec, -4 - grade))
         Log("weapon parts: %d parts of type %d stack, strongest part %d (grade %d, arg1 %.3f) keeps %.0f%%: %.3f",
             count, type, *(int*)rec, grade, before, keep*100, *(double*)(rec + PART_REC_ARGS));
-    }
 }
 
-static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned char* begin, int count, int countBefore, void* out, int type)
+static void PartStackRule(unsigned char* player, unsigned char* begin, int count, int countBefore, void* out, int type)
 {
     if (countBefore != 0 && g_partStack.out == out && g_partStack.type == type)
         for (int k = 0; k < g_partStack.n; k++)
@@ -416,13 +474,13 @@ static void PartStackRule(unsigned char* player, unsigned char* weapon, unsigned
             for (int i = 0; i < count; ++i)
                 if (PartDamageKind(*(int*)(begin + i * PART_REC_SIZE)) == kind)
                     indices[n++] = i;
-            PartStackGroup(player, weapon, begin, indices, n, type);
+            PartStackGroup(player, begin, indices, n, type);
         }
     }
     else
     {
         for (int i = 0; i < count; ++i) indices[i] = i;
-        PartStackGroup(player, weapon, begin, indices, count, type);
+        PartStackGroup(player, begin, indices, count, type);
     }
 }
 
@@ -446,8 +504,9 @@ static void PartCollect(PartCollectFn tramp, bool passive, void* player, void* o
             countBefore = 0;
         // (counted, not the old end pointer: a vector that grew moved into new storage)
         if(g_partOn>0){
-            PartScaleNew((unsigned char*)player,o,begin+countBefore*PART_REC_SIZE,(unsigned char*)weapon,passive);
-            PartStackRule((unsigned char*)player,(unsigned char*)weapon,begin,count,countBefore,out,type);
+            PartSources((unsigned char*)player,(unsigned char*)weapon,passive,begin,countBefore,count,out,type);
+            PartScaleNew((unsigned char*)player,begin,countBefore,count,passive);
+            PartStackRule((unsigned char*)player,begin,count,countBefore,out,type);
         }
         // The second argument of knockback/flinch parts is a damage bonus.
         // Preserve it while removing the control effect on bosses.

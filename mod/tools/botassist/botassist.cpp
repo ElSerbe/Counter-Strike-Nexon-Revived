@@ -26,6 +26,7 @@
 #include <vector>
 #include <map>
 #include <memory>
+#include <array>
 #include <set>
 #include <unordered_map>
 #include <queue>
