@@ -10,6 +10,8 @@
 // The pictures: sprites/csnzmods/h_<id>.spr, made by the launcher (ModPictures.cs, MatchSprite): in hand 170x45 at (0, 45), not in hand at
 // (0, 0), the sign 48x16 at (0, 96). Nexon's last weapons have the game's own kind of file, sprites/weapon_<name>.txt. A weapon with none
 // that says which of the game's it looks like ("like") has that one's.
+// The engine holds 512 of these sprites at a time (hw.dll 0x02f472a0: the list, 12 bytes each, the model first; 0x02f472a4: its length),
+// empties the list at each map, and the game's own need a place too: with fewer than 48 left, no more of ours are loaded.
 // Who carries what: hosting, the server's own data; in somebody else's match, the model in the hands, when it's the mod's own.
 // Untested in game (2026-12-23).
 static const DWORD MP_AMMO_HUD = 0x03b46588, MP_DEATH = 0x02a2f900, MP_NOTICES = 0x03b63978, MP_NOTICES_MAX = 0x03564100, MP_HUD = 0x03a83d70,
@@ -72,6 +74,27 @@ static bool MpReadText(const std::string& id, MpArt& a)
         }
     }
     return true;
+}
+
+// a sprite for the HUD, 0: there's none, -1: no room in this map
+static int MpLoad(const std::string& file)
+{
+    static DWORD hw = 0;
+    static bool told = false;
+    if (!hw)
+        if (HMODULE m = GetModuleHandleA("hw.dll"))
+            hw = 0x02f472a0 + VcDelta(m);
+    ClSprLoadFn load = *(ClSprLoadFn*)(CL_SPR_LOAD + g_mpClient);
+    unsigned char* list = hw ? *(unsigned char**)hw : nullptr;
+    int size = hw ? *(int*)(hw + 4) : 0, room = 0;
+    if (!load || !list || size < 1 || size > 4096 || !Readable(list, size * 12))
+        return 0;
+    for (int i = 0; i < size; i++)
+        room += !*(int*)(list + i * 12);
+    if (!told)
+        Log("mod pictures: %d of the HUD's %d sprites are in use", size - room, size);
+    told = true;
+    return room < 48 ? -1 : load(file.c_str());
 }
 
 static MpArt& MpArtOf(const MiItem& m)
@@ -206,7 +229,6 @@ static void MpShow(int weapon, const MiItem& m)
     MpEntry& e = g_mpEntries[weapon];
     e.item = m.item;
     unsigned char* w = MpEntryOf(weapon);
-    ClSprLoadFn load = *(ClSprLoadFn*)(CL_SPR_LOAD + g_mpClient);
     for (int k = 0; k < 4; k++)
     {
         int* now = (int*)(w + MP_BLOCKS[k]);
@@ -218,11 +240,11 @@ static void MpShow(int weapon, const MiItem& m)
         int ours[5] = {};
         if (a.like && k < 2)
             memcpy(ours, MpEntryOf(a.like) + MP_BLOCKS[k], sizeof(ours));
-        else if (!a.file[k].empty() && load)
+        else if (!a.file[k].empty())
         {
-            ours[0] = load(a.file[k].c_str()); // (asked again whenever the game has loaded its own: the number may be another)
+            ours[0] = MpLoad(a.file[k]); // (asked again whenever the game has loaded its own: the number may be another)
             memcpy(ours + 1, a.rect[k], sizeof(a.rect[k]));
-            if (ours[0] <= 0)
+            if (!ours[0])
                 a.file[k].clear();
         }
         if (ours[0] <= 0)
@@ -305,7 +327,7 @@ static int MpSignOf(const MiItem& m)
     void* hud = (void*)(MP_HUD + g_mpClient);
     if (!a.likeSign.empty())
         return ((MpFindSpriteFn)(MP_FIND_SPRITE + g_mpClient))(hud, nullptr, a.likeSign.c_str());
-    if (a.sign.empty())
+    if (a.sign.empty() || MpLoad(a.sign) <= 0)
         return -1;
     std::string name = "csnzmod_" + std::to_string(m.item); // (31 letters at most)
     return ((MpAddSpriteFn)(MP_ADD_SPRITE + g_mpClient))(hud, nullptr, a.sign.c_str(), a.signRect, name.c_str()); // (the one there is, the next times)
