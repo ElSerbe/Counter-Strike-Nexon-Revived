@@ -162,7 +162,8 @@ static bool FvSight(V3 from, void* enemy, void* owner)
 
 // No second bullet: direct additional effects use the victim's real TakeDamage
 // vfunc. Suppress passive recursion while the damage/balance hooks run.
-static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, void* sourceWeapon = nullptr)
+static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, void* sourceWeapon = nullptr,
+                   bool reportOverkill = false)
 {
     if (damage <= 0) return;
     if (SfObstacle(enemy,owner)) { SfHurt(enemy,owner,damage,2); return; }
@@ -202,7 +203,9 @@ static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, vo
     }
     if (report && FvValid(target) && FvValid(shooter))
     {
-        float dealt = before - (std::max)(0.f, F<float>(Vars(enemy), EV_HEALTH));
+        float after = F<float>(Vars(enemy), EV_HEALTH);
+        // Frost Ray reports the full applied hit, including damage below zero HP.
+        float dealt = before - (reportOverkill ? after : (std::max)(0.f, after));
         if (dealt > 0.f)
         {
             SfDmgInfo info; SfFillDmgInfo(info);
@@ -527,7 +530,7 @@ static bool FvBeamTarget(void* e, void* owner, void* weapon, V3 start, V3 direct
         float hpBefore = F<float>(Vars(e), EV_HEALTH);
         FvIdentity victim = FvId(e);
         stage = "beam target damage";
-        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f * 1.8f, false, weapon); // requested +15% beam damage
+        FvDeal(e, owner, FvMode(weapon, 0xaf0, 35, 16666, 46520) * 1.15f * 1.8f, false, weapon, true); // requested +15% beam damage
         damaged = true;
         if (!FvValid(victim))
             return true;
