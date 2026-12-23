@@ -8871,6 +8871,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         NavJump(st, buttons, now, "into a jump area", pos);
 }
 
+#include "bot_skills.inl" // the room option: what their guns do with the right button
 #include "break_way.inl" // glass, grilles, crates in the way of a bot botassist walks
 
 // ---- holding the trigger (every mode)
@@ -9420,6 +9421,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { HoldFire(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg) // break_way.inl: what it can break in its way
         __try { BreakWay(fakeclient, *dbg, aim, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg) // bot_skills.inl: what its gun does with the right button
+        __try { BotSkills(fakeclient, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && GameMode() == MODE_MA) // modes/metal_arena.inl: not at its own side's robots and turrets
         __try { MaFriendlyFire(fakeclient, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);

@@ -14816,10 +14816,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..4cf1fa6
+index 0000000..dc5ab9a
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1098 @@
+@@ -0,0 +1,1099 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -15292,7 +15292,7 @@ index 0000000..4cf1fa6
 +	{
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
-+			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "endless", o.endless },
++			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
@@ -15316,6 +15316,7 @@ index 0000000..4cf1fa6
 +		o.banFilter = max(0, j.value("banFilter", o.banFilter));
 +		o.buyZones = j.value("buyZones", o.buyZones);
 +		o.weaponTactics = j.value("weaponTactics", o.weaponTactics);
++		o.weaponSkills = j.value("weaponSkills", o.weaponSkills);
 +		o.playerNames = j.value("playerNames", o.playerNames);
 +		o.endless = j.value("endless", o.endless);
 +		o.zombieWeapons = j.value("zombieWeapons", o.zombieWeapons);
@@ -27493,10 +27494,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..c6cde96 100644
+index 13a4ee8..a219381 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,91 @@ public:
+@@ -25,6 +25,92 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -27533,6 +27534,7 @@ index 13a4ee8..c6cde96 100644
 +	int allowFilter = 0;         // the weapon filter (id of one of the host's, /api/botpresets) whose weapons are the only ones sold; 0: none
 +	int banFilter = 0;           // the one whose weapons aren't sold; 0: none
 +	int filterOwner = 0;         // the account those two belong to: with another host they count as none
++	bool weaponSkills = true;    // bots use what their gun does with the right button (bot_skills.inl)
 +	bool weaponTactics = true;   // bots fight by the weapon they carry: shotguns close in, snipers wait behind (weapon_tactics.inl)
 +	bool endless = false;        // the match never ends by itself, round after round (botassist's endless_rounds.inl, issue #212)
 +	int gdmWeapons = 1;          // Gun Deathmatch's weapon set (botassist's modes/gun_deathmatch_sets.inl): 1 Revived, 2 Classic, 3 Classic (Cash), 4 Crazy Event, 5 Premium Event, 6 Random, 7 one of the host's own lists (gdmList), 8 random from one of the host's weapon filters (gdmFilter)
@@ -27588,7 +27590,7 @@ index 13a4ee8..c6cde96 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +188,46 @@ public:
+@@ -103,11 +189,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
