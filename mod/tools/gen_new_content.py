@@ -53,8 +53,20 @@ MAPS = {
 # the weapons: what each one is (tools/botassist/mods/nexon_weapons/mod.json) and where the server's rows of them go
 WEAPONS = os.path.join(HERE, "botassist", "mods", "nexon_weapons", "mod.json")
 SERVER_DATA = os.path.join(HERE, "..", "server", "CSNZ_Server", "bin", "Data")
+# the Zombie Scenario maps: file -> (number, its place in the list, only of the first: the others follow it by themselves, the
+# hardest difficulty). Their columns are those of the game's own scenarios of three maps (zs_obstacle1-3)
+SCENARIOS = {
+    "zs_nowayout1": (403, 20403, 7),
+    "zs_nowayout2": (404, 0, 6),
+    "zs_nowayout3": (405, 0, 6),
+}
+SCENARIO_COLUMNS = {13: "1", 21: "l", 28: "10", 32: "3.3", 33: "3.3", 48: "1", 49: "4", 50: "6", 51: "1", 52: "4", 58: "1", 67: "9", 68: "1", 75: "1"}
+# what their boss's attacks show and sound like (tools/botassist/no_way_out.inl): nothing in the maps names it
+SCENARIO_FILES = r"models/boss/zbs94/.*\.mdl|sprites/zbs94/.*|sound/zombi/zbs94z?/.*|sound/zs_nowayout/.*|resource/helperhud/bosshp_.*zbs94.*"
+SCENARIO_TEXTS = r"(?i)CSO_(nowayout\d(_goal)?|MapInfo_zs_nowayout\d|MaploadingTip_Scen_nowayout\d|Loading_(Ep|Story)_zs_nowayout\d|ZS94_MSG_\w+)"
 TABLES = {"Resource/MapLoading/MapLoading.csv": "newcso_tables/maploading.csv",
           "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/maploadingtip.csv",
+          "maps/ZBS_message.cso": "newcso_tables/zbs_message.cso",  # (all the game's, and No Way Out's)
           "classes2/emotion.csv": "newcso_tables/emotion.csv",
           "models/costume/costume_class.csv": "newcso_tables/costume_class.csv",
           "gfx/tattoo/tattoo.cso": "newcso_tables/tattoo.cso",
@@ -428,6 +440,13 @@ def maps(repo):
         missing = [n for n in ("maps/%s.bsp" % m, "maps/%s.nav" % m, "gfx/maps/%s_cso.tga" % m) if n not in repo.names]
         if missing:
             fail("the repository has no " + ", ".join(missing))
+    for m in SCENARIOS:
+        want.update(n for n in repo.names if re.fullmatch(r"(maps/(zbs_(\w+_)?)?|overviews/)%s\..*" % m, n))
+        want.update({"gfx/maps/%s_cso.tga" % m, "resource/maploading/scen/loadingbg_%s.tga" % m})
+        missing = [n for n in ["maps/%s.bsp" % m, "maps/%s.nav" % m] + ["maps/zbs_%s%s.cso" % (t, m) for t in ("", "sk_", "trg_", "wave_", "zt_", "difficulty_")] if n not in repo.names]
+        if missing:
+            fail("the repository has no " + ", ".join(missing))
+    want.update(n for n in repo.names if re.fullmatch(SCENARIO_FILES, n))
     take, ask = set(), set()
     while want - seen:
         for n in sorted(want - seen):
@@ -471,8 +490,22 @@ def map_rows(repo):
         about = names["cso_mapinfo_" + m].replace("\\n", "\n")
         texts[token] = names[token.lower()]
         texts["CSO_MapInfo_" + m] = about
+    for m, (number, place, hardest) in SCENARIOS.items():
+        if str(number) in used:
+            fail("MapList.csv has a map %d already" % number)
+        c = [""] * width
+        c[0], c[1], c[2] = str(number), "#CSO_" + m[3:], m
+        for i, v in SCENARIO_COLUMNS.items():
+            c[i] = v
+        sky = re.search(rb'"skyname"\s+"([^"]*)"', repo.read("maps/%s.bsp" % m))
+        c[22] = c[38] = sky.group(1).decode("latin1") if sky else ""
+        c[47], c[102] = str(place), str(hardest)
+        out.append(",".join(c))
+    for k, v in re.findall(r'^\s*"([^"]+)"\s+"((?:[^"\\]|\\.)*)"', text_of(repo.read("resource/cso_na_en.txt")), re.M):
+        if re.fullmatch(SCENARIO_TEXTS, k):
+            texts[k] = v.replace("\\n", "\n").replace('\\"', '"')
     write_json("maps.json", {"rows": out, "texts": texts})
-    print("maps:", ", ".join(texts[MAPS[m][2]] for m in MAPS))
+    print("maps:", ", ".join([texts[MAPS[m][2]] for m in MAPS] + [m for m in SCENARIOS]))
 
 
 def voices(repo):

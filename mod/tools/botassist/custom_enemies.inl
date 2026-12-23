@@ -53,6 +53,7 @@ struct CeDef
     // of the map being played
     std::string map;                  // the one it was made ready for ("": none yet)
     std::string asked;                // the one whose own table named it
+    bool ours = false;                // no_way_out.inl's, with a fight of its own
     bool gone = false, ready = false; // gone: no longer in any mod
     std::string head;                 // the model's own name and size, to know it by
     int seq[CE_MOVES] = {};
@@ -65,6 +66,11 @@ static std::vector<CeLive> g_ceLive;
 struct CeLooked { float scale; int fx, mode; float amount; V3 color; };
 static std::map<void*, CeLooked> g_ceTouched; // monsters are used again by the game: how each one was
 static int g_ceForced = -1, g_ceForcedLeft = 0; // cw_give
+
+static bool g_ceReadingOurs = false;
+static void NwDefine(); // no_way_out.inl
+static void NwPrecache(const CeDef& d, PrecacheFn model, PrecacheFn sound);
+static void NwBorn(void* edict, void* priv, int def);
 
 static const char* CeMapName()
 {
@@ -108,8 +114,9 @@ static void CeRead(const Jv& root, const std::string& mod)
             continue;
         CeDef d;
         d.mod = mod;
-        d.id = ModId(j.str("id"));
-        d.name = ModName(j.str("name", j.str("id").c_str()));
+        d.ours = g_ceReadingOurs;
+        d.id = d.ours ? j.str("id") : ModId(j.str("id"));
+        d.name = d.ours ? j.str("name") : ModName(j.str("name", j.str("id").c_str()));
         d.base = j.str("base", "zombi_origin");
         d.model = j.str("model");
         for (auto& c : d.model)
@@ -307,7 +314,7 @@ static bool CeReady(int i)
         Log("custom enemies: '%s': sound/%s isn't in the game's files", d.id.c_str(), d.dieSound.c_str());
         d.dieSound.clear();
     }
-    CeFill(i, feet);
+    CeFill(i, d.ours ? 0 : feet);
     d.ready = true;
     Log("custom enemies: '%s' (%s, %s) ready: made from %s, animations idle %d walk %d run %d attack %d die %d, feet at %.0f", d.id.c_str(), d.name.c_str(),
         d.mod.c_str(), d.base.c_str(), d.seq[CE_IDLE], d.seq[CE_WALK], d.seq[CE_RUN], d.seq[CE_ATTACK], d.seq[CE_DIE], feet);
@@ -317,6 +324,8 @@ static bool CeReady(int i)
 static void CeLoadFiles(CeDef& d, PrecacheFn model, PrecacheFn sound, bool check)
 {
     model(CwIntern(d.model));
+    if (d.ours)
+        NwPrecache(d, model, sound);
     if (!d.dieSound.empty())
         sound(CwIntern(d.dieSound));
     if (d.shot && !CsPrecache(d.shot.get(), d.id, model, sound, check))
@@ -370,13 +379,17 @@ static int CeLook(const char* name)
     if (!name || !*name || !Readable(name, 1) || strlen(name) > 60)
         return -1;
     std::string id = ModId(name);
-    int d = CeFind(id);
+    int d = CeFind(name); // (no_way_out.inl's have the game's names)
+    if (d < 0)
+        d = CeFind(id);
     static std::string readFor;
     if (d < 0 && readFor != CeMapName()) // the map's table is read before the mods are
     {
         readFor = CeMapName();
         CeReadMods();
-        d = CeFind(id);
+        d = CeFind(name);
+        if (d < 0)
+            d = CeFind(id);
     }
     if (d < 0)
         return -1;
@@ -547,6 +560,8 @@ static void CeAfter(void* monster, int def)
     if (def < 0)
         return;
     const CeDef& d = g_ceDefs[def];
+    if (d.ours)
+        NwBorn(e, monster, def);
     if (d.scale != 1 || d.glows)
     {
         g_ceTouched[monster] = { F<float>(v, SF_EV_SCALE), F<int>(v, CE_EV_RENDERFX), F<int>(v, SF_EV_RENDERMODE), F<float>(v, SF_EV_RENDERAMT), F<V3>(v, CE_EV_RENDERCOLOR) };

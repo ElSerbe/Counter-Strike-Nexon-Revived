@@ -7268,6 +7268,7 @@ static void GiveOrder(Order order, void* by); // (below)
 static int CeSequence(void* studio, const char* label, int seq);
 #include "modes/attack_on_titan.inl"
 #include "custom_enemies.inl" // the enemies of the mods, for the scenario modes
+#include "no_way_out.inl"     // Adamant, of Nexon's last scenario maps
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
@@ -7617,6 +7618,7 @@ static void HookedStartFrame()
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
+        SafeNwFrame();  // no_way_out.inl: Adamant's attacks, the silos
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
         SafeMpFrame();  // mod_paints.inl: the mods' paints that change the model
         HwPart("weapon fixes");

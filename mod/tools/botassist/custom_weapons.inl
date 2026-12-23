@@ -370,6 +370,7 @@ static void MpPrecache(PrecacheFn model, bool again); // mod_paints.inl
 // custom_enemies.inl: the monsters
 static void CeRead(const Jv& root, const std::string& mod);
 static void CeClear();
+static void NwDefine(); // no_way_out.inl: Adamant
 static void CePrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
 static bool CeConsoleList();
 static bool CeConsoleGive(const char* id);
@@ -521,6 +522,7 @@ static void CwLoadAll()
     g_cwMarks = true;
     CwLoadFolder(ModsRootDir()); // custom_files.inl
     g_cwMarks = false;
+    NwDefine(); // no_way_out.inl
 }
 
 static void CeReadMods() // the map's table asks for an enemy before the mods are read (custom_enemies.inl)
@@ -532,6 +534,7 @@ static void CeReadMods() // the map's table asks for an enemy before the mods ar
     CwLoadFolder(bin + "\\botassist_mods");
     CwLoadFolder(ModsRootDir());
     g_ceOnly = false;
+    NwDefine();
 }
 
 // ---- the view model's sequences, through the game's file system (the files are in .nar archives)

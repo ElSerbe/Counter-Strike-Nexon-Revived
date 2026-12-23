@@ -7,7 +7,7 @@
 //     sound/<x> is read from voz/sound/<x> when the language has it, else it's the game's
 static volatile LONG g_newMounted = 0;
 static bool g_ncTables = false, g_ncVoice = false;
-static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
+static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "zbs_message.cso", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
                                          "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso",
                                          "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv", "weaponpaint_texture.csv" };
 static void InstallNewCharacters(); // new_characters.inl
@@ -39,6 +39,8 @@ static void MountNewContent(void* fs)
     {
         InstallNewCharacters();
         InstallNewSprays();
+        // No Way Out's last boss has music nobody has (the game plays Bin/<name>.mp3): the episode before's
+        CopyFileA((root + "\\Bin\\Scen_S9E3_boss.mp3").c_str(), (root + "\\Bin\\Scen_S9E4_boss.mp3").c_str(), TRUE);
     }
     char voice[8] = "";
     GetPrivateProfileStringA("Game", "VoiceLanguage", "", voice, sizeof(voice), (root + "\\Bin\\botassist.ini").c_str());
