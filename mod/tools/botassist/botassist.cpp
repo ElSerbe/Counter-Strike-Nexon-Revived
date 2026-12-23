@@ -1480,7 +1480,8 @@ static float AreaGap2D(const NavArea& a, V3 lo, V3 hi)
     return sqrtf(dx * dx + dy * dy);
 }
 
-// The side a ladder is climbed on: the one with room for a body halfway up. 0 when both have it, or neither
+// The side a ladder is climbed on: the one with room for a body at more of three heights (a beam or a pipe in front of its
+// middle says nothing: NaiyxYin's PR 306). 0 when both have as much, or neither
 static int LadderFace(const NavLadder& l)
 {
     if (!g_TraceHull)
@@ -1489,15 +1490,17 @@ static int LadderFace(const NavLadder& l)
     V3 mid = (l.lo + l.hi) * 0.5f;
     float off = (thinX ? l.hi.x - l.lo.x : l.hi.y - l.lo.y) * 0.5f + 18.0f;
     int face = 0;
-    for (int s : { 1, -1 })
-    {
-        V3 at = mid + (thinX ? V3{ off * s, 0, 0 } : V3{ 0, off * s, 0 });
-        TraceResult tr;
-        HullLine(at, at + V3{ 0, 0, 4 }, 1, nullptr, tr);
-        if (!tr.fStartSolid && !tr.fAllSolid)
-            face += s;
-    }
-    return face;
+    for (float f : { 0.25f, 0.5f, 0.75f })
+        for (int s : { 1, -1 })
+        {
+            V3 at = mid + (thinX ? V3{ off * s, 0, 0 } : V3{ 0, off * s, 0 });
+            at.z = l.lo.z + (l.hi.z - l.lo.z) * f;
+            TraceResult tr;
+            HullLine(at, at + V3{ 0, 0, 4 }, 1, nullptr, tr);
+            if (!tr.fStartSolid && !tr.fAllSolid)
+                face += s;
+        }
+    return face > 0 ? 1 : face < 0 ? -1 : 0;
 }
 
 // a small area of botassist's own on the platform a ladder leads to, when the mesh has none there (the watchtowers of Zombie
@@ -1652,7 +1655,10 @@ static void BuildLadders()
         l.bottomPoint = AreaPointNear(g_nav.areas[l.bottom], mid, 0.0f);
         l.topPoint = AreaPointNear(g_nav.areas[l.top], mid, 24.0f);
         if (l.topPoint.z - l.bottomPoint.z < 40.0f)
+        {
             l.bottom = l.top = -1; // the two floors are about level: no climbing there
+            return;
+        }
         l.face = LadderFace(l);
     });
     BuildLinkAreas();
@@ -2000,6 +2006,11 @@ struct BotState
     float runupUntil = 0;        // backing off for a run-up before a long jump
     bool climbUp = false;
     float climbSince = 0;
+    float climbProgressZ = 0;     // NavTraverse: stuck-on-ladder detection (last Z with >= 16 u vertical progress)
+    float climbProgressAt = 0;
+    float climbUnstickUntil = 0;  // backing down / stepping off to clear a ladder jam
+    bool climbUnstickDown = false;
+    float climbDismountUntil = 0; // airborne right after popping off the top of a ladder: steer onto topPoint till landed
     int climbTry = -1;           // LadderClimbEnd: the ladder it was last going up, when; how many climbs in a row failed
     float climbTryAt = -100;
     int climbFails = 0;
@@ -2583,6 +2594,17 @@ static void NavProgress(void* bot, BotState& st, V3 pos, V3 goal, float now)
 // keeps st.path towards goal, returns the point to walk to (or false when there)
 // partial: with no way to the goal, as close as it can get. Without it a one-point path means "no way": Conquest and the human bots
 // of the zombie modes read it like that to choose another goal, so only who follows a player asks for this.
+// on the wrong side of a ladder it's about to climb up (to height z), when its right one is known (LadderFace)
+static bool LadderBehind(int ladder, V3 pos, float z)
+{
+    if (ladder < 0 || ladder >= (int)g_ladders.size() || !g_ladders[ladder].face || z < pos.z)
+        return false;
+    const NavLadder& l = g_ladders[ladder];
+    bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
+    float off = thinX ? pos.x - (l.lo.x + l.hi.x) * 0.5f : pos.y - (l.lo.y + l.hi.y) * 0.5f;
+    return off * l.face < 0.0f;
+}
+
 static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out, bool partial = false)
 {
     float now = Now();
@@ -2617,6 +2639,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
                      climbFor < (onLadderNow ? LADDER_HOLD_ON : LADDER_HOLD);
     climbHold = climbHold || (now < st.exitHoldUntil && !st.path.empty()); // (off a ladder halfway, till it lands)
     climbHold = climbHold || (now < st.linkHoldUntil && !st.path.empty()); // (jumping or dropping along a link)
+    climbHold = climbHold || (now < st.climbDismountUntil && !st.path.empty()); // (airborne right off a ladder's top)
     if (!riding && !climbHold &&
         (st.path.empty() || (now >= st.nextRepath && !ladderWait) || Len(goal - st.pathGoal) > 120.0f) &&
         !(NavReachBusy(now) && !st.path.empty() && now - st.nextRepath < 1.5f && Len(goal - st.pathGoal) < 400.0f))
@@ -2646,12 +2669,29 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
     };
     while (st.pathIndex + 1 < st.path.size() && Len2D(st.path[st.pathIndex] - pos) < (ladderNext() ? 80.0f : 48.0f))
     {
-        if (st.pathIndex < st.pathFlags.size() && st.pathFlags[st.pathIndex] && fabsf(pos.z - 36.0f - st.path[st.pathIndex].z) > 24.0f)
+        int curFlag = st.pathIndex < st.pathFlags.size() ? st.pathFlags[st.pathIndex] : 0;
+        if (curFlag > 0 && curFlag <= (int)g_ladders.size() &&
+            (onLadderNow || !(F<int>(Vars(bot), EV_FLAGS) & 0x200 /* FL_ONGROUND */)))
+            break;
+        // (the top of a ladder it climbed, with ground under its feet: that's it, also where the mesh lies under the floor. On
+        // cs_assault's roof it lies 32 u lower: the bot turned back to the ladder to climb down to it, fell and climbed again)
+        float above = pos.z - 36.0f - st.path[st.pathIndex].z;
+        bool climbed = st.climbing && st.climbUp && curFlag == st.climbLadder + 1;
+        if (curFlag && (above < -24.0f || above > (climbed ? 72.0f : 24.0f)))
             break;
         if (DropAhead(bot, st, pos))
             break;
+        // (a ladder's foot isn't reached from behind the ladder, through the wall it's on: on cs_militia the bot stood there
+        // pushing at it for good)
+        if (ladderNext() && !curFlag && LadderBehind(st.pathFlags[st.pathIndex + 1] - 1, pos, st.path[st.pathIndex + 1].z) &&
+            !BodyClear(bot, pos, PathBody(st, st.pathIndex)))
+            break;
         if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && (!BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)) || !LegsClear(bot, st, pos, st.pathIndex + 1)))
             break;
+        // (off a ladder's top: on with the way it had for a moment. A path made again on the roof's edge starts from the floor
+        // nearest in height, the catwalk over cs_assault's roof: the bot walked off the edge to it)
+        if (climbed)
+            st.nextRepath = max(st.nextRepath, now + 1.0f);
         st.pathIndex++;
     }
     if (now >= st.navNextCheck || now < st.navNextCheck - 1.0f)
@@ -7786,6 +7826,9 @@ static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     if (!st.ordered || st.order == ORDER_INDEPENDENT)
         return false;
     V3 pos = Origin(bot);
+    float now = Now();
+    bool onLadder = F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY;
+    bool ladderActive = onLadder || st.climbing || now < st.ladderWaitUntil || now < st.exitHoldUntil || now < st.climbDismountUntil;
     V3 goal;
     float arrive;
     if (st.order == ORDER_HOLD)
@@ -7799,7 +7842,7 @@ static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
         if (!leader || !IsHuman(leader) || !Alive(leader) || TeamOf(leader) != TeamOf(bot))
             return false;
         float dist = st.order == ORDER_ESCORT ? 100.0f : cfg.followDistance;
-        if (Len(Origin(leader) - pos) < dist + 90.0f)
+        if (!ladderActive && Len2D(Origin(leader) - pos) < dist + 90.0f && fabsf(Origin(leader).z - pos.z) < 80.0f)
             return false; // close enough: the game's AI does the rest
         goal = FormationSpot(leader, st.slot, dist);
         arrive = 60.0f;
@@ -7814,12 +7857,15 @@ static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
         }
         return false;
     }
+    int wpFlag = st.pathIndex < st.pathFlags.size() ? st.pathFlags[st.pathIndex] : 0;
+    bool isLadderWp = (wpFlag > 0 && wpFlag <= (int)g_ladders.size()) ||
+                      (wpFlag >= NAV_EXIT_FLAG && (wpFlag - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size());
+    bool onLadderPath = ladderActive || isLadderWp;
     float moveYaw = YawOf(wp - pos);
-    if (wp.z > pos.z + 24.0f && Len2D(wp - pos) < 120.0f)
+    if (!onLadderPath && wp.z > pos.z + 24.0f && Len2D(wp - pos) < 120.0f)
         buttons |= IN_JUMP;
     moveYaw = WalkYaw(bot, pos, moveYaw, 40.0f);
-    float now = Now();
-    if (Len2D(pos - st.lastPos) > 24.0f)
+    if (now < st.ladderWaitUntil || Len2D(pos - st.lastPos) > 24.0f || (onLadder && fabsf(pos.z - st.lastPos.z) > 24.0f))
     {
         st.lastPos = pos;
         st.lastProgress = now;
@@ -7828,7 +7874,8 @@ static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     {
         st.lastProgress = now;
         st.nextRepath = 0;
-        buttons |= IN_JUMP;
+        if (!onLadderPath)
+            buttons |= IN_JUMP;
     }
     float rel = (moveYaw - viewYaw) / RAD;
     fwd = cosf(rel) * 250.0f;
@@ -8328,8 +8375,9 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
     }
     if (now - st.ladderWaitLast > 0.5f || now < st.ladderWaitLast)
         st.ladderWaitSince = -1; // (it wasn't waiting a moment ago)
-    if (ladder < 0 || (ladder == st.ladderSkip && now < st.ladderSkipUntil))
+    if (ladder < 0)
         return false;
+    bool skipQueue = ladder == st.ladderSkip && now < st.ladderSkipUntil;
     const NavLadder& l = g_ladders[ladder];
     float entryZ = up ? l.lo.z : l.hi.z;
     float gap = LadderGap(l, pos);
@@ -8337,14 +8385,18 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
         return false;
     long long key = CrowdKey(st, bot);
     std::vector<LadderOther> others;
-    // on it: anyone climbing (movetype fly) within the ladder's brush
+    // on it: anyone climbing (movetype fly) or elevated on the ladder (e.g. standing on another bot's head) within the ladder's brush
     V3 c{ (l.lo.x + l.hi.x) * 0.5f, (l.lo.y + l.hi.y) * 0.5f, (l.lo.z + l.hi.z) * 0.5f };
     ForEntitiesNear(c, Len(l.hi - l.lo) * 0.5f + 64.0f, [&](void* e) {
         unsigned char* v = Vars(e);
-        if (e == bot || !(F<int>(v, EV_FLAGS) & FL_CLIENT) || !Alive(e) || F<int>(v, NAV_EV_MOVETYPE) != NAV_MOVETYPE_FLY)
+        if (e == bot || !(F<int>(v, EV_FLAGS) & FL_CLIENT) || !Alive(e))
             return;
         V3 o = Origin(e);
         if (LadderGap(l, o) > 24.0f || o.z < l.lo.z - 40.0f || o.z > l.hi.z + 76.0f)
+            return;
+        bool onFly = F<int>(v, NAV_EV_MOVETYPE) == NAV_MOVETYPE_FLY;
+        bool onBody = o.z >= l.lo.z + 48.0f && o.z <= l.hi.z + 76.0f;
+        if (!onFly && !onBody)
             return;
         float vz = ((float*)(v + EV_VELOCITY))[2];
         others.push_back({ true, vz > 20.0f ? 1 : vz < -20.0f ? -1 : 0, o.z - 36.0f, 0.0f, 0 });
@@ -8400,6 +8452,27 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
                 "ladder %.0f %.0f %.0f .. %.0f %.0f %.0f)", st.slot, ladder, up ? "up" : "down", LADDER_TURN_TIME, pos.x, pos.y, pos.z,
                 g_ladders[ladder].lo.x, g_ladders[ladder].lo.y, g_ladders[ladder].lo.z, g_ladders[ladder].hi.x, g_ladders[ladder].hi.y,
                 g_ladders[ladder].hi.z);
+    }
+    bool blockedOn = LadderBlockedOn(up ? 1 : -1, entryZ, others);
+    if (skipQueue)
+    {
+        me->waiting = blockedOn;
+        if (!blockedOn)
+            return false;
+        st.ladderWaitUntil = now + 0.3f;
+        fwd = side = 0;
+        buttons &= ~IN_JUMP;
+        if (gap < LADDER_WAIT_BACK)
+        {
+            float yaw = YawOf(pos - c);
+            if (!DropAhead(bot, pos, yaw, 72.0f, SAFE_DROP))
+            {
+                float rel = AngleDiff(yaw, aim[1]) / RAD;
+                fwd = cosf(rel) * 150.0f;
+                side = -sinf(rel) * 150.0f;
+            }
+        }
+        return true;
     }
     me->waiting = LadderMustWait(up ? 1 : -1, gap, key, entryZ, others);
     if (!me->waiting)
@@ -8674,6 +8747,9 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     // ---- a ladder. On one it started climbing, whatever the waypoint now says (a path made again, a waypoint passed), it
     // climbs on to that ladder's end: never let go halfway (the user, 2026-12-14: bots fell off ladders where getting
     // off brought them nothing)
+    bool grounded = (flags & FL_ONGROUND) != 0;
+    if (grounded)
+        st.climbDismountUntil = 0;
     if (onLadder && st.climbing && st.climbLadder >= 0 && st.climbLadder < (int)g_ladders.size() &&
         !(flag > 0 && flag <= (int)g_ladders.size()) && g_ladders[st.climbLadder].bottom >= 0)
     {
@@ -8685,6 +8761,29 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             Log("bot %d keeps climbing ladder %d %s to its end (its waypoint had moved off it)", st.slot, st.climbLadder,
                 st.climbUp ? "up" : "down");
     }
+    // airborne right after popping off the top of a ladder: steer onto topPoint until grounded (instead of flipping to climbing down)
+    if (!onLadder && !grounded && st.climbing && st.climbUp && st.climbLadder >= 0 && st.climbLadder < (int)g_ladders.size() &&
+        now < st.climbDismountUntil && st.climbDismountUntil - now < 2.0f)
+    {
+        const NavLadder& l = g_ladders[st.climbLadder];
+        V3 topWp = (flag == st.climbLadder + 1) ? wp : l.topPoint;
+        if (feet.z >= topWp.z - 40.0f)
+        {
+            float yaw = YawOf(topWp - pos);
+            aim[0] = va[0] = 0.0f;
+            aim[1] = va[1] = AngleDiff(yaw, 0.0f);
+            va[2] = 0;
+            ang[0] = 0.0f;
+            ang[1] = va[1];
+            fwd = 250.0f;
+            side = 0;
+            buttons &= ~IN_JUMP;
+            if (now >= st.duckUntil)
+                buttons &= ~IN_DUCK;
+            return;
+        }
+        st.climbDismountUntil = 0; // fell off below the top
+    }
     // (still on it in the last 24 u of the climb: over the lip first. The bot was let go there, with the keys and the view of
     // the game's AI: it hung at the top or fell all the way, again and again. Play data of 2026-12-20: 9 bots did that for
     // 19 minutes at one ladder of zm_forbidden)
@@ -8693,6 +8792,20 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     {
         const NavLadder& l = g_ladders[flag - 1];
         bool up = overLip || wp.z > feet.z;
+        bool wasClimbing = st.climbing;
+        if (!st.climbing || st.climbLadder != flag - 1)
+        {
+            g_ladderCounts[0]++;
+            AiLadderStart(bot, st, flag - 1, up, pos, wp);
+            st.climbLadder = flag - 1;
+            st.climbUp = up;
+            st.climbSince = now;
+            st.climbProgressZ = pos.z;
+            st.climbProgressAt = now;
+            st.climbUnstickUntil = 0;
+        }
+        if (up && onLadder && (feet.z >= l.hi.z - 32.0f || feet.z >= wp.z - 24.0f))
+            st.climbDismountUntil = now + 1.2f;
         if (up && onLadder && !toExit && feet.z > l.bottomPoint.z + 48.0f)
         {
             st.climbTry = flag - 1;
@@ -8740,16 +8853,108 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             V3 over = mid + face * (halfThin + 20.0f);
             yaw = Len2D(over - pos) > 8.0f ? YawOf(over - pos) : YawOf(face);
         }
+        bool atTop = up && (feet.z > l.hi.z - 24.0f || (onLadder && feet.z >= wp.z + 8.0f));
+        // stuck-on-ladder / jam recovery: stalled vertically for >3.5 s (blocked ahead) or >4.5 s (stuck at top/lip)
+        if (onLadder)
+        {
+            if (st.climbProgressAt <= 0 || now < st.climbProgressAt || fabsf(pos.z - st.climbProgressZ) >= 16.0f)
+            {
+                st.climbProgressZ = pos.z;
+                st.climbProgressAt = now;
+            }
+            if (now >= st.climbUnstickUntil && now - st.climbProgressAt > 3.5f)
+            {
+                bool blockedAhead = false;
+                ForEntitiesNear(pos, 100.0f, [&](void* e) {
+                    unsigned char* ev = Vars(e);
+                    if (e == bot || !(F<int>(ev, EV_FLAGS) & FL_CLIENT) || !Alive(e))
+                        return;
+                    V3 o = Origin(e);
+                    if (Len2D(o - pos) < 40.0f && (up ? (o.z > pos.z + 24.0f && o.z < pos.z + 96.0f) : (o.z < pos.z - 24.0f && o.z > pos.z - 96.0f)))
+                        blockedAhead = true;
+                });
+                if (blockedAhead || now - st.climbProgressAt > 4.5f)
+                {
+                    for (int area : { l.bottom, l.top })
+                        if (area >= 0)
+                        {
+                            if (st.navAvoid.size() >= 8)
+                                st.navAvoid.erase(st.navAvoid.begin());
+                            st.navAvoid.push_back({ area, now + NAV_AVOID_TIME });
+                        }
+                    st.nextRepath = 0;
+                    st.climbProgressAt = now;
+                    if (up && atTop && !blockedAhead)
+                    {
+                        g_ladders[flag - 1].fails++;
+                        st.climbUnstickUntil = now + 0.5f;
+                        st.climbUnstickDown = false;
+                    }
+                    else
+                    {
+                        st.climbUnstickUntil = now + 1.8f;
+                        st.climbUnstickDown = up;
+                    }
+                    static int jamReports = 0, jamLevel = -1;
+                    if (jamLevel != g_nav.level)
+                        jamLevel = g_nav.level, jamReports = 0;
+                    if (jamReports++ < 40)
+                        Log("bot %d stuck on ladder %d at (%.0f %.0f %.0f) (%s): %s", st.slot, flag - 1, pos.x, pos.y, pos.z,
+                            blockedAhead ? "blocked ahead" : "no vertical progress",
+                            st.climbUnstickDown ? "backing down" : "jumping off");
+                }
+            }
+            if (now < st.climbUnstickUntil && st.climbUnstickUntil - now < 3.0f)
+            {
+                float ujYaw = YawOf(V3{ -face.x, -face.y, 0 });
+                float ujPitch;
+                if (st.climbUnstickDown && feet.z > l.lo.z + 48.0f)
+                {
+                    ujPitch = 60.0f;
+                    fwd = 250.0f;
+                    side = 0;
+                    buttons &= ~(IN_JUMP | IN_DUCK);
+                }
+                else
+                {
+                    ujPitch = 0.0f;
+                    fwd = side = 0;
+                    buttons |= IN_JUMP;
+                    buttons &= ~IN_DUCK;
+                }
+                aim[0] = va[0] = ujPitch;
+                aim[1] = va[1] = AngleDiff(ujYaw, 0.0f);
+                va[2] = 0;
+                ang[0] = ujPitch / -3.0f;
+                ang[1] = va[1];
+                st.duckUntil = 0;
+                st.climbing = true;
+                return;
+            }
+        }
         if (aligning)
             pitch = 0.0f;
         else if (onLadder || gap < 40.0f)
         {
-            if (up && feet.z > l.hi.z - 24.0f)
+            if (atTop)
             {
                 // at the top: over the lip, straight across it when its floor is behind the ladder (towards a point to the
                 // side the body caught on the opening's edge: zm_forbidden's window)
                 bool behind = -((wp.x - mid.x) * face.x + (wp.y - mid.y) * face.y) > halfThin + 8.0f;
-                yaw = behind ? YawOf(V3{ -face.x, -face.y, 0 }) : YawOf(wp - pos);
+                if (behind)
+                    yaw = YawOf(V3{ -face.x, -face.y, 0 });
+                else
+                {
+                    V3 dir{ wp.x - pos.x, wp.y - pos.y, 0 };
+                    float away = dir.x * face.x + dir.y * face.y;
+                    if (away > 0.0f && onLadder && feet.z <= l.hi.z - 12.0f)
+                    {
+                        // side-exit roof: slide along ladder while staying pressed into its face until clearing the top
+                        dir.x -= face.x * (away + 8.0f);
+                        dir.y -= face.y * (away + 8.0f);
+                    }
+                    yaw = Len2D(dir) > 1.0f ? YawOf(dir) : YawOf(V3{ -face.x, -face.y, 0 });
+                }
                 pitch = -40.0f;
             }
             else
@@ -8771,7 +8976,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         // against the 273 of forward alone. Only going up, on the ladder, under its top; a climb that gets slow that way
         // (a ladder whose front was guessed wrong) goes on the plain way.
         bool tech = false;
-        if (up && onLadder && !aligning && feet.z <= l.hi.z - 24.0f && now >= st.ladderPlainUntil)
+        if (up && onLadder && !aligning && !atTop && now >= st.ladderPlainUntil)
         {
             if (!st.ladderTechSide)
                 st.ladderTechSide = (st.slot & 1) ? 1 : -1;
@@ -8823,15 +9028,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         static int reports = 0, reportLevel = -1;
         if (reportLevel != g_nav.level)
             reportLevel = g_nav.level, reports = 0;
-        if (!st.climbing || st.climbLadder != flag - 1)
-        {
-            g_ladderCounts[0]++;
-            AiLadderStart(bot, st, flag - 1, up, pos, wp);
-            st.climbLadder = flag - 1;
-            st.climbUp = up;
-            st.climbSince = now;
-        }
-        if (!st.climbing && reports++ < 60)
+        if (!wasClimbing && reports++ < 60)
             Log("bot %d takes a ladder %s at (%.0f %.0f %.0f) to (%.0f %.0f %.0f)", st.slot, up ? "up" : "down", pos.x, pos.y, pos.z,
                 wp.x, wp.y, wp.z);
         st.climbing = true;
@@ -8840,6 +9037,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     st.climbing = false;
     st.climbLadder = -1;
     st.ladderTechSince = 0;
+    st.climbProgressAt = 0;
+    st.climbUnstickUntil = 0;
     if (onLadder)
         return;
     int here = AreaAt(pos);

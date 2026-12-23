@@ -26,19 +26,33 @@ struct LadderOther
     bool lost = false; // walking up to it: lost its turn (LadderTurnLost), nobody waits for it
 };
 static const float LADDER_GAP = 80.0f, LADDER_TIE = 8.0f;
+static const int LADDER_MAX_ON = 4;
+
+// true when someone currently on the ladder blocks starting a climb (too many on it, opposite way, stopped, or still near entryZ)
+static bool LadderBlockedOn(int myDir, float entryZ, const std::vector<LadderOther>& others)
+{
+    int onCount = 0;
+    for (const LadderOther& o : others)
+    {
+        if (!o.on)
+            continue;
+        onCount++;
+        if (o.dir != myDir || fabsf(o.feetZ - entryZ) <= LADDER_GAP)
+            return true; // coming the other way, stopped, or still at this end
+    }
+    return onCount >= LADDER_MAX_ON;
+}
 
 // myDir: the way this bot climbs (1 up, -1 down); entryZ: the height of the end it gets on at; myDist: how far it is from
 // the ladder; myKey: its turn when as near as another
 static bool LadderMustWait(int myDir, float myDist, long long myKey, float entryZ, const std::vector<LadderOther>& others)
 {
+    if (LadderBlockedOn(myDir, entryZ, others))
+        return true;
     for (const LadderOther& o : others)
     {
         if (o.on)
-        {
-            if (o.dir != myDir || fabsf(o.feetZ - entryZ) <= LADDER_GAP)
-                return true; // coming the other way, stopped, or still at this end
             continue;
-        }
         if (o.lost)
             continue; // at the foot without getting on: the next one goes
         if (o.dist + LADDER_TIE < myDist || (fabsf(o.dist - myDist) <= LADDER_TIE && o.key < myKey))

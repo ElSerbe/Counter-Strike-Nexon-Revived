@@ -38,6 +38,12 @@ static bool LadderFront(const NavLadder& l, V3& face, V3& along, float& halfThin
     bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
     halfThin = thinX ? (l.hi.x - l.lo.x) * 0.5f : (l.hi.y - l.lo.y) * 0.5f;
     halfWide = thinX ? (l.hi.y - l.lo.y) * 0.5f : (l.hi.x - l.lo.x) * 0.5f;
+    along = thinX ? V3{ 0, 1, 0 } : V3{ 1, 0, 0 };
+    if (l.face) // (seen from the walls around it: LadderFace)
+    {
+        face = thinX ? V3{ (float)l.face, 0, 0 } : V3{ 0, (float)l.face, 0 };
+        return true;
+    }
     auto sideOf = [&](V3 p) { return thinX ? p.x - mid.x : p.y - mid.y; };
     float front = sideOf(l.bottomPoint);
     if (fabsf(front) < halfThin + 4.0f)
@@ -47,7 +53,6 @@ static bool LadderFront(const NavLadder& l, V3& face, V3& along, float& halfThin
         front = -sideOf(l.topPoint);
     }
     face = thinX ? V3{ front >= 0 ? 1.0f : -1.0f, 0, 0 } : V3{ 0, front >= 0 ? 1.0f : -1.0f, 0 };
-    along = thinX ? V3{ 0, 1, 0 } : V3{ 1, 0, 0 };
     return true;
 }
 
