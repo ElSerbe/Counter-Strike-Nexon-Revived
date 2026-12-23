@@ -2,16 +2,20 @@
 // The game reads a weapon's sprites, its picture in the buy menu, a sound... the first time each is needed, in the middle of the
 // match and with the picture standing still. On a hard disk each piece costs a seek: 2026-12-23, a USB one, about 11 ms a file,
 // 0.8 s the first time the buy menu opens and 0.5 s when a weapon hits for the first time. So:
-//   - filesystem_nar.dll's ReadFile is timed. A read of the game's archives (Data\*.nar, *.pak) that comes during a match and
-//     takes over 3 ms came from the disk: its piece (1 MB) goes to Bin\botassist_reads.txt, "file piece" a line;
-//   - the next time the game opens, a thread of the lowest priority (disk's too) reads those pieces once. Windows keeps them in the
-//     memory nobody uses, and gives it up the moment a program wants it.
-// A solid state disk never takes that long: nothing is written, nothing is read. A map's load isn't counted (2 GB of it).
+//   - filesystem_nar.dll's ReadFile is timed. A read of the game's archives (Data\*.nar, *.pak) that takes over 3 ms came from
+//     the disk: its piece (1 MB) goes to Bin\botassist_reads.txt, "file piece m" a line, m = in a match, l = while loading;
+//   - the next time the game opens, a thread of the lowest priority (disk's too) reads those pieces once, a match's first. Windows
+//     keeps them in the memory nobody uses, and gives it up the moment a program wants it.
+// The loads: that PC's first match of a session took 55 to 79 s to load, waiting for the disk, and the next ones 17 s (2 GB, most
+// of it the same weapons and models on every map).
+// A solid state disk never takes that long: nothing is written, nothing is read.
 // botassist.ini DiskAhead=0 turns it off.
 static const double DA_SLOW = 0.003;                     // seconds
-static const size_t DA_PIECE = 1 << 20, DA_PIECES = 512; // at most 512 MB, the last ones learnt
+static const double DA_SLOW_ON = 0.0004;                 // once the disk is known to be slow: a big file's next parts, without a seek
+static const size_t DA_PIECE = 1 << 20;
+static const size_t DA_PIECES[2] = { 512, 2560 };        // MB at most, the last ones learnt: a match's, a load's
 struct DaPiece { std::string file; unsigned piece; };    // file: under Data\, lower case
-static std::vector<DaPiece> g_daPieces;                  // oldest first
+static std::vector<DaPiece> g_daPieces[2];               // oldest first
 static std::set<std::pair<std::string, unsigned>> g_daKnown;
 static SRWLOCK g_daLock = SRWLOCK_INIT;
 static volatile bool g_daNew = false;
@@ -19,15 +23,16 @@ static volatile LONG g_daDrawnAt = 0; // GetTickCount() of the last picture of a
 typedef BOOL(WINAPI* DaReadFn)(HANDLE, LPVOID, DWORD, LPDWORD, LPOVERLAPPED);
 static DaReadFn g_daRead = nullptr;
 
-static void DaAdd(const std::string& file, unsigned piece)
+static void DaAdd(int kind, const std::string& file, unsigned piece)
 {
     if (!g_daKnown.insert({ file, piece }).second)
         return;
-    g_daPieces.push_back({ file, piece });
-    if (g_daPieces.size() > DA_PIECES)
+    std::vector<DaPiece>& list = g_daPieces[kind];
+    list.push_back({ file, piece });
+    if (list.size() > DA_PIECES[kind])
     {
-        g_daKnown.erase({ g_daPieces[0].file, g_daPieces[0].piece });
-        g_daPieces.erase(g_daPieces.begin());
+        g_daKnown.erase({ list[0].file, list[0].piece });
+        list.erase(list.begin());
     }
 }
 
@@ -46,25 +51,48 @@ static std::string DaArchive(HANDLE h)
     return data && dot && (!strcmp(dot, ".nar") || !strcmp(dot, ".pak")) ? data : "";
 }
 
+// the same, without asking Windows for each of a load's thousands of reads
+static const std::string& DaArchiveOf(HANDLE h)
+{
+    static HANDLE last = nullptr;
+    static DWORD at = 0;
+    static std::string name;
+    DWORD now = GetTickCount();
+    if (h != last || now - at > 1000)
+    {
+        name = DaArchive(h);
+        last = h;
+        at = now;
+    }
+    return name;
+}
+
+static DWORD g_daHooked = 0; // GetTickCount(): the game's own start isn't learnt (it can't be read before it)
 static BOOL WINAPI DaReadFile(HANDLE h, LPVOID to, DWORD size, LPDWORD got, LPOVERLAPPED ov)
 {
+    static int slow = 0; // reads that came from a disk with a seek
+    DWORD now = GetTickCount();
     LONG drawn = g_daDrawnAt;
-    if (ov || !drawn || (LONG)(GetTickCount() - (DWORD)drawn) > 1500 || !HwGameThread())
+    int kind = drawn && (LONG)(now - (DWORD)drawn) <= 1500 ? 0 : 1;
+    if (ov || (kind == 1 && now - g_daHooked < 30000) || !HwGameThread())
         return g_daRead(h, to, size, got, ov);
     double since = PerfNow();
     BOOL ok = g_daRead(h, to, size, got, ov);
-    if (PerfNow() - since < DA_SLOW || !ok || !got || !*got)
+    double took = PerfNow() - since;
+    if (took < (slow >= 20 ? DA_SLOW_ON : DA_SLOW) || !ok || !got || !*got)
         return ok;
+    if (took >= DA_SLOW)
+        slow++;
     DWORD error = GetLastError();
     LARGE_INTEGER none = {}, end = {};
     if (SetFilePointerEx(h, none, &end, FILE_CURRENT) && end.QuadPart >= *got)
     {
-        std::string file = DaArchive(h);
+        const std::string& file = DaArchiveOf(h);
         if (!file.empty())
         {
             AcquireSRWLockExclusive(&g_daLock);
             for (LONGLONG p = (end.QuadPart - *got) / DA_PIECE; p <= (end.QuadPart - 1) / (LONGLONG)DA_PIECE; p++)
-                DaAdd(file, (unsigned)p);
+                DaAdd(kind, file, (unsigned)p);
             g_daNew = true;
             ReleaseSRWLockExclusive(&g_daLock);
         }
@@ -73,13 +101,11 @@ static BOOL WINAPI DaReadFile(HANDLE h, LPVOID to, DWORD size, LPDWORD got, LPOV
     return ok;
 }
 
-// reads the pieces, in the disk's order; how many MB, and how long it took
-static void DaReadAll(const std::string& data, std::vector<DaPiece> pieces)
+// reads the pieces, in the disk's order, up to `room` of them (the newest); returns how many
+static size_t DaReadAll(const char* what, const std::string& data, std::vector<DaPiece> pieces, size_t room)
 {
-    MEMORYSTATUSEX m = { sizeof(m) };
-    if (pieces.empty() || !GlobalMemoryStatusEx(&m))
-        return;
-    size_t room = (size_t)(m.ullAvailPhys / 4 / DA_PIECE); // a quarter of the PC's free memory at most: the newest pieces
+    if (pieces.empty() || !room)
+        return 0;
     if (pieces.size() > room)
         pieces.erase(pieces.begin(), pieces.end() - room);
     std::sort(pieces.begin(), pieces.end(),
@@ -87,7 +113,7 @@ static void DaReadAll(const std::string& data, std::vector<DaPiece> pieces)
     const DWORD STEP = 256 * 1024; // (a read under way holds up the game's: short ones)
     void* buf = VirtualAlloc(nullptr, STEP, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
     if (!buf)
-        return;
+        return 0;
     double since = PerfNow(), kb = 0;
     std::string open;
     HANDLE h = INVALID_HANDLE_VALUE;
@@ -100,6 +126,11 @@ static void DaReadAll(const std::string& data, std::vector<DaPiece> pieces)
             open = p.file;
             h = CreateFileA((data + open).c_str(), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
                             OPEN_EXISTING, 0, nullptr);
+            // the disk's lowest priority, on the file and not on the thread (THREAD_MODE_BACKGROUND_BEGIN), which would make what's
+            // read the first thing Windows drops from memory too
+            __declspec(align(8)) FILE_IO_PRIORITY_HINT_INFO low = { IoPriorityHintVeryLow };
+            if (h != INVALID_HANDLE_VALUE)
+                SetFileInformationByHandle(h, FileIoPriorityHintInfo, &low, sizeof(low));
         }
         LARGE_INTEGER at;
         at.QuadPart = (LONGLONG)p.piece * DA_PIECE;
@@ -112,43 +143,51 @@ static void DaReadAll(const std::string& data, std::vector<DaPiece> pieces)
     if (h != INVALID_HANDLE_VALUE)
         CloseHandle(h);
     VirtualFree(buf, 0, MEM_RELEASE);
-    Log("disk: %d pieces of the game's files that made a match wait before, read ahead: %.0f MB in %.1f s", (int)pieces.size(),
-        kb / 1024.0, PerfNow() - since);
+    Log("disk: what made %s wait before, read ahead: %.0f MB in %.1f s", what, kb / 1024.0, PerfNow() - since);
+    return pieces.size();
 }
 
 static DWORD WINAPI DaThread(LPVOID)
 {
     std::string list = std::string(g_dir) + "botassist_reads.txt", data = std::string(g_dir) + "..\\Data\\";
-    std::vector<DaPiece> pieces;
+    std::vector<DaPiece> pieces[2];
     if (FILE* f = fopen(list.c_str(), "r"))
     {
-        char file[128];
+        char file[128], kind;
         unsigned piece;
         AcquireSRWLockExclusive(&g_daLock);
-        while (fscanf(f, "%127s %u", file, &piece) == 2)
+        while (fscanf(f, "%127s %u %c", file, &piece, &kind) == 3)
             if (!strstr(file, "..") && !strchr(file, ':')) // (only the game's Data folder)
-                DaAdd(file, piece);
-        pieces = g_daPieces;
+                DaAdd(kind == 'l', file, piece);
+        pieces[0] = g_daPieces[0];
+        pieces[1] = g_daPieces[1];
         ReleaseSRWLockExclusive(&g_daLock);
         fclose(f);
     }
     Sleep(5000); // the game's own start first
-    SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_BEGIN);
-    DaReadAll(data, pieces);
-    SetThreadPriority(GetCurrentThread(), THREAD_MODE_BACKGROUND_END);
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);
+    MEMORYSTATUSEX m = { sizeof(m) };
+    if (GlobalMemoryStatusEx(&m))
+    {
+        size_t room = (size_t)(m.ullAvailPhys / 4 / DA_PIECE); // a quarter of the PC's free memory at most
+        room -= DaReadAll("a match", data, pieces[0], room);
+        DaReadAll("a map's load", data, pieces[1], room);
+    }
     for (;;) // what this session learns
     {
         Sleep(15000);
         if (!g_daNew)
             continue;
         AcquireSRWLockExclusive(&g_daLock);
-        pieces = g_daPieces;
+        pieces[0] = g_daPieces[0];
+        pieces[1] = g_daPieces[1];
         g_daNew = false;
         ReleaseSRWLockExclusive(&g_daLock);
         if (FILE* f = fopen(list.c_str(), "w"))
         {
-            for (const DaPiece& p : pieces)
-                fprintf(f, "%s %u\n", p.file.c_str(), p.piece);
+            for (int kind = 0; kind < 2; kind++)
+                for (const DaPiece& p : pieces[kind])
+                    fprintf(f, "%s %u %c\n", p.file.c_str(), p.piece, kind ? 'l' : 'm');
             fclose(f);
         }
     }
@@ -173,6 +212,7 @@ static void DiskAheadHook() // Watcher thread, until it's in
     DWORD old;
     if (!VirtualProtect(slot, 4, PAGE_READWRITE, &old))
         return;
+    g_daHooked = GetTickCount();
     *slot = (void*)DaReadFile;
     VirtualProtect(slot, 4, old, &old);
     if (HANDLE t = CreateThread(nullptr, 0, DaThread, nullptr, 0, nullptr))
