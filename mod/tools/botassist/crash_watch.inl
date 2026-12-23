@@ -312,6 +312,15 @@ static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
                        (unsigned)(m.ullAvailPageFile >> 20));
             CrashWrite(line);
         }
+        GpuMemory g = g_gpuMemory;
+        if (g.at)
+        {
+            char line[320];
+            wnsprintfA(line, sizeof(line),
+                       "  the graphics card's memory (%s), %u s before: %u of %u MB allowed, and %u of %u MB of the PC's; the most so far %u of %u MB\r\n",
+                       g.name, (unsigned)((GetTickCount() - g.at) / 1000), g.own, g.ownMax, g.shared, g.sharedMax, g.peak, g.peakMax);
+            CrashWrite(line);
+        }
         g_crashDumps = 0; // the fatal one always gets its dump
         CrashDump(ep, "crash");
     }
@@ -768,6 +777,8 @@ static void InstallGameCrashWatch()
                t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, __DATE__, platform);
     CrashWrite(line);
     Log("crash watch: the game's crashes and hangs go to botassist_crash.log%s", g_miniDump ? " (with dumps)" : "");
+    if (HANDLE t = CreateThread(nullptr, 0, GpuMemoryThread, nullptr, 0, nullptr))
+        CloseHandle(t);
 }
 
 static void InstallCrashWatch()

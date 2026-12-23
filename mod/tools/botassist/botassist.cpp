@@ -2894,6 +2894,8 @@ static float ClearYaw(void* bot, V3 pos, float yaw, float dist)
     return yaw;
 }
 
+#include "door_way.inl" // doors that open when walked into
+
 // ClearYaw for walking a nav path: a line at knee height also hits stairs and ramps going up (40 u ahead they have
 // risen above it), which sent the bot sideways instead of up them. It looks with the whole body (BodyStep), and goes round
 // an obstacle by the side with more room, staying on that side: choosing again each frame had it bouncing off the middle.
@@ -2906,6 +2908,9 @@ static float WalkYaw(void* bot, V3 pos, float yaw, float dist)
     float now = Now(), side = st.steerSide;
     if (now < st.duckUntil && st.duckUntil - now < 1.0f)
         return yaw; // into a low area of the mesh: to a standing body that's a wall
+    TraceResult ahead;
+    if (BodyFraction(bot, pos, pos + YawDir(yaw) * look, ahead) < 0.99f && DoorOpensTouched(ahead.pHit))
+        return yaw; // it opens when touched
     if (now >= st.steerUntil || st.steerUntil - now > 1.0f)
         side = BodyRoom(bot, pos, yaw + 60.0f, 160.0f) >= BodyRoom(bot, pos, yaw - 60.0f, 160.0f) ? 1.0f : -1.0f;
     static const float tries[] = { 30, 60, 90, 120 };
@@ -6498,6 +6503,7 @@ static bool HwGameThread();
 #include "model_aliases.inl"
 #include "knife_fixes.inl"
 #include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)
+#include "gpu_memory.inl" // how much the game has on the graphics card
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"
@@ -7394,7 +7400,7 @@ static std::string MemoryUsed()
     snprintf(b, sizeof(b), "the game's memory: %u MB used, %u MB free; the PC's: %u of %u MB free, %u MB with the page file",
              (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20), (unsigned)(m.ullAvailVirtual >> 20), (unsigned)(m.ullAvailPhys >> 20),
              (unsigned)(m.ullTotalPhys >> 20), (unsigned)(m.ullAvailPageFile >> 20));
-    return b;
+    return b + GpuMemoryText();
 }
 
 // every 30 s with bots playing: how many bot moves, and the time botassist took in them, in paths and in the frame hook
