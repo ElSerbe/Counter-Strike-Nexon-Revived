@@ -46,6 +46,7 @@ struct CsShot
     int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
     int maxRounds = 0;      // the most of them ("roundEvery" and the script's "rounds" can add some)
     float roundEvery = 0;   // seconds until there's one more (0: never)
+    bool away = false;      // "chargesAway": with another weapon in hand too
     int cost = 1;           // and how many of them each shot takes
     std::string ammoName;   // what they are called
     // custom_powers.inl
@@ -172,6 +173,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->rounds = (int)CsNum(*j, "rounds", 0, 0, 100);
     s->maxRounds = (std::max)(s->rounds, (int)CsNum(*j, "maxRounds", 0, 0, 100));
     s->roundEvery = CsNum(*j, "roundEvery", 0, 0, 600);
+    s->away = CsFlag(*j, "chargesAway", false);
     s->cost = (int)CsNum(*j, "cost", 1, 1, 100);
     s->ammoName = j->str("ammoName").substr(0, 40);
     if (const Jv* b = j->get("self"))
@@ -560,7 +562,7 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, v
     g_cgOwnDamage = was;
     if (s->allies > 0)
         CpHealAllies(owner, at, (std::max)(60.0f, s->radius), s->allies, 0, s->alliesSafe);
-    if (s->split)
+    if (s->split && (!s->split->modes || (s->split->modes & CgModeNow())))
         for (int k = 0; k < s->splitCount; k++)
         {
             float a = 6.2832f * (k + SgRand(0, 0.6f)) / s->splitCount, speed = s->split->speed * SgRand(0.7f, 1.0f);

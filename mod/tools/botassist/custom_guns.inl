@@ -108,6 +108,7 @@ struct CgDef
     std::vector<CgRule> rules;
     CsShotPtr shot[3]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets, and the "special": the reload key, or both buttons
     float reloadTime = 0, refill = 0, recharge = 0; // refill: seconds for each bullet that comes back by itself; recharge: for each grenade
+    bool endless = false;            // "endlessInScenario": the ammunition carried doesn't run out there
     int carry = 1, reserve = 0; // reserve: the most ammunition it takes apart from its magazine (guns on the M249, which has 200)
     int grenadesAtStart = 1;
     std::vector<std::pair<int, float>> settings; // numbers of the carrier's own table (custom_guns_game.inl), by their offset
@@ -318,6 +319,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.shot[2] = CsRead(w.get("special"), d.id, 0);
     g.refill = CgNum(s, "refill", 0, 0, 60);
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
+    g.endless = CsFlag(*s, "endlessInScenario", false);
     g.reserve = carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
     g.carry = (int)CgNum(s, "carry", 1, 1, 10);
     g.grenadesAtStart = (int)CgNum(s, "start", 1, 1, 10);
@@ -1267,7 +1269,10 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
             if (at <= 0 || at > now + pool.roundEvery)
                 at = now + pool.roundEvery;
             else if (now >= at)
-                rounds++, at = 0;
+            {
+                rounds = (std::min)(pool.maxRounds, rounds + 1 + (pool.away ? (int)((now - at) / pool.roundEvery) : 0));
+                at = 0;
+            }
         };
         count(*CgPool(g), tag->rounds, tag->roundAt);
         if (CgTwoPools(g))
@@ -1277,6 +1282,8 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     }
     if (g.reserve > 200 && reserve && s.reserve >= 0 && *reserve > s.reserve) // each box of the game's brings as many more
         *reserve = (std::min)(g.reserve, s.reserve + (*reserve - s.reserve) * g.reserve / 200);
+    if (g.endless && reserve && *reserve < size && (CgModeNow() & 4))
+        *reserve = size;
     s.reserve = reserve ? *reserve : -1;
     if (g.aura && !frozen)
         CfAura(e, g.aura, s.auraAt);
@@ -1370,7 +1377,11 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
                 CgTellRounds(e, *shot, rounds);
         }
         else if (!melee)
+        {
+            if (clip >= size) // (what comes back by itself takes its time from here)
+                s.refillAt = now + g.refill;
             clip -= shot->ammo;
+        }
         s.nextShot[k] = now + shot->rate;
         int anim = shot->anims[s.shots++ % shot->anims.size()];
         if (shot->type == CS_FLAME)
