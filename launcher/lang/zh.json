@@ -820,5 +820,14 @@
  "When it kills someone": "击杀时",
  "Written under it in the match": "对局中图片下的文字",
  "A picture...": "一张图片...",
- "A colour...": "一种颜色..."
+ "A colour...": "一种颜色...",
+ "Nexon's last updates": "Nexon 的最新更新内容",
+ "Nexon's last updates:": "Nexon 的最新更新内容:",
+ "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "Nexon 在本模组所基于的版本之后制作的地图、武器、角色和饰品。点击可开启或关闭。需下载约 620 MB，仅一次。从下次开始游戏起生效。",
+ "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "在本模组所基于的版本之后，Nexon 又制作了更多地图、武器、角色和饰品，你也可以拥有它们。\n\n需下载约 620 MB，仅一次，来自社区玩家 gaz 维护的收藏。它们刚加入模组：其中一些可能还不能完全正常工作。\n\n你可以随时通过“更多”按钮开启或关闭。",
+ "Download, then play": "下载后开始游戏",
+ "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "现在下载 Nexon 的最新更新内容吗？约 620 MB。其中一些可能还不能完全正常工作。",
+ "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "要关闭 Nexon 的最新更新内容吗？你在游戏中拥有的相关内容会保留，直到你重新开启。\n\n它们的文件约占 620 MB：保留文件，还是删除，需要时再重新下载？",
+ "Keep the files": "保留文件",
+ "Delete the files": "删除文件"
 }

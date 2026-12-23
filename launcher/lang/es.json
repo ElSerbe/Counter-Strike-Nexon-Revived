@@ -815,5 +815,14 @@
  "When it kills someone": "Al matar a alguien",
  "Written under it in the match": "Texto debajo en la partida",
  "A picture...": "Una imagen...",
- "A colour...": "Un color..."
+ "A colour...": "Un color...",
+ "Nexon's last updates": "Últimas novedades de Nexon",
+ "Nexon's last updates:": "Últimas novedades de Nexon:",
+ "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "Los mapas, armas, personajes y accesorios que Nexon hizo después de la versión en la que se basa este mod. Haz clic para activarlos o desactivarlos. Son una descarga de unos 620 MB, una sola vez. Desde la próxima partida.",
+ "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "Nexon hizo más mapas, armas, personajes y accesorios después de la versión en la que se basa este mod, y tú también puedes tenerlos.\n\nSon una descarga de unos 620 MB, una sola vez, de la colección que mantiene un jugador de la comunidad (gaz). Son nuevos en el mod: puede que algunos aún no funcionen como deberían.\n\nPuedes activarlos o desactivarlos cuando quieras con el botón Más.",
+ "Download, then play": "Descargar y jugar",
+ "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "¿Descargar ahora las últimas novedades de Nexon? Son unos 620 MB. Puede que algunas aún no funcionen como deberían.",
+ "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "¿Desactivar las últimas novedades de Nexon? Lo que tengas de ellas en el juego te espera hasta que las vuelvas a activar.\n\nSus archivos ocupan unos 620 MB: ¿los conservas, o los borras y los vuelves a descargar si los quieres de nuevo?",
+ "Keep the files": "Conservarlos",
+ "Delete the files": "Borrarlos"
 }

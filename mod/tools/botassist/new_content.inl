@@ -34,7 +34,12 @@ static void MountNewContent(void* fs)
     std::string root = GameRootDir();
     if (root.empty())
         return;
-    g_ncTables = NcMount(fs, root, "newcso");
+    std::string ini = root + "\\Bin\\botassist.ini";
+    // (the player can turn them off: launcher > More > Nexon's last updates)
+    if (GetPrivateProfileIntA("Game", "NewContent", 1, ini.c_str()))
+        g_ncTables = NcMount(fs, root, "newcso");
+    else
+        Log("new content: turned off in the launcher");
     if (g_ncTables)
     {
         InstallNewCharacters();
@@ -43,7 +48,7 @@ static void MountNewContent(void* fs)
         CopyFileA((root + "\\Bin\\Scen_S9E3_boss.mp3").c_str(), (root + "\\Bin\\Scen_S9E4_boss.mp3").c_str(), TRUE);
     }
     char voice[8] = "";
-    GetPrivateProfileStringA("Game", "VoiceLanguage", "", voice, sizeof(voice), (root + "\\Bin\\botassist.ini").c_str());
+    GetPrivateProfileStringA("Game", "VoiceLanguage", "", voice, sizeof(voice), ini.c_str());
     if (!strcmp(voice, "zh") || !strcmp(voice, "ko"))
     {
         g_ncVoice = NcMount(fs, root, (std::string("newvoice_") + voice).c_str());

@@ -7281,6 +7281,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "mod_characters.inl" // and their voices, ability and scenario levels
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
+#include "missing_models.inl" // a match whose host has files this PC doesn't
 
 // ---------------------------------------------------------------- the frame hook (every mode)
 // The end of mp.dll's StartFrame (DLL function 0x113f8a80) runs botassist's per-frame work: the console, the command
@@ -10762,6 +10763,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModHands(client);    // mod_hands.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
+            InstallMissingModels(); // missing_models.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game

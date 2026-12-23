@@ -135,11 +135,14 @@ static void __fastcall HookedFsClose(void* self, void* edx, void* h)
 
 // whether the game can open `name` (with botassist's additions - the flat rings open as their pack
 // originals through HookedFsOpen's remap, so they count); the server must not precache what isn't there
+static volatile DWORD g_fsAsking = 0;
 static bool GameFileExists(const char* name)
 {
     if (!g_fsSelf || !g_fsOpen)
         return false;
+    g_fsAsking = GetCurrentThreadId(); // (the truth, not what missing_models.inl shows instead)
     void* h = HookedFsOpenForward(g_fsSelf, name);
+    g_fsAsking = 0;
     if (h)
         ((FsCloseFn)(*(void***)g_fsSelf)[0x34 / 4])(g_fsSelf, nullptr, h);
     return h != nullptr;
@@ -208,6 +211,7 @@ static const std::vector<unsigned char>* UnionTextData(void* self, const char* n
 
 static bool NspIsOurs(const char* name); // new_sprays.inl: one of their archives
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
+static void* MissingModel(void* self, void* edx, const char* name, const char* options, const char* pathID); // missing_models.inl: the host's, in somebody else's match
 static void* FsOpenRemapped(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
     if (!g_lostMounted)
@@ -375,12 +379,12 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
         if (const char* at = strstr(name, "itle/richking"))
             alias = std::string(name, at - name) + "itle/gold" + (at + 13);
     if (alias.empty())
-        return h;
+        return MissingModel(self, edx, name, options, pathID);
     h = g_fsOpen(self, edx, alias.c_str(), options, pathID);
     static int reports = 0;
     if (reports++ < 60)
         Log("model aliases: %s isn't in the game files: %s shown instead%s", name, alias.c_str(), h ? "" : " (not there either)");
-    return h;
+    return h ? h : MissingModel(self, edx, name, options, pathID);
 }
 
 static void* __fastcall HookedFsOpen(void* self, void* edx, const char* name, const char* options, const char* pathID)

@@ -817,5 +817,14 @@
  "When it kills someone": "누군가 처치할 때",
  "Written under it in the match": "경기 중 아래 글자",
  "A picture...": "이미지...",
- "A colour...": "색상..."
+ "A colour...": "색상...",
+ "Nexon's last updates": "넥슨의 최신 업데이트",
+ "Nexon's last updates:": "넥슨의 최신 업데이트:",
+ "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "이 모드의 기반이 된 버전 이후에 넥슨이 만든 맵, 무기, 캐릭터, 액세서리입니다. 클릭하면 켜거나 끌 수 있습니다. 약 620 MB를 한 번만 다운로드합니다. 다음 플레이부터 적용됩니다.",
+ "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "이 모드의 기반이 된 버전 이후에도 넥슨은 맵, 무기, 캐릭터, 액세서리를 더 만들었고, 여러분도 사용할 수 있습니다.\n\n커뮤니티 플레이어(gaz)가 관리하는 모음에서 약 620 MB를 한 번만 다운로드합니다. 모드에 새로 추가된 것이라 일부는 아직 제대로 작동하지 않을 수 있습니다.\n\n더 보기 버튼으로 언제든지 켜거나 끌 수 있습니다.",
+ "Download, then play": "다운로드 후 플레이",
+ "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "넥슨의 최신 업데이트를 지금 다운로드할까요? 약 620 MB입니다. 일부는 아직 제대로 작동하지 않을 수 있습니다.",
+ "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "넥슨의 최신 업데이트를 끌까요? 게임에서 가지고 있는 관련 항목은 다시 켤 때까지 그대로 남아 있습니다.\n\n파일이 약 620 MB를 차지합니다. 그대로 둘까요, 아니면 삭제하고 다시 필요할 때 다운로드할까요?",
+ "Keep the files": "파일 유지",
+ "Delete the files": "파일 삭제"
 }

@@ -20,6 +20,7 @@ namespace CsnzLauncher
     // botassist mounts after the game's own (new_content.inl). What an archive of before already has isn't downloaded again,
     // nor what an interrupted download got (<archive>.got).
     // The new maps are in the room window only when their files are here: then the server gets their list (Data\NewMaps.json).
+    // It's the player's choice (Settings.NexonContent): asked once, before the first Play, and changed in More.
     public static class NewContent
     {
         class Entry
@@ -82,31 +83,49 @@ namespace CsnzLauncher
             return p;
         }
 
-        // before the game starts: the maps, and the voices the player chose. Never throws: the game works without them
-        public static void Ensure(string game, string voice, Logger log)
+        // the player doesn't want them (they may be in the folder still)
+        public static bool Off => Settings.Load().NexonContent == "off";
+        // something of them is here already, whole or not: a launcher of before downloaded them without asking
+        public static bool Started(string game) => File.Exists(NarFile(game, "newcso")) || File.Exists(NarFile(game, "newcso") + ".got");
+        public static bool Offered => File.Exists(ListFile("newcso"));
+        public static bool Ready(string game) => UpToDate(game, "newcso");
+        // there's something to download before the game starts
+        public static bool Missing(string game, bool wanted, string voice) =>
+            wanted && Offered && !Ready(game) || (voice == "zh" || voice == "ko") && !HasVoice(game, voice);
+
+        // the maps, and the voices the player chose. Never throws: the game works without them
+        public static void Ensure(string game, bool wanted, string voice, Logger log)
         {
-            Get(game, "newcso", "the maps, weapons, characters and accessories of Nexon's last updates", log);
+            if (wanted)
+                Get(game, "newcso", "the maps, weapons, characters and accessories of Nexon's last updates", log);
             if (voice == "zh" || voice == "ko")
                 Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
-            WriteVoice(game, voice);
-            ShowMaps(game, log);
+            Tell(game, wanted, voice, log);
+        }
+
+        // before the game starts: what it and the server have to know about them
+        public static void Tell(string game, bool wanted, string voice, Logger log)
+        {
+            WriteGame(game, "VoiceLanguage", voice);
+            WriteGame(game, "NewContent", wanted ? "1" : "0");
+            ShowMaps(game, wanted, log);
         }
 
         public static bool HasVoice(string game, string voice) => UpToDate(game, "newvoice_" + voice);
 
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode)]
         static extern bool WritePrivateProfileString(string section, string key, string value, string file);
-        static void WriteVoice(string game, string voice)
+        static void WriteGame(string game, string key, string value)
         {
-            try { WritePrivateProfileString("Game", "VoiceLanguage", voice ?? "", Path.Combine(game, "Bin", "botassist.ini")); } catch { }
+            try { WritePrivateProfileString("Game", key, value ?? "", Path.Combine(game, "Bin", "botassist.ini")); } catch { }
         }
 
         // the server offers the maps only when the game can load them
-        static void ShowMaps(string game, Logger log)
+        static void ShowMaps(string game, bool wanted, Logger log)
         {
             try
             {
-                if (UpToDate(game, "newcso"))
+                if (wanted && UpToDate(game, "newcso"))
                     File.Copy(ListFile("maps"), ServerMaps, true);
                 else if (File.Exists(ServerMaps))
                     File.Delete(ServerMaps);
@@ -132,7 +151,7 @@ namespace CsnzLauncher
             try
             {
                 var nar = Path.Combine(game, "Data", "newcso.nar");
-                if (!File.Exists(nar))
+                if (!File.Exists(nar) || Off)
                     return null;
                 var e = Mods.NarEntries(nar).FirstOrDefault(x => x.Name == "/newcso/newcso_tables/" + name);
                 if (e == null)
@@ -545,9 +564,9 @@ namespace CsnzLauncher
         }
 
         // "Restore the original game": the archives out of Data
-        public static void Remove(string game, Logger log)
+        public static void Remove(string game, Logger log, bool voicesToo = true)
         {
-            foreach (var name in Names)
+            foreach (var name in voicesToo ? Names : Names.Take(1))
                 foreach (var f in new[] { NarFile(game, name), StampFile(game, name), NarFile(game, name) + ".got", NarFile(game, name) + ".part" })
                     try
                     {

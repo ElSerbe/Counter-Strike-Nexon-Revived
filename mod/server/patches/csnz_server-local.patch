@@ -1743,7 +1743,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..8cc22a6 100644
+index 35561e8..fc4236f 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,13 @@
@@ -2185,7 +2185,7 @@ index 35561e8..8cc22a6 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1623,98 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1623,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2266,6 +2266,26 @@ index 35561e8..8cc22a6 100644
 +		warned.erase(user->GetID());
 +	}
 +
++	// one of Nexon's last maps (NewMaps.json, numbers from 400; the mods' are from 500 on and each PC's own), and they aren't on
++	// this PC: said now, instead of the game not finding the map as the match begins. Again within a minute goes ahead (the host
++	// can change it)
++	int mapID = ServerTransfer::RemoteRoomMap(room);
++	if (mapID >= 400 && mapID < 500 && g_pMapListTable->GetRowIdx(to_string(mapID)) < 0)
++	{
++		static map<int, pair<string, time_t>> told; // by user: the host, and when
++		auto t = told.find(user->GetID());
++		if (t == told.end() || t->second.first != room.hostID || time(NULL) - t->second.second >= 60)
++		{
++			told[user->GetID()] = { room.hostID, time(NULL) };
++			Logger().Info("User '%s' is told that %s's room is on a map this PC doesn't have (%d)\n", user->GetLogName(), room.host.c_str(), mapID);
++			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, room.host + "'s room is on one of Nexon's last maps, and this PC doesn't have them.\n"
++				"Turn on \"Nexon's last updates\" in the launcher (the More button): they are downloaded with the next Play.\n\n"
++				"Join the room again to enter anyway (you can't play until another map is chosen).");
++			return false;
++		}
++		told.erase(user->GetID());
++	}
++
 +	// the host plays with mods this PC doesn't have on: a page says which, and offers to get them for this session
 +	if (RoomMods::Ask(user, room, password))
 +		return false;
@@ -2286,7 +2306,7 @@ index 35561e8..8cc22a6 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1736,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1756,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2342,7 +2362,7 @@ index 35561e8..8cc22a6 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1887,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1907,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -2352,7 +2372,7 @@ index 35561e8..8cc22a6 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1944,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1964,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -2375,7 +2395,7 @@ index 35561e8..8cc22a6 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +2011,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +2031,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2386,7 +2406,7 @@ index 35561e8..8cc22a6 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2219,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2239,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2431,7 +2451,7 @@ index 35561e8..8cc22a6 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2332,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2352,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2439,7 +2459,7 @@ index 35561e8..8cc22a6 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2341,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2361,10 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2450,7 +2470,7 @@ index 35561e8..8cc22a6 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2471,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2491,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2464,7 +2484,7 @@ index 35561e8..8cc22a6 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2644,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2664,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -19445,10 +19465,10 @@ index 0000000..2841584
 +}
 diff --git a/src/manager/transfer.cpp b/src/manager/transfer.cpp
 new file mode 100644
-index 0000000..ccc901e
+index 0000000..8c818a1
 --- /dev/null
 +++ b/src/manager/transfer.cpp
-@@ -0,0 +1,495 @@
+@@ -0,0 +1,516 @@
 +#include "roommods.h"
 +#include "transfer.h"
 +#include "main.h"
@@ -19640,6 +19660,27 @@ index 0000000..ccc901e
 +	text += " '" + string(e.begin() + ROOM_ENTRY_NAME, e.begin() + end) + "' mode " + to_string(e[end + 4]) + ", " +
 +		to_string(e[end + 7]) + "/" + to_string(e[end + 8]) + (e[end + 2] ? ", password" : "");
 +	return text;
++}
++
++int ServerTransfer::RemoteRoomMap(const RemoteRoom_s& room)
++{
++	const auto& e = room.entry;
++	if (e.size() < ROOM_ENTRY_NAME)
++		return 0;
++	const uint32_t low = e[9] | (e[10] << 8) | (e[11] << 16) | ((uint32_t)e[12] << 24);
++	if (!(low & RLFLAG_MAPID))
++		return 0;
++	size_t pos = ROOM_ENTRY_NAME;
++	if (low & RLFLAG_NAME)
++	{
++		while (pos < e.size() && e[pos] != 0)
++			pos++;
++		pos++;
++	}
++	for (uint32_t flag : { (uint32_t)RLFLAG_UNK, (uint32_t)RLFLAG_HASPASSWORD, (uint32_t)RLFLAG_LEVELLIMIT, (uint32_t)RLFLAG_GAMEMODE })
++		if (low & flag)
++			pos++;
++	return pos + 2 <= e.size() ? e[pos] | (e[pos + 1] << 8) : 0;
 +}
 +
 +bool ServerTransfer::MatchesRemoteRoomFilter(const RemoteRoom_s& room, const RoomListFilter& filter)
@@ -19946,10 +19987,10 @@ index 0000000..ccc901e
 +}
 diff --git a/src/manager/transfer.h b/src/manager/transfer.h
 new file mode 100644
-index 0000000..866fdd7
+index 0000000..b5fb476
 --- /dev/null
 +++ b/src/manager/transfer.h
-@@ -0,0 +1,73 @@
+@@ -0,0 +1,75 @@
 +#pragma once
 +
 +// offline build: online play through Steam (the Steam bridge, mod/tools/steambridge).
@@ -19990,6 +20031,8 @@ index 0000000..866fdd7
 +	std::vector<RemoteRoom_s> LoadRemoteRooms();
 +	bool MatchesRemoteRoomFilter(const RemoteRoom_s& room, const RoomListFilter& filter);
 +	bool FindRemoteRoom(int vid, RemoteRoom_s& room);
++	// the number of its map, as its server says it in the list; 0 when it doesn't
++	int RemoteRoomMap(const RemoteRoom_s& room);
 +	// writes the first count remote rooms' entries, with their ids replaced by the virtual ones
 +	void WriteRemoteRooms(CSendPacket* msg, const std::vector<RemoteRoom_s>& rooms, int count);
 +	// the local rooms for the bridge: [{ "id", "entry" (hex), "players", "max", "status" }]
