@@ -7291,9 +7291,10 @@ static std::string MemoryUsed()
     MEMORYSTATUSEX m = { sizeof(m) };
     if (!GlobalMemoryStatusEx(&m))
         return "memory unknown";
-    char b[96];
-    snprintf(b, sizeof(b), "the game's memory: %u MB used, %u MB free", (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20),
-             (unsigned)(m.ullAvailVirtual >> 20));
+    char b[192]; // (the PC's: a graphics card without memory of its own takes its buffers from there, #297 #301 #302)
+    snprintf(b, sizeof(b), "the game's memory: %u MB used, %u MB free; the PC's: %u of %u MB free, %u MB with the page file",
+             (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20), (unsigned)(m.ullAvailVirtual >> 20), (unsigned)(m.ullAvailPhys >> 20),
+             (unsigned)(m.ullTotalPhys >> 20), (unsigned)(m.ullAvailPageFile >> 20));
     return b;
 }
 

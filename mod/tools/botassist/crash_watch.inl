@@ -290,9 +290,26 @@ static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
         MEMORYSTATUSEX m = { sizeof(m) };
         if (GlobalMemoryStatusEx(&m)) // (a 32-bit game out of memory crashes anywhere)
         {
-            char line[96];
-            wnsprintfA(line, sizeof(line), "  the game's memory: %u MB used, %u MB free\r\n",
-                       (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20), (unsigned)(m.ullAvailVirtual >> 20));
+            // The PC's too, and the biggest piece the game has left: Intel's driver crashed writing in a buffer it hadn't got
+            // after 5 to 15 s frozen (#297, #301, #302), and nothing said whether there was memory for it
+            SIZE_T biggest = 0;
+            MEMORY_BASIC_INFORMATION b;
+            for (char* at = nullptr; VirtualQuery(at, &b, sizeof(b)) == sizeof(b);)
+            {
+                if (b.State == MEM_FREE && b.RegionSize > biggest)
+                    biggest = b.RegionSize;
+                char* next = (char*)b.BaseAddress + b.RegionSize;
+                if (next <= at)
+                    break;
+                at = next;
+            }
+            char line[256];
+            wnsprintfA(line, sizeof(line),
+                       "  the game's memory: %u MB used, %u MB free (%u MB in one piece)\r\n"
+                       "  the PC's memory: %u of %u MB free, %u MB with the page file\r\n",
+                       (unsigned)((m.ullTotalVirtual - m.ullAvailVirtual) >> 20), (unsigned)(m.ullAvailVirtual >> 20),
+                       (unsigned)(biggest >> 20), (unsigned)(m.ullAvailPhys >> 20), (unsigned)(m.ullTotalPhys >> 20),
+                       (unsigned)(m.ullAvailPageFile >> 20));
             CrashWrite(line);
         }
         g_crashDumps = 0; // the fatal one always gets its dump
