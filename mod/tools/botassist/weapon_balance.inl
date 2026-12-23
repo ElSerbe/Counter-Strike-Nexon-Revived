@@ -153,6 +153,7 @@ static float WbShotScale(int group, float dps)
 static int CsBalance(void* attacker, unsigned char* p, float* scale); // custom_guns.inl
 static const struct CsShot* CsNow();
 static float CsFactor(void* self);
+static float CpShieldDamage(void* self, float damage); // custom_powers.inl
 
 // every weapon's scale from the guesses and the measures
 static void WbCalc()
@@ -507,6 +508,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         finalDamage *= CsFactor(self);
     if (CgOn())
         finalDamage = SafeCgOnDamage(self, inflictor, attacker, finalDamage);
+    if (finalDamage > 0 && (finalDamage = CpShieldDamage(self, finalDamage)) <= 0)
+        return 0;
     if (SafeGbShieldBlocks(self, attacker, finalDamage, false))
         return 0;
     SafeGbCreditHit(self, attacker, finalDamage);

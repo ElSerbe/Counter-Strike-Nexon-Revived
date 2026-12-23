@@ -52,6 +52,11 @@ static float CpRageRate(int i)
     return CpUntil(g_cp[i].rage) ? g_cp[i].rageRate : 1.0f;
 }
 
+static bool CpRaging(int i)
+{
+    return CpUntil(g_cp[i].rage);
+}
+
 static float CpRageRecoil(int i)
 {
     return CpUntil(g_cp[i].rage) ? g_cp[i].rageRecoil : 1.0f;
@@ -349,12 +354,6 @@ static void CpKnifeRead(const Jv& w, CwDef& d)
     d.special = CsRead(w.get("special"), d.id, 0);
     if (d.special)
         d.special->group = 0; // (as its cuts: the weapon balance leaves it alone)
-    if (const Jv* b = w.get("barrier"))
-    {
-        d.barrier = CsNum(*b, "percent", 50, 0, 200);
-        d.barrierBelow = CsNum(*b, "below", 50, 1, 100);
-        d.barrierEvery = CsNum(*b, "every", 90, 5, 600);
-    }
     const Jv* j = w.get("power");
     if (!j || j->t != Jv::OBJ)
         return;
@@ -429,23 +428,45 @@ static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a)
         ShPrint(e, (d.name + ": power " + std::to_string(before + 1)).c_str());
 }
 
-// "barrier": below that much health, "percent" of the most is added, over it too: once a life in the zombie modes, again after
-// "every" seconds in the scenarios. (Nexon's is a second bar that is hurt first: the same number of points)
-static void CpBarrier(void* e, CwPlayer& s, const CwDef& d, float now)
+// "barrier": below that much health, points of its own ("percent" of the most health) that are hurt before the health is: once a
+// life in the zombie modes, again after "every" seconds in the scenarios. One for each player, whatever weapon gives it.
+struct CpShield { void* who = nullptr; float life = -1, at = 0, left = 0; };
+static CpShield g_cpShields[65];
+
+// what of a hit gets through (weapon_balance.inl)
+static float CpShieldDamage(void* self, float damage)
+{
+    unsigned char* pev = damage > 0 && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
+    if (!pev || !(F<int>(pev, EV_FLAGS) & FL_CLIENT))
+        return damage;
+    void* e = *(void**)(pev + EV_CONTAINING_ENTITY);
+    int i = e ? CwIndex(e) : 0;
+    if (!i || g_cpShields[i].left <= 0 || g_cpShields[i].who != self || g_cpShields[i].life != g_cgPlayers[i].aliveAt)
+        return damage;
+    float taken = (std::min)(g_cpShields[i].left, damage);
+    g_cpShields[i].left -= taken;
+    ShPrint(e, g_cpShields[i].left > 0 ? ("Barrier: " + std::to_string((int)ceilf(g_cpShields[i].left))).c_str() : "Barrier broken");
+    return damage - taken;
+}
+
+static void CpBarrier(void* e, const CwDef& d, float now)
 {
     bool scenario = SfScenarioCombat();
     if (d.barrier <= 0 || !Alive(e) || (!scenario && !ZombieMode(GameMode())))
         return;
-    float life = g_cgPlayers[CwIndex(e)].aliveAt, most = F<float>(Vars(e), WB_EV_MAX_HEALTH), &hp = F<float>(Vars(e), EV_HEALTH);
+    float life = g_cgPlayers[CwIndex(e)].aliveAt, most = F<float>(Vars(e), WB_EV_MAX_HEALTH), hp = F<float>(Vars(e), EV_HEALTH);
+    CpShield& s = g_cpShields[CwIndex(e)];
+    if (s.who != PrivateOf(e))
+        s = CpShield(), s.who = PrivateOf(e);
     if (most < 1)
         most = 100;
-    bool ready = s.barrierLife != life || s.barrierAt > now + 1000 || (scenario && now >= s.barrierAt);
+    bool ready = s.life != life || s.at > now + 1000 || (scenario && now >= s.at);
     if (!ready || now < life + 2 || hp > most * d.barrierBelow / 100)
         return;
-    hp += most * d.barrier / 100;
-    s.barrierLife = life;
-    s.barrierAt = now + d.barrierEvery;
-    ShPrint(e, (d.name + ": barrier").c_str());
+    s.left = most * d.barrier / 100;
+    s.life = life;
+    s.at = now + d.barrierEvery;
+    ShPrint(e, ("Barrier: " + std::to_string((int)s.left)).c_str());
 }
 
 // the reload key. True: it was used now
@@ -453,7 +474,7 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
 {
     int buttons = F<int>(Vars(e), CW_EV_BUTTON), pressed = buttons & ~s.buttons;
     s.buttons = buttons;
-    CpBarrier(e, s, d, now);
+    CpBarrier(e, d, now);
     if (s.power > 0 && (now >= s.powerAt || s.powerAt > now + 120)) // a while without hitting: a stage less
     {
         s.power = (std::max)(0, s.power - d.powerHits);

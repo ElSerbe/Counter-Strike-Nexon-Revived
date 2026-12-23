@@ -5,49 +5,478 @@
     // ---- on a weapon of the game's that works the same way (the animations are in the same order)
     { "id": "automagw", "name": "AutoMag V Blank", "item": 9992, "base": 445, "carrier": "automag",
       "viewModel": "models/v_automagw.mdl", "playerModel": "models/p_automagw.mdl",
-      "gun": { "damage": 1.2, "zombieDamage": 2.8 } },
+      "gun": { "damage": 1.2, "zombieDamage": 2.8, "speed": 240 } },
     { "id": "transformgunadvex", "name": "Drakar III Midnight", "item": 31066, "base": 8891, "carrier": "transformgunadv",
-      "viewModel": "models/v_transformgunadvex.mdl", "playerModel": "models/p_transformgunadvex.mdl", "worldModel": "models/w_transformgunadvex.mdl" },
+      "viewModel": "models/v_transformgunadvex.mdl", "playerModel": "models/p_transformgunadvex.mdl", "worldModel": "models/w_transformgunadvex.mdl",
+      "gun": { "speed": 240 } },
     { "id": "alterationammogunex", "name": "Pulse Reactor SIGNAL LOST", "item": 9923, "base": 9045, "carrier": "alterationammogun",
-      "viewModel": "models/v_alterationammogunex.mdl", "playerModel": "models/p_alterationammogunex.mdl", "worldModel": "models/w_alterationammogunex.mdl" },
+      "viewModel": "models/v_alterationammogunex.mdl", "playerModel": "models/p_alterationammogunex.mdl", "worldModel": "models/w_alterationammogunex.mdl",
+      "models": ["models/v_alterationammogunex_parts01.mdl", "models/v_alterationammogunex_parts02.mdl"] },
     { "id": "frostbiteex", "name": "Demonic Viper", "item": 9950, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteex.mdl", "playerModel": "models/p_frostbiteex.mdl", "worldModel": "models/w_frostbiteex.mdl",
       "gun": { "damage": 1.1, "magazine": 80 } },
     { "id": "frostbiteexle", "name": "Demonic Viper LE", "item": 9951, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteexle.mdl", "playerModel": "models/p_frostbiteexle.mdl", "worldModel": "models/w_frostbiteexle.mdl",
       "gun": { "damage": 1.1, "magazine": 80 } },
-    // gaz's own weapon, by the settings of its files: the AK-47 Paladin's two ways of firing. What it hits gives health back, to the
-    // allies near too, and fills the Blood Pact; at 100 the reload key starts the Crimson Fury.
-    // Through the scope each shot costs health (not with 30 % or less), hits much harder and bursts around whoever it reaches
-    { "id": "bak47buff", "name": "AK47 Blood Lord", "item": 9973, "base": 810, "carrier": "buffak",
-      "viewModel": "models/v_bak47buff.mdl", "playerModel": "models/p_bak47buff.mdl", "worldModel": "models/w_bak47buff.mdl",
-      "gun": { "zombieDamage": 3.4, "recoil": 0.8, "magazine": 60 },
-      "special": { "type": "burst", "damage": 0, "radius": 0, "rate": 10, "rounds": 1, "maxRounds": 100, "cost": 100, "ammoName": "Blood Pact",
-        "self": { "rage": 10, "rate": 1.15, "recoil": 0.5 }, "animations": ["idle1"], "sounds": ["weapons/bak47buff_cfst.wav"] },
+    // gaz's own weapon, by the settings of its files: the AK-47 Paladin's two ways of firing (30, 115 and 160 of damage to people, to
+    // zombies and in the scenarios; here 32, 310 and 930). What it hits gives health back, to the allies near too, and fills the Blood
+    // Pact; at 100 the reload key starts the Crimson Fury. Through the scope each shot costs health (with 30 % or less it does nothing),
+    // hits much harder, only whoever is aimed at, and bursts around where it ends, twice as wide in the Fury
+    {
+      "id": "bak47buff",
+      "name": "AK47 Blood Lord",
+      "item": 9973,
+      "base": 810,
+      "carrier": "buffak",
+      "viewModel": "models/v_bak47buff.mdl",
+      "playerModel": "models/p_bak47buff.mdl",
+      "worldModel": "models/w_bak47buff.mdl",
+      "gun": {"damage": 1.0667, "zombieDamage": 2.527, "scenarioDamage": 5.449, "recoil": 0.8, "magazine": 60, "drawTime": 1.0},
+      "special": {
+        "type": "burst",
+        "damage": 0,
+        "radius": 0,
+        "rate": 10,
+        "rounds": 1,
+        "maxRounds": 100,
+        "cost": 100,
+        "ammoName": "Blood Pact",
+        "self": {"rage": 10, "rate": 1.15, "recoil": 0.5},
+        "animations": ["idle1"],
+        "sounds": ["weapons/bak47buff_cfst.wav"]
+      },
       "script": [
-        { "on": "hit", "zoom": false, "target": "zombie", "do": [ { "action": "heal", "percent": 4 }, { "action": "rounds", "amount": 2 }, { "action": "slow", "amount": 100, "seconds": 1.2 } ] },
-        { "on": "hit", "zoom": false, "target": "human", "do": [ { "action": "heal", "amount": 2, "max": 100 }, { "action": "rounds", "amount": 2 } ] },
-        { "on": "hit", "zoom": false, "target": "zombie", "cooldown": 0.1, "do": [ { "action": "heal", "percent": 2, "allies": 394 } ] },
-        { "on": "shoot", "zoom": true, "healthAbove": 30, "do": [ { "action": "hurt", "percent": 5 } ] },
-        { "on": "hit", "zoom": true, "healthAbove": 30, "target": "zombie", "do": [ { "action": "damage", "to": 1650, "head": 4 }, { "action": "slow", "amount": 20, "seconds": 0.4 }, { "action": "rounds", "amount": 2 } ] },
-        { "on": "hit", "zoom": true, "healthAbove": 30, "target": "human", "do": [ { "action": "damage", "to": 56, "head": 4 }, { "action": "slow", "amount": 20, "seconds": 0.4 }, { "action": "rounds", "amount": 2 } ] },
-        { "on": "hit", "zoom": true, "healthAbove": 30, "cooldown": 0.1, "do": [ { "action": "burst", "shot": { "type": "burst", "damage": 84, "zombieDamage": 2475, "radius": 118,
-          "slow": { "speed": 100, "seconds": 1.2 }, "explosion": 0, "explosionSprite": "sprites/bak47buff_exp.spr", "explosionSize": 12 } } ] }
-      ] },
-    // the AWP Elven Ranger's charge with a heavier rifle (gaz's settings: 1.8 s between shots)
-    { "id": "m95highelf", "name": "Barrett M95 High Elf", "item": 9971, "base": 825, "carrier": "buffawp",
-      "viewModel": "models/v_m95highelf.mdl", "playerModel": "models/p_m95highelf.mdl", "worldModel": "models/w_m95highelf.mdl",
+        {
+          "on": "hit",
+          "zoom": false,
+          "target": "zombie",
+          "do": [{"action": "heal", "percent": 4}, {"action": "rounds", "amount": 2}, {"action": "slow", "amount": 100, "seconds": 1.2}]
+        },
+        {"on": "hit", "zoom": false, "target": "human", "do": [{"action": "heal", "amount": 2, "max": 100}, {"action": "rounds", "amount": 2}]},
+        {"on": "hit", "zoom": false, "target": "zombie", "cooldown": 0.1, "do": [{"action": "heal", "percent": 2, "allies": 394}]},
+        {"on": "hit", "zoom": true, "do": [{"action": "damage", "amount": 0}]},
+        {
+          "on": "hit",
+          "zoom": true,
+          "aimed": true,
+          "healthAbove": 30,
+          "cooldown": 0.1,
+          "target": "zombie",
+          "mode": ["normal", "zombie"],
+          "do": [{"action": "damage", "to": 1650, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
+        },
+        {
+          "on": "hit",
+          "zoom": true,
+          "aimed": true,
+          "healthAbove": 30,
+          "cooldown": 0.1,
+          "target": "zombie",
+          "mode": "scenario",
+          "do": [{"action": "damage", "to": 4125, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
+        },
+        {
+          "on": "hit",
+          "zoom": true,
+          "aimed": true,
+          "healthAbove": 30,
+          "cooldown": 0.1,
+          "target": "human",
+          "do": [{"action": "damage", "to": 56, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
+        },
+        {
+          "on": "shoot",
+          "zoom": true,
+          "healthAbove": 30,
+          "rage": false,
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 84,
+                "zombieDamage": 2475,
+                "scenarioDamage": 6187.5,
+                "radius": 118,
+                "slow": {"speed": 100, "seconds": 1.2},
+                "explosion": 0,
+                "explosionSprite": "sprites/bak47buff_exp.spr",
+                "explosionSize": 12
+              }
+            },
+            {"action": "line", "color": [255, 20, 20], "width": 4, "seconds": 0.1}
+          ]
+        },
+        {
+          "on": "shoot",
+          "zoom": true,
+          "healthAbove": 30,
+          "rage": true,
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 84,
+                "zombieDamage": 2475,
+                "scenarioDamage": 6187.5,
+                "radius": 236,
+                "slow": {"speed": 100, "seconds": 1.2},
+                "explosion": 0,
+                "explosionSprite": "sprites/bak47buff_exp.spr",
+                "explosionSize": 24
+              }
+            },
+            {"action": "line", "color": [255, 20, 20], "width": 4, "seconds": 0.1}
+          ]
+        },
+        {"on": "shoot", "zoom": true, "healthAbove": 30, "do": [{"action": "hurt", "percent": 5}]}
+      ]
+    },
+    // the AWP Elven Ranger with a heavier rifle, by gaz's settings: 3680 to zombies for each stage of the scope's charge (11040 in the
+    // scenarios), and where the bullet ends a blast of wind does the same around, wider with each stage. Everyone it reaches is thrown back
+    {
+      "id": "m95highelf",
+      "name": "Barrett M95 High Elf",
+      "item": 9971,
+      "base": 825,
+      "carrier": "buffawp",
+      "viewModel": "models/v_m95highelf.mdl",
+      "playerModel": "models/p_m95highelf.mdl",
+      "worldModel": "models/w_m95highelf.mdl",
       "fireSounds": ["weapons/m95highelf-1.wav"],
-      "gun": { "zombieDamage": 7, "rate": 0.67, "magazine": 15 } },
-    // Deimos Claw (gaz's settings): six charges, one more each seven seconds; nothing hurts for a second
-    { "id": "k1ascorpion", "name": "K1A Deimos", "item": 9970, "base": 36, "carrier": "k1a",
-      "viewModel": "models/v_k1ascorpion.mdl", "playerModel": "models/p_k1ascorpion.mdl", "worldModel": "models/w_k1ascorpion.mdl",
+      "gun": {"rate": 0.6667, "recoil": 0, "magazine": 15, "speed": 200, "drawTime": 0.8, "reloadTime": 2.2},
+      "script": [
+        {"on": "hit", "stage": 0, "mode": "zombie", "do": [{"action": "damage", "amount": 11.5}, {"action": "push", "amount": 2000.0, "up": 360}]},
+        {
+          "on": "shoot",
+          "stage": 0,
+          "mode": "zombie",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 3680,
+                "radius": 59,
+                "push": 2000.0,
+                "up": 360,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion01.spr",
+                "explosionSize": 5.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 0, "mode": "scenario", "do": [{"action": "damage", "amount": 6.1333}, {"action": "push", "amount": 3000.0, "up": 520}]},
+        {
+          "on": "shoot",
+          "stage": 0,
+          "mode": "scenario",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 11040,
+                "radius": 59,
+                "push": 3000.0,
+                "up": 520,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion01.spr",
+                "explosionSize": 5.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 0, "mode": "normal", "do": [{"action": "push", "amount": 200.0, "up": 190}]},
+        {
+          "on": "shoot",
+          "stage": 0,
+          "mode": "normal",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "radius": 59,
+                "push": 200.0,
+                "up": 190,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion01.spr",
+                "explosionSize": 5.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 1, "mode": "zombie", "do": [{"action": "damage", "amount": 15.3333}, {"action": "push", "amount": 3000.0, "up": 360}]},
+        {
+          "on": "shoot",
+          "stage": 1,
+          "mode": "zombie",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 7360,
+                "radius": 79,
+                "push": 3000.0,
+                "up": 360,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion02.spr",
+                "explosionSize": 6.7,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 1, "mode": "scenario", "do": [{"action": "damage", "amount": 8.1778}, {"action": "push", "amount": 4500.0, "up": 520}]},
+        {
+          "on": "shoot",
+          "stage": 1,
+          "mode": "scenario",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 22080,
+                "radius": 79,
+                "push": 4500.0,
+                "up": 520,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion02.spr",
+                "explosionSize": 6.7,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 1, "mode": "normal", "do": [{"action": "push", "amount": 300.0, "up": 190}]},
+        {
+          "on": "shoot",
+          "stage": 1,
+          "mode": "normal",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "radius": 79,
+                "push": 300.0,
+                "up": 190,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion02.spr",
+                "explosionSize": 6.7,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 2, "mode": "zombie", "do": [{"action": "damage", "amount": 16.4286}, {"action": "push", "amount": 4000.0, "up": 360}]},
+        {
+          "on": "shoot",
+          "stage": 2,
+          "mode": "zombie",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 11040,
+                "radius": 98,
+                "push": 4000.0,
+                "up": 360,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 8.3,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 2, "mode": "scenario", "do": [{"action": "damage", "amount": 8.7619}, {"action": "push", "amount": 6000.0, "up": 520}]},
+        {
+          "on": "shoot",
+          "stage": 2,
+          "mode": "scenario",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 33120,
+                "radius": 98,
+                "push": 6000.0,
+                "up": 520,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 8.3,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 2, "mode": "normal", "do": [{"action": "push", "amount": 400.0, "up": 190}]},
+        {
+          "on": "shoot",
+          "stage": 2,
+          "mode": "normal",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "radius": 98,
+                "push": 400.0,
+                "up": 190,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 8.3,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 3, "mode": "zombie", "do": [{"action": "damage", "amount": 16.4286}, {"action": "push", "amount": 5000.0, "up": 360}]},
+        {
+          "on": "shoot",
+          "stage": 3,
+          "mode": "zombie",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 14720,
+                "radius": 118,
+                "push": 5000.0,
+                "up": 360,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 10.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 3, "mode": "scenario", "do": [{"action": "damage", "amount": 8.7619}, {"action": "push", "amount": 7500.0, "up": 520}]},
+        {
+          "on": "shoot",
+          "stage": 3,
+          "mode": "scenario",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "zombieDamage": 44160,
+                "radius": 118,
+                "push": 7500.0,
+                "up": 520,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 10.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "hit", "stage": 3, "mode": "normal", "do": [{"action": "push", "amount": 500.0, "up": 190}]},
+        {
+          "on": "shoot",
+          "stage": 3,
+          "mode": "normal",
+          "do": [
+            {
+              "action": "burst",
+              "shot": {
+                "type": "burst",
+                "around": true,
+                "damage": 0,
+                "radius": 118,
+                "push": 500.0,
+                "up": 190,
+                "explosion": 0,
+                "explosionSprite": "sprites/ef_lockongunma_explosion03.spr",
+                "explosionSize": 10.0,
+                "explodeSounds": ["weapons/lockongunma_exp.wav"]
+              }
+            }
+          ]
+        },
+        {"on": "shoot", "zoom": true, "do": [{"action": "line", "color": [150, 255, 40], "width": 12, "seconds": 1.2}, {"action": "kick", "up": [8, 9], "side": [-3, 3]}]},
+        {"on": "shoot", "zoom": false, "do": [{"action": "line", "color": [150, 255, 40], "width": 12, "seconds": 1.2}, {"action": "kick", "up": [8, 10], "side": [-3, 2]}]}
+      ]
+    },
+    // by gaz's settings: 40, 333 and 999 (the K1A: 30, 30 and 47). Deimos Claw and the ammunition it gives back, only where there are
+    // zombies: six charges, one more each seven seconds; whoever it hits can't attack for three, and nothing hurts for one
+    {
+      "id": "k1ascorpion",
+      "name": "K1A Deimos",
+      "item": 9970,
+      "base": 36,
+      "carrier": "k1a",
+      "viewModel": "models/v_k1ascorpion.mdl",
+      "playerModel": "models/p_k1ascorpion.mdl",
+      "worldModel": "models/w_k1ascorpion.mdl",
       "fireSounds": ["weapons/k1ascorpion-1.wav"],
-      "gun": { "damage": 1.3, "zombieDamage": 8.2, "recoil": 0.5, "magazine": 45 },
-      "altShot": { "type": "beam", "damage": 150, "zombieDamage": 6666, "radius": 118, "range": 8192, "rate": 3, "automatic": false,
-        "rounds": 6, "maxRounds": 6, "roundEvery": 7, "ammoName": "claws", "color": [170, 60, 255], "slow": { "speed": 60, "seconds": 3 }, "self": { "invincible": 1 },
-        "animations": ["phongdoc"], "explosion": 0, "explosionSprite": "sprites/ef_Deimos_Shock3_hit1.spr", "explosionSize": 40, "explodeSounds": ["weapons/k1ascorpion_b_exp.wav"] },
-      "script": [ { "on": "hit", "target": "zombie", "chance": 12, "do": [ { "action": "ammo", "amount": 5 } ] } ] },
+      "gun": {"damage": 1.3333, "zombieDamage": 8.325, "scenarioDamage": 15.942, "recoil": 0.5, "magazine": 45, "drawTime": 1.0},
+      "barrier": {"percent": 50, "below": 50, "every": 90},
+      "altShot": {
+        "type": "beam",
+        "exact": true,
+        "mode": ["zombie", "scenario"],
+        "damage": 150,
+        "zombieDamage": 6666,
+        "scenarioDamage": 11666,
+        "radius": 118,
+        "range": 8192,
+        "rate": 3,
+        "automatic": false,
+        "rounds": 6,
+        "maxRounds": 6,
+        "roundEvery": 7,
+        "ammoName": "claws",
+        "color": [170, 60, 255],
+        "slow": {"speed": 60, "seconds": 3, "noAttack": true, "icon": "sprites/zbt_banattack.spr"},
+        "self": {"invincible": 1},
+        "animations": ["phongdoc"],
+        "explosion": 0,
+        "explosionSprite": "sprites/ef_Deimos_Shock3_hit1.spr",
+        "explosionSize": 40,
+        "explodeSounds": ["weapons/k1ascorpion_b_exp.wav"]
+      },
+      "script": [{"on": "shoot", "mode": ["zombie", "scenario"], "chance": 12, "do": [{"action": "ammo", "amount": 5}]}]
+    },
 
     // ---- with their own shots. Their times, sizes and gauges are those of Nexon's videos (otro/gaz-gold, frame by frame), effect models and
     // files; the damage is ours, by what the game's own weapons of their price do: nobody has Nexon's
@@ -1106,7 +1535,7 @@
         "range": 1200,
         "rate": 1.6,
         "push": 350,
-        "slow": {"speed": 80, "seconds": 3, "icon": "sprites/skillban_head.spr"},
+        "slow": {"speed": 80, "seconds": 3, "noSkills": true},
         "rounds": 3,
         "maxRounds": 3,
         "roundEvery": 12,
@@ -1175,7 +1604,7 @@
         "range": 1200,
         "rate": 1.6,
         "push": 350,
-        "slow": {"speed": 80, "seconds": 3, "icon": "sprites/skillban_head.spr"},
+        "slow": {"speed": 80, "seconds": 3, "noSkills": true},
         "rounds": 3,
         "maxRounds": 3,
         "roundEvery": 12,

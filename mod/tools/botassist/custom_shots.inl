@@ -37,7 +37,11 @@ struct CsShot
     int frames = 0;         // a sprite's
     bool sprite = false;
     // the damage to zombies, when it isn't the same: "zombieDamage", and "balancedDamage" with the room's weapon balance on
-    float zombieDamage = -1, balancedDamage = -1;
+    float zombieDamage = -1, balancedDamage = -1, scenarioDamage = -1; // (the last one in the scenarios, instead of the first)
+    bool exact = false;  // its damage isn't multiplied by the weapon's own "damage" and "zombieDamage"
+    bool around = false; // a script's "burst": not to the one the shot itself hit
+    int modes = 0;       // only in these: CgModes
+    bool noAttack = false, noSkills = false; // "slow"
     int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
     int maxRounds = 0;      // the most of them ("roundEvery" and the script's "rounds" can add some)
     float roundEvery = 0;   // seconds until there's one more (0: never)
@@ -125,6 +129,19 @@ static bool CsFlag(const Jv& j, const char* key, bool def)
     return v && v->t == Jv::BOOL ? v->b : v && v->t == Jv::NUM ? v->n != 0 : def;
 }
 
+// "mode": "normal", "zombie", "scenario", or a list of them: a sum of 1, 2 and 4 (0: all)
+static int CgModes(const Jv* j)
+{
+    int m = 0;
+    for (auto& s : CwStrings(j))
+        m |= !_stricmp(s.c_str(), "normal") ? 1 : !_stricmp(s.c_str(), "zombie") ? 2 : !_stricmp(s.c_str(), "scenario") ? 4 : 0;
+    return m;
+}
+static int CgModeNow()
+{
+    return SfScenarioCombat() ? 4 : ZombieMode(GameMode()) ? 2 : 1;
+}
+
 static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
 {
     if (!j || j->t != Jv::OBJ)
@@ -142,6 +159,10 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->damage = CsNum(*j, "damage", flame ? 8.0f : beam ? 30.0f : 80.0f, 0, 20000);
     s->zombieDamage = CsNum(*j, "zombieDamage", -1, -1, 20000);
     s->balancedDamage = CsNum(*j, "balancedDamage", -1, -1, 20000);
+    s->scenarioDamage = CsNum(*j, "scenarioDamage", -1, -1, 20000);
+    s->exact = CsFlag(*j, "exact", false);
+    s->around = CsFlag(*j, "around", false);
+    s->modes = CgModes(j->get("mode"));
     s->fixed = s->balancedDamage >= 0;
     if (s->damage <= 0 && (s->zombieDamage > 0 || s->balancedDamage > 0))
         s->damage = 0.01f; // (nothing to people, something to zombies: what CsFactor multiplies)
@@ -212,6 +233,8 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
             s->slowSpeed = CsNum(*b, "speed", 120, 20, 800);
             s->slowSeconds = CsNum(*b, "seconds", 2, 0, 30);
             s->slowIcon = b->str("icon");
+            s->noAttack = CsFlag(*b, "noAttack", false);
+            s->noSkills = CsFlag(*b, "noSkills", false);
         }
     if (const Jv* c = j->get("color"))
         for (size_t k = 0; c->t == Jv::ARR && k < 3 && k < c->a.size(); k++)
@@ -432,21 +455,35 @@ static bool CsSpawn(void* owner, const CsShotPtr& s, V3 at, V3 vel, bool own, bo
 }
 
 // the burn, slow and push of a shot on one it reached
+static const int CG_PL_NEXT_ATTACK = 0x174;
 static bool CsMonster(void* e) // an enemy of a mod can fire too
 {
     int flags = F<int>(Vars(e), EV_FLAGS);
     return (flags & FL_MONSTER) && !(flags & FL_CLIENT);
 }
 
+static void* g_csSkip = nullptr; // whom a burst leaves alone ("around")
+
 static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
 {
-    if (!SfEnemy(e, owner))
+    if (!SfEnemy(e, owner) || e == g_csSkip)
         return;
     if (s.burnDamage > 0 && s.burnSeconds > 0)
         (CsMonster(owner) ? CeBurnFor : CgBurnFor)(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
     if (s.slowSeconds > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
     {
         SfSlowPlayer(e, s.slowSeconds, s.slowSpeed);
+        unsigned char* p = (unsigned char*)PrivateOf(e);
+        if (s.noAttack && p && Readable(p + CG_PL_NEXT_ATTACK, 4))
+            F<float>(p, CG_PL_NEXT_ATTACK) = (std::max)(F<float>(p, CG_PL_NEXT_ATTACK), s.slowSeconds);
+        if (s.noSkills)
+            GnoBanSkills(e, s.slowSeconds); // (with the icon)
+        else
+            CfIcon(e, s);
+    }
+    else if (s.slowSeconds > 0 && CsMonster(e) && !SfBoss(e))
+    {
+        FvSlowEnemy(e, s.slowSeconds, s.slowSpeed);
         CfIcon(e, s);
     }
     if (s.push != 0 || s.up > 0)

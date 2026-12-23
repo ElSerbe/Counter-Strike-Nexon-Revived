@@ -236,7 +236,13 @@ In `"gun"`, `refill` gives a bullet back each so many seconds, with no reload (f
 
 In the script, a rule can have `"zoom": true` (only looking through the scope; `false`: only without it) and `"healthAbove": 30` (only with more than that part of the health). The action `damage` takes `"to": 500` for exactly that damage, with `"head": 4` for four times as much in the head; `hurt` takes `amount` or `percent` of the health of whoever fires, who never dies of it; `burst` makes its `"shot"` go off at whoever was hit.
 
-A knife's attacks take `"effects"`, the models of the light of each cut (one for each stage of its `power`), seen for `"effectSeconds"`, and `"anglePower"`, how much wider each stage makes `"angle"`. `"barrier": { "percent": 50, "below": 50, "every": 90 }`: with less than half of the health, half of it is added, once a life in the zombie modes and every 90 seconds in the scenarios.
+A knife's attacks take `"effects"`, the models of the light of each cut (one for each stage of its `power`), seen for `"effectSeconds"`, and `"anglePower"`, how much wider each stage makes `"angle"`. `"barrier": { "percent": 50, "below": 50, "every": 90 }` (knives and guns): with less than half of the health, points of its own, half of the health, that are hurt first; once a life in the zombie modes and every 90 seconds in the scenarios.
+
+**By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
+
+**More rules.** `"aimed": true`: only whoever is in the middle of the screen (`false`: only the others). `"rage": true`: only while a `special`'s `rage` lasts. `"stage": 2`: only with the scope charged that much, 0 to 3, on the `buffawp`. More actions: `push` with `"up"` throws the victim; `kick` moves the camera, `"up": [8, 10], "side": [-3, 2]` (the least and the most); `line` draws the shot (`color`, `width`, `seconds`). `burst` in a `shoot` rule goes off where the shot ends; with `"around": true` in its shot, not on the one that was hit. `"slow"`, in a shot or as an action, takes `"noAttack": true`; in a shot, `"noSkills": true` too (zombies can't use their skills).
+
+`"speed"`, `"drawTime"` and `"reloadTime"` in `"gun"` also work on the game's special weapons.
 
 **Knives** can have a `"special"` too, with the reload key and its own `rounds`, and a `"power"` that grows with the hits of the left button and is spent by the right one: `{ "hits": 5, "stages": 2, "seconds": 4, "damage": 1.25 }` is 25 % more damage each five hits, twice, and a stage less after 4 seconds without hitting.
 

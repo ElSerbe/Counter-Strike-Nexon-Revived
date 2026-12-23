@@ -242,6 +242,7 @@ struct CwDef
     int hudRect[4] = { 0, 0, 0, 0 }; // left, right, top, bottom (the client's wrect_t)
     CwAttack primary, secondary;
     std::shared_ptr<CsShot> special; // the reload key's (custom_powers.inl), and the power its hits give
+    std::vector<std::string> extraModels; // "models": what the code asks for by name (pulse_looks.inl)
     float barrier = 0, barrierBelow = 50, barrierEvery = 0; // custom_powers.inl
     int powerHits = 0, powerStages = 1;
     float powerSeconds = 4, powerDamage = 1;
@@ -470,6 +471,13 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         d.drawTime = (float)w.num("drawTime", 0.75);
         d.drawSounds = CwStrings(w.get("drawSounds"));
         d.extraSounds = CwStrings(w.get("sounds"));
+        d.extraModels = CwStrings(w.get("models"));
+        if (const Jv* b = w.get("barrier"))
+        {
+            d.barrier = (float)b->num("percent", 50);
+            d.barrierBelow = (float)b->num("below", 50);
+            d.barrierEvery = (std::max)(5.0f, (float)b->num("every", 90));
+        }
         d.hudFile = w.str("hud");
         CwReadAttack(w.get("primary"), d.primary);
         CwReadAttack(w.get("secondary"), d.secondary);
@@ -837,7 +845,7 @@ struct CwPlayer
     int hits = 0;
     float hitDamage = 0;
     int buttons = -1, rounds = -1, power = 0; // custom_powers.inl
-    float roundAt = 0, nextSpecial = 0, powerAt = 0, barrierAt = 0, barrierLife = -1;
+    float roundAt = 0, nextSpecial = 0, powerAt = 0;
 };
 static CwPlayer g_cw[65];
 
