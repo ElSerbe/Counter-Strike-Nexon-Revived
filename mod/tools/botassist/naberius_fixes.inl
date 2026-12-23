@@ -1,6 +1,7 @@
 // Naberius (soulreaper). Preserve native primary/reload; rebuild the missing
 // server modes with SOULREAPER_prop values and the original client events.
 static WeaponFn g_nbPrimary=nullptr,g_nbPostFrame=nullptr;
+static constexpr float NB_DAMAGE_MULTIPLIER = 1.5f;
 struct NbPlayer {
     FvIdentity owner,weapon,armorFx;float armorFxStart=0,last=0,held=0,recharge=0,nextOrb=0,nextSpecial=0;
     float helixStart=0,nextHelix=0,nextConsume=0,cooldown=0,visualUntil=0,exitAt=0,returnAt=0;
@@ -73,6 +74,7 @@ static void NbEndHelix(NbPlayer& s){
 }
 static void NbDeal(void* enemy,NbPlayer& s,float damage){
     FvIdentity oldOwner=g_nbCreditOwner,oldWeapon=g_nbCreditWeapon;g_nbCreditOwner=s.owner;g_nbCreditWeapon=s.weapon;
+    damage*=NB_DAMAGE_MULTIPLIER;
     __try{DhBlood(enemy,s.owner.edict,damage);FvDeal(enemy,s.owner.edict,damage,false,s.weapon.priv);}
     __finally{g_nbCreditOwner=oldOwner;g_nbCreditWeapon=oldWeapon;}
 }
@@ -212,8 +214,26 @@ static void NbPrecache(PrecacheFn model,PrecacheFn sound){if(!g_nbPrimary)return
     for(const char* m:{"sprites/ef_soulreaper_sphere.spr","sprites/ef_soulreaper_Bmode.spr","models/ef_soulreaper_skill.mdl","sprites/ef_soulreaperex_sphere.spr","sprites/ef_soulreaperex_Bmode.spr","models/ef_soulreaperex_skill.mdl"})model(m);
     sound("weapons/soulreaper-2_exp.wav");for(auto& s:g_nb)s=NbPlayer();g_nbProjectiles.clear();g_nbMarks.clear();g_nbRewards.clear();g_nbCreditOwner={};g_nbCreditWeapon={};
 }
+// Both variants jump into the same native primary firing routine. This
+// property read supplies the bullet damage before normal engine modifiers.
+static float __fastcall NbPrimaryDamageProp(void* value,void* edx,int index)
+{
+    return NB_DAMAGE_MULTIPLIER*((SfPropGetFn)(SF_PROP_GET+g_mpDelta))(value,edx,index);
+}
+static void NbFixPrimaryDamage(DWORD delta)
+{
+    auto site=(unsigned char*)(0x10f71b37+delta);
+    if(!Readable(site,5)||site[0]!=0xe8||
+       (DWORD)(site+5)+*(DWORD*)(site+1)!=SF_PROP_GET+delta)return;
+    DWORD protection;
+    if(!VirtualProtect(site,5,PAGE_EXECUTE_READWRITE,&protection))return;
+    *(DWORD*)(site+1)=(DWORD)NbPrimaryDamageProp-(DWORD)(site+5);
+    FlushInstructionCache(GetCurrentProcess(),site,5);
+    VirtualProtect(site,5,protection,&protection);
+}
 static void FixNaberius(DWORD delta){if(g_nbPrimary)return;int installed=0;
     for(DWORD address:{0x118a3e3cUL,0x118a3a30UL,0x118a4a08UL,0x118a4674UL}){void** vt=(void**)(address+delta);if(!Readable(vt,0x2a4)||vt[0x29c/4]!=(void*)((address==0x118a4a08UL||address==0x118a4674UL?0x10f73430:0x10f6ba10)+delta)||vt[0x1bc/4]!=(void*)(0x10b6e160+delta)||vt[0x2a0/4]!=(void*)(0x10657440+delta))continue;
         DWORD old;if(!VirtualProtect(vt+0x1bc/4,0xe4,PAGE_READWRITE,&old))continue;if(!g_nbPrimary)g_nbPrimary=(WeaponFn)vt[0x29c/4];g_nbPostFrame=(WeaponFn)vt[0x1bc/4];vt[0x29c/4]=(void*)NbPrimary;vt[0x1bc/4]=(void*)NbPostFrame;VirtualProtect(vt+0x1bc/4,0xe4,old,&old);++installed;}
+    if(installed)NbFixPrimaryDamage(delta);
     Log("Naberius / Arcane Naberius: primary fan, soul energy/orbs, original helix events and one-hit soul armor restored on %d tables",installed);
 }
