@@ -1564,7 +1564,8 @@ namespace CsnzLauncher
                 if (online && !steamOpen)
                     Log((Wine.Running ? "Wine/Proton: Steam isn't used yet" : "Steam isn't open") +
                         ": the game starts without Steam, and online play goes through the online lobby" + (lan ? " and LAN." : "."));
-                SteamApi.ForPlayMode(game, online && steamOpen, Log);
+                bool ownGame = !(online && steamOpen) || SteamApi.AccountHasGame(game, Log);
+                SteamApi.ForPlayMode(game, online && steamOpen && ownGame, Log, ownGame);
                 Display.Write(game, settings, Log);        // field of view and frame rate for botassist
                 PlayData.Write(game, settings, Log);       // the player's play recorded only when he agreed
                 Display.DpiAware(game, Log);               // Windows display scaling over 100% doesn't zoom the game in
@@ -1962,6 +1963,18 @@ namespace CsnzLauncher
                 if (nc > 0 && nc + 1 < args.Length)
                     // --new-content <game> [zh|ko]: what Play does for Nexon's last updates and the voices
                     NewContent.Ensure(args[nc + 1], nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
+                int ow = Array.IndexOf(args, "--account-has-game");
+                if (ow > 0 && ow + 1 < args.Length)
+                {
+                    // --account-has-game <game> [play]: whether Steam's account can start it; play: the DLL that Play leaves in that game
+                    bool has = SteamApi.AccountHasGame(args[ow + 1], l => lines.Add(l));
+                    lines.Add("the account has the game: " + has);
+                    if (ow + 2 < args.Length && args[ow + 2] == "play")
+                    {
+                        SteamApi.ForPlayMode(args[ow + 1], has, l => lines.Add(l), has);
+                        lines.Add("game's dll now: Valve's " + SteamApi.IsValves(SteamApi.InGame(args[ow + 1])) + ", kept copy Valve's " + SteamApi.IsValves(SteamApi.Kept));
+                    }
+                }
                 int bd = Array.IndexOf(args, "--bridge-dll");
                 if (bd > 0 && bd + 1 < args.Length)
                     lines.Add("bridge dll: " + SteamApi.ForBridge(args[bd + 1], l => lines.Add(l)));

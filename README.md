@@ -61,6 +61,8 @@ Handy extras in the launcher:
   repository doesn't host the game. A copy that isn't a Steam library install gets the Goldberg Steam Emulator's
   `steam_api.dll` in its `Bin` on Play, so it starts without the game on your Steam account (v0.2.5 from its
   author's GitLab, see `mod\tools\goldberg`, LGPL v3; Valve's is kept for online play).
+  The same goes for a Steam library install when the Steam account that's open doesn't have the game: the launcher asks
+  Steam at each Play, and puts Valve's back when an account that has it is open.
 - **The mod** is installed next to the launcher, in `mod\`. Don't open the launcher from the browser's downloads bar:
   the browser runs a new temporary copy each time (the launcher offers to move itself to `Documents\CSNZ Revived`
   when that happens).

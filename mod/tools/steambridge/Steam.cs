@@ -24,6 +24,9 @@ namespace SteamBridge
 
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamMatchmaking(IntPtr self, int user, int pipe, string version);
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamNetworking(IntPtr self, int user, int pipe, string version);
+        [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamApps(IntPtr self, int user, int pipe, string version);
+        [DllImport(Dll, CallingConvention = C)] [return: MarshalAs(UnmanagedType.I1)]
+        public static extern bool SteamAPI_ISteamApps_BIsSubscribedApp(IntPtr self, uint app);
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamUtils(IntPtr self, int pipe, string version);
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamUser(IntPtr self, int user, int pipe, string version);
         [DllImport(Dll, CallingConvention = C)] public static extern IntPtr SteamAPI_ISteamClient_GetISteamFriends(IntPtr self, int user, int pipe, string version);
@@ -181,6 +184,29 @@ namespace SteamBridge
                     " as administrator, the bridge " + (meAdmin ? "does" : "doesn't") + ").";
             }
             catch (Exception ex) { return "Steam isn't running, or isn't logged in (" + ex.Message + ")."; }
+        }
+
+        // --owns <app>: whether the account Steam is open with can start that game (the launcher asks before it starts it). 0 it can, 10 it
+        // can't, 11 there's no telling (Steam didn't let us in). Asked as Spacewar first, which is what the bridge is anyway; a game that
+        // isn't the account's own may still be shared with it by its family: then the only answer is starting as that game.
+        public static int CanStart(string steamApiPath, uint app)
+        {
+            if (Native.LoadLibraryW(steamApiPath) == IntPtr.Zero)
+                return 11;
+            Environment.SetEnvironmentVariable("SteamAppId", "480"); // (it goes before steam_appid.txt)
+            if (!Native.SteamAPI_Init())
+                return 11;
+            var apps = Native.SteamAPI_ISteamClient_GetISteamApps(Native.SteamClient(), Native.SteamAPI_GetHSteamUser(), Native.SteamAPI_GetHSteamPipe(),
+                "STEAMAPPS_INTERFACE_VERSION008");
+            bool? own = apps == IntPtr.Zero ? (bool?)null : Native.SteamAPI_ISteamApps_BIsSubscribedApp(apps, app);
+            Native.SteamAPI_Shutdown();
+            if (own == true)
+                return 0;
+            Environment.SetEnvironmentVariable("SteamAppId", app.ToString());
+            bool started = Native.SteamAPI_Init();
+            if (started)
+                Native.SteamAPI_Shutdown();
+            return started ? 0 : own == null ? 11 : 10;
         }
 
         // loads the game's steam_api.dll (Bin of the game) and starts Steam for app 480 (steam_appid.txt in the bridge's folder)

@@ -2314,6 +2314,8 @@ namespace SteamBridge
                 int i = Array.IndexOf(args, name);
                 return i >= 0 && i + 1 < args.Length ? args[i + 1] : def;
             }
+            if (uint.TryParse(Arg("--owns"), out uint app) && Arg("--steam-api") != null)
+                return Steam.CanStart(Arg("--steam-api"), app);
             var exeDir = AppDomain.CurrentDomain.BaseDirectory;
             var logPath = Arg("--log", Path.Combine(exeDir, "steambridge.log"));
             var logLock = new object();

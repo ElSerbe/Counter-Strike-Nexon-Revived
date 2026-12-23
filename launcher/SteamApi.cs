@@ -175,10 +175,56 @@ namespace CsnzLauncher
             }
         }
 
+        // Whether the Steam account that's open can start the game. With one that doesn't have it, SteamAPI_Init fails and the game ends
+        // itself right after it connects to the server, before its window and before botassist: exit code 0, no error, no dump, seconds to
+        // minutes after Play (2026-12-23: a second account on the same PC; run under a debugger with both DLLs). Asked to the
+        // bridge's program, a process of its own: Steam takes whoever asks for the game it says it is. When there's no telling, yes: Valve's
+        // DLL stays, as always.
+        public static bool AccountHasGame(string game, Logger log)
+        {
+            try
+            {
+                using (var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam\ActiveProcess"))
+                    if (k?.GetValue("ActiveUser") is int user && user == 0)
+                    {
+                        log("Steam is open but nobody is logged in to it: the game starts without Steam.");
+                        return false;
+                    }
+                var dll = IsValves(InGame(game)) ? InGame(game) : IsValves(Kept) ? Kept : null;
+                if (dll == null || !File.Exists(Paths.BridgeExe))
+                    return true;
+                var psi = new System.Diagnostics.ProcessStartInfo(Paths.BridgeExe, $"--owns {GameLocator.AppId} --steam-api \"{dll}\"")
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    WorkingDirectory = Path.GetDirectoryName(Paths.BridgeExe),
+                };
+                using (var p = System.Diagnostics.Process.Start(psi))
+                {
+                    if (!p.WaitForExit(15000))
+                    {
+                        try { p.Kill(); } catch { }
+                        return true;
+                    }
+                    if (p.ExitCode != 10)
+                        return true;
+                }
+                log("The Steam account that's open doesn't have Counter-Strike Nexon: the game starts without Steam, or it would close while loading. " +
+                    "Online play still goes through Steam.");
+                return false;
+            }
+            catch (Exception ex)
+            {
+                log("Couldn't ask Steam whether this account has the game (" + ex.Message + ").");
+                return true;
+            }
+        }
+
         // Online play off: the game plays without Steam open (2026-11-24, the user's request): Valve's DLL makes it close
         // (or restart through Steam) without the Steam client, so its Bin gets the emulator's while online play is off;
         // Valve's is kept next to the bridge and goes back into a Steam install when online play is on again.
-        public static void ForPlayMode(string game, bool online, Logger log)
+        // (the same with an account that doesn't have the game, AccountHasGame: why = false, it has said so)
+        public static void ForPlayMode(string game, bool online, Logger log, bool why = true)
         {
             if (!GameLocator.IsGame(game))
                 return;
@@ -198,7 +244,8 @@ namespace CsnzLauncher
                         File.Copy(inGame, Kept, true);
                     }
                     File.Copy(Emulator, inGame, true);
-                    log("Online play is off: the game starts without Steam (its steam_api.dll is the Goldberg emulator's until online play is on again).");
+                    if (why)
+                        log("Online play is off: the game starts without Steam (its steam_api.dll is the Goldberg emulator's until online play is on again).");
                 }
                 else if (steamInstall && File.Exists(inGame) && IsEmulator(inGame) && IsValves(Kept))
                 {
