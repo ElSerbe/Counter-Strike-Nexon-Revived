@@ -1,4 +1,4 @@
-// ---------------------------------------------------------------- holdout spots (Zombie, Zombie 2, Zombie Hero and its versions)
+// ---------------------------------------------------------------- holdout spots (Zombie, Zombie 2, Zombie Hero and its versions, Zombie Evolution)
 // The human bots all walked to the one group around the human with the most others near (ZombieGroupMove), so the whole
 // team ended up in a single place. Real players spread over the map in a few groups, each holding a place of its own
 // (a dead end, a corner, high ground). In these modes the human bots do that now:
@@ -49,7 +49,7 @@ static std::map<void*, HoldBot> g_holdBots;
 static bool HoldoutMode()
 {
     int m = GameMode();
-    return m == 8 || m == 9 || m == 14 || m == 44 || m == 45 || m == 58;
+    return m == 8 || m == 9 || m == 14 || m == 44 || m == 45 || m == 58 || m == 54 /* Zombie Evolution (#299) */;
 }
 
 static void HoldPickSpots()

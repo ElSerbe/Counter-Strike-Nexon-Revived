@@ -465,6 +465,102 @@ static bool TxIsNest(void* e)
     return c && !strcmp(c, "vxl_missionspot");
 }
 
+// The nests (the huge green vats; CVoxelScenarioTXMissionSpot, the entity's +0xd0) are a chain: each one's +0x18c is the
+// next, and only the next of the chain waits for somebody to come near (state 1), opens (2: it can be hurt, three at
+// most at a time) and makes the one after it wait. Any other can't be hurt at all, whoever stands at it, so whoever
+// took another way through the map found vats nothing breaks (#300). The one somebody comes to changes places in the
+// chain with the one that waits: the game's own rules go on from there.
+static const DWORD MP_TX_NEST_VT = 0x117ea7d4, MP_TX_NEST_WAIT = 0x10a7f5a0, MP_TX_NEST_MARK = 0x108ac5a0, MP_TX_NESTS_OPEN = 0x11ec3480,
+                   MP_TX_NEST_RANGE = 0x11e458d0;
+static const int TX_NEST_OF = 0xd0, TX_NEST_STATE = 0x15c, TX_NEST_NEXT = 0x18c, TX_NEST_THINK = 0x98, TX_MATCH_MAP = 0x10,
+                 TX_MAP_FIRST = 0x360324, TX_MAP_LAST = 0x360328;
+
+static unsigned char* TxNestOf(void* e)
+{
+    unsigned char* p = (unsigned char*)PrivateOf(e);
+    unsigned char* n = p && Readable(p, 0xd8) ? *(unsigned char**)(p + TX_NEST_OF) : nullptr;
+    return n && Readable(n, 0x190) && *(DWORD*)n == MP_TX_NEST_VT + g_mpDelta ? n : nullptr;
+}
+
+static bool TxNestOpen(void* e)
+{
+    unsigned char* n = TxNestOf(e);
+    return !n || *(int*)(n + TX_NEST_STATE) == 2;
+}
+
+static void TxNests(const std::vector<void*>& players, float now)
+{
+    static float next = 0;
+    if (now < next && next - now < 5.0f)
+        return;
+    next = now + 0.5f;
+    unsigned char* match = *(unsigned char**)(MP_TX_MATCH + g_mpDelta);
+    unsigned char* map = match && Readable(match + TX_MATCH_MAP, 4) ? *(unsigned char**)(match + TX_MATCH_MAP) : nullptr;
+    if (!map || !Readable(map + TX_MAP_FIRST, 8))
+        return;
+    std::map<unsigned char*, void*> nests;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (TxIsNest(e))
+            if (unsigned char* n = TxNestOf(e))
+                nests[n] = e;
+    });
+    std::vector<unsigned char*> chain;
+    for (unsigned char* n = *(unsigned char**)(map + TX_MAP_FIRST); n && nests.count(n) && chain.size() < nests.size();
+         n = *(unsigned char**)(n + TX_NEST_NEXT))
+        chain.push_back(n);
+    auto state = [](unsigned char* n) -> int& { return *(int*)(n + TX_NEST_STATE); };
+    int waits = -1, waiting = 0, open = 0;
+    for (size_t i = 0; i < chain.size(); i++)
+    {
+        if (state(chain[i]) == 1)
+            waits = (int)i, waiting++;
+        open += state(chain[i]) == 2;
+    }
+    static int told = -1;
+    if (!chain.empty() && told != g_nav.level)
+    {
+        told = g_nav.level;
+        Log("Scenario TX: %d nests, %d of them in the game's chain", (int)nests.size(), (int)chain.size());
+    }
+    if (waiting != 1 || open >= 3 || *(int*)(MP_TX_NESTS_OPEN + g_mpDelta) >= 3)
+        return;
+    float** setting = (float**)(MP_TX_NEST_RANGE + g_mpDelta);
+    float range = Readable(setting, 4) && Readable(*setting, 4) ? **setting : 0;
+    if (!(range >= 100.0f && range <= 3000.0f))
+        range = 600.0f;
+    auto nearest = [&](unsigned char* n) {
+        float best = 1e9f;
+        for (void* e : players)
+            if (Alive(e) && fabsf(Origin(e).z - Origin(nests[n]).z) < 200.0f)
+                best = (std::min)(best, Len2D(Origin(e) - Origin(nests[n])));
+        return best;
+    };
+    int come = -1;
+    float best = (std::min)(range, nearest(chain[waits])); // (closer to the one that waits: it opens by itself)
+    for (size_t i = waits + 1; i < chain.size(); i++)
+        if (state(chain[i]) == 0)
+        {
+            float d = nearest(chain[i]);
+            if (d < best)
+                best = d, come = (int)i;
+        }
+    if (come < 0)
+        return;
+    unsigned char *was = chain[waits], *now_ = chain[come];
+    std::swap(chain[waits], chain[come]);
+    for (size_t i = 0; i < chain.size(); i++)
+        *(unsigned char**)(chain[i] + TX_NEST_NEXT) = i + 1 < chain.size() ? chain[i + 1] : nullptr;
+    *(unsigned char**)(map + TX_MAP_FIRST) = chain.front();
+    *(unsigned char**)(map + TX_MAP_LAST) = chain.back();
+    state(was) = 0;
+    *(float*)(was + TX_NEST_THINK) = 0;
+    ((void(__fastcall*)(void*, void*))(MP_TX_NEST_WAIT + g_mpDelta))(now_, nullptr);
+    ((void(__cdecl*)())(MP_TX_NEST_MARK + g_mpDelta))(); // the players' mark
+    static int reports = 0;
+    if (reports++ < 60)
+        Log("Scenario TX: somebody is at nest %d (%.0f u) and the game waited at %d: that one now", come + 1, best, waits + 1);
+}
+
 static void* TxPickTarget(void* e, TxBot& b, V3 eye, float now)
 {
     if (b.target && (!IsLivingMonster(b.target) || now - b.seenAt > 1.5f))
@@ -475,7 +571,7 @@ static void* TxPickTarget(void* e, TxBot& b, V3 eye, float now)
     static std::vector<std::pair<float, void*>> found;
     found.clear();
     ForEntitiesNear(eye, TX_VIEW, [&](void* o) {
-        if (o == e || !IsLivingMonster(o))
+        if (o == e || !IsLivingMonster(o) || (TxIsNest(o) && !TxNestOpen(o)))
             return;
         float d = Len(Center(o) - eye) + (TxIsNest(o) ? TX_NEST_LATER : 0.0f);
         found.push_back({ o == b.target ? d * 0.7f : d, o });
@@ -840,6 +936,7 @@ static void TxRun()
                 g_txReadySince = now - 1.0f;
                 break;
             }
+    TxNests(players, now);
     for (auto& z : g_zgPlayers)
         if (z.edict)
             TxDrive(z, now, dt);

@@ -1039,6 +1039,7 @@ static void SfLsgRecharge(SfPlayer& s, void* weapon, float dt)
     }
     if (!weapon || s.phase != 0) return;
     int& energy = F<int>((unsigned char*)weapon, WPN_LSG_ENERGY);
+    if (energy < 0) energy = 0; // (a re-used entity's garbage: it would never fill)
     if (energy >= 100) return;
     float interval = SfPropMode(weapon, LSGP_GAUGE_INTERVAL, LSGP_GAUGE_INTERVAL_Z, LSGP_GAUGE_INTERVAL_S, .25f, .1f, .25f);
     s.energy += dt / (std::max)(.01f, interval);
