@@ -821,13 +821,10 @@
  "Written under it in the match": "Napis pod njim v igri",
  "A picture...": "Slika...",
  "A colour...": "Barva...",
- "Nexon's last updates": "Nexonove zadnje posodobitve",
- "Nexon's last updates:": "Nexonove zadnje posodobitve:",
- "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "Karte, orožja, liki in dodatki, ki jih je Nexon naredil po različici, na kateri temelji ta mod. Klikni, da jih vklopiš ali izklopiš. Prenos je velik približno 620 MB, samo enkrat. Od naslednjega igranja.",
- "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "Nexon je po različici, na kateri temelji ta mod, naredil še več kart, orožij, likov in dodatkov, in tudi ti jih lahko imaš.\n\nPrenos je velik približno 620 MB, samo enkrat, iz zbirke, ki jo vzdržuje igralec iz skupnosti (gaz). V modu so novi: nekateri morda še ne delujejo, kot bi morali.\n\nVklopiš ali izklopiš jih lahko kadar koli z gumbom Več.",
- "Download, then play": "Prenesi in igraj",
- "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "Želiš zdaj prenesti Nexonove zadnje posodobitve? To je približno 620 MB. Nekatere morda še ne delujejo, kot bi morale.",
- "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "Želiš izklopiti Nexonove zadnje posodobitve? Kar imaš od njih v igri, te čaka, dokler jih spet ne vklopiš.\n\nNjihove datoteke zasedejo približno 620 MB: jih želiš obdržati ali izbrisati in znova prenesti, če jih boš spet želel?",
- "Keep the files": "Obdrži jih",
- "Delete the files": "Izbriši jih"
+ "Download the extra content again...": "Znova prenesi dodatno vsebino ...",
+ "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.": "Karta Attack on Titan ter karte, orožje, liki in dodatki, ki jih je Nexon naredil pozneje. Prenesejo se sami, ko pritisneš Igraj. Uporabi to, če se niso mogli prenesti ali če v igri kaj manjka.",
+ "Extra content": "Dodatna vsebina",
+ "All the extra content is here. Check its files, and download again the damaged ones?": "Vsa dodatna vsebina je tu. Želiš preveriti njene datoteke in znova prenesti poškodovane?",
+ "All the extra content is here. It's in the game from the next Play.": "Vsa dodatna vsebina je tu. V igri bo ob naslednjem zagonu.",
+ "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "Dela dodatne vsebine ni bilo mogoče prenesti; razlog je v dnevniku zaganjalnika. Igra deluje tudi brez nje, preneseno pa se ohrani: poskusi pozneje."
 }

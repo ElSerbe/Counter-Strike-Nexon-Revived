@@ -820,13 +820,10 @@
  "Written under it in the match": "Подпись под ним в матче",
  "A picture...": "Изображение...",
  "A colour...": "Цвет...",
- "Nexon's last updates": "Последние обновления Nexon",
- "Nexon's last updates:": "Последние обновления Nexon:",
- "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "Карты, оружие, персонажи и аксессуары, которые Nexon сделала после версии, на которой основан этот мод. Нажмите, чтобы включить или выключить их. Загрузка около 620 МБ, один раз. Со следующего запуска игры.",
- "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "После версии, на которой основан этот мод, Nexon сделала ещё карты, оружие, персонажей и аксессуары, и вы тоже можете их получить.\n\nЭто загрузка около 620 МБ, только один раз, из коллекции, которую ведёт игрок сообщества (gaz). В моде они новые: некоторые пока могут работать не так, как должны.\n\nВключить или выключить их можно в любой момент кнопкой «Ещё».",
- "Download, then play": "Скачать и играть",
- "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "Скачать последние обновления Nexon сейчас? Это около 620 МБ. Некоторые пока могут работать не так, как должны.",
- "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "Выключить последние обновления Nexon? То, что у вас есть из них в игре, дождётся, пока вы снова их включите.\n\nИх файлы занимают около 620 МБ: оставить их или удалить и скачать заново, если они снова понадобятся?",
- "Keep the files": "Оставить",
- "Delete the files": "Удалить"
+ "Download the extra content again...": "Скачать дополнительный контент заново...",
+ "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.": "Карта Attack on Titan, а также карты, оружие, персонажи и аксессуары, которые Nexon сделала позже. Они скачиваются сами, когда вы нажимаете «Играть». Используйте это, если скачать не удалось или в игре чего-то не хватает.",
+ "Extra content": "Дополнительный контент",
+ "All the extra content is here. Check its files, and download again the damaged ones?": "Весь дополнительный контент на месте. Проверить его файлы и заново скачать повреждённые?",
+ "All the extra content is here. It's in the game from the next Play.": "Весь дополнительный контент на месте. Он появится в игре при следующем запуске.",
+ "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "Часть дополнительного контента не удалось скачать; причина указана в журнале лаунчера. Игра работает и без него, а уже скачанное сохранено: попробуйте позже."
 }

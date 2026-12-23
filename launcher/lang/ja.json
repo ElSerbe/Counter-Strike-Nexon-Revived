@@ -817,13 +817,10 @@
  "Written under it in the match": "試合中に下に出る文字",
  "A picture...": "画像...",
  "A colour...": "色...",
- "Nexon's last updates": "Nexonの最新アップデート",
- "Nexon's last updates:": "Nexonの最新アップデート:",
- "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "このMODの元になったバージョンより後にNexonが作ったマップ、武器、キャラクター、アクセサリーです。クリックでオン・オフを切り替えます。約620 MBのダウンロードが1回だけ必要です。次のプレイから有効になります。",
- "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "このMODの元になったバージョンより後に、Nexonはさらに多くのマップ、武器、キャラクター、アクセサリーを作りました。それらも使えます。\n\nコミュニティのプレイヤー（gaz）が管理しているコレクションから、約620 MBを1回だけダウンロードします。MODに加わったばかりなので、まだ正しく動かないものがあるかもしれません。\n\n「その他」ボタンでいつでもオン・オフを切り替えられます。",
- "Download, then play": "ダウンロードしてプレイ",
- "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "Nexonの最新アップデートを今ダウンロードしますか？約620 MBです。まだ正しく動かないものがあるかもしれません。",
- "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "Nexonの最新アップデートをオフにしますか？ゲーム内で持っている関連アイテムは、もう一度オンにするまで残ります。\n\nファイルは約620 MBです。残しますか、それとも削除して、また必要になったらダウンロードし直しますか？",
- "Keep the files": "ファイルを残す",
- "Delete the files": "ファイルを削除"
+ "Download the extra content again...": "追加コンテンツをもう一度ダウンロード...",
+ "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.": "「進撃の巨人」のマップと、Nexonがその後に作ったマップ、武器、キャラクター、アクセサリー。プレイを押すと自動でダウンロードされます。ダウンロードできなかったときや、ゲームに足りないものがあるときに使ってください。",
+ "Extra content": "追加コンテンツ",
+ "All the extra content is here. Check its files, and download again the damaged ones?": "追加コンテンツはすべて揃っています。ファイルを確認して、壊れているものをもう一度ダウンロードしますか？",
+ "All the extra content is here. It's in the game from the next Play.": "追加コンテンツはすべて揃っています。次のプレイからゲームで使えます。",
+ "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "追加コンテンツの一部をダウンロードできませんでした。理由はランチャーのログにあります。なくてもゲームは動き、ダウンロードできた分は残っています。あとでもう一度お試しください。"
 }

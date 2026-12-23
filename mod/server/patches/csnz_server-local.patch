@@ -1743,7 +1743,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..fc4236f 100644
+index 35561e8..a1f4cfe 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,13 @@
@@ -2279,7 +2279,7 @@ index 35561e8..fc4236f 100644
 +			told[user->GetID()] = { room.hostID, time(NULL) };
 +			Logger().Info("User '%s' is told that %s's room is on a map this PC doesn't have (%d)\n", user->GetLogName(), room.host.c_str(), mapID);
 +			g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, room.host + "'s room is on one of Nexon's last maps, and this PC doesn't have them.\n"
-+				"Turn on \"Nexon's last updates\" in the launcher (the More button): they are downloaded with the next Play.\n\n"
++				"The launcher downloads them when you press Play. If it couldn't: More > Download the extra content again.\n\n"
 +				"Join the room again to enter anyway (you can't play until another map is chosen).");
 +			return false;
 +		}

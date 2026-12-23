@@ -205,6 +205,9 @@ namespace CsnzLauncher
                      () => OpenSteam(GameLocator.VerifyCommand));
             more.Add("Verify the mod's files", "Checks the mod's files against this version's list and repairs the missing or changed ones.", async () => await VerifyMod());
             more.Add("Download the game (Steam or archive.org)...", "Get Counter-Strike Nexon from Steam, or the same build from archive.org if Steam doesn't offer it.", GetGame);
+            // what Play downloads by itself (LostContent.cs, NewContent.cs, StudioNexon.cs)
+            more.Add("Download the extra content again...", "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.",
+                     async () => await GetExtraContent(), () => Runner.OursRunning().Length == 0);
             more.Add("Antivirus warnings: is this safe?", "Why some antivirus programs warn about the mod, and what to do when one removes its files.", ShowAntivirusInfo);
             more.Add("Open the mod's folder", "The folder with the mod, its local server and its logs.", () => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
             more.Add("Clean up old database backups...", "Deletes old copies of your accounts' database to free space. Close the game first.", CleanDatabaseBackups,
@@ -250,13 +253,9 @@ namespace CsnzLauncher
                 settings.Voice = code;
                 settings.Save();
                 if (code != "" && !NewContent.HasVoice(g, code))
-                    await Run("Voices", () => NewContent.Ensure(g, false, code, Log));
+                    await Run("Voices", () => NewContent.GetVoice(g, code, Log));
                 Log("Character voices: " + voiceNames[Array.IndexOf(voiceCodes, code)] + ", from the next Play.");
             }, () => Runner.OursRunning().Length == 0);
-            // the maps, weapons, characters and accessories of Nexon's last updates (NewContent.cs): the player's choice
-            more.Add(() => "Nexon's last updates: " + (settings.NexonContent == "on" ? "on" : "off"),
-                     "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.",
-                     async () => await SetNexonContent(settings.NexonContent != "on"), () => Runner.OursRunning().Length == 0);
             // field of view and frame rate: botassist puts them in the game (botassist.ini [Display]) when it starts
             more.Add(() => "Field of view: " + (settings.Fov == 0 ? "90 (the game's)" : settings.Fov.ToString()),
                      "How wide the view is in the game. Click to change it: 90, 100, 110 or 120. From the next Play.", () =>
@@ -1170,59 +1169,33 @@ namespace CsnzLauncher
             await UpdateAsync(false);
         }
 
-        // Nexon's last updates, before the first Play: a big download, and some of it new in the mod. Asked once (More changes it);
-        // not when an earlier version of the launcher got them already
-        void OfferNexonContent(string game)
-        {
-            if (settings.NexonContent != "" || !NewContent.Offered)
-                return;
-            settings.NexonContent = NewContent.Started(game) || DarkBox.Show(this, Lang.T(NexonContentText), "Nexon's last updates",
-                MessageBoxButtons.YesNo, MessageBoxIcon.Question, NexonContentButtons) == DialogResult.Yes ? "on" : "off";
-            settings.Save();
-            if (settings.NexonContent == "off")
-                Log("Nexon's last updates: not now (the More button turns them on any time).");
-        }
-
-        public const string NexonContentText =
-            "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\n" +
-            "They are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\n" +
-            "You can turn them on or off any time with the More button.";
-        public static readonly string[] NexonContentButtons = { "Download, then play", "Not now" };
-
-        async Task SetNexonContent(bool on)
+        // what the launcher downloads by itself with Play, again: what couldn't be downloaded, or doesn't load
+        async Task GetExtraContent()
         {
             var game = Game();
+            const string title = "Extra content";
             if (!GameLocator.IsGame(game))
             {
-                DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Nexon's last updates");
+                DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), title);
                 return;
             }
-            if (on)
-            {
-                if (!NewContent.Ready(game) && DarkBox.Show(this, Lang.T("Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet."),
-                        "Nexon's last updates", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
-                    return;
-                settings.NexonContent = "on";
-                settings.Save();
-                if (!NewContent.Ready(game))
-                    await Run("Nexon's last updates", () => NewContent.Ensure(game, true, settings.Voice, Log));
-                Log("Nexon's last updates: on, from the next Play.");
+            bool Ready() => LostContent.Ready(game) && NewContent.Ready(game) && (settings.Voice == "" || NewContent.HasVoice(game, settings.Voice));
+            bool again = Ready();
+            if (again && DarkBox.Show(this, Lang.T("All the extra content is here. Check its files, and download again the damaged ones?"), title,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
-            }
-            bool delete = false;
-            if (NewContent.Started(game))
-            {
-                var answer = DarkBox.Show(this, Lang.T("Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?"),
-                    "Nexon's last updates", MessageBoxButtons.YesNoCancel, MessageBoxIcon.Question, new[] { "Keep the files", "Delete the files", "Cancel" });
-                if (answer != DialogResult.Yes && answer != DialogResult.No)
-                    return;
-                delete = answer == DialogResult.No;
-            }
-            settings.NexonContent = "off";
-            settings.Save();
-            if (delete)
-                NewContent.Remove(game, Log, false);
-            Log("Nexon's last updates: off, from the next Play.");
+            if (!await Run(title, () =>
+                {
+                    LostContent.Ensure(game, Log, again);
+                    NewContent.Ensure(game, settings.Voice, Log, again);
+                    try { StudioNexon.Get(Log); }
+                    catch (Exception e) { Log("Nexon's Studio maps: not downloaded this time (" + e.Message + ")."); }
+                }))
+                return;
+            bool ready = Ready();
+            DarkBox.Show(this, Lang.T(ready ? "All the extra content is here. It's in the game from the next Play." :
+                "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later."),
+                title, MessageBoxButtons.OK, ready ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
         }
 
         // the Auto button and More: automatic updates on (the check and the install) or off (the install; More can also
@@ -1559,11 +1532,14 @@ namespace CsnzLauncher
             }
             await OfferPictures(true);
             await OfferPicturesRefresh(true);
-            OfferNexonContent(game);
-            bool nexon = settings.NexonContent == "on";
-            // (downloaded with the window still there, which says how it goes)
-            if (NewContent.Missing(game, nexon, settings.Voice))
-                await Run("Nexon's last updates", () => NewContent.Ensure(game, nexon, settings.Voice, Log));
+            // what Nexon made after this version, and the voices chosen (downloaded with the window still there, which says how it goes)
+            if (NewContent.Missing(game, settings.Voice))
+            {
+                Log("Getting what Nexon made after this version, only this once. The game starts when it's done; if you close the launcher, the next Play goes on from there.");
+                await Run("Nexon's last updates", () => NewContent.Ensure(game, settings.Voice, Log));
+            }
+            else if (!NewContent.Ready(game))
+                Log("Nexon's last updates couldn't be downloaded a while ago: the game starts without them. The launcher tries again in an hour, or now with More > Download the extra content again.");
             if (!Assets.Present)
                 Log("Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.");
 
@@ -1600,7 +1576,7 @@ namespace CsnzLauncher
                     Runner.CloseServers(Log);
                 }
                 Mods.ShareOwn = settings.ShareOwnMods && (online || lan);
-                NewContent.Tell(game, nexon, settings.Voice, Log); // Nexon's last updates and the chosen voices
+                NewContent.Tell(game, settings.Voice, Log); // Nexon's last updates and the chosen voices
                 Mods.Pack(game, Log);                      // the player's mods (<game>\\Mods) for the game and the server
                 if (Runner.Listening(Runner.ServerPort))
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
@@ -1985,7 +1961,7 @@ namespace CsnzLauncher
                 int nc = Array.IndexOf(args, "--new-content");
                 if (nc > 0 && nc + 1 < args.Length)
                     // --new-content <game> [zh|ko]: what Play does for Nexon's last updates and the voices
-                    NewContent.Ensure(args[nc + 1], true, nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
+                    NewContent.Ensure(args[nc + 1], nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
                 int bd = Array.IndexOf(args, "--bridge-dll");
                 if (bd > 0 && bd + 1 < args.Length)
                     lines.Add("bridge dll: " + SteamApi.ForBridge(args[bd + 1], l => lines.Add(l)));

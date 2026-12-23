@@ -20,7 +20,8 @@ namespace CsnzLauncher
     // botassist mounts after the game's own (new_content.inl). What an archive of before already has isn't downloaded again,
     // nor what an interrupted download got (<archive>.got).
     // The new maps are in the room window only when their files are here: then the server gets their list (Data\NewMaps.json).
-    // It's the player's choice (Settings.NexonContent): asked once, before the first Play, and changed in More.
+    // Everybody has them, as the lost content (LostContent.cs): downloaded with the first Play. What couldn't be is tried again with
+    // the next one, and any time with More > Download the extra content again.
     public static class NewContent
     {
         class Entry
@@ -83,32 +84,38 @@ namespace CsnzLauncher
             return p;
         }
 
-        // the player doesn't want them (they may be in the folder still)
-        public static bool Off => Settings.Load().NexonContent == "off";
-        // something of them is here already, whole or not: a launcher of before downloaded them without asking
-        public static bool Started(string game) => File.Exists(NarFile(game, "newcso")) || File.Exists(NarFile(game, "newcso") + ".got");
-        public static bool Offered => File.Exists(ListFile("newcso"));
-        public static bool Ready(string game) => UpToDate(game, "newcso");
-        // there's something to download before the game starts
-        public static bool Missing(string game, bool wanted, string voice) =>
-            wanted && Offered && !Ready(game) || (voice == "zh" || voice == "ko") && !HasVoice(game, voice);
-
-        // the maps, and the voices the player chose. Never throws: the game works without them
-        public static void Ensure(string game, bool wanted, string voice, Logger log)
+        public static bool Ready(string game) => !File.Exists(ListFile("newcso")) || UpToDate(game, "newcso");
+        static bool WantsVoice(string voice) => voice == "zh" || voice == "ko";
+        // there's something to download before the game starts. Not when a try that took long failed less than an hour ago: Play
+        // doesn't wait for it every time
+        public static bool Missing(string game, string voice) =>
+            !(Ready(game) && (!WantsVoice(voice) || HasVoice(game, voice))) && !Later(game);
+        static string LaterFile(string game) => NarFile(game, "newcso") + ".later";
+        static bool Later(string game)
         {
-            if (wanted)
-                Get(game, "newcso", "the maps, weapons, characters and accessories of Nexon's last updates", log);
-            if (voice == "zh" || voice == "ko")
-                Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log);
-            Tell(game, wanted, voice, log);
+            var f = new FileInfo(LaterFile(game));
+            return f.Exists && Math.Abs((DateTime.UtcNow - f.LastWriteTimeUtc).TotalMinutes) < 60;
+        }
+
+        // the maps, and the voices the player chose. Never throws: the game works without them. again: what's here is read and checked
+        // too, and what's damaged comes again
+        public static void Ensure(string game, string voice, Logger log, bool again = false)
+        {
+            Get(game, "newcso", "the maps, weapons, characters and accessories of Nexon's last updates", log, again);
+            GetVoice(game, voice, log, again);
+            Tell(game, voice, log);
+        }
+        public static void GetVoice(string game, string voice, Logger log, bool again = false)
+        {
+            if (WantsVoice(voice))
+                Get(game, "newvoice_" + voice, voice == "zh" ? "the Chinese voices" : "the Korean voices", log, again);
         }
 
         // before the game starts: what it and the server have to know about them
-        public static void Tell(string game, bool wanted, string voice, Logger log)
+        public static void Tell(string game, string voice, Logger log)
         {
             WriteGame(game, "VoiceLanguage", voice);
-            WriteGame(game, "NewContent", wanted ? "1" : "0");
-            ShowMaps(game, wanted, log);
+            ShowMaps(game, log);
         }
 
         public static bool HasVoice(string game, string voice) => UpToDate(game, "newvoice_" + voice);
@@ -121,11 +128,11 @@ namespace CsnzLauncher
         }
 
         // the server offers the maps only when the game can load them
-        static void ShowMaps(string game, bool wanted, Logger log)
+        static void ShowMaps(string game, Logger log)
         {
             try
             {
-                if (wanted && UpToDate(game, "newcso"))
+                if (UpToDate(game, "newcso"))
                     File.Copy(ListFile("maps"), ServerMaps, true);
                 else if (File.Exists(ServerMaps))
                     File.Delete(ServerMaps);
@@ -151,7 +158,7 @@ namespace CsnzLauncher
             try
             {
                 var nar = Path.Combine(game, "Data", "newcso.nar");
-                if (!File.Exists(nar) || Off)
+                if (!File.Exists(nar))
                     return null;
                 var e = Mods.NarEntries(nar).FirstOrDefault(x => x.Name == "/newcso/newcso_tables/" + name);
                 if (e == null)
@@ -169,43 +176,53 @@ namespace CsnzLauncher
             catch { return null; }
         }
 
-        static void Get(string game, string name, string what, Logger log)
+        static void Get(string game, string name, string what, Logger log, bool again)
         {
+            var began = DateTime.UtcNow;
             try
             {
-                if (!File.Exists(ListFile(name)) || UpToDate(game, name))
+                if (!File.Exists(ListFile(name)) || !again && UpToDate(game, name))
                     return;
                 Task.Run(() => Build(game, name, what, log)).GetAwaiter().GetResult();
+                File.Delete(LaterFile(game));
             }
             catch (Exception ex)
             {
                 while (ex is AggregateException && ex.InnerException != null)
                     ex = ex.InnerException;
-                log("Couldn't get " + what + " (" + ex.Message + "). The game works without them; the next Play goes on from there.");
+                log("Couldn't get " + what + " (" + ex.Message + "). The game works without them, and what came is kept: More > Download the extra content again goes on from there, or a later Play.");
+                try
+                {
+                    if ((DateTime.UtcNow - began).TotalSeconds > 45)
+                        File.WriteAllText(LaterFile(game), "");
+                }
+                catch { }
             }
         }
 
         static void Build(string game, string name, string what, Logger log)
         {
             var pack = Load(name);
-            string nar = NarFile(game, name), part = nar + ".part", got = nar + ".got", prefix = "/" + pack.Folder + "/";
+            string nar = NarFile(game, name), part = nar + ".part", got = nar + ".got", journal = part + ".txt", prefix = "/" + pack.Folder + "/";
             long total = pack.Files.Sum(f => f.Size);
             if (new DriveInfo(Path.GetPathRoot(Path.GetFullPath(game))).AvailableFreeSpace < total + (200L << 20))
                 throw new Exception("there isn't enough free space on the game's drive: " + (total >> 20) + " MB and some room are needed");
             var done = new List<Mods.NarEntry>();
             var left = pack.Files.ToDictionary(f => f.Name);
             bool whole = false;
+            Salvage(part, journal, got);
             try
             {
                 using (var to = new FileStream(part, FileMode.Create, FileAccess.ReadWrite))
+                using (var notes = new StreamWriter(journal, false) { AutoFlush = true })
                 {
                     to.Write(Mods.NarHead, 0, Mods.NarHead.Length);
                     try
                     {
                         foreach (var old in new[] { nar, got })
-                            Reuse(old, prefix, left, to, done);
+                            Reuse(old, prefix, left, to, done, notes);
                         if (left.Count > 0)
-                            Download(pack, prefix, left, to, done, what, log);
+                            Download(pack, prefix, left, to, done, notes, what, log);
                         foreach (var e in pack.Edits)
                             Make(e, prefix, to, done);
                         whole = true;
@@ -222,6 +239,7 @@ namespace CsnzLauncher
             }
             finally
             {
+                File.Delete(journal);
                 if (!whole && File.Exists(part))
                 {
                     if (File.Exists(got))
@@ -236,6 +254,45 @@ namespace CsnzLauncher
                 File.Delete(got);
             File.WriteAllText(StampFile(game, name), Stamp(game, name));
             log("Ready: " + what + " (" + done.Count + " files, Data\\" + pack.Nar + ").");
+        }
+
+        // each file that's in the archive already, in case the launcher is closed before its directory is written
+        static void Note(TextWriter notes, Stream to, Mods.NarEntry e)
+        {
+            to.Flush();
+            notes.WriteLine(e.At + "\t" + e.Size + "\t" + e.Crc + "\t" + e.Name);
+        }
+
+        // what a launcher closed in the middle of a download left (the files, and the notes of which) becomes an interrupted
+        // download's archive, unless there's one with more. Every file is checked again when it's used
+        static void Salvage(string part, string journal, string got)
+        {
+            try
+            {
+                if (!File.Exists(part) || !File.Exists(journal))
+                    return;
+                var done = new List<Mods.NarEntry>();
+                long length = new FileInfo(part).Length, end = 0;
+                foreach (var line in File.ReadAllLines(journal))
+                {
+                    var t = line.Split('\t');
+                    if (t.Length != 4 || !long.TryParse(t[0], out long at) || !int.TryParse(t[1], out int size) || !uint.TryParse(t[2], out uint crc) || at + size > length)
+                        continue;
+                    done.Add(new Mods.NarEntry { Name = t[3], At = at, Size = size, Crc = crc });
+                    end = Math.Max(end, at + size);
+                }
+                if (done.Count == 0 || File.Exists(got) && new FileInfo(got).Length > end)
+                    return;
+                using (var to = new FileStream(part, FileMode.Open, FileAccess.ReadWrite))
+                {
+                    to.SetLength(end);
+                    to.Position = end;
+                    Mods.WriteNarDirectory(to, done);
+                }
+                File.Delete(got);
+                File.Move(part, got);
+            }
+            catch { } // (it's downloaded again)
         }
 
         static void Make(Edit e, string prefix, Stream to, List<Mods.NarEntry> done)
@@ -290,7 +347,7 @@ namespace CsnzLauncher
             return r;
         }
 
-        static void Reuse(string old, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done)
+        static void Reuse(string old, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done, TextWriter notes)
         {
             if (!File.Exists(old))
                 return;
@@ -304,7 +361,10 @@ namespace CsnzLauncher
                         continue;
                     from.Position = e.At;
                     if (Put(new Part(from, e.Size), want, prefix, to, done))
+                    {
                         left.Remove(want.Name);
+                        Note(notes, to, done.Last());
+                    }
                 }
         }
 
@@ -329,12 +389,13 @@ namespace CsnzLauncher
         }
 
         // ---- the repository's zip, read in pieces
-        static void Download(Pack pack, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done, string what, Logger log)
+        static void Download(Pack pack, string prefix, Dictionary<string, Entry> left, Stream to, List<Mods.NarEntry> done, TextWriter notes, string what, Logger log)
         {
-            using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(4) }) // (the zip of a commit may have to be made first)
+            using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }) // (for an answer to begin, not for all of it)
             {
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("CSNZ-Revived-Launcher");
                 log("Getting " + what + " from gaz's repository (git.gtahub.st)...");
+                var news = DateTime.UtcNow; // the last file that came
                 for (int failures = 0; ;)
                 {
                     int before = left.Count;
@@ -358,6 +419,8 @@ namespace CsnzLauncher
                                         if (!Put(plain, x.Key, prefix, to, done))
                                             throw new InvalidDataException(x.Key.Source + " isn't the expected one");
                                     left.Remove(x.Key.Name);
+                                    Note(notes, to, done.Last());
+                                    news = DateTime.UtcNow;
                                     read += x.Value.Packed;
                                     if (total > 0 && read * 10 / total > told)
                                     {
@@ -370,7 +433,8 @@ namespace CsnzLauncher
                     catch (Exception ex) when (ex is IOException && !(ex is InvalidDataException) || ex is HttpRequestException || ex is OperationCanceledException)
                     {
                         failures = left.Count < before ? 1 : failures + 1;
-                        if (failures > 3 || done.Count == 0 && ex is HttpRequestException) // (no Internet: Play doesn't wait for it)
+                        // (no Internet, or a repository that's too busy: Play doesn't wait for it)
+                        if (failures > 3 || left.Count == before && ex is HttpRequestException || failures > 0 && (DateTime.UtcNow - news).TotalSeconds > 100)
                             throw new Exception("the repository doesn't answer: " + ex.Message);
                         log("  the connection dropped, trying again...");
                         Thread.Sleep(3000);
@@ -447,7 +511,7 @@ namespace CsnzLauncher
                 var answer = Ask(http, url, from, to, out int wait);
                 if (answer != null)
                     return answer;
-                if (busy >= 5)
+                if (busy >= 5 || busy > 0 && wait > 30000)
                     throw new IOException("git.gtahub.st has too many requests now");
                 Thread.Sleep(wait);
             }
@@ -564,10 +628,10 @@ namespace CsnzLauncher
         }
 
         // "Restore the original game": the archives out of Data
-        public static void Remove(string game, Logger log, bool voicesToo = true)
+        public static void Remove(string game, Logger log)
         {
-            foreach (var name in voicesToo ? Names : Names.Take(1))
-                foreach (var f in new[] { NarFile(game, name), StampFile(game, name), NarFile(game, name) + ".got", NarFile(game, name) + ".part" })
+            foreach (var name in Names)
+                foreach (var f in new[] { NarFile(game, name), StampFile(game, name), NarFile(game, name) + ".got", NarFile(game, name) + ".part", NarFile(game, name) + ".part.txt", NarFile(game, name) + ".later" })
                     try
                     {
                         if (!File.Exists(f))

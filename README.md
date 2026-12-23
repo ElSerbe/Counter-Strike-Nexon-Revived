@@ -67,6 +67,11 @@ Handy extras in the launcher:
 - **Play:** the first time, it adds the hosts block (the game's Nexon addresses go to 127.0.0.1; the only thing that
   needs administrator rights), makes the local server's certificate, patches the game, starts the local server and the
   game (which asks for administrator rights itself), and stops the server when the game closes.
+- **Extra content:** the first Play also downloads Attack on Titan's map (3.5 MB, from archive.org) and what Nexon made
+  after this version of the game: maps, weapons, characters and accessories (about 620 MB, from the collection gaz keeps
+  at [git.gtahub.st/gaz/test](https://git.gtahub.st/gaz/test)). If it can't, the game works without them, and
+  **More > Download the extra content again** tries again. They go into two archives of their own in the game's `Data`
+  folder, which unpatching removes.
 - **Store assets:** runs the mod's Python scripts on your game's files. Without Python, it offers to download the newest
   installer from python.org (checked to be signed by the Python Software Foundation) and installs it for your Windows
   user only. The asset exporter does not need pip or any extra Python packages.

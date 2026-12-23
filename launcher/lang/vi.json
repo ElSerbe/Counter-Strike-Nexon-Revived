@@ -818,13 +818,10 @@
  "Written under it in the match": "Chữ bên dưới trong trận",
  "A picture...": "Một hình ảnh...",
  "A colour...": "Một màu...",
- "Nexon's last updates": "Các bản cập nhật cuối của Nexon",
- "Nexon's last updates:": "Các bản cập nhật cuối của Nexon:",
- "The maps, weapons, characters and accessories Nexon made after the version this mod is made on. Click to turn them on or off. They are a download of about 620 MB, once. From the next Play.": "Các bản đồ, vũ khí, nhân vật và phụ kiện Nexon làm sau phiên bản mà mod này dựa trên. Bấm để bật hoặc tắt. Cần tải khoảng 620 MB, một lần. Áp dụng từ lần Chơi tiếp theo.",
- "Nexon made more maps, weapons, characters and accessories after the version this mod is made on, and you can have them too.\n\nThey are a download of about 620 MB, only once, from the collection a player of the community keeps (gaz). They're new in the mod: some of them may not work as they should yet.\n\nYou can turn them on or off any time with the More button.": "Sau phiên bản mà mod này dựa trên, Nexon còn làm thêm bản đồ, vũ khí, nhân vật và phụ kiện, và bạn cũng có thể có chúng.\n\nCần tải khoảng 620 MB, chỉ một lần, từ bộ sưu tập do một người chơi trong cộng đồng (gaz) lưu giữ. Chúng còn mới trong mod: một số có thể chưa hoạt động đúng.\n\nBạn có thể bật hoặc tắt chúng bất cứ lúc nào bằng nút Thêm.",
- "Download, then play": "Tải về rồi chơi",
- "Download Nexon's last updates now? It's about 620 MB. Some of them may not work as they should yet.": "Tải các bản cập nhật cuối của Nexon ngay? Khoảng 620 MB. Một số có thể chưa hoạt động đúng.",
- "Turn off Nexon's last updates? What you have of them in the game waits for you until you turn them on again.\n\nTheir files take about 620 MB: keep them, or delete them and download them again if you want them back?": "Tắt các bản cập nhật cuối của Nexon? Những gì bạn có từ chúng trong trò chơi vẫn chờ đến khi bạn bật lại.\n\nCác tệp chiếm khoảng 620 MB: giữ lại, hay xóa đi và tải lại nếu bạn muốn dùng lại?",
- "Keep the files": "Giữ lại",
- "Delete the files": "Xóa đi"
+ "Download the extra content again...": "Tải lại nội dung bổ sung...",
+ "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.": "Bản đồ Attack on Titan, cùng các bản đồ, vũ khí, nhân vật và phụ kiện Nexon làm sau này. Chúng tự tải về khi bạn nhấn Chơi. Dùng mục này nếu chưa tải được, hoặc nếu trong game thiếu gì đó.",
+ "Extra content": "Nội dung bổ sung",
+ "All the extra content is here. Check its files, and download again the damaged ones?": "Toàn bộ nội dung bổ sung đã có ở đây. Kiểm tra các tệp và tải lại những tệp bị hỏng?",
+ "All the extra content is here. It's in the game from the next Play.": "Toàn bộ nội dung bổ sung đã có ở đây. Nó sẽ có trong game từ lần Chơi tiếp theo.",
+ "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.": "Một phần nội dung bổ sung không tải được; nhật ký của launcher cho biết lý do. Game vẫn chạy khi thiếu nó, và phần đã tải được giữ lại: hãy thử lại sau."
 }

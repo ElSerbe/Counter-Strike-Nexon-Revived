@@ -89,8 +89,22 @@ namespace CsnzLauncher
 
         public static string NarPath(string game) => Path.Combine(game, "Data", "lostcso.nar");
 
-        // never throws: without it the game works, only the lost maps are missing
-        public static void Ensure(string game, Logger log)
+        public static bool Ready(string game)
+        {
+            try
+            {
+                var m = Load();
+                var dirFile = Path.Combine(DataDir, "lostcso_dir.bin");
+                if (m == null || !File.Exists(dirFile))
+                    return true; // (this mod has no list of them)
+                var dir = File.ReadAllBytes(dirFile);
+                return UpToDate(NarPath(game), ExpectedSize(m, dir), dir);
+            }
+            catch { return false; }
+        }
+
+        // never throws: without it the game works, only the lost maps are missing. again: made anew from the zip, whose MD5 is checked
+        public static void Ensure(string game, Logger log, bool again = false)
         {
             try
             {
@@ -100,7 +114,7 @@ namespace CsnzLauncher
                     return;
                 var dir = File.ReadAllBytes(dirFile);
                 var nar = NarPath(game);
-                if (UpToDate(nar, ExpectedSize(m, dir), dir))
+                if (!again && UpToDate(nar, ExpectedSize(m, dir), dir))
                     return;
                 Directory.CreateDirectory(CacheDir);
                 var zip = Path.Combine(CacheDir, m.zip);
@@ -159,7 +173,7 @@ namespace CsnzLauncher
             catch (Exception ex)
             {
                 try { File.Delete(NarPath(game) + ".part"); } catch { }
-                log("Couldn't set up the lost content (" + ex.Message + "). The game works without it; Attack on Titan's map won't load.");
+                log("Couldn't set up the lost content (" + ex.Message + "). The game works without it; Attack on Titan's map won't load. The next Play tries again, or More > Download the extra content again.");
             }
         }
 

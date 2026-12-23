@@ -35,11 +35,7 @@ static void MountNewContent(void* fs)
     if (root.empty())
         return;
     std::string ini = root + "\\Bin\\botassist.ini";
-    // (the player can turn them off: launcher > More > Nexon's last updates)
-    if (GetPrivateProfileIntA("Game", "NewContent", 1, ini.c_str()))
-        g_ncTables = NcMount(fs, root, "newcso");
-    else
-        Log("new content: turned off in the launcher");
+    g_ncTables = NcMount(fs, root, "newcso");
     if (g_ncTables)
     {
         InstallNewCharacters();

@@ -74,7 +74,7 @@ namespace CsnzLauncher
                     stamp.Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
                 stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
                 var last = new FileInfo(Path.Combine(game, "Data", "newcso.nar")); // (and their accessories' table)
-                stamp.Append(last.Exists && !NewContent.Off ? last.Length : 0).Append('\n');
+                stamp.Append(last.Exists ? last.Length : 0).Append('\n');
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
