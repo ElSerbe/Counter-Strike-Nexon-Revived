@@ -11,7 +11,7 @@
 // at renderer +0x40a0 from one of the four bones the wearer's model left in its entity (+0xd90) when it was drawn: which bones those
 // are is in the model (model_t +0x1d0, by their names, when it's loaded). So the matrix is changed after it, and the four numbers of
 // a mod's model when a player with it is about to be drawn. On each PC, for everybody seen: by the name of their model, from
-// csnzmods/items.json ("places", ModItems.cs). Untested in game (2026-12-23).
+// csnzmods/items.json ("places", ModItems.cs). Seen in the game, 2026-12-23.
 static const DWORD AP_SETUP = 0x02ace8b0, AP_SLOTS[2] = { 0x03162460, 0x0316ba54 } /* the game's renderer and the one it's made from */;
 static const int AP_COUNT = 25, AP_HEAD = 100, AP_FACE = 101, AP_BACK = 102, AP_HIPS = 103, AP_ARM = 104;
 struct ApPlace

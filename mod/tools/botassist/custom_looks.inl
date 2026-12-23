@@ -12,7 +12,7 @@
 //     moved here each frame to its place ("offset": forward, right, up from the player's middle). Not sent to whoever wears
 //     it (it would be in front of their eyes), unless they ask to see their own.
 //   - A pet is an entity that walks (or flies) behind its owner, and may have a "shot" of its own (custom_shots.inl).
-// Characters seen in the game on 2026-12-23 (body, hands, body on the ground); accessories and pets not yet.
+// Characters seen in the game on 2026-12-23 (body, hands, body on the ground); the mods' own accessories and pets not yet.
 enum { CL_CHARACTER, CL_HEAD, CL_BACK, CL_BODY, CL_PET, CL_KINDS };
 static const char* const g_clKindNames[] = { "character", "head", "back", "body", "pet" };
 static const int CL_EV_OWNER = 0x1bc;

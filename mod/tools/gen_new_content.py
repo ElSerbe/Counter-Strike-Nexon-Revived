@@ -64,13 +64,15 @@ SCENARIO_COLUMNS = {13: "1", 21: "l", 28: "10", 32: "3.3", 33: "3.3", 48: "1", 4
 # what their boss's attacks show and sound like (tools/botassist/no_way_out.inl): nothing in the maps names it
 SCENARIO_FILES = r"models/boss/zbs94/.*\.mdl|sprites/zbs94/.*|sound/zombi/zbs94z?/.*|sound/zs_nowayout/.*|resource/helperhud/bosshp_.*zbs94.*"
 SCENARIO_TEXTS = r"(?i)CSO_(nowayout\d(_goal)?|MapInfo_zs_nowayout\d|MaploadingTip_Scen_nowayout\d|Loading_(Ep|Story)_zs_nowayout\d|ZS94_MSG_\w+)"
-TABLES = {"Resource/MapLoading/MapLoading.csv": "newcso_tables/maploading.csv",
-          "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/maploadingtip.csv",
-          "maps/ZBS_message.cso": "newcso_tables/zbs_message.cso",  # (all the game's, and No Way Out's)
-          "classes2/emotion.csv": "newcso_tables/emotion.csv",
-          "models/costume/costume_class.csv": "newcso_tables/costume_class.csv",
+TABLES = {          "maps/ZBS_message.cso": "newcso_tables/zbs_message.cso",  # (all the game's, and No Way Out's)
           "gfx/tattoo/tattoo.cso": "newcso_tables/tattoo.cso",
-          # (these with changes, EDITS)
+          # (these are written again, edits(): the repository has them with Unix's line ends, and the game's reader of tables (hw.dll
+          # 0x02758910) only knows \r\n: the whole table was one row, and every accessory hung from the head)
+          "Resource/MapLoading/MapLoading.csv": "newcso_tables/from/maploading.csv",
+          "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/from/maploadingtip.csv",
+          "classes2/emotion.csv": "newcso_tables/from/emotion.csv",
+          "models/costume/costume_class.csv": "newcso_tables/from/costume_class.csv",
+          # (and these with changes)
           "Resource/shop_class_animation.csv": "newcso_tables/from/shop_class_animation.csv",
           "Resource/buff/ClassModPreset.csv": "newcso_tables/from/classmodpreset.csv",
           "Resource/buff/BuffWeapon.cso": "newcso_tables/from/buffweapon.cso",
@@ -211,6 +213,8 @@ def edits(repo):
                            for c in CHARACTERS.values() for r in table(csodec.decrypt(repo.read("resource/buff/buffweapon.cso"))) if r[0] == "9889"],
     }
     out = {"newcso_tables/" + n: {"from": "newcso_tables/from/" + n, "drop": theirs, "add": rows} for n, rows in made.items()}
+    out.update({"newcso_tables/" + n: {"from": "newcso_tables/from/" + n, "drop": [], "add": []}
+                for n in ("maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv")})
     moved = {str(a): str(b) for a, b in COSMETICS.items() if a != b}
 
     def change(name, path, renumber, drop=()):
