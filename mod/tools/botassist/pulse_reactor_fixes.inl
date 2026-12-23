@@ -1,5 +1,6 @@
 // Pulse Reactor: preserve native ammo conversion, cooldowns and C-mode event.
 // The shipped server omits Pulse Nova's event/hits and Pulse Blast's hits.
+static void CgSettingsOn(void* weapon,bool on); // custom_guns_game.inl
 static WeaponFn g_prSecondary=nullptr,g_prReload=nullptr,g_prPostFrame=nullptr;
 struct PrPlayer { FvIdentity owner,weapon; float next=0; int gauge=0; };
 static PrPlayer g_pr[33];
@@ -82,7 +83,7 @@ static void __fastcall PrSecondary(void* w,void* edx)
 static void __fastcall PrReload(void* w,void* edx)
 {
     PrPlayer* s=PrState(w);int before=F<int>((unsigned char*)w,0x168);
-    g_prReload(w,edx);
+    CgSettingsOn(w,true);g_prReload(w,edx);CgSettingsOn(w,false); // (what it costs is read by the game's own code)
     if(s&&F<int>((unsigned char*)w,0x168)<before)PrHit(w,s->owner.edict,true,0);
 }
 static void __fastcall PrPostFrame(void* w,void* edx)

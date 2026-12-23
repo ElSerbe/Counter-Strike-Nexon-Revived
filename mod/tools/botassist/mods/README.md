@@ -240,6 +240,8 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 
 **By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
 
+**Numbers of the carrier's own.** On one of the game's special weapons, `"gun": { "settings": { "0x620": 14 } }` changes, for the mod's weapon only, a number of the carrier's own table, by its place there (the Pulse Reactor's: `0x620` the metres its right button reaches, `0xa80` its blast's, `0xa48` the special rounds that costs). It works for the attacks written in `<weapon>_fixes.inl`, where the places are. For a grenade, `"start"`: how many you get with it. `"noSkills"` in `slow` can be seconds of its own. A knife's attacks take `scenarioDamage` too.
+
 **More rules.** `"aimed": true`: only whoever is in the middle of the screen (`false`: only the others). `"rage": true`: only while a `special`'s `rage` lasts. `"stage": 2`: only with the scope charged that much, 0 to 3, on the `buffawp`. More actions: `push` with `"up"` throws the victim; `kick` moves the camera, `"up": [8, 10], "side": [-3, 2]` (the least and the most); `line` draws the shot (`color`, `width`, `seconds`). `burst` in a `shoot` rule goes off where the shot ends; with `"around": true` in its shot, not on the one that was hit. `"slow"`, in a shot or as an action, takes `"noAttack": true`; in a shot, `"noSkills": true` too (zombies can't use their skills).
 
 `"speed"`, `"drawTime"` and `"reloadTime"` in `"gun"` also work on the game's special weapons.

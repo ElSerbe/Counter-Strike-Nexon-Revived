@@ -215,6 +215,7 @@ struct CwAttack
 {
     bool on = false;
     float damage = 0, range = 0, spread = 0, fastSpeed = 0;
+    float scenarioDamage = -1; // instead of zombieDamage in the scenarios
     float zombieDamage = -1, area = 0, push = 0; // -1: the same; area: everyone this near is cut too
     float angle = 360; // of "area": only in front, this wide
     float anglePower = 0, effectSeconds = 0.7f; // custom_powers.inl: wider with each stage of its "power"; how long its light is seen
@@ -317,6 +318,7 @@ static void CwReadAttack(const Jv* j, CwAttack& a)
     a.damage = (float)j->num("damage", 50);
     a.range = (float)j->num("range", 80);
     a.zombieDamage = (float)j->num("zombieDamage", -1);
+    a.scenarioDamage = (float)j->num("scenarioDamage", -1);
     a.area = (std::max)(0.0f, (std::min)(400.0f, (float)j->num("area", 0)));
     a.angle = (std::max)(10.0f, (std::min)(360.0f, (float)j->num("angle", 360)));
     a.anglePower = (std::max)(0.0f, (std::min)(180.0f, (float)j->num("anglePower", 0)));
@@ -967,7 +969,8 @@ static V3 g_cwHitPos = { 0, 0, 0 };
 
 static float CwDamageTo(void* hit, const CwAttack& a, float damage)
 {
-    return a.zombieDamage >= 0 && a.damage > 0 && CgIsZombie(hit) ? damage * a.zombieDamage / a.damage : damage;
+    float zombie = a.scenarioDamage >= 0 && SfScenarioCombat() ? a.scenarioDamage : a.zombieDamage;
+    return zombie >= 0 && a.damage > 0 && CgIsZombie(hit) ? damage * zombie / a.damage : damage;
 }
 
 // everyone within "area", in sight. True: somebody was

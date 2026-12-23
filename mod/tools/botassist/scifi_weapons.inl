@@ -538,8 +538,13 @@ static bool SfPropUsable(unsigned char* value)
     return from >= 0x10000 && to > from && to - from <= 0x1000 && !((to - from) & 3) && !(from & 3) && Readable((void*)from, 4);
 }
 
+static bool CgSetting(void* weapon, int offset, float* v); // custom_guns_game.inl: a mod's weapon has its own ("settings")
+
 static float SfProp(void* weapon, int offset, float fallback)
 {
+    float own;
+    if (CgSetting(weapon, offset, &own))
+        return own;
     unsigned char* prop = weapon && Readable((unsigned char*)weapon + SF_WPN_PROP, 4)
                               ? *(unsigned char**)((unsigned char*)weapon + SF_WPN_PROP) : nullptr;
     unsigned char* value = prop ? prop + offset : nullptr;

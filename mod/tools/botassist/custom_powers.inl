@@ -311,7 +311,12 @@ static void CpGrenadeFrame(void* e, int i, unsigned char* p)
         if ((d = CgDefOf(i, w)) >= 0)
             break;
     if (d >= 0 && g_cgDefs[d].recharge > 0 && s.grenade != d)
+    {
         s.grenade = d, s.grenadeAt = 0;
+        int kind = *(int*)(w + WPN_AMMO_TYPE), most = (std::min)(g_cgDefs[d].grenadesAtStart, g_cgDefs[d].carry);
+        if (kind > 0 && kind < 0x100)
+            *(int*)(p + PL_AMMO + kind * 4) = (std::max)(*(int*)(p + PL_AMMO + kind * 4), most);
+    }
     if (s.grenade < 0 || s.grenade >= (int)g_cgDefs.size())
         return;
     const CgDef& g = g_cgDefs[s.grenade];

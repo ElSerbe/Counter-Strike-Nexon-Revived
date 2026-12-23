@@ -41,7 +41,8 @@ struct CsShot
     bool exact = false;  // its damage isn't multiplied by the weapon's own "damage" and "zombieDamage"
     bool around = false; // a script's "burst": not to the one the shot itself hit
     int modes = 0;       // only in these: CgModes
-    bool noAttack = false, noSkills = false; // "slow"
+    bool noAttack = false; // "slow"
+    float noSkills = 0;    // seconds
     int rounds = 0;         // "altShot": how many are carried, apart from the magazine (0: it takes "ammo" of it)
     int maxRounds = 0;      // the most of them ("roundEvery" and the script's "rounds" can add some)
     float roundEvery = 0;   // seconds until there's one more (0: never)
@@ -234,7 +235,8 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
             s->slowSeconds = CsNum(*b, "seconds", 2, 0, 30);
             s->slowIcon = b->str("icon");
             s->noAttack = CsFlag(*b, "noAttack", false);
-            s->noSkills = CsFlag(*b, "noSkills", false);
+            const Jv* ban = b->get("noSkills"); // true: as long as the slowing
+            s->noSkills = ban && ban->t == Jv::NUM ? CsNum(*b, "noSkills", 0, 0, 30) : CsFlag(*b, "noSkills", false) ? s->slowSeconds : 0;
         }
     if (const Jv* c = j->get("color"))
         for (size_t k = 0; c->t == Jv::ARR && k < 3 && k < c->a.size(); k++)
@@ -476,8 +478,8 @@ static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
         unsigned char* p = (unsigned char*)PrivateOf(e);
         if (s.noAttack && p && Readable(p + CG_PL_NEXT_ATTACK, 4))
             F<float>(p, CG_PL_NEXT_ATTACK) = (std::max)(F<float>(p, CG_PL_NEXT_ATTACK), s.slowSeconds);
-        if (s.noSkills)
-            GnoBanSkills(e, s.slowSeconds); // (with the icon)
+        if (s.noSkills > 0)
+            GnoBanSkills(e, s.noSkills); // (with the icon)
         else
             CfIcon(e, s);
     }

@@ -27,6 +27,54 @@ static int FvLookOf(void* weapon)
     return !t ? 0 : t->id == "frostbiteex" ? 1 : t->id == "frostbiteexle" ? 2 : 0;
 }
 
+// ---- "settings": the numbers a special weapon's code reads from its own table (<weapon>_prop, found at weapon + SF_WPN_PROP), those a
+// mod's weapon has different. By their offset there: 56 bytes each, their names are in the comments of <weapon>_fixes.inl
+static const CgDef* CgSettingsOf(void* weapon)
+{
+    const CgTag* t = weapon && !g_cgTags.empty() ? CgTagOf(CgEdict((unsigned char*)weapon)) : nullptr;
+    if (t && !t->id.empty())
+        for (const CgDef& g : g_cgDefs)
+            if (g.base.id == t->id)
+                return g.settings.empty() ? nullptr : &g;
+    return nullptr;
+}
+
+static bool CgSetting(void* weapon, int offset, float* v)
+{
+    if (const CgDef* g = CgSettingsOf(weapon))
+        for (auto& s : g->settings)
+            if (s.first == offset)
+            {
+                *v = s.second;
+                return true;
+            }
+    return false;
+}
+
+// the same for the game's own code: the table, which every weapon of the kind shares, has them only while this one's attack runs
+static void CgSettingsOn(void* weapon, bool on)
+{
+    static std::vector<std::pair<float*, float>> before;
+    if (!on)
+    {
+        for (auto& b : before)
+            *b.first = b.second;
+        before.clear();
+        return;
+    }
+    const CgDef* g = CgSettingsOf(weapon);
+    unsigned char* prop = g && Readable((unsigned char*)weapon + SF_WPN_PROP, 4) ? *(unsigned char**)((unsigned char*)weapon + SF_WPN_PROP) : nullptr;
+    if (!prop || !before.empty())
+        return;
+    for (auto& s : g->settings)
+        if (SfPropUsable(prop + s.first))
+        {
+            float* at = *(float**)(prop + s.first + 0x1c);
+            before.push_back({ at, *at });
+            *at = s.second;
+        }
+}
+
 // the game's item that a melee weapon or a grenade is in its owner's hands (0: it can't be told)
 static int CgGameItemOf(unsigned char* weapon)
 {

@@ -109,6 +109,8 @@ struct CgDef
     CsShotPtr shot[3]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets, and the "special": the reload key, or both buttons
     float reloadTime = 0, refill = 0, recharge = 0; // refill: seconds for each bullet that comes back by itself; recharge: for each grenade
     int carry = 1;
+    int grenadesAtStart = 1;
+    std::vector<std::pair<int, float>> settings; // numbers of the carrier's own table (custom_guns_game.inl), by their offset
     float killRecharge = 0, speed = 0, drawTime = 0; // speed: the player's with it in hand; drawTime: until its first shot
     CsShotPtr aura;                // custom_effects.inl
     std::vector<CfGauge> gauges;
@@ -317,6 +319,17 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.refill = CgNum(s, "refill", 0, 0, 60);
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
     g.carry = (int)CgNum(s, "carry", 1, 1, 10);
+    g.grenadesAtStart = (int)CgNum(s, "start", 1, 1, 10);
+    if (const Jv* own = s ? s->get("settings") : nullptr)
+        for (auto& kv : own->o)
+        {
+            char* end = nullptr;
+            long at = strtol(kv.first.c_str(), &end, 16);
+            if (kv.second.t != Jv::NUM || !end || *end || at < 0x38 || at > 0x4000 || at % 56)
+                Log("custom guns: '%s': \"settings\": '%s' isn't the place of a number: left out", d.id.c_str(), kv.first.c_str());
+            else
+                g.settings.push_back({ (int)at, (float)kv.second.n });
+        }
     g.killRecharge = CgNum(s, "killRecharge", 0, 0, 600);
     g.speed = CgNum(s, "speed", 0, 0, 500);
     g.drawTime = CgNum(s, "drawTime", 0, 0, 5);
