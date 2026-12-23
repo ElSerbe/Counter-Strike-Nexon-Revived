@@ -204,10 +204,11 @@ static bool McRecordFor(int i, unsigned char* pl, int (&record)[16])
     return true;
 }
 
-static unsigned char* McPlayer(int i)
+static unsigned char* McPlayer(int i) // a person or a bot
 {
-    void* e = CgPerson(i);
-    return e ? (unsigned char*)PrivateOf(e) : nullptr;
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    void* e = entOf && g_pGlobals && *g_pGlobals && i <= *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS) ? entOf(i) : nullptr;
+    return e && *(int*)e == 0 && PrivateOf(e) && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) ? (unsigned char*)PrivateOf(e) : nullptr;
 }
 
 static void* __fastcall HookedMcMake(int* holder, void* edx, int cls)
