@@ -70,6 +70,7 @@ struct CgAction
     int what = 0;
     float amount = 0, radius = 0, seconds = 0, every = 0, max = 0, percent = 0, allies = 0;
     bool noAttack = false; // "slow"
+    bool bleed = false;    // "burn": seen as blood ("blood")
     float up = 0, kick[4] = {}; // "push": and up; "kick": the camera's least and most, up and to the side
     int color[3] = { 255, 255, 255 }, width = 8; // "line"
     float to = -1, head = 1; // "damage": this much instead of a part more, and times that in the head
@@ -87,6 +88,7 @@ struct CgRule
     int modes = 0;  // only in these (CgModes)
     int aimed = -1; // 1: only whoever is in the middle of the screen, 0: only the others
     int zoom = -1;  // 1 only looking through the scope, 0 only without it
+    int head = -1;  // 1: only in the head, 0: only elsewhere
     float healthAbove = 0; // only with more than this part of the health, %
     int button = -1; // only this one's shots: 0 left, 1 right, 2 the special
     std::vector<CgAction> actions;
@@ -115,6 +117,9 @@ struct CgDef
     std::vector<std::pair<int, float>> settings; // numbers of the carrier's own table (custom_guns_game.inl), by their offset
     float killRecharge = 0, speed = 0, drawTime = 0; // speed: the player's with it in hand; drawTime: until its first shot
     CsShotPtr aura;                // custom_effects.inl
+    CsShotPtr scope;               // custom_guns_scope.inl: instead of what its carrier fires through the scope, with more than this part of the health
+    float scopeAbove = 0;
+    int reserveOwn = 0;            // the most its carrier takes (0: the M249, counted in CgShotFrame)
     std::vector<CfGauge> gauges;
     std::string reloadName, world; // world: its model on the ground
     std::string icons[2];          // of its bullets and of its second ammunition (custom_guns_ammo.inl)
@@ -129,6 +134,7 @@ struct CgTag
     int serial = 0;
     std::string id;
     bool filled = false;  // its first magazine was made ours
+    bool stocked = false; // and what it takes besides (custom_guns_scope.inl)
     int rounds = -1;      // what's left of its altShot's "rounds" (-1: none counted yet)
     float roundAt = 0;    // when there's one more
     int second = -1;      // the special's own (CgTwoPools)
@@ -155,6 +161,8 @@ struct CgPlayer
     std::map<const CgRule*, float> last;
     float nextShot[3] = {}, reloadEnd = 0, idleAt = 0, refillAt = 0; // a gun with its own shots
     int shots = 0, buttons = 0;
+    int rageDef = -1;                // whose "rage" is on, and the weapon (custom_guns_scope.inl)
+    void* rageWeapon = nullptr;
     int raw = 0;                     // the buttons as they were pressed (custom_guns_game.inl, CgTakeButton), and when
     float rawAt = -100;
     int reserve = -1;                // the ammunition carried, the last frame
@@ -182,6 +190,7 @@ struct CgFire
     int by = 0, serial = 0;
     void* victim = nullptr;
     float damage = 0, every = 1, next = 0, end = 0;
+    bool bleed = false;
 };
 static std::vector<CgFire> g_cgFires;
 std::unordered_map<int, std::wstring> g_cgHudNames; // by the client's weapon id: this PC's player's guns
@@ -242,6 +251,8 @@ static void CgReadScript(const Jv* list, CgDef& g)
         r.modes = CgModes(j.get("mode"));
         if (const Jv* z = j.get("rage"))
             r.rage = z->t == Jv::BOOL ? CsFlag(j, "rage", false) : -1;
+        if (const Jv* z = j.get("head"))
+            r.head = z->t == Jv::BOOL ? CsFlag(j, "head", false) : -1;
         if (const Jv* z = j.get("aimed"))
             r.aimed = z->t == Jv::BOOL ? CsFlag(j, "aimed", false) : -1;
         r.clipBelow = (int)CgNum(&j, "clipBelow", -1, -1, 1000);
@@ -260,7 +271,7 @@ static void CgReadScript(const Jv* list, CgDef& g)
                         x.str("action").c_str());
                     continue;
                 }
-                a.amount = CgNum(&x, "amount", a.what == CGD_DAMAGE ? 1.0f : 0.0f, -5000, 5000);
+                a.amount = CgNum(&x, "amount", a.what == CGD_DAMAGE ? 1.0f : 0.0f, -5000, a.what == CGD_BURN ? 30000.0f : 5000.0f);
                 a.radius = CgNum(&x, "radius", 120, 0, 600);
                 a.seconds = CgNum(&x, "seconds", 1, 0, 30);
                 a.every = CgNum(&x, "every", 0.5f, 0.1f, 10);
@@ -271,6 +282,7 @@ static void CgReadScript(const Jv* list, CgDef& g)
                 a.allies = CgNum(&x, "allies", 0, 0, 1000);
                 a.to = CgNum(&x, "to", -1, -1, 100000);
                 a.noAttack = CsFlag(x, "noAttack", false);
+                a.bleed = CsFlag(x, "blood", false);
                 a.width = (int)CgNum(&x, "width", 8, 1, 100);
                 if (a.what == CGD_PUSH)
                     a.up = CgNum(&x, "up", 0, 0, 2000);
@@ -303,7 +315,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.base = d;
     g.carrier = carrier;
     g.fire = CwStrings(w.get("fireSounds"));
-    g.quiet = CwStrings(w.get("silencedSounds"));
+    g.quiet = CwStrings(w.get(w.get("scopeSounds") ? "scopeSounds" : "silencedSounds"));
     const Jv* s = w.get("gun");
     if (s && s->t != Jv::OBJ)
         s = nullptr;
@@ -322,7 +334,18 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
     g.price = (int)CgNum(s, "price", 0, 0, 16000);
     g.endless = CsFlag(*s, "endlessInScenario", false);
-    g.reserve = carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
+    g.reserveOwn = !strcmp(g_cgCarriers[carrier].name, "buffak") ? 270 : 0;
+    g.reserve = g.reserveOwn || carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
+    if (const Jv* scope = w.get("scopeShot"))
+    {
+        g.scope = CsRead(scope, d.id, 0);
+        g.scopeAbove = CgNum(scope, "healthAbove", 0, 0, 100);
+        if (g.scope && (strcmp(g_cgCarriers[carrier].name, "buffak") || (g.scope->type != CS_BEAM && g.scope->type != CS_PULSE)))
+        {
+            Log("custom guns: '%s': a \"scopeShot\" is a beam or a burst of a gun on the AK-47 Paladin (buffak): left out", d.id.c_str());
+            g.scope = nullptr;
+        }
+    }
     g.carry = (int)CgNum(s, "carry", 1, 1, 10);
     g.grenadesAtStart = (int)CgNum(s, "start", 1, 1, 10);
     if (const Jv* own = s ? s->get("settings") : nullptr)
@@ -394,7 +417,7 @@ static int& CgRounds(const CgDef& g, CgTag& t, int k)
 
 static std::vector<CsShotPtr*> CgShots(CgDef& g) // and its script's
 {
-    std::vector<CsShotPtr*> out = { &g.shot[0], &g.shot[1], &g.shot[2], &g.aura };
+    std::vector<CsShotPtr*> out = { &g.shot[0], &g.shot[1], &g.shot[2], &g.aura, &g.scope };
     for (auto& r : g.rules)
         for (auto& a : r.actions)
             if (a.shot)
@@ -477,7 +500,7 @@ static void CgReadAnims(CgDef& g)
             x.anim = CwSequence(d, x.name);
     }
     Log("custom guns: '%s': its own shots (animations: idle %d, draw %d, reload %d, shoot %d)", d.id.c_str(), d.idle, d.draw,
-        g.reloadAnim, (g.shot[0] ? g.shot[0] : g.shot[1] ? g.shot[1] : g.shot[2])->anims[0]);
+        g.reloadAnim, g.shot[0] || g.shot[1] || g.shot[2] ? (g.shot[0] ? g.shot[0] : g.shot[1] ? g.shot[1] : g.shot[2])->anims[0] : -1);
 }
 
 static bool CgGameReady(const CgDef& g); // custom_guns_game.inl
@@ -762,6 +785,12 @@ static bool CgState(int i, const CgRule& r, const CgDef& g, void* victim) // of 
     // (a hit is told while it is fired, the shot when the charge is gone already)
     if (r.stage >= 0 && r.stage != (r.on == CG_SHOOT ? g_cgPlayers[i].stage : CgStageOf(g, ItemHandle((unsigned char*)PrivateOf(e) + PLAYER_ACTIVE_ITEM))))
         return false;
+    if (r.head >= 0)
+    {
+        int group = 0;
+        if ((victim && CgAimed(e, &group) == victim && group == 1) != (r.head == 1))
+            return false;
+    }
     if (r.aimed >= 0 && (victim && CgAimed(e, nullptr) == victim) != (r.aimed == 1))
         return false;
     float fov = F<float>(Vars(e), CG_EV_FOV), most = F<float>(Vars(e), WB_EV_MAX_HEALTH);
@@ -769,6 +798,14 @@ static bool CgState(int i, const CgRule& r, const CgDef& g, void* victim) // of 
         return false;
     return r.healthAbove <= 0 || F<float>(Vars(e), EV_HEALTH) > (most < 1 ? 100 : most) * r.healthAbove / 100;
 }
+
+static bool CgScoped(void* e)
+{
+    float fov = F<float>(Vars(e), CG_EV_FOV);
+    return fov > 0 && fov < 89;
+}
+
+#include "weapon_test.inl" // what the mods' weapons really do, in the log
 
 static float g_cgHitDamage = 0; // of the hit whose rules run
 static float CgHeadTimes(int i, void* victim, float head)
@@ -788,11 +825,13 @@ static float CgRun(int i, int d, int event, void* victim, int clip, int button =
             if (g_csNow && g_cgDefs[d].shot[k] && (g_csNow == g_cgDefs[d].shot[k].get() || g_csNow == g_cgDefs[d].shot[k]->split.get()))
                 button = k;
     CgPlayer& s = g_cgPlayers[i];
+    if (event == CG_SHOOT)
+        WtShot(i, d, button, CgPerson(i) && CgScoped(CgPerson(i)));
     for (auto& r : g_cgDefs[d].rules)
     {
         if (r.on != event)
             continue;
-        if ((r.zoom >= 0 || r.healthAbove > 0 || r.stage >= 0 || r.modes || r.aimed >= 0 || r.rage >= 0) && !CgState(i, r, g_cgDefs[d], victim))
+        if ((r.zoom >= 0 || r.healthAbove > 0 || r.stage >= 0 || r.modes || r.aimed >= 0 || r.rage >= 0 || r.head >= 0) && !CgState(i, r, g_cgDefs[d], victim))
             continue;
         if ( (r.button >= 0 && r.button != (std::max)(0, button)) || (r.target && (!victim || CgIsZombie(victim) != (r.target == 1))) || (r.clipBelow >= 0 && clip >= r.clipBelow))
             continue;
@@ -840,7 +879,7 @@ static V3 CgAim(void* e)
 }
 
 static void CgBurn(const CgLater& l);
-static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds) // custom_shots.inl
+static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds, bool bleed) // custom_shots.inl
 {
     CgLater l;
     l.by = CwIndex(owner);
@@ -849,6 +888,7 @@ static void CgBurnFor(void* owner, void* victim, float damage, float every, floa
     l.a.amount = damage;
     l.a.every = every;
     l.a.seconds = seconds;
+    l.a.bleed = bleed;
     if (l.by)
         CgBurn(l);
 }
@@ -872,6 +912,7 @@ static void CgBurn(const CgLater& l)
     f->serial = l.serial;
     f->damage = l.a.amount;
     f->every = l.a.every;
+    f->bleed = l.a.bleed;
     f->end = Now() + l.a.seconds + 0.01f;
 }
 
@@ -918,7 +959,14 @@ static void CgAct(void* e, const CgLater& l)
         break;
     }
     case CGD_BURN:
-        if (there && a.amount > 0)
+        if (there && a.percent > 0) // (of all their health)
+        {
+            CgLater own = l;
+            float most = F<float>(Vars(l.victim), WB_EV_MAX_HEALTH);
+            own.a.amount += (most < 1 ? 100 : most) * a.percent / 100;
+            CgBurn(own);
+        }
+        else if (there && a.amount > 0)
             CgBurn(l);
         break;
     case CGD_SLOW:
@@ -1039,7 +1087,12 @@ static void CgAct(void* e, const CgLater& l)
         const CsShot* s = d >= 0 ? CgPool(g_cgDefs[d]) : nullptr;
         CgTag* tag = s ? CgTagOf(CgEdict(w)) : nullptr;
         if (tag && tag->rounds >= 0)
+        {
+            int was = tag->rounds;
             tag->rounds = (std::max)(0, (std::min)(s->maxRounds, tag->rounds + (int)a.amount));
+            if (was < s->maxRounds && tag->rounds == s->maxRounds)
+                CwSound(e, s->fullSounds);
+        }
         break;
     }
     case CGD_SPEED:
@@ -1095,6 +1148,7 @@ static float CgOnDamage(void* self, void* inflictor, void* attacker, float damag
     g_cgHitDamage = damage * own * zombie;
     float times = CgRun(i, d, CG_HIT, victim, w ? *(int*)(w + WPN_CLIP) : 0);
     g_cgHitDamage = 0;
+    WtHit(i, d, victim, damage * own * zombie * times);
     return damage * own * zombie * times;
 }
 
@@ -1158,8 +1212,11 @@ static void CgAfterDamage(void* self, void* inflictor, void* attacker, float bef
     int d = -1, i = before > 0 ? CgShooter(inflictor, attacker, &e, &d) : 0;
     void* victim = i ? CgVictim(self) : nullptr;
     if (victim && victim != e && F<float>(Vars(victim), EV_HEALTH) <= 0)
+    {
         CgRun(i, d, CG_KILL, victim, 0);
-        CpGrenadeKill(i, d);
+        CpGrenadeKill(i, d); // (until 2026-12-23 with every hit: the braces were missing)
+        g_wt[i].kills++;
+    }
 }
 
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before)
@@ -1172,6 +1229,9 @@ static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float
     {
     }
 }
+
+static float CpRageEnd(int i);
+#include "custom_guns_scope.inl" // what a weapon on the AK-47 Paladin fires through its scope
 
 // ---- the shots' sound, on this PC
 static const DWORD CG_HW_EVENT_API = 0x2e10698 - HW_BASE, CG_HW_PLAYSOUND = 0x23ecf00 - HW_BASE;
@@ -1189,8 +1249,12 @@ static const char* CgShotSound(int ent, const char* sample)
     const CgDef& g = g_cgDefs[d];
     std::string name = " " + std::string(sample + 8, n - 12) + " "; // without ".wav"
     const CgCarrier& c = g_cgCarriers[g.carrier];
-    if (c.weapon) // ("janus7-1"; what its other modes play stays)
-        return !g.fire.empty() && !_stricmp(name.c_str(), (" " + std::string(c.name) + "-1 ").c_str()) ? CwIntern(g.fire[rand() % g.fire.size()]) : sample;
+    if (c.weapon) // ("janus7-1"; what its other modes play stays, but the Paladin's scope)
+    {
+        std::string voice = std::string(" ") + CgVoiceOf(c.name);
+        const std::vector<std::string>* own = !_stricmp(name.c_str(), (voice + "-1 ").c_str()) ? &g.fire : g.scope && !_stricmp(name.c_str(), (voice + "-2 ").c_str()) ? &g.quiet : nullptr;
+        return own && !own->empty() ? CwIntern((*own)[rand() % own->size()]) : sample;
+    }
     const std::vector<std::string>* list = strstr(c.shots, name.c_str()) ? &g.fire : strstr(c.quiet, name.c_str()) ? &g.quiet : nullptr;
     return list && !list->empty() ? CwIntern((*list)[rand() % list->size()]) : sample;
 }
@@ -1283,7 +1347,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         tag->life = s.aliveAt;
     }
     if (g.reserve > 200 && reserve && s.reserve >= 0 && *reserve > s.reserve) // each box of the game's brings as many more
-        *reserve = (std::min)(g.reserve, s.reserve + (*reserve - s.reserve) * g.reserve / 200);
+        *reserve = (std::min)(g.reserve, s.reserve + (*reserve - s.reserve) * g.reserve / (g.reserveOwn ? g.reserveOwn : 200));
     if (g.endless && reserve && *reserve < size && (CgModeNow() & 4))
         *reserve = size;
     s.reserve = reserve ? *reserve : -1;
@@ -1696,6 +1760,7 @@ static void CgPlayerFrame(void* e, int i)
     }
     else if (s.reload && !reload && clip > s.clip)
         CgRun(i, d, CG_RELOAD, nullptr, clip);
+    CgScopeFrame(e, g, w);
     memcpy(s.punch, punch, sizeof(s.punch));
     s.clip = clip;
     s.reload = reload;
@@ -1735,6 +1800,8 @@ static void CgScriptsFrame()
         {
             g_cgFires[k].next = now + f.every;
             CwTakeDamage(PrivateOf(f.victim), Vars(e), f.damage);
+            if (f.bleed)
+                DhBlood(f.victim, e, 40);
         }
         k++;
     }
@@ -1753,6 +1820,7 @@ static void CgFrame()
         return;
     CgHookSound();
     CgHookButtons();
+    CgHookScope();
     void* you = YourEdict();
     for (int i = 1; i < 65; i++)
     {
@@ -1776,6 +1844,8 @@ static void CgFrame()
             continue;
         CgLookAt(e, i, p);
         CgPlayerFrame(e, i);
+        CgRageFrame(e, i, (unsigned char*)s.weapon);
+        WtFrame(e, i, (unsigned char*)s.weapon);
         CpGrenadeFrame(e, i, p);
         if (e != you)
             continue;

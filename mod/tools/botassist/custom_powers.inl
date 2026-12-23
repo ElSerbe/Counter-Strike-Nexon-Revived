@@ -12,7 +12,7 @@
 struct CpPlayer
 {
     void* who = nullptr;
-    float safe = 0, hide = 0, rage = 0, rageRate = 1, rageRecoil = 1;
+    float safe = 0, hide = 0, rage = 0, rageRate = 1, rageRecoil = 1, rageZoomRate = 0;
     bool hidden = false;
     int mode = 0;
     float amount = 0;
@@ -49,7 +49,17 @@ static bool CpSafe(void* self)
 
 static float CpRageRate(int i)
 {
-    return CpUntil(g_cp[i].rage) ? g_cp[i].rageRate : 1.0f;
+    if (!CpUntil(g_cp[i].rage))
+        return 1.0f;
+    float fov = g_cp[i].rageZoomRate > 0 && CgPerson(i) ? F<float>(Vars(CgPerson(i)), CG_EV_FOV) : 0;
+    return fov > 0 && fov < 89 ? g_cp[i].rageZoomRate : g_cp[i].rageRate;
+}
+
+static float CpRageEnd(int i) // over now: the seconds that were left
+{
+    float left = CpUntil(g_cp[i].rage) ? g_cp[i].rage - Now() : 0;
+    g_cp[i].rage = 0;
+    return left;
 }
 
 static bool CpRaging(int i)
@@ -104,6 +114,7 @@ static void CpSelf(void* e, const CsShot& s)
     {
         c.rage = now + s.rage;
         c.rageRate = s.rageRate;
+        c.rageZoomRate = s.rageZoomRate;
         c.rageRecoil = s.rageRecoil;
     }
     if (s.selfSpeed > 0)

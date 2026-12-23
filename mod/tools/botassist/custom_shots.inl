@@ -48,6 +48,14 @@ struct CsShot
     float roundEvery = 0;   // seconds until there's one more (0: never)
     bool away = false;      // "chargesAway": with another weapon in hand too
     int cost = 1;           // and how many of them each shot takes
+    bool counter = true;    // "counter": they are on the HUD as the second ammunition (false: a gauge says it)
+    std::vector<std::string> fullSounds; // when there are as many as there can be
+    int width = 0;          // a beam's, in tenths ("width"), and how long it's seen ("lineSeconds"); 0: the ordinary one
+    float lineSeconds = 0.2f;
+    float burnPercent = 0;  // "burn": to people, this much of all their health each second instead of its damage
+    bool bleed = false;     // seen as blood
+    float rageKeep = -1;    // "self": the rage ends when the weapon is put away, and this part of what was left of it goes back to the rounds
+    float rageZoomRate = 0; // and the pace through the scope (0: the same)
     std::string ammoName;   // what they are called
     // custom_powers.inl
     float safe = 0, hide = 0, dash = 0, selfSpeed = 0, selfSeconds = 0, rage = 0, rageRate = 1, rageRecoil = 1; // "self"
@@ -112,7 +120,9 @@ struct CsDealing
     ~CsDealing() { g_csNow = was; }
 };
 
-static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_guns.inl
+static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds, bool bleed = false); // custom_guns.inl
+static void CgLine(V3 a, V3 b, const int* color, int width, float seconds);
+static void WtOwn(void* owner, void* victim, float lost); // weapon_test.inl
 static void CeBurnFor(void* owner, void* victim, float damage, float every, float seconds); // custom_enemies.inl, by a monster
 
 static bool CpGuardFrame(CsObject& o, float now); // custom_powers.inl
@@ -176,6 +186,10 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->away = CsFlag(*j, "chargesAway", false);
     s->cost = (int)CsNum(*j, "cost", 1, 1, 100);
     s->ammoName = j->str("ammoName").substr(0, 40);
+    s->counter = CsFlag(*j, "counter", true);
+    s->fullSounds = CwStrings(j->get("fullSounds"));
+    s->width = (int)CsNum(*j, "width", 0, 0, 100);
+    s->lineSeconds = CsNum(*j, "lineSeconds", 0.2f, 0.1f, 5);
     if (const Jv* b = j->get("self"))
         if (b->t == Jv::OBJ)
         {
@@ -189,6 +203,8 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
             s->rage = CsNum(*b, "rage", 0, 0, 60);
             s->rageRate = CsNum(*b, "rate", 1, 0.2f, 5);
             s->rageRecoil = CsNum(*b, "recoil", 1, 0, 3);
+            s->rageZoomRate = CsNum(*b, "zoomRate", 0, 0, 5);
+            s->rageKeep = CsNum(*b, "keepWhenAway", -1, -1, 1);
         }
     s->alliesSafe = CsNum(*j, "safeAllies", 0, 0, 10);
     s->allies = CsNum(*j, "healAllies", 0, 0, 1000);
@@ -231,8 +247,10 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     if (const Jv* b = j->get("burn"))
         if (b->t == Jv::OBJ)
         {
-            s->burnDamage = CsNum(*b, "damage", 5, 0, 2000);
+            s->burnDamage = CsNum(*b, "damage", b->get("percent") ? 0.0f : 5.0f, 0, 20000);
             s->burnSeconds = CsNum(*b, "seconds", 3, 0, 30);
+            s->burnPercent = CsNum(*b, "percent", 0, 0, 100);
+            s->bleed = CsFlag(*b, "blood", false);
         }
     if (const Jv* b = j->get("slow"))
         if (b->t == Jv::OBJ)
@@ -338,7 +356,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
                 name->clear();
             }
         s->hitFrames = !s->hitSprite.empty() && GameFileRead(s->hitSprite.c_str(), head) && head.size() > 32 ? (std::max)(1, *(const int*)(head.data() + 28)) : 1;
-        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds })
+        for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds })
             for (size_t k = 0; k < list->size();)
                 if (GameFileExists(("sound/" + (*list)[k]).c_str()))
                     k++;
@@ -367,7 +385,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
             model(CwIntern(*name));
     if (!s->hitSprite.empty())
         s->hitIndex = model(CwIntern(s->hitSprite));
-    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds })
+    for (auto* list : { &s->sounds, &s->endSounds, &s->explodeSounds, &s->bounceSounds, &s->startSounds, &s->fullSounds })
         for (auto& x : *list)
             sound(CwIntern(x));
     if (s->split && !CsPrecache(s->split.get(), id, model, sound, check))
@@ -476,8 +494,16 @@ static void CsTouch(void* owner, void* e, const CsShot& s, V3 from)
 {
     if (!SfEnemy(e, owner) || e == g_csSkip)
         return;
-    if (s.burnDamage > 0 && s.burnSeconds > 0)
-        (CsMonster(owner) ? CeBurnFor : CgBurnFor)(owner, e, s.burnDamage, 0.5f, s.burnSeconds);
+    if ((s.burnDamage > 0 || s.burnPercent > 0) && s.burnSeconds > 0)
+    {
+        float most = F<float>(Vars(e), WB_EV_MAX_HEALTH), each = s.burnDamage;
+        if (s.burnPercent > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+            each = (most < 1 ? 100 : most) * s.burnPercent / 200; // (twice a second)
+        if (CsMonster(owner))
+            CeBurnFor(owner, e, each, 0.5f, s.burnSeconds);
+        else
+            CgBurnFor(owner, e, each, 0.5f, s.burnSeconds, s.bleed);
+    }
     if (s.slowSeconds > 0 && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
     {
         SfSlowPlayer(e, s.slowSeconds, s.slowSpeed);
@@ -530,7 +556,12 @@ static void CsHurt(void* owner, void* e, const CsShot& s)
         CsSpriteAt(s.hitIndex, s.hitSize, s.hitFrames, at);
     }
     if (s.damage > 0 && e && *(int*)e == 0 && PrivateOf(e) && F<float>(Vars(e), EV_TAKEDAMAGE) != 0.0f)
+    {
+        float before = F<float>(Vars(e), EV_HEALTH);
         CwTakeDamage(PrivateOf(e), Vars(owner), s.damage);
+        if (!CsMonster(owner))
+            WtOwn(owner, e, before - F<float>(Vars(e), EV_HEALTH));
+    }
 }
 
 
@@ -658,7 +689,15 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
             }
             if (s->radius > 0)
                 CsBurst(owner, s, end - d * 8.0f, d, nullptr, nullptr, own);
-            if (s->visible)
+            if (s->visible && s->width > 0) // (a brighter one inside)
+            {
+                int core[3];
+                for (int c = 0; c < 3; c++)
+                    core[c] = s->color[c] + (255 - s->color[c]) * 6 / 10;
+                CgLine(muzzle, end, s->color, s->width, s->lineSeconds);
+                CgLine(muzzle, end, core, (std::max)(1, s->width / 3), s->lineSeconds);
+            }
+            else if (s->visible)
                 Beam(muzzle, end, s->color[0], s->color[1], s->color[2], 2);
             continue;
         }

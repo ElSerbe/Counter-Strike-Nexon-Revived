@@ -261,6 +261,22 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 
 `"reserve": 400` in `"gun"` (guns on the M249): the ammunition it takes besides its magazine, more than the M249's 200. `"free": true` in `self`: what slowed them down is over. `"price": 5900` in `"gun"`: what it costs in a match (without it, as much as the weapon it's on); not for melee weapons. `"endlessInScenario": true` in `"gun"`: the ammunition carried doesn't run out in the scenario modes. `"chargesAway": true` beside `roundEvery`: it also charges with another weapon in hand. `"mode"` in a `split`: only there are its pieces launched.
 
+**Through the scope.** On the AK-47 Paladin (`"carrier": "buffak"`), `"scopeShot"` is what the gun fires through its scope instead of the Paladin's blue ball: a shot of type `beam` (it hits at once) or `burst`. The script's rules see its hits as a bullet's, with `"zoom": true`. `"healthAbove": 30` in it: with 30 % of the health or less it doesn't fire. `"fireSounds"` and `"scopeSounds"`: what is heard without and with the scope.
+
+```json
+"scopeShot": { "type": "beam", "damage": 56, "exact": true, "range": 8192, "healthAbove": 30, "color": [255, 16, 16], "width": 16, "lineSeconds": 0.2 },
+"scopeSounds": ["weapons/mine_laser.wav"]
+```
+
+- `"width"` in a `beam`: how wide its line is, in tenths of a unit, with a brighter one inside, seen for `"lineSeconds"`.
+- `"counter": false` in an `altShot` or a `special`: its `rounds` aren't shown as a second ammunition, for a gauge that isn't ammunition. `"fullSounds"`: when it's full.
+- In `self`, beside `rage`: `"zoomRate"`, the pace through the scope; `"keepWhenAway": 0.5`, the rage ends when the gun is put away, and half of what was left of it goes back to the gauge. `"endSounds"` in the `special`: when the rage is over.
+- `burn`, in a shot or in the script, takes `"percent"` (of all the victim's health, each second in a shot and each `every` in the script) and `"blood": true`.
+- A rule with `"head": true`: only what hits the head (`false`: only the rest).
+- `"reserve"` also works on this carrier, which takes 270.
+
+**How it goes in a match.** Each 15 seconds in which you fire a mod's weapon, `botassist.log` says what it did: the time between shots, the damage to people and zombies, in the head apart, and your health and ammunition. Search for `weapon test:`.
+
 **Numbers of the carrier's own.** On one of the game's special weapons, `"gun": { "settings": { "0x620": 14 } }` changes, for the mod's weapon only, a number of the carrier's own table, by its place there (the Pulse Reactor's: `0x620` the metres its right button reaches, `0xa80` its blast's, `0xa48` the special rounds that costs). It works for the attacks written in `<weapon>_fixes.inl`, where the places are. For a grenade, `"start"`: how many you get with it. `"noSkills"` in `slow` can be seconds of its own. A knife's attacks take `scenarioDamage` too.
 
 **More rules.** `"aimed": true`: only whoever is in the middle of the screen (`false`: only the others). `"rage": true`: only while a `special`'s `rage` lasts. `"stage": 2`: only with the scope charged that much, 0 to 3, on the `buffawp`. More actions: `push` with `"up"` throws the victim; `kick` moves the camera, `"up": [8, 10], "side": [-3, 2]` (the least and the most); `line` draws the shot (`color`, `width`, `seconds`). `burst` in a `shoot` rule goes off where the shot ends; with `"around": true` in its shot, not on the one that was hit. `"slow"`, in a shot or as an action, takes `"noAttack": true`; in a shot, `"noSkills": true` too (zombies can't use their skills).
@@ -412,7 +428,7 @@ One number is the most it gets to; two, the level it starts with and the most. F
 
 ### Its voice
 
-`"voices"` are its own sounds, one or several for each moment (one at random each time). They're `.wav`, inside `sound/`, 16 bits or 8, mono, up to 44,100 Hz:
+`"voices"` are its own sounds, one or as many as you want for each moment (in any order, and all of them before one is heard again). They're `.wav`, inside `sound/`, 16 bits or 8, mono, up to 44,100 Hz:
 
 ```json
 "voices": {
@@ -428,13 +444,14 @@ One number is the most it gets to; two, the level it starts with and the most. F
 
 | When | Names |
 | --- | --- |
-| In the match | `spawn`, `roundstart`, `win`, `lose`, `hurt`, `hurthead`, `death`, `kill`, `headshot`, `knifekill`, `revenge`, `ability`, `sprint`, `sprintend`, `deadlyshot`, `infected`, `grenade` |
+| In the match | `spawn`, `roundstart`, `win`, `lose`, `hurt`, `hurthead`, `death`, `kill`, `multikill`, `killzombie`, `headshot`, `knifekill`, `revenge`, `ability`, `sprint`, `sprintend`, `deadlyshot`, `infected`, `grenade` |
 | Radio, orders | `go`, `followme`, `coverme`, `takepoint`, `holdposition`, `regroup`, `takingfire`, `fallback`, `sticktogether`, `getinposition`, `stormthefront`, `reportin`, `asite`, `bsite` |
 | Radio, answers | `affirmative`, `negative`, `enemyspotted`, `enemydown`, `backup`, `sectorclear`, `inposition`, `reportingin`, `getout`, `niceshot`, `thanks`, `help` |
 
 - What you leave out sounds as whoever it plays as; `"voicesOf"` chooses someone else: `"man"`, `"woman"` or one of the game's characters.
 - `hurt` is for hits in the body with no armor left: the armor has its own sound in the game.
 - `killChance`: of each 100 kills, how many it says something (40).
+- `multikill` is for another kill within 6 seconds of the last one, and `killzombie` for the modes with zombies (half of the time, `kill` the other half). Without them, `kill`.
 - Any other sentence of the game works by its own name, such as `"MRAD_EMOTION_..."`. They're in `sound/sentences.json`.
 - Everybody with the mod hears them, bots included; anyone else hears an ordinary man or woman.
 

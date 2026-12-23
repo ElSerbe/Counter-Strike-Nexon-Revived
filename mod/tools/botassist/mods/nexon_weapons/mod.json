@@ -23,8 +23,9 @@
                "settings": { "0xb28": 16995, "0x16f8": 4.5 } } },
     // gaz's own weapon, by the settings of its files: the AK-47 Paladin's two ways of firing (30, 115 and 160 of damage to people, to
     // zombies and in the scenarios; here 32, 310 and 930). What it hits gives health back, to the allies near too, and fills the Blood
-    // Pact; at 100 the reload key starts the Crimson Fury. Through the scope each shot costs health (with 30 % or less it does nothing),
-    // hits much harder, only whoever is aimed at, and bursts around where it ends, twice as wide in the Fury
+    // Pact; at 100 the reload key starts the Crimson Fury. Through the scope it doesn't fire the Paladin's ball: a red line that hits at
+    // once, costs health (with 30 % or less it doesn't fire) and bursts around where it ends, twice as wide in the Fury. Whoever it reaches
+    // bleeds: people a part of their health, the scenarios' monsters 15 times the shot, in 10 seconds
     {
       "id": "bak47buff",
       "name": "AK47 Blood Lord",
@@ -34,7 +35,10 @@
       "viewModel": "models/v_bak47buff.mdl",
       "playerModel": "models/p_bak47buff.mdl",
       "worldModel": "models/w_bak47buff.mdl",
-      "gun": {"price": 7000, "damage": 1.0667, "zombieDamage": 2.527, "scenarioDamage": 5.449, "recoil": 0.8, "magazine": 60, "drawTime": 1.0},
+      "fireSounds": ["weapons/bak47buff_shoot.wav"],
+      "scopeSounds": ["weapons/bak47buff_shoot2.wav"],
+      "gun": {"price": 7000, "damage": 1.0667, "zombieDamage": 2.527, "scenarioDamage": 5.449, "recoil": 0.8, "magazine": 60, "reserve": 360, "drawTime": 1.0},
+      "scopeShot": {"type": "beam", "damage": 56, "exact": true, "range": 8192, "healthAbove": 30, "color": [255, 16, 16], "width": 16, "lineSeconds": 0.2},
       "special": {
         "type": "burst",
         "damage": 0,
@@ -44,49 +48,59 @@
         "maxRounds": 100,
         "cost": 100,
         "ammoName": "Blood Pact",
-        "self": {"rage": 10, "rate": 1.15, "recoil": 0.5},
+        "counter": false,
+        "fullSounds": ["weapons/bak47buff_barfull.wav"],
+        "self": {"rage": 10, "rate": 1.1, "zoomRate": 1.2, "recoil": 0.5, "keepWhenAway": 0.5},
         "animations": ["idle1"],
-        "sounds": ["weapons/bak47buff_cfst.wav"]
+        "sounds": ["weapons/bak47buff_cfst.wav"],
+        "endSounds": ["weapons/bak47buff_cfend.wav"]
       },
+      "gauges": [{"of": "rounds", "style": "bar", "color": [215, 20, 20]}],
       "script": [
         {
           "on": "hit",
           "zoom": false,
           "target": "zombie",
+          "mode": ["normal", "zombie"],
           "do": [{"action": "heal", "percent": 4}, {"action": "rounds", "amount": 2}, {"action": "slow", "amount": 100, "seconds": 1.2}]
         },
-        {"on": "hit", "zoom": false, "target": "human", "do": [{"action": "heal", "amount": 2, "max": 100}, {"action": "rounds", "amount": 2}]},
-        {"on": "hit", "zoom": false, "target": "zombie", "cooldown": 0.1, "do": [{"action": "heal", "percent": 2, "allies": 394}]},
-        {"on": "hit", "zoom": true, "do": [{"action": "damage", "amount": 0}]},
         {
           "on": "hit",
-          "zoom": true,
-          "aimed": true,
-          "healthAbove": 30,
-          "cooldown": 0.1,
-          "target": "zombie",
-          "mode": ["normal", "zombie"],
-          "do": [{"action": "damage", "to": 1650, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
-        },
-        {
-          "on": "hit",
-          "zoom": true,
-          "aimed": true,
-          "healthAbove": 30,
-          "cooldown": 0.1,
+          "zoom": false,
           "target": "zombie",
           "mode": "scenario",
-          "do": [{"action": "damage", "to": 4125, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
+          "do": [{"action": "heal", "percent": 10}, {"action": "rounds", "amount": 2}, {"action": "slow", "amount": 100, "seconds": 1.2}]
+        },
+        {"on": "hit", "zoom": false, "target": "human", "do": [{"action": "heal", "amount": 1.3, "max": 100}, {"action": "rounds", "amount": 2}]},
+        {"on": "hit", "zoom": false, "cooldown": 0.05, "do": [{"action": "heal", "percent": 2, "allies": 394}]},
+        {
+          "on": "hit",
+          "zoom": true,
+          "target": "zombie",
+          "mode": ["normal", "zombie"],
+          "do": [{"action": "damage", "to": 1650, "head": 4}]
         },
         {
           "on": "hit",
           "zoom": true,
-          "aimed": true,
-          "healthAbove": 30,
-          "cooldown": 0.1,
-          "target": "human",
-          "do": [{"action": "damage", "to": 56, "head": 4}, {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true}, {"action": "rounds", "amount": 2}]
+          "target": "zombie",
+          "mode": "scenario",
+          "do": [{"action": "damage", "to": 4125, "head": 4}]
         },
+        {"on": "hit", "zoom": true, "target": "human", "do": [{"action": "damage", "to": 56, "head": 4}]},
+        {
+          "on": "hit",
+          "zoom": true,
+          "do": [
+            {"action": "slow", "amount": 12.5, "seconds": 0.4, "noAttack": true},
+            {"action": "rounds", "amount": 5},
+            {"action": "heal", "percent": 5, "allies": 394}
+          ]
+        },
+        {"on": "hit", "zoom": true, "head": false, "mode": ["normal", "zombie"], "do": [{"action": "burn", "percent": 2, "every": 1, "seconds": 10, "blood": true}]},
+        {"on": "hit", "zoom": true, "head": true, "mode": ["normal", "zombie"], "do": [{"action": "burn", "percent": 4, "every": 1, "seconds": 5, "blood": true}]},
+        {"on": "hit", "zoom": true, "head": false, "mode": "scenario", "do": [{"action": "burn", "amount": 6187.5, "every": 1, "seconds": 10, "blood": true}]},
+        {"on": "hit", "zoom": true, "head": true, "mode": "scenario", "do": [{"action": "burn", "amount": 24750, "every": 1, "seconds": 5, "blood": true}]},
         {
           "on": "shoot",
           "zoom": true,
@@ -103,12 +117,12 @@
                 "scenarioDamage": 6187.5,
                 "radius": 118,
                 "slow": {"speed": 100, "seconds": 1.2},
+                "burn": {"damage": 3093.75, "percent": 2, "seconds": 10, "blood": true},
                 "explosion": 0,
                 "explosionSprite": "sprites/bak47buff_exp.spr",
                 "explosionSize": 12
               }
-            },
-            {"action": "line", "color": [255, 20, 20], "width": 4, "seconds": 0.1}
+            }
           ]
         },
         {
@@ -127,12 +141,12 @@
                 "scenarioDamage": 6187.5,
                 "radius": 236,
                 "slow": {"speed": 100, "seconds": 1.2},
+                "burn": {"damage": 3093.75, "percent": 2, "seconds": 10, "blood": true},
                 "explosion": 0,
                 "explosionSprite": "sprites/bak47buff_exp.spr",
                 "explosionSize": 24
               }
-            },
-            {"action": "line", "color": [255, 20, 20], "width": 4, "seconds": 0.1}
+            }
           ]
         },
         {"on": "shoot", "zoom": true, "healthAbove": 30, "do": [{"action": "hurt", "percent": 5}]}

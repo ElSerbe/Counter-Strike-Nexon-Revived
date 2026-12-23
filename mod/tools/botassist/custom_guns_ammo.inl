@@ -138,7 +138,7 @@ static void CgHudFrame(void* you)
     unsigned char* w = d >= 0 && d < (int)g_cgDefs.size() ? (unsigned char*)g_cgPlayers[i].weapon : nullptr;
     const CgDef* g = w && Readable(w + CG_WPN_ID, 4) ? &g_cgDefs[d] : nullptr;
     CgTag* tag = g && CgPool(*g) ? CgTagOf(CgEdict(w)) : nullptr;
-    int rounds = tag ? (std::max)(0, tag->rounds) : -1;
+    int rounds = tag && CgPool(*g)->counter ? (std::max)(0, tag->rounds) : -1; // (a gauge that isn't ammunition has no number: the Blood Pact)
     if (!g || (rounds < 0 && g->icons[0].empty() && g->icons[1].empty()))
         CgHudUndo();
     else
@@ -148,7 +148,7 @@ static void CgHudFrame(void* you)
 // what's left, in words: for whoever hasn't it on the HUD, and when there's nothing left
 static void CgTellRounds(void* e, const CsShot& s, int left)
 {
-    if (left > 0 && g_cgHud.state > 0 && e == YourEdict())
+    if (!s.counter || (left > 0 && g_cgHud.state > 0 && e == YourEdict()))
         return;
     std::string t = !s.ammoName.empty() ? s.ammoName + ": " : s.type == CS_PROJECTILE && s.radius > 0 ? "Grenades: " : "Right button: ";
     ShPrint(e, (left > 0 ? t + std::to_string(left) : t + "none left").c_str());

@@ -13,7 +13,7 @@ static const int CL_CMD_BUTTONS = 0x1e, CL_ST_WEAPON_ID = 0x1d8, CL_ST_NEXT_PRIM
                  CL_ST_IDLE = 0x368;
 typedef void (*ClPostRunCmdFn)(void* from, void* to, void* cmd, int runfuncs, double time, unsigned seed);
 static ClPostRunCmdFn g_clPostRunCmd;
-static int g_cgHold = 0, g_cgHoldId = 0; // 1: the left button, 2: the right one; of the weapon with this number
+static int g_cgHold = 0, g_cgHoldId = 0; // 1: the left button, 2: the right one, 4: the left one, but not the reload; of the weapon with this number
 static DWORD g_cgHoldAt = 0;
 
 static void HookedClPostRunCmd(void* from, void* to, void* cmd, int runfuncs, double time, unsigned seed)
@@ -33,6 +33,11 @@ static void HookedClPostRunCmd(void* from, void* to, void* cmd, int runfuncs, do
     {
         *buttons &= ~(IN_ATTACK | CG_IN_RELOAD);
         *timers[0] = *timers[2] = 1.0f;
+    }
+    if (hold & 4)
+    {
+        *buttons &= ~IN_ATTACK;
+        *timers[0] = 1.0f;
     }
     if (hold & 2)
     {
@@ -55,7 +60,7 @@ static void CgClientFrame(void* you)
     if (d < 0 || d >= (int)g_cgDefs.size() || !g_cgPlayers[i].weapon)
         return;
     const CgDef& g = g_cgDefs[d];
-    if (g_cgCarriers[g.carrier].slot == 4 || (!g.shot[0] && !g.shot[1]))
+    if (g_cgCarriers[g.carrier].slot == 4 || (!g.shot[0] && !g.shot[1] && !CgScopeBlocked(you, g)))
         return;
     HMODULE cl = GetModuleHandleA("client.dll");
     if (!tried && cl)
@@ -73,7 +78,7 @@ static void CgClientFrame(void* you)
         return;
     g_cgHoldId = *(int*)((unsigned char*)g_cgPlayers[i].weapon + CG_WPN_ID);
     g_cgHoldAt = GetTickCount();
-    g_cgHold = (g.shot[0] ? 1 : 0) | (g.shot[1] || g_cgCarriers[g.carrier].group != 4 ? 2 : 0); // (a sniper rifle keeps its scope)
+    g_cgHold = !g.shot[0] && !g.shot[1] ? 4 : (g.shot[0] ? 1 : 0) | (g.shot[1] || g_cgCarriers[g.carrier].group != 4 ? 2 : 0); // (a sniper rifle keeps its scope)
     if (told++ < 1)
         Log("custom guns: the %s in hand: held on this PC (%d, weapon %d)", g.base.name.c_str(), g_cgHold, g_cgHoldId);
 }
