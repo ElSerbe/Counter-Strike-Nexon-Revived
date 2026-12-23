@@ -5,21 +5,21 @@
     // ---- on a weapon of the game's that works the same way (the animations are in the same order)
     { "id": "automagw", "name": "AutoMag V Blank", "item": 9992, "base": 445, "carrier": "automag",
       "viewModel": "models/v_automagw.mdl", "playerModel": "models/p_automagw.mdl",
-      "gun": { "damage": 1, "zombieDamage": 3.36, "scenarioDamage": 3.68, "speed": 240 } },
+      "gun": { "price": 700, "damage": 1, "zombieDamage": 3.36, "scenarioDamage": 3.68, "speed": 240 } },
     { "id": "transformgunadvex", "name": "Drakar III Midnight", "item": 31066, "base": 8891, "carrier": "transformgunadv",
       "viewModel": "models/v_transformgunadvex.mdl", "playerModel": "models/p_transformgunadvex.mdl", "worldModel": "models/w_transformgunadvex.mdl",
-      "gun": { "speed": 240 } },
+      "gun": { "price": 6800, "speed": 240 } },
     { "id": "alterationammogunex", "name": "Pulse Reactor SIGNAL LOST", "item": 9923, "base": 9045, "carrier": "alterationammogun",
       "viewModel": "models/v_alterationammogunex.mdl", "playerModel": "models/p_alterationammogunex.mdl", "worldModel": "models/w_alterationammogunex.mdl",
       "models": ["models/v_alterationammogunex_parts01.mdl", "models/v_alterationammogunex_parts02.mdl"],
-      "gun": { "damage": 0.9, "zombieDamage": 0.9, "scenarioDamage": 0.9, "settings": { "0x620": 14, "0xa80": 5, "0xa48": 30 } } },
+      "gun": { "price": 5800, "damage": 0.9, "zombieDamage": 0.9, "scenarioDamage": 0.9, "settings": { "0x620": 14, "0xa80": 5, "0xa48": 30 } } },
     { "id": "frostbiteex", "name": "Demonic Viper", "item": 9950, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteex.mdl", "playerModel": "models/p_frostbiteex.mdl", "worldModel": "models/w_frostbiteex.mdl",
-      "gun": { "damage": 1, "zombieDamage": 1.0915, "scenarioDamage": 1.0905, "magazine": 80,
+      "gun": { "price": 6150, "damage": 1, "zombieDamage": 1.0915, "scenarioDamage": 1.0905, "magazine": 80,
                "settings": { "0xb28": 16995, "0x16f8": 4.5 } } },
     { "id": "frostbiteexle", "name": "Demonic Viper LE", "item": 9951, "base": 9214, "carrier": "frostbite",
       "viewModel": "models/v_frostbiteexle.mdl", "playerModel": "models/p_frostbiteexle.mdl", "worldModel": "models/w_frostbiteexle.mdl",
-      "gun": { "damage": 1, "zombieDamage": 1.0915, "scenarioDamage": 1.0905, "magazine": 80,
+      "gun": { "price": 6150, "damage": 1, "zombieDamage": 1.0915, "scenarioDamage": 1.0905, "magazine": 80,
                "settings": { "0xb28": 16995, "0x16f8": 4.5 } } },
     // gaz's own weapon, by the settings of its files: the AK-47 Paladin's two ways of firing (30, 115 and 160 of damage to people, to
     // zombies and in the scenarios; here 32, 310 and 930). What it hits gives health back, to the allies near too, and fills the Blood
@@ -34,7 +34,7 @@
       "viewModel": "models/v_bak47buff.mdl",
       "playerModel": "models/p_bak47buff.mdl",
       "worldModel": "models/w_bak47buff.mdl",
-      "gun": {"damage": 1.0667, "zombieDamage": 2.527, "scenarioDamage": 5.449, "recoil": 0.8, "magazine": 60, "drawTime": 1.0},
+      "gun": {"price": 7000, "damage": 1.0667, "zombieDamage": 2.527, "scenarioDamage": 5.449, "recoil": 0.8, "magazine": 60, "drawTime": 1.0},
       "special": {
         "type": "burst",
         "damage": 0,
@@ -150,7 +150,7 @@
       "playerModel": "models/p_m95highelf.mdl",
       "worldModel": "models/w_m95highelf.mdl",
       "fireSounds": ["weapons/m95highelf-1.wav"],
-      "gun": {"rate": 0.6667, "recoil": 0, "magazine": 15, "speed": 200, "drawTime": 0.8, "reloadTime": 2.2},
+      "gun": {"price": 12000, "rate": 0.6667, "recoil": 0, "magazine": 15, "speed": 200, "drawTime": 0.8, "reloadTime": 2.2},
       "script": [
         {"on": "hit", "stage": 0, "mode": "zombie", "do": [{"action": "damage", "amount": 11.5}, {"action": "push", "amount": 2000.0, "up": 360}]},
         {
@@ -452,7 +452,7 @@
       "playerModel": "models/p_k1ascorpion.mdl",
       "worldModel": "models/w_k1ascorpion.mdl",
       "fireSounds": ["weapons/k1ascorpion-1.wav"],
-      "gun": {"damage": 1.3333, "zombieDamage": 8.325, "scenarioDamage": 15.942, "recoil": 0.5, "magazine": 45, "drawTime": 1.0},
+      "gun": {"price": 3000, "damage": 1.3333, "zombieDamage": 8.325, "scenarioDamage": 15.942, "recoil": 0.5, "magazine": 45, "drawTime": 1.0},
       "barrier": {"percent": 50, "below": 50, "every": 90},
       "altShot": {
         "type": "beam",
@@ -498,7 +498,7 @@
       "worldModel": "models/w_radiant.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"magazine": 60, "refill": 0.12, "speed": 265, "drawTime": 0.2},
+      "gun": {"price": 2400, "magazine": 60, "refill": 0.12, "speed": 265, "drawTime": 0.2},
       "shot": {
         "type": "beam",
         "visible": false,
@@ -587,7 +587,7 @@
       "worldModel": "models/w_radiantle.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"magazine": 60, "refill": 0.12, "speed": 265, "drawTime": 0.2},
+      "gun": {"price": 2400, "magazine": 60, "refill": 0.12, "speed": 265, "drawTime": 0.2},
       "shot": {
         "type": "beam",
         "visible": false,
@@ -680,7 +680,7 @@
       "idle": "idle",
       "draw": "draw",
       "reload": "reload",
-      "gun": {"magazine": 200, "reserve": 800, "endlessInScenario": true, "reloadTime": 3, "speed": 250, "drawTime": 0.3},
+      "gun": {"price": 5900, "magazine": 200, "reserve": 800, "endlessInScenario": true, "reloadTime": 3, "speed": 250, "drawTime": 0.3},
       "shot": {
         "type": "beam",
         "visible": false,
@@ -783,7 +783,7 @@
       "viewModel": "models/v_splitbomb.mdl",
       "playerModel": "models/p_splitbomb.mdl",
       "worldModel": "models/w_splitbomb.mdl",
-      "gun": {"recharge": 20, "carry": 2, "start": 2, "killRecharge": 1},
+      "gun": {"price": 7000, "recharge": 20, "carry": 2, "start": 2, "killRecharge": 1},
       "shot": {
         "type": "projectile",
         "damage": 100,
@@ -829,7 +829,7 @@
       "idle": "idle",
       "draw": "draw",
       "reload": "reload",
-      "gun": {"magazine": 50, "reserve": 300, "reloadTime": 2, "speed": 230, "drawTime": 1},
+      "gun": {"price": 5600, "magazine": 50, "reserve": 300, "reloadTime": 2, "speed": 230, "drawTime": 1},
       "shot": {
         "type": "projectile",
         "model": "models/ef_roboarm_Amode_trai1x.mdl",
@@ -893,7 +893,7 @@
       "idle": "idle",
       "draw": "draw",
       "reload": "reload",
-      "gun": {"magazine": 60, "reserve": 400, "endlessInScenario": true, "reloadTime": 2, "speed": 235, "drawTime": 0.5},
+      "gun": {"price": 6000, "magazine": 60, "reserve": 400, "endlessInScenario": true, "reloadTime": 2, "speed": 235, "drawTime": 0.5},
       "shot": {
         "type": "projectile",
         "model": "models/ef_roboarm_Amode_trai1x.mdl",
@@ -1065,7 +1065,7 @@
       "idle": "idle",
       "draw": "draw",
       "reload": "reload",
-      "gun": {"magazine": 70, "reserve": 500, "endlessInScenario": true, "reloadTime": 2, "speed": 240, "drawTime": 0.3},
+      "gun": {"price": 6400, "magazine": 70, "reserve": 500, "endlessInScenario": true, "reloadTime": 2, "speed": 240, "drawTime": 0.3},
       "shot": {
         "type": "projectile",
         "model": "models/ef_roboarm_Amode_trai1.mdl",
@@ -1239,7 +1239,7 @@
       "playerModel": "models/p_blackwater.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"magazine": 2, "refill": 12, "speed": 250, "drawTime": 0.87},
+      "gun": {"price": 5500, "magazine": 2, "refill": 12, "speed": 250, "drawTime": 0.87},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trailx.mdl",
@@ -1319,7 +1319,7 @@
       "playerModel": "models/p_blackwater.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"magazine": 3, "refill": 10, "speed": 255, "drawTime": 0.5},
+      "gun": {"price": 6700, "magazine": 3, "refill": 10, "speed": 255, "drawTime": 0.5},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trailx.mdl",
@@ -1421,7 +1421,7 @@
       "playerModel": "models/p_blackwater3.mdl",
       "idle": "idle",
       "draw": "draw",
-      "gun": {"magazine": 4, "refill": 8, "speed": 260, "drawTime": 0.4},
+      "gun": {"price": 7900, "magazine": 4, "refill": 8, "speed": 260, "drawTime": 0.4},
       "shot": {
         "type": "projectile",
         "model": "models/ef_blackwater_ShtA_trail.mdl",

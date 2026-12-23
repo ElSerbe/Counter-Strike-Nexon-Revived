@@ -780,9 +780,13 @@ static void FixBuyMenuPrices() // Watcher thread, every 0.5 s
     }
 }
 
+static int g_dealWeapon = 0, g_dealPrice = 0; // a mod's gun is being bought (MiBuy): its in-game number and its own price
+
 static int __fastcall HookedItemPrice(void* rules, void* edx, void* player, int id)
 {
     int price = g_itemPrice(rules, edx, player, id);
+    if (g_dealPrice > 0 && id == g_dealWeapon && price > 0)
+        return g_dealPrice;
     auto it = g_gunPrices.find(id);
     if (it == g_gunPrices.end() || price <= 0)
         return price;
@@ -809,8 +813,6 @@ static void FixGunPrices()
     if (g_itemPrice)
         return;
     ReadGunPrices();
-    if (g_gunPrices.empty())
-        return;
     g_gunPricesRead = true; // (FixBuyMenuPrices may start)
     const unsigned char code[] = { 0x55, 0x8b, 0xec, 0xff, 0x15, 0, 0, 0, 0 }; // push ebp; mov ebp, esp; call [engine]
     unsigned char want[sizeof(code)];

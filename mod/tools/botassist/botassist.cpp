@@ -7266,6 +7266,7 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "pulse_looks.inl"    // the Pulse Reactor SIGNAL LOST's own parts
 #include "custom_looks.inl"   // and characters, accessories and pets
 #include "mod_items.inl"      // all of them as items: inventory, weapon sets, buy menu
+#include "item_prices.inl"    // and what they cost in a match
 #include "mod_paints.inl"     // and paints for the game's own weapons
 static int CeSequence(void* studio, const char* label, int seq);
 #include "modes/attack_on_titan.inl"
@@ -10847,6 +10848,7 @@ static DWORD WINAPI Watcher(LPVOID)
             }
             CheckClock();
             GuardMissingRecords(mp); // missing_records.inl
+            IpHookMenu();       // item_prices.inl: and the ones of the mods' guns
             FixBuyMenuPrices(); // gun_fixes.inl: the buy menu shows the new prices
         }
         if (cfg.enabled)

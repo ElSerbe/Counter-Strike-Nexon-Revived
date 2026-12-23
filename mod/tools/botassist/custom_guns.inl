@@ -108,6 +108,7 @@ struct CgDef
     std::vector<CgRule> rules;
     CsShotPtr shot[3]; // custom_shots.inl: what the left and the right button fire, instead of the game's bullets, and the "special": the reload key, or both buttons
     float reloadTime = 0, refill = 0, recharge = 0; // refill: seconds for each bullet that comes back by itself; recharge: for each grenade
+    int price = 0;                   // in a match (0: its carrier's): item_prices.inl
     bool endless = false;            // "endlessInScenario": the ammunition carried doesn't run out there
     int carry = 1, reserve = 0; // reserve: the most ammunition it takes apart from its magazine (guns on the M249, which has 200)
     int grenadesAtStart = 1;
@@ -319,6 +320,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.shot[2] = CsRead(w.get("special"), d.id, 0);
     g.refill = CgNum(s, "refill", 0, 0, 60);
     g.recharge = CgNum(s, "recharge", 0, 0, 600);
+    g.price = (int)CgNum(s, "price", 0, 0, 16000);
     g.endless = CsFlag(*s, "endlessInScenario", false);
     g.reserve = carrier == CgCarrierOf("m249") ? (int)CgNum(s, "reserve", 0, 0, 999) : 0;
     g.carry = (int)CgNum(s, "carry", 1, 1, 10);

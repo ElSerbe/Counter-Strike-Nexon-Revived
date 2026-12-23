@@ -12,7 +12,7 @@
 // The list: csnzmods/items.json in Data\custommods.nar. Untested in game (2026-12-20).
 struct MiItem
 {
-    int item = 0, base = 0, cls = 0, team = 0;
+    int item = 0, base = 0, cls = 0, team = 0, price = 0;
     bool native = false;
     std::string kind, id, title, like, res, view, player, world;
 };
@@ -41,6 +41,8 @@ static void MiReadNew()
         MiItem m;
         m.item = (int)j.num("item", 0);
         m.base = (int)j.num("base", 0);
+        if (const Jv* gun = j.get("gun"))
+            m.price = (int)gun->num("price", 0);
         m.kind = j.str("carrier") == "knife" ? "knife" : "gun";
         m.id = j.str("id");
         m.title = j.str("name");
@@ -157,6 +159,16 @@ static std::vector<std::string> MiFile(const char* name)
             out.push_back(o);
     }
     return out;
+}
+
+// what it costs in a match, 0: as the weapon it's on (a guest's PC has no guns read: only the list's own price)
+static int MiPriceOf(int item)
+{
+    const MiItem* m = item > 0 ? MiFind(item) : nullptr;
+    if (!m || m->kind != "gun")
+        return 0;
+    int d = m->price > 0 ? -1 : CgFind(m->id);
+    return m->price > 0 ? m->price : d >= 0 ? g_cgDefs[d].price : 0;
 }
 
 // ---- purchases
@@ -334,7 +346,19 @@ static void MiTell(void* player, const char* cmd, int r)
 }
 
 // every purchase the room allows
+static int MiBuyIt(void* player, const char* cmd);
 static int MiBuy(void* player, const char* cmd)
+{
+    int item = cmd ? GradeItemOf(cmd) : 0, category = 0, was[2] = { g_dealWeapon, g_dealPrice };
+    g_dealPrice = g_cgWant >= 0 && g_cgWant < (int)g_cgDefs.size() ? g_cgDefs[g_cgWant].price : MiPriceOf(item);
+    if (g_dealPrice > 0 && !MiGameItem(item, g_dealWeapon, category))
+        g_dealPrice = 0;
+    int r = MiBuyIt(player, cmd);
+    g_dealWeapon = was[0], g_dealPrice = was[1];
+    return r;
+}
+
+static int MiBuyIt(void* player, const char* cmd)
 {
     MiDeal t;
     if (!player || !cmd || !MiGuard(MiBefore, nullptr, player, cmd, t))
