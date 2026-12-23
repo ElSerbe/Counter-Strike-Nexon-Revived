@@ -1328,6 +1328,16 @@ static void HullLine(V3 from, V3 to, int noMonsters, void* skip, TraceResult& tr
     g_TraceHull(a, b, noMonsters, HULL_DUCK, skip, &tr);
 }
 
+// the whole standing body goes that far, its feet lifted by a step's height
+static bool StandLine(void* skip, V3 feet, V3 step, float lift)
+{
+    float a[3] = { feet.x, feet.y, feet.z + 36.0f + lift }, b[3] = { a[0] + step.x, a[1] + step.y, a[2] + step.z };
+    TraceResult tr;
+    memset(&tr, 0, sizeof(tr));
+    g_TraceHull(a, b, 1, 1 /* a person's */, skip, &tr);
+    return !tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f;
+}
+
 // how far along from -> to (player origins) the body gets, 0..1
 static float BodyFraction(void* bot, V3 from, V3 to, TraceResult& tr)
 {
@@ -2605,6 +2615,22 @@ static bool LadderBehind(int ladder, V3 pos, float z)
     return off * l.face < 0.0f;
 }
 
+// about to climb down a ladder whose mouth can't be walked to from here, crouched or not: a wall stands between
+static bool LadderMouthShut(void* bot, int ladder, V3 pos, float z)
+{
+    if (ladder < 0 || ladder >= (int)g_ladders.size() || !g_ladders[ladder].face || z > pos.z - 72.0f || !g_TraceHull)
+        return false;
+    const NavLadder& l = g_ladders[ladder];
+    bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
+    V3 over = (l.lo + l.hi) * 0.5f;
+    (thinX ? over.x : over.y) += l.face * ((thinX ? l.hi.x - l.lo.x : l.hi.y - l.lo.y) * 0.5f + 20.0f);
+    V3 low = pos - V3{ 0, 0, (F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */) ? -16.0f : 2.0f }; // the crouched body over a step
+    over.z = low.z;
+    TraceResult tr;
+    HullLine(low, over, 1, bot, tr);
+    return tr.flFraction < 0.99f && !tr.fStartSolid && !tr.fAllSolid;
+}
+
 static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out, bool partial = false)
 {
     float now = Now();
@@ -2685,6 +2711,11 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         // pushing at it for good)
         if (ladderNext() && !curFlag && LadderBehind(st.pathFlags[st.pathIndex + 1] - 1, pos, st.path[st.pathIndex + 1].z) &&
             !BodyClear(bot, pos, PathBody(st, st.pathIndex)))
+            break;
+        // (nor its top through a wall: de_nuke's shaft that's entered from the north only)
+        if (ladderNext() && !curFlag && Len2D(st.path[st.pathIndex] - pos) > 24.0f &&
+            LadderMouthShut(bot, st.pathFlags[st.pathIndex + 1] >= NAV_EXIT_FLAG ? g_ladderExits[(st.pathFlags[st.pathIndex + 1] - NAV_EXIT_FLAG) / 2].ladder :
+                            st.pathFlags[st.pathIndex + 1] - 1, pos, st.path[st.pathIndex + 1].z))
             break;
         if (!ladderNext() && Len2D(st.path[st.pathIndex] - pos) >= 20.0f && (!BodyClear(bot, pos, PathBody(st, st.pathIndex + 1)) || !LegsClear(bot, st, pos, st.pathIndex + 1)))
             break;
@@ -8830,7 +8861,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
         if (fabsf(front) < halfThin + 4.0f)
             front = fabsf(sideOf(l.topPoint)) >= halfThin + 4.0f ? -sideOf(l.topPoint) : sideOf(pos);
         V3 face = thinX ? V3{ front >= 0 ? 1.0f : -1.0f, 0, 0 } : V3{ 0, front >= 0 ? 1.0f : -1.0f, 0 };
-        bool aligning = false;
+        bool aligning = false, lowMouth = false;
         if (up && !onLadder)
         {
             float outOf = thinX ? (pos.x - mid.x) * face.x : (pos.y - mid.y) * face.y; // in front of it: > 0
@@ -8852,6 +8883,17 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             // above the ladder and never took hold (ze_skyline, 2026-12-14: 21 turns lost at one ladder, 4 bots on top of it)
             V3 over = mid + face * (halfThin + 20.0f);
             yaw = Len2D(over - pos) > 8.0f ? YawOf(over - pos) : YawOf(face);
+            // through an opening too low to stand in (de_nuke's two shafts, behind a grille: 64 u high): crouched
+            if (g_TraceHull && gap < 96.0f && Len2D(over - pos) > 8.0f)
+            {
+                V3 step = YawDir(yaw) * min(Len2D(over - pos), 40.0f), low{ pos.x, pos.y, feet.z + 18.0f + 16.0f };
+                if (!StandLine(bot, feet, step, 1.0f) && !StandLine(bot, feet, step, 18.0f))
+                {
+                    TraceResult tr;
+                    HullLine(low, low + step, 1, bot, tr);
+                    lowMouth = !tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f;
+                }
+            }
         }
         bool atTop = up && (feet.z > l.hi.z - 24.0f || (onLadder && feet.z >= wp.z + 8.0f));
         // stuck-on-ladder / jam recovery: stalled vertically for >3.5 s (blocked ahead) or >4.5 s (stuck at top/lip)
@@ -9013,7 +9055,9 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                     pos.x, pos.y, pos.z, LADDER_TECH_TURN);
         }
         buttons &= ~(IN_JUMP | IN_DUCK);
-        st.duckUntil = 0;
+        st.duckUntil = lowMouth ? now + 0.3f : 0.0f;
+        if (lowMouth)
+            buttons |= IN_DUCK;
         if (overLip)
         {
             // a low opening at the top (zm_forbidden's window, 52 u high, under a ceiling): through it crouched

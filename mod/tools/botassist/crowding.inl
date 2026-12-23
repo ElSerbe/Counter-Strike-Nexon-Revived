@@ -25,8 +25,8 @@ struct LadderOther
     long long key;
     bool lost = false; // walking up to it: lost its turn (LadderTurnLost), nobody waits for it
 };
-static const float LADDER_GAP = 80.0f, LADDER_TIE = 8.0f;
-static const int LADDER_MAX_ON = 4;
+static const float LADDER_GAP = 128.0f, LADDER_TIE = 8.0f;
+static const int LADDER_MAX_ON = 3;
 
 // true when someone currently on the ladder blocks starting a climb (too many on it, opposite way, stopped, or still near entryZ)
 static bool LadderBlockedOn(int myDir, float entryZ, const std::vector<LadderOther>& others)
