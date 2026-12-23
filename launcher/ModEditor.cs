@@ -413,6 +413,18 @@ namespace CsnzLauncher
                 return;
             }
             Field(Kind.Icon, "Picture", P("icon"));
+            if (e.Group == "characters")
+            {
+                Field(Kind.Icon, "Picture choosing a class", P("classPicture"));
+                Field(Kind.Icon, "Its face in the match", P("portrait"));
+            }
+            if (e.Group == "weapons")
+            {
+                Field(Kind.Icon, "Picture in the match", P("hudIcon"));
+                Field(Kind.Icon, "Picture when it kills", P("killIcon"));
+                Field(Kind.Text, "Written under it in the match", P("hudText"));
+            }
+            Camera(e, P);
             if (e.Group == "weapons")
             {
                 var carrier = S("carrier").ToLowerInvariant();
@@ -525,6 +537,35 @@ namespace CsnzLauncher
                 if (doc.Find(P("shot")) != null)
                     Field(Kind.Number, "Fires at enemies this near", P("range"));
             }
+        }
+
+        // the pictures of it, taken of its model (ModPhotoForm.cs)
+        void Camera(Entry e, Func<object[], object[]> P)
+        {
+            Flush();
+            var b = new FlatButton { Text = Lang.T("Take pictures..."), Font = Theme.Display(16), Bounds = new Rectangle(Left + 210, top, 200, 32) };
+            tips.SetToolTip(b, Lang.T("Its pictures, of its own model. Those it doesn't have are taken by the launcher."));
+            b.Click += (s, a) =>
+            {
+                string S(string key) => (doc.Value(P(new object[] { key })) as string ?? "").Trim().Replace('\\', '/');
+                ModScene Scene()
+                {
+                    var carrier = (e.Group == "paints" ? S("weapon") : S("carrier")).ToLowerInvariant();
+                    return new ModScene
+                    {
+                        Group = e.Group, Carrier = e.Group == "characters" ? "ak47" : carrier.StartsWith("weapon_") ? carrier.Substring(7) : carrier, Place = S("place").ToLowerInvariant(),
+                        Paint = S("viewTexture"), Files = new[] { e.Group == "weapons" || e.Group == "paints" ? S("viewModel") : S("model"), "", "" },
+                    };
+                }
+                var c = Scene().Carrier;
+                bool small = e.Group == "weapons" ? c == "hegrenade" || c == "grenade" : e.Group == "pets" && (S("item").Equals("equipment", StringComparison.OrdinalIgnoreCase) || S("item") == "" && doc.Find(P(new object[] { "shot" })) != null);
+                bool terrorist = S("team") != "" ? S("team").StartsWith("t", StringComparison.OrdinalIgnoreCase) : e.Group == "characters" && Classes().Any(k => k.Item1.Equals(S("class"), StringComparison.OrdinalIgnoreCase) && k.Item2.EndsWith("(T)"));
+                using (var f = new ModPhotoForm(game, mod, e.Group, Scene, small, terrorist, key => doc.Value(P(new object[] { key })), (key, file) => doc.Set(MiniJson.Serialize(file), P(new object[] { key }))))
+                    f.ShowDialog(this);
+                Again();
+            };
+            body.Controls.Add(b);
+            top += 42;
         }
 
         // a character's ability, scenario levels and voice (mod_characters.inl)

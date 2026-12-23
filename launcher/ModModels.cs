@@ -434,6 +434,15 @@ namespace CsnzLauncher
                 n => new[] { Dot(n, a[0]), Dot(n, a[2]), Dot(n, a[1]) }, null);
         }
 
+        // by itself for its pictures (ModPhoto.cs), whole: ahead, to its left and up from its middle
+        public byte[] Alone(bool gun, bool stands)
+        {
+            var a = gun ? axes : Lying(stands ? 70 : 12);
+            Box(shown.Select(p => new[] { Dot(p, a[0]), Dot(p, a[1]), Dot(p, a[2]) }), out var lo, out var hi);
+            return Build("gun", new double[6], p => new[] { (Dot(p, a[0]) - (lo[0] + hi[0]) / 2) * scale, -(Dot(p, a[1]) - (lo[1] + hi[1]) / 2) * scale, (Dot(p, a[2]) - (lo[2] + hi[2]) / 2) * scale },
+                n => new[] { Dot(n, a[0]), -Dot(n, a[1]), Dot(n, a[2]) }, null, true);
+        }
+
         // where: "Bip01 R Hand", "Bip01 L Hand" or "Bip01 R Thigh", as the model of the gun it works like has it
         public byte[] Shop(string where)
         {
@@ -455,7 +464,7 @@ namespace CsnzLauncher
         }
 
         // a model of one bone with the weapon alone. Every way it's put mirrors it, so the triangles are turned round
-        byte[] Build(string bone, double[] rest, Func<double[], double[]> at, Func<double[], double[]> way, double[] muzzle)
+        byte[] Build(string bone, double[] rest, Func<double[], double[]> at, Func<double[], double[]> way, double[] muzzle, bool whole = false)
         {
             var o = new MemoryStream();
             var w = new BinaryWriter(o);
@@ -487,7 +496,7 @@ namespace CsnzLauncher
             Name("default", 32); Name("", 64); w.Write(0); w.Write(0);
 
             var used = parts.SelectMany(p => p.Meshes).Select(m => m.Texture).Distinct().ToList();
-            var small = used.Select(i => Half(textures[i])).ToList();
+            var small = used.Select(i => whole ? textures[i] : Half(textures[i])).ToList();
             var models = new List<int>();
             foreach (var p in parts)
             {
@@ -528,7 +537,7 @@ namespace CsnzLauncher
                     w.Write((short)0);
                     meshes.Add(new[] { tris, tri, big, nOf.Count, 0 });
                 }
-                if (vs.Count > 2048)
+                if (vs.Count > (whole ? 32000 : 2048))
                     throw new Exception("a part of it has too many points");
                 int vb = Here(); w.Write(new byte[vs.Count]);
                 int nb = Here(); w.Write(new byte[ns.Count]);
@@ -631,20 +640,22 @@ namespace CsnzLauncher
         }
 
         // ---- the item's picture: from its left side, pointing left, as the game's
-        public Bitmap Picture(int w, int h, bool gun)
+        // the axes of what isn't a gun: a blade lies, its point a bit up; a grenade stands, a bit to a side
+        double[][] Lying(double degrees)
+        {
+            var l = lengthwise[2] < 0 || (Math.Abs(lengthwise[2]) < 0.2 && lengthwise[0] < 0) ? Mix(lengthwise, -1, thin, 0) : lengthwise;
+            double t = degrees * Math.PI / 180;
+            var up = Cross(l, thin);
+            if (up[2] < 0)
+                up = Mix(up, -1, thin, 0);
+            return new[] { Mix(l, Math.Cos(t), up, -Math.Sin(t)), thin, Mix(l, Math.Sin(t), up, Math.Cos(t)) };
+        }
+
+        public Bitmap Picture(int w, int h, bool gun, bool stands = false, bool shadow = true)
         {
             const int S = 4;
             int W = w * S, H = h * S;
-            double[][] a = axes;
-            if (!gun) // a blade lies, its point a bit up; a grenade stands, a bit to a side
-            {
-                var l = lengthwise[2] < 0 || (Math.Abs(lengthwise[2]) < 0.2 && lengthwise[0] < 0) ? Mix(lengthwise, -1, thin, 0) : lengthwise;
-                double t = (w < 100 ? 70 : 12) * Math.PI / 180;
-                var up = Cross(l, thin);
-                if (up[2] < 0)
-                    up = Mix(up, -1, thin, 0);
-                a = new[] { Mix(l, Math.Cos(t), up, -Math.Sin(t)), thin, Mix(l, Math.Sin(t), up, Math.Cos(t)) };
-            }
+            var a = gun ? axes : Lying(stands ? 70 : 12);
             Box(shown.Select(p => new[] { Dot(p, a[0]), Dot(p, a[1]), Dot(p, a[2]) }), out var lo, out var hi);
             double length = hi[0] - lo[0], k = Math.Min(W * 0.9 / length * (gun ? Math.Min(1, Math.Max(0.5, length * scale / 30)) : 1), H * 0.8 / (hi[2] - lo[2])); // (a pistol isn't as big as a rifle)
             // (mirrored: what the view model has on its right is the gun's left)
@@ -722,7 +733,7 @@ namespace CsnzLauncher
                 {
                     int q = 4 * (y * w + x);
                     double alpha = Math.Min(1, sum[q + 3]), shade = 0;
-                    for (int sy = Math.Max(0, y - 4); sy <= y; sy++)
+                    for (int sy = Math.Max(0, y - 4); shadow && sy <= y; sy++)
                         for (int sx = Math.Max(0, x - 4); sx <= x; sx++)
                             shade += Math.Min(1, sum[4 * (sy * w + sx) + 3]) / 25;
                     double total = alpha + (1 - alpha) * shade * 0.6;

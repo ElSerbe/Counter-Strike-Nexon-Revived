@@ -127,9 +127,11 @@ static float g_vcAhead[3], g_vcLeft[3]; // a point the shots go to; what the cam
 static DWORD g_vcAimAt = 0;             // when (0: the camera turned all of it)
 static bool g_vcDrawn = false;
 
+static void SafeMpHudFrame();
 static void HookedVcCalcView(float* ref)
 {
     FrameRateTick();
+    SafeMpHudFrame(); // mod_pictures.inl
     g_vcCalcView(ref);
     g_vcAimAt = 0;
     float keep = 1 - Vc().kick;

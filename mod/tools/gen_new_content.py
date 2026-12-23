@@ -353,6 +353,11 @@ def weapon_files(repo):
         # its effects, sounds and crosshair, by its name ("roboarm" of roboarm1): the code plays them
         own = re.escape(re.sub(r"(?<=[a-z])[123]$", "", w["id"]))
         want |= {n for n in repo.names if re.match(r"(models/ef_|sprites/(ef_)?|sound/weapons/)%s\d?(?![a-z0-9])" % own, n)}
+        # its silhouette on the HUD, its sign when it kills and its ammunition's icons (botassist, mod_pictures.inl)
+        for hud in ("sprites/weapon_%s.txt" % w["id"], "sprites/weapon_knife_%s.txt" % w["id"]):
+            if hud in repo.names:
+                want.add(hud)
+                want.update("sprites/%s.spr" % sheet.lower() for sheet in re.findall(r"^\w+\s+640\s+(\S+)", text_of(repo.read(hud)), re.M))
         if view[:-4] + ".json" in repo.names:
             want.update(s.lower() for s in re.findall(r'"(sprites/[^"]*\.spr)"', text_of(repo.read(view[:-4] + ".json"))))
         for need in ("gfx/vgui/basket/%s.tga" % w["id"], view):

@@ -13,8 +13,10 @@
 struct MiItem
 {
     int item = 0, base = 0, cls = 0, team = 0, price = 0;
-    bool native = false;
-    std::string kind, id, title, like, res, view, player, world;
+    int weapon = 0, likeWeapon = 0; // the InGameID of its carrier, and of the game's weapon it looks like when that's another
+    bool native = false, nexon = false;
+    bool ownModel = false; // the model in others' hands is nobody else's
+    std::string kind, id, title, about, like, res, view, player, world;
 };
 static std::map<int, MiItem> g_miItems; // filled once, before g_miState is 2
 static volatile LONG g_miState = 0;     // 0 not read, 1 reading, 2 read
@@ -49,6 +51,8 @@ static void MiReadNew()
         m.view = j.str("viewModel");
         m.player = j.str("playerModel");
         m.world = j.str("worldModel");
+        m.nexon = m.ownModel = true;
+        m.weapon = (int)j.num("weapon", 0);
         if (m.item > 0 && m.base > 0 && !m.id.empty())
             g_miItems[m.item] = m, n++;
     }
@@ -85,6 +89,11 @@ static bool MiAny()
                     m.view = j.str("view");
                     m.player = j.str("player");
                     m.world = j.str("world");
+                    m.about = j.str("about");
+                    m.weapon = (int)j.num("weapon", 0);
+                    m.likeWeapon = (int)j.num("likeWeapon", 0);
+                    const Jv* own = j.get("ownModel");
+                    m.ownModel = own && own->b;
                     if (m.item > 0 && !m.id.empty())
                         g_miItems[m.item] = m;
                 }

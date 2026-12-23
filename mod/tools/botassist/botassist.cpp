@@ -7279,7 +7279,8 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_characters.inl" // and their voices, ability and scenario levels
-#include "mod_class_names.inl" // and their names in the match's class menu
+#include "mod_class_names.inl" // and their names and pictures in the match's class menu
+#include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 
 // ---------------------------------------------------------------- the frame hook (every mode)
 // The end of mp.dll's StartFrame (DLL function 0x113f8a80) runs botassist's per-frame work: the console, the command
@@ -10760,6 +10761,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             InstallModHands(client);    // mod_hands.inl
             InstallModClassNames(client); // mod_class_names.inl
+            InstallModPictures(client); // mod_pictures.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game

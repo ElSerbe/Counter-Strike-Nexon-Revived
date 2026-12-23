@@ -57,6 +57,10 @@ namespace CsnzLauncher
             return carrier.Length == 0 || carrier == "knife" ? "melee" : carrier == "hegrenade" || carrier == "grenade" ? "grenade" : others.TryGetValue(carrier, out var kind) ? kind : "gun";
         }
 
+        internal static bool IsPistol(string carrier) => Regex.IsMatch(carrier, "^(glock18|usp|p228|deagle|fiveseven|elite)$") || (!CarrierItems.ContainsKey(carrier) &&
+            File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2).Select(Cells)
+                .Any(r => GameGun(r) && r[4] == "1" && r[2].Equals(carrier, StringComparison.OrdinalIgnoreCase)));
+
         internal static List<(string Value, string Text)> Guns(string game, bool all = true)
         {
             var names = GameModels.Names(game);
@@ -73,6 +77,9 @@ namespace CsnzLauncher
             public int Base, Number; // the item of the game it's copied from, its own
             public Mod Mod;
             public string Icon;      // the mod's own picture of it
+            public string HudIcon, KillIcon, HudText = "", ClassPicture, Portrait; // and in the match (ModPictures.cs)
+            public Bitmap Flat;      // a weapon from its side, made from its model
+            public List<string> Faces = new List<string>(); // the names a character's pictures go by in the match
             public readonly string[] AmmoIcons = new string[2]; // of its bullets and of its second ammunition (ModSprites.cs)
             public string Hands;     // the model made for whoever holds it, when the mod has none
             public Bitmap Drawn;     // its picture, made from its model
@@ -183,6 +190,9 @@ namespace CsnzLauncher
                     for (int k = 0; k < 2 && it.Kind == "gun"; k++)
                         if (d.TryGetValue(k == 0 ? "gun" : "altShot", out var part) && part is Dictionary<string, object> p)
                             it.AmmoIcons[k] = PictureFile(m, Str(d, "id", 60), Str(p, "ammoIcon", 160), log);
+                    it.HudIcon = PictureFile(m, Str(d, "id", 60), Str(d, "hudIcon", 160), log);
+                    it.KillIcon = PictureFile(m, Str(d, "id", 60), Str(d, "killIcon", 160), log);
+                    it.HudText = Clean(Str(d, "hudText", 17));
                     Add(m, d, it);
                 }
                 foreach (var d in Entries(m, "characters"))
@@ -198,7 +208,8 @@ namespace CsnzLauncher
                     var who = new ItemInfo
                     {
                         Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
-                        HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log)
+                        HandPicture = PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
+                        ClassPicture = PictureFile(m, Str(d, "id", 60), Str(d, "classPicture", 160), log), Portrait = PictureFile(m, Str(d, "id", 60), Str(d, "portrait", 160), log)
                     };
                     if (d.TryGetValue("scenario", out var levels) && levels is Dictionary<string, object> of)
                         for (int k = 0; k < 5; k++)
@@ -362,6 +373,8 @@ namespace CsnzLauncher
                 try { Paints(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
                 Hands(items, files, log);
+                try { MatchPictures(items, rows, files, log); }
+                catch (Exception ex) { log("The mods' weapons have the game's pictures in the match (" + ex.Message + ")."); }
                 Pictures(game, items, rows, files, log);
             }
 
@@ -384,11 +397,14 @@ namespace CsnzLauncher
                 return;
 
             // botassist's
+            var guns = rows.Values.Where(r => GameGun(r)).GroupBy(r => r[2], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => int.Parse(g.First()[5]), StringComparer.OrdinalIgnoreCase);
             var list = items.Select(i => (object)new Dictionary<string, object>
             {
-                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "like", i.Like }, { "res", rows[i.Base][2] }, { "native", i.Native },
+                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "res", rows[i.Base][2] }, { "native", i.Native },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
-                { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World },
+                { "weapon", i.Kind == "gun" || i.Kind == "knife" ? int.Parse(rows[i.Base][5]) : 0 }, { "like", i.Like }, { "likeWeapon", i.Kind == "gun" && i.Like != rows[i.Base][2] && guns.TryGetValue(i.Like, out int n) ? n : 0 },
+                { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World }, { "about", i.About },
+                { "ownModel", (i.Player.Length > 0 ? files.ContainsKey(i.Player) : i.Hands != null) }, // (nobody else's: a guest knows the weapon by it)
             }).ToList();
             files["csnzmods/items.json"] = new Item
             { Name = "csnzmods/items.json", Bytes = new UTF8Encoding(false).GetBytes(MiniJson.Serialize(new Dictionary<string, object> { { "items", list } })) };
@@ -422,7 +438,9 @@ namespace CsnzLauncher
                     if (gun && !paint)
                         mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) || (rows[i.Base][4] == "3") ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) || rows[i.Base][4] == "1" ? "Bip01 R Thigh" : "Bip01 R Hand");
                     if (i.Icon == null)
-                        i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun);
+                        i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun, i.Base == 31 && !paint);
+                    if (!paint && i.HudIcon == null)
+                        i.Flat = m.Picture(3 * StripW, 3 * StripH, gun, i.Base == 31 || GameGrenade(rows[i.Base]), false);
                     mine[i.View] = m.View(); // (last: it moves the model to its shot)
                     lock (made)
                         foreach (var f in mine.Where(f => f.Value != null))
@@ -451,6 +469,7 @@ namespace CsnzLauncher
         {
             const string Costumes = "models/costume/costume.csv";
             string Basket(string name) => "gfx/vgui/basket/" + name + ".tga";
+            string Face(string name) => "resource/hud/portrait/hud_" + name + ".tga";
             var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -489,6 +508,8 @@ namespace CsnzLauncher
                             (kinds.TryGetValue(n, out var kind) ? kind == "7" == (i.Kind == "character") && kind == "6" == (i.Base == 31) : i.Kind != "character" && i.Base != 31)));
                     foreach (var n in names)
                         ask.Add(Basket(n));
+                    if (i.Kind == "character" && i.Player.Length > 0)
+                        ask.Add(Face(NameOf(i.Player)));
                     icons[i] = names;
                 }
                 StudioSamples.Extract(game, temp, ask.Where(n => Regex.IsMatch(n, @"^[ -~]{1,120}$")));
@@ -502,10 +523,14 @@ namespace CsnzLauncher
                     var file = i.Like.Length > 0 ? Path.Combine(temp, Basket(i.Like)) : null;
                     if (file == null && (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "character" || i.Kind == "paint"))
                         file = Path.Combine(temp, Basket(carrier));
+                    if (i.Kind == "character" || i.Kind == "accessory" || i.Kind.StartsWith("pet"))
+                        Portraits(game, i, i.Like.Length > 0, File.Exists(Path.Combine(temp, Face(NameOf(i.Player)))), rows[i.Base][ClassCell] == "1", files, log);
                     if (i.Like.Length == 0)
                         i.Like = carrier;
                     var name = Basket(i.Res);
                     files[name] = new Item { Name = name, Bytes = Card(file, i, Path.Combine(temp, Basket(carrier))) };
+                    foreach (var n in i.Faces)
+                        files["gfx/vgui/basket/small/" + n + ".tga"] = new Item { Name = "gfx/vgui/basket/small/" + n + ".tga", Bytes = SmallCard(files[name].Bytes) };
                     if (i.Kind != "accessory")
                         continue;
                     // the game puts on by itself only its own accessories: each needs its place on every character, in a table we don't make
@@ -590,9 +615,15 @@ namespace CsnzLauncher
         {
             try
             {
-                if (file == null || !File.Exists(file))
-                    return null;
-                var b = File.ReadAllBytes(file);
+                return file == null || !File.Exists(file) ? null : TgaOf(File.ReadAllBytes(file));
+            }
+            catch { return null; }
+        }
+
+        static Bitmap TgaOf(byte[] b)
+        {
+            try
+            {
                 int w = b[12] | b[13] << 8, h = b[14] | b[15] << 8, n = b[16] / 8, at = 18 + b[0];
                 if ((b[2] != 2 && b[2] != 10) || (n != 3 && n != 4) || w < 1 || h < 1 || w > 2048 || h > 2048)
                     return null;

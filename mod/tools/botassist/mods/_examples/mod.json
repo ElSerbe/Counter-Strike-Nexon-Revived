@@ -152,7 +152,8 @@
 
   // Characters: a player model of Counter-Strike 1.6, or one of the game's as here
   // "team": ct or t. "ability": any of the game's, "abilityCooldown" and "abilitySeconds" its times. "scenario": its levels in Zombie
-  // Scenario, [first, most] or only the most. "voices": its own sounds for each moment (these are the game's; yours go in the
+  // Scenario, [first, most] or only the most. Its pictures ("icon", "classPicture" when choosing a class, "portrait" in the match) are
+  // taken of its model by the launcher, or by you: Edit details > Take pictures... "voices": its own sounds for each moment (these are the game's; yours go in the
   // mod's sound/ folder), and the rest sound as "voicesOf"
   "characters": [
     {

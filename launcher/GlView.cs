@@ -15,6 +15,10 @@ namespace CsnzLauncher
         public double Fov = 60;                                  // up and down, degrees
         public double[] Eye = { 100, 0, 0 }, Look = { 0, 0, 0 }; // where from, and at what
         public bool Mirror;                                      // left and right changed over (the weapons in one's own hands)
+        public double Roll, ShiftX, ShiftY;                      // leaning (degrees), and moved over the picture (1: half of it)
+        public double Light = 1;                                 // brighter or darker, only what's drawn and not what's behind
+        public Color? Clear;                                     // what's behind, when it isn't the window's own colour
+        public StudioModel.Texture Back;                         // a picture behind
         public readonly List<(StudioModel Model, float[][] World, float Alpha)> Models = new List<(StudioModel, float[][], float)>();
         public readonly List<(double[] From, double[] To, Color Color, float Width)> Lines = new List<(double[], double[], Color, float)>();
     }
@@ -89,6 +93,9 @@ namespace CsnzLauncher
         {
             var info = new BitmapInfo { Size = 40, W = w, H = h, Planes = 1, Bits = 32 };
             IntPtr dc = CreateCompatibleDC(IntPtr.Zero), dib = CreateDIBSection(dc, ref info, 0, out var bits, IntPtr.Zero, 0), old = SelectObject(dc, dib), gl = IntPtr.Zero;
+            uint behind = scene.Back?.Id ?? 0; // (a window's, that goes on having it)
+            if (scene.Back != null)
+                scene.Back.Id = 0;
             try
             {
                 gl = Context(dc, 0x28); // DRAW_TO_BITMAP | SUPPORT_OPENGL
@@ -109,6 +116,8 @@ namespace CsnzLauncher
             }
             finally
             {
+                if (scene.Back != null)
+                    scene.Back.Id = behind;
                 wglMakeCurrent(IntPtr.Zero, IntPtr.Zero);
                 if (gl != IntPtr.Zero)
                     wglDeleteContext(gl);
@@ -122,17 +131,29 @@ namespace CsnzLauncher
         static void Draw(GlScene s, int w, int h, HashSet<StudioModel> known)
         {
             glViewport(0, 0, w, h);
-            glClearColor(Theme.Field.R / 255f + 0.05f, Theme.Field.G / 255f + 0.06f, Theme.Field.B / 255f + 0.06f, 1);
+            if (s.Clear is Color clear)
+                glClearColor(clear.R / 255f, clear.G / 255f, clear.B / 255f, 1);
+            else
+                glClearColor(Theme.Field.R / 255f + 0.05f, Theme.Field.G / 255f + 0.06f, Theme.Field.B / 255f + 0.06f, 1);
             glClear(0x4100);
+            if (s.Back != null)
+                Behind(s.Back);
             glEnable(0x0B71);  // DEPTH_TEST
             glDepthMask(1);
             glDisable(0x0B44); // CULL_FACE: a costume may be seen from behind
             glMatrixMode(0x1701);
             const double Near = 1, Far = 4000;
             double f = 1 / Math.Tan(s.Fov * Math.PI / 360);
-            glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, (Far + Near) / (Near - Far), -1, 0, 0, 2 * Far * Near / (Near - Far), 0 });
+            glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, -s.ShiftX, -s.ShiftY, (Far + Near) / (Near - Far), -1, 0, 0, 2 * Far * Near / (Near - Far), 0 });
             glMatrixMode(0x1700);
             double[] ahead = Unit(Less(s.Look, s.Eye)), right = Unit(Cross(ahead, new double[] { 0, 0, 1 })), up = Cross(right, ahead);
+            if (s.Roll != 0)
+            {
+                double c = Math.Cos(s.Roll * Math.PI / 180), n = Math.Sin(s.Roll * Math.PI / 180);
+                var side = right;
+                right = More(new[] { right[0] * c, right[1] * c, right[2] * c }, up, n);
+                up = More(new[] { up[0] * c, up[1] * c, up[2] * c }, side, -n);
+            }
             glLoadMatrixd(new[]
             {
                 right[0], up[0], -ahead[0], 0, right[1], up[1], -ahead[1], 0, right[2], up[2], -ahead[2], 0, -Dot(right, s.Eye), -Dot(up, s.Eye), Dot(ahead, s.Eye), 1,
@@ -199,6 +220,58 @@ namespace CsnzLauncher
             glDisableClientState(0x8074);
             glDisableClientState(0x8076);
             glDisableClientState(0x8078);
+            if (s.Light != 1)
+                Lit(s.Light);
+        }
+
+        // the whole view, at one depth
+        static void Sheet(double depth)
+        {
+            glMatrixMode(0x1701);
+            glLoadIdentity();
+            glMatrixMode(0x1700);
+            glLoadIdentity();
+            glBegin(7);
+            foreach (var (x, y) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) })
+            {
+                glTexCoord2d((x + 1) / 2.0, (1 - y) / 2.0);
+                glVertex3d(x, y, depth);
+            }
+            glEnd();
+        }
+
+        static void Behind(StudioModel.Texture t)
+        {
+            if (t.Id == 0)
+                Upload(t);
+            glDisable(0x0B71);
+            glDisable(0x0B44);
+            glEnable(0x0DE1);
+            glBindTexture(0x0DE1, t.Id);
+            glColor4f(1, 1, 1, 1);
+            Sheet(0);
+        }
+
+        // what's drawn, so many times as bright: a sheet at the back that only shows where there's something before it
+        static void Lit(double times)
+        {
+            glDisable(0x0DE1);
+            glEnable(0x0BE2);
+            glDepthMask(0);
+            glDepthFunc(0x204); // GREATER
+            for (int i = 0; i < 3 && times != 1; i++)
+            {
+                float k = (float)(times < 1 ? Math.Max(0, times) : Math.Min(1, times - 1));
+                glBlendFunc(times < 1 ? 0u : 0x306u, times < 1 ? 0x300u : 1u); // (by what's there)
+                glColor4f(k, k, k, 1);
+                Sheet(0.9999);
+                times = times < 1 ? 1 : times / (1 + k);
+                if (times < 1.001)
+                    break;
+            }
+            glDepthFunc(0x201);
+            glDepthMask(1);
+            glDisable(0x0BE2);
         }
 
         static void Triangles(StudioModel.Texture t, float[] d, float[] colors)
@@ -248,6 +321,15 @@ namespace CsnzLauncher
             glTexParameteri(0x0DE1, 0x2800, 0x2601);
             glPixelStorei(0x0CF5, 1);
             glTexImage2D(0x0DE1, 0, 0x1908, w, h, 0, 0x1908, 0x1401, d);
+        }
+
+        public void Forget(StudioModel.Texture t)
+        {
+            if (t == null || t.Id == 0)
+                return;
+            if (gl != IntPtr.Zero && wglMakeCurrent(dc, gl))
+                glDeleteTextures(1, new[] { t.Id });
+            t.Id = 0;
         }
 
         // a model that isn't going to be seen again: its pictures out of the graphics card
@@ -302,6 +384,9 @@ namespace CsnzLauncher
         [DllImport(Gl)] static extern void glDepthMask(byte on);
         [DllImport(Gl)] static extern void glMatrixMode(uint mode);
         [DllImport(Gl)] static extern void glLoadMatrixd(double[] m);
+        [DllImport(Gl)] static extern void glLoadIdentity();
+        [DllImport(Gl)] static extern void glTexCoord2d(double s, double t);
+        [DllImport(Gl)] static extern void glDepthFunc(uint f);
         [DllImport(Gl)] static extern void glLineWidth(float w);
         [DllImport(Gl)] static extern void glColor4f(float r, float g, float b, float a);
         [DllImport(Gl)] static extern void glBegin(uint what);

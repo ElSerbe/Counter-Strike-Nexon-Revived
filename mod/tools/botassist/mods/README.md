@@ -43,6 +43,25 @@ Any of them can have these too, none needed:
 
 A weapon only needs its first-person model (`viewModel`). From it, the launcher makes the ones that are missing: in the hands of whoever carries it (`playerModel`), on the ground (`worldModel`), and on the character of the lobby and the inventory. It also marks the muzzle where the model doesn't, so the flash of the shots shows. Your files aren't touched, and a `playerModel`, `worldModel` or `icon` of your own always goes first. (It needs a model of Counter-Strike 1.6, version 10.)
 
+### Pictures
+
+The launcher takes them of your model when the mod has none, so a new weapon or character looks like itself everywhere. To choose how they look, open the mod with **Edit details**, choose the weapon, character, accessory or pet and press **Take pictures...** The model is in front of the camera: drag it to turn it, move it with the right button, change its size with the wheel. There's a tab for each picture, and it shows how it will look in the game. For a character you also choose the pose, the weapon in its hands and what's behind it. **Take this picture** saves the one you see and **Take them all** the rest too, in the mod's `icons` folder.
+
+A picture made with any other program works the same. These are the settings, in `mod.json`:
+
+| Setting | Of | Where it's seen | Size |
+| --- | --- | --- | --- |
+| `"icon"` | everything | the inventory, the shop and the buy menu | 235 x 81 (62 x 81 for a grenade or a pet that shoots) |
+| `"hudIcon"` | weapons | the match, in the list of the weapons you carry | 170 x 45 |
+| `"killIcon"` | weapons | the match, between two names when it kills | 48 x 16 |
+| `"classPicture"` | characters | the menu that chooses the class in a match | 256 x 196 |
+| `"portrait"` | characters | the match, next to your health | 99 x 116 |
+
+- A bigger picture with the same shape is best: the launcher makes it smaller.
+- `hudIcon` and `killIcon` need a transparent background (`.png`), or a plain one. The game draws them in one colour, so the launcher takes the colours out and adds the lit version of the weapon in hand.
+- `"hudText"`: the word under the weapon in the match, up to 17 letters. Without it, PRIMARY, SECONDARY, MELEE or GRENADE.
+- In somebody else's match, other players see the pictures of the weapons whose `playerModel` is the mod's own.
+
 An accessory that uses one of the game's own costume models is put on by the game itself, where the game wears it. `"native": false` places it with `offset` instead.
 
 An item's number comes from its `id`, so keep the `id` when you update the mod. Every id ends in `_m` and every name in `(Mod)` in the game, so nobody takes a mod's M4A1 for the game's: what's missing is added by itself, and you can leave it out when you type an id. With the mod off, its items leave the inventory; they come back with it.
