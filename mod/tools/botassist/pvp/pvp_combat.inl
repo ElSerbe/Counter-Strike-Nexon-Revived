@@ -524,6 +524,8 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
     }
 
     PvpUpdateMoodAndSupply(bot, st, b, v, ps, team, eye, known, tier, now, dt);
+    if (target)
+        HintFought(bot, Origin(target), now); // nav_hints.inl
 
     if ((buttons & PVP_IN_USE) || !PvpGunInHand(bot))
     {
@@ -601,10 +603,11 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
         view.about = nullptr;
         int role = 0;
         bool holdAim = false, holdDuck = false, walkQuiet = false;
-        float holdYaw = 0.0f;
+        float holdYaw = 0.0f, holdPitch = 0.0f;
+        bool held = HintHas(bot); // a place a player wants held (nav_hints.inl): before the round's roles
         g_pvpCarefulTeam = (ps.caution >= 0.55f && (team == 1 || team == 2)) ? team : 0;
         g_pvpDeathAvoidCounted = false;
-        bool usedRole = PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw,
+        bool usedRole = !held && PvpRoundRole(bot, st, b, ps, team, Origin(bot), now, aim[1], fwd, side, role, holdAim, holdYaw,
                                      holdDuck, walkQuiet);
         g_pvpCarefulTeam = 0;
         if (!usedRole)
@@ -613,7 +616,15 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             WtMove wt;
             V3 look;
             bool looking = false;
-            if (WtOn() && GameMode() != 10 && WtPost(bot, st, Origin(bot), eye, team, now, wt, look, looking))
+            if (held && HintPost(bot, st, Origin(bot), eye, now, wt, look, looking))
+            {
+                usedRole = true;
+                holdDuck = wt.duck;
+                if (looking)
+                    holdAim = true, holdYaw = YawOf(look - eye), holdPitch = max(-80.0f, min(PitchOf(look - eye), 80.0f));
+                HintWalk(bot, st, Origin(bot), now, wt, aim[1], fwd, side, buttons);
+            }
+            else if (WtOn() && GameMode() != 10 && WtPost(bot, st, Origin(bot), eye, team, now, wt, look, looking))
             {
                 usedRole = true;
                 fwd = side = 0;
@@ -687,7 +698,7 @@ static bool PvpMixedCore(void* bot, BotState& st, unsigned char* v, float* aim, 
             float d = AngleDiff(holdYaw, aim[1]);
             float rate = 180.0f * dt;
             aim[1] = AngleDiff(aim[1] + (d > rate ? rate : d < -rate ? -rate : d), 0.0f);
-            aim[0] = 0.0f;
+            aim[0] = holdPitch;
             PvpApplyView(v, aim);
             st.driven = true;
         }

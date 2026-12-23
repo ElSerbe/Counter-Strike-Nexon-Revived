@@ -3,12 +3,14 @@
 //   .nav      the game's version 5 file: areas, hiding spots, approach areas, encounter paths, places
 //   .navtxt   the same areas as text (tools/botassist/gen_nav.py), with the lifts', trains' and teleports' "deck" and "ride" lines
 //   .rides    those lines alone, beside a .nav (nav_tools.inl LoadRides)
-//   .links    drawn links: points joined two by two (walk, jump, crouch, ladder, drop)
-//   .poi      points of interest: spots bots like, places they avoid
+//   .links    drawn links: points joined two by two (walk, jump, crouch, ladder, drop), and which way the map's ladders are taken
+//   .poi      points of interest: spots bots like, places they hold (defend, sniper), places they avoid
 "use strict";
 (function (root) {
   const { zAt, STEP, JUMP_HEIGHT, MAX_DROP } = root.NavGen;
   const CROUCH = 1, JUMP = 2, PRECISE = 4, NO_JUMP = 8;
+  const RISE_MAX = 80; // botassist's NAV_RISE_MAX
+  const FALL_LONG = 320; // about 25 of health
   const KINDS = ["walk", "jump", "crouch", "ladder", "drop"];
   const opposite = (d) => (d + 2) % 4;
   const sides = () => [new Set(), new Set(), new Set(), new Set()];
@@ -177,7 +179,7 @@
   }
 
   function readLinks(text) {
-    const points = [], links = [];
+    const points = [], links = [], ladderRules = [];
     for (const line of text.split(/\r?\n/)) {
       const t = line.trim().split(/\s+/);
       if (t[0] === "point" && t.length >= 4) points.push(t.slice(1, 4).map(Number));
@@ -185,22 +187,57 @@
         const sp = t.indexOf("speed");
         links.push({ a: +t[1], b: +t[2], kind: t[3], oneway: t.includes("oneway"), speed: sp > 0 ? +t[sp + 1] || 0 : 0 });
       }
+      if (t[0] === "ladder" && ["up", "down", "never"].includes(t[4])) ladderRules.push({ at: t.slice(1, 4).map(Number), way: t[4] });
     }
-    return { points, links: links.filter((k) => points[k.a] && points[k.b] && k.a !== k.b) };
+    return { points, links: links.filter((k) => points[k.a] && points[k.b] && k.a !== k.b), ladderRules };
   }
-  const writeLinks = (doc) => !doc.points.length ? "" : doc.points.map((p) => "point " + p.map((v) => v.toFixed(1)).join(" ")).concat(
-    doc.links.map((k) => `link ${k.a} ${k.b} ${k.kind}${k.oneway ? " oneway" : ""}${k.speed ? " speed " + Math.round(k.speed) : ""}`)).join("\n") + "\n";
+  const at1 = (p) => p.map((v) => v.toFixed(1)).join(" ");
+  const writeLinks = (doc) => [
+    ...doc.points.map((p) => "point " + at1(p)),
+    ...doc.links.map((k) => `link ${k.a} ${k.b} ${k.kind}${k.oneway ? " oneway" : ""}${k.speed ? " speed " + Math.round(k.speed) : ""}`),
+    ...(doc.ladderRules || []).map((r) => `ladder ${at1(r.at)} ${r.way}`),
+  ].map((l) => l + "\n").join("");
 
+  // the points: { kind, at, radius, name }, and for those bots hold (defend, sniper) also bots, team ("", "t", "ct"), look (degrees, or null)
+  // and crouch
+  const POINTS = ["spot", "defend", "sniper", "avoid"];
   function readPoi(text) {
     const out = [];
     for (const line of text.split(/\r?\n/)) {
-      const t = line.trim().split(/\s+/);
-      if (t[0] === "spot" && t.length >= 4) out.push({ avoid: false, at: t.slice(1, 4).map(Number), radius: 0, name: t[4] || "" });
-      if (t[0] === "avoid" && t.length >= 5) out.push({ avoid: true, at: t.slice(1, 4).map(Number), radius: +t[4], name: t[5] || "" });
+      const t = line.trim().split(/\s+/), kind = t[0], at = t.slice(1, 4).map(Number);
+      if (!POINTS.includes(kind) || t.length < 4 || at.some(isNaN)) continue;
+      if (kind === "spot") out.push({ kind, at, radius: 0, name: t[4] || "" });
+      else if (kind === "avoid") {
+        if (t.length >= 5) out.push({ kind, at, radius: +t[4], name: t[5] || "" });
+      } else {
+        const p = { kind, at, radius: kind === "sniper" ? 64 : 160, bots: kind === "sniper" ? 1 : 2, team: "", look: null, crouch: false, name: "" };
+        for (let i = 4; i < t.length; i++) {
+          if (t[i] === "crouch") { p.crouch = true; continue; }
+          const v = t[++i];
+          if (v === undefined) break;
+          if (t[i - 1] === "radius") p.radius = clamp(+v || 160, 32, 1024);
+          if (t[i - 1] === "bots") p.bots = clamp(Math.round(+v) || 1, 1, 16);
+          if (t[i - 1] === "team") p.team = v === "t" || v === "ct" ? v : "";
+          if (t[i - 1] === "look") p.look = +v || 0;
+          if (t[i - 1] === "name") p.name = v;
+        }
+        out.push(p);
+      }
     }
     return out;
   }
-  const writePoi = (doc) => doc.pois.map((p) => [p.avoid ? "avoid" : "spot", ...p.at.map((v) => v.toFixed(1)), ...(p.avoid ? [p.radius.toFixed(1)] : []), p.name.replace(/\s+/g, "_").slice(0, 60)].join(" ").trim() + "\n").join("");
+  const writePoi = (doc) => doc.pois.map((p) => {
+    const name = p.name.replace(/\s+/g, "_").slice(0, 60), out = [p.kind, at1(p.at)];
+    if (p.kind === "spot" || p.kind === "avoid") out.push(...(p.kind === "avoid" ? [p.radius.toFixed(1)] : []), name);
+    else {
+      out.push("radius " + Math.round(p.radius), "bots " + p.bots);
+      if (p.team) out.push("team " + p.team);
+      if (p.look !== null) out.push("look " + Math.round(p.look));
+      if (p.crouch) out.push("crouch");
+      if (name) out.push("name " + name);
+    }
+    return out.join(" ") + "\n";
+  }).join("");
 
   // ---------------------------------------------------------------- the document
   class Doc {
@@ -214,6 +251,7 @@
       this.points = [];
       this.links = [];
       this.pois = [];
+      this.ladderRules = []; // the ladders with a way of the player's: { at (the middle), way: "up" | "down" | "never" }
       this.undoList = [];
       this.redoList = [];
       this.op = null;
@@ -230,7 +268,7 @@
 
     // a change: fn edits through touch / add / remove / set; undone as one
     edit(name, fn) {
-      const lists = ["decks", "rides", "points", "links", "pois", "places"];
+      const lists = ["decks", "rides", "points", "links", "pois", "places", "ladderRules"];
       const before = Object.fromEntries(lists.map((k) => [k, this[k]]));
       this.op = { name, areas: new Map(), lists: before };
       let out;
@@ -558,29 +596,92 @@
     }
 
     // ---------------------------------------------------------------- ways and checks
+    // what the bots make of the map's ladders (BuildLadders and ladder_rules.inl do the same when the map loads) -> [{ ladder, at, height,
+    //   bottom, top   the ids of the areas at its foot and its top (or a drawn point's, "p3"), null: no mesh there
+    //   works, alone  alone: a small area at its top, and it leads nowhere else
+    //   level         its foot and its top are on about the same floor: nothing to climb
+    //   way           "both", or the only way the player lets it be taken: "up", "down", "never"
+    //   over          the Ladders drawn over it, by number: not needed }]
+    ladderStates(ladders) {
+      const out = [], under = this.points.map((p) => this.areaAt(p[0], p[1], p[2], 24, 24));
+      const away = (l, p) => Math.hypot(Math.max(l.lo[0] - p[0], p[0] - l.hi[0], 0), Math.max(l.lo[1] - p[1], p[1] - l.hi[1], 0));
+      // a drawn end on the ladder's own floor, on the one beside it, or in the strip by the wall the mesh leaves out
+      const same = (a, b, p) => a === b || (a && b && this.isLinked(a, b) && this.isLinked(b, a)) ||
+        (!a && b && Math.hypot(Math.max(b.x0 - p[0], p[0] - b.x1, 0), Math.max(b.y0 - p[1], p[1] - b.y1, 0)) < 48 && Math.abs(zAt(b, clamp(p[0], b.x0, b.x1), clamp(p[1], b.y0, b.y1)) - p[2]) < 24);
+      for (const l of ladders || []) {
+        const height = l.hi[2] - l.lo[2], at = [0, 1, 2].map((k) => (l.lo[k] + l.hi[k]) / 2);
+        if (height < 48) continue;
+        let bottom = null, top = null, bb = 1e9, bt = 1e9;
+        for (const a of this.near(l.lo[0] - 64, l.lo[1] - 64, l.hi[0] + 64, l.hi[1] + 64)) {
+          const gap = Math.hypot(Math.max(a.x0 - l.hi[0], l.lo[0] - a.x1, 0), Math.max(a.y0 - l.hi[1], l.lo[1] - a.y1, 0));
+          if (gap > 64) continue;
+          const z = zAt(a, clamp(at[0], a.x0, a.x1), clamp(at[1], a.y0, a.y1)), lone = a.adj.every((s) => !s.size) ? 48 : 0;
+          const db = gap + Math.abs(z - l.lo[2]) + lone, dt = gap + Math.abs(z - l.hi[2]) + lone;
+          if (Math.abs(z - l.lo[2]) < 40 && db < bb) { bb = db; bottom = a; }
+          if (z > l.hi[2] - 72 && z < l.hi[2] + 24 && dt < bt) { bt = dt; top = a; }
+        }
+        // the two floors about level: there's nothing to climb
+        const mid = (a) => zAt(a, clamp(at[0], a.x0, a.x1), clamp(at[1], a.y0, a.y1)), level = !!bottom && !!top && bottom !== top && mid(top) - mid(bottom) < 40;
+        if (level) bottom = top = null;
+        const rule = this.ladderRules.find((r) => Math.hypot(r.at[0] - at[0], r.at[1] - at[1], r.at[2] - at[2]) < 40);
+        const n = { ladder: l, at, height, bottom: bottom && bottom.id, top: top && top !== bottom ? top.id : null, way: rule ? rule.way : "both", level, over: [] };
+        this.links.forEach((k, i) => {
+          if (k.kind !== "ladder") return;
+          const [lo, hi] = this.points[k.a][2] <= this.points[k.b][2] ? [k.a, k.b] : [k.b, k.a], p = this.points[lo], q = this.points[hi];
+          if (away(l, p) > 96 || away(l, q) > 96 || Math.abs(p[2] - l.lo[2]) > 64 || q[2] < l.hi[2] - 96 || q[2] > l.hi[2] + 48) return;
+          if (n.bottom === null || n.top === null) {
+            if (q[2] - p[2] < 40) return;
+            n.bottom = under[lo] ? under[lo].id : "p" + lo;
+            n.top = under[hi] ? under[hi].id : "p" + hi;
+            n.drawn = true;
+          } else if (n.drawn || !same(under[lo], bottom, p) || !same(under[hi], top, q)) return;
+          n.over.push(i);
+          if (k.oneway && n.way === "both") n.way = lo === k.a ? "up" : "down";
+        });
+        n.works = n.bottom !== null && n.top !== null && n.way !== "never";
+        const t = this.areas.get(n.top);
+        n.alone = !!t && (t.x1 - t.x0) * (t.y1 - t.y0) < 6400 && t.adj.every((s) => !s.size) && !this.links.some((k, i) => !n.over.includes(i) && (under[k.a] === t || under[k.b] === t));
+        out.push(n);
+      }
+      return out;
+    }
+    // floor to stand on at a ladder's foot or its top, on the ladder's own side of the walls: [x, y, z] or null
+    ladderFloor(l, top, phys) {
+      const tries = [];
+      for (let x = l.lo[0] - 56; x <= l.hi[0] + 56; x += 8)
+        for (let y = l.lo[1] - 56; y <= l.hi[1] + 56; y += 8) {
+          const nx = clamp(x, l.lo[0], l.hi[0]), ny = clamp(y, l.lo[1], l.hi[1]), d = Math.hypot(x - nx, y - ny);
+          if (d >= 8 && d <= 60) tries.push([Math.abs(d - 28), x, y, nx, ny]);
+        }
+      for (const [, x, y, nx, ny] of tries.sort((a, b) => a[0] - b[0])) {
+        const z = phys.floor(x, y, top ? l.hi[2] + 24 : l.lo[2] + 24);
+        if (z === null || (top ? z <= l.hi[2] - 72 || z >= l.hi[2] + 24 || z < l.lo[2] + 48 : Math.abs(z - l.lo[2]) >= 40)) continue;
+        // nothing between them, at the height bots get on or off (a railing is stepped over)
+        const h = top ? Math.max(z + 40, l.hi[2] + 4) : z + 40, t = phys.col.trace(0, x, y, h, nx, ny, h);
+        if (!t.startsolid && t.fraction >= 0.9) return [x, y, z];
+      }
+      return null;
+    }
+    setLadderWay(at, way) {
+      this.ladderRules = this.ladderRules.filter((r) => Math.hypot(r.at[0] - at[0], r.at[1] - at[1], r.at[2] - at[2]) >= 40).concat(way === "both" ? [] : [{ at, way }]);
+    }
     // the ways botassist adds when the map loads: ladders (BuildLadders), drawn links, lifts and teleports -> [from, to, why]
     extraWays(ladders) {
       const out = [];
       for (const r of this.rides) if (this.areas.has(r.from) && this.areas.has(r.to)) out.push([r.from, r.to, ["lift", "train", "teleport"][r.kind] || "ride"]);
       const under = this.points.map((p) => this.areaAt(p[0], p[1], p[2], 24, 24));
       // a point off the mesh joins what its links reach
-      this.links.forEach((k) => {
+      const over = this.ladderStates(ladders).flatMap((n) => n.over);
+      this.links.forEach((k, i) => {
+        if (over.includes(i)) return; // drawn over one of the map's ladders: that one goes
         const a = under[k.a] ? under[k.a].id : "p" + k.a, b = under[k.b] ? under[k.b].id : "p" + k.b;
         out.push([a, b, k.kind]);
         if (!k.oneway) out.push([b, a, k.kind]);
       });
-      for (const l of ladders || []) {
-        if (l.hi[2] - l.lo[2] < 48) continue;
-        let bottom = null, top = null, bb = 1e9, bt = 1e9;
-        for (const a of this.near(l.lo[0] - 64, l.lo[1] - 64, l.hi[0] + 64, l.hi[1] + 64)) {
-          const gap = Math.hypot(Math.max(a.x0 - l.hi[0], l.lo[0] - a.x1, 0), Math.max(a.y0 - l.hi[1], l.lo[1] - a.y1, 0));
-          if (gap > 64) continue;
-          const z = zAt(a, clamp((l.lo[0] + l.hi[0]) / 2, a.x0, a.x1), clamp((l.lo[1] + l.hi[1]) / 2, a.y0, a.y1)), lone = a.adj.every((s) => !s.size) ? 48 : 0;
-          const db = gap + Math.abs(z - l.lo[2]) + lone, dt = gap + Math.abs(z - l.hi[2]) + lone;
-          if (Math.abs(z - l.lo[2]) < 40 && db < bb) { bb = db; bottom = a; }
-          if (z > l.hi[2] - 72 && z < l.hi[2] + 24 && dt < bt) { bt = dt; top = a; }
-        }
-        if (bottom && top && bottom !== top) out.push([bottom.id, top.id, "ladder"], [top.id, bottom.id, "ladder"]);
+      for (const n of this.ladderStates(ladders)) {
+        if (!n.works) continue;
+        if (n.way !== "down") out.push([n.bottom, n.top, "ladder"]);
+        if (n.way !== "up") out.push([n.top, n.bottom, "ladder"]);
       }
       return out;
     }
@@ -665,6 +766,31 @@
       }
       return null;
     }
+    // how much higher b's floor is than a's where they meet (stairs: no more than a step)
+    rise(a, b) {
+      const edge = this.border(a, b, 32);
+      if (edge) return Math.min(...edge.samples.map(([p, q]) => zAt(b, q[0], q[1]) - zAt(a, p[0], p[1])));
+      return Math.min(b.nw, b.ne, b.sw, b.se) - Math.max(a.nw, a.ne, a.sw, a.se);
+    }
+    // links up a wall, higher than anybody jumps -> [[from id, to id]]
+    steepLinks() {
+      const out = [];
+      for (const a of this.areas.values()) for (const s of a.adj) for (const i of s) if (this.areas.has(i) && this.rise(a, this.areas.get(i)) > RISE_MAX) out.push([a.id, i]);
+      return out;
+    }
+    // links down a fall that takes a good part of the health, or all of it, with no water below -> [[from id, to id]]
+    longFalls(phys) {
+      const out = [];
+      for (const a of this.areas.values())
+        for (const s of a.adj)
+          for (const i of s) {
+            const b = this.areas.get(i);
+            if (!b || -this.rise(a, b) <= FALL_LONG) continue;
+            const x = clamp((a.x0 + a.x1) / 2, b.x0, b.x1), y = clamp((a.y0 + a.y1) / 2, b.y0, b.y1);
+            if (phys.waterTop(x, y, zAt(b, x, y)) === null) out.push([a.id, i]);
+          }
+      return out;
+    }
     // the links nothing can take: something of the map stands along the whole edge -> [[from id, to id]]
     blockedLinks(phys) {
       const out = [];
@@ -689,5 +815,5 @@
     }
   }
 
-  root.NavMesh = { Doc, KINDS, CROUCH, JUMP, PRECISE, NO_JUMP, zAt, midOf, readNav, writeNav, readNavtxt, writeNavtxt, readRides, writeRides, readLinks, writeLinks, readPoi, writePoi };
+  root.NavMesh = { Doc, KINDS, RISE_MAX, POINTS, CROUCH, JUMP, PRECISE, NO_JUMP, zAt, midOf, readNav, writeNav, readNavtxt, writeNavtxt, readRides, writeRides, readLinks, writeLinks, readPoi, writePoi };
 })(typeof self !== "undefined" ? self : globalThis);

@@ -20,8 +20,8 @@ const pack = JSON.parse(fs.readFileSync(args[0], "utf8")), map = String(pack.map
 if (pack.format !== "csnz-navpack" || !/^[\w-]+$/.test(map)) throw new Error("not a .navpack");
 const file = fs.readFileSync(args[1]), bsp = new globalThis.NavBsp.Bsp(whole(file));
 if (file.length !== pack.bspSize) throw new Error(`made for another version of the map (${pack.bspSize} bytes, this one has ${file.length})`);
-const nav = M.readNav(whole(Buffer.from(pack.nav, "base64"))), A = nav.areas, { points, links } = M.readLinks(pack.links || "");
-const doc = { map, bspSize: pack.bspSize, areas: new Map(A.map((a) => [a.id, a])), decks: [], rides: [], points, links, pois: M.readPoi(pack.poi || "") };
+const nav = M.readNav(whole(Buffer.from(pack.nav, "base64"))), A = nav.areas, { points, links, ladderRules } = M.readLinks(pack.links || "");
+const doc = { map, bspSize: pack.bspSize, areas: new Map(A.map((a) => [a.id, a])), decks: [], rides: [], points, links, ladderRules, pois: M.readPoi(pack.poi || "") };
 Object.assign(doc, M.readRides(pack.rides || ""));
 
 // the area under a point, as botassist finds it (BuildLinkAreas)
@@ -114,12 +114,12 @@ const head = `; ${map}: made with the navigation mesh editor${by ? " by " + by :
 let text = M.writeLinks(doc);
 if (added.length) {
   const L = text.split("\n"), mine = pack.links ? M.readLinks(pack.links).links.length : 0, p = added[0];
-  const pts = L.filter((l) => l.startsWith("point")), lk = L.filter((l) => l.startsWith("link"));
-  text = [...pts.slice(0, p), ...lk.slice(0, mine), "; added: ways up the mesh lacked, found on the map's floor", ...pts.slice(p), ...lk.slice(mine), ""].join("\n");
+  const pts = L.filter((l) => l.startsWith("point")), lk = L.filter((l) => l.startsWith("link")), rules = L.filter((l) => l.startsWith("ladder"));
+  text = [...pts.slice(0, p), ...lk.slice(0, mine), "; added: ways up the mesh lacked, found on the map's floor", ...pts.slice(p), ...lk.slice(mine), ...rules, ""].join("\n");
 }
 fs.writeFileSync(path.join(out, map + ".navtxt"), M.writeNavtxt(doc).replace(/^#.*\n/, head.replace(";", "#") + "\n"));
-if (points.length) fs.writeFileSync(path.join(out, map + ".links"), head + "\n" + text);
+if (points.length || ladderRules.length) fs.writeFileSync(path.join(out, map + ".links"), head + "\n" + text);
 const spots = path.join(out, map + ".spots"), hold = [];
-for (const p of doc.pois) if (!p.avoid && hold.every((h) => Math.hypot(h[0] - p.at[0], h[1] - p.at[1]) > 100 || Math.abs(h[2] - p.at[2]) > 60)) hold.push(p.at);
+for (const p of doc.pois) if ((p.kind === "spot" || p.kind === "defend") && hold.every((h) => Math.hypot(h[0] - p.at[0], h[1] - p.at[1]) > 100 || Math.abs(h[2] - p.at[2]) > 60)) hold.push(p.at);
 if (hold.length && !fs.existsSync(spots)) fs.writeFileSync(spots, head + "\n" + hold.map((h) => `hold ${h.map((v) => v.toFixed(1)).join(" ")} 60\n`).join(""));
 console.log(`${map}: ${A.length} areas, ${A.reduce((n, a) => n + a.spots.length, 0)} hiding spots, ${links.length} links (${added.length} ways added: ${before} areas out of reach -> ${A.length - reach.size}), ${hold.length} places to hold, ${flat} jump marks on flat floor taken off`);

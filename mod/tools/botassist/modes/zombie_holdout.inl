@@ -31,6 +31,7 @@ struct HoldSpot
     int area;
     std::vector<V3> stand; // places around it to stand on
     std::vector<char> bad; // the ones nobody gets to (HoldSpotBad)
+    int want = 0; // a player's Defend point (nav_hints.inl): that many bots, before the other spots are filled
 };
 struct HoldBot
 {
@@ -178,6 +179,27 @@ static void HoldPickSpots()
         }
     }
     std::sort(cands.begin(), cands.end(), [](const Cand& x, const Cand& y) { return x.score > y.score; });
+    // the Defend points a player put on the map (the navigation mesh editor, poi_add defend; 2026-12-23) come first, also
+    // where only a ladder leads (the roof of cs_assault isn't in the mesh's main part)
+    for (const Poi& p : g_pois)
+    {
+        if (p.kind != POI_DEFEND || (int)g_holdSpots.size() >= HOLD_SPOTS)
+            continue;
+        int area = AreaAt(p.pos + V3{ 0, 0, 36 });
+        std::vector<V3> way;
+        if (area < 0 || g_holdMain.empty() || !FindPath(g_nav.areas[g_holdMain[g_holdMain.size() / 2]].center + V3{ 0, 0, 36 }, p.pos + V3{ 0, 0, 36 }, way))
+        {
+            Log("holdout: no way to the point to defend at (%.0f %.0f %.0f): not used", p.pos.x, p.pos.y, p.pos.z);
+            continue;
+        }
+        HoldSpot s;
+        s.at = p.pos;
+        s.area = area;
+        s.stand = HintPlaces(p, (std::min)(p.radius, HOLD_RADIUS), (std::max)(p.bots, 2));
+        s.bad.assign(s.stand.size(), 0);
+        s.want = p.bots;
+        g_holdSpots.push_back(s);
+    }
     for (const Cand& c : cands)
     {
         V3 at = g_nav.areas[c.area].center;
@@ -238,6 +260,13 @@ static int HoldSpotsInUse()
         humans += !pl.zombie;
     int k = (humans + HOLD_GROUP - 1) / HOLD_GROUP;
     k = (std::max)(2, (std::min)(6, k));
+    // a player's points: all of them, and the map's own spots for the humans they leave over
+    int wanted = 0, points = 0;
+    for (auto& s : g_holdSpots)
+        if (s.want)
+            points++, wanted += s.want;
+    if (points)
+        k = points + (humans > wanted ? (std::min)(6, (humans - wanted + HOLD_GROUP - 1) / HOLD_GROUP) : 0);
     if (!g_roomOpts.groups)
         k = 1; // the room's option: no groups, every human bot holds the best spot
     return (std::min)(k, (int)g_holdSpots.size());
@@ -289,6 +318,8 @@ static void HoldAssign(void* bot, HoldBot& h, bool join, int avoid = -1)
     {
         float cost = join ? -1000.0f * count[i] + Len2D(g_holdSpots[i].at - me) * 0.1f // the biggest group left
                           : Len2D(g_holdSpots[i].at - me) + (count[i] >= cap ? 4000.0f * (count[i] - cap + 1) : 0.0f);
+        if (g_holdSpots[i].want && !join)
+            cost += count[i] < g_holdSpots[i].want ? -20000.0f : 8000.0f; // a player's point: filled first, and no further
         if (HoldSpotBad(g_holdSpots[i]))
             cost += 100000.0f;
         if ((join && (count[i] == 0 || i == h.spot)) || i == avoid)
@@ -485,7 +516,7 @@ static bool HoldoutMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
     if (now >= h.nextCheck)
     {
         h.nextCheck = now + 3.0f;
-        if (HoldoutAtSpot(bot) && HoldMembers(bot)[h.spot] == 0)
+        if (!g_holdSpots[h.spot].want && HoldoutAtSpot(bot) && HoldMembers(bot)[h.spot] == 0)
             HoldAssign(bot, h, true); // its group is gone
     }
     if (h.spot < 0)

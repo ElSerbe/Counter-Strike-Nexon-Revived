@@ -52,9 +52,9 @@
         </dl>
         <h3>Editing</h3>
         <dl>
-          <dt>1 to 8</dt><dd>The tools</dd>
+          <dt>1 to 9</dt><dd>The tools</dd>
           <dt>Shift + click, Shift + drag</dt><dd>Select several areas</dd>
-          <dt>Delete</dt><dd>Delete what's selected</dd>
+          <dt>Delete</dt><dd>Delete what's selected, or the point picked</dd>
           <dt>Ctrl+Z, Ctrl+Y, Ctrl+S</dt><dd>Undo, redo, save</dd>
         </dl>
       </div>
@@ -65,10 +65,20 @@
         <ol>
           <li>Press <b>Generate</b> to make the whole mesh again, or use <b>Fill</b> and click the floor that has none.</li>
           <li>Press <b>Check</b>: it lists the parts nothing joins, the links that go through walls and where the bots got stuck.</li>
-          <li>Join separate parts with <b>Jumps</b>: a jump, a drop, a ladder.</li>
+          <li>Join separate parts with <b>Jumps</b>: a jump, a drop, a crawl.</li>
           <li>Try it with <b>Route</b>: click the start and the end.</li>
           <li><b>Save</b>. Bots in a running match use it at once; the game's own zombies and bots, from the next match.</li>
         </ol>
+        <h3>Ladders</h3>
+        <p>Bots climb the map's ladders by themselves. All a ladder needs is mesh at its foot and at its top, within 64 units, and the mesh at its top joined to the floor bots should go on to. <b>Ladders</b> lists them, says what's wrong with each, and <b>Fix it</b> adds the mesh that's missing. You can also have one taken only up, only down, or never. Don't join the ground to a roof with <b>Connect</b>: that's a wall to them.</p>
+        <h3>Points for the bots</h3>
+        <p><b>Points</b> tell bots what to do somewhere. Click the floor to put one, and drag to say where they look.</p>
+        <dl>
+          <dt>Defend</dt><dd>As many bots as you say go there and hold it. In the zombie modes, the humans do</dd>
+          <dt>Sniper's post</dt><dd>A bot that carries a sniper rifle waits there</dd>
+          <dt>Like</dt><dd>Bots that walk around come by</dd>
+          <dt>Avoid</dt><dd>Their paths go around it when they can</dd>
+        </dl>
         <h3>Studio maps</h3>
         <p><b>To Studio</b> turns the open map into blocks, at the game's size, and adds it to the sample maps you can start a new Studio map from. Walls, floors and stairs come through; doors, glass, ladders, water, lights and models don't.</p>
         <p>The maps you build in Studio have no mesh until you make one here: open the map from the first screen, press <b>Generate</b> and <b>Save</b>. Save the map in Studio first, and generate again after you change its blocks. Doors, pistons and portals show by name. The mesh goes through doors, as if open, and <b>Generate</b> adds a teleport from each portal to the one it's linked to. A piston counts as a solid block where the map has it: where one opens or closes the way, fix it with <b>Jumps</b> or by deleting areas.</p>

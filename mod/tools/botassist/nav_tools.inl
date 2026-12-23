@@ -13,6 +13,7 @@
 // Points of interest are botassist's own, Bin\botassist_nav\<map>.poi, one per line: "spot x y z name" or "avoid x y z radius name" (z on the floor).
 //   spot: where the bots like to be (PickSpot: standing around the leader and leaving a hazard; the routes of Gun Deathmatch and the modes built on it).
 //   avoid: a place the paths go around when they can (FindPath, shortcuts, PickSpot).
+//   defend and sniper (nav_hints.inl): places some of the bots hold. "defend x y z [radius n] [bots n] [team ct|t] [look yaw] [crouch] [name n]".
 static const DWORD MP_SAVE_NAV = 0x1132c4c0, MP_START_LEARN = 0x11305230, MP_CCSBOT_SPAWN = 0x113041d0, MP_NAV_ANALYZE_FLAG = 0x1218293e, MP_NAV_AREA_COUNT = 0x121836d4;
 static const int BOT_PROCESS_MODE = 0x5a50;
 static const float POI_AVOID_RADIUS = 128.0f, POI_AVOID_COST = 3000.0f, POI_SAME_FLOOR = 120.0f, POI_FIND_RADIUS = 256.0f, POI_SHOW_RADIUS = 2500.0f;
@@ -409,13 +410,23 @@ static void NavInstallSaveHook()
 }
 
 // ---------------------------------------------------------------- points of interest
+enum { POI_SPOT, POI_AVOID, POI_DEFEND, POI_SNIPER, POI_KINDS };
+static const char* const POI_NAMES[POI_KINDS] = { "spot", "avoid", "defend", "sniper" };
+static const float POI_DEFEND_RADIUS = 160.0f, POI_SNIPER_RADIUS = 64.0f, POI_ANYWHERE = 1000.0f;
+static const int POI_BOTS_MAX = 16;
 struct Poi
 {
     bool avoid;
     V3 pos; // on the floor
     float radius;
     std::string name;
+    // (defend and sniper)
+    int kind;
+    int bots = 2, team = 0;     // how many hold it; 1 terrorists, 2 counter-terrorists, 0 either
+    float look = POI_ANYWHERE;  // the yaw they watch
+    bool crouch = false;
 };
+static int g_poiGen = 0; // up with each change (nav_hints.inl)
 static std::vector<Poi> g_pois;
 static std::vector<V3> g_poiSpots;
 static std::vector<float> g_poiAreaCost;
@@ -447,9 +458,10 @@ static void LearnedSpotsLoad(const std::string& map)
 
 static void PoiRebuild()
 {
+    g_poiGen++;
     g_poiSpots.clear();
     for (auto& p : g_pois)
-        if (!p.avoid)
+        if (p.kind == POI_SPOT)
             g_poiSpots.push_back(p.pos);
     for (auto& p : g_learnedSpots)
         if (!PoiAvoidAt(p))
@@ -472,6 +484,38 @@ static void PoiRebuild()
 
 static void LinksLoad(const std::string& map);
 
+// "defend x y z ..." or "sniper x y z ...": words in any order after the place, those of a later version skipped
+static bool PoiReadHeld(char* line, Poi& p)
+{
+    int n = 0;
+    if (sscanf(line, "%*s %f %f %f%n", &p.pos.x, &p.pos.y, &p.pos.z, &n) < 3)
+        return false;
+    p.radius = p.kind == POI_SNIPER ? POI_SNIPER_RADIUS : POI_DEFEND_RADIUS;
+    p.bots = p.kind == POI_SNIPER ? 1 : 2;
+    for (char* w = strtok(line + n, " \t\r\n"); w; w = strtok(nullptr, " \t\r\n"))
+    {
+        if (!strcmp(w, "crouch"))
+        {
+            p.crouch = true;
+            continue;
+        }
+        char* a = strtok(nullptr, " \t\r\n");
+        if (!a)
+            break;
+        if (!strcmp(w, "radius"))
+            p.radius = max(32.0f, min((float)atof(a), 1024.0f));
+        else if (!strcmp(w, "bots"))
+            p.bots = max(1, min(atoi(a), POI_BOTS_MAX));
+        else if (!strcmp(w, "team"))
+            p.team = !_stricmp(a, "t") ? 1 : !_stricmp(a, "ct") ? 2 : 0;
+        else if (!strcmp(w, "look"))
+            p.look = (float)atof(a);
+        else if (!strcmp(w, "name"))
+            p.name = a;
+    }
+    return true;
+}
+
 static void PoiLoad(const std::string& map)
 {
     LinksLoad(map);
@@ -487,7 +531,15 @@ static void PoiLoad(const std::string& map)
             name[0] = 0;
             if (sscanf(line, "%15s", kind) != 1)
                 continue;
-            p.avoid = !strcmp(kind, "avoid");
+            while (p.kind < POI_KINDS && strcmp(kind, POI_NAMES[p.kind]))
+                p.kind++;
+            if (p.kind == POI_DEFEND || p.kind == POI_SNIPER)
+            {
+                if (PoiReadHeld(line, p))
+                    g_pois.push_back(p);
+                continue;
+            }
+            p.avoid = p.kind == POI_AVOID;
             if (p.avoid ? sscanf(line, "%*s %f %f %f %f %63s", &p.pos.x, &p.pos.y, &p.pos.z, &p.radius, name) < 4
                         : strcmp(kind, "spot") || sscanf(line, "%*s %f %f %f %63s", &p.pos.x, &p.pos.y, &p.pos.z, name) < 3)
                 continue;
@@ -513,6 +565,17 @@ static bool PoiSave()
     for (auto& p : g_pois)
         if (p.avoid)
             fprintf(f, "avoid %.1f %.1f %.1f %.1f %s\n", p.pos.x, p.pos.y, p.pos.z, p.radius, p.name.c_str());
+        else if (p.kind != POI_SPOT)
+        {
+            fprintf(f, "%s %.1f %.1f %.1f radius %.0f bots %d", POI_NAMES[p.kind], p.pos.x, p.pos.y, p.pos.z, p.radius, p.bots);
+            if (p.team)
+                fprintf(f, " team %s", p.team == 1 ? "t" : "ct");
+            if (p.look < 360.5f)
+                fprintf(f, " look %.0f", p.look);
+            if (p.crouch)
+                fprintf(f, " crouch");
+            fprintf(f, p.name.empty() ? "\n" : " name %s\n", p.name.c_str());
+        }
         else
             fprintf(f, "spot %.1f %.1f %.1f %s\n", p.pos.x, p.pos.y, p.pos.z, p.name.c_str());
     fclose(f);
@@ -532,6 +595,42 @@ static bool PoiAvoidAt(V3 at)
 }
 static int PoiSpotCount() { return (int)g_poiSpots.size(); }
 static V3 PoiSpotAt(int i) { return g_poiSpots[i]; }
+
+static const float HINT_PLACE_GAP = 64.0f, HINT_FLOOR = 60.0f;
+// the places of a held point: the point itself, then others around it in its sight, on its floor, inside its radius
+static std::vector<V3> HintPlaces(const Poi& p, float radius, int most)
+{
+    std::vector<V3> out{ p.pos };
+    std::vector<V3> around;
+    TraceResult tr;
+    int own = AreaAt(p.pos + V3{ 0, 0, 36 });
+    bool low = own >= 0 && (g_nav.areas[own].attr & NAV_CROUCH); // a point in a duct: the rest of the duct too
+    for (size_t i = 0; i < g_nav.areas.size() && i < g_navBaseAreas; i++)
+    {
+        const NavArea& a = g_nav.areas[i];
+        if ((a.attr & NAV_JUMP) || ((a.attr & NAV_CROUCH) && !low) || NavAreaHurts((int)i) || AreaGap2D(a, p.pos, p.pos) > radius)
+            continue;
+        for (auto& xy : GridPoints(a.lo[0], a.lo[1], a.hi[0], a.hi[1], 32.0f, 20.0f))
+        {
+            V3 q{ xy.first, xy.second, AreaZ(a, xy.first, xy.second) };
+            if (Len2D(q - p.pos) <= radius && fabsf(q.z - p.pos.z) < HINT_FLOOR)
+                around.push_back(q);
+        }
+    }
+    std::sort(around.begin(), around.end(), [&](const V3& x, const V3& y) { return Len2D(x - p.pos) < Len2D(y - p.pos); });
+    for (const V3& q : around)
+    {
+        if ((int)out.size() >= most)
+            break;
+        bool apart = true;
+        for (const V3& o : out)
+            apart = apart && Len2D(o - q) >= HINT_PLACE_GAP;
+        float up = low ? 24.0f : 40.0f;
+        if (apart && Trace(p.pos + V3{ 0, 0, up }, q + V3{ 0, 0, up }, nullptr, 1, tr))
+            out.push_back(q);
+    }
+    return out;
+}
 
 // ---------------------------------------------------------------- console
 static void* NavToolsPlayer()
@@ -574,6 +673,7 @@ static void LinksLoad(const std::string& map)
 {
     g_linkPoints.clear();
     g_links.clear();
+    g_ladderRules.clear();
     g_linkLast = g_linkPrev = -1;
     LinksChanged();
     FILE* f = fopen(LinksFileOf(map).c_str(), "r");
@@ -595,9 +695,11 @@ static void LinksLoad(const std::string& map)
                 k.speed = (float)atof(sp + 7);
             g_links.push_back(k);
         }
+        else
+            LadderRuleRead(line);
     }
     fclose(f);
-    Log("%s: %d points, %d links", LinksFileOf(map).c_str(), (int)g_linkPoints.size(), (int)g_links.size());
+    Log("%s: %d points, %d links, %d ladders", LinksFileOf(map).c_str(), (int)g_linkPoints.size(), (int)g_links.size(), (int)g_ladderRules.size());
 }
 
 static bool LinksSave()
@@ -628,6 +730,8 @@ static bool LinksSave()
                 fprintf(f, " speed %.0f", k.speed);
             fprintf(f, "\n");
         }
+    for (auto& r : g_ladderRules)
+        fprintf(f, "ladder %.1f %.1f %.1f %s\n", r.at.x, r.at.y, r.at.z, LADDER_WAY_NAMES[r.way]);
     fclose(f);
     return true;
 }
@@ -844,8 +948,71 @@ static void CmdWpHelp()
     Con("                            (or link: guessed from the height)\n");
     Con("  wp_link [a b] [kind] [oneway]  joins two points (no numbers: the last two added)\n");
     Con("  wp_unlink [a b], wp_del [number] (none: the nearest), wp_list, wp_clear, wp_show\n");
+    Con("  wp_ladder                 the map's ladder nearest you: whether the bots can use it, and what's missing\n");
+    Con("  wp_ladder both|up|down|never  which way they may take it. The map's ladders need no link drawn over them\n");
     Con("A jump: the first point where the bot takes off, the second where it lands. A ladder: at its foot, then at the top.\n");
     Con("A point where the mesh has no floor (on a vehicle, a crate) works too: bots get there only through its links.\n");
+}
+
+// the map's ladder nearest the player: what the bots make of it, and (with a word) which way they may take it
+static void CmdWpLadder()
+{
+    void* e = NavToolsPlayer();
+    if (!e)
+        return;
+    BuildLadders();
+    V3 me = Origin(e);
+    int best = -1;
+    float bestD = 1e9f;
+    for (size_t i = 0; i < g_ladders.size(); i++)
+    {
+        const NavLadder& l = g_ladders[i];
+        V3 p{ max(l.lo.x, min(me.x, l.hi.x)), max(l.lo.y, min(me.y, l.hi.y)), max(l.lo.z, min(me.z, l.hi.z)) };
+        if (Len(p - me) < bestD)
+            bestD = Len(p - me), best = (int)i;
+    }
+    if (best < 0)
+    {
+        Con("This map has no ladders.\n");
+        return;
+    }
+    V3 mid = LadderMiddle(g_ladders[best]);
+    if (const char* a = g_CmdArgv(1))
+    {
+        int way = 0;
+        while (way < LADDER_WAYS && _stricmp(a, LADDER_WAY_NAMES[way]))
+            way++;
+        if (way == LADDER_WAYS)
+        {
+            if (*a)
+                Con("Usage: wp_ladder [both|up|down|never]\n");
+        }
+        else
+        {
+            for (size_t i = g_ladderRules.size(); i-- > 0;)
+                if (Len(g_ladderRules[i].at - mid) < LADDER_RULE_NEAR)
+                    g_ladderRules.erase(g_ladderRules.begin() + i);
+            if (way != LADDER_BOTH)
+            {
+                LadderRule r;
+                r.at = mid, r.way = way;
+                g_ladderRules.push_back(r);
+            }
+            if (!LinksSave())
+                return;
+            BuildLadders();
+        }
+    }
+    if (best >= (int)g_ladders.size())
+        return;
+    const NavLadder& l = g_ladders[best];
+    Con("Ladder %d, %.0f u from you, from height %.0f to %.0f: ", best, bestD, l.lo.z, l.hi.z);
+    if (l.bottom < 0)
+        Con("the bots can't use it. It needs mesh at its foot and at its top, within 64 u of it: Navigation mesh editor, Ladders.\n");
+    else
+        Con("%s. Foot (%.0f %.0f %.0f), top (%.0f %.0f %.0f).\n",
+            l.way == LADDER_NEVER ? "the bots may not use it" : l.way == LADDER_UP ? "only going up" : l.way == LADDER_DOWN ? "only going down" : "the bots use it both ways",
+            l.bottomPoint.x, l.bottomPoint.y, l.bottomPoint.z, l.topPoint.x, l.topPoint.y, l.topPoint.z);
 }
 
 static void CmdPoiAdd()
@@ -854,16 +1021,32 @@ static void CmdPoiAdd()
     if (!e)
         return;
     std::string kind = g_CmdArgv(1) ? g_CmdArgv(1) : "";
-    if (kind != "spot" && kind != "avoid")
+    int what = 0;
+    while (what < POI_KINDS && kind != POI_NAMES[what])
+        what++;
+    if (what == POI_KINDS)
     {
-        Con("Usage: poi_add spot [name] | poi_add avoid [radius] [name]\n");
+        Con("Usage: poi_add spot [name] | poi_add avoid [radius] [name] | poi_add defend [bots] [name] | poi_add sniper [name]\n");
         return;
     }
     Poi p{};
-    p.avoid = kind == "avoid";
-    p.pos = Origin(e) - V3{ 0, 0, 36 };
-    p.radius = POI_AVOID_RADIUS;
+    p.kind = what;
+    p.avoid = what == POI_AVOID;
+    bool ducking = (F<int>(Vars(e), EV_FLAGS) & 0x4000 /* FL_DUCKING */) != 0;
+    p.pos = FeetOf(e);
+    p.radius = what == POI_DEFEND ? POI_DEFEND_RADIUS : what == POI_SNIPER ? POI_SNIPER_RADIUS : POI_AVOID_RADIUS;
+    p.bots = what == POI_SNIPER ? 1 : 2;
+    if (what >= POI_DEFEND)
+    {
+        p.look = F<float>(Vars(e), EV_VANGLE + 4);
+        p.crouch = ducking;
+    }
     const char* a = g_CmdArgv(2);
+    if (what == POI_DEFEND && a && atoi(a) > 0)
+    {
+        p.bots = min(atoi(a), POI_BOTS_MAX);
+        a = g_CmdArgv(3);
+    }
     if (p.avoid && a && atof(a) > 0)
     {
         p.radius = (float)atof(a);
@@ -873,7 +1056,9 @@ static void CmdPoiAdd()
     g_pois.push_back(p);
     PoiRebuild();
     if (PoiSave())
-        Con("Point %d: %s at (%.0f %.0f %.0f)%s\n", (int)g_pois.size() - 1, kind.c_str(), p.pos.x, p.pos.y, p.pos.z, p.avoid ? ", paths go around it" : ", bots will come here");
+        Con("Point %d: %s at (%.0f %.0f %.0f)%s\n", (int)g_pois.size() - 1, kind.c_str(), p.pos.x, p.pos.y, p.pos.z,
+            p.avoid ? ", paths go around it" : what == POI_SPOT ? ", bots will come here" : what == POI_SNIPER ? ", a bot with a sniper rifle waits here, looking where you look" :
+            ", bots hold it, looking where you look");
 }
 
 static void CmdPoiDel()
@@ -915,7 +1100,7 @@ static void CmdPoiList()
     for (size_t i = 0; i < g_pois.size(); i++)
     {
         auto& p = g_pois[i];
-        Con("  %d %s (%.0f %.0f %.0f)%s %s, %.0f u from you\n", (int)i, p.avoid ? "avoid" : "spot", p.pos.x, p.pos.y, p.pos.z, p.avoid ? " radius" : "", p.name.c_str(), Len(p.pos - me));
+        Con("  %d %s (%.0f %.0f %.0f)%s %s, %.0f u from you\n", (int)i, POI_NAMES[p.kind], p.pos.x, p.pos.y, p.pos.z, p.avoid ? " radius" : "", p.name.c_str(), Len(p.pos - me));
     }
 }
 
@@ -932,7 +1117,7 @@ static void CmdPoiClear()
 static void CmdPoiShow()
 {
     g_poiShow = !g_poiShow;
-    Con("Points of interest %s: green = spot, red = avoid.\n", g_poiShow ? "shown" : "hidden");
+    Con("Points of interest %s: green = spot, red = avoid, blue = defend, purple = sniper.\n", g_poiShow ? "shown" : "hidden");
 }
 
 static void CmdNavGenerate()
@@ -1019,6 +1204,8 @@ static void CmdNavHelp()
     Con("Points of interest (at your feet):\n");
     Con("  poi_add spot [name]            a place bots like to stand\n");
     Con("  poi_add avoid [radius] [name]  a place their paths go around (radius 128)\n");
+    Con("  poi_add defend [bots] [name]   a place that many bots hold (2), watching where you look; crouched if you are\n");
+    Con("  poi_add sniper [name]          the same for one bot with a sniper rifle\n");
     Con("  poi_list, poi_del [number], poi_clear, poi_show (draws them)\n");
     Con("Drawn links, the ways the mesh lacks (jumps, ladders, crouches): wp_add, wp_link... wp_help tells them all\n");
     Con("Editing the mesh:\n");
@@ -1040,7 +1227,7 @@ static void NavAddCommands()
     static const struct { const char* name; void (*fn)(); } cmds[] = {
         { "poi_add", CmdPoiAdd }, { "poi_del", CmdPoiDel }, { "poi_list", CmdPoiList }, { "poi_clear", CmdPoiClear }, { "poi_show", CmdPoiShow },
         { "wp_add", CmdWpAdd }, { "wp_link", CmdWpLink }, { "wp_unlink", CmdWpUnlink }, { "wp_del", CmdWpDel }, { "wp_list", CmdWpList },
-        { "wp_clear", CmdWpClear }, { "wp_show", CmdWpShow }, { "wp_help", CmdWpHelp },
+        { "wp_clear", CmdWpClear }, { "wp_show", CmdWpShow }, { "wp_help", CmdWpHelp }, { "wp_ladder", CmdWpLadder },
         { "nav_generate", CmdNavGenerate }, { "nav_restore", CmdNavRestore }, { "nav_info", CmdNavInfo }, { "nav_binds", CmdNavBinds }, { "nav_help", CmdNavHelp } };
     void (*botCommand)() = (void (*)())(MP_BOT_COMMAND + g_mpDelta);
     bool have[sizeof(cmds) / sizeof(cmds[0])] = {};
@@ -1080,8 +1267,14 @@ static void PoiDraw()
             continue;
         if (!p.avoid)
         {
-            Beam(p.pos, p.pos + V3{ 0, 0, 72 }, 0, 255, 0, 11);
+            int r = p.kind == POI_SNIPER ? 200 : 0, g = p.kind == POI_SPOT ? 255 : p.kind == POI_DEFEND ? 120 : 0, b = p.kind == POI_SPOT ? 0 : 255;
+            Beam(p.pos, p.pos + V3{ 0, 0, 72 }, r, g, b, 11);
             beams++;
+            if (p.kind != POI_SPOT && p.look < 360.5f)
+            {
+                Beam(p.pos + V3{ 0, 0, 53 }, p.pos + V3{ 0, 0, 53 } + YawDir(p.look) * 96.0f, r, g, b, 11);
+                beams++;
+            }
             continue;
         }
         V3 last = p.pos + V3{ p.radius, 0, 8 };

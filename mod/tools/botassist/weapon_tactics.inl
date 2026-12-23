@@ -12,17 +12,6 @@
 // Used in: Original, Deathmatch, Team Deathmatch and their bot versions (0-7; WtStep here, and the advanced AI's footwork and
 // round roles), Gun Deathmatch and Super Soldier (GdmMove), Fight Yard (FyPlay, its own posts). Each of them as it was with
 // the option off. Not in the zombie and scenario modes, nor in Sudden Death (arenas of a room).
-enum WtKind
-{
-    WT_NONE, // no gun with rounds
-    WT_SHOTGUN,
-    WT_SMG,
-    WT_RIFLE,
-    WT_SNIPER,
-    WT_MG,
-    WT_PISTOL,
-    WT_KINDS
-};
 struct WtStyle
 {
     const char* name;
@@ -42,7 +31,6 @@ static const WtStyle WT_STYLE[WT_KINDS] = {
     { "pistol", 130, 550, { 1.2f, 2.0f }, { 0.3f, 0.6f }, { 0.5f, 1.0f }, { 0.3f, 0.6f }, 10 }
 };
 static const float WT_LEARNED = 220.0f; // a post where recorded players shot from: this much better
-static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
 static const int WT_ITEM_ID = 0xe4, WT_VT_SNIPER = 0x20c;
 
 struct WtBot

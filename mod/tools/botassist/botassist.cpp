@@ -1155,6 +1155,8 @@ static float NavBlockCost(int from, int to, float now)
     return LinkBlocked(g_navBlocked, from, to, now) ? NAV_BLOCK_COST : 0.0f;
 }
 
+// a link up a wall (areas joined by hand from the ground to a roof): the ladder, or any other way, first
+static const float NAV_RISE_MAX = 80.0f;
 static const float SAFE_DROP = 64.0f, HURT_DROP_MAX = 400.0f, DROP_COST = 4.0f;
 struct HurtZone
 {
@@ -1392,6 +1394,7 @@ struct NavLadder
     V3 bottomPoint{}, topPoint{};
     int fails = 0; // climbs up in a row that ended back down (LadderClimbEnd)
     int face = 0;  // the side of its thin axis a body fits on halfway up (1, -1), when it's only one (LadderFace)
+    int way = 0;   // LADDER_BOTH, or the only way the player lets it be taken (ladder_rules.inl)
 };
 static std::vector<NavLadder> g_ladders;
 
@@ -1448,6 +1451,7 @@ struct NavLink
     int fails = 0;       // jumps along it that fell short (NavTraverse): from LINK_JUMP_FAILS on, the other ways first
     bool off = false;    // not taken now (a way over a floor that came back)
     bool made = false;   // botassist's own (gone_floors.inl): never saved
+    int over = -1;       // a ladder drawn over one of the map's: that one is taken instead (ladder_rules.inl)
 };
 static const int LINK_JUMP_FAILS = 2;
 static std::vector<NavLinkPoint> g_linkPoints;
@@ -1569,6 +1573,8 @@ static void BuildLinkAreas()
 #include "ladder_exits.inl"
 // floors that go (a bridge that breaks under the first player, a floor that falls): no way over them, a jump across or a drop
 #include "gone_floors.inl"
+// the player's word on the ladders: which way each is taken, and the ones drawn over them
+#include "ladder_rules.inl"
 
 // one entry per func_ladder of the map, in the map's order (FindPath's flags point into it), linked or not; a ladder whose top
 // has no floor yet is looked at again every 20 s (built later)
@@ -1650,6 +1656,7 @@ static void BuildLadders()
         l.face = LadderFace(l);
     });
     BuildLinkAreas();
+    LadderRulesApply();
     BuildLadderExits();
     g_navGen++; // the areas after the mesh's were made again
     int linked = 0;
@@ -1770,7 +1777,8 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                     continue;
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
-                          (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
+                          (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX ? NAV_BLOCK_COST : 0.0f) +
+                          NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                           PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
                 {
@@ -1807,7 +1815,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 const NavLinkPoint& p = g_linkPoints[back ? k.b : k.a];
                 const NavLinkPoint& q = g_linkPoints[back ? k.a : k.b];
                 int nb = q.area;
-                if (k.off || p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
+                if (k.off || k.over >= 0 || p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                     continue;
                 float c = cost[cur] + Len(q.pos - p.pos) + (k.cost > 0 ? k.cost : 16.0f) + NavAvoidCost(nb, pathNow) +
                           PoiAreaCost(nb) + PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow) +
@@ -1828,7 +1836,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             if (l.bottom < 0)
                 continue;
             int nb = l.bottom == cur ? l.top : l.top == cur ? l.bottom : -1;
-            if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
+            if (nb < 0 || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb) || !LadderGoes(l, nb == l.top))
                 continue;
             float c = cost[cur] + Len(l.topPoint - l.bottomPoint) * 1.5f + 64.0f + LadderFailCost(l) + LadderQueueCost((int)li, from, pathNow) + NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                       PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
@@ -7208,6 +7216,17 @@ static void CommandFile()
 
 #include "modes/zombie_escape.inl"
 
+enum WtKind // weapon_tactics.inl
+{
+    WT_NONE, // no gun with rounds
+    WT_SHOTGUN,
+    WT_SMG,
+    WT_RIFLE,
+    WT_SNIPER,
+    WT_MG,
+    WT_PISTOL,
+    WT_KINDS
+};
 struct WtMove // weapon_tactics.inl (bots that fight by their weapon): where to walk, or to stand
 {
     float yaw = 0, way = 0, drop = 120.0f; // way: to its goal, without the side steps
@@ -7221,6 +7240,9 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "weapon_grades.inl" // the room option that bans the high-grade weapons
 #include "weapon_filter_menu.inl" // the room's weapon filters in the buy menu
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
+static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
+static bool WtRespawnMode();
+#include "nav_hints.inl" // the places a player wants held, and the snipers' posts he put
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
 #include "endless_rounds.inl" // the room option: the match goes on round after round (issue #212)
 #include "zombie_weapons.inl" // the room option: the zombie modes' melee and grenades in every mode
@@ -9272,10 +9294,18 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
+                bool held = !scenario && HintThink(fakeclient, st), knives = false; // nav_hints.inl: it holds a place of the player's
                 if (!scenario && KnifeFight(fakeclient, st, aim, fwd, side, buttons)) // knife_fight.inl
                 {
                     st.driven = true;
                     st.pvpControl = true; // (HoldFire keeps off the trigger)
+                    PvpApplyView(v, aim);
+                    knives = true;
+                }
+                else if (held && (!PvpMode() || HintKnifeOut(fakeclient)) && HintStep(fakeclient, st, aim, fwd, side, buttons, msec))
+                {
+                    st.pvpControl = false;
+                    st.driven = true;
                     PvpApplyView(v, aim);
                 }
                 else if (!scenario && PvpMode() && !HdOwns(fakeclient)) // (Hidden: not the Joker or a stalking Betrayer)
@@ -9289,6 +9319,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         PvpApplyView(v, aim);
                     }
                 }
+                if (held && !knives)
+                    HintKeep(fakeclient, aim, fwd, side, buttons);
                 if (!scenario && (GameMode() == MODE_ZB2 || GameMode() == MODE_ZB5 || HeroMode(GameMode())))
                     ZB2BotThink(fakeclient); // (Zombie Hero's versions too: modes/zombie_hero.inl)
                 if (!scenario && (GameMode() == MODE_ZCON || ZWarMode(GameMode()) || GameMode() == MODE_GDM ||

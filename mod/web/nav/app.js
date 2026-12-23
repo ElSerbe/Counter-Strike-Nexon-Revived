@@ -18,8 +18,9 @@
     { id: "fill", name: "Fill", icon: "M5 12l7-7 7 7-7 7zM19 15s2 2.5 2 4a2 2 0 01-4 0c0-1.500 2-4 2-4zM5 12h14", hint: "Click floor with no mesh: areas are made as far as a player can walk from there, joined to the mesh around." },
     { id: "connect", name: "Connect", icon: "M4 8h6v8H4zM14 8h6v8h-6zM10 12h4", hint: "Click an area, then another: links them, or takes their link away. One way: bots only go from the first to the second." },
     { id: "split", name: "Split", icon: "M4 5h16v14H4zM12 3v18", hint: "Click where to cut an area in two. R turns the cut." },
-    { id: "link", name: "Jumps", icon: "M4 18c2-10 14-10 16 0M16 15l4 3 1.500-5", hint: "Click where the bot leaves the ground, then where it lands. Also ladders and drops: choose the kind on the right." },
-    { id: "point", name: "Points", icon: "M12 21s6-6.500 6-11a6 6 0 10-12 0c0 4.500 6 11 6 11zM12 8v4", hint: "Click the floor to add a place bots like or one they avoid." },
+    { id: "link", name: "Jumps", icon: "M4 18c2-10 14-10 16 0M16 15l4 3 1.500-5", hint: "Click where the bot leaves the ground, then where it lands. Also drops and crawls: choose the kind on the right." },
+    { id: "ladder", name: "Ladders", icon: "M8 3v18M16 3v18M8 7h8M8 12h8M8 17h8", hint: "The map's ladders and whether bots can use them. Click one to see it on the right." },
+    { id: "point", name: "Points", icon: "M12 21s6-6.500 6-11a6 6 0 10-12 0c0 4.500 6 11 6 11zM12 8v4", hint: "Click the floor to add a place for the bots: one to defend, a sniper's post, one they like or one they avoid. Drag to say where they look. Click a point to change it." },
     { id: "route", name: "Route", icon: "M5 19a2 2 0 100-4 2 2 0 000 4zM19 9a2 2 0 100-4 2 2 0 000 4zM7 17h6a4 4 0 000-8h-2a3 3 0 010-3h6", hint: "Click a start and an end: shows the way a bot would walk, or that there is none." },
   ];
   const LINK_COLOURS = { walk: [0.3, 1, 0.4, 1], jump: [1, 0.9, 0.2, 1], crouch: [0.35, 0.6, 1, 1], ladder: [1, 0.6, 0.15, 1], drop: [0.85, 0.35, 1, 1] };
@@ -27,8 +28,16 @@
 
   let view, worker, bsp, phys, ladders = [], places = [], doc = null;
   let tool = TOOLS[0], selected = new Set(), hover = null, first = null, drag = null, cutVertical = true;
-  let routeFrom = null, routeTo = null, routeFound = null, check = null, pickedLink = -1;
-  const options = { colour: "kind", places: true, through: false, light: true, cut: 1, kind: "jump", oneway: false, connectOneway: false, avoid: false, radius: 128, name: "", fillRadius: 0 };
+  let routeFrom = null, routeTo = null, routeFound = null, check = null, pickedLink = -1, pickedPoint = -1, pickedLadder = -1, ladderList = [];
+  const POINT_KINDS = {
+    defend: { name: "Defend", what: "Bots hold it", c: [0.35, 0.65, 1, 1] },
+    sniper: { name: "Sniper's post", what: "A bot with a sniper rifle waits here", c: [0.8, 0.5, 1, 1] },
+    spot: { name: "Like", what: "Bots like it", c: [0.35, 0.9, 0.45, 1] },
+    avoid: { name: "Avoid", what: "Bots avoid it", c: [1, 0.35, 0.28, 1] },
+  };
+  // what the next point will be, for each kind
+  const newPoint = { kind: "defend", name: "", defend: { radius: 160, bots: 2, team: "", look: null, crouch: false }, sniper: { radius: 64, bots: 1, team: "", look: null, crouch: false }, spot: { radius: 0 }, avoid: { radius: 128 } };
+  const options = { colour: "kind", places: true, through: false, light: true, cut: 1, kind: "jump", oneway: false, connectOneway: false, fillRadius: 0 };
   let live = null, liveTimer = 0, dirtyAreas = true, dirtyOverlay = true, ways = null, parts = null, jobs = 0;
   const waiting = new Map(), keys = new Set();
   // Studio maps (the voxel worlds players build): "studio_<the map's id>", read by vxl.js instead of bsp.js
@@ -178,7 +187,7 @@
     doc.bspSize = bsp.size;
     selected = new Set();
     first = hover = routeFrom = routeTo = routeFound = check = null;
-    pickedLink = -1;
+    pickedLink = pickedPoint = pickedLadder = -1;
     findPlaces();
     const start = places.find((p) => p.kind === "spawn") || places[0], w = bsp.models[0];
     options.cut = 1;
@@ -235,6 +244,9 @@
     for (const id of selected) if (!doc.areas.has(id)) selected.delete(id);
     if (first && first.id && !doc.areas.has(first.id)) first = null;
     if (pickedLink >= doc.links.length) pickedLink = -1;
+    if (pickedPoint >= doc.pois.length) pickedPoint = -1;
+    ladderList = doc.ladderStates(ladders);
+    if (pickedLadder >= ladderList.length) pickedLadder = -1;
     ways = doc.extraWays(ladders);
     parts = doc.islands(ways);
     if (!fresh && check) runCheck(true);
@@ -366,7 +378,7 @@
   // ---------------------------------------------------------------- checks
   const runCheck = guard(async (again) => {
     if (!doc) return;
-    const c = { blocked: doc.blockedLinks(phys), trouble: check ? check.trouble : [], lost: [], steps: [], scraps: [] };
+    const c = { blocked: doc.blockedLinks(phys), steep: doc.steepLinks(), falls: doc.longFalls(phys), trouble: check ? check.trouble : [], lost: [], steps: [], scraps: [] };
     // places with no mesh under them, and the route's zones in order
     for (const p of places) if (p.kind !== "door" && !areasOf(p).length) c.lost.push(p);
     const zones = places.filter((p) => p.kind === "zone").concat(places.filter((p) => p.label === "Exit"));
@@ -444,7 +456,7 @@
     if (tool.id === "connect")
       s.append(tick("One way", options.connectOneway, (v) => (options.connectOneway = v), "Only from the first area to the second, like a drop. Orange from the area it leaves, blue from the one it reaches: see them with Select."));
     if (tool.id === "link") {
-      s.append(field("Kind", choice([["jump", "Jump"], ["drop", "Drop down"], ["ladder", "Ladder"], ["crouch", "Crawl"], ["walk", "Walk"]], options.kind, (v) => { options.kind = v; panel(); })),
+      s.append(field("Kind", choice([["jump", "Jump"], ["drop", "Drop down"], ["ladder", "Ladder the map lacks"], ["crouch", "Crawl"], ["walk", "Walk"]], options.kind, (v) => { options.kind = v; panel(); })),
         tick("One way", options.oneway || options.kind === "drop", (v) => (options.oneway = v)));
       if (first) s.append(el("p", { textContent: "Now click where it ends. Esc starts over." }));
       if (doc.links.length)
@@ -454,21 +466,164 @@
           button("Delete", () => edit("Delete link", () => doc.removeLink(i)), "danger")))));
       else s.append(el("p", { textContent: "This map has none yet." }));
     }
-    if (tool.id === "point") {
-      const name = el("input", { type: "text", value: options.name, maxLength: 40, oninput: () => (options.name = name.value) });
-      s.append(field("Kind", choice([["spot", "Bots like it"], ["avoid", "Bots avoid it"]], options.avoid ? "avoid" : "spot", (v) => { options.avoid = v === "avoid"; panel(); })),
-        field("Name", name));
-      if (options.avoid) s.append(field("Radius", el("input", { type: "number", min: 32, max: 1024, step: 16, value: options.radius, onchange: (e) => (options.radius = Math.min(Math.max(+e.target.value || 128, 32), 1024)) })));
-      if (doc.pois.length)
-        s.append(el("ul", { className: "list" }, doc.pois.map((o, i) => el("li", {}, el("span", { className: "dot", style: "--c:" + (o.avoid ? "#ff5a48" : "#59e070") }), el("span", { textContent: o.name || (o.avoid ? "Avoid" : "Spot") }),
-          button("Go", () => goTo(o.at)), button("Delete", () => edit("Delete point", () => void (doc.pois = doc.pois.filter((_, k) => k !== i))), "danger")))));
-    }
+    if (tool.id === "ladder") s.append(...ladderPanel());
+    if (tool.id === "point") s.append(...pointPanel());
     if (tool.id === "route" && routeFound) {
       const r = routeFound;
       s.append(r.none ? el("p", { className: "bad", textContent: r.off ? "One of the two ends has no mesh under it." : "There's no way from the start to the end." + (r.back ? " There is one back: something on the way works in one direction only, like a drop." : "") })
         : el("p", { className: "good", textContent: "There's a way: " + Math.round(r.cost).toLocaleString("en") + " units, through " + plural(r.ids.length, "area") + "." }));
     }
     return s;
+  }
+
+  // ---------------------------------------------------------------- the map's ladders
+  const LADDER_COLOURS = { works: [0.35, 0.9, 0.45], broken: [1, 0.35, 0.28], off: [0.6, 0.62, 0.66] };
+  // what's wrong with it, "" if nothing
+  const ladderTrouble = (n) => (n.way === "never" || (n.level && !n.works) ? "" : n.bottom === null && n.top === null ? "no mesh at its foot or its top" : n.bottom === null ? "no mesh at its foot" : n.top === null ? "no mesh at its top" : n.alone ? "the mesh at its top isn't joined to anything" : "");
+  const ladderLook = (n) => (n.way === "never" || (n.level && !n.works) ? "off" : ladderTrouble(n) ? "broken" : "works");
+  const ladderEnd = (a, l) => {
+    const x = Math.min(Math.max((l.lo[0] + l.hi[0]) / 2, a.x0), a.x1), y = Math.min(Math.max((l.lo[1] + l.hi[1]) / 2, a.y0), a.y1);
+    return [x, y, NavGen.zAt(a, x, y)];
+  };
+  function pickLadder(i, stay) {
+    pickedLadder = i;
+    if (!stay) goTo(ladderList[i].at, Math.max(420, ladderList[i].height * 1.4));
+    dirtyOverlay = true;
+    panel();
+  }
+  // the ladder the ray goes through, if nothing of the map stands before it
+  function ladderUnder(ray, h) {
+    let best = -1, bt = h && !options.through ? Math.hypot(...h.at.map((v, k) => v - ray.o[k])) + 32 : 1e9;
+    ladderList.forEach((n, i) => {
+      let t0 = 0, t1 = 1e9;
+      for (let k = 0; k < 3; k++) {
+        const lo = n.ladder.lo[k] - 8, hi = n.ladder.hi[k] + 8, d = ray.d[k] || 1e-9, a = (lo - ray.o[k]) / d, b = (hi - ray.o[k]) / d;
+        t0 = Math.max(t0, Math.min(a, b));
+        t1 = Math.min(t1, Math.max(a, b));
+      }
+      if (t0 <= t1 && t0 < bt) { bt = t0; best = i; }
+    });
+    return best;
+  }
+  // mesh at the ends that have none: as much of that floor as can be walked around there, or a small area when it's a ledge
+  const fixLadder = guard(async (i) => {
+    const l = ladderList[i].ladder, missing = [], at = ladderList[i].at, cant = [];
+    if (ladderList[i].bottom === null) missing.push(false);
+    if (ladderList[i].top === null || ladderList[i].alone) missing.push(true);
+    const now = () => ladderList.find((n) => n.ladder === l);
+    for (const top of missing) {
+      const p = doc.ladderFloor(l, top, phys);
+      if (!p) { cant.push(top ? "top" : "foot"); continue; }
+      const m = await job("Filling the floor at its " + (top ? "top" : "foot") + "…", { fill: { at: [p[0], p[1], p[2] + 24], radius: 512 } }, plain());
+      busy("");
+      if (m.areas.length) edit("Mesh for a ladder", () => void doc.addMesh(m, false));
+      const n = now();
+      if (n[top ? "top" : "bottom"] === null)
+        edit("Mesh for a ladder", () => {
+          const r = doc.fitHeights({ x0: p[0] - 20, y0: p[1] - 20, x1: p[0] + 20, y1: p[1] + 20 }, p[2], (x, y, z) => phys.floor(x, y, z)) || { x0: p[0] - 20, y0: p[1] - 20, x1: p[0] + 20, y1: p[1] + 20, nw: p[2], ne: p[2], sw: p[2], se: p[2] };
+          doc.connectAround(doc.add(r).id, phys);
+        });
+      else if (n.alone && top) edit("Mesh for a ladder", () => void doc.connectAround(n.top, phys));
+    }
+    pickedLadder = ladderList.indexOf(now());
+    dirtyOverlay = true;
+    panel();
+    const left = ladderTrouble(now());
+    if (cant.length) toast("There's no floor to stand on beside its " + cant.join(" or its ") + ". Draw a Ladder with Jumps, from where bots get on to where they get off.", true);
+    else if (left) toast("Still: " + left + ". Join it to the floor bots should go on to, with Connect or Jumps.", true);
+    else toast("Bots can use this ladder now. Save to keep it.");
+  });
+  function ladderPanel() {
+    const out = [el("p", {}, "Bots climb the map's ladders ", el("b", { textContent: "by themselves" }), " when there's mesh at the foot and at the top, within 64 units. There's nothing to connect: Connect is for floor they walk over.")];
+    if (!ladderList.length) return out.concat(el("p", { textContent: "This map has no ladders. To make bots climb something else, draw a Ladder with Jumps." }));
+    const good = ladderList.filter((n) => ladderLook(n) === "works").length;
+    out.push(el("p", { className: good === ladderList.length ? "good" : "" , textContent: good + " of " + plural(ladderList.length, "ladder") + (ladderList.length === 1 ? " works." : " work.") }));
+    const n = ladderList[pickedLadder];
+    if (n) {
+      const why = ladderTrouble(n), i = pickedLadder, stuck = check ? check.trouble.filter((t) => Math.hypot(t.x - n.at[0], t.y - n.at[1]) < 120 && t.z > n.ladder.lo[2] - 40 && t.z < n.ladder.hi[2] + 80).reduce((s, t) => s + t.times, 0) : 0;
+      out.push(el("dl", { className: "facts" }, el("dt", { textContent: "Ladder" }), el("dd", { textContent: i + 1 }), el("dt", { textContent: "Height" }), el("dd", { textContent: Math.round(n.height) }),
+        el("dt", { textContent: "Bots" }), el("dd", { className: why ? "bad" : n.way === "never" ? "" : "good", textContent: why ? (n.works ? "climb it, but " : "can't use it: ") + why : ladderLook(n) === "off" ? "don't use it" : "use it" })),
+        field("They take it", choice([["both", "Up and down"], ["up", "Only up"], ["down", "Only down"], ["never", "Never"]], n.way, (v) => edit("Ladder's way", () => doc.setLadderWay(n.at, v)))));
+      if (n.over.length)
+        out.push(el("p", { textContent: n.drawn ? "It works thanks to the Ladder drawn over it." : "There's a Ladder drawn over it, which isn't needed." }));
+      if (stuck) out.push(el("p", { textContent: "Bots got stuck around it " + plural(stuck, "time") + " the last time this map was played." }));
+      out.push(el("div", { className: "row" }, why ? button("Fix it", () => fixLadder(i)) : null,
+        n.over.length && !n.drawn ? button("Delete the drawn one", () => edit("Delete link", () => { for (const k of [...n.over].sort((a, b) => b - a)) doc.removeLink(k); }), "danger") : null,
+        n.top !== null && n.bottom !== null ? button("Select its areas", () => { setTool("select"); selected = new Set([n.bottom, n.top].filter((id) => typeof id === "number")); changed(); }) : null));
+    }
+    out.push(el("ul", { className: "list" }, ladderList.map((m, i) => el("li", { className: i === pickedLadder ? "on" : "" }, el("span", { className: "dot", style: "--c:" + css(LADDER_COLOURS[ladderLook(m)]) }),
+      el("span", {}, "Ladder " + (i + 1), el("small", { textContent: ladderTrouble(m) || (m.level && !m.works ? "the same floor at both ends" : m.way === "never" ? "not used" : m.way === "both" ? Math.round(m.height) + " units high" : "only " + m.way) })), button("Go", () => pickLadder(i))))));
+    return out;
+  }
+
+  // ---------------------------------------------------------------- points
+  const held = (p) => p.kind === "defend" || p.kind === "sniper";
+  const pointText = (p) => p.name.replace(/_/g, " ") || (held(p) ? POINT_KINDS[p.kind].name + (p.bots > 1 ? " · " + p.bots : "") : "");
+  // the point the mouse is making
+  const aimed = () => {
+    const f = newPoint[newPoint.kind];
+    return { kind: newPoint.kind, at: drag.at, name: newPoint.name.trim().replace(/\s+/g, "_"), ...f, ...("look" in f && drag.look !== null ? { look: drag.look } : {}) };
+  };
+  function pointUnder(x, y) {
+    let best = -1, bd = 14;
+    doc.pois.forEach((p, i) => {
+      const a = view.project(p.at), b = view.project(up(p.at, 64));
+      if (!a || !b) return;
+      const dx = b[0] - a[0], dy = b[1] - a[1], t = Math.min(Math.max(((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy || 1), 0), 1), d = Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t);
+      if (d < bd) { bd = d; best = i; }
+    });
+    return best;
+  }
+  function removePoint(i) {
+    pickedPoint = -1;
+    edit("Delete point", () => void (doc.pois = doc.pois.filter((_, k) => k !== i)));
+  }
+  // why no bot will get there, "" if they will
+  function pointTrouble(p) {
+    if (p.kind === "avoid") return "";
+    const a = doc.areaAt(p.at[0], p.at[1], p.at[2], 40, 40);
+    if (!a) return "There's no mesh under it: bots can't get there";
+    const main = parts.list[0];
+    return parts.of.get(a.id) === 0 || !main ? "" : "The floor it's on isn't joined to the rest of the mesh";
+  }
+  function pointPanel() {
+    const p = doc.pois[pickedPoint], i = pickedPoint, now = p || { kind: newPoint.kind, name: newPoint.name, ...newPoint[newPoint.kind] };
+    // a change to the point picked, or to the next one
+    const set = (key, value) => {
+      if (p) edit("Change a point", () => void (doc.pois = doc.pois.map((q, k) => (k === i ? { ...q, [key]: value } : q))));
+      else {
+        if (key === "name") newPoint.name = value;
+        else newPoint[newPoint.kind][key] = value;
+        dirtyOverlay = true;
+        panel();
+      }
+    };
+    const number = (label, key, min, max, step) => field(label, el("input", { type: "number", min, max, step, value: now[key], onchange: (e) => set(key, Math.min(Math.max(Math.round(+e.target.value) || min, min), max)) }));
+    const kind = choice(Object.entries(POINT_KINDS).map(([k, v]) => [k, v.name]), now.kind, (v) => {
+      if (p) edit("Change a point", () => void (doc.pois = doc.pois.map((q, k) => (k === i ? { kind: v, at: q.at, name: q.name, ...newPoint[v], ...(held(q) && v !== "spot" && v !== "avoid" ? { look: q.look, team: q.team, crouch: q.crouch } : {}) } : q))));
+      else { newPoint.kind = v; panel(); }
+    });
+    const what = { defend: "Bots go there and hold it: they fight from there and come back to it.", sniper: "A bot that carries a sniper rifle waits here.", spot: "Bots that walk around the map come by.", avoid: "Paths go around it when they can." }[now.kind];
+    const out = [el("p", {}, el("b", { textContent: p ? "Point " + (i + 1) : "Next point" }), ". " + what), field("Kind", kind)];
+    const name = el("input", { type: "text", value: now.name.replace(/_/g, " "), maxLength: 40, onchange: () => set("name", p ? name.value.trim().replace(/\s+/g, "_") : name.value) });
+    out.push(field("Name", name));
+    if (held(now)) {
+      out.push(number("Bots", "bots", 1, 16, 1), field("Team", choice([["", "Either"], ["ct", "Counter-Terrorists"], ["t", "Terrorists"]], now.team, (v) => set("team", v))),
+        number("How far they move", "radius", 32, 1024, 16),
+        field("They look", choice([["", "All around"], ["set", now.look === null ? "Where the view looks" : Math.round(now.look) + "°"]], now.look === null ? "" : "set", (v) => set("look", v ? Math.round(view.cam.yaw) : null))));
+      if (now.look !== null) out.push(el("div", { className: "row" }, button("Look where the view looks", () => set("look", Math.round(((view.cam.yaw + 180) % 360 + 360) % 360 - 180)))));
+      out.push(tick("Crouched", now.crouch, (v) => set("crouch", v)));
+    } else if (now.kind === "avoid") out.push(number("Radius", "radius", 32, 1024, 16));
+    if (p) {
+      const why = pointTrouble(p);
+      if (why) out.push(el("p", { className: "bad", textContent: why + "." }));
+      out.push(el("div", { className: "row" }, button("Go", () => goTo(p.at)), button("Done", () => { pickedPoint = -1; dirtyOverlay = true; panel(); }), button("Delete", () => removePoint(i), "danger")));
+    } else if (held(now)) out.push(el("p", { textContent: "In Original and Team Deathmatch. In the zombie modes the humans hold the Defend points. At least one bot in three stays free." }));
+    if (doc.pois.length)
+      out.push(el("ul", { className: "list" }, doc.pois.map((o, k) => el("li", { className: k === i ? "on" : "" }, el("span", { className: "dot", style: "--c:" + css(POINT_KINDS[o.kind].c) }),
+        el("span", {}, o.name.replace(/_/g, " ") || POINT_KINDS[o.kind].name, pointTrouble(o) ? el("small", { className: "bad", textContent: "bots can't get there" }) : held(o) ? el("small", { textContent: plural(o.bots, "bot") + (o.team ? ", " + o.team.toUpperCase() : "") }) : null),
+        button("Edit", () => { pickedPoint = k; goTo(o.at); dirtyOverlay = true; panel(); })))));
+    return out;
   }
 
   function selectionPanel() {
@@ -529,6 +684,17 @@
     if (c.blocked.length)
       s.append(el("p", {}, el("b", { textContent: plural(c.blocked.length, "link") }), " through walls: bots walk against them. They're drawn in red."),
         el("div", { className: "row" }, button("Remove them", () => edit("Remove links through walls", () => { for (const [a, b] of c.blocked) doc.unlink(doc.areas.get(a), doc.areas.get(b)); }))));
+    if (c.steep.length)
+      s.append(el("p", {}, el("b", { textContent: plural(c.steep.length, "link") }), " up a wall, higher than anybody jumps: bots run against it. A ladder needs no link: see Ladders. They're drawn in orange."),
+        el("div", { className: "row" }, button("Go", () => goTo(M.midOf(doc.areas.get(c.steep[0][0])), 500)), button("Remove them", () => edit("Remove links up a wall", () => { for (const [a, b] of c.steep) { doc.unlink(doc.areas.get(a), doc.areas.get(b)); if (c.falls.some(([p, q]) => p === b && q === a)) doc.unlink(doc.areas.get(b), doc.areas.get(a)); } }))));
+    const falls = c.falls.filter(([a, b]) => !c.steep.some(([p, q]) => p === b && q === a));
+    if (falls.length)
+      s.append(el("p", {}, el("b", { textContent: plural(falls.length, "link") }), " down a long fall, which hurts or kills. Keep only those bots should jump down."),
+        el("div", { className: "row" }, button("Go", () => goTo(M.midOf(doc.areas.get(falls[0][0])), 700)), button("Remove them", () => edit("Remove links down a fall", () => { for (const [a, b] of falls) doc.unlink(doc.areas.get(a), doc.areas.get(b)); }))));
+    const broken = ladderList.map((n, i) => ({ n, i })).filter(({ n }) => ladderTrouble(n));
+    if (broken.length)
+      s.append(el("p", {}, el("b", { textContent: broken.length + " of " + plural(ladderList.length, "ladder") }), " bots can't use or that lead nowhere."),
+        el("div", { className: "row" }, button("See them", () => { setTool("ladder"); pickLadder(broken[0].i); })));
     if (c.trouble.length)
       s.append(el("p", {}, "Where bots got stuck the last time this map was played:"), el("ul", { className: "list" }, c.trouble.slice(0, 12).map((t) => el("li", {}, el("span", { className: "dot", style: "--c:#ff5a48" }),
         el("span", { textContent: plural(t.times, "time") }), button("Go", () => goTo([t.x, t.y, t.z], 350))))));
@@ -581,8 +747,15 @@
         else if (p.kind === "spawn") cross(L, up(p.at, -34), 10, c, 2);
         if (p.kind !== "spawn") labels.push({ at: p.box ? [p.at[0], p.at[1], p.box.hi[2]] : p.at, text: p.label, c: css(c), far: p.kind === "zone" || p.kind === "goal" ? 9000 : 1500 });
       }
-      for (const l of ladders) boxLines(L, l.lo, l.hi, [1, 0.6, 0.15, 0.7], 1.5);
     }
+    if (options.places || tool.id === "ladder")
+      ladderList.forEach((n, i) => {
+        const l = n.ladder, c = LADDER_COLOURS[ladderLook(n)], on = tool.id === "ladder", picked = on && i === pickedLadder, end = (id) => (typeof id === "string" ? doc.points[+id.slice(1)] : id !== null && ladderEnd(doc.areas.get(id), l));
+        boxLines(L, l.lo, l.hi, [...c, picked ? 1 : 0.75], picked ? 4 : on ? 2.5 : 1.5);
+        for (let z = l.lo[2] + 24; on && z < l.hi[2]; z += 24) L.push({ a: [l.lo[0], l.lo[1], z], b: [l.hi[0], l.hi[1], z], c: [...c, 0.6], w: 1.5 });
+        for (const id of picked ? [n.bottom, n.top] : []) if (id !== null) { const p = end(id); cross(L, up(p, 6), 12, [...c, 1], 4); L.push({ a: up(p, 6), b: [n.at[0], n.at[1], p[2] + 6], c: [...c, 1], w: 3 }); }
+        if (on || ladderTrouble(n)) labels.push({ at: [n.at[0], n.at[1], l.hi[2] + 6], text: "Ladder " + (i + 1) + (ladderTrouble(n) ? ": " + ladderTrouble(n) : ""), c: css(c), far: picked ? 1e5 : 1800 });
+      });
     doc.links.forEach((k, i) => {
       const a = up(doc.points[k.a], 6), b = up(doc.points[k.b], 6), c = LINK_COLOURS[k.kind], w = i === pickedLink ? 5 : 3;
       if (k.kind === "jump") {
@@ -603,19 +776,31 @@
       L.push({ a: up(r.on, 4), b: up(r.off, 4), c: [0.4, 0.9, 1, 0.9], w: 2 });
       arrow(L, up(r.on, 4), up(r.off, 4), [0.4, 0.9, 1, 0.9]);
     }
-    for (const p of doc.pois) {
-      const c = p.avoid ? [1, 0.35, 0.28, 1] : [0.35, 0.9, 0.45, 1];
-      L.push({ a: p.at, b: up(p.at, 64), c, w: 3 });
-      if (p.avoid)
+    const pointLines = (p, picked) => {
+      const c = POINT_KINDS[p.kind].c, w = picked ? 5 : 3;
+      L.push({ a: p.at, b: up(p.at, 64), c, w });
+      if (p.radius)
         for (let i = 0; i < 24; i++) {
           const at = (k) => [p.at[0] + Math.cos(k / 24 * 2 * Math.PI) * p.radius, p.at[1] + Math.sin(k / 24 * 2 * Math.PI) * p.radius, p.at[2] + 4];
-          L.push({ a: at(i), b: at(i + 1), c, w: 2 });
+          L.push({ a: at(i), b: at(i + 1), c, w: picked ? 3 : 2 });
         }
-      if (p.name) labels.push({ at: up(p.at, 66), text: p.name, c: css(c), far: 2500 });
-    }
+      if (p.look !== null && p.look !== undefined) {
+        const y = p.look / 180 * Math.PI, far = p.kind === "sniper" ? 260 : 130, e = up(p.at, 54);
+        const q = [e[0] + Math.cos(y) * far, e[1] + Math.sin(y) * far, e[2]];
+        L.push({ a: e, b: q, c, w });
+        arrow(L, e, q, c);
+      }
+    };
+    doc.pois.forEach((p, i) => {
+      pointLines(p, tool.id === "point" && i === pickedPoint);
+      const text = pointText(p);
+      if (text) labels.push({ at: up(p.at, 66), text, c: css(POINT_KINDS[p.kind].c), far: 2500 });
+    });
+    if (drag && drag.kind === "aim") pointLines(aimed(), true);
     if (check) {
       let n = 0;
       for (const [a, b] of check.blocked) if (n < 3000 && doc.areas.has(a) && doc.areas.has(b) && near(M.midOf(doc.areas.get(a)), 2500)) { wayLine(L, doc.areas.get(a), doc.areas.get(b), [1, 0.25, 0.2, 0.9], true); n++; }
+      for (const [a, b] of check.steep.concat(check.falls)) if (doc.areas.has(a) && doc.areas.has(b)) wayLine(L, doc.areas.get(a), doc.areas.get(b), [1, 0.6, 0.15, 1], false);
       for (const t of check.trouble) {
         cross(L, [t.x, t.y, t.z - 30], 12, [1, 0.35, 0.28, 1], 3);
         L.push({ a: [t.x, t.y, t.z - 30], b: [t.x, t.y, t.z + 40], c: [1, 0.35, 0.28, 1], w: 2 });
@@ -738,6 +923,19 @@
       drag = { kind: "draw", from: [snap(at[0]), snap(at[1])], z: at[2], rect: null };
       return;
     }
+    if (tool.id === "point") {
+      // a point there already: that one; the floor: a new one, dragging says where they look
+      const i = pointUnder(x, y);
+      if (i >= 0) { pickedPoint = i; dirtyOverlay = true; panel(); return; }
+      if (h && h.floor) drag = { kind: "aim", at: floorUnder(h.floor), x, y, look: null };
+      dirtyOverlay = true;
+      return;
+    }
+    if (tool.id === "ladder") {
+      const i = ladderUnder(view.ray(x, y), h);
+      if (i >= 0) pickLadder(i, true);
+      return;
+    }
     click(h);
   }
   function move(e) {
@@ -760,6 +958,12 @@
       const b = $("box"), on = drag.more && Math.hypot(x - drag.x, y - drag.y) > 6;
       b.classList.toggle("hidden", !on);
       Object.assign(b.style, { left: Math.min(x, drag.x) + "px", top: Math.min(y, drag.y) + "px", width: Math.abs(x - drag.x) + "px", height: Math.abs(y - drag.y) + "px" });
+      return;
+    }
+    if (drag && drag.kind === "aim") {
+      const p = onPlane(x, y, drag.at[2]);
+      drag.look = p && Math.hypot(x - drag.x, y - drag.y) > 10 ? Math.round(Math.atan2(p[1] - drag.at[1], p[0] - drag.at[0]) * 180 / Math.PI) : null;
+      dirtyOverlay = true;
       return;
     }
     if (drag) {
@@ -810,6 +1014,15 @@
       }
       changed();
     }
+    if (d.kind === "aim") {
+      drag = d;
+      const p = aimed();
+      drag = null;
+      pickedPoint = doc.pois.length;
+      edit("Add a point", () => void (doc.pois = doc.pois.concat([p])));
+      const why = pointTrouble(p);
+      if (why) toast(why + ".", true);
+    }
     if (d.kind === "edge" && d.moved) edit("Move an edge", () => doc.resize(d.area.id, d.rect, phys));
     if (d.kind === "draw" && d.rect) {
       const id = edit("Draw", () => {
@@ -846,7 +1059,9 @@
           doc.link(a, b);
           if (oneway) doc.unlink(doc.areas.get(b.id), doc.areas.get(a.id)); else doc.link(doc.areas.get(b.id), doc.areas.get(a.id));
         });
-        toast(linked ? "Link taken away." : oneway ? "Linked one way, from the first area to the second." : "Linked both ways.");
+        const rise = linked ? 0 : Math.max(doc.rise(a, b), oneway ? 0 : doc.rise(b, a));
+        if (rise > M.RISE_MAX) toast("Linked, but it's " + Math.round(rise) + " units up a wall: bots can't walk that. If there's a ladder they take it by themselves (see Ladders).", true);
+        else toast(linked ? "Link taken away." : oneway ? "Linked one way, from the first area to the second." : "Linked both ways.");
         first = null;
       } else first = null;
       dirtyOverlay = true;
@@ -860,10 +1075,6 @@
       }
       panel();
       dirtyOverlay = true;
-    }
-    if (tool.id === "point") {
-      const p = floorUnder(at);
-      edit("Add a point", () => void (doc.pois = doc.pois.concat([{ avoid: options.avoid, at: p, radius: options.avoid ? options.radius : 0, name: options.name.trim().replace(/\s+/g, "_") }])));
     }
     if (tool.id === "route") {
       if (!routeFrom || routeTo) { routeFrom = at; routeTo = routeFound = null; } else { routeTo = at; findRoute(); }
@@ -892,6 +1103,7 @@
     if (k === "escape") {
       if (!$("help").classList.contains("hidden")) return $("help").classList.add("hidden");
       first = drag = null;
+      pickedPoint = pickedLadder = -1;
       if (tool.id === "select") selected.clear();
       if (doc) changed();
       return;
@@ -901,8 +1113,13 @@
       if (k === "z" || k === "y") { e.preventDefault(); undoRedo(k === "z" && !e.shiftKey); }
       return;
     }
-    if (/^[1-8]$/.test(k)) return setTool(TOOLS[+k - 1].id);
-    if (k === "delete" || k === "backspace") { e.preventDefault(); removeSelected(); return; }
+    if (/^[1-9]$/.test(k)) return setTool(TOOLS[+k - 1].id);
+    if (k === "delete" || k === "backspace") {
+      e.preventDefault();
+      if (tool.id === "point" && pickedPoint >= 0) removePoint(pickedPoint);
+      else if (tool.id !== "point") removeSelected();
+      return;
+    }
     if (k === "r") { cutVertical = !cutVertical; dirtyOverlay = true; return; }
     if (k === "f" && selected.size) {
       const l = [...selected].map((id) => M.midOf(doc.areas.get(id)));
@@ -1036,5 +1253,5 @@
   })();
 
   // for tests and the curious (F12)
-  self.NavEditor = { get doc() { return doc; }, get view() { return view; }, get check() { return check; }, setTool, openMap, generate, fill, save };
+  self.NavEditor = { get ladders() { return ladderList; }, pickLadder, fixLadder, get doc() { return doc; }, get view() { return view; }, get check() { return check; }, setTool, openMap, generate, fill, save };
 })();

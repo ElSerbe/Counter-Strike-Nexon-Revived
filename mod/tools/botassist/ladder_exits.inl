@@ -195,7 +195,7 @@ static void LadderExitEdges(int cur, const std::vector<float>& cost, Relax relax
             continue;
         const NavLadder& l = g_ladders[x.ladder];
         int fromTop = l.top == cur ? 1 : l.bottom == cur ? 0 : -1;
-        if (fromTop < 0 || (fromTop && x.at.z > l.topPoint.z - 24.0f))
+        if (fromTop < 0 || !LadderGoes(l, !fromTop) || (fromTop && x.at.z > l.topPoint.z - 24.0f))
             continue;
         V3 on = fromTop ? l.topPoint : l.bottomPoint;
         float c = cost[cur] + fabsf(x.at.z - on.z) * 1.5f + 64.0f + x.flight + (x.jump ? 48.0f : 16.0f) +
