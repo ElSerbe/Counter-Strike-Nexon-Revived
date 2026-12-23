@@ -31,6 +31,7 @@ static void FrameRateTick()
     // (PerfReport sets the two sums back to 0 every 30 s)
     double sum = g_perfMoveSec + g_perfFrameSec, mine = sum >= marked ? sum - marked : sum;
     marked = sum;
+    g_daDrawnAt = (LONG)(GetTickCount() | 1); // disk_ahead.inl
     bool first = !last || gap > FR_GAP;
     last = now;
     if (first)

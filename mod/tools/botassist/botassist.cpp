@@ -6412,6 +6412,7 @@ static int ExceptNote(EXCEPTION_POINTERS* ep, const char* where, int& faults); /
 static int g_faultsFrame = 0, g_faultsBot = 0, g_faultsPrices = 0, g_faultsScifi = 0;
 static void HwFileTime(double sec, const char* opened, int bytes); // hitch_watch.inl
 static bool HwGameThread();
+#include "disk_ahead.inl" // a slow disk: what made a match wait is read ahead the next time
 #include "custom_files.inl"
 #include "new_content.inl"
 #include "model_aliases.inl"
@@ -10790,6 +10791,8 @@ static DWORD WINAPI Watcher(LPVOID)
             FixUnionClassIcons(client);
             FixMetalArenaBuyMenu(client); // modes/metal_arena.inl
         }
+        if (cfg.enabled)
+            DiskAheadHook(); // disk_ahead.inl
         HMODULE ui = GetModuleHandleA("GameUI.dll");
         if (ui && uiHooked == ui && cfg.enabled)
             HookShopPage(); // (its vtable may be set after GameUI loads: tried until it's hooked)
