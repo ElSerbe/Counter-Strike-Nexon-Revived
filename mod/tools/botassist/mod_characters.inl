@@ -22,9 +22,7 @@ static int McWorn(int i, unsigned char* pl)
 {
     if (i < 1 || i > 64 || !pl || !Readable(pl, 0x2170) || pl[0x2166])
         return -1;
-    const ClPlayer& p = g_clPlayers[i];
-    int def = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
-    return def >= 0 && g_clDefs[def].ready && McDef(def) && !MiCharacterWaits(p, pl) ? def : -1;
+    return ClWorn(g_clPlayers[i], pl);
 }
 
 // ---- voices

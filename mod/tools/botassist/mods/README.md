@@ -30,7 +30,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 | a weapon | a weapon of its carrier's kind: buy it, or put it in a weapon set |
 | a knife | a melee weapon |
 | a paint | a weapon paint, for the weapon it says |
-| a character | a character. It's for the class it's on: `"team": "t"` puts it on Leet and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Phoenix, Arctic, Militia; Urban, GSG-9, SAS, Spetsnaz). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it, and the menu of the match writes its name on that class |
+| a character | a character. It's for the class it's on: `"team": "t"` puts it on Terror and the terrorists, else it's on GIGN and the counter-terrorists; with more characters, each on the next class (Guerilla, Arctic, Militia, Leet; Urban, GSG-9, Spetsnaz, SAS). `"class": "sas"` picks another, `"hands": "female"` one with a woman's hands. Put it in your class order (Inventory > Class > Edit Assign Class Order): choosing its class in a match is choosing it, and the menu of the match writes its name on that class. Whoever chooses any other class, of either team, is that one |
 | an accessory | a costume for the head, the back or the pelvis (`place`) |
 | a pet with a `shot` | a weapon of the Equipment: buying it calls it to you, for free |
 | a pet without one | a pet costume |
@@ -392,7 +392,7 @@ The launcher makes the rest from that file: the model the inventory and the shop
 
 It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To get those, open the mod with **Edit details**, choose the character and press **Save the game's, to paint over...** The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. Weapons of mods with hands of their own keep them. Whoever watches through your eyes sees them too, if they have the mod.
 
-`"bots"` is how many bots of each hundred wear it. Accessories and pets have it too. The room's option for the bots' accessories turns it off.
+`"bots"` is how many bots of each hundred of its team wear it. Accessories and pets have it too, for both teams. The room's option for the bots' accessories turns it off.
 
 ### Its team
 

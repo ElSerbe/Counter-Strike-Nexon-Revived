@@ -463,14 +463,16 @@ static bool MiFromItem(const ClPlayer& p, int kind)
     return m && p.choice[kind] == m->id;
 }
 
-// the character of the inventory is for the team and class it was chosen as
+// The character of the inventory is one of the class menu: whoever picks another there, of either team, is that one. (It was left on
+// the other team's, with its voice, hands and portrait: the Postal Dude on a counter-terrorist, 2026-12-23.) Without a choice, on
+// the ordinary soldier the game gives
 static bool MiCharacterWaits(const ClPlayer& p, unsigned char* pl)
 {
     if (!MiFromItem(p, CL_CHARACTER))
         return false;
     const MiItem* m = MiFind(p.worn[CL_CHARACTER]);
     int cls = *(int*)(pl + 0xcd4);
-    return *(int*)(pl + 0x6c) == m->team && cls != m->cls && cls != m->base && cls != m->item;
+    return cls != (m->cls > 0 ? m->cls : m->base) && (p.picked || cls > 2);
 }
 
 // `order`: the mods' characters in the player's class order. The game knows a class only by its number, a mod's character has
@@ -492,11 +494,11 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std
                 on[k] = n;
         }
     const MiItem* main = on[CL_CHARACTER] ? MiFind(on[CL_CHARACTER]) : nullptr;
-    int team = pl ? *(int*)(pl + 0x6c) : 0, cls = pl ? *(int*)(pl + 0xcd4) : 0;
-    if (pl && !(main && main->team == team && main->cls == cls))
+    int cls = pl ? *(int*)(pl + 0xcd4) : 0; // (a class is of one team; the zombie modes put everybody on the same)
+    if (pl && !(main && main->cls == cls))
         for (int n : order)
             if (const MiItem* m = MiFind(n))
-                if (m->kind == "character" && m->team == team && m->cls == cls)
+                if (m->kind == "character" && m->cls == cls)
                 {
                     on[CL_CHARACTER] = n;
                     break;

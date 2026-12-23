@@ -21,10 +21,11 @@ static const int CL_EV_OWNER = 0x1bc;
 static void McForget(); // mod_characters.inl
 static void McPrecache(McCharacter& c, PrecacheFn sound, bool check);
 static void McFrame(void* e, int i, unsigned char* pl);
+static bool ZombieMode(int mode); // botassist.cpp
 
 struct ClDef
 {
-    int kind = CL_HEAD, bots = 0;
+    int kind = CL_HEAD, bots = 0, team = 0; // team: a character's (1 terrorists, 2 counter-terrorists, 0 not said)
     std::string id, name, mod, model, key; // key: a character's name in models/player
     std::vector<std::string> maps;
     float scale = 1, yaw = 0;
@@ -59,6 +60,7 @@ struct ClPlayer
     bool knifeItem = false;                 // the knife is an item's, not one of /mods
     int botLevel = -1;                  // a bot's, drawn once a map
     std::string ownKey, shownKey;       // the character the game gave them; ours on them now ("": none)
+    bool picked = false;                // they've chosen a character in this match (the class menu, "joinclass")
     float checkAt = 0, knifeAt = 0;
     bool seeOwn = false;
     ClThing things[CL_KINDS];
@@ -129,6 +131,8 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
                 continue;
             }
             McRead(j, d.own, d.id);
+            std::string team = j.str("team"); // (none and no "class": a counter-terrorist, as in launcher/ModItems.cs)
+            d.team = !_strnicmp(team.c_str(), "t", 1) ? 1 : !team.empty() || d.own.cls.empty() ? 2 : 0;
         }
         if (d.id.empty() || d.model.empty())
         {
@@ -160,8 +164,11 @@ static void ClClear()
     McForget();
     g_clHidden.clear();
     for (auto& p : g_clPlayers)
+    {
+        p.picked = false;
         for (auto& t : p.things)
             t = ClThing();
+    }
 }
 
 static int ClFind(const std::string& id)
@@ -286,6 +293,24 @@ static void ClLoadChoices()
 
 static bool MiFromItem(const ClPlayer& p, int kind); // mod_items.inl
 static bool MiCharacterWaits(const ClPlayer& p, unsigned char* pl);
+
+// a bot wears the characters of its own team (the zombie modes make everybody a counter-terrorist)
+static bool ClBotFits(const ClDef& d, int team)
+{
+    return d.kind != CL_CHARACTER || !d.team || d.team == team || ZombieMode(GameMode());
+}
+
+// the mod's character a player is while they're human, -1 for the game's: its model, voices, ability, levels and the places of the
+// accessories all ask here
+static int ClWorn(const ClPlayer& p, unsigned char* pl)
+{
+    int def = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
+    if (def < 0 || !pl || !g_clDefs[def].ready || g_clDefs[def].kind != CL_CHARACTER)
+        return -1;
+    if (p.botLevel >= 0 ? !ClBotFits(g_clDefs[def], *(int*)(pl + 0x6c)) : MiCharacterWaits(p, pl))
+        return -1;
+    return def;
+}
 static void ClSaveChoices(const ClPlayer& p)
 {
     if (p.name.empty() || p.name.find_first_of("\t\r\n") != std::string::npos)
@@ -504,7 +529,7 @@ static void ClThingFrame(void* e, int i, int kind, float dt)
         float yaw = ((float*)(v + EV_VANGLE))[1], a = yaw / RAD;
         bool ducking = (F<int>(v, EV_FLAGS) & 0x4000) != 0; // FL_DUCKING
         V3 off = d.offset;
-        int own = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
+        int own = ClWorn(p, (unsigned char*)PrivateOf(e));
         if (own >= 0 && kind != CL_BODY) // (their character wears them somewhere else)
             off = off + ApMoved(g_clDefs[own].key, kind == CL_BACK);
         V3 at = me + V3{ cosf(a) * off.x + sinf(a) * off.y, sinf(a) * off.x - cosf(a) * off.y, off.z - (ducking && off.z > 15 ? 10.0f : 0.0f) };
@@ -526,23 +551,39 @@ static void ClThingFrame(void* e, int i, int kind, float dt)
 typedef char* (*ClInfoValueFn)(char* info, const char* key);
 static const DWORD CL_INFO_VALUE = 0x121d3c1c; // mp.dll's engine function pointer, pfnInfoKeyValue
 
+// the model of a player's class: mp.dll's table, 166 rows of 12 bytes
+static const char* ClClassModel(unsigned char* pl)
+{
+    int cls = pl ? *(int*)(pl + 0xcd4) : 0;
+    if (cls < 1 || cls >= 0xa6)
+        return nullptr;
+    const char* name = *(const char**)(0x11d3d058 + g_mpDelta + cls * 12);
+    return name && Readable((void*)name, 1) && *name ? name : nullptr;
+}
+
 static void ClCharacterFrame(void* e, int i, bool human)
 {
     ClPlayer& p = g_clPlayers[i];
     if (Now() < p.checkAt && Now() > p.checkAt - 1)
         return;
     p.checkAt = Now() + 0.25f;
-    int def = p.choice[CL_CHARACTER].empty() ? -1 : ClFind(p.choice[CL_CHARACTER]);
-    if (def >= 0 && (!g_clDefs[def].ready || g_clDefs[def].kind != CL_CHARACTER))
-        def = -1;
-    if (def >= 0 && MiCharacterWaits(p, (unsigned char*)PrivateOf(e)))
-        def = -1;
-    if (def < 0 && p.shownKey.empty())
-        return;
+    unsigned char* pl = (unsigned char*)PrivateOf(e);
+    int def = ClWorn(p, pl);
     ClInfoValueFn value = *(ClInfoValueFn*)(CL_INFO_VALUE + g_mpDelta);
     char* info = g_GetInfoKeyBuffer ? g_GetInfoKeyBuffer(e) : nullptr;
     const char* now = value && info ? value(info, "model") : nullptr;
     if (!now || !g_SetClientKeyValue)
+        return;
+    if (p.shownKey.empty()) // one of ours put on before they were somebody else to us (a new name): the game's is their class's
+        for (auto& d : g_clDefs)
+            if (d.kind == CL_CHARACTER && !_stricmp(d.key.c_str(), now))
+            {
+                const char* own = ClClassModel(pl);
+                if (own && _stricmp(own, now))
+                    p.shownKey = now, p.ownKey = own;
+                break;
+            }
+    if (def < 0 && p.shownKey.empty())
         return;
     std::string shown = now;
     if (!p.shownKey.empty() && shown == p.shownKey)
@@ -566,7 +607,7 @@ static void ClCharacterFrame(void* e, int i, bool human)
         Log("custom looks: '%s' is the character %s (the game's: %s)", p.name.c_str(), p.shownKey.c_str(), p.ownKey.c_str());
 }
 
-static void ClBotChoices(ClPlayer& p)
+static void ClBotChoices(ClPlayer& p, int team)
 {
     p.botLevel = g_nav.level;
     for (auto& c : p.choice)
@@ -576,7 +617,7 @@ static void ClBotChoices(ClPlayer& p)
     for (size_t k = 0, first = g_clDefs.empty() ? 0 : rand() % g_clDefs.size(); k < g_clDefs.size(); k++)
     {
         const ClDef& d = g_clDefs[(first + k) % g_clDefs.size()];
-        if (d.ready && p.choice[d.kind].empty() && rand() % 100 < d.bots)
+        if (d.ready && p.choice[d.kind].empty() && ClBotFits(d, team) && rand() % 100 < d.bots)
             p.choice[d.kind] = d.id;
     }
 }
@@ -586,6 +627,11 @@ static void ClSeat(ClPlayer& p, const char* name, bool bot)
 {
     if (!name || !*name || p.name == name)
         return;
+    if (bot && p.botLevel >= 0 && p.botLevel == g_nav.level)
+    {
+        p.name = name; // (a bot gets its name after it has come in: drawn once, or each name was another chance of a character)
+        return;
+    }
     if (!g_clSavedRead)
         ClLoadChoices();
     for (auto& t : p.things)
@@ -628,8 +674,9 @@ static void ClFrame()
         bool bot = (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT) != 0;
         const char* name = String(F<int>(Vars(e), EV_NETNAME));
         ClSeat(p, name, bot);
-        if (bot && p.botLevel != g_nav.level)
-            ClBotChoices(p);
+        int team = *(int*)(pl + 0x6c);
+        if (bot && p.botLevel != g_nav.level && (team == 1 || team == 2))
+            ClBotChoices(p, team);
         bool human = Alive(e) && !pl[0x2166];
         if (Alive(e)) // (the dead keep theirs: the body is drawn with it)
             ClCharacterFrame(e, i, human);
