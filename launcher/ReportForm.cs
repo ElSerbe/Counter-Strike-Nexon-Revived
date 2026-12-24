@@ -8,6 +8,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -115,7 +116,9 @@ namespace CsnzLauncher
                     {
                         // the end of a big log is what matters (GitHub takes files up to 25 MB)
                         src.Seek(Math.Max(0, src.Length - 8000000), SeekOrigin.Begin);
-                        src.CopyTo(dst);
+                        var text = PrivateData.Hide(new StreamReader(src, Encoding.UTF8).ReadToEnd());
+                        var bytes = new UTF8Encoding(false).GetBytes(text);
+                        dst.Write(bytes, 0, bytes.Length);
                     }
                 }
                 catch { }

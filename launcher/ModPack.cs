@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 19; // raised when what Pack writes changes
+        const int PackVersion = 20; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -89,6 +89,7 @@ namespace CsnzLauncher
                 foreach (var m in mods)
                     Collect(m, items, maps, official, log);
                 CheckWads(game, items, maps, log);
+                CheckModels(game, items, maps, log);
                 foreach (var map in maps)
                     Dress(map, items);
                 var swaps = PackSwaps(mods, log);
@@ -438,6 +439,53 @@ namespace CsnzLauncher
                 var neu = WadKey.Replace(text, w => kept.PadRight(w.Length), 1);
                 if (neu.Length != text.Length)
                     throw new Exception(map.File + ": the list of textures didn't fit");
+                Latin.GetBytes(neu, 0, neu.Length, b, at);
+                map.Bsp.Bytes = b;
+            }
+        }
+
+        // The same with the models and sprites its things name: one that isn't anywhere closes the game while the map loads ("... not
+        // found"). A thing that is only that picture is left out of the copy in the archive, and one of the map's walls loses the
+        // key (its broken pieces). The idea of looking before playing is Loner-Strike's, which refuses such maps
+        static readonly Regex MapThing = new Regex(@"\{[^{}]*\}"), MapKey = new Regex("\"([^\"]*)\"\\s*\"([^\"]*)\"");
+        static readonly HashSet<string> LoadsModels = new HashSet<string> { "cycler", "cycler_sprite", "cycler_weapon", "cycler_wreckage", "env_sprite", "env_glow",
+            "env_shooter", "env_beam", "env_laser", "env_lightning", "env_model", "func_breakable", "func_pushable" };
+        static bool ModelFile(string v) => v.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) || v.EndsWith(".spr", StringComparison.OrdinalIgnoreCase);
+        static string ModelName(string v) => Regex.Replace(v, @"[\\/]+", "/").TrimStart('/').ToLowerInvariant();
+
+        static void CheckModels(string game, Dictionary<string, Item> items, List<MapInfo> maps, Logger log)
+        {
+            var texts = maps.ToDictionary(m => m, m => Entities(m.Bsp));
+            IEnumerable<string> Asks(string thing)
+            {
+                var keys = MapKey.Matches(thing).Cast<Match>().ToList();
+                return keys.Any(k => k.Groups[1].Value == "classname" && LoadsModels.Contains(k.Groups[2].Value.ToLowerInvariant()))
+                    ? keys.Select(k => k.Groups[2].Value).Where(ModelFile).Select(ModelName) : new string[0];
+            }
+            var asks = maps.ToDictionary(m => m, m => MapThing.Matches(texts[m]).Cast<Match>().SelectMany(t => Asks(t.Value)).Distinct().ToList());
+            var look = asks.Values.SelectMany(l => l).Distinct().Where(f => !items.ContainsKey(f) && Regex.IsMatch(f, @"^[a-z0-9_\-\./ ]{1,100}$") && !f.Contains("..")).ToList();
+            var has = look.Count == 0 ? new HashSet<string>() : GameFiles(game, look);
+            foreach (var map in maps)
+            {
+                var missing = new HashSet<string>(asks[map].Where(f => !items.ContainsKey(f) && !has.Contains(f)));
+                if (missing.Count == 0)
+                    continue;
+                log("Map " + map.File + ": " + string.Join(", ", missing.OrderBy(f => f)) + " not found: what shows them is left out, or the game would close. Put them in the mod's folder to see them.");
+                var b = map.Bsp.Bytes ?? File.ReadAllBytes(map.Bsp.Source);
+                int at, size;
+                using (var f = new MemoryStream(b))
+                    Place(f, out at, out size);
+                var neu = MapThing.Replace(Latin.GetString(b, at, size), t =>
+                {
+                    if (!Asks(t.Value).Any(missing.Contains))
+                        return t.Value;
+                    bool wall = MapKey.Matches(t.Value).Cast<Match>().Any(k => k.Groups[1].Value == "model" && k.Groups[2].Value.StartsWith("*"));
+                    var kept = wall ? MapKey.Replace(t.Value, k => ModelFile(k.Groups[2].Value) && missing.Contains(ModelName(k.Groups[2].Value)) ? "" : k.Value)
+                        : "{\n\"classname\" \"info_null\"\n}";
+                    return kept.Length > t.Length ? t.Value : kept.Substring(0, kept.Length - 1).PadRight(t.Length - 1) + "}";
+                });
+                if (neu.Length != size)
+                    throw new Exception(map.File + ": the list of things didn't fit");
                 Latin.GetBytes(neu, 0, neu.Length, b, at);
                 map.Bsp.Bytes = b;
             }

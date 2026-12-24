@@ -1490,7 +1490,7 @@ namespace CsnzLauncher
                 if (File.Exists(fatal) && File.GetLastWriteTime(fatal) > DateTime.Now.AddDays(-1))
                     Section(sb, "Game crash (FatalError.log)", fatal, 400);
             }
-            var text = sb.ToString();
+            var text = PrivateData.Hide(sb.ToString()); // (it's what one copies and sends)
             Directory.CreateDirectory(Paths.LogDir);
             File.WriteAllText(FilePath, text, Encoding.UTF8);
             return text;
