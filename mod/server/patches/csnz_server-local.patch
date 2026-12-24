@@ -12953,7 +12953,7 @@ index 0000000..2689a78
 +	std::string CleanId(const std::string& id);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..82a4473 100644
+index 0defb02..c4d576f 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,19 @@
@@ -13836,15 +13836,15 @@ index 0defb02..82a4473 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,10 +6566,97 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,7 +6566,94 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
 +	msg->WriteUInt8(0); // read by the client too (Packet_Title type 0: u16 title, u8), passed to its listeners
- 
- 	socket->Send(msg);
- }
- 
++
++	socket->Send(msg);
++}
++
 +// offline build: the medals as the client's honor quests (hw.dll Packet_Quest type 1, the full quest list): they are
 +// what My Info's Medals tab shows, with a gauge per requirement. Quest ID = 2000 + title ID.
 +void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints, float completion)
@@ -13921,19 +13921,16 @@ index 0defb02..82a4473 100644
 +		}
 +		socket->Send(msg);
 +	}
-+
+ 
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Steam);
 +	msg->BuildHeader();
 +	msg->WriteUInt8(1);
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
-+	socket->Send(msg);
-+}
-+
- void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
- {
- 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
+ 	socket->Send(msg);
+ }
+ 
 @@ -6186,9 +6767,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
@@ -13949,6 +13946,42 @@ index 0defb02..82a4473 100644
  	msg->WriteUInt32(0);
  
  	for (int i = 0; i < 2; i++)
+@@ -7164,6 +7748,15 @@ void CPacketManager::SendClanBattleNotice(IExtendedSocket* socket, int type, con
+ 	socket->Send(msg);
+ }
+ 
++// Read by Packet_Ban::Decode (hw.dll 0x2631610). Since the client has a district (server) for each name, an entry of the
++// list is name, district, date and note; adding answers with name, district and date; removing, with name and district.
++// With the names alone it took the date from whatever came next, and its ban list page (GameUI 0x102ec930) closed the
++// game when that wasn't one (#320).
++static int BanDistrict()
++{
++	return g_ChannelManager.channelServers.empty() ? 1 : g_ChannelManager.channelServers.front()->GetID();
++}
++
+ void CPacketManager::SendBanList(IExtendedSocket* socket, const vector<string>& banList)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Ban);
+@@ -7173,6 +7766,9 @@ void CPacketManager::SendBanList(IExtendedSocket* socket, const vector<string>&
+ 	for (auto& ban : banList)
+ 	{
+ 		msg->WriteString(ban);
++		msg->WriteUInt8(BanDistrict());
++		msg->WriteUInt64(time(nullptr)); // when: not kept
++		msg->WriteString(""); // the player's note
+ 	}
+ 	socket->Send(msg);
+ }
+@@ -7183,6 +7779,9 @@ void CPacketManager::SendBanUpdateList(IExtendedSocket* socket, const string& ga
+ 	msg->BuildHeader();
+ 	msg->WriteUInt8(remove ? BanPacketType::BanRemoveNicknameReply : BanPacketType::BanAddNicknameReply);
+ 	msg->WriteString(gameName);
++	msg->WriteUInt8(BanDistrict());
++	if (!remove)
++		msg->WriteUInt64(time(nullptr));
+ 	socket->Send(msg);
+ }
+ 
 diff --git a/src/manager/packetmanager.h b/src/manager/packetmanager.h
 index b9ca2f3..54e92bd 100644
 --- a/src/manager/packetmanager.h
