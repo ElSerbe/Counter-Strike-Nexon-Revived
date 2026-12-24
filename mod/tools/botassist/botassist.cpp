@@ -8194,8 +8194,14 @@ static bool SetRoomProfile(unsigned char* player, BotState& bs, int skill, float
             float s = *(float*)(cur + 8), r = *(float*)(cur + 0x64);
             if (!(s >= 0.0f && s <= 1.0f) || !(r >= -1.0f && r <= 5.0f))
                 return false; // not a BotProfile
-            memcpy(bs.ownProfile, cur, PROFILE_COPY);
-            memcpy(bs.ownProfile + PROFILE_COPY, cur, PROFILE_COPY); // (the profile as it came: the base when the room has no skill)
+            // (the game's is smaller than ours: with one at the end of the heap's memory the copy failed, time after time, and that
+            // bot never had the room's difficulty, 2026-12-24)
+            MEMORY_BASIC_INFORMATION mem = {};
+            VirtualQuery(cur, &mem, sizeof(mem));
+            size_t there = (std::min)((size_t)PROFILE_COPY, (size_t)((unsigned char*)mem.BaseAddress + mem.RegionSize - cur));
+            memset(bs.ownProfile, 0, PROFILE_COPY);
+            memcpy(bs.ownProfile, cur, there);
+            memcpy(bs.ownProfile + PROFILE_COPY, bs.ownProfile, PROFILE_COPY); // (the profile as it came: the base when the room has no skill)
         }
         was[0] = *(float*)(bs.ownProfile + 8);
         was[1] = *(float*)(bs.ownProfile + 0x64);
