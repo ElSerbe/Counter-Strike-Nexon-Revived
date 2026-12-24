@@ -6,6 +6,38 @@ body:
   - type: markdown
     attributes:
       value: |
+        ## ⚠️ PLEASE READ FIRST: "fixes" posted in the comments can be malware
+
+        People with throwaway accounts answer new reports pretending to have the solution: *"I had the same problem, open PowerShell and paste this"*. **That command is malware**, made to steal your passwords and accounts. **It has already happened here: players have fallen for it.**
+
+        - **Never run a command that a comment tells you to paste** in PowerShell, cmd, Terminal or the *Run* window. Nobody from this project will ask you for that. Don't open files or links from strangers in the comments either.
+        - **Only these two accounts speak for this project:** [ElSerbe](https://github.com/ElSerbe) (GitHub shows *Owner* next to the name) and [ItsYuriil](https://github.com/ItsYuriil) (*Collaborator*).
+        - **How to check who is answering you:** click the name above the comment. It has to open exactly the same page as the links here, `https://github.com/ElSerbe` or `https://github.com/ItsYuriil`. If one letter is different, it's somebody else, whatever name or picture they use.
+        - **Already ran one?** Disconnect that PC from the internet, change your passwords from another device (your e-mail first, then Steam and Discord), and scan the PC or reinstall Windows.
+        - The only script we ask for is the one this form names below, which comes with the mod.
+
+        Please stay safe on the internet.
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Please read first
+      options:
+        - label: "I acknowledge that I have read the warning above: comments that tell me to paste a command are malware, and only ElSerbe and ItsYuriil speak for this project."
+          required: true
+
+  - type: input
+    id: accept
+    attributes:
+      label: Write "I accept"
+      description: To show that you have read it. Your report can't be sent without this.
+      placeholder: I accept
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
         Thanks for reporting it! Under Linux the game runs through Wine/Proton, so the Proton version, your distribution
         and your graphics card matter a lot. Two ways to fill this form in for you:
 

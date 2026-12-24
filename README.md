@@ -463,6 +463,11 @@ it starts and with **Play**, and puts them back from the copy it made before cha
 
 ### Reporting a problem
 
+> **Careful with "fixes" in the comments:** people with throwaway accounts answer reports with a command to paste in PowerShell.
+> It's malware, and players have fallen for it. Nobody from this project will ask you for that. Only
+> [ElSerbe](https://github.com/ElSerbe) and [ItsYuriil](https://github.com/ItsYuriil) speak for it: click the name above the
+> comment, and it has to open one of those two pages.
+
 Something doesn't work? In the launcher: **Logs > Report a problem on GitHub...** (also in **More**). It opens the
 [problem form](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/new?template=bug_report.yml)
 with your versions filled in and gets your logs ready to paste or drag in (you need a free GitHub account). Prefer to
