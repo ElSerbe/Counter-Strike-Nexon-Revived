@@ -907,6 +907,26 @@ static V3 Portal(int ai, int d, int bi)
     return p;
 }
 
+// Everybody's paths went over the same point of each edge, its middle: a team ran in one line, bumping into each other at every
+// door, and one grenade or one spray took them all. Each bot keeps to its own side of the way instead, where it's wide: -1 its
+// left, 1 its right, 0 the middle (what a path for anything else than walking it now is made with). The idea is Loner-Strike's
+static float g_navLane = 0;
+static const float LANE_WALL = 32.0f, LANE_MAX = 96.0f; // from the end of an edge; from its middle, at most
+static V3 LanePoint(const NavArea& a, int d, const NavArea& b, V3 middle)
+{
+    if (!g_navLane || d < 0 || d > 3 || ((a.attr | b.attr) & (NAV_PRECISE | NAV_CROUCH | NAV_JUMP)))
+        return middle;
+    int k = d == 0 || d == 2 ? 0 : 1; // the edge goes along x or y
+    float half = (min(a.hi[k], b.hi[k]) - max(a.lo[k], b.lo[k])) * 0.5f, room = min(half - LANE_WALL, LANE_MAX);
+    if (room < 8.0f || fabsf(middle.z - AreaZ(a, middle.x, middle.y)) > 18.0f) // (a step to jump up or drop from: in its middle)
+        return middle;
+    V3 p = middle;
+    float right = d == 2 || d == 3 ? 1.0f : -1.0f; // its right hand, going north (-y), east, south or west
+    (k ? p.y : p.x) += g_navLane * right * room;
+    p.z = AreaZ(b, p.x, p.y);
+    return fabsf(p.z - AreaZ(a, p.x, p.y)) > 18.0f ? middle : p;
+}
+
 // the waypoint of a link: its portal, and where it goes off a ledge, a point on the floor below that the body reaches falling.
 // 8 u past the edge the body still stood on it, the waypoint counted as passed, and the bot turned to the next one, under the
 // floor it stood on: to and fro at the edge for good (de_prodigy). The game's meshes mostly leave a cell between the two
@@ -916,7 +936,7 @@ static V3 PortalPoint(int ai, int d, int bi)
     V3 p = Portal(ai, d, bi);
     const NavArea &a = g_nav.areas[ai], &b = g_nav.areas[bi];
     if (AreaZ(a, p.x, p.y) - p.z <= 48.0f)
-        return p;
+        return LanePoint(a, d, b, p);
     int k = d == 1 || d == 3 ? 0 : 1; // east and west: along x
     float dir = d == 1 || d == 2 ? 1.0f : -1.0f, mid = (b.hi[k] - b.lo[k]) * 0.5f;
     float edge = dir > 0 ? a.hi[k] : a.lo[k], start = dir > 0 ? b.lo[k] : b.hi[k]; // where the ledge ends, and the floor below starts
@@ -1985,7 +2005,13 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         int d = parentDir[chain[i]];
         if (d < 4)
         {
+            // (to and from a ladder, a jump or a lift in the middle: from a side the body met the ladder's edge and hung there)
+            const float lane = g_navLane;
+            for (int k = max(i - 2, 0); k <= i + 1 && k < (int)chain.size(); k++)
+                if (parentDir[chain[k]] >= 4)
+                    g_navLane = 0;
             out.push_back(PortalPoint(parent[chain[i]], d, chain[i]));
+            g_navLane = lane;
             g_pathFlagsOut.push_back(0);
             continue;
         }
@@ -2712,6 +2738,13 @@ static bool LadderMouthShut(void* bot, int ladder, V3 pos, float z)
     return tr.flFraction < 0.99f && !tr.fStartSolid && !tr.fAllSolid;
 }
 
+static int CwIndex(void* e); // custom_weapons.inl
+static float NavLane(void* bot) // the same all match long, and well apart for players who came one after another
+{
+    float at = CwIndex(bot) * 0.618034f + (CwIndex(bot) ? 0.0f : 0.5f);
+    return (at - floorf(at)) * 2.0f - 1.0f;
+}
+
 static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out, bool partial = false)
 {
     float now = Now();
@@ -2752,6 +2785,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         !(NavReachBusy(now) && !st.path.empty() && now - st.nextRepath < 1.5f && Len(goal - st.pathGoal) < 400.0f))
     {
         g_navAvoid = &st.navAvoid;
+        g_navLane = NavLane(bot);
         if (!FindPath(pos, goal, st.path, partial))
         {
             st.path = { goal };
@@ -2761,6 +2795,7 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         if (st.pathFlags.size() != st.path.size())
             st.pathFlags.assign(st.path.size(), 0);
         g_navAvoid = nullptr;
+        g_navLane = 0;
         st.pathIndex = 0;
         st.pathGoal = goal;
         st.nextRepath = now + 1.0f;
@@ -6640,6 +6675,7 @@ static void __fastcall HookedZbUpdate0(void* self, void* edx) { ZbAreaCacheCheck
 static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck(self); g_ZbUpdate[1](self, edx); }
 
 static void HookRandomArea(); // no_mesh_spawns.inl
+static void FixStockBots(); // stock_bot_fixes.inl
 static void InstallTrainingMenuSpawns(DWORD delta)
 {
     if (g_trainingAddTrampoline)
@@ -6669,6 +6705,7 @@ static void HookBotManager(DWORD delta)
     FixSpaceArbalest(delta);
     InstallCrashWatch();
     HookRandomArea();
+    FixStockBots();
     FixSciFiGuns();
     FixFrostbite(delta);
     FixJanus1(delta);
@@ -7452,7 +7489,7 @@ static bool WtRespawnMode();
 #include "modes/scenario_tx.inl" // Scenario TX (53): the room's AI players as players of the mode, their own paths on the blocks
 #include "modes/hideout.inl" // Hide-Out (41, 48, 55): the targets left alone, companions for the boss room
 
-static void GiveOrder(Order order, void* by); // (below)
+static void GiveOrder(Order order, void* by, const std::vector<void*>* only); // (below)
 #include "modes/scenario_orders.inl"
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
@@ -7625,6 +7662,8 @@ static int GameNavAreas(unsigned* ids, unsigned char** areas, V3* mids, int cap)
 }
 
 // takes the link from -> to out of from's lists: true when found
+#include "stock_bot_fixes.inl" // mistakes of the game's own bots put right (after Loner-Strike)
+
 static bool GameNavUnlink(unsigned char* from, unsigned char* to)
 {
     __try
@@ -9388,6 +9427,8 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/challenge.inl" // Challenge (12): the bots follow the fastest run of the course (after play_record: PrIsMe)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
+#include "narrow_footing.inl" // no sidestep off a beam (after Loner-Strike)
+
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
 {
@@ -9866,6 +9907,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     }
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { WallFreeBot(fakeclient, *dbg, fwd, side, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
+        __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)
         __try { AiRecordBot(fakeclient, *dbg, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_perfMoveSec += PerfNow() - perfStart;
@@ -9880,7 +9923,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
 static int g_openMenu = 0;
 static std::vector<std::string> g_seenCommands;
 
-static void GiveOrder(Order order, void* by)
+// only: the bots told by their names (order_words.inl)
+static void GiveOrder(Order order, void* by, const std::vector<void*>* only)
 {
     int n = 0, all = 0;
     int team = TeamOf(by);
@@ -9890,7 +9934,9 @@ static void GiveOrder(Order order, void* by)
         if (b.edict && (F<int>(Vars(b.edict), EV_FLAGS) & FL_FAKECLIENT) && (!team || TeamOf(b.edict) == team))
             mates.push_back(b.edict);
     all = (int)mates.size();
-    std::vector<void*> reach = OrderReach(by, team, mates); // the room's option: every bot, or the N nearest
+    if (only)
+        mates.erase(std::remove_if(mates.begin(), mates.end(), [&](void* e) { return std::find(only->begin(), only->end(), e) == only->end(); }), mates.end());
+    std::vector<void*> reach = only ? mates : OrderReach(by, team, mates); // the room's option: every bot, or the N nearest
     // the room's chances: a bot it reaches may not obey, one further away may obey anyway (each keeps what it was doing)
     std::vector<void*> obey;
     void* refuser = nullptr;
@@ -9936,6 +9982,29 @@ static void GiveOrder(Order order, void* by)
         FakeCommand(answer, "roger");
     if (Voices() != "off" && refuser)
         FakeCommand(refuser, "negative");
+}
+
+#include "order_words.inl" // orders in ordinary words (after Loner-Strike's)
+static void OrderInWords(void* player, const char* said)
+{
+    if (!said || !*said || said[0] == '/' || GameMode() == 16 /* Soccer: its own orders */)
+        return;
+    std::vector<std::string> names;
+    std::vector<void*> who, only;
+    int team = TeamOf(player);
+    for (auto& b : g_bots)
+        if (b.edict && (F<int>(Vars(b.edict), EV_FLAGS) & FL_FAKECLIENT) && (!team || TeamOf(b.edict) == team))
+        {
+            names.push_back(String(F<int>(Vars(b.edict), EV_NETNAME)));
+            who.push_back(b.edict);
+        }
+    std::vector<int> to;
+    int order = OwOrder(said, names, to);
+    if (order < 0 || who.empty())
+        return;
+    for (int i : to)
+        only.push_back(who[i]);
+    GiveOrder((Order)order, player, only.empty() ? nullptr : &only);
 }
 
 // true: the command stops here (botassist's own menu took it)
@@ -10034,6 +10103,7 @@ static bool OnPlayerCommand(void* player)
             }
             if (ChatCommandInMatch(player, all.c_str()))
                 return true; // the server's command: done, not said
+            OrderInWords(player, all.c_str());
         }
         return false;
     }

@@ -66,7 +66,8 @@ the hooks (`HookedRunPlayerMove` per bot, `HookedStartFrame` per frame) and a fe
 
 ## Orders
 
-Radio menus (radio1/radio2 + menuselect) and chat: `/follow`, `/hold`, `/cover`, `/free` (say or say_team).
+Radio menus (radio1/radio2 + menuselect) and chat: `/follow`, `/hold`, `/cover`, `/free` (say or say_team), or ordinary words in the
+launcher's languages ("follow me", "cubridme", "stay here", "Ivan, come here": `order_words.inl`, the lists are at its top).
 The scenario modes (CoopModes but Zombie Shelter, which has its own) get an orders menu on the C key (radio3,
 modes/scenario_orders.inl): 1 a bot follows me (the nearest bot not with you yet gets "cover me" with you as its
 leader; each press one more), 2 shoot my target (what's under your crosshair, or the nearest monster within 6 degrees,

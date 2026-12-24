@@ -473,6 +473,11 @@ The logs help a lot. For a problem that's hard to catch:
 - **KittehKun**: the idea for the Zombie Classic fix (zombie bots coming back, rounds that end; v1.1.46).
 - **EfeDursun125** ([CS-EBOT](https://github.com/EfeDursun125/CS-EBOT)): the ideas behind the Zombie Escape bots' defences
   (humans holding spots together at a door) and their escape paths scored by the danger (no code taken).
+- **jamesontucker** ([Loner-Strike](https://github.com/jamesontucker/Loner-Strike), offline Counter-Strike with bots that
+  play like people): the mistakes of the game's own bots found and put right, nobody sidestepping off a beam (adapted from
+  the MIT code of its [ReGameDLL_CS](https://github.com/jamesontucker/ReGameDLL_CS) fork:
+  `mod/tools/botassist/narrow_footing.inl`), and the ideas of each bot keeping to its own side of the way, of looking for a
+  map's missing models before playing it, of reports with no private data in them and of which links up a wall may be real.
 
 ## Making a release
 
@@ -495,4 +500,6 @@ modify it, or share modified versions, without explicit written permission from 
 https://discord.gg/fjxubwyhYv
 
 Parts that come from others keep their own licenses: the local server's base is [JusicP/CSNZ_Server](https://github.com/JusicP/CSNZ_Server)
-(GPL-3.0), the Goldberg Steam Emulator is LGPL v3, and the game's files and Nexon's trademarks are not part of this project.
+(GPL-3.0), the Goldberg Steam Emulator is LGPL v3,
+`narrow_footing.inl` is adapted from [ReGameDLL_CS](https://github.com/jamesontucker/ReGameDLL_CS) (MIT, see
+`LICENSE-ReGameDLL_CS.txt` beside it), and the game's files and Nexon's trademarks are not part of this project.

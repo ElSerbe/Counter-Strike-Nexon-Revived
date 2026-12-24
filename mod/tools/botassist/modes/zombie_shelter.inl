@@ -4446,7 +4446,7 @@ static void ShOpenMenu(void* player, ShMenuPage page)
     ShShowPage(player);
 }
 
-static void GiveOrder(Order order, void* by);
+static void GiveOrder(Order order, void* by, const std::vector<void*>* only = nullptr);
 
 static void ShGiveOrder(void* player, ShOrder order)
 {
