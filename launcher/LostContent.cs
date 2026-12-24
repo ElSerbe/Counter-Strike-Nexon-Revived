@@ -79,6 +79,19 @@ namespace CsnzLauncher
             catch { return ""; }
         }
 
+        public static string Url { get { try { return Load()?.url; } catch { return null; } } }
+
+        // the zip the player downloaded in a browser (ByHand.cs), in place of a download
+        public static void FromZip(string game, string file, Logger log)
+        {
+            var m = Load();
+            if (m == null || Md5Of(file) != m.md5)
+                throw new Exception(Lang.F("That file isn't the one that's needed, or it didn't download whole: it's called {0}.", m?.zip));
+            Directory.CreateDirectory(CacheDir);
+            File.Copy(file, Path.Combine(CacheDir, m.zip), true);
+            Ensure(game, log, true);
+        }
+
         static long ExpectedSize(Manifest m, byte[] dir)
         {
             long n = 8 + dir.Length;

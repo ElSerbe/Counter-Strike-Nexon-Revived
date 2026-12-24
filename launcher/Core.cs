@@ -75,6 +75,7 @@ namespace CsnzLauncher
         public string ModsFolder = "";       // Mods > Mods folder (ModsFolder.cs): "launcher", "game" or a folder; empty: next to the launcher, or where they already are
         public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)
         public string Voice = "";            // More > Character voices (NewContent.cs): zh, ko; empty: the game's own
+        public bool PluginsOn;               // More > Server plugins (Plugins.cs): AMX Mod X in the rooms this PC hosts; off by default
         public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()
@@ -124,6 +125,7 @@ namespace CsnzLauncher
     {
         public string Name, ApiUrl;
         public long Size;
+        public string Sha256 = ""; // as GitHub worked it out when the file was uploaded
     }
     public class ReleaseInfo
     {
@@ -200,7 +202,8 @@ namespace CsnzLauncher
                 var info = new ReleaseInfo { Tag = json["tag_name"] as string, Notes = json.ContainsKey("body") ? json["body"] as string : "" };
                 info.Version = Paths.ParseVersion(info.Tag);
                 foreach (Dictionary<string, object> a in (System.Collections.IEnumerable)json["assets"])
-                    info.Assets.Add(new ReleaseAsset { Name = (string)a["name"], ApiUrl = (string)a["url"], Size = Convert.ToInt64(a["size"]) });
+                    info.Assets.Add(new ReleaseAsset { Name = (string)a["name"], ApiUrl = (string)a["url"], Size = Convert.ToInt64(a["size"]),
+                        Sha256 = a.TryGetValue("digest", out var d) && d is string s && s.StartsWith("sha256:") ? s.Substring(7) : "" });
                 return info;
             }
         }
@@ -1087,12 +1090,12 @@ namespace CsnzLauncher
         public static bool SeveralGames(string extra) =>
             CleanArgs(extra).Split(' ').Contains("-nomutex", StringComparer.OrdinalIgnoreCase);
 
-        public static void StartGame(string game, Logger log, string language = "", string extra = "")
+        public static void StartGame(string game, Logger log, string language = "", string extra = "", string plugins = "")
         {
             var bin = Path.Combine(game, "Bin");
             extra = CleanArgs(extra);
             var args = "--proxy-server=http://127.0.0.1:9" + (string.IsNullOrEmpty(language) ? "" : " -lang " + language) +
-                       (extra.Length == 0 ? "" : " " + extra) +
+                       plugins + (extra.Length == 0 ? "" : " " + extra) + // (plugins: Plugins.cs)
                        (GameConsole.Wanted(extra) && !SeveralGames(extra) ? " -condebug" : ""); // (GameConsole.cs; two games can't share one file)
             var psi = new ProcessStartInfo(Path.Combine(bin, "cstrike-online.exe"), args)
             {

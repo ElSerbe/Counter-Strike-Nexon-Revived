@@ -176,6 +176,17 @@ namespace CsnzLauncher
             catch { return null; }
         }
 
+        public static string Url { get { try { return File.Exists(ListFile("newcso")) ? Load("newcso").Url : null; } catch { return null; } } }
+
+        // the repository's zip that the player downloaded in a browser (ByHand.cs), in place of the ranges of the one there
+        static string byHand;
+        public static void FromZip(string game, string voice, string file, Logger log)
+        {
+            byHand = file;
+            try { Ensure(game, voice, log); }
+            finally { byHand = null; }
+        }
+
         static void Get(string game, string name, string what, Logger log, bool again)
         {
             var began = DateTime.UtcNow;
@@ -394,7 +405,7 @@ namespace CsnzLauncher
             using (var http = new HttpClient { Timeout = TimeSpan.FromSeconds(60) }) // (for an answer to begin, not for all of it)
             {
                 http.DefaultRequestHeaders.UserAgent.ParseAdd("CSNZ-Revived-Launcher");
-                log("Getting " + what + " from gaz's repository (git.gtahub.st)...");
+                log("Getting " + what + (byHand != null ? " from " + byHand + "..." : " from gaz's repository (git.gtahub.st)..."));
                 var news = DateTime.UtcNow; // the last file that came
                 for (int failures = 0; ;)
                 {
@@ -430,7 +441,7 @@ namespace CsnzLauncher
                                 }
                         return;
                     }
-                    catch (Exception ex) when (ex is IOException && !(ex is InvalidDataException) || ex is HttpRequestException || ex is OperationCanceledException)
+                    catch (Exception ex) when (byHand == null && (ex is IOException && !(ex is InvalidDataException) || ex is HttpRequestException || ex is OperationCanceledException))
                     {
                         failures = left.Count < before ? 1 : failures + 1;
                         // (no Internet, or a repository that's too busy: Play doesn't wait for it)
@@ -506,6 +517,12 @@ namespace CsnzLauncher
         // bytes [from, to) of the file; from null: its last `to` bytes
         static Net Open(HttpClient http, string url, long? from, long to)
         {
+            if (byHand != null)
+            {
+                var f = File.OpenRead(byHand);
+                f.Position = Math.Max(0, Math.Min(f.Length, from ?? f.Length - to));
+                return new Net(f);
+            }
             for (int busy = 0; ; busy++)
             {
                 var answer = Ask(http, url, from, to, out int wait);
@@ -548,9 +565,16 @@ namespace CsnzLauncher
             readonly HttpResponseMessage resp;
             readonly Stream s;
             long at;
+            public Net(FileStream file) { s = file; }
             public Net(HttpResponseMessage r) { resp = r; s = r.Content.ReadAsStreamAsync().GetAwaiter().GetResult(); }
             public override int Read(byte[] b, int o, int n)
             {
+                if (resp == null)
+                {
+                    int read = s.Read(b, o, n);
+                    at += read;
+                    return read;
+                }
                 using (var idle = new CancellationTokenSource(TimeSpan.FromSeconds(60)))
                 using (idle.Token.Register(resp.Dispose)) // (.NET Framework's network streams don't look at the token)
                     try
@@ -588,7 +612,7 @@ namespace CsnzLauncher
                     return m.ToArray();
                 }
             }
-            protected override void Dispose(bool all) { if (all) resp.Dispose(); base.Dispose(all); }
+            protected override void Dispose(bool all) { if (all) { resp?.Dispose(); s.Dispose(); } base.Dispose(all); }
             public override bool CanRead => true;
             public override bool CanSeek => false;
             public override bool CanWrite => false;

@@ -208,6 +208,7 @@ namespace CsnzLauncher
             // what Play downloads by itself (LostContent.cs, NewContent.cs, StudioNexon.cs)
             more.Add("Download the extra content again...", "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.",
                      async () => await GetExtraContent(), () => Runner.OursRunning().Length == 0);
+            more.Add("Update by hand...", "When the launcher can't download an update: get it with your browser and choose the file here.", async () => await UpdateByHand());
             more.Add("Antivirus warnings: is this safe?", "Why some antivirus programs warn about the mod, and what to do when one removes its files.", ShowAntivirusInfo);
             more.Add("Open the mod's folder", "The folder with the mod, its local server and its logs.", () => Process.Start("explorer.exe", "\"" + Paths.Mod + "\""));
             more.Add("Clean up old database backups...", "Deletes old copies of your accounts' database to free space. Close the game first.", CleanDatabaseBackups,
@@ -336,6 +337,13 @@ namespace CsnzLauncher
 
             more.Heading("Mods");
             more.Add("Mods...", "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.", OpenMods);
+            more.Add(() => "Server plugins (AMX Mod X): " + (settings.PluginsOn ? "on" : "off"),
+                     "Plugins like the ones of Counter-Strike 1.6 servers, in the rooms you create. From the next Play.", TogglePlugins);
+            more.Add("Open the plugins folder", "Where the plugins (.amxx) go. The list of the ones that run is configs\\plugins.ini, next to it.", () =>
+            {
+                if (GameLocator.IsGame(settings.GamePath))
+                    Plugins.Open(settings.GamePath);
+            });
 
             more.Heading("Launcher");
             more.Add(() => settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off",
@@ -613,8 +621,10 @@ namespace CsnzLauncher
             UseWaitCursor = on;
         }
 
-        async Task<bool> Run(string what, Action work)
+        // byHand: a download that failed can also be done in the browser (ByHand.cs), and it says so
+        async Task<bool> Run(string what, Action work, bool byHand = false)
         {
+            string failed = null;
             if (busy)
                 return false;
             SetBusy(true);
@@ -626,13 +636,100 @@ namespace CsnzLauncher
             catch (Exception ex)
             {
                 Log($"{what}: {ex.Message}");
-                DarkBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return false;
+                failed = ex.Message;
+                if (!byHand)
+                    DarkBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
             {
                 SetBusy(false);
                 RefreshVersion();
+            }
+            if (byHand)
+                await OfferByHand(failed);
+            return false;
+        }
+
+        // something couldn't be downloaded: the browser may be able to
+        async Task OfferByHand(string why)
+        {
+            if (DarkBox.Show(this, Lang.T(why) + "\n\n" + Lang.T("You can also download it in your browser and give the file to the launcher."), Text,
+                    MessageBoxButtons.YesNo, MessageBoxIcon.Warning, new[] { "Update by hand", "Close" }) == DialogResult.Yes)
+                await UpdateByHand();
+        }
+
+        // More > Update by hand (ByHand.cs): until the player closes the window
+        async Task UpdateByHand()
+        {
+            if (busy)
+                return;
+            string note = null;
+            while (true)
+            {
+                ByHand.Item item;
+                string file;
+                using (var f = new ByHandForm(ByHand.Items(latest, settings.GamePath, settings.Voice), note))
+                {
+                    if (f.ShowDialog(this) != DialogResult.OK)
+                        return;
+                    item = f.Item;
+                    file = f.File;
+                }
+                note = null;
+                bool mod = item.Is == ByHand.What.Mod, launcher = item.Is == ByHand.What.Launcher;
+                if ((mod || launcher) && Paths.IsDevCheckout)
+                {
+                    DarkBox.Show(this, "This launcher sits in a Git checkout of the project: updating would overwrite the sources. Copy it to its own folder.", Text);
+                    continue;
+                }
+                Log($"By hand: {item.Name}, from {Path.GetFileName(file)}");
+                Version version = null;
+                string doubt = null;
+                if (mod || launcher)
+                {
+                    if (!await Run("Check", () =>
+                        {
+                            Log("Checking the file...");
+                            version = mod ? ByHand.CheckZip(file) : ByHand.CheckLauncher(file);
+                            var have = mod ? Paths.InstalledVersion() : Paths.LauncherVersion;
+                            if (have != null && version < have)
+                                throw new Exception(Lang.F("That file is v{0}, older than what you have (v{1}).", version.ToString(3), have.ToString(3)));
+                            doubt = ByHand.Doubt(file, version, mod ? "CSNZ-Revived-" + version.ToString(3) + ".zip" : "CSNZ-Revived-Launcher.exe", latest);
+                        }))
+                        continue;
+                    if (doubt != null && DarkBox.Show(this, doubt, Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, new[] { "Install", "Cancel" }) != DialogResult.Yes)
+                        continue;
+                    if (!CloseRunning("Updating"))
+                        continue;
+                }
+                else if (Runner.OursRunning().Length > 0)
+                {
+                    DarkBox.Show(this, "Close the game first.", Text);
+                    continue;
+                }
+                if (launcher)
+                {
+                    var next = Application.ExecutablePath + ".new";
+                    if (await Run("Update", () => File.Copy(file, next, true)) && SwapLauncher(next))
+                        return;
+                    continue;
+                }
+                if (!await Run("Update", () =>
+                    {
+                        if (mod)
+                        {
+                            Log("Installing...");
+                            Installer.InstallZip(file, Log);
+                            Log($"Mod installed: v{version.ToString(3)}.");
+                        }
+                        else if (item.Is == ByHand.What.Lost)
+                            LostContent.FromZip(settings.GamePath, file, Log);
+                        else
+                            NewContent.FromZip(settings.GamePath, settings.Voice, file, Log);
+                    }))
+                    continue;
+                bool there = mod || !ByHand.Items(latest, settings.GamePath, settings.Voice).First(i => i.Is == item.Is).Missing;
+                note = Lang.T(there ? "Done: it's in its place. The file you downloaded can be deleted." : "It couldn't be put in its place: the launcher's log says why.");
             }
         }
 
@@ -1132,6 +1229,7 @@ namespace CsnzLauncher
         // ------------------------------------------------------------ updates
         async Task CheckLatest(bool loud)
         {
+            string failed = null;
             try
             {
                 var token = GitHub.FindToken(settings, out _);
@@ -1145,9 +1243,16 @@ namespace CsnzLauncher
                 latest = null;
                 Log("Update check: " + ex.Message);
                 if (loud)
-                    DarkBox.Show(this, ex.Message, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    failed = ex.Message;
             }
             RefreshVersion();
+            if (failed != null)
+            {
+                bool was = busy;
+                busy = false; // (Update keeps the buttons off while it asks GitHub)
+                await OfferByHand(failed);
+                busy = was;
+            }
         }
 
         async void UpdateClicked()
@@ -1197,10 +1302,10 @@ namespace CsnzLauncher
                     catch (Exception e) { Log("Nexon's Studio maps: not downloaded this time (" + e.Message + ")."); }
                 }))
                 return;
-            bool ready = Ready();
-            DarkBox.Show(this, Lang.T(ready ? "All the extra content is here. It's in the game from the next Play." :
-                "Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later."),
-                title, MessageBoxButtons.OK, ready ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+            if (Ready())
+                DarkBox.Show(this, Lang.T("All the extra content is here. It's in the game from the next Play."), title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            else
+                await OfferByHand("Some of the extra content couldn't be downloaded; the launcher's log says why. The game works without it, and what did come is kept: try again later.");
         }
 
         // the Auto button and More: automatic updates on (the check and the install) or off (the install; More can also
@@ -1300,7 +1405,7 @@ namespace CsnzLauncher
                         GitHub.Download(exe, token, newLauncher, Log).GetAwaiter().GetResult();
                     }
                 }
-            });
+            }, true);
             if (ok && newLauncher != null && File.Exists(newLauncher))
                 return SwapLauncher(newLauncher);
             if (ok)
@@ -1437,7 +1542,7 @@ namespace CsnzLauncher
             if (answer != DialogResult.Retry || !CloseRunning("Downloading the mod again"))
                 return false;
             var token = GitHub.FindToken(settings, out _);
-            if (!await Run("Download", () => DownloadMod(token)))
+            if (!await Run("Download", () => DownloadMod(token), true))
                 return false;
             missing = Antivirus.Missing();
             if (missing.Length == 0)
@@ -1517,7 +1622,7 @@ namespace CsnzLauncher
             try
             {
                 Log("Opening another game (-nomutex): choose a different character in it.");
-                Runner.StartGame(settings.GamePath, Log, settings.GameLanguage, settings.LaunchArgs);
+                Runner.StartGame(settings.GamePath, Log, settings.GameLanguage, settings.LaunchArgs, settings.PluginsOn && Plugins.Present ? " -amxx" : "");
                 if (GameConsole.Wanted(settings.LaunchArgs))
                     GameConsole.Show(this, settings.GamePath);
             }
@@ -1622,7 +1727,7 @@ namespace CsnzLauncher
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
-                    Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs);
+                    Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs, Plugins.Prepare(game, settings.PluginsOn, Log));
                     if (GameConsole.Wanted(settings.LaunchArgs))
                         BeginInvoke((Action)(() => GameConsole.Show(this, game))); // (GameConsole.cs)
                     Runner.WaitForGame(() => SessionMods.Look(game, Log));
@@ -1687,6 +1792,17 @@ namespace CsnzLauncher
                 return true;
             DarkBox.Show(this, "Some of them couldn't be closed. Close them from the Task Manager (Ctrl+Shift+Esc), then try again.", Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             return false;
+        }
+
+        // Server plugins (Plugins.cs): the first time they're turned on it says what they are
+        void TogglePlugins()
+        {
+            if (!settings.PluginsOn && DarkBox.Show(this, "AMX Mod X runs plugins in the rooms you create: the players who join don't need anything.\n\nIt's new and it can make a match less stable. Only use plugins made for this version of the game: the ones from Counter-Strike 1.6 sites can close it. A plugin is a program, so only add the ones you trust.\n\nTurn it on?",
+                    "Server plugins", MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            settings.PluginsOn = !settings.PluginsOn;
+            settings.Save();
+            Log(settings.PluginsOn ? "Server plugins: on, from the next Play." : "Server plugins: off, from the next Play.");
         }
 
         // Patch the game / Unpatch it back to Steam's files
