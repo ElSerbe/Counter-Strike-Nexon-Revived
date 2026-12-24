@@ -23,9 +23,13 @@ public spawned(id)
 	if (!is_user_alive(id))
 		return
 	rules(id, "Juggernaut", "One player has far more health. Kill the Juggernaut and you become the next one.")
-	if (id == g_who) // (the game spawns everybody again when the match starts: with 100 health)
-		make(id)
+	if (id == g_who) // (the game spawns everybody again when the match starts, and gives them 100 health right after this)
+		set_task(0.1, "again", id)
 }
+
+public again(id)
+	if (id == g_who && is_user_alive(id))
+		make(id)
 
 make(id)
 {
