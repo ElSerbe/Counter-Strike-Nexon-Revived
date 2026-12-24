@@ -772,10 +772,23 @@
       if (edge) return Math.min(...edge.samples.map(([p, q]) => zAt(b, q[0], q[1]) - zAt(a, p[0], p[1])));
       return Math.min(b.nw, b.ne, b.sw, b.se) - Math.max(a.nw, a.ne, a.sw, a.se);
     }
-    // links up a wall, higher than anybody jumps -> [[from id, to id]]
-    steepLinks() {
+    // links up a wall, higher than anybody jumps -> [[from id, to id]]. One with water at its foot, or where something of the map
+    // takes a body up (a lift, a ladder, something that pushes or teleports: `aids`, their boxes), may be a real way: not counted
+    // (the rule is Loner-Strike's)
+    steepLinks(phys, aids) {
       const out = [];
-      for (const a of this.areas.values()) for (const s of a.adj) for (const i of s) if (this.areas.has(i) && this.rise(a, this.areas.get(i)) > RISE_MAX) out.push([a.id, i]);
+      const helped = (a, b) => {
+        const x = clamp((b.x0 + b.x1) / 2, a.x0, a.x1), y = clamp((b.y0 + b.y1) / 2, a.y0, a.y1), z = zAt(a, x, y), top = zAt(b, clamp(x, b.x0, b.x1), clamp(y, b.y0, b.y1));
+        if (phys && phys.waterTop(x, y, z) !== null) return true;
+        const u = clamp(x, b.x0, b.x1), v = clamp(y, b.y0, b.y1), X = [Math.min(x, u) - 48, Math.max(x, u) + 48], Y = [Math.min(y, v) - 48, Math.max(y, v) + 48]; // where the two meet
+        return (aids || []).some((h) => h.lo[0] <= X[1] && h.hi[0] >= X[0] && h.lo[1] <= Y[1] && h.hi[1] >= Y[0] && (h.moves || (h.lo[2] <= top + 72 && h.hi[2] >= z - 8)));
+      };
+      for (const a of this.areas.values())
+        for (const s of a.adj)
+          for (const i of s) {
+            const b = this.areas.get(i);
+            if (b && this.rise(a, b) > RISE_MAX && !helped(a, b)) out.push([a.id, i]);
+          }
       return out;
     }
     // links down a fall that takes a good part of the health, or all of it, with no water below -> [[from id, to id]]
@@ -815,5 +828,16 @@
     }
   }
 
-  root.NavMesh = { Doc, KINDS, RISE_MAX, POINTS, CROUCH, JUMP, PRECISE, NO_JUMP, zAt, midOf, readNav, writeNav, readNavtxt, writeNavtxt, readRides, writeRides, readLinks, writeLinks, readPoi, writePoi };
+  // what in a map takes a body up: the boxes steepLinks asks for
+  const AIDS = { func_ladder: 0, trigger_push: 0, trigger_teleport: 0, func_plat: 1, func_platrot: 1, func_train: 1, func_tracktrain: 1 };
+  function aidsOf(bsp) {
+    const out = [];
+    for (const e of bsp.entities) {
+      const up = e.classname === "func_door" && (+e.angle === -1 || Math.abs((e.angles || "").trim().split(/\s+/).map(Number)[0]) === 90);
+      const kind = up ? 1 : AIDS[e.classname], box = kind >= 0 ? bsp.boxOf(e) : null;
+      if (box) out.push({ lo: box.lo, hi: box.hi, moves: kind === 1 });
+    }
+    return out;
+  }
+  root.NavMesh = { aidsOf, Doc, KINDS, RISE_MAX, POINTS, CROUCH, JUMP, PRECISE, NO_JUMP, zAt, midOf, readNav, writeNav, readNavtxt, writeNavtxt, readRides, writeRides, readLinks, writeLinks, readPoi, writePoi };
 })(typeof self !== "undefined" ? self : globalThis);

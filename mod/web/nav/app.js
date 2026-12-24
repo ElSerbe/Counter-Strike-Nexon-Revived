@@ -378,7 +378,7 @@
   // ---------------------------------------------------------------- checks
   const runCheck = guard(async (again) => {
     if (!doc) return;
-    const c = { blocked: doc.blockedLinks(phys), steep: doc.steepLinks(), falls: doc.longFalls(phys), trouble: check ? check.trouble : [], lost: [], steps: [], scraps: [] };
+    const c = { blocked: doc.blockedLinks(phys), steep: doc.steepLinks(phys, M.aidsOf(bsp)), falls: doc.longFalls(phys), trouble: check ? check.trouble : [], lost: [], steps: [], scraps: [] };
     // places with no mesh under them, and the route's zones in order
     for (const p of places) if (p.kind !== "door" && !areasOf(p).length) c.lost.push(p);
     const zones = places.filter((p) => p.kind === "zone").concat(places.filter((p) => p.label === "Exit"));
@@ -685,7 +685,7 @@
       s.append(el("p", {}, el("b", { textContent: plural(c.blocked.length, "link") }), " through walls: bots walk against them. They're drawn in red."),
         el("div", { className: "row" }, button("Remove them", () => edit("Remove links through walls", () => { for (const [a, b] of c.blocked) doc.unlink(doc.areas.get(a), doc.areas.get(b)); }))));
     if (c.steep.length)
-      s.append(el("p", {}, el("b", { textContent: plural(c.steep.length, "link") }), " up a wall, higher than anybody jumps: bots run against it. A ladder needs no link: see Ladders. They're drawn in orange."),
+      s.append(el("p", {}, el("b", { textContent: plural(c.steep.length, "link") }), " up a wall, higher than anybody jumps, with no water, lift, ladder, push or teleport there: bots run against it. They're drawn in orange."),
         el("div", { className: "row" }, button("Go", () => goTo(M.midOf(doc.areas.get(c.steep[0][0])), 500)), button("Remove them", () => edit("Remove links up a wall", () => { for (const [a, b] of c.steep) { doc.unlink(doc.areas.get(a), doc.areas.get(b)); if (c.falls.some(([p, q]) => p === b && q === a)) doc.unlink(doc.areas.get(b), doc.areas.get(a)); } }))));
     const falls = c.falls.filter(([a, b]) => !c.steep.some(([p, q]) => p === b && q === a));
     if (falls.length)
