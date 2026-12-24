@@ -280,8 +280,16 @@ static LONG CALLBACK GameExceptionWatch(EXCEPTION_POINTERS* ep)
     return EXCEPTION_CONTINUE_SEARCH;
 }
 
+static volatile DWORD g_frameTick = 0;             // when the last server frame began (hitch_watch.inl)
+static volatile DWORD g_stopMs = 0, g_stopTick = 0; // the last time the game stood still for a second or more, and when it went on
+
 static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
 {
+    // A library that set its own filter after ours (the game's voice_miles.dll) calls ours in turn, and ours called it again:
+    // round and round until the stack was used up, on top of the crash (issue 316)
+    static volatile DWORD inside = 0;
+    if (inside == GetCurrentThreadId())
+        return EXCEPTION_CONTINUE_SEARCH;
     if (InterlockedIncrement(&g_crashLogged) == 1)
     {
         DWORD code = ep->ExceptionRecord->ExceptionCode;
@@ -321,10 +329,26 @@ static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
                        g.name, (unsigned)((GetTickCount() - g.at) / 1000), g.own, g.ownMax, g.shared, g.sharedMax, g.peak, g.peakMax);
             CrashWrite(line);
         }
+        // (a graphics card that stops answering: the game stands still for 5 to 15 s and its driver crashes right after)
+        if (DWORD frame = g_frameTick)
+        {
+            char line[200];
+            DWORD now = GetTickCount();
+            wnsprintfA(line, sizeof(line), "  the last server frame began %u ms before", (unsigned)(now - frame));
+            if (g_stopMs)
+                wnsprintfA(line + lstrlenA(line), 120, "; the last time the game stood still: %u ms, %u s before", (unsigned)g_stopMs, (unsigned)((now - g_stopTick) / 1000));
+            CrashWrite(line);
+            CrashWrite("\r\n");
+        }
         g_crashDumps = 0; // the fatal one always gets its dump
         CrashDump(ep, "crash");
     }
-    return g_prevFilter ? g_prevFilter(ep) : EXCEPTION_CONTINUE_SEARCH;
+    if (!g_prevFilter)
+        return EXCEPTION_CONTINUE_SEARCH;
+    inside = GetCurrentThreadId();
+    LONG answer = g_prevFilter(ep);
+    inside = 0;
+    return answer;
 }
 
 // the game's main window (the biggest visible top-level window of this process) and the thread that runs it

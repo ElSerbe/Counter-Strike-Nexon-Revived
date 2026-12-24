@@ -174,6 +174,9 @@ static void HitchWatch(double start, double gameTook)
         moves = 0; // (the perf report just reset it)
     LONG frame = g_hwFrame;
     bool match = GameMode() >= 0;
+    g_frameTick = GetTickCount(); // (for the crash report)
+    if (gap >= 1.0 && gap < 60.0 && match && g_hwFiles.opened <= 20)
+        g_stopMs = (DWORD)(gap * 1000.0), g_stopTick = g_frameTick;
     if (gap >= 5.0 && gap < 600.0 && match && g_hwFiles.opened > 20)
         HwLoadLine(gap);
     else if (gap > 0.25 && gap < 30.0 && match)
