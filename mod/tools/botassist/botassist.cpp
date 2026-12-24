@@ -7907,6 +7907,7 @@ static void HookedStartFrame()
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeRcFrame();  // recoil.inl: how much the weapons kick
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
+        NchModels();    // new_characters.inl: the models of Nexon's last characters
         SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
         SafeNwFrame();  // no_way_out.inl: Adamant's attacks, the silos
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods

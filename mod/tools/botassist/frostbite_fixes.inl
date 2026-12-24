@@ -198,12 +198,14 @@ static void FvDeal(void* enemy, void* owner, float damage, bool hideOverhead, vo
         g_partDamageSource = { PrivateOf(owner), sourceWeapon };
     bool applying = g_fvApplying;
     g_fvApplying = true;
+    g_sfSkillDamage++;
     __try
     {
         ((TakeDamageFn)(*(void***)priv)[17])(priv, nullptr, Vars(owner), Vars(owner), damage, 0x1000000, (int)damageOptions);
     }
     __finally
     {
+        g_sfSkillDamage--;
         g_fvApplying = applying;
         g_partDamageSource = previousSource;
     }

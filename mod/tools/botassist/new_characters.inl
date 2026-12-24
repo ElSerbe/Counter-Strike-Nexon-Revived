@@ -30,6 +30,8 @@ static bool g_nchReady = false;     // one of them at least is in the game's tab
 static NewCharacter* NchFind(int cls)
 {
     int i = cls - NCH_FIRST;
+    if (i >= 0 && i < NCH_COUNT && GameMode() == 18)
+        return nullptr; // (Metal Arena's fighters are of these four numbers: they spoke with these characters' voices)
     return i >= 0 && i < NCH_COUNT && g_nchAll[i].here ? &g_nchAll[i] : nullptr;
 }
 
@@ -198,6 +200,44 @@ static void InstallNewCharactersServer()
         FlushInstructionCache(GetCurrentProcess(), at, 8);
     }
     Log("new characters: voices in mp.dll %s, marks %s", g_nchServerBank ? "ok" : "NOT set", g_nchGameMarks ? "ok" : "NOT set");
+}
+
+// mp.dll has a table of its own from the class to its model, and there the four numbers are Metal Arena's soldiers and tanks: Tripi was
+// a blue rifleman in third person, for everybody (#326; seen in the game, 2026-12-24). With theirs in every mode but that one (18),
+// whose fighters are of those classes. A row: the name, the file (null: the class's sex says which, for the hits), the skin.
+static const DWORD MP_CLASS_MODELS = 0x11d3d058;
+struct NchModelRow
+{
+    const char *name, *file;
+    int skin;
+};
+static void NchModels()
+{
+    static NchModelRow game[NCH_COUNT];
+    static int now = -1; // 1: ours are there, 0: the game's; -2: another mp.dll
+    if (!g_nchReady || now == -2)
+        return;
+    int want = GameMode() != 18;
+    if (want == now)
+        return;
+    NchModelRow* rows = (NchModelRow*)(MP_CLASS_MODELS + g_mpDelta) + NCH_FIRST;
+    if (now == -1)
+    {
+        if (!Readable(rows, sizeof(game)) || !Readable(rows[0].name, 16) || strcmp(rows[0].name, "ma_riflemanred"))
+        {
+            now = -2;
+            Log("new characters: mp.dll's models aren't the expected ones: they look like Metal Arena's soldiers in the match");
+            return;
+        }
+        memcpy(game, rows, sizeof(game));
+    }
+    DWORD old;
+    if (!VirtualProtect(rows, sizeof(game), PAGE_READWRITE, &old))
+        return;
+    for (int i = 0; i < NCH_COUNT; i++)
+        rows[i] = want && g_nchAll[i].here ? NchModelRow{ g_nchAll[i].res, nullptr, 0 } : game[i];
+    VirtualProtect(rows, sizeof(game), old, &old);
+    now = want;
 }
 
 // the bots wear them too

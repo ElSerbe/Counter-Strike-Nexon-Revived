@@ -343,6 +343,67 @@ static float CpGrenadePart(int i)
     return s.grenadeAt <= 0 ? 1.0f : (std::max)(0.0f, (std::min)(0.99f, 1 - (s.grenadeAt - Now()) / g_cgDefs[s.grenade].recharge));
 }
 
+// With none left the game destroys a grenade as it's put away (CHEGrenade::Holster, 0x11050450), and one that comes back was gone from
+// the inventory until then (#326). It stays at 0, as the game's own that come back do: it can't be drawn (CanDeploy asks for one).
+static const int CP_VT_HOLSTER = 0x1b0 / 4, CP_VT_DEPLOY = 0x1a0 / 4;
+typedef void(__fastcall* CpHolsterFn)(void* weapon, void* edx, int skipLocal);
+static std::unordered_map<void**, CpHolsterFn> g_cpHolster; // by the class's vtable
+
+// where its player's count of it is, if it's one that has to stay (null: put away as always)
+static int* CpKeptGrenade(void* weapon)
+{
+    __try
+    {
+        unsigned char* p = *(unsigned char**)((unsigned char*)weapon + WPN_PLAYER);
+        void* e = p && Readable(p, 0x2170) ? CgEdict(p) : nullptr;
+        int d = e && Alive(e) && !p[0x2166] ? CgDefOf(CwIndex(e), (unsigned char*)weapon) : -1;
+        int kind = d >= 0 && g_cgDefs[d].recharge > 0 ? *(int*)((unsigned char*)weapon + WPN_AMMO_TYPE) : 0;
+        int* has = kind > 0 && kind < 0x100 ? (int*)(p + PL_AMMO + kind * 4) : nullptr;
+        return has && !*has ? has : nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
+
+static void __fastcall CpHolster(void* weapon, void* edx, int skipLocal)
+{
+    CpHolsterFn own = g_cpHolster[*(void***)weapon];
+    int* has = CpKeptGrenade(weapon);
+    if (has)
+        *has = 1;
+    own(weapon, edx, skipLocal);
+    if (has)
+        *has = 0;
+}
+
+static void CpKeepAtNone(unsigned char* weapon)
+{
+    void** vt = *(void***)weapon;
+    if (g_cpHolster.count(vt) || !WbInMp(vt) || !Readable(vt + CP_VT_HOLSTER, 4) || !WbInMp(vt[CP_VT_HOLSTER]))
+        return;
+    g_cpHolster[vt] = (CpHolsterFn)vt[CP_VT_HOLSTER];
+    DWORD old;
+    VirtualProtect(vt + CP_VT_HOLSTER, 4, PAGE_READWRITE, &old);
+    vt[CP_VT_HOLSTER] = (void*)CpHolster;
+    VirtualProtect(vt + CP_VT_HOLSTER, 4, old, &old);
+}
+
+static void CpDrawAgain(unsigned char* weapon)
+{
+    void** vt = *(void***)weapon;
+    if (!WbInMp(vt) || !Readable(vt + CP_VT_DEPLOY, 4) || !WbInMp(vt[CP_VT_DEPLOY]))
+        return;
+    __try
+    {
+        ((int(__fastcall*)(void*, void*))vt[CP_VT_DEPLOY])(weapon, nullptr);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -366,6 +427,7 @@ static void CpGrenadeFrame(void* e, int i, unsigned char* p)
     if (d >= 0 && g_cgDefs[d].recharge > 0 && s.grenade != d)
     {
         s.grenade = d, s.grenadeAt = 0;
+        CpKeepAtNone(w);
         int kind = *(int*)(w + WPN_AMMO_TYPE), most = (std::min)(g_cgDefs[d].grenadesAtStart, g_cgDefs[d].carry);
         if (kind > 0 && kind < 0x100)
             *(int*)(p + PL_AMMO + kind * 4) = (std::max)(*(int*)(p + PL_AMMO + kind * 4), most);
@@ -388,7 +450,10 @@ static void CpGrenadeFrame(void* e, int i, unsigned char* p)
     if (now < s.grenadeAt)
         return;
     if (has)
-        ++*has;
+    {
+        if (!(*has)++ && ItemHandle(p + PLAYER_ACTIVE_ITEM) == w) // (chosen with none left, the hand was empty and stayed so)
+            CpDrawAgain(w);
+    }
     else if (CgHeld(e, g.carrier)) // (one of the game's in its place)
         return;
     else

@@ -1115,7 +1115,7 @@ static void CgAct(void* e, const CgLater& l)
 // each hit on a player or monster (weapon_balance.inl): whose custom gun fired it (its player's index, 0: nobody's)
 static int CgShooter(void* inflictor, void* attacker, void** edict, int* def)
 {
-    if (!CgOn() || g_cgOwnDamage || !attacker || (inflictor && inflictor != attacker) ||
+    if (!CgOn() || g_cgOwnDamage || g_sfSkillDamage || !attacker || (inflictor && inflictor != attacker) ||
         !Readable((unsigned char*)attacker + EV_CONTAINING_ENTITY, 4))
         return 0;
     void* e = *(void**)((unsigned char*)attacker + EV_CONTAINING_ENTITY);
@@ -1217,6 +1217,8 @@ static int CsBalance(void* attacker, unsigned char* p, float* scale)
     int d = CgOn() ? CgDefOf(CwIndex(attacker), ItemHandle(p + PLAYER_ACTIVE_ITEM)) : -1;
     if (d < 0)
         return 0;
+    if (g_sfSkillDamage) // (another weapon's skill, not the gun in hand)
+        return 2;
     if (g_cgDefs[d].balancedDamage < 0)
     {
         auto it = g_wb.find(g_cgCarriers[g_cgDefs[d].carrier].cls);

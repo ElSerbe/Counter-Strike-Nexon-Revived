@@ -441,6 +441,10 @@ static void SfDamageObjectAt(V3 at, V3 dir, void* attacker, float damage)
         Log("repulsor: the round hit %s (damage %.0f, its own TakeDamage)", ClassName(e), damage);
 }
 
+// The damage of a rebuilt weapon's skill, dealt in its owner's name whatever they hold by then: the wolves of Lycaon hurt as if the K1A
+// Deimos in hand had fired, with that gun's damage to zombies on top (#326)
+static int g_sfSkillDamage = 0;
+
 // one entity, the engine's own TakeDamage (what the launcher's loop ends in: bits 2, the damage-info block)
 static bool SfHurt(void* e, void* attacker, float damage, int bits)
 {
@@ -451,14 +455,18 @@ static bool SfHurt(void* e, void* attacker, float damage, int bits)
     if (SfObstacle(e, attacker)) WbHookVtable(PrivateOf(e));
     SfDmgInfo info;
     SfFillDmgInfo(info);
+    int before = g_sfSkillDamage;
     __try
     {
+        g_sfSkillDamage++;
         ((SfTakeDamageFn)vt[SF_VT_TAKEDAMAGE])(PrivateOf(e), nullptr, Vars(attacker), Vars(attacker), damage, bits,
                                                &info);
+        g_sfSkillDamage = before;
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
+        g_sfSkillDamage = before;
         return false;
     }
 }
