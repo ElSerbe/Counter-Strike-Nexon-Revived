@@ -7,7 +7,7 @@
 // (0.5 and 4 until 2026-12-18: measured, the Scout stayed at 276 a second and the strongest at 25000, the user saw weapons
 // that did nothing beside others; the ini's old WeaponBalanceMin / Max aren't read any more).
 // Zombies with a lot of health (Zombie War: 22500-37500) take more besides: health / WB_HP_REF times, at most
-// WB_HP_MAX. Off, nothing changes. (Until 2026-11-20 the target was the group's median, x0.25-2 and no health factor:
+// WB_HP_MAX; the players' zombies with little take less, down to WB_HP_MIN. Off, nothing changes. (Until 2026-11-20 the target was the group's median, x0.25-2 and no health factor:
 // the user saw zombies nearly immortal, 200-400 damage a second against 30000 health.)
 //
 // Where: every player's TakeDamage (CBasePlayer 0x114d7030 and the bots' overrides, vtable slot 0x44, thiscall
@@ -25,7 +25,7 @@
 static const DWORD MP_PLAYER_TAKEDAMAGE = 0x114d7030;
 static const int VT_TAKEDAMAGE = 0x44 / 4;
 static const float WB_BOSS_HP = 100000.0f;
-static const float WB_TARGET = 0.85f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f;
+static const float WB_TARGET = 0.85f, WB_HP_REF = 10000.0f, WB_HP_MAX = 3.0f, WB_HP_MIN = 0.35f;
 static const int WB_EV_MAX_HEALTH = 0x1dc;
 static const float WB_GAP = 2.5f, WB_PRIOR = 10.0f, WB_SURE = 30.0f, WB_SOFT_MIN = 0.75f, WB_SOFT_MAX = 2.0f,
                    WB_KEEP = 600.0f; // seconds of measures kept per weapon (older ones fade)
@@ -210,6 +210,8 @@ static bool WbZombieMonsterMode()
     return m == MODE_ZOMBIE_SCENARIO_WB || m == MODE_ZOMBIE_SHELTER_WB || m == MODE_ZSRIFT_WB;
 }
 
+static float SafeBdLimit(void* self, void* attacker, float damage); // bot_damage.inl: what the AI players do to zombies
+
 static bool WbInMp(const void* p)
 {
     return (DWORD)p >= g_wbMpLo && (DWORD)p < g_wbMpHi;
@@ -305,6 +307,14 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
     // (a player zombie's health before the room's zombie health option: it would undo part of it)
     float classHp = vflags & FL_CLIENT ? maxHp / ZombieHealthScale() : maxHp;
     float hpScale = (std::max)(1.0f, (std::min)(WB_HP_MAX, classHp / WB_HP_REF));
+    // Players' zombies with little health (Darkness: 3000) are killed in two seconds by any weapon that does as the strongest of its
+    // type: less of it there, and never less than what the weapon does by itself unless it's one of the strong (2026-12-24)
+    if ((vflags & FL_CLIENT) && classHp > 0 && classHp < WB_HP_REF)
+    {
+        hpScale = (std::max)(WB_HP_MIN, classHp / WB_HP_REF);
+        if (w.scale >= 1)
+            hpScale = (std::max)(hpScale, 1 / w.scale);
+    }
     if (!(vflags & FL_CLIENT) && maxHp >= WB_BOSS_HP)
     {
         // a boss (Zombie Scenario's: 3,000,000 health): no health factor and no weapon above its normal damage, then
@@ -509,6 +519,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         finalDamage *= CsFactor(self);
     if (CgOn())
         finalDamage = SafeCgOnDamage(self, inflictor, attacker, finalDamage);
+    finalDamage = SafeBdLimit(self, attacker, finalDamage);
     if (finalDamage > 0 && (finalDamage = CpShieldDamage(self, finalDamage)) <= 0)
         return 0;
     if (SafeGbShieldBlocks(self, attacker, finalDamage, false))

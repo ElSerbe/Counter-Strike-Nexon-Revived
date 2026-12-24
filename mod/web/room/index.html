@@ -56,6 +56,30 @@
         <div class="row-text"><span class="row-name">Weapon balance</span><span class="row-help">Weapon damage against zombies is evened out by weapon type: strong weapons do less, weak ones more.</span></div>
         <span class="onoff" id="balance"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
+      <div class="row" id="botdamagerow">
+        <div class="row-text"><span class="row-name">AI players' damage to zombies</span><span class="row-help">How much the weapons of the AI players hurt zombies. Lower it to leave more kills to the people.</span></div>
+        <select id="botdamage" class="select">
+          <option value="10">10%</option>
+          <option value="25">25%</option>
+          <option value="35">35%</option>
+          <option value="50">50%</option>
+          <option value="75">75%</option>
+          <option value="100">All of it (100%)</option>
+          <option value="150">150%</option>
+        </select>
+      </div>
+      <div class="row" id="zombielastrow">
+        <div class="row-text"><span class="row-name">People who play as zombies</span><span class="row-help">How long they last at least when all the AI players shoot at them at once, starting with all their health. Other people's shots always hurt in full.</span></div>
+        <select id="zombielast" class="select">
+          <option value="0">No limit</option>
+          <option value="2">2 seconds</option>
+          <option value="4">4 seconds</option>
+          <option value="6">6 seconds</option>
+          <option value="8">8 seconds</option>
+          <option value="12">12 seconds</option>
+          <option value="20">20 seconds</option>
+        </select>
+      </div>
       <div class="row" id="groupsrow">
         <div class="row-text"><span class="row-name">Groups</span><span class="row-help">Zombie and Zombie Hero modes: human bots hold several spots in groups. Off: they all hold the same spot.</span></div>
         <span class="onoff" id="groups"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
@@ -241,6 +265,19 @@
       <div class="row">
         <div class="row-text"><span class="row-name">Ban high-grade weapons</span><span class="row-help">Nobody in the room can buy Unique, Transcendence or Epic weapons, AI players included: they get other weapons instead.</span></div>
         <span class="onoff" id="notop"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
+      </div>
+      <div class="row">
+        <div class="row-text"><span class="row-name">Recoil</span><span class="row-help">How much every weapon kicks when it fires, for people and AI players alike.</span></div>
+        <select id="recoil" class="select">
+          <option value="0">None</option>
+          <option value="25">25%</option>
+          <option value="50">50%</option>
+          <option value="75">75%</option>
+          <option value="100">Each weapon's own (100%)</option>
+          <option value="125">125%</option>
+          <option value="150">150%</option>
+          <option value="200">200%</option>
+        </select>
       </div>
       <div class="row" id="zombieweaponsrow">
         <div class="row-text"><span class="row-name">Zombie mode weapons</span><span class="row-help">The Nata Knife, the Hammer, the Flame Grenade and the Holy Water Grenades, which the game only sells in zombie modes, can be bought in this mode too.</span></div>

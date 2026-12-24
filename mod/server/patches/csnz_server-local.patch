@@ -14909,10 +14909,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..dc5ab9a
+index 0000000..cf5c1d0
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1099 @@
+@@ -0,0 +1,1103 @@
 +#include "roomoptions.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
@@ -15389,6 +15389,7 @@ index 0000000..dc5ab9a
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
++			{ "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "bigHeads", o.bigHeads }, { "economy", o.economy }, { "economyLimit", o.economyLimit }, { "economyRewards", o.economyRewards } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
@@ -15421,6 +15422,9 @@ index 0000000..dc5ab9a
 +		o.zombieHealth = j.value("zombieHealth", o.zombieHealth);
 +		if (o.zombieHealth)
 +			o.zombieHealth = max(25, min(500, o.zombieHealth));
++		o.recoil = max(0, min(300, j.value("recoil", o.recoil)));
++		o.botZombieDamage = max(5, min(200, j.value("botZombieDamage", o.botZombieDamage)));
++		o.zombieLast = max(0, min(30, j.value("zombieLast", o.zombieLast)));
 +		o.bossHealth = j.value("bossHealth", o.bossHealth);
 +		if (o.bossHealth)
 +			o.bossHealth = max(10, min(300, o.bossHealth));
@@ -27621,10 +27625,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..a219381 100644
+index 13a4ee8..f18dab3 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,92 @@ public:
+@@ -25,6 +25,95 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -27646,6 +27650,9 @@ index 13a4ee8..a219381 100644
 +	std::string voices = "radio"; // radio | normal | off
 +	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
 +	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
++	int recoil = 100;            // how much every weapon kicks, % of its own (botassist's recoil.inl)
++	int botZombieDamage = 100;   // zombie modes: what the AI players do to zombies, % (botassist's bot_damage.inl)
++	int zombieLast = 4;          // seconds a person who plays as a zombie lasts at least against the AI players (0: no limit)
 +	int bossHealth = 0;          // Scenario bosses: % of their health (0: the mode's own; botassist's boss_health.inl)
 +	bool botCostumes = true;     // the AI players wear accessories (bot_costumes.inl)
 +	bool bigHeads = false;       // everyone's head is huge (the game's own big head setting, CRoomSettings::sd)
@@ -27717,7 +27724,7 @@ index 13a4ee8..a219381 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +189,46 @@ public:
+@@ -103,11 +192,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

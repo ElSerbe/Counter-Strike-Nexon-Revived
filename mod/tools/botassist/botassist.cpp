@@ -7457,6 +7457,8 @@ static void GiveOrder(Order order, void* by); // (below)
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
+#include "bot_damage.inl" // the room options for what the AI players do to zombies
+#include "recoil.inl" // the room option for how much the weapons kick
 #include "custom_shots.inl"   // what they can fire: projectiles, beams, flames
 #include "custom_guns.inl"    // and guns, each on one of the classic ones, with their script
 #include "custom_powers.inl"  // leaps, guardians, bombardments, moments in which nothing hurts...
@@ -7825,6 +7827,7 @@ static void HookedStartFrame()
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         SafeCgFrame();  // custom_guns.inl: the guns of the mods
         SafeCsFrame();  // custom_shots.inl: what they fired
+        SafeRcFrame();  // recoil.inl: how much the weapons kick
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
         SafeNwFrame();  // no_way_out.inl: Adamant's attacks, the silos

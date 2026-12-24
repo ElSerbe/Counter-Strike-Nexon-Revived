@@ -18,6 +18,8 @@
 //  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
 //  - playerHealth, playerArmor, noFallDamage: Studio maps only (studio_player.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
+//  - recoil: how much every weapon kicks, for people and bots (recoil.inl)
+//  - botZombieDamage, zombieLast: zombie modes, limits to what the AI players do to zombies (bot_damage.inl)
 //  - buyZones: Fight Yard, weapons can be bought at the sides' buy zones (modes/fight_yard.inl); off unless the room turns it on
 //  - weaponTactics: the bots fight by the weapon they carry (weapon_tactics.inl); on unless the room turns it off
 //  - weaponSkills: the bots use what their gun does with the right button (bot_skills.inl); on unless the room turns it off
@@ -39,6 +41,9 @@ struct RoomOptions
     bool advancedPvp = false;
     bool noTopWeapons = false;
     int zombieHealth = 0;
+    int recoil = 100;          // how much the weapons kick, in percent (recoil.inl)
+    int botZombieDamage = 100; // what the AI players do to zombies, in percent (bot_damage.inl)
+    int zombieLast = 0;      // seconds a person who is a zombie lasts at least against them (0: no limit)
     int bossHealth = 0;      // the bosses' health in percent (0: their own; boss_health.inl)
     bool botCostumes = true; // the bots wear accessories (bot_costumes.inl)
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
@@ -97,6 +102,9 @@ static void SetRoomOptions(const std::string& json)
             o.zombieHealth = (std::max)(25, (std::min)(500, o.zombieHealth));
         else
             o.zombieHealth = ZtdZombieHealth(JsonInt(json, "mode", -1));
+        o.recoil = (std::max)(0, (std::min)(300, JsonInt(obj, "recoil", 100)));
+        o.botZombieDamage = (std::max)(5, (std::min)(200, JsonInt(obj, "botZombieDamage", 100)));
+        o.zombieLast = (std::max)(0, (std::min)(30, JsonInt(obj, "zombieLast", 0)));
         o.bossHealth = JsonInt(obj, "bossHealth", 0);
         if (o.bossHealth)
             o.bossHealth = (std::max)(10, (std::min)(300, o.bossHealth));
@@ -126,6 +134,10 @@ static void SetRoomOptions(const std::string& json)
         o.noTopWeapons ? "banned" : "allowed", o.zombieHealth, o.weaponTactics ? "on" : "off", o.weaponSkills ? "on" : "off", o.endless ? "on" : "off",
         o.zombieWeapons ? "in every mode" : "zombie modes only",
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
+    if (o.recoil != 100)
+        Log("room options: the weapons kick %d%% of their own", o.recoil);
+    if (o.botZombieDamage != 100 || o.zombieLast)
+        Log("room options: the AI players do %d%% of their damage to zombies, a person who is one lasts at least %d s (0: no limit)", o.botZombieDamage, o.zombieLast);
     if (o.bossHealth || !o.botCostumes)
         Log("room options: boss health %d%% (0: their own), bots' accessories %s", o.bossHealth, o.botCostumes ? "on" : "off");
     if (o.economy)
