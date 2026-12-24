@@ -602,7 +602,7 @@ Two whole examples, with nothing but a `mod.json`, because their models and soun
 
 ## Paints
 
-A paint is a skin for one of the game's weapons, like the game's own Weapon Paints: a golden AK-47, an ivory one, or a whole new model. It's an item of your inventory. You put it on a weapon in the crafting window, in **Weapon Paint**, and take it off or change it there whenever you like. The weapon keeps its damage, speed, recoil and magazine. Unlike the game's paints, a mod's isn't used up: put it on every weapon it's for.
+A paint is a skin for one of the game's weapons, like the game's own Weapon Paints: a golden AK-47, an ivory one, or a whole new model. It's usually an item of your inventory: you put it on a weapon in the crafting window, in **Weapon Paint**, and take it off or change it there whenever you like. You can also have it come out of a decoder, come already on its weapon, or simply replace the game's look: see [how the player gets it](#how-the-player-gets-a-paint). The weapon keeps its damage, speed, recoil and magazine. Unlike the game's paints, a mod's isn't used up: put it on every weapon it's for.
 
 **With a picture**, on the game's own model:
 
@@ -632,10 +632,30 @@ A paint is a skin for one of the game's weapons, like the game's own Weapon Pain
 | `playerTexture` | the one for others' hands, the ground and the lobby. Those models have another layout, so they need another picture |
 | `textures` | for a model with several pictures, which one each of yours goes on, by the name it has inside the model: `{ "ak47_body": "paints/body.png" }` |
 | `viewModel`, `playerModel`, `worldModel` | models of its own: in first person, in others' hands and on the ground. The last two are made from the first when they're missing |
+| `get` | how the player gets it: `inventory` (without it too), `decoder`, `weapon` or `replace` |
 
 To paint over the game's texture, take the weapon's model out of your game first (Mods > Map editor > The game's files) and save its texture from it with a model viewer. Pictures are best at 512 x 512. The hands are left alone. With a `viewModel` of its own, a paint has the hands of whoever carries it (`"hands": "own"` keeps the model's).
 
 A view model needs its animations in the same order as the weapon's, as Counter-Strike 1.6's have. A second form of a weapon that uses another model keeps the game's look. In a room, whoever has the mod sees the paint.
+
+### How the player gets a paint
+
+| `get` | What happens |
+| --- | --- |
+| `inventory` | the paint is in the inventory from the first start, to put on whenever you like |
+| `decoder` | it comes out of the **Custom Paint Jobs Decoder**, sold in the Supply Depot with the other decoders. Half of its prizes are the paints of the mods you have on, each one only once, and the other half are the game's own paints. Without mods that use it, the decoder isn't for sale. A paint you won is yours: turn the mod off and on again and it's back |
+| `weapon` | the weapon comes with the mod, for good, with the paint already on. It leaves with the mod, unless you have enhanced it or put parts on it |
+| `replace` | the game's weapon looks like that for as long as the mod is on. There's no item and nothing to put on, and every weapon of that kind has it |
+
+```json
+"paints": [
+  { "id": "ivory", "name": "Ivory AK-47", "weapon": "ak47", "viewTexture": "paints/ivory_v.png", "get": "decoder" }
+]
+```
+
+A whole example with the four of them: [Camo Paints](_Camo%20Paints/mod.json). It comes with the launcher, turned off.
+
+The player has the last word: **Its paints...** in the **Mods** window changes it for all the paints of a mod. In a room, everybody uses their own choice. `replace` with pictures brings them down to 256 colours and to the size of the game's own texture, as the game's models have them; as an item, a paint keeps your picture as it is.
 
 ## Replacing something of the game's
 

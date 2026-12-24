@@ -305,6 +305,8 @@
 				] },
 				// every decoder, extremely expensive on purpose: a match gives some 10-40 medals, and 10,000 is the most anyone can hold
 				{ "Unlock": 0, "Title": "Decoders", "Items": [
+					// the paints of the player's mods (custompaints.cpp): on sale only while a mod has some that come out of it
+					{ "ItemID": 7199, "Cost": 300, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 165, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 173, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 396, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 533, "Cost": 500, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 552, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 555, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 576, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 774, "Cost": 500, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 803, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 8453, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 872, "Cost": 500, "Repeatable": true, "Days": 0 }, { "ItemID": 9330, "Cost": 500, "Repeatable": true, "Days": 0 },

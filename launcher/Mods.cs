@@ -112,18 +112,26 @@ namespace CsnzLauncher
                     var file = mine == null ? null : Path.Combine(mine, "mod.json");
                     if (old == hash || file == null || !File.Exists(file) || TextHash(file) != old)
                         continue; // the same one, deleted, or changed by the player
-                    File.Copy(from, file, true);
+                    CopyAll(Path.GetDirectoryName(from), mine);
                 }
                 else if (mine == null)
-                {
-                    Directory.CreateDirectory(Path.Combine(dir, name));
-                    File.Copy(from, Path.Combine(dir, name, "mod.json"));
-                }
+                    CopyAll(Path.GetDirectoryName(from), Path.Combine(dir, name));
                 lines[name] = hash;
             }
             var now = (was.StartsWith("*") ? "*" : "") + string.Concat(lines.Select(l => l.Key + "\t" + l.Value + "\n"));
             if (now != was)
                 File.WriteAllText(given, now);
+        }
+
+        // mod.json at the end: if a copy fails halfway, the next time starts again
+        static void CopyAll(string from, string to)
+        {
+            foreach (var f in Directory.GetFiles(from, "*", SearchOption.AllDirectories).OrderBy(f => Path.GetFileName(f) == "mod.json"))
+            {
+                var there = Path.Combine(to, f.Substring(from.Length + 1));
+                Directory.CreateDirectory(Path.GetDirectoryName(there));
+                File.Copy(f, there, true);
+            }
         }
 
         // the mod.json of the examples the launcher has given until now (their text's SHA-256, with \n)

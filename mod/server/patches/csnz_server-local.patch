@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..0bb0a2b 100644
+index b5e72be..7bc01d9 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,32 @@ endif()
+@@ -38,6 +38,33 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -25,6 +25,7 @@ index b5e72be..0bb0a2b 100644
 +target_sources(PROJECTNAME PRIVATE "manager/accountswitch.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/custommaps.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/customitems.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/custompaints.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/crafting.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/inventorylimits.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/familymanager.cpp")
@@ -35,7 +36,7 @@ index b5e72be..0bb0a2b 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +82,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +83,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -44,7 +45,7 @@ index b5e72be..0bb0a2b 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +102,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +103,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -53,7 +54,7 @@ index b5e72be..0bb0a2b 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +178,8 @@ if (MSVC)
+@@ -148,6 +179,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -2721,14 +2722,15 @@ index 530382d..11669c6 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..33bd16c
+index 0000000..86606c9
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1378 @@
+@@ -0,0 +1,1380 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
 +#include "luckyitemmanager.h"
++#include "custompaints.h"
 +#include "userdatabase.h"
 +#include "warbondmanager.h"
 +#include "serverinstance.h"
@@ -3095,7 +3097,7 @@ index 0000000..33bd16c
 +			ItemBoxItem prize = {};
 +			if (g_UserDatabase.IsInventoryFull(user->GetID()))
 +				stopped = "Your inventory is full.";
-+			else if (!g_LuckyItemManager.Draw(*box, prize))
++			else if (!g_LuckyItemManager.Draw(*box, prize, user))
 +				stopped = "This decoder can't be opened.";
 +			else if (!Consume(user, itemID, 1))
 +				stopped = "Couldn't use the decoder.";
@@ -3104,6 +3106,7 @@ index 0000000..33bd16c
 +				int added = g_ItemManager.AddItem(user->GetID(), user, prize.itemId, 1, prize.duration);
 +				if (added == ITEM_ADD_SUCCESS)
 +				{
++					CustomPaints::Won(user->GetID(), prize.itemId);
 +					json p = ItemJson(prize.itemId);
 +					p["days"] = prize.duration;
 +					p["grade"] = prize.grade;
@@ -4174,11 +4177,12 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..2035383
+index 0000000..edf3e46
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,429 @@
+@@ -0,0 +1,452 @@
 +#include "customitems.h"
++#include "custompaints.h"
 +#include "itemmanager.h"
 +#include "userdatabase.h"
 +#include "usermanager.h"
@@ -4208,6 +4212,7 @@ index 0000000..2035383
 +	set<int> ids;         // theirs
 +	map<int, int> bases;  // every number ever given -> the game's item it was copied from
 +	map<int, vector<int>> paints; // a weapon of the game -> the mods' paints for it
++	map<int, CustomItems::PaintWay> ways;
 +	json texts = json::object();
 +};
 +
@@ -4281,7 +4286,7 @@ index 0000000..2035383
 +
 +bool CustomItems::Missing(int itemID)
 +{
-+	return !New().files && New().ids.count(itemID);
++	return (!New().files && New().ids.count(itemID)) || (itemID == CustomPaints::DECODER && !CustomPaints::InDecoder());
 +}
 +
 +static bool InRange(int id)
@@ -4359,6 +4364,20 @@ index 0000000..2035383
 +				for (auto& id : p.value())
 +					if (id.is_number_integer() && data.ids.count(id.get<int>()))
 +						data.paints[atoi(p.key().c_str())].push_back(id.get<int>());
++		const json ways = j.value("ways", json::object());
++		for (auto& w : ways.items())
++		{
++			CustomItems::PaintWay way;
++			way.how = w.value().value("how", "");
++			way.key = w.value().value("key", "");
++			way.chosen = w.value().value("chosen", false);
++			int id = atoi(w.key().c_str());
++			for (auto& p : data.paints)
++				if (find(p.second.begin(), p.second.end(), id) != p.second.end())
++					way.weapon = p.first;
++			if (way.weapon && !way.key.empty() && (way.how == "decoder" || way.how == "weapon"))
++				data.ways[id] = way;
++		}
 +		if (!data.ids.empty())
 +			Logger().Info("Custom items: %d from the player's mods\n", (int)data.ids.size());
 +	}
@@ -4445,6 +4464,11 @@ index 0000000..2035383
 +	}
 +}
 +
++const map<int, CustomItems::PaintWay>& CustomItems::PaintWays()
++{
++	return Data().ways;
++}
++
 +bool CustomItems::Is(int itemID)
 +{
 +	return InRange(itemID);
@@ -4480,21 +4504,23 @@ index 0000000..2035383
 +	{
 +		vector<CUserInventoryItem> items;
 +		g_UserDatabase.GetInventoryItems(userID, items);
-+		set<int> has;
++		set<int> has, left; // left: weapons of the game that came with a paint and go with its mod
 +		int gone = 0;
++		CustomPaints::OnLogin(userID, items, left);
++		auto Leaves = [&](int id) { return Gone(id) || CustomPaints::TakenBack(userID, id); };
 +		for (auto& item : items)
 +		{
 +			// the paints of mods that are off, off the weapons that had them
-+			if (item.m_nSlot > 0 && (Gone(item.m_nPaintID) || any_of(item.m_nPaintIDList.begin(), item.m_nPaintIDList.end(), Gone)))
++			if (item.m_nSlot > 0 && (Leaves(item.m_nPaintID) || any_of(item.m_nPaintIDList.begin(), item.m_nPaintIDList.end(), Leaves)))
 +			{
-+				if (Gone(item.m_nPaintID))
++				if (Leaves(item.m_nPaintID))
 +					item.m_nPaintID = 0;
-+				item.m_nPaintIDList.erase(remove_if(item.m_nPaintIDList.begin(), item.m_nPaintIDList.end(), Gone), item.m_nPaintIDList.end());
++				item.m_nPaintIDList.erase(remove_if(item.m_nPaintIDList.begin(), item.m_nPaintIDList.end(), Leaves), item.m_nPaintIDList.end());
 +				g_UserDatabase.UpdateInventoryItem(userID, item, UITEM_FLAG_PAINTID | UITEM_FLAG_PAINTIDLIST);
 +			}
 +			if (item.m_nSlot <= 0 || !InRange(item.m_nItemID))
 +				continue;
-+			if (!Gone(item.m_nItemID) && has.insert(item.m_nItemID).second)
++			if (!Leaves(item.m_nItemID) && has.insert(item.m_nItemID).second)
 +				continue;
 +			item.Reset(); // (its slot emptied directly: RemoveItem would look its row up)
 +			g_UserDatabase.UpdateInventoryItem(userID, item, UITEM_FLAG_ALL);
@@ -4517,7 +4543,7 @@ index 0000000..2035383
 +			for (int group = 0; group < (int)sets.size(); group++)
 +				for (int loadout = 0; loadout < (int)sets[group].size(); loadout++)
 +					for (int slot = 0; slot < (int)sets[group][loadout].items.size(); slot++)
-+						if (Gone(sets[group][loadout].items[slot]))
++						if (Gone(sets[group][loadout].items[slot]) || left.count(sets[group][loadout].items[slot]))
 +							g_UserDatabase.UpdateLoadout(userID, group, loadout, slot, BaseOf(sets[group][loadout].items[slot], slot));
 +		vector<CUserBuyMenu> menu;
 +		if (g_UserDatabase.GetBuyMenu(userID, menu) > 0)
@@ -4541,7 +4567,7 @@ index 0000000..2035383
 +		int given = 0, failed = 0;
 +		for (int id : Data().ids)
 +		{
-+			if (has.count(id))
++			if (has.count(id) || CustomPaints::NotYet(userID, id))
 +				continue;
 +			int status = g_ItemManager.AddItem(userID, NULL, id, 1, 0);
 +			(status == ITEM_ADD_SUCCESS ? given : failed)++;
@@ -4609,14 +4635,15 @@ index 0000000..2035383
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..aaebcf1
+index 0000000..ffc8c7a
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,41 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
 +// each start: a row of Item.csv for each, with a number of its own in the gaps of the game's, and their texts. Read once.
++#include <map>
 +#include <string>
 +#include <vector>
 +#include "nlohmann/json.hpp"
@@ -4633,6 +4660,15 @@ index 0000000..aaebcf1
 +	const nlohmann::json& Texts();
 +	// their paints, for the weapons of the game they're made for
 +	void AddPaints(std::vector<WeaponPaint>& paints);
++	// how the player gets each of the mods' paints, for the ones that aren't given with the mod (custompaints.cpp)
++	struct PaintWay
++	{
++		std::string how; // "decoder" or "weapon"
++		std::string key; // the same on every PC: the mod's folder and the paint's id
++		int weapon = 0;  // the game's weapon it's for
++		bool chosen = false; // by the player, not by who made the mod
++	};
++	const std::map<int, PaintWay>& PaintWays();
 +	// whether an item is one of them (now or of a mod that isn't on any more)
 +	bool Is(int itemID);
 +	// Nexon's last weapons (Data/NewItems.json): items of the shop with Nexon's own numbers, nobody is given them. Their rows are
@@ -4771,6 +4807,315 @@ index 0000000..e17f062
 +	const std::string& Rows();
 +	// the maps' names and descriptions (the game's text tokens, without "#")
 +	const nlohmann::json& Texts();
++}
+diff --git a/src/manager/custompaints.cpp b/src/manager/custompaints.cpp
+new file mode 100644
+index 0000000..9a03a2b
+--- /dev/null
++++ b/src/manager/custompaints.cpp
+@@ -0,0 +1,261 @@
++#include "custompaints.h"
++#include "customitems.h"
++#include "itemmanager.h"
++#include "userdatabase.h"
++#include "common/logger.h"
++#include "interface/iuser.h"
++#include "user/userinventoryitem.h"
++#include "nlohmann/json.hpp"
++
++#include <algorithm>
++#include <fstream>
++#include <random>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const int PAINT_DECODER = 9084;   // the game's, for the paints that aren't a mod's
++	const double MOD_CHANCE = 0.5;    // of one of a mod, while the player lacks any
++	// {"<user>": {"won": [key...], "weapons": {"<key>": {"item", "slot", "on"}}}}. The keys are the launcher's: the mod's folder and the
++	// paint's id. "slot": the weapon we gave (0: none, -1: the player got rid of it or made it theirs, so there won't be another)
++	const char* STATE = "Data/CustomPaintState.json";
++
++	json& State()
++	{
++		static json state = [] {
++			json j;
++			ifstream f(STATE);
++			if (f.is_open())
++			{
++				j = json::parse(f, nullptr, false);
++				f.close();
++				if (!j.is_object())
++				{
++					// never written over: it's what somebody won
++					string kept = string(STATE) + ".bad";
++					remove(kept.c_str());
++					rename(STATE, kept.c_str());
++					Logger().Error("Custom paints: %s can't be read, kept as %s\n", STATE, kept.c_str());
++				}
++			}
++			return j.is_object() ? j : json::object();
++		}();
++		return state;
++	}
++
++	void Save()
++	{
++		string temp = string(STATE) + ".tmp";
++		{
++			ofstream f(temp);
++			f << State().dump(1, ' ', false, json::error_handler_t::replace);
++			if (!f)
++			{
++				Logger().Error("Custom paints: can't write %s\n", temp.c_str());
++				return;
++			}
++		}
++		remove(STATE);
++		if (rename(temp.c_str(), STATE))
++			Logger().Error("Custom paints: can't write %s\n", STATE);
++	}
++
++	json& Of(int userID, const char* what, const json& empty)
++	{
++		json& user = State()[to_string(userID)];
++		if (!user.is_object())
++			user = json::object();
++		json& j = user[what];
++		if (j.type() != empty.type())
++			j = empty;
++		return j;
++	}
++
++	bool HasWon(int userID, const string& key)
++	{
++		auto user = State().find(to_string(userID));
++		if (user == State().end() || !user->is_object() || !user->contains("won") || !(*user)["won"].is_array())
++			return false;
++		const json& won = (*user)["won"];
++		return find(won.begin(), won.end(), json(key)) != won.end();
++	}
++
++	const CustomItems::PaintWay* DecoderWay(int itemID)
++	{
++		auto w = CustomItems::PaintWays().find(itemID);
++		return w != CustomItems::PaintWays().end() && w->second.how == "decoder" ? &w->second : nullptr;
++	}
++}
++
++bool CustomPaints::InDecoder()
++{
++	for (auto& w : CustomItems::PaintWays())
++		if (w.second.how == "decoder")
++			return true;
++	return false;
++}
++
++void CustomPaints::AddBox(vector<ItemBox*>& boxes, vector<ItemBoxItem>& items)
++{
++	if (!InDecoder())
++		return;
++	ItemBox* box = new ItemBox;
++	box->itemId = DECODER;
++	box->totalRate = 1;
++	ItemBoxRate mods = {}, game = {};
++	mods.rate = MOD_CHANCE;
++	mods.grade = ItemBoxGrades::PREMIUM;
++	mods.duration = { 0 };
++	for (auto& w : CustomItems::PaintWays())
++		if (w.second.how == "decoder")
++			mods.items.push_back(w.first);
++	game.rate = 1 - MOD_CHANCE;
++	game.grade = ItemBoxGrades::DEFAULT;
++	game.duration = { 0 };
++	for (ItemBox* other : boxes)
++		if (other->itemId == PAINT_DECODER)
++			for (auto& rate : other->rates)
++				game.items.insert(game.items.end(), rate.items.begin(), rate.items.end());
++	box->rates = { mods, game };
++	for (auto& rate : box->rates)
++		for (int id : rate.items)
++		{
++			ItemBoxItem item = {};
++			item.itemBoxItemID = DECODER;
++			item.itemId = id;
++			items.push_back(item);
++		}
++	boxes.push_back(box);
++	Logger().Info("Custom paints: the decoder has %d of the player's mods and %d of the game's\n", (int)mods.items.size(), (int)game.items.size());
++}
++
++bool CustomPaints::Draw(IUser* user, const ItemBox& box, ItemBoxItem& prize)
++{
++	static mt19937 gen(random_device{}());
++	vector<int> mods, game;
++	for (auto& rate : box.rates)
++		for (int id : rate.items)
++		{
++			if (!DecoderWay(id))
++				game.push_back(id);
++			else
++			{
++				// a mod's isn't used up: one is enough for every weapon, so a second one never comes out
++				CUserInventoryItem has;
++				if (user && g_UserDatabase.GetFirstItemByItemID(user->GetID(), id, has) == 0)
++					mods.push_back(id);
++			}
++		}
++	bool mod = !mods.empty() && (game.empty() || uniform_real_distribution<>(0, 1)(gen) < MOD_CHANCE);
++	const vector<int>& from = mod ? mods : game;
++	if (from.empty())
++		return false;
++	prize.itemBoxItemID = box.itemId;
++	prize.itemId = from[uniform_int_distribution<size_t>(0, from.size() - 1)(gen)];
++	prize.duration = 0;
++	prize.grade = mod ? ItemBoxGrades::PREMIUM : ItemBoxGrades::DEFAULT;
++	return true;
++}
++
++void CustomPaints::Won(int userID, int itemID)
++{
++	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	if (!way || HasWon(userID, way->key))
++		return;
++	Of(userID, "won", json::array()).push_back(way->key);
++	Save();
++}
++
++bool CustomPaints::NotYet(int userID, int itemID)
++{
++	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	return way && !HasWon(userID, way->key);
++}
++
++bool CustomPaints::TakenBack(int userID, int itemID)
++{
++	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	return way && way->chosen && !HasWon(userID, way->key);
++}
++
++void CustomPaints::OnLogin(int userID, vector<CUserInventoryItem>& items, set<int>& left)
++{
++	const auto& ways = CustomItems::PaintWays();
++	map<string, pair<int, const CustomItems::PaintWay*>> dressed; // key -> the paint, and its weapon
++	for (auto& w : ways)
++		if (w.second.how == "weapon" && w.second.weapon > 0)
++			dressed[w.second.key] = { w.first, &w.second };
++	auto account = State().find(to_string(userID));
++	if (dressed.empty() && (account == State().end() || !account->is_object() || !account->contains("weapons")))
++		return;
++	json& weapons = Of(userID, "weapons", json::object());
++	const json before = weapons;
++
++	for (auto& w : weapons.items())
++	{
++		json& r = w.value();
++		bool now = dressed.count(w.key()) > 0;
++		int slot = r.value("slot", 0), weapon = r.value("item", 0);
++		if (slot > 0)
++		{
++			auto it = find_if(items.begin(), items.end(), [&](const CUserInventoryItem& i) { return i.m_nSlot == slot && i.m_nItemID == weapon; });
++			if (it == items.end())
++				r["slot"] = -1;
++			else if (!now)
++			{
++				// (one the player enhanced or put parts on is theirs)
++				if (it->m_nEnhancementLevel || it->m_nEnhancementExp || it->m_nEnhanceValue || it->m_nPartSlot1 || it->m_nPartSlot2)
++					r["slot"] = -1;
++				else
++				{
++					it->Reset();
++					g_UserDatabase.UpdateInventoryItem(userID, *it, UITEM_FLAG_ALL);
++					r["slot"] = 0;
++					if (none_of(items.begin(), items.end(), [&](const CUserInventoryItem& i) { return i.m_nItemID == weapon; }))
++						left.insert(weapon);
++				}
++			}
++		}
++		if (!now)
++			r["on"] = false;
++	}
++
++	for (auto& d : dressed)
++	{
++		json& r = weapons[d.first];
++		if (!r.is_object())
++			r = { { "item", d.second.second->weapon }, { "slot", 0 }, { "on", false } };
++		if (r.value("on", false)) // (it was put on: taking it off or changing it is the player's)
++			continue;
++		int paint = d.second.first, weapon = d.second.second->weapon;
++		auto theirs = [&] { return find_if(items.begin(), items.end(), [&](const CUserInventoryItem& i) { return i.m_nItemID == weapon && i.m_nExpiryDate == 0; }); };
++		auto it = theirs();
++		if (it == items.end() && r.value("slot", 0) == 0)
++		{
++			int status = g_ItemManager.AddItem(userID, NULL, weapon, 1, 0);
++			if (status != ITEM_ADD_SUCCESS)
++			{
++				Logger().Warn("Custom paints: user %d can't get weapon %d with its paint on (%d), the next time\n", userID, weapon, status);
++				continue;
++			}
++			items.clear();
++			g_UserDatabase.GetInventoryItems(userID, items);
++			it = theirs();
++			if (it != items.end())
++				r["slot"] = it->m_nSlot;
++		}
++		r["item"] = weapon;
++		r["on"] = true;
++		if (it == items.end())
++			continue;
++		if (find(it->m_nPaintIDList.begin(), it->m_nPaintIDList.end(), paint) == it->m_nPaintIDList.end())
++			it->m_nPaintIDList.push_back(paint);
++		it->m_nPaintID = paint;
++		g_UserDatabase.UpdateInventoryItem(userID, *it, UITEM_FLAG_PAINTID | UITEM_FLAG_PAINTIDLIST);
++		left.erase(weapon);
++	}
++	if (weapons != before)
++		Save();
++}
+diff --git a/src/manager/custompaints.h b/src/manager/custompaints.h
+new file mode 100644
+index 0000000..1dc2320
+--- /dev/null
++++ b/src/manager/custompaints.h
+@@ -0,0 +1,36 @@
++#pragma once
++// Offline build: how the player gets the weapon paints of a mod (mod.json "get", or what the player chose for that mod in the
++// launcher's Mods window: CustomItems.json "ways"):
++//   - in the inventory, as every other thing of a mod (customitems.cpp)
++//   - "decoder": out of the Custom Paint Jobs decoder, a decoder of the game's own kind that's only there while a mod has some
++//   - "weapon": already on its weapon, which comes with the mod and goes with it
++// (a paint shown in place of the game's look is the launcher's work alone: there's no item)
++#include <set>
++#include <vector>
++
++class IUser;
++class CUserInventoryItem;
++struct ItemBox;
++struct ItemBoxItem;
++
++namespace CustomPaints
++{
++	const int DECODER = 7199; // Item.csv: custompaintdecoder
++
++	// any paint to come out of the decoder: else nothing sells it nor gives it
++	bool InDecoder();
++	// the decoder, with the others of ItemBox.json
++	void AddBox(std::vector<ItemBox*>& boxes, std::vector<ItemBoxItem>& items);
++	// what one gives: a paint of a mod the player lacks, or one of the game's. False: nothing to give
++	bool Draw(IUser* user, const ItemBox& box, ItemBoxItem& prize);
++	// it's in the inventory: the player's from now on, also after the mod has been off
++	void Won(int userID, int itemID);
++
++	// a login, before the mods' items are given. The weapons that came with a paint: the ones of mods that are off leave (their
++	// numbers go to "left"), the new ones are given with the paint on. "items": the player's, as they are in the database
++	void OnLogin(int userID, std::vector<CUserInventoryItem>& items, std::set<int>& left);
++	// whether the player hasn't won a paint of the decoder yet, so it isn't given
++	bool NotYet(int userID, int itemID);
++	// the same, and the player was who sent it to the decoder: the one they were given goes back
++	bool TakenBack(int userID, int itemID);
 +}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
 new file mode 100644
@@ -8965,7 +9310,7 @@ index 0000000..42a49c4
 +	const char* KindName(int kind);
 +}
 diff --git a/src/manager/itemmanager.cpp b/src/manager/itemmanager.cpp
-index ad8d88a..c27a678 100644
+index ad8d88a..f5ecfa5 100644
 --- a/src/manager/itemmanager.cpp
 +++ b/src/manager/itemmanager.cpp
 @@ -1,9 +1,16 @@
@@ -9068,9 +9413,18 @@ index ad8d88a..c27a678 100644
  bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -612,15 +659,18 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
- 		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
+@@ -609,18 +656,26 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  		break;
+ 	}
+ 	case ItemPacketType::OpenDecoder:
+-		OpenDecoder(user, msg->ReadUInt16(), msg->ReadUInt16());
++	{
++		// (read one by one: which argument of a call is worked out first is up to the compiler)
++		int slot = msg->ReadUInt16();
++		int count = msg->ReadUInt16();
++		OpenDecoder(user, count, slot);
+ 		break;
++	}
  	case ItemPacketType::WeaponAssem:
 +		LogItemPacketBytes("weapon assembly (type 5)", msg);
  		break;
@@ -9088,7 +9442,7 @@ index ad8d88a..c27a678 100644
  		break;
  	}
  	case ItemPacketType::ReqTattooEquip:
-@@ -658,14 +708,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
+@@ -658,14 +713,32 @@ bool CItemManager::OnItemPacket(CReceivePacket* msg, IExtendedSocket* socket)
  	case ItemPacketType::LockItem:
  		OnLockItemRequest(user, msg);
  		break;
@@ -9121,7 +9475,7 @@ index ad8d88a..c27a678 100644
  int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int duration, int lockStatus)
  {
  	int itemStatus = 1;
-@@ -683,6 +751,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -683,6 +756,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	if (duration < 0)
  		duration = 0;
  
@@ -9136,7 +9490,7 @@ index ad8d88a..c27a678 100644
  	// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  	if (itemID == 166) // PasswordBox
  	{
-@@ -712,6 +788,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -712,6 +793,7 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  		return ITEM_ADD_DB_ERROR;
  
  	int currentTimestamp = (int)g_pServerInstance->GetCurrentTime();
@@ -9144,7 +9498,7 @@ index ad8d88a..c27a678 100644
  
  	if (itemWithSameID.m_nItemID)
  	{
-@@ -737,11 +814,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -737,11 +819,14 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	else if (duration)
  		duration = currentTimestamp + duration * CSO_24_HOURS_IN_MINUTES; // !!! items must have inuse = 1 and status = 1
  
@@ -9161,7 +9515,7 @@ index ad8d88a..c27a678 100644
  	{
  		vector<CUserInventoryItem> items;
  		if (itemWithSameID.m_nItemID)
-@@ -761,8 +841,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -761,8 +846,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  			CUserInventoryItem item;
  
@@ -9173,7 +9527,7 @@ index ad8d88a..c27a678 100644
  
  			if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
  				return ITEM_ADD_DB_ERROR;
-@@ -770,7 +851,11 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -770,7 +856,11 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  
  		// update client inventory
  		if (user)
@@ -9185,7 +9539,7 @@ index ad8d88a..c27a678 100644
  
  		return ITEM_ADD_SUCCESS;
  	}
-@@ -944,8 +1029,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
+@@ -944,8 +1034,9 @@ int CItemManager::AddItem(int userID, IUser* user, int itemID, int count, int du
  	CUserInventoryItem item;
  	vector<CUserInventoryItem> items;
  
@@ -9197,7 +9551,7 @@ index ad8d88a..c27a678 100644
  
  	// add new item to db
  	if (g_UserDatabase.AddInventoryItem(userID, items.back()) <= 0)
-@@ -1020,13 +1106,31 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1020,13 +1111,31 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  	g_UserDatabase.CreateTransaction();
  
@@ -9229,7 +9583,7 @@ index ad8d88a..c27a678 100644
  
  		int itemStatus = 1;
  		int itemInUse = 1;
-@@ -1043,6 +1147,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1043,6 +1152,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  
  		if (duration < 0)
  			duration = 0;
@@ -9237,7 +9591,7 @@ index ad8d88a..c27a678 100644
  
  		// don't add PasswordBox add as separate item, increment uData->passwordBoxes value
  		if (itemID == 166) // PasswordBox
-@@ -1135,7 +1240,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1135,7 +1245,7 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  				itemInUse = 1;
  
  				CUserInventoryItem item;
@@ -9246,7 +9600,7 @@ index ad8d88a..c27a678 100644
  			}
  
  			continue;
-@@ -1364,8 +1469,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
+@@ -1364,8 +1474,8 @@ int CItemManager::AddItems(int userID, IUser* user, vector<RewardItem>& items)
  			}
  		}
  
@@ -9257,7 +9611,7 @@ index ad8d88a..c27a678 100644
  	}
  
  	if (result == ITEM_ADD_DB_ERROR)
-@@ -1433,6 +1538,14 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1433,6 +1543,14 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  		return ITEM_USE_WRONG_ITEM;
  	}
  
@@ -9272,7 +9626,7 @@ index ad8d88a..c27a678 100644
  	if (className == "LotteryKeyItem")
  	{
  		int openedDecoderCount = g_LuckyItemManager.OpenItemBox(user, item.m_nItemID, additionalArg);
-@@ -1444,20 +1557,33 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1444,20 +1562,33 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  	}
  	else if (className == "Requirement" || className == "RewardItem" || className == "NicknameChange")
  	{
@@ -9308,7 +9662,7 @@ index ad8d88a..c27a678 100644
  		break;
  	}
  	default:
-@@ -1508,6 +1634,82 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
+@@ -1508,6 +1639,82 @@ int CItemManager::UseItem(IUser* user, int slot, int additionalArg, int addition
  	return ITEM_USE_SUCCESS;
  }
  
@@ -9391,7 +9745,7 @@ index ad8d88a..c27a678 100644
  bool CItemManager::OnItemUse(IUser* user, CUserInventoryItem& item, int count)
  {
  	if (item.m_nCount <= 0 || item.m_nCount < count)
-@@ -1798,8 +2000,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
+@@ -1798,8 +2005,8 @@ int CItemManager::ExtendItem(int userID, IUser* user, CUserInventoryItem& item,
  		int addontialTime = newExpiryDate - (int)g_pServerInstance->GetCurrentTime();
  		item.m_nExpiryDate += addontialTime;
  	}
@@ -9402,7 +9756,7 @@ index ad8d88a..c27a678 100644
  	else if (newExpiryDate == 0 || newExpiryDate + ((item.m_nExpiryDate - item.m_nObtainDate) / 1440) >= 999)	//if 0 or (new + (ExpiryDate - ObtainDate) >= 999)
  		item.m_nExpiryDate = 0;
  	else
-@@ -1942,7 +2144,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
+@@ -1942,7 +2149,7 @@ RewardNotice CItemManager::GiveReward(int userID, IUser* user, int rewardID, int
  						int status = AddItem(userID, user, rewardNotice.items.back().itemID, rewardNotice.items.back().count, rewardNotice.items.back().duration);
  						if (status < 0)
  						{
@@ -9411,7 +9765,7 @@ index ad8d88a..c27a678 100644
  						}
  
  						randomRepeatCount--;
-@@ -2039,27 +2241,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
+@@ -2039,27 +2246,126 @@ void CItemManager::OnNicknameChangeUse(IUser* user, string newNickname)
  
  bool CItemManager::OnDailyRewardsRequest(IUser* user, int requestID)
  {
@@ -9451,7 +9805,7 @@ index ad8d88a..c27a678 100644
 -		break;
 +		Logger().Warn("Enhancement: Data/Metadata_ReinforceItemsExp.bin is missing, materials give no EXP\n");
 +		return;
- 	}
++	}
 +	std::vector<unsigned char> b;
 +	unsigned char buf[4096];
 +	size_t n;
@@ -9481,7 +9835,7 @@ index ad8d88a..c27a678 100644
 +		if (!u16(id) || !u32(exp))
 +			return;
 +		s_EnhItemExp[id] = exp;
-+	}
+ 	}
 +	if (!u8(count))
 +		return;
 +	for (int i = 0; i < count; i++)
@@ -9550,13 +9904,18 @@ index ad8d88a..c27a678 100644
  		int totalExp = 0;
  
  		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(targetItem.m_nItemID));
-@@ -2068,40 +2369,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
+@@ -2068,40 +2374,26 @@ void CItemManager::InsertExp(IUser* user, CUserInventoryItem& targetItem, vector
  
  		for (auto& i : items)
  		{
 -			int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(i.m_nItemID));
 -			switch (i.m_nItemID)
--			{
++			// the same stack can be in the list many times: what's left of it now, not when the list was read. Every
++			// copy had the full count, so a stack lost one material however many were put in (#252)
++			CUserInventoryItem now;
++			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), i.m_nSlot, now);
++			if (!now.m_nSlot || now.m_nItemID != i.m_nItemID || now.m_nCount <= 0)
+ 			{
 -			case 8481: // WeaponReinforceExp100
 -				grade = 4;
 -				break;
@@ -9569,12 +9928,7 @@ index ad8d88a..c27a678 100644
 -			}
 -
 -			if (!grade)
-+			// the same stack can be in the list many times: what's left of it now, not when the list was read. Every
-+			// copy had the full count, so a stack lost one material however many were put in (#252)
-+			CUserInventoryItem now;
-+			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), i.m_nSlot, now);
-+			if (!now.m_nSlot || now.m_nItemID != i.m_nItemID || now.m_nCount <= 0)
- 			{
+-			{
 -				string targetItemName = g_pItemTable->GetCell<string>("Name", to_string(targetItem.m_nItemID));
 -				string enhName = g_pItemTable->GetCell<string>("Name", to_string(i.m_nItemID));
 -				if (enhName.find("Enh") == 0)
@@ -9605,7 +9959,7 @@ index ad8d88a..c27a678 100644
  		if (targetItem.m_nEnhancementExp > 0)
  		{
  			g_UserDatabase.UpdateInventoryItem(user->GetID(), targetItem, UITEM_FLAG_ENHANCEMENTEXP);
-@@ -2366,7 +2653,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2366,7 +2658,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  		for (int i = 0; i < EXPMaterialCount; i++)
  		{
  			CUserInventoryItem item;
@@ -9614,7 +9968,7 @@ index ad8d88a..c27a678 100644
  			if (!item.m_nSlot)
  			{
  				g_PacketManager.SendItemEnhanceResult(user->GetExtendedSocket(), result);
-@@ -2378,52 +2665,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
+@@ -2378,52 +2670,7 @@ bool CItemManager::OnEnhancementRequest(IUser* user, CReceivePacket* msg)
  			int unk = msg->ReadUInt8();
  		}
  
@@ -9668,7 +10022,7 @@ index ad8d88a..c27a678 100644
  
  		result.status = EnhanceStatus::ENHANCE_INSERT_EXP;
  
-@@ -2634,8 +2876,9 @@ bool CItemManager::OnWeaponPaintRequest(IUser* user, CReceivePacket* msg)
+@@ -2634,8 +2881,9 @@ bool CItemManager::OnWeaponPaintRequest(IUser* user, CReceivePacket* msg)
  	// update client inventory
  	g_PacketManager.SendInventoryAdd(user->GetExtendedSocket(), items);
  
@@ -9680,7 +10034,7 @@ index ad8d88a..c27a678 100644
  
  	g_PacketManager.SendItemWeaponPaintReply(user->GetExtendedSocket());
  
-@@ -2751,7 +2994,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2751,7 +2999,21 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		if (weaponCategory != 11 && (weaponCategory < 1 || weaponCategory > 6) || partCategory != 13)
  			return false;
  
@@ -9702,7 +10056,7 @@ index ad8d88a..c27a678 100644
  		switch (partID)
  		{
  		case 0:
-@@ -2779,6 +3036,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
+@@ -2779,6 +3041,9 @@ bool CItemManager::OnPartEquipRequest(IUser* user, CReceivePacket* msg)
  		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), weaponSlot, partSlot);
  		break;
  	}
@@ -9712,7 +10066,7 @@ index ad8d88a..c27a678 100644
  	default:
  		Logger().Warn("CItemManager::OnPartEquipRequest: unknown request: %d\n", type);
  		break;
-@@ -2859,6 +3119,134 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
+@@ -2859,6 +3124,134 @@ bool CItemManager::OnLockItemRequest(IUser* user, CReceivePacket* msg)
  
  void CItemManager::OnUserLogin(IUser* user)
  {
@@ -9847,7 +10201,7 @@ index ad8d88a..c27a678 100644
  	vector<int> rewardsNotices;
  	g_UserDatabase.GetRewardNotices(user->GetID(), rewardsNotices);
  
-@@ -2874,6 +3262,11 @@ void CItemManager::OnUserLogin(IUser* user)
+@@ -2874,6 +3267,11 @@ void CItemManager::OnUserLogin(IUser* user)
  
  	vector<int> expiryNotices;
  	g_UserDatabase.GetExpiryNotices(user->GetID(), expiryNotices);
@@ -9859,7 +10213,7 @@ index ad8d88a..c27a678 100644
  	if (expiryNotices.size())
  	{
  		g_PacketManager.SendUMsgExpiryNotice(user->GetExtendedSocket(), expiryNotices);
-@@ -2893,9 +3286,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
+@@ -2893,9 +3291,21 @@ void CItemManager::OnRewardSelect(CReceivePacket* msg, IUser* user)
  	int rewardSelectID = msg->ReadUInt32();
  	int rewardID = msg->ReadUInt32();
  
@@ -10330,15 +10684,33 @@ index 0000000..b5024a4
 +	g_PacketManager.SendUserUpdateInfo(user->GetExtendedSocket(), user, character);
 +}
 diff --git a/src/manager/luckyitemmanager.cpp b/src/manager/luckyitemmanager.cpp
-index 793b939..c365e2a 100644
+index 793b939..2945d89 100644
 --- a/src/manager/luckyitemmanager.cpp
 +++ b/src/manager/luckyitemmanager.cpp
-@@ -286,6 +286,29 @@ ItemBox* CLuckyItemManager::GetItemBoxByItemId(int itemId)
+@@ -1,5 +1,6 @@
+ #include "luckyitemmanager.h"
+ #include "itemmanager.h"
++#include "custompaints.h"
+ #include "csvtable.h"
+ #include "packetmanager.h"
+ #include "userdatabase.h"
+@@ -128,6 +129,8 @@ void CLuckyItemManager::LoadLuckyItems()
+ 		}
+ 	}
+ 
++	CustomPaints::AddBox(m_ItemBoxes, m_Items); // the mods' paints that come out of a decoder
++
+ 	// verify probabilities
+ 	//std::random_device rd;
+ 	//std::mt19937 gen(rd());
+@@ -286,6 +289,31 @@ ItemBox* CLuckyItemManager::GetItemBoxByItemId(int itemId)
  	return NULL;
  }
  
-+bool CLuckyItemManager::Draw(const ItemBox& box, ItemBoxItem& prize)
++bool CLuckyItemManager::Draw(const ItemBox& box, ItemBoxItem& prize, IUser* user)
 +{
++	if (box.itemId == CustomPaints::DECODER)
++		return CustomPaints::Draw(user, box, prize);
 +	static std::mt19937 gen(std::random_device{}());
 +	double rateNum = std::uniform_real_distribution<>(0, 1)(gen), sum = 0;
 +
@@ -10363,7 +10735,7 @@ index 793b939..c365e2a 100644
  int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCount)
  {
  	ItemBox* itemBox = GetItemBoxByItemId(itemBoxID);
-@@ -308,11 +331,6 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -308,11 +336,6 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
  	ItemBoxOpenResult result;
  	result.itemBoxItemId = itemBoxID;
  
@@ -10375,7 +10747,7 @@ index 793b939..c365e2a 100644
  	for (openedDecoders = 0; openedDecoders < itemBoxOpenCount; openedDecoders++)
  	{
  		if (g_UserDatabase.IsInventoryFull(user->GetID()))
-@@ -321,40 +339,13 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -321,40 +344,13 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
  			break;
  		}
  
@@ -10402,7 +10774,7 @@ index 793b939..c365e2a 100644
 -		// looks like itembox config is wrong
 -		if (randRateIdx == -1)
 +		ItemBoxItem drawn;
-+		if (!Draw(*itemBox, drawn))
++		if (!Draw(*itemBox, drawn, user))
  		{
  			g_PacketManager.SendItemOpenDecoderErrorReply(user->GetExtendedSocket(), ItemBoxError::FAIL_USEITEM);
  			return 0;
@@ -10419,8 +10791,12 @@ index 793b939..c365e2a 100644
  
  		int status = g_ItemManager.AddItem(user->GetID(), user, itemID, 1, duration);
  		if (status < 0)
-@@ -365,7 +356,7 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -363,9 +359,11 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+ 			break;
+ 		}
  
++		CustomPaints::Won(user->GetID(), itemID);
++
  		ItemBoxItem item;
  		item.itemId = itemID;
 -		item.grade = rate.grade;
@@ -10429,7 +10805,7 @@ index 793b939..c365e2a 100644
  		result.items.push_back(item);
  
 diff --git a/src/manager/luckyitemmanager.h b/src/manager/luckyitemmanager.h
-index 3774259..0b28e49 100644
+index 3774259..53cd640 100644
 --- a/src/manager/luckyitemmanager.h
 +++ b/src/manager/luckyitemmanager.h
 @@ -15,6 +15,8 @@ public:
@@ -10437,7 +10813,7 @@ index 3774259..0b28e49 100644
  	void LoadLuckyItems();
  	int OpenItemBox(IUser* user, int itemBox, int itemBoxOpenCount);
 +	// one draw of a box: the prize, its days (0: for good) and its group's grade. False: the box's rates are wrong
-+	bool Draw(const ItemBox& box, ItemBoxItem& prize);
++	bool Draw(const ItemBox& box, ItemBoxItem& prize, IUser* user);
  	std::vector<ItemBox*>& GetItemBoxes();
  	std::vector<ItemBoxItem>& GetItems();
  	ItemBox* GetItemBoxByItemId(int itemId);

@@ -500,6 +500,7 @@ namespace CsnzLauncher
             if (e.Group == "paints")
             {
                 Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns(false)).ToArray());
+                Field(Kind.Choice, "How the player gets it", P("get"), Mods.PaintWays.Select(w => (w.Way, w.Text)).ToArray(), none: Mods.PaintWays[0].Text);
                 Head("Another picture on the game's models");
                 Field(Kind.Picture, "In first person", P("viewTexture"));
                 Field(Kind.Picture, "For everybody else", P("playerTexture"));

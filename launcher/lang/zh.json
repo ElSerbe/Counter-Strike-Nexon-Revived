@@ -894,5 +894,16 @@
  "Lively": "活跃",
  "Snappy": "迅捷",
  "With the real spread, the lines open up to where the weapon's bullets can go: standing, crouched, running or in the air, and more and more while you hold the trigger. It works with the game's crosshair too.": "使用真实散布时，线条会展开到子弹可能到达的位置：站立、蹲下、奔跑或在空中各不相同，按住扳机时会越来越大。对游戏自带的准星也有效。",
- "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "每把武器从第一次射击起显示自己的散布。不发射子弹的武器按游戏原样展开。"
+ "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "每把武器从第一次射击起显示自己的散布。不发射子弹的武器按游戏原样展开。",
+ "Its paints...": "它的涂装...",
+ "As the mod says": "按模组的设定",
+ "In my inventory": "在我的仓库中",
+ "In the Custom Paint Jobs decoder": "在 Custom Paint Jobs 解码器中",
+ "On the weapon, with the weapon": "直接在武器上，连同武器一起",
+ "In place of the game's look": "替换游戏原来的外观",
+ "How the player gets it": "玩家如何获得",
+ "Inventory": "仓库",
+ "Decoder": "解码器",
+ "On the weapon": "在武器上",
+ "How do you get the paint?\n\nInventory: it's there from the first start. You put it on in the crafting window.\n\nDecoder: it comes out of the Custom Paint Jobs decoder, on sale in the Supply Depot.\n\nOn the weapon: you get the weapon with the paint already on.": "你想怎样获得这个涂装？\n\n仓库：首次启动后就有。在制作窗口中装上。\n\n解码器：从 Supply Depot 出售的 Custom Paint Jobs 解码器中开出。\n\n在武器上：直接得到已经装好涂装的武器。"
 }

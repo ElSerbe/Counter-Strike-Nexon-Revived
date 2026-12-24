@@ -255,7 +255,16 @@ namespace CsnzLauncher
                         var name = DarkBox.Prompt(this, "The mod's name:", "Made for Counter-Strike 1.6", Mods.SkinName(f));
                         if (string.IsNullOrWhiteSpace(name))
                             return;
-                        m = Mods.ImportSkin(game, f, name.Trim(), log, how == DialogResult.Ignore ? Mods.SkinAs.Replacement : how == DialogResult.Abort ? Mods.SkinAs.Paint : Mods.SkinAs.New);
+                        var get = "inventory";
+                        if (how == DialogResult.Abort)
+                        {
+                            var way = DarkBox.Show(this, Lang.T("How do you get the paint?\n\nInventory: it's there from the first start. You put it on in the crafting window.\n\nDecoder: it comes out of the Custom Paint Jobs decoder, on sale in the Supply Depot.\n\nOn the weapon: you get the weapon with the paint already on."),
+                                Lang.T("Made for Counter-Strike 1.6"), MessageBoxButtons.AbortRetryIgnore, MessageBoxIcon.Question, new[] { Lang.T("Inventory"), Lang.T("Decoder"), Lang.T("On the weapon") });
+                            if (way == DialogResult.Cancel)
+                                return;
+                            get = way == DialogResult.Retry ? "decoder" : way == DialogResult.Ignore ? "weapon" : get;
+                        }
+                        m = Mods.ImportSkin(game, f, name.Trim(), log, how == DialogResult.Ignore ? Mods.SkinAs.Replacement : how == DialogResult.Abort ? Mods.SkinAs.Paint : Mods.SkinAs.New, get);
                     }
                     else
                         m = Mods.Install(game, f, log);
@@ -502,6 +511,8 @@ namespace CsnzLauncher
             if (i.Mod != null && !getTab.Selected)
             {
                 buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));
+                if (i.Mod.PaintNames.Count > 0)
+                    buttons.Add(("Its paints...", () => PaintMenu(i.Mod), false));
                 if (i.Got == null) // the player's own
                 {
                     buttons.Add(("Share...", () => Share(i.Mod), false));
@@ -568,6 +579,25 @@ namespace CsnzLauncher
                 return;
             Try(() => Mods.Delete(i.Mod));
             Fill();
+        }
+
+        // how the player gets the mod's paints (ModPaintWays.cs)
+        void PaintMenu(Mods.Mod m)
+        {
+            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = Font };
+            string now = Mods.PaintChoice(game, m), said = Mods.PaintDefault(m);
+            void Line(string text, string way)
+            {
+                var line = new ToolStripMenuItem(text) { Checked = now == way, ForeColor = Theme.Text };
+                line.Click += (s, e) => Try(() => Mods.ChoosePaints(game, m, way));
+                menu.Items.Add(line);
+            }
+            Line(Lang.T("As the mod says") + (said == null ? "" : ": " + Lang.T(Mods.PaintWays.First(w => w.Way == said).Text)), "");
+            menu.Items.Add(new ToolStripSeparator());
+            foreach (var (way, text) in Mods.PaintWays)
+                Line(Lang.T(text), way);
+            menu.Closed += (s, e) => BeginInvoke((Action)menu.Dispose);
+            menu.Show(Cursor.Position);
         }
 
         void Edit(Mods.Mod m)

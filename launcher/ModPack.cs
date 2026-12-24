@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 18; // raised when what Pack writes changes
+        const int PackVersion = 19; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -75,6 +75,8 @@ namespace CsnzLauncher
                 stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
                 var last = new FileInfo(Path.Combine(game, "Data", "newcso.nar")); // (and their accessories' table)
                 stamp.Append(last.Exists ? last.Length : 0).Append('\n');
+                foreach (var c in Choices(game).OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)) // (how the player gets the paints)
+                    stamp.Append(c.Key).Append('=').Append(c.Value).Append('\n');
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
@@ -89,15 +91,16 @@ namespace CsnzLauncher
                 CheckWads(game, items, maps, log);
                 foreach (var map in maps)
                     Dress(map, items);
-                PackSwaps(mods, items, log);
+                var swaps = PackSwaps(mods, log);
                 bool listed = true;
-                try { PackItems(game, mods, items, log); } // ModItems.cs: their weapons and looks, in the inventory
+                try { PackItems(game, mods, items, swaps, log); } // ModItems.cs: their weapons and looks, in the inventory
                 catch (Exception ex)
                 {
                     listed = false;
                     try { if (File.Exists(ItemsFile)) File.Delete(ItemsFile); } catch { }
                     log("The mods' weapons and looks aren't in the inventory (" + ex.Message + "): in a match, /mods has them.");
                 }
+                WriteSwaps(swaps, items, log); // (some paints are shown that way too)
                 if (items.Count > 0)
                     Write(NarFile(game), items.Values.OrderBy(i => i.Name, StringComparer.Ordinal).ToList());
                 else if (File.Exists(NarFile(game)))
@@ -199,7 +202,7 @@ namespace CsnzLauncher
             new[] { file, with }.All(n => Regex.IsMatch(n, @"^[ -~]{1,120}$") && !n.Contains("..") && Roots.TryGetValue(n.Split('/')[0], out var kinds) &&
                 n.Split('/')[0] != "maps" && kinds.Contains(Path.GetExtension(n))) && Path.GetExtension(file) == Path.GetExtension(with) && file != with;
 
-        static void PackSwaps(List<Mod> mods, Dictionary<string, Item> items, Logger log)
+        static Dictionary<string, string> PackSwaps(List<Mod> mods, Logger log)
         {
             var swaps = new Dictionary<string, string>();
             foreach (var m in mods)
@@ -217,6 +220,11 @@ namespace CsnzLauncher
                         swaps[file] = with;
                 }
             }
+            return swaps;
+        }
+
+        static void WriteSwaps(Dictionary<string, string> swaps, Dictionary<string, Item> items, Logger log)
+        {
             if (swaps.Count == 0)
                 return;
             var files = swaps.Select(s => (object)new Dictionary<string, object> { { "file", s.Key }, { "with", s.Value } }).ToList();

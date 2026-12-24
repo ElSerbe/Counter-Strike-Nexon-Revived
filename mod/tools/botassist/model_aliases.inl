@@ -373,6 +373,12 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
             if (o)
                 return o;
         }
+    // the Custom Paint Jobs decoder (custompaintdecoder) has the picture the launcher made (ModPaintWays.cs); any other file of its
+    // own, and all of them while no mod has paints for it, is the game's paint decoder's
+    if (!h && name && options && options[0] == 'r')
+        if (const char* at = strstr(name, "custompaintdecoder"))
+            if (void* o = g_fsOpen(self, edx, (std::string(name, at - name) + (at + 6)).c_str(), options, pathID))
+                return o;
     std::string alias = ModelAlias(name);
     if (alias.empty())
         alias = ZtdModelAlias(name);

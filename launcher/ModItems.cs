@@ -86,6 +86,8 @@ namespace CsnzLauncher
             public Bitmap Drawn;     // its picture, made from its model
             public string World = "", ViewPicture, PlayerPicture; // a paint's (ModPaints.cs)
             public int Weapon;       // the game's weapon it's for
+            public string Way = "";  // and how the player gets it (ModPaintWays.cs)
+            public bool WayChosen;   // by the player
             public string HandPicture; // a character's hands (ModHands.cs)
             public bool OwnHands;      // a weapon keeps the arms its model has (HandSwap.cs); a character, the game's gloves
             public object Places;      // and where it wears the game's accessories
@@ -149,7 +151,7 @@ namespace CsnzLauncher
         static string ModId(string id) => id.Length == 0 ? id : BareId(id) + "_m";
         static string ModTitle(string name) => name.EndsWith("(mod)", StringComparison.OrdinalIgnoreCase) ? name : name + " (Mod)";
 
-        static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Logger log)
+        static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Dictionary<string, object> ways, Logger log)
         {
             var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
             var guns = rows.Values.Where(r => GameGun(r) || GameBlade(r) || GameGrenade(r)).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
@@ -257,6 +259,7 @@ namespace CsnzLauncher
                         continue;
                     }
                     ReadPaint(m, d, i, log);
+                    ReadWay(m, d, i, ways.TryGetValue(ChoiceKey(m), out var way) && way is string w && IsWay(w) ? w : "", log);
                     if (i.Pictured || i.View.Length + i.Player.Length + i.World.Length > 0)
                         Add(m, d, i);
                     else
@@ -369,7 +372,7 @@ namespace CsnzLauncher
         }
 
         // ---- everything: the server's file, and what goes in the archive
-        static void PackItems(string game, List<Mod> mods, Dictionary<string, Item> files, Logger log)
+        static void PackItems(string game, List<Mod> mods, Dictionary<string, Item> files, Dictionary<string, string> swaps, Logger log)
         {
             var lines = File.ReadAllText(Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Latin).Split(new[] { "\r\n" }, StringSplitOptions.RemoveEmptyEntries).Skip(2);
             var rows = new Dictionary<int, string[]>();
@@ -379,15 +382,18 @@ namespace CsnzLauncher
                 if (c.Length > 46 && int.TryParse(c[0], out int n) && !rows.ContainsKey(n))
                     rows[n] = c;
             }
-            var items = FindItems(mods, rows, log);
+            var items = FindItems(mods, rows, Choices(game), log);
             Number(items, rows, out var ids, out var bases);
 
             if (items.Count > 0)
             {
                 Models(game, items, rows, files, log);
                 AmmoIcons(items, files, log);
-                try { Paints(game, items, rows, files, log); }
+                try { Paints(game, items, rows, files, swaps, log); }
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
+                SwapModels(items, rows, files, swaps, log);
+                items.RemoveAll(i => i.Way == "replace"); // (no items: the game's models have them on)
+                DecoderPicture(game, items, files, log);
                 Hands(game, items, files, log);
                 try { Players(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' characters aren't seen in the inventory (" + ex.Message + ")."); }
@@ -405,7 +411,7 @@ namespace CsnzLauncher
                 texts["CSO_Item_Desc_" + i.Res] = i.About;
             }
             List<object> Rows(bool characters) => items.Where(i => i.Kind == "character" == characters).Select(i => (object)ItemRow(i, rows[i.Base])).ToList();
-            var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases },
+            var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases }, { "ways", Ways(items) },
                 { "paints", items.Where(i => i.Kind == "paint").GroupBy(i => i.Weapon).ToDictionary(g => g.Key.ToString(CultureInfo.InvariantCulture), g => (object)g.Select(i => (object)i.Number).ToList()) } });
             File.WriteAllText(ItemsFile + ".new", json, new UTF8Encoding(false));
             if (File.Exists(ItemsFile))

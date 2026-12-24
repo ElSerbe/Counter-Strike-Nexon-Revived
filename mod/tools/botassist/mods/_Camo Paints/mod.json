@@ -1,0 +1,21 @@
+{
+  "name": "Camo Paints",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "Four weapons in camouflage, each one with a different way to get it: in your inventory, out of the Custom Paint Jobs Decoder, already on its weapon, and in place of the game's look. An example of weapon paints: one picture and a mod.json.",
+  "tags": ["example"],
+
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#paints
+  // viewTexture is the weapon in first person, playerTexture in others' hands and on the ground. This picture repeats itself, so it
+  // fits any weapon; one made for a single weapon is laid out as that weapon's own texture.
+  "paints": [
+    // an item of your inventory: put it on in the crafting window, in Weapon Paint
+    { "id": "camo_ak47", "name": "Camo AK-47", "weapon": "ak47", "viewTexture": "paints/camo.png", "playerTexture": "paints/camo.png", "get": "inventory" },
+    // a prize of the Custom Paint Jobs Decoder, in the Supply Depot
+    { "id": "camo_m4a1", "name": "Camo M4A1", "weapon": "m4a1", "viewTexture": "paints/camo.png", "playerTexture": "paints/camo.png", "get": "decoder" },
+    // the weapon comes with the mod, with the paint on
+    { "id": "camo_svdex", "name": "Camo SVDEX", "weapon": "svdex", "viewTexture": "paints/camo.png", "playerTexture": "paints/camo.png", "get": "weapon" },
+    // nothing to put on: every Desert Eagle looks like this while the mod is on
+    { "id": "camo_deagle", "name": "Camo Desert Eagle", "weapon": "deagle", "viewTexture": "paints/camo.png", "playerTexture": "paints/camo.png", "get": "replace" }
+  ]
+}

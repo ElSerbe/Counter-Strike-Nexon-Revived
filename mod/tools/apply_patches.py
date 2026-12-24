@@ -80,6 +80,12 @@ EXTRA_FILES += [
     (f, "botassist_mods/" + f.parent.name + "/mod.json", True)
     for f in sorted((MOD / "tools" / "botassist" / "mods").glob("*/mod.json"))
 ]
+# and the pictures and other files of the ones that are whole example mods (the launcher gives them to the player: Mods.cs GiveOthers)
+EXTRA_FILES += [
+    (f, "botassist_mods/" + f.relative_to(MOD / "tools" / "botassist" / "mods").as_posix(), True)
+    for d in sorted((MOD / "tools" / "botassist" / "mods").glob("_*")) if d.name != "_examples"
+    for f in sorted(d.rglob("*")) if f.is_file() and f.name != "mod.json"
+]
 
 # navigation meshes for the maps whose own .nav is wrong (botassist/gen_nav.py; the Zombie Escape maps), as text:
 # botassist builds the .nav from them when the map loads (nav_tools.inl NavFromText)

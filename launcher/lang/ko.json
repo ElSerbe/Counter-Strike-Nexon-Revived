@@ -891,5 +891,16 @@
  "Lively": "활발함",
  "Snappy": "민첩함",
  "With the real spread, the lines open up to where the weapon's bullets can go: standing, crouched, running or in the air, and more and more while you hold the trigger. It works with the game's crosshair too.": "실제 탄 퍼짐을 쓰면 선이 총알이 갈 수 있는 곳까지 벌어집니다. 서기, 앉기, 달리기, 공중에 따라 다르고 방아쇠를 계속 당기면 점점 더 벌어집니다. 게임의 조준점에도 적용됩니다.",
- "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "각 무기는 첫 발사부터 자기 탄 퍼짐을 보여 줍니다. 총알을 쏘지 않는 무기는 게임과 똑같이 벌어집니다."
+ "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "각 무기는 첫 발사부터 자기 탄 퍼짐을 보여 줍니다. 총알을 쏘지 않는 무기는 게임과 똑같이 벌어집니다.",
+ "Its paints...": "페인트...",
+ "As the mod says": "모드 설정대로",
+ "In my inventory": "내 인벤토리에",
+ "In the Custom Paint Jobs decoder": "Custom Paint Jobs 해독기에서",
+ "On the weapon, with the weapon": "무기에 적용된 상태로 무기와 함께",
+ "In place of the game's look": "게임의 원래 모습 대신",
+ "How the player gets it": "플레이어가 얻는 방법",
+ "Inventory": "인벤토리",
+ "Decoder": "해독기",
+ "On the weapon": "무기에 적용",
+ "How do you get the paint?\n\nInventory: it's there from the first start. You put it on in the crafting window.\n\nDecoder: it comes out of the Custom Paint Jobs decoder, on sale in the Supply Depot.\n\nOn the weapon: you get the weapon with the paint already on.": "페인트를 어떻게 얻을까요?\n\n인벤토리: 처음 시작할 때부터 들어 있습니다. 제작 창에서 적용합니다.\n\n해독기: Supply Depot에서 판매하는 Custom Paint Jobs 해독기에서 나옵니다.\n\n무기에 적용: 페인트가 적용된 무기를 받습니다."
 }

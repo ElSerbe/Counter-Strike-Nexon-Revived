@@ -50,6 +50,8 @@
 	"CSO_GameMode_Fun_Tooltip": "Football? Bazookas? Races? Invisible deadly clowns? FUN mode offers a wide variety of ways to play.",
 	"CSO_Item_Name_teleport": "Lilith",
 	"CSO_Item_Desc_teleport": "A zombie that warps: it marks a spot and comes back to it in an instant. Chosen from the zombie class menu.",
+	"CSO_Item_Name_custompaintdecoder": "Custom Paint Jobs Decoder",
+	"CSO_Item_Desc_custompaintdecoder": "Gives a weapon paint for good. Half of them are paints of your mods that you don't have yet; the rest are the game's own.",
 	"CSO_Item_Name_invenexpand_weapon": "Inventory Expansion: Weapons",
 	"CSO_Item_Desc_invenexpand_weapon": "Adds 100 weapon slots to your inventory (guns, equipment and melee) for as long as you keep it. Each one you hold adds 100 more.",
 	"CSO_Item_Name_invenexpand_character": "Inventory Expansion: Characters",

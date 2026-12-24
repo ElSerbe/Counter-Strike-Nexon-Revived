@@ -37,9 +37,23 @@ namespace CsnzLauncher
                 name = name.Substring(7);
             if (name.Length == 0)
                 return 0;
-            if (CarrierItems.TryGetValue(name, out int item) || (int.TryParse(name, out item) && Weapon(item)))
-                return item;
-            return rows.Where(r => r.Value[2].Equals(name, StringComparison.OrdinalIgnoreCase) && Weapon(r.Key)).Select(r => r.Key).DefaultIfEmpty(0).First();
+            if (!CarrierItems.TryGetValue(name, out int item) && !(int.TryParse(name, out item) && Weapon(item)))
+                item = rows.Where(r => r.Value[2].Equals(name, StringComparison.OrdinalIgnoreCase) && Weapon(r.Key)).Select(r => r.Key).DefaultIfEmpty(0).First();
+            // (the SVDEX and two more have a broken item with the same name, and nobody has that one: the server changes it for the other)
+            return Replaced().TryGetValue(item, out int works) && Weapon(works) ? works : item;
+        }
+
+        static Dictionary<int, int> Replaced()
+        {
+            var r = new Dictionary<int, int>();
+            try
+            {
+                var list = Regex.Match(File.ReadAllText(Path.Combine(Paths.ServerBin, "ServerConfig.json")), "\"ReplacedItems\"\\s*:\\s*\\{([^}]*)\\}").Groups[1].Value;
+                foreach (Match m in Regex.Matches(list, "\"(\\d+)\"\\s*:\\s*(\\d+)"))
+                    r[int.Parse(m.Groups[1].Value)] = int.Parse(m.Groups[2].Value);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
+            return r;
         }
 
         // the name its models have in the game: v_deagle.mdl is the weapon "deserteagle"
@@ -128,7 +142,7 @@ namespace CsnzLauncher
         }
 
         // the rows of the game's table for these paints, and the items' pictures
-        static void Paints(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
+        static void Paints(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Dictionary<string, string> swaps, Logger log)
         {
             var paints = items.Where(i => i.Kind == "paint" && i.Pictured).ToList();
             if (paints.Count == 0)
@@ -141,7 +155,6 @@ namespace CsnzLauncher
                     string name = ModelName(weapon, rows), res = rows[weapon][2].ToLowerInvariant();
                     return new[] { "models/v_" + name + ".mdl", "models/p_" + name + ".mdl", "models/w_" + name + ".mdl", "models/shop/s_weapon/s_" + res + ".mdl", "models/shop/s_weapon/s_" + name + ".mdl" }.Distinct().ToArray();
                 }
-                string Apart(string model) => model.Substring(0, model.Length - 4) + "T.mdl";
                 StudioSamples.Extract(game, temp, paints.Select(p => p.Weapon).Distinct().SelectMany(ModelsOf).SelectMany(m => new[] { m, Apart(m) }).Concat(new[] { PaintTable }));
                 byte[] Bytes(string name) => File.Exists(Path.Combine(temp, name)) ? File.ReadAllBytes(Path.Combine(temp, name)) : null;
                 // (the game reads one table: with Nexon's last paints in it, when they are here)
@@ -182,6 +195,16 @@ namespace CsnzLauncher
                         for (int k = 0; k < count; k++)
                             if (i.Textures.TryGetValue(Regex.Replace(has[k].Name, @"\.(bmp|tga)$", "", RegexOptions.IgnoreCase), out var own))
                                 on[k] = own;
+                        if (i.Way == "replace")
+                        {
+                            // no item to put on: the game's model itself, with these on, in place of the game's
+                            var painted = on.Count > 0 ? Repainted(t, on) : t;
+                            var with = "models/csnzmods/r_" + i.Id + "_" + Path.GetFileName(t == b ? name : Apart(name)).ToLowerInvariant();
+                            if (on.Count > 0 && Swap(swaps, t == b ? name : Apart(name), with, i, log))
+                                files[with] = new Item { Name = with, Bytes = painted };
+                            shown += on.Count;
+                            continue;
+                        }
                         foreach (var kv in on)
                         {
                             if (!packed.TryGetValue(kv.Value, out var inside))

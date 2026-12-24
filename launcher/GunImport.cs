@@ -166,7 +166,8 @@ namespace CsnzLauncher
 
         public enum SkinAs { New, Paint, Replacement }
 
-        public static Mod ImportSkin(string game, string from, string name, Logger log, SkinAs what = SkinAs.New)
+        // get: how the player gets its paints (ModPaintWays.cs)
+        public static Mod ImportSkin(string game, string from, string name, Logger log, SkinAs what = SkinAs.New, string get = "inventory")
         {
             bool replace = what == SkinAs.Replacement, paint = what == SkinAs.Paint;
             EnsureFolder(game);
@@ -188,7 +189,9 @@ namespace CsnzLauncher
                     "  // The game's files on the left are shown as the mod's on the right while the mod is on. The game's own aren't changed.\n" +
                     "  \"replace\": {\n" + string.Join(",\n", swaps) + "\n  }" :
                     paint ? "  // Paints for the game's weapons: put them on in the crafting window, Weapon Paint. They change the models, never the stats.\n" +
-                    string.Join(",\n", new[] { ("paints", weapons), ("characters", characters) }.Where(x => x.Item2.Count > 0)
+                    "  // \"get\", how the player gets it: inventory (from the first start), decoder (out of the Custom Paint Jobs decoder of the\n" +
+                    "  // Supply Depot), weapon (already on its weapon, given with it) or replace (in place of the game's look, always).\n" +
+                    string.Join(",\n", new[] { ("paints", weapons.Select(w => Regex.Replace(w, @"\n    }$", ",\n      \"get\": \"" + get + "\"\n    }")).ToList()), ("characters", characters) }.Where(x => x.Item2.Count > 0)
                         .Select(x => "  \"" + x.Item1 + "\": [\n" + string.Join(",\n", x.Item2) + "\n  ]")) :
                     "  // In a match: /mods in the chat, or /gun <id>. Every setting is explained in mod\\tools\\botassist\\mods\\README.md\n" +
                     "  // (the launcher's folder). This file is read again at each map; new models or sounds, when you press Play.\n" +

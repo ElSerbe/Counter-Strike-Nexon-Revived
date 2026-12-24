@@ -890,5 +890,16 @@
  "Lively": "活発",
  "Snappy": "機敏",
  "With the real spread, the lines open up to where the weapon's bullets can go: standing, crouched, running or in the air, and more and more while you hold the trigger. It works with the game's crosshair too.": "実際の拡散では、線は弾が飛ぶ可能性のある範囲まで開きます。立ち、しゃがみ、走り、空中で変わり、撃ち続けるほど広がります。ゲームの照準にも使えます。",
- "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "各武器は最初の発射から自分の拡散を表示します。弾を撃たない武器はゲームと同じように開きます。"
+ "Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.": "各武器は最初の発射から自分の拡散を表示します。弾を撃たない武器はゲームと同じように開きます。",
+ "Its paints...": "ペイント...",
+ "As the mod says": "MODの設定どおり",
+ "In my inventory": "インベントリに入れる",
+ "In the Custom Paint Jobs decoder": "Custom Paint Jobs デコーダーから出す",
+ "On the weapon, with the weapon": "武器に付けて、武器ごともらう",
+ "In place of the game's look": "ゲームの見た目と置き換える",
+ "How the player gets it": "プレイヤーの入手方法",
+ "Inventory": "インベントリ",
+ "Decoder": "デコーダー",
+ "On the weapon": "武器に付ける",
+ "How do you get the paint?\n\nInventory: it's there from the first start. You put it on in the crafting window.\n\nDecoder: it comes out of the Custom Paint Jobs decoder, on sale in the Supply Depot.\n\nOn the weapon: you get the weapon with the paint already on.": "ペイントをどうやって手に入れますか？\n\nインベントリ：最初の起動から入っています。製作画面で武器に付けます。\n\nデコーダー：Supply Depot で売っている Custom Paint Jobs デコーダーから出ます。\n\n武器に付ける：ペイント済みの武器がもらえます。"
 }
