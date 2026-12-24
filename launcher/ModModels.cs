@@ -174,18 +174,38 @@ namespace CsnzLauncher
 
         // ---- the triangles, without those of the hands: by the bones they follow, or by the name of their texture
         static readonly Regex HandBone = new Regex("hand(?!le|guard)|finger|thumb|forearm|upperarm|clavicle|foretwist", RegexOptions.IgnoreCase);
+        static readonly Regex ArmBone = new Regex("finger|thumb|forearm|upperarm|clavicle|foretwist", RegexOptions.IgnoreCase); // (many weapons are on the hand's own bone)
         static readonly Regex HandTexture = new Regex(@"hand(?!le|guard)|glove|finger|sleeve|view_skin|^skin\d*$|\barms?\b|^battery$", RegexOptions.IgnoreCase);
 
         // (a few have the weapon on the bones of the hands too: then only the names tell)
         void Read()
         {
-            if (!Read(true) && !Read(false))
+            var arms = Arms();
+            if (!(arms != null && Read(true, arms)) && !Read(true, null) && !Read(false, null))
                 throw new Exception("only hands were found in it");
         }
 
-        bool Read(bool byBones)
+        // the arms as the ones of the first person are told apart (HandSwap.cs): by the fingers of any skeleton, whatever its bones and
+        // textures are called. With the names alone, some weapons had arms on the ground and in others' hands (#311)
+        HashSet<(int, int)> Arms()
+        {
+            try
+            {
+                var m = new StudioModel(b, name => name == "T" && tex != b ? tex : null);
+                var rig = HandRig.Of(m);
+                if (rig == null)
+                    return null;
+                var r = new HandSwap.Raw(m);
+                var found = HandSwap.ArmsOf(r, rig);
+                return found.Count == 0 ? null : new HashSet<(int, int)>(r.Parts.SelectMany((p, i) => p.Models[0].Meshes.Select((x, k) => (x, i, k))).Where(x => found.Contains(x.x)).Select(x => (x.i, x.k)));
+            }
+            catch { return null; }
+        }
+
+        bool Read(bool byBones, HashSet<(int, int)> arms)
         {
             parts.Clear();
+            var bone = arms != null ? ArmBone : HandBone;
             int T(int at) => BitConverter.ToInt32(tex, at);
             for (int i = 0; i < I(204); i++)
             {
@@ -216,11 +236,11 @@ namespace CsnzLauncher
                         for (int j = 0; j < 4 * size; j++, at += 2)
                             run[1 + j] = BitConverter.ToInt16(b, at);
                         for (int j = 0; j < size; j++, count++)
-                            if (HandBone.IsMatch(bones[p.Vb[run[1 + 4 * j]]].Name))
+                            if (bone.IsMatch(bones[p.Vb[run[1 + 4 * j]]].Name))
                                 hands++;
                         mesh.Runs.Add(run);
                     }
-                    if (mesh.Texture < 0 || mesh.Texture >= textures.Count || (byBones && hands * 2 > count) || HandTexture.IsMatch(Regex.Replace(textures[mesh.Texture].Name, @"\.\w+$", "")))
+                    if (mesh.Texture < 0 || mesh.Texture >= textures.Count || (byBones && hands * 2 > count) || (arms != null && arms.Contains((i, k))) || HandTexture.IsMatch(Regex.Replace(textures[mesh.Texture].Name, @"\.\w+$", "")))
                         continue;
                     p.Meshes.Add(mesh);
                 }
