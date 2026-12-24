@@ -22,6 +22,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include <fstream>
 #include <string>
 #include <vector>
 #include <map>
@@ -3085,6 +3086,8 @@ static CRITICAL_SECTION g_matchLock;
 static volatile LONG g_matchFetch = 0; // 0 idle, 1 fetching, 2 done
 static bool g_matchKnown = false;      // the server answered: the room's list is the bot list of this match
 static int g_matchAdded[3];            // bots the game added in this match, by team
+static bool g_omWeapons;               // other_modes.inl: the plugin of the mode gives everybody their weapons
+static DWORD g_matchAsked[3];          // when it first asked for one of that team (0: any)
 static int g_matchLevel = -1; // the level whose AI players were fetched
 
 static int JsonInt(const std::string& obj, const char* key, int def)
@@ -3332,6 +3335,7 @@ static void UpdateMatchBots()
     g_matchBots.clear();
     g_matchKnown = false;
     g_matchAdded[0] = g_matchAdded[1] = g_matchAdded[2] = 0;
+    g_matchAsked[0] = g_matchAsked[1] = g_matchAsked[2] = 0;
     LeaveCriticalSection(&g_matchLock);
     // every bot's state goes: the last match's bots are gone, and their edicts may be too (2026-11-20: after a Gun
     // Deathmatch with 18 bots, Zombie Shelter's bots became bots 18-20 and every order read the old edicts: access
@@ -4391,6 +4395,8 @@ static void UpdateBuying(void* bot, BotState& st)
         return; // All Star: each character has its own weapons
     if (GameMode() == MODE_BAZOOKA)
         return; // Bazooka Battle: the mode gives the bazooka
+    if (g_omWeapons)
+        return; // a mode of the "Other" section that hands out the weapons itself
     if (GameMode() == 18)
     {
         MaBotThink(bot); // Metal Arena: the class's weapons, its skills
@@ -5899,6 +5905,9 @@ static int RoomBotQuota(int team, const char* which)
         team = 1; // Zombie Giant's soldier bots, Manhunt's players, the zombie modes' humans: the room's AI players
     // team index 0 (T) -> 1, 1 (CT) -> 2
     int t = team == 0 ? 1 : team == 1 ? 2 : (want[2] - g_matchAdded[2] >= want[1] - g_matchAdded[1] ? 2 : 1);
+    for (int i : { 0, t })
+        if (!g_matchAsked[i])
+            g_matchAsked[i] = GetTickCount() | 1;
     // Battle Rush: past the room's AI players, up to 3 of the game's filler bots per side (modes/battle_rush.inl)
     if (GameMode() == MODE_BR && g_matchAdded[t] >= want[t] && (team == 0 || team == 1) && BrAddFiller(t))
         want[t]++;
@@ -5907,7 +5916,10 @@ static int RoomBotQuota(int team, const char* which)
         int other = t == 1 ? 2 : 1;
         if (team == 2 && g_matchAdded[other] < want[other])
             t = other;
-        else if ((team == 0 || team == 1) && g_matchAdded[other] < want[other])
+        // (Team Deathmatch asks for CT until its half of the room is full, and only then for T: with fewer AI players than
+        // places every terrorist joined CT. So the other side's turn comes first; one it hasn't had in 3 s isn't coming.)
+        else if ((team == 0 || team == 1) && g_matchAdded[other] < want[other] &&
+                 (g_matchAsked[other] || GetTickCount() - g_matchAsked[0] > 3000))
         {
             // The room put more AI players on one side than the match lets in (Metal Arena, 2026-12-11: 8 Blue AI players
             // and the host on Blue, 7 Red: the game filled Blue up to 8 with the host, then asked for Red bots to even the
@@ -6246,6 +6258,8 @@ static void InstallTableOverrides()
         g_LoadCsoTramp = (LoadCsoFn)DetourCdecl(fn, sizeof(code), (void*)HookedLoadCso);
     Log("table overrides: %s", g_LoadCsoTramp ? "botassist_tables\\<table>.csv replaces the game's table" : "NOT hooked (unexpected code)");
 }
+
+#include "amxx.inl" // AMX Mod X, when asked for
 
 // Plain data files the game reads whole through SharedDataMgr (hw.dll vtable 0x2c05d3c) vfunc 0x4c8 (0x025b3c70,
 // stdcall: std::string path, std::string out: open, size, read into out). Zombie Disaster Zone's random events come
@@ -7023,7 +7037,8 @@ static bool GiveItem(void* player, const char* name)
     }
 }
 
-// give <weapon_x | item_x | ammo_x | x (weapon_x) | item id from botassist_weapons.txt>
+// give <weapon_x | item_x | ammo_x | x (weapon_x) | item id (Item.csv, the wiki)>
+static bool GiveItemNumber(void* player, int item); // weapon_grades.inl
 static void CmdGive()
 {
     void* e = CheatTarget(true);
@@ -7040,6 +7055,12 @@ static void CmdGive()
         ch = (char)tolower(ch);
     if (name.find_first_not_of("0123456789") == std::string::npos)
     {
+        if (GiveItemNumber(PrivateOf(e), atoi(name.c_str())))
+        {
+            Con("give %s\n", name.c_str());
+            Log("console: give item %s", name.c_str());
+            return;
+        }
         auto it = cfg.weaponModel.find(atoi(name.c_str()));
         if (it == cfg.weaponModel.end() || it->second.size() <= 13)
         {
@@ -7050,6 +7071,11 @@ static void CmdGive()
     }
     else if (name.compare(0, 7, "weapon_") && name.compare(0, 5, "item_") && name.compare(0, 5, "ammo_"))
         name = "weapon_" + name;
+    if (!name.compare(0, 10, "weapon_vxl") && GameMode() != 38 && GameMode() != 39)
+    {
+        Con("give %s: only in Studio\n", name.c_str()); // (their entities need its block world: the game closed)
+        return;
+    }
     static std::vector<char*> names; // the entity's classname may keep pointing at it
     char* keep = nullptr;
     for (char* s : names)
@@ -7414,6 +7440,8 @@ static void CommandFile()
 #include "zombie_health.inl" // the room option for the zombies' health
 #include "boss_health.inl" // the room option for the bosses' health
 #include "bot_costumes.inl" // the room option for the bots' accessories
+static void OmBeforeMap(); // other_modes.inl
+static void OmFrame();
 #include "studio_base_map.inl" // Studio maps over one of the game's maps (Prop Hunt on de_dust2...)
 #include "studio_player.inl" // Studio maps: the room options for the players' health, armor and falls
 
@@ -7817,6 +7845,7 @@ static void HookedStartFrame()
         int fm = GameMode();
         bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
         lastFrameMode = fm;
+        OmFrame(); // other_modes.inl: modes made with plugins
         RoomTypeFrame(); // room_weapon_type.inl: the game's own bots in knife, AWP... matches
         if (runNonPvp)
         {
@@ -10637,7 +10666,7 @@ static const DWORD GAMEUI_MODEDLG_VTABLES[] = { 0x108d287c, 0x108d2c74, 0x108d30
 static const DWORD GAMEUI_NEW = 0x107b1428;            // operator new (cdecl)
 static const DWORD GAMEUI_SCROLLBAR_CTOR = 0x1071f8c0; // ScrollBar(Panel* parent, const char* name, bool vertical)
 static const DWORD GAMEUI_SETBOUNDS = 0x106f84e0;      // Panel::SetBounds(x, y, w, h)
-static const int MODE_ROW = 58;
+static const int MODE_ROW = 58, MODE_COLUMN = 224;
 static void* g_ipanel;                                  // vgui2 IPanel (VGUI_Panel007)
 static void* g_modeThink[3];
 static void* g_modeWheel[3];
@@ -10664,8 +10693,9 @@ static void SetVisibleV(void* p, bool on) { ((PanelIntArgFn)Vt(p)[43])(p, nullpt
 struct ModeTile
 {
     void* panel[4];   // background, icon, label, check button
-    int x[4], y[4];   // where the dialog put them
+    int x[4], y[4];   // where each is in its tile
     bool hidden[4];   // hidden by the scrolling
+    int view;         // the page it's on: 0 the game's modes, 1 those of the "Other" section (other_modes.inl)
 };
 static struct
 {
@@ -10674,7 +10704,9 @@ static struct
     int entries = 0;
     void* firstPanel = nullptr;
     std::vector<ModeTile> tiles;
-    int rows = 0, shown = 0, top = -1;
+    int x = 0, y = 0; // the first tile
+    int rows = 0, shown = 0, top = -1, view = 0;
+    DWORD seen = 0;
     void* bar = nullptr;
 } g_modes;
 
@@ -10689,16 +10721,18 @@ static int ModeVtableIndex(void* dlg)
 static void ModeScrollApply(int top)
 {
     g_modes.top = top;
+    int slot = 0;
     for (size_t i = 0; i < g_modes.tiles.size(); i++)
     {
         ModeTile& t = g_modes.tiles[i];
-        int row = (int)i / 4;
-        bool in = row >= top && row < top + g_modes.shown;
+        bool mine = t.view == g_modes.view;
+        int place = mine ? slot++ : 0, row = place / 4;
+        bool in = mine && row >= top && row < top + g_modes.shown;
         for (int k = 0; k < 4; k++)
         {
             if (!t.panel[k])
                 continue;
-            IPanelSetPos(t.panel[k], t.x[k], t.y[k] - top * MODE_ROW);
+            IPanelSetPos(t.panel[k], g_modes.x + place % 4 * MODE_COLUMN + t.x[k], g_modes.y + (row - top) * MODE_ROW + t.y[k]);
             if (k < 3)
                 SetVisibleV(t.panel[k], in);
             else if (!in && IPanelVisible(t.panel[k]))
@@ -10715,9 +10749,44 @@ static void ModeScrollApply(int top)
     }
 }
 
+#include "other_modes.inl"
+
+static void ModeTurnPage(int view)
+{
+    int count = 0;
+    for (auto& t : g_modes.tiles)
+        count += t.view == view;
+    g_modes.view = view;
+    g_modes.rows = (count + 3) / 4;
+    if (g_modes.bar)
+    {
+        void** v = Vt(g_modes.bar);
+        ((Panel2IntFn)v[161])(g_modes.bar, nullptr, 0, g_modes.rows);         // SetRange
+        ((PanelIntArgFn)v[163])(g_modes.bar, nullptr, g_modes.shown);          // SetRangeWindow
+        ((PanelIntArgFn)v[171])(g_modes.bar, nullptr, 1);                      // SetButtonPressedScrollValue
+        ((PanelIntArgFn)v[159])(g_modes.bar, nullptr, 0);                      // SetValue
+        SetVisibleV(g_modes.bar, g_modes.rows > g_modes.shown);
+    }
+    ModeScrollApply(0);
+}
+
 // the dialog (re)built its tiles: read them, add the scroll bar when they don't fit
 static void ModeScrollBuild(unsigned char* dlg, unsigned char* begin, int entries)
 {
+    for (int i = 0; i < entries; i++)
+    {
+        unsigned char* e = begin + i * 0x34;
+        if (!*(void**)(e + 0x30) || !*(void**)(e + 0x20))
+            continue; // a hot mode
+        IPanelGetPos(*(void**)(e + 0x20), g_modes.x, g_modes.y);
+        break;
+    }
+    if (entries && *(int*)(begin + (entries - 1) * 0x34) < OTHER_TILE) // (once: the game's own are made again without ours)
+    {
+        OmAddTiles(dlg, g_modes.x, g_modes.y);
+        begin = *(unsigned char**)(dlg + 0x1bc);
+        entries = (int)((*(unsigned char**)(dlg + 0x1c0) - begin) / 0x34);
+    }
     if (g_modes.dlg != dlg)
         g_modes.bar = nullptr; // another dialog object: its own scroll bar
     g_modes.dlg = dlg;
@@ -10739,16 +10808,22 @@ static void ModeScrollBuild(unsigned char* dlg, unsigned char* begin, int entrie
             if (t.panel[k])
                 IPanelGetPos(t.panel[k], t.x[k], t.y[k]);
         }
+        for (int k = 3; k >= 0; k--)
+            t.x[k] -= t.x[0], t.y[k] -= t.y[0];
+        t.view = *(int*)e >= OTHER_BACK ? 1 : 0;
         g_modes.tiles.push_back(t);
     }
     if (g_modes.tiles.empty())
         return;
     int w = 0, h = 0;
     IPanelGetSize(dlg, w, h);
-    int firstY = g_modes.tiles[0].y[0];
-    g_modes.rows = ((int)g_modes.tiles.size() + 3) / 4;
+    int firstY = g_modes.y;
+    int own = 0;
+    for (auto& t : g_modes.tiles)
+        own += !t.view;
+    g_modes.rows = (own + 3) / 4;
     g_modes.shown = max(1, (h - firstY - 8) / MODE_ROW);
-    bool scroll = g_modes.rows > g_modes.shown;
+    bool scroll = max(g_modes.rows, ((int)g_modes.tiles.size() - own + 3) / 4) > g_modes.shown;
     if (scroll && !g_modes.bar)
     {
         void* mem = ((GameNewFn)(GAMEUI_NEW + g_gameUiDelta))(0xd0);
@@ -10758,18 +10833,8 @@ static void ModeScrollBuild(unsigned char* dlg, unsigned char* begin, int entrie
             ((PanelBoundsFn)(GAMEUI_SETBOUNDS + g_gameUiDelta))(g_modes.bar, nullptr, w - 24, firstY, 16,
                                                                   g_modes.shown * MODE_ROW - 10);
     }
-    if (g_modes.bar)
-    {
-        void** v = Vt(g_modes.bar);
-        ((Panel2IntFn)v[161])(g_modes.bar, nullptr, 0, g_modes.rows);         // SetRange
-        ((PanelIntArgFn)v[163])(g_modes.bar, nullptr, g_modes.shown);          // SetRangeWindow
-        ((PanelIntArgFn)v[171])(g_modes.bar, nullptr, 1);                      // SetButtonPressedScrollValue
-        ((PanelIntArgFn)v[159])(g_modes.bar, nullptr, 0);                      // SetValue
-        SetVisibleV(g_modes.bar, scroll);
-    }
-    Log("mode list: %d modes in %d rows, %d shown%s", (int)g_modes.tiles.size(), g_modes.rows, g_modes.shown,
-        scroll ? ": scroll bar added" : "");
-    ModeScrollApply(0);
+    Log("mode list: %d modes in %d rows, %d shown%s", own, g_modes.rows, g_modes.shown, scroll ? ": scroll bar added" : "");
+    ModeTurnPage(0);
 }
 
 static void ModeScrollUpdate(unsigned char* dlg, int wheel)
@@ -10784,6 +10849,9 @@ static void ModeScrollUpdate(unsigned char* dlg, int wheel)
         void* first = entries ? *(void**)(begin + 0x20) : nullptr;
         if (dlg != g_modes.dlg || begin != g_modes.begin || entries != g_modes.entries || first != g_modes.firstPanel)
             ModeScrollBuild(dlg, begin, entries);
+        else if (g_modes.view && GetTickCount() - g_modes.seen > 700)
+            ModeTurnPage(0); // (the window was closed meanwhile)
+        g_modes.seen = GetTickCount();
         if (!g_modes.bar || g_modes.rows <= g_modes.shown)
             return;
         void** v = Vt(g_modes.bar);
@@ -11339,8 +11407,13 @@ static DWORD WINAPI Watcher(LPVOID)
             FunModeMapColumns(ui); // fun_modes.inl: Hidden, Fight Yard, Sudden Death
         }
         if (ui && ui == uiHooked && !modesHooked)
+        {
             modesHooked = HookModeDialog();
+            OmHookWindow(); // other_modes.inl
+        }
         HMODULE mp = GetModuleHandleA("mp.dll");
+        if (g_amxBusy)
+            mp = NULL; // (amxx.inl: Metamod is putting itself between the engine and the game)
         if (mp && mp != hooked)
         {
             g_edictToVars = -1;
@@ -11407,6 +11480,8 @@ BOOL APIENTRY DllMain(HMODULE self, DWORD reason, LPVOID)
         PlatformText(platform, sizeof(platform)); // Windows, or Wine/Proton (Linux, Steam Deck): for problem reports
         Log("botassist loaded (%s), %s", cfg.enabled ? "enabled" : "disabled in botassist.ini", platform);
         SeveralGamesInit();
+        AmxInit(); // amxx.inl
+        OmStart(); // other_modes.inl
         CreateThread(NULL, 0, Watcher, NULL, 0, NULL);
         if (cfg.enabled)
         {

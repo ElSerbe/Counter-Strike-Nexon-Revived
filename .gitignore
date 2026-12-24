@@ -19,6 +19,9 @@ mod/tools/cheatengine-mcp-bridge/
 # the Steam emulator for archive.org copies of the game isn't in the repository: the launcher downloads it from GitLab
 # (mod/tools/goldberg/README.md)
 mod/tools/goldberg/steam_api.dll*
+
+# Metamod and AMX Mod X, built by mod/amxx/build.py
+mod/amxx/amxx.zip
 *.pdb
 *.lib
 *.exp

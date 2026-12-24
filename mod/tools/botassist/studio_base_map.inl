@@ -22,6 +22,7 @@ static std::string StudioBaseFor(const char* map)
 
 static void __cdecl HookedStartMap(int src, const char* line, const char* map, int change)
 {
+    OmBeforeMap(); // other_modes.inl
     static char name[64]; // (the engine may keep the pointer past this call)
     {
         std::string base = StudioBaseFor(map);

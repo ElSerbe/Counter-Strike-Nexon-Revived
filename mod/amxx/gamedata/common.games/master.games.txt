@@ -1,0 +1,46 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Game Master"
+{
+	"functions.engine.txt"
+	{
+		"engine"  "engine_ds"
+		"engine"  "engine_ls"
+	}
+	"entities.games/cstrike/offsets-cbaseentity.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbasedelay.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbasetoggle.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbasemonster.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbaseplayer.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbaseplayeritem.txt"
+	{
+		"game"  "cstrike"
+	}
+	"entities.games/cstrike/offsets-cbaseplayerweapon.txt"
+	{
+		"game"  "cstrike"
+	}
+	"virtual.games/cstrike/offsets-common.txt"
+	{
+		"game"  "cstrike"
+	}
+}

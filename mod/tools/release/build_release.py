@@ -48,6 +48,7 @@ BINARIES = [
     "tools/nartool/nartool.exe",
     "tools/steambridge/out/CSNZ-SteamBridge.exe",  # built below (online play through Steam)
     "tools/steambridge/out/CSNZ-SteamBridge.exe.config",
+    "amxx/amxx.zip",  # server plugins (mod/amxx/build.py)
 ]
 # our own programs, signed when CSNZ_SIGN_CERT is set
 SIGNED = [

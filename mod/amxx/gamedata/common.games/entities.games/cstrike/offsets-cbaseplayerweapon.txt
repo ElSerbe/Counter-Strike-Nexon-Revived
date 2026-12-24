@@ -1,0 +1,71 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Classes"
+		{
+			"CBasePlayerWeapon"
+			{
+				"Offsets"
+				{
+					"m_flNextPrimaryAttack"
+					{
+						"type"      "float"
+						"windows"   "308"
+					}
+					"m_flNextSecondaryAttack"
+					{
+						"type"      "float"
+						"windows"   "316"
+					}
+					"m_flTimeWeaponIdle"
+					{
+						"type"      "float"
+						"windows"   "324"
+					}
+					"m_iPrimaryAmmoType"
+					{
+						"type"      "integer"
+						"windows"   "344"
+					}
+					"m_iSecondaryAmmoType"
+					{
+						"type"      "integer"
+						"windows"   "348"
+					}
+					"m_iClip"
+					{
+						"type"      "integer"
+						"windows"   "352"
+					}
+					"m_iClip2"
+					{
+						"type"      "integer"
+						"windows"   "360"
+					}
+					"m_fInReload"
+					{
+						"type"      "integer"
+						"windows"   "372"
+					}
+					"m_iDefaultAmmo"
+					{
+						"type"      "integer"
+						"windows"   "380"
+					}
+					"m_iWeaponState"
+					{
+						"type"      "integer"
+						"windows"   "448"
+					}
+				}
+			}
+		}
+	}
+}

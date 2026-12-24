@@ -1,0 +1,451 @@
+diff --git a/metamod/metamod.cpp b/metamod/metamod.cpp
+index 6cd2e76..3227e78 100644
+--- a/metamod/metamod.cpp
++++ b/metamod/metamod.cpp
+@@ -81,4 +81,5 @@ MRegCmdList *RegCmds;
+ MRegCvarList *RegCvars;
+ MRegMsgList *RegMsgs;
++void NxKnownMessages(); // CSNZ: nx_bridge.cpp
+ 
+ MPlayerList g_Players;
+@@ -94,4 +95,7 @@ MHookList *Hooks;
+ // Very first metamod function that's run.
+ // Do startup operations...
++bool g_nxFailed = false; // CSNZ (nx_bridge.cpp)
++extern bool NxGameFunctions(DLL_FUNCTIONS *dll, NEW_DLL_FUNCTIONS *fresh);
++
+ void metamod_startup(void) {
+ 	const char *mmfile = NULL;
+@@ -124,6 +128,7 @@ void metamod_startup(void) {
+ 	// place here at the start.
+ 	if(!meta_init_gamedll()) {
+-		META_ERROR("Failure to init game DLL; exiting...");
+-		do_exit(1);
++		META_ERROR("Failure to init game DLL");
++		g_nxFailed = true; // CSNZ: the game goes on without Metamod
++		return;
+ 	}
+ 
+@@ -186,4 +191,5 @@ void metamod_startup(void) {
+ 	// Prepare for registered user messages from gamedll.
+ 	RegMsgs = new MRegMsgList();
++	NxKnownMessages(); // CSNZ
+ 
+ 	// Copy, and store pointer in Engine struct.  Yes, we could just store
+@@ -240,6 +246,7 @@ void metamod_startup(void) {
+ 
+ 	if(!meta_load_gamedll()) {
+-		META_ERROR("Failure to load game DLL; exiting...");
+-		do_exit(1);
++		META_ERROR("Failure to load game DLL");
++		g_nxFailed = true; // CSNZ: the game goes on without Metamod
++		return;
+ 	}
+ 	if(!Plugins->load()) {
+@@ -332,106 +339,19 @@ mBOOL meta_init_gamedll(void) {
+ //                	(GiveFnptrsToDll, GetEntityAPI, GetEntityAPI2)
+ mBOOL meta_load_gamedll(void) {
+-	int iface_vers;
+-	int found=0;
+-
+-	GIVE_ENGINE_FUNCTIONS_FN pfn_give_engfuncs;
+-	GETNEWDLLFUNCTIONS_FN pfn_getapinew;
+-	GETENTITYAPI2_FN pfn_getapi2;
+-	GETENTITYAPI_FN pfn_getapi;
+-
+-	if(!setup_gamedll(&GameDLL)) {
+-		META_ERROR("dll: Unrecognized game: %s", GameDLL.name);
+-		// meta_errno should be already set in lookup_game()
+-		return(mFALSE);
+-	}
+-
+-	// open the game DLL
+-	if(!(GameDLL.handle=DLOPEN(GameDLL.pathname))) {
+-		META_ERROR("dll: Couldn't load game DLL %s: %s", GameDLL.pathname, 
+-				DLERROR());
++	// CSNZ: the engine has loaded the game's DLL already, and nx_bridge.cpp has its functions
++	GameDLL.handle = (DLHANDLE)GetModuleHandleA("mp.dll");
++	if(!GameDLL.handle || !GetModuleFileNameA(GameDLL.handle, GameDLL.pathname, sizeof(GameDLL.pathname)))
+ 		RETURN_ERRNO(mFALSE, ME_DLOPEN);
+-	}
+-
+-	// Used to only pass our table of engine funcs if a loaded plugin
+-	// wanted to catch one of the functions, but now that plugins are
+-	// dynamically loadable at any time, we have to always pass our table,
+-	// so that any plugin loaded later can catch what they need to.
+-	if((pfn_give_engfuncs = (GIVE_ENGINE_FUNCTIONS_FN) DLSYM(GameDLL.handle, 
+-					"GiveFnptrsToDll"))) 
+-	{
+-			pfn_give_engfuncs(&meta_engfuncs, gpGlobals);
+-			META_DEBUG(3, ("dll: Game '%s': Called GiveFnptrsToDll", 
+-						GameDLL.name));
+-	}
+-	else {
+-		META_ERROR("dll: Couldn't find GiveFnptrsToDll() in game DLL '%s': %s", 
+-				GameDLL.name, DLERROR());
+-		RETURN_ERRNO(mFALSE, ME_DLMISSING);
+-	}
+-
+-	// Yes...another macro.
+-#define GET_FUNC_TABLE_FROM_GAME(gamedll, pfnGetFuncs, STR_GetFuncs, struct_field, API_TYPE, TABLE_TYPE, vers_pass, vers_int, vers_want, gotit) \
+-		if((pfnGetFuncs = (API_TYPE) DLSYM(gamedll.handle, STR_GetFuncs))) { \
+-			gamedll.funcs.struct_field = (TABLE_TYPE*) calloc(1, sizeof(TABLE_TYPE)); \
+-			if(!gamedll.funcs.struct_field) {\
+-				META_ERROR("malloc failed for gamedll struct_field: %s", STR_GetFuncs); \
+-			} \
+-			else if(pfnGetFuncs(gamedll.funcs.struct_field, vers_pass)) { \
+-				META_DEBUG(3, ("dll: Game '%s': Found %s", gamedll.name, STR_GetFuncs)); \
+-				gotit=1; \
+-			} \
+-			else { \
+-				META_ERROR("dll: Failure calling %s in game '%s'", STR_GetFuncs, gamedll.name); \
+-				free(gamedll.funcs.struct_field); \
+-				gamedll.funcs.struct_field=NULL; \
+-				if(vers_int != vers_want) { \
+-					META_ERROR("dll: Interface version didn't match; we wanted %d, they had %d", vers_want, vers_int); \
+-					/* reproduce error from engine */ \
+-					META_CONS("=================="); \
+-					META_CONS("Game DLL version mismatch"); \
+-					META_CONS("DLL version is %d, engine version is %d", vers_int, vers_want); \
+-					if(vers_int > vers_want) \
+-						META_CONS("Engine appears to be outdated, check for updates"); \
+-					else \
+-						META_CONS("The game DLL for %s appears to be outdated, check for updates", GameDLL.name); \
+-					META_CONS("=================="); \
+-					ALERT(at_error, "Exiting...\n"); \
+-				} \
+-			} \
+-		} \
+-		else { \
+-			META_DEBUG(5, ("dll: Game '%s': No %s", gamedll.name, STR_GetFuncs)); \
+-			gamedll.funcs.struct_field=NULL; \
+-		}
+-
+-	// Look for API-NEW interface in Game dll.  We do this before API2/API, because
+-	// that's what the engine appears to do..
+-	iface_vers=NEW_DLL_FUNCTIONS_VERSION;
+-	GET_FUNC_TABLE_FROM_GAME(GameDLL, pfn_getapinew, "GetNewDLLFunctions", newapi_table, 
+-			GETNEWDLLFUNCTIONS_FN, meta_new_dll_functions_t,
+-			&iface_vers, iface_vers, NEW_DLL_FUNCTIONS_VERSION, found);
+-
+-	// Look for API2 interface in plugin; preferred over API-1.
+-	found=0;
+-	iface_vers=INTERFACE_VERSION;
+-	GET_FUNC_TABLE_FROM_GAME(GameDLL, pfn_getapi2, "GetEntityAPI2", dllapi_table, 
+-			GETENTITYAPI2_FN, DLL_FUNCTIONS,
+-			&iface_vers, iface_vers, INTERFACE_VERSION, found);
+-
+-	// Look for API-1 in plugin, if API2 interface wasn't found.
+-	if(!found) {
+-		found=0;
+-		GET_FUNC_TABLE_FROM_GAME(GameDLL, pfn_getapi, "GetEntityAPI", dllapi_table, 
+-				GETENTITYAPI_FN, DLL_FUNCTIONS,
+-				INTERFACE_VERSION, INTERFACE_VERSION, INTERFACE_VERSION, found);
+-	}
+-
+-	// If didn't find either, return failure.
+-	if(!found) {
+-		META_ERROR("dll: Couldn't find either GetEntityAPI nor GetEntityAPI2 in game DLL '%s'", GameDLL.name);
+-		RETURN_ERRNO(mFALSE, ME_DLMISSING);
+-	}
+-
+-	META_LOG("Game DLL for '%s' loaded successfully", GameDLL.desc);
++	normalize_pathname(GameDLL.pathname);
++	STRNCPY(GameDLL.real_pathname, GameDLL.pathname, sizeof(GameDLL.real_pathname));
++	const char *file = strrchr(GameDLL.pathname, '/');
++	GameDLL.file = file ? file + 1 : GameDLL.pathname;
++	GameDLL.desc = "Counter-Strike Nexon";
++	GameDLL.funcs.dllapi_table = (DLL_FUNCTIONS *)calloc(1, sizeof(DLL_FUNCTIONS));
++	GameDLL.funcs.newapi_table = (meta_new_dll_functions_t *)calloc(1, sizeof(meta_new_dll_functions_t));
++	if(!GameDLL.funcs.dllapi_table || !GameDLL.funcs.newapi_table)
++		RETURN_ERRNO(mFALSE, ME_NOMEM);
++	NxGameFunctions(GameDLL.funcs.dllapi_table, GameDLL.funcs.newapi_table);
++	META_LOG("Game DLL for '%s' found", GameDLL.desc);
+ 	return(mTRUE);
+ }
+diff --git a/metamod/nx_bridge.cpp b/metamod/nx_bridge.cpp
+new file mode 100644
+index 0000000..2d690ae
+--- /dev/null
++++ b/metamod/nx_bridge.cpp
+@@ -0,0 +1,280 @@
++/*
++ * Metamod in Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived.
++ *
++ * This file is part of the project's build of Metamod and, like Metamod, is free software: you can redistribute it and/or
++ * modify it under the terms of the GNU General Public License as published by the Free Software Foundation; either version 2
++ * of the License, or (at your option) any later version. It comes with ABSOLUTELY NO WARRANTY.
++ *
++ * Nexon's engine hands the game DLL 213 functions and takes 74 from it, where Half-Life has 158 and 50. They are the same ones,
++ * in the same order, with others put in between and at the end. And its engine always loads its own mp.dll, so Metamod can't
++ * take the DLL's place: it is loaded next to it, once the engine has both tables, and puts itself in the middle of them.
++ * Everything else in Metamod and AMX Mod X keeps Half-Life's order; only here is one turned into the other.
++ */
++#include <extdll.h>
++#include "h_export.h"
++#include "metamod.h"
++#include "dllapi.h"
++#include "engine_api.h"
++#include "log_meta.h"
++
++extern bool g_nxFailed; // metamod.cpp
++
++enum { NX_ENG = 213, NX_DLL = 74, NX_NEW = 5 };
++enum { HL_ENG = sizeof(enginefuncs_t) / sizeof(void *), HL_DLL = sizeof(DLL_FUNCTIONS) / sizeof(void *), HL_NEW = sizeof(NEW_DLL_FUNCTIONS) / sizeof(void *) };
++static_assert(HL_ENG == 158, "the SDK's enginefuncs_t has changed");
++static_assert(HL_DLL == 50, "the SDK's DLL_FUNCTIONS has changed");
++static_assert(HL_NEW == NX_NEW, "the SDK's NEW_DLL_FUNCTIONS has changed");
++
++// where Nexon has each of Half-Life's (-1: it doesn't)
++static int EngAt(int i)
++{
++	return i <= 16 ? i + 1    // [0] is GetParmValue
++		: i <= 36 ? i + 2     // [18] a FindEntityInSphere that only looks at places
++		: i <= 51 ? i + 3     // [39] a second TraceTexture
++		: i <= 102 ? i + 5    // [55] WriteLongLong, [56] WriteFloat
++		: i == 103 ? 108      // CreateFakeClient; [109] a second one
++		: i <= 156 ? i + 6
++		: -1;                 // CheckParm
++}
++static int DllAt(int i)
++{
++	return i <= 2 ? i         // [3] a think after the think
++		: i <= 9 ? i + 1      // [11], [12] of its save files
++		: i <= 18 ? i + 3     // [22] once the client is in
++		: i + 4;
++}
++
++// the addresses (hw.dll of 2021 at 0x01d00000, mp.dll at 0x10000000)
++static const DWORD HW_BASE = 0x01d00000, HW_ENG = 0x02e18bc0, HW_DLL = 0x03f3fe40, HW_NEW = 0x03f3fe20, HW_GLOBALS = 0x03f401e0;
++static const DWORD MP_BASE = 0x10000000, MP_ENG = 0x121d3a58, MP_DLL = 0x11d1cc48, MP_GLOBALS = 0x121d3dac;
++
++static void *g_realEng[NX_ENG], *g_realDll[NX_DLL], *g_realNew[NX_NEW];
++static char g_root[64] = "cstrike";
++enum { HL_GENERIC = offsetof(enginefuncs_t, pfnPrecacheGeneric) / sizeof(void *), HL_COMMAND = offsetof(enginefuncs_t, pfnServerCommand) / sizeof(void *) };
++
++// ------------------------------------------------------------ calls that differ
++typedef edict_t *(*NxCreateNamedEntityFn)(int, int);
++static int g_softCreate = 0; // the game's second one: 1 gives nothing, instead of closing the game, when there's no room
++
++static edict_t *NxEngCreateNamedEntity(int name)
++{
++	return ((NxCreateNamedEntityFn)g_realEng[25])(name, g_softCreate);
++}
++static edict_t *NxGameCreateNamedEntity(int name, int soft)
++{
++	int before = g_softCreate;
++	g_softCreate = soft;
++	edict_t *e = meta_engfuncs.pfnCreateNamedEntity(name);
++	g_softCreate = before;
++	return e;
++}
++// Nexon's own two ways of writing in a message. A plugin that hooks a message has it written again later, from what it was
++// told: they are told as the longs their bytes are, or they would be written with no message open (and the game closes)
++static void NxWriteFloat(float value)
++{
++	int bits;
++	memcpy(&bits, &value, sizeof(bits));
++	meta_engfuncs.pfnWriteLong(bits);
++}
++static void NxWriteLongLong(int low, int high)
++{
++	meta_engfuncs.pfnWriteLong(low);
++	meta_engfuncs.pfnWriteLong(high);
++}
++// for Metamod and its plugins the "game folder" is the one with addons\ in it, next to the game's programs
++static void NxGetGameDir(char *dir)
++{
++	strcpy(dir, g_root);
++}
++static int NxCheckParm(const char *token, char **next)
++{
++	const char *line = GetCommandLineA(), *at = token && *token ? strstr(line, token) : NULL;
++	if (next)
++		*next = at ? (char *)at + strlen(token) : NULL;
++	return at ? 1 : 0;
++}
++
++// A plugin may make anything at any time (a weapon, an item), and what those are made of can only be loaded with the map: the
++// engine ends the match over it ("Precache can only be done in spawn functions", "no precache"). Said in the log instead
++static DWORD g_dh;
++static bool Known(DWORD table, int count, const char *name)
++{
++	const char **t = (const char **)(table + g_dh);
++	for (int i = 0; i < count; i++)
++		if (t[i] && !stricmp(t[i], name))
++			return true;
++	return false;
++}
++static bool TooLate(DWORD table, int count, const char *name)
++{
++	if (!name || *name <= ' ' || *name == '*' || *(int *)(0x0426dd4c + g_dh) == 1 || Known(table, count, *name == '!' ? name + 1 : name))
++		return false;
++	static char last[8][64];
++	static int at = 0;
++	for (int i = 0; i < 8; i++)
++		if (!strncmp(last[i], name, 63))
++			return true;
++	strncpy(last[at++ & 7], name, 63);
++	META_LOG("'%s' was wanted in the middle of a match and the map hadn't loaded it: left out", name);
++	return true;
++}
++static const DWORD T_MODELS = 0x04193430, T_SOUNDS = 0x041a2c30, T_GENERIC = 0x041a7c34;
++static int NxPrecacheModel(const char *name) { return TooLate(T_MODELS, 0x1800, name) ? 0 : ((int (*)(const char *))g_realEng[EngAt(0)])(name); }
++static int NxPrecacheSound(const char *name) { return TooLate(T_SOUNDS, 0xa00, name) ? 0 : ((int (*)(const char *))g_realEng[EngAt(1)])(name); }
++static int NxPrecacheGeneric(const char *name) { return TooLate(T_GENERIC, 0x1800, name) ? 0 : ((int (*)(const char *))g_realEng[EngAt(HL_GENERIC)])(name); }
++static void NxSetModel(edict_t *e, const char *name)
++{
++	if (!TooLate(T_MODELS, 0x1800, name))
++		((void (*)(edict_t *, const char *))g_realEng[EngAt(2)])(e, name);
++}
++
++// "exec <file>": the game's own only finds what's in its packs, so a settings file of the disk goes in line by line
++static void NxServerCommand(const char *text)
++{
++	void (*real)(const char *) = (void (*)(const char *))g_realEng[EngAt(HL_COMMAND)];
++	char name[MAX_PATH], path[MAX_PATH], line[512];
++	if (!text || sscanf(text, "exec \"%259[^\"\n]\"", name) != 1 && sscanf(text, "exec %259s", name) != 1)
++	{
++		real(text);
++		return;
++	}
++	FILE *f = strstr(name, "..") || strchr(name, ':') ? NULL : fopen(name, "rt");
++	if (!f && !strstr(name, "..") && !strchr(name, ':'))
++	{
++		_snprintf(path, sizeof(path) - 1, "cstrike/%s", name);
++		path[sizeof(path) - 1] = 0;
++		f = fopen(path, "rt");
++	}
++	if (!f)
++	{
++		real(text);
++		return;
++	}
++	while (fgets(line, sizeof(line) - 1, f))
++	{
++		bool quoted = false;
++		for (char *c = line; *c; c++)
++		{
++			if (*c == '"')
++				quoted = !quoted;
++			else if (*c == '\n' || *c == '\r' || !quoted && c[0] == '/' && c[1] == '/')
++			{
++				*c = 0;
++				break;
++			}
++		}
++		char *from = line + strspn(line, " \t\xef\xbb\xbf");
++		if (!*from)
++			continue;
++		strcat(from, "\n");
++		real(from);
++	}
++	fclose(f);
++}
++
++// when the game has been running for a while (a match that needs plugins, in a game that was started without them), its messages
++// are registered already: the engine's own list (0x03e0a538) has them
++struct NxMsg
++{
++	int id, size;
++	char name[16];
++	NxMsg *next;
++};
++void NxKnownMessages()
++{
++	DWORD hw = (DWORD)GetModuleHandleA("hw.dll");
++	int n = 0;
++	for (NxMsg *m = hw ? *(NxMsg **)(hw + 0x03e0a538 - HW_BASE) : NULL; m && n < 256; m = m->next, n++)
++		if (!RegMsgs->find(m->id))
++			RegMsgs->add(_strdup(m->name), m->id, m->size);
++}
++
++static void Put(void **slot, void *fn)
++{
++	DWORD old;
++	if (*slot == fn || !VirtualProtect(slot, sizeof(void *), PAGE_READWRITE, &old))
++		return;
++	*slot = fn;
++	VirtualProtect(slot, sizeof(void *), old, &old);
++}
++
++// the game's functions, for Metamod (instead of loading its DLL)
++bool NxGameFunctions(DLL_FUNCTIONS *dll, NEW_DLL_FUNCTIONS *fresh)
++{
++	for (int i = 0; i < HL_DLL; i++)
++		((void **)dll)[i] = g_realDll[DllAt(i)];
++	for (int i = 0; i < HL_NEW; i++)
++		((void **)fresh)[i] = g_realNew[i];
++	return true;
++}
++
++// 0 done; otherwise why not. 'root': the folder with addons\ in it, from the game's Bin
++extern "C" __declspec(dllexport) int CsnzAttach(const char *root)
++{
++	static bool once = false;
++	HMODULE hw = GetModuleHandleA("hw.dll"), mp = GetModuleHandleA("mp.dll");
++	if (!hw || !mp)
++		return 1;
++	if (once)
++		return 2;
++	DWORD dh = (DWORD)hw - HW_BASE, dm = (DWORD)mp - MP_BASE;
++	void **hwEng = (void **)(HW_ENG + dh), **hwDll = (void **)(HW_DLL + dh), **hwNew = (void **)(HW_NEW + dh);
++	void **mpEng = (void **)(MP_ENG + dm), **mpDll = (void **)(MP_DLL + dm);
++	globalvars_t *globals = (globalvars_t *)(HW_GLOBALS + dh);
++	// only the game this was written for: both have each other's tables, exactly where they should be
++	if (IsBadReadPtr(hwEng, sizeof(g_realEng)) || IsBadReadPtr(mpEng, sizeof(g_realEng)) || IsBadReadPtr(hwDll, sizeof(g_realDll)) ||
++		IsBadReadPtr(mpDll, sizeof(g_realDll)) || memcmp(hwDll, mpDll, sizeof(g_realDll)) || *(globalvars_t **)(MP_GLOBALS + dm) != globals)
++		return 3;
++	int same = 0;
++	for (int i = 0; i < NX_ENG; i++)
++		same += hwEng[i] && hwEng[i] == mpEng[i];
++	if (same < NX_ENG - 12) // (a few may already be the project's own)
++		return 4;
++	once = true;
++	if (root && *root && strlen(root) < sizeof(g_root))
++		strcpy(g_root, root);
++	memcpy(g_realEng, mpEng, sizeof(g_realEng));
++	memcpy(g_realDll, hwDll, sizeof(g_realDll));
++	memcpy(g_realNew, hwNew, sizeof(g_realNew));
++
++	static enginefuncs_t eng;
++	for (int i = 0; i < HL_ENG; i++)
++		((void **)&eng)[i] = EngAt(i) >= 0 ? g_realEng[EngAt(i)] : NULL;
++	eng.pfnCreateNamedEntity = NxEngCreateNamedEntity;
++	eng.pfnGetGameDir = NxGetGameDir;
++	eng.pfnCheckParm = NxCheckParm;
++	g_dh = dh;
++	eng.pfnPrecacheModel = NxPrecacheModel;
++	eng.pfnPrecacheSound = NxPrecacheSound;
++	eng.pfnPrecacheGeneric = NxPrecacheGeneric;
++	eng.pfnServerCommand = NxServerCommand;
++	eng.pfnSetModel = NxSetModel;
++	GiveFnptrsToDll(&eng, globals); // Metamod starts, and loads its plugins
++	if (g_nxFailed)
++		return 5;
++
++	// and now in the middle of both
++	static DLL_FUNCTIONS dll;
++	static NEW_DLL_FUNCTIONS fresh;
++	int version = INTERFACE_VERSION, freshVersion = NEW_DLL_FUNCTIONS_VERSION;
++	if (!GetEntityAPI2(&dll, &version) || !GetNewDLLFunctions(&fresh, &freshVersion))
++		return 6;
++	enginefuncs_t mine;
++	meta_engfuncs.copy_to(&mine);
++	for (int i = 0; i < HL_ENG; i++)
++	{
++		int at = EngAt(i);
++		if (at < 0 || !((void **)&mine)[i] || at == 104) // (the game asks for its own folder)
++			continue;
++		Put(&mpEng[at], at == 25 ? (void *)NxGameCreateNamedEntity : ((void **)&mine)[i]);
++	}
++	Put(&mpEng[55], (void *)NxWriteLongLong);
++	Put(&mpEng[56], (void *)NxWriteFloat);
++	for (int i = 0; i < HL_DLL; i++)
++		if (((void **)&dll)[i])
++			Put(&hwDll[DllAt(i)], ((void **)&dll)[i]);
++	for (int i = 0; i < HL_NEW; i++)
++		if (((void **)&fresh)[i])
++			Put(&hwNew[i], ((void **)&fresh)[i]);
++	return 0;
++}

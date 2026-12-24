@@ -1,0 +1,116 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Classes"
+		{
+			"CBaseToggle"
+			{
+				"Offsets"
+				{
+					"m_toggle_state"
+					{
+						"type"      "integer"
+						"windows"   "208"
+					}
+					"m_flActivateFinished"
+					{
+						"type"      "float"
+						"windows"   "212"
+					}
+					"m_flMoveDistance"
+					{
+						"type"      "float"
+						"windows"   "216"
+					}
+					"m_flWait"
+					{
+						"type"      "float"
+						"windows"   "220"
+					}
+					"m_flLip"
+					{
+						"type"      "float"
+						"windows"   "224"
+					}
+					"m_flTWidth"
+					{
+						"type"      "float"
+						"windows"   "228"
+					}
+					"m_flTLength"
+					{
+						"type"      "float"
+						"windows"   "232"
+					}
+					"m_vecPosition1"
+					{
+						"type"      "vector"
+						"windows"   "236"
+					}
+					"m_vecPosition2"
+					{
+						"type"      "vector"
+						"windows"   "248"
+					}
+					"m_vecAngle1"
+					{
+						"type"      "vector"
+						"windows"   "260"
+					}
+					"m_vecAngle2"
+					{
+						"type"      "vector"
+						"windows"   "272"
+					}
+					"m_cTriggersLeft"
+					{
+						"type"      "integer"
+						"windows"   "284"
+					}
+					"m_flHeight"
+					{
+						"type"      "float"
+						"windows"   "288"
+					}
+					"m_hActivator"
+					{
+						"type"      "ehandle"
+						"windows"   "292"
+					}
+					"m_pfnCallWhenMoveDone"
+					{
+						"type"      "function"
+						"windows"   "300"
+					}
+					"m_vecFinalDest"
+					{
+						"type"      "vector"
+						"windows"   "304"
+					}
+					"m_vecFinalAngle"
+					{
+						"type"      "vector"
+						"windows"   "316"
+					}
+					"m_bitsDamageInflict"
+					{
+						"type"      "integer"
+						"windows"   "328"
+					}
+					"m_sMaster"
+					{
+						"type"      "stringint"
+						"windows"   "332"
+					}
+				}
+			}
+		}
+	}
+}

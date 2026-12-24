@@ -1,0 +1,134 @@
+diff --git a/common/cvardef.h b/common/cvardef.h
+index eee51d9..f7b731f 100644
+--- a/common/cvardef.h
++++ b/common/cvardef.h
+@@ -33,5 +33,7 @@ typedef struct cvar_s
+ 	int flags;
+ 	float value;
++	void	*nx_extra;	// CSNZ: flag 0x200 needs it
+ 	struct cvar_s *next;
++	struct cvar_s *nx_same;	// CSNZ: the next one with the same hash
+ } cvar_t;
+ #endif
+diff --git a/common/entity_state.h b/common/entity_state.h
+index fe4c097..4deb41a 100644
+--- a/common/entity_state.h
++++ b/common/entity_state.h
+@@ -48,8 +48,9 @@ struct entity_state_s
+ 	float		frame;
+ 	int			colormap;
++	int			weaponpainttype;	// CSNZ
+ 	short		skin;
+ 	short		solid;
+ 	int			effects;
+-	float		scale;
++	union { float scale; float nx_scale[3]; };	// CSNZ: one for each axis
+ 
+ 	byte		eflags;
+@@ -89,4 +90,5 @@ struct entity_state_s
+ 	int         weaponmodel;
+ 	int			gaitsequence;
++	float		estgaityaw;		// CSNZ
+ 	// If standing on conveyor, e.g.
+ 	vec3_t		basevelocity;   
+@@ -142,5 +144,5 @@ typedef struct clientdata_s
+ 	int					bInDuck;
+ 
+-	int					weapons; // remove?
++	union { int weapons; unsigned short nx_equip[8]; };	// CSNZ
+ 	
+ 	int					flTimeStepSound;
+@@ -182,4 +184,5 @@ typedef struct clientdata_s
+ 	vec3_t				vuser3;
+ 	vec3_t				vuser4;
++	int					csoNewAmmo[3];	// CSNZ
+ } clientdata_t;
+ 
+diff --git a/common/usercmd.h b/common/usercmd.h
+index daf78c3..a495d77 100644
+--- a/common/usercmd.h
++++ b/common/usercmd.h
+@@ -34,5 +34,5 @@ typedef struct usercmd_s
+ 	unsigned short  buttons;  // Attack buttons
+ 	byte    impulse;          // Impulse command issued.
+-	byte	weaponselect;	// Current weapon id
++	int		weaponselect;	// Current weapon id (CSNZ: they go past 255)
+ 
+ // Experimental player impact stuff.
+diff --git a/common/weaponinfo.h b/common/weaponinfo.h
+index 4b6af25..50bcbac 100644
+--- a/common/weaponinfo.h
++++ b/common/weaponinfo.h
+@@ -31,13 +31,12 @@ typedef struct weapon_data_s
+ 	float		m_flTimeWeaponIdle;
+ 
++	int			nx_14;			// CSNZ
+ 	int			m_fInReload;
+ 	int			m_fInSpecialReload;
+ 	float		m_flNextReload;
+ 	float		m_flPumpTime;
+-	float		m_fReloadTime;
+-
+-	float		m_fAimedDamage;
+-	float		m_fNextAimBonus;
+-	int			m_fInZoom;
++	union { float m_fNextAimBonus; float m_fReloadTime; };
++	union { int m_iShotsFired; int m_fInZoom; };
++	union { float m_flLastFire; float m_fAimedDamage; };
+ 	int			m_iWeaponState;
+ 
+diff --git a/engine/edict.h b/engine/edict.h
+index 129cdfc..fa57c7e 100644
+--- a/engine/edict.h
++++ b/engine/edict.h
+@@ -28,4 +28,5 @@ struct edict_s
+ 
+ 	float		freetime;			// sv.time when the object was freed
++	float		alloctime;			// CSNZ: sv.time when it was handed out
+ 
+ 	void*		pvPrivateData;		// Alloced and freed by engine, used by DLLs
+diff --git a/engine/progdefs.h b/engine/progdefs.h
+index c7b9855..240ded2 100644
+--- a/engine/progdefs.h
++++ b/engine/progdefs.h
+@@ -82,4 +82,5 @@ typedef struct entvars_s
+ 	float		starttime;
+ 
++	int			nx_a0[4];		// CSNZ
+ 	int			fixangle;		// 0:nothing, 1:force view angles, 2:add avelocity
+ 	float		idealpitch;
+@@ -123,5 +124,5 @@ typedef struct entvars_s
+ 	byte		blending[2];	// blending amount between sub-sequences (0..255)
+ 
+-	float		scale;			// sprite rendering scale (0..255)
++	union { float scale; float nx_scale[3]; };	// CSNZ: one for each axis
+ 
+ 	int			rendermode;
+@@ -132,5 +133,5 @@ typedef struct entvars_s
+ 	float		health;
+ 	float		frags;
+-	int			weapons;  // bit mask for available weapons
++	union { int weapons; unsigned short nx_equip[8]; };	// CSNZ: equipInfo, primary, primary 2, pistol, knife, grenades H S F (there's no mask of weapons)
+ 	float		takedamage;
+ 
+@@ -150,4 +151,6 @@ typedef struct entvars_s
+ 	int			spawnflags;
+ 	int			flags;
++	int			flags_mp;		// CSNZ
++	int			weaponpainttype;	// CSNZ
+ 	
+ 	int			colormap;		// lowbyte topcolor, highbyte bottomcolor
+@@ -158,4 +161,5 @@ typedef struct entvars_s
+ 	float		armortype;
+ 	float		armorvalue;
++	int			nx_1ec;			// CSNZ
+ 	int			waterlevel;
+ 	int			watertype;
+@@ -221,4 +225,7 @@ typedef struct entvars_s
+ 	edict_t		*euser3;
+ 	edict_t		*euser4;
++	int			nx_2d4;			// CSNZ
++	int			userID;			// CSNZ
++	int			nx_2dc[5];		// CSNZ
+ } entvars_t;
+ 

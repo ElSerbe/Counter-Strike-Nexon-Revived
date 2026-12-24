@@ -1,0 +1,20 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Signatures"
+		{
+			"Cvar_DirectSet" // void Cvar_DirectSet(struct cvar_s *var, char *value);
+			{
+				"library"   "engine"
+				"windows"   "\x55\x8B\xEC\x81\xEC\x10\x04\x00\x00\xA1\x2A\x2A\x2A\x2A\x33\xC5\x89\x45\xFC\x56\x8B\x75\x0C\x57\x8B\x7D\x08\x85\xFF\x0F\x84\x2A\x2A\x2A\x2A\x85\xF6\x0F\x84\x2A\x2A\x2A\x2A\xF6\x47\x08\x80"
+			}
+		}
+	}
+}

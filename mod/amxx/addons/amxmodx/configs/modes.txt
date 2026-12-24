@@ -1,0 +1,13 @@
+; The modes of the "Other" section of the game's mode list, a line each. An update of the mod writes this file again: put
+; yours in one of your own next to it, modes-<any name>.txt, with the same kind of lines.
+;   <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture>
+; The plugin goes in the plugins folder. It's loaded only for the matches of its mode: don't write it in plugins.ini too.
+; Numbers: 0 Original, 1 Deathmatch, 2 Team Deathmatch (Data\GameModeList.csv of the server has them all). The picture is
+; that of another of the game's modes, by its number; it can be left out.
+other_one_in_the_chamber | 1 | One in the Chamber | A pistol with one round, and a hit kills. Each kill gives you another round. | 22
+other_juggernaut | 1 | Juggernaut | One player has far more health. Kill the Juggernaut and you become the next one. | 57
+other_weapon_roulette | 1 | Weapon Roulette | Everyone has the same gun, and it changes every 30 seconds. | 40
+other_scoutzknivez | 2 | Scouts & Knives | Only Scouts and knives, with low gravity. | 23
+other_headhunter | 2 | Headhunter | A hit in the head kills. Anywhere else it does little. | 9
+other_vampire | 2 | Vampire | Half of the damage you do heals you. | 8
+other_explosive | 2 | Explosive Finish | Everyone who dies blows up a second later. Keep your distance! | 16

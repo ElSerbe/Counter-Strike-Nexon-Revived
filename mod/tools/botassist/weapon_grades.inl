@@ -173,6 +173,40 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
     return 0;
 }
 
+// The console's "give <item id>": the game's own purchase of that item, free and whatever the room's filter says. It hands over
+// exactly the item (a knife or a mod's weapon too), which a weapon's name can't always say. False: the mode doesn't let it
+static bool GiveItemNumber(void* player, int item)
+{
+    unsigned char* pl = (unsigned char*)player;
+    if (!pl || !Readable(pl + 0x18b4, 1))
+        return false;
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "item_%d", item);
+    bool got = false;
+    int* money = (int*)(pl + 0xca8);
+    int had = *money;
+    unsigned char own = pl[0x18b4];
+    __try
+    {
+        pl[0x18b4] = 1; // (the game's own purchases: no buy zone, no buy time)
+        *money = 16000;
+        g_filterSwapping = true;
+        got = ((BuyItemFn)(MP_BUY_ITEM + g_mpDelta))(pl, cmd) != 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("give %d: exception %08lx", item, GetExceptionCode());
+        got = false;
+    }
+    g_filterSwapping = false;
+    pl[0x18b4] = own;
+    *money = had;
+    for (int slot = 1; slot <= 3; slot++)
+        if (FilterSlotItem(player, slot) == item)
+            return true;
+    return got && !cfg.weaponModel.count(item); // (grenades, armor... aren't in those places)
+}
+
 // the detour goes in with the first room that has the option, or with mods that have weapons
 static void GradeHookFrame()
 {

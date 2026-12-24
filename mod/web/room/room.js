@@ -19,6 +19,7 @@
   // not served by CSNZ_Server (layout preview): a fake room
   const PREVIEW = location.port !== "30080";
   const mock = {
+    otherModes: [{ id: "other_vampire", name: "Vampire", help: "Half of the damage you do heals you.", mode: 2 }, { id: "other_scoutzknivez", name: "Scouts & Knives", help: "Only Scouts and knives, with low gravity.", mode: 2 }],
     host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
     gdmLists: [{ id: 1, name: "Golden guns", levels: [{ kills: 3, weapons: [148] }, { kills: 2, weapons: [197, 304] }, { kills: 1, weapons: [385] }] }],
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
@@ -188,8 +189,19 @@
     $("preset-delete").disabled = !list.length;
   }
 
+  // the plugins' modes that are played over the room's mode (CSNZ_Server's othermodes.h)
+  function renderOther(edit) {
+    const list = room.otherModes || [], now = room.options.plugin || "", el = $("othermode");
+    $("othercard").classList.toggle("hidden", !list.length);
+    el.innerHTML = `<option value="">The game's own mode</option>` + list.map(m => `<option value="${esc(m.id)}">${esc(m.name)}</option>`).join("");
+    el.value = list.some(m => m.id === now) ? now : "";
+    el.disabled = !edit;
+    $("otherinfo").textContent = (list.find(m => m.id === now) || {}).help || "No plugin.";
+  }
+
   function render() {
     const edit = canEdit();
+    renderOther(edit);
     renderPresets();
     $("roominfo").textContent = !room.host ? "Only the host can change these" : room.waiting === false ? "The match is running" : "Changes apply at once";
     renderNative();
@@ -339,6 +351,7 @@
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   $("flashlights").addEventListener("change", () => send({ options: { flashlights: Number($("flashlights").value) } }));
+  $("othermode").addEventListener("change", () => send({ options: { plugin: $("othermode").value } }));
   $("gdmweapons").addEventListener("change", () => send({ options: { gdmWeapons: Number($("gdmweapons").value) } }));
   $("gdmfilter").addEventListener("change", () => send({ options: { gdmFilter: Number($("gdmfilter").value) } }));
   $("gdmlist").addEventListener("change", () => send({ options: { gdmList: Number($("gdmlist").value) } }));

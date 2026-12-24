@@ -1,0 +1,379 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Offsets"
+		{
+			"pev"
+			{
+				"windows"  "8"
+			}
+			"base"
+			{
+				"windows"  "0"
+			}
+			"spawn"
+			{
+				"windows"  "3"
+			}
+			"precache"
+			{
+				"windows"  "4"
+			}
+			"cstrike_restart"
+			{
+				"windows"  "5"
+			}
+			"keyvalue"
+			{
+				"windows"  "6"
+			}
+			"objectcaps"
+			{
+				"windows"  "9"
+			}
+			"activate"
+			{
+				"windows"  "10"
+			}
+			"setobjectcollisionbox"
+			{
+				"windows"  "11"
+			}
+			"classify"
+			{
+				"windows"  "12"
+			}
+			"deathnotice"
+			{
+				"windows"  "13"
+			}
+			"traceattack"
+			{
+				"windows"  "14"
+			}
+			"takedamage"
+			{
+				"windows"  "17"
+			}
+			"takehealth"
+			{
+				"windows"  "20"
+			}
+			"killed"
+			{
+				"windows"  "21"
+			}
+			"bloodcolor"
+			{
+				"windows"  "22"
+			}
+			"tracebleed"
+			{
+				"windows"  "23"
+			}
+			"istriggered"
+			{
+				"windows"  "24"
+			}
+			"gettogglestate"
+			{
+				"windows"  "27"
+			}
+			"addplayeritem"
+			{
+				"windows"  "30"
+			}
+			"removeplayeritem"
+			{
+				"windows"  "31"
+			}
+			"giveammo"
+			{
+				"windows"  "32"
+			}
+			"getdelay"
+			{
+				"windows"  "33"
+			}
+			"ismoving"
+			{
+				"windows"  "34"
+			}
+			"overridereset"
+			{
+				"windows"  "35"
+			}
+			"damagedecal"
+			{
+				"windows"  "36"
+			}
+			"settogglestate"
+			{
+				"windows"  "37"
+			}
+			"startsneaking"
+			{
+				"windows"  "38"
+			}
+			"stopsneaking"
+			{
+				"windows"  "39"
+			}
+			"oncontrols"
+			{
+				"windows"  "40"
+			}
+			"issneaking"
+			{
+				"windows"  "41"
+			}
+			"isalive"
+			{
+				"windows"  "42"
+			}
+			"isbspmodel"
+			{
+				"windows"  "43"
+			}
+			"reflectgauss"
+			{
+				"windows"  "44"
+			}
+			"hastarget"
+			{
+				"windows"  "45"
+			}
+			"isinworld"
+			{
+				"windows"  "46"
+			}
+			"getnexttarget"
+			{
+				"windows"  "57"
+			}
+			"think"
+			{
+				"windows"  "58"
+			}
+			"touch"
+			{
+				"windows"  "60"
+			}
+			"use"
+			{
+				"windows"  "61"
+			}
+			"blocked"
+			{
+				"windows"  "62"
+			}
+			"updateowner"
+			{
+				"windows"  "68"
+			}
+			"fbecomeprone"
+			{
+				"windows"  "69"
+			}
+			"center"
+			{
+				"windows"  "70"
+			}
+			"eyeposition"
+			{
+				"windows"  "71"
+			}
+			"earposition"
+			{
+				"windows"  "72"
+			}
+			"illumination"
+			{
+				"windows"  "75"
+			}
+			"player_jump"
+			{
+				"windows"  "128"
+			}
+			"player_duck"
+			{
+				"windows"  "129"
+			}
+			"player_prethink"
+			{
+				"windows"  "130"
+			}
+			"player_postthink"
+			{
+				"windows"  "131"
+			}
+			"player_getgunposition"
+			{
+				"windows"  "132"
+			}
+			"player_updateclientdata"
+			{
+				"windows"  "137"
+			}
+			"player_impulsecommands"
+			{
+				"windows"  "140"
+			}
+			"cstrike_roundrespawn"
+			{
+				"windows"  "141"
+			}
+			"cstrike_player_resetmaxspeed"
+			{
+				"windows"  "107"
+			}
+			"cstrike_player_isbot"
+			{
+				"windows"  "135"
+			}
+			"cstrike_player_getautoaimvector"
+			{
+				"windows"  "145"
+			}
+			"cstrike_player_blind"
+			{
+				"windows"  "147"
+			}
+			"cstrike_player_ontouchingweapon"
+			{
+				"windows"  "148"
+			}
+			"item_addtoplayer"
+			{
+				"windows"  "97"
+			}
+			"item_addduplicate"
+			{
+				"windows"  "98"
+			}
+			"item_getiteminfo"
+			{
+				"windows"  "99"
+			}
+			"item_deploy"
+			{
+				"windows"  "104"
+			}
+			"cstrike_item_isweapon"
+			{
+				"windows"  "106"
+			}
+			"item_canholster"
+			{
+				"windows"  "107"
+			}
+			"item_holster"
+			{
+				"windows"  "108"
+			}
+			"item_updateiteminfo"
+			{
+				"windows"  "109"
+			}
+			"item_preframe"
+			{
+				"windows"  "110"
+			}
+			"item_postframe"
+			{
+				"windows"  "111"
+			}
+			"item_drop"
+			{
+				"windows"  "112"
+			}
+			"item_kill"
+			{
+				"windows"  "113"
+			}
+			"item_attachtoplayer"
+			{
+				"windows"  "114"
+			}
+			"item_primaryammoindex"
+			{
+				"windows"  "115"
+			}
+			"item_secondaryammoindex"
+			{
+				"windows"  "116"
+			}
+			"item_updateclientdata"
+			{
+				"windows"  "117"
+			}
+			"item_getweaponptr"
+			{
+				"windows"  "118"
+			}
+			"cstrike_item_getmaxspeed"
+			{
+				"windows"  "119"
+			}
+			"item_itemslot"
+			{
+				"windows"  "126"
+			}
+			"weapon_extractammo"
+			{
+				"windows"  "159"
+			}
+			"weapon_extractclipammo"
+			{
+				"windows"  "160"
+			}
+			"weapon_addweapon"
+			{
+				"windows"  "161"
+			}
+			"weapon_playemptysound"
+			{
+				"windows"  "163"
+			}
+			"weapon_resetemptysound"
+			{
+				"windows"  "164"
+			}
+			"cstrike_weapon_sendweaponanim"
+			{
+				"windows"  "165"
+			}
+			"weapon_isusable"
+			{
+				"windows"  "166"
+			}
+			"weapon_primaryattack"
+			{
+				"windows"  "167"
+			}
+			"weapon_secondaryattack"
+			{
+				"windows"  "168"
+			}
+			"weapon_reload"
+			{
+				"windows"  "169"
+			}
+			"weapon_weaponidle"
+			{
+				"windows"  "170"
+			}
+			"weapon_retireweapon"
+			{
+				"windows"  "171"
+			}
+		}
+	}
+}

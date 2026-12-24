@@ -1,0 +1,173 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * Everything here was read in the game's own mp.dll and hw.dll (CRC 33FB82C1 and DC6AD41F, the only ones there are). What isn't
+ * here isn't known: the native that asks for it says so and does nothing, instead of writing somewhere else.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Classes"
+		{
+			"CBasePlayer"
+			{
+				"Offsets"
+				{
+					"random_seed"
+					{
+						"type"      "integer"
+						"windows"   "3156"
+					}
+					"m_iKevlar"
+					{
+						"type"      "integer"
+						"windows"   "3232"
+					}
+					"m_bNotKilled"
+					{
+						"type"      "boolean"
+						"windows"   "3236"
+					}
+					"m_iTeam"
+					{
+						"type"      "integer"
+						"windows"   "108"
+					}
+					"m_iAccount"
+					{
+						"type"      "integer"
+						"windows"   "3240"
+					}
+					"m_iJoiningState"
+					{
+						"type"      "integer"
+						"windows"   "3264"
+					}
+					"m_iModelName"
+					{
+						"type"      "integer"
+						"windows"   "3284"
+					}
+					"m_bHasNightVision"
+					{
+						"type"      "boolean"
+						"windows"   "3296"
+					}
+					"m_iMenu"
+					{
+						"type"      "integer"
+						"windows"   "3600"
+					}
+					"m_fLastMovement"
+					{
+						"type"      "float"
+						"windows"   "3276"
+					}
+					"m_bHasC4"
+					{
+						"type"      "boolean"
+						"windows"   "3553"
+					}
+					"m_bHasDefuser"
+					{
+						"type"      "boolean"
+						"windows"   "3554"
+					}
+					"m_signals"
+					{
+						"type"      "class"
+						"windows"   "3716"
+					}
+					"m_flFlashLightTime"
+					{
+						"type"      "float"
+						"windows"   "3760"
+					}
+					"m_iFlashBattery"
+					{
+						"type"      "integer"
+						"windows"   "3764"
+					}
+					"m_afButtonLast"
+					{
+						"type"      "integer"
+						"windows"   "3768"
+					}
+					"m_afButtonPressed"
+					{
+						"type"      "integer"
+						"windows"   "3772"
+					}
+					"m_afButtonReleased"
+					{
+						"type"      "integer"
+						"windows"   "3776"
+					}
+					"m_afPhysicsFlags"
+					{
+						"type"      "integer"
+						"windows"   "3824"
+					}
+					"m_flTimeStepSound"
+					{
+						"type"      "float"
+						"windows"   "3832"
+					}
+					"m_flTimeWeaponIdle"
+					{
+						"type"      "float"
+						"windows"   "3836"
+					}
+					"m_flSwimTime"
+					{
+						"type"      "float"
+						"windows"   "3840"
+					}
+					"m_flDuckTime"
+					{
+						"type"      "float"
+						"windows"   "3844"
+					}
+					"m_flJumpTime"
+					{
+						"type"      "float"
+						"windows"   "3848"
+					}
+					"m_iFOV"
+					{
+						"type"      "integer"
+						"windows"   "4004"
+					}
+					"m_iClientFOV"
+					{
+						"type"      "integer"
+						"windows"   "4008"
+					}
+					"m_pActiveItem"
+					{
+						"type"      "classptr"
+						"windows"   "4124"
+					}
+					"m_rgAmmo"
+					{
+						"type"      "integer"
+						"size"      "64"
+						"windows"   "4148"
+					}
+					"m_iDeaths"
+					{
+						"type"      "integer"
+						"windows"   "6232"
+					}
+					"m_szTeamName"
+					{
+						"type"      "string"
+						"size"      "16"
+						"windows"   "6292"
+					}
+				}
+			}
+		}
+	}
+}
