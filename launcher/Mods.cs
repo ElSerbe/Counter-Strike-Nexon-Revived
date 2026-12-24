@@ -70,6 +70,8 @@ namespace CsnzLauncher
             File.WriteAllText(Path.Combine(dir, "README.txt"), Readme.Replace("\r\n", "\n").Replace("\n", "\r\n"));
             // the examples, once and turned off (the patcher leaves them in Bin; whoever deletes them doesn't get them again)
             string from = Path.Combine(game, "Bin", "botassist_mods", "_examples", "mod.json"), given = Path.Combine(dir, ".examples");
+            try { GiveOthers(game, dir, given); }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
             if (File.Exists(from) && File.Exists(given))
                 try
                 {
@@ -79,14 +81,49 @@ namespace CsnzLauncher
                         File.Copy(from, Path.Combine(mine.Folder, "mod.json"), true);
                 }
                 catch (Exception e) when (e is IOException || e is UnauthorizedAccessException) { }
-            if (!File.Exists(from) || File.Exists(given))
+            if (!File.Exists(from) || File.Exists(given) && !File.ReadAllText(given).StartsWith("*"))
                 return;
             if (!Directory.Exists(Path.Combine(dir, "Examples")) && !Directory.Exists(Path.Combine(dir, "_Examples")))
             {
                 Directory.CreateDirectory(Path.Combine(dir, "_Examples"));
                 File.Copy(from, Path.Combine(dir, "_Examples", "mod.json"));
             }
-            File.WriteAllText(given, "");
+            File.WriteAllText(given, File.Exists(given) ? File.ReadAllText(given).Substring(1) : "");
+        }
+
+        // the other whole mods that come as examples (Bin\botassist_mods\_<name>), the same way: once, turned off, and a newer one takes
+        // its place while nobody has changed it. ".examples" remembers them, a line each: its name and the text it was given with.
+        // A "*" at its start: "Examples" itself hasn't been given yet
+        static void GiveOthers(string game, string dir, string given)
+        {
+            var shipped = Path.Combine(game, "Bin", "botassist_mods");
+            if (!Directory.Exists(shipped))
+                return;
+            var was = File.Exists(given) ? File.ReadAllText(given) : "*";
+            var lines = was.TrimStart('*').Split('\n').Select(l => l.Trim().Split('\t')).Where(l => l.Length == 2).ToDictionary(l => l[0], l => l[1], StringComparer.OrdinalIgnoreCase);
+            foreach (var from in Directory.GetFiles(shipped, "mod.json", SearchOption.AllDirectories))
+            {
+                var name = Path.GetFileName(Path.GetDirectoryName(from));
+                if (!name.StartsWith("_") || name == "_examples" || !string.Equals(Path.GetDirectoryName(Path.GetDirectoryName(from)), shipped, StringComparison.OrdinalIgnoreCase))
+                    continue;
+                string hash = TextHash(from), mine = new[] { name.Substring(1), name }.Select(n => Path.Combine(dir, n)).FirstOrDefault(Directory.Exists);
+                if (lines.TryGetValue(name, out var old))
+                {
+                    var file = mine == null ? null : Path.Combine(mine, "mod.json");
+                    if (old == hash || file == null || !File.Exists(file) || TextHash(file) != old)
+                        continue; // the same one, deleted, or changed by the player
+                    File.Copy(from, file, true);
+                }
+                else if (mine == null)
+                {
+                    Directory.CreateDirectory(Path.Combine(dir, name));
+                    File.Copy(from, Path.Combine(dir, name, "mod.json"));
+                }
+                lines[name] = hash;
+            }
+            var now = (was.StartsWith("*") ? "*" : "") + string.Concat(lines.Select(l => l.Key + "\t" + l.Value + "\n"));
+            if (now != was)
+                File.WriteAllText(given, now);
         }
 
         // the mod.json of the examples the launcher has given until now (their text's SHA-256, with \n)

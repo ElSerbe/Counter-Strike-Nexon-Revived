@@ -634,6 +634,7 @@ namespace CsnzLauncher
             Field(Kind.Model, "Model", At("model"));
             Field(Kind.Number, "Size", At("scale"));
             Field(Kind.Numbers, "Width and height", At("hull"));
+            Field(Kind.Numbers, "Which of its model's colours", At("skin"));
             Field(Kind.Numbers, "Glow: red, green, blue", At("glow"));
             Field(Kind.Sound, "Sound when it dies", At("dieSound"));
             Head("In the game's maps");
@@ -657,16 +658,17 @@ namespace CsnzLauncher
             {
                 Field(Kind.Number, "Seconds between shots", At("shotEvery"));
                 Field(Kind.Number, "Fires at players this near", At("shotRange"));
+                Field(Kind.Number, "Leaves after (seconds)", At("shotDelay"));
             }
             Head("Explodes when it dies");
             Field(Kind.Number, "Damage", At("explode", "damage"));
             Field(Kind.Number, "Radius of the blast", At("explode", "radius"));
             Head("Its model's animations");
-            Field(Kind.Text, "Animation standing", At("animations", "idle"));
-            Field(Kind.Text, "Animation walking", At("animations", "walk"));
-            Field(Kind.Text, "Animation running", At("animations", "run"));
-            Field(Kind.Text, "Animation attacking", At("animations", "attack"));
-            Field(Kind.Text, "Animation dying", At("animations", "die"));
+            Field(Kind.List, "Animation standing", At("animations", "idle"));
+            Field(Kind.List, "Animation walking", At("animations", "walk"));
+            Field(Kind.List, "Animation running", At("animations", "run"));
+            Field(Kind.List, "Animation attacking", At("animations", "attack"));
+            Field(Kind.List, "Animation dying", At("animations", "die"));
         }
 
         // what a button fires. "": the game's own bullets, or nothing

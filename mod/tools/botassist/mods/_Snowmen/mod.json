@@ -1,0 +1,69 @@
+{
+  "name": "Snowmen",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "Snowmen for Zombie Scenario: they throw snowballs that slow you down, their little brothers run at you, and the big one's snowball breaks into many. An example of enemies that fight from afar: everything is in mod.json, and the models and sounds are the game's own.",
+
+  // To see one at once, open the console in a Zombie Scenario match and type: cw_give snowman_m
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#enemies
+  "enemies": [
+    {
+      "id": "snowman_m",
+      "name": "Snowman",
+      "base": "zombi_origin",
+      "model": "models/vxl_monster/vxl_monster_snow.mdl",
+      "hull": [36, 70],
+      "animations": {
+        "idle": "idle", "walk": "walk", "run": "run", "attack": "attack", "flinch": "gut_flinch",
+        "die": ["death1", "death2", "head", "forward", "right"]
+      },
+      "speedTimes": 0.85,
+      "shot": {                                             // what it throws: any shot of the guide
+        "type": "projectile", "model": "models/vxl_monster/vxl_monster_snowball.mdl", "speed": 800, "gravity": 0.4, "lift": 90, "spin": 300,
+        "damage": 6, "radius": 0, "explosion": 0, "explodeSounds": ["studio/monster/snow_impact.wav"],
+        "slow": { "speed": 130, "seconds": 1.5, "icon": "sprites/effects/snowflake.spr" }
+      },
+      "shotEvery": 3.5,                                     // seconds between one and the next
+      "shotDelay": 0.4,                                     // it leaves the hand this long after the arm starts to move
+      "shotRange": 1000,
+      "appears": { "chance": 20, "most": 6, "modes": [15] }
+    },
+    {
+      "id": "snowman_small_m",
+      "name": "Little Snowman",
+      "base": "speed_zombi_origin",
+      "model": "models/vxl_monster/vxl_monster_snow.mdl",
+      "scale": 0.6,
+      "hull": [26, 42],
+      "animations": { "attack": "attack", "die": ["death1", "death2"] },
+      "healthTimes": 0.6,
+      "speedTimes": 1.15,
+      "appears": { "chance": 12, "most": 6, "modes": [15] }
+    },
+    {
+      "id": "snowman_big_m",
+      "name": "Giant Snowman",
+      "base": "heavy_zombi_origin",
+      "model": "models/vxl_monster/vxl_monster_snow.mdl",
+      "scale": 1.6,
+      "hull": [56, 112],
+      "animations": { "attack": "attack", "die": ["death1", "death2"] },
+      "healthTimes": 7,
+      "damageTimes": 1.5,
+      "speedTimes": 0.75,
+      "money": 1000,
+      "shot": {
+        "type": "projectile", "model": "models/vxl_monster/vxl_monster_snowball.mdl", "scale": 2.6, "speed": 650, "gravity": 0.5, "lift": 160, "spin": 200,
+        "damage": 15, "radius": 110, "explosion": 0, "explodeSounds": ["studio/monster/snow_impact.wav"], "slow": { "speed": 110, "seconds": 2, "icon": "sprites/effects/snowflake.spr" },
+        "split": {                                          // and it breaks into five small ones
+          "count": 5, "model": "models/vxl_monster/vxl_monster_snowball.mdl", "speed": 260, "gravity": 0.8, "damage": 4, "radius": 0, "explosion": 0,
+          "explodeSounds": ["studio/monster/snow_impact.wav"], "slow": { "speed": 150, "seconds": 1 }
+        }
+      },
+      "shotEvery": 5,
+      "shotDelay": 0.4,
+      "shotRange": 1200,
+      "appears": { "chance": 2, "most": 1, "modes": [15] }
+    }
+  ]
+}

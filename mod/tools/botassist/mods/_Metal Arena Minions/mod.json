@@ -1,0 +1,67 @@
+{
+  "name": "Metal Arena Minions",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "The robots of Metal Arena come to Zombie Scenario: red minions that march in numbers, quick blue ones, and Hector, who fires plasma. An example of how to add enemies: everything is in mod.json, and the models and sounds are the game's own.",
+
+  // Each enemy is made from one of the game's ("base"): it walks, attacks and finds its way like that one, with this look and these numbers.
+  // To try one at once, open the console in a Zombie Scenario match and type: cw_give minion_red_m
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#enemies
+  "enemies": [
+    {
+      "id": "minion_red_m",
+      "name": "Red Minion",
+      "base": "zombi_origin",
+      "model": "models/vxl_monster/vxl_monster_minion.mdl", // Studio's copy of the Metal Arena robot: this one has its sounds
+      "skin": 0,                                            // its first colour, red
+      "hull": [32, 64],                                     // the body that gets hit: width and height
+      "animations": {
+        "idle": "idle", "walk": "walk", "run": "run", "flinch": "Flinch_idle",
+        "attack": ["attack1", "attack2", "attack3"],        // several: each robot uses its own
+        "die": ["head", "gutshot", "back", "left", "right"]
+      },
+      "healthTimes": 1.3,                                   // times what the monster in its place has
+      "speedTimes": 0.95,
+      "appears": { "chance": 25, "most": 10, "modes": [15] } // 25 of each 100 common monsters, in Zombie Scenario
+    },
+    {
+      "id": "minion_blue_m",
+      "name": "Blue Minion",
+      "base": "speed_zombi_origin",
+      "model": "models/vxl_monster/vxl_monster_minion.mdl",
+      "skin": 1,                                            // its second colour, blue
+      "scale": 0.85,
+      "hull": [28, 54],
+      "animations": {
+        "idle": "idle", "walk": "walk", "run": "run", "flinch": "Flinch_run",
+        "attack": ["attack1", "attack2", "attack3"],
+        "die": ["head", "gutshot", "back", "left", "right"]
+      },
+      "healthTimes": 0.7,
+      "speedTimes": 1.25,
+      "explode": { "damage": 15, "radius": 110 },           // it blows up when it dies: not too near
+      "appears": { "chance": 12, "most": 5, "modes": [15] }
+    },
+    {
+      "id": "hector_m",
+      "name": "Hector",
+      "base": "heavy_zombi_origin",
+      "model": "models/allstar/allstarhector/allstarhector.mdl",
+      "skin": [0, 1],                                       // red or blue, by chance
+      "scale": 1.7,
+      "hull": [60, 86],
+      "animations": { "attack": ["attack1", "attack2"] },   // the rest are found by their names
+      "healthTimes": 8,
+      "damageTimes": 1.5,
+      "speedTimes": 0.8,
+      "money": 1000,
+      "shot": { "type": "projectile", "model": "sprites/ef_buffng7_spark_a.spr", "scale": 0.6, "speed": 750, "damage": 18, "radius": 90,
+                "color": [90, 170, 255], "trail": true, "slow": { "speed": 140, "seconds": 1 } },
+      "shotEvery": 5,
+      "shotDelay": 0.5,                                     // the plasma leaves half a second after it starts to move its arms
+      "shotRange": 1100,
+      "explode": { "damage": 40, "radius": 220 },
+      "appears": { "chance": 2, "most": 1, "modes": [15] }
+    }
+  ]
+}

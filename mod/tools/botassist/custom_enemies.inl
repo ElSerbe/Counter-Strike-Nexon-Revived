@@ -10,6 +10,9 @@ static const DWORD MP_SOLDIER_LOOKS = 0x11d0a058, MP_ZOMBIE_LOOK_BY_NAME = 0x113
 static const DWORD MP_MONSTER_BORN = 0x11362310, MP_MONSTER_MANAGER = 0x121842b0, MP_ZOMBIE_MAKER_VT = 0x117e4668, MP_SOLDIER_MAKER_VT = 0x11944738;
 static const int CE_MAX = 96, CE_ROW = 0xf4;
 static const int CE_EV_RENDERCOLOR = 0x168, CE_EV_RENDERFX = 0x174;
+static const DWORD MP_MONSTER_PLAY = 0x11360920;                  // plays a sequence: (monster, sequence, from its start)
+static const int SF_EV_SKIN = 0x120, SF_EV_BODY = 0x124; // (between solid, 0x11c, and sequence, 0x138)
+static const int CE_PRIV_MIND = 0x1294, CE_MIND_ACTING = 0x1dc4; // until then it does nothing else with its body
 struct CeUse { DWORD at; int off; }; // where an instruction has the table's address, and what it reads of a row
 static const CeUse g_ceZombieUses[] = { { 0x113cc2e3, 0 }, { 0x113ce247, 0 }, { 0x113cc27f, 4 }, { 0x113cc2bf, 8 }, { 0x113cc29f, 0x14 }, { 0x113cc06f, 0x20 },
     { 0x113cbf5f, 0x24 }, { 0x113cc04f, 0x28 }, { 0x113cc02f, 0x2c }, { 0x113cc00f, 0x30 }, { 0x113cc0df, 0x34 }, { 0x113cc51f, 0x38 } };
@@ -43,8 +46,10 @@ struct CeDef
     bool glows = false;
     int glow[3] = { 255, 255, 255 };
     std::vector<std::string> moves[CE_MOVES]; // "animations"
+    std::vector<int> skins;                   // "skin": one of them each time
+    int body = 0;
     CsShotPtr shot, explode;
-    float shotEvery = 3, shotRange = 900;
+    float shotEvery = 3, shotRange = 900, shotDelay = 0;
     // "appears"
     float chance = 0;
     int most = 0;
@@ -57,13 +62,15 @@ struct CeDef
     bool gone = false, ready = false; // gone: no longer in any mod
     std::string head;                 // the model's own name and size, to know it by
     int seq[CE_MOVES] = {};
+    std::vector<int> seqs[CE_MOVES];  // all those of "animations"
+    float attackTime = 0;             // how long its attack's lasts
     std::map<std::string, int> labels;
 };
 static std::vector<CeDef> g_ceDefs; // (never reordered: a look's number is its place here)
 
-struct CeLive { void* edict; void* priv; int def; float shotAt; };
+struct CeLive { void* edict; void* priv; int def; float shotAt; void* aimed; float throwAt; }; // aimed: whom the shot on its way out ("shotDelay") is for
 static std::vector<CeLive> g_ceLive;
-struct CeLooked { float scale; int fx, mode; float amount; V3 color; };
+struct CeLooked { float scale; int fx, mode; float amount; V3 color; int skin, body; };
 static std::map<void*, CeLooked> g_ceTouched; // monsters are used again by the game: how each one was
 static int g_ceForced = -1, g_ceForcedLeft = 0; // cw_give
 
@@ -164,6 +171,16 @@ static void CeRead(const Jv& root, const std::string& mod)
         d.shot = CsRead(j.get("shot"), d.id, 0);
         d.shotEvery = CsNum(j, "shotEvery", 3, 0.1f, 600);
         d.shotRange = CsNum(j, "shotRange", 900, 50, 8192);
+        d.shotDelay = CsNum(j, "shotDelay", 0, 0, 5);
+        if (const Jv* s = j.get("skin"))
+        {
+            if (s->t == Jv::ARR)
+                for (auto& n : s->a)
+                    d.skins.push_back((std::max)(0, (std::min)(255, (int)n.n)));
+            else
+                d.skins.push_back((int)CsNum(j, "skin", 0, 0, 255));
+        }
+        d.body = (int)CsNum(j, "body", 0, 0, 100000);
         d.explode = CsRead(j.get("explode"), d.id, 0);
         if (d.explode && d.explode->type != CS_PROJECTILE)
             d.explode = nullptr;
@@ -214,6 +231,7 @@ static bool CeReadModel(CeDef& d, float& feet, float& top)
     d.labels.clear();
     std::vector<std::string> names;
     std::vector<int> boxes;
+    std::vector<float> lasts;
     for (int i = 0; i < count && i < 1024 && (size_t)at + (i + 1) * 176 <= m.size(); i++)
     {
         char label[33] = {};
@@ -221,34 +239,39 @@ static bool CeReadModel(CeDef& d, float& feet, float& top)
         _strlwr_s(label);
         names.push_back(label);
         boxes.push_back(at + i * 176 + 96);
+        lasts.push_back(*(const int*)(m.data() + at + i * 176 + 56) / (std::max)(1.0f, *(const float*)(m.data() + at + i * 176 + 32)));
         d.labels.emplace(label, i);
     }
     if (names.empty())
         return false;
     auto named = [&](const std::vector<std::string>& want) {
+        std::vector<int> found;
         for (auto n : want)
         {
             for (auto& c : n)
                 c = (char)tolower((unsigned char)c);
             auto it = d.labels.find(n);
             if (it != d.labels.end())
-                return it->second;
-            Log("custom enemies: '%s': %s has no animation '%s'", d.id.c_str(), d.model.c_str(), n.c_str());
+                found.push_back(it->second);
+            else
+                Log("custom enemies: '%s': %s has no animation '%s'", d.id.c_str(), d.model.c_str(), n.c_str());
         }
-        return -1;
+        return found;
     };
     // what each move is called in most models: the game's, Half-Life's, the players'
     static const std::vector<const char*> like[CE_MOVES] = { { "zbs_idle", "idle", "stand" }, { "zbs_walk", "walk", "move", "run" }, { "zbs_run", "run", "walk", "move" },
-        { "zbs_attack", "ref_shoot_knife", "attack", "shoot", "melee", "bite", "slash", "claw", "skill" }, { "death", "die", "dead" }, { "flinch", "pain" } };
+        { "zbs_attack", "ref_shoot_knife", "attack", "shoot", "melee", "bite", "slash", "claw", "skill" }, { "death", "die", "dead", "gutshot" }, { "flinch", "pain" } };
     for (int k = 0; k < CE_MOVES; k++)
     {
-        d.seq[k] = named(d.moves[k]);
+        d.seqs[k] = named(d.moves[k]);
+        d.seq[k] = d.seqs[k].empty() ? -1 : d.seqs[k][0];
         for (size_t w = 0; d.seq[k] < 0 && w < like[k].size(); w++)
             for (size_t i = 0; d.seq[k] < 0 && i < names.size(); i++)
                 if (names[i].find(like[k][w]) != std::string::npos && names[i].find("crouch") == std::string::npos)
                     d.seq[k] = (int)i;
     }
     int still = (std::max)(0, d.seq[CE_IDLE]);
+    d.attackTime = d.seq[CE_ATTACK] >= 0 ? (std::min)(2.0f, lasts[d.seq[CE_ATTACK]]) : 0;
     for (int& s : d.seq)
         if (s < 0)
             s = still;
@@ -449,6 +472,8 @@ static int CeSequence(void* studio, const char* label, int seq)
         CeMove k = has("death") || has("die") || has("gutshot") ? CE_DIE : has("flinch") ? CE_FLINCH
                    : has("attack") || has("shoot") || has("skill") || has("reload") || has("throw") ? CE_ATTACK
                    : has("run") || has("jump") ? CE_RUN : has("walk") || has("climb") || has("forward") || has("right") || has("left") ? CE_WALK : CE_IDLE;
+        if (d.seqs[k].size() > 1) // (each monster asks when it's born: they don't all move alike)
+            return d.seqs[k][rand() % d.seqs[k].size()];
         return seq < 0 || !d.moves[k].empty() ? d.seq[k] : seq;
     }
     return seq;
@@ -555,6 +580,8 @@ static void CeAfter(void* monster, int def)
         F<int>(v, SF_EV_RENDERMODE) = o.mode;
         F<float>(v, SF_EV_RENDERAMT) = o.amount;
         F<V3>(v, CE_EV_RENDERCOLOR) = o.color;
+        F<int>(v, SF_EV_SKIN) = o.skin;
+        F<int>(v, SF_EV_BODY) = o.body;
         g_ceTouched.erase(was);
     }
     if (def < 0)
@@ -562,9 +589,14 @@ static void CeAfter(void* monster, int def)
     const CeDef& d = g_ceDefs[def];
     if (d.ours)
         NwBorn(e, monster, def);
-    if (d.scale != 1 || d.glows)
+    if (d.scale != 1 || d.glows || !d.skins.empty() || d.body)
     {
-        g_ceTouched[monster] = { F<float>(v, SF_EV_SCALE), F<int>(v, CE_EV_RENDERFX), F<int>(v, SF_EV_RENDERMODE), F<float>(v, SF_EV_RENDERAMT), F<V3>(v, CE_EV_RENDERCOLOR) };
+        g_ceTouched[monster] = { F<float>(v, SF_EV_SCALE), F<int>(v, CE_EV_RENDERFX), F<int>(v, SF_EV_RENDERMODE), F<float>(v, SF_EV_RENDERAMT), F<V3>(v, CE_EV_RENDERCOLOR),
+            F<int>(v, SF_EV_SKIN), F<int>(v, SF_EV_BODY) };
+        if (!d.skins.empty())
+            F<int>(v, SF_EV_SKIN) = d.skins[rand() % d.skins.size()];
+        if (d.body)
+            F<int>(v, SF_EV_BODY) = d.body;
         if (d.scale != 1)
             F<float>(v, SF_EV_SCALE) = d.scale;
         if (d.glows)
@@ -575,7 +607,7 @@ static void CeAfter(void* monster, int def)
             F<V3>(v, CE_EV_RENDERCOLOR) = { (float)d.glow[0], (float)d.glow[1], (float)d.glow[2] };
         }
     }
-    g_ceLive.push_back({ e, monster, def, Now() + 1 + SgRand(0, d.shotEvery) });
+    g_ceLive.push_back({ e, monster, def, Now() + 1 + SgRand(0, d.shotEvery), nullptr, 0 });
     static int told = 0;
     if (told++ < 20)
         Log("custom enemies: a '%s' is born, health %.0f", d.id.c_str(), F<float>(v, EV_HEALTH));
@@ -624,6 +656,22 @@ static void CeBurnFor(void* owner, void* victim, float damage, float every, floa
     g_ceFires.push_back({ victim, PrivateOf(victim), owner, PrivateOf(owner), damage, every, Now() + every, Now() + seconds });
 }
 
+// the movement of its attack, while it throws something
+static void CeGesture(const CeLive& l, const CeDef& d, float now)
+{
+    typedef void(__fastcall* PlayFn)(void* monster, void* edx, int seq, char fromStart);
+    static const unsigned char head[] = { 0x55, 0x8b, 0xec, 0x8b, 0x45, 0x08, 0x56, 0x8b, 0xf1, 0x83, 0xf8, 0xfd };
+    void* play = (void*)(MP_MONSTER_PLAY + g_mpDelta);
+    if (d.seq[CE_ATTACK] < 0 || d.attackTime <= 0 || d.shotEvery < d.attackTime || d.ours || !Readable(play, sizeof(head)) || memcmp(play, head, sizeof(head)))
+        return;
+    char* mind = Readable((char*)l.priv + CE_PRIV_MIND, 4) ? *(char**)((char*)l.priv + CE_PRIV_MIND) : nullptr;
+    if (!mind || !Readable(mind + CE_MIND_ACTING, 4) || *(float*)(mind + CE_MIND_ACTING) > now) // (it's hitting somebody)
+        return;
+    const std::vector<int>& all = d.seqs[CE_ATTACK];
+    ((PlayFn)play)(l.priv, nullptr, all.empty() ? d.seq[CE_ATTACK] : all[rand() % all.size()], 1);
+    *(float*)(mind + CE_MIND_ACTING) = now + d.attackTime;
+}
+
 static void CeFrame()
 {
     static int level = -1;
@@ -667,11 +715,22 @@ static void CeFrame()
             }
             continue;
         }
-        if (d.shot && (now >= l.shotAt || now < l.shotAt - 700))
+        V3 eye = Center(l.edict);
+        eye.z += (F<float>(Vars(l.edict), EV_ABSMAX + 8) - eye.z) * 0.6f;
+        auto fire = [&](void* at) {
+            V3 to = Center(at) - eye;
+            CsFire(l.edict, d.shot, eye, to * (1.0f / (std::max)(1.0f, Len(to))), true);
+            CwSound(l.edict, d.shot->sounds);
+        };
+        if (l.aimed && (now >= l.throwAt || now < l.throwAt - 10))
+        {
+            if (d.shot && !*(int*)l.aimed && PrivateOf(l.aimed) && SfLive(l.aimed))
+                fire(l.aimed);
+            l.aimed = nullptr;
+        }
+        if (d.shot && !l.aimed && (now >= l.shotAt || now < l.shotAt - 700))
         {
             l.shotAt = now + 0.35f; // nobody in sight: again soon
-            V3 eye = Center(l.edict);
-            eye.z += (F<float>(Vars(l.edict), EV_ABSMAX + 8) - eye.z) * 0.6f;
             void* best = nullptr;
             float near_ = d.shotRange;
             for (int i = 1; entOf && i <= maxClients; i++)
@@ -689,9 +748,14 @@ static void CeFrame()
             }
             if (best)
             {
-                V3 to = Center(best) - eye;
-                CsFire(l.edict, d.shot, eye, to * (1.0f / (std::max)(1.0f, Len(to))), true);
-                CwSound(l.edict, d.shot->sounds);
+                CeGesture(l, d, now);
+                if (d.shotDelay > 0)
+                {
+                    l.aimed = best;
+                    l.throwAt = now + d.shotDelay;
+                }
+                else
+                    fire(best);
                 l.shotAt = now + d.shotEvery * SgRand(0.85f, 1.15f);
             }
         }

@@ -531,10 +531,11 @@ There are two ways to meet it, and it can have both:
 | `model` | Its model. Without one, the look of its `base` |
 | `scale` | Its size, 1 is the model's. The body that gets hit grows with it |
 | `hull` | `[width, height]` of that body, when the model's shape is another |
+| `skin`, `body` | Which of the model's colours it has, 0 the first, when it has several. A list, `[0, 1]`: one of them by chance. `body`: which of its parts are seen |
 | `glow` | A coloured glow around it: red, green, blue, 0 to 255 |
 | `dieSound` | Its last cry, inside `sound/`: `"mods/mine/die.wav"`. Only for those made from a zombie |
-| `animations` | Which of its model's animations it uses: `"idle"`, `"walk"`, `"run"`, `"attack"`, `"die"`, `"flinch"`, one name each. Without it they are found by their names, in the game's zombies, in players and in most Half-Life monsters |
-| `shot` | Something it fires at the nearest player it sees, like a gun's [shot](#shots). `shotEvery`: seconds between shots (3). `shotRange`: from how far (900) |
+| `animations` | Which of its model's animations it uses: `"idle"`, `"walk"`, `"run"`, `"attack"`, `"die"`, `"flinch"`, one name each. Several names, `"attack": ["attack1", "attack2"]`: one of them each time. Without it they are found by their names, in the game's zombies, in players and in most Half-Life monsters |
+| `shot` | Something it fires at the nearest player it sees, like a gun's [shot](#shots). `shotEvery`: seconds between shots (3). `shotRange`: from how far (900). It moves as when it attacks; `shotDelay`: seconds after that until the shot leaves, for an arm that throws (0) |
 | `explode` | It blows up when it dies: `damage` and `radius`, and anything else a projectile has when it bursts (`burn`, `slow`, `push`, `split`...) |
 
 What `appears` has, and the numbers of one that comes that way:
@@ -548,6 +549,8 @@ What `appears` has, and the numbers of one that comes that way:
 | `appears.modes` | Only in these modes, by number: 15 Zombie Scenario, 17 Human Scenario. Without it, everywhere monsters like its `base` do |
 | `health`, `damage`, `speed` | Its own numbers. In rounds where everybody gets stronger, `healthTimes`, `damageTimes` and `speedTimes` are better: times what the monster in its place has |
 | `range`, `interval`, `armor`, `money` | How far its attack reaches, seconds between attacks, armor, money for killing it |
+
+Two whole examples, with nothing but a `mod.json`, because their models and sounds are the game's own: [Metal Arena Minions](_Metal%20Arena%20Minions/mod.json) (robots in two colours, and Hector, who fires plasma) and [Snowmen](_Snowmen/mod.json) (they throw snowballs that slow you down). They come with the launcher, turned off: turn one on in **Mods** and play Zombie Scenario.
 
 **To try one**, open the console in a match and type `cw_give firebrute_m`: the next five monsters are it. `cw_list` says which ones are on the map. When something is wrong with one (a missing model, an animation that isn't there), `Bin\botassist.log` says so.
 
