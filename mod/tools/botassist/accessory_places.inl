@@ -12,6 +12,10 @@
 // are is in the model (model_t +0x1d0, by their names, when it's loaded). So the matrix is changed after it, and the four numbers of
 // a mod's model when a player with it is about to be drawn. On each PC, for everybody seen: by the name of their model, from
 // csnzmods/items.json ("places", ModItems.cs). Seen in the game, 2026-12-23.
+// In the menus nobody wears it: one entity draws the body (models/shop/s_player/<the item>-shop.mdl) and then each accessory, with the
+// number of the class at +0xe50. The game looks for it by the item's name, and a mod's character ("csnzmod7605") isn't in its table: -1,
+// and it took the place of a player who isn't there (#325: the hat out of its place in the loadout's window, or not seen). It gets the
+// class of the game's character it's over, as in the match, and the mod's "places". Seen in the game, 2026-12-24.
 static const DWORD AP_SETUP = 0x02ace8b0, AP_SLOTS[2] = { 0x03162460, 0x0316ba54 } /* the game's renderer and the one it's made from */;
 static const int AP_COUNT = 25, AP_HEAD = 100, AP_FACE = 101, AP_BACK = 102, AP_HIPS = 103, AP_ARM = 104;
 struct ApPlace
@@ -24,6 +28,8 @@ struct ApPlace
 static std::map<std::string, std::vector<ApPlace>> g_apOf; // by the character's model, in lower case; filled once, with the items
 typedef void(__fastcall* ApSetupFn)(unsigned char* self, void* edx, int player);
 static ApSetupFn g_apSetup = nullptr;
+static const std::vector<ApPlace>* g_apMenu = nullptr; // the places of the last body drawn in a menu, and its class if it's a mod's
+static int g_apMenuClass = 0;
 static DWORD g_apClient = 0, g_apHw = 0;
 
 static int ApGroup(int place)
@@ -162,19 +168,33 @@ static void ApDraw(unsigned char* self, bool before)
     unsigned char* e = *(unsigned char**)(self + 0x30);
     if (!e)
         return;
+    int& menu = *(int*)(e + 0xe50);
     if (*(int*)(e + 0xd84) != 1)
     {
-        if (before)
-            if (const std::vector<ApPlace>* list = ApPlacesOfModel(*(const char**)(self + 0x34)))
-                ApBones(self, *list);
+        const char* model = before ? *(const char**)(self + 0x34) : nullptr;
+        if (!model)
+            return;
+        const std::vector<ApPlace>* list = nullptr;
+        if (!_strnicmp(model, "models/shop/s_player/", 21))
+        {
+            const MiItem* m = !_strnicmp(model + 21, "csnzmod", 7) ? MiFind(atoi(model + 28)) : nullptr;
+            g_apMenuClass = m && m->kind == "character" ? m->cls : 0;
+            g_apMenu = list = g_apMenuClass ? ApPlacesOfModel(m->player.c_str()) : nullptr;
+        }
+        else if (!g_apOf.empty())
+            list = ApPlacesOfModel(model);
+        if (list)
+            ApBones(self, *list);
         return;
     }
+    if (before && menu < 0 && g_apMenuClass > 0)
+        menu = g_apMenuClass;
     int how = *(int*)(e + 0xe58), who = *(int*)(e + 0xe54), place = *(int*)(e + 0xe5c);
-    if (before || who < 1 || how == 5 || how == 6 || how >= 8 || place < 0 || place >= AP_COUNT)
+    if (before || (who < 1 && !menu) || how == 5 || how == 6 || how >= 8 || place < 0 || place >= AP_COUNT)
         return;
     unsigned char* (__cdecl * get)(int) = *(unsigned char*(__cdecl**)(int))(0x3a83a70 + g_apClient);
-    unsigned char* owner = get ? get(who) : nullptr;
-    const std::vector<ApPlace>* list = owner ? ApPlacesOf(owner) : nullptr;
+    unsigned char* owner = get && !menu && !g_apOf.empty() ? get(who) : nullptr;
+    const std::vector<ApPlace>* list = menu ? g_apMenu : owner ? ApPlacesOf(owner) : nullptr;
     if (!list)
         return;
     int group = ApGroup(place);
@@ -210,7 +230,7 @@ static void SafeApDraw(unsigned char* self, bool before)
 
 static void __fastcall HookedApSetup(unsigned char* self, void* edx, int player)
 {
-    bool ours = g_miState == 2 && !g_apOf.empty();
+    bool ours = g_miState == 2;
     if (ours)
         SafeApDraw(self, true);
     g_apSetup(self, edx, player);

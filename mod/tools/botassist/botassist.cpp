@@ -7544,6 +7544,8 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
+#include "mod_portrait.inl" // and their portrait in the match
+#include "woman_arm.inl"    // a woman's arm with the weapons whose first choice isn't the arm
 #include "mod_characters.inl" // and their voices, ability and scenario levels
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
@@ -11371,6 +11373,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             MiHookSets(client);         // mod_items.inl: the mods' knives and grenades in a set, from inside a match
             InstallModHands(client);    // mod_hands.inl
+            InstallModPortrait(client); // mod_portrait.inl
             InstallModModelNames();     // mod_model_names.inl
             InstallResourceList();      // resource_list.inl
             InstallAccessoryPlaces(client); // accessory_places.inl

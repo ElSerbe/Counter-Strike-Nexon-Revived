@@ -238,6 +238,7 @@ typedef void(__cdecl* CqcStudioFn)(int bodypart);
 static bool BpSelectModel(unsigned char* header,unsigned char* entity,int part,CqcStudioFn draw);
 static bool AcSelectModel(unsigned char* header,unsigned char* entity,int part,CqcStudioFn draw);
 static bool FfSelectModel(unsigned char* header,unsigned char* entity,int part,CqcStudioFn draw);
+static bool WaSelectArm(unsigned char* header,unsigned char* entity,int part,CqcStudioFn draw); // woman_arm.inl
 static void FgSelectSkin(unsigned char* header,unsigned char* entity);
 static void SboSelectSkin(unsigned char* header,unsigned char* entity);
 static void PmSelectSkin(unsigned char* header,unsigned char* entity);
@@ -316,6 +317,7 @@ static void __cdecl CqcStudioModel(int part)
     AsuSelectSkin(header,entity);
     InkSelectSkin(header,entity);
     GbSelectSkin(header,entity);
+    if(WaSelectArm(header,entity,part,g_cqcStudio))return;
     if(SboSelectModel(header,entity,part,g_cqcStudio))return;
     if(AcSelectModel(header,entity,part,g_cqcStudio))return;
     if(BpSelectModel(header,entity,part,g_cqcStudio))return;
