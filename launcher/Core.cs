@@ -1347,6 +1347,34 @@ namespace CsnzLauncher
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? dll : null;
         }
 
+        // What Windows noted of a graphics card that stopped answering when it didn't restart the whole driver (since Windows 10 it
+        // often restarts only the part that hung, with no event in the System log): "LiveKernelEvent 141, noted at 14:46:50"
+        public static string Hang(DateTime since) => Hang(since, "117", "141", "193");
+        internal static string Hang(DateTime since, params string[] codes)
+        {
+            try
+            {
+                using (var log = new EventLog("Application"))
+                {
+                    var all = log.Entries;
+                    for (int i = all.Count - 1; i >= 0 && i > all.Count - 300; i--)
+                    {
+                        var e = all[i];
+                        if (e.TimeGenerated < since)
+                            break;
+                        if (e.Source != "Windows Error Reporting")
+                            continue;
+                        var parts = e.ReplacementStrings; // (..., the event's name, the answer, the cab, its code, ...)
+                        int at = Array.IndexOf(parts, "LiveKernelEvent");
+                        if (at >= 0 && at + 3 < parts.Length && codes.Contains(parts[at + 3], StringComparer.OrdinalIgnoreCase))
+                            return "LiveKernelEvent " + parts[at + 3] + ", noted at " + e.TimeGenerated.ToString("HH:mm:ss");
+                    }
+                }
+            }
+            catch (Exception) { }
+            return null;
+        }
+
         // When Windows restarted the graphics driver because it had stopped answering (System log, Display 4101). Null: it didn't
         public static DateTime? Restarted(DateTime since)
         {

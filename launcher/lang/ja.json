@@ -207,6 +207,7 @@
  "Share your play data": "プレイデータを共有",
  "Report a problem": "問題を報告",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "ゲームはグラフィックドライバーの内部で終了しました。グラフィックカードのメーカーの最新ドライバーで直る可能性があります。\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "ゲームはグラフィックドライバーの内部で終了しました。「フレームレート無制限」がオンで、グラフィックカードが常に全力で動いています。オフにしてみてください（その他）。メーカーの最新ドライバーも役立つかもしれません。\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "何が起きましたか？どうすれば再現しますか？（手順をできるだけ正確に）",
  "Added for you:": "自動で追加：",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "ブラウザーで GitHub のフォーム（無料アカウントが必要）とログのフォルダーが開きます。ファイルをフォームの Logs 欄にドラッグしてください。",

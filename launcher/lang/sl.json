@@ -203,6 +203,7 @@
  "Share your play data": "Deli svoje podatke o igranju",
  "Report a problem": "Prijavi težavo",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "Igra se je zaprla v gonilniku grafične kartice. Morda bo pomagal najnovejši gonilnik proizvajalca kartice.\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "Igra se je zaprla v gonilniku grafične kartice. Neomejena hitrost sličic je vklopljena in kartico drži pri polni obremenitvi: poskusite jo izklopiti (Več). Pomaga lahko tudi najnovejši gonilnik proizvajalca.\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "Kaj se je zgodilo in kako se lahko ponovi? (koraki, čim bolj natančno)",
  "Added for you:": "Dodano samodejno:",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "Brskalnik odpre obrazec na GitHubu (potreben je brezplačen račun) in mapo z dnevniki: datoteke povleci v polje Logs.",

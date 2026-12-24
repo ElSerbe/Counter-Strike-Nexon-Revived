@@ -207,6 +207,7 @@
  "Share your play data": "Поделиться игровыми данными",
  "Report a problem": "Сообщить о проблеме",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "Игра закрылась внутри драйвера видеокарты. Может помочь самый новый драйвер от производителя видеокарты.\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "Игра закрылась внутри драйвера видеокарты. Частота кадров без ограничения включена и держит видеокарту под полной нагрузкой: попробуйте отключить её (Ещё). Может помочь и самый новый драйвер от производителя.\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "Что произошло и как это повторить? (шаги, как можно точнее)",
  "Added for you:": "Добавлено автоматически:",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "Браузер откроет форму GitHub (нужен бесплатный аккаунт), а также папку с журналами: перетащите файлы в поле Logs.",

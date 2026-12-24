@@ -203,6 +203,7 @@
  "Share your play data": "Compartir tus datos de juego",
  "Report a problem": "Informar de un problema",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "El juego se ha cerrado dentro del driver de la tarjeta gráfica. Puede arreglarse con el driver más reciente del fabricante.\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "El juego se ha cerrado dentro del driver de la tarjeta gráfica. Tienes los fotogramas sin límite, y eso mantiene la tarjeta a plena carga: prueba a quitarlo (Más). También puede ayudar el driver más reciente del fabricante.\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "¿Qué ha pasado y cómo puede volver a pasar? (los pasos, con todo el detalle que puedas)",
  "Added for you:": "Se añade solo:",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "Tu navegador abre el formulario de GitHub (hace falta una cuenta gratuita) y una carpeta con tus registros: arrastra los archivos al cuadro Logs del formulario.",

@@ -204,6 +204,7 @@
  "Share your play data": "Chia sẻ dữ liệu chơi của bạn",
  "Report a problem": "Báo lỗi",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "Game bị đóng bên trong trình điều khiển card đồ họa. Cài trình điều khiển mới nhất từ hãng card có thể khắc phục lỗi này.\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "Game bị đóng bên trong trình điều khiển card đồ họa. Bạn đang bật không giới hạn khung hình, khiến card luôn chạy hết công suất: hãy thử tắt nó (Thêm). Trình điều khiển mới nhất từ hãng card cũng có thể giúp.\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "Chuyện gì đã xảy ra và làm sao để nó xảy ra lại? (các bước, càng chính xác càng tốt)",
  "Added for you:": "Được thêm sẵn:",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "Trình duyệt sẽ mở biểu mẫu GitHub (cần tài khoản GitHub miễn phí) và một thư mục chứa nhật ký: kéo các tệp vào ô Logs của biểu mẫu.",

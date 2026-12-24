@@ -203,6 +203,7 @@
  "Share your play data": "Share your play data",
  "Report a problem": "Report a problem",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "What happened, and how can it happen again? (the steps, as exactly as you can)",
  "Added for you:": "Added for you:",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.",

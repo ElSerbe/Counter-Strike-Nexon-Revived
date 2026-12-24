@@ -207,6 +207,7 @@
  "Share your play data": "分享你的游戏数据",
  "Report a problem": "报告问题",
  "The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n": "游戏在显卡驱动程序内部崩溃。安装显卡厂商的最新驱动程序可能会解决此问题。\n\n",
+ "The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n": "游戏在显卡驱动程序内部崩溃。当前已开启“不限制帧率”，会让显卡一直满负荷运行：请尝试将其关闭（更多）。安装显卡厂商的最新驱动程序也可能有帮助。\n\n",
  "What happened, and how can it happen again? (the steps, as exactly as you can)": "发生了什么？怎样才能再次出现？（请尽量准确地写出步骤）",
  "Added for you:": "已自动添加：",
  "Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box.": "浏览器会打开 GitHub 的表单（需要免费的 GitHub 账号），并打开一个存放日志的文件夹：请把文件拖到表单的 Logs 框中。",

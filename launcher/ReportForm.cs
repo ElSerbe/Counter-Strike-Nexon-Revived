@@ -19,7 +19,7 @@ namespace CsnzLauncher
         readonly TextBox what = new TextBox();
         readonly string game;
 
-        public ReportForm(string game, bool crashed, string error = null, string driver = null)
+        public ReportForm(string game, bool crashed, string error = null, string driver = null, bool uncapped = false)
         {
             Load += (s, e) => Lang.Apply(this); // (Lang.cs: the texts in the launcher's language)
             this.game = game;
@@ -35,7 +35,8 @@ namespace CsnzLauncher
             var head = new Label
             {
                 // (each part translated on its own: put together, the text is in no language file)
-                Text = (driver != null ? Lang.T("The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n") : "") +
+                Text = (driver == null ? "" : uncapped ? Lang.T("The game closed inside the graphics driver. Uncapped frame rate is on, and it keeps the graphics card at full load: try turning it off (More). The newest driver from the card's maker may help too.\n\n") :
+                        Lang.T("The game closed inside the graphics driver. The newest driver from your graphics card's maker may fix it.\n\n")) +
                        (crashed ? Lang.T("The game closed unexpectedly. Would you like to report it on GitHub?\n\n") : "") +
                        Lang.T("What happened, and how can it happen again? (the steps, as exactly as you can)"),
                 Location = new Point(16, 14), Size = new Size(588, driver != null ? 100 : crashed ? 64 : 34),

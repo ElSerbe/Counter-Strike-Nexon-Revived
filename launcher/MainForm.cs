@@ -1743,7 +1743,8 @@ namespace CsnzLauncher
                         driver = Graphics3D.CrashedDriver(game, playStart);
                         var restart = Graphics3D.Restarted(playStart);
                         Log("Graphics: " + (Graphics3D.Cards() ?? "unknown") + "; the crash was " + (driver != null ? "inside its driver (" + driver + ")" : "not inside the driver") +
-                            "; Windows " + (restart is DateTime rt ? "restarted the driver at " + rt.ToString("HH:mm:ss") : "didn't restart the driver") + ".");
+                            "; Windows " + (restart is DateTime rt ? "restarted the driver at " + rt.ToString("HH:mm:ss") : "didn't restart the driver") +
+                            (Graphics3D.Hang(playStart) is string hang ? "; the graphics card stopped answering (" + hang + ")" : "") + ".");
                     }
                     Leftovers.CloseAfterGame(game, Log); // (a helper left over keeps Steam showing the game as running)
                 }
@@ -1770,7 +1771,7 @@ namespace CsnzLauncher
             if (crashed)
             {
                 BuildLogs();
-                using (var f = new ReportForm(game, true, fatal, driver))
+                using (var f = new ReportForm(game, true, fatal, driver, settings.FpsUncapped))
                     f.ShowDialog(this);
             }
             return played;
