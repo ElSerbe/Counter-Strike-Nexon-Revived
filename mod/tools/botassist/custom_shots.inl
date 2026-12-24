@@ -25,7 +25,7 @@ struct CsShot
     float speed = 1000, lift = 0, gravity = 0, bounce = 0, fuse = 5, homing = 0, scale = 1, spin = 0, proximity = 0;
     bool stick = false;
     std::string blast;      // "explosionSprite": seen where it goes off, "explosionSize" tenths of its size (0: by the radius)
-    int blastSprite = 0, blastFrames = 0;
+    int blastSprite = 0, blastFrames = 0, blastWide = 256; // (pixels)
     float blastSize = 0, rain = 0; // rain: they fall around whoever fires, this far at most, instead of leaving the gun
     float explosion = -1, push = 0, up = 0, burnDamage = 0, burnSeconds = 0, slowSpeed = 0, slowSeconds = 0;
     int color[3] = { 255, 60, 40 };
@@ -380,6 +380,7 @@ static bool CsPrecache(CsShot* s, const std::string& id, PrecacheFn model, Preca
         std::string head;
         bool there = GameFileRead(s->blast.c_str(), head) && head.size() > 32 && !memcmp(head.data(), "IDSP", 4);
         s->blastFrames = there ? (std::max)(1, *(const int*)(head.data() + 28)) : 0;
+        s->blastWide = there ? (std::max)(16, (std::min)(1024, *(const int*)(head.data() + 20))) : 256;
         if (!there)
         {
             Log("custom shots: '%s': %s isn't in the game's files, or isn't a sprite", id.c_str(), s->blast.c_str());
@@ -550,10 +551,31 @@ static void CsSpriteAt(int sprite, float size, int frames, const float* at)
     g_MessageEnd();
 }
 
-// its own sprite where it goes off
+// a point with `room` to each side when there is that much, or in the middle of what there is
+static V3 CsClear(V3 at, float room)
+{
+    static const V3 axes[3] = { { 0, 0, 1 }, { 1, 0, 0 }, { 0, 1, 0 } };
+    for (const V3& d : axes)
+    {
+        TraceResult up, down;
+        Trace(at, at + d * room, nullptr, 1, up);
+        Trace(at, at - d * room, nullptr, 1, down);
+        if (!up.fStartSolid && !down.fStartSolid)
+            at = at + d * ((up.flFraction >= 1 && down.flFraction >= 1) ? 0 : up.flFraction >= 1 ? room * (1 - down.flFraction) :
+                           down.flFraction >= 1 ? -room * (1 - up.flFraction) : room * (up.flFraction - down.flFraction) / 2);
+    }
+    return at;
+}
+
+// Its own sprite where it goes off, out of the floor and the walls: it's drawn around the point, and with that on the floor the
+// half with the picture was under it (the Viper Fang's R, aimed at somebody's feet, showed nothing: the user, 2026-12-24)
 static void CsBlastSprite(const CsShot& s, const float* at)
 {
-    CsSpriteAt(s.blastSprite, s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13), s.blastFrames, at); // (a sprite of 256 pixels at 10 is 256 units wide)
+    float size = s.blastSize > 0 ? s.blastSize : (std::max)(3.0f, s.radius / 13); // (a sprite of 256 pixels at 10 is 256 units wide)
+    if (s.blastSprite <= 0)
+        return;
+    V3 clear = CsClear({ at[0], at[1], at[2] }, (std::min)(120.0f, s.blastWide * size / 10 * 0.28f));
+    CsSpriteAt(s.blastSprite, size, s.blastFrames, (const float*)&clear);
 }
 
 // a shot without a line of its own is a bullet: its hole and dust on what isn't alive, and its "hitSprite" there too
