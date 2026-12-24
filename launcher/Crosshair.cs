@@ -128,11 +128,11 @@ namespace CsnzLauncher
         }
 
         // the pixels it's made of, from the middle of the screen
-        public List<(Rectangle At, bool Edge)> Shape(int height, double open = 0)
+        public List<(Rectangle At, bool Edge)> Shape(int height, double open = 0, double longer = 0)
         {
             double k = height / 480.0;
             int Round(double v) => (int)Math.Floor(v + 0.5);
-            int length = Round(Length * k), thick = Math.Max(1, Round(Thickness * k)), d = Round((Gap + 4) * k + open), edge = Outlined ? Math.Max(1, Round(Outline)) : 0, half = thick / 2, odd = thick & 1;
+            int length = Length > 0 ? Round(Length * k + longer) : 0, thick = Math.Max(1, Round(Thickness * k)), d = Round((Gap + 4) * k + open), edge = Outlined ? Math.Max(1, Round(Outline)) : 0, half = thick / 2, odd = thick & 1;
             var parts = new List<Rectangle>();
             if (Bars && length > 0)
             {
@@ -153,7 +153,8 @@ namespace CsnzLauncher
     {
         public int Kick = 100, Shake = 100;
         public string Code = "";
-        public bool On;
+        public bool On, Spread; // Spread: it opens as far as the weapon's bullets can go (crosshair_spread.inl)
+        public int Amount = 100, Stretch, Jump, Close = 200;
 
         static string Name(string game) => Path.Combine(game, "Bin", "botassist_view.txt");
 
@@ -172,6 +173,11 @@ namespace CsnzLauncher
                     case "shake": v.Shake = Math.Max(0, Math.Min(100, n)); break;
                     case "crosshair": v.Code = l[1].Trim(); break;
                     case "crosshair_on": v.On = n != 0; break;
+                    case "crosshair_moves": v.Spread = l[1].Trim() == "spread"; break;
+                    case "crosshair_amount": v.Amount = Math.Max(0, Math.Min(300, n)); break;
+                    case "crosshair_stretch": v.Stretch = Math.Max(0, Math.Min(200, n)); break;
+                    case "crosshair_jump": v.Jump = Math.Max(0, Math.Min(200, n)); break;
+                    case "crosshair_close": v.Close = Math.Max(0, Math.Min(2000, n)); break;
                 }
             }
             v.On &= v.Code.Length > 0;
@@ -181,11 +187,64 @@ namespace CsnzLauncher
         public void Write(string game)
         {
             string file = Name(game), fresh = file + ".new";
-            File.WriteAllText(fresh, "kick=" + Kick + "\r\nshake=" + Shake + "\r\ncrosshair=" + Code + "\r\ncrosshair_on=" + (On ? 1 : 0) + "\r\n", new UTF8Encoding(false));
+            File.WriteAllText(fresh, "kick=" + Kick + "\r\nshake=" + Shake + "\r\ncrosshair=" + Code + "\r\ncrosshair_on=" + (On ? 1 : 0) + "\r\ncrosshair_moves=" + (Spread ? "spread" : "code") +
+                "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close + "\r\n", new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else
                 File.Move(fresh, file);
+        }
+    }
+
+    // how it moves in the window: somebody who fires a burst of an AK-47 standing, then running, over and over. The same sums as
+    // the game's side (crosshair_spread.inl), with that weapon's own spread and the opening the game gives it
+    sealed class CrosshairMoves
+    {
+        public double Open, Longer;
+        public string Doing = "";
+        double at, wide = Standing, shot = Standing, shotAt = -9, smooth, jump, game;
+        int fired;
+        const double Round = 5.6, Standing = 0.0275 * 0.35, Running = 0.04 + 0.07 * 0.35;
+
+        static double Ease(double from, double to, double dt, double seconds) => to + (from - to) * Math.Exp(-dt / seconds);
+
+        public void Step(double dt, ViewFile f, Crosshair c, int height)
+        {
+            at += dt;
+            double t = at % Round, k = height / 480.0;
+            bool runs = t > Round / 2;
+            double into = runs ? t - Round / 2 : t;
+            Doing = runs ? "Running" : "Standing";
+            // ten shots, from half a second on
+            int shots = into < 0.5 ? 0 : Math.Min(10, 1 + (int)((into - 0.5) / 0.1));
+            if (shots > fired)
+            {
+                int n = shots - 1;
+                double accuracy = Math.Min(1.25, n * n * n / 200.0 + 0.35);
+                shot = runs ? 0.04 + 0.07 * accuracy : 0.0275 * accuracy;
+                shotAt = at;
+                jump = 1;
+                game = Math.Min(11, game + 3);
+            }
+            else
+            {
+                jump = Ease(jump, 0, dt, 0.05);
+                game = Ease(game, 0, dt, 0.25);
+            }
+            fired = shots;
+            double close = Math.Max(0.01, f.Close / 3000.0), to = runs ? Running : Standing;
+            if (at - shotAt < 0.12)
+                to = Math.Max(to, shot);
+            wide = Ease(wide, to, dt, to > wide ? 0.025 : close);
+            if (f.Spread)
+                Open = Math.Max(0, wide * height * 8 / 9 * f.Amount / 100 - Math.Max(0, (c.Gap + 4) * k)); // (16:9: 90 degrees across)
+            else
+            {
+                double its = (c.Style == 1 || c.Style == 4 ? 0 : c.Style == 5 ? game : game + (runs ? 2 : 0)) * height * 16 / 9 / 640 * f.Amount / 100;
+                Open = smooth = its >= smooth ? its : Ease(smooth, its, dt, close);
+            }
+            Open = !f.Spread && (c.Style == 1 || c.Style == 4) ? 0 : Math.Min(Open + jump * f.Jump / 100.0 * height / 60, height / 2.5);
+            Longer = Open * f.Stretch / 100;
         }
     }
 
@@ -195,12 +254,13 @@ namespace CsnzLauncher
         sealed class Preview : Control
         {
             public Crosshair Cross;
+            public CrosshairMoves Moves; // null: still
             public int Lines = 1080;
             public Preview() { SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true); }
             protected override void OnPaint(PaintEventArgs e)
             {
                 var g = e.Graphics;
-                int small = 92;
+                int small = Moves != null ? 0 : 92; // (moving: the whole picture, at its real size, or it opens out of it)
                 var big = new Rectangle(0, 0, Width, Height - small);
                 using (var sky = new SolidBrush(Color.FromArgb(118, 138, 150)))
                 using (var wall = new SolidBrush(Color.FromArgb(158, 138, 104)))
@@ -212,9 +272,14 @@ namespace CsnzLauncher
                     g.FillRectangle(shade, big.Width / 2, big.Height / 3, big.Width / 3, big.Height);
                     g.FillRectangle(floor, 0, big.Height * 3 / 4, big.Width, big.Height);
                 }
+                Draw(g, big, Moves != null ? 1 : 2);
+                if (Moves != null)
+                {
+                    TextRenderer.DrawText(g, Lang.T(Moves.Doing), Font, new Rectangle(big.X, big.Bottom - 28, big.Width, 24), Color.White, TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPrefix);
+                    return;
+                }
                 g.FillRectangle(Brushes.Black, 0, big.Height, Width / 2, small);
                 g.FillRectangle(Brushes.White, Width / 2, big.Height, Width - Width / 2, small);
-                Draw(g, big, 2);
                 Draw(g, new Rectangle(0, big.Height, Width / 2, small), 1);
                 Draw(g, new Rectangle(Width / 2, big.Height, Width - Width / 2, small), 1);
             }
@@ -223,7 +288,7 @@ namespace CsnzLauncher
                 if (Cross == null)
                     return;
                 g.SetClip(at);
-                foreach (var (r, edge) in Cross.Shape(Lines))
+                foreach (var (r, edge) in Cross.Shape(Lines, Moves?.Open ?? 0, Moves?.Longer ?? 0))
                     using (var b = new SolidBrush(edge ? Color.FromArgb(Cross.A, 0, 0, 0) : Color.FromArgb(Cross.A, Cross.R, Cross.G, Cross.B)))
                         g.FillRectangle(b, at.X + at.Width / 2 + r.X * times, at.Y + at.Height / 2 + r.Y * times, r.Width * times, r.Height * times);
                 g.ResetClip();
@@ -239,7 +304,7 @@ namespace CsnzLauncher
             ("It moves with the aim", new Crosshair { Style = 2, Length = 4, Gap = -2, R = 255, G = 230, B = 0 }.Code()),
         };
         // the kinds of movement, and which of the numbers of the codes they are
-        static readonly (string Name, int Style)[] Kinds = { ("Always still", 4), ("Opens when you shoot", 5), ("Opens as the aim gets worse", 2) };
+        static readonly (string Name, int Style)[] Kinds = { ("Always still", 4), ("Opens when you shoot", 5), ("Opens as the aim gets worse", 2), ("The weapon's real spread", 0) };
 
         readonly string game;
         readonly Logger log;
@@ -249,8 +314,12 @@ namespace CsnzLauncher
         readonly TextBox code = new TextBox { Bounds = new Rectangle(16, 422, 330, 28), BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly Label said = new Label { Bounds = new Rectangle(16, 490, 330, 40), ForeColor = Theme.Muted, UseMnemonic = false };
         readonly Toggle on, bars, dot, tee, outlined;
-        readonly Slider length, thickness, gap, outline, red, green, blue, alpha, kick, shake;
-        readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(560, 216, 344, 28) };
+        readonly Slider length, thickness, gap, outline, red, green, blue, alpha, kick, shake, amount, stretch, jump, close;
+        readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(190, 8, 344, 28) };
+        readonly Panel[] pages = new Panel[3];
+        readonly FlatButton[] tabs = new FlatButton[3];
+        readonly Timer moves = new Timer { Interval = 15 };
+        readonly CrosshairMoves movement = new CrosshairMoves();
         readonly FlatButton pick;
         readonly Timer later = new Timer { Interval = 250 };
         bool filling;
@@ -271,67 +340,88 @@ namespace CsnzLauncher
             ClientSize = new Size(920, 664);
             preview.Lines = Math.Max(480, Screen.PrimaryScreen.Bounds.Height);
 
+            Control page = this;
             Toggle Switch(string text, Rectangle at, Action<bool> put)
             {
                 var t = new Toggle { Text = Lang.T(text), Bounds = at };
                 t.CheckedChanged += (s, e) => { if (!filling) { put(t.Checked); Changed(true); } };
-                Controls.Add(t);
+                page.Controls.Add(t);
                 return t;
             }
             Slider Bar(string text, int row, double min, double max, double step, double normal, Action<double> put, string unit = "")
             {
-                var b = new Slider { Text = Lang.T(text), AccessibleName = Lang.T(text), Min = min, Max = max, Step = step, Default = normal, Unit = unit, Bounds = new Rectangle(370, row, 534, 28), BackColor = Theme.Panel };
+                var b = new Slider { Text = Lang.T(text), AccessibleName = Lang.T(text), Min = min, Max = max, Step = step, Default = normal, Unit = unit, Bounds = new Rectangle(0, row, 534, 28), BackColor = Theme.Panel };
                 b.Moved += done => { put(b.Value); Changed(true); };
-                Controls.Add(b);
+                page.Controls.Add(b);
                 return b;
             }
             FlatButton Button(string text, Rectangle at, Action click, bool primary = false)
             {
                 var b = new FlatButton { Text = Lang.T(text), Primary = primary, Font = Theme.Display(15), Bounds = at };
                 b.Click += (s, e) => click();
-                Controls.Add(b);
+                page.Controls.Add(b);
                 return b;
             }
-            Label Head(string text, int x, int y, int w)
-            {
-                var l = new Label { Text = Lang.T(text), Font = Theme.Display(18), ForeColor = Theme.Accent, Bounds = new Rectangle(x, y, w, 26), UseMnemonic = false };
-                Controls.Add(l);
-                return l;
-            }
+            void Head(string text, int y, int w) => page.Controls.Add(new Label { Text = Lang.T(text), Font = Theme.Display(18), ForeColor = Theme.Accent, Bounds = new Rectangle(0, y, w, 26), UseMnemonic = false });
+            void Note(string text, int y, int h) => page.Controls.Add(new Label { Text = Lang.T(text), ForeColor = Theme.Muted, Bounds = new Rectangle(0, y, 534, h), UseMnemonic = false });
 
             on = Switch("Use my own crosshair", new Rectangle(16, 16, 330, 28), v => file.On = v);
-            Head("Its shape", 370, 14, 534);
-            bars = Switch("Lines", new Rectangle(370, 46, 260, 28), v => { cross.Bars = v; if (v && cross.Length < 0.5) cross.Length = 5; });
-            dot = Switch("Dot in the middle", new Rectangle(640, 46, 264, 28), v => cross.Dot = v);
-            tee = Switch("Without the line above", new Rectangle(370, 78, 260, 28), v => cross.Tee = v);
-            outlined = Switch("Black outline", new Rectangle(640, 78, 264, 28), v => cross.Outlined = v);
-            length = Bar("Length", 112, 0, 25, 0.5, 5, v => cross.Length = v);
-            thickness = Bar("Thickness", 138, 0.5, 10, 0.5, 1, v => cross.Thickness = v);
-            gap = Bar("Gap", 164, -5, 12, 0.5, 0, v => cross.Gap = v);
-            outline = Bar("Width of the outline", 190, 0.5, 3, 0.5, 1, v => cross.Outline = v);
-            Controls.Add(new Label { Text = Lang.T("Movement"), ForeColor = Theme.Muted, Bounds = new Rectangle(370, 220, 186, 24), UseMnemonic = false });
+            for (int n = 0; n < 3; n++)
+            {
+                int which = n;
+                tabs[n] = Button(new[] { "Shape", "Movement", "Camera" }[n], new Rectangle(370 + 180 * n, 14, 174, 32), () => Open(which));
+                pages[n] = new Panel { Bounds = new Rectangle(370, 58, 534, 536), BackColor = Theme.Panel, Visible = false };
+            }
+
+            page = pages[0];
+            bars = Switch("Lines", new Rectangle(0, 4, 260, 28), v => { cross.Bars = v; if (v && cross.Length < 0.5) cross.Length = 5; });
+            dot = Switch("Dot in the middle", new Rectangle(270, 4, 264, 28), v => cross.Dot = v);
+            tee = Switch("Without the line above", new Rectangle(0, 38, 260, 28), v => cross.Tee = v);
+            outlined = Switch("Black outline", new Rectangle(270, 38, 264, 28), v => cross.Outlined = v);
+            length = Bar("Length", 78, 0, 25, 0.5, 5, v => cross.Length = v);
+            thickness = Bar("Thickness", 108, 0.5, 10, 0.5, 1, v => cross.Thickness = v);
+            gap = Bar("Gap", 138, -5, 12, 0.5, 0, v => cross.Gap = v);
+            outline = Bar("Width of the outline", 168, 0.5, 3, 0.5, 1, v => cross.Outline = v);
+            Head("Its colour", 216, 300);
+            pick = Button("Choose a colour...", new Rectangle(320, 214, 214, 30), Pick);
+            red = Bar("Red", 256, 0, 255, 1, 50, v => cross.R = (int)v);
+            green = Bar("Green", 286, 0, 255, 1, 250, v => cross.G = (int)v);
+            blue = Bar("Blue", 316, 0, 255, 1, 50, v => cross.B = (int)v);
+            alpha = Bar("Opacity", 346, 0, 255, 1, 255, v => cross.A = (int)v);
+
+            page = pages[1];
+            page.Controls.Add(new Label { Text = Lang.T("How it opens"), ForeColor = Theme.Muted, Bounds = new Rectangle(0, 12, 186, 24), UseMnemonic = false });
             foreach (var k in Kinds)
                 kind.Items.Add(Lang.T(k.Name));
-            kind.AccessibleName = Lang.T("Movement");
-            kind.SelectedIndexChanged += (s, e) => { if (!filling) { cross.Style = Kinds[kind.SelectedIndex].Style; Changed(true); } };
-            Head("Its colour", 370, 252, 300);
-            pick = Button("Choose a colour...", new Rectangle(690, 250, 214, 30), Pick);
-            red = Bar("Red", 286, 0, 255, 1, 50, v => cross.R = (int)v);
-            green = Bar("Green", 312, 0, 255, 1, 250, v => cross.G = (int)v);
-            blue = Bar("Blue", 338, 0, 255, 1, 50, v => cross.B = (int)v);
-            alpha = Bar("Opacity", 364, 0, 255, 1, 255, v => cross.A = (int)v);
-
-            Head("The camera", 370, 404, 534);
-            kick = Bar("Kick when you shoot", 434, 0, 100, 5, 100, v => file.Kick = (int)v, "%");
-            shake = Bar("Shake by explosions", 460, 0, 100, 5, 100, v => file.Shake = (int)v, "%");
-            Button("Reduced (60%)", new Rectangle(370, 496, 170, 32), () => Camera(60));
-            Button("The game's (100%)", new Rectangle(548, 496, 170, 32), () => Camera(100));
-            Button("Still (0%)", new Rectangle(726, 496, 178, 32), () => Camera(0));
-            Controls.Add(new Label
+            kind.AccessibleName = Lang.T("How it opens");
+            kind.SelectedIndexChanged += (s, e) =>
             {
-                Text = Lang.T("The camera moves less, but the crosshair and the weapon in your hands move as always: the shots still go where the crosshair is. With a scope the camera moves as always."),
-                ForeColor = Theme.Muted, Bounds = new Rectangle(370, 536, 534, 60), UseMnemonic = false,
-            });
+                if (filling)
+                    return;
+                file.Spread = Kinds[kind.SelectedIndex].Style == 0;
+                if (!file.Spread)
+                    cross.Style = Kinds[kind.SelectedIndex].Style;
+                Changed(true);
+            };
+            page.Controls.Add(kind);
+            amount = Bar("How much", 52, 25, 300, 5, 100, v => file.Amount = (int)v, "%");
+            stretch = Bar("Lines get longer", 82, 0, 200, 5, 0, v => file.Stretch = (int)v, "%");
+            jump = Bar("Jump at each shot", 112, 0, 200, 5, 0, v => file.Jump = (int)v, "%");
+            close = Bar("Time to close", 142, 0, 1000, 20, 200, v => file.Close = (int)v, " ms");
+            Button("Calm", new Rectangle(0, 190, 170, 32), () => Movement(100, 0, 0, 300));
+            Button("Lively", new Rectangle(178, 190, 170, 32), () => Movement(100, 40, 40, 220));
+            Button("Snappy", new Rectangle(356, 190, 178, 32), () => Movement(130, 80, 100, 120));
+            Note("With the real spread, the lines open up to where the weapon's bullets can go: standing, crouched, running or in the air, and more and more while you hold the trigger. It works with the game's crosshair too.", 240, 74);
+            Note("Each weapon shows its own from its first shot on. Weapons that don't fire bullets open as the game's do.", 322, 56);
+
+            page = pages[2];
+            kick = Bar("Kick when you shoot", 6, 0, 100, 5, 100, v => file.Kick = (int)v, "%");
+            shake = Bar("Shake by explosions", 36, 0, 100, 5, 100, v => file.Shake = (int)v, "%");
+            Button("Reduced (60%)", new Rectangle(0, 82, 170, 32), () => Camera(60));
+            Button("The game's (100%)", new Rectangle(178, 82, 170, 32), () => Camera(100));
+            Button("Still (0%)", new Rectangle(356, 82, 178, 32), () => Camera(0));
+            Note("The camera moves less, but the crosshair and the weapon in your hands move as always: the shots still go where the crosshair is. With a scope the camera moves as always.", 130, 80);
+            page = this;
 
             Controls.Add(new Label { Text = Lang.T("Its code (Counter-Strike's work too)"), ForeColor = Theme.Muted, Bounds = new Rectangle(16, 396, 330, 22), UseMnemonic = false, AutoEllipsis = true });
             code.AccessibleName = Lang.T("Its code (Counter-Strike's work too)");
@@ -345,11 +435,46 @@ namespace CsnzLauncher
             ready = Button("Ready-made ones...", new Rectangle(16, 536, 330, 32), () => menu.Show(ready, new Point(0, ready.Height)));
             Controls.Add(new Label { Text = Lang.T("It's kept as you change it, and seen at once in a match that's on. Weapons with a crosshair of their own keep it."), ForeColor = Theme.Muted, Bounds = new Rectangle(16, 614, 710, 40), UseMnemonic = false });
             Button("Close", new Rectangle(762, 616, 142, 34), Close, true);
-            Controls.AddRange(new Control[] { preview, code, said, kind });
+            Controls.AddRange(new Control[] { preview, code, said });
+            Controls.AddRange(pages);
+            moves.Tick += (s, e) => { movement.Step(moves.Interval / 1000.0, file, cross, preview.Lines); preview.Invalidate(); };
             later.Tick += (s, e) => Keep();
             FormClosing += (s, e) => { if (later.Enabled) Keep(); };
-            FormClosed += (s, e) => later.Dispose();
+            FormClosed += (s, e) => { later.Dispose(); moves.Dispose(); };
+            Open(0);
             Fill();
+        }
+
+        // the page of its shape, of its movement (seen in the picture, over and over) or of the camera
+        public void Open(int which)
+        {
+            for (int n = 0; n < pages.Length; n++)
+            {
+                pages[n].Visible = n == which;
+                tabs[n].Primary = n == which;
+                tabs[n].Invalidate();
+            }
+            preview.Moves = which == 1 ? movement : null;
+            moves.Enabled = which == 1;
+            preview.Invalidate();
+        }
+
+        // (for its picture: the movement at some moment of it)
+        public void Pass(double seconds)
+        {
+            moves.Stop();
+            for (double t = 0; t < seconds; t += 0.005)
+                movement.Step(0.005, file, cross, preview.Lines);
+            preview.Refresh();
+        }
+
+        void Movement(int much, int longer, int jumps, int closes)
+        {
+            file.Amount = much;
+            file.Stretch = longer;
+            file.Jump = jumps;
+            file.Close = closes;
+            Changed(true);
         }
 
         void Fill()
@@ -370,9 +495,14 @@ namespace CsnzLauncher
             alpha.Value = cross.A;
             kick.Value = file.Kick;
             shake.Value = file.Shake;
-            kind.SelectedIndex = cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;
+            amount.Value = file.Amount;
+            stretch.Value = file.Stretch;
+            jump.Value = file.Jump;
+            close.Value = file.Close;
+            kind.SelectedIndex = file.Spread ? 3 : cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;
             outline.Enabled = cross.Outlined;
             length.Enabled = gap.Enabled = tee.Enabled = bars.Checked;
+            amount.Enabled = stretch.Enabled = jump.Enabled = close.Enabled = file.Spread || cross.Style != 1 && cross.Style != 4;
             if (!code.Focused)
                 code.Text = cross.Code();
             preview.Cross = cross;

@@ -650,6 +650,8 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, b
         }
 }
 
+static void VsOwnShot(void* owner, float degrees); // crosshair_spread.inl: the crosshair of whoever plays on this PC
+
 // one shot of `owner` from `from` towards `dir`. speed: what a thrown grenade brings instead of the shot's own
 static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, const V3* thrown = nullptr)
 {
@@ -697,6 +699,8 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
             CsSpawn(owner, s, top.z > over.z ? top : over, V3{ 0, 0, -s->speed * SgRand(0.35f, 1) }, own, false);
             continue;
         }
+        if (!own && !thrown && !k)
+            VsOwnShot(owner, s->spread); // crosshair_spread.inl
         if (s->type == CS_PROJECTILE && s->low && !thrown)
         {
             float len = sqrtf(dir.x * dir.x + dir.y * dir.y);

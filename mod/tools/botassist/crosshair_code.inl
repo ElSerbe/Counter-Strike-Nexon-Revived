@@ -104,12 +104,12 @@ static bool VcReadCode(const std::string& code, VcCross& c)
 }
 
 // the pixels it's made of: x, y (from the middle), width, height, and whether it's the black edge. open: how much more apart
-// the bars are than when still
+// the bars are than when still; longer: how much longer they are
 struct VcRect { int x, y, w, h; bool edge; };
-static int VcShape(const VcCross& c, int height, float open, VcRect* out)
+static int VcShape(const VcCross& c, int height, float open, float longer, VcRect* out)
 {
     float k = height / 480.0f;
-    int length = (int)floorf(c.length * k + 0.5f), thick = (std::max)(1, (int)floorf(c.thickness * k + 0.5f)), d = (int)floorf((c.gap + 4) * k + open + 0.5f),
+    int length = c.length > 0 ? (int)floorf(c.length * k + longer + 0.5f) : 0, thick = (std::max)(1, (int)floorf(c.thickness * k + 0.5f)), d = (int)floorf((c.gap + 4) * k + open + 0.5f),
         edge = c.outlined ? (std::max)(1, (int)floorf(c.outline + 0.5f)) : 0, half = thick / 2, odd = thick & 1, n = 0;
     VcRect parts[5];
     if (c.bars && length > 0)

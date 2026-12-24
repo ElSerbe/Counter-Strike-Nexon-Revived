@@ -2110,6 +2110,10 @@ namespace CsnzLauncher
                 using (var f = new CrosshairForm(args[1], m => { }) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
                 {
                     f.Show();
+                    if (args.Length > 3) // which page, and the moment of the movement
+                        f.Open(int.Parse(args[3]));
+                    if (args.Length > 4)
+                        f.Pass(double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture));
                     Application.DoEvents();
                     using (var bmp = new Bitmap(f.Width, f.Height))
                     {

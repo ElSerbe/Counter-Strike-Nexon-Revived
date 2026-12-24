@@ -5,6 +5,12 @@
 //   kick=60         how much the shots (and the blows) turn the camera, % of the game's
 //   shake=60        the same for the tremor of explosions
 //   crosshair=CSGO-...   the crosshair (crosshair_code.inl); crosshair_on=0: the game's
+//   crosshair_moves=spread   it opens as far as the weapon's bullets can go (crosshair_spread.inl), the game's crosshair too;
+//                   without it, as its code says: still, when shooting, as the aim gets worse
+//   crosshair_amount=100    how much it opens, %
+//   crosshair_stretch=0     how much longer its lines get as it opens, % of what it opens
+//   crosshair_jump=0        a jump at each shot, %
+//   crosshair_close=200     what it takes to close, thousandths of a second
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
 // the camera. Where the shot goes is the server's and isn't touched: what the camera doesn't turn, the crosshair and the
@@ -21,7 +27,8 @@
 struct VcSettings
 {
     float kick = 1, shake = 1;
-    bool on = false;
+    bool on = false, spread = false;
+    float amount = 1, stretch = 0, jump = 0, close = 0.2f;
     std::string code;
     VcCross cross;
 };
@@ -82,13 +89,24 @@ static void VcReadFile()
             s.code = v;
         else if (!strcmp(line, "crosshair_on"))
             wanted = atoi(v) != 0;
+        else if (!strcmp(line, "crosshair_moves"))
+            s.spread = !strcmp(v, "spread");
+        else if (!strcmp(line, "crosshair_amount"))
+            s.amount = (std::max)(0, (std::min)(300, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "crosshair_stretch"))
+            s.stretch = (std::max)(0, (std::min)(200, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "crosshair_jump"))
+            s.jump = (std::max)(0, (std::min)(200, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "crosshair_close"))
+            s.close = (std::max)(0, (std::min)(2000, atoi(v))) / 1000.0f;
     }
     fclose(f);
     bool good = !s.code.empty() && VcReadCode(s.code, s.cross);
     s.on = wanted && good;
     VcTake(s);
-    Log("view: camera kick %d%%, shake %d%%, crosshair %s", (int)(s.kick * 100 + 0.5f), (int)(s.shake * 100 + 0.5f),
-        s.on ? s.code.c_str() : !s.code.empty() && !good ? "the game's (the code can't be read)" : "the game's");
+    Log("view: camera kick %d%%, shake %d%%, crosshair %s, opens %s x%.2f (lines +%.2f, jump %.2f, closes in %.2f s)", (int)(s.kick * 100 + 0.5f), (int)(s.shake * 100 + 0.5f),
+        s.on ? s.code.c_str() : !s.code.empty() && !good ? "the game's (the code can't be read)" : "the game's", s.spread ? "by the spread" : "as its code says", s.amount, s.stretch,
+        s.jump, s.close);
 }
 
 static bool VcWriteFile(const VcSettings& s, bool on)
@@ -97,7 +115,9 @@ static bool VcWriteFile(const VcSettings& s, bool on)
     FILE* f = fopen(fresh.c_str(), "wb");
     if (!f)
         return false;
-    fprintf(f, "kick=%d\r\nshake=%d\r\ncrosshair=%s\r\ncrosshair_on=%d\r\n", (int)(s.kick * 100 + 0.5f), (int)(s.shake * 100 + 0.5f), s.code.c_str(), on ? 1 : 0);
+    auto n = [](float v, int by) { return (int)(v * by + 0.5f); };
+    fprintf(f, "kick=%d\r\nshake=%d\r\ncrosshair=%s\r\ncrosshair_on=%d\r\ncrosshair_moves=%s\r\ncrosshair_amount=%d\r\ncrosshair_stretch=%d\r\ncrosshair_jump=%d\r\ncrosshair_close=%d\r\n",
+            n(s.kick, 100), n(s.shake, 100), s.code.c_str(), on ? 1 : 0, s.spread ? "spread" : "code", n(s.amount, 100), n(s.stretch, 100), n(s.jump, 100), n(s.close, 1000));
     bool ok = !ferror(f);
     fclose(f);
     return ok && MoveFileExA(fresh.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -128,11 +148,11 @@ static DWORD g_vcAimAt = 0;             // when (0: the camera turned all of it)
 static bool g_vcDrawn = false;
 
 static void SafeMpHudFrame();
-static void HookedVcCalcView(float* ref)
+static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
+#include "crosshair_spread.inl"
+
+static void VcTurnCamera(float* ref)
 {
-    FrameRateTick();
-    SafeMpHudFrame(); // mod_pictures.inl
-    g_vcCalcView(ref);
     g_vcAimAt = 0;
     float keep = 1 - Vc().kick;
     int* n = (int*)ref; // ref_params_t: vieworg 0, viewangles 3, health 35, maxclients 43, viewentity 44
@@ -166,6 +186,15 @@ static void HookedVcCalcView(float* ref)
     g_vcAimAt = GetTickCount() | 1;
 }
 
+static void HookedVcCalcView(float* ref)
+{
+    FrameRateTick();
+    SafeMpHudFrame(); // mod_pictures.inl
+    g_vcCalcView(ref);
+    VcTurnCamera(ref);
+    VsView(ref);
+}
+
 // where the shots go on the screen, from its middle
 static void VcAim(int& x, int& y)
 {
@@ -183,6 +212,8 @@ static void VcAim(int& x, int& y)
 static int __fastcall HookedVcDraw(void* hud, void* edx, float time, int weapon)
 {
     g_vcDrawn = false;
+    void* held = *(void**)((char*)hud + 0x1c);
+    VsPicture(held ? *(int*)((char*)held + 0x9c) : 0, Vc().close);
     int got = g_vcDraw(hud, edx, time, weapon);
     CfGauges(VcC<int>(VC_WIDTH), VcC<int>(VC_HEIGHT), (void (*)(int, int, int, int, int, int, int, int))VcC<void*>(VC_FILL_BLEND));
     return got;
@@ -194,8 +225,30 @@ static void VcDrawPart(VcDrawPartFn game, void* hud, void* edx, float gap, int l
     VcAim(x, y);
     int &w = VcC<int>(VC_WIDTH), &h = VcC<int>(VC_HEIGHT);
     const VcSettings& s = Vc();
+    // the game's own opening: what's between its lines, over the least it has had with this weapon in hand
+    static float least = 0;
+    static int of = -1;
+    if (g_vsWeapon != of || gap < least)
+        of = g_vsWeapon, least = gap;
+    static double at = 0;
+    static float open = 0;
+    float k = (float)w / (std::max)(1, *(int*)((char*)hud + 0x6c));
+    if (!g_vcDrawn && (s.on || s.spread)) // (some of the game's shapes are two or three of the functions)
+    {
+        double now = PerfNow(), dt = (std::max)(0.0, (std::min)(0.1, now - at));
+        at = now;
+        // its lines get longer by half of what a shot opened it: 5 and that. (Taken for shorter until 2026-12-24, and "Opens when you
+        // shoot" never opened)
+        float still = s.on ? (std::max)(0.0f, (s.cross.gap + 4) * h / 480) : least,
+              other = !s.on ? gap - least : s.cross.style == 5 ? 2 * length - 10 * k : s.cross.style != 1 && s.cross.style != 4 ? gap - least : 0;
+        bool moves = s.spread || (s.cross.style != 1 && s.cross.style != 4);
+        open = !moves ? 0 : VsOpen(s.spread, s.amount, s.jump, s.close, still, VsPerTan(w), (std::max)(0.0f, other), h, dt);
+    }
     if (!s.on)
     {
+        if (s.spread)
+            gap = least + open, length = (int)(5 * k + open * s.stretch);
+        g_vcDrawn = true;
         // the game's draws at half the width and the height of the screen
         w += 2 * x;
         h += 2 * y;
@@ -204,26 +257,11 @@ static void VcDrawPart(VcDrawPartFn game, void* hud, void* edx, float gap, int l
         h -= 2 * y;
         return;
     }
-    if (g_vcDrawn) // (some of its shapes are two or three of the functions)
+    if (g_vcDrawn)
         return;
     g_vcDrawn = true;
-    // how open it is: the game's own is as open as the weapon is inaccurate, and shorter after a shot (5 less half of what it opened)
-    float open = 0, k = (float)w / (std::max)(1, *(int*)((char*)hud + 0x6c));
-    if (s.cross.style == 5)
-        open = 10 * k - 2 * length;
-    else if (s.cross.style != 1 && s.cross.style != 4)
-    {
-        static float least = 0;
-        static int of = -1;
-        void* wpn = *(void**)((char*)hud + 0x1c);
-        int id = wpn ? *(int*)((char*)wpn + 0x9c) : 0;
-        if (id != of || gap < least)
-            of = id, least = gap;
-        open = gap - least;
-    }
-    open = (std::max)(0.0f, (std::min)(open, h / 4.0f));
     VcRect all[10];
-    int n = VcShape(s.cross, h, open, all);
+    int n = VcShape(s.cross, h, open, open * s.stretch, all);
     auto fill = (void (*)(int, int, int, int, int, int, int, int))VcC<void*>(VC_FILL_BLEND);
     for (int i = 0; i < n; i++)
     {
@@ -286,6 +324,8 @@ static void InstallViewOptions(HMODULE client)
                    VcHook(VC_DRAW_DOT + g_vcClient, dot, sizeof(dot), 10, (void*)HookedVcDot, (void**)&g_vcDrawDot) &&
                    VcHook(VC_DRAW_CIRCLE + g_vcClient, circle, sizeof(circle), 6, (void*)HookedVcCircle, (void**)&g_vcDrawCircle) &&
                    VcHook(VC_DRAW + g_vcClient, draw, sizeof(draw), 6, (void*)HookedVcDraw, (void**)&g_vcDraw);
+    if (drawing)
+        InstallCrosshairSpread();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)
@@ -310,10 +350,17 @@ static bool VcChat(void* player, const std::string& text)
         if (value.empty())
         {
             ChatTell(player, s.code.empty() ? "No crosshair of your own yet. /crosshair <code> puts one on (Counter-Strike's codes work), or make it in the launcher: More > Crosshair and camera."
-                                            : "Your crosshair: " + s.code + (s.on ? "" : " (off)") + ". /crosshair <code> changes it, /crosshair off and /crosshair on.");
+                                            : "Your crosshair: " + s.code + (s.on ? "" : " (off)") + ". /crosshair <code> changes it, /crosshair off and /crosshair on, /crosshair spread opens it as far as the bullets can go.");
             return true;
         }
         VcCross c;
+        if (value == "spread") // on and off
+        {
+            s.spread = !s.spread;
+            bool ok = VcWriteFile(s, s.on);
+            ChatTell(player, !ok ? "Bin\\botassist_view.txt couldn't be written." : s.spread ? "The crosshair opens as far as the weapon's bullets can go." : "The crosshair opens as it did.");
+            return true;
+        }
         bool off = value == "off", on = value == "on";
         if (!off && !on && !VcReadCode(value, c))
         {
