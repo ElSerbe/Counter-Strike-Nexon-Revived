@@ -32,7 +32,9 @@ launcher gets it for you.
    your own PC).
 
 That's it. Updates install by themselves: the launcher checks GitHub when it opens and every hour while it's open,
-and updates the mod and itself when a new version is out (after you close the game, if it's running). The **AUTO**
+and updates the mod and itself when a new version is out (after you close the game, if it's running). When something can't be
+downloaded, **More > Update by hand...** lists what you have and what's missing: its first button opens the download in your
+browser and the second takes the file you downloaded, checks it and puts it in its place. The **AUTO**
 end of the update button turns that on (green, ON) or off (red, OFF); when it's off, the button says **Update**
 and one click does it.
 
@@ -391,6 +393,20 @@ Scenario and Zombie Disaster Zone). On top of that
 - **Dr. A's bags**: holding every clue of a set, the clues become his bag, with one of his items for 30 days.
 - **Any mode**: a 15% chance of a Parts Reward Box for a finished match with a kill (the sources don't list this per
   mode; it's the game's "Game Result Reward", and the chance is in that file).
+
+### Any item, by its number
+
+[**The list of every item of the game**](docs/wiki/Home.md), 3,818 of them, with its ID and name. In the chat of the lobby or of
+a room, `/additem <ID> <amount> <days>` puts one in your inventory (`/additem 14` is the AWP, forever). In a match you host,
+`give <ID>` in the console, after `sv_cheats 1`, puts that weapon in your hands.
+
+### Server plugins and the "Other" modes
+
+In *Create Room*, the last tile of the mode list, **Other**, opens a page with modes made with
+[AMX Mod X](mod/amxx/README.md) plugins: One in the Chamber, Juggernaut, Weapon Roulette, Scouts & Knives, Headhunter,
+Vampire and Explosive Finish. The plugin runs in the host's game, so the players who join don't need anything else. To use plugins of your own in the matches you host, turn on
+**Server plugins (AMX Mod X)** in the launcher, under **More**. Plugins have to be compiled for this game:
+[ask for the ones you'd like](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/314).
 
 ### Gift codes
 
