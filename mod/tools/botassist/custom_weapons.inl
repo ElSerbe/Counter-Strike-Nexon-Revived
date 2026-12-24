@@ -371,6 +371,7 @@ static void CpKnifeRead(const Jv& w, CwDef& d);
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check);
 static float CpKnifePower(void* e, const CwDef& d);
 static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a);
+static void CpKnifeSpent(void* e, const CwDef& d, const CwAttack& a);
 static void CpKnifeEffect(void* e, const CwDef& d, const CwAttack& a);
 static float CpKnifeAngle(void* e, const CwDef& d, const CwAttack& a);
 static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, unsigned char* p, float now);
@@ -1046,7 +1047,7 @@ static bool CwHitArea(void* e, const CwDef& d, const CwAttack& a, float damage)
     return any;
 }
 
-static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
+static void CwCut(void* e, const CwDef& d, const CwAttack& a, float damage)
 {
     damage *= CpKnifePower(e, d);
     CpKnifeEffect(e, d, a);
@@ -1095,6 +1096,12 @@ static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
             hitWall = true;
     }
     CwSound(e, hitWall && !a.hitWall.empty() ? a.hitWall : a.miss);
+}
+
+static void CwHit(void* e, const CwDef& d, const CwAttack& a, float damage)
+{
+    CwCut(e, d, a, damage);
+    CpKnifeSpent(e, d, a);
 }
 
 // (a plain knife somebody buys takes the mod's off, mod_items.inl; not this one, which is bought for it. It did: a mod's knife

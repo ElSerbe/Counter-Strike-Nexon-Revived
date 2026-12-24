@@ -180,7 +180,13 @@ static void CfLaterFrame(float now)
         }
         g_cfLater.erase(g_cfLater.begin() + k);
         if (!gone)
+        {
             CsFire(l.who, l.shot, Eye(l.who), SfAim(l.who), false);
+            static int told = 0;
+            if (IsHuman(l.who) && told++ < 30)
+                Log("custom effects: '%s' lets go a shot of %.2f s of wait: radius %.0f, its picture %s (%d, %d frames)", String(F<int>(Vars(l.who), EV_NETNAME)), l.shot->wait,
+                    l.shot->radius, l.shot->blast.c_str(), l.shot->blastSprite, l.shot->blastFrames);
+        }
     }
 }
 

@@ -466,18 +466,27 @@ static float CpKnifePower(void* e, const CwDef& d)
     return i ? 1 + CpKnifeStage(d, g_cw[i]) * (d.powerDamage - 1) : 1.0f;
 }
 
-// a cut reached somebody: the left button's make it stronger, the right one's spend it
+// a cut of the left button reached somebody: stronger
 static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a)
 {
     int i = CwIndex(e);
-    if (!i || d.powerHits <= 0)
+    if (!i || d.powerHits <= 0 || &a == &d.secondary)
         return;
     CwPlayer& s = g_cw[i];
     int before = CpKnifeStage(d, s);
-    s.power = &a == &d.secondary ? 0 : (std::min)(s.power + 1, d.powerHits * d.powerStages);
+    s.power = (std::min)(s.power + 1, d.powerHits * d.powerStages);
     s.powerAt = Now() + d.powerSeconds;
     if (CpKnifeStage(d, s) > before)
         ShPrint(e, (d.name + ": power " + std::to_string(before + 1)).c_str());
+}
+
+// the right button's last cut has been given: it lets the power out, whoever it reached. (Only when it reached somebody until
+// 2026-12-24: the user saw the bar stay full)
+static void CpKnifeSpent(void* e, const CwDef& d, const CwAttack& a)
+{
+    int i = CwIndex(e);
+    if (i && &a == &d.secondary && !g_cw[i].pending)
+        g_cw[i].power = 0;
 }
 
 // "barrier": below that much health, points of its own ("percent" of the most health) that are hurt before the health is: once a

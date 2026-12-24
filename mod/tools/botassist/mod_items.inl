@@ -504,6 +504,35 @@ static int __fastcall HookedMiGrenadeFor(void* mgr, void* edx, int item, int wha
     return g_miGrenadeFor(mgr, edx, MiGrenadeBase(item), what);
 }
 
+// A click on an entry of the buy menu is a name, "item_31042", and the game's table of names has one item for each weapon: of all
+// those that are the same weapon in a match, one ("item_161" for the knife). For any other the menu found nothing and the click
+// did nothing, or it bought the plain knife: the Viper Fang couldn't be bought, nor put in a set (the user, 2026-12-24)
+typedef bool(__fastcall* MiNamedFn)(void* mgr, void* edx, const char* name, int* category, int* weapon, const char** icon, int* price, int* item);
+static MiNamedFn g_miNamed = nullptr;
+static bool __fastcall HookedMiNamed(void* mgr, void* edx, const char* name, int* category, int* weapon, const char** icon, int* price, int* item)
+{
+    bool there = g_miNamed(mgr, edx, name, category, weapon, icon, price, item);
+    int asked = name && !strncmp(name, "item_", 5) ? atoi(name + 5) : 0;
+    const MiItem* m = asked > 0 ? MiFind(asked) : nullptr;
+    if (!m || (m->kind != "knife" && m->kind != "gun"))
+        return there;
+    if (!there && m->base > 0)
+    {
+        char base[24];
+        snprintf(base, sizeof(base), "item_%d", m->base);
+        there = g_miNamed(mgr, edx, base, category, weapon, icon, price, item);
+    }
+    static int told = 0;
+    if (told++ < 20)
+        Log("mod items: the buy menu's '%s' is the %s: %s (weapon %d, the game's own answer: item %d)", name, m->title.c_str(), there ? "found" : "not found",
+            there && weapon ? *weapon : 0, there && item ? *item : 0);
+    if (there && item)
+        *item = asked;
+    if (there && price && MiPriceOf(asked) > 0)
+        *price = MiPriceOf(asked);
+    return there;
+}
+
 static bool MiSlot(int at, DWORD was, void* now, void** old, DWORD delta, DWORD table = 0x02bfc9f8) // one of the buy menu's functions
 {
     void** slot = (void**)(table + at + delta);
@@ -527,6 +556,8 @@ static void MiHookMenu() // Watcher thread, before the login: the sets come with
     DWORD delta = (DWORD)hw - HW_BASE;
     if (!hw || !MiSlot(0xd4, 0x025426e0, (void*)HookedMiState, (void**)&g_miItemState, delta))
         Log("mod items: hw.dll's buy menu isn't the expected one: pets may be greyed there");
+    if (!hw || !MiSlot(0xc0, 0x02541c80, (void*)HookedMiNamed, (void**)&g_miNamed, delta))
+        Log("mod items: hw.dll's buy menu isn't the expected one: the mods' knives and grenades can't be bought there");
     if (!hw || !MiSlot(0x110, 0x025419b0, (void*)HookedMiMeleeWeapon, (void**)&g_miMeleeWeapon, delta) ||
         !MiSlot(0x118, 0x02541af0, (void*)HookedMiMeleeRow, (void**)&g_miMeleeRow, delta))
         Log("mod items: hw.dll's buy menu isn't the expected one: the mods' knives aren't in its lists");
