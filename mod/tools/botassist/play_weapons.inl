@@ -132,7 +132,7 @@ static void PwOnDamage(void* victimPev, void* inflictor, void* attacker, float r
         d.kills++;
 }
 
-static bool PwOn() { return g_prFile != nullptr; }
+static bool PwOn() { return g_prOpen; }
 static void SafePwOnDamage(void* victimPev, void* inflictor, void* attacker, float raw, float bal, float before)
 {
     __try

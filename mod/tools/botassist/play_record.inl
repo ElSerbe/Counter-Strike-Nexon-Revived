@@ -39,7 +39,21 @@
 //                      weapon (changed to), map end
 // Other people in the room stay out of the lists (they never agreed): only "playerN" as the name in an event.
 // The file is closed on a map change, at 60 MB, and when the game ends. The launcher zips them after the session.
-static FILE* g_prFile = nullptr;
+//
+// A thread of its own writes it, and reads the option. The disk can take a second to answer (an external one waking up, an
+// antivirus looking on) and the game stood still meanwhile: 7 of the 8 hitches of ours in the log were this (240-1140 ms).
+struct PrPiece
+{
+    std::string path, text;
+    bool last;
+};
+static SRWLOCK g_prLock = SRWLOCK_INIT;
+static std::vector<PrPiece> g_prQueue; // what the thread has to write (g_prLock)
+static size_t g_prWaiting = 0;         // its size (g_prLock)
+static HANDLE g_prWake = nullptr;
+static volatile LONG g_prWanted = 0, g_prFailed = 0; // the option; the file couldn't be written
+static bool g_prOpen = false;                        // recording now
+static std::string g_prPath, g_prText;               // its file, and what hasn't been handed over yet (whole lines)
 static std::string g_prMap;
 static long g_prBytes = 0;
 static bool g_prEnabled = false;
@@ -49,14 +63,78 @@ static const int PR_EV_BUTTON = 0x1a4, PR_EV_DMG_INFLICTOR = 0x1b0, PR_EV_OWNER 
 
 static void PrWrite(const char* fmt, ...)
 {
-    if (!g_prFile)
+    if (!g_prOpen)
         return;
-    va_list ap;
+    va_list ap, again;
     va_start(ap, fmt);
-    int n = vfprintf(g_prFile, fmt, ap);
+    va_copy(again, ap);
+    int n = _vscprintf(fmt, ap);
     va_end(ap);
     if (n > 0)
+    {
+        size_t at = g_prText.size();
+        g_prText.resize(at + n + 1); // (and the 0 vsnprintf ends with)
+        vsnprintf(&g_prText[at], n + 1, fmt, again);
+        g_prText.resize(at + n);
         g_prBytes += n;
+    }
+    va_end(again);
+}
+
+static DWORD WINAPI PrThread(void*)
+{
+    std::string ini = std::string(g_dir) + "botassist.ini", path;
+    FILE* f = nullptr;
+    for (;;)
+    {
+        g_prWanted = GetPrivateProfileIntA("PlayData", "Enabled", 0, ini.c_str()) != 0;
+        WaitForSingleObject(g_prWake, 5000);
+        std::vector<PrPiece> todo;
+        AcquireSRWLockExclusive(&g_prLock);
+        todo.swap(g_prQueue);
+        g_prWaiting = 0;
+        ReleaseSRWLockExclusive(&g_prLock);
+        for (auto& p : todo)
+        {
+            if (p.path != path)
+            {
+                if (f)
+                    fclose(f);
+                path = p.path;
+                CreateDirectoryA((std::string(g_dir) + "botassist_playdata").c_str(), nullptr);
+                f = fopen(path.c_str(), "a");
+                if (!f)
+                {
+                    Log("play record: can't write %s", path.c_str());
+                    g_prFailed = 1;
+                }
+            }
+            if (f)
+                fwrite(p.text.data(), 1, p.text.size(), f);
+            if (f && p.last)
+            {
+                fclose(f);
+                f = nullptr;
+            }
+        }
+        if (f)
+            fflush(f);
+    }
+}
+
+// what has been noted goes to the thread
+static void PrHandOver(bool last)
+{
+    AcquireSRWLockExclusive(&g_prLock);
+    if (g_prWaiting < 4 * 1024 * 1024 || last) // (a disk that doesn't answer at all: the game's memory comes first)
+    {
+        g_prWaiting += g_prText.size();
+        g_prQueue.push_back({ g_prPath, std::string(), last });
+        g_prQueue.back().text.swap(g_prText);
+    }
+    ReleaseSRWLockExclusive(&g_prLock);
+    g_prText.clear();
+    SetEvent(g_prWake);
 }
 
 static void PwFlush(); // play_weapons.inl: the weapons' use and damage
@@ -65,12 +143,12 @@ static void PwFrame(float now, const std::vector<void*>& players);
 
 static void PrClose(const char* why)
 {
-    if (!g_prFile)
+    if (!g_prOpen)
         return;
     PwFlush();
     PrWrite("{\"k\":\"e\",\"t\":%.2f,\"ev\":\"end\",\"why\":\"%s\"}\n", Now(), why);
-    fclose(g_prFile);
-    g_prFile = nullptr;
+    PrHandOver(true);
+    g_prOpen = false;
     Log("play record: closed (%s, %ld KB)", why, g_prBytes / 1024);
 }
 
@@ -119,19 +197,15 @@ static void PrOpen()
 {
     char dir[MAX_PATH];
     snprintf(dir, sizeof(dir), "%sbotassist_playdata", g_dir);
-    CreateDirectoryA(dir, nullptr);
     SYSTEMTIME t;
     GetLocalTime(&t);
     char path[MAX_PATH];
     snprintf(path, sizeof(path), "%s\\play_%04d%02d%02d_%02d%02d%02d_%s.jsonl", dir, t.wYear, t.wMonth, t.wDay, t.wHour,
              t.wMinute, t.wSecond, g_prMap.c_str());
-    g_prFile = fopen(path, "w");
+    g_prPath = path;
+    g_prText.clear();
+    g_prOpen = true;
     g_prBytes = 0;
-    if (!g_prFile)
-    {
-        Log("play record: can't write %s", path);
-        return;
-    }
     PrWrite("{\"k\":\"start\",\"v\":3,\"map\":\"%s\",\"mode\":%d,\"date\":\"%04d-%02d-%02d %02d:%02d:%02d\",\"t\":%.2f}\n",
             g_prMap.c_str(), GameMode(), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, Now());
     Log("play record: recording the player's play to botassist_playdata (map %s)", g_prMap.c_str());
@@ -223,18 +297,27 @@ static void PlayRecFrame()
     if (now < g_prCheckAt || now - g_prCheckAt > 5.0f)
     {
         g_prCheckAt = now;
-        char ini[MAX_PATH];
-        snprintf(ini, sizeof(ini), "%sbotassist.ini", g_dir);
-        bool on = GetPrivateProfileIntA("PlayData", "Enabled", 0, ini) != 0;
+        if (!g_prWake)
+        {
+            g_prWake = CreateEventA(nullptr, FALSE, FALSE, nullptr);
+            if (HANDLE t = g_prWake ? CreateThread(nullptr, 0, PrThread, nullptr, 0, nullptr) : nullptr)
+                CloseHandle(t);
+        }
+        bool on = g_prWanted != 0;
         if (on != g_prEnabled)
             Log("play record: %s (botassist.ini [PlayData])", on ? "on" : "off");
         g_prEnabled = on;
         if (!on)
             PrClose("turned off");
     }
+    if (InterlockedExchange(&g_prFailed, 0))
+    {
+        g_prOpen = g_prEnabled = false; // (tried again in 5 s)
+        g_prText.clear();
+    }
     if (!g_prEnabled || g_nav.map.empty())
         return;
-    if (g_prFile && (g_nav.map != g_prMap || g_prBytes > 60 * 1024 * 1024))
+    if (g_prOpen && (g_nav.map != g_prMap || g_prBytes > 60 * 1024 * 1024))
         PrClose(g_nav.map != g_prMap ? "map change" : "60 MB");
 
     static float nextRow = 0, nextList = 0, nextBots = 0;
@@ -275,7 +358,7 @@ static void PlayRecFrame()
             me = p;
     if (!me)
         return;
-    if (!g_prFile)
+    if (!g_prOpen)
     {
         g_prMap = g_nav.map;
         PrOpen();
@@ -286,11 +369,6 @@ static void PlayRecFrame()
         wasAlive = false;
         lastClip = -1;
         lastWeapon.clear();
-        if (!g_prFile)
-        {
-            g_prEnabled = false; // (tried again in 5 s)
-            return;
-        }
         int people = 0, bots = 0;
         for (void* p : players)
             (PrPerson(p) ? people : bots)++;
@@ -596,7 +674,7 @@ static void PlayRecFrame()
     static float flushAt = 0;
     if (now >= flushAt || now < flushAt - 10.0f)
     {
-        fflush(g_prFile);
+        PrHandOver(false);
         flushAt = now + 2.0f;
     }
 }
