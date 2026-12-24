@@ -61,6 +61,7 @@ A picture made with any other program works the same. These are the settings, in
 
 - A bigger picture with the same shape is best: the launcher makes it smaller.
 - `hudIcon` and `killIcon` need a transparent background (`.png`), or a plain one. The game draws them in one colour, so the launcher takes the colours out and adds the lit version of the weapon in hand.
+- **The hands aren't in a weapon's pictures.** The launcher tells them apart by the bones of the fingers and the names of the textures. If a model still shows some, double-click them in **Take pictures...**, or choose what's seen in **Its parts...**; with **Without hands** off, they are in the picture. What you take off is written down as `"pictureHide": ["glove.bmp", "skin.bmp#2"]` (a texture of the model, or one piece of it), and the pictures the launcher takes by itself follow it too. `[]` shows everything. It changes only the pictures.
 - `"hudText"`: the word under the weapon in the match, up to 17 letters. Without it, PRIMARY, SECONDARY, MELEE or GRENADE.
 - In somebody else's match, other players see the pictures of the weapons whose `playerModel` is the mod's own.
 

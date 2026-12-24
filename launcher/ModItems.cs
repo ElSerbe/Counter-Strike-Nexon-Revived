@@ -78,6 +78,7 @@ namespace CsnzLauncher
             public Mod Mod;
             public string Icon;      // the mod's own picture of it
             public string HudIcon, KillIcon, HudText = "", ClassPicture, Portrait; // and in the match (ModPictures.cs)
+            public List<string> PictureHide; // parts of its model that aren't in the pictures taken of it; null: the hands
             public Bitmap Flat;      // a weapon from its side, made from its model
             public List<string> Faces = new List<string>(); // the names a character's pictures go by in the match
             public readonly string[] AmmoIcons = new string[2]; // of its bullets and of its second ammunition (ModSprites.cs)
@@ -205,6 +206,7 @@ namespace CsnzLauncher
                     it.KillIcon = PictureFile(m, Str(d, "id", 60), Str(d, "killIcon", 160), log);
                     it.HudText = Clean(Str(d, "hudText", 17));
                     it.OwnHands = OwnHands(Str(d, "hands", 10));
+                    it.PictureHide = PictureHide(d);
                     Add(m, d, it);
                 }
                 foreach (var d in Entries(m, "characters"))
@@ -248,7 +250,7 @@ namespace CsnzLauncher
                 }
                 foreach (var d in Entries(m, "paints"))
                 {
-                    var i = new ItemInfo { Kind = "paint", Base = PaintItem, Weapon = PaintedWeapon(d, rows) };
+                    var i = new ItemInfo { Kind = "paint", Base = PaintItem, Weapon = PaintedWeapon(d, rows), PictureHide = PictureHide(d) };
                     if (i.Weapon == 0)
                     {
                         log("Mod " + m.Name + ": the paint " + Str(d, "id", 60) + " doesn't say which weapon of the game it's for (\"weapon\": \"ak47\").");
@@ -434,6 +436,8 @@ namespace CsnzLauncher
         internal static int CarrierLength(string carrier) => CarrierItems.TryGetValue(carrier, out int item) && CarrierLengths.TryGetValue(item, out int n) ? n : carrier.Length == 0 || CarrierItems.ContainsKey(carrier) ? 10 : 36;
         static readonly int[] OnTheLeft = { 9, 10, 11, 12, 13, 20, 16, 19 }, OnTheThigh = { 3, 6, 2, 4, 5, 1 }; // where the lobby's character has each carrier
 
+        static List<string> PictureHide(Dictionary<string, object> d) => d.TryGetValue("pictureHide", out var v) && v is System.Collections.IList l ? l.OfType<string>().Take(200).ToList() : null;
+
         static void Models(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
         {
             byte[] Bytes(string name) => files.TryGetValue(name, out var f) ? f.Bytes ?? File.ReadAllBytes(f.Source) : null;
@@ -446,18 +450,24 @@ namespace CsnzLauncher
                 {
                     bool paint = i.Kind == "paint", gun = paint ? !Regex.IsMatch(rows[i.Weapon][4], "^(6|11)$") : i.Kind == "gun" && i.Base != 31 && !GameBlade(rows[i.Base]) && !GameGrenade(rows[i.Base]);
                     string id = paint ? "paint_" + i.Id : i.Id, hands = "models/csnzmods/p_" + id + ".mdl", world = "models/csnzmods/w_" + id + ".mdl";
-                    var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), WeaponLength(i, rows));
+                    var m = new GunModel(Bytes(i.View), Bytes(Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)), WeaponLength(i, rows), true);
                     var mine = new Dictionary<string, byte[]>();
-                    if (i.Player.Length == 0)
+                    if (i.Player.Length == 0 && !m.Claws)
                         mine[hands] = m.Player(gun);
-                    if (!paint || i.World.Length == 0)
+                    if ((!paint || i.World.Length == 0) && !m.Claws)
                         mine[world] = m.World(gun);
-                    if (gun && !paint)
+                    if (gun && !paint && !m.Claws)
                         mine["models/shop/s_weapon/s_" + i.Res + ".mdl"] = m.Shop(OnTheLeft.Contains(i.Base) || (rows[i.Base][4] == "3") ? "Bip01 L Hand" : OnTheThigh.Contains(i.Base) || rows[i.Base][4] == "1" ? "Bip01 R Thigh" : "Bip01 R Hand");
+                    if (i.PictureHide != null)
+                        m.Show(i.PictureHide);
                     if (i.Icon == null)
                         i.Drawn = m.Picture(i.Base == 31 && !paint ? 62 : 235, 81, gun, i.Base == 31 && !paint);
                     if (!paint && i.HudIcon == null)
                         i.Flat = m.Picture(3 * StripW, 3 * StripH, gun, i.Base == 31 || GameGrenade(rows[i.Base]), false);
+                    if (m.Claws) // (it has its pictures; nothing else can be made of it)
+                        throw new Exception("only hands were found in it");
+                    if (i.PictureHide != null)
+                        m.Show(null);
                     var held = i.OwnHands || hold == null ? null : Held(i, hold, Bytes, log);
                     mine[i.View] = m.View(held?.Model) ?? held?.Model; // (last: it moves the model to its shot)
                     mine[Regex.Replace(i.View, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase)] = held?.Textures;

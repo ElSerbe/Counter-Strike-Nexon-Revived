@@ -21,6 +21,28 @@ namespace CsnzLauncher
         public StudioModel.Texture Back;                         // a picture behind
         public readonly List<(StudioModel Model, float[][] World, float Alpha)> Models = new List<(StudioModel, float[][], float)>();
         public readonly List<(double[] From, double[] To, Color Color, float Width)> Lines = new List<(double[], double[], Color, float)>();
+
+        // the axes of what's seen: ahead, to the right and up
+        public (double[] Ahead, double[] Right, double[] Up) Axes()
+        {
+            double[] ahead = GlView.Unit(GlView.Less(Look, Eye)), right = GlView.Unit(GlView.Cross(ahead, new double[] { 0, 0, 1 })), up = GlView.Cross(right, ahead);
+            if (Roll != 0)
+            {
+                double c = Math.Cos(Roll * Math.PI / 180), n = Math.Sin(Roll * Math.PI / 180);
+                var side = right;
+                right = GlView.More(new[] { right[0] * c, right[1] * c, right[2] * c }, up, n);
+                up = GlView.More(new[] { up[0] * c, up[1] * c, up[2] * c }, side, -n);
+            }
+            return (ahead, right, up);
+        }
+
+        // the way from the eye through a point of the window, of w x h
+        public double[] Way(double x, double y, double w, double h)
+        {
+            var (ahead, right, up) = Axes();
+            double f = 1 / Math.Tan(Fov * Math.PI / 360);
+            return GlView.More(GlView.More(ahead, right, (2 * x / w - 1 - ShiftX) * w / h / f * (Mirror ? -1 : 1)), up, (1 - 2 * y / h - ShiftY) / f);
+        }
     }
 
     sealed class GlView : Control
@@ -146,14 +168,7 @@ namespace CsnzLauncher
             double f = 1 / Math.Tan(s.Fov * Math.PI / 360);
             glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, -s.ShiftX, -s.ShiftY, (Far + Near) / (Near - Far), -1, 0, 0, 2 * Far * Near / (Near - Far), 0 });
             glMatrixMode(0x1700);
-            double[] ahead = Unit(Less(s.Look, s.Eye)), right = Unit(Cross(ahead, new double[] { 0, 0, 1 })), up = Cross(right, ahead);
-            if (s.Roll != 0)
-            {
-                double c = Math.Cos(s.Roll * Math.PI / 180), n = Math.Sin(s.Roll * Math.PI / 180);
-                var side = right;
-                right = More(new[] { right[0] * c, right[1] * c, right[2] * c }, up, n);
-                up = More(new[] { up[0] * c, up[1] * c, up[2] * c }, side, -n);
-            }
+            var (ahead, right, up) = s.Axes();
             glLoadMatrixd(new[]
             {
                 right[0], up[0], -ahead[0], 0, right[1], up[1], -ahead[1], 0, right[2], up[2], -ahead[2], 0, -Dot(right, s.Eye), -Dot(up, s.Eye), Dot(ahead, s.Eye), 1,

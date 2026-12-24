@@ -574,7 +574,7 @@ namespace CsnzLauncher
                 var c = Scene().Carrier;
                 bool small = e.Group == "weapons" ? c == "hegrenade" || c == "grenade" : e.Group == "pets" && (S("item").Equals("equipment", StringComparison.OrdinalIgnoreCase) || S("item") == "" && doc.Find(P(new object[] { "shot" })) != null);
                 bool terrorist = S("team") != "" ? S("team").StartsWith("t", StringComparison.OrdinalIgnoreCase) : e.Group == "characters" && Classes().Any(k => k.Item1.Equals(S("class"), StringComparison.OrdinalIgnoreCase) && k.Item2.EndsWith("(T)"));
-                using (var f = new ModPhotoForm(game, mod, e.Group, Scene, small, terrorist, key => doc.Value(P(new object[] { key })), (key, file) => doc.Set(MiniJson.Serialize(file), P(new object[] { key }))))
+                using (var f = new ModPhotoForm(game, mod, e.Group, Scene, small, terrorist, key => doc.Value(P(new object[] { key })), (key, now) => { if (now == null) doc.Remove(P(new object[] { key })); else doc.Set(MiniJson.Serialize(now), P(new object[] { key })); }))
                     f.ShowDialog(this);
                 Again();
             };

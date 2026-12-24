@@ -47,6 +47,9 @@ namespace CsnzLauncher
         public List<(string Name, int Sequence, int Move)> Animations;
         readonly string game;
         readonly bool stands, gun;
+        readonly GunModel own; // of a weapon: its hands and its other parts can be taken off
+        readonly Bitmap paint;
+        readonly Mods.Mod mod;
         double[] middle = new double[3], size = { 1, 1, 1 };
 
         public bool Person => Scene.Group == "characters";
@@ -56,6 +59,7 @@ namespace CsnzLauncher
         public PhotoSubject(string game, Mods.Mod mod, ModScene scene)
         {
             this.game = game;
+            this.mod = mod;
             Scene = scene;
             var file = scene.Files[0];
             if (Weapon)
@@ -67,10 +71,14 @@ namespace CsnzLauncher
                     file = "models/v_" + (scene.Carrier == "mp5navy" ? "mp5" : scene.Carrier == "grenade" ? "hegrenade" : scene.Carrier == "" ? "knife" : scene.Carrier) + ".mdl";
                 ModModelFiles.Fetch(game, mod, new[] { file });
                 var b = ModModelFiles.Bytes(mod, file) ?? throw new Exception(Lang.F("{0} isn't in the mod nor in the game.", file));
-                scene.Main = ModModelFiles.Whole(game, mod, new StudioModel(new GunModel(b, ModModelFiles.Textures(mod, file), Mods.CarrierLength(scene.Carrier)).Alone(gun, stands), null));
-                if (scene.Paint.Length > 0 && ModModelFiles.Own(mod, scene.Paint) is string paint)
-                    scene.Main.Paint(Mods.PaintPicture(paint));
+                own = new GunModel(b, ModModelFiles.Textures(mod, file), Mods.CarrierLength(scene.Carrier), true);
+                if (scene.Paint.Length > 0 && ModModelFiles.Own(mod, scene.Paint) is string on)
+                    paint = Mods.PaintPicture(on);
                 Animations = new List<(string, int, int)> { ("idle", 0, -1) };
+                Parts = own.Looks();
+                Hands = Parts.Where(p => p.Hands.Count > 0).SelectMany(p => p.Hands.Count == p.Pieces ? new[] { p.Name } : p.Hands.Select(n => p.Name + "#" + n)).ToList();
+                Weigh();
+                return;
             }
             else
             {
@@ -95,6 +103,34 @@ namespace CsnzLauncher
                 middle[k] = (lo[k] + hi[k]) / 2.0;
                 size[k] = Math.Max(0.1, hi[k] - lo[k]);
             }
+        }
+
+        // ---- a weapon's parts: its textures, and the ones that are hands, as mod.json's "pictureHide" has them
+        public readonly List<GunModel.Look> Parts = new List<GunModel.Look>();
+        public readonly List<string> Hands = new List<string>();
+
+        // null: without its hands. false: there would be nothing left, and it's as it was
+        public bool Hide(ICollection<string> names)
+        {
+            if (own == null || !own.Show(names))
+                return false;
+            Weigh();
+            return true;
+        }
+
+        void Weigh()
+        {
+            Scene.Main = ModModelFiles.Whole(game, mod, new StudioModel(own.Alone(gun, stands), null));
+            if (paint != null)
+                Scene.Main.Paint(new Bitmap(paint));
+            size = own.Extent.Select(x => Math.Max(0.1, x)).ToArray();
+        }
+
+        // the part of a weapon at a point of its picture, w x h: "skin.bmp#2"
+        public string Touched(PhotoKind k, PhotoPose p, double x, double y, double w, double h)
+        {
+            var s = Frame(k, p);
+            return own?.Touched(s.Eye, s.Way(x, y, w, h));
         }
 
         public void Hold(string gun)

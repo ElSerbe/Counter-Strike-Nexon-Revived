@@ -18,14 +18,19 @@ namespace CsnzLauncher
     {
         sealed class Bone { public string Name; public int Parent; public float[] Value = new float[6], Scale = new float[6]; public double[] World; }
         sealed class Texture { public string Name; public int Flags, W, H; public byte[] Data, Palette, Rgb; } // Rgb: a paint's picture over it
-        sealed class Mesh { public int Texture; public List<int[]> Runs = new List<int[]>(); } // a run: its length (a fan's is negative), then vertex, normal, s, t
+        sealed class Mesh { public int Texture, At; public List<int[]> Runs = new List<int[]>(); } // a run: its length (a fan's is negative), then vertex, normal, s, t
         sealed class Part { public double[][] V, N; public byte[] Vb; public List<Mesh> Meshes = new List<Mesh>(); }
         sealed class ShopPlace { public double[] Rest, Move; public double[][] Turn; }
 
         readonly byte[] b, tex;
         readonly List<Bone> bones = new List<Bone>();
         readonly List<Texture> textures = new List<Texture>();
-        readonly List<Part> parts = new List<Part>();
+        readonly List<Part> parts = new List<Part>(), all = new List<Part>(); // what's shown of it; everything, as the file has it
+        readonly Dictionary<int[], int> pieces = new Dictionary<int[], int>(); // each run's: the pieces of a texture aren't joined, from 1
+        readonly HashSet<int[]> hands = new HashSet<int[]>(), away = new HashSet<int[]>(); // left out: the arms; what waits far from it
+        int[] joints;          // which bone of the arms is each one (HandRig.Part), null when they aren't known
+        readonly double length;
+        public bool Claws { get; private set; } // it's nothing but hands
         double[][] shown;      // every corner of the weapon's triangles, without the hands
         double[] hand;         // the right hand's matrix, null when its skeleton isn't the usual one
         double scale = 1;      // of the view model against the game's other models
@@ -37,9 +42,11 @@ namespace CsnzLauncher
         static byte[] Cut(byte[] from, int at, int n) { var r = new byte[n]; Buffer.BlockCopy(from, at, r, 0, n); return r; }
 
         // "file": the v_ model; "with": the file of its textures, when they're apart (v_...T.mdl); length: the carrier's, in the game's units
-        public GunModel(byte[] file, byte[] with, double length)
+        // whole: when nothing but hands is found in it (a zombie's claws), it's all of it
+        public GunModel(byte[] file, byte[] with, double length, bool whole = false)
         {
             b = file;
+            this.length = length;
             if (b.Length < 244 || Text(b, 0, 4) != "IDST" || I(4) != 10)
                 throw new Exception("not a model of Counter-Strike 1.6");
             tex = I(180) == 0 && with != null && with.Length > 244 && Text(with, 0, 4) == "IDST" ? with : b;
@@ -63,8 +70,8 @@ namespace CsnzLauncher
                 textures.Add(new Texture { Name = Text(tex, o, 64), Flags = T(o + 64), W = w, H = h, Data = Cut(tex, d, w * h), Palette = Cut(tex, d + w * h, 768) });
             }
             Pose(Sequence(false, out int frame), frame);
-            Read();
-            Measure(length);
+            Read(whole);
+            Measure();
         }
 
         // the sequence that shoots (and the frame of its flash; -1: none), or the one that does nothing
@@ -178,12 +185,32 @@ namespace CsnzLauncher
         static readonly Regex HandTexture = new Regex(@"hand(?!le|guard)|glove|finger|sleeve|view_skin|^skin\d*$|\barms?\b|^battery$", RegexOptions.IgnoreCase);
 
         // (a few have the weapon on the bones of the hands too: then only the names tell)
-        void Read()
+        void Read(bool whole = false)
         {
+            Load();
             var arms = Arms();
-            if (!(arms != null && Read(true, arms)) && !Read(true, null) && !Read(false, null))
+            if ((arms != null && Read(true, arms)) || Read(true, null) || Read(false, null))
+                return;
+            hands.Clear();
+            Claws = true;
+            if (!whole || !Only(run => true))
                 throw new Exception("only hands were found in it");
         }
+
+        // these of its runs, without what's far from them. false: there's next to nothing
+        bool Only(Func<int[], bool> which)
+        {
+            These(Some(which));
+            Together();
+            These(parts.ToList());
+            return shown.Length >= 12;
+        }
+
+        List<Part> Some(Func<int[], bool> which) => all.Select(p => new Part
+        {
+            V = p.V, N = p.N, Vb = p.Vb,
+            Meshes = p.Meshes.Select(m => new Mesh { Texture = m.Texture, At = m.At, Runs = m.Runs.Where(which).ToList() }).Where(m => m.Runs.Count > 0).ToList(),
+        }).Where(p => p.Meshes.Count > 0).ToList();
 
         // the arms as the ones of the first person are told apart (HandSwap.cs): by the fingers of any skeleton, whatever its bones and
         // textures are called. With the names alone, some weapons had arms on the ground and in others' hands (#311)
@@ -191,10 +218,12 @@ namespace CsnzLauncher
         {
             try
             {
+                joints = null;
                 var m = new StudioModel(b, name => name == "T" && tex != b ? tex : null);
                 var rig = HandRig.Of(m);
                 if (rig == null)
                     return null;
+                joints = rig.Part;
                 var r = new HandSwap.Raw(m);
                 var found = HandSwap.ArmsOf(r, rig);
                 return found.Count == 0 ? null : new HashSet<(int, int)>(r.Parts.SelectMany((p, i) => p.Models[0].Meshes.Select((x, k) => (x, i, k))).Where(x => found.Contains(x.x)).Select(x => (x.i, x.k)));
@@ -204,8 +233,35 @@ namespace CsnzLauncher
 
         bool Read(bool byBones, HashSet<(int, int)> arms)
         {
-            parts.Clear();
+            hands.Clear();
             var bone = arms != null ? ArmBone : HandBone;
+            for (int i = 0; i < all.Count; i++)
+                foreach (var mesh in all[i].Meshes)
+                {
+                    var on = mesh.Runs.SelectMany(run => Corners(run).Select(j => (int)all[i].Vb[run[j]])).ToList();
+                    if ((byBones && on.Count(v => bone.IsMatch(bones[v].Name)) * 2 > on.Count) || (arms != null && arms.Contains((i, mesh.At))) || IsHand(textures[mesh.Texture].Name))
+                        hands.UnionWith(mesh.Runs);
+                    else if (byBones && joints != null)
+                        hands.UnionWith(Fingers(all[i], mesh));
+                }
+            return Only(run => !hands.Contains(run));
+        }
+
+        // the arms of a mesh that has the weapon too, on one texture: the pieces that bend with the fingers, and then the sleeves
+        IEnumerable<int[]> Fingers(Part p, Mesh mesh)
+        {
+            var on = mesh.Runs.GroupBy(run => pieces[run]).Select(g =>
+            {
+                var of = g.SelectMany(run => Corners(run).Select(j => joints[p.Vb[run[j]]])).ToList();
+                return (Runs: g.ToList(), Hand: of.Where(j => j % 100 >= 10).Distinct().Count() >= 4 && of.Count(j => j >= 0) > of.Count * 0.9, Sleeve: of.All(j => j >= 0 && j % 100 == 0));
+            }).ToList();
+            return on.Any(x => x.Hand) ? on.Where(x => x.Hand || x.Sleeve).SelectMany(x => x.Runs) : new int[0][];
+        }
+
+        void Load()
+        {
+            all.Clear();
+            pieces.Clear();
             int T(int at) => BitConverter.ToInt32(tex, at);
             for (int i = 0; i < I(204); i++)
             {
@@ -223,94 +279,186 @@ namespace CsnzLauncher
                 }
                 for (int k = 0; k < I(m + 72); k++)
                 {
-                    int q = I(m + 76) + 20 * k, at = I(q + 4), hands = 0, count = 0;
-                    var mesh = new Mesh { Texture = BitConverter.ToInt16(tex, T(200) + 2 * I(q + 8)) };
-                    for (; ; )
+                    int q = I(m + 76) + 20 * k, at = I(q + 4);
+                    var mesh = new Mesh { At = k, Texture = BitConverter.ToInt16(tex, T(200) + 2 * I(q + 8)) };
+                    for (int n; (n = BitConverter.ToInt16(b, at)) != 0;)
                     {
-                        int n = BitConverter.ToInt16(b, at), size = Math.Abs(n);
                         at += 2;
-                        if (n == 0)
-                            break;
-                        var run = new int[1 + 4 * size];
+                        var run = new int[1 + 4 * Math.Abs(n)];
                         run[0] = n;
-                        for (int j = 0; j < 4 * size; j++, at += 2)
-                            run[1 + j] = BitConverter.ToInt16(b, at);
-                        for (int j = 0; j < size; j++, count++)
-                            if (bone.IsMatch(bones[p.Vb[run[1 + 4 * j]]].Name))
-                                hands++;
+                        for (int j = 1; j < run.Length; j++, at += 2)
+                            run[j] = BitConverter.ToInt16(b, at);
                         mesh.Runs.Add(run);
                     }
-                    if (mesh.Texture < 0 || mesh.Texture >= textures.Count || (byBones && hands * 2 > count) || (arms != null && arms.Contains((i, k))) || HandTexture.IsMatch(Regex.Replace(textures[mesh.Texture].Name, @"\.\w+$", "")))
-                        continue;
-                    p.Meshes.Add(mesh);
+                    if (mesh.Texture >= 0 && mesh.Texture < textures.Count)
+                        p.Meshes.Add(mesh);
                 }
-                if (p.Meshes.Count > 0)
-                    parts.Add(p);
+                all.Add(p);
             }
-            Together();
-            shown = parts.SelectMany(p => p.Meshes.SelectMany(m => m.Runs.SelectMany(run => Corners(run).Select(j => p.V[run[j]])))).ToArray();
-            return shown.Length >= 12;
+            foreach (var t in all.SelectMany(p => p.Meshes.Select(m => (Part: p, Mesh: m))).GroupBy(x => textures[x.Mesh.Texture].Name, StringComparer.OrdinalIgnoreCase))
+            {
+                int n = 0;
+                foreach (var one in Joined(t.SelectMany(x => x.Mesh.Runs.Select(run => (x.Part, x.Mesh, run)))))
+                {
+                    n++;
+                    foreach (var x in one)
+                        pieces[x.Run] = n;
+                }
+            }
         }
+
+        // the runs that touch each other, together
+        static List<List<(Part Part, Mesh Mesh, int[] Run)>> Joined(IEnumerable<(Part Part, Mesh Mesh, int[] Run)> of)
+        {
+            var up = new List<int>();
+            int Root(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+            var places = new Dictionary<(int, int, int), int>();
+            var runs = of.ToList();
+            foreach (var x in runs)
+            {
+                int mine = up.Count;
+                up.Add(mine);
+                foreach (var j in Corners(x.Run))
+                {
+                    var v = x.Part.V[x.Run[j]];
+                    var at = ((int)Math.Round(v[0] * 50), (int)Math.Round(v[1] * 50), (int)Math.Round(v[2] * 50));
+                    if (places.TryGetValue(at, out int other))
+                        up[Root(mine)] = Root(other);
+                    else
+                        places[at] = mine;
+                }
+            }
+            return runs.Select((x, i) => (Run: x, Of: Root(i))).GroupBy(x => x.Of).Select(g => g.Select(x => x.Run).ToList()).ToList();
+        }
+        // drawn as light: flashes, the glow of something
+        static bool IsLight(Texture t) => (t.Flags & 0x20) != 0 || Regex.IsMatch(t.Name, @"^\$0[ab]_", RegexOptions.IgnoreCase);
         static IEnumerable<int> Corners(int[] run) { for (int j = 1; j < run.Length; j += 4) yield return j; }
 
         // the second magazine, the bullets: what waits away from the weapon, out of the player's sight, until a reload
         void Together()
         {
-            var up = new List<int>();
-            int Root(int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
-            var places = new Dictionary<(int, int, int), int>();
-            var runs = new List<(Part Part, Mesh Mesh, int[] Run, int Piece)>();
-            foreach (var p in parts)
-                foreach (var m in p.Meshes)
-                    foreach (var run in m.Runs)
-                    {
-                        int mine = up.Count;
-                        up.Add(mine);
-                        foreach (var j in Corners(run))
-                        {
-                            var v = p.V[run[j]];
-                            var at = ((int)Math.Round(v[0] * 50), (int)Math.Round(v[1] * 50), (int)Math.Round(v[2] * 50));
-                            if (places.TryGetValue(at, out int other))
-                                up[Root(mine)] = Root(other);
-                            else
-                                places[at] = mine;
-                        }
-                        runs.Add((p, m, run, mine));
-                    }
-            var pieces = runs.GroupBy(x => Root(x.Piece)).Select(g =>
+            away.Clear();
+            var found = Joined(parts.SelectMany(p => p.Meshes.SelectMany(m => m.Runs.Select(run => (p, m, run))))).Select(g =>
             {
                 Box(g.SelectMany(x => Corners(x.Run).Select(j => x.Part.V[x.Run[j]])), out var lo, out var hi);
-                return (Runs: g.Select(x => x.Run).ToList(), Lo: lo, Hi: hi, Size: Math.Sqrt(Enumerable.Range(0, 3).Sum(k => (hi[k] - lo[k]) * (hi[k] - lo[k]))));
+                return (Runs: g.Select(x => x.Run).ToList(), Lo: lo, Hi: hi, Size: Math.Sqrt(Enumerable.Range(0, 3).Sum(k => (hi[k] - lo[k]) * (hi[k] - lo[k]))), Corners: g.Sum(x => Math.Abs(x.Run[0])), Light: g.All(x => IsLight(textures[x.Mesh.Texture])));
             }).OrderByDescending(x => x.Size).ToList();
-            if (pieces.Count < 2)
+            if (found.Count < 2)
                 return;
-            var kept = new HashSet<int[]>(pieces[0].Runs);
-            var near = new Queue<int>(new[] { 0 });
-            var left = new HashSet<int>(Enumerable.Range(1, pieces.Count - 1));
+            // its body: the biggest one with something to it. (A flash or a sign out of sight may be bigger, and it's two triangles: with
+            // that one taken for the body, 60 of the game's weapons, the M134 among them, were what was away)
+            int sum = found.Where(x => !x.Light).Sum(x => x.Corners), body = Math.Max(0, found.FindIndex(x => !x.Light && x.Corners >= sum * 0.02));
+            var near = new Queue<int>(new[] { body });
+            var left = new HashSet<int>(Enumerable.Range(0, found.Count).Where(i => i != body));
             while (near.Count > 0)
             {
-                var a = pieces[near.Dequeue()];
+                var a = found[near.Dequeue()];
                 foreach (int i in left.ToList())
                 {
-                    var c = pieces[i];
+                    var c = found[i];
                     double gap = Enumerable.Range(0, 3).Max(k => Math.Max(a.Lo[k] - c.Hi[k], c.Lo[k] - a.Hi[k]));
-                    if (gap > pieces[0].Size * 0.05)
+                    if (gap > found[body].Size * 0.05)
                         continue;
                     left.Remove(i);
                     near.Enqueue(i);
-                    kept.UnionWith(c.Runs);
                 }
             }
             if (left.Count == 0)
                 return;
+            foreach (int i in left)
+                away.UnionWith(found[i].Runs);
             foreach (var p in parts)
             {
                 foreach (var m in p.Meshes)
-                    m.Runs.RemoveAll(run => !kept.Contains(run));
+                    m.Runs.RemoveAll(away.Contains);
                 p.Meshes.RemoveAll(m => m.Runs.Count == 0);
             }
             parts.RemoveAll(p => p.Meshes.Count == 0);
         }
+
+        // ---- what's seen of it in its pictures (ModPhotoForm.cs): its textures, and which of the pieces of each one are hands
+        public sealed class Look { public string Name; public int Pieces; public readonly HashSet<int> Hands = new HashSet<int>(); public Bitmap Picture; }
+        public List<Look> Looks()
+        {
+            var r = new List<Look>();
+            foreach (var t in all.SelectMany(p => p.Meshes).GroupBy(m => textures[m.Texture].Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var runs = t.SelectMany(m => m.Runs).ToList();
+                if (runs.All(away.Contains))
+                    continue;
+                var look = new Look { Name = t.Key, Pieces = runs.Max(run => pieces[run]) };
+                foreach (var g in runs.GroupBy(run => pieces[run]))
+                    if (g.Count(hands.Contains) * 2 > g.Count())
+                        look.Hands.Add(g.Key);
+                var x = textures[t.First().Texture];
+                if (!x.Name.StartsWith("#", StringComparison.Ordinal)) // (those are in another file)
+                {
+                    var d = new byte[x.W * x.H * 4];
+                    for (int i = 0; i < x.W * x.H; i++)
+                        for (int k = 0; k < 4; k++)
+                            d[4 * i + k] = k == 3 ? (byte)255 : x.Rgb != null ? x.Rgb[3 * i + 2 - k] : x.Palette[3 * x.Data[i] + 2 - k];
+                    look.Picture = Pixels.To(d, x.W, x.H);
+                }
+                r.Add(look);
+            }
+            return r;
+        }
+
+        static string PieceName(string texture, int piece) => texture + "#" + piece;
+
+        // hide: textures that aren't seen, by their names, or one piece of them ("skin.bmp#2"); null: the hands. How big it is and where
+        // it points go on being the weapon's. false: there would be nothing left
+        public bool Show(ICollection<string> hide)
+        {
+            var names = new HashSet<string>(hide ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            var seen = new HashSet<int[]>(all.SelectMany(p => p.Meshes).SelectMany(m => m.Runs.Where(run => !away.Contains(run) &&
+                (hide == null ? !hands.Contains(run) : !names.Contains(textures[m.Texture].Name) && !names.Contains(PieceName(textures[m.Texture].Name, pieces[run]))))));
+            if (seen.Count == 0)
+                return false;
+            These(Some(run => seen.Contains(run) && !hands.Contains(run)));
+            if (shown.Length < 12)
+                These(Some(seen.Contains));
+            Measure();
+            parts.Clear();
+            parts.AddRange(Some(seen.Contains));
+            return true;
+        }
+
+        void These(List<Part> now)
+        {
+            parts.Clear();
+            parts.AddRange(now);
+            shown = parts.SelectMany(p => p.Meshes.SelectMany(m => m.Runs.SelectMany(run => Corners(run).Select(j => p.V[run[j]])))).ToArray();
+        }
+
+        // what a line touches first of what's shown, "skin.bmp#2", as Alone() has it; null: nothing
+        public string Touched(double[] from, double[] way)
+        {
+            string r = null;
+            double nearest = double.MaxValue;
+            foreach (var p in parts)
+            {
+                var at = p.V.Select(placed).ToArray();
+                foreach (var m in p.Meshes)
+                    foreach (var run in m.Runs)
+                        for (int j = 0, n = Math.Abs(run[0]); j < n - 2; j++)
+                        {
+                            double[] a = at[run[1 + 4 * (run[0] < 0 ? 0 : j)]], one = Mix(at[run[5 + 4 * j]], 1, a, -1), two = Mix(at[run[9 + 4 * j]], 1, a, -1), c = Cross(way, two);
+                            double d = Dot(one, c);
+                            if (Math.Abs(d) < 1e-12)
+                                continue;
+                            var s = Mix(from, 1, a, -1);
+                            double u = Dot(s, c) / d, v = Dot(way, Cross(s, one)) / d, t = Dot(two, Cross(s, one)) / d;
+                            if (u < 0 || v < 0 || u + v > 1 || t <= 0 || t >= nearest)
+                                continue;
+                            nearest = t;
+                            r = PieceName(textures[m.Texture].Name, pieces[run]);
+                        }
+            }
+            return r;
+        }
+        Func<double[], double[]> placed; // where Alone() has put a point of it
+        public double[] Extent { get; private set; } // how big it is there, without what isn't the weapon
 
         static void Box(IEnumerable<double[]> points, out double[] lo, out double[] hi)
         {
@@ -325,7 +473,7 @@ namespace CsnzLauncher
         }
 
         // ---- where it points, how big it is, where it's held
-        void Measure(double length)
+        void Measure()
         {
             double[] M(string name) => bones.FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.World;
             hand = M("Bip01 R Hand");
@@ -459,8 +607,9 @@ namespace CsnzLauncher
         {
             var a = gun ? axes : Lying(stands ? 70 : 12);
             Box(shown.Select(p => new[] { Dot(p, a[0]), Dot(p, a[1]), Dot(p, a[2]) }), out var lo, out var hi);
-            return Build("gun", new double[6], p => new[] { (Dot(p, a[0]) - (lo[0] + hi[0]) / 2) * scale, -(Dot(p, a[1]) - (lo[1] + hi[1]) / 2) * scale, (Dot(p, a[2]) - (lo[2] + hi[2]) / 2) * scale },
-                n => new[] { Dot(n, a[0]), -Dot(n, a[1]), Dot(n, a[2]) }, null, true);
+            Extent = new[] { (hi[0] - lo[0]) * scale, (hi[1] - lo[1]) * scale, (hi[2] - lo[2]) * scale };
+            placed = p => new[] { (Dot(p, a[0]) - (lo[0] + hi[0]) / 2) * scale, -(Dot(p, a[1]) - (lo[1] + hi[1]) / 2) * scale, (Dot(p, a[2]) - (lo[2] + hi[2]) / 2) * scale };
+            return Build("gun", new double[6], placed, n => new[] { Dot(n, a[0]), -Dot(n, a[1]), Dot(n, a[2]) }, null, true);
         }
 
         // where: "Bip01 R Hand", "Bip01 L Hand" or "Bip01 R Thigh", as the model of the gun it works like has it
@@ -682,6 +831,8 @@ namespace CsnzLauncher
                 foreach (var m in p.Meshes)
                 {
                     var t = textures[m.Texture];
+                    if (t.Name.StartsWith("$0b_", StringComparison.OrdinalIgnoreCase)) // (the game's flashes: only light)
+                        continue;
                     foreach (var r in m.Runs)
                         for (int j = 0, n = Math.Abs(r[0]); j < n - 2; j++)
                             Triangle(r, r[0] < 0 ? 0 : j, j + 1, j + 2);

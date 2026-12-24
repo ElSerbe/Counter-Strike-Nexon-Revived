@@ -94,7 +94,8 @@ namespace CsnzLauncher
                     Textures.Add(white);
                     continue;
                 }
-                var x = new Texture { Name = Text(t, o, 64), Chrome = (flags & 2) != 0, Additive = (flags & 0x20) != 0, Masked = (flags & 0x40) != 0, W = w, H = h, Rgba = new byte[w * h * 4] };
+                var x = new Texture { Name = Text(t, o, 64), Chrome = (flags & 2) != 0, Additive = (flags & 0x20) != 0 || Text(t, o, 64).StartsWith("$0b_", StringComparison.OrdinalIgnoreCase), // (the game's way of saying so)
+                    Masked = (flags & 0x40) != 0, W = w, H = h, Rgba = new byte[w * h * 4] };
                 for (int k = 0, p = d + w * h; k < w * h; k++)
                 {
                     int c = t[d + k];
