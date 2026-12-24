@@ -160,6 +160,21 @@
 						"type"      "integer"
 						"windows"   "6232"
 					}
+					"m_fDeadTime" // the AI players come back three seconds after it
+					{
+						"type"      "float"
+						"windows"   "3956"
+					}
+					"m_canSwitchObserverModes"
+					{
+						"type"      "boolean"
+						"windows"   "8049"
+					}
+					"csnz_flDiedAt" // the people: Deathmatch lets them back in some seconds after it
+					{
+						"type"      "float"
+						"windows"   "7988"
+					}
 					"m_szTeamName"
 					{
 						"type"      "string"

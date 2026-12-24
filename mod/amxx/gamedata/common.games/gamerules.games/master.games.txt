@@ -1,8 +1,11 @@
 /**
- * The game's rules (CHalfLifeMultiplay): nothing of theirs is known well enough yet, so get_gamerules_* and set_gamerules_* say
- * they can't. This file is here so that AMX Mod X finds one and doesn't complain at each start.
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
  */
 
 "Game Master"
 {
+	"offsets-csnz.txt"
+	{
+		"game"  "cstrike"
+	}
 }

@@ -1,0 +1,45 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * What is known of the game's rules. The names are Counter-Strike's where it's the same thing; the last three are ours.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Classes"
+		{
+			"CHalfLifeMultiplay"
+			{
+				"Offsets"
+				{
+					"m_iNumCTWins" // rounds won, and in Team Deathmatch the side's kills
+					{
+						"type"      "short"
+						"windows"   "640"
+					}
+					"m_iNumTerroristWins"
+					{
+						"type"      "short"
+						"windows"   "642"
+					}
+					"csnz_scoreinfo_ct" // sent with ScoreInfo, after the two above
+					{
+						"type"      "short"
+						"windows"   "644"
+					}
+					"csnz_scoreinfo_t"
+					{
+						"type"      "short"
+						"windows"   "646"
+					}
+					"csnz_end_frags" // mp_endfrags: kills to win
+					{
+						"type"      "integer"
+						"windows"   "1276"
+					}
+				}
+			}
+		}
+	}
+}

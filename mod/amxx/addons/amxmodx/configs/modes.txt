@@ -11,3 +11,10 @@ other_scoutzknivez | 2 | Scouts & Knives | Only Scouts and knives, with low grav
 other_headhunter | 2 | Headhunter | A hit in the head kills. Anywhere else it does little. | 9
 other_vampire | 2 | Vampire | Half of the damage you do heals you. | 8
 other_explosive | 2 | Explosive Finish | Everyone who dies blows up a second later. Keep your distance! | 16
+other_king_of_the_hill | 2 | King of the Hill | Take the circle and hold it: a point a second for your side. | 56
+other_battle_royale | 1 | Battle Royale | One life, crates with weapons, and a zone that closes. Be the last one alive. | 20
+other_warcraft | 2 | Warcraft | Choose a race. Kills give you levels, and levels give you skills. | 44
+other_superpowers | 2 | Superpowers | Everybody has a power, and another one in the next life. | 40
+other_paintball | 2 | Paintball | Balls of paint you can see coming. Two hits and out. | 16
+other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after each throw. | 34
+other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22

@@ -241,14 +241,16 @@ static void OmHookWindow()
 // ---- the match
 
 // the host's match is about to load its map (studio_base_map.inl's hook, the game's thread): which plugin it plays with
-static bool g_omPlaying;
 // the modes that hand out the weapons say it in this variable (own_weapons() of csnz_modes.inc): the bots don't buy then
+static void OmReadGoals(); // other_goals.inl
+static void OmForgetGoals();
 static void OmFrame()
 {
     static DWORD next;
-    if (!g_omPlaying || !g_CVarGetFloat || (int)(GetTickCount() - next) < 0)
+    if (!g_omPlaying || !g_CVarGetFloat || !g_CVarGetString || (int)(GetTickCount() - next) < 0)
         return;
-    next = GetTickCount() + 1000;
+    next = GetTickCount() + 300;
+    OmReadGoals();
     bool own = g_CVarGetFloat("csnz_own_weapons") != 0;
     if (own && !g_omWeapons)
         Log("Other modes: the plugin gives the weapons, the AI players don't buy");
@@ -269,6 +271,7 @@ static void OmBeforeMap()
     static bool written = false;
     g_omPlaying = m != nullptr;
     g_omWeapons = false;
+    OmForgetGoals();
     if (!m && !written && !g_amxOn)
         return;
     written = true;

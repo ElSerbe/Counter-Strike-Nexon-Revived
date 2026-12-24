@@ -34,7 +34,35 @@ That is: the plugin without `.amxx`, the number of the game's mode it's played o
 
 The host's plugin does everything, so the players who join don't need it. The room says which mode it plays, and in *Extra Settings* you can choose another one of the same base mode, or none.
 
-The ones that come with the mod are in `plugins`: One in the Chamber, Juggernaut, Weapon Roulette, Scouts & Knives, Headhunter, Vampire and Explosive Finish. They are short, so they are good examples. What they share is in `plugins/include/csnz_modes.inc`: a mode that hands out the weapons calls `own_weapons()` in `plugin_init`, and then the AI players don't buy theirs.
+The ones that come with the mod are in `plugins`, and they are good examples:
+
+| Mode | Over | What it is |
+| --- | --- | --- |
+| One in the Chamber | Deathmatch | A pistol with one round, and a hit kills. Each kill gives you another round. |
+| Juggernaut | Deathmatch | One player has far more health. Kill the Juggernaut and you become the next one. |
+| Weapon Roulette | Deathmatch | Everyone has the same gun, and it changes every 30 seconds. |
+| Scouts & Knives | Team Deathmatch | Only Scouts and knives, with low gravity. |
+| Headhunter | Team Deathmatch | A hit in the head kills. Anywhere else it does little. |
+| Vampire | Team Deathmatch | Half of the damage you do heals you. |
+| Explosive Finish | Team Deathmatch | Everyone who dies blows up a second later. Keep your distance! |
+| King of the Hill | Team Deathmatch | Take the circle and hold it: a point a second for your side. |
+| Battle Royale | Deathmatch | One life, crates with weapons, and a zone that closes. Be the last one alive. |
+| Warcraft | Team Deathmatch | Choose a race. Kills give you levels, and levels give you skills. |
+| Superpowers | Team Deathmatch | Everybody has a power, and another one in the next life. |
+| Paintball | Team Deathmatch | Balls of paint you can see coming. Two hits and out. |
+| Grenade War | Team Deathmatch | Only grenades, and a new one right after each throw. |
+| Deagles | Team Deathmatch | Only the Desert Eagle, with all the ammunition you want. |
+
+Warcraft's levels are kept in `data/vault`, and `csnz_warcraft_level 6` in the host's console is the least level everybody has.
+
+What they share is in `plugins/include/csnz_modes.inc`:
+
+- `own_weapons()` in `plugin_init`: the mode hands out the weapons. The AI players don't buy theirs, the window of weapon sets doesn't open and there is no money. `keep_weapons(id, names, count)` leaves a player with those and nothing else.
+- `set_team_scores(t, ct)`, `team_score(team)`, `score_limit()` and `add_frags(id, n)`: the match's own score, so the game ends it by itself at the limit of the room. Half way there, Team Deathmatch changes everybody's side and swaps the two scores: a mode that counts by itself has to swap its own (`put_scores` in `other_king_of_the_hill.sma`).
+- `watch_another(id)`, once a second: somebody dead who has to wait sees through the eyes of those who are left.
+- **Where the AI players go.** They don't know the rules of a plugin, but they can be sent somewhere. `ask_places()` in `plugin_init` and `get_places(places)` later give up to eight open places about as far from one side's spawns as from the other's. `set_goal(place, radius, kind, team)` sends them: kind 0, go there and then do as they like; 1, stay and watch; 2, as 0, but going in even while they fight. `clear_goal(team)` ends it.
+
+A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`. They are read three times a second, in Deathmatch and Team Deathmatch.
 
 `data/csnz_weapons.txt` has the number and the name of every weapon a plugin can give.
 
@@ -65,7 +93,9 @@ Not yet: `CS_OnBuy`, `CS_OnBuyAttempt`, `CS_InternalCommand`, `cs_create_entity`
 
 `exec` finds the settings files of the disk when a plugin or AMX Mod X asks for them (the game's own only looks in its packs).
 
-The bots are the mod's own: they don't know the rules of a plugin.
+The bots are the mod's own: they don't know the rules of a plugin, but a mode can send them somewhere (above, *Add a mode*).
+
+Some fields of the player with a name of ours are in `gamedata/common.games/entities.games/cstrike`: Deathmatch lets people back in some seconds after `csnz_flDiedAt`, and the AI players after `m_fDeadTime`. A mode where nobody comes back moves both ahead (`other_battle_royale.sma`).
 
 ## Build it
 
@@ -87,4 +117,4 @@ Nexon's engine isn't Valve's: its tables have more functions and in another orde
 - [Half-Life SDK](https://github.com/alliedmodders/hlsdk), by Valve: its own licence, which only allows free mods.
 - What is in this folder is under the GPL 3 (`LICENSE`), as they are. It's a program apart from the rest of the mod.
 
-The idea of bringing them here came from [Loner-Strike](https://github.com/jamesontucker/Loner-Strike), by jamesontucker.
+The idea of bringing them here came from [Loner-Strike](https://github.com/jamesontucker/Loner-Strike) (GPL 3), by jamesontucker, and so did King of the Hill, Battle Royale, Warcraft, Superpowers, Paintball, Grenade War and Deagles: that game has modes with those rules. The plugins here were written from scratch for this one. Warcraft's idea is older: Warcraft 3 Frozen Throne, the plugin by Pimp Daddy, Geesu and many others.

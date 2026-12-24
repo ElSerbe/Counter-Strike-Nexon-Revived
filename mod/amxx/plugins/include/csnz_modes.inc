@@ -13,13 +13,75 @@
 
 #define FOR_ALIVE(%1) for (new %1 = 1; %1 <= MaxClients; %1++) if (is_user_alive(%1))
 
-// for plugin_init of a mode that gives everybody their weapons: the game's AI players don't buy theirs
+stock const GOALS[][] = { "csnz_goal", "csnz_goal_t", "csnz_goal_ct" }
+
+// for plugin_init of a mode that gives everybody their weapons: the AI players don't buy theirs, and for the people the window
+// of weapon sets doesn't open and there is no money
 stock own_weapons()
+{
 	set_pcvar_num(create_cvar("csnz_own_weapons", "0"), 1)
+	register_message(get_user_msgid("VGUIMenu"), "shop_window")
+	register_clcmd("client_buy_open", "shop_asked") // (each player's game opens the window by itself, and says so)
+	RegisterHam(Ham_Spawn, "player", "shop_spawn", 1, true)
+	set_task(0.5, "no_money", 0, "", 0, "b")
+}
+
+new bool:g_held[33] // dead until the mode says so
+const COME_IN = 9000
+const SHUT = 9100
+
+public shop_asked(id)
+{
+	shut_shop(SHUT + id)
+	return PLUGIN_HANDLED
+}
+
+public shop_spawn(id)
+	if (is_user_alive(id) && !is_user_bot(id))
+	{
+		shut_shop(SHUT + id)
+		if (!task_exists(SHUT + id))
+			set_task(0.4, "shut_shop", SHUT + id, "", 0, "a", 4)
+	}
+
+public shut_shop(task)
+{
+	new id = task - SHUT
+	if (!is_user_connected(id) || is_user_bot(id))
+		return
+	message_begin(MSG_ONE, get_user_msgid("BuyClose"), _, id)
+	message_end()
+}
+
+public shop_window(msg, how, id)
+{
+	if (get_msg_arg_int(1) != 28)
+		return PLUGIN_CONTINUE
+	if (1 <= id <= MaxClients && !is_user_alive(id) && !task_exists(COME_IN + id)) // (the game waits for them to choose)
+		set_task(0.4, "come_in", COME_IN + id)
+	return PLUGIN_HANDLED
+}
+
+public come_in(task)
+{
+	new id = task - COME_IN
+	if (is_user_connected(id) && !is_user_alive(id) && !g_held[id] && 1 <= get_user_team(id) <= 2)
+		ExecuteHamB(Ham_CS_RoundRespawn, id)
+}
+
+public no_money()
+	FOR_ALIVE(id)
+		if (!is_user_bot(id) && cs_get_user_money(id))
+			cs_set_user_money(id, 0, 0)
 
 public plugin_end()
+{
 	if (cvar_exists("csnz_own_weapons"))
 		set_cvar_num("csnz_own_weapons", 0)
+	for (new i = 0; i < sizeof GOALS; i++)
+		if (cvar_exists(GOALS[i]))
+			set_cvar_string(GOALS[i], "")
+}
 
 // what a player should carry, and nothing else: whatever came from the shop, the ground or a kit is taken away
 stock bool:keep_weapons(id, const names[][], count)
@@ -31,6 +93,11 @@ stock bool:keep_weapons(id, const names[][], count)
 	for (new i = 0; right && i < count; i++)
 	{
 		new wanted = get_weaponid(names[i]), bool:found
+		if (!wanted) // (data/csnz_weapons.txt has the names)
+		{
+			log_amx("There is no %s in this game", names[i])
+			return false
+		}
 		for (new k = 0; k < num; k++)
 			if (ids[k] == wanted)
 				found = true
@@ -71,4 +138,278 @@ stock rules(id, const title[], const text[])
 	g_told |= 1 << (id & 31)
 	tell(id, 255, 200, 60, 0.22, 7.0, "%s^n%s", title, text)
 	client_print_color(id, print_team_default, "^4[%s]^1 %s", title, text)
+}
+
+// ---- places. The AI players don't know the rules of a plugin, but they can be sent somewhere, and botassist knows the map: it
+// looks for open places that are as far from one side's spawns as from the other's.
+const MAX_PLACES = 8
+
+// for plugin_init. The answer takes less than a second: get_places
+stock ask_places()
+{
+	for (new i = 0; i < sizeof GOALS; i++)
+		create_cvar(GOALS[i], "")
+	set_pcvar_string(create_cvar("csnz_places", ""), "?")
+}
+
+// how many there are, the best first. -1: no answer yet. 0: nobody knows this map (walked_place)
+stock get_places(Float:at[MAX_PLACES][3])
+{
+	new text[192], one[48], x[12], y[12], z[12], num
+	get_cvar_string("csnz_places", text, charsmax(text))
+	if (!text[0] || text[0] == '?')
+		return get_gametime() < 20.0 ? -1 : 0
+	while (num < MAX_PLACES && text[0])
+	{
+		strtok(text, one, charsmax(one), text, charsmax(text), ';')
+		if (parse(one, x, charsmax(x), y, charsmax(y), z, charsmax(z)) < 3)
+			break
+		at[num][0] = str_to_float(x)
+		at[num][1] = str_to_float(y)
+		at[num++][2] = str_to_float(z)
+	}
+	return num
+}
+
+// where somebody alive stands on the ground, when there are no places
+stock bool:walked_place(Float:at[3])
+{
+	new found
+	FOR_ALIVE(id)
+		if ((pev(id, pev_flags) & FL_ONGROUND) && !random(++found))
+			pev(id, pev_origin, at)
+	return found > 0
+}
+
+// send the AI players somewhere (when they aren't fighting). kind 0: and there they do as they like. 1: and they stay in it.
+// 2: like 0, but outside it hurts, so they go in even while they fight. team 1 or 2: only that side
+stock set_goal(const Float:at[3], Float:radius, kind, team = 0)
+{
+	new text[64]
+	formatex(text, charsmax(text), "%.0f %.0f %.0f %.0f %d", at[0], at[1], at[2], radius, kind)
+	set_cvar_string(GOALS[team], text)
+}
+
+stock clear_goal(team = 0)
+	set_cvar_string(GOALS[team], "")
+
+// "ahead", "left"...: which way a place is for somebody
+stock way_to(id, const Float:at[3], way[], len)
+{
+	static const WAYS[][] = { "ahead", "left", "behind", "right" }
+	new Float:me[3], Float:view[3]
+	pev(id, pev_origin, me)
+	pev(id, pev_v_angle, view)
+	new Float:turn = floatatan2(at[1] - me[1], at[0] - me[0], degrees) - view[1]
+	while (turn < -45.0)
+		turn += 360.0
+	while (turn >= 315.0)
+		turn -= 360.0
+	copy(way, len, WAYS[floatround((turn + 45.0) / 90.0, floatround_floor) & 3])
+}
+
+// ---- the score of Team Deathmatch: the one on the screen, and the match ends when a side gets to the room's limit
+stock team_score(team)
+	return get_gamerules_int("CHalfLifeMultiplay", team == 1 ? "m_iNumTerroristWins" : "m_iNumCTWins")
+
+stock score_limit()
+	return get_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags")
+
+stock set_team_scores(t, ct)
+{
+	if (team_score(1) == t && team_score(2) == ct)
+		return
+	set_gamerules_int("CHalfLifeMultiplay", "m_iNumTerroristWins", t)
+	set_gamerules_int("CHalfLifeMultiplay", "m_iNumCTWins", ct)
+	for (new id = 1; id <= MaxClients; id++) // (the message is about a player, and carries the sides' scores)
+		if (is_user_connected(id) && 1 <= get_user_team(id) <= 2)
+		{
+			send_score(id)
+			return
+		}
+}
+
+stock send_score(id)
+{
+	message_begin(MSG_ALL, get_user_msgid("ScoreInfo"))
+	write_byte(id)
+	write_short(get_user_frags(id))
+	write_short(cs_get_user_deaths(id))
+	write_short(team_score(1))
+	write_short(team_score(2))
+	write_short(get_gamerules_int("CHalfLifeMultiplay", "csnz_scoreinfo_t"))
+	write_short(get_gamerules_int("CHalfLifeMultiplay", "csnz_scoreinfo_ct"))
+	message_end()
+}
+
+// kills of a player that show on the scoreboard at once
+stock add_frags(id, count)
+{
+	set_user_frags(id, get_user_frags(id) + count)
+	send_score(id)
+}
+
+// ---- lines and circles of light. BEAM has to be precached: precache_beam in plugin_precache
+new g_beam
+stock precache_beam()
+	g_beam = precache_model("sprites/laserbeam.spr")
+
+stock beam(id, const Float:a[3], const Float:b[3], const color[3], time = 11, width = 12, bright = 180)
+{
+	message_begin(id ? MSG_ONE_UNRELIABLE : MSG_BROADCAST, SVC_TEMPENTITY, _, id)
+	write_byte(TE_BEAMPOINTS)
+	write_coord_f(a[0])
+	write_coord_f(a[1])
+	write_coord_f(a[2])
+	write_coord_f(b[0])
+	write_coord_f(b[1])
+	write_coord_f(b[2])
+	write_short(g_beam)
+	write_byte(0)
+	write_byte(0)
+	write_byte(time)
+	write_byte(width)
+	write_byte(0)
+	write_byte(color[0])
+	write_byte(color[1])
+	write_byte(color[2])
+	write_byte(bright)
+	write_byte(0)
+	message_end()
+}
+
+stock circle(id, const Float:at[3], Float:radius, const color[3], sides = 14, time = 11)
+{
+	new Float:a[3], Float:b[3], Float:turn
+	a[2] = b[2] = at[2]
+	a[0] = at[0] + radius
+	a[1] = at[1]
+	for (new i = 1; i <= sides; i++)
+	{
+		turn = 360.0 * i / sides
+		b[0] = at[0] + radius * floatcos(turn, degrees)
+		b[1] = at[1] + radius * floatsin(turn, degrees)
+		beam(id, a, b, color, time)
+		a = b
+	}
+}
+
+// how an entity is drawn (set_user_rendering is for players)
+stock look_of(e, fx, const color[3], mode, amount)
+{
+	new Float:c[3]
+	for (new i = 0; i < 3; i++)
+		c[i] = float(color[i])
+	set_pev(e, pev_renderfx, fx)
+	set_pev(e, pev_rendercolor, c)
+	set_pev(e, pev_rendermode, mode)
+	set_pev(e, pev_renderamt, float(amount))
+}
+
+stock bool:sees(id, const Float:at[3])
+{
+	new Float:eye[3], Float:up[3], Float:part
+	pev(id, pev_origin, eye)
+	pev(id, pev_view_ofs, up)
+	add_to(eye, up)
+	engfunc(EngFunc_TraceLine, eye, at, IGNORE_MONSTERS, id, 0)
+	get_tr2(0, TR_flFraction, part)
+	return part > 0.97
+}
+
+stock add_to(Float:a[3], const Float:b[3])
+	for (new i = 0; i < 3; i++)
+		a[i] += b[i]
+
+stock effect_at(const Float:at[3], what) // (a temporary entity at a place, for those who can see it)
+{
+	engfunc(EngFunc_MessageBegin, MSG_PVS, SVC_TEMPENTITY, at, 0)
+	write_byte(what)
+	write_coord_f(at[0])
+	write_coord_f(at[1])
+	write_coord_f(at[2])
+}
+
+// ---- powers more than one mode uses
+
+// somebody of the other side who is in sight, the nearest. 0: nobody
+stock foe_in_sight(id, Float:reach)
+{
+	new Float:me[3], Float:at[3], Float:best = reach, Float:away, foe, team = get_user_team(id)
+	pev(id, pev_origin, me)
+	FOR_ALIVE(o)
+	{
+		if (o == id || get_user_team(o) == team)
+			continue
+		pev(o, pev_origin, at)
+		away = get_distance_f(me, at)
+		if (away < best && sees(id, at))
+			best = away, foe = o
+	}
+	return foe
+}
+
+// a jump through the air to where they look: as far as a body fits
+stock bool:blink(id, Float:reach)
+{
+	new Float:me[3], Float:to[3], Float:view[3], Float:ahead[3], Float:part
+	pev(id, pev_origin, me)
+	pev(id, pev_v_angle, view)
+	engfunc(EngFunc_MakeVectors, view)
+	global_get(glb_v_forward, ahead)
+	for (new i = 0; i < 3; i++)
+		to[i] = me[i] + ahead[i] * reach
+	engfunc(EngFunc_TraceHull, me, to, IGNORE_MONSTERS, HULL_HUMAN, id, 0)
+	get_tr2(0, TR_flFraction, part)
+	if (get_tr2(0, TR_StartSolid) || part * reach < 80.0)
+		return false
+	get_tr2(0, TR_vecEndPos, to)
+	for (new i = 0; i < 3; i++)
+		to[i] -= ahead[i] * 8.0
+	engfunc(EngFunc_TraceHull, to, to, DONT_IGNORE_MONSTERS, HULL_HUMAN, id, 0)
+	if (get_tr2(0, TR_StartSolid) || get_tr2(0, TR_AllSolid))
+		return false
+	effect_at(me, TE_TELEPORT)
+	message_end()
+	engfunc(EngFunc_SetOrigin, id, to)
+	set_pev(id, pev_velocity, Float:{ 0.0, 0.0, 0.0 })
+	effect_at(to, TE_TELEPORT)
+	message_end()
+	return true
+}
+
+// an explosion that hurts the other side. sprite: zerogxplode.spr, precached
+stock blast_at(const Float:at[3], who, sprite, Float:reach, Float:most)
+{
+	effect_at(at, TE_EXPLOSION)
+	write_short(sprite)
+	write_byte(35)
+	write_byte(15)
+	write_byte(TE_EXPLFLAG_NONE)
+	message_end()
+	new Float:there[3], Float:away
+	FOR_ALIVE(id)
+	{
+		if (id == who || get_user_team(id) == get_user_team(who))
+			continue
+		pev(id, pev_origin, there)
+		away = get_distance_f(at, there)
+		if (away < reach)
+			ExecuteHamB(Ham_TakeDamage, id, who, who, most * (1.0 - away / reach * 0.7), DMG_BLAST)
+	}
+}
+
+// a dead player who waits becomes a spectator until they spawn: they see through somebody alive, and somebody else when that one
+// dies. The game's own keys work (attack: another one, jump: from behind or through their eyes)
+stock watch_another(id)
+{
+	new who = pev(id, pev_iuser2) // (themselves: the game's view of one's own body)
+	if (pev(id, pev_iuser1) && who != id && 1 <= who <= MaxClients && is_user_alive(who))
+		return
+	set_ent_data(id, "CBasePlayer", "m_canSwitchObserverModes", true)
+	if (!pev(id, pev_iuser1))
+		set_pev(id, pev_iuser1, 2)
+	engclient_cmd(id, "follownext", "0")
+	if (who == id || !who)
+		engclient_cmd(id, "specmode", "4")
 }

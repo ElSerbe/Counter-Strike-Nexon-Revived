@@ -3087,6 +3087,7 @@ static volatile LONG g_matchFetch = 0; // 0 idle, 1 fetching, 2 done
 static bool g_matchKnown = false;      // the server answered: the room's list is the bot list of this match
 static int g_matchAdded[3];            // bots the game added in this match, by team
 static bool g_omWeapons;               // other_modes.inl: the plugin of the mode gives everybody their weapons
+static bool g_omPlaying;               // the match is of a mode made with a plugin
 static DWORD g_matchAsked[3];          // when it first asked for one of that team (0: any)
 static int g_matchLevel = -1; // the level whose AI players were fetched
 
@@ -7480,6 +7481,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 #include "modes/metal_arena.inl" // (after it: GdmWalk)
 static const int WT_ENEMY = 0x5728, WT_ENEMY_POS = 0x5738, WT_ENEMY_SEEN = 0x5734, WT_ATTACKING = 0x3960, WT_ESCORTS = 0x5360; // CCSBot
 static bool WtRespawnMode();
+static bool OmDriven(void* bot); // other_goals.inl
 #include "nav_hints.inl" // the places a player wants held, and the snipers' posts he put
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
 #include "endless_rounds.inl" // the room option: the match goes on round after round (issue #212)
@@ -7487,6 +7489,7 @@ static bool WtRespawnMode();
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
 #include "modes/fight_yard.inl" // Fight Yard (31): knife start, the guns by the spawns
 #include "modes/sudden_death.inl" // Sudden Death (34): eight arenas, the gun in the middle
+#include "other_goals.inl" // the modes made with plugins: where their match is
 
 #include "modes/super_soldier.inl"
 
@@ -8035,6 +8038,42 @@ static void InstallRadioFilter(DWORD delta)
 // follow / cover me: back to a formation spot near the commander when it got farther than that; hold: stay on
 // the spot (it can still turn and shoot); go / take point: the game's AI again. Movement is given relative to
 // the view the game's AI chose this command.
+// a step towards a goal. false: it's there
+static bool OrderWalk(void* bot, BotState& st, V3 goal, float arrive, float viewYaw, float& fwd, float& side, unsigned short& buttons)
+{
+    V3 pos = Origin(bot);
+    float now = Now();
+    bool onLadder = F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY;
+    bool ladderActive = onLadder || st.climbing || now < st.ladderWaitUntil || now < st.exitHoldUntil || now < st.climbDismountUntil;
+    V3 wp;
+    if (!NextWaypoint(bot, st, pos, goal, arrive, wp, true))
+        return false;
+    int wpFlag = st.pathIndex < st.pathFlags.size() ? st.pathFlags[st.pathIndex] : 0;
+    bool isLadderWp = (wpFlag > 0 && wpFlag <= (int)g_ladders.size()) ||
+                      (wpFlag >= NAV_EXIT_FLAG && (wpFlag - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size());
+    bool onLadderPath = ladderActive || isLadderWp;
+    float moveYaw = YawOf(wp - pos);
+    if (!onLadderPath && wp.z > pos.z + 24.0f && Len2D(wp - pos) < 120.0f)
+        buttons |= IN_JUMP;
+    moveYaw = WalkYaw(bot, pos, moveYaw, 40.0f);
+    if (now < st.ladderWaitUntil || Len2D(pos - st.lastPos) > 24.0f || (onLadder && fabsf(pos.z - st.lastPos.z) > 24.0f))
+    {
+        st.lastPos = pos;
+        st.lastProgress = now;
+    }
+    else if (now - st.lastProgress > 1.0f)
+    {
+        st.lastProgress = now;
+        st.nextRepath = 0;
+        if (!onLadderPath)
+            buttons |= IN_JUMP;
+    }
+    float rel = (moveYaw - viewYaw) / RAD;
+    fwd = cosf(rel) * 250.0f;
+    side = -sinf(rel) * 250.0f;
+    return true;
+}
+
 static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, float& side, unsigned short& buttons)
 {
     OrderTeamCheck(bot, st);
@@ -8062,39 +8101,11 @@ static bool OrderedMove(void* bot, BotState& st, float viewYaw, float& fwd, floa
         goal = FormationSpot(leader, st.slot, dist);
         arrive = 60.0f;
     }
-    V3 wp;
-    if (!NextWaypoint(bot, st, pos, goal, arrive, wp, true))
-    {
-        if (st.order == ORDER_HOLD)
-        {
-            fwd = side = 0; // on the spot: stay
-            return true;
-        }
+    if (OrderWalk(bot, st, goal, arrive, viewYaw, fwd, side, buttons))
+        return true;
+    if (st.order != ORDER_HOLD)
         return false;
-    }
-    int wpFlag = st.pathIndex < st.pathFlags.size() ? st.pathFlags[st.pathIndex] : 0;
-    bool isLadderWp = (wpFlag > 0 && wpFlag <= (int)g_ladders.size()) ||
-                      (wpFlag >= NAV_EXIT_FLAG && (wpFlag - NAV_EXIT_FLAG) / 2 < (int)g_ladderExits.size());
-    bool onLadderPath = ladderActive || isLadderWp;
-    float moveYaw = YawOf(wp - pos);
-    if (!onLadderPath && wp.z > pos.z + 24.0f && Len2D(wp - pos) < 120.0f)
-        buttons |= IN_JUMP;
-    moveYaw = WalkYaw(bot, pos, moveYaw, 40.0f);
-    if (now < st.ladderWaitUntil || Len2D(pos - st.lastPos) > 24.0f || (onLadder && fabsf(pos.z - st.lastPos.z) > 24.0f))
-    {
-        st.lastPos = pos;
-        st.lastProgress = now;
-    }
-    else if (now - st.lastProgress > 1.0f)
-    {
-        st.lastProgress = now;
-        st.nextRepath = 0;
-        if (!onLadderPath)
-            buttons |= IN_JUMP;
-    }
-    float rel = (moveYaw - viewYaw) / RAD;
-    fwd = cosf(rel) * 250.0f;
-    side = -sinf(rel) * 250.0f;
+    fwd = side = 0; // on the spot: stay
     return true;
 }
 
@@ -9739,7 +9750,22 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                bool held = !scenario && HintThink(fakeclient, st), knives = false; // nav_hints.inl: it holds a place of the player's
+                if (!scenario && g_omPlaying && (GameMode() == 1 || GameMode() == 2)) // other_goals.inl: where the plugin's match is
+                {
+                    float y = aim[1], p = aim[0], f = fwd, sd = side;
+                    unsigned short bt = buttons;
+                    if (DriveOmGoal(fakeclient, st, y, p, f, sd, bt))
+                    {
+                        aim[0] = p;
+                        aim[1] = y;
+                        fwd = f;
+                        side = sd;
+                        buttons = bt;
+                        st.driven = true;
+                        PvpApplyView(v, aim);
+                    }
+                }
+                bool held = !scenario && !OmDriven(fakeclient) && HintThink(fakeclient, st), knives = false; // nav_hints.inl: it holds a place of the player's
                 if (!scenario && KnifeFight(fakeclient, st, aim, fwd, side, buttons)) // knife_fight.inl
                 {
                     st.driven = true;

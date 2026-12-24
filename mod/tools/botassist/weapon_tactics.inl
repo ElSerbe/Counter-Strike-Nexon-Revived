@@ -587,7 +587,7 @@ static bool WtIdle(void* bot, BotState& st, WtBot& b, V3 me, int team, float now
 static bool WtStep(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons, unsigned char msec)
 {
     int mode = GameMode();
-    if (!WtOn() || mode < 0 || mode > 7 || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT))
+    if (!WtOn() || mode < 0 || mode > 7 || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT) || OmDriven(bot))
         return false;
     unsigned char* p = (unsigned char*)PrivateOf(bot);
     int flags = F<int>(Vars(bot), EV_FLAGS);

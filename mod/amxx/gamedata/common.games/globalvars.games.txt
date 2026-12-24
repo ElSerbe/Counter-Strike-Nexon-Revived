@@ -1,0 +1,31 @@
+/**
+ * Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived's build of AMX Mod X.
+ * g_pGameRules as Deathmatch's and Team Deathmatch's check of the kill limit (mp.dll 0x11424d00) reads it.
+ */
+
+"Games"
+{
+	"#default"
+	{
+		"Addresses"
+		{
+			"g_pGameRules"
+			{
+				"windows"
+				{
+					"signature"  "g_pGameRules"
+					"read"       "18"
+				}
+			}
+		}
+
+		"Signatures"
+		{
+			"g_pGameRules" // CGameRules *g_pGameRules
+			{
+				"library"   "server"
+				"windows"   "\x56\x8B\xF1\xE8\x2A\x2A\x2A\x2A\x84\xC0\x75\x04\x32\xC0\x5E\xC3\x8B\x0D\x2A\x2A\x2A\x2A\x0F\xB7\x91\x80\x02\x00\x00"
+			}
+		}
+	}
+}
