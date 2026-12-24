@@ -7825,6 +7825,13 @@ static void HookedStartFrame()
     __try
     {
         HwPart("the room's options");
+        // asked for at the match's first frame, not when its first bot shows up: until then the last match's were in force, and
+        // for the whole match in a room with no bots (issue 317: Gun Deathmatch's first weapon came from the last room's set)
+        if (GameMode() >= 0)
+        {
+            LoadNav();
+            UpdateMatchBots();
+        }
         GradeHookFrame(); // weapon_grades.inl: the rooms that ban the high-grade weapons
         FilterFrame(); // weapon_grades.inl: starting pistols the room's filter leaves out
         GradeMeleeFrame(); // weapon_grades.inl: a banned melee from the weapon set, swapped at the spawn (#225)
