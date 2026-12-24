@@ -2702,10 +2702,25 @@ index e4e7c83..7aa17ed 100644
  }
 \ No newline at end of file
 diff --git a/src/manager/classmodmanager.cpp b/src/manager/classmodmanager.cpp
-index 530382d..11669c6 100644
+index 530382d..c1198af 100644
 --- a/src/manager/classmodmanager.cpp
 +++ b/src/manager/classmodmanager.cpp
-@@ -208,6 +208,18 @@ bool CClassModManager::ApplyMod(IUser* user, int itemslot, int category, int slo
+@@ -1,4 +1,5 @@
+ #include "classmodmanager.h"
++#include "customitems.h"
+ #include "itemmanager.h"
+ #include "csvtable.h"
+ #include "packetmanager.h"
+@@ -103,6 +104,8 @@ ClassModInfo_t CClassModManager::GetClassModPresetById(int itemId)
+ {
+ 	ClassModInfo_t info;
+ 
++	// a mod's character has no row: without its record the window shows nothing of it, and the game closed with the first button (#322)
++	itemId = CustomItems::GameItem(itemId);
+ 	std::vector<int> preset = m_pClassModPresetTable->GetRow<int>(to_string(itemId));
+ 	std::vector<int> status = m_pClassStatusTable->GetRow<int>(to_string(itemId));
+ 
+@@ -208,6 +211,18 @@ bool CClassModManager::ApplyMod(IUser* user, int itemslot, int category, int slo
  	if (categories[category]->itemId[slot] == -1)
  		return false;
  
@@ -4181,10 +4196,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..edf3e46
+index 0000000..e5558ea
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,452 @@
+@@ -0,0 +1,458 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4473,6 +4488,12 @@ index 0000000..edf3e46
 +	return Data().ways;
 +}
 +
++int CustomItems::GameItem(int itemID)
++{
++	auto b = Data().bases.find(itemID);
++	return b != Data().bases.end() ? b->second : itemID;
++}
++
 +bool CustomItems::Is(int itemID)
 +{
 +	return InRange(itemID);
@@ -4639,10 +4660,10 @@ index 0000000..edf3e46
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..ffc8c7a
+index 0000000..5a74260
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,42 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -4675,6 +4696,7 @@ index 0000000..ffc8c7a
 +	const std::map<int, PaintWay>& PaintWays();
 +	// whether an item is one of them (now or of a mod that isn't on any more)
 +	bool Is(int itemID);
++	int GameItem(int itemID); // a mod's item: the game's one it's a copy of (any other: itself)
 +	// Nexon's last weapons (Data/NewItems.json): items of the shop with Nexon's own numbers, nobody is given them. Their rows are
 +	// always in the list, so whoever has one keeps it; true: their files aren't on this PC (yet), so nothing sells it
 +	bool Missing(int itemID);
