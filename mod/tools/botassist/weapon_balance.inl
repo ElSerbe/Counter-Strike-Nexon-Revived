@@ -377,6 +377,7 @@ static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the St
 static bool CpSafe(void* self); // custom_powers.inl: a mod's moment in which nothing hurts
 static bool CgOn(); // custom_guns.inl: the guns of the mods
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage);
+static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage);
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
 
 static float SafeNbBeforeDamage(void* victim,void* attacker,float damage);
@@ -489,7 +490,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     auto entityVars = Readable((unsigned char*)self + 8, 4) ? F<unsigned char*>((unsigned char*)self, 8) : nullptr;
     void* entity = entityVars ? F<void*>(entityVars, EV_CONTAINING_ENTITY) : nullptr;
     if (entity && !SfActor(entity))
-        return WbObstacleDamage(it->second, self, edx, inflictor, attacker, damage, bits, extra, entity);
+        return WbObstacleDamage(it->second, self, edx, inflictor, attacker, SafeCgObjectDamage(inflictor, attacker, damage), bits, extra, entity);
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
     unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;

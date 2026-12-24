@@ -1172,6 +1172,35 @@ static float CsFactor(void* self)
     return d >= 0 ? d / s->damage : 1;
 }
 
+// The same two for what isn't alive: a crate, a barricade of a scenario (weapon_balance.inl, their own TakeDamage)
+static float CgObjectDamage(void* inflictor, void* attacker, float damage)
+{
+    int kind = CgModeDamage(), d = -1;
+    const CsShot* s = g_csNow;
+    void* e = nullptr;
+    if (s && s->damage > 0 && kind != 1)
+    {
+        float its = kind == 4 && s->scenarioDamage >= 0 ? s->scenarioDamage : s->zombieDamage;
+        damage *= its >= 0 ? its / s->damage : 1;
+    }
+    if (!CgShooter(inflictor, attacker, &e, &d) || (s && s->exact))
+        return damage;
+    const CgDef& g = g_cgDefs[d];
+    return damage * g.damage * (kind == 1 ? 1 : kind == 4 && g.scenarioDamage >= 0 ? g.scenarioDamage : g.zombieDamage);
+}
+
+static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage)
+{
+    __try
+    {
+        return CgOn() ? CgObjectDamage(inflictor, attacker, damage) : damage;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return damage;
+    }
+}
+
 // How the room's weapon balance treats a hit of a player's (weapon_balance.inl): 0: as a weapon of the game's; 1: by *scale,
 // and it isn't counted as its carrier's; 2: left as it is (what's thrown, a pet's, a script's)
 static int CsBalance(void* attacker, unsigned char* p, float* scale)

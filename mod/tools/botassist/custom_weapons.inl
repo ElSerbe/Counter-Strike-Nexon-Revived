@@ -1012,10 +1012,11 @@ static DWORD CwTakeDamage(void* victim, void* attackerPev, float damage)
 static int g_cwHitgroup = -1;
 static V3 g_cwHitPos = { 0, 0, 0 };
 
+static int CgModeDamage(); // custom_shots.inl: what isn't alive takes the mode's damage, as from the game's own weapons
 static float CwDamageTo(void* hit, const CwAttack& a, float damage)
 {
     float zombie = a.scenarioDamage >= 0 && SfScenarioCombat() ? a.scenarioDamage : a.zombieDamage;
-    return zombie >= 0 && a.damage > 0 && CgIsZombie(hit) ? damage * zombie / a.damage : damage;
+    return zombie >= 0 && a.damage > 0 && (SfActor(hit) ? CgIsZombie(hit) : CgModeDamage() != 1) ? damage * zombie / a.damage : damage;
 }
 
 // everyone within "area", in sight. True: somebody was

@@ -203,7 +203,7 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 
 | Setting | |
 |---|---|
-| `range` | how far |
+| `range` | how far: up to 8192, what a beam reaches when it isn't given (as the game's bullets). A flame, 350 |
 | `pierce` | how many enemies it goes through |
 | `visible` | `false`: not seen, for the pellets of a shotgun |
 | `radius` | more than 0: a blast where it ends |
@@ -262,7 +262,7 @@ In the script, a rule can have `"zoom": true` (only looking through the scope; `
 
 A knife's attacks take `"effects"`, the models of the light of each cut (one for each stage of its `power`), seen for `"effectSeconds"`, and `"anglePower"`, how much wider each stage makes `"angle"`. `"barrier": { "percent": 50, "below": 50, "every": 90 }` (knives and guns): with less than half of the health, points of its own, half of the health, that are hurt first; once a life in the zombie modes and every 90 seconds in the scenarios.
 
-**By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
+**By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. What isn't alive (barricades, crates) takes the damage of the mode, whoever is in it, as from the game's own weapons. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
 
 `"reserve": 400` in `"gun"` (guns on the M249): the ammunition it takes besides its magazine, more than the M249's 200. `"free": true` in `self`: what slowed them down is over. `"price": 5900` in `"gun"`: what it costs in a match (without it, as much as the weapon it's on); not for melee weapons. `"endlessInScenario": true` in `"gun"`: the ammunition carried doesn't run out in the scenario modes. `"chargesAway": true` beside `roundEvery`: it also charges with another weapon in hand. `"mode"` in a `split`: only there are its pieces launched.
 

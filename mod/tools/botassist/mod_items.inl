@@ -484,6 +484,55 @@ static bool __fastcall HookedMiIsGrenade(void* weapons, void* edx, int weapon, i
 {
     return g_miIsGrenade(weapons, edx, weapon, kind) || ((kind == 0 || kind == 1) && (weapon == 2003 || (weapon >= 2007 && weapon < 2500)));
 }
+// The other question, for what is of the Equipment and no grenade (0x025e8e90): is this weapon a main one of the Equipment? The
+// Freezeburn Twin Arms is, and the M249 it's made from isn't: its "Equip" did nothing (#318). Nobody asks it for an item of the
+// pistols', rifles' or machine guns' pages, so the M249 itself never gets here
+typedef bool(__fastcall* MiIsMainFn)(void* weapons, void* edx, int weapon);
+typedef unsigned char*(__fastcall* MiWeaponRowFn)(void* weapons, void* edx, int weapon);
+static MiIsMainFn g_miIsMain = nullptr;
+static bool __fastcall HookedMiIsMain(void* weapons, void* edx, int weapon)
+{
+    if (g_miIsMain(weapons, edx, weapon) || !MiAny())
+        return g_miIsMain(weapons, edx, weapon);
+    for (auto& m : g_miItems)
+        if (m.second.kind == "gun" && m.second.weapon == weapon && weapon > 0)
+        {
+            unsigned char* row = ((MiWeaponRowFn)(*(void***)weapons)[1])(weapons, nullptr, weapon);
+            return row && *(int*)(row + 0x2c) == 1; // (its slot)
+        }
+    return false;
+}
+
+// "Which item of mine is this weapon in a match" (the inventory's 0x02556ba0) only knows one item for each weapon, the game's first:
+// with a Demonic Viper and no Frost Viper the answer was "none", and the buy menu showed it as expired (#318). Then it's the one
+// of ours the player has
+typedef void*(__fastcall* MiOwnedFn)(void* inventory, void* edx, int weapon);
+typedef void*(__fastcall* MiOwnedItemFn)(void* inventory, void* edx, int item, int lasting);
+static MiOwnedFn g_miOwned = nullptr;
+static void* __fastcall HookedMiOwned(void* inventory, void* edx, int weapon)
+{
+    void* its = g_miOwned(inventory, edx, weapon);
+    if (its || weapon <= 0 || !MiAny())
+        return its;
+    for (auto& m : g_miItems)
+        if (m.second.kind == "gun" && m.second.weapon == weapon)
+            if (void* ours = ((MiOwnedItemFn)(*(void***)inventory)[0x30 / 4])(inventory, nullptr, m.first, 0))
+                return ours;
+    return nullptr;
+}
+
+// Whether a weapon can be bought (0x02542fd0): 0 yes, 2 it isn't owned... For the Equipment page it asks for the base item again by its
+// number (0x0254a2a0), after the level, the mode and the team: then "not owned" is answered by the item of ours too
+typedef int(__fastcall* MiWeaponStateFn)(void* mgr, void* edx, int weapon, int team);
+static MiWeaponStateFn g_miWeaponState = nullptr;
+static int __fastcall HookedMiWeaponState(void* mgr, void* edx, int weapon, int team)
+{
+    int state = g_miWeaponState(mgr, edx, weapon, team);
+    if (state != 2 || !g_miOwned || !MiAny())
+        return state;
+    void* inventory = ((void*(__cdecl*)())(0x02559cd0 + ((DWORD)GetModuleHandleA("hw.dll") - HW_BASE)))();
+    return inventory && HookedMiOwned(inventory, nullptr, weapon) ? 0 : state;
+}
 static MiMeleeFn g_miGrenadeWeapon = nullptr, g_miGrenadeRow = nullptr, g_miGrenadeOf = nullptr;
 static int __fastcall HookedMiGrenadeWeapon(void* mgr, void* edx, int item)
 {
@@ -566,6 +615,11 @@ static void MiHookMenu() // Watcher thread, before the login: the sets come with
         !MiSlot(0x154, 0x025423e0, (void*)HookedMiGrenadeOf, (void**)&g_miGrenadeOf, delta) ||
         !MiSlot(0x18c, 0x025450c0, (void*)HookedMiGrenadeFor, (void**)&g_miGrenadeFor, delta))
         Log("mod items: hw.dll isn't the expected one: the mods' grenades can't be put in a set");
+    if (!hw || !MiSlot(0x14, 0x025e8e90, (void*)HookedMiIsMain, (void**)&g_miIsMain, delta, 0x02c0b8e0))
+        Log("mod items: hw.dll isn't the expected one: the Freezeburn can't be equipped from the inventory");
+    if (!hw || !MiSlot(0x34, 0x02556ba0, (void*)HookedMiOwned, (void**)&g_miOwned, delta, 0x02c01fe0) ||
+        !MiSlot(0x50, 0x02542fd0, (void*)HookedMiWeaponState, (void**)&g_miWeaponState, delta))
+        Log("mod items: hw.dll isn't the expected one: a weapon whose base isn't owned shows as expired");
 }
 
 // Putting a weapon in a set from inside a match (the buy menu with the set's button): client.dll 0x02939140 says which item goes

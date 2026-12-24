@@ -18,7 +18,7 @@ static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn
 struct CsShot
 {
     int type = CS_NONE;
-    float damage = 0, radius = 0, rate = 0.5f, spread = 0, kick = 0, range = 4096;
+    float damage = 0, radius = 0, rate = 0.5f, spread = 0, kick = 0, range = 8192; // (as far as the game's own bullets)
     int ammo = 1, count = 1, pierce = 0;
     bool automatic = true;
     std::string model;
@@ -160,6 +160,22 @@ static int CgModeNow()
     return SfScenarioCombat() ? 4 : ZombieMode(mode) || mode == 41 || mode == 55 ? 2 : 1;
 }
 
+// Which of its three damages a gun of the game's has in this mode (mp.dll 0x10b0c350): 1 the ordinary one, 2 the one to zombies, 4
+// the scenarios'. It's the mode's, not the target's: a crate or a barricade takes it too. The mods' and Nexon's last weapons did
+// theirs only to zombies, so a barricade took 27 where a gun of the game's did thousands (#318)
+static int CgModeDamage()
+{
+    static const int zombie[] = { 8, 9, 11, 13, 14, 20, 24, 29, 30, 32, 35, 36, 41, 43, 44, 45, 46, 47, 51, 54, 55, 56, 57, 58, 60 }, scenario[] = { 15, 17, 48, 59 };
+    int mode = GameMode();
+    for (int m : scenario)
+        if (m == mode)
+            return 4;
+    for (int m : zombie)
+        if (m == mode)
+            return 2;
+    return 1;
+}
+
 static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
 {
     if (!j || j->t != Jv::OBJ)
@@ -226,7 +242,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->rate = CsNum(*j, "rate", flame ? 0.1f : 0.5f, 0.05f, 30);
     s->spread = CsNum(*j, "spread", flame ? 15.0f : 0.0f, 0, 60);
     s->kick = CsNum(*j, "kick", flame ? 0.0f : 1.5f, 0, 30);
-    s->range = CsNum(*j, "range", flame ? 350.0f : 4096.0f, 16, 8192);
+    s->range = CsNum(*j, "range", flame ? 350.0f : 8192.0f, 16, 8192);
     s->ammo = (int)CsNum(*j, "ammo", 1, 0, 250);
     s->count = (int)CsNum(*j, "count", 1, 1, (float)CS_COUNT_MAX);
     s->pierce = (int)CsNum(*j, "pierce", 0, 0, 10);

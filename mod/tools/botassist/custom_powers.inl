@@ -346,16 +346,23 @@ static float CpGrenadePart(int i)
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
-    if (!Alive(e))
+    if (!Alive(e) || p[0x2166]) // (a zombie has none: whoever had thrown it before the infection went on getting them, #318)
     {
         s.grenade = -1;
         return;
     }
     unsigned char* w = ItemHandle(p + PLAYER_ITEMS + 16 * 4);
     int d = -1;
+    bool other = false; // another grenade that does damage, in its place
     for (int n = 0; w && n < 16; n++, w = ItemHandle(w + ITEM_NEXT))
+    {
         if ((d = CgDefOf(i, w)) >= 0)
             break;
+        const char* cls = SfWeaponClass(w);
+        other |= *cls && strcmp(cls, "weapon_flashbang") && strcmp(cls, "weapon_smokegrenade");
+    }
+    if (d < 0 && other) // (changed for another in the set or the buy menu: once that one was thrown, this one came back, #318)
+        s.grenade = -1;
     if (d >= 0 && g_cgDefs[d].recharge > 0 && s.grenade != d)
     {
         s.grenade = d, s.grenadeAt = 0;
