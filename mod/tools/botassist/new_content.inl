@@ -12,6 +12,26 @@ static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", 
                                          "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv", "weaponpaint_texture.csv" };
 static void InstallNewCharacters(); // new_characters.inl
 static void InstallNewSprays();     // new_sprays.inl
+static DWORD NchDelta(HMODULE m);   // new_characters.inl
+
+// models/ZombieSkinItem.csv (which model an item of zombie look gives) is read when the game starts, and a row whose item the game
+// doesn't know is skipped (hw.dll 0x02591dd0). The items of the last updates come later, with the server's list, when one logs in:
+// their looks were left out, and whoever wore one turned into the ordinary zombie (issue 313). Every row counts now.
+static void InstallNewZombieLooks()
+{
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    static const unsigned char code[] = { 0x85, 0xc0, 0x0f, 0x84, 0x61, 0x01, 0x00, 0x00, 0x8b, 0x85, 0x68, 0xfe, 0xff, 0xff }; // (test eax,eax; je next row)
+    unsigned char* at = hw ? (unsigned char*)(0x02591fb2 + NchDelta(hw)) : nullptr;
+    DWORD old = 0;
+    if (!at || !Readable(at, sizeof(code)) || memcmp(at, code, sizeof(code)) || !VirtualProtect(at + 2, 6, PAGE_EXECUTE_READWRITE, &old))
+    {
+        Log("new zombie looks: hw.dll isn't the expected one, they are left out");
+        return;
+    }
+    memset(at + 2, 0x90, 6);
+    VirtualProtect(at + 2, 6, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, sizeof(code));
+}
 
 static bool NcMount(void* fs, const std::string& root, const char* name)
 {
@@ -40,6 +60,7 @@ static void MountNewContent(void* fs)
     {
         InstallNewCharacters();
         InstallNewSprays();
+        InstallNewZombieLooks();
         // No Way Out's last boss has music nobody has (the game plays Bin/<name>.mp3): the episode before's
         CopyFileA((root + "\\Bin\\Scen_S9E3_boss.mp3").c_str(), (root + "\\Bin\\Scen_S9E4_boss.mp3").c_str(), TRUE);
     }
