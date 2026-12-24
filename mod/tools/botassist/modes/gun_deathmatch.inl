@@ -676,7 +676,8 @@ static bool GdmWalk(void* bot, BotState& st, GdmBot& z, V3 me, float now, float 
         z.yawSet = false;
         return true;
     }
-    JumpRoom jumpSafe{ bot, me, moveYaw, ZCON_FREE_DROP };
+    // (over a rail its way goes down behind: as deep as it may walk off. It stood against it: de_aztec, cs_italy, dm_suzhou)
+    JumpRoom jumpSafe{ bot, me, moveYaw, moveYaw == wantYaw ? max(maxDrop, ZCON_FREE_DROP) : ZCON_FREE_DROP };
     bool jump = LedgeAhead(bot, me, moveYaw) && jumpSafe();
     if (Len2D(me - st.lastPos) > 24.0f)
     {

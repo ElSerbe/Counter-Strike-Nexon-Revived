@@ -907,6 +907,31 @@ static V3 Portal(int ai, int d, int bi)
     return p;
 }
 
+// the waypoint of a link: its portal, and where it goes off a ledge, a point on the floor below that the body reaches falling.
+// 8 u past the edge the body still stood on it, the waypoint counted as passed, and the bot turned to the next one, under the
+// floor it stood on: to and fro at the edge for good (de_prodigy). The game's meshes mostly leave a cell between the two
+// areas there (10,382 links with one in 210 maps, 9,868 of them down)
+static V3 PortalPoint(int ai, int d, int bi)
+{
+    V3 p = Portal(ai, d, bi);
+    const NavArea &a = g_nav.areas[ai], &b = g_nav.areas[bi];
+    if (AreaZ(a, p.x, p.y) - p.z <= 48.0f)
+        return p;
+    int k = d == 1 || d == 3 ? 0 : 1; // east and west: along x
+    float dir = d == 1 || d == 2 ? 1.0f : -1.0f, mid = (b.hi[k] - b.lo[k]) * 0.5f;
+    float edge = dir > 0 ? a.hi[k] : a.lo[k], start = dir > 0 ? b.lo[k] : b.hi[k]; // where the ledge ends, and the floor below starts
+    float gap = (start - edge) * dir, in = min(16.0f, mid);
+    if (gap < 0.0f)
+        in = min(24.0f, max(8.0f, mid)), start = edge;
+    else if (gap + in < 24.0f)
+        in = min(24.0f - gap, max(in, mid));
+    if (gap > 100.0f)
+        return p; // a jump across something
+    (k ? p.y : p.x) = start + dir * in;
+    p.z = AreaZ(b, p.x, p.y);
+    return p;
+}
+
 static float NavWetCost(int area); // Zombie Giant: areas under water cost more
 static float PvpDeathAreaCost(int area); // Phase 8: careful PvP bots avoid recent team death spots
 // points of interest: see nav_tools.inl
@@ -1026,19 +1051,13 @@ static bool NavFixedThing(void* ent)
 }
 
 // every link of the mesh whose way between the two areas' middles crosses ent's box (16 u wider: a body), both ends
-// below its top (a link onto it, a ramp or a floor made of it, stays) and not passing under it, is blocked for the rest
-// of the map. report: one line for it (the map-load scan reports them all in one).
-static bool FyLinkFree(void* ent, int from, int dir, int to); // modes/fight_yard.inl
-static int NavBlockFixed(void* ent, bool report = true)
+// below its top (a link onto it, a ramp or a floor made of it, stays) and not passing under it: fn(from, dir, to)
+template <class Fn>
+static void NavLinksThrough(void* ent, Fn fn)
 {
-    if (!g_navFixedDone.insert(ent).second)
-        return 0;
     unsigned char* v = Vars(ent);
     V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
     lo.x -= 16.0f, lo.y -= 16.0f, hi.x += 16.0f, hi.y += 16.0f;
-    if (g_navFixedFrom.size() != g_nav.areas.size())
-        g_navFixedFrom.assign(g_nav.areas.size(), 0);
-    int added = 0;
     for (size_t i = 0; i < g_nav.areas.size(); i++)
         for (int dir = 0; dir < 4; dir++)
             for (int j : g_nav.areas[i].adj[dir])
@@ -1050,14 +1069,28 @@ static int NavBlockFixed(void* ent, bool report = true)
                 // (under it: head below its bottom; onto it: an end within a step (18) of its top or above)
                 if (zHigh + 72.0f < lo.z || zHigh + 18.0f >= hi.z)
                     continue;
-                if (!SegmentCrossesBox2D(a, b, lo, hi))
-                    continue;
-                if (FyLinkFree(ent, (int)i, dir, j))
-                    continue; // (Fight Yard: in its box, but not in its way)
-                if (g_navFixed.insert({ (int)i, j }).second)
-                    added++;
-                g_navFixedFrom[i] = 1;
+                if (SegmentCrossesBox2D(a, b, lo, hi))
+                    fn((int)i, dir, j);
             }
+}
+
+// those links, blocked for the rest of the map. report: one line for it (the map-load scan reports them all in one).
+static bool FyLinkFree(void* ent, int from, int dir, int to); // modes/fight_yard.inl
+static int NavBlockFixed(void* ent, bool report = true)
+{
+    if (!g_navFixedDone.insert(ent).second)
+        return 0;
+    unsigned char* v = Vars(ent);
+    if (g_navFixedFrom.size() != g_nav.areas.size())
+        g_navFixedFrom.assign(g_nav.areas.size(), 0);
+    int added = 0;
+    NavLinksThrough(ent, [&](int i, int dir, int j) {
+        if (FyLinkFree(ent, i, dir, j))
+            return; // (Fight Yard: in its box, but not in its way)
+        if (g_navFixed.insert({ i, j }).second)
+            added++;
+        g_navFixedFrom[i] = 1;
+    });
     const char* model = String(F<int>(v, 0xc8));
     if (report && added && g_navBlockReports++ < 100)
         Log("blocked: %s %s never moves or breaks: %d links through it closed for the rest of the map", ClassName(ent),
@@ -1088,6 +1121,8 @@ static void NavFixedScan()
         g_nav.map.c_str(), things, links);
 }
 
+#include "nav_tough.inl" // glass and panels too tough to break on the way
+
 static bool NavBlockDoor(const char* cls)
 {
     return cls && (!strncmp(cls, "func_door", 9) || !strcmp(cls, "momentary_door"));
@@ -1100,6 +1135,7 @@ static void NavBlockNote(int from, int to, void* ent, float now)
     if (from < 0 || to < 0 || from == to || !ent || from >= (int)g_nav.areas.size() || to >= (int)g_nav.areas.size())
         return;
     const char* cls = ClassName(ent);
+    NavToughNote(ent);
     bool fixedThing = NavFixedThing(ent);
     float keep = NavBlockDoor(cls) ? NAV_BLOCK_KEEP_DOOR : fixedThing ? NAV_BLOCK_KEEP_STATIC : NAV_BLOCK_KEEP;
     bool was = LinkBlocked(g_navBlocked, from, to, now);
@@ -1126,6 +1162,7 @@ static void NavBlockPrune(float now)
 {
     NavBlockStart();
     NavFixedScan();
+    NavToughPrune();
     if (g_navBlocked.empty())
         return;
     bool changed = false;
@@ -1155,6 +1192,8 @@ static float NavBlockCost(int from, int to, float now)
 {
     if (from >= 0 && from < (int)g_navFixedFrom.size() && g_navFixedFrom[from] && g_navFixed.count({ from, to }))
         return NAV_BLOCK_COST;
+    if (NavToughBlocks(from, to))
+        return NAV_BLOCK_COST;
     if (from < 0 || from >= (int)g_navBlockFrom.size() || !g_navBlockFrom[from])
         return 0.0f;
     return LinkBlocked(g_navBlocked, from, to, now) ? NAV_BLOCK_COST : 0.0f;
@@ -1162,6 +1201,18 @@ static float NavBlockCost(int from, int to, float now)
 
 // a link up a wall (areas joined by hand from the ground to a roof): the ladder, or any other way, first
 static const float NAV_RISE_MAX = 80.0f;
+
+// an area that is a wall: the game's own meshes lay one over a drop (dm_airport's basin: 153 u down in 25), linked both ways.
+// True when it's entered from its foot (edgeZ: the height it's entered at)
+static bool NavWallUp(const NavArea& a, float edgeZ)
+{
+    float lo = min(min(a.lo[2], a.hi[2]), min(a.neZ, a.swZ)), hi = max(max(a.lo[2], a.hi[2]), max(a.neZ, a.swZ));
+    if (hi - lo <= NAV_RISE_MAX || edgeZ > (lo + hi) * 0.5f)
+        return false;
+    float wx = max(a.hi[0] - a.lo[0], 1.0f), wy = max(a.hi[1] - a.lo[1], 1.0f);
+    float gx = max(fabsf(a.neZ - a.lo[2]), fabsf(a.hi[2] - a.swZ)) / wx, gy = max(fabsf(a.swZ - a.lo[2]), fabsf(a.hi[2] - a.neZ)) / wy;
+    return max(gx, gy) > 1.5f; // (a floor to walk on rises 1.02 at most: 45.6 degrees)
+}
 static const float SAFE_DROP = 64.0f, HURT_DROP_MAX = 400.0f, DROP_COST = 4.0f;
 struct HurtZone
 {
@@ -1278,6 +1329,8 @@ static void UpdateHurtZones()
 
 static bool NavAreaHurts(int i) { return i >= 0 && i < (int)g_navHurt.size() && g_navHurt[i]; }
 
+static bool ClipFloor(void* bot, V3 at, float maxDrop, V3& floor);
+
 // walking toward yaw from pos (feet-ish origin): would the bot drop more than maxDrop or into a hurt zone within
 // `ahead` units? The ground is probed at a few points along the way.
 static bool DropAhead(void* bot, V3 pos, float yaw, float ahead, float maxDrop)
@@ -1294,9 +1347,10 @@ static bool DropAhead(void* bot, V3 pos, float yaw, float ahead, float maxDrop)
         if (room < d * 0.99f)
             return false; // a wall first: no drop that way
         V3 down = at - V3{ 0, 0, 36 + maxDrop };
-        if (Trace(at, down, bot, 1, tr))
-            return true; // no floor within maxDrop
+        bool none = Trace(at, down, bot, 1, tr);
         V3 floor{ tr.vecEndPos[0], tr.vecEndPos[1], tr.vecEndPos[2] };
+        if (none && !ClipFloor(bot, at + dir * 16.0f, maxDrop, floor))
+            return true; // no floor within maxDrop
         if (InHurtZone(floor + V3{ 0, 0, 8 }, 0.0f) || floor.z < feet.z - maxDrop)
             return true;
     }
@@ -1331,6 +1385,23 @@ static void HullLine(V3 from, V3 to, int noMonsters, void* skip, TraceResult& tr
     float a[3] = { from.x, from.y, from.z }, b[3] = { to.x, to.y, to.z };
     memset(&tr, 0, sizeof(tr));
     g_TraceHull(a, b, noMonsters, HULL_DUCK, skip, &tr);
+}
+
+// A floor lines go through: a clip brush, which only bodies stand on (the stairs and the plane's back in dm_airport). Bots took
+// it for a drop on every side and stood still at its foot. False: a body finds no floor there either.
+static bool ClipFloor(void* bot, V3 at, float maxDrop, V3& floor)
+{
+    if (!g_TraceHull)
+        return false;
+    TraceResult tr;
+    HullLine(at, at - V3{ 0, 0, 18 + maxDrop }, 1, bot, tr); // (18: half a ducked body)
+    if (tr.fStartSolid || tr.fAllSolid)
+        floor = at - V3{ 0, 0, 36 }; // it rises, or it's a wall: no drop
+    else if (tr.flFraction < 1.0f)
+        floor = V3{ tr.vecEndPos[0], tr.vecEndPos[1], tr.vecEndPos[2] - 18 };
+    else
+        return false;
+    return true;
 }
 
 // the whole standing body goes that far, its feet lifted by a step's height
@@ -1593,6 +1664,8 @@ static void BuildLinkAreas()
 #include "gone_floors.inl"
 // the player's word on the ladders: which way each is taken, and the ones drawn over them
 #include "ladder_rules.inl"
+// ladders a jump over the floor
+#include "ladder_high.inl"
 
 // one entry per func_ladder of the map, in the map's order (FindPath's flags point into it), linked or not; a ladder whose top
 // has no floor yet is looked at again every 20 s (built later)
@@ -1656,6 +1729,8 @@ static void BuildLadders()
                 l.top = (int)i;
             }
         }
+        if (l.bottom < 0)
+            l.bottom = LadderHighBottom(l, mid);
         if (l.bottom >= 0 && (l.top < 0 || l.top == l.bottom))
         {
             l.top = LadderTopArea(l, AreaPointNear(g_nav.areas[l.bottom], mid, 0.0f).z);
@@ -1798,7 +1873,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                     continue;
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
-                          (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX ? NAV_BLOCK_COST : 0.0f) +
+                          (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX || NavWallUp(g_nav.areas[nb], edge.z) ? NAV_BLOCK_COST : 0.0f) +
                           NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                           PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
                 if (c < cost[nb])
@@ -1910,7 +1985,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
         int d = parentDir[chain[i]];
         if (d < 4)
         {
-            out.push_back(Portal(parent[chain[i]], d, chain[i]));
+            out.push_back(PortalPoint(parent[chain[i]], d, chain[i]));
             g_pathFlagsOut.push_back(0);
             continue;
         }
@@ -2025,6 +2100,7 @@ struct BotState
     float climbProgressAt = 0;
     float climbUnstickUntil = 0;  // backing down / stepping off to clear a ladder jam
     bool climbUnstickDown = false;
+    float ladderJumpAt = -100;    // LadderJumpFor
     float climbDismountUntil = 0; // airborne right after popping off the top of a ladder: steer onto topPoint till landed
     int climbTry = -1;           // LadderClimbEnd: the ladder it was last going up, when; how many climbs in a row failed
     float climbTryAt = -100;
@@ -2900,6 +2976,7 @@ static float ClearYaw(void* bot, V3 pos, float yaw, float dist)
 }
 
 #include "door_way.inl" // doors that open when walked into
+static bool BreakWayWants(const BotState& st, void* e, float now); // break_way.inl: glass, planks it breaks when it faces them
 
 // ClearYaw for walking a nav path: a line at knee height also hits stairs and ramps going up (40 u ahead they have
 // risen above it), which sent the bot sideways instead of up them. It looks with the whole body (BodyStep), and goes round
@@ -2914,8 +2991,8 @@ static float WalkYaw(void* bot, V3 pos, float yaw, float dist)
     if (now < st.duckUntil && st.duckUntil - now < 1.0f)
         return yaw; // into a low area of the mesh: to a standing body that's a wall
     TraceResult ahead;
-    if (BodyFraction(bot, pos, pos + YawDir(yaw) * look, ahead) < 0.99f && DoorOpensTouched(ahead.pHit))
-        return yaw; // it opens when touched
+    if (BodyFraction(bot, pos, pos + YawDir(yaw) * look, ahead) < 0.99f && (DoorOpensTouched(ahead.pHit) || BreakWayWants(st, ahead.pHit, now)))
+        return yaw; // it opens when touched, or it's broken (turned aside, a bot never faced de_chateau's window)
     if (now >= st.steerUntil || st.steerUntil - now > 1.0f)
         side = BodyRoom(bot, pos, yaw + 60.0f, 160.0f) >= BodyRoom(bot, pos, yaw - 60.0f, 160.0f) ? 1.0f : -1.0f;
     static const float tries[] = { 30, 60, 90, 120 };
@@ -2936,7 +3013,21 @@ static bool LedgeAhead(void* bot, V3 pos, float yaw)
     TraceResult tr;
     V3 dir{ cosf(yaw / RAD), sinf(yaw / RAD), 0 };
     V3 knee = pos - V3{ 0, 0, 14 }, head = pos + V3{ 0, 0, 20 };
-    return !Trace(knee, knee + dir * 24.0f, bot, 1, tr) && Trace(head, head + dir * 32.0f, bot, 1, tr);
+    if (!Trace(knee, knee + dir * 24.0f, bot, 1, tr))
+        return Trace(head, head + dir * 32.0f, bot, 1, tr);
+    // stopped by what that line misses: a kerb between a step's height and the knee, a rail of bars, a clip brush. The legs
+    // can't go on, the crouched body of a jump can (as_oilrig: against a rail over its way down for good)
+    if (!g_TraceHull || Len2D(Vec((float*)(Vars(bot) + EV_VELOCITY))) > 40.0f || !(F<int>(Vars(bot), EV_FLAGS) & 0x200 /* FL_ONGROUND */))
+        return false;
+    V3 legs = pos + V3{ 0, 0, 1 }, over = pos + V3{ 0, 0, 38 };
+    HullLine(legs, legs + dir * 16.0f, 1, bot, tr);
+    if (tr.fStartSolid || tr.fAllSolid || tr.flFraction >= 0.99f || tr.vecPlaneNormal[2] > 0.7f)
+        return false;
+    HullLine(legs, over, 1, bot, tr);
+    if (tr.fStartSolid || tr.fAllSolid || tr.flFraction < 0.99f)
+        return false;
+    HullLine(over, over + dir * 32.0f, 1, bot, tr);
+    return !tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f;
 }
 
 // ---------------------------------------------------------------- the room's AI players
@@ -8898,6 +8989,17 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             // above the ladder and never took hold (ze_skyline, 2026-12-14: 21 turns lost at one ladder, 4 bots on top of it)
             V3 over = mid + face * (halfThin + 20.0f);
             yaw = Len2D(over - pos) > 8.0f ? YawOf(over - pos) : YawOf(face);
+            // there, and still standing: on the floor across the shaft, it goes on until it's off its edge. Turned away from
+            // the ladder it went back and forth at the mouth of cs_backalley's shafts, 32 u wide, for good
+            float before = (pos.x - mid.x) * face.x + (pos.y - mid.y) * face.y, touch = halfThin + 16.5f;
+            if (g_TraceHull && grounded && Len2D(over - pos) <= 8.0f && before > touch)
+            {
+                TraceResult tr; // (a body's trace: that floor can be a clip brush)
+                V3 at = V3{ pos.x, pos.y, feet.z + 19.0f } - face * (before - touch);
+                HullLine(at, at - V3{ 0, 0, 12 }, 1, bot, tr);
+                if (!tr.fStartSolid && !tr.fAllSolid && tr.flFraction >= 0.99f)
+                    yaw = YawOf(V3{ -face.x, -face.y, 0 });
+            }
             // through an opening too low to stand in (de_nuke's two shafts, behind a grille: 64 u high): crouched
             if (g_TraceHull && gap < 96.0f && Len2D(over - pos) > 8.0f)
             {
@@ -9004,9 +9106,11 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                 {
                     V3 dir{ wp.x - pos.x, wp.y - pos.y, 0 };
                     float away = dir.x * face.x + dir.y * face.y;
-                    if (away > 0.0f && onLadder && feet.z <= l.hi.z - 12.0f)
+                    if (away > 0.0f && onLadder && (feet.z <= l.hi.z - 12.0f || away > 0.6f * Len2D(dir)))
                     {
                         // side-exit roof: slide along ladder while staying pressed into its face until clearing the top
+                        // (its floor behind the bot: all the way over the top. Looking away from a ladder 40 degrees up goes
+                        // down 25 u/s: it went up and down 2 u at the lip of cs_backalley's shafts for good)
                         dir.x -= face.x * (away + 8.0f);
                         dir.y -= face.y * (away + 8.0f);
                     }
@@ -9070,6 +9174,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                     pos.x, pos.y, pos.z, LADDER_TECH_TURN);
         }
         buttons &= ~(IN_JUMP | IN_DUCK);
+        if (up && !onLadder && !aligning && LadderJumpFor(st.slot, st.ladderJumpAt, l, feet, gap, grounded, now))
+            buttons |= IN_JUMP;
         st.duckUntil = lowMouth ? now + 0.3f : 0.0f;
         if (lowMouth)
             buttons |= IN_DUCK;
@@ -9165,6 +9271,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
 
 #include "bot_skills.inl" // the room option: what their guns do with the right button
 #include "break_way.inl" // glass, grilles, crates in the way of a bot botassist walks
+#include "wall_free.inl" // a bot whose body is inside a wall
 
 // ---- holding the trigger (every mode)
 // The stock AI taps the trigger: short bursts, released between them. A minigun (M134, Gatling, Vulcanus...) only
@@ -9754,6 +9861,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { WallFreeBot(fakeclient, *dbg, fwd, side, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)
         __try { AiRecordBot(fakeclient, *dbg, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_perfMoveSec += PerfNow() - perfStart;

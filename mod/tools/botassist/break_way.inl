@@ -25,6 +25,12 @@ static bool BreakWayThing(void* e)
     return F<int>(v, EV_SOLID) && F<float>(v, EV_TAKEDAMAGE) != 0.0f && hp > 0.0f && hp <= BREAK_WAY_HEALTH && F<int>(v, 0x1a8) <= 0;
 }
 
+// in the way of a bot that would break it (not one it gave up on)
+static bool BreakWayWants(const BotState& st, void* e, float now)
+{
+    return BreakWayMode() && BreakWayThing(e) && !(e == st.breakWayBad && now < st.breakWayBadUntil && st.breakWayBadUntil - now <= BREAK_WAY_LEAVE);
+}
+
 static void BreakWay(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
 {
     float now = Now();
@@ -58,7 +64,7 @@ static void BreakWay(void* bot, BotState& st, float* aim, float& fwd, float& sid
         TraceResult tr;
         HullLine(low, low + YawDir(moveYaw) * BREAK_WAY_AHEAD, 1, bot, tr);
         void* e = tr.flFraction < 0.99f || tr.fStartSolid ? tr.pHit : nullptr;
-        if (!BreakWayThing(e) || (e == st.breakWayBad && now < st.breakWayBadUntil && st.breakWayBadUntil - now <= BREAK_WAY_LEAVE))
+        if (!BreakWayWants(st, e, now))
             return;
         unsigned char* ev = Vars(e);
         float top = F<float>(ev, EV_ABSMAX + 8);
