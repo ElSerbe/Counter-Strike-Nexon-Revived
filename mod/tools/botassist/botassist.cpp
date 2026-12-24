@@ -9475,6 +9475,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
 #include "narrow_footing.inl" // no sidestep off a beam (after Loner-Strike)
+#include "crawl_ways.inl" // narrow holes and ducts: each by their right, or in turns
 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
@@ -9938,6 +9939,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { BreakWay(fakeclient, *dbg, aim, fwd, side, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg) // bot_skills.inl: what its gun does with the right button
         __try { BotSkills(fakeclient, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice) // crawl_ways.inl: past each other in a narrow hole
+        __try { CrawlWays(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && GameMode() == MODE_MA) // modes/metal_arena.inl: not at its own side's robots and turrets
         __try { MaFriendlyFire(fakeclient, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     PerfMark(5, perfPart);
