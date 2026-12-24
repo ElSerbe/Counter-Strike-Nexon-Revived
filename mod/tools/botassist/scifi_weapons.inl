@@ -100,6 +100,17 @@ static void* SfEdictOf(int i)
     return fn ? fn(i) : nullptr;
 }
 
+// one of the engine's own table, and not just memory that can be read: what an item being freed leaves in its place can be
+// anything ("0000" once, and it could be read a moment before; seen in a Team Deathmatch, 2026-12-24)
+static bool SfIsEdict(void* e)
+{
+    char *first = (char*)SfEdictOf(0), *second = (char*)SfEdictOf(1);
+    if (!e || !first || !second || second <= first)
+        return e && Readable(e, 0x84);
+    size_t each = second - first, at = (char*)e - first;
+    return (char*)e >= first && at % each == 0 && at / each < 8192 && Readable(e, 0x84);
+}
+
 static int SfIndex(void* edict)
 {
     int i = g_IndexOfEdict ? g_IndexOfEdict(edict) : 0;
@@ -183,7 +194,10 @@ static const char* SfActiveClass(void* player, void** weaponOut)
     }
     void* ce = *(void**)(pev + EV_CONTAINING_ENTITY);
     // (and one being freed has a pev that isn't one any more: its name was read at 0xd2264756, #278)
-    unsigned char* its = ce && Readable(ce, 0x84) ? Vars(ce) : nullptr;
+    unsigned char* its = SfIsEdict(ce) ? Vars(ce) : nullptr;
+    static int freed = 0;
+    if (!its && ce && freed++ < 5)
+        Log("an item in hand that is no entity any more (%p): left alone", ce);
     const char* name = its && Readable(its + EV_CLASSNAME, 4) ? ClassName(ce) : "";
     if (Readable(name, 1))
         return name;
