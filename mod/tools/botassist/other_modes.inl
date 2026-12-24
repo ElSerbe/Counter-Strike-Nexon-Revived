@@ -264,6 +264,8 @@ static void OmBeforeMap()
     for (auto& o : g_otherModes)
         if (o.id == id && o.mode == JsonInt(json, "mode", -1))
             m = &o;
+    if (!m && (!id.empty() || json.empty()))
+        Log("Other modes: no plugin for this match (the room's: \"%s\", mode %d, %d bytes)", id.c_str(), JsonInt(json, "mode", -1), (int)json.size());
     static bool written = false;
     g_omPlaying = m != nullptr;
     g_omWeapons = false;
