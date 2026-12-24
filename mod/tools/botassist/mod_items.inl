@@ -537,6 +537,28 @@ static void MiHookMenu() // Watcher thread, before the login: the sets come with
         Log("mod items: hw.dll isn't the expected one: the mods' grenades can't be put in a set");
 }
 
+// Putting a weapon in a set from inside a match (the buy menu with the set's button): client.dll 0x02939140 says which item goes
+// in. A gun is the item clicked; for a melee weapon and a grenade it asks which item is the weapon it is in a match, and for the
+// mods' and Nexon's last ones that's the knife or the HE they're made from: the set kept that and the Viper Fang never went in
+// (the user, 2026-12-24). They are the item clicked too
+typedef int(__cdecl* MiSetItemFn)(int category, int weapon, int item);
+static MiSetItemFn g_miSetItem = nullptr;
+static int __cdecl HookedMiSetItem(int category, int weapon, int item)
+{
+    bool ours = item > 0 && (category == 11 || (category >= 4 && category <= 7)) && MiFind(item);
+    return ours ? item : g_miSetItem(category, weapon, item);
+}
+
+static void MiHookSets(HMODULE client) // Watcher thread, as the crosshair's
+{
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x56, 0x8b, 0x75, 0x08, 0x56, 0xe8 };
+    unsigned char* fn = (unsigned char*)((DWORD)client - 0x01900000 + 0x02939140);
+    if (Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code)))
+        g_miSetItem = (MiSetItemFn)DetourCdecl(fn, 7, (void*)HookedMiSetItem);
+    Log(g_miSetItem ? "mod items: the mods' knives and grenades can be put in a set during a match"
+                    : "mod items: client.dll isn't the expected one: the mods' knives and grenades can't be put in a set during a match");
+}
+
 // ---- what the players have on in their inventory
 static std::map<std::string, std::vector<int>> g_miWorn, g_miOrder; // by name
 static std::string g_miReply;

@@ -11191,6 +11191,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
+            MiHookSets(client);         // mod_items.inl: the mods' knives and grenades in a set, from inside a match
             InstallModHands(client);    // mod_hands.inl
             InstallModModelNames();     // mod_model_names.inl
             InstallResourceList();      // resource_list.inl
