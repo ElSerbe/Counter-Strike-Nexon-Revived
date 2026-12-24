@@ -707,6 +707,7 @@ namespace CsnzLauncher
         {
             Log($"Launcher v{Paths.LauncherVersion.ToString(3)} in {Paths.Root}");
             _ = LoadNews();
+            try { SafeInstall.Undo(Log); } catch (Exception ex) { Log("The last update: " + ex.Message); } // one that was cut half way
             // the previous launcher, renamed by an update (SwapLauncher)
             try { File.Delete(Application.ExecutablePath + ".old"); } catch { }
             // ... and the copy under the old name that moved to this one (MoveToCurrentName)
@@ -1933,8 +1934,16 @@ namespace CsnzLauncher
                 catch (Exception ex) { lines.Add("latest: " + ex.Message); }
                 if (args.Length > 1 && args[1] == "--install" && args.Length > 2)
                 {
-                    Installer.InstallZip(args[2], l => lines.Add(l));
-                    Certificates.Ensure(l => lines.Add(l));
+                    try
+                    {
+                        Installer.InstallZip(args[2], l => lines.Add(l));
+                        Certificates.Ensure(l => lines.Add(l));
+                    }
+                    catch (Exception ex)
+                    {
+                        lines.Add("install failed: " + ex.Message);
+                        Environment.ExitCode = 1;
+                    }
                 }
                 if (args.Contains("--python"))
                     try

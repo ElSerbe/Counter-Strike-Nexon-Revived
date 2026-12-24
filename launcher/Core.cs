@@ -274,7 +274,8 @@ namespace CsnzLauncher
 
         public static void InstallZip(string zip, Logger log)
         {
-            int written = 0, kept = 0;
+            int kept = 0, written;
+            var parts = new List<SafeInstall.Part>();
             using (var archive = ZipFile.OpenRead(zip))
             {
                 foreach (var entry in archive.Entries)
@@ -293,10 +294,9 @@ namespace CsnzLauncher
                         kept++;
                         continue;
                     }
-                    Directory.CreateDirectory(Path.GetDirectoryName(dest));
-                    entry.ExtractToFile(dest, true);
-                    written++;
+                    parts.Add(new SafeInstall.Part { Name = name, Dest = dest, Entry = entry });
                 }
+                written = SafeInstall.Install(parts, log); // all or none
             }
             log($"Installed {written} files ({kept} of your own kept).");
         }
