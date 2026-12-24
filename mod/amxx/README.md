@@ -55,6 +55,7 @@ What is different from Counter-Strike 1.6:
 | `CurWeapon` message | Bytes | Byte, short (weapon), short (magazine), then more |
 | `Health`, `Battery`, `Money` messages | Byte, short, long | Long |
 | `ScoreInfo` message | Index, frags, deaths, class, team | Index, frags, deaths, four numbers of the teams |
+| Temporary effects (`SVC_TEMPENTITY`) | A few have one field less, or their decal in a byte | Nothing to do: Metamod translates what the plugins draw (`nx_effects.inl`, in `patches/metamod-hl1.patch`) |
 
 These modules are here: `fakemeta`, `engine`, `fun`, `cstrike`, `hamsandwich`, `nvault`, `json`, `regex`, `sqlite`, `sockets`. `csx` (statistics) isn't.
 

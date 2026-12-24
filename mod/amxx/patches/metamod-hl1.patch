@@ -1,14 +1,15 @@
 diff --git a/metamod/metamod.cpp b/metamod/metamod.cpp
-index 6cd2e76..3227e78 100644
+index 6cd2e76..76ec9b3 100644
 --- a/metamod/metamod.cpp
 +++ b/metamod/metamod.cpp
-@@ -81,4 +81,5 @@ MRegCmdList *RegCmds;
+@@ -81,4 +81,6 @@ MRegCmdList *RegCmds;
  MRegCvarList *RegCvars;
  MRegMsgList *RegMsgs;
 +void NxKnownMessages(); // CSNZ: nx_bridge.cpp
++void NxPluginEffects(enginefuncs_t *plugins); // CSNZ: nx_effects.inl
  
  MPlayerList g_Players;
-@@ -94,4 +95,7 @@ MHookList *Hooks;
+@@ -94,4 +96,7 @@ MHookList *Hooks;
  // Very first metamod function that's run.
  // Do startup operations...
 +bool g_nxFailed = false; // CSNZ (nx_bridge.cpp)
@@ -16,7 +17,7 @@ index 6cd2e76..3227e78 100644
 +
  void metamod_startup(void) {
  	const char *mmfile = NULL;
-@@ -124,6 +128,7 @@ void metamod_startup(void) {
+@@ -124,6 +129,7 @@ void metamod_startup(void) {
  	// place here at the start.
  	if(!meta_init_gamedll()) {
 -		META_ERROR("Failure to init game DLL; exiting...");
@@ -26,13 +27,19 @@ index 6cd2e76..3227e78 100644
 +		return;
  	}
  
-@@ -186,4 +191,5 @@ void metamod_startup(void) {
+@@ -186,4 +192,5 @@ void metamod_startup(void) {
  	// Prepare for registered user messages from gamedll.
  	RegMsgs = new MRegMsgList();
 +	NxKnownMessages(); // CSNZ
  
  	// Copy, and store pointer in Engine struct.  Yes, we could just store
-@@ -240,6 +246,7 @@ void metamod_startup(void) {
+@@ -199,4 +206,5 @@ void metamod_startup(void) {
+ 	if (Engine.pl_funcs->pfnQueryClientCvarValue)
+ 		Engine.pl_funcs->pfnQueryClientCvarValue = meta_QueryClientCvarValue;
++	NxPluginEffects(Engine.pl_funcs); // CSNZ
+ 
+ #ifdef UNFINISHED
+@@ -240,6 +248,7 @@ void metamod_startup(void) {
  
  	if(!meta_load_gamedll()) {
 -		META_ERROR("Failure to load game DLL; exiting...");
@@ -42,7 +49,7 @@ index 6cd2e76..3227e78 100644
 +		return;
  	}
  	if(!Plugins->load()) {
-@@ -332,106 +339,19 @@ mBOOL meta_init_gamedll(void) {
+@@ -332,106 +341,19 @@ mBOOL meta_init_gamedll(void) {
  //                	(GiveFnptrsToDll, GetEntityAPI, GetEntityAPI2)
  mBOOL meta_load_gamedll(void) {
 -	int iface_vers;
@@ -165,10 +172,10 @@ index 6cd2e76..3227e78 100644
  }
 diff --git a/metamod/nx_bridge.cpp b/metamod/nx_bridge.cpp
 new file mode 100644
-index 0000000..2d690ae
+index 0000000..075737e
 --- /dev/null
 +++ b/metamod/nx_bridge.cpp
-@@ -0,0 +1,280 @@
+@@ -0,0 +1,282 @@
 +/*
 + * Metamod in Counter-Strike Nexon (CSNZ), for Counter-Strike Nexon: Revived.
 + *
@@ -298,6 +305,8 @@ index 0000000..2d690ae
 +	if (!TooLate(T_MODELS, 0x1800, name))
 +		((void (*)(edict_t *, const char *))g_realEng[EngAt(2)])(e, name);
 +}
++
++#include "nx_effects.inl" // the plugins' temporary effects
 +
 +// "exec <file>": the game's own only finds what's in its packs, so a settings file of the disk goes in line by line
 +static void NxServerCommand(const char *text)
@@ -448,4 +457,120 @@ index 0000000..2d690ae
 +		if (((void **)&fresh)[i])
 +			Put(&hwNew[i], ((void **)&fresh)[i]);
 +	return 0;
++}
+diff --git a/metamod/nx_effects.inl b/metamod/nx_effects.inl
+new file mode 100644
+index 0000000..34d8c08
+--- /dev/null
++++ b/metamod/nx_effects.inl
+@@ -0,0 +1,110 @@
++// CSNZ: the temporary effects a plugin draws (message_begin with SVC_TEMPENTITY), from Valve's format to this game's.
++// The engine reads a few of them another way (its reader: hw.dll 0x023c9dd0). One field too many or too few and the client
++// loses its place in the message: "Bad server message", and the match ends for everybody. Only what plugins write goes through
++// here; what the game writes is already right, and so is a plugin that writes the game's own format.
++
++static enginefuncs_t g_nxReal; // the engine as Metamod sees it
++static struct { bool on; int kind, at; bool changed; } g_te;
++
++static const int TE_SVC = 23;
++enum { TE_NX_EXPLOSION = 3, TE_NX_SPARKS = 9, TE_NX_BLOODSTREAM = 101, TE_NX_DECAL = 104, TE_NX_EXPLODEMODEL = 107, TE_NX_GUNSHOTDECAL = 109,
++	TE_NX_PLAYERDECAL = 112, TE_NX_BLOODSPRITE = 115, TE_NX_WORLDDECAL = 116, TE_NX_WORLDDECALHIGH = 117, TE_NX_DECALHIGH = 118,
++	TE_NX_PLAYERATTACHMENT = 124 };
++
++static void TeBegin(int dest, int type, const float *origin, edict_t *ed)
++{
++	g_te.on = type == TE_SVC;
++	g_te.kind = -1;
++	g_te.at = 0;
++	g_te.changed = false;
++	g_nxReal.pfnMessageBegin(dest, type, origin, ed);
++}
++
++static void TeByte(int value)
++{
++	if (!g_te.on)
++	{
++		g_nxReal.pfnWriteByte(value);
++		return;
++	}
++	if (g_te.kind < 0)
++	{
++		g_te.kind = value;
++		// (a decal's number is a short here, so there are no kinds for the ones above 255)
++		g_nxReal.pfnWriteByte(value == TE_NX_WORLDDECALHIGH ? TE_NX_WORLDDECAL : value == TE_NX_DECALHIGH ? TE_NX_DECAL : value);
++		return;
++	}
++	int at = g_te.at++;
++	bool high = g_te.kind == TE_NX_WORLDDECALHIGH || g_te.kind == TE_NX_DECALHIGH;
++	if (at == 3 && (high || g_te.kind == TE_NX_WORLDDECAL || g_te.kind == TE_NX_DECAL))
++		g_nxReal.pfnWriteShort((value & 255) + (high ? 256 : 0));
++	else if (at == 4 && g_te.kind == TE_NX_GUNSHOTDECAL || at == 5 && g_te.kind == TE_NX_PLAYERDECAL)
++		g_nxReal.pfnWriteShort(value & 255);
++	else if (g_te.changed && (g_te.kind == TE_NX_BLOODSTREAM && at == 6 || g_te.kind == TE_NX_BLOODSPRITE && at == 5))
++		return; // the blood's colour: the game's own
++	else
++		g_nxReal.pfnWriteByte(value);
++}
++
++static void TeShort(int value)
++{
++	int at = g_te.at++;
++	if (g_te.on && g_te.kind == TE_NX_BLOODSPRITE && (at == 3 || at == 4))
++	{
++		g_te.changed = true; // its two sprites: the game's own
++		return;
++	}
++	if (g_te.on && g_te.kind == TE_NX_PLAYERDECAL && at > 5)
++		return;
++	g_nxReal.pfnWriteShort(value);
++}
++
++static void TeCoord(float value)
++{
++	int at = g_te.at++;
++	if (g_te.on && g_te.kind == TE_NX_BLOODSTREAM && at >= 3 && at <= 5)
++	{
++		g_te.changed = true; // the way it goes: a byte each
++		g_nxReal.pfnWriteByte(value < 0 ? 0 : value > 255 ? 255 : (int)value);
++		return;
++	}
++	g_nxReal.pfnWriteCoord(value);
++}
++
++static void TeChar(int value) { g_te.at++; g_nxReal.pfnWriteChar(value); }
++static void TeLong(int value) { g_te.at++; g_nxReal.pfnWriteLong(value); }
++static void TeAngle(float value) { g_te.at++; g_nxReal.pfnWriteAngle(value); }
++static void TeString(const char *value) { g_te.at++; g_nxReal.pfnWriteString(value); }
++static void TeEntity(int value) { g_te.at++; g_nxReal.pfnWriteEntity(value); }
++
++static void TeEnd()
++{
++	if (g_te.on)
++	{
++		// the field each of these has more at its end
++		if (g_te.kind == TE_NX_SPARKS && g_te.at == 3)
++			g_nxReal.pfnWriteShort(0);
++		else if (g_te.kind == TE_NX_EXPLOSION && g_te.at == 7 || g_te.kind == TE_NX_EXPLODEMODEL && g_te.at == 7 || g_te.kind == TE_NX_PLAYERATTACHMENT && g_te.at == 4)
++			g_nxReal.pfnWriteByte(0);
++		else if (g_te.kind == TE_NX_GUNSHOTDECAL && g_te.at == 5)
++			g_nxReal.pfnWriteByte(1); // (its sound)
++	}
++	g_te.on = false;
++	g_nxReal.pfnMessageEnd();
++}
++
++// the engine the plugins get (metamod.cpp)
++void NxPluginEffects(enginefuncs_t *plugins)
++{
++	g_nxReal = *plugins;
++	plugins->pfnMessageBegin = TeBegin;
++	plugins->pfnMessageEnd = TeEnd;
++	plugins->pfnWriteByte = TeByte;
++	plugins->pfnWriteChar = TeChar;
++	plugins->pfnWriteShort = TeShort;
++	plugins->pfnWriteLong = TeLong;
++	plugins->pfnWriteAngle = TeAngle;
++	plugins->pfnWriteCoord = TeCoord;
++	plugins->pfnWriteString = TeString;
++	plugins->pfnWriteEntity = TeEntity;
 +}

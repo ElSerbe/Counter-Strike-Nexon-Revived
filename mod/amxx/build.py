@@ -130,9 +130,10 @@ class Build:
                           defines=["METAMOD_CORE", "_USRDLL", "METAMOD_EXPORTS", "OPT_TYPE=\\\"CSNZ\\\""], base=self.meta)
 
 
-    # (not csx, the statistics: it's made for 32 weapons and for Counter-Strike 1.6's messages)
+    # (not csx, the statistics: it's made for 32 weapons and for Counter-Strike 1.6's messages; nor geoip, which needs a
+    # database of its own)
     MODULES = {"engine": "engine", "fakemeta": "fakemeta", "fun": "fun", "hamsandwich": "hamsandwich", "cstrike": "cstrike/cstrike",
-               "nvault": "nvault", "json": "json", "regex": "regex", "sqlite": "sqlite", "sockets": "sockets", "geoip": "geoip"}
+               "nvault": "nvault", "json": "json", "regex": "regex", "sqlite": "sqlite", "sockets": "sockets"}
 
     def sources(self, folder, var="sources"):
         """the files an AMBuilder lists"""
