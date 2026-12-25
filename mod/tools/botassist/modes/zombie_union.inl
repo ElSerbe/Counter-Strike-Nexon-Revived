@@ -694,7 +694,7 @@ static void UnionGenes()
         most += UNION_GENES_HEALTH;
         F<float>(v, EV_HEALTH) += UNION_GENES_HEALTH;
         F<float>(v, EV_ARMORVALUE) += UNION_GENES_ARMOR;
-        *(int*)(p + 0x2e8c) += (int)UNION_GENES_HEALTH;
+        *(float*)(p + 0x2e8c) += UNION_GENES_HEALTH; // the class's health, which it goes back to right after the spawn
         given[e] = most;
         static int told = 0;
         if (told++ < 6)
