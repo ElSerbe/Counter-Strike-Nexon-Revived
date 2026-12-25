@@ -6637,6 +6637,7 @@ static void InstallUnionCommand(DWORD delta); // modes/zombie_union.inl
 static void UnionWatch();                      // modes/zombie_union.inl
 static void UnionCensus();                     // modes/zombie_union.inl
 static void UnionPlayerCommand(void* player, const std::string& c); // modes/zombie_union.inl
+static void Z4PlayerCommand(void* player, const std::string& c);    // modes/zombie4_darkness.inl
 #include "mp_fixes.inl"
 #include "lost_content.inl"
 static int ExceptNote(EXCEPTION_POINTERS* ep, const char* where, int& faults); // crash_watch.inl
@@ -7502,7 +7503,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 #include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
 #include "modes/hidden.inl" // Hidden (10): the Joker and the Betrayer played by bots
 #include "modes/prop_hunt.inl" // Prop Hunt (49): hiders and seekers played by bots
-#include "respawn_buys.inl" // Hidden (10), Battle Rush (25): the loadout sent while dead bought at the respawn (#218)
+#include "respawn_buys.inl" // Hidden (10), Battle Rush (25), Zombie Union: the loadout sent while dead bought at the respawn (#218)
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
 
 #include "modes/zombie_evolution.inl" // Zombie Evolution (54): zombies fetch the virus boxes, humans' Deadly Shot
@@ -7874,7 +7875,7 @@ static void HookedStartFrame()
             PhFrame();     // modes/prop_hunt.inl: the round, the hiders' choice of a prop
             TxFrame();     // modes/scenario_tx.inl: the AI players join and play
             HiddenWatch(); // modes/hidden.inl: the Joker's health, the bots' flashlights
-            RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush)
+            RespawnBuysWatch(); // respawn_buys.inl: a person's guns at each respawn (Hidden, Battle Rush, Zombie Union)
             UnionCensus(); // modes/zombie_union.inl: what the supply boxes are, once a map
             GdmWatch();
             SSWatch();
@@ -10105,6 +10106,7 @@ static bool OnPlayerCommand(void* player)
     if (SoccerPlayerCommand(player, c)) // Soccer: the orders menu
         return true;
     UnionPlayerCommand(player, c); // modes/zombie_union.inl: a bought gun with its whole ammo
+    Z4PlayerCommand(player, c); // modes/zombie4_darkness.inl: the two grenades of the buy window
     RespawnBuysCommand(player, c); // respawn_buys.inl: Hidden and Battle Rush keep the loadout sent while dead
     if (c == "joinclass")
     {
@@ -11424,6 +11426,8 @@ static DWORD WINAPI Watcher(LPVOID)
             FixRecoilBlitzClient(client);
             FixGigaBreakClient(client);
             FixUnionScoreboard(client); // modes/zombie_union.inl
+            FixUnionBuyWindow(client);
+            FixUnionPanel(client);
             FixUnionClassIcons(client);
             FixMetalArenaBuyMenu(client); // modes/metal_arena.inl
         }

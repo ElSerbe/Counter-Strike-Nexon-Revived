@@ -156,6 +156,116 @@ struct Z4Dead
 };
 static std::map<void*, Z4Dead> g_z4Dead;
 
+// Two HE grenades for a human when the buy window closes (issue 329). Every other zombie mode does it (0x11456a80, from
+// their ClientCommand): with no other explosive in the grenade slot, one or two "weapon_hegrenade" until there are two.
+// This mode's ClientCommand (0x11461460) only knows its own commands, so the player kept what the set had: one, or none
+// with a flashbang or a smoke grenade. Once a round for each player.
+static const DWORD MP_WEAPON_INFO = 0x121d3d18, MP_WEAPON_TYPES = 0x122072dc;
+static int Z4Grenades(unsigned char* p) // how many HE there are to give
+{
+    __try
+    {
+        auto info = (*(void***(__cdecl**)())(MP_WEAPON_INFO + g_mpDelta))();
+        if (!info)
+            return 0;
+        typedef bool(__fastcall * KindFn)(void*, void*, int, int);
+        typedef int(__fastcall * AmmoFn)(void*, void*, const char*);
+        auto slot = *(int**)(p + 0xff8);
+        unsigned char* item = slot && slot[1] ? *(unsigned char**)(p + 0xffc) : nullptr;
+        for (int i = 0; item && i < 16; i++)
+        {
+            int id = *(int*)(item + 0xe4), kind = *(int*)(MP_WEAPON_TYPES + g_mpDelta + id * 0x2c);
+            if (((KindFn)(*info)[0x18 / 4])(info, nullptr, id, kind) && kind == 1)
+                return 0;
+            auto next = *(int**)(item + 0xd8);
+            item = next && next[1] ? *(unsigned char**)(item + 0xdc) : nullptr;
+        }
+        int ammo = ((AmmoFn)(*info)[0x20 / 4])(info, nullptr, "HEGrenade");
+        int has = ammo < 0 ? -1 : *(int*)(p + 0x1034 + ammo * 4);
+        return has == 0 ? 2 : has == 1 ? 1 : 0;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return 0;
+    }
+}
+
+// a set comes as one cl_prebuy with everything in it, and no client_buy_close after it
+static std::map<void*, float> g_z4Bought; // when to look at each one's grenades: the game hasn't bought them yet
+static void Z4PlayerCommand(void* e, const std::string& c)
+{
+    if (GameMode() == MODE_Z4 && (c == "client_buy_close" || c == "cl_prebuy" || c == "cl_rebuy"))
+        g_z4Bought[e] = Now() + 0.3f;
+}
+
+static void Z4GiveGrenades(void* e)
+{
+    static std::map<void*, float> given; // the round's start, for each one who has had them
+    auto p = (unsigned char*)PrivateOf(e);
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!p || !Readable(p, 0x2f20) || p[Z4_ZOMBIE] || !Alive(e) || !match || !Readable(match, 0x280))
+        return;
+    float start = *(float*)(match + 0x248);
+    auto it = given.find(e);
+    if (it != given.end() && it->second == start)
+        return;
+    given[e] = start;
+    int n = Z4Grenades(p);
+    p[0x18b4] = 1; // (one more of the same may be taken, as the game's own code does it)
+    for (int i = 0; i < n; i++)
+        GiveItem(p, "weapon_hegrenade");
+    p[0x18b4] = 0;
+    static int told = 0;
+    if (told++ < 6)
+        Log("ZB4: %d HE grenades for '%s' as the buy window closed", n, String(F<int>(Vars(e), EV_NETNAME)));
+}
+
+static void Z4GrenadesWatch()
+{
+    float now = Now();
+    for (auto it = g_z4Bought.begin(); it != g_z4Bought.end();)
+    {
+        if (now < it->second && it->second - now < 1.0f)
+        {
+            ++it;
+            continue;
+        }
+        void* e = it->first;
+        bool soon = now - it->second < 2.0f && now >= it->second;
+        it = g_z4Bought.erase(it);
+        if (soon && Vars(e) && PrivateOf(e))
+            Z4GiveGrenades(e);
+    }
+}
+
+// The music of a round's start (issue 329): the client has it (message 0x121d2988, 0x1b, 6 and its number: 0x11 plays
+// ZB4_start.mp3) and the game's own rules of this mode never ask for it, only for the voice "Zombi_Start".
+static const DWORD MP_MSG_HUD_EFFECT = 0x121d2988;
+static void Z4StartMusic()
+{
+    static float lastStart = -1;
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!match || !Readable(match, 0x280) || !g_MessageBegin || !g_WriteByte || !g_MessageEnd)
+        return;
+    float start = *(float*)(match + 0x248); // (the round's start)
+    if (start == lastStart || !match[0x27c] || match[0x27d])
+        return;
+    lastStart = start;
+    int id = *(int*)(MP_MSG_HUD_EFFECT + g_mpDelta);
+    static float asked = -100; // (the first round starts twice, a moment apart)
+    if (id <= 0 || Now() - start > 10.0f || (Now() >= asked && Now() - asked < 3.0f))
+        return;
+    asked = Now();
+    g_MessageBegin(2 /* MSG_ALL */, id, nullptr, nullptr);
+    g_WriteByte(0x1b);
+    g_WriteByte(6);
+    g_WriteByte(0x11);
+    g_MessageEnd();
+    static int told = 0;
+    if (told++ < 5)
+        Log("ZB4: the round's start music (%.1f s after the start)", Now() - start);
+}
+
 static void Z4Watch()
 {
     static float next = 0;
@@ -165,6 +275,8 @@ static void Z4Watch()
         return;
     }
     HookZ4MakeZombie();
+    Z4StartMusic();
+    Z4GrenadesWatch();
     float now = Now();
     if (now >= next - 10.0f && now < next)
         return;

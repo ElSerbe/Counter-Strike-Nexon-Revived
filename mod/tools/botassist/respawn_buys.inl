@@ -1,4 +1,4 @@
-// Hidden (10) and Battle Rush (25): a person's guns at each respawn (issue #218).
+// Hidden (10), Battle Rush (25) and Zombie Union (11, 13; issue #329): a person's guns at each respawn (issue #218).
 //
 // The game's buy menu sends the person's saved loadout as "cl_prebuy item_<id> ... primammo secammo nvgs vesthelm"
 // while the person is still dead, a moment before "respawn"/"rpn" (Hidden, 2026-12-14 report: four cl_prebuy while
@@ -12,12 +12,15 @@ struct RespawnBuyer
 {
     void* player = nullptr;
     bool alive = false, bought = false, done = false;
+    int tries = 0;
     float spawnAt = 0;
     std::vector<std::string> prebuy; // the last cl_prebuy's words
 };
 static std::vector<RespawnBuyer> g_respawnBuyers;
 
-static bool RespawnBuysMode(int m) { return m == MODE_HIDDEN || m == MODE_BR; }
+static const float RESPAWN_BUY_AFTER_UNION = 0.7f; // (the zombies are all over the map)
+
+static bool RespawnBuysMode(int m) { return m == MODE_HIDDEN || m == MODE_BR || UnionMode(m); }
 
 static RespawnBuyer& RespawnBuyerOf(void* player)
 {
@@ -37,14 +40,19 @@ static void RespawnBuysCommand(void* player, const std::string& c)
     if (c == "cl_prebuy")
     {
         std::vector<std::string> words;
+        std::string all; // (the window of sets sends the whole list in quotes, as one word: only its first weapon was bought)
         for (int i = 1; i < 24; i++)
         {
             const char* a = g_CmdArgv(i);
             if (!a || !*a)
                 break;
-            std::string w = a;
-            for (auto& ch : w)
-                ch = (char)tolower(ch);
+            all += std::string(a) + " ";
+        }
+        for (auto& ch : all)
+            ch = (char)tolower(ch);
+        for (size_t at = 0, end; (end = all.find(' ', at)) != std::string::npos && words.size() < 24; at = end + 1)
+        {
+            std::string w = all.substr(at, end - at);
             // only buy words (item_<id>, the ammo and armor ones): nothing else from the client is run again
             if (w.compare(0, 5, "item_") == 0 || w == "primammo" || w == "secammo" || w == "nvgs" || w == "vest" ||
                 w == "vesthelm" || w == "defuser")
@@ -77,9 +85,10 @@ static void RespawnBuysWatch()
         {
             r.spawnAt = now;
             r.bought = r.done = false;
+            r.tries = 0;
         }
         r.alive = alive;
-        if (!alive || r.bought || r.done || now - r.spawnAt < RESPAWN_BUY_AFTER)
+        if (!alive || r.bought || r.done || now - r.spawnAt < (UnionMode(GameMode()) ? RESPAWN_BUY_AFTER_UNION : RESPAWN_BUY_AFTER))
             continue;
         r.done = true;
         unsigned char* q = (unsigned char*)PrivateOf(e);
@@ -96,6 +105,8 @@ static void RespawnBuysWatch()
             FakeCommand(e, w.c_str());
             list += " " + w;
         }
+        if (UnionMode(GameMode()) && !UnionHasPrimary(e) && ++r.tries < 4)
+            r.done = r.bought = false, r.spawnAt = now; // (seen once in Zombie Union: bought, and not in its hands)
         static int told = 0;
         if (told++ < 100)
             Log("respawn buys (mode %d): the person spawned with no gun, the loadout came while dead: bought%s, primary now %d",

@@ -2,21 +2,90 @@
 // ZombiTeamAnn, made by the rules factory 0x11412000). Included by botassist.cpp (one translation unit).
 //
 // The top scoreboard crashed the game ~10 s into a mode 11 match (2026-12-07, client.dll+0x1177c28, null read): its
-// think (client 0x02a77aa0, base 0x01900000) loads the Union background ("SBUnitehBG") and, for modes 11, 18, 21, 25,
-// 38 and 39 (byte table 0x02a781ac: 0 = this case), calls vfunc 0x2c on its five number panels (+0x1c..+0x2c). Only
-// the other modes' branch (0x02a78090) makes those panels (0x02af0360), so a Union match started before any other
-// mode's match had made them reads a null pointer. The case now checks the first panel: none yet, the other branch
-// runs once (it makes the five and draws nothing that frame), then the Union scoreboard is drawn as before.
-static const DWORD CL_UNION_CASE = 0x1177c23, CL_UNION_RESUME = 0x1177c28, CL_SCORE_DEFAULT = 0x1178090;
+// preparation (client 0x02a77aa0, base 0x01900000, once a map) loads the Union background ("SBUnitehBG") and, for modes
+// 11, 18, 21, 25, 38 and 39 (byte table 0x02a781ac: 0 = this case), shows its five numbers (+0x1c..+0x2c, vfunc 0x2c).
+// Only the other modes' branch (0x02a78090) looks those numbers up (registry 0x02823020, 0x02af0360 by number: 2, 0, 1, 3
+// and 4), so a Union match before any other mode's read a null pointer. The first fix went through that other branch,
+// which also forgets every picture: no crash, and a scoreboard with nothing in it (#329). Now the case looks them up
+// itself. And even with them it gave up: it wants the pictures SBText_AR, SBText_AB, SBText_BR and SBText_BB, which the
+// game's hud.txt no longer has and its drawing (0x02a74aa0) never uses. Those four checks are gone.
+static const DWORD CL_UNION_CASE = 0x1177c23, CL_UNION_RESUME = 0x1177c55, CL_SCORE_DEFAULT = 0x1178090;
+static const DWORD CL_UNION_TEXTS = 0x1177ca6, CL_HUD_NUMBERS = 0xf23020, CL_HUD_NUMBER = 0x11f0360;
+
+// The numbers the registry gives are pieces of the new scoreboard (CHudImageNumber), which draws them, and which Zombie Union
+// doesn't show: here they are copies of them, put where the old scoreboard has its places, and drawn after it (its method 3).
+// Copies, because the new scoreboard puts its own ones in place only once.
+static const DWORD CL_HUD_NUMBERS_MAKE = 0xf23380, CL_UNION_VTABLE = 0x1865cdc, CL_UNION_DRAW = 0x1174aa0;
+static unsigned char g_unionNumbers[5][0x74];
+
+static int __cdecl UnionNumbers(void** score)
+{
+    static const int WHICH[] = { 2, 0, 1, 3, 4 };
+    int mode = -1;
+    SafeGameMode(&mode);
+    if (mode != 11) // (18, 21, 25, 38 and 39 come here too: they have scoreboards of their own)
+        return 0;
+    unsigned char* base = (unsigned char*)GetModuleHandleA("client.dll");
+    for (int i = 0; i < 5; i++)
+    {
+        void* all = ((void*(__cdecl*)())(base + CL_HUD_NUMBERS))();
+        void* number = all ? ((void*(__thiscall*)(void*, int))(base + CL_HUD_NUMBER))(all, WHICH[i]) : nullptr;
+        if (!number && all)
+        {
+            ((void(__cdecl*)())(base + CL_HUD_NUMBERS_MAKE))(); // the first match since the game started: nobody has made them
+            number = ((void*(__thiscall*)(void*, int))(base + CL_HUD_NUMBER))(all, WHICH[i]);
+        }
+        if (!number)
+        {
+            Log("Zombie Union: the top scoreboard has no number %d: it stays empty", WHICH[i]);
+            return 0;
+        }
+        memcpy(g_unionNumbers[i], number, sizeof(g_unionNumbers[i]));
+        if (i) // the picture of the figures and its measures: the middle one's white ones, not red over red and blue over blue
+        {
+            memcpy(g_unionNumbers[i] + 0x30, g_unionNumbers[0] + 0x30, 8);
+            memcpy(g_unionNumbers[i] + 0x48, g_unionNumbers[0] + 0x48, 16);
+        }
+        number = score[0x1c / 4 + i] = g_unionNumbers[i];
+        ((void(__thiscall*)(void*, int))(*(void***)number)[0x2c / 4])(number, 1); // what the game does here
+    }
+    return 1;
+}
+
+typedef int(__fastcall* UnionDrawFn)(void** score, void*, float time);
+static UnionDrawFn g_unionDraw;
+static int __fastcall HookedUnionDraw(void** score, void*, float time)
+{
+    int r = g_unionDraw(score, nullptr, time);
+    for (int i = 0; i < 5; i++)
+    {
+        unsigned char* n = g_unionNumbers[i];
+        if (score[0x1c / 4 + i] != n || !(n[0x10] & 1))
+            continue;
+        n[0x14] = 1;                                 // shown
+        *(int*)(n + 0x38) = 11, *(int*)(n + 0x3c) = 13; // a figure, as the picture has them
+        n[0x29] = 1;                                 // between two
+        *(DWORD*)(n + 0x58) = 0xffffffff;            // its colour (the old ones were white, and were painted grey)
+        memcpy(n + 0x60, "%02d", 5);
+        ((UnionDrawFn)(*(void***)n)[3])((void**)n, nullptr, time);
+    }
+    return r;
+}
 
 static void FixUnionScoreboard(HMODULE client)
 {
     unsigned char* base = (unsigned char*)client;
-    unsigned char* site = base + CL_UNION_CASE;
+    unsigned char *site = base + CL_UNION_CASE, *texts = base + CL_UNION_TEXTS;
     static const unsigned char expect[] = { 0x8b, 0x4e, 0x1c, 0x6a, 0x01 }; // mov ecx, [esi+0x1c]; push 1
+    static const unsigned char resume[] = { 0x8b, 0x46, 0x30, 0x85, 0xc0 }; // mov eax, [esi+0x30]; test eax, eax
     static const unsigned char deflt[] = { 0xc7, 0x46, 0x30, 0xff, 0xff, 0xff, 0xff }; // mov [esi+0x30], -1
-    if (!Readable(site, 5) || memcmp(site, expect, 5) || !Readable(base + CL_SCORE_DEFAULT, 7) ||
-        memcmp(base + CL_SCORE_DEFAULT, deflt, 7))
+    bool same = Readable(site, 5) && !memcmp(site, expect, 5) && Readable(base + CL_UNION_RESUME, 5) && !memcmp(base + CL_UNION_RESUME, resume, 5) &&
+        Readable(base + CL_SCORE_DEFAULT, 7) && !memcmp(base + CL_SCORE_DEFAULT, deflt, 7) && Readable(texts, 40);
+    for (int i = 0; same && i < 4; i++) // cmp dword [esi+0x50 + 4i], 0; jl (gives up)
+        same = texts[i * 10] == 0x83 && texts[i * 10 + 1] == 0x7e && texts[i * 10 + 2] == 0x50 + i * 4 && texts[i * 10 + 4] == 0x0f && texts[i * 10 + 5] == 0x8c;
+    void** draw = (void**)(base + CL_UNION_VTABLE) + 3;
+    same = same && Readable(draw, 4) && *draw == base + CL_UNION_DRAW;
+    if (!same)
     {
         Log("Zombie Union: client.dll's top scoreboard isn't the expected code: not fixed");
         return;
@@ -25,20 +94,65 @@ static void FixUnionScoreboard(HMODULE client)
     if (!cave)
         return;
     unsigned char* c = cave;
-    memcpy(c, "\x8b\x4e\x1c", 3), c += 3;                  // mov ecx, [esi+0x1c]
-    memcpy(c, "\x85\xc9", 2), c += 2;                      // test ecx, ecx
-    *c++ = 0x0f, *c++ = 0x84;                              // jz the other modes' branch (makes the panels)
+    *c++ = 0x56, *c++ = 0xe8;                              // push esi; call UnionNumbers
+    *(int*)c = (int)((unsigned char*)UnionNumbers - (c + 4)), c += 4;
+    memcpy(c, "\x83\xc4\x04\x85\xc0\x0f\x84", 7), c += 7;  // add esp, 4; test eax, eax; jz the other modes' branch
     *(int*)c = (int)(base + CL_SCORE_DEFAULT - (c + 4)), c += 4;
-    *c++ = 0x6a, *c++ = 0x01;                              // push 1
-    *c++ = 0xe9;                                           // jmp back
+    *c++ = 0xe9;                                           // jmp past the five calls
     *(int*)c = (int)(base + CL_UNION_RESUME - (c + 4)), c += 4;
     DWORD old;
-    VirtualProtect(site, 5, PAGE_EXECUTE_READWRITE, &old);
+    VirtualProtect(site, 0xb0, PAGE_EXECUTE_READWRITE, &old);
     site[0] = 0xe9;
     *(int*)(site + 1) = (int)(cave - (site + 5));
-    VirtualProtect(site, 5, old, &old);
-    FlushInstructionCache(GetCurrentProcess(), site, 5);
-    Log("Zombie Union: the top scoreboard makes its number panels before using them (no crash in modes 11/18/21/25/38/39)");
+    for (int i = 0; i < 4; i++)
+        memset(texts + i * 10 + 4, 0x90, 6);
+    VirtualProtect(site, 0xb0, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), site, 0xb0);
+    g_unionDraw = (UnionDrawFn)*draw;
+    PatchSlot(draw, (void*)HookedUnionDraw);
+    Log("Zombie Union: the top scoreboard has its numbers, and does without four pictures the game no longer has");
+}
+
+// Leaving Zombie Union: the new panel of health and ammunition (0x02aa30e0) draws nothing in this mode and never loaded its pictures
+// if this was the first match since the game started. The room's mode changes before the match has gone, so for a moment it drew
+// itself for the next mode, and the first picture it doesn't check (+0xa4) closed the game (seen in the hidden game, 2026-12-25).
+static const DWORD CL_HUD_PANEL = 0x11a30e0;
+typedef void(__fastcall* HudPanelFn)(unsigned char* panel, void*);
+static HudPanelFn g_hudPanel;
+static void __fastcall HookedHudPanel(unsigned char* panel, void*)
+{
+    if (*(void**)(panel + 0xa4))
+        g_hudPanel(panel, nullptr);
+}
+
+static void FixUnionPanel(HMODULE client)
+{
+    unsigned char* fn = (unsigned char*)client + CL_HUD_PANEL;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }; // push ebp; mov ebp, esp; push -1; push imm32
+    if (Readable(fn, 10) && !memcmp(fn, code, sizeof(code)))
+        g_hudPanel = (HudPanelFn)DetourCdecl(fn, 10, (void*)HookedHudPanel);
+    Log("Zombie Union: the panel of health and ammunition %s", g_hudPanel ? "waits for its pictures" : "isn't the expected code: not fixed");
+}
+
+// The buy window (#329: "I can only get one weapon with a buy menu and not for my other weapon slots"). The client opens the window
+// of weapon sets in the modes where people come back over and over (Deathmatch, the zombie ones...) and the shop's list in the
+// others, by a table of the 58 modes (0x0291e714, read at 0x0291e63b: 0 = the sets); Zombie Union wasn't in it.
+static const DWORD CL_BUY_WINDOW_MODES = 0x101e714;
+
+static void FixUnionBuyWindow(HMODULE client)
+{
+    unsigned char* modes = (unsigned char*)client + CL_BUY_WINDOW_MODES;
+    static const unsigned char expect[] = { 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0 };
+    if (!Readable(modes, 58) || memcmp(modes, expect, sizeof(expect)))
+    {
+        Log("Zombie Union: the buy window's table of modes isn't the expected one: it stays the shop's list");
+        return;
+    }
+    DWORD old;
+    VirtualProtect(modes, 58, PAGE_EXECUTE_READWRITE, &old);
+    modes[11 - 1] = modes[13 - 1] = 0;
+    VirtualProtect(modes, 58, old, &old);
+    Log("Zombie Union: people choose among their weapon sets, as in Deathmatch");
 }
 
 // The game crashed as the first bot joined a mode 11 match (2026-12-07, mp+0x14d2d0d, null +8): a bot spawning in
