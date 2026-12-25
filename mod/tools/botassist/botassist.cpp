@@ -1247,6 +1247,8 @@ static float g_hurtNext = 0;
 
 static bool InHurtZone(V3 p, float pad = 16.0f)
 {
+    if (g_hurtLevel != g_nav.level) // (still those of the map before)
+        return false;
     for (auto& h : g_hurtZones)
         if (p.x > h.lo.x - pad && p.x < h.hi.x + pad && p.y > h.lo.y - pad && p.y < h.hi.y + pad &&
             p.z > h.lo.z - 72.0f && p.z < h.hi.z + pad)
@@ -1349,7 +1351,8 @@ static void UpdateHurtZones()
             (int)g_nav.areas.size());
 }
 
-static bool NavAreaHurts(int i) { return i >= 0 && i < (int)g_navHurt.size() && g_navHurt[i]; }
+// (until they are worked out for this map, the list is that of the map before: areas with nothing in them were left out of the paths)
+static bool NavAreaHurts(int i) { return g_hurtLevel == g_nav.level && i >= 0 && i < (int)g_navHurt.size() && g_navHurt[i]; }
 
 static bool ClipFloor(void* bot, V3 at, float maxDrop, V3& floor);
 

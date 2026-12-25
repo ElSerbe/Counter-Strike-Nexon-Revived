@@ -79,6 +79,7 @@ static int g_omPlacesTold = -1;
 static std::string OmPlaces(bool hide)
 {
     LoadNav();
+    UpdateHurtZones();
     if (!g_nav.ok || g_nav.areas.empty())
         return "none";
     std::vector<V3> spawns[2];
@@ -178,6 +179,7 @@ static std::string OmPlacesNear(const char* ask)
     V3 p{};
     float from = 0, to = 0;
     LoadNav();
+    UpdateHurtZones();
     if (!g_nav.ok || g_nav.areas.empty() || sscanf_s(ask, "%f %f %f %f %f", &p.x, &p.y, &p.z, &from, &to) != 5)
         return "none";
     std::vector<float> walk = OmFar({ p });
