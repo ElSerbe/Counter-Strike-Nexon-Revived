@@ -979,7 +979,7 @@ humans, in even teams, and a bitten human dies. A round ends when a side has nob
 time; zombies wait for a countdown at the start and get stronger in the last 30 s.
 - No zombies: as in Conquest the room lists every AI player on the host's side and `RoomBotQuota` refused the T bots, so
   the round ended and restarted over and over. The game asks for half of a full room on one side first (8 against 2 with 10
-  players in a room for 16), so each bot joins the emptier side, people counted (`ZWarSide`, 2026-12-25).
+  players in a room for 16), so each bot joins the emptier side, people counted (`ZWarSide`, 2026-12-25; Conquest too, 6 against 4).
 - "Waiting for 16 players to enter..." for ever: the match began when as many were alive as the room *holds* (0x10876500, the match
   interface's vfunc 0x8c), so a room that wasn't full, Quick Start's always (10 of 16), never began. `HookedRoomSize` answers those two
   callers with who the room has: its people (`/api/matchbots` "people") and its AI players; after 30 s with everybody in, or 90 s,

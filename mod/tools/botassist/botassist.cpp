@@ -5907,8 +5907,8 @@ static int RoomBotQuota(int team, const char* which)
         bool even = GameMode() == MODE_SS || GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == 46 ||
                     GameMode() == 47;
         int t = !even && team == 0 ? 1 : !even && team == 1 ? 2 : g_matchAdded[1] <= g_matchAdded[2] ? 1 : 2;
-        if (ZWarMode(GameMode()))
-            t = ZWarSide(); // (it asks for half of a full room on one side first: 8 against 2 with 10 players in a room for 16)
+        if (ZWarMode(GameMode()) || GameMode() == MODE_ZCON)
+            t = ZWarSide(); // (it asks for half of a full room on one side first: 8 against 2 with 10 players in a room for 16; 6 against 4 in Conquest)
         g_matchAdded[t]++;
         Log("the game adds a bot (%s): %s, %d T and %d CT of %d", which, t == 1 ? "T (zombies)" : "CT (humans)",
             g_matchAdded[1], g_matchAdded[2], total);
