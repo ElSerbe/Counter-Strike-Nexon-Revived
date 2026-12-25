@@ -13041,7 +13041,7 @@ index 0000000..2689a78
 +	std::string CleanId(const std::string& id);
 +}
 diff --git a/src/manager/packetmanager.cpp b/src/manager/packetmanager.cpp
-index 0defb02..c4d576f 100644
+index 0defb02..b64f4bc 100644
 --- a/src/manager/packetmanager.cpp
 +++ b/src/manager/packetmanager.cpp
 @@ -1,10 +1,19 @@
@@ -13810,7 +13810,25 @@ index 0defb02..c4d576f 100644
  void CPacketManager::SendRoomPlayerLeave(IExtendedSocket* socket, int userId)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Room);
-@@ -3113,12 +3562,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3095,11 +3544,12 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+ 
+ 	msg->WriteUInt8(OutRoomType::SetGameResult);
+ 
+-	int winTeam = 0;
+-	if (match->m_nCtWinCount > match->m_nTerWinCount)
+-		winTeam = 2;
+-	else
+-		winTeam = 1;
++	// offline build: modes that count no rounds (Scenario TX, Soccer, Team Deathmatch) always said "Terrorists Win!": what the game
++	// itself shows then, as in CGameMatch::PlayerWon
++	int ct = match->m_nCtWinCount, t = match->m_nTerWinCount;
++	if (ct == t && match->m_bScoreReported)
++		ct = match->m_nScoreCt, t = match->m_nScoreT;
++	int winTeam = ct > t ? 2 : 1;
+ 
+ 	msg->WriteUInt8(winTeam);
+ 	msg->WriteUInt8(0);
+@@ -3113,12 +3563,26 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  
  		//int totalExp = stat->m_nExpEarned + stat->m_nBonusExpEarned + uData->exp;
  
@@ -13839,7 +13857,7 @@ index 0defb02..c4d576f 100644
  		msg->WriteUInt16(stat->m_nExpEarned);
  		msg->WriteUInt32(stat->m_nBonusExpEarned);
  		msg->WriteUInt16(stat->m_nPointsEarned);
-@@ -3144,9 +3607,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3144,9 +3608,9 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		msg->WriteUInt16(0);
  		msg->WriteUInt16(0);
  		msg->WriteUInt8(0); // kakaito huita sleva
@@ -13852,7 +13870,7 @@ index 0defb02..c4d576f 100644
  
  		switch (room->GetSettings()->gameModeId)
  		{
-@@ -3171,10 +3634,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
+@@ -3171,10 +3635,18 @@ void CPacketManager::SendRoomGameResult(IExtendedSocket* socket, IRoom* room, CG
  		case 36:
  		case 45:
  		case 54:
@@ -13874,7 +13892,7 @@ index 0defb02..c4d576f 100644
  			break;
  		case 10:
  			msg->WriteUInt16(0);
-@@ -3615,8 +4086,12 @@ void CPacketManager::SendHostUserInventory(IExtendedSocket* socket, int userId,
+@@ -3615,8 +4087,12 @@ void CPacketManager::SendHostUserInventory(IExtendedSocket* socket, int userId,
  			msg->WriteUInt8(1);
  			msg->WriteUInt16(item.m_nPartSlot2);
  		}
@@ -13889,7 +13907,7 @@ index 0defb02..c4d576f 100644
  	}
  
  	socket->Send(msg);
-@@ -3636,6 +4111,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
+@@ -3636,6 +4112,25 @@ void CPacketManager::SendHostGameStart(IExtendedSocket* socket, int userId)
  	socket->Send(msg);
  }
  
@@ -13915,7 +13933,7 @@ index 0defb02..c4d576f 100644
  void CPacketManager::SendHostZBAddon(IExtendedSocket* socket, int userID, const vector<int>& addons)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Host);
-@@ -3662,7 +4156,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
+@@ -3662,7 +4157,7 @@ void CPacketManager::SendHostJoin(IExtendedSocket* socket, IUser* host)
  	msg->WriteUInt32(host->GetID());
  	msg->WriteUInt64(0); // что это?
  
@@ -13924,15 +13942,15 @@ index 0defb02..c4d576f 100644
  
  	msg->WriteUInt32(ip_string_to_int(network.m_szExternalIpAddress), false);
  	msg->WriteUInt16(network.m_nExternalClientPort);
-@@ -6072,7 +6566,94 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
+@@ -6072,10 +6567,97 @@ void CPacketManager::SendTitle(IExtendedSocket* socket, int id)
  
  	msg->WriteUInt8(0);
  	msg->WriteUInt16(id);
 +	msg->WriteUInt8(0); // read by the client too (Packet_Title type 0: u16 title, u8), passed to its listeners
-+
-+	socket->Send(msg);
-+}
-+
+ 
+ 	socket->Send(msg);
+ }
+ 
 +// offline build: the medals as the client's honor quests (hw.dll Packet_Quest type 1, the full quest list): they are
 +// what My Info's Medals tab shows, with a gauge per requirement. Quest ID = 2000 + title ID.
 +void CPacketManager::SendHonorQuests(IExtendedSocket* socket, const vector<HonorQuest_s>& quests, int honorPoints, float completion)
@@ -14009,17 +14027,20 @@ index 0defb02..c4d576f 100644
 +		}
 +		socket->Send(msg);
 +	}
- 
++
 +	CSendPacket* msg = CreatePacket(socket, PacketId::Steam);
 +	msg->BuildHeader();
 +	msg->WriteUInt8(1);
 +	msg->WriteUInt16(achievements.size());
 +	for (auto& a : achievements)
 +		msg->WriteString(a);
- 	socket->Send(msg);
- }
- 
-@@ -6186,9 +6767,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
++	socket->Send(msg);
++}
++
+ void CPacketManager::SendUDPHostData(IExtendedSocket* socket, bool host, int userID, const string& ipAddress, int port)
+ {
+ 	CSendPacket* msg = CreatePacket(socket, PacketId::Udp);
+@@ -6186,9 +6768,12 @@ void BuildClanInfo(CSendPacket* msg, const Clan_s& clan)
  	}
  
  	//msg->WriteUInt8(clan.time);
@@ -14034,7 +14055,7 @@ index 0defb02..c4d576f 100644
  	msg->WriteUInt32(0);
  
  	for (int i = 0; i < 2; i++)
-@@ -7164,6 +7748,15 @@ void CPacketManager::SendClanBattleNotice(IExtendedSocket* socket, int type, con
+@@ -7164,6 +7749,15 @@ void CPacketManager::SendClanBattleNotice(IExtendedSocket* socket, int type, con
  	socket->Send(msg);
  }
  
@@ -14050,7 +14071,7 @@ index 0defb02..c4d576f 100644
  void CPacketManager::SendBanList(IExtendedSocket* socket, const vector<string>& banList)
  {
  	CSendPacket* msg = CreatePacket(socket, PacketId::Ban);
-@@ -7173,6 +7766,9 @@ void CPacketManager::SendBanList(IExtendedSocket* socket, const vector<string>&
+@@ -7173,6 +7767,9 @@ void CPacketManager::SendBanList(IExtendedSocket* socket, const vector<string>&
  	for (auto& ban : banList)
  	{
  		msg->WriteString(ban);
@@ -14060,7 +14081,7 @@ index 0defb02..c4d576f 100644
  	}
  	socket->Send(msg);
  }
-@@ -7183,6 +7779,9 @@ void CPacketManager::SendBanUpdateList(IExtendedSocket* socket, const string& ga
+@@ -7183,6 +7780,9 @@ void CPacketManager::SendBanUpdateList(IExtendedSocket* socket, const string& ga
  	msg->BuildHeader();
  	msg->WriteUInt8(remove ? BanPacketType::BanRemoveNicknameReply : BanPacketType::BanAddNicknameReply);
  	msg->WriteString(gameName);
@@ -28526,7 +28547,7 @@ index 13a4ee8..52c4371 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..e97d31f 100644
+index 0ba9234..5fddff0 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -28660,10 +28681,33 @@ index 0ba9234..e97d31f 100644
  		case 38:
  		case 39:
  			friendlyFire = 1;
-@@ -852,6 +906,50 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
+@@ -852,6 +906,45 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
  	return friendlyFire;
  }
  
++// offline build: a map's file name (de_dust2), "" for a map the list doesn't have. MapList.csv's header is "map_id, map_name,
++// map_filename, ...": the column's name keeps the space, and asking for a name the table doesn't have throws
++static string MapFileName(int mapId)
++{
++	static int fileColumn = -2;
++	if (fileColumn == -2)
++	{
++		fileColumn = -1;
++		vector<string> names = g_pMapListTable->GetColumnNames();
++		for (size_t i = 0; i < names.size() && fileColumn < 0; i++)
++		{
++			string n = names[i];
++			n.erase(0, n.find_first_not_of(" \t"));
++			n.erase(n.find_last_not_of(" \t\r") + 1);
++			if (n == "map_filename")
++				fileColumn = (int)i;
++		}
++	}
++	if (fileColumn < 0 || g_pMapListTable->GetRowIdx(to_string(mapId)) < 0)
++		return "";
++	return g_pMapListTable->GetCell<string>((size_t)fileColumn, to_string(mapId));
++}
++
 +bool CRoomSettings::OneTeamCoop(int gameModeId, int mapId)
 +{
 +	int m = gameModeId;
@@ -28673,35 +28717,7 @@ index 0ba9234..e97d31f 100644
 +	{
 +		// Zombie Shelter: Co-op on the *_pve maps, Team Match (two teams, each with its shelter) on the *_pvp ones. Its
 +		// AI players all went to the host's team there and the match waited for the other team forever (issue #76)
-+		// (MapList.csv's header is "map_id, map_name, map_filename, ...": the column's name keeps the space, and an
-+		// unknown map id throws; neither may break the room or the AI players page)
-+		static int fileColumn = -2;
-+		if (fileColumn == -2)
-+		{
-+			fileColumn = -1;
-+			vector<string> names = g_pMapListTable->GetColumnNames();
-+			for (size_t i = 0; i < names.size(); i++)
-+			{
-+				string n = names[i];
-+				n.erase(0, n.find_first_not_of(" \t"));
-+				n.erase(n.find_last_not_of(" \t\r") + 1);
-+				if (n == "map_filename")
-+				{
-+					fileColumn = (int)i;
-+					break;
-+				}
-+			}
-+		}
-+		string file;
-+		try
-+		{
-+			if (fileColumn >= 0)
-+				file = g_pMapListTable->GetCell<string>((size_t)fileColumn, to_string(mapId));
-+		}
-+		catch (...)
-+		{
-+			file.clear();
-+		}
++		string file = MapFileName(mapId);
 +		if (file.size() >= 4 && file.compare(file.size() - 4, 4, "_pvp") == 0)
 +			return false;
 +	}
@@ -28711,7 +28727,7 @@ index 0ba9234..e97d31f 100644
  int CRoomSettings::GetDefaultViewFlag(int gameModeId)
  {
  	int viewFlag = 0;
-@@ -865,7 +963,11 @@ int CRoomSettings::GetDefaultViewFlag(int gameModeId)
+@@ -865,7 +958,11 @@ int CRoomSettings::GetDefaultViewFlag(int gameModeId)
  			viewFlag = (1<<5);
  			break;
  		case 0:
@@ -28723,7 +28739,7 @@ index 0ba9234..e97d31f 100644
  		case 37:
  		case 50:
  			viewFlag = ((1<<0) | (1<<7) | (1<<5));
-@@ -882,6 +984,10 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
+@@ -882,6 +979,10 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
  	switch (gameModeId)
  	{
  		case 3:
@@ -28734,7 +28750,7 @@ index 0ba9234..e97d31f 100644
  		case 4:
  		case 5:
  			friendlyBots = 4;
-@@ -894,11 +1000,21 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
+@@ -894,11 +995,21 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
  			friendlyBots = 7;
  			break;
  		case 14:
@@ -28756,7 +28772,7 @@ index 0ba9234..e97d31f 100644
  	}
  
  	return friendlyBots;
-@@ -911,6 +1027,10 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -911,6 +1022,10 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  	switch (gameModeId)
  	{
  		case 3:
@@ -28767,7 +28783,7 @@ index 0ba9234..e97d31f 100644
  		case 4:
  		case 5:
  			enemyBots = 5;
-@@ -920,6 +1040,7 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -920,6 +1035,7 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  			enemyBots = 6;
  			break;
  		case 14:
@@ -28775,7 +28791,7 @@ index 0ba9234..e97d31f 100644
  		case 22:
  		case 45:
  		case 54:
-@@ -931,16 +1052,25 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -931,16 +1047,25 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  	return enemyBots;
  }
  
@@ -28801,7 +28817,7 @@ index 0ba9234..e97d31f 100644
  		case 22:
  		case 24:
  		case 45:
-@@ -961,6 +1091,7 @@ int CRoomSettings::GetDefaultStartingCash(int gameModeId)
+@@ -961,6 +1086,7 @@ int CRoomSettings::GetDefaultStartingCash(int gameModeId)
  	switch (gameModeId)
  	{
  		case 0:
@@ -28809,7 +28825,7 @@ index 0ba9234..e97d31f 100644
  		case 3:
  		case 28:
  		case 52:
-@@ -990,10 +1121,14 @@ int CRoomSettings::GetDefaultZbRespawn(int gameModeId)
+@@ -990,10 +1116,14 @@ int CRoomSettings::GetDefaultZbRespawn(int gameModeId)
  		case 8:
  		case 9:
  		case 14:
@@ -28824,7 +28840,7 @@ index 0ba9234..e97d31f 100644
  		case 45:
  		case 51:
  		case 56:
-@@ -1013,10 +1148,14 @@ int CRoomSettings::GetDefaultZbBalance(int gameModeId)
+@@ -1013,10 +1143,14 @@ int CRoomSettings::GetDefaultZbBalance(int gameModeId)
  		case 8:
  		case 9:
  		case 14:
@@ -28839,7 +28855,7 @@ index 0ba9234..e97d31f 100644
  		case 45:
  		case 51:
  			zbBalance = 1;
-@@ -1117,7 +1256,9 @@ string CRoomSettings::GetGameModeNameByID(int gameModeId)
+@@ -1117,7 +1251,9 @@ string CRoomSettings::GetGameModeNameByID(int gameModeId)
  		case 43: return "season zombie ex";
  		case 44: return "season zombie hero";
  		case 45: return "map_zombi_3z";
@@ -28850,7 +28866,7 @@ index 0ba9234..e97d31f 100644
  		case 47: return "season touchdown";
  		case 49: return "prop_hunt";
  		case 50: return "map_partner";
-@@ -1138,6 +1279,24 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
+@@ -1138,6 +1274,24 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
  	if (gameModeId == 38 || gameModeId == 39)
  		return mapId == 254;
  
@@ -28875,7 +28891,7 @@ index 0ba9234..e97d31f 100644
  	string gameModeName = GetGameModeNameByID(gameModeId);
  
  	if (gameModeName.empty())
-@@ -1416,7 +1575,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1416,7 +1570,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -28884,7 +28900,7 @@ index 0ba9234..e97d31f 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1424,8 +1583,10 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1424,8 +1578,10 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	ballNumber = GetMapSetting(mapId, "ball_default");
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
@@ -28897,7 +28913,7 @@ index 0ba9234..e97d31f 100644
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,7 +1599,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,7 +1594,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -28908,7 +28924,7 @@ index 0ba9234..e97d31f 100644
  	teamSwitch = 0;
  	zbRespawn = GetDefaultZbRespawn(gameModeId);
  	zbBalance = GetDefaultZbBalance(gameModeId);
-@@ -1454,7 +1617,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1454,7 +1612,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	unk77 = 0;
  	floatingDamageSkin = gameModeId == 0 ? 0 : 1;
  	playerOneTeam = (gameModeId == 3 || gameModeId == 5) ? 1 : 0;
@@ -28917,7 +28933,7 @@ index 0ba9234..e97d31f 100644
  
  	if (!winLimit)
  		winLimit = GetGameModeDefaultSetting(gameModeId, "mode_win_limit_id");
-@@ -1530,7 +1693,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1688,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -28926,7 +28942,7 @@ index 0ba9234..e97d31f 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1731,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1726,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -28935,7 +28951,7 @@ index 0ba9234..e97d31f 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1761,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1756,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -28947,7 +28963,7 @@ index 0ba9234..e97d31f 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1779,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1774,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -28957,7 +28973,7 @@ index 0ba9234..e97d31f 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1766,12 +1935,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1930,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -28974,7 +28990,7 @@ index 0ba9234..e97d31f 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1974,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1969,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -28983,7 +28999,7 @@ index 0ba9234..e97d31f 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1817,7 +1984,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1817,7 +1979,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		startingCash = GetDefaultStartingCash(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_ENHANCERESTRICT;
@@ -28992,7 +29008,7 @@ index 0ba9234..e97d31f 100644
  
  		lowMidFlag |= ROOM_LOWMID_SD;
  		if (gameModeId == 3 || gameModeId == 4 || gameModeId == 5 || gameModeId == 15 || gameModeId == 24)
-@@ -1829,7 +1996,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1991,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -29001,7 +29017,7 @@ index 0ba9234..e97d31f 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -2026,7 +2193,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2188,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -29010,7 +29026,7 @@ index 0ba9234..e97d31f 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,37 +2201,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,37 +2196,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -29062,7 +29078,7 @@ index 0ba9234..e97d31f 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use startingCash, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_STARTINGCASH;
-@@ -2078,12 +2236,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2078,12 +2231,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ENHANCERESTRICT)
  			{
@@ -29077,7 +29093,7 @@ index 0ba9234..e97d31f 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow enhanceRestrict to be changed, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_ENHANCERESTRICT;
-@@ -2094,11 +2252,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2247,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -29092,7 +29108,7 @@ index 0ba9234..e97d31f 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2330,8 +2490,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2330,8 +2485,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use zombieReviveZHC, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
  				}
@@ -29106,7 +29122,7 @@ index 0ba9234..e97d31f 100644
  			}
  		}
  
-@@ -2364,12 +2527,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2364,12 +2522,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -29121,7 +29137,7 @@ index 0ba9234..e97d31f 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2411,7 +2570,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2411,7 +2565,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  		if (highMidFlag & ROOM_HIGHMID_WEAPONRESTRICT)
  		{
@@ -29130,7 +29146,7 @@ index 0ba9234..e97d31f 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2510,9 +2669,51 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2510,9 +2664,50 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	}
  }
  
@@ -29139,9 +29155,8 @@ index 0ba9234..e97d31f 100644
 +// the mode on one of them plays that Studio map, and botassist has the host load the game's map under it.
 +string CRoomSettings::RealMapSlotOf(int mapId)
 +{
-+	if (mapId == 254 || g_pMapListTable->GetRowIdx(to_string(mapId)) < 0)
-+		return "";
-+	return g_VoxelManager.RealMapSlot(g_pMapListTable->GetCell<string>("map_filename", to_string(mapId)));
++	string file = mapId == 254 ? "" : MapFileName(mapId);
++	return file.empty() ? "" : g_VoxelManager.RealMapSlot(file);
 +}
 +
 +// Scenario TX (53) is a Studio mode too: the map the menu has for it is only a name (an Italy without the block world its
@@ -29183,7 +29198,7 @@ index 0ba9234..e97d31f 100644
  	{
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
-@@ -2668,6 +2869,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2863,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -29194,7 +29209,7 @@ index 0ba9234..e97d31f 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
-@@ -2703,7 +2908,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2703,7 +2902,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
  
  bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
  {
@@ -29313,7 +29328,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..c62f555 100644
+index b7b0aaa..7431e0a 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,80 @@
@@ -29516,8 +29531,12 @@ index b7b0aaa..c62f555 100644
  
  		// TODO: ignore empty line?
  
-@@ -336,21 +440,28 @@ bool CServerInstance::IsServerActive()
+@@ -334,23 +438,47 @@ bool CServerInstance::IsServerActive()
+ /**
+  * Processes server events from the queue
   */
++static int g_iPacketInHand = -1; // the kind of packet being handled, for the log
++
  void CServerInstance::OnEvent()
  {
 -	IEvent* ev = g_Events.GetNextEvent();
@@ -29532,8 +29551,22 @@ index b7b0aaa..c62f555 100644
 -		g_ServerCriticalSection.Leave();
 +		IEvent* ev = g_Events.GetNextEvent();
 +		more = ev != NULL;
-+		if (ev)
-+			ev->Execute();
++		// offline build: an error in one packet's code (a table without the column it asks for...) is noted, and the server goes
++		// on: it used to close, and everybody's game with it
++		g_iPacketInHand = -1;
++		try
++		{
++			if (ev)
++				ev->Execute();
++		}
++		catch (const std::exception& e)
++		{
++			Logger().Error("an error stopped the work half way (packet %d): %s\n", g_iPacketInHand, e.what());
++		}
++		catch (...)
++		{
++			Logger().Error("an error stopped the work half way (packet %d)\n", g_iPacketInHand);
++		}
  
 -		ev = g_Events.GetNextEvent();
 +		g_ServerCriticalSection.Leave();
@@ -29542,6 +29575,7 @@ index b7b0aaa..c62f555 100644
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
++	g_iPacketInHand = msg->GetID();
 +	if (g_bVerboseLog)
 +	{
 +		IUser* u = g_UserManager.GetUserBySocket(s);
@@ -29551,7 +29585,7 @@ index b7b0aaa..c62f555 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +473,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +490,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -29561,7 +29595,7 @@ index b7b0aaa..c62f555 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +488,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +505,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -29571,7 +29605,7 @@ index b7b0aaa..c62f555 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +516,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +533,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -29585,7 +29619,7 @@ index b7b0aaa..c62f555 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +538,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +555,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -29597,7 +29631,7 @@ index b7b0aaa..c62f555 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -450,6 +579,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +596,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
