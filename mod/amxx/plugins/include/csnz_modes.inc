@@ -155,11 +155,16 @@ stock weapon_of(id, const name[])
 	return 0
 }
 
+// texts on the screen: four at once, one in each of these places. A new one takes the place of the one before in it
+const TEXT_TOP = 1 // the bar of the mode, every second
+const TEXT_NOTICE = 2 // what has just happened, above the middle
+const TEXT_LOW = 3 // under the crosshair
+const TEXT_LEFT = 4 // the rules at the start; later a list, if the mode has one
 stock tell(id, r, g, b, Float:y, Float:time, const text[], any:...)
 {
 	new line[192]
 	vformat(line, charsmax(line), text, 8)
-	set_hudmessage(r, g, b, -1.0, y, 0, 0.0, time, 0.1, 0.3, -1)
+	set_hudmessage(r, g, b, -1.0, y, 0, 0.0, time, 0.1, 0.3, y < 0.15 ? TEXT_TOP : y < 0.5 ? TEXT_NOTICE : TEXT_LOW)
 	show_hudmessage(id, "%s", line)
 }
 
@@ -190,20 +195,36 @@ stock close_menu(id)
 // the rules, when somebody spawns for the first time
 new g_told
 const RULES_TASK = 73300
+new Float:g_rulesUntil[33]
+
+// the rules are still on the screen: a list for TEXT_LEFT waits
+stock bool:reading_rules(id)
+{
+	return get_gametime() < g_rulesUntil[id]
+}
+
 stock rules(id, const title[], const text[])
 {
 	if (is_user_bot(id) || (g_told & (1 << (id & 31))))
 		return
 	g_told |= 1 << (id & 31)
-	tell(id, 255, 200, 60, 0.22, 7.0, "%s^n%s", title, text)
-	new line[180] // (a little later: the AI players' names fill the chat at the start of a match)
-	formatex(line, charsmax(line), "^4[%s]^1 %s", title, text)
-	set_task(2.5, "rules_in_chat", RULES_TASK + id, line, sizeof line)
+	g_rulesUntil[id] = get_gametime() + 10.5
+	new line[200] // (a little later: somebody who has just come in gets so much at once that a text can be lost, and the AI players' names fill the chat)
+	formatex(line, charsmax(line), "%s^n%s", title, text)
+	set_task(2.5, "rules_now", RULES_TASK + id, line, sizeof line)
 }
 
-public rules_in_chat(const line[], task)
-	if (is_user_connected(task - RULES_TASK))
-		client_print_color(task - RULES_TASK, print_team_default, "%s", line)
+public rules_now(const line[], task)
+{
+	new id = task - RULES_TASK, title[48], n
+	if (!is_user_connected(id))
+		return
+	set_hudmessage(255, 200, 60, -1.0, 0.36, 0, 0.0, 8.0, 0.1, 0.3, TEXT_LEFT)
+	show_hudmessage(id, "%s", line)
+	while (n < charsmax(title) && line[n] && line[n] != '^n')
+		title[n] = line[n], n++
+	client_print_color(id, print_team_default, "^4[%s]^1 %s", title, line[n + 1])
+}
 
 // ---- places. The AI players don't know the rules of a plugin, but they can be sent somewhere, and botassist knows the map: it
 // looks for open places that are as far from one side's spawns as from the other's.

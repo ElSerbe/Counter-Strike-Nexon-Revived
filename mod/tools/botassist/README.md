@@ -1311,6 +1311,15 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
 - `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
 
+### Several texts of the server on the screen at once (2026-12-25)
+
+`screen_texts.inl` (client.dll). The engine keeps a message for each of the four channels of TE_TEXTMESSAGE (`__NETMESSAGE__1` to `4`)
+and tells the client its name with `HudText`; `CHudMessage` has room for only one text, so each one took the last away. The handler
+0x02a0cc50 is detoured: those four names go to four places of ours, and after `CHudMessage::Draw` (0x02a0b500) each one is drawn with
+the game's own 0x02a0bc60. The director's texts (AMX Mod X's `set_dhudmessage`) come by 0x02a0bbc0 with eight messages of the client, named `HUD_MESSAGE`:
+eight more places. The game's own texts (HudText, HudTextPro, HudTextArgs, GameTitle) go on in their single place.
+Two texts in the same spot: the new one stays, as in Counter-Strike 1.6.
+
 ### How people move in the room: parachute, jumps in a row (2026-12-25, seen in game)
 
 `movement.inl`, from the room options `parachute` and `autoJump` (Extra Settings > Moving, any mode, off by default). People only,

@@ -7,7 +7,7 @@
 
 new const KNIFE[][] = { "weapon_knife" }
 enum { WAITING, COUNTING, RACING, DONE }
-new g_state, g_time, g_at[33], Float:g_when[33], bool:g_in[33], g_first, g_place, Float:g_from, g_bar, g_race
+new g_state, g_time, g_at[33], Float:g_when[33], bool:g_in[33], g_first, g_place, Float:g_from, g_race
 
 public plugin_precache()
 	precache_beam()
@@ -24,7 +24,6 @@ public plugin_init()
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	register_clcmd("say back", "back_there")
 	register_clcmd("say /back", "back_there")
-	g_bar = CreateHudSyncObj()
 	set_task(0.2, "look", 0, "", 0, "b")
 	set_task(1.0, "watch", 0, "", 0, "b")
 }
@@ -209,8 +208,8 @@ show()
 			formatex(line, charsmax(line), "Race %d starts in %d. Get in a kart!", g_race, g_time)
 		else
 			copy(line, charsmax(line), g_state == RACING ? "You're there!" : "")
-		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, -1)
-		ShowSyncHudMsg(id, g_bar, "%s^nBest: %s", line, record > 0.0 ? best : "--")
+		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, TEXT_TOP)
+		show_hudmessage(id, "%s^nBest: %s", line, record > 0.0 ? best : "--")
 	}
 }
 

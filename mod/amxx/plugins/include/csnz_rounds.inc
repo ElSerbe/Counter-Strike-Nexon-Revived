@@ -16,7 +16,7 @@
 #define _csnz_rounds_included
 
 enum { R_GATHER, R_READY, R_PLAY, R_OVER }
-new g_round, g_roundState, g_roundLeft, g_roundReady, g_roundTime, g_roundName[32], g_roundWins[3], g_roundBar, g_roundDead[33]
+new g_round, g_roundState, g_roundLeft, g_roundReady, g_roundTime, g_roundName[32], g_roundWins[3], g_roundDead[33]
 new bool:g_roundHidden // the clock isn't shown
 
 stock rounds_begin(const name[], ready, time)
@@ -27,7 +27,6 @@ stock rounds_begin(const name[], ready, time)
 	RegisterHam(Ham_Spawn, "player", "rounds_back", 0, true)
 	RegisterHam(Ham_Spawn, "player", "rounds_spawned", 1, true)
 	RegisterHam(Ham_Killed, "player", "rounds_killed", 1, true)
-	g_roundBar = CreateHudSyncObj()
 	set_task(0.5, "rounds_hold", 0, "", 0, "b")
 	set_task(1.0, "rounds_watch", 0, "", 0, "b")
 }
@@ -190,11 +189,11 @@ public rounds_watch()
 			continue
 		new line[160]
 		round_look(id, line, charsmax(line))
-		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.3, 0.0, 0.2, -1)
+		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.3, 0.0, 0.2, TEXT_TOP)
 		if (g_roundState == R_GATHER)
-			ShowSyncHudMsg(id, g_roundBar, "Waiting for the players...")
+			show_hudmessage(id, "Waiting for the players...")
 		else
-			ShowSyncHudMsg(id, g_roundBar, "%s%d:%02d^n%s", g_roundState == R_READY ? "Get ready: " : "", g_roundLeft / 60, g_roundLeft % 60, line)
+			show_hudmessage(id, "%s%d:%02d^n%s", g_roundState == R_READY ? "Get ready: " : "", g_roundLeft / 60, g_roundLeft % 60, line)
 	}
 }
 

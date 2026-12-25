@@ -12,7 +12,7 @@ const MAX_SPOTS = 8 // checkpoints that are remembered
 
 new Float:g_spot[33][MAX_SPOTS][3], Float:g_view[33][MAX_SPOTS][3], g_spots[33], g_used[33], g_backs[33]
 new Float:g_from[33], bool:g_on[33], bool:g_shown[33], Float:g_begin[33][3], bool:g_hasBegin[33]
-new bool:g_buttons, bool:g_hop, g_sync
+new bool:g_buttons, bool:g_hop
 
 public plugin_init()
 {
@@ -30,7 +30,6 @@ public plugin_init()
 	RegisterHam(Ham_Use, "func_button", "pressed", 0)
 	register_forward(FM_PlayerPreThink, "think")
 	register_menucmd(register_menuid("CsnzClimb"), KEYS, "chosen")
-	g_sync = CreateHudSyncObj()
 	set_task(0.5, "watch", 0, "", 0, "b")
 }
 
@@ -269,7 +268,7 @@ public watch()
 		time_text(g_on[id] ? get_gametime() - g_from[id] : 0.0, now, charsmax(now))
 		time_text(best, pro, charsmax(pro))
 		time_text(any, all, charsmax(all))
-		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 0.7, 0.0, 0.1, -1)
-		ShowSyncHudMsg(id, g_sync, "%s^nBest: %s   with returns: %s", now, best > 0.0 ? pro : "--", any > 0.0 ? all : "--")
+		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 0.7, 0.0, 0.1, TEXT_TOP)
+		show_hudmessage(id, "%s^nBest: %s   with returns: %s", now, best > 0.0 ? pro : "--", any > 0.0 ? all : "--")
 	}
 }

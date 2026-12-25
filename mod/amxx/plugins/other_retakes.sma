@@ -21,7 +21,7 @@ new Float:g_in[MAX_SITES][SPOTS][3], g_nin[MAX_SITES], Float:g_out[MAX_SITES][SP
 new g_asking = -1 // which list: a site's places inside, then the ones around it
 new g_state, Float:g_began, Float:g_due, g_round, g_type, g_now, g_planter, g_tries, Float:g_plantedAt, Float:g_bomb[3], g_timer, g_balance
 new g_won[3], g_held_in_a_row
-new g_gun[33][3], bool:g_sniper[33], g_bar, bool:g_noMap
+new g_gun[33][3], bool:g_sniper[33], bool:g_noMap
 
 public plugin_init()
 {
@@ -39,7 +39,6 @@ public plugin_init()
 	}
 	register_clcmd("say /guns", "choose")
 	register_clcmd("say_team /guns", "choose")
-	g_bar = CreateHudSyncObj()
 	set_task(1.0, "find_sites")
 	set_task(0.1, "tick", 0, "", 0, "b")
 	set_task(1.0, "watch", 0, "", 0, "b")
@@ -447,8 +446,8 @@ public watch()
 			continue
 		pev(id, pev_origin, at)
 		way_to(id, g_bomb, way, charsmax(way))
-		set_hudmessage(left > 10 ? 255 : 255, left > 10 ? 200 : 60, 60, -1.0, 0.1, 0, 0.0, 1.2, 0.1, 0.3, -1)
-		ShowSyncHudMsg(id, g_bar, "Bomb: %d s   %s, %d m", left, way, floatround(get_distance_f(at, g_bomb) / 40.0))
+		set_hudmessage(left > 10 ? 255 : 255, left > 10 ? 200 : 60, 60, -1.0, 0.1, 0, 0.0, 1.2, 0.1, 0.3, TEXT_TOP)
+		show_hudmessage(id, "Bomb: %d s   %s, %d m", left, way, floatround(get_distance_f(at, g_bomb) / 40.0))
 	}
 }
 

@@ -20,7 +20,6 @@ const WANTED = 6   // attackers at the same time, at least
 new g_state, g_time, g_wave, g_left, g_out, g_best, g_vault, g_map[64]
 new g_kind[33], bool:g_boss, g_asked, g_bossId, g_back[33]
 new Float:g_extra // health the people have won
-new g_bar
 
 public plugin_precache()
 	precache_sound("ambience/siren.wav")
@@ -36,7 +35,6 @@ public plugin_init()
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	RegisterHam(Ham_CS_Player_ResetMaxSpeed, "player", "speed", 1, true)
-	g_bar = CreateHudSyncObj()
 	g_vault = nvault_open("csnz_last_stand")
 	get_mapname(g_map, charsmax(g_map))
 	new value[16], when
@@ -401,6 +399,6 @@ show()
 		}
 		case LOST: return
 	}
-	set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, -1)
-	ShowSyncHudMsg(0, g_bar, "%s^nHeld here: %d   Standing: %d of %d", text, g_best, defenders(true), defenders(false))
+	set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, TEXT_TOP)
+	show_hudmessage(0, "%s^nHeld here: %d   Standing: %d of %d", text, g_best, defenders(true), defenders(false))
 }

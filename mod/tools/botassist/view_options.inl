@@ -312,6 +312,7 @@ static DWORD VcDelta(HMODULE m)
 }
 
 #include "wheel_keys.inl" // the wheel's own keys in third person
+#include "screen_texts.inl" // several of the server's texts at once
 
 static void InstallViewOptions(HMODULE client)
 {
@@ -328,6 +329,7 @@ static void InstallViewOptions(HMODULE client)
                    VcHook(VC_DRAW + g_vcClient, draw, sizeof(draw), 6, (void*)HookedVcDraw, (void**)&g_vcDraw);
     if (drawing)
         InstallCrosshairSpread();
+    InstallScreenTexts();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)

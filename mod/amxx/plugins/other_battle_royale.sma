@@ -396,13 +396,12 @@ draw()
 #if defined SQUADS
 // ---- squads
 
-new g_squad[33], g_squads, g_mates, Float:g_sent[33][3], bool:g_following[33]
+new g_squad[33], g_squads, Float:g_sent[33][3], bool:g_following[33]
 
 squads_begin()
 {
 	create_cvar("csnz_squads", "")
 	create_cvar("csnz_goals", "")
-	g_mates = CreateHudSyncObj()
 	set_task(0.1, "squads_mark", 0, "", 0, "b")
 }
 
@@ -667,8 +666,10 @@ squads_show(id)
 		}
 	if (!num)
 		return
-	set_hudmessage(120, 220, 255, 0.02, 0.32, 0, 0.0, 1.3, 0.0, 0.2, -1)
-	ShowSyncHudMsg(id, g_mates, "Your squad^n%s", text)
+	if (reading_rules(id))
+		return
+	set_hudmessage(120, 220, 255, 0.02, 0.32, 0, 0.0, 1.3, 0.0, 0.2, TEXT_LEFT)
+	show_hudmessage(id, "Your squad^n%s", text)
 }
 
 // through the eyes of the squad while somebody of it is left

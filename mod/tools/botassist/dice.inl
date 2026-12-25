@@ -434,7 +434,7 @@ static void DcEnd(int i, void* e, bool say)
     if (kind == DC_DIZZY)
         ((float*)(Vars(e) + EV_PUNCHANGLE))[2] = 0;
     if (say && Alive(e))
-        DcScreen(e, 3, 0.3f, 190, 190, 190, 1.2f, std::string(DC_DICE[kind].name) + ": over");
+        DcScreen(e, 3, 0.64f, 190, 190, 190, 1.2f, std::string(DC_DICE[kind].name) + ": over");
 }
 
 static bool DcRoll(int i, void* e, float now, bool typed, int which = -1)
@@ -474,7 +474,7 @@ static bool DcRoll(int i, void* e, float now, bool typed, int which = -1)
     {
         if (kind == DC_FROZEN)
             DcTint(e, lasts, 60, 140, 255, 80);
-        DcScreen(e, 3, 0.3f, good ? 90 : 255, good ? 255 : bad ? 90 : 220, good ? 120 : 80, 3.5f,
+        DcScreen(e, 3, 0.64f, good ? 90 : 255, good ? 255 : bad ? 90 : 220, good ? 120 : 80, 3.5f,
                  std::string("The dice: ") + t.name + "\n" + t.what + (lasts > 0 && kind != DC_BOMB ? DcSeconds(lasts) : ""));
         DcSound(e, bad ? 1 : 0);
         if (typed)
@@ -685,7 +685,7 @@ static void DcSecond(int i, void* e, DcPlayer& p, float now) // once a second of
         int left = 10 - p.count;
         DcSound(e, 2);
         if (left > 0)
-            DcScreen(e, 3, 0.3f, 255, 90, 80, 0.7f, "You blow up in " + std::to_string(left));
+            DcScreen(e, 3, 0.64f, 255, 90, 80, 0.7f, "You blow up in " + std::to_string(left));
     }
 }
 

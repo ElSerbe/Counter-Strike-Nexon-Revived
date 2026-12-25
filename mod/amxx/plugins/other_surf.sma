@@ -8,7 +8,7 @@
 // a slope nobody can stand on, but that can be ridden: how much its side looks up
 const Float:RAMP_LEAST = 0.05
 const Float:RAMP_MOST = 0.7
-new Float:g_still[33], Float:g_offYaw[33], Float:g_offUntil[33], Float:g_top[33], g_sync, g_air
+new Float:g_still[33], Float:g_offYaw[33], Float:g_offUntil[33], Float:g_top[33], g_air
 
 public plugin_init()
 {
@@ -18,7 +18,6 @@ public plugin_init()
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	register_forward(FM_CmdStart, "command")
 	g_air = get_cvar_num("sv_airaccelerate")
-	g_sync = CreateHudSyncObj()
 	set_task(0.5, "watch", 0, "", 0, "b")
 }
 
@@ -56,8 +55,10 @@ public watch()
 			continue
 		new Float:v = speed_of(id)
 		g_top[id] = floatmax(g_top[id], v)
-		set_hudmessage(120, 220, 255, -1.0, 0.86, 0, 0.0, 0.7, 0.0, 0.1, -1)
-		ShowSyncHudMsg(id, g_sync, "%d^nBest: %d", floatround(v), floatround(g_top[id]))
+		if (reading_rules(id))
+			continue
+		set_hudmessage(120, 220, 255, -1.0, 0.86, 0, 0.0, 0.7, 0.0, 0.1, TEXT_LEFT)
+		show_hudmessage(id, "%d^nBest: %d", floatround(v), floatround(g_top[id]))
 	}
 }
 
