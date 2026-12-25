@@ -3178,6 +3178,7 @@ static volatile LONG g_roomWeaponLimit = 0;
 // room said (issue #217). Every mode's room has one (the server's GetDefaultBotAdd is 1 for all); without the server's
 // answer they play Hard (ROOM_DIFFICULTY_NONE).
 static volatile LONG g_roomDifficulty = -1;
+static volatile LONG g_roomPeople = 0; // people in the room as the match began ("people"), 0 unknown
 static const int ROOM_DIFFICULTY_NONE = 4;
 static volatile LONG g_roomWeaponType = 0; // "weaponRestrict", the map's own or the host's (modes/fight_yard.inl keeps its guns to it)
 static bool SniperRes(const std::string& res)
@@ -3316,6 +3317,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     InterlockedExchange(&g_roomWeaponLimit, JsonInt(json, "weaponLimit", 0));
     InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
     InterlockedExchange(&g_roomDifficulty, JsonInt(json, "botDifficulty", -1));
+    InterlockedExchange(&g_roomPeople, JsonInt(json, "people", 0));
     if (g_roomWeaponLimit)
         Log("room arms restriction %d: bots buy only weapons it allows", (int)g_roomWeaponLimit);
     if (g_roomWeaponType)
@@ -5833,6 +5835,7 @@ static int g_playerBotCall = 0;
 static thread_local int g_trainingMenuSpawn = 0;
 
 static void FixUnionZombieRows(); // modes/zombie_union.inl
+static int ZWarSide(); // modes/zombie_war.inl
 static int RoomBotQuota(int team, const char* which)
 {
     if (!cfg.enabled)
@@ -5886,6 +5889,8 @@ static int RoomBotQuota(int team, const char* which)
         bool even = GameMode() == MODE_SS || GameMode() == MODE_BEAST || GameMode() == MODE_ITEM || GameMode() == 46 ||
                     GameMode() == 47;
         int t = !even && team == 0 ? 1 : !even && team == 1 ? 2 : g_matchAdded[1] <= g_matchAdded[2] ? 1 : 2;
+        if (ZWarMode(GameMode()))
+            t = ZWarSide(); // (it asks for half of a full room on one side first: 8 against 2 with 10 players in a room for 16)
         g_matchAdded[t]++;
         Log("the game adds a bot (%s): %s, %d T and %d CT of %d", which, t == 1 ? "T (zombies)" : "CT (humans)",
             g_matchAdded[1], g_matchAdded[2], total);

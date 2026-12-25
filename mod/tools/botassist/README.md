@@ -978,7 +978,12 @@ assault...). T are zombies, CT humans, and they swap every round.
 humans, in even teams, and a bitten human dies. A round ends when a side has nobody alive, or by time; the sides swap at half
 time; zombies wait for a countdown at the start and get stronger in the last 30 s.
 - No zombies: as in Conquest the room lists every AI player on the host's side and `RoomBotQuota` refused the T bots, so
-  the round ended and restarted over and over. Same fix: each bot joins the side the game asks for.
+  the round ended and restarted over and over. The game asks for half of a full room on one side first (8 against 2 with 10
+  players in a room for 16), so each bot joins the emptier side, people counted (`ZWarSide`, 2026-12-25).
+- "Waiting for 16 players to enter..." for ever: the match began when as many were alive as the room *holds* (0x10876500, the match
+  interface's vfunc 0x8c), so a room that wasn't full, Quick Start's always (10 of 16), never began. `HookedRoomSize` answers those two
+  callers with who the room has: its people (`/api/matchbots` "people") and its AI players; after 30 s with everybody in, or 90 s,
+  whoever is alive will do. botassist.log: "ZWar: the match waits for n players" (2026-12-25, seen in the hidden game).
 - The ban/pick menu before each round (`BanPickSystem::Supervisor`, pointer at 0x11e5fb90): humans pick the weapon they
   play and zombies ban one, in turns, with 11 s for each player and then a draw. A bot never answers, so it took 11 s per bot.
   `ZWarWatch` ends a bot's turn at once, so the game draws for it, and shortens the pause before a bot's turn to 0.3 s.

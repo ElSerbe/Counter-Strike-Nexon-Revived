@@ -23318,7 +23318,7 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..eb34d9b
+index 0000000..e8982d3
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
 @@ -0,0 +1,2071 @@
@@ -23595,7 +23595,7 @@ index 0000000..eb34d9b
 +		}
 +		result = { { "mode", g_LastMatchMode }, { "hostTeam", g_LastMatchHostTeam }, { "bots", bots },
 +			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
-+			{ "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
++			{ "people", g_LastMatchPeople }, { "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
 +			{ "studioBase", g_LastMatchStudio.empty() ? std::string() : g_VoxelManager.StudioBase(g_LastMatchStudio) } };
 +		// the room's options for its bots (Extra Settings page), as numbers: botassist reads them with JsonInt
 +		json opts = RoomOptionsPage::MatchJson();
@@ -27832,7 +27832,7 @@ index 68a4dc7..e68f88c 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..4204b34 100644
+index 616959e..1f6aa34 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,8 @@
@@ -27867,7 +27867,7 @@ index 616959e..4204b34 100644
  }
  
  int CRoom::GetFreeSlots()
-@@ -239,6 +243,419 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +243,421 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -27901,6 +27901,7 @@ index 616959e..4204b34 100644
 +bool g_LastMatchWeaponBalance = false;
 +int g_LastMatchWeaponLimit = 0;
 +int g_LastMatchBotDifficulty = -1;
++int g_LastMatchPeople = 1;
 +int g_LastMatchWeaponRestrict = 0;
 +std::string g_LastMatchStudio;
 +RoomOptions g_LastMatchOptions;
@@ -28172,6 +28173,7 @@ index 616959e..4204b34 100644
 +	g_LastMatchWeaponLimit = m_pSettings->weaponLimit;
 +	// the room's AI difficulty (every mode has it here: GetDefaultBotAdd is 1 for all); botassist had the engine's
 +	// bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy whatever the room said (issue #217)
++	g_LastMatchPeople = (int)m_Users.size();
 +	g_LastMatchBotDifficulty = m_pSettings->GetDefaultBotAdd(m_pSettings->gameModeId) != 0 ? m_pSettings->botDifficulty : -1;
 +	g_LastMatchWeaponRestrict = m_pSettings->weaponRestrict;
 +	g_LastMatchStudio = m_pSettings->mapId == 254 ? m_pSettings->voxel_id : ""; // (a room that left a Studio map keeps its id)
@@ -28287,7 +28289,7 @@ index 616959e..4204b34 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +981,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +983,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -28301,7 +28303,7 @@ index 616959e..4204b34 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +999,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1001,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -28311,7 +28313,7 @@ index 616959e..4204b34 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -703,11 +1130,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -703,11 +1132,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		else if (!message.find("/help"))
  		{
  			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Available commands: /help, /changegm, /changemap, /changebotscount, /changemaxplayers");
@@ -28329,7 +28331,7 @@ index 616959e..4204b34 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -909,16 +1342,30 @@ void CRoom::CheckForHostItems()
+@@ -909,16 +1344,30 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -28369,7 +28371,7 @@ index 616959e..4204b34 100644
  }
  
  void CRoom::OnUserRemoved(IUser* user)
-@@ -1052,6 +1499,8 @@ void CRoom::HostStartGame()
+@@ -1052,6 +1501,8 @@ void CRoom::HostStartGame()
  		return;
  	}
  
@@ -28378,7 +28380,7 @@ index 616959e..4204b34 100644
  	SendStartMatch(m_pHostUser);
  
  	OnGameStart();
-@@ -1092,10 +1541,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1543,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -28395,7 +28397,7 @@ index 616959e..4204b34 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1223,7 +1678,7 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,7 +1680,7 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -28405,10 +28407,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..fdddcba 100644
+index 13a4ee8..35eefbd 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,108 @@ public:
+@@ -25,6 +25,109 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -28503,6 +28505,7 @@ index 13a4ee8..fdddcba 100644
 +extern int g_LastMatchHostID;
 +extern bool g_LastMatchWeaponBalance; // the room's weapon balance was on, in a mode it applies to
 +extern int g_LastMatchWeaponLimit; // the room's arms restriction (CSO_WeaponRestrictType_<n>), for botassist's buying
++extern int g_LastMatchPeople; // people in the room as the match began (Zombie War waits for them, not for a full room)
 +extern int g_LastMatchBotDifficulty; // the room's AI difficulty (0..7) in a mode that has one, else -1 (issue #217)
 +extern std::string g_LastMatchStudio; // the Studio map's id (the slot's) when the room plays one, else empty: botassist keeps a navigation mesh per Studio map (studio_<id>)
 +extern int g_LastMatchWeaponRestrict; // the room's weapon type (knives, shotguns...: the map's own, else the host's), for Fight Yard's guns
@@ -28517,7 +28520,7 @@ index 13a4ee8..fdddcba 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +205,46 @@ public:
+@@ -103,11 +206,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

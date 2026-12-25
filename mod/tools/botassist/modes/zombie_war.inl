@@ -57,10 +57,89 @@ static void* ZWarEntryPlayer(unsigned char* sup, int index)
     return entOf(first[index * 2]);
 }
 
+// ---------------------------------------------------------------- who the match waits for
+// The match began when as many players were alive as the room holds (0x10876500: the match interface's vfunc 0x8c, 16 in a room
+// for 16): "Waiting for 16 players to enter..." for ever with 9 AI players and one person. Now it waits for who the room has: its
+// people and its AI players; and after a while for nobody else, as long as both sides have somebody (somebody who left, or who
+// died while waiting, never makes the number up).
+static const DWORD MP_MATCH_IFACE = 0x121d3cec, MP_ZWAR_BEGINS = 0x10876500, MP_ZWAR_WAITTEXT = 0x114480b0;
+static const float ZWAR_WAIT_ALL = 30.0f, ZWAR_WAIT_LOADING = 90.0f;
+typedef int(__fastcall* RoomSizeFn)(void*, void*);
+static RoomSizeFn g_zwarRoomSize = nullptr;
+
+static int ZWarExpected(int size)
+{
+    static int level = -1;
+    static float since = 0;
+    float now = Now();
+    if (level != g_nav.level || now < since)
+        level = g_nav.level, since = now;
+    int in = 0, alive = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if ((F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && PrivateOf(e))
+            in++, alive += Alive(e);
+    });
+    EnterCriticalSection(&g_matchLock);
+    int bots = 0;
+    for (auto& b : g_matchBots)
+        bots += !b.gone;
+    LeaveCriticalSection(&g_matchLock);
+    const int people = (int)g_roomPeople, all = people > 0 ? people + bots : size;
+    const bool late = now - since > (in >= all ? ZWAR_WAIT_ALL : ZWAR_WAIT_LOADING);
+    const int wait = (std::max)(2, (std::min)(size, late ? (std::min)(all, alive) : all));
+    static int told = 0;
+    if (told != wait)
+    {
+        told = wait;
+        Log("ZWar: the match waits for %d players (the room holds %d: %d people and %d bots; %d are in, %d alive)", wait, size, people, bots, in, alive);
+    }
+    return wait;
+}
+
+static int __fastcall HookedRoomSize(void* self, void* edx)
+{
+    const int size = g_zwarRoomSize(self, edx);
+    const DWORD from = (DWORD)_ReturnAddress() - g_mpDelta;
+    if ((from - MP_ZWAR_BEGINS < 182 || from - MP_ZWAR_WAITTEXT < 281) && ZWarMode(GameMode()))
+        return ZWarExpected(size);
+    return size;
+}
+
+static void ZWarHookRoomSize()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    typedef void* (*IfaceFn)();
+    IfaceFn get = *(IfaceFn*)(MP_MATCH_IFACE + g_mpDelta);
+    void* match = get ? get() : nullptr;
+    if (!match || !Readable(match, 4) || !Readable(*(void***)match + 0x8c / 4, 4))
+        return;
+    void** slot = *(void***)match + 0x8c / 4;
+    if (*slot == (void*)HookedRoomSize)
+        return;
+    g_zwarRoomSize = (RoomSizeFn)*slot;
+    PatchSlot(slot, (void*)HookedRoomSize);
+}
+
+// the side of the next AI player: the emptier one, people counted (who hasn't chosen yet will be a human)
+static int ZWarSide()
+{
+    int at[3] = { 0, g_matchAdded[1], g_matchAdded[2] };
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        int flags = F<int>(Vars(e), EV_FLAGS);
+        if ((flags & FL_CLIENT) && !(flags & FL_FAKECLIENT) && PrivateOf(e))
+            at[TeamOf(e) == 1 ? 1 : 2]++;
+    });
+    return at[1] <= at[2] ? 1 : 2;
+}
+
 static void ZWarWatch()
 {
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || !ZWarMode(GameMode()))
         return;
+    ZWarHookRoomSize();
     unsigned char* sup = ZWarBanPick();
     if (!sup)
         return;
