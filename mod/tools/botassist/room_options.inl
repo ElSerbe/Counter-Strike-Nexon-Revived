@@ -15,7 +15,7 @@
 //    Deathmatch, Team Deathmatch and their bot versions (modes 0-7) botassist's mixed control (pvp_mixed.inl: hearing,
 //    cover, grenades, corners, death spots, eco rounds). Much heavier on the CPU than the game's own AI, so it's off
 //    unless the room turns it on
-//  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
+//  - noTopWeapons: the weapons people and bots can't buy: 1 Unique, Transcendence and Epic, 2 Transcendence and Epic, 3 Epic (weapon_grades.inl)
 //  - playerHealth, playerArmor: Studio maps only (studio_player.inl)
 //  - parachute, autoJump, noFallDamage: how people move, in every mode (movement.inl, studio_player.inl)
 //  - moreBlood: wounds and deaths leave more blood, in every mode (gore.inl)
@@ -43,7 +43,7 @@ struct RoomOptions
     bool watchBack = true;
     std::string voices;
     bool advancedPvp = false;
-    bool noTopWeapons = false;
+    int noTopWeapons = 0;
     int zombieHealth = 0;
     int recoil = 100;          // how much the weapons kick, in percent (recoil.inl)
     int botZombieDamage = 100; // what the AI players do to zombies, in percent (bot_damage.inl)
@@ -95,7 +95,7 @@ static void SetRoomOptions(const std::string& json)
         o.watchBack = JsonInt(obj, "watchBack", 1) != 0;
         o.voices = JsonStr(obj, "voices");
         o.advancedPvp = JsonInt(obj, "advancedPvp", 0) != 0;
-        o.noTopWeapons = JsonInt(obj, "noTopWeapons", 0) != 0;
+        o.noTopWeapons = JsonInt(obj, "noTopWeapons", 0);
         o.buyZones = JsonInt(obj, "buyZones", 0) != 0;
         o.weaponTactics = JsonInt(obj, "weaponTactics", 1) != 0;
         o.weaponSkills = JsonInt(obj, "weaponSkills", 1) != 0;
@@ -153,7 +153,7 @@ static void SetRoomOptions(const std::string& json)
         "fight by weapon %s, weapon skills %s, endless rounds %s, zombie weapons %s, Hidden flashlights %s", orders, o.obey, o.orderCount ? o.farChance : 0,
         o.groups ? "on" : "off (one spot)", o.walkers ? "on" : "off", o.watchBack ? "on" : "off",
         o.voices.empty() ? (cfg.voices + " (botassist.ini)").c_str() : o.voices.c_str(), o.advancedPvp ? "on" : "off",
-        o.noTopWeapons ? "banned" : "allowed", o.zombieHealth, o.weaponTactics ? "on" : "off", o.weaponSkills ? "on" : "off", o.endless ? "on" : "off",
+        TopWeaponsText(o.noTopWeapons), o.zombieHealth, o.weaponTactics ? "on" : "off", o.weaponSkills ? "on" : "off", o.endless ? "on" : "off",
         o.zombieWeapons ? "in every mode" : "zombie modes only",
         o.flashlights == 0 ? "off" : o.flashlights == 2 ? "always on" : "when alert");
     if (o.recoil != 100)

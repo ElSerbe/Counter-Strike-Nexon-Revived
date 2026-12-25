@@ -2757,10 +2757,10 @@ index 530382d..c1198af 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..8fc7ead
+index 0000000..bea6e9d
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1387 @@
+@@ -0,0 +1,1397 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3671,7 +3671,10 @@ index 0000000..8fc7ead
 +	int repeat = max(1, min(50, (int)msg->ReadUInt8()));
 +
 +	vector<pair<int, int>> results;
-+	// the parts for one combination: the client's picks the first time, then the same count of that grade
++	// Nothing combined: a message, never a parts reply with slot 0 as before 2.0.8. That was "part 0 put on", which the game looks up
++	// in the inventory without checking: it closed, GameUI.dll+0x550c8e (#337)
++	auto nothing = [&](const char* why) { g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), why); };
++	// the parts for one combination: the client's picks the first time, then as many of each grade again
 +	vector<CUserInventoryItem> parts;
 +	for (int slot : slots)
 +	{
@@ -3685,11 +3688,18 @@ index 0000000..8fc7ead
 +	if (parts.empty())
 +	{
 +		Logger().Warn("Parts combine: user %d sent no parts\n", user->GetID());
-+		return;
++		return nothing("The parts weren't combined: they aren't in your inventory any more.");
 +	}
-+	int tier = 99;
++	// The grade that is combined is the highest one, and the parts of lower grades only add to the chance, as the game's window works it
++	// out (GameUI 0x1053f3b0). It was the lowest one here: three parts of grade 3 with one of grade 2 were "only 1 of grade 2" (#337).
++	int tier = 0;
++	map<int, int> ofTier; // grade -> how many of them each combination takes
 +	for (auto& p : parts)
-+		tier = min(tier, g_Rules.partTier[p.m_nItemID]);
++	{
++		int t = g_Rules.partTier[p.m_nItemID];
++		tier = max(tier, t);
++		ofTier[t]++;
++	}
 +	const Rules::PartsTier* rule = nullptr;
 +	for (auto& t : g_Rules.partsTiers)
 +		if (t.tier == tier)
@@ -3700,16 +3710,19 @@ index 0000000..8fc7ead
 +	{
 +		if (round > 0)
 +		{
-+			// the next round: parts of the same grade from the inventory (not equipped, not locked)
++			// the next round: parts of the same grades from the inventory (not equipped, not locked)
 +			parts.clear();
-+			vector<CUserInventoryItem> all;
-+			for (int id : g_Rules.partsOfTier[tier])
++			for (auto& want : ofTier)
 +			{
-+				vector<CUserInventoryItem> items;
-+				g_UserDatabase.GetInventoryItemsByID(user->GetID(), id, items);
-+				for (auto& i : items)
-+					for (int k = max(1, i.m_nCount); k > 0 && !i.m_nLockStatus && !i.m_nInUse && (int)parts.size() < count; k--)
-+						parts.push_back(i);
++				int left = want.second;
++				for (int id : g_Rules.partsOfTier[want.first])
++				{
++					vector<CUserInventoryItem> items;
++					g_UserDatabase.GetInventoryItemsByID(user->GetID(), id, items);
++					for (auto& i : items)
++						for (int k = max(1, i.m_nCount); k > 0 && !i.m_nLockStatus && !i.m_nInUse && left > 0; k--, left--)
++							parts.push_back(i);
++				}
 +			}
 +			if ((int)parts.size() < count)
 +				break;
@@ -3719,8 +3732,6 @@ index 0000000..8fc7ead
 +		for (auto& p : parts)
 +		{
 +			int t = g_Rules.partTier[p.m_nItemID];
-+			if (t > tier)
-+				continue; // can't happen: the grade is the lowest one
 +			if (t == tier && sameTier < rule->min)
 +			{
 +				sameTier++;
@@ -3764,9 +3775,8 @@ index 0000000..8fc7ead
 +	}
 +	if (results.empty())
 +	{
-+		// "PARTS_SYSTEM_ERROR0" style answer: nothing was combined
-+		g_PacketManager.SendItemPartCheck(user->GetExtendedSocket(), 0, 0);
-+		return;
++		const char* why = !rule ? "Parts of this grade can't be combined." : "The parts weren't combined: at least 3 of the same grade are needed, and room in the inventory for the new one.";
++		return nothing(why);
 +	}
 +	g_PacketManager.SendItemPartsCombineResult(user->GetExtendedSocket(), results);
 +}
@@ -15591,7 +15601,7 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..abbd3e0
+index 0000000..68a22df
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
 @@ -0,0 +1,1139 @@
@@ -16095,7 +16105,7 @@ index 0000000..abbd3e0
 +		o.walkers = j.value("walkers", o.walkers);
 +		o.watchBack = j.value("watchBack", o.watchBack);
 +		o.advancedPvp = j.value("advancedPvp", o.advancedPvp);
-+		o.noTopWeapons = j.value("noTopWeapons", o.noTopWeapons);
++		o.noTopWeapons = max(0, min(3, j.value("noTopWeapons", o.noTopWeapons))); // (true, from before 2.0.8: 1)
 +		if (o.filterOwner != owner)
 +			o.allowFilter = o.banFilter = o.gdmList = o.gdmFilter = 0, o.filterOwner = owner; // (another host's filters)
 +		o.allowFilter = max(0, j.value("allowFilter", o.allowFilter));
@@ -28442,7 +28452,7 @@ index 616959e..6aa5250 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..be91fbf 100644
+index 13a4ee8..4cab41e 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
 @@ -25,6 +25,109 @@ public:
@@ -28465,7 +28475,7 @@ index 13a4ee8..be91fbf 100644
 +	bool walkers = true;         // zombie modes: a few humans walk the map alone
 +	bool watchBack = true;       // human bots turn to the nearest zombie they see
 +	std::string voices = "radio"; // radio | normal | off
-+	bool noTopWeapons = false;   // the Unique, Transcendence and Epic weapons can't be bought (people and bots)
++	int noTopWeapons = 0;        // weapons nobody can buy: 1 Unique, Transcendence and Epic, 2 Transcendence and Epic, 3 Epic (people and bots)
 +	int zombieHealth = 0;        // zombie modes: the zombies' health, % of their class's (0: the mode's own)
 +	int recoil = 100;            // how much every weapon kicks, % of its own (botassist's recoil.inl)
 +	int botZombieDamage = 100;   // zombie modes: what the AI players do to zombies, % (botassist's bot_damage.inl)

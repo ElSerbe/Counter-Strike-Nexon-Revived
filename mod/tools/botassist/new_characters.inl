@@ -49,6 +49,7 @@ typedef const char*(__cdecl* NchLookupFn)(const char* sentence, int bank);
 static NchLookupFn g_nchLookup;
 static const char* __cdecl HookedNchLookup(const char* sentence, int bank)
 {
+    bank &= 0xff; // (a bank is a byte: one out of the table divides by zero in there)
     if (const char* mod = McVoice(sentence, bank))
         return mod;
     NewCharacter* c = bank >= NCH_BANKS ? NchFind(NCH_FIRST + bank - NCH_BANKS) : nullptr;
@@ -76,36 +77,39 @@ static const char* __cdecl HookedNchLookup(const char* sentence, int bank)
     return it->second.empty() ? g_nchLookup(sentence, c->male ? 0 : 1) : it->second.c_str();
 }
 
-typedef unsigned char(__fastcall* NchServerBankFn)(unsigned char* player, void* edx);
+// These return a whole int, as the game's own do (mov eax, 5 / ret) and as their callers use it. As "unsigned char" only the lowest
+// byte was ours and the rest whatever eax had: a bank 0xffffff3e closed the game (hw.dll+0x3c7dda, a division by zero; the
+// report's logs of #340, 2026-12-25)
+typedef int(__fastcall* NchServerBankFn)(unsigned char* player, void* edx);
 static NchServerBankFn g_nchServerBank;
-static unsigned char __fastcall HookedNchServerBank(unsigned char* player, void* edx)
+static int __fastcall HookedNchServerBank(unsigned char* player, void* edx)
 {
     if (int mod = McServerBank(player))
-        return (unsigned char)mod;
-    unsigned char bank = g_nchServerBank(player, edx);
+        return mod & 0xff;
+    int bank = g_nchServerBank(player, edx) & 0xff;
     if (bank <= 1) // (the usual man's or woman's: a zombie has its own)
         if (NewCharacter* c = NchFind(*(int*)(player + 0xcd4)))
-            return (unsigned char)(NCH_BANKS + c->cls - NCH_FIRST);
+            return (NCH_BANKS + c->cls - NCH_FIRST) & 0xff;
     return bank;
 }
 
-typedef unsigned char(__cdecl* NchClientBankFn)();
+typedef int(__cdecl* NchClientBankFn)();
 static NchClientBankFn g_nchClientBank, g_nchOwnBank; // of an animation's sounds, and of all the rest
 static const int* g_nchLocal;            // the local player's number
 static const unsigned char* g_nchClass;  // and the classes of all, 0x298 bytes each
-static unsigned char NchClientBank(unsigned char bank)
+static int NchClientBank(int bank)
 {
     if (bank == 2 || bank == 3) // (a zombie's)
         return bank;
     if (int mod = McClientBank())
-        return (unsigned char)mod;
+        return mod & 0xff;
     if (bank <= 1)
         if (NewCharacter* c = NchFind(*(const int*)(g_nchClass + *g_nchLocal * 0x298)))
-            return (unsigned char)(NCH_BANKS + c->cls - NCH_FIRST);
+            return (NCH_BANKS + c->cls - NCH_FIRST) & 0xff;
     return bank;
 }
-static unsigned char __cdecl HookedNchClientBank() { return NchClientBank(g_nchClientBank()); }
-static unsigned char __cdecl HookedNchOwnBank() { return NchClientBank(g_nchOwnBank()); }
+static int __cdecl HookedNchClientBank() { return NchClientBank(g_nchClientBank() & 0xff); }
+static int __cdecl HookedNchOwnBank() { return NchClientBank(g_nchOwnBank() & 0xff); }
 
 static void NchHookLookup() // hw.dll's; with the first library of a match at the latest
 {

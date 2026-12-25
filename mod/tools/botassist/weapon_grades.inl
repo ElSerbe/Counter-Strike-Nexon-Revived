@@ -78,7 +78,9 @@ static int GradeRefuses(void* player, const char* cmd, int* slot)
             *slot = cat == 1 ? 2 : cat >= 2 && cat <= 5 ? 1 : cat == 11 ? 3 : 0;
         }
         if (edict && IsHuman(edict) && !filter)
-            ShPrint(edict, "This room doesn't allow Unique, Transcendence or Epic weapons");
+            ShPrint(edict, g_roomOpts.noTopWeapons == 3 ? "This room doesn't allow Epic weapons" :
+                           g_roomOpts.noTopWeapons == 2 ? "This room doesn't allow Transcendence or Epic weapons" :
+                                                          "This room doesn't allow Unique, Transcendence or Epic weapons");
         static int reports = 0;
         if (reports++ < 40)
             Log("room options: '%s' can't buy %s (%s)", edict ? String(F<int>(Vars(edict), EV_NETNAME)) : "?", cmd, filter ? "the room's weapon filter" : "a high-grade weapon");

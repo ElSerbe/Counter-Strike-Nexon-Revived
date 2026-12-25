@@ -390,8 +390,13 @@
         <select class="select" id="banfilter"></select>
       </div>
       <div class="row">
-        <div class="row-text"><span class="row-name">Ban high-grade weapons</span><span class="row-help">Nobody in the room can buy Unique, Transcendence or Epic weapons, AI players included: they get other weapons instead.</span></div>
-        <span class="onoff" id="notop"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
+        <div class="row-text"><span class="row-name">Ban high-grade weapons</span><span class="row-help">Nobody in the room can buy weapons of these grades, AI players included: they get other weapons instead.</span></div>
+        <select id="notop" class="select">
+          <option value="0">Off</option>
+          <option value="3">Epic (37 weapons)</option>
+          <option value="2">Transcendence and Epic (151 weapons)</option>
+          <option value="1">Unique, Transcendence and Epic (366 weapons)</option>
+        </select>
       </div>
       <div class="row">
         <div class="row-text"><span class="row-name">Recoil</span><span class="row-help">How much every weapon kicks when it fires, for people and AI players alike.</span></div>
@@ -407,7 +412,7 @@
         </select>
       </div>
       <div class="row" id="zombieweaponsrow">
-        <div class="row-text"><span class="row-name">Zombie mode weapons</span><span class="row-help">The Nata Knife, the Hammer, the Flame Grenade and the Holy Water Grenades, which the game only sells in zombie modes, can be bought in this mode too.</span></div>
+        <div class="row-text"><span class="row-name">Zombie mode weapons</span><span class="row-help">The Nata Knife, the Hammer, the Flame Grenade and the Holy Water Grenades, which the game only sells in zombie modes, can be bought in this mode too. Each player still needs to have them: everyone has the Flame Grenade and the Holy Water Grenade; the Nata Knife and the Hammer come from battle passes.</span></div>
         <span class="onoff" id="zombieweapons"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
     </div>

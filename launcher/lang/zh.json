@@ -945,5 +945,7 @@
  "Close the game first.": "请先关闭游戏。",
  "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "注意：GitHub 评论里让你在 PowerShell 中粘贴命令的“解决办法”是恶意软件，已经有玩家上当。本项目的任何人都不会要求你这样做。只有 ElSerbe 和 ItsYuriil 代表本项目：点击名字，确认打开的是他们的主页。",
  "How a soldier holds it": "士兵的持枪姿势",
- "Like the carrier": "与基础武器相同"
+ "Like the carrier": "与基础武器相同",
+ "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "游戏在显卡驱动程序中崩溃，当时的地图使用了 VFX（游戏的高级光影效果）：{0}。使用某些驱动时，在带有 VFX 的地图上每场比赛都会这样结束，而其他地图正常。\n\n要关闭 VFX 吗？其他设置不变，之后可以在游戏中重新开启：Options > Video > VFX。",
+ "Turn VFX off?": "关闭 VFX？"
 }

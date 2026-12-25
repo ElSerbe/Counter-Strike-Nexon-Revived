@@ -1689,6 +1689,7 @@ namespace CsnzLauncher
             Process server = null, bridge = null;
             bool crashed = false;
             string driver = null; // the graphics driver, if the crash was inside it
+            string vfxMap = null; // and the map, if it was drawn with VFX (Vfx.cs)
             string fatal = null; // the engine's own error, if it stopped with one
             bool online = settings.OnlinePlay, lan = settings.LanPlay, verbose = settings.DetailedLogs;
             // where the Logs button's "last session" starts
@@ -1744,8 +1745,9 @@ namespace CsnzLauncher
                     if (crashed)
                     {
                         driver = Graphics3D.CrashedDriver(game, playStart);
+                        vfxMap = driver != null ? Vfx.MapOfCrash(game, playStart) : null;
                         var restart = Graphics3D.Restarted(playStart);
-                        Log("Graphics: " + (Graphics3D.Cards() ?? "unknown") + "; the crash was " + (driver != null ? "inside its driver (" + driver + ")" : "not inside the driver") +
+                        Log("Graphics: " + (Graphics3D.Cards() ?? "unknown") + "; the crash was " + (driver != null ? "inside its driver (" + driver + ")" + (vfxMap != null ? ", with VFX on " + vfxMap : "") : "not inside the driver") +
                             "; Windows " + (restart is DateTime rt ? "restarted the driver at " + rt.ToString("HH:mm:ss") : "didn't restart the driver") +
                             (Graphics3D.Hang(playStart) is string hang ? "; the graphics card stopped answering (" + hang + ")" : "") + ".");
                     }
@@ -1774,6 +1776,14 @@ namespace CsnzLauncher
             if (crashed)
             {
                 BuildLogs();
+                if (vfxMap != null && Vfx.On) // (Vfx.cs: AMD's driver can't always compile them, #339)
+                {
+                    bool off = DarkBox.Show(this, Lang.F("The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.", vfxMap),
+                        "Turn VFX off?", MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes;
+                    if (off)
+                        Vfx.TurnOff();
+                    Log(off ? "VFX turned off." : "VFX left on.");
+                }
                 using (var f = new ReportForm(game, true, fatal, driver, settings.FpsUncapped))
                     f.ShowDialog(this);
             }

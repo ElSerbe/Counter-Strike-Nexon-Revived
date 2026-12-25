@@ -329,6 +329,12 @@ static LONG WINAPI GameCrashFilter(EXCEPTION_POINTERS* ep)
                        g.name, (unsigned)((GetTickCount() - g.at) / 1000), g.own, g.ownMax, g.shared, g.sharedMax, g.peak, g.peakMax);
             CrashWrite(line);
         }
+        if (g_vfxMap[0]) // vfx_guard.inl (the launcher looks for this line)
+        {
+            char line[160];
+            wnsprintfA(line, sizeof(line), "  VFX were on, and %s has them\r\n", g_vfxMap);
+            CrashWrite(line);
+        }
         // (a graphics card that stops answering: the game stands still for 5 to 15 s and its driver crashes right after)
         if (DWORD frame = g_frameTick)
         {

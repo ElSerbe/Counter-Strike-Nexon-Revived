@@ -456,7 +456,10 @@ def main():
     with open(os.path.join(OUT_ICONS, "preview.json"), "w", encoding="utf-8") as f:
         json.dump({"Medals": medals}, f, ensure_ascii=False)
     if missing:
-        print("no rule (left out):", ", ".join(missing))
+        # (medals of Nexon's past seasons and events, which nobody can earn here; their names: --left-out)
+        print(f"{len(missing)} medals of past seasons and events are left out: they can't be earned any more")
+        if "--left-out" in sys.argv:
+            print(", ".join(missing))
 
     # icons: the large version, else the small one
     os.makedirs(OUT_ICONS, exist_ok=True)

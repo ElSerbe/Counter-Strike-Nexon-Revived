@@ -1321,29 +1321,28 @@ namespace CsnzLauncher
         {
             try
             {
-                var file = LogBundle.CrashLog(game);
-                if (!File.Exists(file))
-                    return null;
-                string text;
-                using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
-                {
-                    f.Seek(Math.Max(0, f.Length - 200000), SeekOrigin.Begin);
-                    text = new StreamReader(f).ReadToEnd();
-                }
-                return DriverIn(text, since);
+                return DriverIn(LogBundle.EndOf(LogBundle.CrashLog(game)), since);
             }
             catch (Exception) { return null; }
         }
-        internal static string DriverIn(string text, DateTime since)
+        // the last crash the log has since then (when it happened, and the file it happened in). Null: none
+        internal static System.Text.RegularExpressions.Match LastCrash(string text, DateTime since)
         {
-            var all = System.Text.RegularExpressions.Regex.Matches(text, @"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] THE GAME CRASHED: \S+ at ([^\s+]+)\+");
+            var all = System.Text.RegularExpressions.Regex.Matches(text ?? "", @"\[(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)\] THE GAME CRASHED: \S+ at ([^\s+]+)\+");
             if (all.Count == 0)
                 return null;
             var last = all[all.Count - 1];
             var at = DateTime.ParseExact(last.Groups[1].Value, "yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
+            return at >= since.AddSeconds(-1) ? last : null;
+        }
+        internal static string DriverIn(string text, DateTime since)
+        {
+            var last = LastCrash(text, since);
+            if (last == null)
+                return null;
             var dll = last.Groups[2].Value;
             // Intel, NVIDIA and AMD
-            return at >= since.AddSeconds(-1) && System.Text.RegularExpressions.Regex.IsMatch(dll, @"^(ig\w*icd32|igc32|nvoglv32|nvgpucomp32|atio\w+|atig\w+|amdxc32|amdxx32)\.dll$",
+            return System.Text.RegularExpressions.Regex.IsMatch(dll, @"^(ig\w*icd32|igc32|nvoglv32|nvgpucomp32|atio\w+|atig\w+|amdxc32|amdxx32)\.dll$",
                 System.Text.RegularExpressions.RegexOptions.IgnoreCase) ? dll : null;
         }
 
@@ -1474,6 +1473,17 @@ namespace CsnzLauncher
         }
 
         // botassist's notes on the game's crashes and hangs (Bin\botassist_crash.log) and its dumps (Bin\crash-*.dmp)
+        // the last 200 KB of a log (null: no file)
+        internal static string EndOf(string file)
+        {
+            if (!File.Exists(file))
+                return null;
+            using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                f.Seek(Math.Max(0, f.Length - 200000), SeekOrigin.Begin);
+                return new StreamReader(f).ReadToEnd();
+            }
+        }
         public static string CrashLog(string game) => Path.Combine(game ?? "", "Bin", "botassist_crash.log");
         public static string[] RecentDumps(string game)
         {
@@ -1493,7 +1503,7 @@ namespace CsnzLauncher
             sb.AppendLine("launcher v" + Paths.LauncherVersion.ToString(3) + ", mod " + (Paths.InstalledVersion()?.ToString(3) ?? "not installed") +
                 ", " + WindowsName());
             sb.AppendLine("runs on: " + Wine.Platform());
-            sb.AppendLine("graphics: " + (Graphics3D.Cards() ?? "unknown"));
+            sb.AppendLine("graphics: " + (Graphics3D.Cards() ?? "unknown") + "; VFX " + (Vfx.On ? "on" : "off"));
             var game = settings.GamePath;
             bool hasGame = GameLocator.IsGame(game);
             sb.AppendLine("game: " + (hasGame ? game + ", Steam build " + GameLocator.BuildId(game) : "not found"));

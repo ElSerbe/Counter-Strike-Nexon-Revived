@@ -82,12 +82,30 @@ static std::vector<std::string> MmOthers(const std::string& n)
     return out;
 }
 
+// An accessory the game's tables have and its files don't (8892 Sephiroth and 8893 CS Devil, given by our boxes and the Rift Exchange
+// until 2.0.8): "Mod_NumForName: models/costume/eventmatchcup2_costume2_head.mdl not found" closed the game for whoever wore it, in
+// their own match too (#343). It's an empty model now: nothing is worn.
+static void* MissingAccessory(void* self, void* edx, const std::string& n, const char* options, const char* pathID)
+{
+    if (n.compare(0, 15, "models/costume/") || !MmEnds(n, ".mdl"))
+        return nullptr;
+    void* o = g_fsOpen(self, edx, "models/null.mdl", options, pathID);
+    static volatile LONG told = 0;
+    if (o && InterlockedIncrement(&told) <= 20)
+        Log("missing files: the game has no %s: the accessory isn't shown", n.c_str());
+    return o;
+}
+
 // the game opens a file and there's none (model_aliases.inl, after everything else)
 static void* MissingModel(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
-    if (!g_mmGuest || !name || !options || options[0] != 'r' || g_fsAsking == GetCurrentThreadId())
+    if (!name || !options || options[0] != 'r' || g_fsAsking == GetCurrentThreadId())
         return nullptr;
     std::string n = MmName(name);
+    if (void* o = MissingAccessory(self, edx, n, options, pathID))
+        return o;
+    if (!g_mmGuest)
+        return nullptr;
     if (!MmEnds(n, ".mdl") && !MmEnds(n, ".spr"))
         return nullptr;
     std::vector<std::string> others;

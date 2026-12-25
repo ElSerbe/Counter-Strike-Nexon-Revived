@@ -3235,6 +3235,10 @@ static int AllowedFrom(const std::vector<int>& list)
             ok.push_back(x);
     return ok.empty() ? 0 : SeenPick(ok);
 }
+static const char* TopWeaponsText(int ban)
+{
+    return ban == 3 ? "banned (Epic)" : ban == 2 ? "banned (Transcendence and Epic)" : ban ? "banned (Unique, Transcendence and Epic)" : "allowed";
+}
 #include "room_options.inl"
 #include "weapon_filter.inl" // the room's weapon filters: only these weapons, or all but these
 // the room option that bans the high-grade weapons (weapon_grades.inl has the purchases)
@@ -3260,7 +3264,9 @@ static bool RoomGradeOk(int id)
         if (g_topWeapons.empty())
             Log("room options: botassist_weapon_grades.txt is missing: the high-grade weapons can't be told apart");
     }
-    return !g_topWeapons.count(id);
+    // Unique 4, Transcendence 5, Epic 6 and up. Unique alone are 215 of the 366: "almost every weapon" (#342)
+    auto it = g_topWeapons.find(id);
+    return it == g_topWeapons.end() || it->second < (g_roomOpts.noTopWeapons == 3 ? 6 : g_roomOpts.noTopWeapons == 2 ? 5 : 4);
 }
 
 static DWORD WINAPI FetchMatchBots(LPVOID)
@@ -6680,6 +6686,7 @@ static bool HwGameThread();
 #include "knife_fixes.inl"
 #include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)
 #include "gpu_memory.inl" // how much the game has on the graphics card
+#include "vfx_guard.inl"  // whether the map is drawn with the game's VFX, for the crashes inside a graphics driver
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
 #include "grenade_fixes.inl"
@@ -11400,6 +11407,8 @@ static DWORD WINAPI Watcher(LPVOID)
     DWORD uiSince = 0;
     bool displayDone = false;
     InstallGameCrashWatch(); // crash_watch.inl: the game's crashes and hangs, for problem reports
+    InstallVfxGuard();       // vfx_guard.inl
+    InstallVfxErrors();
     for (;;)
     {
         CrashWatchTick();

@@ -24,7 +24,8 @@ def load(path):
 rows = [r for r in csv.reader(open(os.path.join(BIN, "Data/Item.csv"), encoding="utf-8-sig", errors="replace")) if r]
 head = next(r for r in rows if r[0].lstrip(";") == "ID")
 COL = {n: i for i, n in enumerate(head)}
-ITEM = {int(r[0]): r for r in rows if r[0].isdigit()}
+NO_MODEL = {8892, 8893}  # Sephiroth and CS Devil: in the game's tables, but their models never came with it (#343)
+ITEM = {int(r[0]): r for r in rows if r[0].isdigit() and int(r[0]) not in NO_MODEL}
 NAMES = {int(k): v for k, v in load("Data/ItemNames.json").items() if k.isdigit()}
 TEXT = {}
 for line in open(sys.argv[1], encoding="utf-8", errors="replace"):

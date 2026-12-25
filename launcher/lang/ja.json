@@ -941,5 +941,7 @@
  "Close the game first.": "先にゲームを閉じてください。",
  "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "注意：GitHubのコメントでPowerShellにコマンドを貼り付けるよう求める「修正方法」はマルウェアで、すでに被害に遭ったプレイヤーがいます。このプロジェクトの関係者がそのようなお願いをすることはありません。プロジェクトを代表するのはElSerbeとItsYuriilだけです。名前をクリックして本人のページが開くか確認してください。",
  "How a soldier holds it": "兵士の持ち方",
- "Like the carrier": "ベース武器と同じ"
+ "Like the carrier": "ベース武器と同じ",
+ "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "VFX（ゲームの高度な光と影の表現）を使うマップで、グラフィックドライバーの中でゲームが終了しました：{0}。ドライバーによっては、VFX のあるマップの試合が毎回このように終わりますが、ほかのマップは動作します。\n\nVFX をオフにしますか？ほかの設定は変わりません。ゲーム内の Options > Video > VFX でまたオンにできます。",
+ "Turn VFX off?": "VFX をオフにしますか？"
 }

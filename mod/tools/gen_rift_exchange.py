@@ -35,6 +35,9 @@ KINDS = {
 }
 
 
+NO_MODEL = {8892, 8893}  # Sephiroth and CS Devil: in the game's tables, but their models never came with it (#343)
+
+
 def kind_of(it):
     """(kind, price) of a cosmetic, None for anything else; periodic items by resource (damage fonts, chat colours,
     sprays)"""
@@ -77,7 +80,7 @@ def main():
     for item_id in sorted(items):
         it = items[item_id]
         res = it.get("resource", "")
-        if not kind_of(it) or not res.strip() or res.lower() in seen:
+        if not kind_of(it) or not res.strip() or res.lower() in seen or item_id in NO_MODEL:
             continue
         seen.add(res.lower())
         picks.append(item_id)

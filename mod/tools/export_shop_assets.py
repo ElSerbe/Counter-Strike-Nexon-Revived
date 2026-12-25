@@ -233,10 +233,16 @@ def export_backgrounds(tmp):
     for pass_id, art in wanted.items():
         archive, _, path = art.rpartition(":")
         src = os.path.join(out, archive or "any", path)
+        if not os.path.exists(src):
+            # (#344: it looked like an error) the pass's page has its own background meanwhile
+            print(f"battle pass {pass_id}'s background isn't in your game's files" +
+                  ("" if os.environ.get("NAR_EXTRA") else " yet: it comes with Nexon's last updates, which the launcher downloads when you press Play") +
+                  " (nothing is wrong: the pass is shown without it)")
+            continue
         try:
             png = tga_to_png(open(src, "rb").read())
         except (OSError, ValueError) as e:
-            print(f"no background {art} for battle pass {pass_id}: {e}")
+            print(f"battle pass {pass_id}'s background couldn't be read ({art}: {e}): the pass is shown without it")
             continue
         open(os.path.join(PROMO_DIR, f"background-{pass_id}.png"), "wb").write(png)
         made += 1

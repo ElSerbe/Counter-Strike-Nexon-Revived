@@ -14,19 +14,27 @@
 // Scenario's 420; Flashbang, Smoke Grenade, night vision and the defuser are left out of the zombie modes) and are
 // left alone.
 //
+// Those bits weren't enough (#342): the modes without a weapon table of their own (0-7, team deathmatch...) take who may buy each weapon
+// from hw.dll's general one ([0x03f23fc8], 0x387 rows of 48 bytes: +0 in-game weapon id, +0x28 / +0x2c the teams or characters, seven
+// bits each, all ones: everybody). The Nata Knife, the Hammer and the Holy Water Grenades have none there, so they stayed grey for
+// everyone and only the Flame Grenade could be bought. With the option on they're for everybody too.
+//
 // With the option on (the default, and what a PC without the room's options gets: a guest's menu shows them too), those
 // entries get every bit; off, their own bits again. The menus' lists are made again at the next menu.
 static const DWORD HW_ZW_MELEE = 0x02bf5ab8, HW_ZW_MELEE_END = 0x02bf6f30, HW_ZW_MELEE_SIZE = 40;
 static const DWORD HW_ZW_EQUIP = 0x02bf56a0, HW_ZW_EQUIP_END = 0x02bf5ac0, HW_ZW_EQUIP_SIZE = 48;
 static const int ZW_ITEMS[] = { 164, 176, 462, 215, 394, 8136, 9357 };
+static const DWORD HW_ZW_WHO = 0x03f23fc8, HW_ZW_WHO_ROWS = 0x387, HW_ZW_WHO_SIZE = 48;
 
 struct ZwEntry
 {
     DWORD* modes; // the entry's two mode words
     DWORD lo, hi; // the game's own
-    int item;
+    int item, weapon;
 };
 static std::vector<ZwEntry> g_zw;
+static DWORD* g_zwRows = nullptr;
+static std::vector<DWORD*> g_zwWho; // the general table's "nobody" of those weapons
 static HMODULE g_zwHw = NULL;
 static int g_zwOn = -1; // what the entries have now (-1: the game's, never changed)
 
@@ -50,8 +58,28 @@ static void ZwFind(DWORD delta)
                 continue;
             if (e[4] == 0xffffffff && e[5] == 0xffffffff)
                 continue; // (sold everywhere already)
-            g_zw.push_back({ e + 4, e[4], e[5], item });
+            g_zw.push_back({ e + 4, e[4], e[5], item, (int)e[1] });
         }
+}
+
+// the general table is made in memory while the game starts, later than this looks for the first time
+static bool ZwFindWho(DWORD delta)
+{
+    DWORD* rows = *(DWORD**)(HW_ZW_WHO + delta);
+    if (rows == g_zwRows)
+        return false;
+    g_zwRows = rows;
+    g_zwWho.clear();
+    if (!Readable(rows, HW_ZW_WHO_ROWS * HW_ZW_WHO_SIZE))
+        return false;
+    for (DWORD i = 0; i < HW_ZW_WHO_ROWS; i++)
+    {
+        DWORD* r = rows + i * (HW_ZW_WHO_SIZE / 4);
+        for (auto& z : g_zw)
+            if ((int)r[0] == z.weapon && !r[10] && !r[11])
+                g_zwWho.push_back(r + 10);
+    }
+    return !g_zwWho.empty();
 }
 
 static void ZombieWeaponsTick()
@@ -78,7 +106,16 @@ static void ZombieWeaponsTick()
     if (g_zw.empty())
         return;
     int want = g_roomOpts.zombieWeapons ? 1 : 0;
-    if (want == g_zwOn || (g_zwOn == -1 && !want))
+    bool more = false;
+    __try
+    {
+        more = ZwFindWho((DWORD)hw - HW_IMAGE_BASE);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        g_zwWho.clear();
+    }
+    if (more ? !want : want == g_zwOn || (g_zwOn == -1 && !want))
         return;
     int changed = 0;
     for (auto& z : g_zw)
@@ -91,6 +128,14 @@ static void ZombieWeaponsTick()
         VirtualProtect(z.modes, 8, old, &old);
         changed++;
     }
+    for (DWORD* who : g_zwWho)
+    {
+        DWORD old;
+        if (!VirtualProtect(who, 8, PAGE_READWRITE, &old))
+            continue;
+        who[0] = who[1] = want ? 0xffffffff : 0;
+        VirtualProtect(who, 8, old, &old);
+    }
     g_zwOn = want;
     // the menus' lists made again when they next open (weapon_filter_menu.inl: +0x38 does nothing for the team they're for)
     __try
@@ -102,6 +147,6 @@ static void ZombieWeaponsTick()
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
     }
-    Log("zombie weapons: %d weapons (Nata Knife, Hammer, Flame and Holy Water Grenades) %s", changed,
+    Log("zombie weapons: %d weapons (Nata Knife, Hammer, Flame and Holy Water Grenades; %d were for nobody) %s", changed, (int)g_zwWho.size(),
         want ? "can be bought in every mode" : "back to the zombie modes only");
 }

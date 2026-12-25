@@ -945,5 +945,7 @@
  "Close the game first.": "Najprej zapri igro.",
  "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Previdno: »popravki« v komentarjih na GitHubu, ki vam naročajo, da v PowerShell prilepite ukaz, so zlonamerna programska oprema, in nekateri igralci so jim že nasedli. Nihče iz tega projekta vas tega ne bo prosil. V njegovem imenu govorita samo ElSerbe in ItsYuriil: kliknite ime in preverite, ali se odpre njuna stran.",
  "How a soldier holds it": "Kako ga vojak drži",
- "Like the carrier": "Kot osnovno orožje"
+ "Like the carrier": "Kot osnovno orožje",
+ "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "Igra se je zaprla v gonilniku grafične kartice, na karti z VFX (napredne luči in sence igre): {0}. Pri nekaterih gonilnikih se tako konča vsaka igra na kartah, ki jih imajo, druge karte pa delujejo.\n\nŽeliš izklopiti VFX? Nič drugega se ne spremeni, v igri pa jih lahko znova vklopiš: Options > Video > VFX.",
+ "Turn VFX off?": "Izklopim VFX?"
 }

@@ -260,7 +260,6 @@
     $("tacticsrow").classList.toggle("hidden", !room.weaponTacticsMode);
     onOff($("endless"), !!room.options.endless, edit);
     $("endlessrow").classList.toggle("hidden", !room.endlessMode);
-    onOff($("notop"), room.options.noTopWeapons, edit);
     onOff($("zombieweapons"), room.options.zombieWeapons !== false, edit);
     $("zombieweaponsrow").classList.toggle("hidden", !room.zombieWeaponsMode);
     filterRow("allowfilter", "allowinfo", room.options.allowFilter, edit, false);
@@ -284,6 +283,7 @@
       : room.mode === 46 || room.mode === 47 ? "The mode's own (40%)" : "The mode's own"; // (botassist: ZTD_ZOMBIE_HEALTH)
     $("healthrow").classList.toggle("hidden", !room.zombieHealthMode);
     pick("recoil", room.options.recoil ?? 100, 100);
+    pick("notop", +room.options.noTopWeapons || 0, 0);
     pick("botdamage", room.options.botZombieDamage ?? 100, 100);
     $("botdamagerow").classList.toggle("hidden", !room.balanceMode);
     pick("zombielast", room.options.zombieLast ?? 4, 4);
@@ -345,6 +345,7 @@
   $("economylimit").addEventListener("change", () => send({ options: { economyLimit: +$("economylimit").value } }));
   $("economyrewards").addEventListener("change", () => send({ options: { economyRewards: +$("economyrewards").value } }));
   $("recoil").addEventListener("change", () => send({ options: { recoil: +$("recoil").value } }));
+  $("notop").addEventListener("change", () => send({ options: { noTopWeapons: +$("notop").value } }));
   $("botdamage").addEventListener("change", () => send({ options: { botZombieDamage: +$("botdamage").value } }));
   $("zombielast").addEventListener("change", () => send({ options: { zombieLast: +$("zombielast").value } }));
   $("bosshealth").addEventListener("change", () => send({ options: { bossHealth: +$("bosshealth").value } }));
@@ -373,7 +374,6 @@
   flag("groups", on => ({ options: { groups: on } }));
   flag("walkers", on => ({ options: { walkers: on } }));
   flag("watchback", on => ({ options: { watchBack: on } }));
-  flag("notop", on => ({ options: { noTopWeapons: on } }));
   flag("buyzones", on => ({ options: { buyZones: on } }));
   flag("weapontactics", on => ({ options: { weaponTactics: on } }));
   flag("weaponskills", on => ({ options: { weaponSkills: on } }));
