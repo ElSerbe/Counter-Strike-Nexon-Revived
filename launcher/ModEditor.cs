@@ -118,6 +118,13 @@ namespace CsnzLauncher
         readonly string game;
         ModView seen; // the 3D view, while it's open
 
+        // the game's ways of holding a weapon (the soldiers' poses "ref_aim_<name>"), with a weapon of the game's for each
+        static readonly (string, string)[] Holds = { ("rifle", "rifle (AWP)"), ("carbine", "carbine (QBZ-95)"), ("ak47", "ak47 (AK-47)"), ("mp5", "mp5 (MP5)"),
+            ("shotgun", "shotgun (Double Barrel)"), ("onehanded", "onehanded (Deagle)"), ("dualpistols", "dualpistols (Dual Infinity)"), ("m249", "m249 (M249)"),
+            ("m134", "m134 (M134 Minigun)"), ("sfmg", "sfmg (Coil Machine Gun)"), ("chainsaw", "chainsaw"), ("at4", "at4 (AT4)"), ("rpg7", "rpg7 (RPG-7)"),
+            ("pianogun", "pianogun (Piano Gun)"), ("violingun", "violingun (Violin Gun)"), ("slingshot", "slingshot (bow)"), ("grenade", "grenade"),
+            ("dragontail", "dragontail (Divine Titan)"), ("knife", "knife"), ("katana", "katana"), ("katanad", "katanad (Dual Katana)"), ("skullaxe", "skullaxe"), ("tomahawk", "tomahawk") };
+
         ModEditor(string game, Mods.Mod mod, Logger log)
         {
             this.game = game;
@@ -435,6 +442,7 @@ namespace CsnzLauncher
                 Field(Kind.Model, "In first person", P("viewModel"));
                 HandsOf(P);
                 Field(Kind.Model, "In others' hands", P("playerModel"));
+                Field(Kind.Choice, "How a soldier holds it", P("hold"), Holds, none: "Like the carrier");
                 if (knife)
                 {
                     Head("Attacks");

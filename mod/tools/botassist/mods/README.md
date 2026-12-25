@@ -98,6 +98,7 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
       "viewModel": "models/mods/myak/v_myak.mdl",  // first person
       "playerModel": "models/mods/myak/p_myak.mdl",// third person (optional: made from the first)
       "worldModel": "models/mods/myak/w_myak.mdl", // on the ground (optional: the same)
+      "hold": "mp5",                               // how soldiers hold it (optional: like the carrier), see below
       "fireSounds": ["weapons/mods/myak/fire.wav"],// one at random; inside "sound\"
       "silencedSounds": [],                        // usp and m4a1 with the silencer on
       "maps": ["de_dust2", "zm_*"],                // optional: only on these maps
@@ -114,6 +115,8 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
   ]
 }
 ```
+
+`hold` is one of the game's ways of holding a weapon: `rifle`, `carbine`, `ak47`, `mp5`, `shotgun`, `onehanded`, `dualpistols`, `m249`, `m134`, `sfmg`, `chainsaw`, `at4`, `rpg7`, `pianogun`, `violingun`, `slingshot`, `grenade`, `dragontail`, `knife`, `katana`, `katanad`, `skullaxe` or `tomahawk`. Use it when the weapon looks nothing like its carrier: an MP5 that works like an M4A1 is held like an MP5. It works for melee weapons too.
 
 Carriers: `glock18 usp p228 deagle fiveseven elite`, `m3 xm1014`, `tmp mac10 p90 mp5 ump45`, `famas galil ak47 m4a1 aug sg552`, `scout awp sg550 g3sg1`, `m249`, `hegrenade` and `knife` (see Knives).
 

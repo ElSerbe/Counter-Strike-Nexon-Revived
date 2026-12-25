@@ -232,6 +232,24 @@ struct CfGauge // by the crosshair (custom_effects.inl)
     int of = 0, style = 0;
     int color[3] = { 255, 214, 60 };
 };
+// The soldiers' poses are named after the way of holding a weapon ("ref_aim_mp5"). Each of the game's weapons writes its own
+// here when it's drawn (0x11524130): one that only looks like another gun keeps the carrier's
+static const int CW_PL_HOLD = 0x1cc5; // m_szAnimExtention, 32 characters
+
+static std::string CwHoldName(std::string s)
+{
+    for (auto& c : s)
+        c = (char)tolower((unsigned char)c);
+    return s.size() < 24 && s.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_") == std::string::npos ? s : "";
+}
+
+static void CwHold(unsigned char* player, const std::string& hold)
+{
+    char* now = (char*)player + CW_PL_HOLD;
+    if (!hold.empty() && strncmp(now, hold.c_str(), 32))
+        strcpy_s(now, 32, hold.c_str());
+}
+
 struct CwDef
 {
     std::string id, name, mod, carrier = "knife";
@@ -240,6 +258,7 @@ struct CwDef
     std::vector<std::string> carrierViews; // the carrier's own view models ("models/v_knife.mdl"); empty: any
     std::vector<std::string> maps;         // empty: every map
     std::string viewModel, playerModel;
+    std::string hold; // how a soldier holds it ("mp5"); empty: like the carrier
     std::string idleName, drawName;
     int idle = -1, draw = -1;
     float drawTime = 0.75f;
@@ -486,6 +505,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         d.maps = CwStrings(w.get("maps"));
         d.viewModel = w.str("viewModel");
         d.playerModel = w.str("playerModel");
+        d.hold = CwHoldName(w.str("hold"));
         std::vector<std::string> idle = CwStrings(w.get("idle")), draw = CwStrings(w.get("draw"));
         d.idleName = idle.empty() ? "" : idle[0];
         d.drawName = draw.empty() ? "" : draw[0];
@@ -1202,6 +1222,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         F<int>(v, CW_EV_VIEWMODEL) = (int)(CwIntern(d.viewModel) - base);
         if (!d.playerModel.empty())
             F<int>(v, EV_WEAPONMODEL) = (int)(CwIntern(d.playerModel) - base);
+        CwHold(p, d.hold);
         s.weapon = w;
         s.pending = nullptr;
         s.hits = 0;

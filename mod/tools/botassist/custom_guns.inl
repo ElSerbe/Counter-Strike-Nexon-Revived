@@ -151,7 +151,7 @@ struct CgPlayer
     int clip = -1, reload = 0;
     int stage = 0; // how charged the scope was, the last frame
     float punch[3] = {};
-    std::string ownView, ownPlayer; // the carrier's models, as the game set them
+    std::string ownView, ownPlayer, ownHold; // the carrier's models and pose, as the game set them
     std::map<const CgRule*, int> count;
     std::map<const CgRule*, float> last;
     float nextShot[3] = {}, reloadEnd = 0, idleAt = 0, refillAt = 0; // a gun with its own shots
@@ -1746,6 +1746,8 @@ static void CgPlayerFrame(void* e, int i)
             CgSetModel(v, CW_EV_VIEWMODEL, s.ownView);
         if (!s.ownPlayer.empty())
             CgSetModel(v, EV_WEAPONMODEL, s.ownPlayer);
+        if (!g_cgDefs[s.def].base.hold.empty())
+            CwHold(p, s.ownHold);
     }
     if (d < 0)
     {
@@ -1772,6 +1774,11 @@ static void CgPlayerFrame(void* e, int i)
     {
         s.ownPlayer = third;
         CgSetModel(v, EV_WEAPONMODEL, g.base.playerModel);
+    }
+    if (!g.base.hold.empty() && strncmp((char*)p + CW_PL_HOLD, g.base.hold.c_str(), 32))
+    {
+        s.ownHold = CwHoldName(std::string((char*)p + CW_PL_HOLD, strnlen((char*)p + CW_PL_HOLD, 31)));
+        CwHold(p, g.base.hold);
     }
     if (g.speed > 0)
     {

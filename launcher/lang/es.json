@@ -938,5 +938,7 @@
  "Done: it's in its place. The file you downloaded can be deleted.": "Listo: ya está en su sitio. Puedes borrar el archivo que descargaste.",
  "It couldn't be put in its place: the launcher's log says why.": "No se ha podido poner en su sitio: el registro del launcher dice por qué.",
  "Close the game first.": "Cierra primero el juego.",
- "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Cuidado: los «arreglos» en los comentarios de GitHub que te piden pegar un comando en PowerShell son malware, y ya hay jugadores que han caído. Nadie de este proyecto te pedirá eso. Solo ElSerbe e ItsYuriil hablan en su nombre: haz clic en el nombre para comprobar que abre su página."
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Cuidado: los «arreglos» en los comentarios de GitHub que te piden pegar un comando en PowerShell son malware, y ya hay jugadores que han caído. Nadie de este proyecto te pedirá eso. Solo ElSerbe e ItsYuriil hablan en su nombre: haz clic en el nombre para comprobar que abre su página.",
+ "How a soldier holds it": "Cómo lo sujeta el soldado",
+ "Like the carrier": "Como el arma base"
 }
