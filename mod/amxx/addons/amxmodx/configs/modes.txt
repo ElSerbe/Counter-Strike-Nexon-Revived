@@ -1,9 +1,10 @@
 ; The modes of the "Other" section of the game's mode list, a line each. An update of the mod writes this file again: put
 ; yours in one of your own next to it, modes-<any name>.txt, with the same kind of lines.
-;   <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture>
+;   <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps>
 ; The plugin goes in the plugins folder. It's loaded only for the matches of its mode: don't write it in plugins.ini too.
 ; Numbers: 0 Original, 1 Deathmatch, 2 Team Deathmatch (Data\GameModeList.csv of the server has them all). The picture is
-; that of another of the game's modes, by its number; it can be left out.
+; that of another of the game's modes, by its number. The maps are for a mode that isn't for all of them: how the names of its own are,
+; with spaces between (surf_* surfmap_*). Both can be left out.
 other_one_in_the_chamber | 1 | One in the Chamber | A pistol with one round, and a hit kills. Each kill gives you another round. | 22
 other_juggernaut | 1 | Juggernaut | One player has far more health. Kill the Juggernaut and you become the next one. | 57
 other_weapon_roulette | 1 | Weapon Roulette | Everyone has the same gun, and it changes every 30 seconds. | 40
@@ -18,3 +19,13 @@ other_superpowers | 2 | Superpowers | Everybody has a power, and another one in 
 other_paintball | 2 | Paintball | Balls of paint you can see coming. Two hits and out. | 16
 other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after each throw. | 34
 other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22
+other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
+other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28
+other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37
+other_surf | 2 | Surf | Down the ramps, holding the key of their side. Don't fall! | 16 | surf_*
+other_climb | 2 | Climb | Up to the end against the clock, with checkpoints of your own. | 20 | kz_* bkz_* bhop_* hns_climb* cg_* dyd_*
+other_deathrun | 2 | Deathrun | One player has the traps. Everybody else has to run through them. | 20 | deathrun_* dr_*
+other_jailbreak | 2 | Jailbreak | Guards, prisoners, a warden who gives orders, and rebels. | 37 | jail_* jb_* ba_jail*
+other_race | 2 | Race | From one end of the map to the other, on foot or in karts. | 40 | ka_* kart_* race_*
+other_death_race | 2 | Death Race | Break the boxes in your lane, for better or worse, and get to the end first. | 34 | deathrace_*
+other_fun_maps | 2 | Fun Maps | Maps with games, guns and secrets of their own. | 40 | fun_*

@@ -15,6 +15,19 @@
 
 stock const GOALS[][] = { "csnz_goal", "csnz_goal_t", "csnz_goal_ct" }
 
+// for plugin_init of a mode that only gives the AI players theirs: they don't buy, and the people do as always
+stock bots_unarmed()
+	set_pcvar_num(create_cvar("csnz_own_weapons", "0"), 1)
+
+// for plugin_init of a mode that can be played alone or with everybody on one side: without it the game waits for the other team
+// ("Waiting for the opposing team to enter..."), and doesn't end the match when its time is over
+stock one_side()
+	set_pcvar_num(create_cvar("csnz_one_side", "0"), 1)
+
+// for plugin_init of a mode without fights (a race): the AI players attack nobody and nobody of the AI attacks the people
+stock nobody_fights()
+	set_pcvar_string(create_cvar("csnz_peace", ""), "4294967295 4294967295")
+
 // for plugin_init of a mode that gives everybody their weapons: the AI players don't buy theirs, and for the people the window
 // of weapon sets doesn't open and there is no money
 stock own_weapons()
@@ -29,6 +42,14 @@ stock own_weapons()
 new bool:g_held[33] // dead until the mode says so
 const COME_IN = 9000
 const SHUT = 9100
+
+// somebody dead who has to stay so, twice a second or so (with a hook of Ham_Spawn that says no while they are held): the game has
+// several rules for coming back, and for all of them this one is about to die. (With "now" it came back at once)
+stock stay_dead(id)
+{
+	set_ent_data_float(id, "CBasePlayer", "csnz_flDiedAt", get_gametime() + 1.0)
+	set_ent_data_float(id, "CBasePlayer", "m_fDeadTime", get_gametime() + 1.0)
+}
 
 public shop_asked(id)
 {
@@ -74,14 +95,25 @@ public no_money()
 		if (!is_user_bot(id) && cs_get_user_money(id))
 			cs_set_user_money(id, 0, 0)
 
-public plugin_end()
+stock forget_all()
 {
 	if (cvar_exists("csnz_own_weapons"))
 		set_cvar_num("csnz_own_weapons", 0)
+	if (cvar_exists("csnz_one_side"))
+		set_cvar_num("csnz_one_side", 0)
 	for (new i = 0; i < sizeof GOALS; i++)
 		if (cvar_exists(GOALS[i]))
 			set_cvar_string(GOALS[i], "")
+	if (cvar_exists("csnz_goals")) // (csnz_rounds.inc)
+		set_cvar_string("csnz_goals", "")
+	if (cvar_exists("csnz_peace"))
+		set_cvar_string("csnz_peace", "")
 }
+
+#if !defined OWN_END // (a mode with a plugin_end of its own defines it before the include, and calls forget_all)
+public plugin_end()
+	forget_all()
+#endif
 
 // what a player should carry, and nothing else: whatever came from the shop, the ground or a kit is taken away
 stock bool:keep_weapons(id, const names[][], count)

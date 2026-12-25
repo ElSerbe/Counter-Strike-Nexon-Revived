@@ -1,0 +1,238 @@
+// Deathrun: one Terrorist has the buttons of the map's traps, and everybody else has to run through them, reach the end and get even.
+// One life a round, and another one with the buttons each round.
+// It's the classic of the deathrun_ maps, written from scratch.
+// Counter-Strike Nexon: Revived, GPL 3 or later.
+#include <csnz_modes>
+#include <csnz_rounds>
+
+new const RUNNER[][] = { "weapon_knife", "weapon_usp" }
+new const MASTER[][] = { "weapon_knife" }
+const MAX_TRAPS = 40
+
+new g_trap[MAX_TRAPS], Float:g_button[MAX_TRAPS][3], Float:g_place[MAX_TRAPS][3], Float:g_ready[MAX_TRAPS], g_traps
+new bool:g_master[33], g_one, Float:g_noticed, g_next = -1
+new Float:g_end[3], Float:g_start[33] // when each AI player sets off: one after another, not all under the first trap
+
+public plugin_init()
+{
+	register_plugin("Other: Deathrun", "1.0", "Counter-Strike Nexon: Revived")
+	own_weapons()
+	for (new i = 0; i < sizeof GOALS; i++)
+		create_cvar(GOALS[i], "")
+	bots_ready()
+	rounds_begin("Deathrun", 5, 240)
+	register_forward(FM_PlayerPreThink, "hop")
+	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
+	set_task(1.0, "find_traps")
+	set_task(0.25, "press", 0, "", 0, "b")
+}
+
+// ---- the traps: a button each, and what it moves
+
+public find_traps()
+{
+	new Float:t[3], Float:ct[3]
+	if (!start_of("info_player_deathmatch", t) || !start_of("info_player_start", ct))
+		return
+	g_end = t
+	static const KINDS[][] = { "func_button", "func_rot_button" }
+	new name[64]
+	for (new k = 0; k < sizeof KINDS; k++)
+	{
+		new e = -1
+		while (g_traps < MAX_TRAPS && (e = engfunc(EngFunc_FindEntityByString, e, "classname", KINDS[k])) > 0)
+		{
+			pev(e, pev_target, name, charsmax(name))
+			if (!name[0])
+				continue
+			middle_of(e, g_button[g_traps])
+			g_place[g_traps] = g_button[g_traps]
+			new what = -1
+			while ((what = engfunc(EngFunc_FindEntityByString, what, "targetname", name)) > 0)
+			{
+				static kind[32]
+				pev(what, pev_classname, kind, charsmax(kind))
+				if (equal(kind, "multi_manager") || !(pev(what, pev_model)))
+					continue
+				middle_of(what, g_place[g_traps])
+				break
+			}
+			g_trap[g_traps++] = e
+		}
+	}
+	server_print("[Deathrun] %d buttons", g_traps)
+}
+
+bool:start_of(const kind[], Float:at[3])
+{
+	new e = engfunc(EngFunc_FindEntityByString, -1, "classname", kind)
+	if (e <= 0)
+		return false
+	pev(e, pev_origin, at)
+	return true
+}
+
+// ---- the rounds
+
+public round_roles()
+{
+	new bool:taken[33], masters = count_side(0, false) > 16 ? 2 : 1
+	arrayset(g_master, false, sizeof g_master)
+	bots_forget()
+	g_next = -1
+	for (new i = 0; i < masters; i++)
+	{
+		g_one = next_of(taken)
+		if (g_one)
+			g_master[g_one] = true
+	}
+	for (new id = 1; id <= MaxClients; id++)
+		if (playing(id))
+			put_in_side(id, g_master[id] ? 1 : 2)
+}
+
+public round_arm(id)
+{
+	if (g_master[id])
+	{
+		keep_weapons(id, MASTER, sizeof MASTER)
+		tell(id, 255, 120, 80, 0.24, 6.0, "You have the traps!^nPress the buttons when they go by.")
+	}
+	else
+	{
+		keep_weapons(id, RUNNER, sizeof RUNNER)
+		cs_set_user_bpammo(id, CSW_USP, 24)
+		engclient_cmd(id, "weapon_knife")
+		rules(id, "Deathrun", "Run to the end through the traps. One Terrorist has the buttons. Hold jump to keep jumping.")
+	}
+	cs_set_user_armor(id, 0, CS_ARMOR_NONE)
+	if (g_roundState == R_READY)
+		set_user_maxspeed(id, 1.0)
+}
+
+public round_go()
+{
+	new Float:when = get_gametime()
+	FOR_ALIVE(id)
+	{
+		ExecuteHamB(Ham_CS_Player_ResetMaxSpeed, id)
+		if (!g_master[id] && is_user_bot(id))
+		{
+			g_start[id] = when
+			when += random_float(1.0, 5.0)
+		}
+	}
+}
+
+public hurt(id, by, who)
+	return g_roundState != R_PLAY || (1 <= who <= MaxClients && who != id && get_user_team(who) == get_user_team(id)) ? HAM_SUPERCEDE : HAM_IGNORED
+
+public round_second(left)
+{
+	new runners = count_side(2, true), masters = count_side(1, true)
+	if (!masters)
+		round_over(2, "The runners win: the traps have nobody left!")
+	else if (!runners)
+		round_over(1, "The traps win: nobody got through.")
+	send_bots()
+}
+
+public round_late()
+	round_over(1, "The time is over: the traps win.")
+
+public round_look(id, line[], len)
+{
+	new name[32]
+	if (g_one && is_user_connected(g_one))
+		get_user_name(g_one, name, charsmax(name))
+	formatex(line, len, "Traps: %s   Runners: %d", name, count_side(2, true))
+}
+
+// ---- the AI players. The one with the traps goes where the next one is; the others run for the end
+
+Float:away_of(const Float:a[3], const Float:b[3])
+	return get_distance_f(a, b)
+
+// how many runners are by a trap
+near_trap(i, Float:reach)
+{
+	new num, Float:at[3]
+	FOR_ALIVE(id)
+		if (get_user_team(id) == 2)
+		{
+			pev(id, pev_origin, at)
+			if (away_of(at, g_place[i]) < reach)
+				num++
+		}
+	return num
+}
+
+send_bots()
+{
+	// the trap with runners by it that is ready, or the one they'll get to next
+	new best = -1, Float:value = 1.0e9, Float:at[3], Float:v
+	for (new i = 0; i < g_traps; i++)
+	{
+		if (g_ready[i] > get_gametime() + 2.0)
+			continue
+		v = 1.0e9
+		FOR_ALIVE(id)
+			if (get_user_team(id) == 2)
+			{
+				pev(id, pev_origin, at)
+				v = floatmin(v, away_of(at, g_place[i]))
+			}
+		if (v < value)
+			value = v, best = i
+	}
+	if (best != g_next)
+	{
+		g_next = best
+		g_noticed = 0.0
+	}
+	FOR_ALIVE(id)
+	{
+		if (!is_user_bot(id))
+			continue
+		if (g_master[id])
+		{
+			if (best >= 0)
+				bot_goal(id, g_button[best], 70.0, 1)
+		}
+		else
+		{
+			if (get_gametime() < g_start[id])
+			{
+				pev(id, pev_origin, at)
+				bot_goal(id, at, 60.0, 3)
+			}
+			else
+				bot_goal(id, g_end, 200.0, 0)
+		}
+	}
+}
+
+// they press when somebody is by the trap, after what a person takes to see it
+public press()
+{
+	if (g_roundState != R_PLAY || g_next < 0 || !is_user_alive(g_one) || !is_user_bot(g_one) || g_ready[g_next] > get_gametime())
+		return
+	if (!near_trap(g_next, 260.0))
+	{
+		g_noticed = 0.0
+		return
+	}
+	if (!g_noticed)
+	{
+		g_noticed = get_gametime() + random_float(0.15, 0.7)
+		return
+	}
+	new Float:me[3], Float:away
+	pev(g_one, pev_origin, me)
+	away = away_of(me, g_button[g_next])
+	if (get_gametime() < g_noticed || away > 900.0 || (away > 110.0 && get_gametime() < g_noticed + 2.0)) // (from a bit farther, if it can't get to it)
+		return
+	ExecuteHamB(Ham_Use, g_trap[g_next], g_one, g_one, 2, 1.0)
+	g_ready[g_next] = get_gametime() + random_float(9.0, 16.0)
+	g_noticed = 0.0
+}

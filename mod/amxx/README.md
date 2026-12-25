@@ -30,7 +30,9 @@ You're the admin of the rooms you host: `amxmodmenu` opens the menu.
 my_mode | 2 | My Mode | What it is, in a sentence. | 57
 ```
 
-That is: the plugin without `.amxx`, the number of the game's mode it's played over (0 Original, 1 Deathmatch, 2 Team Deathmatch), its name, a sentence about it, and the mode whose picture it shows (this last one can be left out).
+That is: the plugin without `.amxx`, the number of the game's mode it's played over (0 Original, 1 Deathmatch, 2 Team Deathmatch), its name, a sentence about it, and the mode whose picture it shows (this one can be left out).
+
+A mode that needs maps made for it has one more field, with the start of their names: `| 16 | surf_* my_surf_*`. The map window then shows only those, once the mode is chosen (with none of them in the game, it shows them all).
 
 The host's plugin does everything, so the players who join don't need it. The room says which mode it plays, and in *Extra Settings* you can choose another one of the same base mode, or none.
 
@@ -52,6 +54,18 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Paintball | Team Deathmatch | Balls of paint you can see coming. Two hits and out. |
 | Grenade War | Team Deathmatch | Only grenades, and a new one right after each throw. |
 | Deagles | Team Deathmatch | Only the Desert Eagle, with all the ammunition you want. |
+| Capture the Flag | Team Deathmatch | Take the other side's flag home, while yours is there. |
+| Last Stand | Team Deathmatch | Hold out together against waves that never stop getting stronger, with a boss every five. |
+| Hide'n'Seek | Team Deathmatch | The Terrorists hide, the Counter-Terrorists seek with knives. |
+| Surf | Team Deathmatch, `surf_*` | Down the ramps, holding the key of their side. |
+| Climb | Team Deathmatch, `kz_*` `bhop_*`... | Up to the end against the clock, with checkpoints of your own. |
+| Deathrun | Team Deathmatch, `deathrun_*` | One player has the traps, and everybody else has to run through them. |
+| Jailbreak | Team Deathmatch, `jail_*` `jb_*` | Guards, prisoners, a warden who gives orders, and rebels. |
+| Race | Team Deathmatch, `ka_*` `race_*` | From one end of the map to the other, on foot or in karts. |
+| Death Race | Team Deathmatch, `deathrace_*` | Break the boxes in your lane, for better or worse, and get to the end first. |
+| Fun Maps | Team Deathmatch, `fun_*` | Maps with games, guns and secrets of their own. |
+
+The last seven need maps made for them. The launcher downloads sixteen by the community of Counter-Strike 1.6, each one from its author's page, as a mod called *Community maps* (its `credits.txt` says who made them). Any other map whose name starts like that can be added in a mod, and appears with them.
 
 Warcraft's levels are kept in `data/vault`, and `csnz_warcraft_level 6` in the host's console is the least level everybody has.
 
@@ -62,7 +76,14 @@ What they share is in `plugins/include/csnz_modes.inc`:
 - `watch_another(id)`, once a second: somebody dead who has to wait sees through the eyes of those who are left.
 - **Where the AI players go.** They don't know the rules of a plugin, but they can be sent somewhere. `ask_places()` in `plugin_init` and `get_places(places)` later give up to eight open places about as far from one side's spawns as from the other's. `set_goal(place, radius, kind, team)` sends them: kind 0, go there and then do as they like; 1, stay and watch; 2, as 0, but going in even while they fight. `clear_goal(team)` ends it.
 
-A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`. They are read three times a second, in Deathmatch and Team Deathmatch.
+- **One player or one side.** `bot_goal(id, place, radius, kind)` (`csnz_rounds.inc`) sends one AI player, and kind 3 is to go there and stay without fighting. `leave_alone(id, on)` and `calm(id, on)` are for truces: a player nobody attacks, and one who attacks nobody. `ask_corners()` and `corners(places)` give up to 24 places to hide.
+- `stay_dead(id)`, `bots_unarmed()`: somebody who doesn't come back by himself, and AI players who don't buy.
+- `nobody_fights()` in `plugin_init`: the AI players don't look for enemies, not even with a knife. For races.
+- `one_side()` in `plugin_init`: a mode in which everybody may be on the same side (races, climbing). Without it the game waits for ever for the other team, and the time of the match never runs out.
+
+Two more files are for the modes with rounds of one life (`csnz_rounds.inc`: sides, turns, the clock, doors and boxes back in their place) and for the ones with a course (`csnz_course.inc`: points from `configs/courses/<map>.txt`, best times; `wait 22` in that file is how long the map takes to put everybody on the line).
+
+A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`; for each player, `csnz_goals` with `"number x y z radius kind;..."`; `csnz_peace` with the two masks; and `csnz_one_side 1`. They are read three times a second, in Deathmatch and Team Deathmatch.
 
 `data/csnz_weapons.txt` has the number and the name of every weapon a plugin can give.
 
@@ -93,6 +114,8 @@ Not yet: `CS_OnBuy`, `CS_OnBuyAttempt`, `CS_InternalCommand`, `cs_create_entity`
 
 `exec` finds the settings files of the disk when a plugin or AMX Mod X asks for them (the game's own only looks in its packs).
 
+The file natives with `use_valve_fs` (`file_exists(name, true)`, `fopen`, `open_dir`...) see the game's own files too, the ones inside its packs.
+
 The bots are the mod's own: they don't know the rules of a plugin, but a mode can send them somewhere (above, *Add a mode*).
 
 Some fields of the player with a name of ours are in `gamedata/common.games/entities.games/cstrike`: Deathmatch lets people back in some seconds after `csnz_flDiedAt`, and the AI players after `m_fDeadTime`. A mode where nobody comes back moves both ahead (`other_battle_royale.sma`).
@@ -117,4 +140,4 @@ Nexon's engine isn't Valve's: its tables have more functions and in another orde
 - [Half-Life SDK](https://github.com/alliedmodders/hlsdk), by Valve: its own licence, which only allows free mods.
 - What is in this folder is under the GPL 3 (`LICENSE`), as they are. It's a program apart from the rest of the mod.
 
-The idea of bringing them here came from [Loner-Strike](https://github.com/jamesontucker/Loner-Strike) (GPL 3), by jamesontucker, and so did King of the Hill, Battle Royale, Warcraft, Superpowers, Paintball, Grenade War and Deagles: that game has modes with those rules. The plugins here were written from scratch for this one. Warcraft's idea is older: Warcraft 3 Frozen Throne, the plugin by Pimp Daddy, Geesu and many others.
+The idea of bringing them here came from [Loner-Strike](https://github.com/jamesontucker/Loner-Strike) (GPL 3), by jamesontucker, and so did King of the Hill, Battle Royale, Warcraft, Superpowers, Paintball, Grenade War and Deagles: that game has modes with those rules. The other modes with rules of theirs, and the ones for the community's maps, started there too. The plugins here were written from scratch for this one, but for one part: how the AI players surf (`other_surf.sma`) is adapted from its `gm_botsurf`. The maps made these modes famous long before: Surf, Kreedz, Deathrun, Jailbreak and Hide'n'Seek belong to the players of Counter-Strike 1.6 who invented them. Warcraft's idea is older too: Warcraft 3 Frozen Throne, the plugin by Pimp Daddy, Geesu and many others.
