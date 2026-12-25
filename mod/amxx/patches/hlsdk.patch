@@ -132,3 +132,22 @@ index c7b9855..240ded2 100644
 +	int			nx_2dc[5];		// CSNZ
  } entvars_t;
  
+diff --git a/public/FileSystem.h b/public/FileSystem.h
+index 337d594..de9b5e3 100644
+--- a/public/FileSystem.h
++++ b/public/FileSystem.h
+@@ -90,5 +90,8 @@ public:
+ 
+ 	// File I/O and info
++	// (Counter-Strike Nexon: filesystem_nar.dll has three more functions than Valve's: the ones named Nexon...)
++	virtual void			NexonReset( void ) = 0;
+ 	virtual bool			FileExists( const char *pFileName ) = 0;
++	virtual bool			NexonCopy( const char *a, const char *b, const char *pathID ) = 0;
+ 	virtual bool			IsDirectory( const char *pFileName ) = 0;
+ 
+@@ -144,4 +147,5 @@ public:
+ 	// Gets the current working directory
+ 	virtual bool			GetCurrentDirectory( char* pDirectory, int maxlen ) = 0;
++	virtual void			NexonPath( const char *a, const char *b ) = 0;
+ 
+ 	// Dump to printf/OutputDebugString the list of files that have not been closed

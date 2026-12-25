@@ -1,3 +1,14 @@
+diff --git a/amxmodx/CFileSystem.h b/amxmodx/CFileSystem.h
+index 40bd76b..c094095 100644
+--- a/amxmodx/CFileSystem.h
++++ b/amxmodx/CFileSystem.h
+@@ -67,5 +67,5 @@ class ValveFile : public FileObject
+ 		static ValveFile* Open(const char* filename, const char* mode, const char* pathID)
+ 		{
+-			FileHandle_t handle = g_FileSystem->OpenFromCacheForRead(filename, mode, pathID);
++			FileHandle_t handle = g_FileSystem->Open(filename, mode, pathID); // (Counter-Strike Nexon: there is no OpenFromCacheForRead in its place)
+ 
+ 			if (!handle)
 diff --git a/amxmodx/CMisc.h b/amxmodx/CMisc.h
 index 9de8033..9c44ef4 100755
 --- a/amxmodx/CMisc.h
@@ -335,6 +346,73 @@ index 6067e82..670bd43 100755
 +		UTIL_TeamInfo(pPlayer->pEdict, 33 + 2, "C");		 // print_team_blue
  		pPlayer->teamIdsInitialized = true;
  	}
+diff --git a/amxmodx/file.cpp b/amxmodx/file.cpp
+index 7d66761..64ec8cb 100755
+--- a/amxmodx/file.cpp
++++ b/amxmodx/file.cpp
+@@ -214,5 +214,5 @@ static cell AMX_NATIVE_CALL delete_file(AMX *amx, cell *params)
+ 	const char* file = get_amxstring(amx, params[1], 0, length);
+ 
+-	if (*params / sizeof(cell) >= 2 && params[2] > 0)
++	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
+ 	{
+ 		const char* pathID = get_amxstring_null(amx, params[3], 1, length);
+@@ -230,5 +230,5 @@ static cell AMX_NATIVE_CALL file_exists(AMX *amx, cell *params)
+ 	const char* file = get_amxstring(amx, params[1], 0, length);
+ 
+-	if (*params / sizeof(cell) >= 2 && params[2] > 0)
++	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
+ 	{
+ 		return g_FileSystem->FileExists(file);
+@@ -244,5 +244,5 @@ static cell AMX_NATIVE_CALL dir_exists(AMX *amx, cell *params)
+ 	const char *path = get_amxstring(amx, params[1], 0, length);
+ 
+-	if (*params / sizeof(cell) >= 2 && params[2] > 0)
++	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
+ 	{
+ 		return g_FileSystem->IsDirectory(path);
+@@ -267,5 +267,5 @@ static cell AMX_NATIVE_CALL file_size(AMX *amx, cell *params)
+ 	size_t numParams = *params / sizeof(cell);
+ 
+-	if (numParams >= 3 && params[3] > 0)
++	if (numParams >= 3 && params[3] > 0 && g_FileSystem)
+ 	{
+ 		const char* pathID = get_amxstring_null(amx, params[4], 1, length);
+@@ -332,5 +332,5 @@ static cell AMX_NATIVE_CALL amx_fopen(AMX *amx, cell *params)
+ 	FileObject* fp = nullptr;
+ 
+-	if (*params / sizeof(cell) >= 3 && params[3] > 0)
++	if (*params / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
+ 	{
+ 		const char* pathID = get_amxstring_null(amx, params[4], 2, length);
+@@ -599,5 +599,5 @@ static cell AMX_NATIVE_CALL amx_fputs(AMX *amx, cell *params)
+ 	char *string = get_amxstring(amx, params[2], 0, length);
+ 
+-	if (*params / sizeof(cell) >= 3 && params[3] > 0)
++	if (*params / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
+ 	{
+ 		++length;
+@@ -772,5 +772,5 @@ static cell AMX_NATIVE_CALL amx_open_dir(AMX *amx, cell *params)
+ 	size_t numParams = *params / sizeof(cell);
+ 
+-	if (numParams >= 4 && params[5] > 0)
++	if (numParams >= 4 && params[5] > 0 && g_FileSystem)
+ 	{
+ 		const char* wildcardedPath = g_LibSys.PathFormat("%s%s*", path, (path[length - 1] != '/' && path[length - 1] != '\\') ? "/" : "");
+@@ -975,5 +975,5 @@ static cell AMX_NATIVE_CALL amx_mkdir(AMX *amx, cell *params)
+ 	size_t numParams = *params / sizeof(cell);
+ 
+-	if (numParams >= 3 && params[3] > 0)
++	if (numParams >= 3 && params[3] > 0 && g_FileSystem)
+ 	{
+ 		const char* pathID = get_amxstring_null(amx, params[4], 1, length);
+@@ -1017,5 +1017,5 @@ static cell AMX_NATIVE_CALL rename_file(AMX *amx, cell *params)
+ 	const char* file_new = get_amxstring(amx, params[2], 1, length);
+ 
+-	if (params[0] / sizeof(cell) >= 3 && params[3] > 0)
++	if (params[0] / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
+ 	{
+ 		build_pathname_r(file_old_r, sizeof(file_old_r), "%s", file_old);
 diff --git a/amxmodx/messages.cpp b/amxmodx/messages.cpp
 index 703f843..500f0ae 100755
 --- a/amxmodx/messages.cpp
@@ -452,7 +530,7 @@ index 703f843..500f0ae 100755
  
  	return 1;
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
-index 3fa3267..493d718 100755
+index 3fa3267..c4bf5bc 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
 @@ -721,5 +721,5 @@ void C_ServerDeactivate()
@@ -491,6 +569,13 @@ index 3fa3267..493d718 100755
 +			// CSNZ: C_ClientDisconnect tells the plugins (Counter-Strike Nexon: Revived has its own hook there)
  		}
  	}
+@@ -1767,5 +1766,5 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 	g_CvarManager.CreateCvarHook();
+ 
+-	GET_IFACE<IFileSystem>("filesystem_stdio", g_FileSystem, FILESYSTEM_INTERFACE_VERSION);
++	GET_IFACE<IFileSystem>("filesystem_nar", g_FileSystem, FILESYSTEM_INTERFACE_VERSION);
+ 
+ 	return (TRUE);
 diff --git a/amxmodx/util.cpp b/amxmodx/util.cpp
 index d09b032..63d7820 100755
 --- a/amxmodx/util.cpp
