@@ -27028,7 +27028,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..472a214 100644
+index 65418d8..10a77fc 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -27196,12 +27196,12 @@ index 65418d8..472a214 100644
 +	if (left <= 0)
  	{
 -		character.killsToGetGachaponItem = 100;
-+		character.killsToGetGachaponItem = 200000 + 400;
- 
+-
 -		Randomer rand(1);
 -		int randomIndex = (int)rand();
 -		int randomItemID = randomIndex ? 166 : 5101;
--
++		character.killsToGetGachaponItem = 200000 + 400;
+ 
 -		g_PacketManager.SendItemGachapon(user->GetExtendedSocket(), randomIndex);
 -
 -		g_ItemManager.AddItem(user->GetID(), user, randomItemID, 1, 0);
@@ -27677,25 +27677,29 @@ index 65418d8..472a214 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,10 +1055,37 @@ void CGameMatch::CalculateGameResult()
+@@ -601,9 +1055,38 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
+-		if (stat->m_nExpEarned > 9999)
 +		// medals have no class/item/co-op bonuses
 +		stat->m_nBonusPointsEarned = 0;
 +		stat->m_nClassBonusPoints = stat->m_nItemBonusPoints = stat->m_nPlayerCoopBonusPoints = 0;
 +
- 		if (stat->m_nExpEarned > 9999)
- 		{
- 			stat->m_nExpEarned = 9999;
- 		}
++		// offline build: a match stopped at 9999 EXP, which is 44 kills at 230 each, so every long match said "9999" as if the
++		// number didn't fit (#334). Past 5000 each kill counts for less and less, and the number is always the match's own:
++		// 44 kills 8500, 60 as many as before, 100 kills 12600, 200 kills 16100. The result has 16 bits for it.
++		const int EXP_WHOLE = 5000;
++		if (stat->m_nExpEarned > EXP_WHOLE)
++			stat->m_nExpEarned = min((int)(EXP_WHOLE * (1.0 + log((double)stat->m_nExpEarned / EXP_WHOLE))), 65535);
 +
 +		// offline build: the high levels. A level step grows to millions of EXP (106 -> 107 is 3.4 million) while a
-+		// match gives at most 9999 (the result's EXP is 16 bits) plus its bonuses, so from about level 70 a level took
++		// match gives about 9999 (see above) plus its bonuses, so from about level 70 a level took
 +		// hundreds of matches and players thought it stuck (#211). Past 25 full matches' worth a level, the match's EXP
 +		// grows with the step, as bonus EXP (32 bits on the result screen): a level in about 25 matches like this one.
 +		if (user)
-+		{
+ 		{
+-			stat->m_nExpEarned = 9999;
 +			const int64_t perLevel = 9999LL * 25;
 +			int level = user->GetCharacter(UFLAG_LOW_LEVEL).level;
 +			int64_t step = LevelStepExp(level);
@@ -27711,11 +27715,10 @@ index 65418d8..472a214 100644
 +						(long long)step, (double)step / perLevel, (long long)total, (long long)total + extra);
 +				}
 +			}
-+		}
+ 		}
  		if (stat->m_nPointsEarned > 9999)
  		{
- 			stat->m_nPointsEarned = 9999;
-@@ -623,9 +1104,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1106,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
