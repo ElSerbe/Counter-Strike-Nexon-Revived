@@ -3164,7 +3164,7 @@ static std::string HttpGet(const wchar_t* path)
     return body;
 }
 
-static void WbSetMatch(int on); // weapon_balance.inl: the room's weapon balance for this match
+static void WbSetMatch(int on, int applies); // weapon_balance.inl: the room's weapon balance for this match
 
 // The room's arms restriction (CSO_WeaponRestrictType_<n>, /api/matchbots "weaponLimit"): the weapons botassist buys
 // for bots keep to it. They ignored it (a Pistol Match with rifles, reports 2026-11-23): the game's buy menu keeps
@@ -3313,7 +3313,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     g_matchBots = bots;
     g_matchKnown = json.find("\"bots\":[") != std::string::npos;
     LeaveCriticalSection(&g_matchLock);
-    WbSetMatch(JsonInt(json, "weaponBalance", 0));
+    WbSetMatch(JsonInt(json, "weaponBalance", 0), JsonInt(json, "weaponBalanceMode", 0));
     InterlockedExchange(&g_roomWeaponLimit, JsonInt(json, "weaponLimit", 0));
     InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
     InterlockedExchange(&g_roomDifficulty, JsonInt(json, "botDifficulty", -1));

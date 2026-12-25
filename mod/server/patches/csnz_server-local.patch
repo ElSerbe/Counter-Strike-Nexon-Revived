@@ -2757,10 +2757,10 @@ index 530382d..c1198af 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..86606c9
+index 0000000..8fc7ead
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1380 @@
+@@ -0,0 +1,1387 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3677,7 +3677,9 @@ index 0000000..86606c9
 +	{
 +		CUserInventoryItem item;
 +		g_UserDatabase.GetInventoryItemBySlot(user->GetID(), item.GameSlotToSlot(slot), item);
-+		if (item.m_nItemID && g_Rules.partTier.count(item.m_nItemID))
++		// (a stack is picked once per part: no more of them than it holds)
++		int had = (int)count_if(parts.begin(), parts.end(), [&](const CUserInventoryItem& p) { return p.m_nSlot == item.m_nSlot; });
++		if (item.m_nItemID && g_Rules.partTier.count(item.m_nItemID) && had < max(1, item.m_nCount))
 +			parts.push_back(item);
 +	}
 +	if (parts.empty())
@@ -3706,7 +3708,7 @@ index 0000000..86606c9
 +				vector<CUserInventoryItem> items;
 +				g_UserDatabase.GetInventoryItemsByID(user->GetID(), id, items);
 +				for (auto& i : items)
-+					if (!i.m_nLockStatus && !i.m_nInUse && (int)parts.size() < count)
++					for (int k = max(1, i.m_nCount); k > 0 && !i.m_nLockStatus && !i.m_nInUse && (int)parts.size() < count; k--)
 +						parts.push_back(i);
 +			}
 +			if ((int)parts.size() < count)
@@ -3741,10 +3743,15 @@ index 0000000..86606c9
 +
 +		for (auto& p : parts)
 +		{
-+			if (p.m_nCount > 1)
-+				g_ItemManager.OnItemUse(user, p, 1);
++			// as it is now: several picks of one stack each had the count from before the first, and only one part was used
++			CUserInventoryItem now;
++			g_UserDatabase.GetInventoryItemBySlot(user->GetID(), p.m_nSlot, now);
++			if (now.m_nItemID != p.m_nItemID)
++				continue;
++			if (now.m_nCount > 1)
++				g_ItemManager.OnItemUse(user, now, 1);
 +			else
-+				g_ItemManager.RemoveItem(user->GetID(), user, p);
++				g_ItemManager.RemoveItem(user->GetID(), user, now);
 +		}
 +		int slot = AddOneAndFindSlot(user, reward, 0);
 +		if (!slot)
@@ -15584,10 +15591,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..f6b38cb
+index 0000000..abbd3e0
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1122 @@
+@@ -0,0 +1,1139 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -16036,7 +16043,7 @@ index 0000000..f6b38cb
 +		return false;
 +	}
 +
-+	// the user's saved defaults (Data/RoomDefaults.json: {"<user id>": {native, modes: {"<mode>": ...}, options, weaponBalance, newBotSkill}})
++	// the user's saved defaults (Data/RoomDefaults.json: {"<user id>": {native, modes: {"<mode>": ...}, options, weaponBalance, newBotSkill}}; "_balance": see SavedWeaponBalance)
 +	json g_Defaults;
 +	bool g_DefaultsLoaded = false;
 +	json& Defaults()
@@ -16050,6 +16057,13 @@ index 0000000..f6b38cb
 +				g_Defaults = json::object();
 +		}
 +		return g_Defaults;
++	}
++	json& Balances() // see SavedWeaponBalance
++	{
++		json& all = Defaults()["_balance"];
++		if (!all.is_object())
++			all = json::object();
++		return all;
 +	}
 +	void SaveDefaults()
 +	{
@@ -16208,15 +16222,7 @@ index 0000000..f6b38cb
 +		mine["modes"][to_string(s->gameModeId)] = modeValues;
 +		mine["options"] = OptionsJson(room->GetOptions());
 +		mine["newBotSkill"] = room->GetNewBotSkill();
-+		if (WeaponBalanceDefault(s->gameModeId))
-+		{
-+			if (!mine.contains("weaponBalanceModes") || !mine["weaponBalanceModes"].is_object())
-+				mine["weaponBalanceModes"] = json::object();
-+			mine["weaponBalanceModes"][to_string(s->gameModeId)] = room->GetWeaponBalance();
-+		}
-+		else if (WeaponBalanceMode(s->gameModeId))
-+			mine["weaponBalance"] = room->GetWeaponBalance();
-+		return mine;
++		return mine; // (the weapon balance: RememberWeaponBalance, and "balance" of a template)
 +	}
 +
 +	// Room templates: a whole room under a name (its options and its AI players), {"_presets": {"<user id>": [...]}} of the
@@ -16466,33 +16472,46 @@ index 0000000..f6b38cb
 +	return OptionsJson(g_LastMatchOptions);
 +}
 +
-+// "weaponBalance": for every zombie mode where it's off by default; "weaponBalanceModes": {"<mode>": ...} for those
-+// where it's on (off saved in another mode, as it always was, says nothing about them)
++// The host's last choice, {"_balance": {"<user id>": {"people": bool, "monsters": bool}}} of the same file: one for the modes
++// where people can be zombies (on until then) and one for those against monsters (off until then). Kept as soon as it's
++// chosen, without "Save as my defaults". Files from before 2026-12-25 have it in the defaults: "weaponBalance", of every
++// mode but Touchdown and mode 47 ("weaponBalanceModes"). Off there is what it always was, so it says nothing about the
++// modes where it's on now.
 +bool RoomOptionsPage::SavedWeaponBalance(int userID, int mode)
 +{
++	bool people = WeaponBalanceDefault(mode);
++	const char* kind = people ? "people" : "monsters";
++	string key = to_string(userID), m = to_string(mode);
++	json& all = Balances();
++	if (all.contains(key) && all[key].is_object() && all[key].contains(kind) && all[key][kind].is_boolean())
++		return all[key][kind].get<bool>();
 +	json& d = Defaults();
-+	string key = to_string(userID);
 +	if (!d.contains(key) || !d[key].is_object())
-+		return WeaponBalanceDefault(mode);
++		return people;
 +	const json& mine = d[key];
-+	if (!WeaponBalanceDefault(mode))
-+		return mine.contains("weaponBalance") && mine["weaponBalance"].is_boolean() && mine["weaponBalance"].get<bool>();
-+	string m = to_string(mode);
-+	if (mine.contains("weaponBalanceModes") && mine["weaponBalanceModes"].is_object() &&
++	if (people && mine.contains("weaponBalanceModes") && mine["weaponBalanceModes"].is_object() &&
 +		mine["weaponBalanceModes"].contains(m) && mine["weaponBalanceModes"][m].is_boolean())
 +		return mine["weaponBalanceModes"][m].get<bool>();
-+	return true;
++	return people || (mine.contains("weaponBalance") && mine["weaponBalance"].is_boolean() && mine["weaponBalance"].get<bool>());
++}
++
++void RoomOptionsPage::RememberWeaponBalance(int userID, int mode, bool on)
++{
++	if (!WeaponBalanceMode(mode))
++		return;
++	json& mine = Balances()[to_string(userID)];
++	if (!mine.is_object())
++		mine = json::object();
++	mine[WeaponBalanceDefault(mode) ? "people" : "monsters"] = on;
++	SaveDefaults();
 +}
 +
 +void RoomOptionsPage::ApplyDefaults(CRoom* room, IUser* host, bool created)
 +{
 +	if (!room || !host)
 +		return;
-+	if (created)
-+	{
-+		room->SetWeaponBalanceOwner(host->GetID());
-+		room->ShowWeaponBalance();
-+	}
++	room->SetWeaponBalanceOwner(host->GetID()); // (a new room or a new mode: whether it's on is said each time)
++	room->ShowWeaponBalance(true);
 +	json& d = Defaults();
 +	string key = to_string(host->GetID());
 +	if (!d.contains(key) || !d[key].is_object())
@@ -16541,6 +16560,7 @@ index 0000000..f6b38cb
 +	{
 +		json mine = Capture(room, user, Defaults().contains(key) && Defaults()[key].is_object() ? Defaults()[key] : json::object());
 +		Defaults()[key] = mine;
++		RoomOptionsPage::RememberWeaponBalance(user->GetID(), room->GetSettings()->gameModeId, room->GetWeaponBalance());
 +		SaveDefaults();
 +		Logger().Info("Room options: %s saved their defaults for new rooms\n", user->GetLogName());
 +		json out = PageJson(room, user);
@@ -16550,6 +16570,7 @@ index 0000000..f6b38cb
 +	if (action == "forgetDefaults")
 +	{
 +		Defaults().erase(key);
++		Balances().erase(key);
 +		SaveDefaults();
 +		return PageJson(room, user);
 +	}
@@ -16677,7 +16698,10 @@ index 0000000..f6b38cb
 +	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer() && body["newBotSkill"].get<int>() != room->GetNewBotSkill())
 +		room->ApplySkillToBots(body["newBotSkill"].get<int>());
 +	if (body.contains("weaponBalance") && body["weaponBalance"].is_boolean() && WeaponBalanceMode(room->GetSettings()->gameModeId))
++	{
 +		room->SetWeaponBalance(body["weaponBalance"].get<bool>());
++		RememberWeaponBalance(user->GetID(), room->GetSettings()->gameModeId, room->GetWeaponBalance());
++	}
 +	vector<string> refused;
 +	if (body.contains("native"))
 +		SetNative(room, body["native"], &refused);
@@ -16712,10 +16736,10 @@ index 0000000..f6b38cb
 +}
 diff --git a/src/manager/roomoptions.h b/src/manager/roomoptions.h
 new file mode 100644
-index 0000000..0a5e8ae
+index 0000000..fb95ed2
 --- /dev/null
 +++ b/src/manager/roomoptions.h
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +#pragma once
 +
 +// offline build: the room's Extra Settings page (web/room). The room's Extra Settings button (botassist.asi) opens it
@@ -16738,8 +16762,9 @@ index 0000000..0a5e8ae
 +	nlohmann::json Api(IUser* user, const WebRequest& req, int& status);
 +	// the host's saved defaults on a room: created (everything) or after a mode change (the game's options only)
 +	void ApplyDefaults(CRoom* room, IUser* host, bool created);
-+	// the weapon balance of a room of this user and mode while its host hasn't chosen: their saved default, else the mode's
++	// the weapon balance of a room of this user and mode while its host hasn't chosen: their last choice, else the mode's
 +	bool SavedWeaponBalance(int userID, int mode);
++	void RememberWeaponBalance(int userID, int mode, bool on); // the host's choice, for their next rooms
 +	// /api/matchbots "options" for botassist.asi (the last match's)
 +	nlohmann::json MatchJson();
 +	std::string GdmLevels(int userID, int listID); // Gun Deathmatch: a player's own list, for botassist
@@ -23318,10 +23343,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..e8982d3
+index 0000000..c7b0723
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2071 @@
+@@ -0,0 +1,2072 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -23594,7 +23619,7 @@ index 0000000..e8982d3
 +			bots.push_back(bot);
 +		}
 +		result = { { "mode", g_LastMatchMode }, { "hostTeam", g_LastMatchHostTeam }, { "bots", bots },
-+			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
++			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponBalanceMode", WeaponBalanceMode(g_LastMatchMode) ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
 +			{ "people", g_LastMatchPeople }, { "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
 +			{ "studioBase", g_LastMatchStudio.empty() ? std::string() : g_VoxelManager.StudioBase(g_LastMatchStudio) } };
 +		// the room's options for its bots (Extra Settings page), as numbers: botassist reads them with JsonInt
@@ -24046,6 +24071,7 @@ index 0000000..e8982d3
 +				return { { "error", "Weapon balance only applies to the zombie modes." } };
 +			}
 +			room->SetWeaponBalance(body.value("on", false));
++			RoomOptionsPage::RememberWeaponBalance(user->GetID(), room->GetSettings()->gameModeId, room->GetWeaponBalance());
 +			return RoomBotsJson(room, host);
 +		}
 +		if (action == "newSkill")
@@ -27029,7 +27055,7 @@ index 0000000..1f907f1
 +	}
 +}
 diff --git a/src/room/gamematch.cpp b/src/room/gamematch.cpp
-index 65418d8..10a77fc 100644
+index 65418d8..6a9948e 100644
 --- a/src/room/gamematch.cpp
 +++ b/src/room/gamematch.cpp
 @@ -1,4 +1,6 @@
@@ -27641,7 +27667,7 @@ index 65418d8..10a77fc 100644
  
  	for (auto stat : m_UserStats)
  	{
-@@ -540,9 +970,33 @@ void CGameMatch::CalculateGameResult()
+@@ -540,9 +970,41 @@ void CGameMatch::CalculateGameResult()
  
  		// calc exp
  		stat->m_nExpEarned = stat->m_nKills > 0 ? expCoef * stat->m_nKills : expCoef;
@@ -27653,6 +27679,14 @@ index 65418d8..10a77fc 100644
 +		// the bonuses (HelveticaPl, #228)
 +		if (m_nGameMode == 59 && g_ZSRiftManager.CharacterExpMax() > 0 && stat->m_nExpEarned > g_ZSRiftManager.CharacterExpMax())
 +			stat->m_nExpEarned = g_ZSRiftManager.CharacterExpMax();
++
++		// offline build: a match stopped at 9999 EXP, which is 44 kills at 230 each, so every long match said "9999" as if the
++		// number didn't fit (#334). Past 5000 the EXP goes on at a tenth (the user's rule, 2026-12-25), and 9999 is the most a
++		// match gives, bonuses and all: 44 kills 5512, 79 kills 6317, 200 kills 9100. This goes before the bonuses: they were a
++		// percentage of the EXP before the limit, so 79 kills gave 15,000.
++		const int EXP_WHOLE = 5000, EXP_PAST = 10, EXP_MOST = 9999; // (EXP_PAST: what's past it counts this percent)
++		if (stat->m_nExpEarned > EXP_WHOLE)
++			stat->m_nExpEarned = min(EXP_WHOLE + (stat->m_nExpEarned - EXP_WHOLE) / (100 / EXP_PAST), EXP_MOST);
 +
 +		// offline build: points are medals now (see CWarbondManager::OnMatchResult, which also advances orders)
 +		bool won = PlayerWon(stat); // (the zombie PvP modes: more rounds won than lost)
@@ -27678,7 +27712,7 @@ index 65418d8..10a77fc 100644
  
  		// calc bonus exp/points
  		auto bonusPercentageClass = find_if(g_pServerConfig->gameMatch.bonusPercentageClasses.begin(), g_pServerConfig->gameMatch.bonusPercentageClasses.end(),
-@@ -601,9 +1055,38 @@ void CGameMatch::CalculateGameResult()
+@@ -601,9 +1063,33 @@ void CGameMatch::CalculateGameResult()
  			}
  		}
  
@@ -27687,21 +27721,16 @@ index 65418d8..10a77fc 100644
 +		stat->m_nBonusPointsEarned = 0;
 +		stat->m_nClassBonusPoints = stat->m_nItemBonusPoints = stat->m_nPlayerCoopBonusPoints = 0;
 +
-+		// offline build: a match stopped at 9999 EXP, which is 44 kills at 230 each, so every long match said "9999" as if the
-+		// number didn't fit (#334). Past 5000 each kill counts for less and less, and the number is always the match's own:
-+		// 44 kills 8500, 60 as many as before, 100 kills 12600, 200 kills 16100. The result has 16 bits for it.
-+		const int EXP_WHOLE = 5000;
-+		if (stat->m_nExpEarned > EXP_WHOLE)
-+			stat->m_nExpEarned = min((int)(EXP_WHOLE * (1.0 + log((double)stat->m_nExpEarned / EXP_WHOLE))), 65535);
++		stat->m_nBonusExpEarned = max(0, min(stat->m_nBonusExpEarned, EXP_MOST - stat->m_nExpEarned));
 +
 +		// offline build: the high levels. A level step grows to millions of EXP (106 -> 107 is 3.4 million) while a
-+		// match gives about 9999 (see above) plus its bonuses, so from about level 70 a level took
++		// long match gives about 5500 (see above) plus its bonuses, so from about level 70 a level took
 +		// hundreds of matches and players thought it stuck (#211). Past 25 full matches' worth a level, the match's EXP
 +		// grows with the step, as bonus EXP (32 bits on the result screen): a level in about 25 matches like this one.
 +		if (user)
  		{
 -			stat->m_nExpEarned = 9999;
-+			const int64_t perLevel = 9999LL * 25;
++			const int64_t perLevel = 5500LL * 25;
 +			int level = user->GetCharacter(UFLAG_LOW_LEVEL).level;
 +			int64_t step = LevelStepExp(level);
 +			if (step > perLevel)
@@ -27719,7 +27748,7 @@ index 65418d8..10a77fc 100644
  		}
  		if (stat->m_nPointsEarned > 9999)
  		{
-@@ -623,9 +1106,14 @@ void CGameMatch::ApplyGameResult()
+@@ -623,9 +1109,14 @@ void CGameMatch::ApplyGameResult()
  
  		int totalPoints = stat->m_nPointsEarned + stat->m_nBonusPointsEarned;
  		user->UpdatePoints(totalPoints);
@@ -27832,7 +27861,7 @@ index 68a4dc7..e68f88c 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..1f6aa34 100644
+index 616959e..6aa5250 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,8 @@
@@ -27867,7 +27896,7 @@ index 616959e..1f6aa34 100644
  }
  
  int CRoom::GetFreeSlots()
-@@ -239,6 +243,421 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +243,427 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -27932,9 +27961,11 @@ index 616959e..1f6aa34 100644
 +	return IsZombieModeOffline(mode) || mode == 15 || mode == 28 || mode == 59;
 +}
 +
++// On until the host turns it off in the modes where people can be zombies (the user's decision, 2026-12-25: the last weapons
++// kill them in moments); off in those against monsters
 +bool WeaponBalanceDefault(int mode)
 +{
-+	return mode == 46 || mode == 47;
++	return IsZombieModeOffline(mode);
 +}
 +
 +bool CRoom::GetWeaponBalance()
@@ -27985,14 +28016,15 @@ index 616959e..1f6aa34 100644
 +			SendWeaponBalanceNotice(u);
 +}
 +
-+// said in the room's chat when a player joins and when the host changes it (only in the modes it applies to)
++// said in the room's chat when it's made, when a player joins, when the mode changes and when the host changes it (only in the
++// modes it applies to); botassist says it again to each person as the match begins (weapon_balance.inl)
 +void CRoom::SendWeaponBalanceNotice(IUser* user)
 +{
 +	if (!WeaponBalanceMode(m_pSettings->gameModeId))
 +		return;
 +	g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), GetWeaponBalance()
-+		? "Weapon balance is ON in this room: weapon damage against zombies is evened out by weapon type. The host can turn it off with /balance or on the AI Players page."
-+		: "Weapon balance is off in this room: every weapon does its normal damage. The host can turn it on with /balance or on the AI Players page.");
++		? "Weapon balance is ON in this room: weapon damage against zombies is evened out by weapon type. The host can turn it off with /balance or in Extra Settings."
++		: "Weapon balance is OFF in this room: every weapon does its normal damage. The host can turn it on with /balance or in Extra Settings.");
 +}
 +
 +static int g_nNextBotID = 0x40000000;
@@ -28236,7 +28268,10 @@ index 616959e..1f6aa34 100644
 +		else if (user != m_pHostUser || m_Status != RoomStatus::STATUS_WAITING)
 +			SendWeaponBalanceNotice(user);
 +		else
++		{
 +			SetWeaponBalance(args.size() > 1 ? (args[1] == "on" || args[1] == "1") : !GetWeaponBalance());
++			RoomOptionsPage::RememberWeaponBalance(user->GetID(), m_pSettings->gameModeId, GetWeaponBalance());
++		}
 +		return true;
 +	}
 +	if (user != m_pHostUser)
@@ -28289,7 +28324,7 @@ index 616959e..1f6aa34 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +983,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +989,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -28303,7 +28338,7 @@ index 616959e..1f6aa34 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +1001,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1007,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -28313,7 +28348,7 @@ index 616959e..1f6aa34 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -703,11 +1132,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -703,11 +1138,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		else if (!message.find("/help"))
  		{
  			g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), "Available commands: /help, /changegm, /changemap, /changebotscount, /changemaxplayers");
@@ -28331,7 +28366,7 @@ index 616959e..1f6aa34 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -909,16 +1344,30 @@ void CRoom::CheckForHostItems()
+@@ -909,16 +1350,30 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -28371,7 +28406,7 @@ index 616959e..1f6aa34 100644
  }
  
  void CRoom::OnUserRemoved(IUser* user)
-@@ -1052,6 +1501,8 @@ void CRoom::HostStartGame()
+@@ -1052,6 +1507,8 @@ void CRoom::HostStartGame()
  		return;
  	}
  
@@ -28380,7 +28415,7 @@ index 616959e..1f6aa34 100644
  	SendStartMatch(m_pHostUser);
  
  	OnGameStart();
-@@ -1092,10 +1543,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1549,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -28397,7 +28432,7 @@ index 616959e..1f6aa34 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1223,7 +1680,7 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,7 +1686,7 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -28407,7 +28442,7 @@ index 616959e..1f6aa34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..35eefbd 100644
+index 13a4ee8..be91fbf 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
 @@ -25,6 +25,109 @@ public:
@@ -28514,7 +28549,7 @@ index 13a4ee8..35eefbd 100644
 +// offline build: weapon balance (botassist.asi evens out weapon damage against zombies by weapon type): the zombie
 +// modes, where humans shoot zombie players, and the co-op modes against zombie monsters
 +bool WeaponBalanceMode(int mode);
-+// on by default in this mode (Zombie Touchdown: a few humans against 10,000-health zombies that only have to walk past)
++// on by default in this mode: those where people can be zombies
 +bool WeaponBalanceDefault(int mode);
 +
  class CRoom : public IRoom
@@ -28535,10 +28570,10 @@ index 13a4ee8..35eefbd 100644
 +	void ApplyBotsToSettings();
 +	bool OnBotCommand(IUser* user, const std::string& message);
 +
-+	// offline build: weapon balance. Until the host chooses (AI Players page, Extra Settings, /balance) it's what their
-+	// saved defaults say or the mode's own default (WeaponBalanceDefault)
++	// offline build: weapon balance. Until the host chooses in this room (AI Players page, Extra Settings, /balance) it's what
++	// they chose last or the mode's own default (RoomOptionsPage::SavedWeaponBalance)
 +	bool GetWeaponBalance();
-+	void SetWeaponBalanceOwner(int userID) { m_nWeaponBalanceOwner = userID; } // whose saved defaults
++	void SetWeaponBalanceOwner(int userID) { m_nWeaponBalanceOwner = userID, m_nWeaponBalance = -1; } // whose last choice, from now on
 +	void SetWeaponBalance(bool on);
 +	void ShowWeaponBalance(bool say = false);
 +	void SendWeaponBalanceNotice(IUser* user);
@@ -28568,7 +28603,7 @@ index 13a4ee8..35eefbd 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..5fddff0 100644
+index 0ba9234..e03cf8d 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -28921,7 +28956,7 @@ index 0ba9234..5fddff0 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1424,8 +1578,10 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1424,8 +1578,12 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	ballNumber = GetMapSetting(mapId, "ball_default");
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
@@ -28930,11 +28965,13 @@ index 0ba9234..5fddff0 100644
 +	enhanceRestrict = (gameModeId == 22 || ZombieWarMode(gameModeId)) ? 1 : 0;
 +	if (gameModeId == 59)
 +		zsDifficulty = max(1, zsDifficulty); // Zombie Disaster Zone: the rift level (CSOGameRulesZSRift reads it, 1+)
-+	else if (gameModeId != 15)
++	else if (gameModeId == 15) // Zombie Scenario: level 1 and up. At 0 (Quick Start's rooms) every monster, the bosses too, has 10 of health
++		zsDifficulty = max(1, zsDifficulty);
++	else
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,7 +1594,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,7 +1596,9 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -28945,7 +28982,7 @@ index 0ba9234..5fddff0 100644
  	teamSwitch = 0;
  	zbRespawn = GetDefaultZbRespawn(gameModeId);
  	zbBalance = GetDefaultZbBalance(gameModeId);
-@@ -1454,7 +1612,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1454,7 +1614,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	unk77 = 0;
  	floatingDamageSkin = gameModeId == 0 ? 0 : 1;
  	playerOneTeam = (gameModeId == 3 || gameModeId == 5) ? 1 : 0;
@@ -28954,7 +28991,7 @@ index 0ba9234..5fddff0 100644
  
  	if (!winLimit)
  		winLimit = GetGameModeDefaultSetting(gameModeId, "mode_win_limit_id");
-@@ -1530,7 +1688,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1690,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -28963,7 +29000,7 @@ index 0ba9234..5fddff0 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1726,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1728,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -28972,7 +29009,7 @@ index 0ba9234..5fddff0 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1756,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1758,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -28984,7 +29021,7 @@ index 0ba9234..5fddff0 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1774,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1776,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -28994,7 +29031,7 @@ index 0ba9234..5fddff0 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1766,12 +1930,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1932,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -29011,7 +29048,7 @@ index 0ba9234..5fddff0 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1969,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1971,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -29020,7 +29057,7 @@ index 0ba9234..5fddff0 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1817,7 +1979,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1817,7 +1981,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		startingCash = GetDefaultStartingCash(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_ENHANCERESTRICT;
@@ -29029,7 +29066,7 @@ index 0ba9234..5fddff0 100644
  
  		lowMidFlag |= ROOM_LOWMID_SD;
  		if (gameModeId == 3 || gameModeId == 4 || gameModeId == 5 || gameModeId == 15 || gameModeId == 24)
-@@ -1829,7 +1991,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1993,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -29038,7 +29075,7 @@ index 0ba9234..5fddff0 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -2026,7 +2188,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2190,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -29047,7 +29084,7 @@ index 0ba9234..5fddff0 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,37 +2196,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,37 +2198,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -29099,7 +29136,7 @@ index 0ba9234..5fddff0 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use startingCash, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_STARTINGCASH;
-@@ -2078,12 +2231,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2078,12 +2233,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ENHANCERESTRICT)
  			{
@@ -29114,7 +29151,7 @@ index 0ba9234..5fddff0 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow enhanceRestrict to be changed, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_ENHANCERESTRICT;
-@@ -2094,11 +2247,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2249,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -29129,7 +29166,7 @@ index 0ba9234..5fddff0 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2330,8 +2485,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2330,8 +2487,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use zombieReviveZHC, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
  				}
@@ -29143,7 +29180,7 @@ index 0ba9234..5fddff0 100644
  			}
  		}
  
-@@ -2364,12 +2522,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2364,12 +2524,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			maxPlayers = g_pMapListTable->GetCell<int>("max_player", to_string(mapId));
  		}
  
@@ -29158,7 +29195,7 @@ index 0ba9234..5fddff0 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2411,7 +2565,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2411,7 +2567,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  		if (highMidFlag & ROOM_HIGHMID_WEAPONRESTRICT)
  		{
@@ -29167,7 +29204,7 @@ index 0ba9234..5fddff0 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2510,9 +2664,50 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2510,9 +2666,50 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	}
  }
  
@@ -29219,7 +29256,7 @@ index 0ba9234..5fddff0 100644
  	{
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
-@@ -2668,6 +2863,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2865,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -29230,7 +29267,7 @@ index 0ba9234..5fddff0 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
-@@ -2703,7 +2902,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2703,7 +2904,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
  
  bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
  {

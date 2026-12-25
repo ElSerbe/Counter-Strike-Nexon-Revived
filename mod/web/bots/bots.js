@@ -121,7 +121,7 @@
     document.querySelectorAll("#newteam button").forEach(x => x.classList.toggle("on", +x.dataset.team === newTeam));
     $("add").textContent = "+ Add " + (count > 1 ? count : "bot");
     $("roominfo").textContent = `Players ${room.players}/${room.maxPlayers}` + (room.host ? "" : " · only the host can edit");
-    // weapon balance (zombie modes): the room's toggle, off by default
+    // weapon balance (zombie modes): the room's toggle; the server remembers the host's choice
     const bal = $("balance");
     bal.classList.toggle("hidden", !room.balanceMode);
     bal.classList.toggle("on", !!room.weaponBalance);
@@ -129,7 +129,7 @@
     bal.disabled = !room.host || room.waiting === false;
     bal.title = (room.weaponBalance
       ? "On: weapon damage against zombies is evened out by weapon type (strong weapons do less, weak ones more)."
-      : "Off: every weapon does its normal damage.") + (room.host ? " Click to turn it " + (room.weaponBalance ? "off." : "on.") : " Only the host can change it.");
+      : "Off: every weapon does its normal damage.") + (room.host ? " Click to turn it " + (room.weaponBalance ? "off" : "on") + "; your next rooms remember it." : " Only the host can change it.");
     const opts = `<option value="0">Any weapon</option>` + presets.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     if (!presets.some(p => p.id === newPreset)) newPreset = 0;
     $("newpreset").innerHTML = opts;

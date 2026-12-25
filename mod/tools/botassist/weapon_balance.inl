@@ -1,6 +1,6 @@
 // ---------------------------------------------------------------- weapon balance (zombie modes, the room's option)
-// Some weapons do many times the damage of others of their type. With the room's weapon balance on (the host: AI
-// Players page or /balance in the room's chat; off by default; CSNZ_Server says it in /api/matchbots only for the
+// Some weapons do many times the damage of others of their type. With the room's weapon balance on (the host: Extra
+// Settings, AI Players page or /balance in the room's chat; on by default where people can be zombies; CSNZ_Server says it in /api/matchbots only for the
 // modes it applies to), the damage a human's weapon does to a zombie is scaled so that weapon's damage per second
 // comes near the top of its group (botassist_balance.txt: its type, and fast or slow firing; WB_TARGET of the group
 // does less): the weak ones do more, only the strongest less, between WeaponBalanceLeast (0.1) and WeaponBalanceMost (12) times
@@ -53,9 +53,12 @@ static bool g_wbDirty = false, g_wbLoaded = false, g_wbNeedCalc = true;
 static float g_wbNextHook = 0, g_wbNextSave = 0, g_wbNextCalc = 0;
 static DWORD g_wbMpLo = 0, g_wbMpHi = 0;
 
-static void WbSetMatch(int on)
+static volatile LONG g_wbTell = 0; // the mode is one it applies to: each person is told whether it's on
+
+static void WbSetMatch(int on, int applies)
 {
     InterlockedExchange(&g_wbOn, on ? 1 : 0);
+    InterlockedExchange(&g_wbTell, on || applies ? 1 : 0);
     Log("weapon balance: %s for this match", on ? "ON (weapon damage against zombies evened out by type)" : "off");
 }
 
@@ -721,10 +724,50 @@ static void FixRepairedMeleeResetSpeed()
         (void*)RepairedMeleeResetSpeed,"repaired melee native movement");
 }
 
+// Each person is told whether the match has it, a moment after they first come into play (the user, 2026-12-25: what the
+// room says about it is easily missed, and a guest may not have seen the room at all)
+static void WbTellPeople()
+{
+    static float next = 0, since[33];
+    static void* told[33]; // who was told (their player), by index
+    static int level = -1;
+    float now = Now();
+    if (level != g_nav.level || now < next - 5.0f)
+    {
+        level = g_nav.level, next = 0;
+        memset(since, 0, sizeof(since));
+        memset(told, 0, sizeof(told));
+    }
+    if (now < next || !g_wbTell || g_matchFetch != 2)
+        return;
+    next = now + 0.5f;
+    for (int i = 1; i <= 32; i++)
+    {
+        void* e = SfEdictOf(i);
+        void* p = e ? PrivateOf(e) : nullptr;
+        if (!p || !IsHuman(e) || !Alive(e))
+        {
+            since[i] = 0;
+            continue;
+        }
+        if (told[i] == p)
+            continue;
+        if (!since[i])
+            since[i] = now;
+        if (now - since[i] < 4.0f)
+            continue;
+        told[i] = p;
+        ChatTell(e, g_wbOn ? "Weapon balance is ON: strong weapons do less to zombies and weak ones more. The host can change it in the room's Extra Settings."
+                           : "Weapon balance is OFF: every weapon does its normal damage. The host can change it in the room's Extra Settings.");
+        Log("weapon balance: player %d told it's %s", i, g_wbOn ? "on" : "off");
+    }
+}
+
 static void WbFrame()
 {
     if (!g_FindEntityInSphere)
         return;
+    WbTellPeople();
     if (!g_wbMpHi)
     {
         HMODULE mp = GetModuleHandleA("mp.dll");
