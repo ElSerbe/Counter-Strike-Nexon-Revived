@@ -144,7 +144,7 @@ static VcShakeFn g_vcShake;
 static VcSpriteFn g_vcSprite;
 static VcThirdPersonFn g_vcThirdPerson;
 static float g_vcAhead[3], g_vcLeft[3]; // a point the shots go to; what the camera didn't turn, degrees
-static DWORD g_vcAimAt = 0;             // when (0: the camera turned all of it)
+static DWORD g_vcAimAt = 0;             // when (0: the camera turned all of it); "| 1" may be a millisecond ahead: compare it signed
 static bool g_vcDrawn = false;
 
 static void SafeMpHudFrame();
@@ -199,7 +199,7 @@ static void HookedVcCalcView(float* ref)
 static void VcAim(int& x, int& y)
 {
     x = y = 0;
-    if (!g_vcAimAt || GetTickCount() - g_vcAimAt > 250)
+    if (!g_vcAimAt || (int)(GetTickCount() - g_vcAimAt) > 250)
         return;
     void** tri = VcC<void**>(VC_TRIAPI);
     float at[3] = {};
@@ -287,7 +287,7 @@ static int HookedVcShake(const char* name, int size, void* data)
 static void HookedVcSprite()
 {
     float *angle = (float*)(VC_HW_CROSS_ANGLE + g_vcHw), was[3] = { angle[0], angle[1], angle[2] };
-    if (g_vcAimAt && GetTickCount() - g_vcAimAt < 250)
+    if (g_vcAimAt && (int)(GetTickCount() - g_vcAimAt) < 250)
         for (int k = 0; k < 2; k++)
             angle[k] += g_vcLeft[k];
     g_vcSprite();

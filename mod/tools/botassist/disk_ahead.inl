@@ -110,7 +110,7 @@ static BOOL WINAPI DaReadFile(HANDLE h, LPVOID to, DWORD size, LPDWORD got, LPOV
 // out of the way while the game reads from the disk, and for 0.6 s after
 static bool DaWait()
 {
-    while (g_daGameAt && GetTickCount() - (DWORD)g_daGameAt < 600)
+    while (g_daGameAt && (int)(GetTickCount() - (DWORD)g_daGameAt) < 600)
     {
         Sleep(50);
         g_daHeld += 50;
@@ -186,7 +186,7 @@ static DWORD WINAPI DaThread(LPVOID)
     for (int i = 0, quiet = 0; i < 300 && quiet < 6; i++)
     {
         Sleep(1000);
-        bool reads = g_daGameAt && GetTickCount() - (DWORD)g_daGameAt < 1000;
+        bool reads = g_daGameAt && (int)(GetTickCount() - (DWORD)g_daGameAt) < 1000;
         quiet = GetModuleHandleA("GameUI.dll") && !reads ? quiet + 1 : 0;
     }
     SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_IDLE);

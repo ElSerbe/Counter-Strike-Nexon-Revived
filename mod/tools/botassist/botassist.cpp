@@ -5922,7 +5922,7 @@ static int RoomBotQuota(int team, const char* which)
         // (Team Deathmatch asks for CT until its half of the room is full, and only then for T: with fewer AI players than
         // places every terrorist joined CT. So the other side's turn comes first; one it hasn't had in 3 s isn't coming.)
         else if ((team == 0 || team == 1) && g_matchAdded[other] < want[other] &&
-                 (g_matchAsked[other] || GetTickCount() - g_matchAsked[0] > 3000))
+                 (g_matchAsked[other] || (int)(GetTickCount() - g_matchAsked[0]) > 3000)) // (signed: "| 1" may be a millisecond ahead)
         {
             // The room put more AI players on one side than the match lets in (Metal Arena, 2026-12-11: 8 Blue AI players
             // and the host on Blue, 7 Red: the game filled Blue up to 8 with the host, then asked for Red bots to even the
