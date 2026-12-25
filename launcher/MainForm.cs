@@ -206,7 +206,7 @@ namespace CsnzLauncher
             more.Add("Verify the mod's files", "Checks the mod's files against this version's list and repairs the missing or changed ones.", async () => await VerifyMod());
             more.Add("Download the game (Steam or archive.org)...", "Get Counter-Strike Nexon from Steam, or the same build from archive.org if Steam doesn't offer it.", GetGame);
             // what Play downloads by itself (LostContent.cs, NewContent.cs, StudioNexon.cs)
-            more.Add("Download the extra content again...", "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.",
+            more.Add("Download the extra content again...", "Attack on Titan's map, and the maps, weapons, characters and accessories Nexon made later, and the community's maps for the modes in Other. They download by themselves when you press Play. Use this if they couldn't, or if something is missing in the game.",
                      async () => await GetExtraContent(), () => Runner.OursRunning().Length == 0);
             more.Add("Update by hand...", "When the launcher can't download an update: get it with your browser and choose the file here.", async () => await UpdateByHand());
             more.Add("Antivirus warnings: is this safe?", "Why some antivirus programs warn about the mod, and what to do when one removes its files.", ShowAntivirusInfo);
@@ -1289,7 +1289,7 @@ namespace CsnzLauncher
                 DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), title);
                 return;
             }
-            bool Ready() => LostContent.Ready(game) && NewContent.Ready(game) && (settings.Voice == "" || NewContent.HasVoice(game, settings.Voice));
+            bool Ready() => LostContent.Ready(game) && NewContent.Ready(game) && (settings.Voice == "" || NewContent.HasVoice(game, settings.Voice)) && CommunityMaps.Ready(game);
             bool again = Ready();
             if (again && DarkBox.Show(this, Lang.T("All the extra content is here. Check its files, and download again the damaged ones?"), title,
                     MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
@@ -1298,6 +1298,7 @@ namespace CsnzLauncher
                 {
                     LostContent.Ensure(game, Log, again);
                     NewContent.Ensure(game, settings.Voice, Log, again);
+                    CommunityMaps.Ensure(game, Log, true);
                     try { StudioNexon.Get(Log); }
                     catch (Exception e) { Log("Nexon's Studio maps: not downloaded this time (" + e.Message + ")."); }
                 }))
@@ -1678,6 +1679,8 @@ namespace CsnzLauncher
             }
             else if (!NewContent.Ready(game))
                 Log("Nexon's last updates couldn't be downloaded a while ago: the game starts without them. The launcher tries again in an hour, or now with More > Download the extra content again.");
+            if (CommunityMaps.Missing(game))
+                await Run("Community maps", () => CommunityMaps.Ensure(game, Log));
             if (!Assets.Present)
                 Log("Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.");
 
@@ -2121,6 +2124,10 @@ namespace CsnzLauncher
                 if (nc > 0 && nc + 1 < args.Length)
                     // --new-content <game> [zh|ko]: what Play does for Nexon's last updates and the voices
                     NewContent.Ensure(args[nc + 1], nc + 2 < args.Length ? args[nc + 2] : "", l => lines.Add(DateTime.Now.ToString("HH:mm:ss ") + l));
+                int cm = Array.IndexOf(args, "--community-maps");
+                if (cm > 0 && cm + 1 < args.Length)
+                    // --community-maps <game>: what Play does for the maps of the "Other" modes
+                    CommunityMaps.Ensure(args[cm + 1], l => lines.Add(l), true);
                 int pg = Array.IndexOf(args, "--put-back");
                 if (pg > 0 && pg + 1 < args.Length)
                 {

@@ -332,6 +332,8 @@ namespace CsnzLauncher
                 map.Players = 10;
             if (special != 0)
                 map.Modes.Add(special);
+            else if (Regex.IsMatch(file, "^(surf|kz|bkz|bhop|dyd|cg|hns_climb|deathrun|dr|jail|jb|ba_jail|ka|kart|race|deathrace|fun)_"))
+                map.Modes.AddRange(new[] { 0, 1, 2 }); // made for a mode of plugins ("Other", modes.txt): zombies or bombs have no place in it
             else if (map.Ct > 0 && map.T > 0)
                 map.Modes.AddRange(new[] { 0, 1, 2, 3, 4, 5, 8, 9, 14, 22, 45, 54, 57, 58 });
             else // one side's places: everybody starts there, as in many zombie maps
