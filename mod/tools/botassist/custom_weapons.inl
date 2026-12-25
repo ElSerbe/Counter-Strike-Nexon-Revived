@@ -413,6 +413,7 @@ static void CeRead(const Jv& root, const std::string& mod);
 static void CeClear();
 static void NwDefine(); // no_way_out.inl: Adamant
 static void CePrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool again);
+static void LzPrecache(PrecacheFn sound, bool again); // female_zombie.inl
 static bool CeConsoleList();
 static bool CeConsoleGive(const char* id);
 static bool g_ceOnly = false; // only the enemies are being read
@@ -839,6 +840,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         ClPrecache(model, sound, map, true);
         MpPrecache(model, true);
         CePrecache(model, sound, map, true);
+        LzPrecache(sound, true);
         return;
     }
     g_cwMap = map ? map : "";
@@ -899,6 +901,7 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
     ClPrecache(model, sound, map, false);
     MpPrecache(model, false);
     CePrecache(model, sound, map, false);
+    LzPrecache(sound, false);
     if (!g_cwDefs.empty())
         Log("custom weapons: %d defined, %d on %s", (int)g_cwDefs.size(), ready, g_cwMap.c_str());
 }

@@ -4269,6 +4269,7 @@ static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void InstallCustomEnemies(DWORD delta); // custom_enemies.inl
 static void InstallNewCharactersServer(); // new_characters.inl
 static void InstallModCharactersServer(); // mod_characters.inl
+static void InstallFemaleZombieServer();  // female_zombie.inl
 static void AotHookAnimations();               // modes/attack_on_titan.inl (the titans' animation names)
 static bool HeroMode(int m); // Zombie Hero and its versions: see modes/zombie_hero.inl
 static bool HeroIsHero(void* bot);
@@ -6835,6 +6836,7 @@ static void HookBotManager(DWORD delta)
     InstallCustomEnemies(delta); // (after it: the table is copied)
     InstallNewCharactersServer(); // new_characters.inl
     InstallModCharactersServer(); // mod_characters.inl
+    InstallFemaleZombieServer();  // female_zombie.inl
     AotHookAnimations();
     InstallZgDropGuard();
     DetourChooseAppearance(delta);
@@ -7582,6 +7584,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "mod_portrait.inl" // and their portrait in the match
 #include "woman_arm.inl"    // a woman's arm with the weapons whose first choice isn't the arm
 #include "mod_characters.inl" // and their voices, ability and scenario levels
+#include "female_zombie.inl"  // the Female Normal Zombie's own voice
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
 #include "accessory_places.inl" // where they wear the game's accessories
@@ -11438,6 +11441,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
+            InstallFemaleZombieClient(client); // female_zombie.inl
             FixGrenadesClient(client);  // grenade_fixes.inl: a grenade without a type closed the game
             FixDrakarClientModels(client);
             FixWeaponNetClient(client);

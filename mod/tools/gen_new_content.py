@@ -286,7 +286,7 @@ def cosmetic_files(repo):
         elif kind == "ZombieSkinCostume":
             need |= {"models/player/%s_%s/%s_%s.mdl" % (res, k, res, k) for k in ("host", "origin")}
             need |= {"models/v_knife_%s.mdl" % res, "models/v_zombibomb_%s.mdl" % res}
-            want |= {n for n in repo.names if res in n and not n.startswith("sound/")}  # (no code of this game plays the sounds of one)
+            want |= {n for n in repo.names if res in n}  # (its sounds: tools/botassist/female_zombie.inl plays them)
         else:
             need.add("models/costume/%s.mdl" % res)
             want |= {n for n in repo.names if n.startswith("models/costume/" + res) or n == "sprites/ef_%s.spr" % res}
