@@ -80,3 +80,12 @@ link 46 47 crouch oneway
 link 48 49 jump oneway
 link 50 51 ladder oneway
 link 52 53 walk oneway
+point -1417.0 743.0 143.0
+point -1400.0 904.0 304.0
+point 94.0 806.0 -64.0
+point 105.9 816.7 -64.0
+point 1200.2 319.8 160.0
+point 1323.0 274.0 200.0
+link 54 55 ladder oneway
+link 56 57 jump oneway
+link 58 59 jump oneway

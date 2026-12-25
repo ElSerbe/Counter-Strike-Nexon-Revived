@@ -2,15 +2,17 @@
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
-press -609 3394 1060 -61 7 9 31
-press -632 2759 1074 24 9 5 36
+press -609 3394 1060 -61 7 10 31
+press -647 3322 1096 32 24 4 33
+press -632 2759 1074 24 9 7 35
+press -645 2825 1096 -39 20 3 36
 press -583 2724 1060 81 3 4 37
-press -31 3186 932 12 34 8 42
-press 13 2892 974 -40 40 9 44
-press 402 2873 1040 -21 39 8 48
+press -31 3186 932 12 34 12 41
+press 13 2892 974 -40 40 14 43
+press 402 2873 1040 -21 39 13 46
 press 41 3201 932 -180 38 1 49
-press 50 2468 1124 151 2 8 53
+press 50 2468 1124 151 2 13 51
 press -62 2463 1124 21 -11 1 59
-press -2242 -1503 922 -88 21 8 89
-press -2236 -1452 970 -92 35 2 92
-press 2944 -3363 -1756 -107 69 9 189
+press -2242 -1503 922 -88 21 12 88
+press -2236 -1452 970 -92 35 4 97
+press 2944 -3363 -1756 -107 69 14 186

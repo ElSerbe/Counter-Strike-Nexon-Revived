@@ -8,3 +8,8 @@ hold -6 327 152 164
 hold -1536 308 128 113
 hold -594 624 160 79
 hold -1514 -29 136 52
+; and SerpentTHEgreat's, from the navigation mesh editor (#250)
+hold -1031.9 -1919.8 -152.0 60
+hold -270.1 2434.2 8.0 60
+hold 953.1 1955.4 128.0 60
+hold 609.1 1405.1 48.0 60

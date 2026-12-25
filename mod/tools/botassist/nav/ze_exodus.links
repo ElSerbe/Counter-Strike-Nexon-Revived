@@ -162,3 +162,30 @@ link 100 101 walk oneway
 link 102 103 walk oneway
 link 104 105 drop oneway
 link 106 107 walk oneway
+point -3541.5 1567.1 -362.0
+point -3553.0 1556.0 -312.0
+point -3553.0 1556.0 -312.0
+point -3574.0 1531.0 -187.0
+point -1687.1 1411.8 -192.0
+point -1672.0 1417.0 -146.0
+point -1672.0 1417.0 -146.0
+point -1647.0 1443.0 0.0
+point 845.0 2044.0 666.0
+point 859.0 1950.0 608.0
+point 2170.0 8.0 44.0
+point 2091.0 -75.0 0.0
+point 1889.0 -2087.0 736.0
+point 2024.0 -2063.0 779.0
+point -261.0 2080.0 896.0
+point -248.0 2072.0 896.0
+point -2536.0 970.0 2.0
+point -2694.0 876.0 -191.0
+link 108 109 jump oneway
+link 110 111 ladder oneway
+link 112 113 jump oneway
+link 114 115 ladder oneway
+link 116 117 walk oneway
+link 118 119 walk oneway
+link 120 121 jump oneway
+link 122 123 walk oneway
+link 124 125 jump oneway speed 233

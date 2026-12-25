@@ -32,3 +32,60 @@ link 14 15 walk oneway
 link 16 17 walk oneway
 link 18 19 drop oneway
 link 20 21 walk oneway
+point 2476.6 488.0 -192.0
+point 2411.0 417.0 -150.0
+point 2323.0 436.0 -150.0
+point 2307.8 456.6 -192.0
+point 881.6 -432.4 -192.0
+point 878.0 -448.0 -640.0
+point 1049.0 -427.0 -200.0
+point 1048.0 -442.0 -200.0
+point 1725.0 944.0 704.0
+point 1726.0 871.0 704.0
+point 2424.0 350.0 -208.0
+point 2355.0 353.0 -208.0
+point 2503.8 1474.8 256.0
+point 2488.0 1477.0 301.0
+point 2488.0 1477.0 301.0
+point 2477.0 1456.0 480.0
+point 2477.0 1456.0 480.0
+point 2469.0 1456.0 480.0
+point 2214.0 1082.0 472.0
+point 2290.0 1026.0 472.0
+point 2274.0 715.0 472.0
+point 2231.0 653.0 472.0
+point 2156.0 638.0 472.0
+point 1982.0 649.9 528.0
+point 1887.4 1442.0 480.0
+point 1893.0 1457.0 528.0
+point 1893.0 1457.0 528.0
+point 1910.0 1449.0 592.0
+point 1722.0 938.0 704.0
+point 1733.0 873.0 704.0
+point 1416.0 -3100.0 -288.0
+point 1488.0 -3062.0 -384.0
+point -791.0 1029.0 -846.0
+point -801.0 1115.0 -848.0
+point -287.0 1685.0 -830.0
+point -204.0 1704.0 -816.0
+point 1638.0 887.0 799.0
+point 1664.0 773.0 704.0
+link 22 23 jump oneway
+link 24 25 jump oneway
+link 26 27 drop oneway
+link 28 29 walk oneway
+link 30 31 crouch oneway
+link 32 33 crouch oneway
+link 34 35 jump oneway
+link 36 37 ladder oneway
+link 38 39 walk oneway
+link 40 41 jump oneway
+link 42 43 walk oneway
+link 44 45 jump oneway
+link 46 47 jump oneway
+link 48 49 ladder oneway
+link 50 51 jump oneway
+link 52 53 jump oneway speed 139
+link 54 55 jump oneway speed 239
+link 56 57 jump oneway speed 165
+link 58 59 jump oneway speed 253

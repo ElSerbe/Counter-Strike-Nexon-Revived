@@ -3,15 +3,16 @@
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 press -596 2555 548 4 19 4 30
-press 202 2566 550 -54 17 10 36
+press 202 2566 550 -54 17 15 35
 press 205 2623 586 -59 39 1 39
 press -495 2566 564 -172 23 1 51
 press -132 2118 612 -83 14 1 58
-press 1525 -125 420 173 26 13 107
-press 1971 -104 -92 122 8 12 132
+press 1876 -104 -92 27 5 1 97
+press 1525 -125 420 173 26 18 98
+press 1971 -104 -92 122 8 17 122
+press 503 -208 580 89 19 18 171
 press 514 -112 580 -101 6 1 180
-press 503 -208 580 89 19 13 181
-press 443 932 548 92 22 13 199
+press 443 932 548 92 22 18 188
+press 3352 -1481 8 -74 25 16 220
 press 3405 -1491 8 -139 20 1 224
-press 3352 -1481 8 -74 25 11 232
-press 3091 -2022 -44 179 12 13 244
+press 3091 -2022 -44 179 12 18 233

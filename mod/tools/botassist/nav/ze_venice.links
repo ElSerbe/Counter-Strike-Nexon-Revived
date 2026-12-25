@@ -68,3 +68,78 @@ link 38 39 jump oneway
 link 40 41 jump oneway
 link 42 43 jump oneway
 link 44 45 walk oneway
+point 454.0 1590.0 168.0
+point 547.9 1440.5 128.0
+point 506.6 -130.2 0.0
+point 497.0 -143.0 48.0
+point 497.0 -143.0 48.0
+point 514.0 -215.0 128.0
+point 465.0 -331.0 128.0
+point 320.5 -368.0 131.0
+point 99.0 840.0 499.0
+point 125.0 836.0 544.0
+point 49.0 843.0 603.0
+point -13.0 869.0 642.0
+point -13.0 869.0 642.0
+point -23.0 733.0 32.0
+point 19.0 -2335.0 336.0
+point 10.0 -2298.0 346.0
+point 429.5 1568.7 168.0
+point 320.8 1442.1 128.0
+point 223.8 1536.7 196.0
+point 159.2 1645.9 216.0
+point -7.0 1938.0 160.0
+point -8.0 1945.0 160.0
+point 178.1 3057.8 216.0
+point 58.0 3067.0 264.0
+point 58.0 3067.0 264.0
+point 27.0 3074.0 264.0
+point -238.4 1569.0 228.0
+point -102.0 1725.0 160.0
+point 180.0 1645.4 216.0
+point 224.9 1601.4 230.0
+point -192.0 3069.7 216.0
+point -54.0 3074.0 264.0
+point -54.0 3074.0 264.0
+point -24.0 3072.0 264.0
+point -11.0 3111.0 393.0
+point -5.0 3069.0 455.0
+point 669.2 -1201.8 -64.0
+point 681.0 -1191.0 -14.0
+point 681.0 -1191.0 -14.0
+point 734.0 -1196.0 176.0
+point -485.3 -128.5 0.0
+point -492.0 -143.0 46.0
+point -492.0 -143.0 46.0
+point -575.0 -207.0 139.0
+point -462.9 -296.5 128.0
+point -334.9 -332.8 135.0
+point 65.0 -1756.0 243.0
+point 120.0 -1811.0 203.0
+point -453.0 1567.0 170.0
+point -333.0 1435.0 128.0
+link 46 47 jump oneway speed 236
+link 48 49 jump oneway
+link 50 51 ladder oneway
+link 52 53 jump oneway speed 249
+link 54 55 walk oneway
+link 56 57 walk oneway
+link 58 59 drop oneway
+link 60 61 crouch oneway
+link 62 63 jump oneway
+link 64 65 jump oneway speed 250
+link 66 67 walk oneway
+link 68 69 jump oneway speed 251
+link 70 71 walk oneway
+link 72 73 drop oneway
+link 74 75 jump oneway speed 208
+link 76 77 jump oneway speed 256
+link 78 79 walk oneway
+link 80 81 walk oneway
+link 82 83 jump oneway
+link 84 85 ladder oneway
+link 86 87 jump oneway
+link 88 89 ladder oneway
+link 90 91 jump oneway
+link 92 93 jump oneway speed 234
+link 94 95 jump oneway speed 219

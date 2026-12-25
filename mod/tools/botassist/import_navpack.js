@@ -9,13 +9,16 @@
 //   nav/<map>.spots   its points, as places to hold out ("hold", gen_trails.py), only when the map has no such file. The .poi
 //                     file is the player's own, so it is never shipped
 //
-// Usage: node import_navpack.js <map.navpack> <map.bsp> [--out nav] [--by name]
+// A mesh made again from nothing has no hiding spots, and without them bots don't camp: --hide takes the ones of the game's own mesh
+// that stand on it.
+//
+// Usage: node import_navpack.js <map.navpack> <map.bsp> [--out nav] [--by name] [--hide the game's <map>.nav]
 "use strict";
 const fs = require("fs"), path = require("path"), WEB = path.join(__dirname, "../../web/nav/");
 for (const f of ["bsp.js", "gen.js", "mesh.js"]) require(WEB + f);
 const M = globalThis.NavMesh, STEP = 18, G = 16;
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i < 0 ? d : args.splice(i, 2)[1]; };
-const out = opt("--out", path.join(__dirname, "nav")), by = opt("--by", ""), whole = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
+const out = opt("--out", path.join(__dirname, "nav")), by = opt("--by", ""), hide = opt("--hide", ""), whole = (b) => b.buffer.slice(b.byteOffset, b.byteOffset + b.length);
 const pack = JSON.parse(fs.readFileSync(args[0], "utf8")), map = String(pack.map);
 if (pack.format !== "csnz-navpack" || !/^[\w-]+$/.test(map)) throw new Error("not a .navpack");
 const file = fs.readFileSync(args[1]), bsp = new globalThis.NavBsp.Bsp(whole(file));
@@ -45,6 +48,12 @@ const go = (from, edges) => {
   while (q.length) for (const y of edges[q.pop()]) if (!seen.has(y)) { seen.add(y); q.push(y); }
   return seen;
 };
+if (hide && !A.some((a) => a.spots.length))
+  for (const s of M.readNav(whole(fs.readFileSync(hide))).areas.flatMap((a) => a.spots)) {
+    const i = under(...s.at, 24);
+    if (i >= 0) A[i].spots.push(s);
+  }
+
 // from the main part: the biggest set of areas that all reach each other
 const back = A.map(() => new Set());
 E.forEach((s, i) => s.forEach((j) => back[j].add(i)));
