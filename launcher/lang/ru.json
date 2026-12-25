@@ -941,5 +941,6 @@
  "You can also download it in your browser and give the file to the launcher.": "Можно также скачать это в браузере и передать файл лаунчеру.",
  "Done: it's in its place. The file you downloaded can be deleted.": "Готово: файл на месте. Скачанный файл можно удалить.",
  "It couldn't be put in its place: the launcher's log says why.": "Не удалось поставить на место: причина в журнале лаунчера.",
- "Close the game first.": "Сначала закройте игру."
+ "Close the game first.": "Сначала закройте игру.",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Осторожно: «исправления» в комментариях GitHub, где просят вставить команду в PowerShell, — это вредоносные программы, и игроки уже попадались. Никто из проекта такого не попросит. От имени проекта пишут только ElSerbe и ItsYuriil: нажмите на имя и проверьте, что открывается их страница."
 }

@@ -938,5 +938,6 @@
  "You can also download it in your browser and give the file to the launcher.": "ブラウザーでダウンロードして、そのファイルをランチャーに渡すこともできます。",
  "Done: it's in its place. The file you downloaded can be deleted.": "完了: 正しい場所に置きました。ダウンロードしたファイルは削除できます。",
  "It couldn't be put in its place: the launcher's log says why.": "正しい場所に置けませんでした。理由はランチャーのログにあります。",
- "Close the game first.": "先にゲームを閉じてください。"
+ "Close the game first.": "先にゲームを閉じてください。",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "注意：GitHubのコメントでPowerShellにコマンドを貼り付けるよう求める「修正方法」はマルウェアで、すでに被害に遭ったプレイヤーがいます。このプロジェクトの関係者がそのようなお願いをすることはありません。プロジェクトを代表するのはElSerbeとItsYuriilだけです。名前をクリックして本人のページが開くか確認してください。"
 }

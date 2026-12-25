@@ -939,5 +939,6 @@
  "You can also download it in your browser and give the file to the launcher.": "브라우저로 다운로드한 다음 그 파일을 런처에 넘겨줄 수도 있습니다.",
  "Done: it's in its place. The file you downloaded can be deleted.": "완료: 제자리에 넣었습니다. 다운로드한 파일은 삭제해도 됩니다.",
  "It couldn't be put in its place: the launcher's log says why.": "제자리에 넣지 못했습니다. 이유는 런처 로그에 있습니다.",
- "Close the game first.": "먼저 게임을 종료하세요."
+ "Close the game first.": "먼저 게임을 종료하세요.",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "주의: GitHub 댓글에서 PowerShell에 명령어를 붙여 넣으라고 하는 \"해결 방법\"은 악성코드이며, 이미 당한 플레이어가 있습니다. 이 프로젝트의 누구도 그런 요청을 하지 않습니다. 프로젝트를 대표하는 계정은 ElSerbe와 ItsYuriil뿐입니다. 이름을 클릭해 그들의 페이지가 열리는지 확인하세요."
 }

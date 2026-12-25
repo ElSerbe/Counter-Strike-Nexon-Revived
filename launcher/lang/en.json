@@ -942,5 +942,6 @@
  "You can also download it in your browser and give the file to the launcher.": "You can also download it in your browser and give the file to the launcher.",
  "Done: it's in its place. The file you downloaded can be deleted.": "Done: it's in its place. The file you downloaded can be deleted.",
  "It couldn't be put in its place: the launcher's log says why.": "It couldn't be put in its place: the launcher's log says why.",
- "Close the game first.": "Close the game first."
+ "Close the game first.": "Close the game first.",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page."
 }

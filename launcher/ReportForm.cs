@@ -30,7 +30,7 @@ namespace CsnzLauncher
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(620, 470);
+            ClientSize = new Size(620, 546);
 
             var head = new Label
             {
@@ -55,11 +55,17 @@ namespace CsnzLauncher
                 Text = Lang.T("Added for you:") + " " + Details().Replace("\n", "; ") + "\n\n" + Lang.T("Your browser opens GitHub's form (a free GitHub account is needed) and a folder with your logs: drag the files into the form's Logs box."),
                 Location = new Point(16, what.Bottom + 10), Size = new Size(588, 110), ForeColor = Theme.Muted,
             };
-            var send = new FlatButton { Text = "Report on GitHub", Size = new Size(190, 38), Location = new Point(414, 418) };
-            var cancel = new FlatButton { Text = crashed ? "Not now" : "Cancel", Size = new Size(120, 38), Location = new Point(284, 418) };
+            // (people answer the reports with a "fix" that is malware, and players have run it: #328, 2026-12-24)
+            var careful = new Label
+            {
+                Text = "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.",
+                Location = new Point(16, info.Bottom + 4), Size = new Size(588, 72), ForeColor = Theme.Warn,
+            };
+            var send = new FlatButton { Text = "Report on GitHub", Size = new Size(190, 38), Location = new Point(414, 494) };
+            var cancel = new FlatButton { Text = crashed ? "Not now" : "Cancel", Size = new Size(120, 38), Location = new Point(284, 494) };
             send.Click += (s, e) => { Send(); Close(); };
             cancel.Click += (s, e) => Close();
-            Controls.AddRange(new Control[] { head, what, info, send, cancel });
+            Controls.AddRange(new Control[] { head, what, info, careful, send, cancel });
         }
 
         // versions, Windows, where the game came from, the last match (mode from botassist.log, map from Error.log)

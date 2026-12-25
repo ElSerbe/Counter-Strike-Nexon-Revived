@@ -939,5 +939,6 @@
  "You can also download it in your browser and give the file to the launcher.": "Bạn cũng có thể tải bằng trình duyệt rồi đưa tệp cho launcher.",
  "Done: it's in its place. The file you downloaded can be deleted.": "Xong: đã đặt đúng chỗ. Bạn có thể xóa tệp đã tải.",
  "It couldn't be put in its place: the launcher's log says why.": "Không đặt được vào đúng chỗ: nhật ký của launcher ghi lý do.",
- "Close the game first.": "Hãy đóng trò chơi trước."
+ "Close the game first.": "Hãy đóng trò chơi trước.",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "Cẩn thận: các \"cách sửa\" trong bình luận GitHub bảo bạn dán một lệnh vào PowerShell là mã độc, và đã có người chơi bị lừa. Không ai trong dự án này yêu cầu bạn làm vậy. Chỉ ElSerbe và ItsYuriil đại diện cho dự án: hãy bấm vào tên để kiểm tra xem có mở đúng trang của họ không."
 }

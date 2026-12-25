@@ -942,5 +942,6 @@
  "You can also download it in your browser and give the file to the launcher.": "你也可以用浏览器下载，然后把文件交给启动器。",
  "Done: it's in its place. The file you downloaded can be deleted.": "完成：已放到正确的位置。可以删除下载的文件了。",
  "It couldn't be put in its place: the launcher's log says why.": "无法放到正确的位置：原因见启动器日志。",
- "Close the game first.": "请先关闭游戏。"
+ "Close the game first.": "请先关闭游戏。",
+ "Careful: \"fixes\" in GitHub's comments that tell you to paste a command in PowerShell are malware, and players have already fallen for it. Nobody from this project will ask you for that. Only ElSerbe and ItsYuriil speak for it: click the name to check that it opens their page.": "注意：GitHub 评论里让你在 PowerShell 中粘贴命令的“解决办法”是恶意软件，已经有玩家上当。本项目的任何人都不会要求你这样做。只有 ElSerbe 和 ItsYuriil 代表本项目：点击名字，确认打开的是他们的主页。"
 }
