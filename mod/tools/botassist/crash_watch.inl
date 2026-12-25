@@ -242,8 +242,8 @@ static void CrashDump(EXCEPTION_POINTERS* ep, const char* why)
         BOOL ClientPointers;
     } info = { GetCurrentThreadId(), ep, FALSE };
     // MiniDumpWithIndirectlyReferencedMemory: the stacks and the memory they point to (a few MB; the modules' data
-    // sections would make it tens of MB)
-    g_miniDump(GetCurrentProcess(), GetCurrentProcessId(), h, 0x40, ep ? &info : nullptr, nullptr, nullptr);
+    // sections would make it tens of MB). MiniDumpWithFullMemoryInfo: what each piece of the 4 GB is used for (#323)
+    g_miniDump(GetCurrentProcess(), GetCurrentProcessId(), h, 0x40 | 0x800, ep ? &info : nullptr, nullptr, nullptr);
     CloseHandle(h);
     char line[MAX_PATH + 32];
     wnsprintfA(line, sizeof(line), "  dump: %s\r\n", path);

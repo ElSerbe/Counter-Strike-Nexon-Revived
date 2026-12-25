@@ -7578,6 +7578,7 @@ static std::string MemoryUsed()
 // every 30 s with bots playing: how many bot moves, and the time botassist took in them, in paths and in the frame hook
 static int g_perfFrames = 0;            // server frames since the last report
 static std::string HwPartsText(double span); // hitch_watch.inl
+static void TextureReport();                 // texture_memory.inl
 
 // Watches of the players that needn't run in every frame (at 500 frames a second they looked at 32 players 500 times):
 // true once in `ms`.
@@ -7621,6 +7622,7 @@ static void PerfReport()
             Log("perf: frame hook by part (ms/s, %.0f frames/s): %s", g_perfFrames / span, HwPartsText(span).c_str());
             Log("perf: lines of sight %.1f ms/s (%.0f/s); %s", g_perfTraceSec * 1000.0 / span, g_perfTraces / span,
                 MemoryUsed().c_str());
+            TextureReport(); // texture_memory.inl
             Log("perf: stuck reports %d (a player in the way %d, something %d, nothing %d; %d of them held still)",
                 g_stuckCounts[0] + g_stuckCounts[1] + g_stuckCounts[2], g_stuckCounts[0], g_stuckCounts[1], g_stuckCounts[2],
                 g_stuckCounts[3]);
@@ -10642,6 +10644,7 @@ static void FixScoreboard(HMODULE client)
 #include "gameui_guards.inl"
 #include "missing_records.inl" // three tables' missing entries the game crashed on
 #include "sprite_blend.inl" // the new effects' black squares
+#include "texture_memory.inl" // smaller textures when the game is running out of memory
 #include "missing_sprites.inl" // a model's sprite that isn't there
 
 static void HookAiSettingsButton(HMODULE gameUi)
@@ -11387,6 +11390,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModPictures(client); // mod_pictures.inl
             InstallMissingModels(); // missing_models.inl
             InstallSpriteBlend();    // sprite_blend.inl
+            InstallTextureMemory();  // texture_memory.inl (after mod_hands.inl, which checks the same function)
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
