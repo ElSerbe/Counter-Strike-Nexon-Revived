@@ -108,6 +108,8 @@ stock forget_all()
 		set_cvar_string("csnz_goals", "")
 	if (cvar_exists("csnz_peace"))
 		set_cvar_string("csnz_peace", "")
+	if (cvar_exists("csnz_squads"))
+		set_cvar_string("csnz_squads", "")
 }
 
 #if !defined OWN_END // (a mode with a plugin_end of its own defines it before the include, and calls forget_all)
@@ -243,6 +245,23 @@ stock way_to(id, const Float:at[3], way[], len)
 // ---- the score of Team Deathmatch: the one on the screen, and the match ends when a side gets to the room's limit
 stock team_score(team)
 	return get_gamerules_int("CHalfLifeMultiplay", team == 1 ? "m_iNumTerroristWins" : "m_iNumCTWins")
+
+// the same for the modes with rounds (Original): there the numbers above are the side's kills
+stock rounds_won(team)
+	return get_gamerules_int("CHalfLifeMultiplay", team == 1 ? "csnz_rounds_t" : "csnz_rounds_ct")
+
+stock set_rounds_won(t, ct)
+{
+	set_gamerules_int("CHalfLifeMultiplay", "csnz_rounds_t", t)
+	set_gamerules_int("CHalfLifeMultiplay", "csnz_rounds_ct", ct)
+	for (new team = 1; team <= 2; team++)
+	{
+		message_begin(MSG_ALL, get_user_msgid("TeamScore"))
+		write_string(team == 1 ? "TERRORIST" : "CT")
+		write_short(team == 1 ? t : ct)
+		message_end()
+	}
+}
 
 stock score_limit()
 	return get_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags")

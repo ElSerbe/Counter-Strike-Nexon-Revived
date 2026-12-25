@@ -14,6 +14,7 @@ other_vampire | 2 | Vampire | Half of the damage you do heals you. | 8
 other_explosive | 2 | Explosive Finish | Everyone who dies blows up a second later. Keep your distance! | 16
 other_king_of_the_hill | 2 | King of the Hill | Take the circle and hold it: a point a second for your side. | 56
 other_battle_royale | 1 | Battle Royale | One life, crates with weapons, and a zone that closes. Be the last one alive. | 20
+other_squads | 1 | Battle Royale: Squads | Two, three or four together, and the last squad alive wins. | 20
 other_warcraft | 2 | Warcraft | Choose a race. Kills give you levels, and levels give you skills. | 44
 other_superpowers | 2 | Superpowers | Everybody has a power, and another one in the next life. | 40
 other_paintball | 2 | Paintball | Balls of paint you can see coming. Two hits and out. | 16
@@ -22,6 +23,9 @@ other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you
 other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
 other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28
 other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37
+other_match | 0 | Match | A knife round for the side, a change of sides half way, and the first to the room's win limit. | 42 | de_*
+other_retakes | 0 | Retakes | The bomb is already planted: hold the site, or take it back. | 0 | de_*
+other_practice | 2 | Practice | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. | 2
 other_surf | 2 | Surf | Down the ramps, holding the key of their side. Don't fall! | 16 | surf_*
 other_climb | 2 | Climb | Up to the end against the clock, with checkpoints of your own. | 20 | kz_* bkz_* bhop_* hns_climb* cg_* dyd_*
 other_deathrun | 2 | Deathrun | One player has the traps. Everybody else has to run through them. | 20 | deathrun_* dr_*

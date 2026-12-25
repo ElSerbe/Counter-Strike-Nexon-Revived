@@ -12,6 +12,9 @@
 //   csnz_peace   "a b", two numbers with a bit for each player (1 for the first): a, those no AI player attacks; b, the AI players
 //                who attack nobody
 //   csnz_places  "?hide": up to 24 corners out of the way, far from both sides' spawns
+//   csnz_places  "?near x y z from to": up to 16 places to stand at, apart from each other, that far from that point walking
+//   csnz_squads  a character for each player (the first is player 1): those with the same one aren't enemies for the AI players,
+//                even in Deathmatch; "0" is nobody's
 struct OmGoal
 {
     V3 at{};
@@ -31,6 +34,7 @@ struct OmBot
     bool going = false, duck = false;
 };
 static std::map<void*, OmBot> g_omBots;
+static char g_omSquad[33]; // by player number
 
 static bool OmDriven(void* bot)
 {
@@ -168,32 +172,88 @@ static std::string OmPlaces(bool hide)
     return out.empty() ? "none" : out;
 }
 
+// "?near x y z from to"
+static std::string OmPlacesNear(const char* ask)
+{
+    V3 p{};
+    float from = 0, to = 0;
+    LoadNav();
+    if (!g_nav.ok || g_nav.areas.empty() || sscanf_s(ask, "%f %f %f %f %f", &p.x, &p.y, &p.z, &from, &to) != 5)
+        return "none";
+    std::vector<float> walk = OmFar({ p });
+    std::vector<V3> all, chosen;
+    size_t n = min(g_nav.areas.size(), g_navBaseAreas ? g_navBaseAreas : g_nav.areas.size());
+    for (size_t i = 0; i < n; i++)
+    {
+        const NavArea& a = g_nav.areas[i];
+        if (walk[i] < from || walk[i] > to || (a.attr & NAV_CROUCH) || NavAreaHurts((int)i) || a.hi[0] - a.lo[0] < 40.0f || a.hi[1] - a.lo[1] < 40.0f)
+            continue;
+        // (a big area has more than one place)
+        int nx = min(3, 1 + (int)((a.hi[0] - a.lo[0]) / 160.0f)), ny = min(3, 1 + (int)((a.hi[1] - a.lo[1]) / 160.0f));
+        for (int x = 0; x < nx; x++)
+            for (int y = 0; y < ny; y++)
+            {
+                V3 at{ a.lo[0] + (a.hi[0] - a.lo[0]) * (x + 0.5f) / nx, a.lo[1] + (a.hi[1] - a.lo[1]) * (y + 0.5f) / ny, 0 };
+                at.z = AreaZ(a, at.x, at.y) + 37.0f;
+                all.push_back(at);
+            }
+    }
+    for (size_t i = all.size(); i > 1; i--)
+        std::swap(all[i - 1], all[rand() % i]);
+    for (float apart : { to * 0.4f, to * 0.25f, to * 0.12f, 60.0f })
+        for (V3 at : all)
+        {
+            bool near_ = false;
+            for (V3 c : chosen)
+                near_ = near_ || Len(c - at) < (std::max)(apart, 60.0f);
+            if (!near_ && chosen.size() < 16)
+                chosen.push_back(at);
+        }
+    std::string out;
+    for (V3 c : chosen)
+    {
+        char one[64];
+        snprintf(one, sizeof(one), "%s%.0f %.0f %.0f", out.empty() ? "" : ";", c.x, c.y, c.z);
+        out += one;
+    }
+    Log("Other modes: %d places from %.0f to %.0f units of (%.0f %.0f %.0f)", (int)chosen.size(), from, to, p.x, p.y, p.z);
+    return out.empty() ? "none" : out;
+}
+
 // Whether a bot sees somebody (CCSBot::IsVisible, thiscall, the player, whether only ahead, 0, which parts): the game's AI asks it
 // of everybody of the other side, and whoever it doesn't see it doesn't attack
 static const DWORD MP_BOT_SEES = 0x11311ff0;
 typedef bool(__fastcall* OmSeesFn)(unsigned char* me, void*, unsigned char* other, int ahead, int, unsigned char* parts);
 static OmSeesFn g_omSees;
 
-static bool OmInPeace(unsigned char* player, int list)
+static bool OmTruces() { return g_omPlaying && (g_omPeace[0] | g_omPeace[1] | (unsigned char)g_omSquad[0]); }
+
+static int OmNumber(unsigned char* player)
 {
-    void* v = g_omPeace[list] ? *(void**)(player + 8) : nullptr; // (its entvars: pContainingEntity)
+    void* v = *(void**)(player + 8); // (its entvars: pContainingEntity)
     void* e = v ? *(void**)((unsigned char*)v + 0x238) : nullptr;
     int i = e ? g_IndexOfEdict(e) : 0;
-    return i >= 1 && i <= 32 && (g_omPeace[list] >> (i - 1) & 1);
+    return i >= 1 && i <= 32 ? i : 0;
+}
+
+static bool OmPeaceBetween(int me, int it)
+{
+    return (me && (g_omPeace[1] >> (me - 1) & 1)) || (it && (g_omPeace[0] >> (it - 1) & 1)) ||
+           (me && it && g_omSquad[0] && g_omSquad[me] != '0' && g_omSquad[me] == g_omSquad[it]);
 }
 
 // what the mode says of a bot and somebody else, for our own fights
 static bool OmSpares(void* bot, void* other)
 {
-    if (!g_omPlaying || !(g_omPeace[0] | g_omPeace[1]))
+    if (!OmTruces())
         return false;
     int me = g_IndexOfEdict(bot), it = g_IndexOfEdict(other);
-    return (me >= 1 && me <= 32 && (g_omPeace[1] >> (me - 1) & 1)) || (it >= 1 && it <= 32 && (g_omPeace[0] >> (it - 1) & 1));
+    return OmPeaceBetween(me >= 1 && me <= 32 ? me : 0, it >= 1 && it <= 32 ? it : 0);
 }
 
 static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* other, int ahead, int x, unsigned char* parts)
 {
-    if (g_omPlaying && (g_omPeace[0] | g_omPeace[1]) && me && other && (OmInPeace(other, 0) || OmInPeace(me, 1)))
+    if (OmTruces() && me && other && OmPeaceBetween(OmNumber(me), OmNumber(other)))
     {
         if (parts)
             *parts = 0;
@@ -248,6 +308,8 @@ static void OmReadGoals()
     const char* places = g_CVarGetString("csnz_places");
     if (places && (!strcmp(places, "?") || !strcmp(places, "?hide")))
         SetCvar("csnz_places", OmPlaces(places[1] != 0).c_str());
+    else if (places && !strncmp(places, "?near ", 6))
+        SetCvar("csnz_places", OmPlacesNear(std::string(places + 6).c_str()).c_str());
 
     static std::string last;
     const char* v = g_CVarGetString("csnz_goals");
@@ -282,7 +344,12 @@ static void OmReadGoals()
     if (v && *v)
         sscanf_s(v, "%u %u", &a, &b);
     g_omPeace[0] = a, g_omPeace[1] = b;
-    if (a || b)
+    v = g_CVarGetString("csnz_squads");
+    size_t most = v ? strlen(v) : 0;
+    g_omSquad[0] = most > 0;
+    for (size_t i = 1; i <= 32; i++)
+        g_omSquad[i] = i <= most ? v[i - 1] : '0';
+    if (a || b || most)
         OmHookSight();
 }
 
@@ -293,6 +360,7 @@ static void OmForgetGoals()
     for (auto& g : g_omOwn)
         g = OmGoal();
     g_omPeace[0] = g_omPeace[1] = 0;
+    g_omSquad[0] = 0;
     g_omBots.clear();
 }
 

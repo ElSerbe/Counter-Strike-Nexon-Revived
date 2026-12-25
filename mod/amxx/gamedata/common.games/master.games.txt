@@ -43,6 +43,10 @@
 	{
 		"game"  "cstrike"
 	}
+	"entities.games/cstrike/offsets-cc4.txt"
+	{
+		"game"  "cstrike"
+	}
 	"virtual.games/cstrike/offsets-common.txt"
 	{
 		"game"  "cstrike"

@@ -13,7 +13,17 @@
 			{
 				"Offsets"
 				{
-					"m_iNumCTWins" // rounds won, and in Team Deathmatch the side's kills
+					"csnz_rounds_ct" // rounds won, in the modes with rounds
+					{
+						"type"      "short"
+						"windows"   "632"
+					}
+					"csnz_rounds_t"
+					{
+						"type"      "short"
+						"windows"   "634"
+					}
+					"m_iNumCTWins" // the side's kills (Team Deathmatch's score; counted in Original too)
 					{
 						"type"      "short"
 						"windows"   "640"
@@ -37,6 +47,16 @@
 					{
 						"type"      "integer"
 						"windows"   "1276"
+					}
+					"csnz_round_start" // when this round began (after it, the time nobody moves is over)
+					{
+						"type"      "float"
+						"windows"   "584"
+					}
+					"csnz_round_time" // seconds of a round
+					{
+						"type"      "integer"
+						"windows"   "592"
 					}
 				}
 			}

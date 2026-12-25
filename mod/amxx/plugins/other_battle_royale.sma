@@ -2,6 +2,7 @@
 // better weapons, and who kills somebody keeps theirs. The last one alive wins the round.
 // The idea and the zone's stages come from Loner-Strike (https://github.com/jamesontucker/Loner-Strike, GPL 3).
 // Counter-Strike Nexon: Revived, GPL 3 or later.
+// other_squads.sma is this same mode with SQUADS defined: two, three or four play together, and the last squad wins.
 #include <csnz_modes>
 
 enum { WAITING, PLAYING, OVER }
@@ -29,7 +30,12 @@ new g_dead[33] // seconds
 
 public plugin_init()
 {
+#if defined SQUADS
+	register_plugin("Other: Battle Royale: Squads", "1.0", "Counter-Strike Nexon: Revived")
+	squads_begin()
+#else
 	register_plugin("Other: Battle Royale", "1.0", "Counter-Strike Nexon: Revived")
+#endif
 	own_weapons()
 	ask_places()
 	RegisterHam(Ham_Spawn, "player", "back", 0, true)
@@ -52,7 +58,11 @@ public spawned(id)
 {
 	if (!is_user_alive(id))
 		return
+#if defined SQUADS
+	rules(id, "Battle Royale: Squads", "One life each. Stay inside the zone, open the crates, and be the last squad alive. The marks over the heads are your mates.")
+#else
 	rules(id, "Battle Royale", "One life. Stay inside the zone, open the crates, and be the last one alive.")
+#endif
 	if (g_held[id] && g_state == PLAYING) // (somebody new, or the game let them in)
 		set_task(0.1, "leave", id)
 	else
@@ -77,8 +87,14 @@ public arm(id)
 }
 
 // nobody hurts anybody between two rounds: the next one begins with everybody
-public hurt()
+public hurt(id, with, who)
+{
+#if defined SQUADS
+	if (1 <= who <= MaxClients && who != id && same_squad(id, who))
+		return HAM_SUPERCEDE
+#endif
 	return g_state == PLAYING ? HAM_IGNORED : HAM_SUPERCEDE
+}
 
 // nobody comes back before the round ends. The game has several rules for it (one for the people, others for the AI players), and
 // all of them end here
@@ -264,6 +280,10 @@ begin()
 		g_center = g_places[random(g_num)]
 	else if (!walked_place(g_center))
 		return
+	g_round++
+#if defined SQUADS
+	squads_make() // (it moves them)
+#endif
 	// the first zone holds everybody
 	new Float:at[3]
 	g_first = 900.0
@@ -275,30 +295,42 @@ begin()
 	g_first = floatmin(g_first, 3500.0)
 	g_radius = g_from = g_to = g_first
 	g_state = PLAYING
-	g_round++
 	g_stage = -1
 	g_closing = true
 	g_time = 0
 	arrayset(g_held, false, sizeof g_held)
+#if !defined SQUADS
 	tell(0, 255, 220, 80, 0.24, 3.0, "Round %d. The last one alive wins!", g_round)
+#endif
 	client_cmd(0, "spk radio/moveout")
 }
 
 public count()
 {
 	new last
-	if (g_state != PLAYING || alive(last) > 1)
+	if (g_state != PLAYING)
 		return
+#if defined SQUADS
+	if (squads_left(last) > 1)
+		return
+#else
+	if (alive(last) > 1)
+		return
+#endif
 	g_state = OVER
 	g_time = 6
 	clear_goal()
 	clear_crates()
 	if (last)
 	{
+#if defined SQUADS
+		squads_won(last)
+#else
 		new name[32]
 		get_user_name(last, name, charsmax(name))
 		add_frags(last, 5)
 		tell(0, 120, 255, 120, 0.24, 5.0, "%s wins round %d!", name, g_round)
+#endif
 	}
 	else
 		tell(0, 220, 220, 220, 0.24, 5.0, "Nobody is left in round %d.", g_round)
@@ -335,7 +367,12 @@ public watch()
 		drop_crate()
 	for (new id = 1; id <= MaxClients; id++)
 		if (g_held[id] && is_user_connected(id) && !is_user_bot(id) && !is_user_alive(id) && ++g_dead[id] > 3)
+#if defined SQUADS
+			watch_mate(id)
+	squads_second()
+#else
 			watch_another(id)
+#endif
 	draw()
 	count()
 }
@@ -428,5 +465,306 @@ draw()
 			tell(id, 255, 60, 60, 0.08, 1.2, "OUTSIDE THE ZONE! It is %s, %d m   %d alive", way, floatround((off - g_radius) / 40.0) + 1, left)
 		else
 			tell(id, 255, 170, 230, 0.08, 1.2, "%d alive   Zone: %s   Its middle: %s", left, zone_is, way)
+#if defined SQUADS
+		squads_show(id)
+#endif
 	}
 }
+
+#if defined SQUADS
+// ---- squads
+
+new g_squad[33], g_squads, g_mates, Float:g_sent[33][3], bool:g_following[33]
+
+squads_begin()
+{
+	create_cvar("csnz_squads", "")
+	create_cvar("csnz_goals", "")
+	g_mates = CreateHudSyncObj()
+	set_task(0.1, "squads_mark", 0, "", 0, "b")
+}
+
+// a small V over each mate, that only their squad sees
+public squads_mark()
+{
+	new Float:a[3], Float:b[3], Float:c[3], Float:side[3]
+	for (new id = 1; id <= MaxClients; id++)
+	{
+		if (g_state != PLAYING || !g_squad[id] || !is_user_connected(id) || is_user_bot(id))
+			continue
+		pev(id, pev_origin, a)
+		FOR_ALIVE(o)
+		{
+			if (o == id || !same_squad(id, o) || (!is_user_alive(id) && pev(id, pev_iuser2) == o))
+				continue
+			pev(o, pev_origin, b)
+			new Float:far_ = floatmax(get_distance_f(a, b), 1.0), Float:size = floatclamp(far_ * 0.018, 5.0, 40.0)
+			side[0] = (b[1] - a[1]) / far_ * size
+			side[1] = (a[0] - b[0]) / far_ * size
+			b[2] += pev(o, pev_flags) & FL_DUCKING ? 30.0 : 46.0
+			for (new k = -1; k <= 1; k += 2)
+			{
+				c[0] = b[0] + side[0] * k
+				c[1] = b[1] + side[1] * k
+				c[2] = b[2] + size
+				beam(id, b, c, { 80, 220, 255 }, 2, clamp(floatround(size * 2.0), 10, 60), 230)
+			}
+		}
+	}
+}
+
+smallest_squad()
+{
+	new best = 1, least = 99
+	for (new q = 1; q <= g_squads; q++)
+	{
+		new n
+		for (new id = 1; id <= MaxClients; id++)
+			if (g_squad[id] == q)
+				n++
+		if (n < least)
+			least = n, best = q
+	}
+	return best
+}
+
+squads_tell()
+{
+	new text[33]
+	for (new id = 1; id <= MaxClients && id < sizeof text; id++)
+		text[id - 1] = g_squad[id] ? 'a' + g_squad[id] - 1 : '0'
+	set_cvar_string("csnz_squads", text)
+}
+
+bool:same_squad(a, b)
+	return g_squad[a] && g_squad[a] == g_squad[b]
+
+// the people together, the AI players with whoever is short. Two each up to eight players, three up to fourteen, four from there
+squads_make()
+{
+	new order[32], num, size
+	for (new bots = 0; bots < 2; bots++)
+	{
+		new from = num
+		FOR_ALIVE(id)
+			if (is_user_bot(id) == bots)
+				order[num++] = id
+		for (new i = num - 1; i > from; i--)
+		{
+			new k = from + random(i - from + 1), was = order[i]
+			order[i] = order[k]
+			order[k] = was
+		}
+	}
+	size = num <= 8 ? 2 : num <= 14 ? 3 : 4
+	g_squads = max(2, (num + size - 1) / size)
+	arrayset(g_squad, 0, sizeof g_squad)
+	new people
+	for (new i = 0; i < num; i++)
+		if (!is_user_bot(order[i]))
+			people++
+	// (people fill whole squads; the AI players go one by one to the smallest)
+	for (new i = 0; i < num; i++)
+	{
+		if (i < people)
+		{
+			g_squad[order[i]] = 1 + i / size
+			continue
+		}
+		g_squad[order[i]] = smallest_squad()
+	}
+	squads_tell()
+	arrayset(g_following, false, sizeof g_following)
+	tell(0, 255, 220, 80, 0.24, 3.0, "Round %d. %d squads of up to %d: the last one wins!", g_round, g_squads, size)
+	squads_apart(order, num)
+	// each squad begins together: next to the first of it
+	for (new i = 0; i < num; i++)
+	{
+		new id = order[i], first
+		for (new k = 0; k < i && !first; k++)
+			if (g_squad[order[k]] == g_squad[id])
+				first = order[k]
+		if (first)
+			next_to(id, first)
+	}
+}
+
+// the first of each squad, as far from the other squads as the map allows: the open places botassist knows, and where the game
+// put everybody
+squads_apart(const order[], num)
+{
+	new Float:where[MAX_PLACES + 32][3], Float:taken[34][3], many, squads
+	for (new i = 0; i < g_num; i++)
+		where[many++] = g_places[i]
+	for (new i = 0; i < num; i++)
+		pev(order[i], pev_origin, where[many++])
+	for (new squad = 1; squad <= g_squads; squad++)
+	{
+		new first
+		for (new i = 0; i < num && !first; i++)
+			if (g_squad[order[i]] == squad)
+				first = order[i]
+		if (!first)
+			continue
+		new best = -1, Float:best_far = -1.0
+		for (new i = 0; i < many; i++)
+		{
+			new Float:far_ = squads ? 99999.0 : random_float(0.0, 1.0) // (the first squad: anywhere)
+			for (new k = 0; k < squads; k++)
+				far_ = floatmin(far_, get_distance_f(where[i], taken[k]))
+			if (far_ <= best_far)
+				continue
+			engfunc(EngFunc_TraceHull, where[i], where[i], DONT_IGNORE_MONSTERS, HULL_HUMAN, first, 0)
+			if (get_tr2(0, TR_StartSolid) || get_tr2(0, TR_AllSolid))
+				continue
+			best = i
+			best_far = far_
+		}
+		if (best < 0)
+			continue
+		taken[squads++] = where[best]
+		engfunc(EngFunc_SetOrigin, first, where[best])
+		set_pev(first, pev_velocity, Float:{ 0.0, 0.0, 0.0 })
+	}
+}
+
+next_to(id, mate)
+{
+	new Float:at[3], Float:to[3]
+	pev(mate, pev_origin, at)
+	at[2] += 4.0
+	for (new i = 0; i < 12; i++)
+	{
+		new Float:turn = 45.0 * i + 20.0, Float:far_ = i < 8 ? 70.0 : 120.0
+		to[0] = at[0] + floatcos(turn, degrees) * far_
+		to[1] = at[1] + floatsin(turn, degrees) * far_
+		to[2] = at[2]
+		engfunc(EngFunc_TraceHull, at, to, IGNORE_MONSTERS, HULL_HUMAN, mate, 0)
+		new Float:part
+		get_tr2(0, TR_flFraction, part)
+		if (part < 1.0)
+			continue
+		engfunc(EngFunc_TraceHull, to, to, DONT_IGNORE_MONSTERS, HULL_HUMAN, id, 0)
+		if (get_tr2(0, TR_StartSolid) || get_tr2(0, TR_AllSolid))
+			continue
+		new Float:low[3]
+		low = to
+		low[2] -= 80.0
+		engfunc(EngFunc_TraceHull, to, low, IGNORE_MONSTERS, HULL_HUMAN, id, 0)
+		get_tr2(0, TR_flFraction, part)
+		if (part >= 1.0) // (nothing under it)
+			continue
+		engfunc(EngFunc_SetOrigin, id, to)
+		set_pev(id, pev_velocity, Float:{ 0.0, 0.0, 0.0 })
+		return
+	}
+}
+
+squads_left(&last)
+{
+	new num, bool:seen[34]
+	FOR_ALIVE(id)
+		if (g_squad[id] && !seen[g_squad[id]])
+			seen[g_squad[id]] = true, num++, last = id
+	return num
+}
+
+squads_won(who)
+{
+	new names[128], name[32]
+	for (new id = 1; id <= MaxClients; id++)
+		if (is_user_connected(id) && same_squad(id, who))
+		{
+			add_frags(id, is_user_alive(id) ? 5 : 3)
+			get_user_name(id, name, charsmax(name))
+			format(names, charsmax(names), "%s%s%s", names, names[0] ? ", " : "", name)
+		}
+	tell(0, 120, 255, 120, 0.24, 5.0, "Round %d is for^n%s", g_round, names)
+	set_cvar_string("csnz_goals", "")
+	set_cvar_string("csnz_squads", "")
+}
+
+leader_of(id)
+{
+	new bot
+	FOR_ALIVE(o)
+		if (same_squad(id, o))
+		{
+			if (!is_user_bot(o))
+				return o
+			if (!bot)
+				bot = o
+		}
+	return bot
+}
+
+// who is left of the squad: and the AI players stay with the person, or with the first of them
+squads_second()
+{
+	static text[1400], one[64]
+	text[0] = 0
+	new Float:at[3]
+	FOR_ALIVE(id)
+	{
+		if (!g_squad[id] && g_state == PLAYING && g_squads) // (who came in after the beginning)
+		{
+			g_squad[id] = smallest_squad()
+			squads_tell()
+		}
+		if (!is_user_bot(id))
+			continue
+		new boss = leader_of(id)
+		if (!boss || boss == id)
+			continue
+		pev(boss, pev_origin, at)
+		if (flat(at, g_center) > g_radius * 0.9) // (not behind them out of the zone)
+		{
+			g_following[id] = false
+			continue
+		}
+		if (!g_following[id] || get_distance_f(at, g_sent[id]) > 220.0)
+			g_sent[id] = at, g_following[id] = true
+		formatex(one, charsmax(one), "%d %.0f %.0f %.0f 330 0;", id, g_sent[id][0], g_sent[id][1], g_sent[id][2])
+		add(text, charsmax(text), one)
+	}
+	set_cvar_string("csnz_goals", text)
+}
+
+squads_show(id)
+{
+	new text[160], name[32], num
+	for (new o = 1; o <= MaxClients; o++)
+		if (o != id && is_user_connected(o) && same_squad(id, o))
+		{
+			get_user_name(o, name, charsmax(name))
+			if (is_user_alive(o))
+				format(text, charsmax(text), "%s%s: %d^n", text, name, get_user_health(o))
+			else
+				format(text, charsmax(text), "%s%s: dead^n", text, name)
+			num++
+		}
+	if (!num)
+		return
+	set_hudmessage(120, 220, 255, 0.02, 0.32, 0, 0.0, 1.2, 0.1, 0.3, -1)
+	ShowSyncHudMsg(id, g_mates, "Your squad^n%s", text)
+}
+
+// through the eyes of the squad while somebody of it is left
+watch_mate(id)
+{
+	new boss = leader_of(id), who = pev(id, pev_iuser2)
+	if (!boss || (1 <= who <= MaxClients && is_user_alive(who) && same_squad(id, who)))
+	{
+		watch_another(id)
+		return
+	}
+	watch_another(id)
+	for (new i = 0; i < 32; i++)
+	{
+		who = pev(id, pev_iuser2)
+		if (1 <= who <= MaxClients && same_squad(id, who))
+			break
+		engclient_cmd(id, "follownext", "0")
+	}
+}
+#endif

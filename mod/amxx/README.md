@@ -49,6 +49,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Explosive Finish | Team Deathmatch | Everyone who dies blows up a second later. Keep your distance! |
 | King of the Hill | Team Deathmatch | Take the circle and hold it: a point a second for your side. |
 | Battle Royale | Deathmatch | One life, crates with weapons, and a zone that closes. Be the last one alive. |
+| Battle Royale: Squads | Deathmatch | The same in squads of two, three or four, by the number of players. The last squad wins. |
 | Warcraft | Team Deathmatch | Choose a race. Kills give you levels, and levels give you skills. |
 | Superpowers | Team Deathmatch | Everybody has a power, and another one in the next life. |
 | Paintball | Team Deathmatch | Balls of paint you can see coming. Two hits and out. |
@@ -57,6 +58,9 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Capture the Flag | Team Deathmatch | Take the other side's flag home, while yours is there. |
 | Last Stand | Team Deathmatch | Hold out together against waves that never stop getting stronger, with a boss every five. |
 | Hide'n'Seek | Team Deathmatch | The Terrorists hide, the Counter-Terrorists seek with knives. |
+| Match | Original, `de_*` | A round with knives for the side, and then the first to the room's win limit (13 without one). The sides change one round before that number. |
+| Retakes | Original, `de_*` | The bomb is already planted: hold the site, or take it back. |
+| Practice | Team Deathmatch | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. |
 | Surf | Team Deathmatch, `surf_*` | Down the ramps, holding the key of their side. |
 | Climb | Team Deathmatch, `kz_*` `bhop_*`... | Up to the end against the clock, with checkpoints of your own. |
 | Deathrun | Team Deathmatch, `deathrun_*` | One player has the traps, and everybody else has to run through them. |
@@ -78,6 +82,8 @@ What they share is in `plugins/include/csnz_modes.inc`:
 
 - **One player or one side.** `bot_goal(id, place, radius, kind)` (`csnz_rounds.inc`) sends one AI player, and kind 3 is to go there and stay without fighting. `leave_alone(id, on)` and `calm(id, on)` are for truces: a player nobody attacks, and one who attacks nobody. `ask_corners()` and `corners(places)` give up to 24 places to hide.
 - `stay_dead(id)`, `bots_unarmed()`: somebody who doesn't come back by himself, and AI players who don't buy.
+- **Places near a point.** `csnz_places "?near x y z from to"` answers with up to sixteen places to stand at, apart from each other, that far from the point walking.
+- **Squads.** `csnz_squads`, a character for each player (the first is player 1): the AI players don't take those with the same one for enemies, even in Deathmatch. `0` is nobody's.
 - `nobody_fights()` in `plugin_init`: the AI players don't look for enemies, not even with a knife. For races.
 - `one_side()` in `plugin_init`: a mode in which everybody may be on the same side (races, climbing). Without it the game waits for ever for the other team, and the time of the match never runs out.
 
