@@ -745,7 +745,7 @@ squads_show(id)
 		}
 	if (!num)
 		return
-	set_hudmessage(120, 220, 255, 0.02, 0.32, 0, 0.0, 1.2, 0.1, 0.3, -1)
+	set_hudmessage(120, 220, 255, 0.02, 0.32, 0, 0.0, 1.3, 0.0, 0.2, -1)
 	ShowSyncHudMsg(id, g_mates, "Your squad^n%s", text)
 }
 

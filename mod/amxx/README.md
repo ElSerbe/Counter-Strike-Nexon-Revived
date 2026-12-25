@@ -57,6 +57,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Deagles | Team Deathmatch | Only the Desert Eagle, with all the ammunition you want. |
 | Capture the Flag | Team Deathmatch | Take the other side's flag home, while yours is there. |
 | Last Stand | Team Deathmatch | Hold out together against waves that never stop getting stronger, with a boss every five. |
+| Predator | Team Deathmatch | One player hunts the others with a knife, almost invisible, faster, and with a leap (RELOAD). They win if they kill it, or hold the green circle when the rescue opens 80 seconds before the end. |
 | Hide'n'Seek | Team Deathmatch | The Terrorists hide, the Counter-Terrorists seek with knives. |
 | Match | Original, `de_*` | A round with knives for the side, and then the first to the room's win limit (13 without one). The sides change one round before that number. |
 | Retakes | Original, `de_*` | The bomb is already planted: hold the site, or take it back. |

@@ -189,7 +189,7 @@ public rounds_watch()
 			continue
 		new line[160]
 		round_look(id, line, charsmax(line))
-		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, -1)
+		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.3, 0.0, 0.2, -1)
 		if (g_roundState == R_GATHER)
 			ShowSyncHudMsg(id, g_roundBar, "Waiting for the players...")
 		else

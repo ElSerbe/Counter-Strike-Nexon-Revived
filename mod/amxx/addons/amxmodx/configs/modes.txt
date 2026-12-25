@@ -22,6 +22,7 @@ other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after e
 other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22
 other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
 other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28
+other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58
 other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37
 other_match | 0 | Match | A knife round for the side, a change of sides half way, and the first to the room's win limit. | 42 | de_*
 other_retakes | 0 | Retakes | The bomb is already planted: hold the site, or take it back. | 0 | de_*
