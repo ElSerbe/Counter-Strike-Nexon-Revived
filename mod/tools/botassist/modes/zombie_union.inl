@@ -669,8 +669,45 @@ static void UnionEndlessClock()
         Log("Zombie Union: endless rounds: the clock ran out, %d s more (no win at the time limit)", UNION_ENDLESS_ADD);
 }
 
+// Superior DNA (item 137, "Excellent Genes") in Zombie Union: 500 of health and 50 of armour more for its owner's zombie (#329: the
+// reporter's source is the CSO wiki, Light Zombie 800 -> 1300). mp.dll notes who uses it here too (player +0x216c, 0x113f78b0),
+// but the spawn (0x114d1a90) only reads the class's row. The game sets the maximum (pev +0x1dc) again at each spawn.
+static const float UNION_GENES_HEALTH = 500.0f, UNION_GENES_ARMOR = 50.0f;
+static void UnionGenes()
+{
+    static std::map<void*, float> given; // each one's maximum with the genes in it
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        auto v = Vars(e);
+        int flags = F<int>(v, EV_FLAGS);
+        if (!(flags & FL_CLIENT) || (flags & FL_FAKECLIENT))
+            return;
+        auto p = (unsigned char*)PrivateOf(e);
+        if (!p || !Readable(p, 0x2e90) || !Alive(e) || !p[0x2166] || !p[0x216c])
+        {
+            given.erase(e);
+            return;
+        }
+        float& most = F<float>(v, WB_EV_MAX_HEALTH);
+        auto it = given.find(e);
+        if ((it != given.end() && it->second == most) || most <= 1.0f)
+            return;
+        most += UNION_GENES_HEALTH;
+        F<float>(v, EV_HEALTH) += UNION_GENES_HEALTH;
+        F<float>(v, EV_ARMORVALUE) += UNION_GENES_ARMOR;
+        *(int*)(p + 0x2e8c) += (int)UNION_GENES_HEALTH;
+        given[e] = most;
+        static int told = 0;
+        if (told++ < 6)
+            Log("Zombie Union: '%s' has the genes' item: %.0f of health, %.0f of armour", String(F<int>(v, EV_NETNAME)), F<float>(v, EV_HEALTH),
+                F<float>(v, EV_ARMORVALUE));
+    });
+}
+
+static bool UnionMode(int mode);
 static void UnionWatch()
 {
+    if (UnionMode(GameMode()))
+        UnionGenes();
     UnionBuyAnywhere();
     UnionRefillWatch();
     if (GameMode() != 11)

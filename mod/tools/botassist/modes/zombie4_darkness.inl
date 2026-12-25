@@ -159,7 +159,7 @@ static std::map<void*, Z4Dead> g_z4Dead;
 // Two HE grenades for a human when the buy window closes (issue 329). Every other zombie mode does it (0x11456a80, from
 // their ClientCommand): with no other explosive in the grenade slot, one or two "weapon_hegrenade" until there are two.
 // This mode's ClientCommand (0x11461460) only knows its own commands, so the player kept what the set had: one, or none
-// with a flashbang or a smoke grenade. Once a round for each player.
+// with a flashbang or a smoke grenade. Once a round for each player. With one of those two it's a single HE beside it (issue 329).
 static const DWORD MP_WEAPON_INFO = 0x121d3d18, MP_WEAPON_TYPES = 0x122072dc;
 static int Z4Grenades(unsigned char* p) // how many HE there are to give
 {
@@ -171,18 +171,20 @@ static int Z4Grenades(unsigned char* p) // how many HE there are to give
         typedef bool(__fastcall * KindFn)(void*, void*, int, int);
         typedef int(__fastcall * AmmoFn)(void*, void*, const char*);
         auto slot = *(int**)(p + 0xff8);
+        bool other = false; // a flashbang or a smoke grenade
         unsigned char* item = slot && slot[1] ? *(unsigned char**)(p + 0xffc) : nullptr;
         for (int i = 0; item && i < 16; i++)
         {
             int id = *(int*)(item + 0xe4), kind = *(int*)(MP_WEAPON_TYPES + g_mpDelta + id * 0x2c);
             if (((KindFn)(*info)[0x18 / 4])(info, nullptr, id, kind) && kind == 1)
                 return 0;
+            other = other || id == 25 || id == 9;
             auto next = *(int**)(item + 0xd8);
             item = next && next[1] ? *(unsigned char**)(item + 0xdc) : nullptr;
         }
         int ammo = ((AmmoFn)(*info)[0x20 / 4])(info, nullptr, "HEGrenade");
         int has = ammo < 0 ? -1 : *(int*)(p + 0x1034 + ammo * 4);
-        return has == 0 ? 2 : has == 1 ? 1 : 0;
+        return has == 0 ? (other ? 1 : 2) : has == 1 && !other ? 1 : 0;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
