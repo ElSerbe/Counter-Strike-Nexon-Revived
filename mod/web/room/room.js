@@ -216,10 +216,10 @@
       $("ordercount").insertAdjacentHTML("beforeend", `<option value="${oc}">The ${oc} nearest</option>`);
     $("ordercount").value = oc;
     $("ordercount").disabled = !edit;
-    const pick = (id, v, dflt) => {
+    const pick = (id, v, dflt, unit = "%") => {
       const s = String(v ?? dflt);
       if (![...$(id).options].some(o => o.value === s))
-        $(id).insertAdjacentHTML("beforeend", `<option value="${s}">${s}%</option>`);
+        $(id).insertAdjacentHTML("beforeend", `<option value="${s}">${s}${unit}</option>`);
       $(id).value = s;
       $(id).disabled = !edit;
     };
@@ -245,6 +245,7 @@
     onOff($("botcostumes"), room.options.botCostumes !== false, edit);
     pick("bosshealth", room.options.bossHealth || 0, 0);
     onOff($("bigheads"), !!room.options.bigHeads, edit);
+    window.RoomDice.render(room, pick, onOff, edit);
     pick("economy", room.options.economy || 0, 0);
     pick("economylimit", room.options.economyLimit || 16000, 16000);
     pick("economyrewards", room.options.economyRewards || 100, 100);
@@ -378,6 +379,8 @@
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
   flag("bigheads", on => ({ options: { bigHeads: on } }));
+  flag("dicebots", on => ({ options: { diceBots: on } }));
+  window.RoomDice.wire(send, () => room.options);
   flag("botcostumes", on => ({ options: { botCostumes: on } }));
   flag("playernames", on => ({ options: { playerNames: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));

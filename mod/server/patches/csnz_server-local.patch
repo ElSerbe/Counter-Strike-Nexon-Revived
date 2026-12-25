@@ -15547,10 +15547,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..a929899
+index 0000000..fc1ee61
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1107 @@
+@@ -0,0 +1,1119 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -16029,6 +16029,8 @@ index 0000000..a929899
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
++			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
++			{ "events", o.events }, { "eventLasts", o.eventLasts }, { "eventBan", o.eventBan },
 +			{ "bigHeads", o.bigHeads }, { "economy", o.economy }, { "economyLimit", o.economyLimit }, { "economyRewards", o.economyRewards } };
 +	}
 +	void ReadOptions(RoomOptions& o, const json& j, int owner)
@@ -16071,6 +16073,16 @@ index 0000000..a929899
 +			o.bossHealth = max(10, min(300, o.bossHealth));
 +		o.botCostumes = j.value("botCostumes", o.botCostumes);
 +		o.bigHeads = j.value("bigHeads", o.bigHeads);
++		o.dice = max(0, min(2, j.value("dice", o.dice)));
++		o.diceEvery = max(10, min(600, j.value("diceEvery", o.diceEvery)));
++		o.diceLasts = max(5, min(120, j.value("diceLasts", o.diceLasts)));
++		o.diceLuck = max(0, min(2, j.value("diceLuck", o.diceLuck)));
++		o.diceBots = j.value("diceBots", o.diceBots);
++		o.diceBan = max(0, j.value("diceBan", o.diceBan));
++		o.events = j.value("events", o.events);
++		o.events = o.events < 0 ? -1 : o.events ? max(20, min(1800, o.events)) : 0;
++		o.eventLasts = max(0, min(300, j.value("eventLasts", o.eventLasts)));
++		o.eventBan = max(0, j.value("eventBan", o.eventBan));
 +		o.economy = max(0, min(16000, j.value("economy", o.economy)));
 +		o.economyLimit = max(4000, min(32000, j.value("economyLimit", o.economyLimit)));
 +		o.economyRewards = max(0, min(400, j.value("economyRewards", o.economyRewards)));
@@ -28273,10 +28285,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..423c883 100644
+index 13a4ee8..52c4371 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,96 @@ public:
+@@ -25,6 +25,105 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -28304,6 +28316,15 @@ index 13a4ee8..423c883 100644
 +	int bossHealth = 0;          // Scenario bosses: % of their health (0: the mode's own; botassist's boss_health.inl)
 +	bool botCostumes = true;     // the AI players wear accessories (bot_costumes.inl)
 +	bool bigHeads = false;       // everyone's head is huge (the game's own big head setting, CRoomSettings::sd)
++	int dice = 0;                // the dice (botassist's dice.inl): 0 off, 1 whoever writes !rtd rolls, 2 everybody's roll by themselves
++	int diceEvery = 60;          // seconds between two rolls of a player
++	int diceLasts = 20;          // seconds what comes up lasts
++	int diceLuck = 0;            // 0 good and bad, 1 only good, 2 only bad
++	bool diceBots = true;        // the AI players roll too
++	int diceBan = 0;             // what can't come up, a bit each (dice.inl's DcKind; web/room/dice.js)
++	int events = 0;              // something happens to the whole room: seconds between two events, -1 at random moments, 0 off
++	int eventLasts = 30;         // seconds each one lasts, 0: until the next one
++	int eventBan = 0;            // the ones that can't happen, a bit each (dice.inl's DcEvent)
 +	int economy = 0;             // zombie modes: weapons cost money (botassist's zombie_economy.inl), the starting money; 0: off, buying is free
 +	int economyLimit = 16000;    // the most money one can have
 +	int economyRewards = 100;    // % of the money for damage, kills, infections and rounds
@@ -28373,7 +28394,7 @@ index 13a4ee8..423c883 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +193,46 @@ public:
+@@ -103,11 +202,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

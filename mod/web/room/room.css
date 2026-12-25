@@ -65,3 +65,12 @@ main.room-main { display: block; height: auto; padding: 14px 20px 0; -webkit-col
 .gl-right .cats button:disabled { opacity: .35; cursor: default; }
 .gl-right .search { flex: 1; min-width: 80px; }
 #gdmlists { color-scheme: dark; }
+
+/* what can come up in the dice and the events: a button each, lit while it can */
+.row.wide { flex-direction: column; align-items: stretch; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { padding: 5px 10px; font: inherit; font-size: 12px; color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; text-decoration: line-through; }
+.chip.on { color: #f0f2f5; background: rgba(255, 170, 40, .16); border-color: rgba(255, 170, 40, .5); text-decoration: none; }
+.chip.on.good { background: rgba(80, 200, 120, .16); border-color: rgba(80, 200, 120, .5); }
+.chip.on.bad { background: rgba(235, 90, 80, .16); border-color: rgba(235, 90, 80, .5); }
+.chip:disabled { cursor: default; opacity: .6; }

@@ -350,6 +350,7 @@ static void OmBeforeMap()
         Log("Other modes: no plugin for this match (the room's: \"%s\", mode %d, %d bytes)", id.c_str(), JsonInt(json, "mode", -1), (int)json.size());
     static bool written = false;
     g_omPlaying = m != nullptr;
+    g_omId = m ? m->id : "";
     g_omWeapons = false;
     OmForgetGoals();
     if (!m && !written && !g_amxOn)

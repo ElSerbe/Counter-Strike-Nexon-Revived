@@ -69,6 +69,8 @@ static void GdmBrokenPath(char* path, size_t n)
 
 static void GdmLoadPool()
 {
+    if (!g_gdmAll.empty())
+        return; // (dice.inl reads it too)
     char path[MAX_PATH];
     GdmBrokenPath(path, sizeof(path));
     if (FILE* f = fopen(path, "r"))

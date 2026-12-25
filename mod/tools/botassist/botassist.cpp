@@ -3089,6 +3089,7 @@ static bool g_matchKnown = false;      // the server answered: the room's list i
 static int g_matchAdded[3];            // bots the game added in this match, by team
 static bool g_omWeapons;               // other_modes.inl: the plugin of the mode gives everybody their weapons
 static bool g_omPlaying;               // the match is of a mode made with a plugin
+static std::string g_omId;             // which one
 static DWORD g_matchAsked[3];          // when it first asked for one of that team (0: any)
 static int g_matchLevel = -1; // the level whose AI players were fetched
 
@@ -7266,6 +7267,8 @@ static void BotControlCommands()
 
 static void CmdCwList(); // custom_weapons.inl
 static void CmdCwGive();
+static void CmdDiceGive(); // dice.inl
+static void CmdEventStart();
 static void InstallConsoleCommands()
 {
     static const struct { const char* name; void (*fn)(); } cheats[] = {
@@ -7302,6 +7305,7 @@ static void InstallConsoleCommands()
         static const struct { const char* name; void (*fn)(); } ai[] = {
             { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_record", CmdAiRecord }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
+            { "dice_give", CmdDiceGive }, { "event_start", CmdEventStart }, // (dice.inl)
             { "sh_day", CmdShDay } };
         // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
         const int count = (int)(sizeof(ai) / sizeof(*ai));
@@ -7544,6 +7548,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "custom_enemies.inl" // the enemies of the mods, for the scenario modes
 #include "no_way_out.inl"     // Adamant, of Nexon's last scenario maps
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
+#include "dice.inl" // the room options for the dice and the events of the room
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_portrait.inl" // and their portrait in the match
@@ -7850,6 +7855,7 @@ static void HookedStartFrame()
         SafeBossHealthFrame(); // boss_health.inl: the rooms that set the bosses' health
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
+        SafeDcFrame(); // dice.inl: the rooms with dice or events
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
@@ -10161,6 +10167,8 @@ static bool OnPlayerCommand(void* player)
             t.erase(0, 1);
         while (!t.empty() && (t.back() == ' ' || t.back() == '"'))
             t.pop_back();
+        if (DcSaid(player, t)) // dice.inl: "!rtd"
+            return true;
         if (t == "follow" || t == "followme" || t == "regroup")
             GiveOrder(ORDER_FOLLOW, player);
         else if (t == "cover" || t == "coverme")

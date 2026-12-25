@@ -377,6 +377,8 @@ static bool SafeStudioNoFall(void* self, int bits); // studio_player.inl: the St
 static bool CpSafe(void* self); // custom_powers.inl: a mod's moment in which nothing hurts
 static bool CgOn(); // custom_guns.inl: the guns of the mods
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage);
+static bool SafeDcBlocks(void* self, void* attacker, int bits); // dice.inl: the room's dice and events
+static float SafeDcDamage(void* self, void* attacker, float damage);
 static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage);
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
 
@@ -493,6 +495,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return WbObstacleDamage(it->second, self, edx, inflictor, attacker, SafeCgObjectDamage(inflictor, attacker, damage), bits, extra, entity);
     if (SafeAotNoFall(self, bits) || SafeStudioNoFall(self, bits))
         return 0; // (not even the game's: no pain sound, no punch)
+    if (SafeDcBlocks(self, attacker, bits))
+        return 0;
     unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     // Infection can happen before HP damage is considered. Check the raw hit.
@@ -520,6 +524,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         finalDamage *= CsFactor(self);
     if (CgOn())
         finalDamage = SafeCgOnDamage(self, inflictor, attacker, finalDamage);
+    finalDamage = SafeDcDamage(self, attacker, finalDamage);
     finalDamage = SafeBdLimit(self, attacker, finalDamage);
     if (finalDamage > 0 && (finalDamage = CpShieldDamage(self, finalDamage)) <= 0)
         return 0;
