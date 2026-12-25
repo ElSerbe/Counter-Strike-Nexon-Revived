@@ -1642,6 +1642,8 @@ static void SfGbRecharge(SfPlayer& state, void* weapon, float dt)
 
 }
 
+static void GbChordFrame(void* weapon); // gun_fixes.inl
+
 static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, int pressed, float now, float dt)
 {
     if (state.crashUntil)
@@ -1701,6 +1703,7 @@ static void SfBgFrame(void* player, SfPlayer& state, void* weapon, bool active, 
     }
     else
         state.gbLandedAt = 0;
+    GbChordFrame(weapon);
     const int overflow = F<int>(w, WPN_STATE_GB);
     if ((overflow == 1 || overflow == 2) && !F<int>(w, WPN_GB_CRASH) && F<float>(w, WPN_GB_POWER_LEFT) < 0.0f)
     {

@@ -279,6 +279,17 @@ static void __fastcall HookedGbActivateBeta(void* weapon, void* edx)
     }
 }
 
+// The game looks at the two buttons only when an attack is due (its attacks and its WeaponIdle), so pressing both while the last
+// swing or shot was recovering did nothing: spamming them, Overflow-Beta hardly ever came (#326). Here it's every frame.
+static void GbChordFrame(void* weapon)
+{
+    auto w = static_cast<unsigned char*>(weapon);
+    if (!g_gbActivateBeta || F<int>(w, GB_SPECIAL_AMMO) < GB_BETA_COST || F<int>(w, GB_OVERFLOW_STATE) || F<int>(w, 0x11c) /* reloading */)
+        return;
+    if (GbHeldChordOwner(weapon))
+        HookedGbActivateBeta(weapon, nullptr);
+}
+
 static void __fastcall HookedBgPrimary(void* weapon, void* edx)
 {
     if (GbBetaConsumesInput(weapon))

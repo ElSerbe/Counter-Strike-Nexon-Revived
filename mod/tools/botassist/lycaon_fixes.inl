@@ -25,12 +25,21 @@ static bool WpOwns(const WpPlayer& s)
 {return FvValid(s.owner)&&FvValid(s.weapon)&&Alive(s.owner.edict)&&WpWeapon(s.weapon.priv)&&TmOwner(s.weapon.priv)==s.owner.edict;}
 static bool WpActive(const WpPlayer& s)
 {void* w=nullptr;if(!WpOwns(s))return false;SfActiveClass(s.owner.edict,&w);return w==s.weapon.priv;}
+// The weapon outlives its owner in the modes that give the equipment back: without this it stayed in Phantom Rush (mode 3) when
+// they died in the middle of it, and took no button any more until another one was bought (#326).
+static void WpAtRest(void* weapon,int buttons)
+{
+    auto w=(unsigned char*)weapon;
+    F<int>(w,0x218)=F<int>(w,0x21c)=0;F<unsigned char>(w,0x220)=0;F<int>(w,0x238)=-1;F<float>(w,0x14c)=3.402823466e38f;
+    F<int>(w,0x234)&=buttons;
+}
 static WpPlayer* WpState(void* w)
 {
     if(!WpWeapon(w))return nullptr;void* owner=TmOwner(w);int index=owner?SfIndex(owner):0;
     if(!owner||index<1||index>32||!Alive(owner))return nullptr;
     for(auto& s:g_wpPlayers)if(s.weapon.priv==w&&WpOwns(s))return &s;
     WpPlayer s;s.owner=FvId(owner);s.weapon=TmWeaponId(w);s.mode=F<int>((unsigned char*)w,0x218);
+    if(s.mode<0||s.mode>2){WpAtRest(w,F<int>(Vars(owner),SF_EV_BUTTON));s.mode=0;}
     g_wpPlayers.push_back(s);return &g_wpPlayers.back();
 }
 static float WpMode(void* w,int offset,float normal,float zombie,float scenario)
@@ -313,7 +322,7 @@ static void WpFrame()
     if(!g_wpPrimary)return;float now=Now();
     for(int i=1;i<=32;++i){void* owner=SfEdictOf(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(WpWeapon(w))WpState(w);}
     for(size_t i=0;i<g_wpPlayers.size();){auto& s=g_wpPlayers[i];
-        if(!WpOwns(s)){WpEndDrone(s);if(FvValid(s.owner)){s.mode=0;WpMessage(s,2,0);WpMessage(s,3,0);WpMessage(s,4,0);}g_wpPlayers.erase(g_wpPlayers.begin()+i);continue;}
+        if(!WpOwns(s)){WpEndDrone(s);if(FvValid(s.weapon)&&WpWeapon(s.weapon.priv))WpAtRest(s.weapon.priv,0);if(FvValid(s.owner)){s.mode=0;WpMessage(s,2,0);WpMessage(s,3,0);WpMessage(s,4,0);}g_wpPlayers.erase(g_wpPlayers.begin()+i);continue;}
         // Native routine controls both regeneration clocks. Its boolean says
         // whether a drone remains active; no active A/B mode regains soul energy.
         ((void(__fastcall*)(void*,void*,int))(0x11281380+g_mpDelta))(s.weapon.priv,nullptr,s.mode==1||s.mode==2);

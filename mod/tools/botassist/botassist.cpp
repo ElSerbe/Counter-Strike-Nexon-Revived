@@ -4328,6 +4328,8 @@ static bool LeavingBuyZone(void* bot)
 
 #include "zombie_economy.inl" // the room option: weapons cost money in the zombie modes
 #include "classic_economy.inl" // Original/Official modes: bots buy what their money pays
+static bool InBuyZone(void* bot);
+#include "modes/scenario_buys.inl" // the scenario modes: what the bots' money pays
 static void BombToPlayersThink(void* bot, bool newLife); // bomb_to_players.inl
 static void UpdateBuying(void* bot, BotState& st)
 {
@@ -4363,6 +4365,7 @@ static void UpdateBuying(void* bot, BotState& st)
     }
     st.wasAlive = alive;
     EcoSettle(bot);
+    ScNoSafeTime(bot);
     BombToPlayersThink(bot, st.newLife);
     if (!alive || !g_ClientCommandTrampoline)
         return;
@@ -4538,6 +4541,11 @@ static void UpdateBuying(void* bot, BotState& st)
         if (LeavingBuyZone(bot))
             st.buyAt = now;
     }
+    if (scenario && !st.buyAt && ScCanPayNow(bot, rb))
+    {
+        st.buyTries = 0;
+        st.buyAt = now;
+    }
     // One bot at a time (#220, #244: the game freezes at the start of each round). With random weapons, 26 bots bought some 78
     // different ones within 2 s, and the game loads each new one's model and sounds right there; a quarter of the stalls in
     // a log came with such a second, 0.84 s long on average. One leaving the buy zone doesn't wait.
@@ -4677,30 +4685,38 @@ static void UpdateBuying(void* bot, BotState& st)
             ZsrBotMoney(bot);
         if (st.buyTries == 1)
             st.boughtPrimary = EcoPlanPrimary(bot, st.boughtPrimary);
-        EcoBegin(bot);
-        FakeCommand(bot, "client_buy_open");
-        if (st.boughtPrimary > 0)
-            BuyAs(bot, st.boughtPrimary);
         int roomSecondary = rb ? (st.buyTries > 1 && st.noneSecondary ? -1 : pick(rb->secondary, rb->allowSecondary, true)) : 0;
         if (rb && st.buyTries == 1)
             st.noneSecondary = roomSecondary < 0;
         if (roomSecondary == 0)
             roomSecondary = AllowedFrom(cfg.pistols);
+        int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, anyMelee, false) : 0;
+        std::function<bool(int)> gunOk = gunListed, meleeOk = [](int id) { return RoomGradeOk(id); };
+        const bool buysPrimary = ScFit(bot, rb, st.buyTries == 1, st.boughtPrimary, roomSecondary, roomMelee, gunOk, meleeOk);
+        g_scBuying = true;
+        EcoBegin(bot);
+        FakeCommand(bot, "client_buy_open");
+        if (st.boughtPrimary > 0)
+            BuyAs(bot, st.boughtPrimary);
         if (roomSecondary > 0)
             BuyAs(bot, roomSecondary);
-        int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, anyMelee, false) : 0;
         if (roomMelee > 0)
             BuyAs(bot, roomMelee);
-        if (!EcoActive(bot))
+        if (!EcoActive(bot) && !ScSaving(bot))
+        {
             FakeCommand(bot, "item_28"); // kevlar + helmet (classic economy: EcoEnd, if the money pays it)
+            if (ScMoney(bot))
+                FakeCommand(bot, "hegren");
+        }
         FakeCommand(bot, "primammo");
         FakeCommand(bot, "primammo");
         FakeCommand(bot, "secammo");
         EcoEnd(bot);
         FakeCommand(bot, "client_buy_close");
         st.fireTime = 0;
+        g_scBuying = false;
         FakeCommand(bot, "slot1");
-        st.checkBuyAt = now + 0.5f;
+        st.checkBuyAt = buysPrimary ? now + 0.5f : 0;
     }
     if (st.checkBuyAt && now >= st.checkBuyAt)
     {
@@ -5350,6 +5366,8 @@ static bool OnBotCommand(void* bot)
     // fits (ZheRadio, sent past this hook)
     if (GameMode() == MODE_ZHE && (!_strnicmp(args[0], "radio", 5) || !_stricmp(args[0], "menuselect")))
         return true;
+    if (ScWaits(bot, StateFor(bot), RoomBotOf(bot, StateFor(bot)), args[0]))
+        return true; // (the scenario modes: first the weapon the player chose for it)
     if (int slot = StockBuySlot(args[0]))
     {
         // a room AI player with weapons of its own (chosen, a filter, None, or random ones with BuyAnyWeapon) doesn't

@@ -999,6 +999,16 @@ time; zombies wait for a countdown at the start and get stronger in the last 30 
   them, a new one 400 to 900 u off every 35 to 55 s. Zombies gather at their squads' rally points and fall on where the
   humans are. The room's skill applies. botassist.log: "ZWar: n humans and m zombies alive".
 
+## What the bots' money buys in the scenario modes (15, 17, 59)
+
+`modes/scenario_buys.inl` (#326, 2026-12-25). A bot's draw didn't look at the price: with a weapon over $7500 in its filter it tried four
+times and stayed with the gun the mode gives, and each try bought a random pistol first, so in the end not even a cheaper one, nor its
+melee weapon, was within reach. `ScFit` prices the draw (`EcoPrice`, what the buy menu shows) before anything is bought: a primary
+of its list that the money pays, then its melee weapon, then a pistol with what's left; nothing random while it saves for one of its own.
+`ScWaits` drops the vest and the grenade the game's own bot buys before that. botassist.log: "scenario buys: ...".
+`ScNoSafeTime` (15, 17, 33, 59): Counter-Strike's good bots run with the knife for the first 15 to 20 s of a round (CCSBot +0x37dc, IsSafe
+0x112fc8a0); in a round that begins among monsters they hit the air, or the monsters, with it.
+
 ## Gun Deathmatch (mode 22) with room bots
 
 `modes/gun_deathmatch.inl` (rules CSOGameRulesGunDeath, vtable 0x11961354). Two teams, respawns, a new weapon every few kills
