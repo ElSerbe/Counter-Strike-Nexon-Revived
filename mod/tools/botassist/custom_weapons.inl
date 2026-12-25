@@ -398,6 +398,7 @@ static bool CeConsoleList();
 static bool CeConsoleGive(const char* id);
 static bool g_ceOnly = false; // only the enemies are being read
 static bool g_clOnly = false; // only the characters, accessories and pets
+static bool g_cgOnly = false; // only the guns
 static bool ClConsoleList();
 static bool ClConsoleGive(void* you, const char* id);
 extern std::unordered_map<int, std::wstring> g_cgHudNames;
@@ -448,13 +449,14 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         return;
     }
     std::string mod = root.str("name", modName.c_str());
-    if (!g_clOnly)
+    if (!g_clOnly && !g_cgOnly)
         CeRead(root, mod);
     for (auto& s : CwStrings(root.get("alphaSprites")))
         SbAddAlpha(s);
     if (g_ceOnly)
         return;
-    ClRead(root, mod);
+    if (!g_cgOnly)
+        ClRead(root, mod);
     if (g_clOnly)
         return;
     const Jv* weapons = root.get("weapons");
@@ -505,7 +507,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
             Log("custom weapons: a weapon of %s has no id or viewModel: left out", path.c_str());
             continue;
         }
-        if (CgRead(w, d))
+        if (CgRead(w, d) || g_cgOnly)
             continue;
         if (_stricmp(d.carrier.c_str(), "knife"))
         {
@@ -586,6 +588,19 @@ static void McReadMods() // in somebody else's room: whose voice is which (mod_c
     g_cwMarks = true;
     CwLoadFolder(ModsRootDir());
     g_cwMarks = g_clOnly = false;
+}
+
+static void CgReadMods() // in somebody else's match: what the guns in the hands sound like (custom_guns_guest.inl)
+{
+    std::string bin = g_dir;
+    while (!bin.empty() && (bin.back() == '\\' || bin.back() == '/'))
+        bin.pop_back();
+    CgClear();
+    g_cgOnly = true;
+    CwLoadFolder(bin + "\\botassist_mods");
+    g_cwMarks = true;
+    CwLoadFolder(ModsRootDir());
+    g_cwMarks = g_cgOnly = false;
 }
 
 static void CeReadMods() // the map's table asks for an enemy before the mods are read (custom_enemies.inl)

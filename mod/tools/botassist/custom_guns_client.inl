@@ -6,7 +6,7 @@
 // So around HUD_PostRunCmd (0x025d9b80: from, to, usercmd, runfuncs, time, seed; all of the prediction of weapons) the
 // buttons of the attacks we play are taken off and the timers of the state it starts from are held, then both put back:
 // the server still gets the buttons as they were pressed. Only for your own match, where the server's frame says what is
-// in your hand; a guest on another PC still sees the carrier's shots of their own gun.
+// in your hand; in somebody else's match custom_guns_guest.inl does.
 // Untested in game (2026-12-20).
 static const DWORD CL_POST_RUN_CMD = 0x025d9b80;
 static const int CL_CMD_BUTTONS = 0x1e, CL_ST_WEAPON_ID = 0x1d8, CL_ST_NEXT_PRIMARY = 0x360, CL_ST_NEXT_SECONDARY = 0x364,
@@ -50,18 +50,9 @@ static void HookedClPostRunCmd(void* from, void* to, void* cmd, int runfuncs, do
         *timers[k] = was[k];
 }
 
-// each frame of the server: what this PC's player has in hand
-static void CgClientFrame(void* you)
+static bool CgHookPrediction()
 {
     static bool tried = false;
-    static int told = 0;
-    g_cgHold = 0;
-    int i = you ? CwIndex(you) : 0, d = i ? g_cgPlayers[i].def : -1;
-    if (d < 0 || d >= (int)g_cgDefs.size() || !g_cgPlayers[i].weapon)
-        return;
-    const CgDef& g = g_cgDefs[d];
-    if (CgIsThrown(g) || (!g.shot[0] && !g.shot[1] && !CgScopeBlocked(you, g)))
-        return;
     HMODULE cl = GetModuleHandleA("client.dll");
     if (!tried && cl)
     {
@@ -74,11 +65,30 @@ static void CgClientFrame(void* you)
         Log("custom guns: %s", g_clPostRunCmd ? "this PC doesn't play their carrier's shots any more"
                                               : "client.dll isn't the expected one: their carrier's shots are seen too");
     }
-    if (!g_clPostRunCmd)
+    return g_clPostRunCmd != nullptr;
+}
+
+static int CgHoldOf(const CgDef& g) // which of the carrier's buttons this PC leaves alone
+{
+    return !g.shot[0] && !g.shot[1] ? 4 : (g.shot[0] ? 1 : 0) | (g.shot[1] || g_cgCarriers[g.carrier].group != 4 ? 2 : 0); // (a sniper rifle keeps its scope)
+}
+
+// each frame of the server: what this PC's player has in hand
+static void CgClientFrame(void* you)
+{
+    static int told = 0;
+    g_cgHold = 0;
+    int i = you ? CwIndex(you) : 0, d = i ? g_cgPlayers[i].def : -1;
+    if (d < 0 || d >= (int)g_cgDefs.size() || !g_cgPlayers[i].weapon)
+        return;
+    const CgDef& g = g_cgDefs[d];
+    if (CgIsThrown(g) || (!g.shot[0] && !g.shot[1] && !CgScopeBlocked(you, g)))
+        return;
+    if (!CgHookPrediction())
         return;
     g_cgHoldId = *(int*)((unsigned char*)g_cgPlayers[i].weapon + CG_WPN_ID);
     g_cgHoldAt = GetTickCount();
-    g_cgHold = !g.shot[0] && !g.shot[1] ? 4 : (g.shot[0] ? 1 : 0) | (g.shot[1] || g_cgCarriers[g.carrier].group != 4 ? 2 : 0); // (a sniper rifle keeps its scope)
+    g_cgHold = CgHoldOf(g);
     if (told++ < 1)
         Log("custom guns: the %s in hand: held on this PC (%d, weapon %d)", g.base.name.c_str(), g_cgHold, g_cgHoldId);
 }

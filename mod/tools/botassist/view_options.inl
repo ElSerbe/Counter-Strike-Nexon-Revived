@@ -148,6 +148,7 @@ static DWORD g_vcAimAt = 0;             // when (0: the camera turned all of it)
 static bool g_vcDrawn = false;
 
 static void SafeMpHudFrame();
+static void SafeCgGuestFrame();
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 #include "crosshair_spread.inl"
 
@@ -190,6 +191,7 @@ static void HookedVcCalcView(float* ref)
 {
     FrameRateTick();
     SafeMpHudFrame(); // mod_pictures.inl
+    SafeCgGuestFrame(); // custom_guns_guest.inl
     g_vcCalcView(ref);
     VcTurnCamera(ref);
     VsView(ref);

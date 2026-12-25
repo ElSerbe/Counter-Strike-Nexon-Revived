@@ -1274,13 +1274,14 @@ static const DWORD CG_HW_EVENT_API = 0x2e10698 - HW_BASE, CG_HW_PLAYSOUND = 0x23
 typedef void (*CgPlayFn)(int ent, float* origin, int channel, const char* sample, float volume, float attn, int flags, int pitch);
 static CgPlayFn g_cgPlay;
 
+static int CgHeldBy(int ent); // custom_guns_guest.inl: the gun somebody has in hand, hosting or not (-1: none of these)
 static const char* CgShotSound(int ent, const char* sample)
 {
-    if (ent < 1 || ent > 64 || g_cgPlayers[ent].def < 0 || !sample || strncmp(sample, "weapons/", 8))
+    if (ent < 1 || ent > 64 || !sample || strncmp(sample, "weapons/", 8))
         return sample;
-    int d = g_cgPlayers[ent].def;
+    int d = CgHeldBy(ent);
     size_t n = strlen(sample);
-    if (d >= (int)g_cgDefs.size() || n < 13 || n > 60)
+    if (d < 0 || d >= (int)g_cgDefs.size() || n < 13 || n > 60)
         return sample;
     const CgDef& g = g_cgDefs[d];
     std::string name = " " + std::string(sample + 8, n - 12) + " "; // without ".wav"
