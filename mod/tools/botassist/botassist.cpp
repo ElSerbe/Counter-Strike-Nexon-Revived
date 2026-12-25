@@ -11462,9 +11462,11 @@ static DWORD WINAPI Watcher(LPVOID)
             OmHookWindow(); // other_modes.inl
         }
         HMODULE mp = GetModuleHandleA("mp.dll");
-        if (g_amxBusy)
-            mp = NULL; // (amxx.inl: Metamod is putting itself between the engine and the game)
-        if (mp && mp != hooked)
+        // amxx.inl: Metamod is putting itself between the engine and the game. Hands off meanwhile, but what is hooked still is: taking
+        // it for a new game DLL put every hook in twice, each calling itself through Metamod until the stack was full (loading it
+        // between two matches, on a disk slow enough for this loop to see it)
+        bool busy = g_amxBusy != 0;
+        if (mp && mp != hooked && !busy)
         {
             g_edictToVars = -1;
             g_edictToPrivate = -1;
@@ -11477,7 +11479,7 @@ static DWORD WINAPI Watcher(LPVOID)
         }
         else if (!mp)
             hooked = NULL;
-        if (mp && mp == hooked)
+        if (mp && mp == hooked && !busy)
         {
             // Bin\mapstart.cfg each time a map's navigation is loaded (ai_debug.inl), a few seconds in
             static int cfgLevel = -1;
