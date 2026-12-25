@@ -27,11 +27,11 @@ namespace CsnzLauncher
         public const string Extension = ".csnzmod";
         // what a mod may hold: nothing Windows can run, no configuration of the game
         static readonly HashSet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv", StudioExt };
+        { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".seq", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv", StudioExt };
         // the folders of the game a mod may add to, and what each takes into the archive
         static readonly Dictionary<string, string[]> Roots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
-            { "maps", new[] { ".bsp", ".nav", ".txt", ".csv" } }, { "models", new[] { ".mdl" } }, { "sound", new[] { ".wav", ".mp3" } },
+            { "maps", new[] { ".bsp", ".nav", ".txt", ".csv" } }, { "models", new[] { ".mdl", ".seq" } }, { "sound", new[] { ".wav", ".mp3" } },
             { "sprites", new[] { ".spr", ".txt" } }, { "gfx", new[] { ".tga", ".bmp" } }, { "overviews", new[] { ".bmp", ".tga", ".txt" } },
         };
 

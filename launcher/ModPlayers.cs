@@ -26,7 +26,10 @@ namespace CsnzLauncher
         static void Players(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
         {
             var all = items.Where(i => i.Kind == "character" && i.Player.Length > 0).ToList();
-            if (all.Count == 0)
+            // the game's own characters that a mod changes for another model
+            var others = files.Keys.Select(f => Regex.Match(f, @"^models/player/([^/]+)/\1\d*\.(mdl|seq)$")).Where(m => m.Success).Select(m => m.Groups[1].Value)
+                .Where(n => !all.Any(i => i.Player.Equals("models/player/" + n + "/" + n + ".mdl", StringComparison.OrdinalIgnoreCase))).Distinct().ToList();
+            if (all.Count == 0 && others.Count == 0)
                 return;
             var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string Base(ItemInfo i) => rows[i.Base][2].ToLowerInvariant();
@@ -46,6 +49,21 @@ namespace CsnzLauncher
                     CsoModel.Plain(b);
                 return b;
             }
+            byte[] Games(string name) // the game's, whatever the mods bring
+            {
+                var path = Path.Combine(temp, name);
+                var b = File.Exists(path) ? File.ReadAllBytes(path) : null;
+                if (b != null && name.EndsWith(".mdl"))
+                    CsoModel.Plain(b);
+                return b;
+            }
+            List<byte[]> Seqs(string stem, Func<string, byte[]> read)
+            {
+                var l = new List<byte[]>();
+                for (int k = 1; read(stem + k + ".seq") is byte[] seq; k++)
+                    l.Add(seq);
+                return l;
+            }
             void Put(string name, byte[] bytes) => files[name.ToLowerInvariant()] = new Item { Name = name.ToLowerInvariant(), Bytes = bytes };
             try
             {
@@ -58,6 +76,12 @@ namespace CsnzLauncher
                         for (int k = 1; k <= 30; k++)
                             ask.Add(stem + k + ".seq");
                     }
+                foreach (var n in others)
+                {
+                    ask.Add(InMatch(n) + ".mdl");
+                    for (int k = 1; k <= 30; k++)
+                        ask.Add(InMatch(n) + k + ".seq");
+                }
                 StudioSamples.Extract(game, temp, ask.Where(n => Regex.IsMatch(n, @"^[ -~]{1,120}$")));
 
                 var table = NewContent.Table(game, PosesTable);
@@ -93,16 +117,22 @@ namespace CsnzLauncher
                         log("Mod " + i.Mod.Name + ": the inventory can't show " + i.Id + " (" + ex.Message + ").");
                     }
                     var stem = i.Player.Substring(0, i.Player.Length - 4);
-                    if (!ours || files.ContainsKey(stem + "1.seq"))
+                    if (!ours)
                         continue;
                     try
                     {
-                        var like = Model(InMatch(Base(i)) + ".mdl");
-                        var seqs = new List<byte[]>();
-                        for (int k = 1; Read(InMatch(Base(i)) + k + ".seq") is byte[] seq; k++)
-                            seqs.Add(seq);
+                        var like = Games(InMatch(Base(i)) + ".mdl"); // (not another mod's in its place)
+                        var seqs = Seqs(InMatch(Base(i)), Games);
                         if (like == null || seqs.Count == 0)
                             continue;
+                        if (files.ContainsKey(stem + "1.seq"))
+                        {
+                            // its own: good if they are this game's poses in its order, as the server asks for them by number. Those of
+                            // another version of the game have more or fewer, and all the ones after stand for something else (#330)
+                            if (PlayerBody.PoseNames(Seqs(stem, Read)).SequenceEqual(PlayerBody.PoseNames(seqs)))
+                                continue;
+                            log("Mod " + i.Mod.Name + ": the .seq files of " + i.Id + " are from another version of the game, with other poses; made again from this one's.");
+                        }
                         var made = PlayerBody.Poses(body, like, seqs); // (it changes the model too: how far its bones can turn)
                         Put(i.Player, body);
                         for (int k = 0; k < made.Count; k++)
@@ -111,6 +141,30 @@ namespace CsnzLauncher
                     catch (Exception ex)
                     {
                         log("Mod " + i.Mod.Name + ": " + i.Id + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
+                    }
+                }
+                foreach (var n in others)
+                {
+                    string stem = InMatch(n), who = files.Where(f => f.Key.StartsWith(stem, StringComparison.OrdinalIgnoreCase)).Select(f => Path.GetFileName(f.Key)).FirstOrDefault();
+                    try
+                    {
+                        byte[] body = Model(stem + ".mdl"), like = Games(stem + ".mdl");
+                        var seqs = Seqs(stem, Games);
+                        if (body == null || like == null || seqs.Count == 0)
+                            continue;
+                        bool brings = files.Keys.Any(f => f.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && f.EndsWith(".seq", StringComparison.OrdinalIgnoreCase));
+                        if (brings ? PlayerBody.PoseNames(Seqs(stem, Read)).SequenceEqual(PlayerBody.PoseNames(seqs))
+                            : PlayerBody.SameBones(body, like)) // (the game's own .seq files fit it as they are)
+                            continue;
+                        var made = PlayerBody.Poses(body, like, seqs);
+                        Put(stem + ".mdl", body);
+                        for (int k = 0; k < made.Count; k++)
+                            Put(stem + (k + 1) + ".seq", made[k]);
+                        log("Mods: " + who + " takes the place of the game's " + n + (brings ? ", with the .seq files of another version of the game" : ", on other bones") + ": the poses for this game's weapons were made again for it.");
+                    }
+                    catch (Exception ex)
+                    {
+                        log("Mods: " + who + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
                     }
                 }
                 if (more.Length > 0 && table != null)
@@ -352,6 +406,31 @@ namespace CsnzLauncher
             }
 
             static double Round(double a) { a %= 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; }
+
+            // the names of the poses in a character's .seq files, in order
+            public static List<string> PoseNames(List<byte[]> seqs)
+            {
+                var names = new List<string>();
+                foreach (var s in seqs)
+                {
+                    int count = s.Length < 8 ? -1 : I(s, 0), rows = count < 0 ? 0 : I(s, 4);
+                    if (count < 0 || count > 1000 || rows < 8 || rows + 176L * count > s.Length)
+                        return new List<string> { "?" };
+                    for (int q = 0; q < count; q++)
+                        names.Add(Text(s, rows + 176 * q, 32));
+                }
+                return names;
+            }
+
+            // the game's .seq files fit both: they go by the bones' numbers, and tell each turn from how the bone stands, in steps of its scale
+            public static bool SameBones(byte[] a, byte[] b)
+            {
+                Check(a);
+                Check(b);
+                List<Bone> A = Bones(a), B = Bones(b);
+                return A.Count == B.Count && A.Zip(B, (x, y) => x.Name.Equals(y.Name, StringComparison.OrdinalIgnoreCase) && x.Parent == y.Parent
+                    && Enumerable.Range(3, 3).All(k => Math.Abs(x.Value[k] - y.Value[k]) < 0.01 && Math.Abs(x.Scale[k] - y.Scale[k]) <= 0.01 * Math.Abs(y.Scale[k]))).All(x => x);
+            }
 
             // the poses of "seqs" (made for "like") for the bones of "model", whose reach grows when one needs it
             public static List<byte[]> Poses(byte[] model, byte[] like, List<byte[]> seqs)
