@@ -108,7 +108,17 @@ static void PhChoose(unsigned char* module, int n)
 }
 
 static const char* PhName(void* e) { return String(F<int>(Vars(e), EV_NETNAME)); }
-static V3 PhPropCenter(void* hider) { return Origin(hider) + V3{ 0, 0, 18 }; }
+
+// Where a hider's prop is. In the free camera (state 3) the player is the camera and flies about, while the prop stays where it was
+// fixed: seekers that went by the player shot at the camera (#332). The last place before it is kept, every frame.
+static std::unordered_map<void*, V3> g_phStands;
+static V3 PhStand(void* hider)
+{
+    unsigned char* m = PhModule(hider, 4);
+    auto it = g_phStands.find(hider);
+    return m && *(int*)(m + PH_STATE) == 3 && it != g_phStands.end() ? it->second : Origin(hider);
+}
+static V3 PhPropCenter(void* hider) { return PhStand(hider) + V3{ 0, 0, 18 }; }
 
 template <class Fn> static void PhForPlayers(Fn fn)
 {
@@ -165,8 +175,14 @@ static void PhFrame()
         g_phLevel = g_nav.level;
         g_phBots.clear();
         g_phVisited.clear();
+        g_phStands.clear();
         g_phPhase = 0;
     }
+    PhForPlayers([](void* e) {
+        unsigned char* m = PhModule(e, 4);
+        if (m && *(int*)(m + PH_STATE) != 3)
+            g_phStands[e] = Origin(e);
+    });
     int phase = PhReadPhase();
     float now = Now();
     if (phase != g_phPhase)
@@ -568,8 +584,8 @@ static void PhTellHit(void* hider)
 {
     for (auto& kv : g_phBots)
     {
-        if (kv.second.role != 5 || !Alive(kv.first) || Len(Origin(kv.first) - Origin(hider)) > 1500.0f ||
-            !PhInView(kv.first, Origin(hider), PH_CONE) || !PhLine(kv.first, hider))
+        if (kv.second.role != 5 || !Alive(kv.first) || Len(Origin(kv.first) - PhStand(hider)) > 1500.0f ||
+            !PhInView(kv.first, PhStand(hider), PH_CONE) || !PhLine(kv.first, hider))
             continue;
         PhLook& l = kv.second.looks[hider];
         l.sure = true;
