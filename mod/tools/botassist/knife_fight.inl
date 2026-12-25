@@ -19,7 +19,7 @@ static int g_kfLevel = -1;
 
 static bool KfEnemy(void* bot, void* e, bool ffa)
 {
-    if (e == bot || !Alive(e))
+    if (e == bot || !Alive(e) || OmSpares(bot, e)) // (other_goals.inl: a race, a prisoner...)
         return false;
     int t = TeamOf(e);
     return (t == 1 || t == 2) && (ffa || t != TeamOf(bot));

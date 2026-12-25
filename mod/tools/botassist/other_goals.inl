@@ -7,6 +7,11 @@
 //                then do as they like, 1: and stay in it, watching the ways in, 2: like 0, but outside it hurts: they
 //                go in even while they fight
 //   csnz_goal_t, csnz_goal_ct  the same for one side only, instead of csnz_goal
+//   csnz_goals   the same for one bot each, instead of all those: "number x y z radius kind;number ...". Kind 3: it goes there and
+//                stays, without fighting and without looking for a better place
+//   csnz_peace   "a b", two numbers with a bit for each player (1 for the first): a, those no AI player attacks; b, the AI players
+//                who attack nobody
+//   csnz_places  "?hide": up to 24 corners out of the way, far from both sides' spawns
 struct OmGoal
 {
     V3 at{};
@@ -16,6 +21,8 @@ struct OmGoal
     std::string text;
 };
 static OmGoal g_omGoals[3]; // everybody's, the Terrorists', the Counter-Terrorists'
+static OmGoal g_omOwn[33];  // one player's
+static unsigned g_omPeace[2]; // nobody attacks them, they attack nobody
 struct OmBot
 {
     V3 spot{};
@@ -65,7 +72,7 @@ static std::vector<float> OmFar(const std::vector<V3>& from)
 }
 
 static int g_omPlacesTold = -1;
-static std::string OmPlaces()
+static std::string OmPlaces(bool hide)
 {
     LoadNav();
     if (!g_nav.ok || g_nav.areas.empty())
@@ -113,7 +120,9 @@ static std::string OmPlaces()
     for (size_t i = 0; i < n; i++)
     {
         const NavArea& a = g_nav.areas[i];
-        if (t[i] > 1e29f || ct[i] > 1e29f || (a.attr & NAV_CROUCH) || NavAreaHurts((int)i) || a.hi[0] - a.lo[0] < 48.0f || a.hi[1] - a.lo[1] < 48.0f)
+        if (t[i] > 1e29f || ct[i] > 1e29f || NavAreaHurts((int)i))
+            continue;
+        if (!hide && ((a.attr & NAV_CROUCH) || a.hi[0] - a.lo[0] < 48.0f || a.hi[1] - a.lo[1] < 48.0f))
             continue;
         float room = 0; // the floor around it
         AreasNear(a.center, 220.0f, [&](int k) {
@@ -124,6 +133,12 @@ static std::string OmPlaces()
                 room += x * y;
         });
         room /= 440.0f * 440.0f;
+        if (hide)
+        {
+            float gone = min(min(t[i], ct[i]) / 1500.0f, 1.0f); // (not the first thing whoever looks for them sees)
+            all.push_back({ V3{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f }, gone - room * 1.5f + Rnd() * 0.5f });
+            continue;
+        }
         if (room < 0.3f)
             continue;
         float sum = max(t[i] + ct[i], 1.0f), even = fabsf(t[i] - ct[i]) / sum;
@@ -132,13 +147,14 @@ static std::string OmPlaces()
     }
     std::sort(all.begin(), all.end(), [](const Place& a, const Place& b) { return a.score > b.score; });
     std::vector<V3> chosen;
-    for (float apart : { 900.0f, 600.0f, 350.0f })
+    size_t want = hide ? 24 : 8;
+    for (float apart : { hide ? 700.0f : 900.0f, hide ? 400.0f : 600.0f, hide ? 200.0f : 350.0f })
         for (auto& p : all)
         {
             bool near_ = false;
             for (V3 c : chosen)
                 near_ = near_ || Len(c - p.at) < apart;
-            if (!near_ && chosen.size() < 8 && (chosen.empty() || p.score > all[0].score - 1.2f))
+            if (!near_ && chosen.size() < want && (chosen.empty() || p.score > all[0].score - 1.2f))
                 chosen.push_back(p.at);
         }
     std::string out;
@@ -150,6 +166,61 @@ static std::string OmPlaces()
     }
     Log("Other modes: %d places on %s: %s", (int)chosen.size(), g_nav.map.c_str(), out.c_str());
     return out.empty() ? "none" : out;
+}
+
+// Whether a bot sees somebody (CCSBot::IsVisible, thiscall, the player, whether only ahead, 0, which parts): the game's AI asks it
+// of everybody of the other side, and whoever it doesn't see it doesn't attack
+static const DWORD MP_BOT_SEES = 0x11311ff0;
+typedef bool(__fastcall* OmSeesFn)(unsigned char* me, void*, unsigned char* other, int ahead, int, unsigned char* parts);
+static OmSeesFn g_omSees;
+
+static bool OmInPeace(unsigned char* player, int list)
+{
+    void* v = g_omPeace[list] ? *(void**)(player + 8) : nullptr; // (its entvars: pContainingEntity)
+    void* e = v ? *(void**)((unsigned char*)v + 0x238) : nullptr;
+    int i = e ? g_IndexOfEdict(e) : 0;
+    return i >= 1 && i <= 32 && (g_omPeace[list] >> (i - 1) & 1);
+}
+
+// what the mode says of a bot and somebody else, for our own fights
+static bool OmSpares(void* bot, void* other)
+{
+    if (!g_omPlaying || !(g_omPeace[0] | g_omPeace[1]))
+        return false;
+    int me = g_IndexOfEdict(bot), it = g_IndexOfEdict(other);
+    return (me >= 1 && me <= 32 && (g_omPeace[1] >> (me - 1) & 1)) || (it >= 1 && it <= 32 && (g_omPeace[0] >> (it - 1) & 1));
+}
+
+static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* other, int ahead, int x, unsigned char* parts)
+{
+    if (g_omPlaying && (g_omPeace[0] | g_omPeace[1]) && me && other && (OmInPeace(other, 0) || OmInPeace(me, 1)))
+    {
+        if (parts)
+            *parts = 0;
+        return false;
+    }
+    return g_omSees(me, nullptr, other, ahead, x, parts);
+}
+
+static void OmHookSight()
+{
+    static bool tried = false;
+    if (tried)
+        return;
+    tried = true;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec };
+    unsigned char* fn = (unsigned char*)(MP_BOT_SEES + g_mpDelta);
+    int n = 0;
+    for (DWORD vt : MP_BOT_VTABLES)
+    {
+        void** slot = (void**)(vt + g_mpDelta) + 0x2cc / 4;
+        if (!Readable(slot, 4) || *slot != (void*)fn || !Readable(fn, 3) || memcmp(fn, code, 3))
+            continue;
+        g_omSees = (OmSeesFn)fn;
+        PatchSlot(slot, (void*)HookedOmSees);
+        n++;
+    }
+    Log("Other modes: who the AI players leave alone (%d bot classes hooked)", n);
 }
 
 // the plugin's variables, some times a second (OmFrame)
@@ -175,14 +246,53 @@ static void OmReadGoals()
         g.at = at, g.radius = radius, g.kind = kind;
     }
     const char* places = g_CVarGetString("csnz_places");
-    if (places && !strcmp(places, "?"))
-        SetCvar("csnz_places", OmPlaces().c_str());
+    if (places && (!strcmp(places, "?") || !strcmp(places, "?hide")))
+        SetCvar("csnz_places", OmPlaces(places[1] != 0).c_str());
+
+    static std::string last;
+    const char* v = g_CVarGetString("csnz_goals");
+    if (last != (v ? v : ""))
+    {
+        last = v ? v : "";
+        bool has[33] = {};
+        for (const char* s = last.c_str(); *s;)
+        {
+            V3 at{};
+            float radius = 0;
+            int id = 0, kind = 0;
+            if (sscanf_s(s, "%d %f %f %f %f %d", &id, &at.x, &at.y, &at.z, &radius, &kind) == 6 && id >= 1 && id <= 32 && radius >= 1.0f)
+            {
+                OmGoal& g = g_omOwn[id];
+                if (g.radius <= 0 || g.kind != kind || Len(at - g.at) > 32.0f)
+                    g.number = ++number;
+                g.at = at, g.radius = radius, g.kind = kind;
+                has[id] = true;
+            }
+            s = strchr(s, ';');
+            if (!s)
+                break;
+            s++;
+        }
+        for (int i = 1; i <= 32; i++)
+            if (!has[i])
+                g_omOwn[i].radius = 0;
+    }
+    v = g_CVarGetString("csnz_peace");
+    unsigned a = 0, b = 0;
+    if (v && *v)
+        sscanf_s(v, "%u %u", &a, &b);
+    g_omPeace[0] = a, g_omPeace[1] = b;
+    if (a || b)
+        OmHookSight();
 }
 
 static void OmForgetGoals()
 {
     for (auto& g : g_omGoals)
         g = OmGoal();
+    for (auto& g : g_omOwn)
+        g = OmGoal();
+    g_omPeace[0] = g_omPeace[1] = 0;
     g_omBots.clear();
 }
 
@@ -211,7 +321,10 @@ static bool OrderWalk(void* bot, BotState& st, V3 goal, float arrive, float view
 static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
     int team = TeamOf(bot);
-    const OmGoal& g = (team == 1 || team == 2) && g_omGoals[team].radius > 0 ? g_omGoals[team] : g_omGoals[0];
+    int id = g_IndexOfEdict(bot);
+    const OmGoal& g = id >= 1 && id <= 32 && g_omOwn[id].radius > 0 ? g_omOwn[id]
+                      : (team == 1 || team == 2) && g_omGoals[team].radius > 0 ? g_omGoals[team]
+                                                                              : g_omGoals[0];
     if (g.radius <= 0 || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT))
         return false;
     unsigned char* p = (unsigned char*)PrivateOf(bot);
@@ -227,27 +340,29 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
         dt = 0.016f;
         b.number = g.number;
         b.going = true;
-        b.spot = OmSpot(g);
+        b.spot = g.kind == 3 ? g.at : OmSpot(g);
+        b.duck = false;
         b.spotUntil = now + 8.0f + Rnd() * 8.0f;
     }
     b.frameAt = now;
     float away = Len2D(me - g.at);
-    bool inside = away < g.radius && (g.kind != 1 || fabsf(me.z - g.at.z) < 100.0f);
+    bool stays = g.kind == 1 || g.kind == 3;
+    bool inside = away < g.radius && (!stays || fabsf(me.z - g.at.z) < 100.0f);
     bool ladder = F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY || st.climbing || now < st.ladderWaitUntil || now < st.exitHoldUntil ||
                   now < st.climbDismountUntil;
     if (!inside)
         b.going = true;
-    else if (b.going && away < g.radius * 0.6f && g.kind != 1)
+    else if (b.going && away < g.radius * 0.6f && !stays)
         b.going = false;
-    bool fights = p[WT_ATTACKING] && p[WT_ENEMY_SEEN];
+    bool fights = p[WT_ATTACKING] && p[WT_ENEMY_SEEN] && g.kind != 3;
     if (fights && !ladder && (inside || g.kind != 2))
     {
         b.viewYaw = yaw;
         return false; // the game's AI fights
     }
-    if (!b.going && !ladder && g.kind != 1)
+    if (!b.going && !ladder && !stays)
         return false; // in it: as it likes
-    if (now >= b.spotUntil && inside)
+    if (now >= b.spotUntil && inside && g.kind != 3)
     {
         b.spotUntil = now + 6.0f + Rnd() * 8.0f;
         b.spot = OmSpot(g);

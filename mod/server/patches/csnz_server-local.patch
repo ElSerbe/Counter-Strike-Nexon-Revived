@@ -12836,17 +12836,19 @@ index 0000000..01eaae6
 +}
 diff --git a/src/manager/othermodes.cpp b/src/manager/othermodes.cpp
 new file mode 100644
-index 0000000..c9abcb2
+index 0000000..55d8905
 --- /dev/null
 +++ b/src/manager/othermodes.cpp
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,154 @@
 +#include "othermodes.h"
 +#include "packetmanager.h"
 +#include "room/room.h"
 +#include "interface/iuser.h"
 +#include "common/logger.h"
 +
++#include <iterator>
 +#include <map>
++#include <sstream>
 +
 +using namespace std;
 +using json = nlohmann::json;
@@ -12872,6 +12874,46 @@ index 0000000..c9abcb2
 +			if ((unsigned char)c < ' ' || c == '<' || c == '>')
 +				c = ' ';
 +		return s.size() > most ? s.substr(0, most) : s;
++	}
++
++	// "surf_*": how the names of a mode's maps are ("*": any letters)
++	bool Fits(const char* name, const char* like)
++	{
++		for (; *like && *like != '*'; name++, like++)
++			if (tolower((unsigned char)*name) != tolower((unsigned char)*like))
++				return false;
++		if (!*like)
++			return !*name;
++		for (;; name++)
++			if (Fits(name, like + 1))
++				return true;
++			else if (!*name)
++				return false;
++	}
++
++	// the maps in this server's list with the names a mode asks for, by their numbers
++	json MapsOf(const string& patterns)
++	{
++		json ids = json::array();
++		vector<string> names = g_pMapListTable->GetColumnNames();
++		size_t file = 0;
++		while (file < names.size() && names[file].find("map_filename") == string::npos) // (the header's names keep a space)
++			file++;
++		if (file == names.size())
++			return ids;
++		istringstream in(patterns);
++		vector<string> likes((istream_iterator<string>(in)), istream_iterator<string>());
++		for (auto& id : g_pMapListTable->GetRowNames())
++		{
++			string name = g_pMapListTable->GetCell<string>(file, id);
++			for (auto& like : likes)
++				if (Fits(name.c_str(), like.c_str()))
++				{
++					ids.push_back(atoi(id.c_str()));
++					break;
++				}
++		}
++		return ids;
 +	}
 +}
 +
@@ -12911,14 +12953,22 @@ index 0000000..c9abcb2
 +				if (id.empty() || Find(id) || g_Modes.size() >= kModes || !m.contains("mode") || !m["mode"].is_number_integer())
 +					continue;
 +				string name = Text(m, "name", 40);
-+				g_Modes.push_back({ { "id", id }, { "name", name.empty() ? id : name }, { "help", Text(m, "help", 200) }, { "mode", m["mode"] } });
++				g_Modes.push_back({ { "id", id }, { "name", name.empty() ? id : name }, { "help", Text(m, "help", 200) }, { "mode", m["mode"] }, { "maps", Text(m, "maps", 200) } });
 +			}
 +			Logger().Info("Other modes: %d in this game's list\n", (int)g_Modes.size());
 +		}
 +		if (j.contains("pick") && j["pick"].is_string())
 +			g_Picked[user->GetID()] = CleanId(j["pick"].get<string>());
 +	}
-+	return { { "modes", g_Modes } };
++	json maps = json::object(); // (which maps a mode is for: botassist shows only those in the window of maps)
++	for (auto& m : g_Modes)
++		if (!m["maps"].get<string>().empty())
++			maps[m["id"].get<string>()] = MapsOf(m["maps"]);
++	// "now": what was chosen and no room has yet, or what the player's room plays
++	auto picked = g_Picked.find(user->GetID());
++	CRoom* room = static_cast<CRoom*>(user->GetCurrentRoom());
++	string now = picked != g_Picked.end() ? picked->second : room ? room->GetOptions().plugin : "";
++	return { { "modes", g_Modes }, { "maps", maps }, { "now", now } };
 +}
 +
 +void OtherModes::OnRoom(CRoom* room, IUser* host, bool created)

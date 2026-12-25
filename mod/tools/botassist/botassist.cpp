@@ -28,6 +28,7 @@
 #include <map>
 #include <memory>
 #include <array>
+#include <mutex>
 #include <set>
 #include <unordered_map>
 #include <queue>
@@ -9763,7 +9764,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         ang[2] = 0;
                     }
                 }
-                if (!scenario && g_omPlaying && (GameMode() == 1 || GameMode() == 2)) // other_goals.inl: where the plugin's match is
+                if (!scenario && g_omPlaying && GameMode() <= 2) // other_goals.inl: where the plugin's match is
                 {
                     float y = aim[1], p = aim[0], f = fwd, sd = side;
                     unsigned short bt = buttons;
@@ -9779,7 +9780,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     }
                 }
                 bool held = !scenario && !OmDriven(fakeclient) && HintThink(fakeclient, st), knives = false; // nav_hints.inl: it holds a place of the player's
-                if (!scenario && KnifeFight(fakeclient, st, aim, fwd, side, buttons)) // knife_fight.inl
+                if (!scenario && !OmDriven(fakeclient) && KnifeFight(fakeclient, st, aim, fwd, side, buttons)) // knife_fight.inl
                 {
                     st.driven = true;
                     st.pvpControl = true; // (HoldFire keeps off the trigger)
@@ -10800,6 +10801,7 @@ static void ModeScrollApply(int top)
 }
 
 #include "other_modes.inl"
+#include "other_maps.inl"
 
 static void ModeTurnPage(int view)
 {

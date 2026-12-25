@@ -1,7 +1,8 @@
 // The "Other" section of the mode list: modes made by a server plugin (AMX Mod X, mod/amxx) over one of the game's own modes.
 // Which there are is in Bin\cstrike\addons\amxmodx\configs\modes.txt, a line each, so anybody can add theirs:
-//     <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture>
-// (the picture is that of another of the game's modes, by its number: it can be left out)
+//     <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps>
+// (the picture is that of another of the game's modes, by its number; the maps, how the names of those it's for are: "surf_*",
+// "jail_* jb_*". Both can be left out)
 //
 // The create-room window's grid gets one more tile, "Other", at the end. It turns the page: the plugins' modes, and the way
 // back. Choosing one sets the game's mode under it and tells the server (POST /api/othermodes), which keeps it as an option of the
@@ -12,6 +13,7 @@ struct OtherMode
 {
     std::string id, name, help;
     int mode, picture;
+    std::string maps;
 };
 static std::vector<OtherMode> g_otherModes; // read once, before the threads that use it start
 static const int OTHER_TILE = 900, OTHER_BACK = 901, OTHER_FIRST = 902; // the tiles' numbers in the window (the game's modes are below)
@@ -54,11 +56,11 @@ static void OmReadFile(const std::string& file)
     {
         if (!line.compare(0, 3, "\xef\xbb\xbf"))
             line.erase(0, 3);
-        std::string part[5];
+        std::string part[6];
         size_t from = 0;
-        for (int i = 0; i < 5 && from != std::string::npos; i++)
+        for (int i = 0; i < 6 && from != std::string::npos; i++)
         {
-            size_t bar = i < 4 ? line.find('|', from) : std::string::npos;
+            size_t bar = i < 5 ? line.find('|', from) : std::string::npos;
             part[i] = OmTrim(line.substr(from, bar == std::string::npos ? std::string::npos : bar - from));
             from = bar == std::string::npos ? bar : bar + 1;
         }
@@ -72,7 +74,7 @@ static void OmReadFile(const std::string& file)
             Log("Other modes: \"%s\" left out (%s)", part[2].c_str(), plain ? "its plugin isn't in the plugins folder" : "its plugin's name can only have letters, digits and _");
             continue;
         }
-        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()) });
+        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()), part[5] });
     }
 }
 
@@ -106,15 +108,21 @@ static std::string OmJson(const std::string& s)
     return out + "\"";
 }
 
+static void OmTakeMaps(const std::string& reply); // other_maps.inl
+static void OmShowMaps(int mode, int which);
+
 // the list, and what was clicked if anything was
 static bool OmTell(const std::string* pick)
 {
     std::string body = "{\"modes\":[", reply;
     for (size_t i = 0; i < g_otherModes.size(); i++)
         body += (i ? ",{\"id\":" : "{\"id\":") + OmJson(g_otherModes[i].id) + ",\"name\":" + OmJson(g_otherModes[i].name) + ",\"help\":" +
-                OmJson(g_otherModes[i].help) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
+                OmJson(g_otherModes[i].help) + ",\"maps\":" + OmJson(g_otherModes[i].maps) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
     body += "]" + (pick ? ",\"pick\":" + OmJson(*pick) : std::string()) + "}";
-    return HttpPost(L"/api/othermodes", body.c_str(), &reply) && reply.find("\"modes\"") != std::string::npos;
+    if (!HttpPost(L"/api/othermodes", body.c_str(), &reply) || reply.find("\"modes\"") == std::string::npos)
+        return false;
+    OmTakeMaps(reply);
+    return true;
 }
 
 static DWORD WINAPI OmPickThread(LPVOID p)
@@ -211,12 +219,16 @@ static void __fastcall OmClick(unsigned char* dlg, void*, void* panel)
     if (number < OTHER_FIRST || which >= g_otherModes.size())
     {
         if (entry && *(unsigned char*)(entry + 1) && !g_otherModes.empty())
+        {
             OmPick(""); // one of the game's: no plugin
+            OmShowMaps(number, -1);
+        }
         g_tileClick(dlg, nullptr, panel);
         return;
     }
     OmPick(g_otherModes[which].id);
     Log("Other modes: \"%s\" chosen (over mode %d)", g_otherModes[which].name.c_str(), g_otherModes[which].mode);
+    OmShowMaps(g_otherModes[which].mode, (int)which);
     *entry = g_otherModes[which].mode; // the window takes the game's mode of this tile, and closes
     g_tileClick(dlg, nullptr, panel);
     if (*(unsigned char**)(dlg + 0x1bc) == begin)
@@ -244,6 +256,73 @@ static void OmHookWindow()
 // the modes that hand out the weapons say it in this variable (own_weapons() of csnz_modes.inc): the bots don't buy then
 static void OmReadGoals(); // other_goals.inl
 static void OmForgetGoals();
+
+// Everybody on one side: the match object's "both teams have had people" (+0x27c) also says whether it waits for the other team and
+// whether its time counts (0x1141a300, 0x1141c100). It's set by hand once somebody has been playing for a while with nobody at all on
+// the other side: before that, the game's own start is what brings everybody in (set too early, nobody appeared).
+//
+// With it set, the game gives the match to the side that is left as soon as the other has nobody (0x114117a0; in a deathmatch, to
+// the last player: 0x11426de0): those two do nothing in such a mode.
+typedef void(__fastcall* OmLeftAloneFn)(void* rules, void*);
+static OmLeftAloneFn g_omLeftAlone, g_omLastPlayer;
+static bool g_omOneSided;
+static void __fastcall HookedOmLeftAlone(void* rules, void*)
+{
+    if (!g_omPlaying || !g_omOneSided)
+        g_omLeftAlone(rules, nullptr);
+}
+static void __fastcall HookedOmLastPlayer(void* rules, void*)
+{
+    if (!g_omPlaying || !g_omOneSided)
+        g_omLastPlayer(rules, nullptr);
+}
+
+static bool OmHookOneSide()
+{
+    static int state;
+    if (state)
+        return state > 0;
+    state = -1;
+    unsigned char *left = (unsigned char*)(0x114117a0 + g_mpDelta), *last = (unsigned char*)(0x11426de0 + g_mpDelta);
+    if (!Readable(left, 16) || !Readable(last, 16) || memcmp(left, "\x56\x8b\xf1\x8b\x0d", 5) || memcmp(last, "\x56\x57\x8b\xf9\x8b\x0d", 6))
+    {
+        Log("Other modes: the rules about an empty side aren't where they were: a match with one side only will wait for the other");
+        return false;
+    }
+    g_omLeftAlone = (OmLeftAloneFn)DetourCdecl(left, 9, (void*)HookedOmLeftAlone);
+    g_omLastPlayer = (OmLeftAloneFn)DetourCdecl(last, 10, (void*)HookedOmLastPlayer);
+    state = g_omLeftAlone && g_omLastPlayer ? 1 : -1;
+    return state > 0;
+}
+
+static void OmOneSide()
+{
+    static float since;
+    static int level = -1;
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    g_omOneSided = g_CVarGetFloat("csnz_one_side") != 0;
+    if (!g_omOneSided || !Readable(match, 0x280) || !OmHookOneSide() || match[0x27c])
+        return;
+    bool sides[3] = {}, alive = false;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if (!(F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) || !PrivateOf(e))
+            return;
+        int t = TeamOf(e);
+        if (t == 1 || t == 2)
+            sides[t] = true, alive |= Alive(e);
+    });
+    if (!alive || (sides[1] && sides[2]) || level != g_nav.level || Now() < since)
+    {
+        level = g_nav.level;
+        since = Now();
+        return;
+    }
+    if (Now() - since < 12.0f)
+        return;
+    Log("Other modes: everybody is on one side, the match goes on without the other");
+    match[0x27c] = 1;
+}
+
 static void OmFrame()
 {
     static DWORD next;
@@ -255,6 +334,7 @@ static void OmFrame()
     if (own && !g_omWeapons)
         Log("Other modes: the plugin gives the weapons, the AI players don't buy");
     g_omWeapons = own;
+    OmOneSide();
 }
 
 static void OmBeforeMap()
