@@ -988,6 +988,10 @@ time; zombies wait for a countdown at the start and get stronger in the last 30 
   play and zombies ban one, in turns, with 11 s for each player and then a draw. A bot never answers, so it took 11 s per bot.
   `ZWarWatch` ends a bot's turn at once, so the game draws for it, and shortens the pause before a bot's turn to 0.3 s.
   botassist.log: "ZWar: bot ... ends its turn". The chat's "selection time ... is over" for each bot comes with the draw.
+- The menu's client side has room for 12 turns (BanPickSystem::Manager, client.dll 0x02558760), as the game never let more than 12
+  play these modes; our rooms hold 32, and the rest of the turns was written over the heap: the game closed on refreshing the menu,
+  by chance (#335: a panel's number had become player 28). `HookedZWarTell` (0x1081e2c0) tells each person 12 turns at most, theirs
+  always among them. botassist.log: "ZWar: n turns in the ban/pick menu" (2026-12-25, checked with 32 in the client's memory).
 - Human bots' weapons: a player's client buys the pick when the menu closes (`item_<id>`, ammo, grenade, armor); a bot has no
   client. `ZWarBuyPick` does the same for human bots, and shared `UpdateBuying` skips this mode, so the room's weapons
   and filters don't apply here. botassist.log: "ZWar: human bot ... buys its pick".

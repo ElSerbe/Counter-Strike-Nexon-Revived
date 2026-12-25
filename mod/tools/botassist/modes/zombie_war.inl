@@ -135,11 +135,89 @@ static int ZWarSide()
     return at[1] <= at[2] ? 1 : 2;
 }
 
+// ---------------------------------------------------------------- the ban/pick menu with more than 12 players
+// The client keeps the menu's turns in an object with room for 12 (BanPickSystem::Manager, client.dll 0x02558760: 0x24 + 12 * 12
+// bytes), as the game never let more than 12 play these modes, and it reads as many as the server sends. In our rooms for up to 32
+// the rest was written over whatever came next in the heap: with luck nothing was seen, and without it a panel's number became a
+// player's (0x1C, #335) and the game closed on refreshing the menu. So each person is told of 12 turns: their own, then the other
+// people's, then the first of the AI players'. The turns nobody is told of are the AI players' almost always, and those end at once.
+static const DWORD MP_ZWAR_TELL = 0x1081e2c0; // void __thiscall (supervisor, short what, edict_t* to or null for all)
+static const int ZWAR_MENU_TURNS = 12, ZWAR_TELLS_TURN = 0x0d, ZWAR_TELLS_CHOICE = 0x81;
+typedef void(__fastcall* ZWarTellFn)(void*, void*, int, void*);
+static ZWarTellFn g_zwarTell = nullptr;
+
+static void ZWarTellOne(unsigned char* sup, int what, void* to)
+{
+    short *&first = *(short**)(sup + 0x30), *&last = *(short**)(sup + 0x34);
+    int &turn = *(int*)(sup + 0x28), &end = *(int*)(sup + 0x2c);
+    const int count = (int)(last - first) / 2;
+    std::vector<int> shown;
+    for (int pass = 0; pass < 3; pass++) // 0: who is told, 1: the other people, 2: AI players
+        for (int i = 0; i < count && (int)shown.size() < ZWAR_MENU_TURNS; i++)
+        {
+            void* e = ZWarEntryPlayer(sup, i);
+            const int kind = e == to ? 0 : e && (F<int>(Vars(e), EV_FLAGS) & FL_FAKECLIENT) ? 2 : 1;
+            if (kind == pass)
+                shown.push_back(i);
+        }
+    std::sort(shown.begin(), shown.end());
+    const bool seen = std::find(shown.begin(), shown.end(), turn) != shown.end();
+    if (!seen && (what == ZWAR_TELLS_TURN || what == ZWAR_TELLS_CHOICE))
+        return; // (a turn this person isn't told of)
+    // the same place in the short list: the last one shown up to it
+    auto place = [&](int i) { return i < 0 ? i : (std::max)(0, (int)(std::upper_bound(shown.begin(), shown.end(), i) - shown.begin()) - 1); };
+    short turns[ZWAR_MENU_TURNS * 2];
+    for (size_t i = 0; i < shown.size(); i++)
+        turns[i * 2] = first[shown[i] * 2], turns[i * 2 + 1] = first[shown[i] * 2 + 1];
+    short *wasFirst = first, *wasLast = last;
+    const int wasTurn = turn, wasEnd = end;
+    first = turns, last = turns + shown.size() * 2;
+    turn = place(wasTurn), end = place(wasEnd);
+    g_zwarTell(sup, nullptr, what, to);
+    first = wasFirst, last = wasLast, turn = wasTurn, end = wasEnd;
+}
+
+static void __fastcall HookedZWarTell(void* self, void* edx, int what, void* to)
+{
+    unsigned char* sup = (unsigned char*)self;
+    const int count = (int)(*(short**)(sup + 0x34) - *(short**)(sup + 0x30)) / 2;
+    if (count <= ZWAR_MENU_TURNS || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0)
+        return g_zwarTell(self, edx, what, to);
+    static int told = 0;
+    if (told != count)
+    {
+        told = count;
+        Log("ZWar: %d turns in the ban/pick menu: each person is told of %d", count, ZWAR_MENU_TURNS);
+    }
+    if (to)
+        return ZWarTellOne(sup, (short)what, to);
+    auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
+    const int maxClients = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
+    for (int i = 1; i <= maxClients && i <= 64; i++)
+    {
+        void* e = entOf(i);
+        if (e && PrivateOf(e) && (F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) == FL_CLIENT)
+            ZWarTellOne(sup, (short)what, e);
+    }
+}
+
+static void ZWarHookTell()
+{
+    static DWORD doneFor; // (mp.dll's place: once per load)
+    if (doneFor == g_mpDelta)
+        return;
+    doneFor = g_mpDelta;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x51, 0x56 };
+    if (void* was = DetourChecked(MP_ZWAR_TELL, code, sizeof(code), (void*)HookedZWarTell, "Zombie War's ban/pick menu"))
+        g_zwarTell = (ZWarTellFn)was;
+}
+
 static void ZWarWatch()
 {
     if (!g_mpDelta || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0 || !ZWarMode(GameMode()))
         return;
     ZWarHookRoomSize();
+    ZWarHookTell();
     unsigned char* sup = ZWarBanPick();
     if (!sup)
         return;
