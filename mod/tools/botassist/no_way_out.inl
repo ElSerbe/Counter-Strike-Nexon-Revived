@@ -697,6 +697,45 @@ static void NwHoldsFrame(float dt)
     }
 }
 
+// ---- Dominus's arena (zbs93, map 1)
+// Its attacks (skills 1, 3 and 4 jump over the roof; 3 and 4 bomb the room, 8 has the tentacles) are written for the room of its own map,
+// zs_chaser2: the room's middle and corner are fixed points of mp.dll, and how high it jumps before it comes down are fixed heights of
+// that map. No Way Out's room is 3552 lower, elsewhere: it went up, met the top of the world before the height it waited for, and stayed
+// there for the rest of the match, and the bombs and tentacles fell where nobody was (#336). So the points move to the map's own room
+// (its boss_action points) while it's played, and go back after.
+static const DWORD NW_DOM_ARENA = 0x11baff94; // the middle, then the corner: 3 floats each
+struct NwDomHeight { DWORD at; float own, here; }; // pointers to its settings
+static const NwDomHeight g_nwDomHeights[] = {
+    { 0x11e7d4a0, 500, -3052 },  // skill 1: goes for the player from here
+    { 0x11e7e000, 3200, -352 },  // skills 3 and 4: out of sight
+    { 0x11e7d988, 1500, -2600 }, // coming down: solid again (under this room's roof, which isn't as high)
+};
+static const float NW_DOM_OWN[6] = { -1536, 2048, 224, -2036, 1548, 224 }, NW_DOM_HERE[6] = { 2080, -896, -3328, 1580, -1396, -3328 };
+
+static void NwDominusArena()
+{
+    bool here = !_stricmp(CeMapName(), "zs_nowayout1");
+    float* arena = (float*)(NW_DOM_ARENA + g_mpDelta);
+    const float *from = here ? NW_DOM_OWN : NW_DOM_HERE, *to = here ? NW_DOM_HERE : NW_DOM_OWN;
+    if (!Readable(arena, sizeof(NW_DOM_OWN)) || memcmp(arena, from, sizeof(NW_DOM_OWN))) // (there already, or another mp.dll)
+        return;
+    float* heights[3];
+    for (int i = 0; i < 3; i++)
+    {
+        const NwDomHeight& h = g_nwDomHeights[i];
+        heights[i] = *(float**)(h.at + g_mpDelta);
+        if (!Readable(heights[i], 4) || *heights[i] != (here ? h.own : h.here))
+        {
+            Log("no way out: Dominus's height %d isn't the known one, its arena is left alone", i);
+            return;
+        }
+    }
+    memcpy(arena, to, sizeof(NW_DOM_OWN));
+    for (int i = 0; i < 3; i++)
+        *heights[i] = here ? g_nwDomHeights[i].here : g_nwDomHeights[i].own;
+    Log("no way out: Dominus fights %s", here ? "in this map's room" : "in its own map's room again");
+}
+
 static void NwFrame()
 {
     if (!g_pGlobals || !*g_pGlobals)
@@ -706,6 +745,7 @@ static void NwFrame()
     if (g_nwLevel != g_nav.level || now < last - 1)
     {
         g_nwLevel = g_nav.level;
+        NwDominusArena();
         g_nwBosses.erase(std::remove_if(g_nwBosses.begin(), g_nwBosses.end(), [&](const NwBoss& b) { return *(int*)b.edict || PrivateOf(b.edict) != b.priv; }), g_nwBosses.end());
         g_nwDrops.clear();
         NwReadHolds();

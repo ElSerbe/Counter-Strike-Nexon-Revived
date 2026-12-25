@@ -1,12 +1,18 @@
 // Zombie Scenario (15) and Zombie Disaster Zone (59): monsters that stand still where they spawned (#160, zs_deadend). Some spawn
 // points are in pockets the monsters' paths don't leave: they freeze there for the whole wave, and their loot drops where nobody
 // can reach it. A monster that hasn't moved for SSM_STILL seconds with no player near is put where another monster walked a moment
-// ago, a place they can get out of. Bosses (a lot of health) and Choi Ji Yoon (zs_follower) are left alone.
+// ago, a place they can get out of. Bosses (a lot of health, or a boss's model) and Choi Ji Yoon (zs_follower) are left alone, and so
+// are the ones that wait together for a scene to end: No Way Out's nest, with Dominus in it, was taken to the floor above (#336).
 static const float SSM_STILL = 15.0f;       // seconds without moving before it counts as stuck
 static const float SSM_MOVED = 40.0f;       // units: closer than this to where it was is "not moving"
 static const float SSM_NEAR_PLAYER = 300.0f; // a player this close: it's fighting, not stuck
 static const float SSM_BOSS_HEALTH = 8000.0f;
 static const float SSM_TRAIL_AGE = 30.0f;   // seconds a walked place is kept
+static const int SSM_WALKED = 3;            // times it moved SSM_MOVED before its place counts as one it walked to (not its fall at the spawn)
+static const float SSM_FAR = 1500.0f, SSM_FLOOR = 400.0f; // no further than this, nor to another floor
+static const size_t SSM_SCENE = 5;          // this many still at once, and half of all: they're waiting for something
+
+static const int SSM_EV_MODEL = 0xc8;
 
 static bool SsmActive()
 {
@@ -55,6 +61,9 @@ static void SsmFrame()
         }
         if (!IsLivingMonster(e) || F<float>(v, EV_HEALTH) > SSM_BOSS_HEALTH)
             return;
+        const char* model = String(F<int>(v, SSM_EV_MODEL));
+        if (model && strstr(model, "/boss/"))
+            return;
         const char* cls = ClassName(e);
         if (!cls || !strcmp(cls, "zs_follower") || strstr(cls, "turret")) // (zbs82turret, zs_neoncity1: it never walks, #246)
             return;
@@ -74,7 +83,7 @@ static void SsmFrame()
             w.at = o, w.since = now, w.moves++;
             unsigned char* v = Vars(e);
             V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
-            if ((F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) && trail.size() < 400)
+            if (w.moves >= SSM_WALKED && (F<int>(v, EV_FLAGS) & 0x200 /* FL_ONGROUND */) && trail.size() < 400)
                 trail.push_back({ o, now, hi - lo });
         }
         else if (now - w.since >= SSM_STILL)
@@ -90,6 +99,12 @@ static void SsmFrame()
         kept[e] = w;
     }
     watch.swap(kept);
+    if (stuck.size() >= SSM_SCENE && stuck.size() * 2 >= monsters.size())
+    {
+        for (void* e : stuck)
+            watch[e].since = now; // a scene, or the round hasn't begun: they start counting again
+        return;
+    }
 
     for (void* e : stuck)
     {
@@ -103,7 +118,7 @@ static void SsmFrame()
         for (const Walked& w : trail)
         {
             float d = Len(w.at - o);
-            if (d < 250.0f || d >= bestD || w.size.x + 8.0f < size.x)
+            if (d < 250.0f || d >= bestD || d > SSM_FAR || fabsf(w.at.z - o.z) > SSM_FLOOR || w.size.x + 8.0f < size.x)
                 continue;
             if (g_TraceHull)
             {
