@@ -88,7 +88,7 @@ public round_roles()
 		g_gain[id] = 0
 	}
 	// (by chance, not by turns: turns can be guessed. Who has just been one, seldom again)
-	for (new i = 0; i < max(1, all / 4); i++)
+	for (new i = 0; i < max(1, (all + 2) / 4); i++)
 	{
 		new who, Float:best = -1.0, Float:luck
 		for (id = 1; id <= MaxClients; id++)

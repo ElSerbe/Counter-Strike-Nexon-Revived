@@ -15584,10 +15584,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..7b0a8d6
+index 0000000..f6b38cb
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1121 @@
+@@ -0,0 +1,1122 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -16063,7 +16063,7 @@ index 0000000..7b0a8d6
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
-+			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "markerSize", o.markerSize },
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "moreBlood", o.moreBlood }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
@@ -16130,6 +16130,7 @@ index 0000000..7b0a8d6
 +		o.noFallDamage = j.value("noFallDamage", o.noFallDamage);
 +		o.parachute = j.value("parachute", o.parachute);
 +		o.autoJump = j.value("autoJump", o.autoJump);
++		o.moreBlood = j.value("moreBlood", o.moreBlood);
 +		o.markerSize = j.value("markerSize", o.markerSize);
 +		if (o.markerSize)
 +			o.markerSize = max(10, min(40, o.markerSize));
@@ -28404,10 +28405,10 @@ index 616959e..4204b34 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..c2a157e 100644
+index 13a4ee8..fdddcba 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,107 @@ public:
+@@ -25,6 +25,108 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -28452,6 +28453,7 @@ index 13a4ee8..c2a157e 100644
 +	bool noFallDamage = false;   // nobody is hurt by a fall
 +	bool parachute = false;      // people: USE held while they fall opens a parachute (botassist's movement.inl)
 +	bool autoJump = false;       // people: JUMP held is a jump after another
++	bool moreBlood = false;      // wounds and deaths leave more blood (botassist's gore.inl)
 +	int markerSize = 0;          // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own, 10)
 +	int soloBefore = 0;          // Studio editor: the room's player limit before "1-person creation" set it to 1 (0: not set by it)
 +	bool buyZones = false;       // Fight Yard: weapons can be bought at the buy zones
@@ -28515,7 +28517,7 @@ index 13a4ee8..c2a157e 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +204,46 @@ public:
+@@ -103,11 +205,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

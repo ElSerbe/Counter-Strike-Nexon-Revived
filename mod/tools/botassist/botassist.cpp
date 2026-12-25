@@ -7553,6 +7553,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "dice.inl" // the room options for the dice and the events of the room
 #include "movement.inl" // the room options for a parachute and jumps in a row
+#include "gore.inl" // the room option of more blood
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_portrait.inl" // and their portrait in the match
@@ -7862,6 +7863,7 @@ static void HookedStartFrame()
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         SafeDcFrame(); // dice.inl: the rooms with dice or events
         SafeMovementFrame(); // movement.inl: the rooms with parachutes or jumps in a row
+        SafeGoreFrame(); // gore.inl: the rooms with more blood
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons

@@ -1311,6 +1311,13 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
 - `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
 
+### More blood (2026-12-25)
+
+`gore.inl`, the room option `moreBlood` (Extra Settings > Blood), in every mode. Each frame it looks at the players' health: a wound of
+5 or more splashes (TE_BLOODSPRITE) and leaves a stain on the wall or floor behind it (`{blood1` to `8`), at most eight times a second
+for each player; a death leaves a pool (`{bigblood1`, `2`) and a jet (TE_BLOOD), which lasts a second if it was a head shot
+(byte 0xe54 of the player in mp.dll, what the death message says). They're the engine's own messages: the guests need nothing.
+
 ### Several texts of the server on the screen at once (2026-12-25)
 
 `screen_texts.inl` (client.dll). The engine keeps a message for each of the four channels of TE_TEXTMESSAGE (`__NETMESSAGE__1` to `4`)

@@ -599,11 +599,12 @@ static void CsWallMark(const CsShot& s, V3 at, V3 dir, void* hit)
 {
     if (!hit || *(int*)hit || (F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)))
         return;
-    static int hole = -1;
-    if (hole < 0)
-        hole = g_DecalIndex ? (std::max)(0, g_DecalIndex("{shot1")) : 0;
-    int which = hole + (int)SgRand(0, 4.99f); // {shot1 to {shot5
-    if (s.marks && hole > 0 && which < 256 && g_IndexOfEdict)
+    static int holes[5] = { -1 };
+    if (holes[0] < 0)
+        for (int i = 0; i < 5; i++)
+            holes[i] = g_DecalIndex ? (std::max)(0, g_DecalIndex(("{shot" + std::to_string(i + 1)).c_str())) : 0;
+    int which = holes[(int)SgRand(0, 4.99f)];
+    if (s.marks && which > 0 && g_IndexOfEdict)
     {
         g_MessageBegin(4 /* MSG_PVS */, 23 /* SVC_TEMPENTITY */, (float*)&at, nullptr);
         g_WriteByte(109 /* TE_GUNSHOTDECAL */);
@@ -611,7 +612,8 @@ static void CsWallMark(const CsShot& s, V3 at, V3 dir, void* hit)
         g_WriteCoord(at.y);
         g_WriteCoord(at.z);
         g_WriteShort(g_IndexOfEdict(hit));
-        g_WriteByte(which);
+        g_WriteShort(which); // (two bytes in this engine, and one more: whether it can ricochet)
+        g_WriteByte(1);
         g_MessageEnd();
     }
     if (s.hitIndex > 0)

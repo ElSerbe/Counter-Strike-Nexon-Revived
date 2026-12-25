@@ -275,6 +275,7 @@
     onOff($("nofall"), !!room.options.noFallDamage, edit);
     onOff($("parachute"), !!room.options.parachute, edit);
     onOff($("autojump"), !!room.options.autoJump, edit);
+    onOff($("moreblood"), !!room.options.moreBlood, edit);
     $("studiocard").classList.toggle("hidden", !room.studioMode);
     onOff($("solo"), !!room.solo, edit);
     $("solorow").classList.toggle("hidden", !room.editorMode);
@@ -380,6 +381,7 @@
   flag("nofall", on => ({ options: { noFallDamage: on } }));
   flag("parachute", on => ({ options: { parachute: on } }));
   flag("autojump", on => ({ options: { autoJump: on } }));
+  flag("moreblood", on => ({ options: { moreBlood: on } }));
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
   flag("bigheads", on => ({ options: { bigHeads: on } }));
