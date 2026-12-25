@@ -44,6 +44,7 @@ struct SfPlayer
     int phase = 0;         // 0, 1 leap, 2 hover, 3 strike
     float phaseAt = 0, invulnUntil = 0;
     int leapHits = 0;
+    bool lsgRight = false, lsgClick = false; // the right button: held in the last command, pressed since the last frame
     bool lsgEx = false;    // the Abyss Repulsor (its own effects)
     V3 leapVel = { 0, 0, 0 };
     float leapFor = 0;     // LeapTime
@@ -1074,6 +1075,44 @@ static void SfLsgRecharge(SfPlayer& s, void* weapon, float dt)
     int add = (int)s.energy;
     s.energy -= add;
     energy = (std::min)(100, energy + add);
+}
+
+// The weapons' common frame (0x11528830) takes the right button out of the player's buttons as soon as the gun may use it, and this
+// gun's own second attack is empty: with the gauge full, the click was gone before SfFrame looked at it and nothing happened (#333).
+// It's read here, before that.
+static const DWORD MP_LSG_TABLES[] = { 0x11872804, 0x11873160 }; // CSimpleWpn<CLeapStrikeGun>, <CLeapStrikeGunEX>: the guns made
+static WeaponFn g_lsgPost = nullptr;
+static void __fastcall SfLsgPost(void* weapon, void* edx)
+{
+    unsigned char* owner = F<unsigned char*>((unsigned char*)weapon, 0xd0);
+    unsigned char* v = owner ? F<unsigned char*>(owner, 8) : nullptr;
+    int index = v ? SfIndex(*(void**)(v + EV_CONTAINING_ENTITY)) : 0;
+    if (index >= 1 && index <= 32)
+    {
+        bool right = (F<int>(v, SF_EV_BUTTON) & SF_IN_ATTACK2) != 0;
+        if (right && !g_sf[index].lsgRight)
+            g_sf[index].lsgClick = true;
+        g_sf[index].lsgRight = right;
+    }
+    g_lsgPost(weapon, edx);
+}
+
+static bool SfLsgWatchClick()
+{
+    int found = 0;
+    for (DWORD table : MP_LSG_TABLES)
+    {
+        void** vt = (void**)(table + g_mpDelta);
+        DWORD old;
+        if (!Readable(vt, 169 * 4) || vt[111] != (void*)(0x11528830 + g_mpDelta) || vt[168] != (void*)(0x10657440 + g_mpDelta) ||
+            !VirtualProtect(vt + 111, 4, PAGE_READWRITE, &old))
+            continue;
+        g_lsgPost = (WeaponFn)vt[111];
+        vt[111] = (void*)SfLsgPost;
+        VirtualProtect(vt + 111, 4, old, &old);
+        found++;
+    }
+    return found == 2;
 }
 
 static void SfLsgFrame(void* player, SfPlayer& s, void* weapon, bool active, int pressed, float now, float dt)
@@ -2178,7 +2217,8 @@ static void SfFrame()
             void* gb = SfIsGb(cls) ? weapon : SfOwnedWeapon(e, [](void* w){return SfIsGb(SfWeaponClass(w));});
             SfLsgRecharge(s, lsg, dt);
             SfGbRecharge(s, gb, dt);
-            SfLsgFrame(e, s, weapon, SfIsLsg(cls), pressed, now, dt);
+            SfLsgFrame(e, s, weapon, SfIsLsg(cls), g_lsgPost ? s.lsgClick ? SF_IN_ATTACK2 : 0 : pressed, now, dt);
+            s.lsgClick = false;
             GbShieldFrame(e, s, now, dt);
             SfBgFrame(e, s, weapon, SfIsGb(cls), pressed, now, dt);
             SfDroneFrame(e, s, SfIsGb(cls) && SfWingmanMode(), !strcmp(cls, "weapon_beamgunle"));

@@ -35,6 +35,7 @@ typedef void (*RadiusDamageFn)(float x, float y, float z, void* inflictor, void*
 static WeaponFn g_lsgPrimary, g_bgPrimary, g_bgSecondary;
 // scifi_weapons.inl: what the shots do besides the bullet (pulses, swings, Overflow...)
 static void SfLsgShot(void* player, void* weapon, const float* hit, void* directTarget);
+static bool SfLsgWatchClick();
 static void SfBgPrimary(void* player, void* weapon, bool normalShot, int anim, bool burst);
 static void SfBgSecondary(void* player, void* weapon, int anim);
 static bool ZombieMode(int mode);
@@ -647,6 +648,8 @@ static void FixSciFiGuns()
     const unsigned char bg2[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x08 }; // ... sub esp, 8
     if (!g_lsgPrimary)
         g_lsgPrimary = (WeaponFn)DetourChecked(MP_LSG_PRIMARY, lsg, sizeof(lsg), (void*)HookedLsgPrimary, "Gravity Repulsor");
+    if (g_lsgPrimary && !SfLsgWatchClick())
+        Log("guns: Gravity Repulsor: its right click isn't watched");
     if (!g_bgPrimary)
         g_bgPrimary = (WeaponFn)DetourChecked(MP_BG_PRIMARY, bg1, sizeof(bg1), (void*)HookedBgPrimary, "Giga Break");
     if (!g_bgSecondary)
