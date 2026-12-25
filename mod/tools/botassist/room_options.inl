@@ -16,7 +16,8 @@
 //    cover, grenades, corners, death spots, eco rounds). Much heavier on the CPU than the game's own AI, so it's off
 //    unless the room turns it on
 //  - noTopWeapons: the Unique, Transcendence and Epic weapons can't be bought, by people nor bots (weapon_grades.inl)
-//  - playerHealth, playerArmor, noFallDamage: Studio maps only (studio_player.inl)
+//  - playerHealth, playerArmor: Studio maps only (studio_player.inl)
+//  - parachute, autoJump, noFallDamage: how people move, in every mode (movement.inl, studio_player.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
 //  - recoil: how much every weapon kicks, for people and bots (recoil.inl)
 //  - botZombieDamage, zombieLast: zombie modes, limits to what the AI players do to zombies (bot_damage.inl)
@@ -49,7 +50,7 @@ struct RoomOptions
     int bossHealth = 0;      // the bosses' health in percent (0: their own; boss_health.inl)
     bool botCostumes = true; // the bots wear accessories (bot_costumes.inl)
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
-    bool noFallDamage = false;             // Studio maps: nobody is hurt by a fall (studio_player.inl)
+    bool noFallDamage = false;             // nobody is hurt by a fall (studio_player.inl)
     int markerSize = 0;                    // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own)
     int economy = 0, economyLimit = 16000, economyRewards = 100; // zombie modes: the starting money (0: buying is free), the limit, the rewards (%)
     bool buyZones = false;
@@ -63,6 +64,7 @@ struct RoomOptions
     int dice = 0, diceEvery = 60, diceLasts = 20, diceLuck = 0, diceBan = 0; // dice.inl
     bool diceBots = true;
     int events = 0, eventLasts = 30, eventBan = 0;
+    bool parachute = false, autoJump = false; // movement.inl
     int shelterCraft = 1; // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 };
 static RoomOptions g_roomOpts;
@@ -135,6 +137,8 @@ static void SetRoomOptions(const std::string& json)
         o.events = o.events < 0 ? -1 : o.events ? (std::max)(20, (std::min)(1800, o.events)) : 0;
         o.eventLasts = (std::max)(0, (std::min)(300, JsonInt(obj, "eventLasts", 30)));
         o.eventBan = (std::max)(0, JsonInt(obj, "eventBan", 0));
+        o.parachute = JsonInt(obj, "parachute", 0) != 0;
+        o.autoJump = JsonInt(obj, "autoJump", 0) != 0;
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }
@@ -157,9 +161,10 @@ static void SetRoomOptions(const std::string& json)
         Log("room options: boss health %d%% (0: their own), bots' accessories %s", o.bossHealth, o.botCostumes ? "on" : "off");
     if (o.economy)
         Log("room options: zombie modes' economy, $%d at the start, $%d at most, rewards %d%%", o.economy, o.economyLimit, o.economyRewards);
-    if (o.playerHealth || o.playerArmor || o.noFallDamage)
-        Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own), fall damage %s", o.playerHealth, o.playerArmor,
-            o.noFallDamage ? "off" : "on");
+    if (o.playerHealth || o.playerArmor)
+        Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own)", o.playerHealth, o.playerArmor);
+    if (o.noFallDamage)
+        Log("room options: falls hurt nobody");
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's

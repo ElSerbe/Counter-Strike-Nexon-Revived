@@ -1311,10 +1311,18 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 - The launcher doesn't replace or remove a map's `.links` once the map has a `.nav` of the player's (`Patcher.PlayersOwn`; `apply_patches.py` the same).
 - `nav_live.inl`: while `botassist_nav\_editor` is under 10 s old, botassist writes `_where.txt` (map, then `me|bot team x y z`) three times a second, and reads the map's mesh, rides, links and points again when one of their files changes: a new level number (everything per area or link is made again), `g_nav.map` cleared, `LoadNav`, every bot's path dropped. The game's own AI keeps its mesh until the next map.
 
+### How people move in the room: parachute, jumps in a row (2026-12-25, seen in game)
+
+`movement.inl`, from the room options `parachute` and `autoJump` (Extra Settings > Moving, any mode, off by default). People only,
+each frame, while pev movetype (0x118) is MOVETYPE_WALK:
+- parachute: in the air with USE held, falling faster than 110 units a second: pev velocity z goes to -110 by 90 a frame.
+- jumps in a row: on the ground with JUMP held, IN_JUMP is taken out of pev `oldbuttons` (0x26c) and `fuser2` (0x288, the tiredness
+  after a jump) set to 0: the engine's own movement jumps again.
+
 ### Studio rooms: health, armor, falls, Lua (2026-12-18, untested in game)
 
-`studio_player.inl`, only on a Studio map (`vxl_...`), from the room options `playerHealth` (100-1000), `playerArmor` (1-1000)
-and `noFallDamage` (Extra Settings > Studio map):
+`studio_player.inl`, only on a Studio map (`vxl_...`), from the room options `playerHealth` (100-1000) and `playerArmor` (1-1000)
+(Extra Settings > Studio map); `noFallDamage` is in the card "Moving" and works in every room since 2026-12-25:
 - health and armor are set once a life on humans (not `+0x2166` zombies): a spawn is someone who was dead or away a moment
   ago, or whose pev `max_health` (0x1dc) is no longer the room's while at full health (the game's Spawn puts it back; a round's
   survivors spawn again without dying). Health goes to pev health, max_health and the player's base `+0x2e8c`; armor is

@@ -273,6 +273,8 @@
     pick("markersize", room.options.markerSize || 0, 0);
     $("markerrow").classList.toggle("hidden", !room.editorMode);
     onOff($("nofall"), !!room.options.noFallDamage, edit);
+    onOff($("parachute"), !!room.options.parachute, edit);
+    onOff($("autojump"), !!room.options.autoJump, edit);
     $("studiocard").classList.toggle("hidden", !room.studioMode);
     onOff($("solo"), !!room.solo, edit);
     $("solorow").classList.toggle("hidden", !room.editorMode);
@@ -376,6 +378,8 @@
   flag("weaponskills", on => ({ options: { weaponSkills: on } }));
   flag("endless", on => ({ options: { endless: on } }));
   flag("nofall", on => ({ options: { noFallDamage: on } }));
+  flag("parachute", on => ({ options: { parachute: on } }));
+  flag("autojump", on => ({ options: { autoJump: on } }));
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
   flag("bigheads", on => ({ options: { bigHeads: on } }));

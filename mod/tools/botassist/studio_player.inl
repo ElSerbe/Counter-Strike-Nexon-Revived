@@ -8,7 +8,7 @@
 //    set once, and nothing is touched again until the next one.
 //  - playerArmor (0: the mode's own, else 1-1000): at the same moment, a vest and helmet (item_assaultsuit, for the
 //    armor to count) and pev armorvalue (0x1e8).
-//  - noFallDamage: DMG_FALL is dropped in weapon_balance.inl's TakeDamage hook on players, zombies too.
+//  - noFallDamage: DMG_FALL is dropped in weapon_balance.inl's TakeDamage hook on players, zombies too. In every room since 2026-12-25.
 // Zombies (+0x2166) keep their class's health and armor.
 static const int SP_BASE = 0x2e8c, SP_ZOMBIE = 0x2166, SP_EV_MAX = 0x1dc;
 
@@ -30,15 +30,13 @@ static bool SafeStudioNoFall(void* self, int bits)
         return false;
     __try
     {
-        if (!StudioRoom())
-            return false;
         unsigned char* p = (unsigned char*)self;
         unsigned char* pev = Readable(p, 0x2170) ? *(unsigned char**)(p + 8) : nullptr;
         if (!pev || !Readable(pev, 0x240) || !(F<int>(pev, EV_FLAGS) & FL_CLIENT))
             return false;
         static int reports = 0;
         if (reports++ < 10)
-            Log("Studio room: '%s' lands without fall damage (the room's option)", String(F<int>(pev, EV_NETNAME)));
+            Log("room options: '%s' lands without fall damage (the room's option)", String(F<int>(pev, EV_NETNAME)));
         return true;
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
