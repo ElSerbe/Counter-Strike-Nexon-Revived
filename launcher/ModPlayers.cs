@@ -407,6 +407,27 @@ namespace CsnzLauncher
 
             static double Round(double a) { a %= 2 * Math.PI; return a > Math.PI ? a - 2 * Math.PI : a < -Math.PI ? a + 2 * Math.PI : a; }
 
+            // how much farther each bone is from its parent than the other body's, in the poses both have (how they stand at rest isn't
+            // told the same way in all of the game's characters)
+            static double[][] Longer(byte[] model, List<Bone> mine, byte[] like, List<Bone> its, int[] from)
+            {
+                double At(byte[] d, List<Bone> bones, int q, int i, int k)
+                {
+                    int part = I(d, I(d, 168) + 176 * q + 124) + 12 * i, off = BitConverter.ToUInt16(d, part + 2 * k);
+                    return bones[i].Value[k] + (off == 0 ? 0 : Kept(d, part + off, 0) * bones[i].Scale[k]);
+                }
+                var both = Enumerable.Range(0, I(model, 164)).Where(q => I(model, I(model, 168) + 176 * q + 156) == 0 && I(like, I(like, 168) + 176 * q + 156) == 0).ToList();
+                return mine.Select((x, i) => Enumerable.Range(0, 3).Select(k =>
+                {
+                    if (from[i] < 0)
+                        return 0;
+                    if (both.Count == 0)
+                        return x.Value[k] - its[from[i]].Value[k];
+                    var all = both.Select(q => At(model, mine, q, i, k) - At(like, its, q, from[i], k)).OrderBy(v => v).ToList();
+                    return all[all.Count / 2];
+                }).ToArray()).ToArray();
+            }
+
             // the names of the poses in a character's .seq files, in order
             public static List<string> PoseNames(List<byte[]> seqs)
             {
@@ -422,14 +443,15 @@ namespace CsnzLauncher
                 return names;
             }
 
-            // the game's .seq files fit both: they go by the bones' numbers, and tell each turn from how the bone stands, in steps of its scale
+            // the game's .seq files fit both: they go by the bones' numbers, and tell each move from how the bone stands, in steps of its scale
             public static bool SameBones(byte[] a, byte[] b)
             {
                 Check(a);
                 Check(b);
                 List<Bone> A = Bones(a), B = Bones(b);
                 return A.Count == B.Count && A.Zip(B, (x, y) => x.Name.Equals(y.Name, StringComparison.OrdinalIgnoreCase) && x.Parent == y.Parent
-                    && Enumerable.Range(3, 3).All(k => Math.Abs(x.Value[k] - y.Value[k]) < 0.01 && Math.Abs(x.Scale[k] - y.Scale[k]) <= 0.01 * Math.Abs(y.Scale[k]))).All(x => x);
+                    && Enumerable.Range(0, 6).All(k => Math.Abs(x.Scale[k] - y.Scale[k]) <= 0.01 * Math.Abs(y.Scale[k])
+                        && (k < 3 ? x.Parent >= 0 || Math.Abs(x.Value[k] - y.Value[k]) < 0.5 : Math.Abs(x.Value[k] - y.Value[k]) < 0.01))).All(x => x);
             }
 
             // the poses of "seqs" (made for "like") for the bones of "model", whose reach grows when one needs it
@@ -444,9 +466,12 @@ namespace CsnzLauncher
                 var from = mine.Select(x => its.FindIndex(q => q.Name.Equals(x.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
                 if (from.Count(k => k >= 0) < 15)
                     throw new Exception("its skeleton isn't the game's characters'");
+                if (SameBones(model, like))
+                    return seqs; // (the game's own, as they are)
                 double taller = Legs(mine) - Legs(its);
                 if (double.IsNaN(taller) || Math.Abs(taller) > 40)
                     taller = 0;
+                var longer = Longer(model, mine, like, its, from);
 
                 // every bone's way in every frame, as the difference with how it stands
                 var ways = new List<Dictionary<long, double[]>>();
@@ -470,13 +495,18 @@ namespace CsnzLauncher
                                 if (k0 < 0)
                                     continue;
                                 int part = anim + 12 * (blend * its.Count + k0);
-                                for (int k = mine[i].Parent < 0 || mine[mine[i].Parent].Parent < 0 ? 0 : 3; k < 6; k++)
+                                bool trunk = mine[i].Parent < 0 || mine[mine[i].Parent].Parent < 0;
+                                for (int k = 0; k < 6; k++)
                                 {
                                     int off = BitConverter.ToUInt16(s, part + 2 * k);
                                     var way = new double[frames];
                                     for (int f = 0; f < frames; f++)
                                     {
+                                        // (a limb moves out of its place too: some weapons' poses do that with the shoulders and hands, up
+                                        // to 4 units, #330; but it keeps its own length)
                                         double v = its[k0].Value[k] + (off == 0 ? 0 : Kept(s, part + off, f) * its[k0].Scale[k]) - mine[i].Value[k];
+                                        if (k < 3 && !trunk)
+                                            v += longer[i][k];
                                         if (k == 2 && mine[i].Parent < 0)
                                             v += taller;
                                         way[f] = k < 3 ? v : Round(v);
