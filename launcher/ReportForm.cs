@@ -81,7 +81,7 @@ namespace CsnzLauncher
                 lines.Add("Graphics: " + cards);
             if (GameLocator.IsGame(game))
                 lines.Add("Game: " + (string.IsNullOrEmpty(GameLocator.BuildId(game)) ? "archive.org copy" : "Steam, build " + GameLocator.BuildId(game)));
-            string mode = Last(Path.Combine(game ?? "", "Bin", "botassist.log"), @"mode (\d+)");
+            string mode = Last(Path.Combine(game ?? "", "Bin", "botassist.log"), @"\] game mode (\d+)");
             string map = Last(Path.Combine(game ?? "", "Bin", "Error.log"), "cso_connect \"([^\"]+)\"");
             if (mode != null || map != null)
                 lines.Add("Last match: " + (mode != null ? "mode " + mode : "mode ?") + (map != null ? ", map " + map : ""));
