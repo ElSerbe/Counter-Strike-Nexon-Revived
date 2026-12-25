@@ -1746,7 +1746,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..6c6ef4b 100644
+index 35561e8..0f867a2 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,14 @@
@@ -1781,7 +1781,7 @@ index 35561e8..6c6ef4b 100644
  {
  }
  
-@@ -83,6 +94,218 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
+@@ -83,6 +94,234 @@ bool CChannelManager::OnChannelListPacket(IExtendedSocket* socket)
  	return true;
  }
  
@@ -1886,7 +1886,8 @@ index 35561e8..6c6ef4b 100644
 +		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, "Quick Start: choose a mode first.");
 +		return false;
 +	}
-+	if (probe.IsVoxelGameMode(mode) || mode == 38 || mode == 39)
++	const bool studioMap = CRoomSettings::NeedsStudioMap(mode); // Prop Hunt and Scenario TX: the mod has maps for them
++	if (!studioMap && (probe.IsVoxelGameMode(mode) || mode == 38 || mode == 39))
 +	{
 +		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, "Quick Start: Studio modes need a Studio map.\nCreate their room from the room list.");
 +		return false;
@@ -1920,6 +1921,8 @@ index 35561e8..6c6ef4b 100644
 +		if (mapId > 0 && mapId != 254 && probe.IsMapValid(mode, mapId))
 +			maps.push_back(mapId);
 +	}
++	if (mode == 53 && maps.empty() && g_pMapListTable->GetRowIdx("254") >= 0)
++		maps.push_back(254); // (its Studio map is chosen below, whatever this one is)
 +	if (maps.empty())
 +	{
 +		Logger().Warn("Quick Start: no map for mode %d\n", mode);
@@ -1936,6 +1939,19 @@ index 35561e8..6c6ef4b 100644
 +	settings->winLimit = 0;
 +	settings->killLimit = 0;
 +	settings->LoadDefaultSettings(mode, mapId);
++	if (studioMap && !settings->UseStudioMap(mode, settings->mapId))
++	{
++		delete settings;
++		Logger().Warn("Quick Start: no Studio map for mode %d\n", mode);
++		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(socket, "Quick Start: this mode has no map to play.");
++		return false;
++	}
++	if (studioMap) // (the game loads this one)
++	{
++		settings->mapId2 = settings->mapId;
++		settings->mapPlaylist.clear();
++		settings->mapPlaylistSize = 0;
++	}
 +	settings->roomName = ownRoom ? "Zombie Tutorial" : "Quick Start";
 +	settings->password = "";
 +
@@ -2000,7 +2016,7 @@ index 35561e8..6c6ef4b 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -118,10 +341,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+@@ -118,10 +357,72 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
  	case InRoomType::UserInviteRequest:
  		return OnUserInviteRequest(msg, user);
  	case InRoomType::RoomListRequest:
@@ -2074,7 +2090,7 @@ index 35561e8..6c6ef4b 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +664,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +680,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -2088,7 +2104,7 @@ index 35561e8..6c6ef4b 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +733,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +749,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -2154,7 +2170,7 @@ index 35561e8..6c6ef4b 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -468,14 +817,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -468,14 +833,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  			}
  			else if (args[0] == (char*)OBFUSCATE("/getfreeslots"))
  			{
@@ -2179,7 +2195,7 @@ index 35561e8..6c6ef4b 100644
  
  				return true;
  			}
-@@ -1246,6 +1597,10 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1613,10 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -2190,7 +2206,7 @@ index 35561e8..6c6ef4b 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1625,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1641,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2311,7 +2327,7 @@ index 35561e8..6c6ef4b 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1758,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1774,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2367,7 +2383,7 @@ index 35561e8..6c6ef4b 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1909,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1925,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -2377,7 +2393,7 @@ index 35561e8..6c6ef4b 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1966,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1982,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -2400,7 +2416,7 @@ index 35561e8..6c6ef4b 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +2033,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +2049,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2411,7 +2427,7 @@ index 35561e8..6c6ef4b 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2241,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2257,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2456,7 +2472,7 @@ index 35561e8..6c6ef4b 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2354,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2370,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2464,7 +2480,7 @@ index 35561e8..6c6ef4b 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2363,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2379,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2476,7 +2492,7 @@ index 35561e8..6c6ef4b 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2494,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2510,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2490,7 +2506,7 @@ index 35561e8..6c6ef4b 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2667,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2683,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -20196,10 +20212,10 @@ index 0000000..2841584
 +}
 diff --git a/src/manager/transfer.cpp b/src/manager/transfer.cpp
 new file mode 100644
-index 0000000..8c818a1
+index 0000000..24c68fb
 --- /dev/null
 +++ b/src/manager/transfer.cpp
-@@ -0,0 +1,516 @@
+@@ -0,0 +1,584 @@
 +#include "roommods.h"
 +#include "transfer.h"
 +#include "main.h"
@@ -20264,9 +20280,14 @@ index 0000000..8c818a1
 +	}
 +}
 +
++static vector<unsigned char> WithoutUnreadField(const vector<unsigned char>& entry);
++static bool EntryReadable(const vector<unsigned char>& entry);
++
 +vector<RemoteRoom_s> ServerTransfer::LoadRemoteRooms()
 +{
 +	vector<RemoteRoom_s> list;
++	static string lastLeftOut;
++	string leftOut;
 +	ifstream f("Data/RemoteRooms.json");
 +	if (!f.is_open())
 +		return list;
@@ -20288,12 +20309,26 @@ index 0000000..8c818a1
 +			// the client's patch only lets ports 30002-30199 through; an entry starts with a byte and the u32 room id
 +			if (room.vid < REMOTE_ROOM_FIRST_ID || room.vid > 65000 || room.port < 30003 || room.port > 30199 || room.entry.size() < 16)
 +				continue;
++			// the game checks nothing of what it reads here: one room it can't read closed the game of everybody who opened
++			// the room list
++			room.entry = WithoutUnreadField(room.entry);
++			if (!EntryReadable(room.entry))
++			{
++				leftOut += (leftOut.empty() ? "" : ", ") + room.host + "'s room " + to_string(room.rid) + " (version " + room.version + ")";
++				continue;
++			}
 +			list.push_back(room);
 +		}
 +	}
 +	catch (exception& e)
 +	{
 +		Logger().Warn("Data/RemoteRooms.json: %s\n", e.what());
++	}
++	if (leftOut != lastLeftOut) // once per change
++	{
++		lastLeftOut = leftOut;
++		if (!leftOut.empty())
++			Logger().Warn("Online rooms the game couldn't read, left out of the room list: %s\n", leftOut.c_str());
 +	}
 +	return list;
 +}
@@ -20376,6 +20411,55 @@ index 0000000..8c818a1
 +	out.erase(out.begin() + pos);
 +	out[13] &= ~0x40;
 +	return out;
++}
++
++// Whether the game reads this entry to its end and no further (hw 0x25ff470, the fields in BuildRoomInfo's order)
++static bool EntryReadable(const vector<unsigned char>& e)
++{
++	size_t pos = ROOM_ENTRY_NAME;
++	if (e.size() < pos)
++		return false;
++	auto word = [&](size_t at) { return e[at] | e[at + 1] << 8 | e[at + 2] << 16 | (uint32_t)e[at + 3] << 24; };
++	auto skip = [&](size_t n) { pos += n; return pos <= e.size(); };
++	auto text = [&]() { while (pos < e.size() && e[pos]) pos++; return skip(1); };
++	const uint32_t low = word(9), high = word(13);
++	int map = 0;
++	static const int lowSizes[31] = { 0, 1, 1, 1, 1, 2, 1, 1, 1, 1, 1, 2, 0, 2, 1, 2, 1, 2, 1, 1, 1, 1, 0, 1, 1, 2, 1, 1, 0, 17, 1 };
++	for (int bit = 0; bit < 31; bit++)
++	{
++		if (!(low & (1u << bit)))
++			continue;
++		if (bit == 0)
++		{
++			if (!text())
++				return false;
++		}
++		else if (bit == 22)
++		{
++			// the game has places for five maps
++			if (pos >= e.size() || e[pos] > 5 || !skip(1 + 3 * (size_t)e[pos]))
++				return false;
++		}
++		else
++		{
++			if (!skip(lowSizes[bit]))
++				return false;
++			if (bit == 5)
++				map = e[pos - 2] | e[pos - 1] << 8;
++		}
++	}
++	for (int bit = 0; bit <= 20; bit++) // (it has no field for bits 4 and 6; 14 is the two families' numbers)
++		if (bit != 4 && bit != 6 && (high & (1u << bit)) && !skip(bit == 14 ? 8 : 1))
++			return false;
++	if (map == 254) // a Studio map: title, picture and server
++	{
++		if (!skip(4))
++			return false;
++		const uint32_t voxel = word(pos - 4);
++		if (((voxel & VOXELFLAG_TITLE) && !text()) || ((voxel & VOXELFLAG_IMAGEID) && !text()) || ((voxel & VOXELFLAG_SERVERID) && !skip(1)))
++			return false;
++	}
++	return pos == e.size();
 +}
 +
 +// "BOT Frank's 'Come get some.' 32/32 (password)": what the player sees, for the log
@@ -28442,7 +28526,7 @@ index 13a4ee8..52c4371 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..2eeed7e 100644
+index 0ba9234..e97d31f 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -8,6 +8,7 @@
@@ -29046,7 +29130,7 @@ index 0ba9234..2eeed7e 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2510,9 +2669,44 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2510,9 +2669,51 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	}
  }
  
@@ -29077,22 +29161,29 @@ index 0ba9234..2eeed7e 100644
 +	return true;
 +}
 +
++bool CRoomSettings::UseStudioMap(int mode, int& map)
++{
++	int players = maxPlayers; // (the room's, not the Studio map's)
++	if (!PropHuntMap(mode, map) || !ParseSlotDetails(voxel_id, voxel_server_id))
++		return false;
++	if (players > 1 && players < maxPlayers)
++		maxPlayers = players;
++	return true;
++}
++
  bool CRoomSettings::CheckSettings(IUser* user)
  {
 -	if (mapId == 254)
-+	if (NeedsStudioMap(gameModeId) && mapId != 254 && PropHuntMap(gameModeId, mapId))
++	if (NeedsStudioMap(gameModeId) && mapId != 254 && (gameModeId == 53 ? g_VoxelManager.ModeMapSlot(53) : RealMapSlotOf(mapId)) != "")
 +	{
-+		int players = maxPlayers; // (the room's, not the Studio map's)
-+		if (!ParseSlotDetails(voxel_id, voxel_server_id))
++		if (!UseStudioMap(gameModeId, mapId))
 +			return false;
-+		if (players > 1 && players < maxPlayers)
-+			maxPlayers = players;
 +	}
 +	else if (mapId == 254)
  	{
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
-@@ -2668,6 +2862,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2869,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -29103,7 +29194,7 @@ index 0ba9234..2eeed7e 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
-@@ -2703,7 +2901,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2703,7 +2908,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
  
  bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
  {
@@ -29125,7 +29216,7 @@ index 0ba9234..2eeed7e 100644
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
 diff --git a/src/room/roomsettings.h b/src/room/roomsettings.h
-index 69a1cd9..aedf828 100644
+index 69a1cd9..dd9c1d3 100644
 --- a/src/room/roomsettings.h
 +++ b/src/room/roomsettings.h
 @@ -27,6 +27,7 @@ public:
@@ -29163,12 +29254,13 @@ index 69a1cd9..aedf828 100644
  	int voxelFlag;
  	std::string voxel_id;
  	std::string voxel_resource_id;
-@@ -161,6 +168,9 @@ public:
+@@ -161,6 +168,10 @@ public:
  	int voxel_unk22;
  	int voxel_unk23;
  	int voxel_server_id;
 +	static std::string RealMapSlotOf(int mapId);
 +	bool PropHuntMap(int mode, int& mapId);
++	bool UseStudioMap(int mode, int& mapId); // the same, and what the room needs to know of it
 +	static bool NeedsStudioMap(int gameModeId) { return gameModeId == 49 || gameModeId == 53; }
  	int unk63;
  	std::vector<int> unk63_vec;
