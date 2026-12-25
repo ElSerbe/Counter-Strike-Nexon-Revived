@@ -11370,6 +11370,7 @@ static DWORD WINAPI Watcher(LPVOID)
     for (;;)
     {
         CrashWatchTick();
+        TxKindAway(); // modes/scenario_tx_kind.inl
         VcReadFile(); // view_options.inl
         MnAsk(); // mod_class_names.inl
         if (!displayDone && GetModuleHandleA("GameUI.dll"))

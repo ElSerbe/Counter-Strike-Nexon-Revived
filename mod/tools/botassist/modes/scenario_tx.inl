@@ -561,6 +561,8 @@ static void TxNests(const std::vector<void*>& players, float now)
         Log("Scenario TX: somebody is at nest %d (%.0f u) and the game waited at %d: that one now", come + 1, best, waits + 1);
 }
 
+#include "scenario_tx_kind.inl" // hunt, mission or tutorial: whether the nests, the bosses and the map's end work
+
 static void* TxPickTarget(void* e, TxBot& b, V3 eye, float now)
 {
     if (b.target && (!IsLivingMonster(b.target) || now - b.seenAt > 1.5f))
@@ -908,6 +910,7 @@ static void TxRun()
         return;
     float dt = g_txLastFrame < 0 || now < g_txLastFrame || now - g_txLastFrame > 0.25f ? 0.02f : now - g_txLastFrame;
     g_txLastFrame = now;
+    TxKindFrame(now); // (before the first round, and with nobody in yet)
     if (!g_CreateFakeClient || !g_FreeEntPrivateData || !g_ClientCommandTrampoline || !g_IndexOfEdict)
         return;
     TxMark();

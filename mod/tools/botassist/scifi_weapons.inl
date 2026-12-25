@@ -279,7 +279,9 @@ static void SfFillDmgInfo(SfDmgInfo& s)
 static bool SfCanTake(void* e, unsigned char** outV, void*** outVt)
 {
     unsigned char* v = Vars(e);
-    if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_HEALTH) <= 0.0f || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+    if (!Readable(v, EV_TAKEDAMAGE + 4) || F<float>(v, EV_TAKEDAMAGE) == 0.0f)
+        return false;
+    if (F<float>(v, EV_HEALTH) <= 0.0f && strcmp(ClassName(e), "vxl_missionspot")) // (Scenario TX's devices keep theirs elsewhere)
         return false;
     void* self = PrivateOf(e);
     if (!self || !Readable(self, 4))
