@@ -163,16 +163,47 @@ stock tell(id, r, g, b, Float:y, Float:time, const text[], any:...)
 	show_hudmessage(id, "%s", line)
 }
 
+// a menu for some seconds. This game leaves it on the screen when its time is over, and its numbers can't choose a weapon meanwhile
+const MENU_TASK = 73400
+stock menu_for(id, m, seconds)
+{
+	menu_display(id, m, 0, seconds + 1)
+	new what[1]
+	what[0] = m
+	remove_task(MENU_TASK + id)
+	set_task(float(seconds), "menu_over", MENU_TASK + id, what, 1)
+}
+
+public menu_over(const what[], task)
+{
+	new id = task - MENU_TASK, old, m = -1
+	if (is_user_connected(id) && player_menu_info(id, old, m) && m == what[0])
+		close_menu(id)
+}
+
+stock close_menu(id)
+{
+	menu_cancel(id)
+	show_menu(id, 0, "^n", 1)
+}
+
 // the rules, when somebody spawns for the first time
 new g_told
+const RULES_TASK = 73300
 stock rules(id, const title[], const text[])
 {
 	if (is_user_bot(id) || (g_told & (1 << (id & 31))))
 		return
 	g_told |= 1 << (id & 31)
 	tell(id, 255, 200, 60, 0.22, 7.0, "%s^n%s", title, text)
-	client_print_color(id, print_team_default, "^4[%s]^1 %s", title, text)
+	new line[180] // (a little later: the AI players' names fill the chat at the start of a match)
+	formatex(line, charsmax(line), "^4[%s]^1 %s", title, text)
+	set_task(2.5, "rules_in_chat", RULES_TASK + id, line, sizeof line)
 }
+
+public rules_in_chat(const line[], task)
+	if (is_user_connected(task - RULES_TASK))
+		client_print_color(task - RULES_TASK, print_team_default, "%s", line)
 
 // ---- places. The AI players don't know the rules of a plugin, but they can be sent somewhere, and botassist knows the map: it
 // looks for open places that are as far from one side's spawns as from the other's.
@@ -194,6 +225,28 @@ stock get_places(Float:at[MAX_PLACES][3])
 	if (!text[0] || text[0] == '?')
 		return get_gametime() < 20.0 ? -1 : 0
 	while (num < MAX_PLACES && text[0])
+	{
+		strtok(text, one, charsmax(one), text, charsmax(text), ';')
+		if (parse(one, x, charsmax(x), y, charsmax(y), z, charsmax(z)) < 3)
+			break
+		at[num][0] = str_to_float(x)
+		at[num][1] = str_to_float(y)
+		at[num++][2] = str_to_float(z)
+	}
+	return num
+}
+
+// places out of the way: ask_corners() in plugin_init, and corners(...) later
+stock ask_corners()
+	set_pcvar_string(create_cvar("csnz_places", ""), "?hide")
+
+stock corners(Float:at[][3], most)
+{
+	new text[900], one[48], x[12], y[12], z[12], num
+	get_cvar_string("csnz_places", text, charsmax(text))
+	if (text[0] == '?')
+		return 0
+	while (num < most && text[0])
 	{
 		strtok(text, one, charsmax(one), text, charsmax(text), ';')
 		if (parse(one, x, charsmax(x), y, charsmax(y), z, charsmax(z)) < 3)

@@ -4,11 +4,11 @@
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 // other_squads.sma is this same mode with SQUADS defined: two, three or four play together, and the last squad wins.
 #include <csnz_modes>
+#include <csnz_loot>
 
 enum { WAITING, PLAYING, OVER }
 // how much of the first zone is left, seconds until it closes to that, seconds it takes, and what a second outside costs
 new const Float:STAGES[][4] = { { 0.65, 25.0, 25.0, 1.0 }, { 0.38, 20.0, 25.0, 2.0 }, { 0.18, 20.0, 20.0, 4.0 }, { 0.07, 15.0, 15.0, 8.0 }, { 0.0, 15.0, 20.0, 15.0 } }
-new const LOOT[][] = { "weapon_m4a1", "weapon_ak47", "weapon_mp5", "weapon_p90", "weapon_famas", "weapon_galil", "weapon_xm1014", "weapon_m3", "weapon_awp", "weapon_scout", "weapon_sg552", "weapon_aug", "weapon_m249" }
 new const START[][] = { "weapon_knife", "weapon_usp" }
 new const GOLD[3] = { 255, 200, 60 }
 new const PINK[3] = { 255, 60, 200 }
@@ -17,13 +17,11 @@ const CRATE = 5520 // pev_iuser4 of ours
 new g_state, g_ticks, g_time, g_stage, bool:g_closing, g_round
 new Float:g_places[MAX_PLACES][3], g_num = -1
 new Float:g_center[3], Float:g_first, Float:g_radius, Float:g_from, Float:g_to
-new Float:g_spots[48][3], g_nspots, g_model[64]
 
 public plugin_precache()
 {
 	precache_beam()
-	copy(g_model, charsmax(g_model), "models/w_weaponbox.mdl")
-	precache_model(g_model)
+	precache_box()
 }
 
 new g_dead[33] // seconds
@@ -141,68 +139,7 @@ public killed(victim)
 		set_task(0.1, "count")
 	}
 
-bool:is_loot(const name[])
-{
-	for (new i = 0; i < sizeof LOOT; i++)
-		if (equal(LOOT[i], name))
-			return true
-	return false
-}
-
-bool:carries_loot(id)
-{
-	for (new i = 0; i < sizeof LOOT; i++)
-		if (user_has_weapon(id, get_weaponid(LOOT[i])))
-			return true
-	return false
-}
-
-loot(id, const name[])
-{
-	for (new i = 0; i < sizeof LOOT; i++) // (one at a time)
-		if (user_has_weapon(id, get_weaponid(LOOT[i])))
-		{
-			engclient_cmd(id, "weapon_knife")
-			ham_strip(id, LOOT[i])
-		}
-	give_item(id, name)
-	new gun = get_weaponid(name)
-	cs_set_user_bpammo(id, gun, gun == CSW_AWP || gun == CSW_SCOUT ? 20 : gun == CSW_M3 || gun == CSW_XM1014 ? 24 : 90)
-	engclient_cmd(id, name)
-	tell(id, 120, 255, 120, 0.62, 2.0, "%s", name[7])
-}
-
-ham_strip(id, const name[])
-{
-	new e = weapon_of(id, name)
-	if (!e)
-		return
-	ExecuteHamB(Ham_Weapon_RetireWeapon, e)
-	if (ExecuteHamB(Ham_RemovePlayerItem, id, e))
-	{
-		user_has_weapon(id, get_weaponid(name), 0)
-		ExecuteHamB(Ham_Item_Kill, e)
-	}
-}
-
 // ---- crates
-
-// places people have walked through, some way from each other: a crate can stand there
-remember()
-{
-	new Float:at[3]
-	FOR_ALIVE(id)
-	{
-		if (!(pev(id, pev_flags) & FL_ONGROUND) || (pev(id, pev_flags) & FL_DUCKING))
-			continue
-		pev(id, pev_origin, at)
-		new bool:known
-		for (new i = 0; i < min(g_nspots, sizeof g_spots) && !known; i++)
-			known = get_distance_f(at, g_spots[i]) < 250.0
-		if (!known)
-			g_spots[g_nspots++ % sizeof g_spots] = at
-	}
-}
 
 drop_crate()
 {
@@ -212,28 +149,13 @@ drop_crate()
 			which = i
 	if (which < 0)
 		return
-	new e = create_entity_at(g_spots[which])
+	new e = box_at(g_spots[which], CRATE, GOLD)
 	if (!e)
 		return
 	new Float:top[3]
 	top = g_spots[which]
 	top[2] += 400.0
 	beam(0, g_spots[which], top, GOLD, 60, 25, 150)
-}
-
-create_entity_at(const Float:at[3])
-{
-	new e = engfunc(EngFunc_CreateNamedEntity, engfunc(EngFunc_AllocString, "info_target"))
-	if (!pev_valid(e))
-		return 0
-	engfunc(EngFunc_SetModel, e, g_model)
-	engfunc(EngFunc_SetSize, e, Float:{ -20.0, -20.0, 0.0 }, Float:{ 20.0, 20.0, 24.0 })
-	set_pev(e, pev_solid, SOLID_TRIGGER)
-	set_pev(e, pev_movetype, MOVETYPE_TOSS)
-	set_pev(e, pev_iuser4, CRATE)
-	look_of(e, kRenderFxGlowShell, GOLD, kRenderNormal, 12)
-	engfunc(EngFunc_SetOrigin, e, at)
-	return e
 }
 
 public touched(e, id)

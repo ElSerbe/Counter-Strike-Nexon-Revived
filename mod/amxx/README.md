@@ -50,6 +50,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | King of the Hill | Team Deathmatch | Take the circle and hold it: a point a second for your side. |
 | Battle Royale | Deathmatch | One life, crates with weapons, and a zone that closes. Be the last one alive. |
 | Battle Royale: Squads | Deathmatch | The same in squads of two, three or four, by the number of players. The last squad wins. |
+| Extraction | Deathmatch | Boxes with things of value, and a way out that opens somewhere else each time. Stay in it four seconds with what you carry and it's yours, for the next matches too: it buys the weapons you go in with (`/kit`). If you die, you drop it all. A point of the scoreboard is $500 taken out. |
 | Warcraft | Team Deathmatch | Choose a race. Kills give you levels, and levels give you skills. |
 | Superpowers | Team Deathmatch | Everybody has a power, and another one in the next life. |
 | Paintball | Team Deathmatch | Balls of paint you can see coming. Two hits and out. |
@@ -57,6 +58,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Deagles | Team Deathmatch | Only the Desert Eagle, with all the ammunition you want. |
 | Capture the Flag | Team Deathmatch | Take the other side's flag home, while yours is there. |
 | Last Stand | Team Deathmatch | Hold out together against waves that never stop getting stronger, with a boss every five. |
+| Traitor | Deathmatch | One in four is a traitor, and only the traitors know it. They kill the others when nobody looks (their knife kills with one stab). The others win if they find them all, or if the time ends. Nobody is told who killed whom: only what somebody saw, and who the dead were once their body is found. The detective, in blue, reads more in a body. |
 | Predator | Team Deathmatch | One player hunts the others with a knife, almost invisible, faster, and with a leap (RELOAD). They win if they kill it, or hold the green circle when the rescue opens 80 seconds before the end. |
 | Hide'n'Seek | Team Deathmatch | The Terrorists hide, the Counter-Terrorists seek with knives. |
 | Match | Original, `de_*` | A round with knives for the side, and then the first to the room's win limit (13 without one). The sides change one round before that number. |
@@ -72,12 +74,13 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 
 The last seven need maps made for them. The launcher downloads sixteen by the community of Counter-Strike 1.6, each one from its author's page, as a mod called *Community maps* (its `credits.txt` says who made them). Any other map whose name starts like that can be added in a mod, and appears with them.
 
-Warcraft's levels are kept in `data/vault`, and `csnz_warcraft_level 6` in the host's console is the least level everybody has.
+What each person has in Extraction and Warcraft's levels are kept in `data/vault`, and `csnz_warcraft_level 6` in the host's console is the least level everybody has.
 
 What they share is in `plugins/include/csnz_modes.inc`:
 
 - `own_weapons()` in `plugin_init`: the mode hands out the weapons. The AI players don't buy theirs, the window of weapon sets doesn't open and there is no money. `keep_weapons(id, names, count)` leaves a player with those and nothing else.
 - `set_team_scores(t, ct)`, `team_score(team)`, `score_limit()` and `add_frags(id, n)`: the match's own score, so the game ends it by itself at the limit of the room. Half way there, Team Deathmatch changes everybody's side and swaps the two scores: a mode that counts by itself has to swap its own (`put_scores` in `other_king_of_the_hill.sma`).
+- `menu_for(id, menu, seconds)` and `close_menu(id)`: a menu that goes away when its time is over. With `menu_display` alone this game leaves it on the screen.
 - `watch_another(id)`, once a second: somebody dead who has to wait sees through the eyes of those who are left.
 - **Where the AI players go.** They don't know the rules of a plugin, but they can be sent somewhere. `ask_places()` in `plugin_init` and `get_places(places)` later give up to eight open places about as far from one side's spawns as from the other's. `set_goal(place, radius, kind, team)` sends them: kind 0, go there and then do as they like; 1, stay and watch; 2, as 0, but going in even while they fight. `clear_goal(team)` ends it.
 

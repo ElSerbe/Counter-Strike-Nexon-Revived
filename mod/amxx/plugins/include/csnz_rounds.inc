@@ -111,6 +111,7 @@ stock round_over(winner, const text[], any:...)
 		g_roundWins[winner]++
 	rounds_scores()
 	tell(0, 120, 255, 120, 0.24, 5.0, "%s", line)
+	replace_all(line, charsmax(line), "^n", " ") // (the chat has one line)
 	client_print_color(0, print_team_default, "^4[%s]^1 %s", g_roundName, line)
 }
 
@@ -285,28 +286,6 @@ stock bots_forget()
 	g_botsChanged = true
 	if (cvar_exists("csnz_goals"))
 		bots_tell()
-}
-
-// places out of the way: ask_corners() in plugin_init, and corners(...) later
-stock ask_corners()
-	set_pcvar_string(create_cvar("csnz_places", ""), "?hide")
-
-stock corners(Float:at[][3], most)
-{
-	new text[900], one[48], x[12], y[12], z[12], num
-	get_cvar_string("csnz_places", text, charsmax(text))
-	if (text[0] == '?')
-		return 0
-	while (num < most && text[0])
-	{
-		strtok(text, one, charsmax(one), text, charsmax(text), ';')
-		if (parse(one, x, charsmax(x), y, charsmax(y), z, charsmax(z)) < 3)
-			break
-		at[num][0] = str_to_float(x)
-		at[num][1] = str_to_float(y)
-		at[num++][2] = str_to_float(z)
-	}
-	return num
 }
 
 // holding the key is enough to jump again and again, and it doesn't tire (the maps of jumps)

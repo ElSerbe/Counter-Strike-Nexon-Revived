@@ -138,12 +138,16 @@ round_begins()
 				set_task(30.0, "look_for_them")
 			}
 			set_task(0.3, "knives", 0, "", 0, "a", 3)
-			tell(0, 255, 200, 60, 0.22, 5.0, "ROUND WITH KNIVES^nThe side that wins it chooses where to begin")
+			set_task(1.5, "say_knives")
 		}
 		case M_KNIVES:
 		{
-			if (!winner)
+			if (!winner) // (it began again: somebody came in)
+			{
+				set_task(0.3, "knives", 0, "", 0, "a", 3)
+				set_task(1.5, "say_knives")
 				return
+			}
 			g_first = winner
 			clear_goal()
 			g_state = M_CHOICE
@@ -174,6 +178,22 @@ public second_half()
 	tell(0, 120, 220, 255, 0.22, 5.0, "SECOND HALF^n%d : %d", rounds_won(1), rounds_won(2))
 }
 
+the_rules(text[], most)
+{
+	new half = g_state <= M_CHOICE ? rounds_of_half() : g_half
+	formatex(text, most, "First to %d rounds. After %d the sides change. At the end of each round, /damage says what you did.", half + 1, half)
+}
+
+public say_knives()
+{
+	if (g_state != M_KNIVES)
+		return
+	new text[128]
+	the_rules(text, charsmax(text))
+	client_print_color(0, print_team_default, "^4[Match]^1 %s", text)
+	tell(0, 255, 200, 60, 0.3, 6.0, "ROUND WITH KNIVES^nThe side that wins it chooses where to begin")
+}
+
 public look_for_them()
 	if (g_state == M_KNIVES)
 		clear_goal()
@@ -187,8 +207,8 @@ public spawned(id)
 {
 	if (!is_user_alive(id))
 		return
-	new text[128], half = g_state <= M_CHOICE ? rounds_of_half() : g_half
-	formatex(text, charsmax(text), "First to %d rounds. After %d the sides change. At the end of each round, /damage says what you did.", half + 1, half)
+	new text[128]
+	the_rules(text, charsmax(text))
 	rules(id, "Match", text)
 	if (g_state == M_KNIVES || g_state == M_CHOICE)
 		set_task(0.2, "knives")
@@ -210,7 +230,7 @@ ask(id)
 	new m = menu_create("You won the round with knives. Your side:", "answered")
 	menu_additem(m, "Stay in this one")
 	menu_additem(m, "Change")
-	menu_display(id, m, 0, 9)
+	menu_for(id, m, 9)
 }
 
 public answered(id, menu, item)
@@ -256,12 +276,22 @@ decide()
 	for (new id = 1; id <= MaxClients; id++)
 	{
 		g_all_damage[id] = g_kills[id] = 0
-		if (is_user_connected(id))
-			set_user_frags(id, 0), cs_set_user_deaths(id, 0)
+		if (!is_user_connected(id))
+			continue
+		set_user_frags(id, 0)
+		cs_set_user_deaths(id, 0)
+		if (!is_user_bot(id) && get_user_team(id) == (change ? 3 - g_first : g_first) && !g_voted[id]) // (the question goes away)
+			close_menu(id)
 	}
 	g_fresh = true
-	tell(0, 120, 255, 120, 0.22, 5.0, "%s^nTHE MATCH BEGINS", change ? "They change" : "They stay")
 	set_cvar_num("sv_restart", 1) // (the game's own: everything from the beginning, in a second)
+	set_task(2.5, "say_begins", change ? 1 : 0)
+}
+
+public say_begins(changed)
+{
+	tell(0, 120, 255, 120, 0.22, 5.0, "%s^nTHE MATCH BEGINS", changed ? "They change sides" : "They stay in their side")
+	client_print_color(0, print_team_default, "^4[Match]^1 They %s. The match begins!", changed ? "change sides" : "stay in their side")
 }
 
 rounds_of_half()
