@@ -7,11 +7,16 @@ refuses to touch a file that does not match the backup.
 Usage:
   python apply_patches.py <path-to-Bin> apply
   python apply_patches.py <path-to-Bin> revert   (copies files back from backup/original/Bin)
+  python apply_patches.py <path-to-Bin> emulator (plays without Steam: "apply" does it for a copy that isn't in a Steam library)
 
 Besides the byte patches, "apply" copies the mod's own files into Bin (EXTRA_FILES) and "revert" removes them.
 """
+import hashlib
+import io
 import shutil
 import sys
+import urllib.request
+import zipfile
 from pathlib import Path
 
 import pefile
@@ -1396,6 +1401,48 @@ def apply(bin_dir: Path) -> None:
         print(f"[ok]   {name} copied")
 
 
+# The Steam library in the game's own steam_api.dll ends the game right after it connects, without a word, when the Steam
+# account that's open doesn't have it: the Internet Archive's copy by hand (#324). The launcher puts the Goldberg Steam
+# Emulator's in its place (launcher/SteamApi.cs); this does the same: the same file, from its author's page, checked.
+EMULATOR = MOD / "tools" / "goldberg" / "steam_api.dll"
+EMULATOR_ZIP = "https://gitlab.com/Mr_Goldberg/goldberg_emulator/uploads/2524331e488ec6399c396cf48bbe9903/Goldberg_Lan_Steam_Emu_v0.2.5.zip"
+EMULATOR_SHA256 = "d45e99b9f588670a9cf8316243e98d64bce96303915ec3fa0dc2bfdb42099a45"
+
+
+def _is_emulator(path: Path) -> bool:
+    return path.exists() and hashlib.sha256(path.read_bytes()).hexdigest() == EMULATOR_SHA256
+
+
+def emulator(bin_dir: Path) -> None:
+    dst = bin_dir / "steam_api.dll"
+    if _is_emulator(dst):
+        print("[skip] steam_api.dll is the emulator's already")
+        return
+    if not _is_emulator(EMULATOR):
+        print("[..]   getting the Goldberg Steam Emulator (v0.2.5, 5 MB) from gitlab.com")
+        try:
+            ask = urllib.request.Request(EMULATOR_ZIP, headers={"User-Agent": "CSNZ-Revived-Launcher"})
+            with urllib.request.urlopen(ask, timeout=300) as r:
+                dll = zipfile.ZipFile(io.BytesIO(r.read())).read("steam_api.dll")
+        except Exception as e:
+            sys.exit(f"[abort] couldn't get it ({e}). Download {EMULATOR_ZIP} with your browser, take the steam_api.dll at the "
+                     f"top of the zip and put it in {EMULATOR.parent}, then run this again")
+        if hashlib.sha256(dll).hexdigest() != EMULATOR_SHA256:
+            sys.exit("[abort] the steam_api.dll that came isn't the expected one: nothing was changed")
+        EMULATOR.parent.mkdir(parents=True, exist_ok=True)
+        EMULATOR.write_bytes(dll)
+    kept = BACKUP_BIN / "steam_api.dll"
+    if dst.exists() and not kept.exists():
+        kept.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(dst, kept)
+    shutil.copy2(EMULATOR, dst)
+    print("[ok]   steam_api.dll is the Goldberg Steam Emulator's now: the game starts without Steam")
+
+
+def in_steam_library(bin_dir: Path) -> bool:
+    return (bin_dir.resolve().parent.parent.parent / "appmanifest_273110.acf").exists()
+
+
 def revert(bin_dir: Path) -> None:
     for name in sorted({p[0] for p in PATCHES}):
         shutil.copy2(BACKUP_BIN / name, bin_dir / name)
@@ -1404,10 +1451,23 @@ def revert(bin_dir: Path) -> None:
         if (bin_dir / name).exists():
             (bin_dir / name).unlink()
             print(f"[removed] {name}")
+    if _is_emulator(bin_dir / "steam_api.dll") and (BACKUP_BIN / "steam_api.dll").exists():
+        shutil.copy2(BACKUP_BIN / "steam_api.dll", bin_dir / "steam_api.dll")
+        print("[restored] steam_api.dll from backup")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3 or sys.argv[2] not in ("apply", "revert"):
+    if len(sys.argv) != 3 or sys.argv[2] not in ("apply", "revert", "emulator"):
         sys.exit(__doc__)
     bin_dir = Path(sys.argv[1])
-    apply(bin_dir) if sys.argv[2] == "apply" else revert(bin_dir)
+    if sys.argv[2] == "revert":
+        revert(bin_dir)
+    elif sys.argv[2] == "emulator":
+        emulator(bin_dir)
+    else:
+        apply(bin_dir)
+        if in_steam_library(bin_dir):
+            print("The game is in a Steam library: Steam has to be open, with an account that has the game. Without one, the game "
+                  "closes by itself at once; run this again with emulator instead of apply to play without Steam.")
+        else:
+            emulator(bin_dir)

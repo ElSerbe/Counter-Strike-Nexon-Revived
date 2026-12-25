@@ -101,6 +101,10 @@ If you'd rather not use the launcher, these are the same steps by hand. You need
 3. **Back up the game** (to be able to undo): copy the game's `Bin` folder to `mod\backup\original\Bin`.
 4. **Patch the game** (in a terminal, in the folder that has `mod`):
    `py mod\tools\apply_patches.py "C:\...\Counter-Strike Nexon Zombies\Bin" apply`
+   For the Internet Archive copy it also puts the [Goldberg Steam Emulator](https://gitlab.com/Mr_Goldberg/goldberg_emulator)'s
+   `steam_api.dll` in the game (a 5 MB download, checked): without it the game closes by itself right after it opens.
+   With the Steam copy, keep Steam open with an account that has the game, or run it again with `emulator` instead of
+   `apply` to play without Steam.
 5. **Keep it offline:** open Notepad as administrator, open `C:\Windows\System32\drivers\etc\hosts`, paste the
    lines of `mod\tools\hosts_block.txt` at the end and save.
 6. **Make the server's certificate** (once):
