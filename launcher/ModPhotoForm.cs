@@ -35,7 +35,7 @@ namespace CsnzLauncher
         readonly Button take = new FlatButton { Font = Theme.Display(16) }, all = new FlatButton { Font = Theme.Display(16) };
         readonly Timer wait = new Timer { Interval = 180 };
         // a weapon's hands, and whatever else isn't wanted in its pictures
-        readonly Toggle bare = new Toggle { Visible = false };
+        readonly Toggle bare = new Toggle { Visible = false }, deep = new Toggle();
         readonly FlatButton choose = new FlatButton { Font = Theme.Display(15), Visible = false };
         readonly Label hint = new Label { ForeColor = Theme.Muted, UseMnemonic = false, Visible = false };
         readonly HashSet<string> hidden = new HashSet<string>(StringComparer.OrdinalIgnoreCase); // "skin.bmp", or a piece of it: "skin.bmp#2"
@@ -103,6 +103,10 @@ namespace CsnzLauncher
                 x += 134;
             }
             var centre = new FlatButton { Text = Lang.T("Start again"), Font = Theme.Display(15), Bounds = new Rectangle(812 - 150, 360, 150, 30) };
+            deep.Text = Lang.T("Perspective");
+            deep.Bounds = new Rectangle(552, 362, 108, 26);
+            deep.CheckedChanged += (o, e) => { if (!filling && pose != null) { pose.Deep = deep.Checked; Changed(); } };
+            Controls.Add(deep);
             centre.Click += (o, e) =>
             {
                 if (camera == null || busy)
@@ -418,6 +422,7 @@ namespace CsnzLauncher
             tilt.Value = pose.Tilt;
             roll.Value = pose.Roll;
             size.Value = Math.Round(pose.Size, 2);
+            deep.Checked = pose.Deep;
             across.Value = Math.Round(pose.X, 2);
             up.Value = Math.Round(pose.Y, 2);
             light.Value = pose.Light;

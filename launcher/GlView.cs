@@ -14,6 +14,7 @@ namespace CsnzLauncher
     {
         public double Fov = 60;                                  // up and down, degrees
         public double[] Eye = { 100, 0, 0 }, Look = { 0, 0, 0 }; // where from, and at what
+        public double Flat;                                      // over 0: without perspective, and so tall is what's seen
         public bool Mirror;                                      // left and right changed over (the weapons in one's own hands)
         public double Roll, ShiftX, ShiftY;                      // leaning (degrees), and moved over the picture (1: half of it)
         public double Light = 1;                                 // brighter or darker, only what's drawn and not what's behind
@@ -36,10 +37,19 @@ namespace CsnzLauncher
             return (ahead, right, up);
         }
 
-        // the way from the eye through a point of the window, of w x h
+        // a line through a point of the window, of w x h: where it starts, and its way (from the eye, unless there's no perspective)
+        public double[] From(double x, double y, double w, double h)
+        {
+            if (Flat <= 0)
+                return Eye;
+            var (_, right, up) = Axes();
+            return GlView.More(GlView.More(Eye, right, (2 * x / w - 1 - ShiftX) * w / h * Flat / 2 * (Mirror ? -1 : 1)), up, (1 - 2 * y / h - ShiftY) * Flat / 2);
+        }
         public double[] Way(double x, double y, double w, double h)
         {
             var (ahead, right, up) = Axes();
+            if (Flat > 0)
+                return ahead;
             double f = 1 / Math.Tan(Fov * Math.PI / 360);
             return GlView.More(GlView.More(ahead, right, (2 * x / w - 1 - ShiftX) * w / h / f * (Mirror ? -1 : 1)), up, (1 - 2 * y / h - ShiftY) / f);
         }
@@ -165,8 +175,11 @@ namespace CsnzLauncher
             glDisable(0x0B44); // CULL_FACE: a costume may be seen from behind
             glMatrixMode(0x1701);
             const double Near = 1, Far = 4000;
-            double f = 1 / Math.Tan(s.Fov * Math.PI / 360);
-            glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, -s.ShiftX, -s.ShiftY, (Far + Near) / (Near - Far), -1, 0, 0, 2 * Far * Near / (Near - Far), 0 });
+            double f = s.Flat > 0 ? 2 / s.Flat : 1 / Math.Tan(s.Fov * Math.PI / 360);
+            if (s.Flat > 0)
+                glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, 0, 0, 2 / (Near - Far), 0, s.ShiftX, s.ShiftY, (Far + Near) / (Near - Far), 1 });
+            else
+                glLoadMatrixd(new[] { (s.Mirror ? -1 : 1) * f * h / w, 0, 0, 0, 0, f, 0, 0, -s.ShiftX, -s.ShiftY, (Far + Near) / (Near - Far), -1, 0, 0, 2 * Far * Near / (Near - Far), 0 });
             glMatrixMode(0x1700);
             var (ahead, right, up) = s.Axes();
             glLoadMatrixd(new[]

@@ -946,5 +946,6 @@
  "How a soldier holds it": "Как солдат его держит",
  "Like the carrier": "Как у базового оружия",
  "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "Игра закрылась внутри драйвера видеокарты на карте с VFX (улучшенные свет и тени игры): {0}. С некоторыми драйверами так заканчивается каждый матч на картах с VFX, а остальные карты работают.\n\nВыключить VFX? Больше ничего не изменится, а включить их снова можно в игре: Options > Video > VFX.",
- "Turn VFX off?": "Выключить VFX?"
+ "Turn VFX off?": "Выключить VFX?",
+ "Perspective": "Перспектива"
 }

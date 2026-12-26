@@ -947,5 +947,6 @@
  "How a soldier holds it": "士兵的持枪姿势",
  "Like the carrier": "与基础武器相同",
  "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "游戏在显卡驱动程序中崩溃，当时的地图使用了 VFX（游戏的高级光影效果）：{0}。使用某些驱动时，在带有 VFX 的地图上每场比赛都会这样结束，而其他地图正常。\n\n要关闭 VFX 吗？其他设置不变，之后可以在游戏中重新开启：Options > Video > VFX。",
- "Turn VFX off?": "关闭 VFX？"
+ "Turn VFX off?": "关闭 VFX？",
+ "Perspective": "透视"
 }

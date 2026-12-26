@@ -37,6 +37,7 @@ namespace CsnzLauncher
         public int Animation;
         public double Moment; // of the animation, 0 to 1
         public bool Gun = true; // seen in its hands
+        public bool Deep; // with perspective: what's nearer looks bigger. The game's own pictures have none
         public string Back = ""; // nothing, "t" or "ct" (their colours), "#rrggbb" or a picture's file
         public PhotoPose Copy() => (PhotoPose)MemberwiseClone();
     }
@@ -130,7 +131,7 @@ namespace CsnzLauncher
         public string Touched(PhotoKind k, PhotoPose p, double x, double y, double w, double h)
         {
             var s = Frame(k, p);
-            return own?.Touched(s.Eye, s.Way(x, y, w, h));
+            return own?.Touched(s.From(x, y, w, h), s.Way(x, y, w, h));
         }
 
         public void Hold(string gun)
@@ -206,7 +207,10 @@ namespace CsnzLauncher
             }
             double t = p.Tilt * Math.PI / 180, y = p.Turn * Math.PI / 180;
             r.Look = centre;
-            r.Eye = GlView.More(centre, new[] { -Math.Cos(t) * Math.Cos(y), -Math.Cos(t) * Math.Sin(y), Math.Sin(t) }, Tall(k) / Math.Max(0.05, p.Size) / 2 / Math.Tan(r.Fov * Math.PI / 360));
+            double tall = Tall(k) / Math.Max(0.05, p.Size);
+            r.Eye = GlView.More(centre, new[] { -Math.Cos(t) * Math.Cos(y), -Math.Cos(t) * Math.Sin(y), Math.Sin(t) }, p.Deep ? tall / 2 / Math.Tan(r.Fov * Math.PI / 360) : 1000);
+            if (!p.Deep)
+                r.Flat = tall;
             return r;
         }
 

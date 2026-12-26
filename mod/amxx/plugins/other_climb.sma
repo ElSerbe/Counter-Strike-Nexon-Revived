@@ -11,8 +11,9 @@ const KEYS = MENU_KEY_1 | MENU_KEY_2 | MENU_KEY_3 | MENU_KEY_4 | MENU_KEY_0
 const MAX_SPOTS = 8 // checkpoints that are remembered
 
 new Float:g_spot[33][MAX_SPOTS][3], Float:g_view[33][MAX_SPOTS][3], g_spots[33], g_used[33], g_backs[33]
-new Float:g_from[33], bool:g_on[33], bool:g_shown[33], Float:g_begin[33][3], bool:g_hasBegin[33]
+new g_menu, Float:g_from[33], bool:g_on[33], bool:g_shown[33], Float:g_begin[33][3], bool:g_hasBegin[33]
 new bool:g_buttons, bool:g_hop
+new Float:g_menuAt[33] // when it goes on the screen again (0.0: it's there)
 
 public plugin_init()
 {
@@ -29,7 +30,20 @@ public plugin_init()
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	RegisterHam(Ham_Use, "func_button", "pressed", 0)
 	register_forward(FM_PlayerPreThink, "think")
-	register_menucmd(register_menuid("CsnzClimb"), KEYS, "chosen")
+	register_menucmd(g_menu = register_menuid("CsnzClimb"), KEYS, "chosen")
+	new const SAY[][][] = { { "menu", "say_menu" }, { "cp", "say_leave" }, { "checkpoint", "say_leave" }, { "tp", "say_back" }, { "gc", "say_back" }, { "gocheck", "say_back" },
+		{ "stuck", "say_before" }, { "start", "say_again" } }
+	new line[32]
+	for (new i = 0; i < sizeof SAY; i++)
+		for (new k = 0; k < 3; k++) // (in the chat, and "climb_cp" for a key: bind mouse4 climb_cp)
+		{
+			formatex(line, charsmax(line), "%s%s", k == 0 ? "say /" : k == 1 ? "say_team /" : "climb_", SAY[i][0])
+			register_clcmd(line, SAY[i][1])
+		}
+	new const RADIO[][] = { "radio1", "radio2", "radio3" }
+	for (new i = 0; i < sizeof RADIO; i++)
+		register_clcmd(RADIO[i], "radio")
+	register_clcmd("menuselect", "picked")
 	set_task(0.5, "watch", 0, "", 0, "b")
 }
 
@@ -44,6 +58,7 @@ public client_putinserver(id)
 	g_spots[id] = g_used[id] = g_backs[id] = 0
 	g_on[id] = g_hasBegin[id] = false
 	g_shown[id] = true
+	g_menuAt[id] = 0.0
 	g_held[id] = bool:is_user_bot(id) // (the AI players don't climb: they only watch)
 }
 
@@ -74,8 +89,52 @@ public arm(id)
 
 // ---- the menu, and the checkpoints
 
+// The game's own menus (the radio's) go over this one, and when they're over there was nothing left on the screen: it comes back
+// when they have chosen something there, or when the game takes its menu away
+public radio(id)
+{
+	g_menuAt[id] = get_gametime() + 5.0
+	return PLUGIN_CONTINUE
+}
+
+public picked(id)
+{
+	if (g_menuAt[id] > 0.0)
+		g_menuAt[id] = get_gametime() + 0.3
+	return PLUGIN_CONTINUE
+}
+
+bool:menu_there(id)
+{
+	new now, keys
+	get_user_menu(id, now, keys)
+	return now == g_menu
+}
+
+public say_menu(id)
+	return asked(id, -1)
+public say_leave(id)
+	return asked(id, 0)
+public say_back(id)
+	return asked(id, 1)
+public say_before(id)
+	return asked(id, 2)
+public say_again(id)
+	return asked(id, 3)
+
+asked(id, what)
+{
+	if (what < 0)
+		g_shown[id] = true
+	if (is_user_alive(id))
+		act(id, what)
+	menu(id)
+	return PLUGIN_HANDLED
+}
+
 menu(id)
 {
+	g_menuAt[id] = 0.0
 	new text[256]
 	if (g_shown[id])
 		formatex(text, charsmax(text), "Climb^n^n1. Checkpoint (%d)^n2. Back to it^n3. The one before^n4. From the start^n^n0. Hide this", g_used[id])
@@ -86,17 +145,21 @@ menu(id)
 
 public chosen(id, key)
 {
-	if (is_user_alive(id))
-		switch (key)
-		{
-			case 0: leave_spot(id)
-			case 1: go_back(id, 1)
-			case 2: go_back(id, 2)
-			case 3: again(id)
-			case 9: g_shown[id] = !g_shown[id]
-		}
+	if (key == 9)
+		g_shown[id] = !g_shown[id]
+	else if (is_user_alive(id))
+		act(id, key)
 	menu(id)
 }
+
+act(id, what)
+	switch (what)
+	{
+		case 0: leave_spot(id)
+		case 1: go_back(id, 1)
+		case 2: go_back(id, 2)
+		case 3: again(id)
+	}
 
 leave_spot(id)
 {
@@ -164,6 +227,8 @@ put_at(id, const Float:at[3], const Float:view[3])
 	set_pev(id, pev_angles, view)
 	set_pev(id, pev_v_angle, view)
 	set_pev(id, pev_fixangle, 1)
+	set_pev(id, pev_view_ofs, Float:{ 0.0, 0.0, 12.0 })
+	set_pev(id, pev_fuser2, 0.0) // (rested: with what was left of the jump before, the next one was lower)
 	set_user_health(id, 100)
 }
 
@@ -255,6 +320,8 @@ public watch()
 	{
 		if (is_user_bot(id))
 			continue
+		if (g_menuAt[id] > 0.0 ? get_gametime() >= g_menuAt[id] : !menu_there(id)) // (taken away by something else)
+			menu(id)
 		if (!g_on[id] && !g_buttons && g_hasBegin[id])
 		{
 			new Float:at[3]

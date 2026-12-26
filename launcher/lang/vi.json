@@ -944,5 +944,6 @@
  "How a soldier holds it": "Cách người lính cầm nó",
  "Like the carrier": "Giống vũ khí gốc",
  "The game closed inside the graphics driver, on a map drawn with VFX (the game's advanced light and shadows): {0}. With some drivers every match on the maps that have them ends like this, and the other maps work.\n\nWould you like to turn VFX off? Nothing else changes, and you can turn them on again in the game: Options > Video > VFX.": "Trò chơi bị đóng bên trong driver của card đồ họa, trên một bản đồ dùng VFX (ánh sáng và bóng đổ nâng cao của trò chơi): {0}. Với một số driver, mọi trận đấu trên các bản đồ có VFX đều kết thúc như vậy, còn các bản đồ khác vẫn chạy bình thường.\n\nBạn có muốn tắt VFX không? Không có gì khác thay đổi, và bạn có thể bật lại trong trò chơi: Options > Video > VFX.",
- "Turn VFX off?": "Tắt VFX?"
+ "Turn VFX off?": "Tắt VFX?",
+ "Perspective": "Phối cảnh"
 }
