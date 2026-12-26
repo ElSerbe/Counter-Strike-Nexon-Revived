@@ -10764,6 +10764,7 @@ static void FixScoreboard(HMODULE client)
 #include "client_guards.inl" // a monster's shot that closed the game
 #include "missing_records.inl" // three tables' missing entries the game crashed on
 #include "sprite_blend.inl" // the new effects' black squares
+#include "item_extend.inl" // the inventory's [Extend] button for anything with days (#355)
 #include "texture_memory.inl" // smaller textures when the game is running out of memory
 #include "missing_sprites.inl" // a model's sprite that isn't there
 
@@ -11523,6 +11524,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModPictures(client); // mod_pictures.inl
             InstallMissingModels(); // missing_models.inl
             InstallSpriteBlend();    // sprite_blend.inl
+            InstallItemExtend();     // item_extend.inl
             InstallTextureMemory();  // texture_memory.inl (after mod_hands.inl, which checks the same function)
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl

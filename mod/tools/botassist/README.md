@@ -110,6 +110,9 @@ hooks is logged with its place and botassist's own callers (`ExceptNote`; the of
 
 What makes the picture stop, found with it (#356):
 
+- **Extending what has days** (#355): `item_extend.inl` shows the inventory's own [Extend] / [Make Perm] button on every weapon,
+  character and accessory with days left (hw.dll's item records, vfunc 0xa8: the game only had it for the 180 oldest weapons).
+  The server spends the coupons (item 676) and answers with packet 78, type 16, which closes the window and tells the new date.
 - the disk: the engine loads a character (its model and 14 animations), the weapon in somebody's hands or an explosion's sprites in the
   frame that shows them for the first time, 40 to 320 ms on a hard disk. `first_sight.inl` reads those bytes before, in a thread of
   its own, from a table of where they are in the archives (`botassist_disk_map.txt`, `mod/tools/gen_disk_map.py`: run it again if the
