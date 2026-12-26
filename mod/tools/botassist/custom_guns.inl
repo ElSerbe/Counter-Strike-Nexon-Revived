@@ -1201,9 +1201,37 @@ static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage)
     }
 }
 
-// How the room's weapon balance treats a hit of a player's (weapon_balance.inl): 0: as a weapon of the game's; 1: by *scale,
-// and it isn't counted as its carrier's; 2: left as it is (what's thrown, a pet's, a script's)
-static int CsBalance(void* attacker, unsigned char* p, float* scale)
+// A bullet of a mod's gun, for the weapon balance: evened out as a weapon of its own. By what its carrier needs (until 2026-12-26) the
+// K1A Deimos did 8.3 times a K1A's damage to zombies and, on top of it, the times a K1A was raised (#347). What it does is guessed
+// from its carrier's and what its author multiplies it by, and then measured as the rest are. *times: what CgOnDamage will
+// multiply the hit by, after the balance
+static bool CgBalanced(const CgDef& g, std::string& key, float* times)
+{
+    auto carrier = g_wb.find(g_cgCarriers[g.carrier].cls);
+    if (carrier == g_wb.end() || !carrier->second.group)
+        return false;
+    bool scenario = g.scenarioDamage >= 0 && SfScenarioCombat();
+    *times = g.damage * (scenario ? g.scenarioDamage : g.zombieDamage);
+    key = "weapon_mod:" + g.base.id + (scenario ? "/scenario" : "");
+    for (auto& ch : key)
+        ch = ch == ' ' ? '_' : ch; // (botassist_weapon_dps.txt's columns)
+    int group = carrier->second.group;
+    float guess = carrier->second.guess * *times * g.rate;
+    WbWeapon& w = g_wb[key]; // (carrier isn't valid any more)
+    if (!w.group || w.guess != guess)
+    {
+        w.group = group;
+        w.guess = guess;
+        w.least = WB_SOFT_MIN / (std::max)(1.0f, *times);
+        w.logged = false;
+        WbCalc();
+    }
+    return true;
+}
+
+// How the room's weapon balance treats a hit of a player's (weapon_balance.inl): 0: as a weapon of the game's; 1: by *scale;
+// 2: left as it is (what's thrown, a pet's, a script's); 3: as the weapon called *key, that will do *times this damage
+static int CsBalance(void* attacker, unsigned char* p, float* scale, std::string& key, float* times)
 {
     if (g_cgOwnDamage || (g_csNow && !g_csNow->group))
         return 2;
@@ -1219,14 +1247,9 @@ static int CsBalance(void* attacker, unsigned char* p, float* scale)
         return 0;
     if (g_sfSkillDamage) // (another weapon's skill, not the gun in hand)
         return 2;
-    if (g_cgDefs[d].balancedDamage < 0)
-    {
-        auto it = g_wb.find(g_cgCarriers[g_cgDefs[d].carrier].cls);
-        if (it == g_wb.end() || !it->second.group)
-            return 2;
-        *scale = it->second.scale;
-    }
-    return 1;
+    if (g_cgDefs[d].balancedDamage >= 0)
+        return 1;
+    return CgBalanced(g_cgDefs[d], key, times) ? 3 : 2;
 }
 
 static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float damage)

@@ -37,6 +37,7 @@ struct WbWeapon
     float guess = 0;     // damage per second, from the shop (0: none)
     double dmg = 0, secs = 0; // measured
     float scale = 1;
+    float least = 0; // a mod's gun: the least scale while it isn't measured (0: WB_SOFT_MIN)
     bool logged = false;
 };
 struct WbRun
@@ -153,10 +154,15 @@ static float WbShotScale(int group, float dps)
     auto it = g_wbTarget.find(group);
     return it == g_wbTarget.end() || it->second <= 0 || dps <= 0 ? 1.0f : (std::max)(WB_SOFT_MIN, (std::min)(WB_SOFT_MAX, it->second / dps));
 }
-static int CsBalance(void* attacker, unsigned char* p, float* scale); // custom_guns.inl
+static int CsBalance(void* attacker, unsigned char* p, float* scale, std::string& key, float* times); // custom_guns.inl
 static const struct CsShot* CsNow();
 static float CsFactor(void* self);
 static float CpShieldDamage(void* self, float damage); // custom_powers.inl
+
+static bool WbOfMod(const std::string& key)
+{
+    return !key.compare(0, 11, "weapon_mod:"); // (CgBalanced)
+}
 
 // every weapon's scale from the guesses and the measures
 static void WbCalc()
@@ -164,7 +170,7 @@ static void WbCalc()
     g_wbNeedCalc = false;
     std::vector<float> ratios;
     for (auto& kv : g_wb)
-        if (kv.second.guess > 0 && kv.second.secs >= WB_SURE / 3)
+        if (kv.second.guess > 0 && kv.second.secs >= WB_SURE / 3 && !WbOfMod(kv.first))
             ratios.push_back((float)(kv.second.dmg / kv.second.secs) / kv.second.guess);
     float k = ratios.size() >= 5 ? WbMedian(ratios) : 1.0f; // the guesses in measured numbers
     std::unordered_map<int, std::vector<float>> groups;
@@ -180,7 +186,8 @@ static void WbCalc()
         if (e > 0 && w.group)
         {
             est[kv.first] = e;
-            groups[w.group].push_back(e);
+            if (!WbOfMod(kv.first)) // (they're evened out to the game's weapons, not these to them)
+                groups[w.group].push_back(e);
         }
     }
     std::unordered_map<int, float>& target = g_wbTarget;
@@ -202,7 +209,8 @@ static void WbCalc()
             continue;
         }
         float sure = (float)(std::min)(1.0, w.secs / WB_SURE);
-        float lo = WB_SOFT_MIN + (cfg.wbMin - WB_SOFT_MIN) * sure, hi = WB_SOFT_MAX + (cfg.wbMax - WB_SOFT_MAX) * sure;
+        float least = w.least > 0 ? (std::max)(cfg.wbMin, w.least) : WB_SOFT_MIN;
+        float lo = least + (cfg.wbMin - least) * sure, hi = WB_SOFT_MAX + (cfg.wbMax - WB_SOFT_MAX) * sure;
         w.scale = (std::max)(lo, (std::min)(hi, t / e->second));
     }
 }
@@ -258,11 +266,15 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         if (icls && strstr(icls, "grenade"))
             return damage; // a grenade (the hand may hold anything by then)
     }
-    float modScale = 1;
-    int mod = CsBalance(aed, ap, &modScale);
+    float modScale = 1, times = 1;
+    std::string key;
+    int mod = CsBalance(aed, ap, &modScale, key, &times);
     if (mod == 2)
         return damage;
-    std::string key = WbHeld(ap);
+    if (mod == 3)
+        mod = 0;
+    else
+        key = WbHeld(ap);
     auto it = g_wb.find(key);
     if (mod)
         key = "a mod's gun";
@@ -278,7 +290,7 @@ static float WbDamage(void* self, void* inflictor, void* attacker, float damage)
         if (r.key == key && now - r.last <= WB_GAP && now >= r.start)
         {
             if (now > r.start + 0.001f)
-                r.dmg += damage;
+                r.dmg += damage * times;
             r.last = now;
         }
         else

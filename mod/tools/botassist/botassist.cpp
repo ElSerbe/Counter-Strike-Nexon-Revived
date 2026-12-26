@@ -10707,6 +10707,7 @@ static void FixScoreboard(HMODULE client)
     Log("client.dll scoreboard: team rows formatted with bounds (no crash on a bad spectators score)");
 }
 
+#include "shop_poses.inl" // how the inventory's character holds each weapon
 #include "gameui_guards.inl"
 #include "missing_records.inl" // three tables' missing entries the game crashed on
 #include "sprite_blend.inl" // the new effects' black squares
@@ -11522,6 +11523,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookMakePage();
             HookFarmTabs();
             GuardGameUiImages(ui);
+            HookShopPoses(ui);
             GuardGameUiRandomMap(ui);
             GuardGameUiCards(ui);
             GuardGameUiNoMaps(ui); // missing_records.inl

@@ -166,7 +166,7 @@ static std::string TrOne(const TrTable& t, const std::string& text, int inside =
     return "";
 }
 
-static std::vector<std::string> TrPieces(const std::string& text, size_t room); // (below)
+static std::vector<std::string> TrPieces(const std::string& text, size_t room, int letters = 0); // (below)
 
 // what goes before and after the words: colours (\y, \w..., bytes 1 to 4), the number of a menu's line, signs
 static size_t TrStart(const std::string& s)
@@ -499,13 +499,23 @@ static bool TrNamed(const char* text, int size)
     return n && (text[0] == '#' || (!memchr(text, ' ', n) && memchr(text, '_', n)));
 }
 
-// a long line in pieces of so many bytes, by its words
-static std::vector<std::string> TrPieces(const std::string& text, size_t room)
+// a long line in pieces of so many bytes, by its words; and of so many letters (a Chinese, Japanese or Korean one takes the place
+// of two), 0: any number
+static std::vector<std::string> TrPieces(const std::string& text, size_t room, int letters)
 {
     std::vector<std::string> out;
     for (size_t at = 0; at < text.size();)
     {
         size_t n = (std::min)(room, text.size() - at);
+        if (letters)
+        {
+            int wide = 0;
+            size_t k = 0;
+            for (; k < n && wide <= letters; k++)
+                wide += ((unsigned char)text[at + k] & 0xc0) == 0x80 ? 0 : (unsigned char)text[at + k] >= 0xe3 ? 2 : 1;
+            if (wide > letters)
+                n = k - 1; // (the first byte of the one that doesn't fit)
+        }
         if (at + n < text.size())
         {
             size_t space = text.rfind(' ', at + n);
@@ -537,7 +547,7 @@ static int TrChatLine(TrMessageFn game, const char* name, const char* b, std::st
     before.clear();
     std::string own = Tr(text);
     int r = 1;
-    for (auto& piece : TrPieces(own.empty() ? text : own, 120))
+    for (auto& piece : TrPieces(own.empty() ? text : own, 120, 56)) // (the game breaks a line anywhere, in the middle of a word)
     {
         std::string out(b, 4);
         out.append("%s", 3); // (so that a % in the line is only a %)
