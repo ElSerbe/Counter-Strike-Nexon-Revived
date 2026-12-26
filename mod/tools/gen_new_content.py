@@ -10,7 +10,8 @@ mounts them after the game's own folders, so the game's own files win. More file
 Out: mod/tools/data/newcontent/
   newcso.json            {"commit", "url", "nar", "folder", "edits", "files": [[path in the repository, name in the archive, size, CRC-32], ...]}
                          edits: {name in the archive: {"from": another name in it, "drop": [first cells], "add": [rows]}}, tables the
-                         launcher makes from one of theirs (a .cso is decrypted and encrypted again)
+                         launcher makes from one of theirs (a .cso is decrypted and encrypted again). Only {"from"}: that file
+                         under another name
   newvoice_<zh|ko>.json  the same, for the voices (optional downloads)
   maps.json              {"rows": [MapList.csv rows], "texts": {token: text}}: the server's (custommaps.cpp), put in its Data
                          folder by the launcher once the archive is there
@@ -71,6 +72,9 @@ TABLES = {          "maps/ZBS_message.cso": "newcso_tables/zbs_message.cso",  # 
           "Resource/MapLoading/MapLoading.csv": "newcso_tables/from/maploading.csv",
           "Resource/MapLoading/MapLoadingTip.csv": "newcso_tables/from/maploadingtip.csv",
           "classes2/emotion.csv": "newcso_tables/from/emotion.csv",
+          # (the hands of the emotes, in first person: the game's own ends before the new characters', issue 351)
+          "models/v_emotion1.mdl": "newcso_tables/v_emotion1.mdl",
+          "titles.txt": "newcso_tables/titles.txt",  # (the menus of those emotes: the game's own texts, and four more)
           "models/costume/costume_class.csv": "newcso_tables/from/costume_class.csv",
           # (and these with changes)
           "Resource/shop_class_animation.csv": "newcso_tables/from/shop_class_animation.csv",
@@ -100,7 +104,8 @@ CHARACTERS = {
     "buffclass26s4tr": (31110, 31110, 37, "killmark_26s4tr", 60, "1,9720,9722,9724,9725,9742,9785,9784,-1,-1,-1,9812"),
     "buffclasspass26s3ct": (31071, 31071, 38, "killmark_pass26s3ct", 61, "1,9720,9721,9724,9725,9760,9781,9784,-1,-1,-1,9817"),
 }
-EMOTIONS = ["CSO_EmotionBF", "CSO_EmotionBG", "CSO_EmotionBH", "CSO_EmotionBI"]
+# weapons whose model for the inventory and the shop has another name (issue 353: nothing was seen in the character's hands)
+SHOP_MODELS = {"roboarm1": "roboarm", "roboarm2": "roboarm"}
 SKY = ["up", "dn", "lf", "rt", "ft", "bk"]
 
 
@@ -215,6 +220,7 @@ def edits(repo):
     out = {"newcso_tables/" + n: {"from": "newcso_tables/from/" + n, "drop": theirs, "add": rows} for n, rows in made.items()}
     out.update({"newcso_tables/" + n: {"from": "newcso_tables/from/" + n, "drop": [], "add": []}
                 for n in ("maploading.csv", "maploadingtip.csv", "emotion.csv", "costume_class.csv")})
+    out.update({"models/shop/s_weapon/s_%s.mdl" % w: {"from": "models/shop/s_weapon/s_%s.mdl" % name} for w, name in SHOP_MODELS.items()})
     moved = {str(a): str(b) for a, b in COSMETICS.items() if a != b}
 
     def change(name, path, renumber, drop=()):
@@ -351,7 +357,7 @@ def weapon_files(repo):
                 want.add("sound/" + s)
         view = w["viewModel"].lower()
         stem = view[len("models/v_"):-4]
-        want.update({view[:-4] + ".json", "models/shop/s_weapon/s_%s.mdl" % w["id"], "gfx/vgui/basket/%s.tga" % w["id"], "gfx/vgui/basket/desc/%s.tga" % w["id"]})
+        want.update({view[:-4] + ".json", "models/shop/s_weapon/s_%s.mdl" % SHOP_MODELS.get(w["id"], w["id"]), "gfx/vgui/basket/%s.tga" % w["id"], "gfx/vgui/basket/desc/%s.tga" % w["id"]})
         want.update(n for n in repo.names if n.startswith("models/texture/") and re.search(r"(?<![a-z])%s(?![a-z])" % re.escape(stem), n.rsplit("/", 1)[1].replace("_", " ").replace("256256", " ")))
         want |= events_of_model(repo.read(view))
         # its effects, sounds and crosshair, by its name ("roboarm" of roboarm1): the code plays them
@@ -444,8 +450,6 @@ def item_rows(repo):
         for w in on:
             paints.setdefault(str(numbers[w]), []).append(here)
     paints = dict(sorted(paints.items(), key=lambda p: int(p[0])))
-    for key in EMOTIONS:
-        texts[key] = names.get(key.lower(), "Tripi" if key == "CSO_EmotionBG" else "")
     with open(os.path.join(SERVER_DATA, "NewItems.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump({"rows": out, "texts": texts, "bases": bases, "paints": paints}, f, ensure_ascii=False, indent=1)
         f.write("\n")

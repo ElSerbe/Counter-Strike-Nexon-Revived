@@ -75,6 +75,42 @@ static char g_vlLive[VL_SITES][64];
 static DWORD g_vlDelta = 0;
 static int g_vlNow = 0, g_vlGauge = 0, g_vlAimLook = 0, g_vlShield[65];
 static unsigned char* g_vlAim = nullptr; // the crosshairs' owner
+// #353: the brackets around the crosshair's circle are white pictures that the code tints blue, and each shot's sparks are the blue of
+// the engine's palette (14). Theirs are the colour of the circle Nexon drew for each: orange, and violet the LE's
+static const unsigned char VL_COLOURS[3][3] = { { 0, 0xcc, 0xff }, { 235, 181, 65 }, { 128, 78, 255 } };
+static DWORD g_vlBrackets = 0xffffcc00; // (the crosshair's code reads it: red, green, blue, solid)
+static const int VL_SPARKS = 24;        // two places of the palette nobody uses (white, the last of the 31), for the two
+static const DWORD VL_PALETTE = 0x2e16cd0; // hw.dll (base 0x01d00000): three bytes a colour
+typedef void(__cdecl* VlSparksFn)(float* pos, float* dir, int colour, int count, float speed, int low, int high);
+static VlSparksFn g_vlSparksWas = nullptr;
+static int g_vlSparksOf = 0;
+static void __cdecl VlSparks(float* pos, float* dir, int colour, int count, float speed, int low, int high)
+{
+    g_vlSparksWas(pos, dir, colour == 14 && g_vlSparksOf ? VL_SPARKS + g_vlSparksOf - 1 : colour, count, speed, low, high);
+}
+
+// (once, and only when they're the white ones expected)
+static bool VlPalette()
+{
+    static int ready = 0;
+    if (!ready)
+    {
+        ready = -1;
+        HMODULE hw = GetModuleHandleA("hw.dll");
+        unsigned char* p = hw ? (unsigned char*)hw - 0x1d00000 + VL_PALETTE : nullptr;
+        static const unsigned char blue[] = { 0, 170, 255, 255, 255, 255 }, white[] = { 255, 255, 255, 255, 255, 255 };
+        DWORD old;
+        if (p && Readable(p, 31 * 3) && !memcmp(p + 14 * 3, blue, 6) && !memcmp(p + VL_SPARKS * 3, white, 6) &&
+            VirtualProtect(p + VL_SPARKS * 3, 6, PAGE_READWRITE, &old))
+        {
+            memcpy(p + VL_SPARKS * 3, VL_COLOURS[1], 6);
+            ready = 1;
+        }
+        else
+            Log("viper looks: the engine's palette isn't the one known: the Demonic Viper's sparks stay blue");
+    }
+    return ready > 0;
+}
 typedef void(__fastcall* VlEventFn)(void* manager, void* edx, void* args);
 typedef int(__cdecl* VlMessageFn)(const char* name, int size, void* data);
 typedef void(__cdecl* VlShieldFn)(void* effect, float frame, float now);
@@ -129,8 +165,20 @@ static void VlUse(int look)
 // Viper, the game's own too, 2026-12-23)
 static void __fastcall VlEvent(void* manager, void* edx, void* args)
 {
-    VlUse(VlLookOf(*(int*)((unsigned char*)args + 4)));
+    int look = VlLookOf(*(int*)((unsigned char*)args + 4));
+    VlUse(look);
+    // the sparks of its bullets: the effects' table has ours while it draws
+    unsigned char* api = look ? *(unsigned char**)(0x3a83ae8 + g_vlDelta) : nullptr;
+    VlSparksFn* slot = api && Readable(api + 0xac, 4) && VlPalette() ? (VlSparksFn*)(api + 0xac) : nullptr;
+    if (slot)
+    {
+        g_vlSparksWas = *slot;
+        g_vlSparksOf = look;
+        *slot = VlSparks;
+    }
     ((VlEventFn)(VL_EVENT + g_vlDelta))(manager, edx, args);
+    if (slot)
+        *slot = g_vlSparksWas;
 }
 
 // 0, 1: the mark over an enemy, to its owner; 2-4: somebody's barrier (the second byte)
@@ -167,7 +215,7 @@ static void VlPictures(void* manager, int look)
 {
     typedef void(__fastcall * SetImageFn)(void* image, void* edx, const char* name, int length);
     typedef void*(__cdecl * SurfaceFn)();
-    typedef void(__fastcall * SetTextureFn)(void* surface, void* edx, int id, const char* name, int filter, int, int, int reload);
+    typedef void(__fastcall * SetTextureFn)(void* surface, void* edx, int id, const char* name, int filter, int again, int, int); // (without "again" one that has a picture keeps it)
     auto picture = [&](const char* base) -> const char* {
         static std::map<std::string, std::string> names;
         std::string own = base;
@@ -193,7 +241,7 @@ static void VlPictures(void* manager, int look)
     {
         g_vlAimLook = look;
         if (void* surface = ((SurfaceFn)(VL_SURFACE + g_vlDelta))())
-            ((SetTextureFn)(*(void***)surface)[0x128 / 4])(surface, nullptr, *(int*)(g_vlAim + 0x28), picture("sprites/frostbite_aim_default1"), 1, 0, 0, 1);
+            ((SetTextureFn)(*(void***)surface)[0x128 / 4])(surface, nullptr, *(int*)(g_vlAim + 0x28), picture("sprites/frostbite_aim_default1"), 1, 1, 0, 1);
     }
 }
 
@@ -201,6 +249,7 @@ static void __fastcall VlFrame(void* manager)
 {
     int look = VlLookOf(VlMe());
     VlUse(look);
+    g_vlBrackets = 0xff000000 | VL_COLOURS[look][2] << 16 | VL_COLOURS[look][1] << 8 | VL_COLOURS[look][0];
     __try { VlPictures(manager, look); }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {
@@ -242,6 +291,13 @@ static void FixViperClient(HMODULE client)
     for (DWORD at : { 0x25caec4UL, 0x25cb64fUL })
         patches.push_back({ at, VL_SHIELD + delta, (DWORD)VlShield });
     patches.push_back({ VL_AIM_SLOT, VL_AIM + delta, (DWORD)VlAim });
+    // the brackets' colour (0x02ac1030). Was: mov [ebp-10h],0ffffcc00h; mov ecx,0fff13ae6h; cmove ecx,[ebp-10h] (the second colour
+    // is for when it's on somebody). Now the first one is read from here
+    unsigned char now[16] = { 0xb9, 0xe6, 0x3a, 0xf1, 0xff, 0x0f, 0x44, 0x0d, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90 };
+    static const unsigned char was[16] = { 0xc7, 0x45, 0xf0, 0x00, 0xcc, 0xff, 0xff, 0xb9, 0xe6, 0x3a, 0xf1, 0xff, 0x0f, 0x44, 0x4d, 0xf0 };
+    *(DWORD*)(now + 8) = (DWORD)&g_vlBrackets;
+    for (int k = 0; k < 16; k += 4)
+        patches.push_back({ 0x2ac1136UL + k, *(const DWORD*)(was + k), *(DWORD*)(now + k) });
     for (auto& p : patches)
         if (!Readable((void*)(p.at + delta), 4) || *(DWORD*)(p.at + delta) != p.was)
         {

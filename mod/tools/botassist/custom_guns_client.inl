@@ -92,3 +92,53 @@ static void CgClientFrame(void* you)
     if (told++ < 1)
         Log("custom guns: the %s in hand: held on this PC (%d, weapon %d)", g.base.name.c_str(), g_cgHold, g_cgHoldId);
 }
+
+// The game's flamethrower puts its fire at the first point of the model in your hands (its attachments, 0xc94 in the view entity). A gun
+// with two barrels may have it in the other one: the Freezeburn fires its missiles from the first and the fire from the third (#353).
+// "muzzle" in the flame's shot says which; while the event draws yours, that point is the first. (Other players' is drawn from
+// their eyes, a little to a side, as the game does)
+static const DWORD CL_FLAME = 0x0258ba50, CL_GET_VIEWMODEL = 0x03a83a6c;
+static const int CL_ENT_ATTACHMENTS = 0xc94, CL_ENT_MODEL = 0xf9c;
+static void(__cdecl* g_cgFlameGame)(void* args) = nullptr;
+static DWORD VcDelta(HMODULE m); // view_options.inl
+
+static int CgFlameMuzzle(unsigned char* view) // the one asked for by the gun in your hands
+{
+    const char* name = view && Readable(view + CL_ENT_MODEL, 4) ? *(const char**)(view + CL_ENT_MODEL) : nullptr;
+    if (!name || !Readable(name, 64))
+        return 0;
+    for (auto& g : g_cgDefs)
+        if (!_strnicmp(g.base.viewModel.c_str(), name, 63))
+            for (auto& shot : g.shot)
+                if (shot && shot->muzzle)
+                    return shot->muzzle;
+    return 0;
+}
+
+static void __cdecl CgFlame(void* args)
+{
+    unsigned char*(__cdecl * get)() = *(unsigned char*(__cdecl**)())(CL_GET_VIEWMODEL + VcDelta(GetModuleHandleA("client.dll")));
+    unsigned char* view = get ? get() : nullptr;
+    int n = CgFlameMuzzle(view);
+    V3* points = n ? (V3*)(view + CL_ENT_ATTACHMENTS) : nullptr;
+    V3 first = n ? points[0] : V3{};
+    if (n)
+        points[0] = points[n];
+    g_cgFlameGame(args);
+    if (n)
+        points[0] = first;
+}
+
+static void CgHookFlame()
+{
+    static bool tried = false;
+    HMODULE cl = GetModuleHandleA("client.dll");
+    if (tried || !cl)
+        return;
+    tried = true;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x68, 0x53, 0x56, 0x57 };
+    unsigned char* fn = (unsigned char*)(CL_FLAME + VcDelta(cl));
+    if (Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code)))
+        g_cgFlameGame = (void(__cdecl*)(void*))DetourCdecl(fn, 6, (void*)CgFlame);
+    Log("custom guns: %s", g_cgFlameGame ? "a flame can come from another barrel" : "client.dll isn't the expected one: flames come from the first barrel");
+}

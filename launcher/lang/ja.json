@@ -1030,5 +1030,6 @@
  "Kill combos": "連続キル",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "5秒以内に続けて倒すと、倒した相手の上に「3 COMBO!」と表示されます。ヘッドショット、ナイフ、グレネードには別の表示が出ます。",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "どれも自分の画面だけに表示され、誰の試合でも使えます。ゲームのコンソールでも設定できます：cl_tracers、cl_feet、cl_combos。体がばらばらになる設定は、部屋のホストの Extra Settings > Blood にあります。",
- "Off": "オフ"
+ "Off": "オフ",
+ "Barrel it comes from (1 to 4)": "出てくる銃口（1～4）"
 }

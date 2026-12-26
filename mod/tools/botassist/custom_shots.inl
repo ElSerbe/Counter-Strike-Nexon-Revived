@@ -11,6 +11,7 @@
 // The projectiles are moved the proven way of studio_guns.inl: info_target, not solid, MOVETYPE_NOCLIP, each frame's step
 // traced here. The format is in mods/README.md. custom_guns.inl decides when one is fired.
 // Untested in game (2026-12-19).
+static void CgHookFlame(); // custom_guns_client.inl
 enum { CS_NONE, CS_PROJECTILE, CS_BEAM, CS_FLAME, CS_PULSE };
 static const int CS_OBJECTS_MAX = 96, CS_COUNT_MAX = 16, CS_SPLIT_MAX = 12;
 static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn't set a gun's rules off
@@ -70,6 +71,7 @@ struct CsShot
     std::vector<std::string> endSounds; // a flame's, when it stops
     int endAnim = -1;
     unsigned short flame = 0; // the game's own flamethrower event (0: puffs of "model")
+    int muzzle = 0;           // which of the points of the model in your hands the flame comes from (CgFlame, custom_guns_client.inl)
     // for the weapon balance (CsBalance): the kind of gun it's fired by (weapon_balance.inl's group, 0: never scaled), its
     // damage a second to zombies, and whether the author gave the damage with the balance on
     int group = 0;
@@ -244,6 +246,9 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->kick = CsNum(*j, "kick", flame ? 0.0f : 1.5f, 0, 30);
     s->range = CsNum(*j, "range", flame ? 350.0f : 8192.0f, 16, 8192);
     s->ammo = (int)CsNum(*j, "ammo", 1, 0, 250);
+    s->muzzle = flame ? (int)CsNum(*j, "muzzle", 1, 1, 4) - 1 : 0;
+    if (s->muzzle)
+        CgHookFlame();
     s->count = (int)CsNum(*j, "count", 1, 1, (float)CS_COUNT_MAX);
     s->pierce = (int)CsNum(*j, "pierce", 0, 0, 10);
     s->automatic = CsFlag(*j, "automatic", true);

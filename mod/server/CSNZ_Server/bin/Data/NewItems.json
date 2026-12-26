@@ -301,11 +301,7 @@
   "CSO_Item_Desc_weaponpaintfullmoon": "A blueprint needed to paint a weapon. The weapon will receive a Full Moon appearance.\n\n* Please check the list of weapons that can be painted.",
   "CSO_Item_Name_weaponpaintseventhnight": "Seventh Night Weapon Paint",
   "CSO_weaponpaintseventhnight": "Seventh Night Weapon Paint",
-  "CSO_Item_Desc_weaponpaintseventhnight": "A blueprint needed to paint a weapon. The weapon will receive a Seventh Night appearance.\n\n* Please check the list of weapons that can be painted.",
-  "CSO_EmotionBF": "Black Pillar Kai",
-  "CSO_EmotionBG": "Tripi",
-  "CSO_EmotionBH": "Midnight Miho",
-  "CSO_EmotionBI": "Airi"
+  "CSO_Item_Desc_weaponpaintseventhnight": "A blueprint needed to paint a weapon. The weapon will receive a Seventh Night appearance.\n\n* Please check the list of weapons that can be painted."
  },
  "bases": {
   "9992": 445,

@@ -1034,5 +1034,6 @@
  "Kill combos": "连杀提示",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "两次击杀间隔不到五秒时，被你击杀的人上方会显示“3 COMBO!”；爆头、刀杀和手雷击杀另有标志。",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "这些只显示在你自己的屏幕上，在任何人的对局里都有效。也可以在游戏控制台输入：cl_tracers、cl_feet 和 cl_combos。要让尸体炸开，房主可以在 Extra Settings > Blood 里设置。",
- "Off": "关"
+ "Off": "关",
+ "Barrel it comes from (1 to 4)": "从哪个枪口喷出（1 到 4）"
 }

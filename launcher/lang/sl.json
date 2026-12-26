@@ -1034,5 +1034,6 @@
  "Kill combos": "Zaporedni uboji",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "\"3 COMBO!\" nad tistim, ki ga ubiješ, če je med uboji manj kot pet sekund, in poseben znak za strele v glavo, nož in granate.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "Vse to je vidno samo na tvojem zaslonu, v igri kogarkoli. Tudi v konzoli igre: cl_tracers, cl_feet in cl_combos. Da telesa razpadejo, ima gostitelj sobe Extra Settings > Blood.",
- "Off": "Izklopljeno"
+ "Off": "Izklopljeno",
+ "Barrel it comes from (1 to 4)": "Cev, iz katere pride (1 do 4)"
 }

@@ -1033,5 +1033,6 @@
  "Kill combos": "Серии убийств",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "«3 COMBO!» над тем, кого вы убили, если между убийствами меньше пяти секунд, и отдельный знак за выстрелы в голову, нож и гранаты.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "Всё это видно только на вашем экране, в матче любого игрока. Есть и в консоли игры: cl_tracers, cl_feet и cl_combos. Чтобы тела разрывало на части, у хозяина комнаты есть Extra Settings > Blood.",
- "Off": "Выкл."
+ "Off": "Выкл.",
+ "Barrel it comes from (1 to 4)": "Из какого ствола выходит (1–4)"
 }

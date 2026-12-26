@@ -42,9 +42,41 @@ static void* __cdecl HookedShopPose(int character, int item)
     return row || category > 5 ? row : g_shopPose(character, usual[category]);
 }
 
+// Which model: "models/shop/s_weapon/s_<item>.mdl", unless the in-game number has one of its own (the Frost Viper's has). A gun of ours
+// goes by the number of the one it's made from, so the Demonic Vipers were seen as the blue Frost Viper (#353): its own is used when
+// there is one. (0x10613340, where it puts the number's over the name it had made)
+static int MiNumberOf(const std::string& id); // mod_items.inl
+static const DWORD GAMEUI_SHOP_MODEL = 0x1061355b, GAMEUI_ASSIGN = 0x10136ac0;
+typedef void*(__fastcall* ShopAssignFn)(void* own, void*, const char* numbers, unsigned length);
+
+static void* __fastcall ShopModel(void* own, void*, const char* numbers, unsigned length)
+{
+    const char* text = *(unsigned*)((char*)own + 0x14) > 15 ? *(const char**)own : (const char*)own; // (a std::string)
+    std::string path = text;
+    size_t at = path.rfind("/s_"), end = path.rfind(".mdl");
+    if (at != std::string::npos && end != std::string::npos && end > at + 3 && MiNumberOf(path.substr(at + 3, end - at - 3)) > 0 && GameFileExists(path.c_str()))
+        return own;
+    return ((ShopAssignFn)(GAMEUI_ASSIGN + g_shopPoseDelta))(own, nullptr, numbers, length);
+}
+
+static void HookShopModel()
+{
+    unsigned char* at = (unsigned char*)(GAMEUI_SHOP_MODEL + g_shopPoseDelta);
+    DWORD old;
+    if (!Readable(at, 5) || *at != 0xe8 || *(DWORD*)(at + 1) != GAMEUI_ASSIGN - (GAMEUI_SHOP_MODEL + 5) || !VirtualProtect(at + 1, 4, PAGE_EXECUTE_READWRITE, &old))
+    {
+        Log("GameUI: the model the character holds: NOT hooked");
+        return;
+    }
+    *(DWORD*)(at + 1) = (DWORD)ShopModel - (DWORD)(at + 5);
+    VirtualProtect(at + 1, 4, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 5);
+}
+
 static void HookShopPoses(HMODULE gameUi)
 {
     g_shopPoseDelta = (DWORD)gameUi - 0x10000000;
+    HookShopModel();
     unsigned char* fn = (unsigned char*)(GAMEUI_POSE + g_shopPoseDelta);
     static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c, 0x8d, 0x45, 0x08, 0xb9 };
     if (Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code)))

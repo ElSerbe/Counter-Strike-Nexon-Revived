@@ -1756,6 +1756,24 @@ The game's bot manager (mp 0x113090d0) keeps half of the room's places for each 
 zombie modes everybody starts on one side, so half of a full room left as the match began (#348: 15 of 31 stayed). The room's list says how
 many there are, so in a room of the server that check kicks nobody.
 
+## Why a match was left (connection_lost.inl; the room, in the server)
+When the game leaves a match by itself the engine keeps the reason for a window CSNZ doesn't have, and the player only read "Cannot
+establish connection to 127.0.0.1:27005". The reason goes to `botassist.log` now ("connection lost: Cannot continue without model
+models/dt_plant1.mdl, disconnecting."): look for it first in a report about a match that doesn't start. When it's the host who didn't
+get into their own match, the server ends it and the room waits again (`OnConnectionFailure`); before, it stayed "In Progress" and
+Start Game looked for the match that wasn't there, until they left the room. While somebody is loading, the host waits 300 s for them
+(`sv_timeout`, 120).
+
+## Nexon's last weapons and characters: what the game had fixed (viper_looks.inl, shop_poses.inl, new_content.inl; #351, #353)
+Seen in the hidden game, 2026-12-26.
+- **Demonic Viper**: the brackets of the Frost Viper's crosshair are white pictures tinted by the code (client.dll 0x02ac1030), the sparks
+  are colour 14 of hw.dll's palette, and the circle's picture needs the surface's "load it again" argument to change.
+- **The model in the character's hands** (inventory, shop) is `models/shop/s_weapon/s_<item>.mdl`, unless the in-game number has one of
+  its own in GameUI's eyes (0x1061355b): then every gun on that number is seen as it. Ours keep their own (`ShopModel`).
+- **A flame from another barrel**: `"muzzle"` in mod.json; the event "flamethrower" (client.dll 0x0258ba50) burns at the first attachment.
+- **Emotes** in first person are sequences of `models/v_emotion1.mdl`, one for everybody, and their menus are in `titles.txt`. Nexon's
+  newer ones have the new characters': they go to `newcso_tables/` (NC_TABLES), as every file the game also has.
+
 ## The mods' characters in Class Awakening (mod_characters.inl)
 
 The game put together the traits of the soldier under a mod's character, and the character's own `ability` went over everything: the active

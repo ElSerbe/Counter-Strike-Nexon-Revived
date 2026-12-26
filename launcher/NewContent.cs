@@ -36,10 +36,12 @@ namespace CsnzLauncher
             public List<Entry> Files = new List<Entry>();
             public List<Edit> Edits = new List<Edit>();
         }
-        // a table made from another of the archive: without the rows whose first cell is in Drop, and with those of Add
+        // a table made from another of the archive: without the rows whose first cell is in Drop, and with those of Add. Or a file under
+        // another name (Copy)
         class Edit
         {
             public string Name, From;
+            public bool Copy;
             public HashSet<string> Drop;
             public List<string> Add;
         }
@@ -79,7 +81,10 @@ namespace CsnzLauncher
                 {
                     var how = (Dictionary<string, object>)e.Value;
                     List<string> Strings(string key) => ((System.Collections.IEnumerable)how[key]).Cast<object>().Select(x => (string)x).ToList();
-                    p.Edits.Add(new Edit { Name = e.Key, From = (string)how["from"], Drop = new HashSet<string>(Strings("drop")), Add = Strings("add") });
+                    if (!how.ContainsKey("add"))
+                        p.Edits.Add(new Edit { Name = e.Key, From = (string)how["from"], Copy = true });
+                    else
+                        p.Edits.Add(new Edit { Name = e.Key, From = (string)how["from"], Drop = new HashSet<string>(Strings("drop")), Add = Strings("add") });
                 }
             return p;
         }
@@ -301,13 +306,16 @@ namespace CsnzLauncher
             for (int have = 0, n; have < body.Length; have += n)
                 if ((n = to.Read(body, have, body.Length - have)) <= 0)
                     throw new IOException("the archive can't be read back");
-            bool secret = e.Name.EndsWith(".cso");
-            var latin = Encoding.GetEncoding(28591); // (every byte as it is)
-            string text = latin.GetString(secret ? Tea(body, false) : body).TrimEnd('\0');
-            var rows = text.Split('\n').Select(r => r.TrimEnd('\r')).Where(r => r.Length > 0 && !e.Drop.Contains(r.Split(',')[0].Trim())).Concat(e.Add);
-            body = latin.GetBytes(string.Join("\r\n", rows) + "\r\n");
-            if (secret)
-                body = Tea(body, true);
+            if (!e.Copy)
+            {
+                bool secret = e.Name.EndsWith(".cso");
+                var latin = Encoding.GetEncoding(28591); // (every byte as it is)
+                string text = latin.GetString(secret ? Tea(body, false) : body).TrimEnd('\0');
+                var rows = text.Split('\n').Select(r => r.TrimEnd('\r')).Where(r => r.Length > 0 && !e.Drop.Contains(r.Split(',')[0].Trim())).Concat(e.Add);
+                body = latin.GetBytes(string.Join("\r\n", rows) + "\r\n");
+                if (secret)
+                    body = Tea(body, true);
+            }
             long end = done.Max(x => x.At + x.Size);
             to.Position = end;
             to.Write(body, 0, body.Length);

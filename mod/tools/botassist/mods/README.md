@@ -213,7 +213,7 @@ An `altShot` with `rounds` has its own number and icon on the game's HUD, over t
 | `visible` | `false`: not seen, for the pellets of a shotgun |
 | `radius` | more than 0: a blast where it ends |
 
-**`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees. Its fire is the one of the game's flamethrower, always the same length; with a `model` (a `.spr`) it's puffs of that sprite, as long as `range`. `sounds` goes on while it burns and `endSounds` is for when it goes out.
+**`flame`**: a flamethrower. `range` is its length and `spread` half its width in degrees. Its fire is the one of the game's flamethrower, always the same length; with a `model` (a `.spr`) it's puffs of that sprite, as long as `range`. For a gun with two barrels, `muzzle` says which one your fire comes from: 1 (the first point of `viewModel`'s attachments) to 4. `sounds` goes on while it burns and `endSounds` is for when it goes out.
 
 **`burst`**: a blast around whoever fires, within `radius`. Its `split` leaves from there.
 

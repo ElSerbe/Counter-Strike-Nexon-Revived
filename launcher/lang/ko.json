@@ -1031,5 +1031,6 @@
  "Kill combos": "연속 킬",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "5초 안에 이어서 처치하면 처치한 상대 위에 \"3 COMBO!\"가 나타나고, 헤드샷, 칼, 수류탄에는 별도의 표시가 나옵니다.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "모두 내 화면에만 보이며 누구의 경기에서든 됩니다. 게임 콘솔에서도 됩니다: cl_tracers, cl_feet, cl_combos. 몸이 터지는 효과는 방장의 Extra Settings > Blood에 있습니다.",
- "Off": "끔"
+ "Off": "끔",
+ "Barrel it comes from (1 to 4)": "나오는 총구 (1~4)"
 }

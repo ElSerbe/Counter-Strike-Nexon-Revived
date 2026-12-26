@@ -1031,5 +1031,6 @@
  "Kill combos": "Chuỗi hạ gục",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "\"3 COMBO!\" phía trên người bạn hạ, khi các lần hạ cách nhau dưới năm giây, và một dấu hiệu cho bắn vào đầu, dao và lựu đạn.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "Tất cả chỉ hiện trên màn hình của bạn, trong trận của bất kỳ ai. Cũng có trong console của trò chơi: cl_tracers, cl_feet và cl_combos. Để cơ thể nổ tung, chủ phòng có Extra Settings > Blood.",
- "Off": "Tắt"
+ "Off": "Tắt",
+ "Barrel it comes from (1 to 4)": "Nòng phun ra (1 đến 4)"
 }

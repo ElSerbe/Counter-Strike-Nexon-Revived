@@ -9,7 +9,8 @@ static volatile LONG g_newMounted = 0;
 static bool g_ncTables = false, g_ncVoice = false;
 static const char* const NC_TABLES[] = { "maploading.csv", "maploadingtip.csv", "zbs_message.cso", "emotion.csv", "costume_class.csv", "tattoo.cso", "buffweapon.cso",
                                          "classmodpreset.csv", "shop_class_animation.csv", "zbs_class.cso",
-                                         "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv", "weaponpaint_texture.csv" };
+                                         "costume.csv", "costume_variation.csv", "zombieskinitem.csv", "spray.csv", "weaponpaint_texture.csv",
+                                         "v_emotion1.mdl", "titles.txt" }; // (everybody's emotes in first person and their menus: Nexon added the new characters', #351)
 static void InstallNewCharacters(); // new_characters.inl
 static void InstallNewSprays();     // new_sprays.inl
 static DWORD NchDelta(HMODULE m);   // new_characters.inl

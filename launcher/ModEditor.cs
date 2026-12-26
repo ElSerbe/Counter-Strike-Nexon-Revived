@@ -831,6 +831,8 @@ namespace CsnzLauncher
                     Field(Kind.Number, "Radius of the blast", P("radius"));
                     Field(Kind.Yes, "It's seen", P("visible"), yes: true);
                 }
+                if (type == "flame")
+                    Field(Kind.Number, "Barrel it comes from (1 to 4)", P("muzzle"));
             }
             if (held && !grenade)
                 Field(Kind.Json, "What it does to you", P("self"));

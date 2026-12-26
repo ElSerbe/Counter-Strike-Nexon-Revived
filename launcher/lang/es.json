@@ -1029,5 +1029,6 @@
  "Kill combos": "Combos de bajas",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "«3 COMBO!» sobre quien matas, por bajas con menos de cinco segundos entre una y otra, y un cartel para los tiros a la cabeza, el cuchillo y las granadas.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "Todo esto se ve solo en tu pantalla, en la partida de cualquiera. También en la consola del juego: cl_tracers, cl_feet y cl_combos. Para que los cuerpos revienten, el anfitrión tiene Extra Settings > Blood.",
- "Off": "No"
+ "Off": "No",
+ "Barrel it comes from (1 to 4)": "Cañón por el que sale (1 a 4)"
 }

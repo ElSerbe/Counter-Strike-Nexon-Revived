@@ -885,6 +885,7 @@
       },
       "altShot": {
         "type": "flame",
+        "muzzle": 3,
         "damage": 9,
         "zombieDamage": 167,
         "scenarioDamage": 707,
@@ -950,6 +951,7 @@
       },
       "altShot": {
         "type": "flame",
+        "muzzle": 3,
         "damage": 10,
         "zombieDamage": 320,
         "scenarioDamage": 908,
@@ -1123,6 +1125,7 @@
       },
       "altShot": {
         "type": "flame",
+        "muzzle": 3,
         "damage": 12,
         "zombieDamage": 382,
         "scenarioDamage": 972,
