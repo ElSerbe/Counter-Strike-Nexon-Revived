@@ -3531,7 +3531,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     if (st.target)
     {
         TraceResult tr;
-        bool seen = Trace(eye, AimPoint(st.target), bot, 0, tr) || tr.pHit == st.target ||
+        bool seen = SightLine(eye, AimPoint(st.target), bot, st.target, tr) || tr.pHit == st.target ||
                     (tr.pHit && IsLivingMonster(tr.pHit)); // another monster in front: still there
         if (seen)
             st.targetLostAt = 0;
