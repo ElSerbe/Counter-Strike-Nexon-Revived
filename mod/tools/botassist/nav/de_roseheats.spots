@@ -1,0 +1,13 @@
+; what recorded players teach about de_roseheats (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 1361 -279 128 6 23
+vantage 1246 -732 128 6 19
+vantage 728 27 128 4 13
+vantage 1432 278 128 4 7
+vantage 421 58 128 3 6
+vantage 223 -198 128 3 4
+vantage 1209 11 128 2 6
+vantage 1318 -540 128 2 4
+vantage 262 -400 128 2 3

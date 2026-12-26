@@ -1,0 +1,12 @@
+; what recorded players teach about dm_watergrotto (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -867 67 192 21 57
+vantage -834 262 122 9 25
+vantage 332 725 128 6 17
+vantage 87 718 128 5 10
+vantage -193 -238 369 4 13
+vantage -704 -175 224 4 5
+vantage -196 643 128 2 6
+vantage 685 595 128 2 4

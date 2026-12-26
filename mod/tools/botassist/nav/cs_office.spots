@@ -1,0 +1,15 @@
+; what recorded players teach about cs_office (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -129 -1934 -336 28 72
+vantage 944 -900 -163 10 33
+vantage 428 -1013 -224 7 11
+vantage 103 -455 -160 6 11
+vantage -1355 -812 -336 6 8
+vantage -585 -372 -144 5 12
+vantage 734 890 -160 5 11
+vantage -1376 -1419 -336 4 12
+vantage -216 -807 -280 4 7
+vantage -965 275 -144 4 5
+vantage 153 240 -160 3 7
