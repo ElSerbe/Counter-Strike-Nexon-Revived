@@ -247,9 +247,11 @@ static void VcTurnCamera(float* ref)
 #include "own_effects.inl" // tracers, own feet, combos
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 
+#include "host_idle.inl" // whoever hosts isn't thrown out for standing still
 static void HookedVcCalcView(float* ref)
 {
     FrameRateTick();
+    HostIdleView();
     SafeMpHudFrame(); // mod_pictures.inl
     SafeCgGuestFrame(); // custom_guns_guest.inl
     SafeMcMineFrame(); // mod_characters.inl

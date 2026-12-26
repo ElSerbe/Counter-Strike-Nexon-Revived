@@ -8022,6 +8022,7 @@ static void HookedStartFrame()
         WarFanFrame();
         GrenadeFixFrame();
         SfFrame();
+        HostIdleHere(); // host_idle.inl
         HwPart("play record");
         PlayRecFrame(); // play_record.inl: off unless botassist.ini [PlayData] Enabled=1
         HwPart("Studio guns");
