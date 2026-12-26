@@ -2514,6 +2514,8 @@ static bool FloorAlong(void* bot, V3 from, V3 to)
 
 static bool CoopUnstick(void* bot, BotState& st, V3 pos); // scenario_orders.inl
 static bool HuntGoal(void* bot, BotState& st, V3 pos, V3& goal); // scenario_orders.inl
+static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove); // modes/scenario_blast.inl
+static bool BlastAt(V3 goal);
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
 #include "ai_debug.inl" // the console's ai_debug: what each bot tries (ladders, jumps, stuck, idle) in botassist_ai.log; cfg files
@@ -3591,7 +3593,10 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
             g_hazards.erase(g_hazards.begin());
     }
     bool escaping = now < st.escapeUntil;
-    if (escaping)
+    bool blast = BlastAway(bot, st, pos, goal, arrive, wantMove); // a charge about to go off here
+    if (blast)
+        ;
+    else if (escaping)
     {
         if (st.hasSafe && !InHazard(st.safePos))
             goal = st.safePos;
@@ -3676,6 +3681,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         }
         break;
     }
+    if (!blast && wantMove && BlastAt(goal))
+        goal = pos, wantMove = false; // (it waits outside)
 
     V3 waypoint;
     bool moving = wantMove && NextWaypoint(bot, st, pos, goal, arrive, waypoint, true);
@@ -3692,7 +3699,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         danger = nullptr;
     bool leashed = (st.order == ORDER_FOLLOW || st.order == ORDER_ESCORT) && leader &&
                    Len2D(Origin(leader) - pos) > cfg.leash * 0.75f;
-    if (leashed && moving)
+    if ((leashed && moving) || blast)
         danger = nullptr; // too far behind: catch up first, shoot while walking
     // (its personality, every mode: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
     float flee = cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot)));
@@ -9576,6 +9583,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 
 #include "narrow_footing.inl" // no sidestep off a beam (after Loner-Strike)
 #include "crawl_ways.inl" // narrow holes and ducts: each by their right, or in turns
+#include "modes/scenario_blast.inl" // the co-op bots get away from a charge about to go off (#355)
 
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
@@ -10743,6 +10751,7 @@ static void FixScoreboard(HMODULE client)
 
 #include "shop_poses.inl" // how the inventory's character holds each weapon
 #include "gameui_guards.inl"
+#include "client_guards.inl" // a monster's shot that closed the game
 #include "missing_records.inl" // three tables' missing entries the game crashed on
 #include "sprite_blend.inl" // the new effects' black squares
 #include "texture_memory.inl" // smaller textures when the game is running out of memory
@@ -11514,6 +11523,7 @@ static DWORD WINAPI Watcher(LPVOID)
             FixFireFoxClientModels(client);
             FixWindWalkerClient(client);
             FixBrionacClient(client);
+            GuardClientFlashes(client); // client_guards.inl
             FixViperClient(client); // viper_looks.inl
             FixPulseLooks(client);
             FixHellfireClient(client);
