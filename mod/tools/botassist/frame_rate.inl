@@ -23,6 +23,7 @@ static const char* HwAccel()
     return b;
 }
 
+static void SeFrame(bool first);
 static void FrameRateTick()
 {
     static double last = 0, since = 0, secondAt = 0, ours = 0, oursSlow = 0, slowTime = 0, longest = 0, marked = 0, time = 0;
@@ -33,6 +34,7 @@ static void FrameRateTick()
     marked = sum;
     g_daDrawnAt = (LONG)(GetTickCount() | 1); // disk_ahead.inl
     bool first = !last || gap > FR_GAP;
+    SeFrame(first); // first_sight.inl
     last = now;
     if (first)
     {

@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 24; // raised when what Pack writes changes
+        const int PackVersion = 25; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -33,6 +33,7 @@ namespace CsnzLauncher
 
         static string NarFile(string game) => Path.Combine(game, "Data", "custommods.nar");
         static string StampFile(string game) => Path.Combine(game, "Data", "custommods.txt");
+        static string DiskMapFile(string game) => Path.Combine(game, "Data", "custommods_disk_map.txt");
         static string MapsFile => Path.Combine(Paths.ServerBin, "Data", "CustomMaps.json");
 
         class Item
@@ -118,8 +119,9 @@ namespace CsnzLauncher
                         items[f.Key] = new Item { Name = f.Key, Source = f.Value };
                 if (items.Count > 0)
                     Write(NarFile(game), items.Values.OrderBy(i => i.Name, StringComparer.Ordinal).ToList());
-                else if (File.Exists(NarFile(game)))
-                    File.Delete(NarFile(game));
+                else
+                    foreach (var f in new[] { NarFile(game), DiskMapFile(game) }.Where(File.Exists))
+                        File.Delete(f);
                 WriteMaps(maps);
                 if (listed) // (else it's tried again the next time)
                     File.WriteAllText(StampFile(game), stamp.ToString());
@@ -152,7 +154,7 @@ namespace CsnzLauncher
         // "Restore the original game": our files out of Data (the Mods folder itself is the player's and stays)
         public static void Remove(string game)
         {
-            foreach (var f in new[] { NarFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt"), Path.Combine(game, "Bin", "botassist_mods_session.txt") })
+            foreach (var f in new[] { NarFile(game), DiskMapFile(game), StampFile(game), Path.Combine(game, "Bin", "botassist_mods_folder.txt"), Path.Combine(game, "Bin", "botassist_mods_session.txt") })
                 try { if (File.Exists(f)) File.Delete(f); } catch { }
         }
 
@@ -673,10 +675,28 @@ namespace CsnzLauncher
                     entries.Add(new NarEntry { Name = Prefix + i.Name, At = at, Size = (int)(to.Position - at), Crc = ~crc });
                 }
                 WriteNarDirectory(to, entries);
+                WriteDiskMap(nar, to.Length, entries);
             }
             if (File.Exists(nar))
                 File.Delete(nar);
             File.Move(part, nar);
+        }
+
+        // where the characters and the weapons in hand are in it: botassist (first_sight.inl) reads them before they're seen, so the
+        // picture doesn't stop while the disk looks for them. The same text as botassist_disk_map.txt
+        static readonly Regex DiskCharacter = new Regex(@"^/[^/]+/models/player/([^/]+)/\1(t|\d+)?\.(mdl|seq)$", RegexOptions.IgnoreCase),
+            DiskHand = new Regex(@"^/[^/]+/models/(?:.+/)?(p_[^/]+?)\.mdl$", RegexOptions.IgnoreCase);
+        static void WriteDiskMap(string nar, long size, List<NarEntry> entries)
+        {
+            var text = new StringBuilder("a " + Path.GetFileName(nar) + " " + size + "\n");
+            foreach (var g in entries.Where(e => e.Size > 0)
+                .Select(e => new { e, c = DiskCharacter.Match(e.Name), p = DiskHand.Match(e.Name) })
+                .Where(x => x.c.Success || x.p.Success)
+                .GroupBy(x => (x.c.Success ? "c:" + x.c.Groups[1].Value : x.p.Groups[1].Value).ToLowerInvariant()))
+                if (!g.Key.Any(char.IsWhiteSpace))
+                    text.Append(g.Key).Append(string.Concat(g.Select(x => " 0 " + x.e.At + " " + x.e.Size))).Append('\n');
+            try { File.WriteAllText(Path.Combine(Path.GetDirectoryName(nar), "custommods_disk_map.txt"), text.ToString()); }
+            catch { } // (they're read when they're seen, then)
         }
 
         // ---- an archive's parts, for NewContent.cs too

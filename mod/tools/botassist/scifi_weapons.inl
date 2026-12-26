@@ -2168,6 +2168,9 @@ static void WeaponNetFrame()
 }
 
 // ---------------------------------------------------------------- every frame
+// one weapon's part of the frame, by its name in the "perf:" and "hitch:" lines (hitch_watch.inl)
+static void HwPart(const char* name);
+#define SF_PART(frame, ...) (HwPart("weapon fixes: " #frame), frame(__VA_ARGS__))
 static void SfFrame()
 {
     if (!g_pGlobals || !*g_pGlobals || !g_IndexOfEdict)
@@ -2231,55 +2234,55 @@ static void SfFrame()
         }
     }
     // Conqueror charge must continue even if an unrelated weapon frame faults.
-    __try { CqFrame(); }
+    __try { SF_PART(CqFrame); }
     __except(EXCEPTION_EXECUTE_HANDLER) { static int faults=0;if(faults++<5)Log("Conqueror frame exception 0x%08lX",GetExceptionCode()); }
     __try
     {
-        IbFrame();
-        SfFxFrame(now);
-        SafeFvFrame();
-        J1Frame();
-        VdFrame();
-        AgFrame();
-        TmFrame();
-        IcFrame();
-        DhFrame();
-        ImFrame();
-        DehFrame();
-        MdFrame();
-        DkFrame();
-        RaFrame();
-        PhotonLauncherFrame();
-        ElFrame();
-        GhFrame();
-        UmFrame();
-        NbFrame();
-        SyFrame();
-        WwFrame();
-        BpFrame();
-        HfFrame();
-        TrFrame();
-        AcFrame();
-        HgFrame();
-        DrFrame();
-        FgFrame();
-        FfFrame();
-        SboFrame();
-        PmFrame();
-        GncFrame();
-        WpFrame();
-        AsuFrame();
-        InkFrame();
-        MraFrame();
-        GnoFrame();
-        KraFrame();
-        El7Frame();
-        PrismFrame();
-        CoinFrame();
-        WhipFlailFrame();
-        M32Frame();
-        BlitzFrame();
-        WeaponNetFrame();
+        SF_PART(IbFrame);
+        SF_PART(SfFxFrame, now);
+        SF_PART(SafeFvFrame);
+        SF_PART(J1Frame);
+        SF_PART(VdFrame);
+        SF_PART(AgFrame);
+        SF_PART(TmFrame);
+        SF_PART(IcFrame);
+        SF_PART(DhFrame);
+        SF_PART(ImFrame);
+        SF_PART(DehFrame);
+        SF_PART(MdFrame);
+        SF_PART(DkFrame);
+        SF_PART(RaFrame);
+        SF_PART(PhotonLauncherFrame);
+        SF_PART(ElFrame);
+        SF_PART(GhFrame);
+        SF_PART(UmFrame);
+        SF_PART(NbFrame);
+        SF_PART(SyFrame);
+        SF_PART(WwFrame);
+        SF_PART(BpFrame);
+        SF_PART(HfFrame);
+        SF_PART(TrFrame);
+        SF_PART(AcFrame);
+        SF_PART(HgFrame);
+        SF_PART(DrFrame);
+        SF_PART(FgFrame);
+        SF_PART(FfFrame);
+        SF_PART(SboFrame);
+        SF_PART(PmFrame);
+        SF_PART(GncFrame);
+        SF_PART(WpFrame);
+        SF_PART(AsuFrame);
+        SF_PART(InkFrame);
+        SF_PART(MraFrame);
+        SF_PART(GnoFrame);
+        SF_PART(KraFrame);
+        SF_PART(El7Frame);
+        SF_PART(PrismFrame);
+        SF_PART(CoinFrame);
+        SF_PART(WhipFlailFrame);
+        SF_PART(M32Frame);
+        SF_PART(BlitzFrame);
+        SF_PART(WeaponNetFrame);
         for (size_t k = 0; k < g_sfPulls.size();)
         {
             SfPull& p = g_sfPulls[k];

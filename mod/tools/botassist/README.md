@@ -106,6 +106,17 @@ A `hitch:` line (a server frame over 250 ms late) is followed by what the game's
 opened and read and the longest one, botassist's longest part when its frame hook took over 50 ms, and its stack at 200, 600 and
 1000 ms (`module+offset < caller < ...`; look the offsets up with otro/tools/crashat.py). A map's load has a `load:` line with the files' share of it. An exception botassist catches in its own
 hooks is logged with its place and botassist's own callers (`ExceptNote`; the offsets are of that build's botassist.asi).
+`hitch_ms 30` in the console reports the shorter ones too, with every file the frame opened and its ms (250 is the default).
+
+What makes the picture stop, found with it (#356):
+
+- the disk: the engine loads a character (its model and 14 animations), the weapon in somebody's hands or an explosion's sprites in the
+  frame that shows them for the first time, 40 to 320 ms on a hard disk. `first_sight.inl` reads those bytes before, in a thread of
+  its own, from a table of where they are in the archives (`botassist_disk_map.txt`, `mod/tools/gen_disk_map.py`: run it again if the
+  game's archives change; the launcher writes the mods' own, `Data/custommods_disk_map.txt`). The code of the DLLs is on that disk too, and Windows takes it
+  out of memory when it's short of it: it's brought in again before each match. `FirstSight=0` turns it all off;
+- the graphics driver: the engine asked it something before each surface and each panel, and waited for the answer
+  (`driver_questions.inl`): 10 to 40 more frames per second without it. `DriverQuestions=1` leaves it asking.
 
 missing_records.inl guards three reads of a table's missing entry that closed the game: the buy menu's prices with a weapon that has
 no buy menu record (a player can own weapons Nexon never sold), a room in a mode without maps, and drawing Studio's Connector

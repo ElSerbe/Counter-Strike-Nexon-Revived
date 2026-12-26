@@ -6,14 +6,27 @@
 //     keeps the calls on its stack (module+offset). The game's thread is stopped only while its stack is copied, only in a
 //     frame that is already long.
 //   - for botassist's own frame hook: its longest part.
+// "hitch_ms 60" in the console: the shorter ones too, from that many ms (#356: a bomb's explosion, 106 ms). 250 again to stop.
+static int g_hitchMs = 250;
+static int HitchFirst() { return g_hitchMs < 250 ? g_hitchMs * 3 / 5 : 200; } // the samples: the first, and between one and the next
+static int HitchStep() { return g_hitchMs < 250 ? g_hitchMs / 2 : 400; }
+static void CmdHitchMs()
+{
+    const char* a = g_CmdArgv(1);
+    if (a && atoi(a) >= 20)
+        g_hitchMs = (std::min)(atoi(a), 2000);
+    Con("hitch_ms %d: the log (Bin\\botassist.log) tells what the frames longer than that were doing\n", g_hitchMs);
+}
+
 static DWORD g_hwThread = 0; // the game's thread (0 until a match's first frame)
 static volatile LONG g_hwFrame = 0, g_hwFrameAt = 0; // the server frame's number and GetTickCount(), 0 = don't look
 static volatile LONG g_hwSampleFrame = -1;           // the frame the samples below are of
-static char g_hwSamples[3][200];
+static char g_hwSamples[3][600];
 static volatile LONG g_hwSampleCount = 0;
 
 struct HwFiles { double sec, longest; int opened; double kb; char name[96], worst[96]; double worstSec; };
 static HwFiles g_hwFiles = {};
+static std::vector<std::pair<std::string, double>> g_hwNames; // hitch_ms: this frame's files, and what each took
 
 static void HwFileTime(double sec, const char* opened, int bytes) // model_aliases.inl's hooks, the game's thread only
 {
@@ -23,7 +36,11 @@ static void HwFileTime(double sec, const char* opened, int bytes) // model_alias
         f.opened++;
         lstrcpynA(f.name, opened, sizeof(f.name));
         f.longest = 0;
+        if (g_hitchMs < 250 && g_hwNames.size() < 64)
+            g_hwNames.push_back({ opened, 0.0 });
     }
+    if (g_hitchMs < 250 && !g_hwNames.empty())
+        g_hwNames.back().second += sec;
     f.sec += sec;
     f.longest += sec; // this file's so far
     f.kb += bytes > 0 ? bytes / 1024.0 : 0.0;
@@ -53,7 +70,7 @@ static void HwLoadLine(double gap)
 static const char* g_hwPart = "", *g_hwWorstPart = "";
 static double g_hwPartAt = 0, g_hwWorstPartSec = 0;
 struct HwSum { const char* name; double sec; };
-static HwSum g_hwSums[20] = {}; // each part's time since the last "perf:" lines
+static HwSum g_hwSums[96] = {}; // each part's time since the last "perf:" lines
 static void HwPart(const char* name) // the part that begins ("" = the hook's end)
 {
     double now = PerfNow();
@@ -116,24 +133,24 @@ static DWORD WINAPI HitchSampler(LPVOID)
     int taken = 0;
     for (;;)
     {
-        Sleep(50);
+        Sleep(g_hitchMs < 250 ? 5 : 50);
         LONG n = g_hwFrame, at = g_hwFrameAt;
         if (!at)
             continue;
         if (n != frame)
             frame = n, taken = 0;
         DWORD late = GetTickCount() - (DWORD)at;
-        if (taken >= 3 || late < 200u + 400u * taken || late > 5000)
+        if (taken >= 3 || late < (DWORD)(HitchFirst() + HitchStep() * taken) || late > 5000)
             continue;
         CONTEXT c = {};
         DWORD words = 0;
         if (!CaptureThread(g_hwThread, c, stack, 2048, words) || g_hwFrame != n)
             continue;
-        char line[200];
+        char line[600];
         int len = CrashWhere(c.Eip, line, 60);
         if (char* image = strstr(line, " (")) // (module+offset is enough here)
             *image = 0, len = (int)(image - line);
-        for (DWORD i = 0, found = 0; i < words && found < 5 && len < 150; i++)
+        for (DWORD i = 0, found = 0; i < words && found < (g_hitchMs < 250 ? 16u : 5u) && len < (g_hitchMs < 250 ? 540 : 150); i++)
             if (HwCallBefore(stack[i]))
             {
                 char where[80];
@@ -179,12 +196,12 @@ static void HitchWatch(double start, double gameTook)
         g_stopMs = (DWORD)(gap * 1000.0), g_stopTick = g_frameTick;
     if (gap >= 5.0 && gap < 600.0 && match && g_hwFiles.opened > 20)
         HwLoadLine(gap);
-    else if (gap > 0.25 && gap < 30.0 && match)
+    else if (gap * 1000.0 > g_hitchMs && gap < 30.0 && match)
     {
         if (level != g_nav.level)
             level = g_nav.level, reports = 0;
         bool note = g_hitchNote[0] && start - g_hitchNoteAt < 2.0;
-        if (reports++ < 60)
+        if (reports++ < (g_hitchMs < 250 ? 600 : 60))
         {
             Log("hitch: %.0f ms between server frames (the game's StartFrame %.1f ms now; botassist in the frame before: bot "
                 "moves %.1f ms (path searches %.1f), frame hook %.1f ms)%s%s", gap * 1000.0, gameTook * 1000.0, moves * 1000.0, paths * 1000.0, g_lastHookSec * 1000.0,
@@ -193,17 +210,23 @@ static void HitchWatch(double start, double gameTook)
             if (f.opened || f.sec > 0.005)
                 Log("hitch:   files: %d opened, %.0f KB read, %.0f ms; the longest %s, %.0f ms", f.opened, f.kb, f.sec * 1000.0,
                     f.worst, f.worstSec * 1000.0);
+            std::string names;
+            for (auto& n : g_hwNames)
+                names += " " + n.first + " " + std::to_string((int)(n.second * 1000.0 + 0.5));
+            if (!names.empty())
+                Log("hitch:   ms:%s", names.substr(0, 900).c_str());
             if (g_lastHookSec > 0.05 && g_hwWorstPartSec > 0)
                 Log("hitch:   botassist's longest part: %s, %.0f ms", g_hwWorstPart, g_hwWorstPartSec * 1000.0);
             if (g_hwSampleFrame == frame)
                 for (LONG i = 0; i < g_hwSampleCount && i < 3; i++)
-                    Log("hitch:   at %d ms: %s", 200 + 400 * (int)i, g_hwSamples[i]);
+                    Log("hitch:   at %d ms: %s", HitchFirst() + HitchStep() * (int)i, g_hwSamples[i]);
         }
     }
     last = start;
     movesMark = g_perfMoveSec;
     pathsMark = g_perfPathSec;
     g_hwFiles = {};
+    g_hwNames.clear();
     g_hwWorstPartSec = 0;
     g_hwWorstPart = "";
     g_hwThread = GetCurrentThreadId();

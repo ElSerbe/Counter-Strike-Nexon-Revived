@@ -25,6 +25,7 @@
 #include <fstream>
 #include <string>
 #include <vector>
+#include <deque>
 #include <map>
 #include <memory>
 #include <array>
@@ -6716,6 +6717,7 @@ static void Z4PlayerCommand(void* player, const std::string& c);    // modes/zom
 static int ExceptNote(EXCEPTION_POINTERS* ep, const char* where, int& faults); // crash_watch.inl
 static int g_faultsFrame = 0, g_faultsBot = 0, g_faultsPrices = 0, g_faultsScifi = 0;
 static void HwFileTime(double sec, const char* opened, int bytes); // hitch_watch.inl
+static void CmdHitchMs();
 static bool HwGameThread();
 #include "disk_ahead.inl" // a slow disk: what made a match wait is read ahead the next time
 #include "custom_files.inl"
@@ -7381,7 +7383,7 @@ static void InstallConsoleCommands()
             { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_record", CmdAiRecord }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
             { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
             { "dice_give", CmdDiceGive }, { "event_start", CmdEventStart }, // (dice.inl)
-            { "sh_day", CmdShDay } };
+            { "sh_day", CmdShDay }, { "hitch_ms", CmdHitchMs } };
         // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)
         const int count = (int)(sizeof(ai) / sizeof(*ai));
         bool have[32] = {};
@@ -7634,6 +7636,8 @@ static DWORD VcDelta(HMODULE m);
 #include "translation.inl" // what's new here, in the player's language
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
+#include "driver_questions.inl"
+#include "first_sight.inl" // a character, a weapon, an explosion: read from the disk before the frame that shows them
 #include "mod_portrait.inl" // and their portrait in the match
 #include "woman_arm.inl"    // a woman's arm with the weapons whose first choice isn't the arm
 #include "mod_characters.inl" // and their voices, ability and scenario levels
@@ -11508,6 +11512,8 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
             MiHookSets(client);         // mod_items.inl: the mods' knives and grenades in a set, from inside a match
             InstallModHands(client);    // mod_hands.inl
+            InstallDriverQuestions();   // driver_questions.inl (after mod_hands.inl: hw.dll's place)
+            InstallFirstSight();        // first_sight.inl (the same)
             InstallModPortrait(client); // mod_portrait.inl
             InstallModModelNames();     // mod_model_names.inl
             InstallResourceList();      // resource_list.inl

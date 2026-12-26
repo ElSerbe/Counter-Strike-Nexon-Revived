@@ -40,6 +40,8 @@ EXTRA_FILES = [
     (MOD / "tools" / "botassist" / "botassist_weapon_grades.txt", "botassist_weapon_grades.txt", True),
     # every weapon's quality, for the weapon parts' strength (gen_weapon_grades.py, weapon_parts.inl)
     (MOD / "tools" / "botassist" / "botassist_weapon_quality.txt", "botassist_weapon_quality.txt", True),
+    # where in the archives the characters, the weapons in hand and the explosions are (gen_disk_map.py, first_sight.inl)
+    (MOD / "tools" / "botassist" / "botassist_disk_map.txt", "botassist_disk_map.txt", True),
     # weapons this client has no model for, and the base weapon shown instead (gen_model_aliases.py)
     (MOD / "tools" / "botassist" / "botassist_model_aliases.txt", "botassist_model_aliases.txt", True),
     # data tables botassist loads instead of the game's (gen_zsrift_waves.py: Zombie Disaster Zone's zombie mix)
