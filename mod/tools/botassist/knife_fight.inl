@@ -33,6 +33,7 @@ static bool KnifeFight(void* bot, BotState& st, float* aim, float& fwd, float& s
     bool room = KnifeRoom();
     if (!room && GgGun(bot))
         return false;
+    room |= OmHunts(); // (other_aim.inl: a mode where running out of rounds is part of it)
     float now = Now();
     if (g_kfLevel != g_nav.level)
     {

@@ -2,35 +2,57 @@ diff --git a/amxmodx/CFileSystem.h b/amxmodx/CFileSystem.h
 index 40bd76b..c094095 100644
 --- a/amxmodx/CFileSystem.h
 +++ b/amxmodx/CFileSystem.h
-@@ -67,5 +67,5 @@ class ValveFile : public FileObject
+@@ -66,7 +66,7 @@ class ValveFile : public FileObject
+ 
  		static ValveFile* Open(const char* filename, const char* mode, const char* pathID)
  		{
 -			FileHandle_t handle = g_FileSystem->OpenFromCacheForRead(filename, mode, pathID);
 +			FileHandle_t handle = g_FileSystem->Open(filename, mode, pathID); // (Counter-Strike Nexon: there is no OpenFromCacheForRead in its place)
  
  			if (!handle)
+ 			{
 diff --git a/amxmodx/CMisc.h b/amxmodx/CMisc.h
 index 9de8033..9c44ef4 100755
 --- a/amxmodx/CMisc.h
 +++ b/amxmodx/CMisc.h
-@@ -50,4 +50,5 @@ public:
+@@ -49,6 +49,7 @@ public:
+ 		int ammo;
  		int clip;
  	} weapons[MAX_WEAPONS];
 +	static_assert(MAX_WEAPONS == 1024, "csnz.h comes first");
  	
  	int current;
+ 	int teamId;
+diff --git a/amxmodx/CModule.cpp b/amxmodx/CModule.cpp
+index c670ecc..24b3b97 100755
+--- a/amxmodx/CModule.cpp
++++ b/amxmodx/CModule.cpp
+@@ -190,7 +190,9 @@ bool CModule::queryModule()
+ 	if (m_Status != MODULE_NONE)				// don't check if already queried
+ 		return false;
+ 
+-	m_Handle = DLLOAD(m_Filename.chars());		// load file
++	// (csnz.cpp: plugins can't write a .dll, so nothing else is loaded as one)
++	size_t n = m_Filename.length();
++	m_Handle = n > 4 && !_stricmp(m_Filename.chars() + n - 4, ".dll") ? DLLOAD(m_Filename.chars()) : nullptr;		// load file
+ 	if (!m_Handle)
+ 	{
+ #if defined(__linux__) || defined(__APPLE__)
 diff --git a/amxmodx/amxmodx.cpp b/amxmodx/amxmodx.cpp
-index b73858b..5d33702 100755
+index b73858b..370e89f 100755
 --- a/amxmodx/amxmodx.cpp
 +++ b/amxmodx/amxmodx.cpp
-@@ -990,5 +990,5 @@ static cell AMX_NATIVE_CALL get_weaponname(AMX *amx, cell *params) /* 3 param */
+@@ -989,7 +989,7 @@ static cell AMX_NATIVE_CALL get_weaponname(AMX *amx, cell *params) /* 3 param */
+ 		return 0;
  	}
  
 -	return set_amxstring(amx, params[2], g_weaponsData[index].fullName.chars(), params[3]);
 +	return set_amxstring(amx, params[2], NxWeaponName(index), params[3]);
  }
  
-@@ -998,11 +998,5 @@ static cell AMX_NATIVE_CALL get_weaponid(AMX *amx, cell *params)
+ static cell AMX_NATIVE_CALL get_weaponid(AMX *amx, cell *params)
+@@ -997,13 +997,7 @@ static cell AMX_NATIVE_CALL get_weaponid(AMX *amx, cell *params)
+ 	int ilen;
  	const char *name = get_amxstring(amx, params[1], 0, ilen);
  
 -	for (int i = 1; i < MAX_WEAPONS; i++)
@@ -43,22 +65,24 @@ index b73858b..5d33702 100755
 +	return NxWeaponId(name);
  }
  
-@@ -1025,19 +1019,13 @@ static cell AMX_NATIVE_CALL get_user_weapons(AMX *amx, cell *params) /* 3 param
+ static cell AMX_NATIVE_CALL get_user_weapons(AMX *amx, cell *params) /* 3 param */
+@@ -1024,21 +1018,15 @@ static cell AMX_NATIVE_CALL get_user_weapons(AMX *amx, cell *params) /* 3 param
+ 		cell *cpIds = get_amxaddr(amx, params[2]);
  		*cpIds = 0;
  
 -		int weapons = pPlayer->pEdict->v.weapons & ~(1<<31); // don't count last element
-+		// CSNZ: as many as the player carries, and the mask of the ones Counter-Strike 1.6 has (below 32)
-+		int ids[32], count = NxCarried(pPlayer->pEdict, ids, 32), weapons = 0;
- 
+-
 -		if (g_bmod_dod)
-+		for (int i = 0; i < count; ++i)
- 		{
+-		{
 -			// Don't ignore that last element for dod
 -			weapons = pPlayer->pEdict->v.weapons;
 -		}
--
++		// CSNZ: as many as the player carries, and the mask of the ones Counter-Strike 1.6 has (below 32)
++		int ids[32], count = NxCarried(pPlayer->pEdict, ids, 32), weapons = 0;
+ 
 -		for (int i = 1; i < MAX_WEAPONS; ++i)
--		{
++		for (int i = 0; i < count; ++i)
+ 		{
 -			if (weapons & (1<<i))
 -			{
 -				*(cpIds+(*cpNum)) = i;
@@ -70,7 +94,9 @@ index b73858b..5d33702 100755
 +				weapons |= 1 << ids[i];
  		}
  		return weapons;
-@@ -1203,29 +1191,11 @@ static cell AMX_NATIVE_CALL user_has_weapon(AMX *amx, cell *params)
+ 	}
+@@ -1202,31 +1190,13 @@ static cell AMX_NATIVE_CALL user_has_weapon(AMX *amx, cell *params)
+ 
  	edict_t *pEntity = pPlayer->pEdict;
  
 +	// CSNZ: that field holds what is equipped, by number: only asked about, never changed
@@ -104,7 +130,9 @@ index b73858b..5d33702 100755
 -		return 0;
  	}
  
-@@ -1250,7 +1220,9 @@ static cell AMX_NATIVE_CALL get_user_weapon(AMX *amx, cell *params) /* 3 param *
+ 	return 0;
+@@ -1249,9 +1219,11 @@ static cell AMX_NATIVE_CALL get_user_weapon(AMX *amx, cell *params) /* 3 param *
+ 		int wpn = pPlayer->current;
  
  		cell *cpTemp = get_amxaddr(amx, params[2]);
 -		*cpTemp = pPlayer->weapons[wpn].clip;
@@ -116,7 +144,9 @@ index b73858b..5d33702 100755
 +		*cpTemp = ammo;
  
  		return wpn;
-@@ -1283,7 +1255,9 @@ static cell AMX_NATIVE_CALL get_user_ammo(AMX *amx, cell *params) /* 4 param */
+ 	}
+@@ -1282,9 +1254,11 @@ static cell AMX_NATIVE_CALL get_user_ammo(AMX *amx, cell *params) /* 4 param */
+ 		}
  
  		cell *cpTemp = get_amxaddr(amx, params[3]);
 -		*cpTemp = pPlayer->weapons[wpn].clip;
@@ -128,29 +158,44 @@ index b73858b..5d33702 100755
 +		*cpTemp = ammo;
  
  		return 1;
+ 	}
+@@ -2172,6 +2146,8 @@ static cell AMX_NATIVE_CALL log_to_file(AMX *amx, cell *params) /* 1 param */
+ 
+ 	bool first_time = true;
+ 
++	if (!NxMayWrite(file)) // (csnz.cpp)
++		return 0;
+ 	if ((fp = fopen(file, "r")) != NULL)
+ 	{
+ 		first_time = false;
 diff --git a/amxmodx/amxmodx.h b/amxmodx/amxmodx.h
 index 6c3e8ae..6521a36 100755
 --- a/amxmodx/amxmodx.h
 +++ b/amxmodx/amxmodx.h
-@@ -38,4 +38,5 @@
+@@ -37,6 +37,7 @@
+ #include <amtl/am-string.h>
  #include <amtl/am-vector.h>
  #include <amtl/am-inlinelist.h>
 +#include "csnz.h" // (before CMisc.h: a player has as many weapons)
  #include "CMisc.h"
  #include "CVault.h"
-@@ -185,4 +186,5 @@ extern TeamIds g_teamsIds;
+ #include "CModule.h"
+@@ -184,6 +185,7 @@ extern ke::AString g_mod_name;
+ extern TeamIds g_teamsIds;
  extern Vault g_vault;
  extern CForwardMngr g_forwards;
 +
  extern WeaponsVault g_weaponsData[MAX_WEAPONS];
  extern XVars g_xvars;
+ extern bool g_bmod_cstrike;
 diff --git a/amxmodx/csnz.cpp b/amxmodx/csnz.cpp
 new file mode 100644
-index 0000000..f44db38
+index 0000000..263fc98
 --- /dev/null
 +++ b/amxmodx/csnz.cpp
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,173 @@
 +#include "amxmodx.h"
++#include <amtl/os/am-path.h>
 +
 +// a player's inventory (mp.dll): 6 slots of 16 bytes, each a handle {block, item} that holds while the block's second number
 +// is set, with the slot's first item; each has the handle of the next one
@@ -196,6 +241,71 @@ index 0000000..f44db38
 +		return false;
 +	});
 +	return found;
++}
++
++// What a plugin may do with files. A plugin can come from anybody (launcher > Mods installs them), and what it opens and writes is
++// inside the game's "cstrike" folder: no way up out of it, no other disk; and it never makes, renames or changes anything Windows
++// or the game could run. (That a plugin is honest, only who reads it knows; this is so that a bad one can't leave a program behind)
++bool NxInside(const char *path)
++{
++	if (!path || strchr(path, ':'))
++		return false;
++	for (const char *p = path; *p;)
++	{
++		size_t n = strcspn(p, "/\\");
++		size_t dots = strspn(p, ". ");
++		if (n >= 2 && dots >= n && p[0] == '.' && p[1] == '.')
++			return false; // ("..", and what Windows takes for it: "...", ".. ")
++		p += n;
++		p += strspn(p, "/\\");
++	}
++	return true;
++}
++
++bool NxMayWrite(const char *path)
++{
++	static const char *const no[] = { "exe", "dll", "asi", "com", "scr", "pif", "cpl", "ocx", "sys", "drv", "flt", "m3d", "mix", "bat", "cmd", "ps1", "psm1", "psd1", "vbs", "vbe",
++		"js", "jse", "wsf", "wsh", "hta", "msi", "msp", "mst", "lnk", "url", "scf", "inf", "reg", "jar", "chm", "py", "pyw", "gadget", "application", "appref-ms", "library-ms", "nar", "gam" };
++	if (!NxInside(path))
++		return false;
++	size_t n = strlen(path);
++	while (n && (path[n - 1] == '.' || path[n - 1] == ' ')) // (Windows leaves them out)
++		n--;
++	size_t dot = n;
++	while (dot && path[dot - 1] != '.' && path[dot - 1] != '/' && path[dot - 1] != '\\')
++		dot--;
++	if (!dot || path[dot - 1] != '.')
++		return true;
++	for (auto ext : no)
++		if (strlen(ext) == n - dot && !_strnicmp(ext, path + dot, n - dot))
++			return false;
++	return true;
++}
++
++// for the modules: json, sqlite, nvault...
++char *NxModulePathnameR(char *buffer, size_t maxlen, const char *fmt, ...)
++{
++	auto len = ke::path::Format(buffer, maxlen, "%s/", g_mod_name.chars());
++	va_list argptr;
++	va_start(argptr, fmt);
++	ke::path::FormatVa(&buffer[len], maxlen - len, fmt, argptr);
++	va_end(argptr);
++	if (!NxMayWrite(buffer))
++		ke::SafeStrcpy(buffer, maxlen, "?"); // (no file has that name)
++	return buffer;
++}
++
++char *NxModulePathname(const char *fmt, ...)
++{
++	static char string[PLATFORM_MAX_PATH];
++	auto len = ke::path::Format(string, sizeof(string), "%s/", g_mod_name.chars());
++	va_list argptr;
++	va_start(argptr, fmt);
++	ke::path::FormatVa(&string[len], sizeof(string) - len, fmt, argptr);
++	va_end(argptr);
++	if (!NxMayWrite(string))
++		ke::SafeStrcpy(string, sizeof(string), "?");
++	return string;
 +}
 +
 +static void ReadNames()
@@ -259,10 +369,10 @@ index 0000000..f44db38
 +}
 diff --git a/amxmodx/csnz.h b/amxmodx/csnz.h
 new file mode 100644
-index 0000000..ed70dfe
+index 0000000..d276ca4
 --- /dev/null
 +++ b/amxmodx/csnz.h
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,29 @@
 +// Counter-Strike Nexon (CSNZ) for AMX Mod X: what its game keeps in another way than Counter-Strike 1.6.
 +// Part of Counter-Strike Nexon: Revived's build of AMX Mod X, under the same licence (GPL 3 or later, see public/licenses).
 +#ifndef _INCLUDE_CSNZ_H
@@ -284,12 +394,20 @@ index 0000000..ed70dfe
 +// the game says T, C, S and U
 +const char *NxTeamName(const char *said);
 +
++// a plugin's files: inside the mod's folder (no "..", no other disk), and nothing written that could be run
++bool NxInside(const char *path);
++bool NxMayWrite(const char *path);
++// MF_BuildPathname for the modules, with that
++char *NxModulePathname(const char *fmt, ...);
++char *NxModulePathnameR(char *buffer, size_t maxlen, const char *fmt, ...);
++
 +#endif
 diff --git a/amxmodx/emsg.cpp b/amxmodx/emsg.cpp
 index 6067e82..670bd43 100755
 --- a/amxmodx/emsg.cpp
 +++ b/amxmodx/emsg.cpp
-@@ -92,6 +92,9 @@ void Client_TeamInfo(void* mValue)
+@@ -91,8 +91,11 @@ void Client_TeamInfo(void* mValue)
+ 
  			auto pPlayer = GET_PLAYER_POINTER_I(index);
  		
 +			msg = (char*)NxTeamName(msg); // CSNZ: T, C, S and U
@@ -299,7 +417,9 @@ index 6067e82..670bd43 100755
 +			g_teamsIds.registerTeam(msg, *msg == 'T' ? 1 : *msg == 'C' ? 2 : *msg == 'S' ? 3 : 0);
  			pPlayer->teamId = g_teamsIds.findTeamId(msg);
  						
-@@ -206,7 +209,7 @@ void Client_WeaponList(void* mValue)
+ 			if (pPlayer->teamId == -1)
+@@ -205,9 +208,9 @@ void Client_WeaponList(void* mValue)
+ 			break;
  		case 7:
  			int iId = *(int*)mValue;
 -			if ((iId < 0 || iId >= MAX_WEAPONS) || (wpnList & (1<<iId)))
@@ -309,7 +429,9 @@ index 6067e82..670bd43 100755
 +			(void)wpnList;
  			g_weaponsData[iId].iId = iId;
  			g_weaponsData[iId].ammoSlot = iSlot;
-@@ -295,7 +298,5 @@ void Client_ScoreInfo(void* mValue)
+ 			g_weaponsData[iId].fullName = wpnName;
+@@ -294,9 +297,7 @@ void Client_ScoreInfo(void* mValue)
+ 			if (index < 1 || index > gpGlobals->maxClients) break;
  			CPlayer*pPlayer = GET_PLAYER_POINTER_I(index);
  			pPlayer->deaths = deaths;
 -			pPlayer->teamId = *(int*)mValue;
@@ -318,7 +440,9 @@ index 6067e82..670bd43 100755
 +			// (CSNZ: not the team: these are the rounds each one has won)
  	}
  }
-@@ -336,11 +337,14 @@ void Client_DeathMsg(void* mValue)
+ 
+@@ -335,13 +336,16 @@ void Client_DeathMsg(void* mValue)
+ 			victim_id = *(int*)mValue;
  			victim = (victim_id > 0 && victim_id < 33) ? GET_PLAYER_POINTER_I(victim_id) : 0;
  			break;
 -		case 2:	
@@ -337,7 +461,9 @@ index 6067e82..670bd43 100755
 +				victim->death_weapon = ke::AString(victim->death_weapon.chars() + 7);
  			victim->death_headshot = hs;
  			victim->death_tk = (killer->teamId == victim->teamId);
-@@ -361,6 +365,6 @@ void Client_InitHUDEnd(void* mValue)
+ 	}
+@@ -360,8 +364,8 @@ void Client_InitHUDEnd(void* mValue)
+ 		// 33 : print_team_grey / spectator
  		// 34 : print_team_red  / terrorist
  		// 35 : print_team_blue / ct
 -		UTIL_TeamInfo(pPlayer->pEdict, 33 + 1, "TERRORIST"); // print_team_red
@@ -346,78 +472,154 @@ index 6067e82..670bd43 100755
 +		UTIL_TeamInfo(pPlayer->pEdict, 33 + 2, "C");		 // print_team_blue
  		pPlayer->teamIdsInitialized = true;
  	}
+ }
 diff --git a/amxmodx/file.cpp b/amxmodx/file.cpp
-index 7d66761..64ec8cb 100755
+index 7d66761..340817e 100755
 --- a/amxmodx/file.cpp
 +++ b/amxmodx/file.cpp
-@@ -214,5 +214,5 @@ static cell AMX_NATIVE_CALL delete_file(AMX *amx, cell *params)
+@@ -121,6 +121,12 @@ static cell AMX_NATIVE_CALL write_file(AMX *amx, cell *params)
+ 	const char* text = get_amxstring(amx, params[2], 1, length);
+ 	int targetLine = params[3];
+ 
++	if (!NxMayWrite(path)) // (csnz.cpp)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "A plugin can't write there: \"%s\"", path);
++		return 0;
++	}
++
+ 	const char* realpath = build_pathname("%s", path);
+ 
+ 	AutoPtr<SystemFile>fp;
+@@ -213,7 +219,13 @@ static cell AMX_NATIVE_CALL delete_file(AMX *amx, cell *params)
+ 	int length;
  	const char* file = get_amxstring(amx, params[1], 0, length);
  
 -	if (*params / sizeof(cell) >= 2 && params[2] > 0)
++	if (!NxMayWrite(file)) // (csnz.cpp)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "A plugin can't write there: \"%s\"", file);
++		return 0;
++	}
++
 +	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
  	{
  		const char* pathID = get_amxstring_null(amx, params[3], 1, length);
-@@ -230,5 +230,5 @@ static cell AMX_NATIVE_CALL file_exists(AMX *amx, cell *params)
+ 
+@@ -229,7 +241,7 @@ static cell AMX_NATIVE_CALL file_exists(AMX *amx, cell *params)
+ 	int length;
  	const char* file = get_amxstring(amx, params[1], 0, length);
  
 -	if (*params / sizeof(cell) >= 2 && params[2] > 0)
 +	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
  	{
  		return g_FileSystem->FileExists(file);
-@@ -244,5 +244,5 @@ static cell AMX_NATIVE_CALL dir_exists(AMX *amx, cell *params)
+ 	}
+@@ -243,7 +255,7 @@ static cell AMX_NATIVE_CALL dir_exists(AMX *amx, cell *params)
+ 	int length;
  	const char *path = get_amxstring(amx, params[1], 0, length);
  
 -	if (*params / sizeof(cell) >= 2 && params[2] > 0)
 +	if (*params / sizeof(cell) >= 2 && params[2] > 0 && g_FileSystem)
  	{
  		return g_FileSystem->IsDirectory(path);
-@@ -267,5 +267,5 @@ static cell AMX_NATIVE_CALL file_size(AMX *amx, cell *params)
+ 	}
+@@ -266,7 +278,7 @@ static cell AMX_NATIVE_CALL file_size(AMX *amx, cell *params)
+ 
  	size_t numParams = *params / sizeof(cell);
  
 -	if (numParams >= 3 && params[3] > 0)
 +	if (numParams >= 3 && params[3] > 0 && g_FileSystem)
  	{
  		const char* pathID = get_amxstring_null(amx, params[4], 1, length);
-@@ -332,5 +332,5 @@ static cell AMX_NATIVE_CALL amx_fopen(AMX *amx, cell *params)
+ 
+@@ -331,7 +343,13 @@ static cell AMX_NATIVE_CALL amx_fopen(AMX *amx, cell *params)
+ 
  	FileObject* fp = nullptr;
  
 -	if (*params / sizeof(cell) >= 3 && params[3] > 0)
++	if (!NxInside(file) || (strpbrk(flags, "wWaA+") && !NxMayWrite(file))) // (csnz.cpp)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "A plugin can't open that: \"%s\"", file);
++		return 0;
++	}
++
 +	if (*params / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
  	{
  		const char* pathID = get_amxstring_null(amx, params[4], 2, length);
-@@ -599,5 +599,5 @@ static cell AMX_NATIVE_CALL amx_fputs(AMX *amx, cell *params)
+ 
+@@ -598,7 +616,7 @@ static cell AMX_NATIVE_CALL amx_fputs(AMX *amx, cell *params)
+ 	int length;
  	char *string = get_amxstring(amx, params[2], 0, length);
  
 -	if (*params / sizeof(cell) >= 3 && params[3] > 0)
 +	if (*params / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
  	{
  		++length;
-@@ -772,5 +772,5 @@ static cell AMX_NATIVE_CALL amx_open_dir(AMX *amx, cell *params)
+ 	}
+@@ -771,7 +789,7 @@ static cell AMX_NATIVE_CALL amx_open_dir(AMX *amx, cell *params)
+ 
  	size_t numParams = *params / sizeof(cell);
  
 -	if (numParams >= 4 && params[5] > 0)
 +	if (numParams >= 4 && params[5] > 0 && g_FileSystem)
  	{
  		const char* wildcardedPath = g_LibSys.PathFormat("%s%s*", path, (path[length - 1] != '/' && path[length - 1] != '\\') ? "/" : "");
-@@ -975,5 +975,5 @@ static cell AMX_NATIVE_CALL amx_mkdir(AMX *amx, cell *params)
+ 		const char* pathID = get_amxstring_null(amx, params[6], 1, length);
+@@ -972,9 +990,15 @@ static cell AMX_NATIVE_CALL amx_mkdir(AMX *amx, cell *params)
+ 	int length;
+ 	char *path = get_amxstring(amx, params[1], 0, length);
+ 
++	if (!NxMayWrite(path)) // (csnz.cpp)
++	{
++		LogError(amx, AMX_ERR_NATIVE, "A plugin can't write there: \"%s\"", path);
++		return -1;
++	}
++
  	size_t numParams = *params / sizeof(cell);
  
 -	if (numParams >= 3 && params[3] > 0)
 +	if (numParams >= 3 && params[3] > 0 && g_FileSystem)
  	{
  		const char* pathID = get_amxstring_null(amx, params[4], 1, length);
-@@ -1017,5 +1017,5 @@ static cell AMX_NATIVE_CALL rename_file(AMX *amx, cell *params)
+ 
+@@ -1015,8 +1039,18 @@ static cell AMX_NATIVE_CALL rename_file(AMX *amx, cell *params)
+ 
+ 	const char* file_old = get_amxstring(amx, params[1], 0, length);
  	const char* file_new = get_amxstring(amx, params[2], 1, length);
++	bool relative = params[0] / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem;
++	size_t mod = g_mod_name.length();
  
 -	if (params[0] / sizeof(cell) >= 3 && params[3] > 0)
++	// (csnz.cpp; and a whole path has to be of the mod's folder)
++	if (!NxMayWrite(file_old) || !NxMayWrite(file_new) || (!relative && (strnicmp(file_old, g_mod_name.chars(), mod) || !strchr("/\\", file_old[mod]) ||
++		strnicmp(file_new, g_mod_name.chars(), mod) || !strchr("/\\", file_new[mod]))))
++	{
++		LogError(amx, AMX_ERR_NATIVE, "A plugin can't rename \"%s\" to \"%s\"", file_old, file_new);
++		return 0;
++	}
++
 +	if (params[0] / sizeof(cell) >= 3 && params[3] > 0 && g_FileSystem)
  	{
  		build_pathname_r(file_old_r, sizeof(file_old_r), "%s", file_old);
+ 		build_pathname_r(file_new_r, sizeof(file_new_r), "%s", file_new);
+@@ -1114,7 +1148,10 @@ static cell AMX_NATIVE_CALL GetFileTime(AMX *amx, cell *params)
+ static cell SetFilePermissions(AMX *amx, cell *params)
+ {
+ 	int length;
+-	const char* realpath = build_pathname(get_amxstring(amx, params[1], 0, length));
++	const char* asked = get_amxstring(amx, params[1], 0, length);
++	if (!NxMayWrite(asked)) // (csnz.cpp)
++		return 0;
++	const char* realpath = build_pathname("%s", asked);
+ 
+ #if defined PLATFORM_WINDOWS
+ 
 diff --git a/amxmodx/messages.cpp b/amxmodx/messages.cpp
 index 703f843..500f0ae 100755
 --- a/amxmodx/messages.cpp
 +++ b/amxmodx/messages.cpp
-@@ -720,8 +720,13 @@ static cell AMX_NATIVE_CALL get_msg_origin(AMX *amx, cell *params)
+@@ -719,10 +719,15 @@ static cell AMX_NATIVE_CALL get_msg_origin(AMX *amx, cell *params)
+ 	return 1;
  }
  
 +// CSNZ: a temporary effect goes to the engine through Metamod's translator (nx_effects.inl), which only the plugins' table has
@@ -431,137 +633,156 @@ index 703f843..500f0ae 100755
 +	s_effects = params[2] == SVC_TEMPENTITY;
  	cell *cpOrigin;
  
-@@ -738,5 +743,5 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 	if (params[2] < 1 || ((params[2] > 63)		// maximal number of engine messages
+@@ -737,7 +742,7 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 	case MSG_BROADCAST:
  	case MSG_ALL:
  	case MSG_SPEC:
 -		g_pEngTable->pfnMessageBegin(params[1], params[2], NULL, NULL);
 +		EffectsTable()->pfnMessageBegin(params[1], params[2], NULL, NULL);
  		break;
  	case MSG_PVS: case MSG_PAS:
-@@ -761,5 +766,5 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 	case MSG_PVS_R: case MSG_PAS_R:
+@@ -760,7 +765,7 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 			vecOrigin[2] = amx_ctof(*(cpOrigin + 2));
  		}
  
 -		g_pEngTable->pfnMessageBegin(params[1], params[2], vecOrigin, NULL);
 +		EffectsTable()->pfnMessageBegin(params[1], params[2], vecOrigin, NULL);
  
  		break;
-@@ -772,5 +777,5 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 	case MSG_ONE_UNRELIABLE:
+@@ -771,7 +776,7 @@ static cell _emessage_begin(AMX *amx, cell *params, bool useFloat)
+ 			return 0;
  		}
  
 -		g_pEngTable->pfnMessageBegin(params[1], params[2], NULL, TypeConversion.id_to_edict(params[4]));
 +		EffectsTable()->pfnMessageBegin(params[1], params[2], NULL, TypeConversion.id_to_edict(params[4]));
  		break;
  	}
-@@ -791,5 +796,5 @@ static cell AMX_NATIVE_CALL emessage_begin_f(AMX *amx, cell *params) /* 4 param
+ 
+@@ -790,68 +795,68 @@ static cell AMX_NATIVE_CALL emessage_begin_f(AMX *amx, cell *params) /* 4 param
+ 
  static cell AMX_NATIVE_CALL emessage_end(AMX *amx, cell *params)
  {
 -	g_pEngTable->pfnMessageEnd();
 +	EffectsTable()->pfnMessageEnd();
  	return 1;
  }
-@@ -797,5 +802,5 @@ static cell AMX_NATIVE_CALL emessage_end(AMX *amx, cell *params)
+ 
  static cell AMX_NATIVE_CALL ewrite_byte(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteByte(params[1]);
 +	EffectsTable()->pfnWriteByte(params[1]);
  	return 1;
  }
-@@ -803,5 +808,5 @@ static cell AMX_NATIVE_CALL ewrite_byte(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_char(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteChar(params[1]);
 +	EffectsTable()->pfnWriteChar(params[1]);
  	return 1;
  }
-@@ -809,5 +814,5 @@ static cell AMX_NATIVE_CALL ewrite_char(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_short(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteShort(params[1]);
 +	EffectsTable()->pfnWriteShort(params[1]);
  	return 1;
  }
-@@ -815,5 +820,5 @@ static cell AMX_NATIVE_CALL ewrite_short(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_long(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteLong(params[1]);
 +	EffectsTable()->pfnWriteLong(params[1]);
  	return 1;
  }
-@@ -821,5 +826,5 @@ static cell AMX_NATIVE_CALL ewrite_long(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_entity(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteEntity(params[1]);
 +	EffectsTable()->pfnWriteEntity(params[1]);
  	return 1;
  }
-@@ -827,5 +832,5 @@ static cell AMX_NATIVE_CALL ewrite_entity(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_angle(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteAngle(static_cast<float>(params[1]));
 +	EffectsTable()->pfnWriteAngle(static_cast<float>(params[1]));
  	return 1;
  }
-@@ -833,5 +838,5 @@ static cell AMX_NATIVE_CALL ewrite_angle(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_angle_f(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteAngle(amx_ctof(params[1]));
 +	EffectsTable()->pfnWriteAngle(amx_ctof(params[1]));
  	return 1;
  }
-@@ -839,5 +844,5 @@ static cell AMX_NATIVE_CALL ewrite_angle_f(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_coord(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteCoord(static_cast<float>(params[1]));
 +	EffectsTable()->pfnWriteCoord(static_cast<float>(params[1]));
  	return 1;
  }
-@@ -845,5 +850,5 @@ static cell AMX_NATIVE_CALL ewrite_coord(AMX *amx, cell *params) /* 1 param */
+ 
  static cell AMX_NATIVE_CALL ewrite_coord_f(AMX *amx, cell *params) /* 1 param */
  {
 -	g_pEngTable->pfnWriteCoord(amx_ctof(params[1]));
 +	EffectsTable()->pfnWriteCoord(amx_ctof(params[1]));
  	return 1;
  }
-@@ -852,5 +857,5 @@ static cell AMX_NATIVE_CALL ewrite_string(AMX *amx, cell *params) /* 1 param */
+ 
+ static cell AMX_NATIVE_CALL ewrite_string(AMX *amx, cell *params) /* 1 param */
  {
  	int a;
 -	g_pEngTable->pfnWriteString(get_amxstring(amx, params[1], 3, a));
 +	EffectsTable()->pfnWriteString(get_amxstring(amx, params[1], 3, a));
  
  	return 1;
+ }
 diff --git a/amxmodx/meta_api.cpp b/amxmodx/meta_api.cpp
 index 3fa3267..c4bf5bc 100755
 --- a/amxmodx/meta_api.cpp
 +++ b/amxmodx/meta_api.cpp
-@@ -721,5 +721,5 @@ void C_ServerDeactivate()
+@@ -720,7 +720,7 @@ void C_ServerDeactivate()
+ 			// deprecated
  			executeForwards(FF_ClientDisconnect, static_cast<cell>(pPlayer->index));
  
 -			if (g_isDropClientHookAvailable && !pPlayer->disconnecting)
 +			if (!pPlayer->disconnecting /* CSNZ: always */)
  			{
  				executeForwards(FF_ClientDisconnected, static_cast<cell>(pPlayer->index), FALSE, prepareCharArray(const_cast<char*>(""), 0), 0);
-@@ -734,5 +734,5 @@ void C_ServerDeactivate()
+ 			}
+@@ -733,7 +733,7 @@ void C_ServerDeactivate()
+ 			pPlayer->Disconnect();
  			--g_players_num;
  
 -			if (!wasDisconnecting && g_isDropClientHookAvailable)
 +			if (!wasDisconnecting /* CSNZ: always */)
  			{
  				executeForwards(FF_ClientRemove, static_cast<cell>(pPlayer->index), FALSE, const_cast<char*>(""));
-@@ -939,5 +939,5 @@ void C_ClientDisconnect(edict_t *pEntity)
+ 			}
+@@ -938,7 +938,7 @@ void C_ClientDisconnect(edict_t *pEntity)
+ 		// deprecated
  		executeForwards(FF_ClientDisconnect, static_cast<cell>(pPlayer->index));
  
 -		if (g_isDropClientHookAvailable && !pPlayer->disconnecting)
 +		if (!pPlayer->disconnecting /* CSNZ: always */)
  		{
  			executeForwards(FF_ClientDisconnected, static_cast<cell>(pPlayer->index), FALSE, prepareCharArray(const_cast<char*>(""), 0), 0);
-@@ -954,5 +954,5 @@ void C_ClientDisconnect(edict_t *pEntity)
+ 		}
+@@ -953,7 +953,7 @@ void C_ClientDisconnect(edict_t *pEntity)
+ 
  	pPlayer->Disconnect();
  
 -	if (!wasDisconnecting && g_isDropClientHookAvailable)
 +	if (!wasDisconnecting /* CSNZ: always */)
  	{
  		executeForwards(FF_ClientRemove, static_cast<cell>(pPlayer->index), FALSE, const_cast<char*>(""));
-@@ -1760,6 +1760,5 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 	}
+@@ -1759,14 +1759,13 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 		}
  		else
  		{
 -			auto reason = RehldsApi ? "update ReHLDS" : "check your gamedata files";
@@ -569,25 +790,62 @@ index 3fa3267..c4bf5bc 100755
 +			// CSNZ: C_ClientDisconnect tells the plugins (Counter-Strike Nexon: Revived has its own hook there)
  		}
  	}
-@@ -1767,5 +1766,5 @@ C_DLLEXPORT	int	Meta_Attach(PLUG_LOADTIME now, META_FUNCTIONS *pFunctionTable, m
+ 
  	g_CvarManager.CreateCvarHook();
  
 -	GET_IFACE<IFileSystem>("filesystem_stdio", g_FileSystem, FILESYSTEM_INTERFACE_VERSION);
 +	GET_IFACE<IFileSystem>("filesystem_nar", g_FileSystem, FILESYSTEM_INTERFACE_VERSION);
  
  	return (TRUE);
+ }
+diff --git a/amxmodx/modules.cpp b/amxmodx/modules.cpp
+index 068b8d0..a8dfd9e 100755
+--- a/amxmodx/modules.cpp
++++ b/amxmodx/modules.cpp
+@@ -700,6 +700,8 @@ char *build_pathname(const char *fmt, ...)
+ 	ke::path::FormatVa(&string[len], sizeof(string) - len, fmt, argptr);
+ 	va_end(argptr);
+ 
++	if (!NxInside(string)) // (csnz.cpp)
++		ke::SafeStrcpy(string, sizeof(string), "?");
+ 	return string;
+ }
+ 
+@@ -712,6 +714,8 @@ char *build_pathname_r(char *buffer, size_t maxlen, const char *fmt, ...)
+ 	ke::path::FormatVa(&buffer[len], maxlen - len, fmt, argptr);
+ 	va_end (argptr);
+ 
++	if (!NxInside(buffer)) // (csnz.cpp)
++		ke::SafeStrcpy(buffer, maxlen, "?");
+ 	return buffer;
+ }
+ 
+@@ -1753,8 +1757,8 @@ IGameConfigManager *MNF_GetConfigManager()
+ 
+ void Module_CacheFunctions()
+ {
+-	REGISTER_FUNC("BuildPathname", build_pathname)
+-	REGISTER_FUNC("BuildPathnameR", build_pathname_r)
++	REGISTER_FUNC("BuildPathname", NxModulePathname)
++	REGISTER_FUNC("BuildPathnameR", NxModulePathnameR)
+ 	REGISTER_FUNC("PrintSrvConsole", print_srvconsole)
+ 	REGISTER_FUNC("GetModname", MNF_GetModname)
+ 	REGISTER_FUNC("Log", MNF_Log)
 diff --git a/amxmodx/util.cpp b/amxmodx/util.cpp
 index d09b032..63d7820 100755
 --- a/amxmodx/util.cpp
 +++ b/amxmodx/util.cpp
-@@ -271,5 +271,5 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+@@ -270,7 +270,7 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+ 		return;				// :TODO: Maybe output a warning log?
  
  	const auto canUseFormatString = g_official_mod && !g_bmod_dod; // Temporary exclusion for DoD until officially supported
 -	const auto index = canUseFormatString ? 187 : 190;
 +	const auto index = canUseFormatString ? 184 : 187; // (CSNZ: three bytes less)
  	char c = msg[index];
  	msg[index] = 0;			// truncate without checking with strlen()
-@@ -281,4 +281,7 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+ 	
+@@ -280,6 +280,9 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+ 		MESSAGE_BEGIN(MSG_BROADCAST, gmsgTextMsg);
  	
  	WRITE_BYTE(msg_dest);	// 1 byte
 +	WRITE_BYTE(0);			// CSNZ: a color; three zeros, the usual one
@@ -595,22 +853,37 @@ index d09b032..63d7820 100755
 +	WRITE_BYTE(0);
  	if (canUseFormatString) 
  		WRITE_STRING("%s");	// 3 bytes (2 + EOS)
+ 	WRITE_STRING(msg);		// max 188 bytes (187 + EOS)
 diff --git a/compiler/amxxpc/Binary.h b/compiler/amxxpc/Binary.h
 index 60df030..6509dad 100755
 --- a/compiler/amxxpc/Binary.h
 +++ b/compiler/amxxpc/Binary.h
-@@ -14,5 +14,5 @@
+@@ -13,7 +13,7 @@
+ #include <stdio.h>
  #include "amx.h"
  
 -#ifdef WIN32
 +#if defined WIN32 && !defined HAVE_STDINT_H
  	typedef	__int8	int8_t;
  	typedef	unsigned __int8 uint8_t;
+ 	typedef	__int16	int16_t;
+diff --git a/configs/sql.cfg b/configs/sql.cfg
+index dba1a31..1118c3b 100755
+--- a/configs/sql.cfg
++++ b/configs/sql.cfg
+@@ -11,5 +11,5 @@ amx_sql_user    "root"
+ amx_sql_pass    ""
+ amx_sql_db      "amx"
+ amx_sql_table   "admins"
+-amx_sql_type    "mysql"
++amx_sql_type    "sqlite"
+ amx_sql_timeout "60"
 diff --git a/modules/cstrike/cstrike/CstrikeNatives.cpp b/modules/cstrike/cstrike/CstrikeNatives.cpp
 index 4931993..3ee2cf6 100644
 --- a/modules/cstrike/cstrike/CstrikeNatives.cpp
 +++ b/modules/cstrike/cstrike/CstrikeNatives.cpp
-@@ -96,11 +96,5 @@ static cell AMX_NATIVE_CALL cs_set_user_deaths(AMX *amx, cell *params)
+@@ -95,13 +95,7 @@ static cell AMX_NATIVE_CALL cs_set_user_deaths(AMX *amx, cell *params)
+ 
  	if (updateScoreboard)
  	{
 -		MESSAGE_BEGIN(MSG_ALL, MessageIdScoreInfo);
@@ -623,14 +896,18 @@ index 4931993..3ee2cf6 100644
 +		UTIL_ScoreInfo(pPlayer, index, deaths); // CSNZ
  	}
  
-@@ -564,5 +558,5 @@ static cell AMX_NATIVE_CALL cs_set_user_team(AMX *amx, cell *params)
+ 	*static_cast<int *>(MF_PlayerPropAddr(index, Player_Deaths)) = deaths;
+@@ -563,7 +557,7 @@ static cell AMX_NATIVE_CALL cs_set_user_team(AMX *amx, cell *params)
+ 	{
  		MESSAGE_BEGIN(MSG_ALL, MessageIdTeamInfo);
  			WRITE_BYTE(index);
 -			WRITE_STRING(teaminfo);
 +			WRITE_STRING(team == TEAM_T ? "T" : team == TEAM_CT ? "C" : team == TEAM_SPECTATOR ? "S" : "U"); // CSNZ
  		MESSAGE_END();
  	}
-@@ -731,4 +725,21 @@ static cell AMX_NATIVE_CALL cs_set_user_defusekit(AMX *amx, cell *params)
+ 
+@@ -730,6 +724,23 @@ static cell AMX_NATIVE_CALL cs_set_user_defusekit(AMX *amx, cell *params)
+ 	return 1;
  }
  
 +// CSNZ: the reserve of a weapon that is carried (its weapons go past 32 and say themselves what they fire). A player's
@@ -652,7 +929,9 @@ index 4931993..3ee2cf6 100644
 +
  // native cs_get_user_bpammo(index, weapon);
  static cell AMX_NATIVE_CALL cs_get_user_backpackammo(AMX *amx, cell *params)
-@@ -743,9 +754,6 @@ static cell AMX_NATIVE_CALL cs_get_user_backpackammo(AMX *amx, cell *params)
+ {
+@@ -742,11 +753,8 @@ static cell AMX_NATIVE_CALL cs_get_user_backpackammo(AMX *amx, cell *params)
+ 
  	int ammoIndex;
  
 -	if (weaponId <= CSW_NONE || weaponId >= MAX_WEAPONS || (ammoIndex = WeaponsList[weaponId].ammoIndex1) < 0)
@@ -663,7 +942,9 @@ index 4931993..3ee2cf6 100644
 -	}
  
  	return get_pdata<int>(MF_GetPlayerEdict(index), m_rgAmmo, ammoIndex);
-@@ -765,9 +773,6 @@ static cell AMX_NATIVE_CALL cs_set_user_backpackammo(AMX *amx, cell *params)
+ }
+@@ -764,11 +772,8 @@ static cell AMX_NATIVE_CALL cs_set_user_backpackammo(AMX *amx, cell *params)
+ 
  	int ammoIndex;
  
 -	if (weaponId <= CSW_NONE || weaponId >= MAX_WEAPONS || (ammoIndex = WeaponsList[weaponId].ammoIndex1) < 0)
@@ -674,7 +955,9 @@ index 4931993..3ee2cf6 100644
 -	}
  
  	set_pdata<int>(MF_GetPlayerEdict(index), m_rgAmmo, amount, ammoIndex);
-@@ -1115,11 +1120,5 @@ static cell AMX_NATIVE_CALL cs_set_user_tked(AMX *amx, cell *params)
+ 
+@@ -1114,13 +1119,7 @@ static cell AMX_NATIVE_CALL cs_set_user_tked(AMX *amx, cell *params)
+ 	{
  		pPlayer->v.frags -= subtract;
  
 -		MESSAGE_BEGIN(MSG_ALL, MessageIdScoreInfo);
@@ -687,18 +970,22 @@ index 4931993..3ee2cf6 100644
 +		UTIL_ScoreInfo(pPlayer, index, get_pdata<int>(pPlayer, m_iDeaths)); // CSNZ
  	}
  
+ 	return 1;
 diff --git a/modules/cstrike/cstrike/CstrikeUserMessages.cpp b/modules/cstrike/cstrike/CstrikeUserMessages.cpp
 index c1995ea..f92538f 100644
 --- a/modules/cstrike/cstrike/CstrikeUserMessages.cpp
 +++ b/modules/cstrike/cstrike/CstrikeUserMessages.cpp
-@@ -61,5 +61,5 @@ UserMsg MessagesList[] =
+@@ -60,7 +60,7 @@ UserMsg MessagesList[] =
+ 	{ "StatusIcon" , &MessageIdStatusIcon  },
  	{ "TeamInfo"   , &MessageIdTeamInfo    },
  	{ "TextMsg"    , &MessageIdTextMsg     },
 -	{ "WeaponList" , &MessageIdWeaponList  },
 +	// CSNZ: not "WeaponList": its weapons' numbers go past 32 and the message is another one
  	{ nullptr      , nullptr               }
  };
-@@ -228,4 +228,13 @@ size_t RefCount;
+ 
+@@ -227,6 +227,15 @@ size_t RefCount;
+ 
  void EnableMessageHooks()
  {
 +	// CSNZ: its game registers its messages before the modules are loaded
@@ -712,17 +999,21 @@ index c1995ea..f92538f 100644
 +
  	++RefCount;
  
+ 	if (!g_pengfuncsTable->pfnMessageBegin)
 diff --git a/modules/cstrike/cstrike/CstrikeUtils.cpp b/modules/cstrike/cstrike/CstrikeUtils.cpp
 index 863b9d6..98bc4f9 100644
 --- a/modules/cstrike/cstrike/CstrikeUtils.cpp
 +++ b/modules/cstrike/cstrike/CstrikeUtils.cpp
-@@ -17,4 +17,5 @@
+@@ -16,6 +16,7 @@
+ #include <amtl/am-string.h>
  
  extern int MessageIdTextMsg;
 +extern int MessageIdScoreInfo;
  
  bool UTIL_IsPlayer(edict_t *pPlayer)
-@@ -27,8 +28,24 @@ void UTIL_TextMsg_Generic(edict_t* pPlayer, const char* message)
+ {
+@@ -26,10 +27,26 @@ void UTIL_TextMsg_Generic(edict_t* pPlayer, const char* message)
+ {
  	MESSAGE_BEGIN(MSG_ONE, MessageIdTextMsg, nullptr, pPlayer);
  		WRITE_BYTE(HUD_PRINTCENTER); // 1 = console, 2 = console, 3 = chat, 4 = center, 5 = radio
 +		WRITE_BYTE(0); WRITE_BYTE(0); WRITE_BYTE(0); // CSNZ: a color
@@ -747,21 +1038,25 @@ index 863b9d6..98bc4f9 100644
 +
  bool UTIL_CheckForPublic(const char *publicname)
  {
+ 	AMX* amx;
 diff --git a/modules/cstrike/cstrike/CstrikeUtils.h b/modules/cstrike/cstrike/CstrikeUtils.h
 index d0a7a2e..f33ed4c 100644
 --- a/modules/cstrike/cstrike/CstrikeUtils.h
 +++ b/modules/cstrike/cstrike/CstrikeUtils.h
-@@ -20,4 +20,5 @@ extern HLTypeConversion TypeConversion;
+@@ -19,6 +19,7 @@
+ extern HLTypeConversion TypeConversion;
  
  bool UTIL_IsPlayer(edict_t *pPlayer);
 +void UTIL_ScoreInfo(edict_t *pPlayer, int index, int deaths);
  void UTIL_TextMsg_Generic(edict_t* pPlayer, const char* message);
  bool UTIL_CheckForPublic(const char *publicname);
+ void UTIL_StringToLower(const char *str, char *buffer, size_t maxlength);
 diff --git a/modules/hamsandwich/call_funcs.cpp b/modules/hamsandwich/call_funcs.cpp
 index d3ed798..3fe797c 100644
 --- a/modules/hamsandwich/call_funcs.cpp
 +++ b/modules/hamsandwich/call_funcs.cpp
-@@ -86,4 +86,11 @@ inline void *_GetFunction(void *pthis, int id)
+@@ -85,6 +85,13 @@ inline void *_GetFunction(void *pthis, int id)
+ 	}
  
  
 +// CSNZ: a hit has a record of its own that the game always reads: this is what its RadiusDamage (0x114040c0) fills it with
@@ -773,78 +1068,98 @@ index d3ed798..3fe797c 100644
 +
  cell Call_Void_Void(AMX *amx, cell *params)
  {
-@@ -154,5 +161,5 @@ cell Call_Int_Float_Int(AMX *amx, cell *params)
+ 	SETUP(0);
+@@ -153,7 +160,7 @@ cell Call_Int_Float_Int(AMX *amx, cell *params)
+ 	int i4=*MF_GetAmxAddr(amx, params[4]);
  
  #if defined(_WIN32)
 -	return reinterpret_cast<int (__fastcall *)(void*, int, float, int)>(__func)(pv, 0, f3, i4);
 +	return reinterpret_cast<int (__fastcall *)(void*, int, void*, float, int, void*)>(__func)(pv, 0, nullptr, f3, i4, nullptr); // CSNZ
  #elif defined(__linux__) || defined(__APPLE__)
  	return reinterpret_cast<int (*)(void *, float, int)>(__func)(pv, f3, i4);
-@@ -400,5 +407,5 @@ cell Call_Int_Entvar_Entvar_Float_Int(AMX *amx, cell *params)
+ #endif
+@@ -399,7 +406,7 @@ cell Call_Int_Entvar_Entvar_Float_Int(AMX *amx, cell *params)
+ 	entvars_t *ev4 = TypeConversion.id_to_entvars(id4);
  
  #if defined(_WIN32)
 -	return reinterpret_cast<int (__fastcall *)(void *, int, entvars_t *, entvars_t *, float, int)>(__func)(pv, 0, ev3, ev4, f5, i6);
 +	return reinterpret_cast<int (__fastcall *)(void *, int, entvars_t *, entvars_t *, float, int, void *)>(__func)(pv, 0, ev3, ev4, f5, i6, NxHit().of); // CSNZ
  #elif defined(__linux__) || defined(__APPLE__)
  	return reinterpret_cast<int (*)(void *, entvars_t *, entvars_t *, float, int)>(__func)(pv, ev3, ev4, f5, i6);
-@@ -521,5 +528,5 @@ cell Call_Void_Entvar_Float_Vector_Trace_Int(AMX *amx, cell *params)
+ #endif
+@@ -520,7 +527,7 @@ cell Call_Void_Entvar_Float_Vector_Trace_Int(AMX *amx, cell *params)
+ 
  	entvars_t *ev3 = TypeConversion.id_to_entvars(id3);
  #if defined(_WIN32)
 -	reinterpret_cast<void (__fastcall *)(void *, int, entvars_t *, float, Vector, TraceResult *, int)>(__func)(pv, 0, ev3, f4, v5, tr6, i7);
 +	reinterpret_cast<void (__fastcall *)(void *, int, entvars_t *, float, Vector, TraceResult *, int, void *)>(__func)(pv, 0, ev3, f4, v5, tr6, i7, NxHit().of); // CSNZ
  #elif defined(__linux__) || defined(__APPLE__)
  	reinterpret_cast<void (*)(void *, entvars_t *, float, Vector, TraceResult *, int)>(__func)(pv, ev3, f4, v5, tr6, i7);
+ #endif
 diff --git a/modules/hamsandwich/hook_callbacks.cpp b/modules/hamsandwich/hook_callbacks.cpp
 index fcf0217..cac79dd 100644
 --- a/modules/hamsandwich/hook_callbacks.cpp
 +++ b/modules/hamsandwich/hook_callbacks.cpp
-@@ -251,5 +251,5 @@ void Hook_Void_Cbase(Hook *hook, void *pthis, void *other)
+@@ -250,7 +250,7 @@ void Hook_Void_Cbase(Hook *hook, void *pthis, void *other)
+ 	POP()
  }
  
 -int Hook_Int_Float_Int(Hook *hook, void *pthis, float f1, int i1)
 +int Hook_Int_Float_Int(Hook *hook, void *pthis, void *nxBy, float f1, int i1, void *nxOptions)
  {
  	int ret=0;
-@@ -267,5 +267,5 @@ int Hook_Int_Float_Int(Hook *hook, void *pthis, float f1, int i1)
+ 	int origret=0;
+@@ -266,7 +266,7 @@ int Hook_Int_Float_Int(Hook *hook, void *pthis, float f1, int i1)
+ 	PRE_END()
  
  #if defined(_WIN32)
 -	origret=reinterpret_cast<int (__fastcall*)(void*, int, float, int)>(hook->func)(pthis, 0, f1, i1);
 +	origret=reinterpret_cast<int (__fastcall*)(void*, int, void*, float, int, void*)>(hook->func)(pthis, 0, nxBy, f1, i1, nxOptions);
  #elif defined(__linux__) || defined(__APPLE__)
  	origret=reinterpret_cast<int (*)(void*, float, int)>(hook->func)(pthis, f1, i1);
-@@ -716,5 +716,5 @@ int Hook_Int_Entvar(Hook *hook, void *pthis, entvars_t *ev1)
+ #endif
+@@ -715,7 +715,7 @@ int Hook_Int_Entvar(Hook *hook, void *pthis, entvars_t *ev1)
+ 	return ret;
  }
  
 -int Hook_Int_Entvar_Entvar_Float_Int(Hook *hook, void *pthis, entvars_t *inflictor, entvars_t *attacker, float damage, int damagebits)
 +int Hook_Int_Entvar_Entvar_Float_Int(Hook *hook, void *pthis, entvars_t *inflictor, entvars_t *attacker, float damage, int damagebits, void *nxOptions)
  {
  	int ret=0;
-@@ -736,5 +736,5 @@ int Hook_Int_Entvar_Entvar_Float_Int(Hook *hook, void *pthis, entvars_t *inflict
+ 	int origret=0;
+@@ -735,7 +735,7 @@ int Hook_Int_Entvar_Entvar_Float_Int(Hook *hook, void *pthis, entvars_t *inflict
+ 	
  	
  #if defined(_WIN32)
 -	origret=reinterpret_cast<int (__fastcall*)(void*, int, entvars_t *, entvars_t *, float, int)>(hook->func)(pthis, 0, inflictor, attacker, damage, damagebits);
 +	origret=reinterpret_cast<int (__fastcall*)(void*, int, entvars_t *, entvars_t *, float, int, void *)>(hook->func)(pthis, 0, inflictor, attacker, damage, damagebits, nxOptions);
  #elif defined(__linux__) || defined(__APPLE__)
  	origret=reinterpret_cast<int (*)(void*, entvars_t *, entvars_t *, float, int)>(hook->func)(pthis, inflictor, attacker, damage, damagebits);
-@@ -914,5 +914,5 @@ void Hook_Void_Cbase_Cbase_Int_Float(Hook *hook, void *pthis, void *cb1, void *c
+ #endif
+@@ -913,7 +913,7 @@ void Hook_Void_Cbase_Cbase_Int_Float(Hook *hook, void *pthis, void *cb1, void *c
+ 	POP()
  }
  
 -void Hook_Void_Entvar_Float_Vector_Trace_Int(Hook *hook, void *pthis, entvars_t *ev1, float f1, Vector v1, TraceResult *tr1, int i1)
 +void Hook_Void_Entvar_Float_Vector_Trace_Int(Hook *hook, void *pthis, entvars_t *ev1, float f1, Vector v1, TraceResult *tr1, int i1, void *nxOptions)
  {
  	PUSH_VOID()
-@@ -931,5 +931,5 @@ void Hook_Void_Entvar_Float_Vector_Trace_Int(Hook *hook, void *pthis, entvars_t
+ 	int iev1=TypeConversion.entvars_to_id(ev1);
+@@ -930,7 +930,7 @@ void Hook_Void_Entvar_Float_Vector_Trace_Int(Hook *hook, void *pthis, entvars_t
+ 	PRE_END()
  
  #if defined(_WIN32)
 -	reinterpret_cast<void (__fastcall*)(void*, int, entvars_t *, float, Vector, TraceResult *, int)>(hook->func)(pthis, 0, ev1, f1, v1, tr1, i1);
 +	reinterpret_cast<void (__fastcall*)(void*, int, entvars_t *, float, Vector, TraceResult *, int, void *)>(hook->func)(pthis, 0, ev1, f1, v1, tr1, i1, nxOptions);
  #elif defined(__linux__) || defined(__APPLE__)
  	reinterpret_cast<void (*)(void*, entvars_t *, float, Vector, TraceResult *, int)>(hook->func)(pthis, ev1, f1, v1, tr1, i1);
+ #endif
 diff --git a/modules/hamsandwich/hook_callbacks.h b/modules/hamsandwich/hook_callbacks.h
 index 097d144..143d4ca 100644
 --- a/modules/hamsandwich/hook_callbacks.h
 +++ b/modules/hamsandwich/hook_callbacks.h
-@@ -43,6 +43,7 @@ void Hook_Void_Cbase(Hook *hook, void *pthis, void *other);
+@@ -42,8 +42,9 @@ void Hook_Void_Cbase(Hook *hook, void *pthis, void *other);
+ 
  const bool RT_Int_Float_Int = false;
  const bool RB_Int_Float_Int = false;
 -const int PC_Int_Float_Int = 2;
@@ -854,7 +1169,9 @@ index 097d144..143d4ca 100644
 +int  Hook_Int_Float_Int(Hook *hook, void *pthis, void *nxBy, float f1, int i1, void *nxOptions);
  	
  const bool RT_Int_Float_Int_Int = false;
-@@ -119,9 +120,9 @@ int  Hook_Int_Entvar(Hook *hook, void *pthis, entvars_t *ev1);
+ const bool RB_Int_Float_Int_Int = false;
+@@ -118,11 +119,11 @@ int  Hook_Int_Entvar(Hook *hook, void *pthis, entvars_t *ev1);
+ 
  const bool RT_Int_Entvar_Entvar_Float_Int = false;
  const bool RB_Int_Entvar_Entvar_Float_Int = false;
 -const int PC_Int_Entvar_Entvar_Float_Int = 4;
@@ -866,7 +1183,9 @@ index 097d144..143d4ca 100644
 +									  int damagebits, void *nxOptions);
  
  const bool RT_Int_Entvar_Entvar_Float_Float_Int = false;
-@@ -155,9 +156,9 @@ void Hook_Vector_Float_Cbase_Int(Hook *hook, Vector *out, void *pthis, float f1,
+ const bool RB_Int_Entvar_Entvar_Float_Float_Int = false;
+@@ -154,11 +155,11 @@ void Hook_Vector_Float_Cbase_Int(Hook *hook, Vector *out, void *pthis, float f1,
+ 
  const bool RT_Void_Entvar_Float_Vector_Trace_Int = true;
  const bool RB_Void_Entvar_Float_Vector_Trace_Int = false;
 -const int PC_Void_Entvar_Float_Vector_Trace_Int = 7;
@@ -878,11 +1197,69 @@ index 097d144..143d4ca 100644
 +											 int i1, void *nxOptions);
  
  const bool RT_Void_Float_Vector_Trace_Int = true;
+ const bool RB_Void_Float_Vector_Trace_Int = false;
+diff --git a/modules/nvault/amxxapi.cpp b/modules/nvault/amxxapi.cpp
+index ec48a55..f3320e6 100644
+--- a/modules/nvault/amxxapi.cpp
++++ b/modules/nvault/amxxapi.cpp
+@@ -45,6 +45,11 @@ static cell nvault_open(AMX *amx, cell *params)
+ 	int len, id=-1;
+ 	char *name = MF_GetAmxString(amx, params[1], 0, &len);
+ 	char path[255], file[255];
++	if (len > 100 || strstr(name, "..") || strchr(name, ':')) // (csnz.cpp: a plugin's files stay in the mod's folder)
++	{
++		MF_LogError(amx, AMX_ERR_NATIVE, "Not a vault's name: \"%s\"", name);
++		return -1;
++	}
+ 	MF_BuildPathnameR(path, sizeof(path), "%s/vault", MF_GetLocalInfo("amxx_datadir", "addons/amxmodx/data"));
+ 	sprintf(file, "%s/%s.vault", path, name);
+ 	for (size_t i=0; i<g_Vaults.length(); i++)
+diff --git a/modules/sqlite/sqlitepp/SqliteDriver.cpp b/modules/sqlite/sqlitepp/SqliteDriver.cpp
+index 530c98c..feb47b7 100644
+--- a/modules/sqlite/sqlitepp/SqliteDriver.cpp
++++ b/modules/sqlite/sqlitepp/SqliteDriver.cpp
+@@ -55,6 +55,9 @@ IDatabase *SqliteDriver::Connect(DatabaseInfo *info, int *errcode, char *error,
+ {
+ 	sqlite3 *pSql;
+ 	int err = sqlite3_open(info->database, &pSql);
++	if (err == SQLITE_OK) // (csnz.cpp: a plugin's files stay in the mod's folder. ATTACH and VACUUM INTO would make any file)
++		sqlite3_set_authorizer(pSql, [](void *, int what, const char *file, const char *, const char *, const char *) {
++			return what == SQLITE_ATTACH && file && *file ? SQLITE_DENY : SQLITE_OK; }, nullptr);
+ 	if (err != SQLITE_OK)
+ 	{
+ 		if (errcode)
+diff --git a/plugins/admin.sma b/plugins/admin.sma
+index 56a6862..c2e9bf5 100755
+--- a/plugins/admin.sma
++++ b/plugins/admin.sma
+@@ -72,7 +72,7 @@ public plugin_init()
+ 	register_cvar("amx_sql_user", "root", FCVAR_PROTECTED)
+ 	register_cvar("amx_sql_pass", "", FCVAR_PROTECTED)
+ 	register_cvar("amx_sql_db", "amx", FCVAR_PROTECTED)
+-	register_cvar("amx_sql_type", "mysql", FCVAR_PROTECTED)
++	register_cvar("amx_sql_type", "sqlite", FCVAR_PROTECTED)
+ 	register_cvar("amx_sql_timeout", "60", FCVAR_PROTECTED)
+ 
+ 	register_concmd("amx_reloadadmins", "cmdReload", ADMIN_CFG)
+diff --git a/plugins/include/sqlx.inc b/plugins/include/sqlx.inc
+index 5576f88..8524b8d 100644
+--- a/plugins/include/sqlx.inc
++++ b/plugins/include/sqlx.inc
+@@ -21,7 +21,7 @@
+ 
+ #pragma reqclass sqlx
+ #if !defined AMXMODX_NOAUTOLOAD
+-	#pragma defclasslib sqlx mysql
++	#pragma defclasslib sqlx sqlite
+ #endif
+ 
+ enum Handle
 diff --git a/public/HLTypeConversion.h b/public/HLTypeConversion.h
 index e376462..9f142fa 100644
 --- a/public/HLTypeConversion.h
 +++ b/public/HLTypeConversion.h
-@@ -66,8 +66,11 @@ class HLTypeConversion
+@@ -65,10 +65,13 @@ class HLTypeConversion
+ 
  		void init()
  		{
 -			if (!m_FirstEdict)
@@ -897,3 +1274,4 @@ index e376462..9f142fa 100644
 +			{
  				search_pev();
  			}
+ 		}

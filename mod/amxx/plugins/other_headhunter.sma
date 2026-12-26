@@ -1,12 +1,14 @@
 // Headhunter: a hit in the head kills, anywhere else it does little.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #include <csnz_modes>
+#include <csnz_bots>
 
 new bool:g_head[33] // the last hit was in the head
 
 public plugin_init()
 {
 	register_plugin("Other: Headhunter", "1.0", "Counter-Strike Nexon: Revived")
+	bots_aim("head 0.75")
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_TraceAttack, "player", "hit", 0, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)

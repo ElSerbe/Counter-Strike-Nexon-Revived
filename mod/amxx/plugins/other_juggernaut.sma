@@ -1,9 +1,11 @@
 // Juggernaut: one player is much tougher than the rest. Who kills them is the next one.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
+#define OWN_END
 #include <csnz_modes>
+#include <csnz_bots>
 
 new const WEAPONS[][] = { "weapon_knife", "weapon_m249" }
-new g_who, Float:g_full
+new g_who, Float:g_full, g_ticks
 
 public plugin_init()
 {
@@ -11,7 +13,42 @@ public plugin_init()
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "damaged", 0, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
+	bots_ready()
 	set_task(1.0, "watch", 0, "", 0, "b")
+}
+
+public plugin_end()
+{
+	bots_forget()
+	forget_all()
+}
+
+// the AI players: most of them go after the Juggernaut, who is worth more than anybody; the rest as in any deathmatch. And the
+// Juggernaut, if it's one of them, goes at whoever is nearest: standing still is for the weak
+bots()
+{
+	new Float:at[3], Float:me[3], Float:best = 1.0e9, foe
+	pev(g_who, pev_origin, at)
+	FOR_ALIVE(id)
+	{
+		if (id == g_who)
+			continue
+		pev(id, pev_origin, me)
+		new Float:away = get_distance_f(me, at)
+		if (away < best)
+			best = away, foe = id
+		if (!is_user_bot(id))
+			continue
+		if ((id + g_ticks / 25) % 4) // (three of four, by turns)
+			bot_goal(id, at, 350.0, 0)
+		else
+			bot_free(id)
+	}
+	if (is_user_bot(g_who) && foe)
+	{
+		pev(foe, pev_origin, me)
+		bot_goal(g_who, me, 200.0, 0)
+	}
 }
 
 public client_disconnected(id)
@@ -89,6 +126,8 @@ public watch()
 	}
 	arm(g_who)
 	cs_set_user_bpammo(g_who, CSW_M249, 200)
+	if (++g_ticks % 2)
+		bots()
 	new name[32]
 	get_user_name(g_who, name, charsmax(name))
 	tell(0, 255, 120, 70, 0.08, 1.2, "Juggernaut: %s   %d", name, get_user_health(g_who))

@@ -1,10 +1,12 @@
 // Climb: up to the end of a climbing map (kz_, bkz_, bhop_...), against the clock. Nobody hurts anybody. A checkpoint can be left
-// anywhere on the ground, and a fall that would kill takes you back to the last one. The best times are remembered.
+// anywhere on the ground, and a fall that would kill takes you back to the last one. The best times are remembered. The AI players
+// climb the way the people have found (csnz_trail.inc): on a map where nobody has climbed yet they wait until somebody shows them.
 // The rules are those the climbing community has played by since Kreedz; this is written from scratch.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #define OWN_END
 #include <csnz_modes>
 #include <csnz_course>
+#include <csnz_trail>
 
 new const ONES[][] = { "weapon_knife", "weapon_usp" }
 const KEYS = MENU_KEY_1 | MENU_KEY_2 | MENU_KEY_3 | MENU_KEY_4 | MENU_KEY_0
@@ -20,7 +22,9 @@ public plugin_init()
 	register_plugin("Other: Climb", "1.0", "Counter-Strike Nexon: Revived")
 	one_side()
 	own_weapons()
+	nobody_fights()
 	read_course()
+	trail_begin()
 	g_hop = containi(g_mapname, "bhop") >= 0
 	new e = -1
 	while (!g_buttons && (e = engfunc(EngFunc_FindEntityByString, e, "classname", "func_button")) > 0)
@@ -49,6 +53,7 @@ public plugin_init()
 
 public plugin_end()
 {
+	trail_end()
 	close_course()
 	forget_all()
 }
@@ -59,7 +64,8 @@ public client_putinserver(id)
 	g_on[id] = g_hasBegin[id] = false
 	g_shown[id] = true
 	g_menuAt[id] = 0.0
-	g_held[id] = bool:is_user_bot(id) // (the AI players don't climb: they only watch)
+	g_held[id] = is_user_bot(id) && !trail_known() // (the AI players wait for somebody to show them the way)
+	trail_new(id)
 }
 
 public back(id)
@@ -67,10 +73,33 @@ public back(id)
 
 public spawned(id)
 {
-	if (!is_user_alive(id) || is_user_bot(id))
+	if (!is_user_alive(id))
 		return
+	if (is_user_bot(id))
+	{
+		trail_start(id)
+		set_task(0.3, "arm_bot", id)
+		return
+	}
 	rules(id, "Climb", g_buttons ? "Press the button of the clock at the start, and the one at the end." : "The clock starts when you move. Get to the end!")
 	set_task(0.3, "arm", id)
+}
+
+public arm_bot(id)
+	if (is_user_alive(id))
+	{
+		keep_weapons(id, ONES, sizeof ONES)
+		engclient_cmd(id, "weapon_knife")
+	}
+
+// an AI player at the end of the way, and off again from the start
+public trail_there(id, Float:seconds)
+{
+	new took[16], name[32]
+	time_text(seconds, took, charsmax(took))
+	get_user_name(id, name, charsmax(name))
+	client_print_color(0, print_team_default, "^4[Climb]^1 %s got to the end in ^4%s^1.", name, took)
+	add_frags(id, 1)
 }
 
 public arm(id)
@@ -204,6 +233,7 @@ go_back(id, which)
 		g_spots[id]--
 	new i = g_spots[id] - 1
 	put_at(id, g_spot[id][i], g_view[id][i])
+	trail_back(id)
 	if (g_on[id])
 		g_backs[id]++
 }
@@ -216,6 +246,7 @@ again(id)
 		put_at(id, g_begin[id], Float:{ 0.0, 0.0, 0.0 })
 	else
 		ExecuteHamB(Ham_CS_RoundRespawn, id)
+	trail_back(id)
 }
 
 put_at(id, const Float:at[3], const Float:view[3])
@@ -255,7 +286,10 @@ public fallen(id)
 		if (g_spots[id])
 			go_back(id, 1)
 		else if (g_hasBegin[id])
+		{
 			put_at(id, g_begin[id], Float:{ 0.0, 0.0, 0.0 })
+			trail_back(id)
+		}
 	}
 
 // on the maps of jumps one after the other, holding the key is enough
@@ -305,6 +339,7 @@ finish(id)
 	time_text(t, took, charsmax(took))
 	get_user_name(id, name, charsmax(name))
 	copy(kind, charsmax(kind), g_backs[id] ? "climb" : "pro") // (without going back, a list apart)
+	trail_done(id)
 	new bool:best = keep_record(t, kind)
 	keep_record(t, kind, name)
 	client_print_color(0, print_team_default, "^4[Climb]^1 %s got to the end in ^4%s^1, with %d checkpoints and %d returns.%s", name, took, g_used[id], g_backs[id],
@@ -316,6 +351,14 @@ finish(id)
 
 public watch()
 {
+	if (trail_known())
+		for (new id = 1; id <= MaxClients; id++)
+			if (g_held[id] && is_user_connected(id) && is_user_bot(id)) // (somebody has shown the way)
+			{
+				g_held[id] = false
+				if (!is_user_alive(id) && 1 <= get_user_team(id) <= 2)
+					ExecuteHamB(Ham_CS_RoundRespawn, id)
+			}
 	FOR_ALIVE(id)
 	{
 		if (is_user_bot(id))

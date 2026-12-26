@@ -3,6 +3,7 @@
 // of their code is here.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #include <csnz_modes>
+#include <csnz_bots>
 
 const BALL = 5521 // pev_iuser4 of ours
 const Float:SPEED = 2200.0
@@ -21,6 +22,7 @@ public plugin_init()
 {
 	register_plugin("Other: Paintball", "1.0", "Counter-Strike Nexon: Revived")
 	own_weapons()
+	bots_aim("lead 2200 0.35") // (SPEED, and the balls' gravity)
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "damaged", 0, true)
 	register_forward(FM_PlayerPostThink, "thinks")

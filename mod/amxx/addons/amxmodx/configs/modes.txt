@@ -13,6 +13,7 @@ other_headhunter | 2 | Headhunter | A hit in the head kills. Anywhere else it do
 other_vampire | 2 | Vampire | Half of the damage you do heals you. | 8
 other_explosive | 2 | Explosive Finish | Everyone who dies blows up a second later. Keep your distance! | 16
 other_king_of_the_hill | 2 | King of the Hill | Take the circle and hold it: a point a second for your side. | 56
+other_domination | 2 | Domination | Three circles: each one your side holds gives it points. | 32
 other_battle_royale | 1 | Battle Royale | One life, crates with weapons, and a zone that closes. Be the last one alive. | 20
 other_squads | 1 | Battle Royale: Squads | Two, three or four together, and the last squad alive wins. | 20
 other_extraction | 1 | Extraction | Open the boxes and get out alive with what they hold. It buys your weapons, in the next matches too. | 19
@@ -22,10 +23,15 @@ other_paintball | 2 | Paintball | Balls of paint you can see coming. Two hits an
 other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after each throw. | 34
 other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22
 other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
+other_kill_confirmed | 2 | Kill Confirmed | A kill counts when somebody of your side takes the coin it leaves. | 25
 other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28
 other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58
 other_traitor | 1 | Traitor | Some players are traitors, and only they know it. Watch who shoots at whom, and find the bodies. | 41
 other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37
+other_freeze_tag | 2 | Freeze Tag | Nobody dies: they freeze, until a friend frees them. Freeze the whole other side. | 14
+other_vip | 2 | VIP | Take the VIP to the way out, or stop them. One life a round. | 50
+other_hot_potato | 2 | Hot Potato | Somebody has a bomb. Touch another one and it is theirs. The last one alive wins. | 21
+other_base_builder | 2 | Base Builder | A minute to build a base with boxes, and then the zombies come. | 28
 other_match | 0 | Match | A knife round for the side, a change of sides half way, and the first to the room's win limit. | 42 | de_*
 other_retakes | 0 | Retakes | The bomb is already planted: hold the site, or take it back. | 0 | de_*
 other_practice | 2 | Practice | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. | 2

@@ -104,12 +104,14 @@ stock forget_all()
 	for (new i = 0; i < sizeof GOALS; i++)
 		if (cvar_exists(GOALS[i]))
 			set_cvar_string(GOALS[i], "")
-	if (cvar_exists("csnz_goals")) // (csnz_rounds.inc)
+	if (cvar_exists("csnz_goals")) // (csnz_bots.inc)
 		set_cvar_string("csnz_goals", "")
 	if (cvar_exists("csnz_peace"))
 		set_cvar_string("csnz_peace", "")
 	if (cvar_exists("csnz_squads"))
 		set_cvar_string("csnz_squads", "")
+	if (cvar_exists("csnz_aim"))
+		set_cvar_string("csnz_aim", "")
 }
 
 #if !defined OWN_END // (a mode with a plugin_end of its own defines it before the include, and calls forget_all)
@@ -474,12 +476,14 @@ stock foe_in_sight(id, Float:reach)
 	return foe
 }
 
-// a jump through the air to where they look: as far as a body fits
-stock bool:blink(id, Float:reach)
+// a jump through the air to where they look: as far as a body fits. turn: that much to the side of it, and level (an AI player's)
+stock bool:blink(id, Float:reach, Float:turn = 0.0)
 {
 	new Float:me[3], Float:to[3], Float:view[3], Float:ahead[3], Float:part
 	pev(id, pev_origin, me)
 	pev(id, pev_v_angle, view)
+	if (turn != 0.0)
+		view[0] = 0.0, view[1] += turn
 	engfunc(EngFunc_MakeVectors, view)
 	global_get(glb_v_forward, ahead)
 	for (new i = 0; i < 3; i++)

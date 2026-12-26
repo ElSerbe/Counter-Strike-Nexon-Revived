@@ -8,9 +8,8 @@ new const NAMES[][] = { "Speedster", "Moonwalker", "Regeneration", "Ghost", "Tan
 new const WHAT[][] = { "You run much faster.", "You jump very high.", "Your wounds close by themselves.", "You are almost invisible.", "Far more health and armor.",
 	"The less health you have, the more damage you do.", "Whoever hurts you is hurt too.", "You never have to reload.", "You blow up when you die.",
 	"Press jump again in the air.", "Press E (use) to jump through the air to where you look." }
-const FOR_BOTS = BLAST + 1 // the ones after it need somebody who knows how to use them
 
-new g_power[33], g_sprite, bool:g_jumped[33], g_old[33], Float:g_ready[33], g_clip[33], g_gun[33], g_ticks
+new Float:g_think[33], g_power[33], g_sprite, bool:g_jumped[33], g_old[33], Float:g_ready[33], g_clip[33], g_gun[33], g_ticks
 
 public plugin_precache()
 	g_sprite = precache_model("sprites/zerogxplode.spr")
@@ -32,7 +31,7 @@ public spawned(id)
 	rules(id, "Superpowers", "Everybody has a power, and another one in the next life.")
 	new old = g_power[id]
 	do
-		g_power[id] = random(is_user_bot(id) ? FOR_BOTS : sizeof NAMES)
+		g_power[id] = random(sizeof NAMES)
 	while (g_power[id] == old)
 	set_task(0.2, "ready", id)
 }
@@ -142,10 +141,65 @@ endless(id)
 		cs_set_weapon_ammo(e, g_clip[id])
 }
 
+// the two powers that have to be used, for an AI player: the second jump makes it hard to hit, and gets it out of low places; the
+// jump through the air takes it away when it's losing, closer when its enemy is far, and along its way when nobody is about
+alone(id, uc)
+{
+	new Float:now = get_gametime()
+	if (g_power[id] == FLYER)
+	{
+		new Float:going[3]
+		pev(id, pev_velocity, going)
+		if (pev(id, pev_flags) & FL_ONGROUND)
+		{
+			g_jumped[id] = false
+			if (now < g_think[id])
+				return
+			g_think[id] = now + random_float(1.2, 3.5)
+			if (foe_in_sight(id, 900.0) && going[0] * going[0] + going[1] * going[1] > 80.0 * 80.0)
+				set_uc(uc, UC_Buttons, get_uc(uc, UC_Buttons) | IN_JUMP)
+		}
+		else if (!g_jumped[id] && going[2] < 40.0 && going[2] > -200.0 && pev(id, pev_movetype) == MOVETYPE_WALK)
+		{
+			going[2] = 320.0
+			set_pev(id, pev_velocity, going)
+			g_jumped[id] = true
+		}
+		return
+	}
+	if (now < g_think[id] || now < g_ready[id])
+		return
+	g_think[id] = now + 0.5
+	new foe = foe_in_sight(id, 1800.0), bool:done
+	if (foe)
+	{
+		new Float:me[3], Float:at[3], Float:view[3]
+		pev(id, pev_origin, me)
+		pev(foe, pev_origin, at)
+		pev(id, pev_v_angle, view)
+		new Float:away = get_distance_f(me, at), Float:turn = floatatan2(at[1] - me[1], at[0] - me[0], degrees) - view[1]
+		if (get_user_health(id) < 45)
+			done = blink(id, 600.0, turn + 180.0 + random_float(-50.0, 50.0))
+		else if (away > 800.0)
+			done = blink(id, 500.0, turn + random_float(-20.0, 20.0))
+		else if (random(3) == 0) // (to a side, out of the enemy's sight)
+			done = blink(id, 260.0, turn + (random(2) ? 90.0 : -90.0))
+	}
+	else if (random(6) == 0)
+		done = blink(id, 450.0, 0.1)
+	if (done)
+		g_ready[id] = now + 5.0
+}
+
 public command(id, uc)
 {
 	if (!is_user_alive(id) || g_power[id] < FLYER)
 		return
+	if (is_user_bot(id))
+	{
+		alone(id, uc)
+		return
+	}
 	new buttons = get_uc(uc, UC_Buttons), pressed = buttons & ~g_old[id]
 	g_old[id] = buttons
 	if (g_power[id] == FLYER)

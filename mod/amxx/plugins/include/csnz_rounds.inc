@@ -15,6 +15,8 @@
 #endif
 #define _csnz_rounds_included
 
+#include <csnz_bots>
+
 enum { R_GATHER, R_READY, R_PLAY, R_OVER }
 new g_round, g_roundState, g_roundLeft, g_roundReady, g_roundTime, g_roundName[32], g_roundWins[3], g_roundDead[33]
 new bool:g_roundHidden // the clock isn't shown
@@ -216,75 +218,6 @@ stock next_of(bool:taken[33])
 		g_roundTurn[best] = g_round
 	}
 	return best
-}
-
-// ---- the AI players, one by one (other_goals.inl of botassist)
-new Float:g_botAt[33][3], Float:g_botReach[33], g_botKind[33], bool:g_botsChanged, g_peace[2]
-
-stock bots_ready()
-{
-	create_cvar("csnz_goals", "")
-	create_cvar("csnz_peace", "")
-	set_task(0.3, "bots_tell", 0, "", 0, "b")
-}
-
-// kind 0, 1, 2 like set_goal; 3: go there and stay, whatever happens
-stock bot_goal(id, const Float:at[3], Float:reach, kind)
-{
-	if (g_botReach[id] == reach && g_botKind[id] == kind && get_distance_f(at, g_botAt[id]) < 24.0)
-		return
-	g_botAt[id] = at
-	g_botReach[id] = reach
-	g_botKind[id] = kind
-	g_botsChanged = true
-}
-
-stock bot_free(id)
-	if (g_botReach[id] > 0.0)
-		g_botReach[id] = 0.0, g_botsChanged = true
-
-// nobody of the AI attacks them / they attack nobody
-stock leave_alone(id, bool:on)
-	set_peace(0, id, on)
-stock calm(id, bool:on)
-	set_peace(1, id, on)
-stock set_peace(list, id, bool:on)
-{
-	new was = g_peace[list]
-	if (on)
-		g_peace[list] |= 1 << (id - 1)
-	else
-		g_peace[list] &= ~(1 << (id - 1))
-	if (was != g_peace[list])
-		g_botsChanged = true
-}
-
-public bots_tell()
-{
-	if (!g_botsChanged)
-		return
-	g_botsChanged = false
-	static text[1400], one[64]
-	text[0] = 0
-	for (new id = 1; id <= MaxClients; id++)
-		if (g_botReach[id] > 0.0)
-		{
-			formatex(one, charsmax(one), "%d %.0f %.0f %.0f %.0f %d;", id, g_botAt[id][0], g_botAt[id][1], g_botAt[id][2], g_botReach[id], g_botKind[id])
-			add(text, charsmax(text), one)
-		}
-	set_cvar_string("csnz_goals", text)
-	formatex(one, charsmax(one), "%u %u", g_peace[0], g_peace[1])
-	set_cvar_string("csnz_peace", one)
-}
-
-stock bots_forget()
-{
-	for (new id = 1; id <= MaxClients; id++)
-		g_botReach[id] = 0.0
-	g_peace[0] = g_peace[1] = 0
-	g_botsChanged = true
-	if (cvar_exists("csnz_goals"))
-		bots_tell()
 }
 
 // holding the key is enough to jump again and again, and it doesn't tire (the maps of jumps)

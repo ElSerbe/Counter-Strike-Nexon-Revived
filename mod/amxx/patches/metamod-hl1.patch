@@ -2,14 +2,17 @@ diff --git a/metamod/metamod.cpp b/metamod/metamod.cpp
 index 6cd2e76..76ec9b3 100644
 --- a/metamod/metamod.cpp
 +++ b/metamod/metamod.cpp
-@@ -81,4 +81,6 @@ MRegCmdList *RegCmds;
+@@ -80,6 +80,8 @@ MPluginList *Plugins;
+ MRegCmdList *RegCmds;
  MRegCvarList *RegCvars;
  MRegMsgList *RegMsgs;
 +void NxKnownMessages(); // CSNZ: nx_bridge.cpp
 +void NxPluginEffects(enginefuncs_t *plugins); // CSNZ: nx_effects.inl
  
  MPlayerList g_Players;
-@@ -94,4 +96,7 @@ MHookList *Hooks;
+ 
+@@ -93,6 +95,9 @@ MHookList *Hooks;
+ 
  // Very first metamod function that's run.
  // Do startup operations...
 +bool g_nxFailed = false; // CSNZ (nx_bridge.cpp)
@@ -17,7 +20,9 @@ index 6cd2e76..76ec9b3 100644
 +
  void metamod_startup(void) {
  	const char *mmfile = NULL;
-@@ -124,6 +129,7 @@ void metamod_startup(void) {
+ 	const char *cfile = NULL;
+@@ -123,8 +128,9 @@ void metamod_startup(void) {
+ 	// Get gamedir, very early on, because it seems we need it all over the
  	// place here at the start.
  	if(!meta_init_gamedll()) {
 -		META_ERROR("Failure to init game DLL; exiting...");
@@ -27,19 +32,25 @@ index 6cd2e76..76ec9b3 100644
 +		return;
  	}
  
-@@ -186,4 +192,5 @@ void metamod_startup(void) {
+ 	// Register various console commands and cvars.
+@@ -185,6 +191,7 @@ void metamod_startup(void) {
+ 
  	// Prepare for registered user messages from gamedll.
  	RegMsgs = new MRegMsgList();
 +	NxKnownMessages(); // CSNZ
  
  	// Copy, and store pointer in Engine struct.  Yes, we could just store
-@@ -199,4 +206,5 @@ void metamod_startup(void) {
+ 	// the actual engine_t struct in Engine, but then it wouldn't be a
+@@ -198,6 +205,7 @@ void metamod_startup(void) {
+ 	Engine.pl_funcs->pfnRegUserMsg = meta_RegUserMsg;
  	if (Engine.pl_funcs->pfnQueryClientCvarValue)
  		Engine.pl_funcs->pfnQueryClientCvarValue = meta_QueryClientCvarValue;
 +	NxPluginEffects(Engine.pl_funcs); // CSNZ
  
  #ifdef UNFINISHED
-@@ -240,6 +248,7 @@ void metamod_startup(void) {
+ 	// Init the list of event/logline hooks.
+@@ -239,8 +247,9 @@ void metamod_startup(void) {
+ 	Plugins = new MPluginList(mmfile);
  
  	if(!meta_load_gamedll()) {
 -		META_ERROR("Failure to load game DLL; exiting...");
@@ -49,7 +60,9 @@ index 6cd2e76..76ec9b3 100644
 +		return;
  	}
  	if(!Plugins->load()) {
-@@ -332,106 +341,19 @@ mBOOL meta_init_gamedll(void) {
+ 		META_ERROR("Failure to load plugins...");
+@@ -331,108 +340,21 @@ mBOOL meta_init_gamedll(void) {
+ //  - ME_DLMISSING	couldn't find required routine in game dll
  //                	(GiveFnptrsToDll, GetEntityAPI, GetEntityAPI2)
  mBOOL meta_load_gamedll(void) {
 -	int iface_vers;
@@ -170,6 +183,24 @@ index 6cd2e76..76ec9b3 100644
 +	META_LOG("Game DLL for '%s' found", GameDLL.desc);
  	return(mTRUE);
  }
+ 
+diff --git a/metamod/mplugin.cpp b/metamod/mplugin.cpp
+index ec0e081..6505d1c 100644
+--- a/metamod/mplugin.cpp
++++ b/metamod/mplugin.cpp
+@@ -647,6 +647,12 @@ mBOOL MPlugin::query(void) {
+ 	META_QUERY_FN pfn_query;
+ 
+ 	// open the plugin DLL
++	// (CSNZ: only a .dll. AMX Mod X's plugins can write files in the game's folder, but never with that name)
++	size_t n = strlen(pathname);
++	if(n < 5 || _stricmp(pathname + n - 4, ".dll")) {
++		META_ERROR("dll: '%s' isn't a .dll: not loaded", pathname);
++		RETURN_ERRNO(mFALSE, ME_DLOPEN);
++	}
+ 	if(!(handle=DLOPEN(pathname))) {
+ 		META_ERROR("dll: Failed query plugin '%s'; Couldn't open file '%s': %s",
+ 				desc, pathname, DLERROR());
 diff --git a/metamod/nx_bridge.cpp b/metamod/nx_bridge.cpp
 new file mode 100644
 index 0000000..075737e

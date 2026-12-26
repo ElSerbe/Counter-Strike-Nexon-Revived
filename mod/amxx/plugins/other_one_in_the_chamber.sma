@@ -1,6 +1,7 @@
 // One in the Chamber: a Desert Eagle with one round. A hit kills, and a kill gives another round.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #include <csnz_modes>
+#include <csnz_bots>
 
 new const WEAPONS[][] = { "weapon_knife", "weapon_deagle" }
 new g_rounds[33] // what each one may have in the magazine
@@ -10,6 +11,7 @@ public plugin_init()
 	register_plugin("Other: One in the Chamber", "1.0", "Counter-Strike Nexon: Revived")
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	own_weapons()
+	bots_aim("sure 1100 hunt") // (one round: they don't throw it away, and without it they go with the knife)
 	RegisterHam(Ham_TakeDamage, "player", "damaged", 0, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
 	set_task(0.4, "watch", 0, "", 0, "b")

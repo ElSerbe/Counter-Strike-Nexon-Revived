@@ -21,6 +21,12 @@ The files of `configs` that you change are kept when the mod is updated.
 
 You're the admin of the rooms you host: `amxmodmenu` opens the menu.
 
+## Get one as a mod
+
+A mod can bring plugins and modes as text, with their models and maps ([how to make one](../../docs/plugins-tutorial.md#8-share-it-as-a-mod-on-gamebanana)). The launcher compiles them, says what they do besides playing and asks before using them (`launcher/ModPlugins.cs`): the modes appear in *Other*, and the rest run in every match while **Server plugins** is on.
+
+What a plugin can do with files has a limit in this version, whoever it comes from (`csnz.cpp` in `patches/amxmodx.patch`): nothing out of the `cstrike` folder, and nothing written with a name Windows or the game could run. Modules and Metamod's plugins are only loaded from a `.dll`.
+
 ## Add a mode to the "Other" section
 
 1. Copy its `.amxx` to the `plugins` folder. Don't write it in `plugins.ini`: it would run in every match.
@@ -48,6 +54,12 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Vampire | Team Deathmatch | Half of the damage you do heals you. |
 | Explosive Finish | Team Deathmatch | Everyone who dies blows up a second later. Keep your distance! |
 | King of the Hill | Team Deathmatch | Take the circle and hold it: a point a second for your side. |
+| Domination | Team Deathmatch | Three circles. Each one your side holds gives it points. |
+| Kill Confirmed | Team Deathmatch | A kill only counts when somebody of your side takes the coin it leaves. The other side can take it too, and then it's worth nothing. |
+| Freeze Tag | Team Deathmatch | Nobody dies: they freeze. Stay next to a frozen friend and they're back. The side that freezes the whole other one wins. |
+| VIP | Team Deathmatch | One life a round. The Counter-Terrorists take their VIP to the way out, and the Terrorists stop them. |
+| Hot Potato | Team Deathmatch | One life, no weapons, and somebody has a bomb. Touch another one and it's theirs. The last one alive wins. |
+| Base Builder | Team Deathmatch | A minute to build something to hide behind, with boxes. Then the zombies come, and they can break them. The builders win if one of them is alive at the end. |
 | Battle Royale | Deathmatch | One life, crates with weapons, and a zone that closes. Be the last one alive. |
 | Battle Royale: Squads | Deathmatch | The same in squads of two, three or four, by the number of players. The last squad wins. |
 | Extraction | Deathmatch | Boxes with things of value, and a way out that opens somewhere else each time. Stay in it four seconds with what you carry and it's yours, for the next matches too: it buys the weapons you go in with (`/kit`). If you die, you drop it all. A point of the scoreboard is $500 taken out. |
@@ -85,16 +97,18 @@ What they share is in `plugins/include/csnz_modes.inc`:
 - `watch_another(id)`, once a second: somebody dead who has to wait sees through the eyes of those who are left.
 - **Where the AI players go.** They don't know the rules of a plugin, but they can be sent somewhere. `ask_places()` in `plugin_init` and `get_places(places)` later give up to eight open places about as far from one side's spawns as from the other's. `set_goal(place, radius, kind, team)` sends them: kind 0, go there and then do as they like; 1, stay and watch; 2, as 0, but going in even while they fight. `clear_goal(team)` ends it.
 
-- **One player or one side.** `bot_goal(id, place, radius, kind)` (`csnz_rounds.inc`) sends one AI player, and kind 3 is to go there and stay without fighting. `leave_alone(id, on)` and `calm(id, on)` are for truces: a player nobody attacks, and one who attacks nobody. `ask_corners()` and `corners(places)` give up to 24 places to hide.
+- **One player or one side.** `bot_goal(id, place, radius, kind)` (`csnz_bots.inc`) sends one AI player. Kind 3 is to go there and stay without fighting, and kind 4 to get out of there. `leave_alone(id, on)` and `calm(id, on)` are for truces: a player nobody attacks, and one who attacks nobody. `ask_corners()` and `corners(places)` give up to 24 places to hide.
 - `stay_dead(id)`, `bots_unarmed()`: somebody who doesn't come back by himself, and AI players who don't buy.
 - **Places near a point.** `csnz_places "?near x y z from to"` answers with up to sixteen places to stand at, apart from each other, that far from the point walking.
+- **How they shoot.** `bots_aim(how)` (`csnz_bots.inc`) is for modes where shooting as always is no use: `"head 0.75"` (how many of their shots go to the head), `"lead 2200 0.35"` (bullets that fly at that speed and fall that much: they aim ahead and above), `"sure 1100"` (they fire only when on target and not further), with `hunt` behind it to use the knife when there are no rounds left. How well they do it is their skill (`other_aim.inl`).
+- **A way learnt from people.** `csnz_trail.inc` writes down how a person gets to the end of a climbing map, and the AI players follow it. It's kept in `data/csnz_ways/<map>.txt`.
 - **Squads.** `csnz_squads`, a character for each player (the first is player 1): the AI players don't take those with the same one for enemies, even in Deathmatch. `0` is nobody's.
 - `nobody_fights()` in `plugin_init`: the AI players don't look for enemies, not even with a knife. For races.
 - `one_side()` in `plugin_init`: a mode in which everybody may be on the same side (races, climbing). Without it the game waits for ever for the other team, and the time of the match never runs out.
 
 Two more files are for the modes with rounds of one life (`csnz_rounds.inc`: sides, turns, the clock, doors and boxes back in their place) and for the ones with a course (`csnz_course.inc`: points from `configs/courses/<map>.txt`, best times; `wait 22` in that file is how long the map takes to put everybody on the line).
 
-A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`; for each player, `csnz_goals` with `"number x y z radius kind;..."`; `csnz_peace` with the two masks; and `csnz_one_side 1`. They are read three times a second, in Deathmatch and Team Deathmatch.
+A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`; for each player, `csnz_goals` with `"number x y z radius kind;..."`; `csnz_peace` with the two masks; `csnz_aim` as `bots_aim`; and `csnz_one_side 1`. They are read three times a second, in Deathmatch and Team Deathmatch.
 
 `data/csnz_weapons.txt` has the number and the name of every weapon a plugin can give.
 

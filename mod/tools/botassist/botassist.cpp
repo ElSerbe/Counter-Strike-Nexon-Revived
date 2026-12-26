@@ -9541,6 +9541,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/zombie_pile.inl" // ...and climb on each other to a human they can't reach (human_ladder.inl: the moves)
 #include "modes/zombie_route.inl" // ...or take the ladder that leads up to him
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
+#include "other_aim.inl" // the modes made with plugins: at the head, ahead of who runs, or only when it's sure
 #include "knife_fight.inl" // modes 0-7: at the enemy with the knife in a Knife match or with no gun left
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
@@ -10052,7 +10053,13 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { AiRecordBot(fakeclient, *dbg, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_perfMoveSec += PerfNow() - perfStart;
     g_perfMoves++;
+    float omView[3] = {};
+    bool omShot = false;
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && g_omPlaying)
+        __try { omShot = OmAimShot(fakeclient, *dbg, aim, fwd, side, buttons, omView); } __except (EXCEPTION_EXECUTE_HANDLER) {} // other_aim.inl
     g_RunPlayerMove(fakeclient, aim, fwd, side, up, buttons, impulse, msec);
+    if (omShot)
+        __try { PvpApplyView(Vars(fakeclient), omView); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && CoopMode()) // debugging is about the scenario modes
         __try { DebugBot(fakeclient, *dbg, aim, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
 }

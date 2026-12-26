@@ -141,7 +141,7 @@ prize(id, e)
 			write_byte(15)
 			write_byte(TE_EXPLFLAG_NONE)
 			message_end()
-			ExecuteHamB(Ham_TakeDamage, id, 0, 0, 45.0, DMG_BLAST)
+			ExecuteHamB(Ham_TakeDamage, id, id, id, 45.0, DMG_BLAST) // (with nobody as the attacker it does nothing)
 		}
 		case 8:
 		{

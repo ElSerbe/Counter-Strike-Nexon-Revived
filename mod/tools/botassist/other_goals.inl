@@ -8,11 +8,14 @@
 //                go in even while they fight
 //   csnz_goal_t, csnz_goal_ct  the same for one side only, instead of csnz_goal
 //   csnz_goals   the same for one bot each, instead of all those: "number x y z radius kind;number ...". Kind 3: it goes there and
-//                stays, without fighting and without looking for a better place
+//                stays, without fighting and without looking for a better place. Kind 4: it gets away from there, out of the radius
 //   csnz_peace   "a b", two numbers with a bit for each player (1 for the first): a, those no AI player attacks; b, the AI players
 //                who attack nobody
 //   csnz_places  "?hide": up to 24 corners out of the way, far from both sides' spawns
 //   csnz_places  "?near x y z from to": up to 16 places to stand at, apart from each other, that far from that point walking
+//   csnz_aim     how a gun is fired in this mode, words with spaces between: "head 0.6" (at the head, that part of the times),
+//                "lead 2200 0.35" (what it fires goes at that speed and falls with that part of the gravity: ahead of who runs, and
+//                higher the farther) (other_aim.inl)
 //   csnz_squads  a character for each player (the first is player 1): those with the same one aren't enemies for the AI players,
 //                even in Deathmatch; "0" is nobody's
 struct OmGoal
@@ -285,6 +288,9 @@ static void OmHookSight()
     Log("Other modes: who the AI players leave alone (%d bot classes hooked)", n);
 }
 
+static void OmReadAim(const char* text); // other_aim.inl
+static void OmForgetAim();
+
 // the plugin's variables, some times a second (OmFrame)
 static void OmReadGoals()
 {
@@ -346,6 +352,7 @@ static void OmReadGoals()
     if (v && *v)
         sscanf_s(v, "%u %u", &a, &b);
     g_omPeace[0] = a, g_omPeace[1] = b;
+    OmReadAim(g_CVarGetString("csnz_aim"));
     v = g_CVarGetString("csnz_squads");
     size_t most = v ? strlen(v) : 0;
     g_omSquad[0] = most > 0;
@@ -363,6 +370,7 @@ static void OmForgetGoals()
         g = OmGoal();
     g_omPeace[0] = g_omPeace[1] = 0;
     g_omSquad[0] = 0;
+    OmForgetAim();
     g_omBots.clear();
 }
 
@@ -383,6 +391,25 @@ static V3 OmSpot(const OmGoal& g)
         p.z = AreaZ(a, p.x, p.y) + 36.0f;
         if (Len2D(p - g.at) < r && rand() % ++seen == 0)
             best = p;
+    });
+    return best;
+}
+
+// out of it: the nearest place outside, better behind than past whatever is there
+static V3 OmOutside(const OmGoal& g, V3 me)
+{
+    V3 best = me;
+    float cost = 1e30f;
+    AreasNear(me, g.radius * 1.6f + 150.0f, [&](int i) {
+        const NavArea& a = g_nav.areas[i];
+        V3 p{ a.center.x, a.center.y, AreaZ(a, a.center.x, a.center.y) + 36.0f };
+        if (Len2D(p - g.at) < g.radius + 20.0f || NavAreaHurts(i))
+            return;
+        V3 to = p - me, from = me - g.at;
+        to.z = from.z = 0;
+        float turn = fabsf(AngleDiff(YawOf(to), YawOf(from))), c = Len(to) + turn * 1.5f + fabsf(p.z - me.z) * 2.0f + Rnd() * 60.0f;
+        if (c < cost)
+            cost = c, best = p;
     });
     return best;
 }
@@ -410,7 +437,7 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
         dt = 0.016f;
         b.number = g.number;
         b.going = true;
-        b.spot = g.kind == 3 ? g.at : OmSpot(g);
+        b.spot = g.kind == 3 ? g.at : g.kind == 4 ? OmOutside(g, me) : OmSpot(g);
         b.duck = false;
         b.spotUntil = now + 8.0f + Rnd() * 8.0f;
     }
@@ -420,12 +447,18 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
     bool inside = away < g.radius && (!stays || fabsf(me.z - g.at.z) < 100.0f);
     bool ladder = F<int>(Vars(bot), EV_MOVETYPE) == MOVETYPE_FLY || st.climbing || now < st.ladderWaitUntil || now < st.exitHoldUntil ||
                   now < st.climbDismountUntil;
-    if (!inside)
+    if (g.kind == 4)
+    {
+        if (!inside && !ladder)
+            return false; // (far enough: as it likes)
+        b.going = true;
+    }
+    else if (!inside)
         b.going = true;
     else if (b.going && away < g.radius * 0.6f && !stays)
         b.going = false;
     bool fights = p[WT_ATTACKING] && p[WT_ENEMY_SEEN] && g.kind != 3;
-    if (fights && !ladder && (inside || g.kind != 2))
+    if (fights && !ladder && g.kind != 4 && (inside || g.kind != 2))
     {
         b.viewYaw = yaw;
         return false; // the game's AI fights
