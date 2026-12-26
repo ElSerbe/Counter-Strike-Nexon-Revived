@@ -7627,6 +7627,7 @@ static DWORD VcDelta(HMODULE m);
 #include "female_zombie.inl"  // the Female Normal Zombie's own voice
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
+#include "connection_lost.inl" // why a match was left, in the log; time for slow loads
 #include "missing_letters.inl" // letters the game's fonts don't have, from Windows' own
 #include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
@@ -7993,6 +7994,7 @@ static void HookedStartFrame()
         HwPart("the mods' weapons and looks");
         SafeCwFrame();  // custom_weapons.inl: the custom weapons in hand
         SafeCgFrame();  // custom_guns.inl: the guns of the mods
+        ConnectionFrame(); // connection_lost.inl
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeRcFrame();  // recoil.inl: how much the weapons kick
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
@@ -11494,6 +11496,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModPortrait(client); // mod_portrait.inl
             InstallModModelNames();     // mod_model_names.inl
             InstallResourceList();      // resource_list.inl
+            InstallConnectionLost(); // connection_lost.inl
             InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl

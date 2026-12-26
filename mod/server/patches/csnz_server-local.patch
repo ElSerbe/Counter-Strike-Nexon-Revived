@@ -1747,7 +1747,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..0f867a2 100644
+index 35561e8..6fab6f8 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,14 @@
@@ -2428,7 +2428,24 @@ index 35561e8..0f867a2 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1705,13 +2257,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1568,6 +2120,16 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
+ 
+ 	CDedicatedServer* server = room->GetServer();
+ 
++	// offline build: the host's own game didn't get into its match (a file of the map isn't there...): the match doesn't exist for
++	// anybody. The room stayed "In Progress" and "Start Game" went to look for it again, for ever: they had to leave the room
++	if (!server && user == hostUser)
++	{
++		Logger().Info("Host '%s' didn't get into the match of room %d: the room waits again\n", user->GetLogName(), room->GetID());
++		room->EndGame(true);
++		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), "The match closed while your game was loading the map.\nPress Start Game to try again. If it happens every time on this map, choose another one and report it: the file botassist.log says why.");
++		return true;
++	}
++
+ 	if (server)
+ 	{
+ 		string ip = ip_to_string(server->GetIP());
+@@ -1705,13 +2267,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2473,7 +2490,7 @@ index 35561e8..0f867a2 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2370,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2380,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2481,7 +2498,7 @@ index 35561e8..0f867a2 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2379,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2389,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2493,7 +2510,7 @@ index 35561e8..0f867a2 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2510,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2520,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2507,7 +2524,7 @@ index 35561e8..0f867a2 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2683,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2693,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -26865,10 +26882,48 @@ index b380300..735c534 100644
  	}
  
 diff --git a/src/net/tcpserver.cpp b/src/net/tcpserver.cpp
-index d35947b..d6445d7 100644
+index d35947b..f95b312 100644
 --- a/src/net/tcpserver.cpp
 +++ b/src/net/tcpserver.cpp
-@@ -235,6 +235,9 @@ void CTCPServer::Listen()
+@@ -175,7 +175,23 @@ void CTCPServer::Stop()
+  */
+ void CTCPServer::Listen()
+ {	
+-	int result = poll(m_fds.data(), m_fds.size(), 1000);
++	// Each client's socket was asked "can it be written to?" all the time, and it nearly always can: poll() came back at once, for ever,
++	// and the server used a whole core of the PC while anybody was connected. It's only asked now while something waits to be sent.
++	// What other threads queue meanwhile (they don't wake poll()) goes out when it ends, 10 ms at most. It works on a copy: those
++	// threads can also disconnect a client while it waits
++	if (m_pCriticalSection)
++		m_pCriticalSection->Enter();
++	vector<WSAPOLLFD> fds = m_fds;
++	for (auto& fd : fds)
++	{
++		IExtendedSocket* socket = fd.fd != m_Socket ? GetExSocketBySocket(fd.fd) : NULL;
++		fd.events = POLLRDNORM | (socket && socket->GetPacketsToSend().size() ? POLLWRNORM : 0);
++		fd.revents = 0;
++	}
++	if (m_pCriticalSection)
++		m_pCriticalSection->Leave();
++
++	int result = poll(fds.data(), fds.size(), fds.size() > 1 ? 10 : 1000);
+ 	if (result == SOCKET_ERROR)
+ 	{
+ 		Logger().Error("poll() failed with error: %d\n", GetNetworkError());
+@@ -193,6 +209,12 @@ void CTCPServer::Listen()
+ 	if (m_pCriticalSection)
+ 		m_pCriticalSection->Enter();
+ 
++	for (auto& fd : m_fds)
++	{
++		auto polled = find_if(fds.begin(), fds.end(), [&](const WSAPOLLFD& f) { return f.fd == fd.fd; });
++		fd.revents = polled != fds.end() ? polled->revents : 0;
++	}
++
+ 	for (auto it = m_fds.begin(); it != m_fds.end(); it++)
+ 	{
+ 		if (it->revents & POLLRDNORM)
+@@ -235,6 +257,9 @@ void CTCPServer::Listen()
  					continue;
  
  				CReceivePacket* msg = socket->Read();
@@ -26878,7 +26933,7 @@ index d35947b..d6445d7 100644
  				int readResult = socket->GetReadResult();
  				if (readResult == 0)
  				{
-@@ -330,7 +333,7 @@ void CTCPServer::InitSSLContext()
+@@ -330,7 +355,7 @@ void CTCPServer::InitSSLContext()
  		return;
  
  	// Create and initialize WOLFSSL_CTX
@@ -26887,7 +26942,7 @@ index d35947b..d6445d7 100644
  	if (m_pCTX == NULL)
  	{
  		Logger().Error("wolfSSL_CTX_new() failed to create WOLFSSL_CTX. Continuing without SSL...\n", m_nResult, WSAGetLastErrorString());
-@@ -405,13 +408,8 @@ IExtendedSocket* CTCPServer::Accept(unsigned int id)
+@@ -405,13 +430,8 @@ IExtendedSocket* CTCPServer::Accept(unsigned int id)
  		// Attach wolfSSL to the socket
  		wolfSSL_set_fd(newSSL, clientSocket);
  
