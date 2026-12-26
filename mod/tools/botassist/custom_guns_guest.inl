@@ -37,13 +37,19 @@ static void CgGuestFrame()
     if (!g_ggRead)
     {
         g_ggRead = true;
-        CgReadMods();
+        // Only when nothing has read them yet. A pause of more than two seconds (something loading) looks like this for one picture
+        // in one's own match too, and between two matches; read again, no gun was ready for the map any more: the mods' guns and
+        // Nexon's last ones were the ordinary weapons they're made on until the next map.
+        if (g_cgDefs.empty())
+            CgReadMods();
         for (auto& g : g_cgDefs)
             for (auto* list : CgSounds(g))
                 list->erase(std::remove_if(list->begin(), list->end(), [](const std::string& s) { return !GameFileExists(("sound/" + s).c_str()); }), list->end());
         memset(g_ggAt, 0, sizeof(g_ggAt));
         CgHookSound();
-        Log("custom guns: in somebody else's match: %d guns known here", (int)g_cgDefs.size());
+        static int told = 0;
+        if (told++ < 20)
+            Log("custom guns: in somebody else's match: %d guns known here", (int)g_cgDefs.size());
     }
     g_cgHudNames.clear();
     for (auto& c : g_mpCarried)
