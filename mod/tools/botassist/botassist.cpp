@@ -963,6 +963,24 @@ static V3 PortalPoint(int ai, int d, int bi)
     return p;
 }
 
+// Low areas (crouching) are often long and narrow strips, one next to another: the middle of an edge 270 u long is far to the side,
+// and every new path (one a second) started by going back to it. Under dm_magictree's stairs a bot went to and fro for 340 s (play
+// data of #200). Where it's low the way crosses an edge at the place nearest to where it comes from.
+static V3 LowPoint(int ai, int d, int bi, V3 p, V3 from)
+{
+    const NavArea &a = g_nav.areas[ai], &b = g_nav.areas[bi];
+    if (d < 0 || d > 3 || !((a.attr | b.attr) & NAV_CROUCH) || ((a.attr | b.attr) & (NAV_PRECISE | NAV_JUMP)))
+        return p;
+    int k = d == 0 || d == 2 ? 0 : 1; // the edge goes along x or y
+    float lo = max(a.lo[k], b.lo[k]) + 20.0f, hi = min(a.hi[k], b.hi[k]) - 20.0f, at = k ? from.y : from.x;
+    if (hi - lo < 24.0f)
+        return p;
+    V3 q = p;
+    (k ? q.y : q.x) = at < lo ? lo : at > hi ? hi : at;
+    q.z = AreaZ(b, q.x, q.y);
+    return fabsf(q.z - p.z) > 18.0f ? p : q;
+}
+
 static float NavWetCost(int area); // Zombie Giant: areas under water cost more
 static float PvpDeathAreaCost(int area); // Phase 8: careful PvP bots avoid recent team death spots
 // points of interest: see nav_tools.inl
@@ -2024,7 +2042,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
             for (int k = max(i - 2, 0); k <= i + 1 && k < (int)chain.size(); k++)
                 if (parentDir[chain[k]] >= 4)
                     g_navLane = 0;
-            out.push_back(PortalPoint(parent[chain[i]], d, chain[i]));
+            out.push_back(LowPoint(parent[chain[i]], d, chain[i], PortalPoint(parent[chain[i]], d, chain[i]), out.empty() ? from : out.back()));
             g_navLane = lane;
             g_pathFlagsOut.push_back(0);
             continue;
@@ -9439,6 +9457,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
 #include "bot_skills.inl" // the room option: what their guns do with the right button
 #include "break_way.inl" // glass, grilles, crates in the way of a bot botassist walks
 #include "wall_free.inl" // a bot whose body is inside a wall
+#include "still_help.inl" // one crouched before what it has to jump on, and one on a ladder with its head against the ceiling
 
 // ---- holding the trigger (every mode)
 // The stock AI taps the trigger: short bursts, released between them. A minigun (M134, Gatling, Vulcanus...) only
@@ -10051,6 +10070,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
     }
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { WallFreeBot(fakeclient, *dbg, fwd, side, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
+        __try { StillHelp(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
         __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)

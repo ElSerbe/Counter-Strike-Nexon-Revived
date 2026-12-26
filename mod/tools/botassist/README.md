@@ -1516,6 +1516,22 @@ The room's panels show the room's difficulty (`#CSO_Bot_Difficulty_<n>`), not wh
 (on botassist's ILocalize hook, only for calls from GameUI 0x10442bd0 and 0x10446080) answers with the bots' common skill or
 "Random" if they differ. Bots that keep the room's skill keep the room's text. It reads `GET /api/roombots`.
 
+## Bots that stay in one place (every mode; wall_free.inl, still_help.inl)
+
+Each came from a place in the play data where somebody's bots stayed for minutes (#200). All of them write a line in `botassist.log`.
+
+- `wall_free.inl`: a bot that presses its keys and doesn't move for 0.7 s, with its body inside a wall **or inside another player**, goes to
+  the closest free place within 32 u (`bot N at (...) is inside ...: moved to ...`). The engine's own way out isn't applied to bots.
+- `still_help.inl`:
+  - crouched before something to jump on (the mesh's area says "crouch", and the game's AI never jumps while crouched: cs_office's window):
+    it lines up with the opening and jumps crouched (`crouched at ...: jump on`);
+  - on a ladder with its head against the ceiling beside the hole: along the ladder to where there's room (`on a ladder at ...: there's room to go up at`);
+  - in the air for 6 s without falling (between rocks too steep to stand on: dm_dragonpeak): back to one of the last eight places it
+    stood on, 100 u away or more (`has been in the air for ... s without falling: back to ...`).
+- Low areas of the mesh (`LowPoint`, botassist.cpp): a path crosses the edge between two of them at the place nearest to where it comes from, not at
+  the edge's middle. The strips under dm_magictree's stairs are 16 x 272 u, and each new path (one a second) started by going back to
+  their middle: 340 s there.
+
 ## Bots in each other's way (every mode; crowding.inl)
 
 Bots pushed into each other at ladders and stood stuck there, and the stuck check couldn't tell: its body traces

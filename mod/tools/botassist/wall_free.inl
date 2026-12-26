@@ -20,7 +20,9 @@ struct WallStay
 static std::vector<WallStay> g_wallStays;
 static int g_wallReports, g_wallLevel = -1;
 
-static bool WallBodyFree(void* bot, V3 at, int hull, float room, TraceResult& tr)
+// alone 0: the bodies of people and monsters count too. Two bots one inside the other are stuck like in a wall, both of them, and
+// only the walls were looked at: hs_blaze's helicopter, two at 32 u from each other for 206 s (play data of issue 200).
+static bool WallBodyFree(void* bot, V3 at, int hull, float room, TraceResult& tr, int alone = 1)
 {
     for (int k = 0; k < 7; k++)
     {
@@ -28,7 +30,7 @@ static bool WallBodyFree(void* bot, V3 at, int hull, float room, TraceResult& tr
         if (k)
             p[(k - 1) / 2] += k & 1 ? room : -room;
         memset(&tr, 0, sizeof(tr));
-        g_TraceHull(p, p, 1, hull, bot, &tr);
+        g_TraceHull(p, p, alone, hull, bot, &tr);
         if (tr.fStartSolid || tr.fAllSolid)
             return false;
     }
@@ -36,7 +38,7 @@ static bool WallBodyFree(void* bot, V3 at, int hull, float room, TraceResult& tr
 }
 
 // the closest place its body fits, with nothing between (false: none within reach)
-static bool WallWayOut(void* bot, V3 at, int hull, V3& out)
+static bool WallWayOut(void* bot, V3 at, int hull, V3& out, int alone)
 {
     static const float steps[] = { 0.1f, 0.25f, 0.5f, 1, 2, 4, 6, 8, 12, 16, 20, 24, WALL_FREE_REACH };
     TraceResult tr;
@@ -53,7 +55,7 @@ static bool WallWayOut(void* bot, V3 at, int hull, V3& out)
                 if (k == 8 && z == 0)
                     continue;
                 V3 to = at + (k < 8 ? YawDir(k * 45.0f) * r : V3{ 0, 0, 0 }) + V3{ 0, 0, z == 0 ? 0.0f : z == 1 ? r : -r };
-                if (!WallBodyFree(bot, to, hull, WALL_ROOM, tr) || (middle && r >= 1.0f && !Trace(at, to, bot, 1, tr)))
+                if (!WallBodyFree(bot, to, hull, WALL_ROOM, tr, alone) || (middle && r >= 1.0f && !Trace(at, to, bot, 1, tr)))
                     continue;
                 out = to;
                 return true;
@@ -89,11 +91,12 @@ static void WallFreeBot(void* bot, const BotState& st, float fwd, float side, fl
     s.next = now + WALL_FREE_AGAIN;
     int hull = (flags & FL_DUCKING) ? HULL_DUCK : 1;
     TraceResult tr;
-    if (!WallBodyFree(bot, at, hull, WALL_TOUCH, tr))
+    if (!WallBodyFree(bot, at, hull, WALL_TOUCH, tr) || !WallBodyFree(bot, at, hull, 0.0f, tr, 0))
     {
         void* in = tr.pHit;
         V3 to = at;
-        bool found = WallWayOut(bot, at, hull, to);
+        // (not into another body: the way out of a wall put one inside its neighbour, and both stayed. With none left, any)
+        bool found = WallWayOut(bot, at, hull, to, 0) || WallWayOut(bot, at, hull, to, 1);
         if (g_wallReports++ < 60)
             Log("bot %d at (%.2f %.2f %.2f)%s is inside %s %s, keys and no way for %.1f s: %s (%.2f %.2f %.2f)", st.slot, at.x, at.y, at.z, hull == 1 ? "" : " ducked",
                 in ? ClassName(in) : "?", in ? String(F<int>(Vars(in), 0xc8)) : "", now - s.since, found ? "moved to" : "no free place close to it", to.x, to.y, to.z);

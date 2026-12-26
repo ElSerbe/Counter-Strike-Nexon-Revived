@@ -11,7 +11,7 @@
 // goal is that they learn to move over ground people cross far better than they do, and to show them the maps' vantage
 // and cover points, for more variety in where they go and how they fight"):
 //   {"k":"l"/"w"/"d",...}  version 3 (2026-12-18): the weapons carried, their use and the damage they do: play_weapons.inl
-//   {"k":"start",...}  v 3, map, mode, date, the players and bots in the room
+//   {"k":"start",...}  v 3, map, mode, date, the players and bots in the room, build: the day this program was made
 //   {"k":"s",...}      ten times a second, the player: t, pos, vel, yaw/pitch, hp, armor, team, weapon (model), buttons
 //                      (bits: 1 attack, 2 jump, 4 duck, 8 forward, 16 back, 32 use, 512 left, 1024 right, 2048 attack2,
 //                      4096 run/walk, 8192 reload), duck/ground flags, aim (what the crosshair is on, distance)
@@ -206,7 +206,7 @@ static void PrOpen()
     g_prText.clear();
     g_prOpen = true;
     g_prBytes = 0;
-    PrWrite("{\"k\":\"start\",\"v\":3,\"map\":\"%s\",\"mode\":%d,\"date\":\"%04d-%02d-%02d %02d:%02d:%02d\",\"t\":%.2f}\n",
+    PrWrite("{\"k\":\"start\",\"v\":3,\"map\":\"%s\",\"mode\":%d,\"date\":\"%04d-%02d-%02d %02d:%02d:%02d\",\"t\":%.2f,\"build\":\"" __DATE__ "\"}\n",
             g_prMap.c_str(), GameMode(), t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, Now());
     Log("play record: recording the player's play to botassist_playdata (map %s)", g_prMap.c_str());
 }
