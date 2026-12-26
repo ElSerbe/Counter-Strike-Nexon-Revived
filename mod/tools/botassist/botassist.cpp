@@ -550,11 +550,7 @@ static bool Trace(V3 from, V3 to, void* skip, int noMonsters, TraceResult& tr)
     g_perfTraces++;
     return tr.flFraction >= 0.99f;
 }
-static bool CanSee(void* bot, V3 eye, void* target)
-{
-    TraceResult tr;
-    return Trace(eye, Center(target), bot, 0, tr) || tr.pHit == target;
-}
+#include "sight.inl" // SightLine, CanSee: what somebody sees, the walls first
 
 // the first so many bytes of a UTF-8 text, never half a letter
 static std::string Utf8Cut(const std::string& text, size_t bytes)
@@ -3045,6 +3041,7 @@ static float ClearYaw(void* bot, V3 pos, float yaw, float dist)
     return yaw;
 }
 
+static int SightLevel() { return g_nav.level; } // sight.inl
 #include "door_way.inl" // doors that open when walked into
 static bool BreakWayWants(const BotState& st, void* e, float now); // break_way.inl: glass, planks it breaks when it faces them
 
@@ -7635,6 +7632,7 @@ static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void*
 static DWORD VcDelta(HMODULE m);
 #include "translation.inl" // what's new here, in the player's language
 #include "view_options.inl" // less camera shake, the player's own crosshair
+#include "model_boxes.inl" // no invisible box around the map's objects
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "driver_questions.inl"
 #include "first_sight.inl" // a character, a weapon, an explosion: read from the disk before the frame that shows them
@@ -11515,6 +11513,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallModHands(client);    // mod_hands.inl
             InstallDriverQuestions();   // driver_questions.inl (after mod_hands.inl: hw.dll's place)
             InstallFirstSight();        // first_sight.inl (the same)
+            InstallModelBoxes(GetModuleHandleA("hw.dll")); // model_boxes.inl
             InstallModPortrait(client); // mod_portrait.inl
             InstallModModelNames();     // mod_model_names.inl
             InstallResourceList();      // resource_list.inl

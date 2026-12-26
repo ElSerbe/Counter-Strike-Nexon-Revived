@@ -1425,7 +1425,7 @@ static bool MaMove(void* bot, BotState& st, float& viewYaw, bool& setView, float
             if (d2 >= bestD)
                 continue;
             TraceResult tr;
-            bool seen = Trace(eye, AimPoint(m.ent), bot, 0, tr) || tr.pHit == m.ent;
+            bool seen = SightLine(eye, AimPoint(m.ent), bot, m.ent, tr) || tr.pHit == m.ent;
             if (!seen && tr.pHit && tr.pHit != bot)
                 for (auto& o : g_maMonsters)
                     if (o.ent == tr.pHit && o.team != team)
