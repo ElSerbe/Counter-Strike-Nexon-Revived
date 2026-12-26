@@ -1,0 +1,6 @@
+; zm_fishmart: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point 609.1 -359.4 0.0
+point 805.8 -449.3 -60.0
+point 955.6 -444.0 0.0
+link 0 1 jump
+link 1 2 jump

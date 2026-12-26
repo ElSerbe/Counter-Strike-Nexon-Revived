@@ -1,0 +1,17 @@
+; cs_camouflage2: drawn with the navigation mesh editor by B1tzin (#250), over the game's own mesh
+point -1446.9 411.3 -310.5
+point -1420.2 520.9 -471.2
+point -1499.4 362.7 -322.0
+point -1582.5 326.1 -491.0
+point -1413.2 292.0 -302.7
+point -1448.6 173.6 -491.0
+point -1316.1 422.0 -280.2
+point -1280.8 551.2 -462.0
+point -493.1 -142.8 -444.0
+point -487.4 -225.2 -441.0
+link 0 1 jump oneway
+link 2 3 jump oneway
+link 4 5 jump oneway
+link 6 7 jump oneway
+link 8 9 jump oneway
+ladder -1325.0 254.0 -392.0 up

@@ -1,0 +1,10 @@
+; dm_ironwork: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point -0.4 -2178.1 160.0
+point -6.5 -2387.3 160.0
+point -490.5 1505.0 0.0
+point -635.5 1668.4 0.0
+point 968.7 1468.5 0.0
+point 1154.9 1661.8 0.0
+link 0 1 crouch
+link 2 3 crouch
+link 4 5 crouch

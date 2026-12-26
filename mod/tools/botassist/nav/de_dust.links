@@ -1,0 +1,10 @@
+; de_dust: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point -751.8 459.7 32.0
+point -745.9 507.8 64.0
+point -1078.1 512.1 64.0
+point -1232.0 559.8 -64.0
+point 685.9 3589.4 64.0
+point 1326.2 3601.3 64.0
+link 0 1 jump
+link 2 3 jump
+link 4 5 crouch

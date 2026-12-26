@@ -1,0 +1,7 @@
+; dm_mtbase: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point 104.2 984.5 -320.0
+point -106.8 988.2 -352.0
+point -467.1 997.2 -320.0
+point -136.9 990.0 -352.0
+link 0 1 crouch
+link 2 3 crouch

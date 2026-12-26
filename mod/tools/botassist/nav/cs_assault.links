@@ -1,0 +1,4 @@
+; cs_assault: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point -952.1 1481.8 376.0
+point -907.9 1271.4 256.0
+link 0 1 jump

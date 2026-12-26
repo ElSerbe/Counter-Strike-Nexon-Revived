@@ -9,3 +9,9 @@ vantage -335 -1521 -576 3 4
 vantage -853 -1455 -576 3 3
 vantage -194 -1116 -576 2 2
 vantage 438 -1258 -576 2 2
+; SerpentTHEgreat's, from the navigation mesh editor (#250)
+hold 41.4 -422.8 -720.0 60
+hold -481.2 -87.8 -340.0 60
+hold -756.5 -1788.0 -400.0 60
+hold 680.5 -1789.0 -400.0 60
+hold 13.4 -780.5 -368.0 60

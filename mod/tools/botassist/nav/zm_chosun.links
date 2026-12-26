@@ -1,0 +1,13 @@
+; zm_chosun: drawn with the navigation mesh editor by SerpentTHEgreat (#250), over the game's own mesh
+point -347.4 1598.0 32.0
+point -406.7 1509.8 90.2
+point -100.8 1183.5 184.0
+point -37.2 1194.5 240.0
+point 572.3 121.8 112.0
+point 750.3 -111.0 268.0
+point 201.1 -1774.7 0.0
+point 9.9 -2011.9 8.0
+link 0 1 jump
+link 2 3 jump
+link 4 5 jump
+link 6 7 crouch

@@ -3,3 +3,10 @@
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 hold -800 22 128 94
+; SerpentTHEgreat's, from the navigation mesh editor (#250)
+hold 2482.4 1096.7 -96.0 60
+hold 769.1 92.9 196.0 60
+hold -1784.8 783.2 192.0 60
+hold -1533.8 1064.9 320.0 60
+hold -2130.9 1447.0 0.0 60
+hold 833.2 1025.0 -64.0 60
