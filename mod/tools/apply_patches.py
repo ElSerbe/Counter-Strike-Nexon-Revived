@@ -42,6 +42,8 @@ EXTRA_FILES = [
     (MOD / "tools" / "botassist" / "botassist_weapon_quality.txt", "botassist_weapon_quality.txt", True),
     # where in the archives the characters, the weapons in hand and the explosions are (gen_disk_map.py, first_sight.inl)
     (MOD / "tools" / "botassist" / "botassist_disk_map.txt", "botassist_disk_map.txt", True),
+    # the marks of bullets by what they hit (gen_bullet_holes.py, bullet_holes.inl); the launcher packs them for the game
+    (MOD / "tools" / "botassist" / "effects" / "csnzr_holes.wad", "botassist_effects/csnzr_holes.wad", True),
     # weapons this client has no model for, and the base weapon shown instead (gen_model_aliases.py)
     (MOD / "tools" / "botassist" / "botassist_model_aliases.txt", "botassist_model_aliases.txt", True),
     # data tables botassist loads instead of the game's (gen_zsrift_waves.py: Zombie Disaster Zone's zombie mix)

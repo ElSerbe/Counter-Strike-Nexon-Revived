@@ -33,7 +33,9 @@ static void __cdecl HookedOeFire(int who, float* forward, float* right, float* u
         every = 1;
         count = &counts[i];
     }
+    g_bhBullet = bullet; // (bullet_holes.inl)
     g_oeFire(who, forward, right, up, shots, from, dir, spread, reach, bullet, every, count, through, smoke);
+    g_bhBullet = 0;
 }
 
 // ---- the sprites: the ones of the example mod "Kill Combos" (tools/gen_kill_combos.py draws them), which the launcher puts in the mods'

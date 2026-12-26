@@ -1036,7 +1036,9 @@
  "They stand, walk, run, crouch and jump as you do. Only you see them.": "立つ、歩く、走る、しゃがむ、跳ぶ動きに合わせて動きます。見えるのは自分だけです。",
  "Kill combos": "連続キル",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "5秒以内に続けて倒すと、倒した相手の上に「3 COMBO!」と表示されます。ヘッドショット、ナイフ、グレネードには別の表示が出ます。",
- "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "どれも自分の画面だけに表示され、誰の試合でも使えます。ゲームのコンソールでも設定できます：cl_tracers、cl_feet、cl_combos。体がばらばらになる設定は、部屋のホストの Extra Settings > Blood にあります。",
+ "Bullet holes that depend on what they hit": "当たった素材に応じた弾痕",
+ "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "コンクリート、金属、木、タイル、土、プラスチック、ガラス、雪で異なり、大きさは口径で変わります。黒い点の代わりです。",
+ "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "どれも自分の画面だけに表示され、誰の試合でも使えます。ゲームのコンソールでも設定できます：cl_tracers、cl_feet、cl_combos、cl_holes。体がばらばらになる設定は、部屋のホストの Extra Settings > Blood にあります。",
  "Off": "オフ",
  "Barrel it comes from (1 to 4)": "出てくる銃口（1～4）"
 }

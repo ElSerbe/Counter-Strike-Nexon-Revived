@@ -1040,7 +1040,9 @@
  "They stand, walk, run, crouch and jump as you do. Only you see them.": "They stand, walk, run, crouch and jump as you do. Only you see them.",
  "Kill combos": "Kill combos",
  "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.": "\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.",
- "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.": "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.",
+ "Bullet holes that depend on what they hit": "Bullet holes that depend on what they hit",
+ "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.",
+ "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.",
  "Off": "Off",
  "Barrel it comes from (1 to 4)": "Barrel it comes from (1 to 4)"
 }

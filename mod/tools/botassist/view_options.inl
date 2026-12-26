@@ -13,6 +13,7 @@
 //   crosshair_close=200     what it takes to close, thousandths of a second
 //   gun_..., camera_walk    the weapon in hand (view_weapon.inl)
 //   tracers, feet, combos   what else is seen (own_effects.inl)
+//   holes           1: the marks of bullets by what they hit (bullet_holes.inl); 0: the game's
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
 // the camera. Where the shot goes is the server's and isn't touched: what the camera doesn't turn, the crosshair and the
@@ -36,6 +37,7 @@ struct VcSettings
     float gunRight = 0, gunForward = 0, gunUp = 0, gunFov = 90, gunWalk = 1, cameraWalk = 1, gunLag = 0, gunCamera = 1; // view_weapon.inl
     bool gunSide = false;
     float tracers = 0, feet = 0, combos = 0; // own_effects.inl
+    float holes = 1;                         // bullet_holes.inl
 };
 static VcSettings g_vcSets[2];
 static volatile LONG g_vcNow = 0; // the one in use: the other is filled and then they change places
@@ -128,6 +130,8 @@ static void VcReadFile()
             s.feet = (float)(std::max)(0, (std::min)(1, atoi(v)));
         else if (!strcmp(line, "combos"))
             s.combos = (float)(std::max)(0, (std::min)(2, atoi(v)));
+        else if (!strcmp(line, "holes"))
+            s.holes = (float)(std::max)(0, (std::min)(1, atoi(v)));
     }
     fclose(f);
     bool good = !s.code.empty() && VcReadCode(s.code, s.cross);
@@ -154,7 +158,7 @@ static bool VcWriteFile(const VcSettings& s, bool on)
             n(s.kick, 100), n(s.shake, 100), s.code.c_str(), on ? 1 : 0, s.spread ? "spread" : "code", n(s.amount, 100), n(s.stretch, 100), n(s.jump, 100), n(s.close, 1000));
     fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
             n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
-    fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1));
+    fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\nholes=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1), n(s.holes, 1));
     bool ok = !ferror(f);
     fclose(f);
     return ok && MoveFileExA(fresh.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -239,6 +243,7 @@ static void VcTurnCamera(float* ref)
     VcAhead(ref);
 }
 
+#include "bullet_holes.inl" // the marks of bullets
 #include "own_effects.inl" // tracers, own feet, combos
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 
@@ -391,6 +396,7 @@ static void InstallViewOptions(HMODULE client)
     InstallScreenTexts();
     InstallGiantTurn();
     InstallOwnEffects();
+    InstallBulletHoles();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
     if (kick)
         InstallViewWeapon();

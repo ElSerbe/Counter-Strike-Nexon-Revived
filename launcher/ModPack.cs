@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 25; // raised when what Pack writes changes
+        const int PackVersion = 26; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -63,7 +63,8 @@ namespace CsnzLauncher
         static Dictionary<string, string> OwnFiles(string game)
         {
             var from = Path.Combine(game, "Bin", "botassist_mods", "_Kill Combos", "sprites", "mods", "killcombos");
-            return new Dictionary<string, string> { { "sprites/csnzr_combo.spr", Path.Combine(from, "combo.spr") }, { "sprites/csnzr_kill.spr", Path.Combine(from, "kind.spr") } }
+            return new Dictionary<string, string> { { "sprites/csnzr_combo.spr", Path.Combine(from, "combo.spr") }, { "sprites/csnzr_kill.spr", Path.Combine(from, "kind.spr") },
+                    { "spray/csnzr_holes.wad", Path.Combine(game, "Bin", "botassist_effects", "csnzr_holes.wad") } } // (the marks of bullets: bullet_holes.inl)
                 .Where(f => File.Exists(f.Value)).ToDictionary(f => f.Key, f => f.Value);
         }
 

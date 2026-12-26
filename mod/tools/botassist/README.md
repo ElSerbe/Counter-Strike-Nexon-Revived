@@ -110,9 +110,6 @@ hooks is logged with its place and botassist's own callers (`ExceptNote`; the of
 
 What makes the picture stop, found with it (#356):
 
-- **Extending what has days** (#355): `item_extend.inl` shows the inventory's own [Extend] / [Make Perm] button on every weapon,
-  character and accessory with days left (hw.dll's item records, vfunc 0xa8: the game only had it for the 180 oldest weapons).
-  The server spends the coupons (item 676) and answers with packet 78, type 16, which closes the window and tells the new date.
 - the disk: the engine loads a character (its model and 14 animations), the weapon in somebody's hands or an explosion's sprites in the
   frame that shows them for the first time, 40 to 320 ms on a hard disk. `first_sight.inl` reads those bytes before, in a thread of
   its own, from a table of where they are in the archives (`botassist_disk_map.txt`, `mod/tools/gen_disk_map.py`: run it again if the
@@ -124,6 +121,17 @@ What makes the picture stop, found with it (#356):
 missing_records.inl guards three reads of a table's missing entry that closed the game: the buy menu's prices with a weapon that has
 no buy menu record (a player can own weapons Nexon never sold), a room in a mode without maps, and drawing Studio's Connector
 (item 794, which Hide-Out's buy menu offers) outside Studio.
+
+item_extend.inl shows the inventory's own [Extend] / [Make Perm] button on every weapon, character and accessory with days left
+(#355: hw.dll's item records, vfunc 0xa8; the game only had it for its 180 oldest weapons). The server spends the coupons (item 676, a
+day each) and answers with packet 78, type 16, which closes the window and tells the new date.
+
+bullet_holes.inl gives each material its own bullet holes (#357): concrete, metal, wood, tiles, earth, plastic, glass and snow, four of
+each, drawn by `mod/tools/gen_bullet_holes.py` into `effects/csnzr_holes.wad` (`Bin/botassist_effects`). The launcher packs it as
+`spray/csnzr_holes.wad`; the engine's search for `spray/*.wad` doesn't look in our archive, so it's loaded when the engine opens
+DecalFileList.txt, before its own: ours are the last of the list and no other's number changes. What was hit is the letter of the texture at the mark
+in sound/materials.txt, or its name when the letter says little; the engine draws a decal at any scale (hw.dll 0x02408560), so they're 128 x 128 pictures shown 3 to 16
+units wide, by the material and the calibre. `cl_holes 0`, `holes=0` in botassist_view.txt or the launcher's Effects page: the game's.
 
 ## Barricades and aim behaviour
 

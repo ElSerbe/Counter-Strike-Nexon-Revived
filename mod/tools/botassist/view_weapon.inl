@@ -261,6 +261,7 @@ static const VwNumber VW_NUMBERS[] = {
     { "viewmodel_fov", &VcSettings::gunFov, 1, 54, 150 },        { "viewmodel_bob", &VcSettings::gunWalk, 100, 0, 300 },        { "viewmodel_lag", &VcSettings::gunLag, 100, 0, 300 },
     { "viewmodel_camera", &VcSettings::gunCamera, 100, 0, 200 }, { "camera_bob", &VcSettings::cameraWalk, 100, 0, 100 },
     { "cl_tracers", &VcSettings::tracers, 1, 0, 10 },            { "cl_feet", &VcSettings::feet, 1, 0, 1 },                     { "cl_combos", &VcSettings::combos, 1, 0, 2 },
+    { "cl_holes", &VcSettings::holes, 1, 0, 1 },
 };
 static void VwCommand()
 {

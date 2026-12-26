@@ -211,6 +211,7 @@ static const std::vector<unsigned char>* UnionTextData(void* self, const char* n
 
 static bool NspIsOurs(const char* name); // new_sprays.inl: one of their archives
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
+static void BhListAsked(const char* name); // bullet_holes.inl: the engine is about to load its marks
 static void* MissingModel(void* self, void* edx, const char* name, const char* options, const char* pathID); // missing_models.inl: the host's, in somebody else's match
 static void* FsOpenRemapped(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
@@ -220,6 +221,7 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
         MountNewContent(self); // new_content.inl: Data/newcso.nar and the voices, once
     if (!g_customMounted)
         MountCustomMods(self); // custom_files.inl: Data/custommods.nar, once
+    BhListAsked(name);
     if (g_fileSwapsRead && !g_fileSwaps.empty() && name && options && options[0] == 'r')
     {
         std::string n = name;
