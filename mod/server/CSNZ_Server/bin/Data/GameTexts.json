@@ -85,5 +85,18 @@
 	"CSO_Item_Name_invenexpand_part": "Inventory Expansion: Parts",
 	"CSO_Item_Desc_invenexpand_part": "Adds 100 weapon part slots to your inventory for as long as you keep it. Each one you hold adds 100 more.",
 	"CSO_Item_Name_invenexpand_material": "Inventory Expansion: Materials",
-	"CSO_Item_Desc_invenexpand_material": "Adds 100 slots for enhancement and crafting materials to your inventory for as long as you keep it. Each one you hold adds 100 more."
+	"CSO_Item_Desc_invenexpand_material": "Adds 100 slots for enhancement and crafting materials to your inventory for as long as you keep it. Each one you hold adds 100 more.",
+	// The Season Pass window (SeasonPass.json): its prices are medals here, and its badges come from the orders
+	"CSO_SeasonSystem_NexonCash": "medals",
+	"CSO_SeasonSystem_MasterNotice": "The past seasons are\nopen: their pass and\nranks can be bought.",
+	"CSO_SeasonSystem_Date_02": " 0:00",
+	"CSO_SeasonSystem_AdDesc1": "Until %s",
+	"CSO_SeasonSystem_AdDesc2": "New Season Starts on %s",
+	"CSO_SeasonSystem_QuestDailyProgressCnt": "Daily orders left today: %d",
+	"CSO_SeasonSystem_QuestNav_Btn": "Missions",
+	"CSO_SeasonSystem_HelpPage_Desc_SeasonPass": "Raise your Season Rank just by playing the game! Finishing an order or a challenge earns you\nSeason Badges, that increase your Season Rank.\nGet all kinds of fantastic rewards by increasing your rank!",
+	"CSO_SeasonSystem_HelpPage_QnA_Desc_A_01": "Join in the season activities and get rewards!\nFinish orders and challenges during a season to earn Season Badges\nand increase your Season Rank. Each season lasts a month.\n\nYou'll receive rewards based on your rank throughout the season.",
+	"CSO_SeasonSystem_PrevSeasonQuest_Desc": "Past seasons passes cannot be progressed via orders.",
+	"CSO_SeasonSystem_BlackBadge_QuestCnt": "You're at the last rank of this season.\nDaily orders left today: %d",
+	"CSO_SeasonSystem_Master_Popup": "Congratulations! You reached Season Rank 100, the last one of this season.\nThe next season starts next month."
 }

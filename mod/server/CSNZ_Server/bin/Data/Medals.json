@@ -4895,6 +4895,510 @@
      "Target": 7
     }
    ]
+  },
+  {
+   "ID": 270,
+   "Resource": "season8buy",
+   "Name": "Season 8 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 8. Displays a special effect when used.\n* Season 8 Pass Reward",
+   "Text": "Get Season 8's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass8",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 271,
+   "Resource": "season8fin",
+   "Name": "Season 8 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 8.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 8's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax8",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 276,
+   "Resource": "season9buy",
+   "Name": "Season 9 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 9. Displays a special effect when used.\n* Season 9 Pass Reward",
+   "Text": "Get Season 9's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass9",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 277,
+   "Resource": "season9fin",
+   "Name": "Season 9 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 9.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 9's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax9",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 281,
+   "Resource": "season10buy",
+   "Name": "Season 10 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 10. Displays a special effect when used.\n* Season 10 Pass Reward",
+   "Text": "Get Season 10's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass10",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 282,
+   "Resource": "season10fin",
+   "Name": "Season 10 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 10.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 10's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax10",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 286,
+   "Resource": "season11buy",
+   "Name": "Season 11 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 11. Displays a special effect when used.\n* Season 11 Pass Reward",
+   "Text": "Get Season 11's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass11",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 287,
+   "Resource": "season11fin",
+   "Name": "Season 11 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 11.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 11's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax11",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 292,
+   "Resource": "season12buy",
+   "Name": "Season 12 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 12. Displays a special effect when used.\n* Season 12 Pass Reward",
+   "Text": "Get Season 12's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass12",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 293,
+   "Resource": "season12fin",
+   "Name": "Season 12 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 12.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 12's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax12",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 299,
+   "Resource": "season13buy",
+   "Name": "Season 13 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 13. Displays a special effect when used.\n* Season 13 Pass Reward",
+   "Text": "Get Season 13's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass13",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 300,
+   "Resource": "season13fin",
+   "Name": "Season 13 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 13.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 13's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax13",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 305,
+   "Resource": "season14buy",
+   "Name": "Season 14 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 14. Displays a special effect when used.\n* Season 14 Pass Reward",
+   "Text": "Get Season 14's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass14",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 306,
+   "Resource": "season14fin",
+   "Name": "Season 14 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 14.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 14's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax14",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 317,
+   "Resource": "season15buy",
+   "Name": "Season 15 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 15. Displays a special effect when used.\n* Season 15 Pass Reward",
+   "Text": "Get Season 15's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass15",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 318,
+   "Resource": "season15fin",
+   "Name": "Season 15 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 15.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 15's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax15",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 324,
+   "Resource": "season16buy",
+   "Name": "Season 16 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 16. Displays a special effect when used.\n* Season 16 Pass Reward",
+   "Text": "Get Season 16's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass16",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 325,
+   "Resource": "season16fin",
+   "Name": "Season 16 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 16.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 16's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax16",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 339,
+   "Resource": "season17buy",
+   "Name": "Season 17 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 17. Displays a special effect when used.\n* Season 17 Pass Reward",
+   "Text": "Get Season 17's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass17",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 340,
+   "Resource": "season17fin",
+   "Name": "Season 17 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 17.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 17's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax17",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 363,
+   "Resource": "season18buy",
+   "Name": "Season 18 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 18. Displays a special effect when used.\n* Season 18 Pass Reward",
+   "Text": "Get Season 18's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass18",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 364,
+   "Resource": "season18fin",
+   "Name": "Season 18 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 18.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 18's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax18",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 374,
+   "Resource": "season19buy",
+   "Name": "Season 19 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 19. Displays a special effect when used.\n* Season 19 Pass Reward",
+   "Text": "Get Season 19's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass19",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 375,
+   "Resource": "season19fin",
+   "Name": "Season 19 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 19.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 19's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax19",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 387,
+   "Resource": "season20buy",
+   "Name": "Season 20 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 20. Displays a special effect when used.\n* Season 20 Pass Reward",
+   "Text": "Get Season 20's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass20",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 388,
+   "Resource": "season20fin",
+   "Name": "Season 20 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 20.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 20's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax20",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 390,
+   "Resource": "season21buy",
+   "Name": "Season 21 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 21. Displays a special effect when used.\n* Season 21 Pass Reward",
+   "Text": "Get Season 21's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass21",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 391,
+   "Resource": "season21fin",
+   "Name": "Season 21 Conqueror",
+   "Group": "Seasons",
+   "Lore": "Medal given to players who have shown outstanding performance in Season 21.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 21's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax21",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 405,
+   "Resource": "season22buy",
+   "Name": "Season 22 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 22. Displays a special effect when used.\n* Season 22 Pass Reward",
+   "Text": "Get Season 22's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass22",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 406,
+   "Resource": "season22fin",
+   "Name": "Season 22 Conqueror",
+   "Group": "Seasons",
+   "Lore": "A medal given to players who have shown outstanding performance in Season 22.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 22's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax22",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 425,
+   "Resource": "season23buy",
+   "Name": "Season 23 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 23. Displays a special effect when used.\n* Season 23 Pass Reward",
+   "Text": "Get Season 23's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass23",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 426,
+   "Resource": "season23fin",
+   "Name": "Season 23 Conqueror",
+   "Group": "Seasons",
+   "Lore": "A medal given to players who have shown outstanding performance in Season 23.\n\n* Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 23's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax23",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 464,
+   "Resource": "season24buy",
+   "Name": "Season 24 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 24. Displays a special effect when used.\n* Season 24 Pass Reward",
+   "Text": "Get Season 24's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass24",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 465,
+   "Resource": "season24fin",
+   "Name": "Season 24 Conqueror",
+   "Group": "Seasons",
+   "Lore": "A medal given to players who have shown outstanding performance in Season 24.\n\n*Equipping this medal will display a special effect when you are a human or a zombie.",
+   "Text": "Reach the last rank of Season 24's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax24",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 481,
+   "Resource": "season25buy",
+   "Name": "Season 25 Trailblazer",
+   "Group": "Seasons",
+   "Lore": "A medal awarded to those who purchase a Season Pass for Season 25. Displays a special effect when used.\n* Season 25 Pass Reward",
+   "Text": "Get Season 25's Season Pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonPass25",
+     "Target": 1
+    }
+   ]
+  },
+  {
+   "ID": 482,
+   "Resource": "season25fin",
+   "Name": "Season 25 Conqueror",
+   "Group": "Seasons",
+   "Lore": "A medal given to players who have shown outstanding performance in Season 25.\n\n*Equipping this medal will display a special effect when you are a Human or a Zombie.",
+   "Text": "Reach the last rank of Season 25's pass",
+   "Conditions": [
+    {
+     "Counter": "SeasonMax25",
+     "Target": 1
+    }
+   ]
   }
  ]
 }

@@ -313,6 +313,15 @@ boss) sets the health of the big bosses from 10% to 300%, for the ones that neve
 **Bots hold their position every round**: after "Hold this position" they go back to the spot each round, also after being
 infected, until you give another order.
 
+**Season Pass**: the game's own, in the bottom right corner of the lobby. All 25 seasons are back, one a month, each with its
+weapons, characters, costumes, sprays, paints and titles along 100 ranks: one row for everybody and another with the pass.
+Finishing orders and challenges gives Season Badges (20 a daily order, 40 a weekly one, 25 a challenge) and 50 of them are a
+rank; the pass and the ranks can also be bought with medals. A season that ends stays there: its ranks can still be bought.
+Prices, badges, the calendar and every reward are in `mod/server/CSNZ_Server/bin/Data/SeasonPass.json`.
+
+**Extending what has days**: the inventory's own **Extend** button, on any weapon, character or accessory with days left,
+spends Item Extension Coupons, one a day. The coupons come from taking things apart in **Craft**.
+
 **Shop**: a whole page of a pass can be bought at once, with the total shown first. The Daily Armory, the Black Market and
 the Rift Exchange change their stock every six hours (0:00, 6:00, 12:00 and 18:00). The Supply Depot sells every decoder,
 for 500 to 4,000 medals. You can hold up to 20,000 medals.

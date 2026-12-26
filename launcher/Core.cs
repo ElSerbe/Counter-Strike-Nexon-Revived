@@ -1956,10 +1956,27 @@ namespace CsnzLauncher
                 if (!m.Success)
                 {
                     var icons = Path.Combine(Paths.Mod, "web", "shop", "icons");
-                    return current.Count(id => !File.Exists(Path.Combine(icons, id + ".png")));
+                    return current.Count(id => !File.Exists(Path.Combine(icons, id + ".png"))) + NewMedals();
                 }
                 var known = new HashSet<int>(m.Groups[1].Value.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(int.Parse));
-                return current.Count(id => !known.Contains(id));
+                return current.Count(id => !known.Contains(id)) + NewMedals();
+            }
+            catch { return 0; }
+        }
+
+        // the medals of the profile page that weren't there when their pictures were made (medals\preview.json is the list
+        // gen_medals.py had then)
+        static int NewMedals()
+        {
+            try
+            {
+                var list = Path.Combine(Paths.Mod, "web", "profile", "medals", "preview.json");
+                if (!File.Exists(list))
+                    return 0;
+                HashSet<string> Ids(string file) => new HashSet<string>(System.Text.RegularExpressions.Regex.Matches(File.ReadAllText(file), "\"ID\"\\s*:\\s*(\\d+)")
+                    .Cast<System.Text.RegularExpressions.Match>().Select(m => m.Groups[1].Value));
+                var known = Ids(list);
+                return Ids(Path.Combine(Paths.Mod, "server", "CSNZ_Server", "bin", "Data", "Medals.json")).Count(id => !known.Contains(id));
             }
             catch { return 0; }
         }

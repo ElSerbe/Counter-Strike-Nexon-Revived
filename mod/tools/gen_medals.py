@@ -344,6 +344,13 @@ for res, n in SEASON_FIN.items():
     RULES[res] = ("Seasons", [c("PassesCompleted", n)])
 for res, n in WEEKLY.items():
     RULES[res] = ("Seasons", [c("WeeklyOrdersDone", n)])
+# the later seasons' medals are given by the game's own Season Pass (Data/SeasonPass.json, manager/seasonpass.cpp), and so are the ones
+# above, whichever comes first
+for n in range(8, 26):
+    COUNTERS["SeasonPass%d" % n] = "Get Season %d's Season Pass" % n
+    COUNTERS["SeasonMax%d" % n] = "Reach the last rank of Season %d's pass" % n
+    RULES["season%dbuy" % n] = ("Seasons", [c("SeasonPass%d" % n, 1)])
+    RULES["season%dfin" % n] = ("Seasons", [c("SeasonMax%d" % n, 1)])
 
 GROUP_ORDER = ["Account", "Ranking", "Combat", "Original", "Team Deathmatch", "Zombie", "Scenario", "Soccer",
                "Zombie Z", "Zombie Evolution", "Prop Hunt", "Studio", "Missions", "Collection", "Seasons"]

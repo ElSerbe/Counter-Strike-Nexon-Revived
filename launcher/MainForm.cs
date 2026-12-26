@@ -1013,7 +1013,7 @@ namespace CsnzLauncher
             bool hasPython = await Task.Run(() => Assets.HasPython());
             SetBusy(false);
             var answer = DarkBox.Show(this,
-                $"The shop has {fresh} item{(fresh == 1 ? "" : "s")} your pictures don't have yet (new battle passes came with an update).\n\n" +
+                $"There {(fresh == 1 ? "is 1 item or medal" : $"are {fresh} items or medals")} your pictures don't have yet (they came with an update).\n\n" +
                 "Extract their pictures and 3D models from your game now (a few minutes)?\n\n" +
                 "Not now: the game works without them, and the Store assets button extracts them any time.",
                 "Item pictures", MessageBoxButtons.YesNo, MessageBoxIcon.Question, PicturesButtons(beforePlay));
