@@ -175,6 +175,7 @@ static bool g_vcDrawn = false;
 
 static void SafeMpHudFrame();
 static void SafeCgGuestFrame();
+static void SafeMcMineFrame();
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 #include "crosshair_spread.inl"
 
@@ -234,6 +235,7 @@ static void HookedVcCalcView(float* ref)
     FrameRateTick();
     SafeMpHudFrame(); // mod_pictures.inl
     SafeCgGuestFrame(); // custom_guns_guest.inl
+    SafeMcMineFrame(); // mod_characters.inl
     g_vcCalcView(ref);
     VcTurnCamera(ref);
     VwView(ref);

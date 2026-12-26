@@ -91,6 +91,7 @@ namespace CsnzLauncher
             public string HandPicture; // a character's hands (ModHands.cs)
             public bool OwnHands;      // a weapon keeps the arms its model has (HandSwap.cs); a character, the game's gloves
             public object Places;      // and where it wears the game's accessories
+            public string Ability = ""; // and what it can do: "heal", a number, or a character of the game's
             public bool Woman;
             public readonly int[] Levels = new int[5]; // a character's most of health, damage, speed, armor and ammunition in the scenarios, 0: its class's
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -216,14 +217,17 @@ namespace CsnzLauncher
                     var team = Str(d, "team", 10).ToLowerInvariant();
                     bool terrorist = team == "t" || team == "terrorist" || team == "terrorists";
                     // (a "class" of the other team: an ordinary soldier of its own, and botassist gives it that one's ability)
+                    var ability = d.TryGetValue("ability", out var what) ? (what as string ?? Convert.ToString(what, CultureInfo.InvariantCulture) ?? "").Trim().ToLowerInvariant() : "";
                     if (!classes.TryGetValue(Str(d, "class", 40).ToLowerInvariant(), out int item) || (team.Length > 0 && rows[item][ClassCell] != (terrorist ? "1" : "2")))
                     {
+                        if (ability.Length == 0)
+                            ability = Str(d, "class", 40).ToLowerInvariant();
                         var body = (terrorist ? "t" : "ct") + (Str(d, "hands", 10).ToLowerInvariant() == "female" ? " female" : "");
                         item = bodies[body][given[body]++ % bodies[body].Length];
                     }
                     var who = new ItemInfo
                     {
-                        Kind = "character", Base = item, Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
+                        Kind = "character", Base = item, Ability = ability.Length <= 40 ? ability : "", Player = Slash(Str(d, "model", 120)), Woman = Str(d, "hands", 10).ToLowerInvariant() == "female",
                         OwnHands = GameHands(Str(d, "handTexture", 160)), HandPicture = GameHands(Str(d, "handTexture", 160)) ? null : PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
                         ClassPicture = PictureFile(m, Str(d, "id", 60), Str(d, "classPicture", 160), log), Portrait = PictureFile(m, Str(d, "id", 60), Str(d, "portrait", 160), log)
                     };
@@ -412,6 +416,7 @@ namespace CsnzLauncher
             }
             List<object> Rows(bool characters) => items.Where(i => i.Kind == "character" == characters).Select(i => (object)ItemRow(i, rows[i.Base])).ToList();
             var json = MiniJson.Serialize(new Dictionary<string, object> { { "first", Rows(true) }, { "rows", Rows(false) }, { "texts", texts }, { "ids", ids }, { "bases", bases }, { "ways", Ways(items) },
+                { "abilities", items.Where(i => i.Ability.Length > 0).ToDictionary(i => i.Number.ToString(CultureInfo.InvariantCulture), i => (object)i.Ability) },
                 { "paints", items.Where(i => i.Kind == "paint").GroupBy(i => i.Weapon).ToDictionary(g => g.Key.ToString(CultureInfo.InvariantCulture), g => (object)g.Select(i => (object)i.Number).ToList()) } });
             File.WriteAllText(ItemsFile + ".new", json, new UTF8Encoding(false));
             if (File.Exists(ItemsFile))

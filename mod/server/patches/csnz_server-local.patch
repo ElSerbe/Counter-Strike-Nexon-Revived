@@ -2719,7 +2719,7 @@ index e4e7c83..7aa17ed 100644
  }
 \ No newline at end of file
 diff --git a/src/manager/classmodmanager.cpp b/src/manager/classmodmanager.cpp
-index 530382d..c1198af 100644
+index 530382d..7319d87 100644
 --- a/src/manager/classmodmanager.cpp
 +++ b/src/manager/classmodmanager.cpp
 @@ -1,4 +1,5 @@
@@ -2728,16 +2728,85 @@ index 530382d..c1198af 100644
  #include "itemmanager.h"
  #include "csvtable.h"
  #include "packetmanager.h"
-@@ -103,6 +104,8 @@ ClassModInfo_t CClassModManager::GetClassModPresetById(int itemId)
+@@ -99,10 +100,49 @@ ClassModInfo_t CClassModManager::GetClassModBySlot(IUser* user, int slot)
+ 	return info;
+ }
+ 
++// The active skill of a mod's character ("ability" in its mod.json) as a trait: one of the ten simple ones, a number, or the one of a
++// character of the game. 0: it has none of its own, -1: "none"
++static int AbilityTrait(const std::string& ability, CCSVTable* traits, CCSVTable* presets)
++{
++	static const char* const names[] = { "none", "heal", "damage", "armor", "speed", "ammo", "shield", "explosion", "anthem", "invincible" }; // botassist's
++	if (ability.empty())
++		return 0;
++	int skill = atoi(ability.c_str());
++	for (int i = 0; i < 10; i++)
++		if (ability == names[i])
++			skill = i;
++	if (ability == names[0])
++		return -1;
++	try
++	{
++		if (skill > 0)
++		{
++			for (size_t row = 0; row < traits->GetRowCount(); row++)
++				if (traits->GetCell<int>(0, row) == 5 && traits->GetCell<int>(1, row) == 10 && traits->GetCell<int>(2, row) == skill) // category, type, which one
++					return atoi(traits->GetRowName(row).c_str());
++			return 0;
++		}
++		for (size_t row = 0; row < g_pItemTable->GetRowCount(); row++)
++		{
++			std::string name = g_pItemTable->GetCell<std::string>(1, row); // (its resource's)
++			std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return (char)tolower(c); });
++			if (name == ability)
++				return presets->GetRow<int>(g_pItemTable->GetRowName(row)).at(5);
++		}
++	}
++	catch (const std::exception&)
++	{
++	}
++	return 0;
++}
++
+ ClassModInfo_t CClassModManager::GetClassModPresetById(int itemId)
  {
  	ClassModInfo_t info;
++	const int own = itemId;
  
 +	// a mod's character has no row: without its record the window shows nothing of it, and the game closed with the first button (#322)
 +	itemId = CustomItems::GameItem(itemId);
  	std::vector<int> preset = m_pClassModPresetTable->GetRow<int>(to_string(itemId));
  	std::vector<int> status = m_pClassStatusTable->GetRow<int>(to_string(itemId));
  
-@@ -208,6 +211,18 @@ bool CClassModManager::ApplyMod(IUser* user, int itemslot, int category, int slo
+@@ -139,6 +179,27 @@ ClassModInfo_t CClassModManager::GetClassModPresetById(int itemId)
+ 	info.activeskill.itemId[3] = -1;
+ 	info.activeskill.itemId[4] = -1;
+ 
++	// (a mod's character: the window shows, and the game gives, its own ability and its own levels, #349)
++	if (own != itemId)
++	{
++		if (int trait = AbilityTrait(CustomItems::Ability(own), m_pClassModItemsTable, m_pClassModPresetTable))
++			info.activeskill.itemId[0] = trait;
++		try
++		{
++			unsigned char* levels[] = { &info.status.health, &info.status.attack, &info.status.speed, &info.status.armor, &info.status.ammo };
++			const char* cells[] = { "Damage", "HitRate", "Reaction", "FiringSpeed", "Weight" }; // (a character's cells hold these)
++			for (int i = 0; i < 5; i++)
++			{
++				int level = g_pItemTable->GetCell<int>(cells[i], to_string(own));
++				if (level > 0 && level <= 60)
++					*levels[i] = (unsigned char)level;
++			}
++		}
++		catch (const std::exception&)
++		{
++		}
++	}
++
+ 	info.passiveskill.itemId[0] = preset.at(6);
+ 	info.passiveskill.itemId[1] = preset.at(7);
+ 	info.passiveskill.itemId[2] = preset.at(8);
+@@ -208,6 +269,18 @@ bool CClassModManager::ApplyMod(IUser* user, int itemslot, int category, int slo
  	if (categories[category]->itemId[slot] == -1)
  		return false;
  
@@ -4230,10 +4299,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..e5558ea
+index 0000000..d26e184
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,469 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4266,6 +4335,7 @@ index 0000000..e5558ea
 +	map<int, int> bases;  // every number ever given -> the game's item it was copied from
 +	map<int, vector<int>> paints; // a weapon of the game -> the mods' paints for it
 +	map<int, CustomItems::PaintWay> ways;
++	map<int, string> abilities; // the characters with one of their own
 +	json texts = json::object();
 +};
 +
@@ -4411,6 +4481,10 @@ index 0000000..e5558ea
 +		for (auto& b : bases.items())
 +			if (b.value().is_number_integer())
 +				data.bases[atoi(b.key().c_str())] = b.value().get<int>();
++		const json abilities = j.value("abilities", json::object());
++		for (auto& a : abilities.items())
++			if (a.value().is_string())
++				data.abilities[atoi(a.key().c_str())] = a.value();
 +		const json paints = j.value("paints", json::object());
 +		for (auto& p : paints.items())
 +			if (p.value().is_array())
@@ -4526,6 +4600,12 @@ index 0000000..e5558ea
 +{
 +	auto b = Data().bases.find(itemID);
 +	return b != Data().bases.end() ? b->second : itemID;
++}
++
++string CustomItems::Ability(int itemID)
++{
++	auto a = Data().abilities.find(itemID);
++	return a != Data().abilities.end() ? a->second : "";
 +}
 +
 +bool CustomItems::Is(int itemID)
@@ -4694,10 +4774,10 @@ index 0000000..e5558ea
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..5a74260
+index 0000000..57f1ab4
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,42 @@
+@@ -0,0 +1,43 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -4731,6 +4811,7 @@ index 0000000..5a74260
 +	// whether an item is one of them (now or of a mod that isn't on any more)
 +	bool Is(int itemID);
 +	int GameItem(int itemID); // a mod's item: the game's one it's a copy of (any other: itself)
++	std::string Ability(int itemID); // the "ability" of a mod's character, as its mod.json says it ("": none of its own)
 +	// Nexon's last weapons (Data/NewItems.json): items of the shop with Nexon's own numbers, nobody is given them. Their rows are
 +	// always in the list, so whoever has one keeps it; true: their files aren't on this PC (yet), so nothing sells it
 +	bool Missing(int itemID);
@@ -15602,10 +15683,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..68a22df
+index 0000000..ffd5ae3
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1139 @@
+@@ -0,0 +1,1140 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -16088,7 +16169,7 @@ index 0000000..68a22df
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
-+			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "moreBlood", o.moreBlood }, { "markerSize", o.markerSize },
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
@@ -16156,6 +16237,7 @@ index 0000000..68a22df
 +		o.parachute = j.value("parachute", o.parachute);
 +		o.autoJump = j.value("autoJump", o.autoJump);
 +		o.moreBlood = j.value("moreBlood", o.moreBlood);
++		o.gibs = max(0, min(2, j.value("gibs", o.gibs)));
 +		o.markerSize = j.value("markerSize", o.markerSize);
 +		if (o.markerSize)
 +			o.markerSize = max(10, min(40, o.markerSize));
@@ -28753,10 +28835,10 @@ index 616959e..6aa5250 100644
  	}
  }
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..4cab41e 100644
+index 13a4ee8..a27e324 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,109 @@ public:
+@@ -25,6 +25,110 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -28802,6 +28884,7 @@ index 13a4ee8..4cab41e 100644
 +	bool parachute = false;      // people: USE held while they fall opens a parachute (botassist's movement.inl)
 +	bool autoJump = false;       // people: JUMP held is a jump after another
 +	bool moreBlood = false;      // wounds and deaths leave more blood (botassist's gore.inl)
++	int gibs = 0;                // bodies burst into pieces: 1 by explosions and very strong hits, 2 always (botassist's gibs.inl)
 +	int markerSize = 0;          // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own, 10)
 +	int soloBefore = 0;          // Studio editor: the room's player limit before "1-person creation" set it to 1 (0: not set by it)
 +	bool buyZones = false;       // Fight Yard: weapons can be bought at the buy zones
@@ -28866,7 +28949,7 @@ index 13a4ee8..4cab41e 100644
  class CRoom : public IRoom
  {
  public:
-@@ -103,11 +206,46 @@ public:
+@@ -103,11 +207,46 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  
