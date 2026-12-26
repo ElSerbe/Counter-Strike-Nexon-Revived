@@ -11444,6 +11444,7 @@ static DWORD WINAPI Watcher(LPVOID)
         TxKindAway(); // modes/scenario_tx_kind.inl
         VcReadFile(); // view_options.inl
         MnAsk(); // mod_class_names.inl
+        LzAsk(); // female_zombie.inl
         InstallMissingLetters(); // missing_letters.inl
         TrTick();                // translation.inl
         if (!displayDone && GetModuleHandleA("GameUI.dll"))

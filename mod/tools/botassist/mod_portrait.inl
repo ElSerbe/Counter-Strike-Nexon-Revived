@@ -2,7 +2,7 @@
 // client.dll reads it from resource/hud/portrait/hud_<the player's model>, and again only when the number of the class changes. After
 // being the Human Hero the class is back at once and the mod's model a moment later, so what was read was the portrait of the class
 // it's on (the Seal Team 6), and it stayed until the next change of class (#325). It's read again too when the player's model
-// becomes, or stops being, a mod's character. Two places do it: 0x02aa5380, the ordinary HUD (the class it was read for at +0xe0; of
+// becomes, or stops being, a mod's character, or the Female Normal Zombie's (#340: her class is the ordinary zombie's). Two places do it: 0x02aa5380, the ordinary HUD (the class it was read for at +0xe0; of
 // whoever is seen: this PC's player, or the one watched), and 0x0281b770, with the player at +0x6c and the class at +0x70.
 static const DWORD MPO_HUD = 0x02aa5380, MPO_DRAW = 0x0281b770, MPO_MODELS = 0x03de89c8 /* the players' model names, 0x18 bytes each */;
 static const DWORD MPO_LOCAL = 0x03b46690, MPO_WATCHING = 0x039e6540, MPO_WATCHED = 0x039e6544;
@@ -18,8 +18,11 @@ struct MpoSeen
 };
 static MpoSeen g_mpoSeen[2];
 
+static bool LzLook(const char* model); // female_zombie.inl
 static bool MpoOurs(const char* model)
 {
+    if (LzLook(model))
+        return true;
     for (auto& d : g_clDefs)
         if (d.kind == CL_CHARACTER && !_stricmp(d.key.c_str(), model))
             return true;

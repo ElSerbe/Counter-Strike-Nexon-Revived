@@ -7,6 +7,9 @@
 //   - healing: client.dll plays it by itself for the zombie of this PC (0x02a463d0, 0x02a476a0), with the engine's
 //     PlaySoundByName (its table at 0x03a83b88)
 // Without the files (Nexon's content not downloaded yet) the game's are heard, as before.
+// Her pictures came too: the portrait at the bottom left (mod_portrait.inl, model_aliases.inl) and the one of the zombie menu, which
+// the client asks for by the class (resource/zombi/ZombieType_defaultzb). That one is hers for whoever wears the look: the server
+// says who does (GET /api/moditems, "skins").
 static const int LZ_EMIT = 31; // pfnEmitSound in enginefuncs_t
 static const DWORD LZ_CLIENT_PLAY = 0x03a83b88;
 static const struct { const char *game, *hers; } LZ_VOICE[] = {
@@ -21,6 +24,47 @@ typedef void(__cdecl* LzPlayFn)(const char* sound, float volume, int pitch);
 static LzPlayFn g_lzPlay;
 
 static bool LzLook(const char* model) { return model && !_strnicmp(model, "ladynormal", 10); }
+
+static std::mutex g_lzLock;
+static std::set<std::string> g_lzWearers; // their names
+static const int LZ_ITEM = 9989;
+
+// from the watcher
+static void LzAsk()
+{
+    static DWORD next = 0;
+    if ((int)(GetTickCount() - next) < 0 || !g_mhHw || !GetModuleHandleA("mp.dll"))
+        return;
+    next = GetTickCount() + 20000;
+    std::string text = HttpGet(L"/api/moditems");
+    Jv root;
+    const char* at = text.c_str();
+    const Jv* list = JvParse(at, text.c_str() + text.size(), root, 0) ? root.get("players") : nullptr;
+    if (!list)
+        return;
+    std::set<std::string> names;
+    for (auto& p : list->a)
+        if (const Jv* all = p.get("skins"))
+            for (auto& n : all->a)
+                if ((int)n.n == LZ_ITEM)
+                    names.insert(p.str("name"));
+    std::lock_guard<std::mutex> hold(g_lzLock);
+    g_lzWearers.swap(names);
+}
+
+// the picture of the ordinary zombie, asked for by somebody who wears hers
+static bool LzIcon(const char* name)
+{
+    size_t n = strlen(name);
+    if (n < 24 || _stricmp(name + n - 24, "zombietype_defaultzb.tga") || !g_mhHw)
+        return false;
+    int who = MhHw<int>(MH_LOCAL);
+    if (who < 0 || who >= 64)
+        return false;
+    const char* me = (const char*)(0x0621acc0 + g_mhHw) + who * MH_PLAYER_SIZE; // cl.players[].name
+    std::lock_guard<std::mutex> hold(g_lzLock);
+    return memchr(me, 0, 64) && g_lzWearers.count(me);
+}
 
 static bool LzHers(void* e)
 {

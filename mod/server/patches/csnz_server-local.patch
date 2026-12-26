@@ -4299,10 +4299,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..d26e184
+index 0000000..9c5f884
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,469 @@
+@@ -0,0 +1,473 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4741,9 +4741,13 @@ index 0000000..d26e184
 +		{
 +			if (!user || !user->IsCharacterExists())
 +				continue;
-+			json items = json::array();
++			json items = json::array(), skins = json::array();
 +			CUserCostumeLoadout worn;
-+			if (g_UserDatabase.GetCostumeLoadout(user->GetID(), worn) > 0)
++			bool dressed = g_UserDatabase.GetCostumeLoadout(user->GetID(), worn) > 0;
++			for (auto& look : worn.m_ZombieSkinCostumeID) // the zombies' looks
++				if (look.second > 0)
++					skins.push_back(look.second);
++			if (dressed)
 +				for (int id : { worn.m_nHeadCostumeID, worn.m_nBackCostumeID, worn.m_nPelvisCostumeID, worn.m_nPetCostumeID })
 +					if (Data().ids.count(id))
 +						items.push_back(id);
@@ -4768,7 +4772,7 @@ index 0000000..d26e184
 +						for (int id : menu[page].items)
 +							if (Data().ids.count(id))
 +								classes.push_back(id);
-+			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes } });
++			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes }, { "skins", skins } });
 +		}
 +	return { { "players", players } };
 +}
