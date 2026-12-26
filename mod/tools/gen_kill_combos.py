@@ -71,7 +71,8 @@ def sprite(path, frames):
     print(os.path.relpath(path, HERE), os.path.getsize(path))
 
 
-combos = [finished(line(str(n) + ("+" if n == 20 else ""), "COMBO!")[0]) for n in range(1, 21)]
+# (the first one, a kill on its own, says KILL!)
+combos = [finished(line(str(n) + ("+" if n == 20 else "") if n > 1 else "", "COMBO!" if n > 1 else "KILL!")[0]) for n in range(1, 21)]
 kinds = []
 for what, word in (("head", "HEADSHOT"), ("knife", "KNIFE"), ("grenade", "GRENADE")):
     im, x = line("", word, 52 * BIG)

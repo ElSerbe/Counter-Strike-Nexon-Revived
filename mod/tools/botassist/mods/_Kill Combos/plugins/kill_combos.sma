@@ -7,7 +7,7 @@
 #include <fakemeta>
 #include <hamsandwich>
 
-new const COMBO[] = "sprites/mods/killcombos/combo.spr" // 20 pictures: 1 COMBO!, 2 COMBO!...
+new const COMBO[] = "sprites/mods/killcombos/combo.spr" // 20 pictures: KILL!, 2 COMBO!, 3 COMBO!...
 new const KIND[] = "sprites/mods/killcombos/kind.spr"   // 3 pictures: head shot, knife, grenade
 const PICTURES = 20
 const Float:TOGETHER = 5.0 // seconds between a kill and the next
