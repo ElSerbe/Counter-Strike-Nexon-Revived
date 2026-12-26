@@ -11,6 +11,7 @@
 //   crosshair_stretch=0     how much longer its lines get as it opens, % of what it opens
 //   crosshair_jump=0        a jump at each shot, %
 //   crosshair_close=200     what it takes to close, thousandths of a second
+//   gun_..., camera_walk    the weapon in hand (view_weapon.inl)
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
 // the camera. Where the shot goes is the server's and isn't touched: what the camera doesn't turn, the crosshair and the
@@ -31,6 +32,8 @@ struct VcSettings
     float amount = 1, stretch = 0, jump = 0, close = 0.2f;
     std::string code;
     VcCross cross;
+    float gunRight = 0, gunForward = 0, gunUp = 0, gunFov = 90, gunWalk = 1, cameraWalk = 1, gunLag = 0, gunCamera = 1; // view_weapon.inl
+    bool gunSide = false;
 };
 static VcSettings g_vcSets[2];
 static volatile LONG g_vcNow = 0; // the one in use: the other is filled and then they change places
@@ -99,6 +102,24 @@ static void VcReadFile()
             s.jump = (std::max)(0, (std::min)(200, atoi(v))) / 100.0f;
         else if (!strcmp(line, "crosshair_close"))
             s.close = (std::max)(0, (std::min)(2000, atoi(v))) / 1000.0f;
+        else if (!strcmp(line, "gun_right"))
+            s.gunRight = (std::max)(-100, (std::min)(100, atoi(v))) / 10.0f;
+        else if (!strcmp(line, "gun_forward"))
+            s.gunForward = (std::max)(-100, (std::min)(100, atoi(v))) / 10.0f;
+        else if (!strcmp(line, "gun_up"))
+            s.gunUp = (std::max)(-100, (std::min)(100, atoi(v))) / 10.0f;
+        else if (!strcmp(line, "gun_fov"))
+            s.gunFov = (float)(std::max)(54, (std::min)(120, atoi(v)));
+        else if (!strcmp(line, "gun_walk"))
+            s.gunWalk = (std::max)(0, (std::min)(300, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "gun_walk_style"))
+            s.gunSide = !strcmp(v, "side");
+        else if (!strcmp(line, "camera_walk"))
+            s.cameraWalk = (std::max)(0, (std::min)(100, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "gun_lag"))
+            s.gunLag = (std::max)(0, (std::min)(300, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "gun_camera"))
+            s.gunCamera = (std::max)(0, (std::min)(200, atoi(v))) / 100.0f;
     }
     fclose(f);
     bool good = !s.code.empty() && VcReadCode(s.code, s.cross);
@@ -107,6 +128,9 @@ static void VcReadFile()
     Log("view: camera kick %d%%, shake %d%%, crosshair %s, opens %s x%.2f (lines +%.2f, jump %.2f, closes in %.2f s)", (int)(s.kick * 100 + 0.5f), (int)(s.shake * 100 + 0.5f),
         s.on ? s.code.c_str() : !s.code.empty() && !good ? "the game's (the code can't be read)" : "the game's", s.spread ? "by the spread" : "as its code says", s.amount, s.stretch,
         s.jump, s.close);
+    if (s.gunRight || s.gunForward || s.gunUp || s.gunFov != 90 || s.gunWalk != 1 || s.gunSide || s.cameraWalk != 1 || s.gunLag || s.gunCamera != 1)
+        Log("view: weapon in hand %.1f %.1f %.1f, field of view %.0f, walking %.0f%% %s (camera %.0f%%), lag %.0f%%, its camera %.0f%%", s.gunRight, s.gunForward, s.gunUp, s.gunFov,
+            s.gunWalk * 100, s.gunSide ? "from side to side" : "as the game", s.cameraWalk * 100, s.gunLag * 100, s.gunCamera * 100);
 }
 
 static bool VcWriteFile(const VcSettings& s, bool on)
@@ -115,9 +139,11 @@ static bool VcWriteFile(const VcSettings& s, bool on)
     FILE* f = fopen(fresh.c_str(), "wb");
     if (!f)
         return false;
-    auto n = [](float v, int by) { return (int)(v * by + 0.5f); };
+    auto n = [](float v, int by) { return (int)floorf(v * by + 0.5f); };
     fprintf(f, "kick=%d\r\nshake=%d\r\ncrosshair=%s\r\ncrosshair_on=%d\r\ncrosshair_moves=%s\r\ncrosshair_amount=%d\r\ncrosshair_stretch=%d\r\ncrosshair_jump=%d\r\ncrosshair_close=%d\r\n",
             n(s.kick, 100), n(s.shake, 100), s.code.c_str(), on ? 1 : 0, s.spread ? "spread" : "code", n(s.amount, 100), n(s.stretch, 100), n(s.jump, 100), n(s.close, 1000));
+    fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
+            n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
     bool ok = !ferror(f);
     fclose(f);
     return ok && MoveFileExA(fresh.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -152,6 +178,24 @@ static void SafeCgGuestFrame();
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 #include "crosshair_spread.inl"
 
+// the point the shots go to, by what the camera didn't turn
+static void VcAhead(const float* ref)
+{
+    float p = (ref[3] + g_vcLeft[0]) / RAD, y = (ref[4] + g_vcLeft[1]) / RAD;
+    g_vcAhead[0] = ref[0] + cosf(p) * cosf(y) * 2048;
+    g_vcAhead[1] = ref[1] + cosf(p) * sinf(y) * 2048;
+    g_vcAhead[2] = ref[2] - sinf(p) * 2048;
+    g_vcAimAt = GetTickCount() | 1;
+}
+
+// something else has turned it (view_weapon.inl): the shots don't go there
+static void VcCameraTurned(const float* ref, const float* by)
+{
+    for (int k = 0; k < 3; k++)
+        g_vcLeft[k] = (g_vcAimAt ? g_vcLeft[k] : 0) - by[k];
+    VcAhead(ref);
+}
+
 static void VcTurnCamera(float* ref)
 {
     g_vcAimAt = 0;
@@ -180,12 +224,10 @@ static void VcTurnCamera(float* ref)
             v[1] += g_vcLeft[1];
             v[2] += g_vcLeft[2];
         }
-    float p = (ref[3] + g_vcLeft[0]) / RAD, y = (ref[4] + g_vcLeft[1]) / RAD;
-    g_vcAhead[0] = ref[0] + cosf(p) * cosf(y) * 2048;
-    g_vcAhead[1] = ref[1] + cosf(p) * sinf(y) * 2048;
-    g_vcAhead[2] = ref[2] - sinf(p) * 2048;
-    g_vcAimAt = GetTickCount() | 1;
+    VcAhead(ref);
 }
+
+#include "view_weapon.inl" // where the weapon in hand is and how it moves
 
 static void HookedVcCalcView(float* ref)
 {
@@ -194,6 +236,7 @@ static void HookedVcCalcView(float* ref)
     SafeCgGuestFrame(); // custom_guns_guest.inl
     g_vcCalcView(ref);
     VcTurnCamera(ref);
+    VwView(ref);
     VsView(ref);
 }
 
@@ -313,6 +356,7 @@ static DWORD VcDelta(HMODULE m)
 
 #include "wheel_keys.inl" // the wheel's own keys in third person
 #include "screen_texts.inl" // several of the server's texts at once
+#include "giant_turn.inl" // Angra and the Comanche turn with their view
 
 static void InstallViewOptions(HMODULE client)
 {
@@ -330,7 +374,10 @@ static void InstallViewOptions(HMODULE client)
     if (drawing)
         InstallCrosshairSpread();
     InstallScreenTexts();
+    InstallGiantTurn();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
+    if (kick)
+        InstallViewWeapon();
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)
     {

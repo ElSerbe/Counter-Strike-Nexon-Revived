@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..193d165 100644
+index b5e72be..cefb8c8 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,34 @@ endif()
+@@ -38,6 +38,35 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -17,6 +17,7 @@ index b5e72be..193d165 100644
 +target_sources(PROJECTNAME PRIVATE "manager/honorshop.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/loginsupplies.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/redeemcodes.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/translation.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/supplyboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/olddecoderboxes.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/moderewards.cpp")
@@ -37,7 +38,7 @@ index b5e72be..193d165 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -56,6 +84,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +85,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -46,7 +47,7 @@ index b5e72be..193d165 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +104,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +105,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -55,7 +56,7 @@ index b5e72be..193d165 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +180,8 @@ if (MSVC)
+@@ -148,6 +181,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -20940,6 +20941,286 @@ index 0000000..b5fb476
 +	void ExpectFallback(const std::string& host);
 +	bool TakeFallback(std::string& host);
 +}
+diff --git a/src/manager/translation.cpp b/src/manager/translation.cpp
+new file mode 100644
+index 0000000..229eb8f
+--- /dev/null
++++ b/src/manager/translation.cpp
+@@ -0,0 +1,251 @@
++// Offline build: what this mod adds is written in English (notices, web pages, the "Other" modes, names). The launcher puts the
++// player's translation (its Translations folder) in Data/Translation.txt, UTF-8, in the format of the game's own text files:
++//   "Redeem a code"   "..."      one a line, // for comments, \n \" \t inside; %s, %d or {0} for what changes
++// Any of them may be missing: those stay in English. The game takes them from GET /api/translation (botassist, translation.inl);
++// the web pages from /translation.js, which goes over what each page shows. The file is read again when it changes.
++// Data/Translation.record (a file, whatever it holds): what had no translation is added to Data/TranslationMissing.txt, for whoever
++// is translating.
++#include "translation.h"
++
++#include <windows.h>
++#include <fstream>
++#include <mutex>
++#include <set>
++#include <sstream>
++
++using namespace std;
++using json = nlohmann::json;
++
++static const char* TEXTS = "Data/Translation.txt";
++static const char* RECORD = "Data/Translation.record";
++static const char* MISSING = "Data/TranslationMissing.txt";
++
++static mutex g_Lock;
++static json g_Texts = json::object();
++static unsigned long long g_Stamp = 0;
++static set<string> g_Missing;
++static bool g_MissingRead = false;
++
++static unsigned long long StampOf(const char* file)
++{
++	WIN32_FILE_ATTRIBUTE_DATA a;
++	if (!GetFileAttributesExA(file, GetFileExInfoStandard, &a))
++		return 0;
++	return (((unsigned long long)a.ftLastWriteTime.dwHighDateTime << 32) | a.ftLastWriteTime.dwLowDateTime) ^ a.nFileSizeLow;
++}
++
++static bool GoodUtf8(const string& s)
++{
++	return s.empty() || MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s.data(), (int)s.size(), nullptr, 0) > 0;
++}
++
++// the next "..." of a line
++static bool NextQuoted(const string& line, size_t& at, string& out)
++{
++	while (at < line.size() && (line[at] == ' ' || line[at] == '\t'))
++		at++;
++	if (at >= line.size() || line[at] != '"')
++		return false;
++	out.clear();
++	for (at++; at < line.size(); at++)
++	{
++		char c = line[at];
++		if (c == '"')
++		{
++			at++;
++			return true;
++		}
++		if (c == '\\' && at + 1 < line.size() && strchr("nt\"\\", line[at + 1]))
++		{
++			c = line[++at];
++			c = c == 'n' ? '\n' : c == 't' ? '\t' : c;
++		}
++		out += c;
++	}
++	return false;
++}
++
++static void Read() // (with the lock)
++{
++	unsigned long long stamp = StampOf(TEXTS);
++	if (stamp == g_Stamp)
++		return;
++	g_Stamp = stamp;
++	g_Texts = json::object();
++	ifstream f(TEXTS, ios::binary);
++	string line, key, text;
++	bool first = true;
++	while (getline(f, line))
++	{
++		if (first && line.rfind("\xef\xbb\xbf", 0) == 0)
++			line.erase(0, 3);
++		first = false;
++		size_t at = 0;
++		if (NextQuoted(line, at, key) && NextQuoted(line, at, text) && !key.empty() && !text.empty() && key != text && GoodUtf8(key) && GoodUtf8(text))
++			g_Texts[key] = text;
++	}
++}
++
++static bool Recording()
++{
++	return GetFileAttributesA(RECORD) != INVALID_FILE_ATTRIBUTES;
++}
++
++json Translation::Texts()
++{
++	lock_guard<mutex> lock(g_Lock);
++	Read();
++	json out = g_Texts;
++	if (Recording())
++		out[" record"] = "1"; // (no text begins with a space)
++	return out;
++}
++
++json Translation::Missing(const json& texts)
++{
++	lock_guard<mutex> lock(g_Lock);
++	if (!texts.is_array() || !Recording())
++		return { { "ok", false } };
++	if (!g_MissingRead)
++	{
++		g_MissingRead = true;
++		ifstream f(MISSING, ios::binary);
++		string line, key;
++		while (getline(f, line))
++		{
++			size_t at = 0;
++			if (NextQuoted(line, at, key))
++				g_Missing.insert(key);
++		}
++	}
++	Read();
++	ofstream f(MISSING, ios::binary | ios::app);
++	int added = 0;
++	for (auto& t : texts)
++	{
++		if (!t.is_string() || g_Missing.size() >= 10000)
++			continue;
++		string s = t.get<string>();
++		if (s.empty() || s.size() > 1000 || g_Texts.contains(s) || !g_Missing.insert(s).second)
++			continue;
++		string out;
++		for (char c : s)
++			if (c == '\n')
++				out += "\\n";
++			else if (c == '\t')
++				out += "\\t";
++			else if (c != '\r')
++				out += (c == '"' || c == '\\') ? string("\\") + c : string(1, c);
++		f << '"' << out << "\"\t\"\"\r\n";
++		added++;
++	}
++	return { { "ok", true }, { "added", added } };
++}
++
++bool Translation::Chosen()
++{
++	lock_guard<mutex> lock(g_Lock);
++	Read();
++	return !g_Texts.empty() || Recording();
++}
++
++// Goes over a page's texts as they come: the whole of it, or with something that changes in the middle. What people type isn't touched.
++static const char* SCRIPT = R"JS(
++(() => {
++	const record = !!T[' record']; delete T[' record'];
++	const HOLE = /%(?:\d+\$)?[-+0-9.]*l*[sdiufgcx]|\{\d{1,2}(?::[^}]*)?\}/gi;
++	const plain = new Map(), patterns = [];
++	const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
++	const flat = s => s.replace(/\s+/g, ' ').trim();
++	for (const [from, to] of Object.entries(T)) {
++		const key = flat(from).replace(/%%/g, '%');
++		if (!key.match(HOLE)) { plain.set(key.toLowerCase(), to.replace(/%%/g, '%')); continue; }
++		const parts = key.split(HOLE);
++		if (parts.join('').replace(/[^\p{L}]/gu, '').length < 3) continue;
++		patterns.push({ at: parts.join('').length, re: new RegExp('^' + parts.map(esc).join('(.*?)') + '$', 'is'), to });
++	}
++	patterns.sort((a, b) => b.at - a.at);
++	const fill = (to, got) => { let next = 0; return to.replace(HOLE, h => {
++		const n = h[0] === '{' ? parseInt(h.slice(1)) : /^%\d+\$/.test(h) ? parseInt(h.slice(1)) - 1 : next++;
++		return got[n] === undefined ? '' : (plain.get(got[n].trim().toLowerCase()) ?? got[n]); }); };
++	const seen = new Map(), lack = new Set(), told = new Set();
++	const one = s => {
++		const hit = plain.get(s.toLowerCase());
++		if (hit !== undefined) return hit;
++		for (const p of patterns) { const m = p.re.exec(s); if (m) return fill(p.to, m.slice(1)); }
++		return null;
++	};
++	const whole = s => {
++		const key = flat(s);
++		if (key.length < 2 || !/\p{L}{2}/u.test(key)) return null;
++		if (seen.has(key)) return seen.get(key);
++		let to = one(key);
++		if (to === null) { // signs, numbers and icons around the words; "Label: value"
++			const m = /^([^\p{L}\d]*(?:\d+[.)]\s*)?)(.*?)([^\p{L}\d.!?%)]*)$/su.exec(key);
++			if (m && (m[1] || m[3]) && m[2]) { const t = one(m[2]); if (t !== null) to = m[1] + t + m[3]; }
++			if (to === null) { const c = key.indexOf(': '); if (c > 1) {
++				const t = one(key.slice(0, c + 1)) ?? (one(key.slice(0, c)) !== null ? one(key.slice(0, c)) + ':' : null);
++				if (t !== null) to = t + ' ' + (one(key.slice(c + 2)) ?? key.slice(c + 2)); } }
++		}
++		if (to === null && record && key.length < 900 && /[A-Za-z]{3}/.test(key)) lack.add(key);
++		if (seen.size > 5000) seen.clear();
++		seen.set(key, to);
++		if (to !== null) seen.set(flat(to), null); // (it comes back when what's around it changes)
++		return to;
++	};
++	const put = s => { const to = whole(s); return to === null ? null : /^\s*/.exec(s)[0] + to + /\s*$/.exec(s)[0]; };
++	const mine = new WeakMap();
++	const text = n => {
++		const p = n.parentElement;
++		if (mine.get(n) === n.data || (p && p.closest('script,style,textarea,[contenteditable=true],[data-own-words]'))) return;
++		const to = put(n.data);
++		if (to !== null && to !== n.data) { mine.set(n, to); n.data = to; }
++	};
++	const attrs = e => {
++		for (const a of ['title', 'placeholder', 'aria-label', 'alt', 'data-tip']) {
++			const v = e.getAttribute(a), t = v && put(v);
++			if (t && t !== v) e.setAttribute(a, t);
++		}
++		if (e.tagName === 'INPUT' && /^(button|submit|reset)$/.test(e.type)) { const t = put(e.value); if (t && t !== e.value) e.value = t; }
++	};
++	const all = root => {
++		if (root.nodeType === 3) return text(root);
++		if (root.nodeType !== 1) return;
++		attrs(root);
++		const w = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
++		const found = []; while (w.nextNode()) found.push(w.currentNode);
++		for (const n of found) n.nodeType === 3 ? text(n) : attrs(n);
++	};
++	new MutationObserver(list => { for (const m of list) {
++		if (m.type === 'childList') m.addedNodes.forEach(all);
++		else if (m.type === 'characterData') text(m.target);
++		else attrs(m.target);
++	} }).observe(document, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder', 'aria-label', 'alt', 'data-tip', 'value'] });
++	all(document.documentElement);
++	for (const f of ['alert', 'confirm', 'prompt']) { const was = window[f]; window[f] = (s, ...more) => was.call(window, put(String(s)) ?? s, ...more); }
++	window.translated = s => put(String(s)) ?? s; // (for what a page draws by itself)
++	if (record) setInterval(() => {
++		const fresh = [...lack].filter(s => !told.has(s)); if (!fresh.length) return;
++		fresh.forEach(s => told.add(s));
++		fetch('/api/translation/missing', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(fresh) }).catch(() => {});
++	}, 3000);
++})();
++)JS";
++
++string Translation::Script()
++{
++	json texts = json::object(), all = Texts();
++	for (auto t = all.begin(); t != all.end(); ++t) // (the game's own tokens are no use to a page, and a whole cso_*.txt has 40,000)
++		if (_strnicmp(t.key().c_str(), "cso_", 4) && _strnicmp(t.key().c_str(), "cstrike_", 8) && t.key()[0] != '#')
++			texts[t.key()] = t.value();
++	string t = texts.dump(-1, ' ', false, json::error_handler_t::replace);
++	return "(() => {\nconst T = " + t + ";\n" + SCRIPT + "})();\n"; // (its own names, away from the page's)
++}
++
++void Translation::AddScript(string& html)
++{
++	if (!Chosen())
++		return;
++	size_t head = html.find("<head>");
++	html.insert(head == string::npos ? 0 : head + 6, "<script src=\"/translation.js\"></script>");
++}
+diff --git a/src/manager/translation.h b/src/manager/translation.h
+new file mode 100644
+index 0000000..9e22cdb
+--- /dev/null
++++ b/src/manager/translation.h
+@@ -0,0 +1,17 @@
++#pragma once
++
++#include "nlohmann/json.hpp"
++#include <string>
++
++// Offline build: what this mod adds, in the player's language (manager/translation.cpp).
++namespace Translation
++{
++	// GET /api/translation (botassist): {"<English text or a game text's name>": "<translation>", ...}, empty when none is chosen
++	nlohmann::json Texts();
++	// POST /api/translation/missing: ["<text>", ...], what had no translation
++	nlohmann::json Missing(const nlohmann::json& texts);
++	// the pages: /translation.js, and its line in each page
++	bool Chosen();
++	std::string Script();
++	void AddScript(std::string& html);
++}
 diff --git a/src/manager/userdatabase.cpp b/src/manager/userdatabase.cpp
 index 0d23de4..d36ce27 100644
 --- a/src/manager/userdatabase.cpp
@@ -23353,10 +23634,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..c7b0723
+index 0000000..a398880
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2072 @@
+@@ -0,0 +1,2081 @@
 +#include "manager/roommods.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
@@ -23391,6 +23672,7 @@ index 0000000..c7b0723
 +#include "othermodes.h"
 +#include "familymanager.h"
 +#include "crafting.h"
++#include "translation.h"
 +
 +#include <fstream>
 +#include <set>
@@ -23663,6 +23945,14 @@ index 0000000..c7b0723
 +		result.update(SupplyBoxes::Texts()); // what the supply boxes give a day (Data/SupplyBoxes.json)
 +		result.update(Crafting::Texts());    // the blueprints' odds and fees (Data/Crafting.json)
 +		result.update(Family::Texts()); // the Family achievements' offline rules (Data/FamilyAchievements.json)
++	}
++	else if (req.method == "GET" && req.path == "/api/translation")
++	{
++		result = Translation::Texts(); // for botassist.asi: what's new here, in the player's language
++	}
++	else if (req.method == "POST" && req.path == "/api/translation/missing")
++	{
++		result = Translation::Missing(json::parse(req.body, nullptr, false));
 +	}
 +	else if (req.method == "GET" && req.path == "/api/rooms")
 +	{
@@ -26529,10 +26819,10 @@ index d35947b..d6445d7 100644
  	}
 diff --git a/src/net/webserver.cpp b/src/net/webserver.cpp
 new file mode 100644
-index 0000000..6d91340
+index 0000000..10c95ad
 --- /dev/null
 +++ b/src/net/webserver.cpp
-@@ -0,0 +1,290 @@
+@@ -0,0 +1,301 @@
 +#include "webserver.h"
 +
 +#include <winsock2.h>
@@ -26545,6 +26835,7 @@ index 0000000..6d91340
 +#include <atomic>
 +
 +#include "common/logger.h"
++#include "manager/translation.h"
 +
 +using namespace std;
 +
@@ -26795,6 +27086,12 @@ index 0000000..6d91340
 +		resp.contentType = "text/plain";
 +		return resp;
 +	}
++	if (path == "/translation.js") // manager/translation.cpp
++	{
++		resp.contentType = "application/javascript; charset=utf-8";
++		resp.body = Translation::Script();
++		return resp;
++	}
 +	if (path.back() == '/')
 +		path += "index.html";
 +
@@ -26810,7 +27107,11 @@ index 0000000..6d91340
 +
 +	string ext = path.substr(path.find_last_of('.') + 1);
 +	transform(ext.begin(), ext.end(), ext.begin(), ::tolower);
-+	if (ext == "html") resp.contentType = "text/html; charset=utf-8";
++	if (ext == "html")
++	{
++		resp.contentType = "text/html; charset=utf-8";
++		Translation::AddScript(resp.body); // the player's language
++	}
 +	else if (ext == "css") resp.contentType = "text/css; charset=utf-8";
 +	else if (ext == "js") resp.contentType = "application/javascript; charset=utf-8";
 +	else if (ext == "json") resp.contentType = "application/json; charset=utf-8";

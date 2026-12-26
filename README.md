@@ -202,6 +202,35 @@ and the weapon in your hands still move, so the shots go where the crosshair is;
 Changes are seen at once, in a match too. In a match you host, the chat does it as well: `/crosshair <code>`,
 `/crosshair off`, `/kick 60` and `/shake 60`.
 
+### The weapon in your hands
+
+The **Weapon** page of that window moves it, as CS:GO and CS2 do: to the side, forward, up, its field of view, how much it
+moves when you walk (forward and back, or from side to side) and how much it falls behind when you turn. The preview is the
+game's own weapon, walking and looking around. Where the shots go never changes.
+
+In the game's console: `viewmodel_fov` (54 to 120, the game's is 90), `viewmodel_offset_x`, `viewmodel_offset_y` and
+`viewmodel_offset_z` (-10 to 10), `viewmodel_presetpos` (0 to 4), `viewmodel_bob`, `viewmodel_bob_style`, `viewmodel_lag`,
+`viewmodel_camera` and `camera_bob`.
+
+### Translate what the mod adds
+
+The game's own texts come in its languages. What the mod adds (notices, modes, options of the room, the shop's pages, orders...)
+is in English, and anybody can put it in another language, a part of it or all:
+
+1. In the launcher, press the language button and choose **Translation of the new content > New translation...** Write the
+   language's name. A file with every text opens, in the `Translations` folder beside the launcher.
+2. Write yours between the empty quotation marks: `"Hello"  "Hola"`. Keep `%s`, `%d`, `{0}` and `\n` as they are, and leave
+   empty what you don't want to translate: it's seen in English.
+3. Save it and press **Play**.
+
+**Write down what has no translation**, in the same menu, keeps a list of what you saw in English while playing. After an update,
+**Add this version's new texts to it** puts the new ones at the end of your file. To share it, share the file: the others put
+it in their `Translations` folder and choose it. The game's own texts can be changed in the same way, by their name
+(`"CSO_Item_Name_AK47"  "AK-47"`), so a file like the game's `cso_*.txt` works too.
+
+Letters that the game's fonts don't have (Korean, Chinese, Japanese, Russian in some of them) are taken from Windows, also in
+the names of mods.
+
 ### Your save, and taking it to another PC
 
 Everything of yours lives in the launcher's folder, not in the game's: the accounts with their inventory and progress
@@ -409,8 +438,13 @@ a room, `/additem <ID> <amount> <days>` puts one in your inventory (`/additem 14
 In *Create Room*, the last tile of the mode list, **Other**, opens a page with modes made with
 [AMX Mod X](mod/amxx/README.md) plugins: One in the Chamber, Juggernaut, Weapon Roulette, Scouts & Knives, Headhunter,
 Vampire and Explosive Finish. The plugin runs in the host's game, so the players who join don't need anything else. To use plugins of your own in the matches you host, turn on
-**Server plugins (AMX Mod X)** in the launcher, under **More**. Plugins have to be compiled for this game:
-[ask for the ones you'd like](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/314).
+**Server plugins (AMX Mod X)** in the launcher, under **More**.
+
+**Would you like to make one?** [The tutorial](docs/plugins-tutorial.md) starts from nothing: your first plugin in five minutes,
+then a game mode of your own in the *Other* section, and how to bring one from Counter-Strike 1.6. When it's done,
+[send it to us](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/new?template=plugin_submission.yml): we read it,
+compile it and play it, and if it fits it comes with the mod. If you only have the idea,
+[ask for it](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/314).
 
 ### Gift codes
 

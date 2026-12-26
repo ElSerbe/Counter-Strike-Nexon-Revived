@@ -272,7 +272,7 @@ static void CgReadScript(const Jv* list, CgDef& g)
                 a.every = CgNum(&x, "every", 0.5f, 0.1f, 10);
                 a.max = CgNum(&x, "max", 100, 1, 100000);
                 a.sounds = CwStrings(x.get("file"));
-                a.text = x.str("text").substr(0, 120);
+                a.text = Utf8Cut(x.str("text"), 120);
                 a.percent = CgNum(&x, "percent", 0, 0, 100);
                 a.allies = CgNum(&x, "allies", 0, 0, 1000);
                 a.to = CgNum(&x, "to", -1, -1, 100000);
@@ -1916,7 +1916,7 @@ static void CgFrame()
             {
                 int d = CgDefOf(i, w), id = d >= 0 ? *(int*)(w + CG_WPN_ID) : 0;
                 wchar_t name[64] = {};
-                if (id > 0 && MultiByteToWideChar(CP_UTF8, 0, g_cgDefs[d].base.name.substr(0, 60).c_str(), -1, name, 63))
+                if (id > 0 && MultiByteToWideChar(CP_UTF8, 0, Utf8Cut(g_cgDefs[d].base.name, 60).c_str(), -1, name, 63))
                     g_cgHudNames[id] = name;
             }
         }
@@ -2028,7 +2028,7 @@ static void CgMenu(void* e, CgPlayer& s)
         for (int k = 0; k < 7 && s.page * 7 + k < (int)list.size(); k++)
         {
             const CgDef& g = g_cgDefs[list[s.page * 7 + k]];
-            t += std::to_string(k + 1) + ". " + g.base.name.substr(0, 40) + " (" + g_cgCarriers[g.carrier].name + ")\n";
+            t += std::to_string(k + 1) + ". " + Utf8Cut(g.base.name, 40) + " (" + g_cgCarriers[g.carrier].name + ")\n";
             keys |= 1 << k;
         }
         if (pages > 1)

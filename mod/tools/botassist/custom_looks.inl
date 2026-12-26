@@ -768,7 +768,7 @@ static void ClMenu(void* e, int i)
         {
             int at = list[p.page * 6 + k];
             bool on = p.menu == 3 ? p.knife == g_cwDefs[at].id : p.choice[g_clDefs[at].kind] == g_clDefs[at].id;
-            t += std::to_string(k + 1) + ". " + (on ? "[x] " : "") + (p.menu == 3 ? g_cwDefs[at].name : g_clDefs[at].name).substr(0, 40) +
+            t += std::to_string(k + 1) + ". " + (on ? "[x] " : "") + Utf8Cut(p.menu == 3 ? g_cwDefs[at].name : g_clDefs[at].name, 40) +
                  (p.menu == 3 ? "" : std::string(" (") + g_clKindNames[g_clDefs[at].kind] + ")") + "\n";
             keys |= 1 << k;
         }

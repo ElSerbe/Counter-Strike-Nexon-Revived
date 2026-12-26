@@ -50,7 +50,7 @@ static void CgGuestFrame()
     {
         const MiItem* m = MiFind(c.second);
         wchar_t name[64] = {};
-        if (m && m->kind == "gun" && MultiByteToWideChar(CP_UTF8, 0, m->title.substr(0, 60).c_str(), -1, name, 63))
+        if (m && m->kind == "gun" && MultiByteToWideChar(CP_UTF8, 0, Utf8Cut(m->title, 60).c_str(), -1, name, 63))
             g_cgHudNames[c.first] = name;
     }
     g_cgHold = 0;

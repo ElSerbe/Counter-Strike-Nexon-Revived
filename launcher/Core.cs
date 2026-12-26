@@ -71,6 +71,8 @@ namespace CsnzLauncher
         public bool PlayDataOn;              // More > Share my play data: botassist records the player's play (PlayData.cs); off by default
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
         public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
+        public string Translation = "";      // the language button > Translation of the new content (Translations.cs): a file of Translations\, empty: English
+        public bool TranslationRecord;       // what had no translation is written down while playing
         public string GameLanguage = "";     // More > Game language: na_en, na_de... passed as -lang; empty: Steam's language
         public string ModsFolder = "";       // Mods > Mods folder (ModsFolder.cs): "launcher", "game" or a folder; empty: next to the launcher, or where they already are
         public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)

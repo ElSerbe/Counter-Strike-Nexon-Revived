@@ -54,6 +54,19 @@ static void SxPut(int place, SxText* m, int font)
     *(int*)(SX_HUD + g_vcClient + 0x10) |= 1; // (HUD_ACTIVE: it's drawn)
 }
 
+// the player's own language (translation.inl): the engine points to its own text again with each message
+static void SxTranslate(int place, SxText* m)
+{
+    static char own[SX_PLACES][512];
+    if (!g_trTable || m->text == own[place])
+        return;
+    std::string to = TrInto(m->text, sizeof(own[0]) - 1);
+    if (to.empty())
+        return;
+    strcpy_s(own[place], to.c_str());
+    m->text = own[place];
+}
+
 static bool SxTake(const char* name, int size)
 {
     __try
@@ -65,6 +78,7 @@ static bool SxTake(const char* name, int size)
         SxText* m = get ? get(name) : nullptr;
         if (!m || !m->text)
             return false;
+        SxTranslate(name[n] - '1', m);
         SxPut(name[n] - '1', m, VcC<int>(SX_FONT));
         return true;
     }
@@ -90,6 +104,7 @@ static bool SxTakeDirect(SxText* m)
         for (int i = SX_CHANNELS; i < SX_PLACES && (place < 0 || g_sxPlaces[place].message != m); i++)
             if (place < 0 || g_sxPlaces[i].message == m || (g_sxPlaces[place].message && (!g_sxPlaces[i].message || g_sxPlaces[i].since < g_sxPlaces[place].since)))
                 place = i;
+        SxTranslate(place, m);
         SxPut(place, m, VcC<int>(SX_BIG_FONT));
         return true;
     }

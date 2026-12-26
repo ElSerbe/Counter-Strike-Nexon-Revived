@@ -344,6 +344,8 @@ namespace CsnzLauncher
                 if (GameLocator.IsGame(settings.GamePath))
                     Plugins.Open(settings.GamePath);
             });
+            more.Add("Compile a plugin (.sma)...", "Turns the text of a plugin into the file the game loads, and puts it in the plugins folder. Two to start with: my_first_plugin.sma and my_first_mode.sma.", CompilePlugin);
+            more.Add("How to make a plugin or a mode", "The tutorial, from the first plugin to a mode of the \"Other\" section, and how to send us yours.", () => Process.Start(Plugins.Tutorial));
 
             more.Heading("Launcher");
             more.Add(() => settings.MusicOff ? "Turn the launcher music on" : "Turn the launcher music off",
@@ -410,6 +412,9 @@ namespace CsnzLauncher
                     i.Checked = (string)i.Tag == (settings.GameLanguage ?? "");
             };
             langMenu.Items.Add(gameLangItem);
+            var ownLangItem = new ToolStripMenuItem("Translation of the new content") { ToolTipText = "What this mod adds comes in English: here you can put it in your language, with a file of yours or someone else's." };
+            langMenu.Items.Add(ownLangItem);
+            langMenu.Opening += (s, e) => Translations.Fill(ownLangItem, this, settings, Log);
             langMenu.Opening += (s, e) => Lang.Apply(langMenu.Items);
             langButton.Click += (s, e) => langMenu.Show(langButton, new Point(0, langButton.Height));
             logsMenu.Opening += (s, e) => Lang.Apply(logsMenu.Items);
@@ -1725,6 +1730,7 @@ namespace CsnzLauncher
                     Log("A local server is already running: using it" + (verbose ? " (its detailed logs depend on how it was started)." : "."));
                 else
                     server = Runner.StartServer(Log, verbose, game);
+                Translations.Give(settings.Translation, settings.TranslationRecord, Log); // (the server reads it when asked)
                 StudioSamples.MakeInBackground(game, Log); // (once: the game's classic maps as samples for new Studio maps)
                 StudioNexon.GetInBackground(Log);          // (once: Nexon's own Studio maps, from archive.org)
                 if (online || lan)
@@ -1817,6 +1823,50 @@ namespace CsnzLauncher
             settings.PluginsOn = !settings.PluginsOn;
             settings.Save();
             Log(settings.PluginsOn ? "Server plugins: on, from the next Play." : "Server plugins: off, from the next Play.");
+        }
+
+        void CompilePlugin()
+        {
+            var game = settings.GamePath;
+            if (!GameLocator.IsGame(game) || !Plugins.Present)
+                return;
+            const string title = "Compile a plugin";
+            try
+            {
+                Plugins.Prepare(game, false, Log);
+                using (var pick = new OpenFileDialog { Title = Lang.T(title), Filter = "AMX Mod X (*.sma)|*.sma", InitialDirectory = Plugins.SourceFolder(game) })
+                {
+                    if (pick.ShowDialog(this) != DialogResult.OK)
+                        return;
+                    var name = Path.GetFileNameWithoutExtension(pick.FileName);
+                    bool done = Plugins.Compile(game, pick.FileName, Log, out var says);
+                    if (says.Length > 1500)
+                        says = says.Substring(0, 1500) + "...";
+                    if (!done)
+                    {
+                        DarkBox.Show(this, Lang.T("It couldn't be compiled. What the compiler says, with the line's number in brackets:") + "\n\n" + says, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                        return;
+                    }
+                    var text = Lang.F("{0} is in the plugins folder.", name + ".amxx") + (says.Length > 0 ? "\n\n" + says : "") + "\n\n";
+                    var mode = Plugins.ModeOf(game, name);
+                    if (mode != null)
+                        DarkBox.Show(this, text + Lang.F("It's the mode \"{0}\" of the \"Other\" section: it runs from its next match.", mode), title);
+                    else if (Plugins.InEveryMatch(game, name))
+                        DarkBox.Show(this, text + Lang.T("It's in plugins.ini already: it runs from the next match, if Server plugins is on."), title);
+                    else if (DarkBox.Show(this, text + Lang.T("Should it run in every match you host? It's added to configs\\plugins.ini. If it's a mode for the \"Other\" section, say no: it needs a line in a file called configs\\modes-<any name>.txt."),
+                                          title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)
+                    {
+                        Plugins.AddToEveryMatch(game, name);
+                        if (!settings.PluginsOn)
+                            TogglePlugins();
+                    }
+                }
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException || ex is System.ComponentModel.Win32Exception)
+            {
+                Log(ex.Message);
+                DarkBox.Show(this, ex.Message, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
         }
 
         // Patch the game / Unpatch it back to Steam's files
@@ -2019,6 +2069,16 @@ namespace CsnzLauncher
                 File.WriteAllLines(Path.Combine(Paths.Root, "launcher-samples.txt"), said);
                 return;
             }
+            // --compile <game folder> <plugin.sma>: what "Compile a plugin" does, in the console
+            if (args.Length > 2 && args[0] == "--compile")
+            {
+                bool done = Plugins.Compile(args[1], args[2], Console.WriteLine, out var says);
+                var name = Path.GetFileNameWithoutExtension(args[2]);
+                Console.WriteLine(done ? "done; mode: " + (Plugins.ModeOf(args[1], name) ?? "-") + "; in every match: " + Plugins.InEveryMatch(args[1], name) : "not compiled");
+                if (says.Length > 0)
+                    Console.WriteLine(says);
+                return;
+            }
             if (args.Length > 0 && args[0] == "--check")
             {
                 // a test without the window (written to launcher-check.txt): the game's folder, the patches' state and the latest release
@@ -2185,7 +2245,8 @@ namespace CsnzLauncher
             Application.SetCompatibleTextRenderingDefault(false);
             // the launcher's language (--lang <code> for the previews below)
             int la = Array.IndexOf(args, "--lang");
-            Lang.Load(Lang.Pick(la >= 0 && la + 1 < args.Length ? args[la + 1] : Settings.Load().LauncherLanguage));
+            var kept = Settings.Load();
+            Lang.Load(Lang.Pick(la >= 0 && la + 1 < args.Length ? args[la + 1] : kept.LauncherLanguage), kept.Translation);
             int pm = Array.IndexOf(args, "--preview-main");
             if (pm >= 0 && pm + 1 < args.Length)
             {
@@ -2255,12 +2316,21 @@ namespace CsnzLauncher
                     f.Show();
                     if (args.Length > 3) // which page, and the moment of the movement
                         f.Open(int.Parse(args[3]));
+                    for (int i = 0; i < 400 && !f.GunReady; i++) // (the gun's model, from the game's files)
+                    {
+                        Application.DoEvents();
+                        System.Threading.Thread.Sleep(50);
+                    }
                     if (args.Length > 4)
                         f.Pass(double.Parse(args[4], System.Globalization.CultureInfo.InvariantCulture));
                     Application.DoEvents();
                     using (var bmp = new Bitmap(f.Width, f.Height))
                     {
                         f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        using (var gun = f.GunSeen)
+                            if (gun != null)
+                                using (var g = Graphics.FromImage(bmp))
+                                    g.DrawImage(gun, 24, 84);
                         bmp.Save(args[2]);
                     }
                 }

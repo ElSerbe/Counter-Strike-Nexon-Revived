@@ -234,6 +234,7 @@ static void __fastcall HookedApSetup(unsigned char* self, void* edx, int player)
     if (ours)
         SafeApDraw(self, true);
     g_apSetup(self, edx, player);
+    SafeVw(self, false); // view_weapon.inl: the size of the weapon in hand
     if (ours)
         SafeApDraw(self, false);
 }

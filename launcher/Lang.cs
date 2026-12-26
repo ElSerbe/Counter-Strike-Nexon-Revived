@@ -44,12 +44,18 @@ namespace CsnzLauncher
             return Array.Exists(LauncherLanguages, l => l.Code == win) ? win : "en";
         }
 
-        public static void Load(string code)
+        public static void Load(string code, string own = "")
         {
             Code = code;
             map = new Dictionary<string, string>();
-            if (code == "en")
-                return;
+            if (code != "en")
+                Embedded(code);
+            foreach (var t in Translations.Own(own)) // the player's own come first
+                map[t.Key] = t.Value;
+        }
+
+        static void Embedded(string code)
+        {
             try
             {
                 using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("CsnzLauncher.lang." + code + ".json"))

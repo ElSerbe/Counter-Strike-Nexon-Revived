@@ -555,6 +555,15 @@ static bool CanSee(void* bot, V3 eye, void* target)
     return Trace(eye, Center(target), bot, 0, tr) || tr.pHit == target;
 }
 
+// the first so many bytes of a UTF-8 text, never half a letter
+static std::string Utf8Cut(const std::string& text, size_t bytes)
+{
+    if (text.size() > bytes)
+        while (bytes && ((unsigned char)text[bytes] & 0xc0) == 0x80)
+            bytes--;
+    return text.substr(0, bytes);
+}
+
 // bots in each other's way: ladders taken in turn, holdout places, who steps aside (the decisions, no game calls)
 #include "crowding.inl"
 
@@ -7586,6 +7595,10 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "dice.inl" // the room options for the dice and the events of the room
 #include "movement.inl" // the room options for a parachute and jumps in a row
 #include "gore.inl" // the room option of more blood
+static std::map<std::string, std::wstring>* ParseTexts(const std::string& json);
+static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
+static DWORD VcDelta(HMODULE m);
+#include "translation.inl" // what's new here, in the player's language
 #include "view_options.inl" // less camera shake, the player's own crosshair
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "mod_portrait.inl" // and their portrait in the match
@@ -7594,6 +7607,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "female_zombie.inl"  // the Female Normal Zombie's own voice
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
+#include "missing_letters.inl" // letters the game's fonts don't have, from Windows' own
 #include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
@@ -11038,7 +11052,9 @@ static const wchar_t* QuestText(const char* token)
     for (char& c : key)
         c = (char)tolower((unsigned char)c);
     auto it = texts->find(key);
-    return it == texts->end() ? nullptr : it->second.c_str();
+    const std::wstring* english = it == texts->end() ? nullptr : &it->second;
+    const wchar_t* own = TrToken(token, english);
+    return own ? own : english ? english->c_str() : nullptr;
 }
 
 static const wchar_t* __fastcall LocFind3(void* self, void*, const char* token)
@@ -11200,6 +11216,7 @@ static DWORD WINAPI QuestTexts(LPVOID)
     }
     g_questTexts = ParseTexts(json);
     if (g_questTexts) FvTrialTexts(*g_questTexts);
+    TrLoad(HttpGet(L"/api/translation")); // translation.inl
 
     void** loc = FindLocalize();
     if (!loc)
@@ -11415,6 +11432,8 @@ static DWORD WINAPI Watcher(LPVOID)
         TxKindAway(); // modes/scenario_tx_kind.inl
         VcReadFile(); // view_options.inl
         MnAsk(); // mod_class_names.inl
+        InstallMissingLetters(); // missing_letters.inl
+        TrTick();                // translation.inl
         if (!displayDone && GetModuleHandleA("GameUI.dll"))
         {
             if (!uiSince)

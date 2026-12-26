@@ -205,7 +205,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     s->roundEvery = CsNum(*j, "roundEvery", 0, 0, 600);
     s->away = CsFlag(*j, "chargesAway", false);
     s->cost = (int)CsNum(*j, "cost", 1, 1, 100);
-    s->ammoName = j->str("ammoName").substr(0, 40);
+    s->ammoName = Utf8Cut(j->str("ammoName"), 40);
     s->counter = CsFlag(*j, "counter", true);
     s->fullSounds = CwStrings(j->get("fullSounds"));
     s->width = (int)CsNum(*j, "width", 0, 0, 100);

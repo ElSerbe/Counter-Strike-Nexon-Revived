@@ -48,11 +48,14 @@ static std::vector<std::string> JsonStrings(const std::string& obj, const char* 
     return out;
 }
 
+static std::vector<std::string> TrPieces(const std::string& text, size_t room); // translation.inl
+
 static void ChatTell(void* player, const std::string& line)
 {
-    // the game's chat holds ~190 bytes a message: longer lines go in parts
-    for (size_t at = 0; at < line.size(); at += 180)
-        ShPrintAs(player, 3 /* HUD_PRINTTALK */, (line.substr(at, 180) + "\n").c_str());
+    // the game's chat holds 127 bytes a message: longer lines go in pieces, joined again where they're seen (translation.inl)
+    auto pieces = TrPieces(line, 110);
+    for (size_t i = 0; i < pieces.size(); i++)
+        ShPrintAs(player, 3 /* HUD_PRINTTALK */, (pieces[i] + (i + 1 < pieces.size() ? "\x1f\n" : "\n")).c_str());
 }
 
 static bool VcChat(void* player, const std::string& text); // view_options.inl

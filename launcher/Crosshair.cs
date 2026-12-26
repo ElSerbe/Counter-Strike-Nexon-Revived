@@ -155,6 +155,9 @@ namespace CsnzLauncher
         public string Code = "";
         public bool On, Spread; // Spread: it opens as far as the weapon's bullets can go (crosshair_spread.inl)
         public int Amount = 100, Stretch, Jump, Close = 200;
+        // the weapon in hand (view_weapon.inl): tenths of a unit from the game's place, its field of view, and how much of each movement
+        public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
+        public bool GunSide;
 
         static string Name(string game) => Path.Combine(game, "Bin", "botassist_view.txt");
 
@@ -178,6 +181,15 @@ namespace CsnzLauncher
                     case "crosshair_stretch": v.Stretch = Math.Max(0, Math.Min(200, n)); break;
                     case "crosshair_jump": v.Jump = Math.Max(0, Math.Min(200, n)); break;
                     case "crosshair_close": v.Close = Math.Max(0, Math.Min(2000, n)); break;
+                    case "gun_right": v.GunRight = Math.Max(-100, Math.Min(100, n)); break;
+                    case "gun_forward": v.GunForward = Math.Max(-100, Math.Min(100, n)); break;
+                    case "gun_up": v.GunUp = Math.Max(-100, Math.Min(100, n)); break;
+                    case "gun_fov": v.GunFov = Math.Max(54, Math.Min(120, n)); break;
+                    case "gun_walk": v.GunWalk = Math.Max(0, Math.Min(300, n)); break;
+                    case "gun_walk_style": v.GunSide = l[1].Trim() == "side"; break;
+                    case "camera_walk": v.CameraWalk = Math.Max(0, Math.Min(100, n)); break;
+                    case "gun_lag": v.GunLag = Math.Max(0, Math.Min(300, n)); break;
+                    case "gun_camera": v.GunCamera = Math.Max(0, Math.Min(200, n)); break;
                 }
             }
             v.On &= v.Code.Length > 0;
@@ -188,7 +200,9 @@ namespace CsnzLauncher
         {
             string file = Name(game), fresh = file + ".new";
             File.WriteAllText(fresh, "kick=" + Kick + "\r\nshake=" + Shake + "\r\ncrosshair=" + Code + "\r\ncrosshair_on=" + (On ? 1 : 0) + "\r\ncrosshair_moves=" + (Spread ? "spread" : "code") +
-                "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close + "\r\n", new UTF8Encoding(false));
+                "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
+                "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
+                "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera + "\r\n", new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else
@@ -314,10 +328,12 @@ namespace CsnzLauncher
         readonly TextBox code = new TextBox { Bounds = new Rectangle(16, 422, 330, 28), BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle };
         readonly Label said = new Label { Bounds = new Rectangle(16, 490, 330, 40), ForeColor = Theme.Muted, UseMnemonic = false };
         readonly Toggle on, bars, dot, tee, outlined;
-        readonly Slider length, thickness, gap, outline, red, green, blue, alpha, kick, shake, amount, stretch, jump, close;
+        readonly Slider length, thickness, gap, outline, red, green, blue, alpha, kick, shake, amount, stretch, jump, close, gunRight, gunForward, gunUp, gunFov, gunWalk, cameraWalk, gunLag, gunCamera;
+        readonly Toggle gunSide;
+        readonly GunPreview gun;
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(190, 8, 344, 28) };
-        readonly Panel[] pages = new Panel[3];
-        readonly FlatButton[] tabs = new FlatButton[3];
+        readonly Panel[] pages = new Panel[4];
+        readonly FlatButton[] tabs = new FlatButton[4];
         readonly Timer moves = new Timer { Interval = 15 };
         readonly CrosshairMoves movement = new CrosshairMoves();
         readonly FlatButton pick;
@@ -366,10 +382,10 @@ namespace CsnzLauncher
             void Note(string text, int y, int h) => page.Controls.Add(new Label { Text = Lang.T(text), ForeColor = Theme.Muted, Bounds = new Rectangle(0, y, 534, h), UseMnemonic = false });
 
             on = Switch("Use my own crosshair", new Rectangle(16, 16, 330, 28), v => file.On = v);
-            for (int n = 0; n < 3; n++)
+            for (int n = 0; n < 4; n++)
             {
                 int which = n;
-                tabs[n] = Button(new[] { "Shape", "Movement", "Camera" }[n], new Rectangle(370 + 180 * n, 14, 174, 32), () => Open(which));
+                tabs[n] = Button(new[] { "Shape", "Movement", "Camera", "Weapon" }[n], new Rectangle(370 + 135 * n, 14, 129, 32), () => Open(which));
                 pages[n] = new Panel { Bounds = new Rectangle(370, 58, 534, 536), BackColor = Theme.Panel, Visible = false };
             }
 
@@ -421,7 +437,27 @@ namespace CsnzLauncher
             Button("The game's (100%)", new Rectangle(178, 82, 170, 32), () => Camera(100));
             Button("Still (0%)", new Rectangle(356, 82, 178, 32), () => Camera(0));
             Note("The camera moves less, but the crosshair and the weapon in your hands move as always: the shots still go where the crosshair is. With a scope the camera moves as always.", 130, 80);
+
+            page = pages[3];
+            gunRight = Bar("To the right", 6, -10, 10, 0.1, 0, v => file.GunRight = (int)Math.Round(v * 10));
+            gunForward = Bar("Forward", 36, -10, 10, 0.1, 0, v => file.GunForward = (int)Math.Round(v * 10));
+            gunUp = Bar("Up", 66, -10, 10, 0.1, 0, v => file.GunUp = (int)Math.Round(v * 10));
+            gunFov = Bar("Field of view", 96, 54, 120, 1, 90, v => file.GunFov = (int)v, "\u00B0");
+            Button("The game's", new Rectangle(0, 136, 128, 32), () => Gun(0, 0, 0, 90));
+            Button("Bigger", new Rectangle(134, 136, 94, 32), () => Gun(0, 0, -5, 78));
+            Button("Smaller", new Rectangle(234, 136, 94, 32), () => Gun(0, 0, 0, 104));
+            Button("Aside", new Rectangle(334, 136, 94, 32), () => Gun(25, 0, -10, 84));
+            Button("Middle", new Rectangle(434, 136, 100, 32), () => Gun(-55, -10, -10, 90));
+            gunWalk = Bar("Moves when walking", 190, 0, 300, 5, 100, v => file.GunWalk = (int)v, "%");
+            gunSide = Switch("From side to side, instead of forward and back", new Rectangle(0, 222, 534, 28), v => file.GunSide = v);
+            gunLag = Bar("Falls behind when turning", 256, 0, 300, 5, 0, v => file.GunLag = (int)v, "%");
+            cameraWalk = Bar("The camera when walking", 286, 0, 100, 5, 100, v => file.CameraWalk = (int)v, "%");
+            gunCamera = Bar("The weapon's own camera", 316, 0, 200, 5, 100, v => file.GunCamera = (int)v, "%");
+            Note("The last one is for weapons whose animations move the camera: those of mods with a bone called \"camera\". Where the shots go never changes.", 354, 56);
+            Note("In the game's console too, as in CS:GO: viewmodel_fov, viewmodel_offset_x, _y and _z, viewmodel_presetpos 0 to 4, viewmodel_bob, viewmodel_bob_style, viewmodel_lag, viewmodel_camera and camera_bob.", 416, 78);
             page = this;
+            gun = new GunPreview(game, file) { Location = new Point(16, 54), Visible = false };
+            Controls.Add(gun);
 
             Controls.Add(new Label { Text = Lang.T("Its code (Counter-Strike's work too)"), ForeColor = Theme.Muted, Bounds = new Rectangle(16, 396, 330, 22), UseMnemonic = false, AutoEllipsis = true });
             code.AccessibleName = Lang.T("Its code (Counter-Strike's work too)");
@@ -454,18 +490,36 @@ namespace CsnzLauncher
                 tabs[n].Primary = n == which;
                 tabs[n].Invalidate();
             }
+            gun.Visible = which == 3;
+            preview.Visible = which != 3;
             preview.Moves = which == 1 ? movement : null;
             moves.Enabled = which == 1;
             preview.Invalidate();
         }
 
         // (for its picture: the movement at some moment of it)
+        public Bitmap GunSeen => gun.Visible && gun.Loaded ? gun.Seen() : null;
+        public bool GunReady => !gun.Visible || gun.Loaded;
         public void Pass(double seconds)
         {
+            if (gun.Visible)
+            {
+                gun.Stop(seconds);
+                return;
+            }
             moves.Stop();
             for (double t = 0; t < seconds; t += 0.005)
                 movement.Step(0.005, file, cross, preview.Lines);
             preview.Refresh();
+        }
+
+        void Gun(int right, int forward, int up, int fov)
+        {
+            file.GunRight = right;
+            file.GunForward = forward;
+            file.GunUp = up;
+            file.GunFov = fov;
+            Changed(true);
         }
 
         void Movement(int much, int longer, int jumps, int closes)
@@ -499,6 +553,15 @@ namespace CsnzLauncher
             stretch.Value = file.Stretch;
             jump.Value = file.Jump;
             close.Value = file.Close;
+            gunRight.Value = file.GunRight / 10.0;
+            gunForward.Value = file.GunForward / 10.0;
+            gunUp.Value = file.GunUp / 10.0;
+            gunFov.Value = file.GunFov;
+            gunWalk.Value = file.GunWalk;
+            gunSide.Checked = file.GunSide;
+            gunLag.Value = file.GunLag;
+            cameraWalk.Value = file.CameraWalk;
+            gunCamera.Value = file.GunCamera;
             kind.SelectedIndex = file.Spread ? 3 : cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;
             outline.Enabled = cross.Outlined;
             length.Enabled = gap.Enabled = tee.Enabled = bars.Checked;

@@ -99,7 +99,21 @@ def sign(files):
     print(f"signed {len(files)} files")
 
 
+def up_to_date():
+    """the lists made from everything else: made again, and committed if they changed (the zip takes them from HEAD)"""
+    texts = ROOT / "otro" / "gaz-gold" / "repo" / "Resource" / "cso_na_en.txt" # (the game's own, Nexon's: only where a release is made)
+    jobs = [(["gen_translation_texts.py"], "mod/translation/texts.txt")]
+    if texts.exists():
+        jobs.append((["gen_item_wiki.py", str(texts)], "docs/wiki"))
+    for script, made in jobs:
+        subprocess.run([sys.executable, "-X", "utf8", str(MOD / "tools" / script[0]), *script[1:]], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        git = lambda *a: subprocess.run(["git", "-C", str(ROOT), *a, "--", made], check=True, capture_output=True, text=True).stdout.strip()
+        if git("diff", "--numstat", "HEAD") or git("ls-files", "--others", "--exclude-standard"):
+            sys.exit(f"{made} was behind: it has just been made again. Commit it, and run this once more.")
+
+
 def main():
+    up_to_date()
     version = (MOD / "VERSION").read_text().strip()
     DIST.mkdir(exist_ok=True)
     # the Steam bridge (x86, .NET Framework 4.8)
