@@ -3,3 +3,6 @@ contact_links:
   - name: Questions and help on Discord
     url: https://discord.gg/fjxubwyhYv
     about: For questions, help installing or just to talk about the mod.
+  - name: How to make a plugin or a game mode
+    url: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/docs/plugins-tutorial.md
+    about: From nothing to a mode of your own in the "Other" section, step by step.

@@ -211,11 +211,14 @@ class Build:
         out, inc = self.out / "compiler", self.amxx / "plugins" / "include"
         plugins = self.out / "addons/amxmodx/plugins"
         plugins.mkdir(parents=True, exist_ok=True)
-        found = [*(self.amxx / "plugins").glob("*.sma"), *(HERE / "plugins").glob("*.sma")]
+        tries = self.out / "examples" # (the tutorial's: compiled only to know that they can be)
+        tries.mkdir(parents=True, exist_ok=True)
+        found = [*(self.amxx / "plugins").glob("*.sma"), *(HERE / "plugins").glob("*.sma"), *(HERE / "plugins" / "examples").glob("*.sma")]
 
         def one(sma):
-            code, text = self.run([out / "amxxpc.exe", sma, f"-i{inc}", f"-i{HERE / 'plugins' / 'include'}", f"-o{plugins / (sma.stem + '.amxx')}"], out)
-            return sma.name, code or not (plugins / (sma.stem + ".amxx")).exists(), text
+            to = (tries if sma.parent.name == "examples" else plugins) / (sma.stem + ".amxx")
+            code, text = self.run([out / "amxxpc.exe", sma, f"-i{inc}", f"-i{HERE / 'plugins' / 'include'}", f"-o{to}"], out)
+            return sma.name, code or not to.exists(), text
         ok = True
         for name, bad, text in self.pool.map(one, found):
             if bad:
@@ -245,8 +248,10 @@ class Build:
         shutil.copytree(self.amxx / "public" / "licenses", amx / "licenses", dirs_exist_ok=True)
         shutil.copyfile(self.meta.parent / "GPL.txt", self.out / "addons" / "metamod" / "GPL.txt")
         shutil.copytree(HERE / "addons", self.out / "addons", dirs_exist_ok=True)
-        # what the players get: without the compiler and the sources' headers
-        files = sorted(f for f in (self.out / "addons").rglob("*") if f.is_file() and "scripting" not in f.parts and "logs" not in f.parts
+        for f in [*(HERE / "plugins").glob("*.sma"), *(HERE / "plugins" / "examples").glob("*.sma")]: # (ours, to learn from)
+            shutil.copyfile(f, amx / "scripting" / f.name)
+        # what the players get, with the compiler, for whoever writes a plugin
+        files = sorted(f for f in (self.out / "addons").rglob("*") if f.is_file() and "logs" not in f.parts
                        and f.name not in ("csx_amxx.dll", "stats.ini", "miscstats.ini")) # (statistics: not adapted to this game)
         with zipfile.ZipFile(HERE / "amxx.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as z:
             for f in files: # (always the same bytes for the same files)

@@ -106,6 +106,81 @@ namespace CsnzLauncher
             log("Server plugins: AMX Mod X is ready (" + written + " files" + (kept > 0 ? ", " + kept + " of your own settings kept" : "") + ").");
         }
 
+        // ---- a plugin of the player's own: its text (.sma) turned into what the game loads (.amxx), in the plugins folder. The
+        // compiler is AMX Mod X's, in the same package; docs/plugins-tutorial.md is the tutorial
+        public const string Tutorial = "https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/docs/plugins-tutorial.md";
+        public static string SourceFolder(string game) => Path.Combine(Folder(game), "amxmodx", "scripting");
+        static string Configs(string game) => Path.Combine(Folder(game), "amxmodx", "configs");
+
+        // what the compiler says about it, line by line; "" when there is nothing wrong
+        public static bool Compile(string game, string sma, Logger log, out string says)
+        {
+            says = "";
+            Prepare(game, false, log);
+            var folder = SourceFolder(game);
+            var compiler = Path.Combine(folder, "amxxpc.exe");
+            if (!File.Exists(compiler))
+            {
+                says = "The compiler isn't in the game's folder: " + compiler;
+                return false;
+            }
+            Directory.CreateDirectory(PluginFolder(game));
+            string name = Path.GetFileNameWithoutExtension(sma), to = Path.Combine(PluginFolder(game), name + ".amxx"), made = Path.Combine(folder, name + ".amxx");
+            File.Delete(made);
+            // (beside its text, so that what it includes from its own folder is found)
+            var start = new ProcessStartInfo(compiler, "\"" + Path.GetFileName(sma) + "\" \"-i" + Path.Combine(folder, "include") + "\" \"-o" + made + "\"")
+            { WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(sma)), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+            string text;
+            using (var p = Process.Start(start))
+            {
+                p.ErrorDataReceived += (o, e) => { };
+                p.BeginErrorReadLine();
+                text = p.StandardOutput.ReadToEnd();
+                if (!p.WaitForExit(60000))
+                {
+                    p.Kill();
+                    says = "The compiler didn't end.";
+                    return false;
+                }
+            }
+            says = string.Join("\n", text.Split('\n').Select(l => l.Trim()).Where(l => l.Contains(" error ") || l.Contains(" warning ") || l.Contains("fatal "))
+                .Select(l => l.Replace(Path.GetFullPath(sma), Path.GetFileName(sma)).Replace(Path.GetFullPath(sma).Replace('\\', '/'), Path.GetFileName(sma))));
+            if (!File.Exists(made))
+            {
+                if (says.Length == 0)
+                    says = text.Trim();
+                return false;
+            }
+            if (File.Exists(to))
+                File.Delete(to);
+            File.Move(made, to);
+            log(string.Format("Server plugins: {0} compiled.", name + ".amxx"));
+            return true;
+        }
+
+        // the mode of the "Other" section it is, by the lines of configs\modes*.txt; null: none
+        public static string ModeOf(string game, string name)
+        {
+            if (Directory.Exists(Configs(game)))
+                foreach (var f in Directory.GetFiles(Configs(game), "modes*.txt"))
+                    foreach (var part in File.ReadAllLines(f).Where(l => !l.TrimStart().StartsWith(";")).Select(l => l.Split('|')))
+                        if (part.Length > 2 && part[0].Trim().Equals(name, StringComparison.OrdinalIgnoreCase))
+                            return part[2].Trim();
+            return null;
+        }
+
+        static string Inis(string game) => Path.Combine(Configs(game), "plugins.ini");
+        static string FirstWord(string line) => line.Split(';')[0].Trim().Split(' ', '\t')[0];
+        public static bool InEveryMatch(string game, string name) =>
+            File.Exists(Inis(game)) && File.ReadAllLines(Inis(game)).Any(l => FirstWord(l).Equals(name + ".amxx", StringComparison.OrdinalIgnoreCase));
+        public static void AddToEveryMatch(string game, string name)
+        {
+            if (InEveryMatch(game, name))
+                return;
+            var before = File.Exists(Inis(game)) ? File.ReadAllText(Inis(game)) : "";
+            File.WriteAllText(Inis(game), before + (before.Length == 0 || before.EndsWith("\n") ? "" : "\r\n") + name + ".amxx\r\n");
+        }
+
         public static void Open(string game)
         {
             Directory.CreateDirectory(PluginFolder(game));

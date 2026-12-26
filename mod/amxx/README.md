@@ -11,7 +11,7 @@ It's new: a plugin made for Counter-Strike 1.6 may work as it is, may need chang
 
 ## Add a plugin
 
-1. Copy its `.amxx` to `Bin\cstrike\addons\amxmodx\plugins` (launcher > More > **Open the plugins folder**).
+1. Copy its `.amxx` to `Bin\cstrike\addons\amxmodx\plugins` (launcher > More > **Open the plugins folder**). If you have its text (`.sma`), **Compile a plugin (.sma)...** does this and the next step.
 2. Add a line with its file name to `Bin\cstrike\addons\amxmodx\configs\plugins.ini`.
 3. Start the game from the launcher.
 
@@ -65,7 +65,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Retakes | Original, `de_*` | The bomb is already planted: hold the site, or take it back. |
 | Practice | Team Deathmatch | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. |
 | Surf | Team Deathmatch, `surf_*` | Down the ramps, holding the key of their side. |
-| Climb | Team Deathmatch, `kz_*` `bhop_*`... | Up to the end against the clock, with checkpoints of your own. |
+| Climb | Team Deathmatch, `kz_*` `bhop_*`... | Up to the end against the clock, with checkpoints of your own (also `/cp` and `/tp` in the chat, or `bind mouse4 climb_cp` and `bind mouse5 climb_tp`). |
 | Deathrun | Team Deathmatch, `deathrun_*` | One player has the traps, and everybody else has to run through them. |
 | Jailbreak | Team Deathmatch, `jail_*` `jb_*` | Guards, prisoners, a warden who gives orders, and rebels. |
 | Race | Team Deathmatch, `ka_*` `race_*` | From one end of the map to the other, on foot or in karts. |
@@ -100,7 +100,11 @@ A plugin that doesn't use the include file can do the same with cvars: `csnz_own
 
 ## Write a plugin
 
-Plugins are compiled with the compiler this folder builds (below): put the `.sma` in `plugins` and run `python -X utf8 build.py compiler scripts`. The include files are AMX Mod X's own.
+**[The tutorial](../../docs/plugins-tutorial.md)** goes from nothing to a plugin and a mode of your own, step by step, and says how to send us yours. The two it explains are in `plugins/examples`.
+
+The compiler comes with the mod: launcher > More > **Compile a plugin (.sma)...**, or `amxxpc.exe` in `addons\amxmodx\scripting`, with the include files (AMX Mod X's own, and ours) and the text of every mode next to it. For the ones in this repository, put the `.sma` in `plugins` and run `python -X utf8 build.py compiler scripts`.
+
+To review a plugin somebody sends: `python -X utf8 check_plugin.py <file.sma>` compiles it and lists what it does outside the match (files, the internet, the console, other people's settings).
 
 What is different from Counter-Strike 1.6:
 
@@ -109,7 +113,7 @@ What is different from Counter-Strike 1.6:
 | Weapon numbers (`CSW_`) | 1 to 30 | The old guns keep theirs (`CSW_AK47` is 28). The others go up to about 850: use `get_weaponid("weapon_...")` and `get_weaponname`. |
 | `pev->weapons` | A bit for each weapon | Doesn't exist. Use `user_has_weapon`, `get_user_weapons`. |
 | Models, sounds and sprites | Precache in `plugin_precache` | The same. A name asked for too late is left out and written in the console, instead of ending the match. |
-| `TeamInfo` message | `TERRORIST`, `CT` | `T`, `C`, `S`, `U`. The natives and `client_death` give the usual names. |
+| `TeamInfo` message | `TERRORIST`, `CT` | `T`, `C`, `S`, `U`. The natives give the usual names. |
 | `TextMsg` message | Kind, text | Kind, three bytes, text |
 | `DeathMsg` message | Killer, victim, headshot, weapon's name | Killer, victim, assistant, headshot, a byte, weapon's **number**, then more |
 | `CurWeapon` message | Bytes | Byte, short (weapon), short (magazine), then more |

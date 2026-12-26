@@ -1,0 +1,130 @@
+name: Send a plugin or a mode
+description: You've made an AMX Mod X plugin or a game mode, and you'd like it to come with the mod. We read it, compile it, play it, and tell you.
+title: "[Plugin] "
+labels: ["plugin"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## ⚠️ PLEASE READ FIRST: "fixes" posted in the comments can be malware
+
+        People with throwaway accounts answer new reports pretending to have the solution: *"I had the same problem, open PowerShell and paste this"*. **That command is malware**, made to steal your passwords and accounts. **It has already happened here: players have fallen for it.**
+
+        - **Never run a command that a comment tells you to paste** in PowerShell, cmd, Terminal or the *Run* window. Nobody from this project will ask you for that. Don't open files or links from strangers in the comments either.
+        - **Only these two accounts speak for this project:** [ElSerbe](https://github.com/ElSerbe) (GitHub shows *Owner* next to the name) and [ItsYuriil](https://github.com/ItsYuriil) (*Collaborator*).
+        - **How to check who is answering you:** click the name above the comment. It has to open exactly the same page as the links here, `https://github.com/ElSerbe` or `https://github.com/ItsYuriil`. If one letter is different, it's somebody else, whatever name or picture they use.
+        - **Already ran one?** Disconnect that PC from the internet, change your passwords from another device (your e-mail first, then Steam and Discord), and scan the PC or reinstall Windows.
+
+        Please stay safe on the internet.
+
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Please read first
+      options:
+        - label: "I acknowledge that I have read the warning above: comments that tell me to paste a command are malware, and only ElSerbe and ItsYuriil speak for this project."
+          required: true
+
+  - type: input
+    id: accept
+    attributes:
+      label: Write "I accept"
+      description: To show that you have read it. Your plugin can't be sent without this.
+      placeholder: I accept
+    validations:
+      required: true
+
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for sharing it! **[The tutorial](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/docs/plugins-tutorial.md)** says how to make one from nothing, how to try it and [what we look at](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/docs/plugins-tutorial.md#8-send-us-yours).
+
+        You have the idea but not the plugin? [The suggestions thread](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/314) is for that.
+
+  - type: input
+    id: name
+    attributes:
+      label: Its name
+      placeholder: Moon Pistols
+    validations:
+      required: true
+
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is it?
+      options:
+        - A game mode for the "Other" section
+        - A plugin for any match
+        - A plugin from Counter-Strike 1.6, changed to work here
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: What does it do?
+      description: The rules, as you'd tell them to somebody who has never played it. Its chat commands and settings too, if it has any. Pictures or a video help a lot.
+      placeholder: |
+        Low gravity and a USP for everybody. A headshot counts as two kills.
+
+        moon_gravity 0.4 - how much everything weighs
+    validations:
+      required: true
+
+  - type: textarea
+    id: source
+    attributes:
+      label: Its source code (.sma)
+      description: |
+        Paste it here, or put the `.sma` (and its include files) in a `.zip` and drag it into the box, or give the link to its repository. **Only the text of the plugin:** we compile it ourselves, so an `.amxx`, a `.dll` or an `.exe` isn't opened, and the submission is closed.
+      placeholder: |
+        ```pawn
+        #include <csnz_modes>
+        ...
+        ```
+    validations:
+      required: true
+
+  - type: input
+    id: base
+    attributes:
+      label: Where is it played?
+      description: For a mode, the line of your modes-....txt. For a plugin, the game modes it's for. And the maps, if it isn't for all of them.
+      placeholder: my_first_mode | 2 | Moon Pistols | Low gravity and a USP. A headshot counts as two kills. | 23
+
+  - type: input
+    id: author
+    attributes:
+      label: Who made it, and with what licence?
+      description: The name for the credits, and the original's author and link if it comes from another one. Plugins for AMX Mod X are under the GPL.
+      placeholder: Me (your name here), GPL 3
+    validations:
+      required: true
+
+  - type: textarea
+    id: tested
+    attributes:
+      label: How have you tried it?
+      description: The version of the mod, the maps, with how many AI players and people, and whether a match got to its end. Say what doesn't work yet too.
+      placeholder: 2.0.9, Team Deathmatch in dm_ae and dm_westwood with 10 AI players, two whole matches. The AI players don't jump more than usual.
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Other files
+      description: Models, sounds or maps of its own, where they come from, and whether they can be shared. Links are fine.
+
+  - type: checkboxes
+    id: agree
+    attributes:
+      label: Before you send it
+      options:
+        - label: It's mine, or its licence lets it be changed and shared, and I've said who made it.
+          required: true
+        - label: I know that you'll read it and compile it yourselves, that you may change parts of it to fit the mod, and that you may say no.
+          required: true
+        - label: It doesn't touch the settings of the people who join, files that aren't its own, or the internet. If it does, I've said why.
+          required: true
