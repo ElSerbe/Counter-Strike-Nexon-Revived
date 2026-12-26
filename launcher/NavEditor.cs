@@ -224,6 +224,8 @@ namespace CsnzLauncher
                 }
             foreach (var n in Mods.MapFiles(game).Keys)
                 names.Add(n);
+            foreach (var n in DownloadedMaps())
+                names.Add(n);
             var files = new Dictionary<string, List<object>>(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(NavDir))
                 foreach (var f in Directory.GetFiles(NavDir))
@@ -241,6 +243,23 @@ namespace CsnzLauncher
             foreach (var n in names)
                 maps.Add(new Dictionary<string, object> { { "name", n }, { "files", files.TryGetValue(n, out var l) ? l : new List<object>() } });
             return Answer.Json(new Dictionary<string, object> { { "maps", maps }, { "studio", StudioMaps() }, { "folder", NavDir } });
+        }
+
+        // ---- the maps in the archives the launcher downloads: Nexon's last ones and the lost ones. nartool doesn't open those
+        static readonly string[] Downloads = { "newcso", "lostcso" };
+
+        static List<string> DownloadedMaps()
+        {
+            var names = new List<string>();
+            foreach (var a in Downloads)
+                try
+                {
+                    var nar = Path.Combine(game, "Data", a + ".nar");
+                    if (File.Exists(nar))
+                        names.AddRange(Mods.NarNames(nar).Select(n => Regex.Match(n, "/maps/([A-Za-z0-9_\\-]{2,64})\\.bsp$", RegexOptions.IgnoreCase)).Where(m => m.Success).Select(m => m.Groups[1].Value));
+                }
+                catch (Exception ex) { log("The maps of " + a + ".nar can't be listed (" + ex.Message + ")."); }
+            return names;
         }
 
         // ---- Studio maps: the ones this PC's server keeps (made here, or fetched from other players)
@@ -331,6 +350,10 @@ namespace CsnzLauncher
                 var file = Path.ChangeExtension(bsp, own.Groups[2].Value);
                 return File.Exists(file) ? File.ReadAllBytes(file) : null;
             }
+            if (own.Success)
+                foreach (var a in Downloads)
+                    if (Mods.FromNar(Path.Combine(game, "Data", a + ".nar"), "/" + a + "/" + name) is byte[] there)
+                        return there;
             lock (extracting)
             {
                 var to = Path.Combine(Cache, name.Replace('/', Path.DirectorySeparatorChar));

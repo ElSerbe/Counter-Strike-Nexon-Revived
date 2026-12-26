@@ -29,7 +29,9 @@ namespace CsnzLauncher
             // the game's own characters that a mod changes for another model
             var others = files.Keys.Select(f => Regex.Match(f, @"^models/player/([^/]+)/\1\d*\.(mdl|seq)$")).Where(m => m.Success).Select(m => m.Groups[1].Value)
                 .Where(n => !all.Any(i => i.Player.Equals("models/player/" + n + "/" + n + ".mdl", StringComparison.OrdinalIgnoreCase))).Distinct().ToList();
-            if (all.Count == 0 && others.Count == 0)
+            // and those whose model in the inventory a mod changes
+            var shops = files.Keys.Select(f => Regex.Match(f, @"^(models/shop/s_player/.+-shop)\d*\.(mdl|seq)$")).Where(m => m.Success).Select(m => m.Groups[1].Value).Distinct().ToList();
+            if (all.Count == 0 && others.Count == 0 && shops.Count == 0)
                 return;
             var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             string Base(ItemInfo i) => rows[i.Base][2].ToLowerInvariant();
@@ -76,11 +78,11 @@ namespace CsnzLauncher
                         for (int k = 1; k <= 30; k++)
                             ask.Add(stem + k + ".seq");
                     }
-                foreach (var n in others)
+                foreach (var stem in others.Select(InMatch).Concat(others.Select(InShop)).Concat(shops))
                 {
-                    ask.Add(InMatch(n) + ".mdl");
+                    ask.Add(stem + ".mdl");
                     for (int k = 1; k <= 30; k++)
-                        ask.Add(InMatch(n) + k + ".seq");
+                        ask.Add(stem + k + ".seq");
                 }
                 StudioSamples.Extract(game, temp, ask.Where(n => Regex.IsMatch(n, @"^[ -~]{1,120}$")));
 
@@ -143,18 +145,32 @@ namespace CsnzLauncher
                         log("Mod " + i.Mod.Name + ": " + i.Id + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
                     }
                 }
-                foreach (var n in others)
+                // a mod that only changes how one of the game's characters looks in the match: the same in the inventory
+                foreach (var n in others.Where(n => files.ContainsKey(InMatch(n) + ".mdl") && !files.ContainsKey(InShop(n) + ".mdl")))
+                    try
+                    {
+                        if (Games(InShop(n) + ".mdl") is byte[] shop && Model(InMatch(n) + ".mdl") is byte[] body)
+                            Put(InShop(n) + ".mdl", new PlayerBody(body, Model(InMatch(n) + "T.mdl")).On(shop));
+                    }
+                    catch (Exception ex)
+                    {
+                        log("Mods: the inventory shows the game's " + n + ", not " + Path.GetFileName(InMatch(n) + ".mdl") + " (" + ex.Message + ").");
+                    }
+                foreach (var stem in others.Select(InMatch).Concat(shops))
                 {
-                    string stem = InMatch(n), who = files.Where(f => f.Key.StartsWith(stem, StringComparison.OrdinalIgnoreCase)).Select(f => Path.GetFileName(f.Key)).FirstOrDefault();
+                    string n = Path.GetFileName(stem), who = files.Where(f => f.Key.StartsWith(stem, StringComparison.OrdinalIgnoreCase)).Select(f => Path.GetFileName(f.Key)).FirstOrDefault();
                     try
                     {
                         byte[] body = Model(stem + ".mdl"), like = Games(stem + ".mdl");
                         var seqs = Seqs(stem, Games);
                         if (body == null || like == null || seqs.Count == 0)
                             continue;
-                        bool brings = files.Keys.Any(f => f.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && f.EndsWith(".seq", StringComparison.OrdinalIgnoreCase));
-                        if (brings ? PlayerBody.PoseNames(Seqs(stem, Read)).SequenceEqual(PlayerBody.PoseNames(seqs))
-                            : PlayerBody.SameBones(body, like)) // (the game's own .seq files fit it as they are)
+                        // Its own .seq files are good if they are this game's poses, in its order. But the game's, copied beside a model with
+                        // other bones, move the wrong ones (#330: its character in the inventory with the Giga Break)
+                        bool brings = files.Keys.Any(f => f.StartsWith(stem, StringComparison.OrdinalIgnoreCase) && f.EndsWith(".seq", StringComparison.OrdinalIgnoreCase)), same = PlayerBody.SameBones(body, like);
+                        var its = Seqs(stem, Read);
+                        if (brings ? PlayerBody.PoseNames(its).SequenceEqual(PlayerBody.PoseNames(seqs)) && (same || !its.Zip(seqs, (x, y) => x.SequenceEqual(y)).Any(x => x))
+                            : same) // (the game's own .seq files fit it as they are)
                             continue;
                         var made = PlayerBody.Poses(body, like, seqs);
                         Put(stem + ".mdl", body);

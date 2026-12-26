@@ -157,21 +157,8 @@ namespace CsnzLauncher
         {
             try
             {
-                var nar = Path.Combine(game, "Data", "newcso.nar");
-                if (!File.Exists(nar))
-                    return null;
-                var e = Mods.NarEntries(nar).FirstOrDefault(x => x.Name == "/newcso/newcso_tables/" + name);
-                if (e == null)
-                    return null;
-                var body = new byte[e.Size];
-                using (var f = File.OpenRead(nar))
-                {
-                    f.Position = e.At;
-                    for (int have = 0, n; have < body.Length; have += n)
-                        if ((n = f.Read(body, have, body.Length - have)) <= 0)
-                            return null;
-                }
-                return Encoding.GetEncoding(28591).GetString(body).TrimEnd('\0');
+                var body = Mods.FromNar(Path.Combine(game, "Data", "newcso.nar"), "/newcso/newcso_tables/" + name);
+                return body == null ? null : Encoding.GetEncoding(28591).GetString(body).TrimEnd('\0');
             }
             catch { return null; }
         }

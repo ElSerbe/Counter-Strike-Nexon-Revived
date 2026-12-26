@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 22; // raised when what Pack writes changes
+        const int PackVersion = 23; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -742,6 +742,23 @@ namespace CsnzLauncher
                 }
                 return r;
             }
+        }
+
+        // a file kept as it is in one of the archives the launcher downloads; null when it isn't there
+        internal static byte[] FromNar(string nar, string name)
+        {
+            var e = !File.Exists(nar) ? null : NarEntries(nar).FirstOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
+            if (e == null)
+                return null;
+            var body = new byte[e.Size];
+            using (var f = new FileStream(nar, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            {
+                f.Position = e.At;
+                for (int have = 0, n; have < body.Length; have += n)
+                    if ((n = f.Read(body, have, body.Length - have)) <= 0)
+                        return null;
+            }
+            return body;
         }
 
         static readonly uint[] CrcTable = Enumerable.Range(0, 256).Select(i =>
