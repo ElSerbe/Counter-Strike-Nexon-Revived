@@ -3,6 +3,9 @@
 // files as Steam's latest version). The launcher downloads its zip (12.9 GB, resumable: a stopped download goes on
 // from where it was), checks it against the MD5 archive.org lists for it, unpacks it into the chosen folder
 // (Bin and Data, like Steam's folder) and deletes the zip. The mod patches that folder exactly like a Steam copy.
+// When archive.org doesn't answer, the download goes on from the copy a player (NeBaldyara) keeps in Google Drive. It's the same
+// file (its name and its 12,897,139,152 bytes), and whatever comes from there passes the same MD5: a byte changed by anybody and it
+// isn't unpacked. The same goes for a zip the player already has (InstallZip).
 using System;
 using System.IO;
 using System.IO.Compression;
@@ -24,6 +27,9 @@ namespace CsnzLauncher
         const string KnownZip = "CSNZ 22.07.2026 – 02.32.54 UTC.zip";
         const long KnownSize = 12897139152;
         const string KnownMd5 = "96b85c1dff0ca5d62be674f8bd185bcf";
+        const string DriveFile = "1mfeFapQZu-FYCcezgC9wDn3t6CuPUa8R"; // (the same zip, 2026-12-26)
+        public static string DrivePageUrl => "https://drive.google.com/file/d/" + DriveFile + "/view";
+        static string DriveUrl => "https://drive.usercontent.google.com/download?export=download&confirm=t&id=" + DriveFile;
         public const long UnpackedSize = 13589447846; // Steam's size on disk for this build
         const string PartName = "csnz-archive.zip.part", ZipName = "csnz-archive.zip";
 
@@ -129,12 +135,40 @@ namespace CsnzLauncher
             return folder;
         }
 
+        // a zip the player already has (from their browser, the torrent, a friend): only the very same file is unpacked. It stays
+        // where it is
+        public static async Task<string> InstallZip(string file, string folder, ZipInfo zip, Progress progress, Logger log, CancellationToken cancel)
+        {
+            long size = new FileInfo(file).Length;
+            if (size != zip.Size)
+                throw new Exception($"That file isn't the game's zip: it has {size:N0} bytes, and the copy the launcher knows has {zip.Size:N0}. " +
+                                    "If your browser is still downloading it, wait until it ends.");
+            progress("Checking the zip", 0, zip.Size, 0);
+            log("Checking " + file + " against archive.org's MD5...");
+            var md5 = await Task.Run(() => Md5(file, zip.Size, progress, cancel, "Checking the zip"));
+            if (!md5.Equals(zip.Md5, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("That zip isn't the copy the launcher knows: something in it is different or damaged, so it wasn't unpacked.");
+            log("The zip is the same as archive.org's copy. Unpacking the game into " + folder + "...");
+            Directory.CreateDirectory(folder);
+            await Task.Run(() => Unpack(file, folder, progress, cancel));
+            if (!GameLocator.IsGame(folder))
+                throw new Exception("The archive was unpacked but has no Bin\\cstrike-online.exe.");
+            log("The game is installed in " + folder + ".");
+            return folder;
+        }
+
+        // what a source answered isn't the file (Google Drive's page when too many people have downloaded it today)
+        class NotTheFile : IOException { public NotTheFile(string what) : base(what) { } }
+
         static async Task Download(ZipInfo zip, string part, Progress progress, Logger log, CancellationToken cancel)
         {
-            var url = $"https://archive.org/download/{Item}/{Uri.EscapeDataString(zip.Name)}";
-            int failures = 0;
+            var archive = $"https://archive.org/download/{Item}/{Uri.EscapeDataString(zip.Name)}";
+            bool twoCopies = zip.Size == KnownSize && KnownMd5.Equals(zip.Md5, StringComparison.OrdinalIgnoreCase), drive = false;
+            int failures = 0, here = 0; // in a row: in all, and with this copy
             while (true)
             {
+                var url = drive ? DriveUrl : archive;
+                var from = drive ? "Google Drive" : "archive.org";
                 long have = File.Exists(part) ? new FileInfo(part).Length : 0;
                 if (have == zip.Size)
                     return;
@@ -143,7 +177,7 @@ namespace CsnzLauncher
                     File.Delete(part);
                     have = 0;
                 }
-                log(have > 0 ? $"Downloading from archive.org, going on from {have / 1048576} MB..." : "Downloading the game from archive.org...");
+                log(have > 0 ? $"Downloading from {from}, going on from {have / 1048576} MB..." : $"Downloading the game from {from}...");
                 try
                 {
                     using (var c = Client())
@@ -160,6 +194,9 @@ namespace CsnzLauncher
                             }
                             resp.EnsureSuccessStatusCode();
                             bool resumed = resp.StatusCode == System.Net.HttpStatusCode.PartialContent;
+                            var whole = resumed ? resp.Content.Headers.ContentRange?.Length : resp.Content.Headers.ContentLength;
+                            if (drive && whole != zip.Size)
+                                throw new NotTheFile("Google Drive doesn't give the file now: too many people have downloaded it today, or it isn't there any more");
                             if (!resumed)
                                 have = 0; // the server sent the whole file: start over
                             using (var src = await resp.Content.ReadAsStreamAsync())
@@ -183,7 +220,7 @@ namespace CsnzLauncher
                                             break;
                                         await dst.WriteAsync(buf, 0, n);
                                         have += n;
-                                        failures = 0;
+                                        failures = here = 0;
                                         if (clock.ElapsedMilliseconds >= 1000)
                                         {
                                             double now = (have - windowStart) / clock.Elapsed.TotalSeconds;
@@ -201,14 +238,21 @@ namespace CsnzLauncher
                 catch (Exception ex) when (!cancel.IsCancellationRequested && (ex is IOException || ex is HttpRequestException || ex is OperationCanceledException))
                 {
                     if (++failures > 30)
-                        throw new Exception("archive.org stopped answering (" + ex.Message + "). Press Download again later: it goes on from where it stopped.");
-                    log($"The connection dropped ({ex.Message}); trying again in 10 s...");
+                        throw new Exception(from + " stopped answering (" + ex.Message + "). Press Download again later: it goes on from where it stopped.");
+                    if (twoCopies && (++here >= 3 || ex is NotTheFile))
+                    {
+                        drive = !drive;
+                        here = 0;
+                        log($"{from}: {ex.Message}. Going on from the other copy, in {(drive ? "Google Drive" : "archive.org")} (the same file), in 10 s...");
+                    }
+                    else
+                        log($"The connection dropped ({ex.Message}); trying again in 10 s...");
                     await Task.Delay(10000, cancel);
                 }
             }
         }
 
-        static string Md5(string file, long total, Progress progress, CancellationToken cancel)
+        static string Md5(string file, long total, Progress progress, CancellationToken cancel, string stage = "Checking the download")
         {
             using (var md5 = MD5.Create())
             using (var f = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read, 1 << 20))
@@ -224,7 +268,7 @@ namespace CsnzLauncher
                     if (done - last > 64 << 20)
                     {
                         last = done;
-                        progress("Checking the download", done, total, 0);
+                        progress(stage, done, total, 0);
                     }
                 }
                 md5.TransformFinalBlock(buf, 0, 0);

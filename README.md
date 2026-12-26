@@ -59,8 +59,10 @@ Handy extras in the launcher:
 - **The game:** it finds it in Steam's libraries (app 273110). If it isn't installed, a window offers **Install with
   Steam**, or downloads the copy of the same Steam version kept on the Internet Archive
   ([csnz-1362486462562801379](https://archive.org/details/csnz-1362486462562801379)): 12.9 GB, resumable, checked
-  against archive.org's MD5, unpacked into the folder you choose (about 27 GB free needed while installing). The
-  repository doesn't host the game. A copy that isn't a Steam library install gets the Goldberg Steam Emulator's
+  against archive.org's MD5, unpacked into the folder you choose (about 27 GB free needed while installing). When
+  archive.org doesn't answer, the download goes on from a copy of the same file in Google Drive (thanks to NeBaldyara),
+  and **I have the zip...** installs the one you downloaded yourself, with your browser or the torrent: whatever it comes
+  from, it's unpacked only if its MD5 is that one. The repository doesn't host the game. A copy that isn't a Steam library install gets the Goldberg Steam Emulator's
   `steam_api.dll` in its `Bin` on Play, so it starts without the game on your Steam account (v0.2.5 from its
   author's GitLab, see `mod\tools\goldberg`, LGPL v3; Valve's is kept for online play).
   The same goes for a Steam library install when the Steam account that's open doesn't have the game: the launcher asks
@@ -296,6 +298,11 @@ the game's own bots' included, instead of first names. Save it with the rest as 
 `mod\server\CSNZ_Server\bin\Data\botnames.txt`, one a line: add yours there, updates keep the file.
 
 **Accessories** next to it, turned off, leaves the AI players without hats, wings and pets.
+
+**My AI players**: AI players of your own, with a fixed name, look and weapons, instead of random ones. In a room, open
+**AI settings**, choose an AI player (or add one), give it a name, character, weapons, skill and up to eight accessories, and
+press **Keep as mine**. **My AI players** lists the ones you've kept: put one in the room, change it, or let it come by
+itself to every room you create. They gain a level every second match they play with you.
 
 **Room templates**: the top of **Extra Settings** saves the room under a name, its options and its AI players with their
 weapons and skills, and puts it all back in another room. The map and the mode stay as they are; up to 20 templates.
