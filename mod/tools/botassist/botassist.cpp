@@ -3109,6 +3109,7 @@ struct MatchBot
     int team = 2, primary = 0, secondary = 0, melee = 0, character = 0, skill = -1;
     std::vector<int> allowPrimary, allowSecondary, allowMelee; // weapon filter: random weapons come from these
     std::vector<int> allowCharacter; // the filter's characters (both teams): a random character comes from them
+    std::vector<int> wear; // its accessories (items), none: the game's own at random (bot_costumes.inl)
     void* edict = nullptr; // the bot playing it
     bool fakePlayer = false; // Zombie Giant: played by a fake player who can be the giant (no bot), see ZgPlayer
     bool gone = false;       // a person took its place in this match: kicked, and not added again (KickForJoiners)
@@ -3117,6 +3118,7 @@ struct MatchBot
 static std::vector<MatchBot> g_matchBots;
 static CRITICAL_SECTION g_matchLock;
 static volatile LONG g_matchFetch = 0; // 0 idle, 1 fetching, 2 done
+static volatile bool g_matchWear = false; // one of them has accessories of its own (bot_costumes.inl)
 static bool g_matchKnown = false;      // the server answered: the room's list is the bot list of this match
 static int g_matchAdded[3];            // bots the game added in this match, by team
 static bool g_omWeapons;               // other_modes.inl: the plugin of the mode gives everybody their weapons
@@ -3329,6 +3331,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
         m.allowSecondary = JsonInts(obj, "allowSecondary");
         m.allowMelee = JsonInts(obj, "allowMelee");
         m.allowCharacter = JsonInts(obj, "allowCharacter");
+        m.wear = JsonInts(obj, "wear");
         // a filter whose slot is only "None" ([-1]): a bot with a random weapon there gets none. With weapons too, None
         // stays in the list as one more draw: with 4 weapons and None, about 1 bot in 5 gets none (a new draw each life)
         auto none = [](int& slot, std::vector<int>& allow) {
@@ -3346,6 +3349,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     }
     EnterCriticalSection(&g_matchLock);
     g_matchBots = bots;
+    g_matchWear = std::any_of(bots.begin(), bots.end(), [](const MatchBot& b) { return !b.wear.empty(); });
     g_matchKnown = json.find("\"bots\":[") != std::string::npos;
     LeaveCriticalSection(&g_matchLock);
     WbSetMatch(JsonInt(json, "weaponBalance", 0), JsonInt(json, "weaponBalanceMode", 0));

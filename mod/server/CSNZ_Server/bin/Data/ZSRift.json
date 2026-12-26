@@ -20,16 +20,16 @@
 	// true: every player starts with level 1 and clearing the highest level they have unlocked opens the next one;
 	// false: every level open
 	"UnlockByClearing": true,
-	// Rift Tickets for clearing the rift (every round, boss included): ClearTickets, plus TicketsPerLevel for every
-	// LevelsPerTicket levels above 1 (level 1: 3, level 3: 4, level 10: 7, level 20: 12); cut like the medals when
+	// Rift Tickets for clearing the rift (every round, boss included): ClearTickets at level 1, evenly up to MaxTickets
+	// at MaxDifficulty (levels 1 to 3: 2, 4 to 8: 3, 9 to 12: 4, 13 to 17: 5, 18 to 20: 6); cut like the medals when
 	// sv_cheats was on
-	"ClearTickets": 3,
-	"TicketsPerLevel": 1,
-	"LevelsPerTicket": 2,
+	"ClearTickets": 2,
+	"MaxTickets": 6,
 	// Rift Tickets from other modes, for every finished match (also cut when sv_cheats was on): Clear when it's won
-	// (the scenario cleared), Play when it isn't. Mode = GameModeList.csv id
+	// (the scenario cleared), Play when it isn't. Mode = GameModeList.csv id. In a mode with a difficulty, Clear is for
+	// level 1 and goes evenly up to ClearMax at level MaxLevel (Zombie Scenario: 2, 3, 3, 4, 5, 5, 6)
 	"ScenarioTickets": [
-		{ "Mode": 15, "Name": "Zombie Scenario", "Clear": 4, "Play": 1 },
+		{ "Mode": 15, "Name": "Zombie Scenario", "Clear": 2, "ClearMax": 6, "MaxLevel": 7, "Play": 1 },
 		{ "Mode": 17, "Name": "Human Scenario", "Clear": 4, "Play": 1 },
 		{ "Mode": 33, "Name": "Zombie Files", "Clear": 3, "Play": 1 },
 		{ "Mode": 28, "Name": "Zombie Shelter", "Clear": 5, "Play": 1 }

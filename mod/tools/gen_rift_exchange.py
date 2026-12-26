@@ -24,8 +24,8 @@ DATA = os.path.join(MOD, "server", "CSNZ_Server", "bin", "Data")
 OUT_JSON = os.path.join(DATA, "RiftExchange.json")
 WORK = os.path.join(os.environ.get("TEMP", HERE), "csnz_riftexchange")
 
-# Item.csv class -> (kind shown on the page, price in Rift Tickets). A clear gives 3 tickets at level 1, 12 at
-# level 10 and 22 at level 20 (Data/ZSRift.json), so an item takes about 2 to 5 clears at levels 10 to 20.
+# Item.csv class -> (kind shown on the page, price in Rift Tickets). A clear gives from 2 tickets at level 1 to
+# 6 at level 20 (Data/ZSRift.json), so an item takes about 6 to 12 clears at levels 10 to 20.
 KINDS = {
     "HeadCostume": ("Head", 45), "BackCostume": ("Back", 50), "PelvisCostume": ("Pelvis", 35),
     "ArmCostume": ("Arm", 30), "FaceCostume": ("Face", 30), "PetCostume": ("Pet", 60),

@@ -6,6 +6,7 @@ Writes web/bots/catalog.json and the icons it lacks into web/shop/icons/<itemID>
   melee: Item.csv category 11 (knives, axes...)
   equipment: Item.csv category 6 (grenades, launchers, Chainsaw...): for the room's weapon filters, AI players don't buy it
   characters: botassist_characters.txt (class items with their team)
+  wear: the accessories of the Rift Exchange (head, face, back, arm, pelvis), for AI players with a look of their own
 
 Usage: python export_bot_catalog.py
 """
@@ -30,6 +31,8 @@ NOT_FOR_LISTS = {"zhehand", "standalonehands", "standaloneknife", "vxlknife", "z
 # Dual UZI Blank closed the game in the zombie modes when it was fired (guarded since 2.0.0: gun_fixes.inl PropOrZero, to be
 # tried in game): the bots keep away from it, and no shop or box gives it
 PEOPLE_GUNS = {"monkeywpnset1": ("primary", 5), "monkeywpnset2": ("secondary", 1), "dualuziw": ("primary", 3)}
+# places for accessories, one of each at a time
+WEAR = ["Head", "Face", "Back", "Arm", "Pelvis"]
 # where the game's text and ItemNames.json have no name
 NAMES = {"heartbomb": "Heart Grenade", "fgrenade2": "Frag Grenade", "mooncake": "Mooncake Grenade", "cartfrag": "Dao Grenade", "pumpkin": "Pumpkin Grenade",
          "waterbomb": "Water Balloon Grenade", "huntgrenade": "Thunder Flash V"}
@@ -148,6 +151,15 @@ def main():
             row.setdefault("also", []).append(item_id)
     for rows in catalog.values():
         rows.sort(key=lambda r: (r["category"], r["name"].lower()))
+
+    # accessories: the Rift Exchange's list has them named and sorted out already (gen_rift_exchange.py)
+    rift = json.load(open(os.path.join(shop.SERVER_DATA, "RiftExchange.json"), encoding="utf-8"))["Items"]
+    catalog["wear"] = []
+    for it in sorted((x for x in rift if x["Kind"] in WEAR), key=lambda x: (WEAR.index(x["Kind"]), x["Name"].lower())):
+        row = {"id": it["ItemID"], "name": it["Name"], "category": it["Kind"]}
+        if os.path.exists(os.path.join(shop.ICON_DIR, f"{it['ItemID']}.png")):
+            row["icon"] = f"/shop/icons/{it['ItemID']}.png"
+        catalog["wear"].append(row)
 
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(catalog, open(OUT, "w", encoding="utf-8"), ensure_ascii=False, separators=(",", ":"))

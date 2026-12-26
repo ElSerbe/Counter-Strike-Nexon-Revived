@@ -250,7 +250,7 @@ def data(items=False):
                 yield from walk(x, key)
         elif isinstance(v, str) and (key.lower() in NAMES or key.startswith(("CSO_", "Cstrike_")) or key in ("Type", "Kind", "Tier") and WORDS.fullmatch(v)) and readable(v):
             yield v, True
-    kept = {p.name for p in DATA.glob("*.json")} - {"BingoState.json", "BotPresets.json", "ZSRiftState.json", "CustomItems.json", "CustomMaps.json", "NewMaps.json", "RoomDefaults.json", "RedeemCodes.json"}
+    kept = {p.name for p in DATA.glob("*.json")} - {"BingoState.json", "BotPresets.json", "ZSRiftState.json", "CustomItems.json", "CustomMaps.json", "NewMaps.json", "RoomDefaults.json", "SavedBots.json", "RedeemCodes.json"}
     for name in sorted(kept):
         if "State" in name or "Identity" in name or (name in ITEMS) != items:
             continue

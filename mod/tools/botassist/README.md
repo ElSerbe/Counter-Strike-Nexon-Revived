@@ -204,6 +204,12 @@ automatic ones join CT. No more kicks in co-op modes.
   [0x10b844fc]). The shop page gets `openView` from /api/state once and goes to /bots/.
 - Adding: team (CT/T, hidden in co-op modes), how many, the weapon filter of new bots, "Add" and "Fill room"
   (POST /api/roombots {action: add, count, team, preset} | {action: fill, ...}).
+- **My AI players** (persistent ones, idea by Kannibal, after Loner-Strike's "friends"; 2026-12-26): `/api/savedbots` GET, POST
+  {action: save (bot) | join (id) | auto (id, on) | delete (id)}, per account in CSNZ_Server's Data/SavedBots.json
+  (savedbots.cpp; at most 31, 8 accessories each; a level every second match, up to 250). Those with `auto` join the rooms
+  their owner makes, Quick Start's too, in the places of the random ones. Their accessories travel in /api/matchbots
+  (`wear`), and bot_costumes.inl puts them on when the game sends what a player wears, instead of the random ones. The
+  room's skill for all doesn't touch theirs. The accessories to choose from are in `catalog.json` (`wear`).
 - Weapon filters (`/api/botpresets`, per account in CSNZ_Server's Data/BotPresets.json): sets of allowed primary,
   secondary and melee weapons; "Counter-Strike classic" (primaries 7-24, pistols 1-6, knife 161), export/import
   as a `CSOBOT1:<base64 json>` code. A bot's filter goes to botassist in /api/matchbots (allowPrimary/Secondary/
@@ -782,7 +788,7 @@ round and they come back with nothing.
 botassist clears every round of the rift itself (see above), so it counts them: when the match's cleared rounds reach
 the round count of the rift (zombie round manager +0x290, the boss round included) it posts
 `/api/zsrift/clear {"difficulty", "rounds"}` to CSNZ_Server (tried 5 times, 3 s apart). The server pays everyone in
-the room Rift Tickets for the room's rift level, once per match (Data/ZSRift.json `ClearTickets`, `TicketsPerLevel`),
+the room Rift Tickets for the room's rift level, once per match (Data/ZSRift.json: `ClearTickets` at level 1, evenly up to `MaxTickets` at the last),
 spent at the Rift Exchange tab of the Missions page. Log line: "ZSRift: rift cleared at level N: told the server".
 
 ## Zombie Disaster Zone's monster strength per rift level
