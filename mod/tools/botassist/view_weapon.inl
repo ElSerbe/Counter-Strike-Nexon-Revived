@@ -256,7 +256,7 @@ struct VwNumber
 };
 static const VwNumber VW_NUMBERS[] = {
     { "viewmodel_offset_x", &VcSettings::gunRight, 1, -10, 10 }, { "viewmodel_offset_y", &VcSettings::gunForward, 1, -10, 10 }, { "viewmodel_offset_z", &VcSettings::gunUp, 1, -10, 10 },
-    { "viewmodel_fov", &VcSettings::gunFov, 1, 54, 120 },        { "viewmodel_bob", &VcSettings::gunWalk, 100, 0, 300 },        { "viewmodel_lag", &VcSettings::gunLag, 100, 0, 300 },
+    { "viewmodel_fov", &VcSettings::gunFov, 1, 54, 150 },        { "viewmodel_bob", &VcSettings::gunWalk, 100, 0, 300 },        { "viewmodel_lag", &VcSettings::gunLag, 100, 0, 300 },
     { "viewmodel_camera", &VcSettings::gunCamera, 100, 0, 200 }, { "camera_bob", &VcSettings::cameraWalk, 100, 0, 100 },
 };
 static void VwCommand()

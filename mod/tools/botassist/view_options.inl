@@ -109,7 +109,7 @@ static void VcReadFile()
         else if (!strcmp(line, "gun_up"))
             s.gunUp = (std::max)(-100, (std::min)(100, atoi(v))) / 10.0f;
         else if (!strcmp(line, "gun_fov"))
-            s.gunFov = (float)(std::max)(54, (std::min)(120, atoi(v)));
+            s.gunFov = (float)(std::max)(54, (std::min)(150, atoi(v)));
         else if (!strcmp(line, "gun_walk"))
             s.gunWalk = (std::max)(0, (std::min)(300, atoi(v))) / 100.0f;
         else if (!strcmp(line, "gun_walk_style"))

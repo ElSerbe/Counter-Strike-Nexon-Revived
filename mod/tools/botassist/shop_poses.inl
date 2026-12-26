@@ -2,7 +2,8 @@
 // shop_weapon_animation*.csv, one for each kind of body, read once) that doesn't have Nexon's last guns nor the mods'. Without a row
 // the character was left as it held the gun before (0x10613340): an AK by the M249's handle, a machine gun as a shotgun. Now such a
 // gun is held as another with its same in-game number (the one it's made from), or as the ordinary one of its kind. (Pistols have
-// no row either, and need none: they're drawn in their holster.)
+// no row either, and need none: they're drawn in their holster.) The special weapons (6) go only by their number: the Demonic Viper
+// is held as the Frost Viper it's made from, and those of no other's number are left as the game has them.
 static const DWORD GAMEUI_POSE = 0x10612040, GAMEUI_GAME = 0x10b844c8;
 typedef void*(__cdecl* ShopPoseFn)(int character, int item);
 static ShopPoseFn g_shopPose;
@@ -27,7 +28,7 @@ static void* __cdecl HookedShopPose(int character, int item)
 {
     void* row = g_shopPose(character, item);
     int weapon, category;
-    if (row || item <= 0 || !ShopItem(item, weapon, category) || category < 2 || category > 5)
+    if (row || item <= 0 || !ShopItem(item, weapon, category) || category < 2 || category > 6)
         return row;
     static std::map<int, int> like; // the first item of each in-game number that has a row
     if (like.empty())
@@ -38,7 +39,7 @@ static void* __cdecl HookedShopPose(int character, int item)
     if (same != like.end())
         row = g_shopPose(character, same->second);
     static const int usual[] = { 0, 0, 7, 10, 21, 14 }; // a shotgun, a submachine gun, a rifle, a machine gun
-    return row ? row : g_shopPose(character, usual[category]);
+    return row || category > 5 ? row : g_shopPose(character, usual[category]);
 }
 
 static void HookShopPoses(HMODULE gameUi)

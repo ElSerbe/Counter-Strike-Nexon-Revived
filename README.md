@@ -208,9 +208,24 @@ The **Weapon** page of that window moves it, as CS:GO and CS2 do: to the side, f
 moves when you walk (forward and back, or from side to side) and how much it falls behind when you turn. The preview is the
 game's own weapon, walking and looking around. Where the shots go never changes.
 
-In the game's console: `viewmodel_fov` (54 to 120, the game's is 90), `viewmodel_offset_x`, `viewmodel_offset_y` and
+In the game's console: `viewmodel_fov` (54 to 150, the game's is 90), `viewmodel_offset_x`, `viewmodel_offset_y` and
 `viewmodel_offset_z` (-10 to 10), `viewmodel_presetpos` (0 to 4), `viewmodel_bob`, `viewmodel_bob_style`, `viewmodel_lag`,
 `viewmodel_camera` and `camera_bob`.
+
+### Tracers, your own legs and kill combos
+
+The **Effects** page of the same window. All of it is only on your screen, and works in anybody's match:
+
+- **Bullet tracers**: a line of light behind the bullets of every weapon, not only of those that have it in the game. Every
+  bullet, or one of every two, three or five.
+- **See my own legs when I look down**: they stand, walk, run, crouch and jump as you do.
+- **Kill combos**: "3 COMBO!" over whoever falls, for kills with less than five seconds between them, and a sign for head shots,
+  the knife and grenades. Yours, or everybody's.
+
+In the game's console: `cl_tracers`, `cl_feet` and `cl_combos`.
+
+**Bodies that burst** is an option of the room: Extra Settings > Blood > **Bodies burst**, with explosions and very strong hits, or
+always. Everybody in the room sees it, and it works with zombies and monsters too.
 
 ### Translate what the mod adds
 
