@@ -7595,6 +7595,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "dice.inl" // the room options for the dice and the events of the room
 #include "movement.inl" // the room options for a parachute and jumps in a row
 #include "gore.inl" // the room option of more blood
+#include "bot_seats.inl" // the AI players of a full room all stay
 static std::map<std::string, std::wstring>* ParseTexts(const std::string& json);
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 static DWORD VcDelta(HMODULE m);
@@ -7911,6 +7912,7 @@ static void HookedStartFrame()
         SafeDcFrame(); // dice.inl: the rooms with dice or events
         SafeMovementFrame(); // movement.inl: the rooms with parachutes or jumps in a row
         SafeGoreFrame(); // gore.inl: the rooms with more blood
+        BotSeatsFrame(); // bot_seats.inl
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons

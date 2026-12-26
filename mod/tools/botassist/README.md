@@ -1706,6 +1706,19 @@ size of the group, so once an earlier bot was infected the next one to join walk
 A bot that turns zombie frees its spot at once: its old spot counted for the group till its next life as a human, so
 a new round's groups and places started from the last round's.
 
+## The AI players of a full room all stay (bot_seats.inl)
+
+The game's bot manager (mp 0x113090d0) keeps half of the room's places for each team and kicks the bots of a team that has more. In the
+zombie modes everybody starts on one side, so half of a full room left as the match began (#348: 15 of 31 stayed). The room's list says how
+many there are, so in a room of the server that check kicks nobody.
+
+## The mods' characters in Class Awakening (mod_characters.inl)
+
+The game put together the traits of the soldier under a mod's character, and the character's own `ability` went over everything: the active
+skill picked in Class Awakening did nothing (#349). Now the game's traits keeper (hw 0x01fd7fe0) is asked for the character's own item, both on
+the client and at each spawn on the server, and the ability picked there wins over the one of mod.json. The window's levels and first skill are
+the character's own (CSNZ_Server, classmodmanager.cpp; the launcher writes `abilities` in CustomItems.json).
+
 ## Zombie Union (modes 11, 13) with room bots
 
 `modes/zombie_union.inl`. Both teams have humans and zombies; the enemy is the other team.
