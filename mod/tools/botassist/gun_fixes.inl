@@ -795,6 +795,7 @@ static void FixBuyMenuPrices() // Watcher thread, every 0.5 s
 }
 
 static int g_dealWeapon = 0, g_dealPrice = 0; // a mod's gun is being bought (MiBuy): its in-game number and its own price
+static int g_dealItem = 0;                    // and its item (item_prices.inl: Zombie Disaster Zone's price by its grade)
 
 static int __fastcall HookedItemPrice(void* rules, void* edx, void* player, int id)
 {

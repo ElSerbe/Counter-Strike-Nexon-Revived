@@ -1708,6 +1708,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
 // A weapon nobody marked is the game's own. But for a primary weapon that comes with the spawn when the last one bought was a mod's
 // (player +0x1c1c): a mode that gives it back by its class.
 static std::string MiGunOf(int item);
+static std::string MiKeptGun(int i, int slot);
 static void CgLookAt(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -1721,7 +1722,11 @@ static void CgLookAt(void* e, int i, unsigned char* p)
         return;
     std::string id;
     if (Now() - s.aliveAt < 2)
+    {
         id = MiGunOf(*(int*)(p + 0x1c1c));
+        if (id.empty())
+            id = MiKeptGun(i, 1); // (the co-op modes: that isn't theirs, #353)
+    }
     int d = id.empty() ? -1 : CgFind(id);
     bool back = d >= 0 && g_cgDefs[d].base.ready && CgIsCarrier(w, g_cgDefs[d].carrier);
     CgMark(w, back ? id : "");

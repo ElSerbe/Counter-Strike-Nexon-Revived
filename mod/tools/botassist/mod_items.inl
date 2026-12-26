@@ -215,6 +215,83 @@ static void MiHeldBack(void* e, unsigned char* w) // not sold: it stays
     n = (std::max)(n, 1);
 }
 
+// ---- after a death in the co-op modes
+// Those modes hand a dead player's weapons back when they're up again, by their in-game number: a mod's gun came back as the weapon
+// it rides on, a plain K1A for a K1A Deimos (#353). So what each person carries of the mods' is remembered, a slot at a time, and what
+// comes back in the first moments of a life is that again (the primary weapon: CgLookAt, custom_guns.inl, which looks first).
+struct MiKept
+{
+    std::string name, gun[5]; // the player's, and the mods' guns in slots 1 to 4
+    int level = -1;
+};
+static MiKept g_miKept[65];
+
+static void MiForget(int i, int carrier) // the game's own was bought instead
+{
+    if (i > 0 && i < 65 && g_cgCarriers[carrier].slot > 0 && g_cgCarriers[carrier].slot < 5)
+        g_miKept[i].gun[g_cgCarriers[carrier].slot].clear();
+}
+
+// the mods' gun they had in that slot before they died; "": none
+static std::string MiKeptGun(int i, int slot)
+{
+    if (i < 1 || i > 64 || !CoopMode() || g_miKept[i].level != g_nav.level || g_miKept[i].name != g_cgPlayers[i].name)
+        return "";
+    return g_miKept[i].gun[slot];
+}
+
+static void MiKeepFrame()
+{
+    static float next = 0;
+    static int level = -1;
+    if (!g_pGlobals || !*g_pGlobals || !CgOn() || !CwMapIsCurrent())
+        return;
+    float now = Now();
+    if (level == g_nav.level && now < next)
+        return;
+    level = g_nav.level;
+    next = now + 0.1f;
+    if (!CoopMode())
+        return;
+    for (int i = 1; i < 65; i++)
+    {
+        void* e = CgPerson(i);
+        const char* name = e ? String(F<int>(Vars(e), EV_NETNAME)) : nullptr;
+        unsigned char* pl = name && *name ? (unsigned char*)PrivateOf(e) : nullptr;
+        const CgPlayer& s = g_cgPlayers[i];
+        if (!pl || !Readable(pl, 0x2170) || !s.alive || !Alive(e))
+            continue;
+        MiKept& k = g_miKept[i];
+        if (k.level != level || k.name != name)
+        {
+            k = MiKept();
+            k.level = level, k.name = name;
+        }
+        bool fresh = now < s.aliveAt + 2.0f;
+        for (int slot = 1; slot < 5; slot++)
+        {
+            std::string has;
+            unsigned char* w = ItemHandle(pl + PLAYER_ITEMS + 16 * slot);
+            for (int n = 0; w && n < 16 && has.empty(); n++, w = ItemHandle(w + ITEM_NEXT))
+            {
+                int d = CgDefOf(i, w), was = d < 0 && fresh && !k.gun[slot].empty() && !CgTagOf(CgEdict(w)) ? CgFind(k.gun[slot]) : -1;
+                if (was >= 0 && g_cgDefs[was].base.ready && CgIsCarrier(w, g_cgDefs[was].carrier))
+                {
+                    CgMark(w, g_cgDefs[was].base.id);
+                    d = was;
+                    static int logs = 0;
+                    if (logs++ < 40)
+                        Log("mod items: '%s' has their %s back (the game gave a %s)", name, g_cgDefs[was].base.id.c_str(), g_cgCarriers[g_cgDefs[was].carrier].cls);
+                }
+                if (d >= 0)
+                    has = g_cgDefs[d].base.id;
+            }
+            if (!fresh || !has.empty())
+                k.gun[slot] = has;
+        }
+    }
+}
+
 static void MiBefore(void* player, const char* cmd, MiDeal& t)
 {
     if (!MiAny() && !CgOn())
@@ -255,6 +332,8 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
             unsigned char* had = g_cgCarriers[k].slot < 3 ? CgHeld(e, k) : nullptr;
             if (had && CgDefOf(i, had) >= 0 && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon && !CgSwap(e, k, weapon))
                 t.done = true; // (the mod's gun stays)
+            else if (g_cgCarriers[k].slot < 5 && !g_miKept[i].gun[g_cgCarriers[k].slot].empty() && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon)
+                MiForget(i, k);
         }
         if (category == 6 && weapon == 2003)
             t.plain = MiEmptyHeld(e, i, CgCarrierOf("hegrenade"));
@@ -396,12 +475,13 @@ static void MiTell(void* player, const char* cmd, int r)
 static int MiBuyIt(void* player, const char* cmd);
 static int MiBuy(void* player, const char* cmd)
 {
-    int item = cmd ? GradeItemOf(cmd) : 0, category = 0, was[2] = { g_dealWeapon, g_dealPrice };
+    int item = cmd ? GradeItemOf(cmd) : 0, category = 0, was[3] = { g_dealWeapon, g_dealPrice, g_dealItem };
     g_dealPrice = g_cgWant >= 0 && g_cgWant < (int)g_cgDefs.size() ? g_cgDefs[g_cgWant].price : MiPriceOf(item);
-    if (g_dealPrice > 0 && !MiGameItem(item, g_dealWeapon, category))
-        g_dealPrice = 0;
+    g_dealItem = item > 0 && MiFind(item) ? item : 0;
+    if ((g_dealPrice > 0 || g_dealItem) && !MiGameItem(item, g_dealWeapon, category))
+        g_dealPrice = g_dealItem = 0;
     int r = MiBuyIt(player, cmd);
-    g_dealWeapon = was[0], g_dealPrice = was[1];
+    g_dealWeapon = was[0], g_dealPrice = was[1], g_dealItem = was[2];
     return r;
 }
 
@@ -825,6 +905,7 @@ static void SafeMiFrame()
 {
     __try
     {
+        MiKeepFrame();
         MiFrame();
     }
     __except (EXCEPTION_EXECUTE_HANDLER)

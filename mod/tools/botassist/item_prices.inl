@@ -53,6 +53,63 @@ static int __fastcall HookedIpPrice(void* mgr, void* edx, int weapon)
     return own > 0 ? own : price;
 }
 
+// ---- Zombie Disaster Zone (mode 59)
+// There a weapon costs what its grade says, from $100 to $50,000, and the game asks for the grade by the in-game number: a mod's
+// gun cost what the weapon it rides on does (#353: Eclipse Shifter and K1A Deimos $100, not $50,000 and $20,000). The host's
+// price is mp.dll 0x10762fe0, the one the menu shows client.dll 0x0291abf0; the one that greys what can't be paid goes by the
+// item already.
+static const DWORD MP_ZDZ_PRICE = 0x10762fe0, IP_SHOWN_PRICE = 0x0291abf0, IP_CLIENT_RULES = 0x03a83be8;
+typedef int(__fastcall* ZdzPriceFn)(void* rules, void* edx, void* player, int weapon);
+typedef int(__cdecl* IpShownFn)(int weapon);
+static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original); // view_options.inl
+static ZdzPriceFn g_zdzPrice;
+static IpShownFn g_ipShown;
+
+static int ZdzPriceOf(int item, int weapon) // 0: not one of the mods'
+{
+    HMODULE hw = GetModuleHandleA("hw.dll");
+    if (item <= 0 || !hw || !g_ipFind || !MiFind(item))
+        return 0;
+    void* it = g_ipFind((void*)((DWORD)hw - HW_BASE + 0x03f24638), nullptr, item);
+    typedef int(__fastcall * NumFn)(void*, void*);
+    if (!it || (*(NumFn*)(*(char**)it + 0x30))(it, nullptr) != weapon)
+        return 0;
+    static const int cost[] = { 100, 100, 300, 1000, 5000, 10000, 50000, 0, 20000 }; // by the item's grade
+    int grade = (*(NumFn*)(*(char**)it + 0xb4))(it, nullptr);
+    return grade >= 0 && grade < 9 ? cost[grade] : 0;
+}
+
+static int __fastcall HookedZdzPrice(void* rules, void* edx, void* player, int weapon)
+{
+    int price = g_zdzPrice(rules, edx, player, weapon);
+    int own = price > 0 && g_dealItem > 0 && weapon == g_dealWeapon ? ZdzPriceOf(g_dealItem, weapon) : 0;
+    static int logs = 0;
+    if (own > 0 && own != price && logs++ < 20)
+        Log("prices: item %d costs $%d here, by its grade (the weapon it's on: $%d)", g_dealItem, own, price);
+    return own > 0 ? own : price;
+}
+
+static int __cdecl HookedIpShown(int weapon)
+{
+    int price = g_ipShown(weapon), item = g_ipLast;
+    if (item <= 0 || !MiFind(item))
+        return price;
+    typedef void*(__cdecl * GetFn)();
+    typedef int(__fastcall * NumFn)(void*, void*);
+    void* rules = (*(GetFn*)(IP_CLIENT_RULES - IP_CLIENT_BASE + g_ipClient))();
+    if (!rules || (*(NumFn*)(*(char**)rules + 0x188))(rules, nullptr) != 59)
+        return price;
+    int own = ZdzPriceOf(item, weapon);
+    return own > 0 ? own : price;
+}
+
+static void ZdzFixPrice() // mp.dll loaded
+{
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x53, 0x56, 0x57, 0x8b, 0xf9 };
+    if (!g_zdzPrice)
+        g_zdzPrice = (ZdzPriceFn)DetourChecked(MP_ZDZ_PRICE, code, sizeof(code), (void*)HookedZdzPrice, "Zombie Disaster Zone's prices");
+}
+
 static void IpHookMenu() // Watcher thread
 {
     static bool done = false;
@@ -79,5 +136,7 @@ static void IpHookMenu() // Watcher thread
     VirtualProtect(price, 4, PAGE_READWRITE, &old);
     *price = (void*)HookedIpPrice;
     VirtualProtect(price, 4, old, &old);
-    Log("item prices: the buy menu shows the mods' own");
+    static const unsigned char shown[] = { 0x55, 0x8b, 0xec, 0x56, 0xff, 0x15 }; // (then the address of what it calls)
+    bool zone = VcHook(IP_SHOWN_PRICE - IP_CLIENT_BASE + g_ipClient, shown, sizeof(shown), 10, (void*)HookedIpShown, (void**)&g_ipShown);
+    Log("item prices: the buy menu shows the mods' own%s", zone ? "" : " (but not in Zombie Disaster Zone)");
 }

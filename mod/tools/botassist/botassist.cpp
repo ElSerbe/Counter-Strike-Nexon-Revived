@@ -6727,6 +6727,7 @@ static bool HwGameThread();
 #include "vfx_guard.inl"  // whether the map is drawn with the game's VFX, for the crashes inside a graphics driver
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
+static void ZdzFixPrice(); // item_prices.inl
 #include "grenade_fixes.inl"
 #include "new_characters.inl" // Nexon's last characters in the game's list of classes
 #include "new_sprays.inl"     // and their sprays
@@ -6843,6 +6844,7 @@ static void HookBotManager(DWORD delta)
     FixKraken(delta);
     FixElectronVII(delta);
     FixGunPrices();
+    ZdzFixPrice(); // item_prices.inl
     PartInstallHooks(); // weapon_parts.inl: weapon parts weaker on better weapons
     FixGrenades();
     FixStudioGuns();
