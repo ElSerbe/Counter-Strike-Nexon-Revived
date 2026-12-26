@@ -15,7 +15,11 @@ static GibKind g_gibKinds[] = {
     { "models/fleshgibs.mdl", 5, 3, 0 }, { "models/gib_b_gib.mdl", 3, 1, 0 }, { "models/gib_b_bone.mdl", 2, 1, 0 },
     { "models/gib_legbone.mdl", 2, 1, 0 }, { "models/gib_lung.mdl", 1, 0, 0 }, { "models/gib_skull.mdl", 1, 0, 0 },
 };
-static const DWORD GIB_CORPSE = 0x114d5a60;
+// A scenario's monster: once dead its next think is CMonster::Free (0x1135ae10), which hides it and takes it off the count of living
+// ones, but only if it isn't hidden yet. Hiding it ourselves left it counted for ever, and at the limit (39 with nine players) the waves
+// stopped sending anybody (2.1.0; No Way Out, 2026-12-26). So the game does it: its Free, now instead of a few seconds later.
+static const DWORD GIB_CORPSE = 0x114d5a60, GIB_FREE = 0x1135ae10;
+static const int GIB_THINK = 0x4c, GIB_NEXTTHINK = 0x114, GIB_RENDERMODE = 0x160, GIB_RENDERAMT = 0x164;
 static const int GIB_EFFECTS = 0x128, GIB_NODRAW = 0x80, GIB_BLAST = 0x40 | 0x1000000;
 
 struct GibHit // the last ones of each
@@ -29,6 +33,9 @@ struct GibHit // the last ones of each
 struct GibBody // the ones hidden
 {
     void *edict = nullptr, *priv = nullptr;
+    bool person = true;
+    int mode = 0;
+    float amount = 0;
 };
 struct GibStain
 {
@@ -146,6 +153,30 @@ static void GibThrow(V3 at, V3 dir, const GibKind& k, int count)
     g_MessageEnd();
 }
 
+static void GibHide(void* e, bool person)
+{
+    unsigned char *v = Vars(e), *p = (unsigned char*)PrivateOf(e);
+    GibBody b;
+    b.edict = e;
+    b.priv = p;
+    b.person = person;
+    if (person)
+        F<int>(v, GIB_EFFECTS) |= GIB_NODRAW;
+    else if (p && *(DWORD*)(p + GIB_THINK) == GIB_FREE + g_mpDelta)
+    {
+        F<float>(v, GIB_NEXTTHINK) = Now();
+        return;
+    }
+    else // another kind of monster: seen through, its own end left alone
+    {
+        b.mode = F<int>(v, GIB_RENDERMODE);
+        b.amount = F<float>(v, GIB_RENDERAMT);
+        F<int>(v, GIB_RENDERMODE) = 2; // kRenderTransTexture
+        F<float>(v, GIB_RENDERAMT) = 0;
+    }
+    g_gibBodies.push_back(b);
+}
+
 // the most pieces at once: a grenade among thirty zombies would fill what the client can draw
 static float g_gibRoom = 90;
 static bool GibExplode(void* e, V3 dir, bool person)
@@ -165,8 +196,7 @@ static bool GibExplode(void* e, V3 dir, bool person)
     GrSplash(at + V3{ SgRand(-10, 10), SgRand(-10, 10), 16 }, 12);
     GrStain(e, at, { 0, 0, -1 }, 120, true);
     g_gibStains.push_back({ e, at, GetTickCount() | 1, person ? 7 : 3 });
-    F<int>(Vars(e), GIB_EFFECTS) |= GIB_NODRAW;
-    g_gibBodies.push_back({ e, PrivateOf(e) });
+    GibHide(e, person);
     static int told = 0;
     if (told++ < 5)
         Log("gibs: %s bursts into %d pieces", person ? "a player" : ClassName(e), count);
@@ -195,8 +225,13 @@ static void GibsFrame()
     {
         GibBody& b = g_gibBodies[k];
         bool same = !*(int*)b.edict && PrivateOf(b.edict) == b.priv, back = same && Alive(b.edict);
-        if (back)
+        if (back && b.person)
             F<int>(Vars(b.edict), GIB_EFFECTS) &= ~GIB_NODRAW;
+        else if (back)
+        {
+            F<int>(Vars(b.edict), GIB_RENDERMODE) = b.mode;
+            F<float>(Vars(b.edict), GIB_RENDERAMT) = b.amount;
+        }
         if (same && !back)
         {
             k++;
