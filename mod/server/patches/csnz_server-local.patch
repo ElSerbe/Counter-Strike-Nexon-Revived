@@ -7337,12 +7337,12 @@ index 0000000..4fa96b4
 +}
 diff --git a/src/manager/friendnet.cpp b/src/manager/friendnet.cpp
 new file mode 100644
-index 0000000..cbad6e8
+index 0000000..b202dea
 --- /dev/null
 +++ b/src/manager/friendnet.cpp
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,706 @@
 +// Offline build: friends and blocked players (friendnet.h has the overview).
-+// Data/Friends.json: {"friends": [{pc, name, at}], "in": [...], "out": [...], "recent": [...], "blocked": {pc: name}}
++// Data/Friends.json: {"friends": [{pc, name, at, key}], "in": [...], "out": [...], "recent": [...], "blocked": {pc: name}, "gone": {pc: time}, "myName"}
 +#include "friendnet.h"
 +#include "familynet.h"
 +#include "channelmanager.h"
@@ -7359,6 +7359,7 @@ index 0000000..cbad6e8
 +#include <fstream>
 +#include <map>
 +#include <mutex>
++#include <random>
 +#include <set>
 +#include <vector>
 +
@@ -7370,18 +7371,26 @@ index 0000000..cbad6e8
 +	const char* kFile = "Data/Friends.json";
 +	const size_t kFriends = 200, kRequests = 50, kRecent = 30, kFound = 20;
 +	const int kRequestDays = 30, kOnlineNotice = 600;
++	const int kCompareEvery = 6 * 3600, kCompareAgain = 300, kGoneDays = 90;
++	const size_t kGone = 500;
 +	const int kBanRooms = 1, kBanChat = 2, kNoWhispers = 4; // banSettings
 +
 +	struct Person_s
 +	{
 +		string pc, name;
 +		time_t at = 0;
++		// a secret of the two PCs, made by the one that asked: a PC's ID isn't the same with Steam and without it, and this says
++		// it's still them
++		string key = "";
 +	};
 +	typedef vector<Person_s> People;
 +
 +	recursive_mutex g_lock;
 +	bool g_loaded = false;
 +	People g_friends, g_in, g_out, g_recent;
++	map<string, time_t> g_gone;     // the PCs this one said no to, or took off the list, and when
++	string g_myName;                // the name of the last player of this PC: there may be nobody in when a mail comes
++	map<string, time_t> g_compared; // when each PC was last told how it's here
 +	map<string, string> g_blocked; // the PCs of blocked players -> the name they were blocked with
 +	set<string> g_wasOnline;
 +	bool g_firstLook = true;
@@ -7405,10 +7414,13 @@ index 0000000..cbad6e8
 +	}
 +
 +	// newest last, one per PC, the oldest go when there are too many
-+	void Put(People& list, const string& pc, const string& name, size_t most)
++	void Put(People& list, const string& pc, const string& name, size_t most, string key = "")
 +	{
++		auto was = Find(list, pc);
++		if (key.empty() && was != list.end())
++			key = was->key;
 +		Remove(list, pc);
-+		list.push_back({ pc, name, time(NULL) });
++		list.push_back({ pc, name, time(NULL), key });
 +		if (list.size() > most)
 +			list.erase(list.begin());
 +	}
@@ -7417,13 +7429,44 @@ index 0000000..cbad6e8
 +	{
 +		json out = json::array();
 +		for (auto& p : list)
++		{
 +			out.push_back({ { "pc", p.pc }, { "name", p.name }, { "at", (int64_t)p.at } });
++			if (!p.key.empty())
++				out.back()["key"] = p.key;
++		}
 +		return out;
++	}
++
++	string KeyOf(const string& pc)
++	{
++		for (auto list : { &g_friends, &g_out, &g_in })
++			if (Has(*list, pc))
++				return Find(*list, pc)->key;
++		return "";
++	}
++
++	string NewKey()
++	{
++		random_device random;
++		char text[33];
++		snprintf(text, sizeof(text), "%08x%08x%08x%08x", random(), random(), random(), random());
++		return text;
++	}
++
++	bool IsKey(const string& s) { return s.size() == 32 && s.find_first_not_of("0123456789abcdef") == string::npos; }
++
++	void Gone(const string& pc)
++	{
++		g_gone[pc] = time(NULL);
++		if (g_gone.size() > kGone)
++			g_gone.erase(min_element(g_gone.begin(), g_gone.end(), [](auto& a, auto& b) { return a.second < b.second; }));
 +	}
 +
 +	void Save()
 +	{
-+		json j = { { "friends", Dump(g_friends) }, { "in", Dump(g_in) }, { "out", Dump(g_out) }, { "recent", Dump(g_recent) }, { "blocked", g_blocked } };
++		json j = { { "friends", Dump(g_friends) }, { "in", Dump(g_in) }, { "out", Dump(g_out) }, { "recent", Dump(g_recent) }, { "blocked", g_blocked }, { "myName", g_myName } };
++		for (auto& [pc, at] : g_gone)
++			j["gone"][pc] = (int64_t)at;
 +		ofstream(kFile) << j.dump(1, ' ', false, json::error_handler_t::replace);
 +	}
 +
@@ -7469,7 +7512,8 @@ index 0000000..cbad6e8
 +				return;
 +			for (auto& p : j[key])
 +				if (IsPC(Text(p, "pc")))
-+					list.push_back({ Text(p, "pc"), Clean(Text(p, "name")), p.contains("at") && p["at"].is_number() ? (time_t)p["at"].get<int64_t>() : 0 });
++					list.push_back({ Text(p, "pc"), Clean(Text(p, "name")), p.contains("at") && p["at"].is_number() ? (time_t)p["at"].get<int64_t>() : 0,
++						IsKey(Text(p, "key")) ? Text(p, "key") : string() });
 +		};
 +		read("friends", g_friends);
 +		read("in", g_in);
@@ -7479,6 +7523,11 @@ index 0000000..cbad6e8
 +			for (auto it = j["blocked"].begin(); it != j["blocked"].end(); ++it)
 +				if (IsPC(it.key()) && it->is_string())
 +					g_blocked[it.key()] = it->get<string>();
++		if (j.contains("gone") && j["gone"].is_object())
++			for (auto it = j["gone"].begin(); it != j["gone"].end(); ++it)
++				if (IsPC(it.key()) && it->is_number())
++					g_gone[it.key()] = (time_t)it->get<int64_t>();
++		g_myName = Text(j, "myName");
 +	}
 +
 +	bool Same(const string& a, const string& b)
@@ -7523,17 +7572,51 @@ index 0000000..cbad6e8
 +		return out;
 +	}
 +
-+	void Send(const string& pc, const char* kind, const string& name)
++	// key: what KeyOf said before the lists changed. more: "check" (not an answer: how that PC is on this one's list, to compare)
++	// or "waits" (that PC has this one as a friend, or asks to be: here it's a request nobody has answered)
++	void Send(const string& pc, const char* kind, const string& name, const string& key, const char* more = NULL)
 +	{
++		json mail = { { "kind", kind }, { "name", name } };
++		if (!key.empty())
++			mail["key"] = key;
++		if (more)
++			mail[more] = true;
 +		// (one key for all: what's said last counts, a request taken back before it left never arrives)
-+		FamilyNet::Post(pc, "friend", { { "kind", kind }, { "name", name } });
++		FamilyNet::Post(pc, "friend", mail);
 +	}
 +
 +	void Befriend(const string& pc, const string& name)
 +	{
++		string key = KeyOf(pc);
 +		Remove(g_in, pc);
 +		Remove(g_out, pc);
-+		Put(g_friends, pc, name, kFriends);
++		g_gone.erase(pc);
++		Put(g_friends, pc, name, kFriends, key);
++	}
++
++	// a mail with a key: whoever is on a list with it is this PC, whatever its ID is now
++	void SamePC(const string& pc, const string& key)
++	{
++		if (!IsKey(key))
++			return;
++		for (auto list : { &g_friends, &g_out, &g_in })
++			for (auto& p : *list)
++				if (p.pc != pc && p.key == key)
++				{
++					Logger().Info("FriendNet: PC %s is '%s', who was %s\n", pc.c_str(), p.name.c_str(), p.pc.c_str());
++					string old = p.pc;
++					for (auto other : { &g_friends, &g_out, &g_in })
++						Remove(*other, pc);
++					Find(*list, old)->pc = pc;
++					return;
++				}
++		for (auto list : { &g_friends, &g_out, &g_in })
++			if (Has(*list, pc))
++			{
++				auto p = Find(*list, pc);
++				if (p->key.empty() || key < p->key) // (each made one: both keep the same)
++					p->key = key;
++			}
 +	}
 +
 +	string Request(IUser* user, const string& pc)
@@ -7556,14 +7639,16 @@ index 0000000..cbad6e8
 +		if (Has(g_in, pc)) // they asked first: that's a yes
 +		{
 +			Befriend(pc, name);
-+			Send(pc, "friend_accept", NameOf(user));
++			Send(pc, "friend_accept", NameOf(user), KeyOf(pc));
 +		}
 +		else
 +		{
 +			if (!Has(g_out, pc) && g_out.size() >= kRequests)
 +				return "Too many requests are waiting for an answer.";
-+			Put(g_out, pc, name, kRequests);
-+			Send(pc, "friend_request", NameOf(user));
++			g_gone.erase(pc);
++			string key = KeyOf(pc);
++			Put(g_out, pc, name, kRequests, key.empty() ? NewKey() : key);
++			Send(pc, "friend_request", NameOf(user), KeyOf(pc));
 +		}
 +		Save();
 +		return "";
@@ -7606,11 +7691,13 @@ index 0000000..cbad6e8
 +		if (!from.empty())
 +		{
 +			g_blocked[from] = name;
++			string key = KeyOf(from);
++			Gone(from);
 +			Remove(g_in, from);
 +			bool tell = Remove(g_friends, from);
 +			tell = Remove(g_out, from) || tell;
 +			if (tell)
-+				Send(from, "friend_remove", NameOf(user));
++				Send(from, "friend_remove", NameOf(user), key);
 +			Save();
 +		}
 +		return "";
@@ -7648,14 +7735,15 @@ index 0000000..cbad6e8
 +
 +	string Post(IUser* user, const json& body)
 +	{
-+		string action = Text(body, "action"), pc = Text(body, "pc"), name = Text(body, "name");
++		string action = Text(body, "action"), pc = Text(body, "pc"), name = Text(body, "name"), key = KeyOf(pc);
 +		if (action == "request" || action == "accept")
 +			return Request(user, pc);
 +		if (action == "refuse")
 +		{
 +			if (!Remove(g_in, pc))
 +				return "That request isn't there anymore.";
-+			Send(pc, "friend_refuse", NameOf(user));
++			Gone(pc);
++			Send(pc, "friend_refuse", NameOf(user), key);
 +			Save();
 +			return "";
 +		}
@@ -7663,7 +7751,8 @@ index 0000000..cbad6e8
 +		{
 +			if (!Remove(action == "cancel" ? g_out : g_friends, pc))
 +				return "That player isn't on the list anymore.";
-+			Send(pc, "friend_remove", NameOf(user));
++			Gone(pc);
++			Send(pc, "friend_remove", NameOf(user), key);
 +			Save();
 +			return "";
 +		}
@@ -7770,37 +7859,67 @@ index 0000000..cbad6e8
 +		return { { "ok", false }, { "error", "bad sender" } };
 +	if (g_blocked.count(from))
 +		return { { "ok", true }, { "ignored", true } }; // (they aren't told)
++	SamePC(from, Text(mail, "key"));
++	auto says = [&](const char* what) { return mail.contains(what) && mail[what].is_boolean() && mail[what].get<bool>(); };
++	string key = KeyOf(from), me = g_myName;
++	if (Text(mail, "name").empty()) // (nobody has been in there yet: the name they had)
++		for (auto list : { &g_in, &g_out, &g_friends })
++			if (Has(*list, from))
++				name = Find(*list, from)->name;
++	bool answers = mail.contains("key"); // (an older version has no keys, and takes a "waits" for a request)
++	auto ask = [&]()
++	{
++		bool again = Has(g_in, from);
++		Put(g_in, from, name, kRequests, IsKey(Text(mail, "key")) ? Text(mail, "key") : string());
++		if (!again)
++			Tell(name + " wants to be your friend: answer in the lobby's Add/Accept Friend.");
++	};
 +	if (kind == "friend_request")
 +	{
-+		if (Has(g_friends, from))
++		if (says("waits")) // I'm their unanswered request
++		{
++			if (Has(g_friends, from))
++			{
++				Remove(g_friends, from);
++				Put(g_out, from, name, kRequests, key);
++			}
++			else if (!Has(g_out, from))
++				Send(from, "friend_remove", me, key);
++		}
++		else if (Has(g_friends, from))
 +		{
 +			Put(g_friends, from, name, kFriends); // they lost their list: still a yes here
-+			for (auto u : g_UserManager.GetUsers())
-+				if (!ServerTransfer::IsRemote(u->GetID()) && u->GetUsername().rfind("steam_", 0) != 0)
-+				{
-+					Send(from, "friend_accept", NameOf(u));
-+					break;
-+				}
++			Send(from, "friend_accept", me, key);
 +		}
 +		else if (Has(g_out, from)) // both asked
 +		{
 +			Befriend(from, name);
++			Send(from, "friend_accept", me, key); // (theirs may have come long ago, and be forgotten there)
 +			Tell("You and " + name + " are friends now.");
 +		}
++		else if (says("check") && g_gone.count(from)) // the no hadn't got there
++			Send(from, "friend_refuse", me, key);
 +		else
-+		{
-+			bool again = Has(g_in, from);
-+			Put(g_in, from, name, kRequests);
-+			if (!again)
-+				Tell(name + " wants to be your friend: answer in the lobby's Add/Accept Friend.");
-+		}
++			ask();
 +	}
 +	else if (kind == "friend_accept")
 +	{
-+		if (!Has(g_out, from)) // only an answer to a request of this PC counts
-+			return { { "ok", true }, { "ignored", true } };
-+		Befriend(from, name);
-+		Tell(name + " accepted: you are friends now.");
++		// nobody becomes a friend without this PC's yes: a request of its own, or an answer to theirs
++		if (Has(g_out, from))
++		{
++			Befriend(from, name);
++			Tell(name + " accepted: you are friends now.");
++		}
++		else if (Has(g_friends, from))
++			Find(g_friends, from)->name = name;
++		else if (g_gone.count(from))
++			Send(from, "friend_remove", me, key);
++		else // a request from here that isn't there anymore, or a list that was lost
++		{
++			ask();
++			if (answers)
++				Send(from, "friend_request", me, KeyOf(from), "waits");
++		}
 +	}
 +	else if (kind == "friend_refuse" || kind == "friend_remove")
 +	{
@@ -7859,6 +7978,18 @@ index 0000000..cbad6e8
 +			}
 +	}
 +
++	static time_t nameNext = 0;
++	for (auto u : now >= nameNext ? g_UserManager.GetUsers() : decltype(g_UserManager.GetUsers()){})
++		if (!ServerTransfer::IsRemote(u->GetID()) && u->GetUsername().rfind("steam_", 0) != 0 && !NameOf(u).empty())
++		{
++			nameNext = now + 15; // (it's read from the database)
++			if (g_myName != NameOf(u))
++			{
++				g_myName = NameOf(u);
++				Save();
++			}
++			break;
++		}
 +	if (g_friends.empty() && g_out.empty() && g_in.empty())
 +		return;
 +	// requests nobody answered
@@ -7886,13 +8017,42 @@ index 0000000..cbad6e8
 +			g_wasOnline.erase(f.pc);
 +	}
 +	g_firstLook = false;
++
++	// Each PC keeps its own list, and what one says may not get to the other: nobody was in to answer, the PC's ID had changed
++	// (Steam closed), a request was forgotten after a month (#358: a friend here, a request still waiting there). So whenever
++	// the two are online, each says how it has the other
++	if (g_myName.empty() || FamilyNet::Me().empty())
++		return;
++	for (auto it = g_gone.begin(); it != g_gone.end();)
++		it = now - it->second > kGoneDays * 86400 ? g_gone.erase(it) : next(it);
++	bool sent = false;
++	for (auto list : { &g_friends, &g_out })
++		for (auto& p : *list)
++		{
++			auto last = g_compared.find(p.pc);
++			if (!online.count(p.pc))
++			{
++				if (last != g_compared.end() && now - last->second > kCompareAgain)
++					g_compared.erase(last);
++				continue;
++			}
++			if (last != g_compared.end() && now - last->second < kCompareEvery)
++				continue;
++			g_compared[p.pc] = now;
++			if (p.key.empty())
++				p.key = NewKey();
++			Send(p.pc, list == &g_friends ? "friend_accept" : "friend_request", g_myName, p.key, "check");
++			sent = true;
++		}
++	if (sent)
++		Save();
 +}
 diff --git a/src/manager/friendnet.h b/src/manager/friendnet.h
 new file mode 100644
-index 0000000..cd059f2
+index 0000000..895aaaf
 --- /dev/null
 +++ b/src/manager/friendnet.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,26 @@
 +#pragma once
 +// Offline build: friends and blocked players (#156). The game's own friend list was Nexon Messenger's (nmcogame.dll): the
 +// lobby's Add/Accept Friend and My Ban List buttons open CSNZ_Server's friends page instead (web/friends, /api/friends).
@@ -7900,6 +8060,8 @@ index 0000000..cd059f2
 +//    the character name they last used. Friends belong to this PC: all its characters have the same ones.
 +//  - Requests and answers travel as server mail ("friend_*") with FamilyNet's waiting list: they arrive when the other PC
 +//    is online. Nobody becomes a friend without saying yes: an accept counts only for a request sent from here.
++//  - The two lists are compared whenever both PCs are online (Tick), and a secret of the two finds the other PC when its ID
++//    changes, with Steam or without it.
 +//  - Blocked players are the server's own ban list (UserBanList: it keeps them out of rooms, chat and whispers), and
 +//    their PC's friend requests are dropped.
 +#include <ctime>
