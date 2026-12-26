@@ -406,6 +406,8 @@ static float SafeUmBeforeDamage(void* victim,void* attacker,float damage);
 static void SafeUmAfterDamage(void* victim,void* attacker,float before);
 
 static float SafeGncBeforeDamage(void* victim,float damage);
+static bool GibOn(); // gibs.inl: the bodies burst in this room
+static void SafeGibOnDamage(void* self, void* inflictor, void* attacker, float damage, int bits, float before);
 
 // Calculate the damage part bonus before entering the game's damage callback.
 // The two native collectors skip only damage records during this one hit, so
@@ -512,7 +514,7 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         return 0; // (not even the game's: no pain sound, no punch)
     if (SafeDcBlocks(self, attacker, bits))
         return 0;
-    unsigned char* pev = (PwOn() || ZeOn() || CgOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
+    unsigned char* pev = (PwOn() || ZeOn() || CgOn() || GibOn()) && Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
     float raw = damage, before = pev && Readable(pev + EV_HEALTH, 4) ? *(float*)(pev + EV_HEALTH) : 0;
     // Infection can happen before HP damage is considered. Check the raw hit.
     if (SafeGbShieldBlocks(self, attacker, damage, true)) return 0;
@@ -579,6 +581,8 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         SafeZeOnDamage(pev, attacker, before);
     if (pev && CgOn())
         SafeCgAfterDamage(self, inflictor, attacker, before);
+    if (pev && GibOn())
+        SafeGibOnDamage(self, inflictor, attacker, finalDamage, bits, before);
     return result;
 }
 

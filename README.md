@@ -547,6 +547,9 @@ The logs help a lot. For a problem that's hard to catch:
 - **KittehKun**: the idea for the Zombie Classic fix (zombie bots coming back, rounds that end; v1.1.46).
 - **EfeDursun125** ([CS-EBOT](https://github.com/EfeDursun125/CS-EBOT)): the ideas behind the Zombie Escape bots' defences
   (humans holding spots together at a door) and their escape paths scored by the danger (no code taken).
+- **Jazz Ranka**, for the idea of the tracers, the legs, the combos and the bodies that burst, and for showing us the plugins for
+  Counter-Strike 1.6 they come from: *Advanced Tracers* by Ivan (from OLO's), *Showing feet* by Fai, *ComboSprites* by Chrescoe1
+  and *Gore* by JTP10181. They're written again here, as part of the mod.
 - **jamesontucker** ([Loner-Strike](https://github.com/jamesontucker/Loner-Strike), offline Counter-Strike with bots that
   play like people): the mistakes of the game's own bots found and put right, nobody sidestepping off a beam (adapted from
   the MIT code of its [ReGameDLL_CS](https://github.com/jamesontucker/ReGameDLL_CS) fork:

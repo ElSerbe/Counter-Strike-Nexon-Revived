@@ -19,6 +19,7 @@
 //  - playerHealth, playerArmor: Studio maps only (studio_player.inl)
 //  - parachute, autoJump, noFallDamage: how people move, in every mode (movement.inl, studio_player.inl)
 //  - moreBlood: wounds and deaths leave more blood, in every mode (gore.inl)
+//  - gibs: bodies burst into pieces: 1 by explosions and very strong hits, 2 always (gibs.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
 //  - recoil: how much every weapon kicks, for people and bots (recoil.inl)
 //  - botZombieDamage, zombieLast: zombie modes, limits to what the AI players do to zombies (bot_damage.inl)
@@ -67,6 +68,7 @@ struct RoomOptions
     int events = 0, eventLasts = 30, eventBan = 0;
     bool parachute = false, autoJump = false; // movement.inl
     bool moreBlood = false; // gore.inl
+    int gibs = 0; // gibs.inl
     int shelterCraft = 1; // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
 };
 static RoomOptions g_roomOpts;
@@ -142,6 +144,7 @@ static void SetRoomOptions(const std::string& json)
         o.parachute = JsonInt(obj, "parachute", 0) != 0;
         o.autoJump = JsonInt(obj, "autoJump", 0) != 0;
         o.moreBlood = JsonInt(obj, "moreBlood", 0) != 0;
+        o.gibs = (std::max)(0, (std::min)(2, JsonInt(obj, "gibs", 0)));
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")
             o.voices.clear();
     }

@@ -1337,6 +1337,34 @@ fixed spots, builds planned, sent, done or refused, unreachable resources, order
 for each player; a death leaves a pool (`{bigblood1`, `2`) and a jet (TE_BLOOD), which lasts a second if it was a head shot
 (byte 0xe54 of the player in mp.dll, what the death message says). They're the engine's own messages: the guests need nothing.
 
+### Bodies that burst (2026-12-26)
+
+`gibs.inl`, the room option `gibs` (0 never, 1 with explosions and very strong hits, 2 always). `WbTakeDamage` (weapon_balance.inl) tells it
+every hit; when one kills, the pieces fly from where it came from: TE_BREAKMODEL with the game's own `fleshgibs`, `gib_b_gib`, `gib_b_bone`,
+`gib_legbone`, `gib_lung` and `gib_skull` (loaded with the grenades', only with the option on), and the splashes and stains of
+`gore.inl`. The body gets EF_NODRAW until it's alive again, and the corpse the clients leave (ClCorpse, sent by mp.dll 0x114d5a60) isn't
+sent for it. "Very strong": the hits of 60 ms add up to 130, or for monsters with a lot of health, 15 % of it. At most 90 pieces at
+once, 30 more each second. Scenario bosses are left alone: their deaths have animations of their own.
+
+### Tracers, own legs, combos (2026-12-26)
+
+`own_effects.inl`, settings of each player (launcher > Crosshair and camera > Effects; `tracers=`, `feet=` and `combos=` in
+`botassist_view.txt`; `cl_tracers`, `cl_feet`, `cl_combos`). All in client.dll, so they work in anybody's match:
+
+- **Tracers.** 0x02569990 is the client's EV_HLDM_FireBullets. Nearly every weapon calls it with tracerFreq 0; the setting passes 1,
+  with a counter of our own, for one of every N bullets. The crosshair's spread is hooked there too: they're chained.
+- **Legs.** A second copy of the player's model (whatever they wear), behind the eye, seen when looking down more than 12 degrees, with the
+  sequence of what they're doing. In the bones' hook of `view_weapon.inl`, every bone from the first "Spine" up goes to the hips'
+  point, so there's nothing of them above the waist.
+- **Combos.** The death message (0x02a30bc0) says who, whom, head shot and weapon; a sprite goes over the victim: `sprites/csnzr_combo.spr`
+  and `csnzr_kill.spr`, the ones of the example mod `_Kill Combos` (`tools/gen_kill_combos.py` draws them). The game's file system
+  opens nothing loose, so the launcher puts them in the mods' archive (`ModPack.OwnFiles`). A mod can `"replace"` them.
+
+### The weapons of the mods, for plugins (2026-12-26)
+
+`CwTellPlugins` leaves the mod weapon's id in its entity's `noise3`, and `CwPluginPlays` keeps the idle animation away while the
+entity's `fuser4` is in the future. `mod/amxx/plugins/include/csnz_weapons.inc` reads and writes them.
+
 ### Several texts of the server on the screen at once (2026-12-25)
 
 `screen_texts.inl` (client.dll). The engine keeps a message for each of the four channels of TE_TEXTMESSAGE (`__NETMESSAGE__1` to `4`)

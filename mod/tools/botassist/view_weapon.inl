@@ -230,6 +230,8 @@ static void SafeVw(unsigned char* self, bool bones)
 static void __fastcall HookedVwBones(unsigned char* self)
 {
     g_vwBones(self);
+    if (Vc().feet >= 1)
+        SafeOeBones(self); // own_effects.inl
     if (Vc().gunCamera > 0)
         SafeVw(self, true);
 }
@@ -258,6 +260,7 @@ static const VwNumber VW_NUMBERS[] = {
     { "viewmodel_offset_x", &VcSettings::gunRight, 1, -10, 10 }, { "viewmodel_offset_y", &VcSettings::gunForward, 1, -10, 10 }, { "viewmodel_offset_z", &VcSettings::gunUp, 1, -10, 10 },
     { "viewmodel_fov", &VcSettings::gunFov, 1, 54, 150 },        { "viewmodel_bob", &VcSettings::gunWalk, 100, 0, 300 },        { "viewmodel_lag", &VcSettings::gunLag, 100, 0, 300 },
     { "viewmodel_camera", &VcSettings::gunCamera, 100, 0, 200 }, { "camera_bob", &VcSettings::cameraWalk, 100, 0, 100 },
+    { "cl_tracers", &VcSettings::tracers, 1, 0, 10 },            { "cl_feet", &VcSettings::feet, 1, 0, 1 },                     { "cl_combos", &VcSettings::combos, 1, 0, 2 },
 };
 static void VwCommand()
 {

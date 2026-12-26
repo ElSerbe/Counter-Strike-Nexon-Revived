@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 23; // raised when what Pack writes changes
+        const int PackVersion = 24; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -58,6 +58,14 @@ namespace CsnzLauncher
                 PackAll(game, log);
         }
 
+        // what the mod itself needs in the game's file system, which doesn't open loose files: the kill combos' sprites (own_effects.inl)
+        static Dictionary<string, string> OwnFiles(string game)
+        {
+            var from = Path.Combine(game, "Bin", "botassist_mods", "_Kill Combos", "sprites", "mods", "killcombos");
+            return new Dictionary<string, string> { { "sprites/csnzr_combo.spr", Path.Combine(from, "combo.spr") }, { "sprites/csnzr_kill.spr", Path.Combine(from, "kind.spr") } }
+                .Where(f => File.Exists(f.Value)).ToDictionary(f => f.Key, f => f.Value);
+        }
+
         static void PackAll(string game, Logger log)
         {
             try
@@ -75,6 +83,8 @@ namespace CsnzLauncher
                 stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
                 var last = new FileInfo(Path.Combine(game, "Data", "newcso.nar")); // (and their accessories' table)
                 stamp.Append(last.Exists ? last.Length : 0).Append('\n');
+                foreach (var f in OwnFiles(game))
+                    stamp.Append(f.Key).Append('|').Append(new FileInfo(f.Value).Length).Append('\n');
                 foreach (var c in Choices(game).OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)) // (how the player gets the paints)
                     stamp.Append(c.Key).Append('=').Append(c.Value).Append('\n');
                 foreach (var m in mods)
@@ -102,6 +112,10 @@ namespace CsnzLauncher
                     log("The mods' weapons and looks aren't in the inventory (" + ex.Message + "): in a match, /mods has them.");
                 }
                 WriteSwaps(swaps, items, log); // (some paints are shown that way too)
+                int theirs = items.Count;
+                foreach (var f in OwnFiles(game))
+                    if (!items.ContainsKey(f.Key))
+                        items[f.Key] = new Item { Name = f.Key, Source = f.Value };
                 if (items.Count > 0)
                     Write(NarFile(game), items.Values.OrderBy(i => i.Name, StringComparer.Ordinal).ToList());
                 else if (File.Exists(NarFile(game)))
@@ -111,8 +125,8 @@ namespace CsnzLauncher
                     File.WriteAllText(StampFile(game), stamp.ToString());
                 else if (File.Exists(StampFile(game)))
                     File.Delete(StampFile(game));
-                if (items.Count > 0)
-                    log("Mods: " + items.Count + " files ready for the game" + (maps.Count > 0 ? "; maps: " + string.Join(", ", maps.Select(m => m.File)) : "") + ".");
+                if (theirs > 0)
+                    log("Mods: " + theirs + " files ready for the game" + (maps.Count > 0 ? "; maps: " + string.Join(", ", maps.Select(m => m.File)) : "") + ".");
             }
             catch (Exception ex)
             {

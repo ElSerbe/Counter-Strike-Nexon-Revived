@@ -275,6 +275,7 @@
     onOff($("parachute"), !!room.options.parachute, edit);
     onOff($("autojump"), !!room.options.autoJump, edit);
     onOff($("moreblood"), !!room.options.moreBlood, edit);
+    pick("gibs", room.options.gibs || 0, 0);
     $("studiocard").classList.toggle("hidden", !room.studioMode);
     onOff($("solo"), !!room.solo, edit);
     $("solorow").classList.toggle("hidden", !room.editorMode);
@@ -351,6 +352,7 @@
   $("bosshealth").addEventListener("change", () => send({ options: { bossHealth: +$("bosshealth").value } }));
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
+  $("gibs").addEventListener("change", () => send({ options: { gibs: +$("gibs").value } }));
   $("markersize").addEventListener("change", () => send({ options: { markerSize: +$("markersize").value } }));
   $("allowfilter").addEventListener("change", () => send({ options: { allowFilter: +$("allowfilter").value } }));
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));

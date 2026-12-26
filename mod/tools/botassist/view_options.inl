@@ -12,6 +12,7 @@
 //   crosshair_jump=0        a jump at each shot, %
 //   crosshair_close=200     what it takes to close, thousandths of a second
 //   gun_..., camera_walk    the weapon in hand (view_weapon.inl)
+//   tracers, feet, combos   what else is seen (own_effects.inl)
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
 // the camera. Where the shot goes is the server's and isn't touched: what the camera doesn't turn, the crosshair and the
@@ -34,6 +35,7 @@ struct VcSettings
     VcCross cross;
     float gunRight = 0, gunForward = 0, gunUp = 0, gunFov = 90, gunWalk = 1, cameraWalk = 1, gunLag = 0, gunCamera = 1; // view_weapon.inl
     bool gunSide = false;
+    float tracers = 0, feet = 0, combos = 0; // own_effects.inl
 };
 static VcSettings g_vcSets[2];
 static volatile LONG g_vcNow = 0; // the one in use: the other is filled and then they change places
@@ -120,6 +122,12 @@ static void VcReadFile()
             s.gunLag = (std::max)(0, (std::min)(300, atoi(v))) / 100.0f;
         else if (!strcmp(line, "gun_camera"))
             s.gunCamera = (std::max)(0, (std::min)(200, atoi(v))) / 100.0f;
+        else if (!strcmp(line, "tracers"))
+            s.tracers = (float)(std::max)(0, (std::min)(10, atoi(v)));
+        else if (!strcmp(line, "feet"))
+            s.feet = (float)(std::max)(0, (std::min)(1, atoi(v)));
+        else if (!strcmp(line, "combos"))
+            s.combos = (float)(std::max)(0, (std::min)(2, atoi(v)));
     }
     fclose(f);
     bool good = !s.code.empty() && VcReadCode(s.code, s.cross);
@@ -131,6 +139,8 @@ static void VcReadFile()
     if (s.gunRight || s.gunForward || s.gunUp || s.gunFov != 90 || s.gunWalk != 1 || s.gunSide || s.cameraWalk != 1 || s.gunLag || s.gunCamera != 1)
         Log("view: weapon in hand %.1f %.1f %.1f, field of view %.0f, walking %.0f%% %s (camera %.0f%%), lag %.0f%%, its camera %.0f%%", s.gunRight, s.gunForward, s.gunUp, s.gunFov,
             s.gunWalk * 100, s.gunSide ? "from side to side" : "as the game", s.cameraWalk * 100, s.gunLag * 100, s.gunCamera * 100);
+    if (s.tracers || s.feet || s.combos)
+        Log("view: tracers %.0f, own feet %.0f, combos %.0f", s.tracers, s.feet, s.combos);
 }
 
 static bool VcWriteFile(const VcSettings& s, bool on)
@@ -144,6 +154,7 @@ static bool VcWriteFile(const VcSettings& s, bool on)
             n(s.kick, 100), n(s.shake, 100), s.code.c_str(), on ? 1 : 0, s.spread ? "spread" : "code", n(s.amount, 100), n(s.stretch, 100), n(s.jump, 100), n(s.close, 1000));
     fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
             n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
+    fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1));
     bool ok = !ferror(f);
     fclose(f);
     return ok && MoveFileExA(fresh.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -228,6 +239,7 @@ static void VcTurnCamera(float* ref)
     VcAhead(ref);
 }
 
+#include "own_effects.inl" // tracers, own feet, combos
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 
 static void HookedVcCalcView(float* ref)
@@ -240,6 +252,7 @@ static void HookedVcCalcView(float* ref)
     VcTurnCamera(ref);
     VwView(ref);
     VsView(ref);
+    SafeOwnEffects(ref); // own_effects.inl
 }
 
 // where the shots go on the screen, from its middle
@@ -377,6 +390,7 @@ static void InstallViewOptions(HMODULE client)
         InstallCrosshairSpread();
     InstallScreenTexts();
     InstallGiantTurn();
+    InstallOwnEffects();
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
     if (kick)
         InstallViewWeapon();

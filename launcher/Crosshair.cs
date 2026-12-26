@@ -158,6 +158,7 @@ namespace CsnzLauncher
         // the weapon in hand (view_weapon.inl): tenths of a unit from the game's place, its field of view, and how much of each movement
         public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
         public bool GunSide;
+        public int Tracers, Feet, Combos; // own_effects.inl: a tracer every how many bullets, one's own legs, the signs of the combos (1: one's own, 2: everybody's)
 
         static string Name(string game) => Path.Combine(game, "Bin", "botassist_view.txt");
 
@@ -184,12 +185,15 @@ namespace CsnzLauncher
                     case "gun_right": v.GunRight = Math.Max(-100, Math.Min(100, n)); break;
                     case "gun_forward": v.GunForward = Math.Max(-100, Math.Min(100, n)); break;
                     case "gun_up": v.GunUp = Math.Max(-100, Math.Min(100, n)); break;
-                    case "gun_fov": v.GunFov = Math.Max(54, Math.Min(120, n)); break;
+                    case "gun_fov": v.GunFov = Math.Max(54, Math.Min(150, n)); break;
                     case "gun_walk": v.GunWalk = Math.Max(0, Math.Min(300, n)); break;
                     case "gun_walk_style": v.GunSide = l[1].Trim() == "side"; break;
                     case "camera_walk": v.CameraWalk = Math.Max(0, Math.Min(100, n)); break;
                     case "gun_lag": v.GunLag = Math.Max(0, Math.Min(300, n)); break;
                     case "gun_camera": v.GunCamera = Math.Max(0, Math.Min(200, n)); break;
+                    case "tracers": v.Tracers = Math.Max(0, Math.Min(10, n)); break;
+                    case "feet": v.Feet = Math.Max(0, Math.Min(1, n)); break;
+                    case "combos": v.Combos = Math.Max(0, Math.Min(2, n)); break;
                 }
             }
             v.On &= v.Code.Length > 0;
@@ -202,7 +206,8 @@ namespace CsnzLauncher
             File.WriteAllText(fresh, "kick=" + Kick + "\r\nshake=" + Shake + "\r\ncrosshair=" + Code + "\r\ncrosshair_on=" + (On ? 1 : 0) + "\r\ncrosshair_moves=" + (Spread ? "spread" : "code") +
                 "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
                 "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
-                "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera + "\r\n", new UTF8Encoding(false));
+                "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera +
+                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\n", new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else
@@ -329,11 +334,14 @@ namespace CsnzLauncher
         readonly Label said = new Label { Bounds = new Rectangle(16, 490, 330, 40), ForeColor = Theme.Muted, UseMnemonic = false };
         readonly Toggle on, bars, dot, tee, outlined;
         readonly Slider length, thickness, gap, outline, red, green, blue, alpha, kick, shake, amount, stretch, jump, close, gunRight, gunForward, gunUp, gunFov, gunWalk, cameraWalk, gunLag, gunCamera;
-        readonly Toggle gunSide;
+        readonly Toggle gunSide, feet;
+        static readonly (string Name, int Value)[] TracerKinds = { ("As in the game", 0), ("Every bullet", 1), ("One of every two", 2), ("One of every three", 3), ("One of every five", 5) };
+        static readonly (string Name, int Value)[] ComboKinds = { ("Off", 0), ("My kills", 1), ("Everybody's kills", 2) };
+        readonly ComboBox tracers, combos;
         readonly GunPreview gun;
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(190, 8, 344, 28) };
-        readonly Panel[] pages = new Panel[4];
-        readonly FlatButton[] tabs = new FlatButton[4];
+        readonly Panel[] pages = new Panel[5];
+        readonly FlatButton[] tabs = new FlatButton[5];
         readonly Timer moves = new Timer { Interval = 15 };
         readonly CrosshairMoves movement = new CrosshairMoves();
         readonly FlatButton pick;
@@ -382,10 +390,10 @@ namespace CsnzLauncher
             void Note(string text, int y, int h) => page.Controls.Add(new Label { Text = Lang.T(text), ForeColor = Theme.Muted, Bounds = new Rectangle(0, y, 534, h), UseMnemonic = false });
 
             on = Switch("Use my own crosshair", new Rectangle(16, 16, 330, 28), v => file.On = v);
-            for (int n = 0; n < 4; n++)
+            for (int n = 0; n < 5; n++)
             {
                 int which = n;
-                tabs[n] = Button(new[] { "Shape", "Movement", "Camera", "Weapon" }[n], new Rectangle(370 + 135 * n, 14, 129, 32), () => Open(which));
+                tabs[n] = Button(new[] { "Shape", "Movement", "Camera", "Weapon", "Effects" }[n], new Rectangle(370 + 108 * n, 14, 102, 32), () => Open(which));
                 pages[n] = new Panel { Bounds = new Rectangle(370, 58, 534, 536), BackColor = Theme.Panel, Visible = false };
             }
 
@@ -442,7 +450,7 @@ namespace CsnzLauncher
             gunRight = Bar("To the right", 6, -10, 10, 0.1, 0, v => file.GunRight = (int)Math.Round(v * 10));
             gunForward = Bar("Forward", 36, -10, 10, 0.1, 0, v => file.GunForward = (int)Math.Round(v * 10));
             gunUp = Bar("Up", 66, -10, 10, 0.1, 0, v => file.GunUp = (int)Math.Round(v * 10));
-            gunFov = Bar("Field of view", 96, 54, 120, 1, 90, v => file.GunFov = (int)v, "\u00B0");
+            gunFov = Bar("Field of view", 96, 54, 150, 1, 90, v => file.GunFov = (int)v, "\u00B0");
             Button("The game's", new Rectangle(0, 136, 128, 32), () => Gun(0, 0, 0, 90));
             Button("Bigger", new Rectangle(134, 136, 94, 32), () => Gun(0, 0, -5, 78));
             Button("Smaller", new Rectangle(234, 136, 94, 32), () => Gun(0, 0, 0, 104));
@@ -455,6 +463,25 @@ namespace CsnzLauncher
             gunCamera = Bar("The weapon's own camera", 316, 0, 200, 5, 100, v => file.GunCamera = (int)v, "%");
             Note("The last one is for weapons whose animations move the camera: those of mods with a bone called \"camera\". Where the shots go never changes.", 354, 56);
             Note("In the game's console too, as in CS:GO: viewmodel_fov, viewmodel_offset_x, _y and _z, viewmodel_presetpos 0 to 4, viewmodel_bob, viewmodel_bob_style, viewmodel_lag, viewmodel_camera and camera_bob.", 416, 78);
+
+            page = pages[4];
+            ComboBox Choice(string text, int row, (string Name, int Value)[] all, Action<int> put)
+            {
+                page.Controls.Add(new Label { Text = Lang.T(text), ForeColor = Theme.Text, Bounds = new Rectangle(0, row + 4, 250, 24), UseMnemonic = false, AutoEllipsis = true });
+                var c = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(256, row, 278, 28), AccessibleName = Lang.T(text) };
+                foreach (var a in all)
+                    c.Items.Add(Lang.T(a.Name));
+                c.SelectedIndexChanged += (s, e) => { if (!filling && c.SelectedIndex >= 0) { put(all[c.SelectedIndex].Value); Changed(true); } };
+                page.Controls.Add(c);
+                return c;
+            }
+            tracers = Choice("Bullet tracers", 6, TracerKinds, v => file.Tracers = v);
+            Note("A line of light behind the bullets. Some of the game's weapons have their own; this gives them to all.", 40, 46);
+            feet = Switch("See my own legs when I look down", new Rectangle(0, 100, 534, 28), v => file.Feet = v ? 1 : 0);
+            Note("They stand, walk, run, crouch and jump as you do. Only you see them.", 132, 46);
+            combos = Choice("Kill combos", 192, ComboKinds, v => file.Combos = v);
+            Note("\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.", 226, 66);
+            Note("All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet and cl_combos. For bodies that burst, the room's host has Extra Settings > Blood.", 310, 78);
             page = this;
             gun = new GunPreview(game, file) { Location = new Point(16, 54), Visible = false };
             Controls.Add(gun);
@@ -562,6 +589,9 @@ namespace CsnzLauncher
             gunLag.Value = file.GunLag;
             cameraWalk.Value = file.CameraWalk;
             gunCamera.Value = file.GunCamera;
+            feet.Checked = file.Feet > 0;
+            tracers.SelectedIndex = Math.Max(0, Array.FindLastIndex(TracerKinds, k => k.Value <= file.Tracers));
+            combos.SelectedIndex = file.Combos;
             kind.SelectedIndex = file.Spread ? 3 : cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;
             outline.Enabled = cross.Outlined;
             length.Enabled = gap.Enabled = tee.Enabled = bars.Checked;
