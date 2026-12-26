@@ -78,6 +78,7 @@ namespace CsnzLauncher
         public bool ShareOwnMods = true;     // Mods window: players of this PC's rooms can get the mods that are only on this PC (SessionMods.cs)
         public string Voice = "";            // More > Character voices (NewContent.cs): zh, ko; empty: the game's own
         public bool PluginsOn;               // More > Server plugins (Plugins.cs): AMX Mod X in the rooms this PC hosts; off by default
+        public string PluginsAllowed = "";   // the mods whose plugins the player let in, or not (ModPlugins.cs)
         public string LaunchArgs = "";       // More > Launch options: extra parameters for the game's command line (-debug, -nomutex...)
 
         public static Settings Load()

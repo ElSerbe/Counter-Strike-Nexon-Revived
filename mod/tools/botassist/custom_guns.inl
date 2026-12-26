@@ -1610,7 +1610,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         s.idleAt = s.reloadEnd;
         return;
     }
-    if (now >= s.idleAt && g.base.idle >= 0)
+    if (g.base.idle >= 0 && !CwPluginPlays(w, now, s.idleAt) && now >= s.idleAt)
     {
         CwSendAnim(w, g.base.idle);
         bool loop = g.base.idle < (int)g.base.seqLoop.size() && g.base.seqLoop[g.base.idle];
@@ -1662,6 +1662,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
     int& clip = *(int*)(w + WPN_CLIP);
     s.weapon = w;
     s.def = d;
+    CwTellPlugins(w, g.base.id); // csnz_weapons.inc
     s.ownView.clear();
     s.ownPlayer.clear();
     s.reload = *(int*)(w + CG_WPN_IN_RELOAD);
@@ -1771,6 +1772,7 @@ static void CgPlayerFrame(void* e, int i)
             CgSetModel(v, EV_WEAPONMODEL, s.ownPlayer);
         if (!g_cgDefs[s.def].base.hold.empty())
             CwHold(p, s.ownHold);
+        CwTellPlugins(w, "");
     }
     if (d < 0)
     {

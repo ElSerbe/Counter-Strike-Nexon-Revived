@@ -1,4 +1,4 @@
-# Weapons, paints, characters, accessories, pets and enemies (mods)
+# Weapons, paints, characters, accessories, pets, enemies and plugins (mods)
 
 A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
@@ -7,7 +7,7 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 **The quickest start:** the mod **Examples** in the launcher's **Mods** window, turned off at first. It has a laser pistol, a rocket launcher, a flamethrower, cluster and bouncing grenades, a mine, a character, accessories, a pet and two enemies, all made with files the game already has. Turn it on, try it, and copy what you like into your own mod.
 
-**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory, pet or enemy that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
+**Without writing anything:** in the **Mods** window, choose your mod and press **Edit details**. A window shows everything in its `mod.json` with a box for each setting, and **Add...** makes a new gun, laser, rocket launcher, flamethrower, grenade, knife, paint, character, accessory, pet, enemy, plugin or mode that already works, to change from there. The `...` next to a model, sound or picture copies the file into the mod. Notes and settings that have no box stay as they are.
 
 **Seeing it before playing:** **3D view**, in the same window, opens a view beside it that follows what you choose and change. A weapon is seen in first person with every animation it has and the hands it will have, in the hands of a counter-terrorist (standing, running, shooting, reloading...) and on the ground; a character with all of its animations, and its hands in first person; an accessory or a pet on an ordinary counter-terrorist. Drag to look around, use the wheel to get nearer. Move an accessory with the right button or with the bars below, and its `offset`, `yaw` and `scale` are written for you. One of the game's own costumes is shown where the game wears it; once you move it, it's placed by your mod (`"native": false`).
 
@@ -432,6 +432,9 @@ It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted o
 
 `"abilityCooldown"` is the seconds until it can be used again and `"abilitySeconds"` those it lasts; without them, the game's (40 to 80, and 5 to 15).
 
+It's what the character starts with: whoever has it can choose another active skill for it in the inventory's **Class Awakening**, like for any
+character of the game's.
+
 ### Its levels in the scenario modes
 
 In Zombie Scenario and the modes like it, health, damage, speed, armor and ammunition go up by levels as you play, each up to the most your character has (15 to 26 in the game's). Yours:
@@ -661,6 +664,62 @@ A view model needs its animations in the same order as the weapon's, as Counter-
 A whole example with the four of them: [Camo Paints](_Camo%20Paints/mod.json). It comes with the launcher, turned off.
 
 The player has the last word: **Its paints...** in the **Mods** window changes it for all the paints of a mod. In a room, everybody uses their own choice. `replace` with pictures brings them down to 256 colours and to the size of the game's own texture, as the game's models have them; as an item, a paint keeps your picture as it is.
+
+## Plugins and modes
+
+A mod can bring plugins of AMX Mod X, as text (`.sma`): small programs that change the matches of whoever has the mod, or whole modes for the *Other* section of *Create Room*.
+
+```json
+"plugins": [
+  { "file": "plugins/moon.sma", "name": "Moon Pistols", "description": "Low gravity and a USP.", "base": 2, "picture": 23 },
+  { "file": "plugins/hello.sma", "name": "Hello" }
+]
+```
+
+| | |
+| --- | --- |
+| `file` | Its text, in the mod's `plugins` folder. The `.inc` files it needs go next to it, and its texts in other languages in `plugins/lang` |
+| `name`, `description` | What the mode list says of it |
+| `base` | The number of the game's mode it's played over: it's a mode of the *Other* section. Without it, it runs in every match the player hosts |
+| `picture` | The mode whose picture it shows, by its number |
+| `maps` | Only for maps with these names: `"surf_* my_surf_*"` |
+
+The launcher compiles them and asks the player before using them, saying what they do besides playing. Only who hosts the match needs the plugin; its models and sounds, everybody. How to write one, from nothing: [the tutorial](../../../../docs/plugins-tutorial.md).
+
+### A weapon with a plugin
+
+`mod.json` says what a weapon is, fires and does. For anything else, the same mod can bring a plugin, and the plugin knows whose weapon it is. `csnz_weapons.inc` has what it needs:
+
+| | |
+| --- | --- |
+| `mod_weapon(id, name, len)` | is it a weapon of a mod that this player holds? Its `"id"` goes to `name` |
+| `weapon_play(id, "inspect")` | plays an animation of the weapon in their hands, by its name in the model, and says how many seconds it lasts (0.0: it hasn't got it). The weapon doesn't go back to its rest until it's over |
+| `view_animation_with(model, "inspect", name, len)` | the first animation of a view model with those letters in its name |
+| `weapon_busy(id)` | are they loading it or have they just fired? Not the moment for another animation |
+| `weapon_in_hand(id)` | its entity, for everything else in AMX Mod X |
+
+```pawn
+#include <amxmodx>
+#include <csnz_weapons>
+
+public plugin_init()
+{
+	register_plugin("Look at it", "1.0", "You")
+	register_clcmd("inspect", "look") // "bind f inspect" in the console
+}
+
+public look(id)
+{
+	new name[32]
+	if (mod_weapon(id, name, charsmax(name)) && equal(name, "my_gun_m") && !weapon_busy(id))
+		weapon_play(id, "inspect")
+	return PLUGIN_HANDLED
+}
+```
+
+Two whole mods to start from: [_Weapon Inspect](_Weapon%20Inspect) brings a gun and looks at any weapon with R when there's nothing to load, and [_Kill Combos](_Kill%20Combos) has a plugin with sprites of its own. The knives and guns made for Counter-Strike 1.6 that have an `inspect` animation work with the first one as they are.
+
+A plugin runs in the match of whoever hosts, so the others only see what it does if the host has the mod.
 
 ## Replacing something of the game's
 

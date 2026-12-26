@@ -101,6 +101,18 @@ namespace CsnzLauncher
             File.Move(f + ".new", f);
         }
 
+        // one that came from GameBanana or the list, not made or put here by the player
+        public static bool Downloaded(Mods.Mod m)
+        {
+            try
+            {
+                var f = Path.Combine(Path.GetDirectoryName(m.Folder), "subscriptions.json");
+                return File.Exists(f) && MiniJson.Parse(File.ReadAllText(f, Encoding.UTF8)) is Dictionary<string, object> d &&
+                    d.Values.OfType<Dictionary<string, object>>().Any(g => Str(g, "folder", 100).Equals(Path.GetFileName(m.Folder).TrimStart('_'), StringComparison.OrdinalIgnoreCase));
+            }
+            catch { return true; } // (it can't be read: as if it did)
+        }
+
         public static Mods.Mod Find(string game, Got g)
         {
             if (g.Folder.Length == 0 || g.Folder != Path.GetFileName(g.Folder) || g.Folder.Trim('.', ' ').Length == 0)

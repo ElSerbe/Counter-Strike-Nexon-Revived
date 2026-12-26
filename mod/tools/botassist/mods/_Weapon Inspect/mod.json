@@ -1,0 +1,25 @@
+{
+  "name": "Weapon Inspect",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "Look at the weapon in your hands: R with the magazine full, or \"inspect\" in the console. It brings a Desert Eagle too. An example of a mod with a weapon and a plugin that makes it do more.",
+  "tags": ["example"],
+
+  // The weapon. The plugin knows it by its "id" (mod_weapon, in csnz_weapons.inc).
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#a-weapon-with-a-plugin
+  "weapons": [
+    {
+      "id": "inspect_eagle_m",
+      "name": "Inspected Eagle",
+      "carrier": "deagle",
+      "viewModel": "models/v_deagle.mdl",
+      "playerModel": "models/p_deagle.mdl",
+      "gun": { "damage": 1.1 }
+    }
+  ],
+
+  // The plugin. Without "base" it isn't a mode: it runs in every match of whoever has the mod.
+  "plugins": [
+    { "file": "plugins/weapon_inspect.sma", "name": "Weapon Inspect", "description": "Look at the weapon in your hands." }
+  ]
+}

@@ -1,6 +1,6 @@
 # Make your own plugin or game mode
 
-This page takes you from nothing to a plugin of your own running in your matches, then to a whole game mode in the **Other** section, and at the end tells you how to send it to us so that everybody can have it.
+This page takes you from nothing to a plugin of your own running in your matches, then to a whole game mode in the **Other** section, and at the end tells you how to share it: as a mod on GameBanana, or sent to us to come with the mod.
 
 You don't need to know how to program to follow it. You need the mod, the Windows Notepad and about half an hour.
 
@@ -12,7 +12,8 @@ You don't need to know how to program to follow it. You need the mod, the Window
 - [5. The AI players](#5-the-ai-players)
 - [6. Bring a plugin from Counter-Strike 1.6](#6-bring-a-plugin-from-counter-strike-16)
 - [7. When something doesn't work](#7-when-something-doesnt-work)
-- [8. Send us yours](#8-send-us-yours)
+- [8. Share it as a mod, on GameBanana](#8-share-it-as-a-mod-on-gamebanana)
+- [9. Send us yours](#9-send-us-yours)
 
 ## What this is
 
@@ -38,6 +39,8 @@ There are two ways to use one:
 
 1. **In every match you host**: a small change to the game, whatever the mode is.
 2. **As a mode of the *Other* section** of *Create Room*: it's loaded only when somebody chooses it.
+
+You only want to play with the ones other people made? Launcher > **Mods** > the tab with GameBanana's mods, and look for the tag *Plugins and Modes*. **Get**, **Allow**, and that's all.
 
 ## 1. Your first plugin, in five minutes
 
@@ -244,8 +247,12 @@ if (count > 0)
 | `0` | Go there, then do as they like |
 | `1` | Go there and stay on guard |
 | `2` | Go in even while they are fighting (the zone of a Battle Royale) |
+| `3` | Go there and stay, without fighting |
+| `4` | Get away from there (somebody about to blow up) |
 
-`bot_goal` (in `csnz_rounds.inc`) sends one of them, `nobody_fights()` is for races, and `leave_alone(id, true)` is for somebody they shouldn't attack. King of the Hill (`other_king_of_the_hill.sma`) is a good example to read.
+They can also be told how to shoot, when the rules of your mode need it: `bots_aim("head 0.75")` (at the head, three shots of each four), `bots_aim("lead 2200 0.35")` (your bullets fly at that speed and fall: they aim ahead) or `bots_aim("sure 1100")` (each round counts: they only fire when they are sure, and no further than that). `bots_aim("")` is as always.
+
+`bot_goal` (in `csnz_bots.inc`) sends one of them, `nobody_fights()` is for races, and `leave_alone(id, true)` is for somebody they shouldn't attack. King of the Hill (`other_king_of_the_hill.sma`) is a good example to read.
 
 ## 6. Bring a plugin from Counter-Strike 1.6
 
@@ -267,7 +274,7 @@ What most often has to be changed:
 | `message_begin` with `CurWeapon`, `DeathMsg`, `TextMsg`, `ScoreInfo`, `Health`, `Money` | Nexon changed what those messages carry | The functions that do the same (`client_print`, `set_user_health`...), or [the table of the README](../mod/amxx/README.md#write-a-plugin) |
 | `client_death`, `client_damage` | They belong to `csx` | `RegisterHam` with `Ham_Killed` and `Ham_TakeDamage` |
 | Buying (`CS_OnBuy`), hostages, the shield | Not done yet | |
-| Its own models and sounds | Nothing changes: `plugin_precache`, and the files in `Bin\cstrike` | Those who join need them too: put the files (not the plugin) in a [mod](../mod/tools/botassist/mods/README.md) |
+| Its own models and sounds | Nothing changes: `plugin_precache`, and the files in `Bin\cstrike` | Those who join need them too: they go with the plugin in a [mod](#8-share-it-as-a-mod-on-gamebanana), or alone in a [mod](../mod/tools/botassist/mods/README.md) |
 
 ## 7. When something doesn't work
 
@@ -294,7 +301,66 @@ What most often has to be changed:
 
 **The game closes.** Take your plugin out and try again, to be sure that it's the plugin. The most common reason is `set_pdata_*` (see above). If it happens without any plugin, [tell us](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/issues/new/choose).
 
-## 8. Send us yours
+## 8. Share it as a mod, on GameBanana
+
+A mod of this game can bring plugins, with their models, sounds and maps. Whoever gets it presses **Get** and **Allow**: their launcher compiles the plugin and puts everything in its place.
+
+1. Launcher > **Mods** > **New mod**, and give it the name of your plugin or mode.
+2. Choose it in the list and press **Edit details** > **Add...**:
+   - **Mode for the "Other" section (a plugin)**, or
+   - **Plugin for every match**.
+
+   It starts with the text of the ones of this tutorial. Is yours written already? In **Its text (.sma)**, press `...` and choose it. The include files (`.inc`) that don't come with the mod go next to it, in the mod's `plugins` folder.
+3. Fill in its name and a sentence about it, and for a mode, the game's mode it's played over, its picture and the maps it's for.
+4. Press **Try to compile it**. If it's right, **Save**, and play it.
+5. Its models, sounds and maps go in the same mod, in the folders `models`, `sound`, `sprites` and `maps`. In the plugin they're written as always (`models/mine/hat.mdl`). Who joins your room needs those files: the game offers them the mod.
+6. **Share...** makes one `.zip` with everything. Upload it to [our space on GameBanana](https://gamebanana.com/games/26744), in **Plugins and Modes**. A picture of the game with it on, and its rules in a few lines, is what people look at first.
+
+In the mod it looks like this, if you'd rather write it by hand:
+
+```
+My mode\
+  mod.json
+  icon.png
+  plugins\
+    my_mode.sma
+    my_own.inc          only if it needs one
+    lang\my_mode.txt    its texts in other languages, if it has them
+  models\  sound\  sprites\  maps\
+```
+
+```json
+{
+  "name": "Moon Pistols",
+  "author": "You",
+  "version": "1.0",
+  "plugins": [
+    { "file": "plugins/my_mode.sma", "name": "Moon Pistols", "description": "Low gravity and a USP.", "base": 2, "picture": 23, "maps": "" }
+  ]
+}
+```
+
+Without `base` it isn't a mode: it runs in every match of whoever has it.
+
+**Two mods to copy from**, whole and small:
+
+- [_Kill Combos](../mod/tools/botassist/mods/_Kill%20Combos): a plugin with sprites of its own. "3 COMBO!" over whoever falls.
+- [_Weapon Inspect](../mod/tools/botassist/mods/_Weapon%20Inspect): a weapon, and a plugin that makes it do something the game's can't: look at it with a key. What a plugin can know and do with the weapons of a mod is in [the mods' guide](../mod/tools/botassist/mods/README.md#a-weapon-with-a-plugin).
+
+Copy one of those folders to your `Mods` folder, change its name and its `id`, and start changing things.
+
+**What a plugin in a mod can't do.** Whoever gets your mod has to be able to trust it, so:
+
+- it goes as **text** (`.sma`), never compiled (`.amxx`). The launcher says so and leaves the others out;
+- the launcher reads what it asks AMX Mod X for and tells the player, before anything runs: that it gives orders to the console, keeps files, names administrators... Take out what you don't need, and that list gets shorter;
+- it can't use the internet (`sockets`);
+- in this version of AMX Mod X, no plugin can open or write files out of the game's `cstrike` folder, nor make one that Windows could run.
+
+When you upload a new version, the players' launchers get it by themselves, and ask them again if the plugin has changed.
+
+A `.zip` of a plugin for Counter-Strike 1.6, with its `addons\amxmodx\scripting` inside, can also be dropped on the **Mods** window: if it can be compiled here, it's installed as a mod.
+
+## 9. Send us yours
 
 Would you like your plugin or your mode to come with the mod, for everybody? Fill in this form:
 

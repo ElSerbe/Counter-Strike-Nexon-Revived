@@ -20,6 +20,7 @@ namespace CsnzLauncher
     //   models, sound, sprites, gfx, overviews; *.wad anywhere
     //   music\              MP3s in place of the game's (botassist custom_files.inl reads them from here as they are)
     //   studio\x.csnzmap    a map made in the game's Studio (StudioMaps.cs)
+    //   plugins\x.sma       a plugin of AMX Mod X, as text (ModPlugins.cs)
     // A folder whose name starts with "_" is a mod turned off. This file: the folder, installing and sharing (<mod>.csnzmod, a
     // zip of the mod's folder). ModPack.cs: what the game and the server get from them before each Play.
     public static partial class Mods
@@ -28,6 +29,9 @@ namespace CsnzLauncher
         // what a mod may hold: nothing Windows can run, no configuration of the game
         static readonly HashSet<string> Allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         { ".json", ".md", ".txt", ".bsp", ".nav", ".wad", ".mdl", ".seq", ".spr", ".wav", ".mp3", ".tga", ".bmp", ".png", ".jpg", ".jpeg", ".map", ".rmf", ".jmf", ".csv", StudioExt };
+        // ...and only in its "plugins" folder, the texts plugins are made of (ModPlugins.cs)
+        static readonly HashSet<string> PluginTexts = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { ".sma", ".inc" };
+        static bool Fits(string rel) => Allowed.Contains(Path.GetExtension(rel)) || PluginTexts.Contains(Path.GetExtension(rel)) && rel.StartsWith("plugins/", StringComparison.OrdinalIgnoreCase);
         // the folders of the game a mod may add to, and what each takes into the archive
         static readonly Dictionary<string, string[]> Roots = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase)
         {
@@ -45,7 +49,7 @@ namespace CsnzLauncher
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
             public List<string> MapNames = new List<string>(), StudioNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
-                AccessoryNames = new List<string>(), PetNames = new List<string>(), EnemyNames = new List<string>(), PaintNames = new List<string>(), Tags = new List<string>();
+                AccessoryNames = new List<string>(), PetNames = new List<string>(), EnemyNames = new List<string>(), PaintNames = new List<string>(), PluginNames = new List<string>(), Tags = new List<string>();
             public long Bytes;
             public string Icon;            // a picture's file, or null
             public DateTime IconTime, Made, Installed, Updated; // Made: what mod.json says; Updated: its newest file
@@ -232,6 +236,9 @@ namespace CsnzLauncher
                     if (m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable some && !(all is string))
                         names.AddRange(some.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)));
                 Look(m);
+                m.PluginNames.AddRange(ModPlugins.Of(m).Select(p => p.Name));
+                if (m.PluginNames.Count > 0)
+                    m.Tags.Insert(0, "Plugins");
                 mods.Add(m);
             }
             return mods;
@@ -412,7 +419,7 @@ namespace CsnzLauncher
             using (var zip = ZipFile.Open(to, ZipArchiveMode.Create))
             {
                 foreach (var f in Files(m.Folder))
-                    if (Allowed.Contains(Path.GetExtension(f)))
+                    if (Fits(Rel(m.Folder, f)))
                         zip.CreateEntryFromFile(f, Rel(m.Folder, f), CompressionLevel.Optimal);
                 if (!File.Exists(Path.Combine(m.Folder, "mod.json")))
                     using (var w = new StreamWriter(zip.CreateEntry("mod.json").Open(), new UTF8Encoding(false)))
@@ -420,7 +427,7 @@ namespace CsnzLauncher
             }
         }
 
-        static bool IsRoot(string folder) => Roots.ContainsKey(folder) || folder.Equals("music", StringComparison.OrdinalIgnoreCase) || folder.Equals("studio", StringComparison.OrdinalIgnoreCase);
+        static bool IsRoot(string folder) => Roots.ContainsKey(folder) || folder.Equals("music", StringComparison.OrdinalIgnoreCase) || folder.Equals("plugins", StringComparison.OrdinalIgnoreCase) || folder.Equals("studio", StringComparison.OrdinalIgnoreCase);
 
         // where the mod starts inside a zip: mod.json's folder, or the one the game's folders are in ("cstrike/maps/x.bsp"), or the top
         static string StartOf(List<string> names)
@@ -428,7 +435,7 @@ namespace CsnzLauncher
             var json = names.Where(n => n.Split('/').Last().Equals("mod.json", StringComparison.OrdinalIgnoreCase)).OrderBy(n => n.Count(c => c == '/')).FirstOrDefault();
             if (json != null)
                 return json.Substring(0, json.Length - "mod.json".Length);
-            foreach (var n in names)
+            foreach (var n in names.Where(n => ("/" + n).IndexOf("/addons/", StringComparison.OrdinalIgnoreCase) < 0)) // (a plugin's zip: its models are next to "addons")
             {
                 var bits = n.Split('/');
                 int i = Array.FindIndex(bits, IsRoot);
@@ -445,13 +452,17 @@ namespace CsnzLauncher
             var ext = Path.GetExtension(last).ToLowerInvariant();
             if (ext == StudioExt) // (wherever its author left it)
                 name = "studio/" + last;
+            else if (PluginTexts.Contains(ext)) // (wherever they were: "addons/amxmodx/scripting/x.sma", or "scripting/include/x.inc")
+                name = "plugins/" + last;
+            else if (ext == ".txt" && Regex.IsMatch(name, "(^|/)(data|plugins)/lang/[^/]+$", RegexOptions.IgnoreCase)) // (a plugin's texts in other languages)
+                name = "plugins/lang/" + last;
             else if (name.StartsWith(at, StringComparison.OrdinalIgnoreCase))
                 name = name.Substring(at.Length);
             else if (ext == ".wad") // ("cstrike/maps/x.bsp" next to "x.wad" at the top)
                 name = last;
             else
                 return null;
-            if (!Allowed.Contains(ext) || name.IndexOfAny(new[] { ':', '*', '?', '"', '<', '>', '|' }) >= 0 ||
+            if (!Fits(name) || name.StartsWith("addons/", StringComparison.OrdinalIgnoreCase) || name.IndexOfAny(new[] { ':', '*', '?', '"', '<', '>', '|' }) >= 0 ||
                 name.Split('/').Any(b => b.Trim().Length == 0 || b.StartsWith(".") || b.EndsWith(".") || b.EndsWith(" ")))
                 return null;
             // a map pack with everything at the top
@@ -482,6 +493,7 @@ namespace CsnzLauncher
             var part = Path.Combine(Folder(game), "_installing-" + Guid.NewGuid().ToString("N").Substring(0, 8));
             int left = 0, count = 0;
             long total = 0;
+            bool ready = false; // it brings plugins already compiled, without their text
             try
             {
                 Directory.CreateDirectory(part);
@@ -499,6 +511,7 @@ namespace CsnzLauncher
                         throw new Exception(Lang.T("The file holds too much for a mod."));
                     var names = entries.Select(e => e.FullName.Replace('\\', '/')).ToList();
                     var at = StartOf(names);
+                    ready = names.Any(n => n.EndsWith(".amxx", StringComparison.OrdinalIgnoreCase)) && !names.Any(n => n.EndsWith(".sma", StringComparison.OrdinalIgnoreCase));
                     var buffer = new byte[81920];
                     for (int k = 0; k < entries.Count; k++)
                     {
@@ -523,8 +536,13 @@ namespace CsnzLauncher
                     }
                 }
                 var found = Files(part).Select(f => Rel(part, f)).ToList();
+                const string NoText = "It has a plugin already compiled (.amxx), and this game can't use the ones made for Counter-Strike 1.6. Its text (.sma) is what's needed: ask its author for it.";
+                if (ready && !found.Any(f => IsRoot(f.Split('/')[0])))
+                    throw new Exception(Lang.T(NoText));
+                if (ready)
+                    log("Mod " + Path.GetFileName(file) + ": " + NoText);
                 if (!found.Any(f => IsRoot(f.Split('/')[0]) || f == "mod.json" || f.EndsWith(".wad", StringComparison.OrdinalIgnoreCase)))
-                    throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites or music folder and no mod.json."));
+                    throw new Exception(Lang.T("There's no mod in that file: it has no maps, models, sound, sprites, music or plugins folder and no mod.json."));
                 var title = "";
                 bool off = false; // "startsOff": true: its author wants it turned off until the player turns it on (the examples)
                 try
@@ -589,6 +607,8 @@ Turn mods on and off, install one from a file or pack yours to share: launcher >
                    They add to the game's: a file the game already has isn't replaced
   studio\          x.csnzmap: a map made in the game's Studio (Shop > Studio maps > Pack for GameBanana makes the
                    whole mod). It's in the game's Studio browser while the mod is on
+  plugins\         x.sma: a plugin of AMX Mod X, as text (never .amxx). The launcher compiles it, and asks before
+                   using it. In mod.json it can be a mode of the ""Other"" section
   music\           MP3 files:
     <track>.mp3    plays instead of the game's. The tracks are the .mp3 files in the game's Bin folder:
                    CSOnline (the lobby), Zombi_Ambience, Scenario_Normal, Scenario_Rush, CSO_Result...

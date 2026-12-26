@@ -1689,6 +1689,8 @@ namespace CsnzLauncher
             if (!Assets.Present)
                 Log("Note: the shop and profile pictures aren't exported yet (the Store assets button). The game works without them.");
 
+            ModPlugins.AskAll(this, game, settings, Log); // (a mod put there by hand, or updated by itself, with plugins)
+
             // the music fades out while the game starts (the window minimizes; the fade keeps running)
             music.FadeOut();
             Process server = null, bridge = null;
@@ -1737,7 +1739,9 @@ namespace CsnzLauncher
                     bridge = Runner.StartBridge(game, Log, online, lan, settings.LanPeers, verbose);
                 try
                 {
-                    Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs, Plugins.Prepare(game, settings.PluginsOn, Log));
+                    var withPlugins = Plugins.Prepare(game, settings.PluginsOn, Log);
+                    ModPlugins.Give(game, settings, Log);
+                    Runner.StartGame(game, Log, settings.GameLanguage, settings.LaunchArgs, withPlugins);
                     if (GameConsole.Wanted(settings.LaunchArgs))
                         BeginInvoke((Action)(() => GameConsole.Show(this, game))); // (GameConsole.cs)
                     Runner.WaitForGame(() => SessionMods.Look(game, Log));

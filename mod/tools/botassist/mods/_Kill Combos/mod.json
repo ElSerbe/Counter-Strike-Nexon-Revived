@@ -1,0 +1,14 @@
+{
+  "name": "Kill Combos",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "\"3 COMBO!\" over whoever falls, for kills with less than five seconds between them, and a sign for head shots, the knife and grenades. Everybody in the room sees it. An example of a mod with a plugin.",
+  "tags": ["example"],
+
+  // A plugin of AMX Mod X, as text: the launcher compiles it and asks before using it.
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/docs/plugins-tutorial.md
+  // Its pictures are in sprites/mods/killcombos: whoever joins the room needs them, and the game offers them this mod.
+  "plugins": [
+    { "file": "plugins/kill_combos.sma", "name": "Kill Combos", "description": "A sign over whoever falls, that counts the kills in a row." }
+  ]
+}

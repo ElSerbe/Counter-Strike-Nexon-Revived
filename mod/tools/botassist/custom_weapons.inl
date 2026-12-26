@@ -1155,6 +1155,27 @@ static bool CwHoldsKnife(unsigned char* p)
     return held && held == ItemHandle(p + CW_KNIFE_SLOT);
 }
 
+// For the plugins of AMX Mod X (csnz_weapons.inc): the id of the mod's weapon, in its pev->noise3, and in fuser4 until when a plugin
+// plays an animation of its own on it: no idle meanwhile
+static const int CW_EV_NOISE3 = 0x224, CW_EV_FUSER4 = 0x290;
+static void CwTellPlugins(unsigned char* w, const std::string& id)
+{
+    unsigned char* v = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
+    if (v && Readable(v + CW_EV_FUSER4, 4))
+        F<int>(v, CW_EV_NOISE3) = id.empty() ? 0 : (int)(CwIntern(id) - *(const char**)((DWORD)*g_pGlobals + GV_STRINGBASE));
+}
+static bool CwPluginPlays(unsigned char* w, float now, float& idleAt)
+{
+    unsigned char* v = Readable(w + 8, 4) ? *(unsigned char**)(w + 8) : nullptr;
+    if (!v || !Readable(v + CW_EV_FUSER4, 4) || F<float>(v, CW_EV_FUSER4) <= 0)
+        return false;
+    if (now < F<float>(v, CW_EV_FUSER4) && F<float>(v, CW_EV_FUSER4) < now + 60)
+        return true;
+    F<float>(v, CW_EV_FUSER4) = 0;
+    idleAt = now;
+    return false;
+}
+
 static void CwPlayerFrame(void* e, CwPlayer& s, float now)
 {
     unsigned char* v = Vars(e);
@@ -1226,6 +1247,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         if (!d.playerModel.empty())
             F<int>(v, EV_WEAPONMODEL) = (int)(CwIntern(d.playerModel) - base);
         CwHold(p, d.hold);
+        CwTellPlugins(w, d.id);
         s.weapon = w;
         s.pending = nullptr;
         s.hits = 0;
@@ -1297,7 +1319,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         }
         return;
     }
-    if (d.idle >= 0 && now >= s.idleAt && !s.pending)
+    if (d.idle >= 0 && !s.pending && !CwPluginPlays(w, now, s.idleAt) && now >= s.idleAt)
     {
         CwSendAnim(w, d.idle);
         bool loop = d.idle < (int)d.seqLoop.size() && d.seqLoop[d.idle];

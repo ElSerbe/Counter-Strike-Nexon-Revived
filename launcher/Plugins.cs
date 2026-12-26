@@ -11,8 +11,8 @@ namespace CsnzLauncher
     // Server plugins (More > Server plugins): Metamod and AMX Mod X built for this game (mod/amxx, its README says how). Play
     // puts mod/amxx/amxx.zip in <game>\Bin\cstrike\addons, where plugins expect to be. Nothing reads those files until a match
     // of the mode list's "Other" section starts (botassist's other_modes.inl loads them then), or, when the player turns the
-    // option on, from the start of the game (-amxx). A mod can't bring plugins (Mods.Allowed): they are programs, and only the
-    // player puts them here.
+    // option on, from the start of the game (-amxx). A mod brings plugins as text, and the player is asked before they
+    // are compiled and put here (ModPlugins.cs).
     static class Plugins
     {
         static string Package => Path.Combine(Paths.Mod, "amxx", "amxx.zip");
@@ -58,10 +58,13 @@ namespace CsnzLauncher
             }
         }
 
+        static string packageSum;
+        public static string PackageSum => packageSum ?? (packageSum = Sum(Package)); // (it only changes with a new version: the launcher starts again)
+
         static void Install(string game, Logger log)
         {
             var root = Path.GetFullPath(Folder(game));
-            var sum = Sum(Package);
+            var sum = PackageSum;
             var before = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (File.Exists(Stamp(game)))
                 foreach (var l in File.ReadAllLines(Stamp(game)).Select(x => x.Split('|')).Where(x => x.Length == 2))
@@ -113,7 +116,8 @@ namespace CsnzLauncher
         static string Configs(string game) => Path.Combine(Folder(game), "amxmodx", "configs");
 
         // what the compiler says about it, line by line; "" when there is nothing wrong
-        public static bool Compile(string game, string sma, Logger log, out string says)
+        // "into": the file to make, instead of the one of its name in the plugins folder; "also": where its own includes are
+        public static bool Compile(string game, string sma, Logger log, out string says, string into = null, string also = null)
         {
             says = "";
             Prepare(game, false, log);
@@ -125,10 +129,10 @@ namespace CsnzLauncher
                 return false;
             }
             Directory.CreateDirectory(PluginFolder(game));
-            string name = Path.GetFileNameWithoutExtension(sma), to = Path.Combine(PluginFolder(game), name + ".amxx"), made = Path.Combine(folder, name + ".amxx");
+            string name = Path.GetFileNameWithoutExtension(sma), to = into ?? Path.Combine(PluginFolder(game), name + ".amxx"), made = Path.Combine(folder, name + ".amxx");
             File.Delete(made);
             // (beside its text, so that what it includes from its own folder is found)
-            var start = new ProcessStartInfo(compiler, "\"" + Path.GetFileName(sma) + "\" \"-i" + Path.Combine(folder, "include") + "\" \"-o" + made + "\"")
+            var start = new ProcessStartInfo(compiler, "\"" + Path.GetFileName(sma) + "\" \"-i" + Path.Combine(folder, "include") + "\"" + (also == null ? "" : " \"-i" + also + "\"") + " \"-o" + made + "\"")
             { WorkingDirectory = Path.GetDirectoryName(Path.GetFullPath(sma)), UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
             string text;
             using (var p = Process.Start(start))
@@ -156,6 +160,34 @@ namespace CsnzLauncher
             File.Move(made, to);
             log(string.Format("Server plugins: {0} compiled.", name + ".amxx"));
             return true;
+        }
+
+        // what it asks AMX Mod X and its modules for: the names in the table of natives of the compiled file (its sections are packed
+        // with zlib; the program's head says where the table is)
+        public static List<string> Natives(string amxx)
+        {
+            var b = File.ReadAllBytes(amxx);
+            if (b.Length < 24 || BitConverter.ToUInt32(b, 0) != 0x414D5858 || b[6] < 1)
+                throw new InvalidDataException(Path.GetFileName(amxx));
+            int at = (int)BitConverter.ToUInt32(b, 20), packed = (int)BitConverter.ToUInt32(b, 8);
+            byte[] p;
+            using (var from = new DeflateStream(new MemoryStream(b, at + 2, packed - 2), CompressionMode.Decompress))
+            using (var to = new MemoryStream())
+            {
+                from.CopyTo(to);
+                p = to.ToArray();
+            }
+            int each = BitConverter.ToInt16(p, 10), first = BitConverter.ToInt32(p, 36), end = BitConverter.ToInt32(p, 40);
+            var all = new List<string>();
+            for (int i = first; each >= 8 && i + each <= end && i + each <= p.Length; i += each)
+            {
+                int n = BitConverter.ToInt32(p, i + 4), m = n;
+                while (m > 0 && m < p.Length && p[m] != 0)
+                    m++;
+                if (n > 0 && n < p.Length)
+                    all.Add(System.Text.Encoding.ASCII.GetString(p, n, m - n));
+            }
+            return all;
         }
 
         // the mode of the "Other" section it is, by the lines of configs\modes*.txt; null: none

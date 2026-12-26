@@ -269,6 +269,8 @@ namespace CsnzLauncher
                     else
                         m = Mods.Install(game, f, log);
                     chosen = new Item { Mod = m }.Key;
+                    if (m.On)
+                        ModPlugins.Ask(this, game, m, settings, log);
                 });
             Cursor = Cursors.Default;
             Show(false);
@@ -368,6 +370,8 @@ namespace CsnzLauncher
                     if (i.Mod.On == on.Checked)
                         return;
                     Try(() => Mods.Turn(game, i.Mod, on.Checked));
+                    if (i.Mod.On)
+                        ModPlugins.Ask(this, game, i.Mod, settings, log);
                     if (i.Mod.On != on.Checked)
                         on.Checked = i.Mod.On; // (a file of it is open somewhere)
                     card.Off = !i.Mod.On;
@@ -499,6 +503,9 @@ namespace CsnzLauncher
                     if (names.Count > 0)
                         lines.Add("\n" + Lang.T(what) + ": " + string.Join(", ", names.Take(40)) + (names.Count > 40 ? "..." : ""));
 
+            if (i.Mod != null && i.Mod.PluginNames.Count > 0)
+                lines.Add("\n" + Lang.T("Plugins") + ": " + string.Join(", ", i.Mod.PluginNames) + "\n" + (ModPlugins.Allowed(settings, i.Mod) ? Lang.T("You allowed them: they run in the matches you host.") : Lang.T("They don't run: you haven't allowed them.")));
+
             var buttons = new List<(string Text, Action Click, bool Primary)>();
             if (i.Entry != null)
             {
@@ -511,6 +518,8 @@ namespace CsnzLauncher
             if (i.Mod != null && !getTab.Selected)
             {
                 buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));
+                if (i.Mod.PluginNames.Count > 0)
+                    buttons.Add(("Its plugins...", () => { ModPlugins.Ask(this, game, i.Mod, settings, log, true); Choose(i); }, false));
                 if (i.Mod.PaintNames.Count > 0)
                     buttons.Add(("Its paints...", () => PaintMenu(i.Mod), false));
                 if (i.Got == null) // the player's own
@@ -561,7 +570,11 @@ namespace CsnzLauncher
                 else
                     await Catalog.Get(game, i.Entry, log, p => { if (!button.IsDisposed) button.Text = p + "%"; });
                 if (getTab.Selected && Catalog.Load(game).TryGetValue(i.Entry.Id, out var got))
+                {
                     chosen = "m:" + got.Folder;
+                    if (Mods.All(game).FirstOrDefault(m => m.On && Path.GetFileName(m.Folder) == got.Folder) is Mods.Mod now)
+                        ModPlugins.Ask(this, game, now, settings, log);
+                }
             }
             catch (Exception ex)
             {

@@ -26,7 +26,7 @@ namespace CsnzLauncher
             else
             {
                 var bare = Path.GetFileNameWithoutExtension(name);
-                rel = kind == "icon" ? "icons/" + name : kind == "paint" ? "paints/" + name : kind == "sound" ? "sound/mods/" + own + "/" + name :
+                rel = kind == "plugin" ? "plugins/" + name : kind == "icon" ? "icons/" + name : kind == "paint" ? "paints/" + name : kind == "sound" ? "sound/mods/" + own + "/" + name :
                     kind == "player" ? "models/player/" + bare + "/" + name : name.EndsWith(".spr", StringComparison.OrdinalIgnoreCase) ? "sprites/mods/" + own + "/" + name : "models/mods/" + own + "/" + name;
                 var to = Path.Combine(m.Folder, rel);
                 if (File.Exists(to) && !File.ReadAllBytes(to).SequenceEqual(File.ReadAllBytes(file)))
@@ -61,7 +61,7 @@ namespace CsnzLauncher
     // (JsonText.cs): comments and the settings that have no box here stay. What each does: mod\tools\botassist\mods\README.md.
     class ModEditor : Form
     {
-        enum Kind { Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Picture, Json, Modes, Range }
+        enum Kind { Plugin, Text, Lines, Number, Yes, Choice, List, Numbers, Model, Player, Sprite, Sound, Icon, Picture, Json, Modes, Range }
 
         class Entry
         {
@@ -71,7 +71,7 @@ namespace CsnzLauncher
         }
 
         static readonly (string Key, string Title)[] Groups =
-            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("enemies", "Enemies"), ("maps", "Maps") };
+            { ("weapons", "Weapons"), ("paints", "Paints"), ("characters", "Characters"), ("accessories", "Accessories"), ("pets", "Pets"), ("enemies", "Enemies"), ("plugins", "Plugins"), ("maps", "Maps") };
         // (their names in the game's menus)
         static readonly (int Id, string Name)[] ModeNames =
         {
@@ -98,6 +98,8 @@ namespace CsnzLauncher
             ("Pet", "pets", "{ \"id\": ID, \"name\": NAME, \"model\": \"models/allstar/allstarchicken/allstarchicken.mdl\", \"offset\": [0, 0, 18], \"speed\": 320 }"),
             ("Enemy", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"heavy_zombi_origin\",\n  \"healthTimes\": 2,\n  \"glow\": [255, 60, 0],\n  \"appears\": { \"chance\": 10 }\n}"),
             ("Enemy that shoots", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"zombi_origin\",\n  \"model\": \"models/player/joker/joker.mdl\",\n  \"shot\": { \"type\": \"projectile\", \"model\": \"sprites/flame_puff01.spr\", \"speed\": 700, \"damage\": 15, \"radius\": 60 },\n  \"shotEvery\": 4,\n  \"appears\": { \"chance\": 10 }\n}"),
+            ("Plugin for every match", "plugins", "{ \"name\": NAME, \"file\": FILE }"),
+            ("Mode for the \"Other\" section (a plugin)", "plugins", "{ \"name\": NAME, \"description\": \"\", \"file\": FILE, \"base\": 2 }"),
             ("Enemy that explodes", "enemies", "{\n  \"id\": ID,\n  \"name\": NAME,\n  \"base\": \"speed_zombi_origin\",\n  \"glow\": [120, 255, 0],\n  \"explode\": { \"damage\": 40, \"radius\": 150 },\n  \"appears\": { \"chance\": 10 }\n}"),
         };
 
@@ -314,6 +316,19 @@ namespace CsnzLauncher
                 return;
             Try(() =>
             {
+                if (group == "plugins") // (its text starts as one of the tutorial's; without them, the player's own can be chosen)
+                {
+                    var from = Path.Combine(Plugins.SourceFolder(game), json.Contains("\"base\"") ? "my_first_mode.sma" : "my_first_plugin.sma");
+                    Plugins.Prepare(game, false, log);
+                    var bare = Regex.Replace(name.ToLowerInvariant(), "[^a-z0-9]+", "_").Trim('_').PadRight(1, 'x');
+                    Directory.CreateDirectory(Path.Combine(mod.Folder, "plugins"));
+                    var to = Path.Combine(mod.Folder, "plugins", bare + ".sma");
+                    for (int i = 2; File.Exists(to); i++)
+                        to = Path.Combine(mod.Folder, "plugins", bare + i + ".sma");
+                    if (File.Exists(from))
+                        File.WriteAllText(to, File.ReadAllText(from));
+                    json = json.Replace("FILE", MiniJson.Serialize("plugins/" + Path.GetFileName(to)));
+                }
                 var id = Mods.NewId(name.Trim(), Ids());
                 doc.Add(json.Replace("ID", MiniJson.Serialize(id)).Replace("NAME", MiniJson.Serialize(name.Trim())), group);
                 FillList(new object[] { group, doc.Count(group) - 1 });
@@ -412,6 +427,11 @@ namespace CsnzLauncher
                 e.Name = NameOf(e.Group, (int)e.Path[1]);
                 list.Invalidate();
             });
+            if (e.Group == "plugins")
+            {
+                Plugin(P);
+                return;
+            }
             Field(Kind.Text, "Id (don't change it later)", P("id"));
             Field(Kind.Lines, "Description", P("description"));
             if (e.Group == "enemies")
@@ -633,6 +653,54 @@ namespace CsnzLauncher
             Head("Its voice on the radio");
             foreach (var (key, text) in Orders)
                 Field(Kind.Sound, text, P(new object[] { "voices", key }));
+        }
+
+        // a plugin of AMX Mod X, or a mode of the "Other" section made with one (ModPlugins.cs)
+        void Plugin(Func<object[], object[]> P)
+        {
+            string Sma()
+            {
+                var f = Path.GetFileName((doc.Value(P(new object[] { "file" })) as string ?? "").Replace('/', '\\'));
+                return f.Length == 0 ? null : Path.Combine(mod.Folder, "plugins", f);
+            }
+            Field(Kind.Lines, "Description", P(new object[] { "description" }));
+            Field(Kind.Plugin, "Its text (.sma)", P(new object[] { "file" }));
+            var modes = ModeNames.Where(m => m.Id != 12 && m.Id != 16 && m.Id != 20).Select(m => (m.Id.ToString(), m.Name)).ToArray();
+            Field(Kind.Choice, "It's a mode, played over", P(new object[] { "base" }), modes, then: Again, none: "Not a mode: it runs in every match");
+            if (doc.Find(P(new object[] { "base" })) != null)
+            {
+                Field(Kind.Choice, "Its picture, the one of", P(new object[] { "picture" }), modes, none: "The mode it's played over");
+                Field(Kind.Text, "Only on these maps", P(new object[] { "maps" }));
+            }
+            Flush();
+            int x = Left + 210;
+            foreach (var (text, does) in new (string, Action)[]
+            {
+                ("Open its text", () => { if (Sma() is string f && File.Exists(f)) Process.Start("notepad.exe", "\"" + f + "\""); }),
+                ("Try to compile it", () => Try(() =>
+                {
+                    if (!(Sma() is string f && File.Exists(f)))
+                        return;
+                    var to = Path.Combine(Path.GetTempPath(), "csnz_try_" + Guid.NewGuid().ToString("N") + ".amxx");
+                    bool done = Plugins.Compile(game, f, log, out var says, to, Path.GetDirectoryName(f));
+                    File.Delete(to);
+                    DarkBox.Show(this, (done ? Lang.T("It's right: the launcher can compile it.") : Lang.T("It couldn't be compiled. What the compiler says, with the line's number in brackets:")) +
+                        (says.Length > 0 ? "\n\n" + (says.Length > 1500 ? says.Substring(0, 1500) + "..." : says) : ""), mod.Name, MessageBoxButtons.OK, done ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                })),
+                ("How to make one", () => Process.Start(Plugins.Tutorial)),
+            })
+            {
+                var b = new FlatButton { Text = Lang.T(text), Font = Theme.Display(15), Bounds = new Rectangle(x, top + 6, 200, 30) };
+                b.Click += (s, a) => does();
+                body.Controls.Add(b);
+                x += 206;
+                if (x + 200 > Left + Wide)
+                {
+                    x = Left + 210;
+                    top += 36;
+                }
+            }
+            top += 44;
         }
 
         // one of the scenario modes' enemies (custom_enemies.inl)
@@ -870,14 +938,15 @@ namespace CsnzLauncher
                     values.Add(value);
                     c.Items.Add(Lang.T(text));
                 }
-                var have = now as string ?? fallback;
+                bool digits = choices.Length > 0 && choices.All(o => o.Value.All(char.IsDigit)); // (a mode's number is written as one)
+                var have = now == null ? fallback : Number(now);
                 if (!values.Contains(have, StringComparer.OrdinalIgnoreCase))
                 {
                     values.Add(have);
                     c.Items.Add(have);
                 }
                 c.SelectedIndex = values.FindIndex(v => v.Equals(have, StringComparison.OrdinalIgnoreCase));
-                c.SelectedIndexChanged += (s, e) => Try(() => Put(c.SelectedIndex == 0 ? null : MiniJson.Serialize(values[c.SelectedIndex])));
+                c.SelectedIndexChanged += (s, e) => Try(() => Put(c.SelectedIndex == 0 ? null : digits ? values[c.SelectedIndex] : MiniJson.Serialize(values[c.SelectedIndex])));
                 c.MouseWheel += (s, e) => ((HandledMouseEventArgs)e).Handled = !c.DroppedDown; // (the page rolls, the choice stays)
                 body.Controls.Add(c);
                 Next();
@@ -901,7 +970,7 @@ namespace CsnzLauncher
                 return;
             }
 
-            bool pick = kind == Kind.Model || kind == Kind.Player || kind == Kind.Sound || kind == Kind.Icon || kind == Kind.Picture, listed = kind == Kind.List || kind == Kind.Sound;
+            bool pick = kind == Kind.Model || kind == Kind.Player || kind == Kind.Sound || kind == Kind.Icon || kind == Kind.Picture || kind == Kind.Plugin, listed = kind == Kind.List || kind == Kind.Sound;
             var box = new TextBox { Bounds = at, BackColor = Theme.Panel, ForeColor = Theme.Text, BorderStyle = BorderStyle.FixedSingle, AccessibleName = label };
             if (pick)
                 box.Width -= 40;
@@ -1037,12 +1106,12 @@ namespace CsnzLauncher
 
         void Pick(Kind kind, TextBox box)
         {
-            var filter = kind == Kind.Picture ? "PNG, JPG, BMP, TGA|*.png;*.jpg;*.jpeg;*.bmp;*.tga" : kind == Kind.Icon ? "PNG, JPG|*.png;*.jpg;*.jpeg" : kind == Kind.Sound ? "WAV|*.wav" : kind == Kind.Player ? "MDL|*.mdl" : "MDL, SPR|*.mdl;*.spr";
+            var filter = kind == Kind.Plugin ? "AMX Mod X (*.sma)|*.sma" : kind == Kind.Picture ? "PNG, JPG, BMP, TGA|*.png;*.jpg;*.jpeg;*.bmp;*.tga" : kind == Kind.Icon ? "PNG, JPG|*.png;*.jpg;*.jpeg" : kind == Kind.Sound ? "WAV|*.wav" : kind == Kind.Player ? "MDL|*.mdl" : "MDL, SPR|*.mdl;*.spr";
             using (var d = new OpenFileDialog { Filter = filter, InitialDirectory = mod.Folder, Multiselect = kind == Kind.Sound })
                 if (d.ShowDialog(this) == DialogResult.OK)
                     Try(() =>
                     {
-                        var all = d.FileNames.Select(f => Mods.Bring(mod, f, kind == Kind.Picture ? "paint" : kind == Kind.Icon ? "icon" : kind == Kind.Sound ? "sound" : kind == Kind.Player ? "player" : "model")).ToList();
+                        var all = d.FileNames.Select(f => Mods.Bring(mod, f, kind == Kind.Plugin ? "plugin" : kind == Kind.Picture ? "paint" : kind == Kind.Icon ? "icon" : kind == Kind.Sound ? "sound" : kind == Kind.Player ? "player" : "model")).ToList();
                         box.Text = string.Join(", ", all);
                     });
         }
