@@ -7,9 +7,10 @@
 //   - healing: client.dll plays it by itself for the zombie of this PC (0x02a463d0, 0x02a476a0), with the engine's
 //     PlaySoundByName (its table at 0x03a83b88)
 // Without the files (Nexon's content not downloaded yet) the game's are heard, as before.
-// Her pictures came too: the portrait at the bottom left (mod_portrait.inl, model_aliases.inl) and the one of the zombie menu, which
-// the client asks for by the class (resource/zombi/ZombieType_defaultzb). That one is hers for whoever wears the look: the server
-// says who does (GET /api/moditems, "skins").
+// Her pictures came too: the portrait at the bottom left (mod_portrait.inl) and the one of the zombie menu and of the row of abilities.
+// The client asks for this one by the class (resource/zombi/ZombieType_defaultzb), once, before anybody has logged in, and keeps it:
+// so it's the asking (the fifth of vgui's image manager, client's 0x03e3b380) that's answered with hers, for whoever wears the
+// look: the server says who does (GET /api/moditems, "skins"), and their model once they're one.
 static const int LZ_EMIT = 31; // pfnEmitSound in enginefuncs_t
 static const DWORD LZ_CLIENT_PLAY = 0x03a83b88;
 static const struct { const char *game, *hers; } LZ_VOICE[] = {
@@ -29,11 +30,57 @@ static std::mutex g_lzLock;
 static std::set<std::string> g_lzWearers; // their names
 static const int LZ_ITEM = 9989;
 
+static bool LzLocalLook() // this PC's player has her model on
+{
+    __try
+    {
+        const char* model = *(const char**)(MPO_MODELS + g_mpoClient + *(int*)(MPO_LOCAL + g_mpoClient) * 0x18);
+        return g_mpoClient && LzLook(model);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return false;
+    }
+}
+
+static const DWORD LZ_IMAGES = 0x03e3b380;
+static const int LZ_GET_IMAGE = 5;
+typedef void*(__fastcall* LzImageFn)(void* self, void* edx, const char* name, int filtered, int other);
+static LzImageFn g_lzImage;
+static bool LzIcon(const char* name);
+
+static void* __fastcall HookedLzImage(void* self, void* edx, const char* name, int filtered, int other)
+{
+    return g_lzImage(self, edx, name && LzIcon(name) ? "resource/zombi/ZombieType_ladynormal" : name, filtered, other);
+}
+
+static void LzHookImages()
+{
+    HMODULE client = GetModuleHandleA("client.dll");
+    if (g_lzImage || !client || !g_mpoHud /* (it's the client we know) */)
+        return;
+    __try
+    {
+        void*** images = *(void****)(LZ_IMAGES + VcDelta(client));
+        DWORD old;
+        if (!images || !VirtualProtect(&(*images)[LZ_GET_IMAGE], sizeof(void*), PAGE_EXECUTE_READWRITE, &old))
+            return;
+        g_lzImage = (LzImageFn)(*images)[LZ_GET_IMAGE];
+        (*images)[LZ_GET_IMAGE] = (void*)HookedLzImage;
+        VirtualProtect(&(*images)[LZ_GET_IMAGE], sizeof(void*), old, &old);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        Log("female zombie: the client's pictures aren't where they were");
+    }
+}
+
 // from the watcher
 static void LzAsk()
 {
     static DWORD next = 0;
-    if ((int)(GetTickCount() - next) < 0 || !g_mhHw || !GetModuleHandleA("mp.dll"))
+    LzHookImages();
+    if ((int)(GetTickCount() - next) < 0 || !g_mhHw)
         return;
     next = GetTickCount() + 20000;
     std::string text = HttpGet(L"/api/moditems");
@@ -56,14 +103,23 @@ static void LzAsk()
 static bool LzIcon(const char* name)
 {
     size_t n = strlen(name);
-    if (n < 24 || _stricmp(name + n - 24, "zombietype_defaultzb.tga") || !g_mhHw)
+    if (n < 20 || _stricmp(name + n - 20, "zombietype_defaultzb") || !g_mhHw)
+        return false;
+    static int there = -1;
+    if (there < 0)
+        there = GameFileExists("resource/zombi/zombietype_ladynormal.tga");
+    if (!there)
         return false;
     int who = MhHw<int>(MH_LOCAL);
     if (who < 0 || who >= 64)
         return false;
     const char* me = (const char*)(0x0621acc0 + g_mhHw) + who * MH_PLAYER_SIZE; // cl.players[].name
     std::lock_guard<std::mutex> hold(g_lzLock);
-    return memchr(me, 0, 64) && g_lzWearers.count(me);
+    bool hers = LzLocalLook() || (memchr(me, 0, 64) && g_lzWearers.count(me));
+    static int told = 0;
+    if (told++ < 6)
+        Log("zombie menu: the ordinary zombie's picture asked for (%s)", hers ? "the female one's given" : g_lzWearers.empty() ? "nobody wears the female one's look" : "this player doesn't wear the female one's look");
+    return hers;
 }
 
 static bool LzHers(void* e)

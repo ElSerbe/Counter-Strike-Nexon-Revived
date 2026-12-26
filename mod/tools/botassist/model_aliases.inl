@@ -212,7 +212,6 @@ static const std::vector<unsigned char>* UnionTextData(void* self, const char* n
 static bool NspIsOurs(const char* name); // new_sprays.inl: one of their archives
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
 static void* MissingModel(void* self, void* edx, const char* name, const char* options, const char* pathID); // missing_models.inl: the host's, in somebody else's match
-static bool LzIcon(const char* name); // female_zombie.inl
 static void* FsOpenRemapped(void* self, void* edx, const char* name, const char* options, const char* pathID)
 {
     if (!g_lostMounted)
@@ -243,9 +242,6 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
                 return o;
         }
     }
-    if (name && options && options[0] == 'r' && LzIcon(name))
-        if (void* o = g_fsOpen(self, edx, "resource/zombi/zombietype_ladynormal.tga", options, pathID))
-            return o;
     if (name && options && options[0] == 'r' && !_strnicmp(name, "sprites/weapon_vxl", 18))
     {
         std::string path = SgHudFile(self, name, pathID); // the Studio guns' HUD with an ammo line
