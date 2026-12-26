@@ -1761,7 +1761,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..f83e02e 100644
+index 35561e8..e1092c9 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,15 @@
@@ -2032,7 +2032,7 @@ index 35561e8..f83e02e 100644
  bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket)
  {
  	LOG_PACKET;
-@@ -118,10 +358,75 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
+@@ -118,10 +358,76 @@ bool CChannelManager::OnRoomRequest(CReceivePacket* msg, IExtendedSocket* socket
  	case InRoomType::UserInviteRequest:
  		return OnUserInviteRequest(msg, user);
  	case InRoomType::RoomListRequest:
@@ -2068,7 +2068,8 @@ index 35561e8..f83e02e 100644
 +		// and the Tutorial window's Zombie button with mode 24, Zombie with AI ("startbotzombie", GameUI FUN_1064e320). Both
 +		// through the room manager's vfunc 0x90 (hw 0x0266be20). It went unanswered and nothing happened (issue #155); then
 +		// the modes were read as numbers of 4 bytes, which they aren't: whatever was chosen, Zombie with AI (issue #355).
-+		// The tutorial gets a room of its own with bots that starts by itself; the rest is Quick Start.
++		// The tutorial gets a room of its own with bots that starts by itself; the rest is Quick Start. Its last byte is 1,
++		// and 0 when the modes come from Quick Start: mode 24 chosen there is no tutorial (issue #360).
 +		const std::vector<unsigned char>& raw = msg->GetData().getBuffer();
 +		size_t from = (size_t)msg->GetData().getReadOffset();
 +		std::string hex;
@@ -2087,7 +2088,7 @@ index 35561e8..f83e02e 100644
 +				modes.push_back(m);
 +		}
 +		int mode = modes.empty() ? 24 : modes[rand() % modes.size()];
-+		bool tutorial = modes.empty() || (modes.size() == 1 && mode == 24);
++		bool tutorial = modes.empty() || (modes.size() == 1 && mode == 24 && raw.back() == 1);
 +		Logger().Info("%s match request from '%s': %s-> mode %d\n", tutorial ? "Tutorial" : "Quick Start", user->GetLogName(), hex.c_str(), mode);
 +		return QuickStart(user, mode, tutorial);
 +	}
@@ -2109,7 +2110,7 @@ index 35561e8..f83e02e 100644
  	case InRoomType::SetZBAddonsRequest:
  		return OnRoomSetZBAddonRequest(msg, user);
  	case InRoomType::KickRequest:
-@@ -379,7 +684,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -379,7 +685,12 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  
  	if (!user)
  	{
@@ -2123,7 +2124,7 @@ index 35561e8..f83e02e 100644
  		{
  			if (args.size() == 3)
  			{
-@@ -443,6 +753,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -443,6 +754,65 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  	}
  	else
  	{
@@ -2189,7 +2190,7 @@ index 35561e8..f83e02e 100644
  		CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  		if (characterExtended.gameMaster)
  		{
-@@ -468,14 +837,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
+@@ -468,14 +838,16 @@ bool CChannelManager::OnCommandHandler(IExtendedSocket* socket, IUser* user, con
  			}
  			else if (args[0] == (char*)OBFUSCATE("/getfreeslots"))
  			{
@@ -2214,7 +2215,7 @@ index 35561e8..f83e02e 100644
  
  				return true;
  			}
-@@ -1246,6 +1617,11 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1618,11 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
@@ -2226,7 +2227,7 @@ index 35561e8..f83e02e 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1646,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1647,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2347,7 +2348,7 @@ index 35561e8..f83e02e 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1779,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1780,55 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2403,7 +2404,7 @@ index 35561e8..f83e02e 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1396,6 +1930,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,6 +1931,9 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -2413,7 +2414,7 @@ index 35561e8..f83e02e 100644
  	Logger().Info("User '%s' joined a room (RID: %d)\n", user->GetLogName(), room->GetID());
  
  	return true;
-@@ -1450,6 +1987,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +1988,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -2436,7 +2437,7 @@ index 35561e8..f83e02e 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1501,6 +2054,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +2055,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2447,7 +2448,7 @@ index 35561e8..f83e02e 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1568,6 +2125,16 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
+@@ -1568,6 +2126,16 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
  
  	CDedicatedServer* server = room->GetServer();
  
@@ -2464,7 +2465,7 @@ index 35561e8..f83e02e 100644
  	if (server)
  	{
  		string ip = ip_to_string(server->GetIP());
-@@ -1705,13 +2272,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2273,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2509,7 +2510,7 @@ index 35561e8..f83e02e 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2385,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2386,7 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2517,7 +2518,7 @@ index 35561e8..f83e02e 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2394,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2395,11 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2529,7 +2530,7 @@ index 35561e8..f83e02e 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2525,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2526,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2543,7 +2544,7 @@ index 35561e8..f83e02e 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2698,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2699,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -22561,7 +22562,7 @@ index ee72a34..61a9799 100644
  
  	// clan related
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..ad57ca7 100644
+index ed5fefb..fee8fca 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -22648,7 +22649,16 @@ index ed5fefb..ad57ca7 100644
  // check if tables we need exist, if not create them
  bool CUserDatabaseSQLite::CheckForTables()
  {
-@@ -2085,6 +2132,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+@@ -2052,6 +2099,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+ 	{
+ 		// format query
+ 		string query = GetCharacterString(character, false);
++		if (query.back() != ',') // offline build: only parts that aren't kept here (the tutorial's): it was no query, and the answer empty (#360)
++			query += " userID,";
+ 		query[query.size() - 1] = ' ';
+ 		query += OBFUSCATE("FROM UserCharacter WHERE userID = ? LIMIT 1"); // TODO: use stringstream
+ 
+@@ -2085,6 +2134,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
  			if (character.lowFlag & UFLAG_LOW_POINTS)
  			{
  				character.points = statement.getColumn(index++);
@@ -22657,7 +22667,7 @@ index ed5fefb..ad57ca7 100644
  			}
  			if (character.lowFlag & UFLAG_LOW_STAT)
  			{
-@@ -2203,6 +2252,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
+@@ -2203,6 +2254,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
  		}
  		if (character.lowFlag & UFLAG_LOW_POINTS)
  		{
@@ -22666,7 +22676,7 @@ index ed5fefb..ad57ca7 100644
  			statement.bind(index++, character.points);
  		}
  		if (character.lowFlag & UFLAG_LOW_STAT)
-@@ -3010,7 +3061,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
+@@ -3010,7 +3063,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
  {
  	try
  	{
@@ -22675,7 +22685,7 @@ index ed5fefb..ad57ca7 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -3702,17 +3753,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
+@@ -3702,17 +3755,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
  		}
  		else
  		{
@@ -22694,7 +22704,7 @@ index ed5fefb..ad57ca7 100644
  			{
  				SQLite::Statement query(m_Database, OBFUSCATE("SELECT EXISTS(SELECT 1 FROM UserBanList WHERE userID = ? AND gameName = ? LIMIT 1)"));
  				query.bind(1, userID);
-@@ -4101,6 +4142,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4101,6 +4144,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -23361,7 +23371,7 @@ index ed5fefb..ad57ca7 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4899,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,7 +4901,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -23370,7 +23380,7 @@ index ed5fefb..ad57ca7 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4909,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4208,7 +4911,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  		SQLite::Transaction transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
@@ -23379,7 +23389,7 @@ index ed5fefb..ad57ca7 100644
  			{
  				return 0;
  			}
-@@ -5891,7 +6592,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5891,7 +6594,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  	{
  		// process inventory
  		{
@@ -23389,7 +23399,7 @@ index ed5fefb..ad57ca7 100644
  			query.bind(1, curTime);
  
  			while (query.executeStep())
-@@ -5900,19 +6602,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6604,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -23428,7 +23438,7 @@ index ed5fefb..ad57ca7 100644
  			}
  
  			query.reset();
-@@ -6437,7 +7148,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7150,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{

@@ -5,7 +5,16 @@
 // When that last trigger_once fires (it removes itself) or the player stands in it, this tells the server, which sets
 // the window's bit and gives its reward (POST /api/tutorial, CMissionManager::OnTutorialUpdate). The Zombie Scenario
 // tutorial (zs_zombieux) counts on the server when it's won, the Mission Chain when a mission request is done.
+// Nobody else is in them: the game keeps the number of bots of the last match and asked for them there too, and the last
+// room's came in, up to nine of them inside the player; the first one made the game learn the map (it has no mesh) and
+// start it again half way through its texts (#360). FetchMatchBots gives an empty room for these maps instead.
 static const int EV_TARGET_TUTO = 0x1f8;
+
+static bool TutorialMap()
+{
+    const char* map = g_pGlobals ? String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME)) : nullptr;
+    return map && (!_stricmp(map, "tuto_0") || !_stricmp(map, "tuto_0a"));
+}
 
 static volatile LONG g_tutoPosting = 0;
 

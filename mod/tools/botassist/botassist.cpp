@@ -463,6 +463,7 @@ static bool ZfActive(); // modes/zombie_files.inl
 static bool HideoutBossRoom(); // modes/hideout.inl
 static bool HideoutRefusesBot(const char* which); // modes/hideout.inl
 static bool TxRefusesBot(const char* which); // modes/scenario_tx.inl
+static bool TutorialMap(); // tutorial.inl
 static void ChFrame(); // modes/challenge.inl
 static bool ZfGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool ZfUse(void* bot, float* aim, float& fwd, float& side, unsigned short& buttons);
@@ -3300,7 +3301,8 @@ static bool RoomGradeOk(int id)
 
 static DWORD WINAPI FetchMatchBots(LPVOID)
 {
-    std::string json = HttpGet(L"/api/matchbots");
+    // Tutorial 1 and 2 are played alone and outside of any room: the server still had the last room's list (#360)
+    std::string json = TutorialMap() ? "{\"bots\":[]}" : HttpGet(L"/api/matchbots");
     std::vector<MatchBot> bots;
     size_t i = json.find("\"bots\":[");
     if (i != std::string::npos)
