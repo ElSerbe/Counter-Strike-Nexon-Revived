@@ -128,7 +128,7 @@ What is different from Counter-Strike 1.6:
 | `pev->weapons` | A bit for each weapon | Doesn't exist. Use `user_has_weapon`, `get_user_weapons`. |
 | Models, sounds and sprites | Precache in `plugin_precache` | The same. A name asked for too late is left out and written in the console, instead of ending the match. |
 | `TeamInfo` message | `TERRORIST`, `CT` | `T`, `C`, `S`, `U`. The natives give the usual names. |
-| `TextMsg` message | Kind, text | Kind, three bytes, text |
+| `TextMsg` message | Kind, text | Kind, three bytes, text. In the middle of the screen (`print_center`) the game fills in no `%s`: write the whole text yourself. `client_print` does it. |
 | `DeathMsg` message | Killer, victim, headshot, weapon's name | Killer, victim, assistant, headshot, a byte, weapon's **number**, then more |
 | `CurWeapon` message | Bytes | Byte, short (weapon), short (magazine), then more |
 | `Health`, `Battery`, `Money` messages | Byte, short, long | Long |

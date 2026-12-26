@@ -832,19 +832,22 @@ index 068b8d0..a8dfd9e 100755
  	REGISTER_FUNC("GetModname", MNF_GetModname)
  	REGISTER_FUNC("Log", MNF_Log)
 diff --git a/amxmodx/util.cpp b/amxmodx/util.cpp
-index d09b032..63d7820 100755
+index d09b032..28807d6 100755
 --- a/amxmodx/util.cpp
 +++ b/amxmodx/util.cpp
-@@ -270,7 +270,7 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+@@ -269,8 +269,9 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+ 	if (!gmsgTextMsg)
  		return;				// :TODO: Maybe output a warning log?
  
- 	const auto canUseFormatString = g_official_mod && !g_bmod_dod; // Temporary exclusion for DoD until officially supported
+-	const auto canUseFormatString = g_official_mod && !g_bmod_dod; // Temporary exclusion for DoD until officially supported
 -	const auto index = canUseFormatString ? 187 : 190;
++	// (CSNZ: the middle of the screen writes a text as it comes and fills nothing in: "%s" was all one saw there)
++	const auto canUseFormatString = g_official_mod && !g_bmod_dod && msg_dest != HUD_PRINTCENTER; // Temporary exclusion for DoD until officially supported
 +	const auto index = canUseFormatString ? 184 : 187; // (CSNZ: three bytes less)
  	char c = msg[index];
  	msg[index] = 0;			// truncate without checking with strlen()
  	
-@@ -280,6 +280,9 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
+@@ -280,6 +281,9 @@ void UTIL_ClientPrint(edict_t *pEntity, int msg_dest, char *msg)
  		MESSAGE_BEGIN(MSG_BROADCAST, gmsgTextMsg);
  	
  	WRITE_BYTE(msg_dest);	// 1 byte
