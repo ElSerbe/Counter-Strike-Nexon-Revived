@@ -28,8 +28,56 @@ static int __cdecl HookedKickOne(int team)
     return g_kickOne(team);
 }
 
+// A side has as many places as its spawn points in some modes (mp 0x1149d050), for people and AI players alike. Zombie Files' maps have
+// none, so none of the room's AI players ever came in there ("Could not add bot to the game: Team is full", seen in the hidden game
+// 2026-12-27), and a co-op map with ten points would leave out the eleventh of a big party. Where everybody plays on one side it has room
+// for all of the match's players.
+static const DWORD MP_TEAM_RULES = 0x121d343c;
+static const int TEAM_PLACES[3] = { 0, 0x264, 0x268 }; // T, CT
+
+static void OpenTeamPlaces()
+{
+    static float next = 0;
+    float now = Now();
+    if (now < next && next - now < 2.0f)
+        return;
+    next = now + 0.5f;
+    if (!cfg.enabled || !g_mpDelta || !CoopOneTeam())
+        return;
+    unsigned char** rules = (unsigned char**)(MP_TEAM_RULES + g_mpDelta);
+    if (!Readable(rules, 4) || !*rules || !Readable(*rules + TEAM_PLACES[1], 8))
+        return;
+    int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), *ct = (int*)(*rules + TEAM_PLACES[2]);
+    if (most < 1 || most > 32 || *ct < 0 || *ct >= most)
+        return;
+    static int reports = 0;
+    if (reports++ < 20)
+        Log("the CTs' side had places for %d, as many as spawn points: now for the match's %d", *ct, most);
+    *ct = most;
+}
+
+// The game was let in one more of the room's AI players (RoomBotQuota) and couldn't make it: its place in the list is given back, so that
+// it's tried again (the bot manager asks about once a second)
+static void BotNotMade(const int before[3])
+{
+    static std::string map;
+    static int failed = 0;
+    std::string at = String(*(int*)((DWORD)*g_pGlobals + GV_MAPNAME));
+    if (at != map)
+    {
+        map = at;
+        failed = 0;
+    }
+    if (++failed > 200)
+        return;
+    memcpy(g_matchAdded, before, sizeof(g_matchAdded));
+    if (failed <= 3 || failed == 200)
+        Log("the game couldn't make that AI player (%d times on this map)", failed);
+}
+
 static void BotSeatsFrame()
 {
+    OpenTeamPlaces();
     static bool tried = false;
     if (tried)
         return;

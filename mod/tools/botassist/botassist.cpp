@@ -1883,7 +1883,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
 {
     out.clear();
     g_pathFlagsOut.clear();
-    int start = AreaAt(from), goal = AreaAt(to);
+    int start = g_navSwimStart >= 0 ? g_navSwimStart : AreaAt(from), goal = AreaAt(to);
     if (start < 0 || goal < 0)
         return false;
     if (start == goal)
@@ -6076,8 +6076,12 @@ static int __fastcall HookedTrainingAddBot(void* self, void* edx, int team)
 
 static int g_creatingBot = 0; // inside the game's AddBot
 
+static void BotNotMade(const int before[3]); // bot_seats.inl
+
 static int __fastcall HookedAddBot(void* self, void* edx, int team)
 {
+    int before[3];
+    memcpy(before, g_matchAdded, sizeof(before));
     team = RoomBotQuota(team, "new manager");
     if (team < 0)
         return 0;
@@ -6096,6 +6100,8 @@ static int __fastcall HookedAddBot(void* self, void* edx, int team)
     g_creatingBot++;
     int r = g_AddBot(self, edx, team);
     g_creatingBot--;
+    if (!r && memcmp(before, g_matchAdded, sizeof(before)))
+        BotNotMade(before);
     return r;
 }
 
@@ -6107,6 +6113,8 @@ static BotAddCommandFn g_BotAddCommandTrampoline;
 
 static int HookedBotAddCommand(int team, int fromConsole)
 {
+    int before[3];
+    memcpy(before, g_matchAdded, sizeof(before));
     team = RoomBotQuota(team, "old manager");
     if (team < 0)
         return 0;
@@ -6125,6 +6133,8 @@ static int HookedBotAddCommand(int team, int fromConsole)
     g_creatingBot++;
     int r = g_BotAddCommandTrampoline(team, fromConsole);
     g_creatingBot--;
+    if (!r && memcmp(before, g_matchAdded, sizeof(before)))
+        BotNotMade(before);
     return r;
 }
 
@@ -7656,6 +7666,7 @@ static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void*
 static DWORD VcDelta(HMODULE m);
 #include "translation.inl" // what's new here, in the player's language
 #include "view_options.inl" // less camera shake, the player's own crosshair
+#include "server_places.inl" // a match's number of players after another one
 #include "model_boxes.inl" // no invisible box around the map's objects
 #include "mod_hands.inl"    // the hands of the mods' characters
 #include "driver_questions.inl"
@@ -11583,6 +11594,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
+            InstallServerPlaces();      // server_places.inl: a match's number of players after another one
             MiHookSets(client);         // mod_items.inl: the mods' knives and grenades in a set, from inside a match
             InstallModHands(client);    // mod_hands.inl
             InstallDriverQuestions();   // driver_questions.inl (after mod_hands.inl: hw.dll's place)
