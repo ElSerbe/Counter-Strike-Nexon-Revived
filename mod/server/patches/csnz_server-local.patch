@@ -76,7 +76,7 @@ index b5e72be..80ab3e7 100644
  
  # Fix mutex not locking in Release builds
 diff --git a/src/common/logger.cpp b/src/common/logger.cpp
-index e38a7df..a8ba2b3 100644
+index e38a7df..9da2def 100644
 --- a/src/common/logger.cpp
 +++ b/src/common/logger.cpp
 @@ -1,3 +1,4 @@
@@ -117,18 +117,55 @@ index e38a7df..a8ba2b3 100644
  
  #ifndef WIN32
  	SetTextColor(CON_COLOR_WHITE); // reset color to default
-@@ -290,7 +297,10 @@ void CFileLogger::LogVarg(int level, const char* msg, va_list argptr)
- 	FILE* file = fopen(m_szLogPath, "a+");
- 	if (file)
+@@ -285,14 +292,26 @@ CFileLogger::CFileLogger(const char* filename)
+ 	);
+ }
+ 
++CFileLogger::~CFileLogger()
++{
++	if (m_pFile)
++		fclose(m_pFile);
++}
++
+ void CFileLogger::LogVarg(int level, const char* msg, va_list argptr)
+ {
+-	FILE* file = fopen(m_szLogPath, "a+");
+-	if (file)
++	// offline build: it was opened and closed for each line, which waits for a busy disk (and for the antivirus, that looks at a file each
++	// time it's closed). Each line still goes to Windows at once: nothing is lost if the server dies
++	if (!m_pFile)
++		m_pFile = fopen(m_szLogPath, "a+");
++	if (m_pFile)
  	{
 -		vfprintf(file, msg, argptr);
 +		if (argptr)
-+			vfprintf(file, msg, argptr);
++			vfprintf(m_pFile, msg, argptr);
 +		else
-+			fputs(msg, file);
++			fputs(msg, m_pFile);
  
- 		fclose(file);
+-		fclose(file);
++		fflush(m_pFile);
  	}
+ }
+ 
+diff --git a/src/common/logger.h b/src/common/logger.h
+index 40b4571..9148018 100644
+--- a/src/common/logger.h
++++ b/src/common/logger.h
+@@ -166,11 +166,13 @@ class CFileLogger : public CBaseLogger
+ {
+ public:
+ 	CFileLogger(const char* filename);
++	~CFileLogger();
+ 
+ 	virtual void LogVarg(int level, const char* msg, va_list argptr);
+ 
+ private:
+ 	char m_szLogPath[MAX_PATH];
++	FILE* m_pFile = nullptr; // open while the server runs
+ };
+ 
+ /**
 diff --git a/src/common/utils.cpp b/src/common/utils.cpp
 index c342dd1..e1994a9 100644
 --- a/src/common/utils.cpp
@@ -584,7 +621,7 @@ index 4e7a9ed..26f10a7 100644
  class IRoom;
  class CRoomUser;
 diff --git a/src/interface/iuserdatabase.h b/src/interface/iuserdatabase.h
-index 48b869d..39ddee7 100644
+index 48b869d..4031cfc 100644
 --- a/src/interface/iuserdatabase.h
 +++ b/src/interface/iuserdatabase.h
 @@ -97,6 +97,27 @@ public:
@@ -615,6 +652,15 @@ index 48b869d..39ddee7 100644
  	virtual int GetUsersAssociatedWithHWID(const std::vector<unsigned char>& hwid, std::vector<CUserData>& userData) = 0;
  
  	// clan related
+@@ -169,4 +190,7 @@ public:
+ 
+ 	virtual void CreateTransaction() = 0;
+ 	virtual bool CommitTransaction() = 0;
++	// everything written in between goes to the disk at once (WritesTogether below)
++	virtual void BeginTogether() = 0;
++	virtual void EndTogether() = 0;
+ };
+\ No newline at end of file
 diff --git a/src/interface/iusermanager.h b/src/interface/iusermanager.h
 index e2e0a48..1cf6e1b 100644
 --- a/src/interface/iusermanager.h
@@ -18158,10 +18204,10 @@ index 0000000..ab346a0
 +}
 diff --git a/src/manager/seasonpass.cpp b/src/manager/seasonpass.cpp
 new file mode 100644
-index 0000000..44c5e95
+index 0000000..1e6c69a
 --- /dev/null
 +++ b/src/manager/seasonpass.cpp
-@@ -0,0 +1,521 @@
+@@ -0,0 +1,522 @@
 +// Offline build: the game's own Season Pass. What the client knows of it (GameUI CSeasonSystem_MainDlg, hw.dll Packet_SeasonSystem):
 +// - the running season comes in Metadata 20: u16 season, u16 ranks, two dates ("YYYY-MM-DD h:mm"), u32 a rank's price, the pass's, the
 +//   bundle's, what the bundle's things would cost apart, u16 discount (%), u32 the pass's price with a coupon, u32 the bundle's, and
@@ -18270,8 +18316,9 @@ index 0000000..44c5e95
 +			}
 +			else if (m.key == gave)
 +			{
-+				s.gaveFree = (int)m.value;
-+				s.gavePass = m.period;
++				// (never less than none: a guest's profile comes from another PC, whatever it says)
++				s.gaveFree = max(0, (int)m.value);
++				s.gavePass = max(0, m.period);
 +			}
 +		return s;
 +	}
@@ -22583,7 +22630,7 @@ index 0000000..9e22cdb
 +	void AddScript(std::string& html);
 +}
 diff --git a/src/manager/userdatabase.cpp b/src/manager/userdatabase.cpp
-index 0d23de4..d36ce27 100644
+index 0d23de4..aab99e9 100644
 --- a/src/manager/userdatabase.cpp
 +++ b/src/manager/userdatabase.cpp
 @@ -626,6 +626,142 @@ int CUserDatabaseProxy::GetUsersAssociatedWithIP(const string& ip, vector<CUserD
@@ -22729,8 +22776,27 @@ index 0d23de4..d36ce27 100644
  int CUserDatabaseProxy::GetUsersAssociatedWithHWID(const vector<unsigned char>& hwid, vector<CUserData>& userData)
  {
  	ExecCalcStart();
+@@ -1046,6 +1182,18 @@ bool CUserDatabaseProxy::CommitTransaction()
+ 	return result;
+ }
+ 
++void CUserDatabaseProxy::BeginTogether()
++{
++	m_pDatabase->BeginTogether();
++}
++
++void CUserDatabaseProxy::EndTogether()
++{
++	ExecCalcStart();
++	m_pDatabase->EndTogether();
++	ExecCalcEnd(__FUNCTION__);
++}
++
+ void CUserDatabaseProxy::ExecCalcStart()
+ {
+ 	m_StartTime = chrono::high_resolution_clock::now();
 diff --git a/src/manager/userdatabase.h b/src/manager/userdatabase.h
-index ee72a34..61a9799 100644
+index ee72a34..75f3c60 100644
 --- a/src/manager/userdatabase.h
 +++ b/src/manager/userdatabase.h
 @@ -118,6 +118,23 @@ public:
@@ -22757,8 +22823,17 @@ index ee72a34..61a9799 100644
  	virtual int GetUsersAssociatedWithHWID(const std::vector<unsigned char>& hwid, std::vector<CUserData>& userData);
  
  	// clan related
+@@ -185,6 +202,8 @@ public:
+ 
+ 	virtual void CreateTransaction();
+ 	virtual bool CommitTransaction();
++	virtual void BeginTogether();
++	virtual void EndTogether();
+ 
+ private:
+ 	void ExecCalcStart();
 diff --git a/src/manager/userdatabase_sqlite.cpp b/src/manager/userdatabase_sqlite.cpp
-index ed5fefb..fee8fca 100644
+index ed5fefb..c3ff2f0 100644
 --- a/src/manager/userdatabase_sqlite.cpp
 +++ b/src/manager/userdatabase_sqlite.cpp
 @@ -14,6 +14,8 @@
@@ -22779,7 +22854,15 @@ index ed5fefb..fee8fca 100644
  	m_bInited = false;
  	m_pTransaction = NULL;
  }
-@@ -47,21 +51,64 @@ bool CUserDatabaseSQLite::Init()
+@@ -39,6 +43,7 @@ catch (exception& e)
+ 
+ CUserDatabaseSQLite::~CUserDatabaseSQLite()
+ {
++	EndTogether();
+ }
+ 
+ bool CUserDatabaseSQLite::Init()
+@@ -47,21 +52,64 @@ bool CUserDatabaseSQLite::Init()
  	{
  		// set synchronous to OFF to speed up db execution
  		m_Database.exec(OBFUSCATE("PRAGMA synchronous=OFF"));
@@ -22845,7 +22928,25 @@ index ed5fefb..fee8fca 100644
  // check if tables we need exist, if not create them
  bool CUserDatabaseSQLite::CheckForTables()
  {
-@@ -2052,6 +2099,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+@@ -159,7 +207,7 @@ bool CUserDatabaseSQLite::ExecuteScript(string scriptPath)
+ 			return false;
+ 		}
+ 
+-		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
+ 
+ 		char* token = strtok(buffer, OBFUSCATE(";"));
+ 		while (token)
+@@ -1799,7 +1847,7 @@ int CUserDatabaseSQLite::CreateCharacter(int userID, const string& gameName)
+ 	{
+ 		DefaultUser defUser = g_pServerConfig->defUser;
+ 
+-		SQLite::Transaction transcation(m_Database);
++		CWritesAsOne transcation(m_Database);
+ 		SQLite::Statement insertCharacter(m_Database, OBFUSCATE("INSERT INTO UserCharacter VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"));
+ 		insertCharacter.bind(1, userID);
+ 		insertCharacter.bind(2, gameName);
+@@ -2052,6 +2100,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
  	{
  		// format query
  		string query = GetCharacterString(character, false);
@@ -22854,7 +22955,7 @@ index ed5fefb..fee8fca 100644
  		query[query.size() - 1] = ' ';
  		query += OBFUSCATE("FROM UserCharacter WHERE userID = ? LIMIT 1"); // TODO: use stringstream
  
-@@ -2085,6 +2134,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
+@@ -2085,6 +2135,8 @@ int CUserDatabaseSQLite::GetCharacter(int userID, CUserCharacter& character)
  			if (character.lowFlag & UFLAG_LOW_POINTS)
  			{
  				character.points = statement.getColumn(index++);
@@ -22863,7 +22964,7 @@ index ed5fefb..fee8fca 100644
  			}
  			if (character.lowFlag & UFLAG_LOW_STAT)
  			{
-@@ -2203,6 +2254,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
+@@ -2203,6 +2255,8 @@ int CUserDatabaseSQLite::UpdateCharacter(int userID, CUserCharacter& character)
  		}
  		if (character.lowFlag & UFLAG_LOW_POINTS)
  		{
@@ -22872,7 +22973,7 @@ index ed5fefb..fee8fca 100644
  			statement.bind(index++, character.points);
  		}
  		if (character.lowFlag & UFLAG_LOW_STAT)
-@@ -3010,7 +3063,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
+@@ -3010,7 +3064,7 @@ int CUserDatabaseSQLite::GetExpiryNotices(int userID, vector<int>& notices)
  {
  	try
  	{
@@ -22881,7 +22982,7 @@ index ed5fefb..fee8fca 100644
  		statement.bind(1, userID);
  
  		while (statement.executeStep())
-@@ -3702,17 +3755,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
+@@ -3702,17 +3756,7 @@ int CUserDatabaseSQLite::UpdateBanList(int userID, string gameName, bool remove)
  		}
  		else
  		{
@@ -22900,7 +23001,25 @@ index ed5fefb..fee8fca 100644
  			{
  				SQLite::Statement query(m_Database, OBFUSCATE("SELECT EXISTS(SELECT 1 FROM UserBanList WHERE userID = ? AND gameName = ? LIMIT 1)"));
  				query.bind(1, userID);
-@@ -4101,6 +4144,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+@@ -4002,7 +4046,7 @@ int CUserDatabaseSQLite::SetWeaponReleaseCharacter(int userID, int weaponSlot, i
+ {
+ 	try
+ 	{
+-		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
+ 		{
+ 			SQLite::Statement query(m_Database, OBFUSCATE("UPDATE UserMiniGameWeaponReleaseItemProgress SET character = character | (1 << ?), opened = ? WHERE userID = ? AND slot = ?"));
+ 			query.bind(1, slot);
+@@ -4068,7 +4112,7 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
+ {
+ 	try
+ 	{
+-		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
+ 
+ 		SQLite::Statement query(m_Database, OBFUSCATE("DELETE FROM UserAddon WHERE userID = ?"));
+ 		query.bind(1, userID);
+@@ -4101,6 +4145,666 @@ int CUserDatabaseSQLite::SetAddons(int userID, vector<int>& addons)
  	return 1;
  }
  
@@ -22916,7 +23035,7 @@ index ed5fefb..fee8fca 100644
 +{
 +	try
 +	{
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		string name = clan.name;
 +		for (int n = 2; ; n++)
 +		{
@@ -23026,7 +23145,7 @@ index ed5fefb..fee8fca 100644
 +{
 +	try
 +	{
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		for (const char* sql : { "UPDATE UserCharacter SET clanID = 0 WHERE clanID = ?", "DELETE FROM ClanMember WHERE clanID = ?",
 +			"DELETE FROM ClanMemberRequest WHERE clanID = ?", "DELETE FROM ClanStorageItem WHERE clanID = ?",
 +			"DELETE FROM ClanStoragePage WHERE clanID = ?", "DELETE FROM ClanChronicle WHERE clanID = ?", "DELETE FROM Clan WHERE clanID = ?" })
@@ -23120,7 +23239,7 @@ index ed5fefb..fee8fca 100644
 +				(columns.getColumn(0).getString() == "userID" ? userTables : clanTables).push_back(table);
 +		}
 +
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		for (auto& table : userTables)
 +		{
 +			SQLite::Statement del(m_Database, "DELETE FROM \"" + table + "\" WHERE userID = ?");
@@ -23255,7 +23374,7 @@ index ed5fefb..fee8fca 100644
 +				gameName = name.getColumn(0).getString();
 +		}
 +
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		for (auto& table : ProfileTables(m_Database))
 +		{
 +			auto t = tables.find(table);
@@ -23456,7 +23575,7 @@ index ed5fefb..fee8fca 100644
 +{
 +	try
 +	{
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		SQLite::Statement query(m_Database, best
 +			? "INSERT INTO UserCounter VALUES (?, ?, ?, ?) ON CONFLICT (userID, mode, name) DO UPDATE SET value = MAX(value, excluded.value)"
 +			: "INSERT INTO UserCounter VALUES (?, ?, ?, ?) ON CONFLICT (userID, mode, name) DO UPDATE SET value = value + excluded.value");
@@ -23522,7 +23641,7 @@ index ed5fefb..fee8fca 100644
 +{
 +	try
 +	{
-+		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
 +		SQLite::Statement query(m_Database, "INSERT OR REPLACE INTO UserMission VALUES (?, ?, ?, ?, ?)");
 +		for (auto& m : missions)
 +		{
@@ -23567,7 +23686,7 @@ index ed5fefb..fee8fca 100644
  int CUserDatabaseSQLite::GetUsersAssociatedWithIP(const string& ip, vector<CUserData>& userData)
  {
  	try
-@@ -4198,7 +4901,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
+@@ -4198,17 +4902,17 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
  			if (query.executeStep())
  			{
  				int points = query.getColumn(0);
@@ -23576,8 +23695,11 @@ index ed5fefb..fee8fca 100644
  				{
  					return -3;
  				}
-@@ -4208,7 +4911,7 @@ int CUserDatabaseSQLite::CreateClan(ClanCreateConfig& clanCfg)
- 		SQLite::Transaction transaction(m_Database);
+ 			}
+ 		}
+ 
+-		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
  		{
  			IUser* user = g_UserManager.GetUserById(clanCfg.masterUserID);
 -			if (!user->UpdatePoints(-30000))
@@ -23585,7 +23707,16 @@ index ed5fefb..fee8fca 100644
  			{
  				return 0;
  			}
-@@ -5891,7 +6594,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -4685,7 +5389,7 @@ int CUserDatabaseSQLite::AddClanStorageItem(int userID, int pageID, CUserInvento
+ {
+ 	try
+ 	{
+-		SQLite::Transaction transaction(m_Database);
++		CWritesAsOne transaction(m_Database);
+ 
+ 		int clanID = 0;
+ 		{
+@@ -5891,7 +6595,8 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  	{
  		// process inventory
  		{
@@ -23595,7 +23726,7 @@ index ed5fefb..fee8fca 100644
  			query.bind(1, curTime);
  
  			while (query.executeStep())
-@@ -5900,19 +6604,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
+@@ -5900,19 +6605,28 @@ void CUserDatabaseSQLite::OnMinuteTick(time_t curTime)
  				int userID = query.getColumn(0);
  
  				IUser* user = g_UserManager.GetUserById(userID);
@@ -23634,7 +23765,7 @@ index ed5fefb..fee8fca 100644
  			}
  
  			query.reset();
-@@ -6437,7 +7150,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
+@@ -6437,7 +7151,7 @@ int CUserDatabaseSQLite::GetUserClassModLoadOut(int userID, int slot, ClassModIn
  {
  	try
  	{
@@ -23643,11 +23774,101 @@ index ed5fefb..fee8fca 100644
  			{
  				std::vector<int> data;
  				std::stringstream ss(column);
+@@ -6540,7 +7254,7 @@ void CUserDatabaseSQLite::CreateTransaction()
+ {
+ 	if (!m_pTransaction)
+ 	{
+-		m_pTransaction = new SQLite::Transaction(m_Database);
++		m_pTransaction = new CWritesAsOne(m_Database);
+ 	}
+ }
+ 
+@@ -6564,4 +7278,41 @@ bool CUserDatabaseSQLite::CommitTransaction()
+ 	m_pTransaction = NULL;
+ 
+ 	return true;
+-}
+\ No newline at end of file
++}
++
++// offline build: a packet's writes in one go. Each write alone waits for the disk (its rollback journal), and the end of a match writes some
++// forty things for every player: with a busy hard disk that was 1.3 seconds each, the server answering nobody meanwhile (2026-12-27; with
++// 28 players, half a minute). If the disk doesn't take them now (somebody else reads the file), they stay open and go a second later, or with the next ones.
++void CUserDatabaseSQLite::BeginTogether()
++{
++	if (m_bTogether)
++		return;
++	try
++	{
++		m_Database.exec("SAVEPOINT together");
++		m_bTogether = true;
++	}
++	catch (exception& e)
++	{
++		Logger().Error(OBFUSCATE("CUserDatabaseSQLite::BeginTogether: database internal error: %s, %d\n"), e.what(), m_Database.getErrorCode());
++	}
++}
++
++void CUserDatabaseSQLite::EndTogether()
++{
++	if (!m_bTogether)
++		return;
++	try
++	{
++		m_Database.exec("RELEASE together");
++		m_bTogether = false;
++	}
++	catch (exception& e)
++	{
++		Logger().Error(OBFUSCATE("CUserDatabaseSQLite::EndTogether: not written yet, tried again in a second: %s, %d\n"), e.what(), m_Database.getErrorCode());
++		// (the disk full or failing: SQLite may have undone it all by itself, and there's nothing left open)
++		m_bTogether = m_Database.tryExec("BEGIN") != 0;
++		if (!m_bTogether)
++			m_Database.tryExec("COMMIT");
++	}
++}
 diff --git a/src/manager/userdatabase_sqlite.h b/src/manager/userdatabase_sqlite.h
-index 0e1d7d2..ab074ea 100644
+index 0e1d7d2..bde491e 100644
 --- a/src/manager/userdatabase_sqlite.h
 +++ b/src/manager/userdatabase_sqlite.h
-@@ -109,6 +109,24 @@ public:
+@@ -16,6 +16,36 @@ struct RewardItem;
+ struct UserQuestProgress;
+ class CClan;
+ 
++// Several writes as one, also inside another that does the same, which SQLite::Transaction can't be (the writes of a whole packet are one,
++// CUserDatabaseSQLite::BeginTogether). Undone if it isn't committed.
++class CWritesAsOne
++{
++public:
++	CWritesAsOne(SQLite::Database& db) : m_DB(db) { m_DB.exec("SAVEPOINT as_one"); }
++	~CWritesAsOne()
++	{
++		if (m_bDone)
++			return;
++		try
++		{
++			m_DB.exec("ROLLBACK TO as_one");
++			m_DB.exec("RELEASE as_one");
++		}
++		catch (std::exception&)
++		{
++		}
++	}
++	void commit()
++	{
++		m_DB.exec("RELEASE as_one");
++		m_bDone = true;
++	}
++
++private:
++	SQLite::Database& m_DB;
++	bool m_bDone = false;
++};
++
+ class CUserDatabaseSQLite : public CBaseManager<IUserDatabase>
+ {
+ public:
+@@ -109,6 +139,24 @@ public:
  	int SetAddons(int userID, std::vector<int>& addons);
  
  	int GetUsersAssociatedWithIP(const std::string& ip, std::vector<CUserData>& userData);
@@ -23672,14 +23893,26 @@ index 0e1d7d2..ab074ea 100644
  	int GetUsersAssociatedWithHWID(const std::vector<unsigned char>& hwid, std::vector<CUserData>& userData);
  
  	// clan related
-@@ -192,6 +210,7 @@ private:
+@@ -187,14 +235,18 @@ public:
+ 
+ 	void CreateTransaction();
+ 	bool CommitTransaction();
++	void BeginTogether();
++	void EndTogether();
+ 
+ private:
  	bool CheckForTables();
  	bool UpgradeDatabase(int& currentDatabaseVer);
  	bool ExecuteOnce();
 +	void RepairUnstartedDurations();
  
  	SQLite::Database m_Database;
- 	SQLite::Transaction* m_pTransaction;
+-	SQLite::Transaction* m_pTransaction;
++	CWritesAsOne* m_pTransaction;
++	bool m_bTogether = false; // a packet's writes aren't on the disk yet
+ 	bool m_bInited;
+ };
+ 
 diff --git a/src/manager/usermanager.cpp b/src/manager/usermanager.cpp
 index b426874..d53daae 100644
 --- a/src/manager/usermanager.cpp
@@ -25020,10 +25253,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..ff86ee6
+index 0000000..8859d8a
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2131 @@
+@@ -0,0 +1,2134 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -25235,12 +25468,14 @@ index 0000000..ff86ee6
 +{
 +	// a bad request must never take the server down: errors become an error answer (and a log line)
 +	g_ServerCriticalSection.Enter();
++	g_UserDatabase.BeginTogether(); // what it writes, in one go
 +	try
 +	{
 +		return HandleApiRequest(req);
 +	}
 +	catch (exception& e)
 +	{
++		g_UserDatabase.EndTogether();
 +		g_ServerCriticalSection.Leave();
 +		Logger().Error("Web API %s %s failed: %s (body: %.300s)\n", req.method.c_str(), req.path.c_str(), e.what(), req.body.c_str());
 +		WebResponse resp;
@@ -25729,6 +25964,7 @@ index 0000000..ff86ee6
 +		resp.status = 404;
 +		result = { { "error", "Unknown API call." } };
 +	}
++	g_UserDatabase.EndTogether();
 +	g_ServerCriticalSection.Leave();
 +
 +	resp.body = result.dump(-1, ' ', false, json::error_handler_t::replace);
@@ -31992,7 +32228,7 @@ index d2a28c1..6d0131c 100644
  			if (jDefUser.contains("Loadouts"))
  			{
 diff --git a/src/serverinstance.cpp b/src/serverinstance.cpp
-index b7b0aaa..3868fc6 100644
+index b7b0aaa..ee90cb5 100644
 --- a/src/serverinstance.cpp
 +++ b/src/serverinstance.cpp
 @@ -1,5 +1,81 @@
@@ -32140,7 +32376,24 @@ index b7b0aaa..3868fc6 100644
  
  	m_bIsServerActive = true;
  
-@@ -222,11 +321,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -164,8 +263,16 @@ bool CServerInstance::OnTCPConnectionCreated(IExtendedSocket* socket)
+ 	return true;
+ }
+ 
++// what is written to the database while it lives goes to the disk at once (CUserDatabaseSQLite::BeginTogether)
++struct WritesTogether
++{
++	WritesTogether() { g_UserDatabase.BeginTogether(); }
++	~WritesTogether() { g_UserDatabase.EndTogether(); }
++};
++
+ void CServerInstance::OnTCPConnectionClosed(IExtendedSocket* socket)
+ {
++	WritesTogether together;
+ 	int bytesSent = socket->GetBytesSent();
+ 	int bytesReceived = socket->GetBytesReceived();
+ 	int sock = (int)socket->GetSocket();
+@@ -222,11 +329,6 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  	int type = buf.readUInt8();
  
  	IUser* user = g_UserManager.GetUserById(userID);
@@ -32152,7 +32405,7 @@ index b7b0aaa..3868fc6 100644
  
  	if (type == 0)
  	{
-@@ -238,7 +332,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -238,7 +340,10 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  
  		Logger().Info("OnUDPMessage(0) - userID: %d, portID: %d, localAddr: %d (%s), localPort: %d, tries: %d\n", userID, portID, localAddr, localIpAddress.c_str(), localPort, tries);
  
@@ -32164,7 +32417,7 @@ index b7b0aaa..3868fc6 100644
  		{
  			Logger().Warn("UpdateHolepunch Failed: %d, %d, %d\n", portID, localPort, port);
  		}
-@@ -249,13 +346,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
+@@ -249,13 +354,15 @@ void CServerInstance::OnUDPMessage(Buffer& buf, unsigned short port)
  		replyBuffer.writeUInt8(1);
  		m_UDPServer.SendTo(replyBuffer);
  	}
@@ -32181,7 +32434,7 @@ index b7b0aaa..3868fc6 100644
  	}
  }
  
-@@ -305,7 +404,13 @@ void* ReadConsoleThread(void*)
+@@ -305,7 +412,13 @@ void* ReadConsoleThread(void*)
  	while (g_pServerInstance->IsServerActive())
  	{
  		string cmd;
@@ -32196,7 +32449,7 @@ index b7b0aaa..3868fc6 100644
  
  		// TODO: ignore empty line?
  
-@@ -334,23 +439,47 @@ bool CServerInstance::IsServerActive()
+@@ -334,23 +447,48 @@ bool CServerInstance::IsServerActive()
  /**
   * Processes server events from the queue
   */
@@ -32240,6 +32493,7 @@ index b7b0aaa..3868fc6 100644
  
  void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  {
++	WritesTogether together;
 +	g_iPacketInHand = msg->GetID();
 +	if (g_bVerboseLog)
 +	{
@@ -32250,7 +32504,7 @@ index b7b0aaa..3868fc6 100644
  	switch (msg->GetID())
  	{
  	case PacketId::Version:
-@@ -362,6 +491,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -362,6 +500,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Login:
  		g_UserManager.OnLoginPacket(msg, s);
  		break;
@@ -32260,7 +32514,7 @@ index b7b0aaa..3868fc6 100644
  	case PacketId::RequestServerList:
  		g_ChannelManager.OnChannelListPacket(s);
  		break;
-@@ -374,6 +506,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -374,6 +515,9 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Room:
  		g_ChannelManager.OnRoomRequest(msg, s);
  		break;
@@ -32270,7 +32524,7 @@ index b7b0aaa..3868fc6 100644
  	case PacketId::Shop:
  		g_ShopManager.OnShopPacket(msg, s);
  		break;
-@@ -399,6 +534,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -399,6 +543,13 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		g_MiniGameManager.OnPacket(msg, s);
  		break;
  	case PacketId::MileageBingo:
@@ -32284,7 +32538,7 @@ index b7b0aaa..3868fc6 100644
  		break;
  	case PacketId::UpdateInfo:
  		g_UserManager.OnUpdateInfoPacket(msg, s);
-@@ -414,6 +556,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -414,6 +565,11 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  		break;
  	case PacketId::Hack:
  		break;
@@ -32296,7 +32550,7 @@ index b7b0aaa..3868fc6 100644
  	case PacketId::Report:
  		g_UserManager.OnReportPacket(msg, s);
  		break;
-@@ -450,6 +597,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+@@ -450,6 +606,12 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
  	case PacketId::Voxel:
  		g_VoxelManager.OnPacket(msg, s);
  		break;
@@ -32309,6 +32563,14 @@ index b7b0aaa..3868fc6 100644
  	case PacketId::ClassMod:
  		g_UserManager.OnClassModPacket(msg, s);
  		break;
+@@ -463,6 +625,7 @@ void CServerInstance::OnPackets(IExtendedSocket* s, CReceivePacket* msg)
+ 
+ void CServerInstance::OnSecondTick()
+ {
++	g_UserDatabase.EndTogether(); // what the disk didn't take at once: somebody was reading the file
+ 	// update current time
+ 	time_t prevTime = m_CurrentTime;
+ 	m_CurrentTime = time(NULL);
 diff --git a/src/thirdparty/SQLiteCpp b/src/thirdparty/SQLiteCpp
 index bcb4c78..d07876c 160000
 --- a/src/thirdparty/SQLiteCpp
