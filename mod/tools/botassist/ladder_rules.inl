@@ -8,7 +8,8 @@
 //     floor at its foot or its top the drawn ends are those, and otherwise it only says which way it goes.
 enum { LADDER_BOTH, LADDER_UP, LADDER_DOWN, LADDER_NEVER, LADDER_WAYS };
 static const char* const LADDER_WAY_NAMES[LADDER_WAYS] = { "both", "up", "down", "never" };
-static const float LADDER_RULE_NEAR = 40.0f, LADDER_DRAWN_NEAR = 96.0f;
+static const float LADDER_RULE_NEAR = 40.0f, LADDER_DRAWN_NEAR = 96.0f,
+    LADDER_LEARNED_TOP = 128.0f; // a recorded climb ends where the player landed, a few steps past the top
 struct LadderRule
 {
     V3 at{}; // the ladder's middle
@@ -17,7 +18,40 @@ struct LadderRule
 static std::vector<LadderRule> g_ladderRules;
 
 static V3 LadderMiddle(const NavLadder& l) { return (l.lo + l.hi) * 0.5f; }
-static bool LadderGoes(const NavLadder& l, bool up) { return l.way == LADDER_BOTH || l.way == (up ? LADDER_UP : LADDER_DOWN); }
+// the ladder is still in the map. Some go: the one up Hitchhiking's gate when the gate opens, and whoever hadn't climbed it by
+// then pushed at the bare wall till the end of the round. (Another entity in the same place: the map was put back)
+static bool LadderStands(const NavLadder& l)
+{
+    auto is = [&](void* e) {
+        const char* cls = ClassName(e);
+        return cls && !strcmp(cls, "func_ladder") && Len(Vec((float*)(Vars(e) + EV_ABSMIN)) - l.lo) < 2.0f;
+    };
+    if (!l.ent || is(l.ent))
+        return true;
+    float now = Now();
+    if (now >= l.lookAt || l.lookAt > now + 5.0f)
+    {
+        l.lookAt = now + 1.0f;
+        void* found = nullptr;
+        ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+            if (is(e))
+                found = e;
+        });
+        if (found)
+            l.ent = found;
+        else if (!l.told)
+        {
+            l.told = true;
+            Log("ladder at (%.0f %.0f %.0f) isn't in the map any more", l.lo.x, l.lo.y, l.lo.z);
+        }
+        return found != nullptr;
+    }
+    return false;
+}
+static bool LadderGoes(const NavLadder& l, bool up)
+{
+    return (l.way == LADDER_BOTH || l.way == (up ? LADDER_UP : LADDER_DOWN)) && LadderStands(l);
+}
 
 static bool LadderRuleRead(const char* line)
 {
@@ -68,6 +102,20 @@ static void LadderRulesApply()
         bool aLow = g_linkPoints[k.a].pos.z <= g_linkPoints[k.b].pos.z;
         const NavLinkPoint& low = g_linkPoints[aLow ? k.a : k.b];
         const NavLinkPoint& high = g_linkPoints[aLow ? k.b : k.a];
+        // a climb from the players' recordings can begin or end halfway up, in the air: it's the ladder all the same. Left as a way
+        // of its own it was the cheap one, with no turns and aimed past the ladder's side: ze_bloodcastle's first ladder
+        // (#361), eight bots at its foot at once pushing each other off
+        for (size_t i = 0; i < g_ladders.size() && k.over < 0 && k.learned; i++)
+        {
+            const NavLadder& l = g_ladders[i];
+            if (l.bottom < 0 || l.top < 0 || l.hi.z - l.lo.z < 48.0f || gap(l, low.pos) > 48.0f || gap(l, high.pos) > LADDER_LEARNED_TOP ||
+                low.pos.z < l.lo.z - 64.0f || low.pos.z > l.hi.z || high.pos.z > l.hi.z + 48.0f)
+                continue;
+            const NavArea& foot = g_nav.areas[l.bottom];
+            bool inAir = (g_nav.areas[low.area].id >> 28) == 0xE && low.pos.z > AreaZ(foot, low.pos.x, low.pos.y) + 24.0f;
+            if (inAir)
+                k.over = (int)i; // (which way it was climbed says nothing about the other)
+        }
         for (size_t i = 0; i < g_ladders.size() && k.over < 0; i++)
         {
             NavLadder& l = g_ladders[i];
@@ -85,7 +133,7 @@ static void LadderRulesApply()
             else if (!same(low, l.bottom) || !same(high, l.top))
                 continue; // it leads to other floors than the ladder's own: another way, as drawn
             k.over = (int)i;
-            if (k.oneway && l.way == LADDER_BOTH)
+            if (k.oneway && !k.learned && l.way == LADDER_BOTH)
                 l.way = aLow ? LADDER_UP : LADDER_DOWN;
         }
     }

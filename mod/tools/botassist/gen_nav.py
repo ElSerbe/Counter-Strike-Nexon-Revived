@@ -208,7 +208,8 @@ class NavBuilder:
         self.col = Collision(bsp)
         self.movers = self.find_movers()
         # the lifts' and trains' floors are areas of their own at each stop (decks), not cells of the flood
-        self.ground = Collision(bsp, SOLID_ENTITIES | FLOOR_ENTITIES, skip={m["model"] for m in self.movers})
+        self.ground = Collision(bsp, SOLID_ENTITIES | FLOOR_ENTITIES,
+                                skip={m["model"] for m in self.movers} | self.breaking_floors())
         self.log = log
         # water volumes (func_water): falling into one doesn't hurt, and a body in one swims up to its surface
         self.water = []
@@ -225,6 +226,29 @@ class NavBuilder:
         self.gaps = None         # --gaps: [(key from, key to, direction)]
         self.cells = {}          # (ix, iy) -> list of cell dicts {z, crouch, edges: {(dir, key)}}
         self.index = {}          # key (ix, iy, n) -> cell
+
+    # ---- floors that break under whoever steps on them: Hitchhiking's ice, with water below and a trigger lying on it that breaks it. The way
+    # out of the water below was "up onto the ice" for good
+    def breaking_floors(self):
+        trigs, out = {}, set()
+        for e in self.bsp.entities:
+            if e.get("classname") in ("trigger_once", "trigger_multiple") and e.get("model", "").startswith("*") and e.get("target"):
+                trigs.setdefault(e["target"], []).append(self.bsp.models[int(e["model"][1:])])
+        water = [self.bsp.models[int(e["model"][1:])] for e in self.bsp.entities
+                 if e.get("classname") == "func_water" and e.get("model", "").startswith("*")]
+        for e in self.bsp.entities:
+            if e.get("classname") not in ("func_breakable", "ze_breakable") or not e.get("model", "").startswith("*"):
+                continue
+            idx = int(e["model"][1:])
+            lo, hi = self.bsp.models[idx]["mins"], self.bsp.models[idx]["maxs"]
+            if not any(w["mins"][0] < hi[0] and w["maxs"][0] > lo[0] and w["mins"][1] < hi[1] and w["maxs"][1] > lo[1] and
+                       lo[2] - 16 <= w["maxs"][2] <= hi[2] for w in water):
+                continue
+            for t in trigs.get(e.get("targetname"), []):
+                if (t["mins"][0] < hi[0] and t["maxs"][0] > lo[0] and t["mins"][1] < hi[1] and t["maxs"][1] > lo[1] and
+                        -4 <= t["mins"][2] - hi[2] <= 24):
+                    out.add(idx)
+        return out
 
     # ---- floor and bodies
     def floor(self, x, y, top):
@@ -257,7 +281,7 @@ class NavBuilder:
         if not create:
             return None, False
         x, y = ix * GRID, iy * GRID
-        lst.append({"z": fz, "crouch": not self.stands(x, y, fz), "edges": set(), "jump": False})
+        lst.append({"z": fz, "crouch": not self.stands(x, y, fz), "edges": set(), "swim": set(), "jump": False})
         key = (ix, iy, len(lst) - 1)
         self.index[key] = lst[-1]
         return key, True
@@ -422,21 +446,30 @@ class NavBuilder:
                     self.index[nkey]["jump"] = True
                 if new:
                     queue.append(nkey)
+                # deep in water with a way on under a ledge: up onto that ledge too, swimming (Hitchhiking's pond, whose bottom
+                # goes on under its rim: nobody who fell in had a way out)
+                if not jump and self.water_top(x, y, fz) is not None:
+                    up = self.jump(x, y, fz, nx, ny)
+                    if up is not None and up > target + STEP:
+                        nkey, new = self.cell_at(ix + dx, iy + dy, up)
+                        c["swim"].add((d, nkey))
+                        self.index[nkey]["jump"] = True
+                        if new:
+                            queue.append(nkey)
         self.log(f"  {seeds} seeds, {len(self.index)} cells{' (limit reached)' if len(self.index) >= MAX_CELLS else ''}")
 
     def step(self, x, y, fz, nx, ny):
-        z = fz + STEP + CROUCH_HALF
-        tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
-        if tr.startsolid or tr.fraction < 1.0:
-            # under something so low that a crouching body passes but not a step up: flat floor only
-            z = fz + CROUCH_HALF + 1
+        # (under something so low that a crouching body passes but not with a whole step up: a smaller one, down to the flat
+        # floor. The tunnel's end may be a ledge: Blood Castle's window is 48 high, 40 over the floor on both sides)
+        for rise in (STEP, 9.0, 1.0):
+            z = fz + rise + CROUCH_HALF
             tr = self.col.trace(HULL_CROUCH, (x, y, z), (nx, ny, z))
-            if tr.startsolid or tr.fraction < 1.0:
-                return None
-            gz = self.floor(nx, ny, fz + 1)
-            return gz if gz is not None and abs(gz - fz) <= 1.0 else None
-        gz = self.floor(nx, ny, fz + STEP)
-        if gz is None or gz > fz + STEP + 0.5:
+            if not tr.startsolid and tr.fraction >= 1.0:
+                break
+        else:
+            return None
+        gz = self.floor(nx, ny, fz + rise)
+        if gz is None or gz > fz + rise + 0.5:
             return None
         if fz - gz > MAX_DROP and self.water_top(nx, ny, gz) is None:
             return None  # a fall that hurts, not into water
@@ -447,17 +480,21 @@ class NavBuilder:
         top = self.water_top(x, y, fz)
         if top is not None:
             height = max(height, top - fz + 24.0)   # swims up and climbs out
-        up = (x, y, fz + height + CROUCH_HALF)
-        tr = self.col.trace(HULL_CROUCH, (x, y, fz + CROUCH_HALF + 1), up)
-        if tr.startsolid or tr.fraction < 1.0:
-            return None
-        tr = self.col.trace(HULL_CROUCH, up, (nx, ny, up[2]))
-        if tr.startsolid or tr.fraction < 1.0:
-            return None
-        gz = self.floor(nx, ny, fz + height)
-        if gz is None or gz <= fz + STEP or gz > fz + height:
-            return None
-        return gz
+        # (as high as it goes, then lower: into a low opening the whole jump hits its top)
+        for h in (height, 48.0, 40.5, 33.0, 25.5):
+            if h > height:
+                continue
+            up = (x, y, fz + h + CROUCH_HALF)
+            tr = self.col.trace(HULL_CROUCH, (x, y, fz + CROUCH_HALF + 1), up)
+            if tr.startsolid or tr.fraction < 1.0:
+                continue
+            tr = self.col.trace(HULL_CROUCH, up, (nx, ny, up[2]))
+            if tr.startsolid or tr.fraction < 1.0:
+                continue
+            gz = self.floor(nx, ny, fz + h)
+            if gz is not None and fz + STEP < gz <= fz + h:
+                return gz
+        return None
 
     def gap(self, x, y, fz, dx, dy):
         """(cells ahead, floor) of where a running jump from (x, y, fz) lands, or None"""
@@ -650,7 +687,7 @@ class NavBuilder:
                           self.index[rows[0][-1]]["z"], self.index[rows[-1][0]]["z"], f, set()])
         for k, c in self.index.items():
             a = owner[k]
-            for d, nk in c["edges"]:
+            for d, nk in sorted(c["edges"] | c["swim"]):
                 b = owner.get(nk)
                 if b is not None and b != a:
                     areas[a][9].add((d, b))
@@ -691,7 +728,16 @@ class NavBuilder:
                     rise = top - z_at(a, x, y)
                     overlap = gx <= 0 and gy <= 0
                     if abs(rise) > (STEP if overlap else JUMP_HEIGHT):
-                        continue  # (under it: only the same floor, not a shaft's bottom or what it passes over)
+                        # (under it: only the same floor, not a shaft's bottom or what it passes over). A boat on deep water:
+                        # who falls in beside it swims up and climbs aboard (Blood Castle's, 76 over the bottom, 4 over the water)
+                        for px, py in ((x, d[1] - 24), (x, d[4] + 24), (d[0] - 24, y), (d[3] + 24, y)):
+                            if a[0] <= px <= a[3] and a[1] <= py <= a[4]:
+                                wt = self.water_top(px, py, z_at(a, px, py))
+                                if wt is not None and -8 <= top - wt <= 40:
+                                    d[8] |= NAV_JUMP
+                                    a[9].add((2 if py < d[1] else 0 if py > d[4] else 1 if px < d[0] else 3, di))
+                                    break
+                        continue
                     if rise > STEP + 2:
                         d[8] |= NAV_JUMP  # a jump up onto it
                     ac, dc = ((a[0] + a[3]) / 2, (a[1] + a[4]) / 2), ((d[0] + d[3]) / 2, (d[1] + d[4]) / 2)

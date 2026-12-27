@@ -990,6 +990,11 @@ static V3 LearnedSpotAt(int i);
 static V3 PoiSpotAt(int i);
 // extra cost per nav area of the path being found, null for none (Zombie Conquest: each bot's own way, see ZConNewRoute)
 static const std::vector<float>* g_navRouteCost = nullptr;
+// and for each step up that takes the whole of a crouched jump (a mode's own, ZeMove): it fails as often as not from a narrow foothold
+static float g_navHardJump = 0;
+// the area the way begins at, when the bot swims far above the floor (a mode's own, ZeMove); -1: the one it's at
+static int g_navSwimStart = -1;
+static const float NAV_HARD_RISE = 50.0f;
 // areas this bot couldn't get into a moment ago (see NavProgress): a path through them is the last choice, not forbidden
 struct NavAvoid
 {
@@ -1531,6 +1536,9 @@ struct NavLadder
     int fails = 0; // climbs up in a row that ended back down (LadderClimbEnd)
     int face = 0;  // the side of its thin axis a body fits on halfway up (1, -1), when it's only one (LadderFace)
     int way = 0;   // LADDER_BOTH, or the only way the player lets it be taken (ladder_rules.inl)
+    mutable void* ent = nullptr; // the map's func_ladder (LadderStands)
+    mutable float lookAt = 0;
+    mutable bool told = false;
 };
 static std::vector<NavLadder> g_ladders;
 
@@ -1588,6 +1596,8 @@ struct NavLink
     bool off = false;    // not taken now (a way over a floor that came back)
     bool made = false;   // botassist's own (gone_floors.inl): never saved
     int over = -1;       // a ladder drawn over one of the map's: that one is taken instead (ladder_rules.inl)
+    bool learned = false; // from players' recordings (gen_trails.py), not drawn
+    bool joint = false;   // from a link's end off the mesh to the floor beside it (link_joints.inl)
 };
 static const int LINK_JUMP_FAILS = 2;
 static std::vector<NavLinkPoint> g_linkPoints;
@@ -1708,6 +1718,8 @@ static void BuildLinkAreas()
             (int)g_linkPoints.size(), (int)g_links.size(), made);
 }
 
+#include "link_joints.inl" // the ends of links off the mesh, joined to it
+
 // getting off a ladder halfway: jumps back and steps to the side found for each ladder, ways in FindPath
 #include "ladder_exits.inl"
 // floors that go (a bridge that breaks under the first player, a floor that falls): no way over them, a jump across or a drop
@@ -1754,6 +1766,7 @@ static void BuildLadders()
         NavLadder& l = g_ladders.back();
         l.lo = Vec((float*)(v + EV_ABSMIN));
         l.hi = Vec((float*)(v + EV_ABSMAX));
+        l.ent = e;
         if (l.hi.z - l.lo.z < 48.0f)
             return;
         V3 mid{ (l.lo.x + l.hi.x) * 0.5f, (l.lo.y + l.hi.y) * 0.5f, 0 };
@@ -1802,6 +1815,7 @@ static void BuildLadders()
         l.face = LadderFace(l);
     });
     BuildLinkAreas();
+    JoinLinkPoints();
     LadderRulesApply();
     BuildLadderExits();
     g_navGen++; // the areas after the mesh's were made again
@@ -1923,6 +1937,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                     continue;
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
+                          (drop < -NAV_HARD_RISE ? g_navHardJump : 0.0f) +
                           (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX || NavWallUp(g_nav.areas[nb], edge.z) ? NAV_BLOCK_COST : 0.0f) +
                           NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +
                           PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow);
@@ -2150,6 +2165,8 @@ struct BotState
     float jumpLinkZ = 0;
     float linkHoldUntil = 0;     // in the air (or falling) along a link: the path stays till it lands
     float runupUntil = 0;        // backing off for a run-up before a long jump
+    float leapAt = 0;            // the last time it did that because the leap would have missed (leap_aim.inl), and how often
+    int leapTries = 0;
     bool climbUp = false;
     float climbSince = 0;
     float climbProgressZ = 0;     // NavTraverse: stuck-on-ladder detection (last Z with >= 16 u vertical progress)
@@ -2777,6 +2794,8 @@ static float NavLane(void* bot) // the same all match long, and well apart for p
     return (at - floorf(at)) * 2.0f - 1.0f;
 }
 
+#include "ladder_ledge.inl" // a ladder that begins above a ledge
+
 static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out, bool partial = false)
 {
     float now = Now();
@@ -2855,6 +2874,9 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
             break;
         if (DropAhead(bot, st, pos))
             break;
+        if (ladderNext() && !curFlag && !onLadderNow &&
+            LadderHangsAbove(st.pathFlags[st.pathIndex + 1], pos.z - 36.0f, st.path[st.pathIndex].z, (F<int>(Vars(bot), EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0))
+            break; // its foot is on something it has to jump onto first
         // (a ladder's foot isn't reached from behind the ladder, through the wall it's on: on cs_militia the bot stood there
         // pushing at it for good)
         if (ladderNext() && !curFlag && LadderBehind(st.pathFlags[st.pathIndex + 1] - 1, pos, st.path[st.pathIndex + 1].z) &&
@@ -8667,6 +8689,7 @@ struct LadderApproach
     bool lostLogged = false;
 };
 static std::vector<LadderApproach> g_ladderQueue; // bots walking up to a ladder, refreshed each move
+#include "bodies_pass.inl" // players of one side walk through each other: no turns then
 
 // 2D distance from p to the ladder's brush
 static float LadderGap(const NavLadder& l, V3 p)
@@ -8717,7 +8740,7 @@ static bool LadderQueueWait(void* bot, BotState& st, V3 pos, V3 feet, const floa
     }
     if (now - st.ladderWaitLast > 0.5f || now < st.ladderWaitLast)
         st.ladderWaitSince = -1; // (it wasn't waiting a moment ago)
-    if (ladder < 0)
+    if (ladder < 0 || BodiesPass())
         return false;
     bool skipQueue = ladder == st.ladderSkip && now < st.ladderSkipUntil;
     const NavLadder& l = g_ladders[ladder];
@@ -8927,6 +8950,8 @@ static void LadderClimbEnd(BotState& st, V3 feet, bool onLadder, bool grounded, 
             ladder, l.topPoint.z - feet.z, feet.x, feet.y, feet.z, l.fails, st.climbFails);
 }
 
+#include "leap_aim.inl" // over something that kills: only when the run leads where the link does
+
 static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
 {
     unsigned char* v = Vars(bot);
@@ -9057,6 +9082,23 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                 float fz = FloorUnder(bot, pos + YawDir(YawOf(ab)) * 20.0f, 36.0f + 40.0f, hurts);
                 bool edgeAhead = fz < -1e8f || fz < feet.z - 24.0f;
                 takeoff = (edgeAhead && along > -32.0f) || (along >= 0.0f && along < abl * 0.5f && Len2D(ap) < 80.0f);
+            }
+            if (now - st.leapAt > 6.0f || now < st.leapAt)
+                st.leapTries = 0;
+            if (takeoff && !upJump && st.leapTries < LEAP_TRIES && LeapMisses(bot, pos, feet, wp))
+            {
+                static int reports = 0;
+                if (st.leapTries == 0 && reports++ < 40)
+                    Log("bot %d steps back at (%.0f %.0f %.0f): its run (%.0f u/s) doesn't lead to (%.0f %.0f %.0f)", st.slot, pos.x, pos.y, pos.z,
+                        speed, wp.x, wp.y, wp.z);
+                st.leapTries++;
+                st.leapAt = now;
+                st.runupUntil = now + LEAP_BACK;
+                float backRel = AngleDiff(YawOf(from - wp), aim[1]) / RAD;
+                fwd = cosf(backRel) * 250.0f;
+                side = -sinf(backRel) * 250.0f;
+                buttons &= ~IN_JUMP;
+                return;
             }
             if (takeoff && (upJump || need <= 0.0f || speed >= need * 0.8f))
             {
@@ -9765,6 +9807,10 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     bool setView = false;
                     if (ZeMove(fakeclient, st, y, p, setView, f, sd, bt))
                     {
+                        if (float dive = ZeSwimUpMove(fakeclient, Now()))
+                            up = dive;
+                        if (float swim = ZePoolUp(fakeclient, Now()))
+                            up = swim;
                         fwd = f;
                         side = sd;
                         buttons = bt;

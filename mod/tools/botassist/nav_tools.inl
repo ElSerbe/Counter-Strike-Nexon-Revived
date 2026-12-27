@@ -680,11 +680,15 @@ static void LinksLoad(const std::string& map)
     if (!f)
         return;
     char line[256], kind[16], extra[16];
+    bool learned = false; // after gen_trails.py's line: seen in players' recordings, not drawn by the player
     while (fgets(line, sizeof(line), f))
     {
         NavLinkPoint p;
         NavLink k;
         extra[0] = 0;
+        if (!strncmp(line, "; learned", 9))
+            learned = true;
+        k.learned = learned;
         if (sscanf(line, "point %f %f %f", &p.pos.x, &p.pos.y, &p.pos.z) == 3)
             g_linkPoints.push_back(p);
         else if (sscanf(line, "link %d %d %15s %15s", &k.a, &k.b, kind, extra) >= 3 && (k.kind = LinkKindOf(kind)) >= 0 &&

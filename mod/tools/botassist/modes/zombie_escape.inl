@@ -63,6 +63,13 @@ struct ZeBox
     V3 spot;          // a point of the nav mesh inside it
     bool hasSpot = false;
 };
+// a breakable that opens the way when it breaks: what it fires (through multi_managers and relays) turns off walls or
+// opens doors, the blockers
+struct ZeBlock
+{
+    V3 lo, hi;
+    std::string cls;
+};
 struct ZeButton
 {
     V3 lo, hi;        // where the map puts it
@@ -74,19 +81,18 @@ struct ZeButton
     V3 ang{};             // and its angles (a valve turns in place)
     float usedSince = 0;  // a bot first used it (0: nobody yet); 2 s of use: pressed
     float skipUntil = 0;  // given up (no way closer): nobody goes for it until then
+    int box = 0;          // the route's box its players stood in (0: none near; ZeOrderPresses)
+    int ent = -1;         // its place in the map's list of entities (ZeLoad)
+    std::vector<ZeBlock> shuts; // walls it turns on: it shuts the way behind (ze_shut_behind.inl)
+    float waitFrom = 0;   // somebody waits at it for those still to pass, since when
+    V3 beyond{};          // and where those have to get to
+    bool waitTold = false;
     // pressed by recorded players (ZeLearnPresses): from where (their origin), looking how, in how many rounds, which
     // in the round's order of presses
     bool learned = false;
     V3 from{};
     float fromYaw = 0, fromPitch = 0;
     int rounds = 0, order = -1;
-};
-// a breakable that opens the way when it breaks: what it fires (through multi_managers and relays) turns off walls or
-// opens doors, the blockers
-struct ZeBlock
-{
-    V3 lo, hi;
-    std::string cls;
 };
 struct ZeTrigger
 {
@@ -108,8 +114,11 @@ struct ZeBot
     float barrierSince = 0;   // held at a barrier since (0: not at one)
     const void* toldButton = nullptr;
     const void* toldPress = nullptr;
+    std::map<const void*, std::pair<float, int>> noWay; // buttons behind something shut: until when, how many times in a row
+    float wayAt = 0; // when its way to the button is looked at
     const void* buttonFor = nullptr; // the button it goes for: the closest it got and when
     float buttonBest = 1e9f, buttonBestAt = 0;
+    float buttonWay = 1e9f; // and the least that was left of its way there
     float yaw = 0;
     bool yawSet = false;
     int passSide = 1;
@@ -126,7 +135,7 @@ struct ZeBot
     bool sight = false;
     void* prey = nullptr;
 };
-static const float ZE_SIGHT_KEEP = 0.25f;
+static const float ZE_SIGHT_KEEP = 0.25f, ZE_BUTTONS_BACK = 5.0f, ZE_BEHIND_THICK = 4.0f, ZE_HARD_JUMP = 300.0f;
 static std::map<void*, ZeBot> g_zeBots;
 static std::map<void*, int> g_zeZone; // every player's highest route box in this life
 static struct
@@ -143,6 +152,7 @@ static struct
     V3 leadPos{};
     void* leader = nullptr;
     float nextUpdate = 0, nextLog = 0;
+    float buttonsFrom = 0; // not looked at before (a new round's map isn't back yet)
     int humans = 0, zombies = 0;
 } g_ze;
 
@@ -162,10 +172,13 @@ static struct
     V3 doorLo{}, doorMid{}; // the door's place when it began: moved or gone, the door is open
     float since = 0, nextCheck = 0;
     std::vector<ZeDefSpot> spots;
+    std::vector<void*> given; // this round's doors nobody opened in ZE_DEF_MAX: no guard at them again
 } g_zeDef;
 static const float ZE_DEF_JOIN = 900.0f, ZE_DEF_RING = 380.0f, ZE_DEF_GAP = 80.0f, ZE_DEF_MAX = 100.0f;
 static const float ZE_DANGER = 450.0f;
-static std::vector<float> g_zeCostHuman; // ZeRouteCost plus the zombies' pressure, every half second (ZeUpdate)
+static std::vector<float> g_zeCostHuman; // ZeRouteCost plus the shut doors and the zombies' pressure, every half second (ZeUpdate)
+static std::vector<float> g_zeCostZombie; // ZeRouteCost plus the shut doors
+#include "ze_shut_doors.inl" // the doors that are shut now cost more
 static void ZeDefEnd(const char* why)
 {
     if (g_zeDef.on)
@@ -176,6 +189,7 @@ static void ZeDefEnd(const char* why)
     g_zeDef.spots.clear();
 }
 static const std::vector<float>* ZeRouteCost();
+static void ZePoolReset(); // ze_pool_way.inl
 
 // ---- the map's boxes, from its .bsp
 static std::vector<std::map<std::string, std::string>> ZeEntities(const char* text, int len)
@@ -312,6 +326,18 @@ static void ZeLoadAvoid()
 
 static const float ZE_PRESS_REACH = 80.0f, ZE_PRESS_FROM = 28.0f, ZE_PRESS_NEXT = 2500.0f;
 static float ZeBoxDist(V3 p, V3 lo, V3 hi);
+
+// something the use key works on. ze_bloodcastle's snowfall is one func_conveyor as big as the map: every place was
+// "inside" it, so 11 of the 15 places where players pressed a button counted as its own, and the bots neither knew those
+// buttons nor their order (#361)
+static bool ZeUsable(void* e, const char* c)
+{
+    if (!strcmp(c, "func_door") || !strcmp(c, "func_door_rotating"))
+        return (F<int>(Vars(e), DOOR_SPAWNFLAGS) & DOOR_USE_ONLY) != 0;
+    return !strcmp(c, "func_button") || !strcmp(c, "func_rot_button") || !strncmp(c, "momentary_", 10) || !strcmp(c, "ze_button");
+}
+
+#include "ze_press_order.inl" // the list's beginning that belongs at its end
 static void ZeLearnPresses()
 {
     g_ze.learnedButtons = 0;
@@ -351,9 +377,7 @@ static void ZeLearnPresses()
             float hitT = 1e9f;
             ForEntitiesNear(eye, ZE_PRESS_REACH + 64.0f, [&](void* e) {
                 const char* c = ClassName(e);
-                if (!c || (strncmp(c, "func_", 5) && strncmp(c, "momentary_", 10) && strncmp(c, "ze_", 3)) ||
-                    !strcmp(c, "func_wall") || !strcmp(c, "func_illusionary") || !strcmp(c, "func_ladder") ||
-                    !strcmp(c, "func_water") || !strcmp(c, "func_breakable") || !strncmp(c, "func_vehicle", 12))
+                if (!c || !ZeUsable(e, c))
                     return;
                 V3 lo = Vec((float*)(Vars(e) + EV_ABSMIN)), hi = Vec((float*)(Vars(e) + EV_ABSMAX));
                 for (float t = 0; t <= ZE_PRESS_REACH; t += 4.0f)
@@ -397,6 +421,7 @@ static void ZeLearnPresses()
         best->learned = true;
     }
     fclose(f);
+    ZeOrderPresses();
     Log("ZE: %s: %d places where players pressed the use key, %d at a button: %d buttons the bots press, in the players' order",
         path.c_str(), lines, matched, g_ze.learnedButtons);
     for (auto& b : g_ze.buttons)
@@ -420,6 +445,7 @@ static void ZeLoad()
     g_ze.triggers.clear();
     g_zeZone.clear();
     g_zeBots.clear();
+    ZePoolReset();
     g_zeDef.on = false;
     g_zeDef.spots.clear();
     g_zeCostHuman.clear();
@@ -487,6 +513,7 @@ static void ZeLoad()
             b.lo = lo;
             b.hi = hi;
             b.cls = cls;
+            b.ent = (int)(&e - &ents[0]);
             g_ze.buttons.push_back(b);
         }
         else if (cls == "ze_counter")
@@ -506,20 +533,11 @@ static void ZeLoad()
     }
     static const char* notTargets[] = { "classname", "targetname", "origin", "spawnflags", "wait", "angles", "angle", "delay",
                                         "master", "target", "killtarget" };
-    for (auto& e : ents)
-    {
-        auto c = e.find("classname");
-        if (c == e.end() || (c->second != "ze_breakable" && c->second != "func_breakable"))
-            continue;
-        auto sf = e.find("spawnflags");
-        if (sf != e.end() && (atoi(sf->second.c_str()) & 1))
-            continue; // "only trigger": it can't be shot
-        ZeTrigger trig;
-        if (!box(e, trig.lo, trig.hi))
-            continue;
+    typedef std::map<std::string, std::string> Keys;
+    auto chain = [&](const Keys& e, const std::function<void(const Keys&, const std::string&)>& each) {
         std::vector<std::string> todo;
         std::set<std::string> done;
-        auto fires = [&](const std::map<std::string, std::string>& n) {
+        auto fires = [&](const Keys& n) {
             for (const char* k : { "target", "killtarget" })
             {
                 auto f = n.find(k);
@@ -538,10 +556,7 @@ static void ZeLoad()
             {
                 auto& n = ents[idx];
                 const std::string& cls = n.count("classname") ? n.at("classname") : std::string();
-                V3 lo, hi;
-                if ((cls == "func_wall_toggle" || cls == "func_door" || cls == "func_door_rotating" || cls == "func_wall") &&
-                    box(n, lo, hi))
-                    trig.blocks.push_back({ lo, hi, cls });
+                each(n, cls);
                 if (cls == "multi_manager")
                 {
                     for (auto& kv : n)
@@ -557,9 +572,36 @@ static void ZeLoad()
                     fires(n);
             }
         }
+    };
+    for (auto& e : ents)
+    {
+        auto c = e.find("classname");
+        if (c == e.end() || (c->second != "ze_breakable" && c->second != "func_breakable"))
+            continue;
+        auto sf = e.find("spawnflags");
+        if (sf != e.end() && (atoi(sf->second.c_str()) & 1))
+            continue; // "only trigger": it can't be shot
+        ZeTrigger trig;
+        if (!box(e, trig.lo, trig.hi))
+            continue;
+        chain(e, [&](const Keys& n, const std::string& cls) {
+            V3 lo, hi;
+            if ((cls == "func_wall_toggle" || cls == "func_door" || cls == "func_door_rotating" || cls == "func_wall") &&
+                box(n, lo, hi))
+                trig.blocks.push_back({ lo, hi, cls });
+        });
         if (!trig.blocks.empty())
             g_ze.triggers.push_back(trig);
     }
+    // the buttons that shut the way behind: a wall that isn't there till they're pressed (not the arrows, a unit thick)
+    for (auto& b : g_ze.buttons)
+        chain(ents[b.ent], [&](const Keys& n, const std::string& cls) {
+            auto sf = n.find("spawnflags");
+            V3 lo, hi;
+            if (cls == "func_wall_toggle" && sf != n.end() && (atoi(sf->second.c_str()) & 1) && box(n, lo, hi) &&
+                hi.x - lo.x > ZE_BEHIND_THICK && hi.y - lo.y > ZE_BEHIND_THICK)
+                b.shuts.push_back({ lo, hi, cls });
+        });
     g_FreeFile(d);
     for (auto& kv : byId)
         g_ze.zones.push_back(kv.second);
@@ -621,9 +663,14 @@ static void ZeUpdate()
     {
         g_zeZone.clear();
         g_zeBots.clear();
+        ZePoolReset();
         ZeDefEnd("a new round");
+        g_zeDef.given.clear();
         for (auto& b : g_ze.buttons)
-            b.pressed = b.seen = false, b.claimedBy = nullptr, b.usedSince = b.skipUntil = 0;
+            b.pressed = b.waitTold = false, b.claimedBy = nullptr, b.usedSince = b.skipUntil = b.waitFrom = 0;
+        // (the players are put back a second before the map is: looked at in between, a button pressed in the round before had
+        // its pressed place taken for its own, and "was pressed" when it went back. Nobody went for it all round)
+        g_ze.buttonsFrom = now + ZE_BUTTONS_BACK;
         for (auto& t : g_ze.triggers)
             t.retryAt = 0;
         Log("ZE: a new round: the route starts over");
@@ -656,6 +703,10 @@ static void ZeUpdate()
     });
     // the zombies' pressure on the humans' ways: an area near one costs more, the nearer the more
     g_zeCostHuman = *ZeRouteCost();
+    ZeShutDoors();
+    g_zeCostZombie = g_zeCostHuman;
+    for (size_t i = 0; i < g_zeCostHuman.size() && i < g_zeShut.size(); i++)
+        g_zeCostHuman[i] += g_zeShut[i], g_zeCostZombie[i] += g_zeShut[i];
     for (size_t i = 0; i < g_zeCostHuman.size(); i++)
         for (auto& zp : zombieAt)
         {
@@ -677,14 +728,18 @@ static void ZeUpdate()
         else if (!F<int>(Vars(g_zeDef.door), EV_SOLID) || Len(Vec((float*)(Vars(g_zeDef.door) + EV_ABSMIN)) - g_zeDef.doorLo) > 3.0f)
             ZeDefEnd("the door is open");
         else if (now - g_zeDef.since > ZE_DEF_MAX)
+        {
+            g_zeDef.given.push_back(g_zeDef.door);
             ZeDefEnd("too long");
+        }
         else if (!g_ze.humans)
             ZeDefEnd("no humans left");
     }
     // a button has moved off its place once pressed (they don't come back: "wait" -1), or its entity is gone
+    const bool settled = now >= g_ze.buttonsFrom || g_ze.buttonsFrom > now + ZE_BUTTONS_BACK;
     for (auto& b : g_ze.buttons)
     {
-        if (b.pressed)
+        if (b.pressed || !settled)
             continue;
         V3 mid = (b.lo + b.hi) * 0.5f;
         void* ent = nullptr;
@@ -836,8 +891,9 @@ static const std::vector<float>* ZeRouteCost()
     return &g_zeCost;
 }
 
-// a closed door right ahead: still at its place, solid, between the bot and where it goes
-static void* ZeDoorAt(V3 me, float yaw)
+// a closed door right ahead: still at its place, solid, between the bot and where it goes, and at the height of its body
+// (`low` its half: a crouched body passes under what hangs over a window)
+static void* ZeDoorAt(V3 me, float yaw, float low = 36.0f)
 {
     void* found = nullptr;
     V3 ahead = me + V3{ cosf(yaw / RAD) * 64.0f, sinf(yaw / RAD) * 64.0f, 0 };
@@ -848,23 +904,34 @@ static void* ZeDoorAt(V3 me, float yaw)
         unsigned char* v = Vars(e);
         if (!F<int>(v, EV_SOLID))
             return;
+        if (((float*)(v + EV_ABSMIN))[2] > me.z + low || ((float*)(v + EV_ABSMAX))[2] < me.z - low + 18.0f)
+            return;
+        unsigned char* p = (unsigned char*)PrivateOf(e);
+        if (strcmp(cls, "func_wall_toggle") && p && Readable(p, DOOR_TOGGLE_STATE + 4) && F<int>(p, DOOR_TOGGLE_STATE) == DOOR_AT_TOP)
+            return; // open already, and standing there (Blood Castle's fallen block): waiting won't move it
+        if (std::find(g_zeDef.given.begin(), g_zeDef.given.end(), e) != g_zeDef.given.end())
+            return;
         if (!found && ZeBoxDist(ahead, Vec((float*)(v + EV_ABSMIN)), Vec((float*)(v + EV_ABSMAX))) < 40.0f)
             found = e;
     });
     return found;
 }
+static float ZeHalfBody(void* bot)
+{
+    return F<int>(Vars(bot), EV_FLAGS) & 0x4000 /* FL_DUCKING */ ? 18.0f : 36.0f;
+}
 static bool ZeDoorAhead(void* bot, V3 me, float yaw)
 {
-    return ZeDoorAt(me, yaw) != nullptr;
+    return ZeDoorAt(me, yaw, ZeHalfBody(bot)) != nullptr;
 }
 
 // a defence begins at a closed door (a human held at it): the spots to hold, on this side of it, points on a 96 u grid
 // over the mesh near it (no jumps or crawls), in the open between them and the door, ZE_DEF_GAP apart, nearest first
-static void ZeDefBegin(V3 at, float yaw)
+static void ZeDefBegin(V3 at, float yaw, float low)
 {
     if (g_zeDef.on && Len(g_zeDef.at - at) < 400.0f)
         return; // the same defence
-    void* door = ZeDoorAt(at, yaw);
+    void* door = ZeDoorAt(at, yaw, low);
     if (!door)
         return;
     g_zeDef.on = true;
@@ -1185,6 +1252,12 @@ static void ZeKnifeRun(void* bot, ZeBot& z, V3 eye, float now, bool respawned)
     }
 }
 
+#include "ze_exit_bots.inl" // the last button pressed by an AI player counts
+#include "ze_shut_behind.inl" // buttons that shut the way behind, buttons behind a shut door
+#include "ze_swim.inl"      // out from under a boat
+#include "ze_pool_way.inl"  // out of a pool whose water has risen
+#include "ze_apart.inl"     // not one inside the other when they shoot a barrier down
+
 static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bool& setView, float& fwd, float& side,
                    unsigned short& buttons)
 {
@@ -1195,6 +1268,7 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     ZeUpdate();
     if (!g_ze.loaded)
         return false;
+    HookZeExit();
     ZeBot& z = g_zeBots[bot];
     float now = Now();
     V3 me = Origin(bot), eye = Eye(bot);
@@ -1286,7 +1360,14 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         {
             goal = target->spot;
             arrive = 32.0f;
-            if (z.task == 5 && ZeInBox(me, *target, -16.0f))
+            // (not in the water beside the boat: that isn't aboard. Nor while the exit's own button waits: Blood Castle's boat
+            // leaves when somebody presses the one on its bridge, and everybody stood on it waiting, #361)
+            bool swims = (F<int>(Vars(bot), EV_FLAGS) & FL_INWATER) && target->spot.z > me.z - 12.0f;
+            bool last = false;
+            for (auto& b : g_ze.buttons)
+                last |= b.learned && !b.pressed && now >= b.skipUntil && (!b.claimedBy || b.claimedBy == bot || now >= b.claimUntil) &&
+                        ZeBoxDist((b.lo + b.hi) * 0.5f, target->lo, target->hi) < 64.0f;
+            if (z.task == 5 && !swims && !last && ZeInBox(me, *target, -16.0f))
             {
                 // inside the exit: wait for the vehicle, out of the way of the others
                 fwd = side = 0;
@@ -1304,14 +1385,15 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         float bestButton = ZE_BUTTON_NEAR;
         // the players' next button: the first in their order after the last one pressed (ZeLearnPresses)
         int pressedOrder = -1, nextOrder = -1;
+        bool nextLeft = false; // nobody got to it a moment ago
         if (g_ze.learnedButtons)
         {
             for (auto& b : g_ze.buttons)
                 if (b.learned && b.pressed)
                     pressedOrder = (std::max)(pressedOrder, b.order);
             for (auto& b : g_ze.buttons)
-                if (b.learned && !b.pressed && now >= b.skipUntil && b.order > pressedOrder && (nextOrder < 0 || b.order < nextOrder))
-                    nextOrder = b.order;
+                if (b.learned && !b.pressed && b.order > pressedOrder && (nextOrder < 0 || b.order < nextOrder))
+                    nextOrder = b.order, nextLeft = now < b.skipUntil;
         }
         for (auto& b : g_ze.buttons)
         {
@@ -1319,6 +1401,12 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
                 continue;
             if (g_ze.learnedButtons && !b.learned)
                 continue; // no player pressed it
+            auto shutOut = z.noWay.find(&b);
+            if (shutOut != z.noWay.end() && now < shutOut->second.first && shutOut->second.first < now + ZE_NOWAY_AGAIN + 1.0f)
+                continue; // something shut before it, seen a moment ago: for the others
+            // the later ones wait for it: they're behind it, or on the other side of a wall (#361: from the fifth box to the last door's)
+            if (b.learned && nextOrder >= 0 && b.order > nextOrder && (!nextLeft || b.box > g_ze.leadZone + 1))
+                continue; // (nor, with the next one left for a moment, those of boxes nobody has got near yet)
             V3 mid = (b.lo + b.hi) * 0.5f;
             bool byRoute = (target && ZeBoxDist(mid, target->lo, target->hi) < ZE_BUTTON_ZONE_PAD) ||
                            (here && ZeBoxDist(mid, here->lo, here->hi) < ZE_BUTTON_ZONE_PAD) || z.task == 5;
@@ -1339,16 +1427,55 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             {
                 z.buttonFor = button;
                 z.buttonBest = dist;
+                z.buttonWay = 1e9f;
                 z.buttonBestAt = now;
+                z.wayAt = now + 0.5f;
             }
             else if (dist < z.buttonBest - 32.0f)
             {
                 z.buttonBest = dist;
                 z.buttonBestAt = now;
             }
+            // (the way round a wall takes it further off before it comes closer: what's left of that way counts too)
+            if (st.path.size() > 1)
+            {
+                float left = 0;
+                V3 at = me;
+                for (size_t k = (std::max)(0, (int)st.pathIndex); k < st.path.size(); k++)
+                    left += Len(st.path[k] - at), at = st.path[k];
+                if (Len2D(at - (button->learned ? button->from : (button->lo + button->hi) * 0.5f)) < 100.0f && left < z.buttonWay - 32.0f)
+                {
+                    z.buttonWay = left;
+                    z.buttonBestAt = now;
+                }
+            }
+            if (now >= z.wayAt)
+            {
+                z.wayAt = now + 1.0f;
+                auto& shut = z.noWay[button];
+                if (!ZeWayShut(st, me, *button))
+                    shut.second = 0;
+                else if (++shut.second % ZE_NOWAY_TIMES)
+                {
+                    shut.first = now + ZE_NOWAY_AGAIN;
+                    static int reports = 0;
+                    V3 m = (button->lo + button->hi) * 0.5f;
+                    if (reports++ < 40)
+                        Log("ZE: '%s' leaves the %s at (%.0f %.0f %.0f) to the others: something shut before it, from (%.0f %.0f %.0f)",
+                            String(F<int>(Vars(bot), EV_NETNAME)), button->cls.c_str(), m.x, m.y, m.z, me.x, me.y, me.z);
+                    button->claimedBy = nullptr;
+                    z.buttonFor = nullptr;
+                    button = nullptr;
+                }
+                else
+                    z.wayAt = now + 20.0f; // (looked at often enough: it goes all the same)
+            }
+        }
+        if (button)
+        {
             if (now - z.buttonBestAt > 20.0f)
             {
-                button->skipUntil = now + 60.0f;
+                button->skipUntil = now + (button->learned ? 15.0f : 60.0f); // (people get to that one: there is a way)
                 button->claimedBy = nullptr;
                 z.buttonFor = nullptr;
                 V3 m = (button->lo + button->hi) * 0.5f;
@@ -1373,9 +1500,17 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             V3 mid = (button->lo + button->hi) * 0.5f;
             z.task = 1;
             bool atFrom = button->learned && Len2D(me - button->from) < ZE_PRESS_FROM && fabsf(me.z - button->from.z) < 40.0f;
-            if (atFrom || ZeBoxDist(eye, button->lo, button->hi) < 56.0f)
+            if (atFrom || ZeBoxDist(eye, button->lo, button->hi) < 56.0f || ZeBoxDist(me, button->lo, button->hi) < 56.0f)
             {
                 // close enough: aim at it and use it
+                if (ZeWaitBehind(bot, me, *button, target ? target->spot : me, target && target->hasSpot, now))
+                {
+                    fwd = side = 0;
+                    st.lastPos = me;
+                    st.lastProgress = now;
+                    z.buttonBestAt = now;
+                    return true;
+                }
                 V3 d = mid - eye;
                 viewYaw = YawOf(d);
                 viewPitch = PitchOf(d);
@@ -1402,8 +1537,12 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
                 arrive = 16.0f;
             }
         }
+        // somebody waits at a button that shuts the way behind: through there first, all of them
+        bool through = !button && z.task != 5 && ZeGoThrough(bot, me, now, goal);
+        if (through)
+            z.task = 4, arrive = 48.0f;
         // a defence on near it: to its spot, and there facing the way the zombies come (the stock AI shoots them)
-        if (z.task != 1 && g_zeDef.on && Len(me - g_zeDef.at) < ZE_DEF_JOIN)
+        if (z.task != 1 && !through && g_zeDef.on && Len(me - g_zeDef.at) < ZE_DEF_JOIN)
         {
             ZeDefSpot* s = ZeDefSpotFor(bot, me);
             if (s)
@@ -1435,8 +1574,12 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     }
 
     V3 wp;
-    g_navRouteCost = !zombie && g_zeCostHuman.size() == g_nav.areas.size() ? &g_zeCostHuman : ZeRouteCost();
+    const std::vector<float>& mine = zombie ? g_zeCostZombie : g_zeCostHuman;
+    g_navRouteCost = mine.size() == g_nav.areas.size() ? &mine : ZeRouteCost();
+    g_navHardJump = ZE_HARD_JUMP; // (Hitchhiking's truck: up its front in three steps, as people do, and not from the side in one)
+    g_navSwimStart = ZePoolFloor(bot, me, now);
     bool there = !NextWaypoint(bot, st, me, goal, arrive, wp, true);
+    g_navSwimStart = -1;
     bool pathed = there || st.path.size() > 1 || AreaAt(me) == AreaAt(goal);
     if (!pathed && !zombie && z.task == 0 && g_ze.leader && g_ze.leader != bot && Len(g_ze.leadPos - me) > 200.0f)
     {
@@ -1444,7 +1587,22 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         z.task = 4;
         there = !NextWaypoint(bot, st, me, g_ze.leadPos, 120.0f, wp, true);
     }
+    float swimYaw = 0, swimGo = 0;
+    bool swimsOut = !there && ZePoolMove(bot, st, me, goal, z.stuck, now, swimYaw, swimGo, buttons);
     g_navRouteCost = nullptr;
+    g_navHardJump = 0;
+    if (swimsOut)
+    {
+        z.yaw = viewYaw = swimYaw; // (the engine lifts a body out of the water towards where it looks)
+        z.yawSet = true;
+        viewPitch = 0;
+        setView = true;
+        fwd = swimGo;
+        side = 0;
+        st.lastPos = me;
+        st.lastProgress = now;
+        return true;
+    }
     if (there)
     {
         fwd = side = 0;
@@ -1551,15 +1709,25 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
                 Log("ZE: '%s' shoots the %s at (%.0f %.0f %.0f) in its way (health %.0f)", String(F<int>(Vars(bot), EV_NETNAME)),
                     ClassName(barrier), c.x, c.y, c.z, F<float>(Vars(barrier), EV_HEALTH));
             }
-            V3 c = Center(barrier);
+            V3 c;
+            float step;
+            bool clear = ZeShootAt(bot, me, eye, barrier, now, c, step);
             V3 d = c - eye;
             viewYaw = YawOf(d);
             viewPitch = PitchOf(d);
             setView = true;
-            if (fmodf(now, 0.2f) < 0.1f)
+            if (clear && fmodf(now, 0.2f) < 0.1f)
                 buttons |= IN_ATTACK;
             z.task = 2;
             st.lastProgress = now;
+            float safe = step;
+            if (step > -999.0f && ZConSafeYaw(bot, me, step, ZCON_FREE_DROP, safe))
+            {
+                float off = (safe - viewYaw) / RAD;
+                fwd = cosf(off) * 200.0f;
+                side = -sinf(off) * 200.0f;
+                return true;
+            }
             float rel = (wayYaw - viewYaw) / RAD;
             float push = ZeBoxDist(me, Vec((float*)(Vars(barrier) + EV_ABSMIN)), Vec((float*)(Vars(barrier) + EV_ABSMAX))) > 48.0f ? 250.0f : 0.0f;
             fwd = cosf(rel) * push;
@@ -1593,14 +1761,22 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     float wantYaw = climb ? wayYaw : WalkYaw(bot, me, wayYaw, 40.0f);
     // in water (Hitchhiking's pool, below its edge): jump held swims up, and at the surface against the edge climbs out
     bool inWater = (bodyFlags & 0x10 /* FL_INWATER */) != 0;
+    ZeSwimWay swim = ZE_SWIM_FREE;
     if (inWater)
     {
-        buttons |= IN_JUMP;
         st.lastProgress = now;
         st.lastPos = me;
         wantYaw = wayYaw;
+        swim = ZeSwimUnder(bot, me, wp, wayYaw, now, wantYaw); // under a boat's hull: out from under it first; a flooded passage: down into it
+        if (swim != ZE_SWIM_OUT && swim != ZE_SWIM_DIVE)
+            buttons |= IN_JUMP;
+        if (swim == ZE_SWIM_RISE)
+        {
+            fwd = side = 0;
+            return true;
+        }
     }
-    if (now < z.dodgeUntil && !climb)
+    if (now < z.dodgeUntil && !climb && swim == ZE_SWIM_FREE)
         wantYaw = WalkYaw(bot, me, z.dodgeYaw, 40.0f);
     // a zombie close and in the way: run (looked at 5 times a second; not while holding a defence spot or pressing)
     if (!zombie && !inWater && !climb && z.task != 3 && z.task != 1 && now >= z.fleeCheck)
@@ -1624,9 +1800,14 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     if (pathed && me.z - 36.0f - wp.z + 32.0f > maxDrop)
         maxDrop = min(me.z - 36.0f - wp.z + 32.0f, HURT_DROP_MAX);
     float moveYaw = wantYaw;
-    bool canMove = ZConSafeYaw(bot, me, wantYaw, maxDrop, moveYaw);
+    // its waypoint is where a leap begins, at the edge: it looks no further than that. (Hitchhiking's two trains: from the door
+    // of the first the look reached the rails beyond the leap, and all eight stood in the doorway)
+    const float toLeap = Len2D(wp - me);
+    const bool leapNext = pathed && toLeap < 72.0f && fabsf(AngleDiff(wantYaw, wayYaw)) < 1.0f && st.pathIndex + 1 < st.pathFlags.size() &&
+                          st.pathFlags[st.pathIndex + 1] >= NAV_LINK_FLAG && !DropAhead(bot, me, wantYaw, (std::max)(toLeap, 24.0f), maxDrop);
+    bool canMove = swim == ZE_SWIM_OUT || swim == ZE_SWIM_DIVE || leapNext || ZConSafeYaw(bot, me, wantYaw, maxDrop, moveYaw);
     JumpRoom jumpSafe{ bot, me, moveYaw, ZCON_FREE_DROP };
-    bool jump = canMove && LedgeAhead(bot, me, moveYaw) && jumpSafe();
+    bool jump = canMove && swim != ZE_SWIM_DIVE && LedgeAhead(bot, me, moveYaw) && jumpSafe();
     if (Len2D(me - st.lastPos) > 24.0f)
     {
         st.lastPos = me;
@@ -1645,7 +1826,7 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             z.holdUntil = now + 4.0f; // a door that hasn't opened yet: wait, then try again
             z.holdAt = me;
             z.holdYaw = wayYaw;
-            ZeDefBegin(me, wayYaw); // and the humans near hold it together
+            ZeDefBegin(me, wayYaw, ZeHalfBody(bot)); // and the humans near hold it together
             z.stuck = 0;
         }
         else if ((bodyFlags & 0x4000 /* FL_DUCKING */) || now < st.duckUntil)
