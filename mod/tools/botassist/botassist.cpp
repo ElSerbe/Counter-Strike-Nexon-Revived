@@ -10942,6 +10942,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
 #include "room_owner.inl"           // the room given to another player; what leaving means for whoever runs the match
 #include "room_numbers.inl"         // how many players the room's window offers
+#include "room_arms.inl"            // Zombie Hero Classic's arms restriction can be off
 #include "room_mods.inl"            // the page about the mods of a room's host
 #include "several_games.inl"        // -nomutex: more than one game at once
 #include "craft_page.inl"
@@ -11732,6 +11733,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookFriendButtons();
             HookRoomOwner();
             HookRoomNumbers();
+            HookRoomArms();
             HookMakePage();
             HookFarmTabs();
             GuardGameUiImages(ui);
