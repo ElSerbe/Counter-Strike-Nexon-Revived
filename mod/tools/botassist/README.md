@@ -1784,6 +1784,19 @@ The game's bot manager (mp 0x113090d0) keeps half of the room's places for each 
 zombie modes everybody starts on one side, so half of a full room left as the match began (#348: 15 of 31 stayed). The room's list says how
 many there are, so in a room of the server that check kicks nobody.
 
+## Matches of up to 32 players (server_places.inl, spawn_room.inl, bot_seats.inl, modes/battle_rush_places.inl, sight.inl)
+32 is what the engine holds. The server raises the numbers of the modes and maps (`roomsize.cpp`: which modes stay lower, and why); this is what
+the game needed for it. Seen in the hidden game with 31 AI players in every raised mode, 2026-12-27.
+- **The match's places** (`server_places.inl`): the engine refuses "maxplayers" while its server runs, and it keeps running behind the lobby after
+  a match, so the next one had the places of the one before. The number is kept and set as the map starts.
+- **Fewer spawn points than players** (`spawn_room.inl`): the game took a full point and killed whoever stood on it. The one who comes in is put
+  beside, on the nearest floor with room for a body. Battle Rush has its own points and its search never ended when they were all taken: the
+  game froze (`battle_rush_places.inl`). Its extra AI players only take places the room can't fill (`BrFillers`, "places" in `/api/matchbots`).
+- **A side's places** are its spawn points for the game (mp 0x1149d050): none in Zombie Files, so no AI player ever came in there. They are the
+  match's number now (`OpenTeamPlaces`).
+- **Lines of sight**: with more than 16 bodies about, the engine works out all their bones again for each line (~390 us instead of ~100). An
+  answer for the same two is kept for 0.12 s then (`SightLine`).
+
 ## Why a match was left (connection_lost.inl; the room, in the server)
 When the game leaves a match by itself the engine keeps the reason for a window CSNZ doesn't have, and the player only read "Cannot
 establish connection to 127.0.0.1:27005". The reason goes to `botassist.log` now ("connection lost: Cannot continue without model

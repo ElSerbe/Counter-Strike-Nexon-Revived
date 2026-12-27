@@ -56,7 +56,7 @@ static bool SightBoxOnLine(void* e, V3 from, V3 to, float pad)
 }
 
 // In a crowd there is always somebody on the way, and each whole line costs ~390 us instead of ~100: the engine remembers the bones of 16
-// bodies, and works them all out again when there are more (31 AI players in Zombie Disaster Zone: 430 ms of every second, 2026-12-27).
+// bodies, and works them all out again when there are more (31 AI players in Zombie Disaster Zone: 430 ms of every second, 2026-12-27; in Zombie Touchdown, 5000 lines a second).
 // The answer for the same two is kept for a moment there, while neither has moved much. (Looking at each body on the way by itself,
 // TraceModel, was half the price and gave another answer one time in three where they stand close together: not used.)
 static const size_t SIGHT_CROWD = 16;
@@ -69,28 +69,10 @@ struct SightKept
     bool open;
     TraceResult tr;
 };
-static SightKept g_sightKept[1024];
-
-static bool SightWhole(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
-{
-    if (g_sightBodies.size() <= SIGHT_CROWD || !skip || !target)
-        return Trace(from, to, skip, 0, tr);
-    float now = Now();
-    // (the same body is looked at by its head and by its middle: each has its place)
-    unsigned part = (unsigned)(int)floorf((to.z - Origin(target).z) / 16.0f);
-    SightKept& k = g_sightKept[(((unsigned)skip >> 2) * 31u + ((unsigned)target >> 2) * 7u + part * 127u) % 1024u];
-    if (k.skip == skip && k.target == target && now >= k.at && now - k.at < SIGHT_KEEP && Len(from - k.from) < SIGHT_KEEP_MOVED && Len(to - k.to) < SIGHT_KEEP_MOVED)
-    {
-        tr = k.tr;
-        return k.open;
-    }
-    bool open = Trace(from, to, skip, 0, tr);
-    k = { skip, target, from, to, now, open, tr };
-    return open;
-}
+static SightKept g_sightKept[4096]; // 32 players by 31 others by the parts of a body
 
 // a line to `target`: true, nothing on the way. False, and tr.pHit what is (it may be the target itself)
-static bool SightLine(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
+static bool SightLineNow(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
 {
     bool open = Trace(from, to, skip, 1 /* no monsters */, tr), itself = tr.pHit && tr.pHit == target;
     if (!open && !itself && !tr.fStartSolid)
@@ -109,7 +91,26 @@ static bool SightLine(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
         }
     if (!somebody && (open || itself))
         return open;
-    return SightWhole(from, to, skip, target, tr);
+    return Trace(from, to, skip, 0, tr);
+}
+
+static bool SightLine(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
+{
+    if (SightBodies().size() <= SIGHT_CROWD || !skip || !target)
+        return SightLineNow(from, to, skip, target, tr);
+    float now = Now();
+    // (the same body is looked at by its head and by its middle: each has its place)
+    unsigned part = (unsigned)(int)floorf((to.z - Origin(target).z) / 16.0f);
+    SightKept& k = g_sightKept[(((unsigned)skip >> 2) * 31u + ((unsigned)target >> 2) * 7u + part * 127u) % (sizeof(g_sightKept) / sizeof(g_sightKept[0]))];
+    if (k.skip == skip && k.target == target && now >= k.at && now - k.at < SIGHT_KEEP && Len(from - k.from) < SIGHT_KEEP_MOVED &&
+        Len(to - k.to) < SIGHT_KEEP_MOVED)
+    {
+        tr = k.tr;
+        return k.open;
+    }
+    bool open = SightLineNow(from, to, skip, target, tr);
+    k = { skip, target, from, to, now, open, tr };
+    return open;
 }
 
 static bool CanSee(void* bot, V3 eye, void* target)
