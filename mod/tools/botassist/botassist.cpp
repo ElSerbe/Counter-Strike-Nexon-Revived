@@ -2797,6 +2797,19 @@ static float NavLane(void* bot) // the same all match long, and well apart for p
 
 #include "ladder_ledge.inl" // a ladder that begins above a ledge
 
+// The step it's beside isn't one it stands on: with the next one too high to jump onto from down here, it goes up on this one first. (By
+// Hitchhiking's gate a truck goes up 48, 64, 104: a bot on the ground beside the first step had "passed" it and jumped at the second,
+// 64 up where a jump reaches 63, while 28 others waited 3 minutes for the button behind it.)
+static const float JUMP_REACH = 62.0f;
+static bool StepUnclimbed(void* bot, const BotState& st, V3 pos, int flag)
+{
+    int flags = F<int>(Vars(bot), EV_FLAGS);
+    if (flag || (st.pathIndex + 1 < st.pathFlags.size() && st.pathFlags[st.pathIndex + 1]) || F<int>(Vars(bot), 0x1f0 /* waterlevel */) > 1)
+        return false;
+    float feet = pos.z - ((flags & 0x4000 /* FL_DUCKING */) ? 18.0f : 36.0f), step = st.path[st.pathIndex].z, next = st.path[st.pathIndex + 1].z;
+    return step > feet + 18.0f && next > feet + JUMP_REACH && next - step <= JUMP_REACH;
+}
+
 static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive, V3& out, bool partial = false)
 {
     float now = Now();
@@ -2874,6 +2887,8 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         if (curFlag && (above < -24.0f || above > (climbed ? 72.0f : 24.0f)))
             break;
         if (DropAhead(bot, st, pos))
+            break;
+        if (StepUnclimbed(bot, st, pos, curFlag))
             break;
         if (ladderNext() && !curFlag && !onLadderNow &&
             LadderHangsAbove(st.pathFlags[st.pathIndex + 1], pos.z - 36.0f, st.path[st.pathIndex].z, (F<int>(Vars(bot), EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0))
