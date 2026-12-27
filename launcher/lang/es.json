@@ -154,7 +154,7 @@
  "Game: original (Steam's files, not patched)": "Juego: original (archivos de Steam, sin parchear)",
  "Game: patched for offline play": "Juego: parcheado para jugar offline",
  "Game: patched by an older release (Patch or Play updates it)": "Juego: parcheado por una versión anterior (Parchear o Jugar lo actualiza)",
- "Game: partly patched": "Juego: parcheado a medias",
+ "Game: partially patched (Patch or Play finishes it)": "Juego: parcheado a medias (Parchear o Jugar lo termina)",
  "Game: doesn't match this mod (Steam updated it?)": "Juego: no coincide con este mod (¿lo ha actualizado Steam?)",
  "Unpatch game": "Quitar el parche",
  "The game wasn't found in Steam's libraries.": "No se ha encontrado el juego en las bibliotecas de Steam.",
@@ -1039,5 +1039,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Hormigón, metal, madera, azulejos, tierra, plástico, cristal y nieve, más o menos grandes según el calibre, en vez de puntos negros.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "Todo esto se ve solo en tu pantalla, en la partida de cualquiera. También en la consola del juego: cl_tracers, cl_feet, cl_combos y cl_holes. Para que los cuerpos revienten, el anfitrión tiene Extra Settings > Blood.",
  "Off": "No",
- "Barrel it comes from (1 to 4)": "Cañón por el que sale (1 a 4)"
+ "Barrel it comes from (1 to 4)": "Cañón por el que sale (1 a 4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub no acepta más consultas desde esta conexión hasta las {0}.",
+ "{0} didn't arrive whole. Try again.": "{0} no ha llegado entero. Inténtalo de nuevo."
 }

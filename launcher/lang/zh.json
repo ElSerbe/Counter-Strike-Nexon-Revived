@@ -158,7 +158,7 @@
  "Game: original (Steam's files, not patched)": "游戏：原版（Steam 的文件，未打补丁）",
  "Game: patched for offline play": "游戏：已打补丁，可离线游玩",
  "Game: patched by an older release (Patch or Play updates it)": "游戏：由旧版本打的补丁（“打补丁”或“开始游戏”会更新）",
- "Game: partly patched": "游戏：补丁不完整",
+ "Game: partially patched (Patch or Play finishes it)": "游戏：补丁不完整（点“给游戏打补丁”或“开始游戏”即可补全）",
  "Game: doesn't match this mod (Steam updated it?)": "游戏：与此模组不匹配（被 Steam 更新了？）",
  "Unpatch game": "移除补丁",
  "The game wasn't found in Steam's libraries.": "在 Steam 库中没有找到游戏。",
@@ -1044,5 +1044,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "混凝土、金属、木头、瓷砖、泥土、塑料、玻璃和雪各不相同，大小取决于口径，不再是黑点。",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "这些只显示在你自己的屏幕上，在任何人的对局里都有效。也可以在游戏控制台输入：cl_tracers、cl_feet、cl_combos 和 cl_holes。要让尸体炸开，房主可以在 Extra Settings > Blood 里设置。",
  "Off": "关",
- "Barrel it comes from (1 to 4)": "从哪个枪口喷出（1 到 4）"
+ "Barrel it comes from (1 to 4)": "从哪个枪口喷出（1 到 4）",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub 在 {0} 之前不再接受来自此网络连接的请求。",
+ "{0} didn't arrive whole. Try again.": "{0} 没有完整下载。请重试。"
 }

@@ -154,7 +154,7 @@
  "Game: original (Steam's files, not patched)": "Game: original (Steam's files, not patched)",
  "Game: patched for offline play": "Game: patched for offline play",
  "Game: patched by an older release (Patch or Play updates it)": "Game: patched by an older release (Patch or Play updates it)",
- "Game: partly patched": "Game: partly patched",
+ "Game: partially patched (Patch or Play finishes it)": "Game: partially patched (Patch or Play finishes it)",
  "Game: doesn't match this mod (Steam updated it?)": "Game: doesn't match this mod (Steam updated it?)",
  "Unpatch game": "Unpatch game",
  "The game wasn't found in Steam's libraries.": "The game wasn't found in Steam's libraries.",
@@ -1044,5 +1044,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.",
  "Off": "Off",
- "Barrel it comes from (1 to 4)": "Barrel it comes from (1 to 4)"
+ "Barrel it comes from (1 to 4)": "Barrel it comes from (1 to 4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub takes no more questions from this connection until {0}.",
+ "{0} didn't arrive whole. Try again.": "{0} didn't arrive whole. Try again."
 }

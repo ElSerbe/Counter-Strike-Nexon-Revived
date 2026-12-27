@@ -733,6 +733,8 @@ namespace CsnzLauncher
                             NewContent.FromZip(settings.GamePath, settings.Voice, file, Log);
                     }))
                     continue;
+                if (mod)
+                    await FinishPatching();
                 bool there = mod || !ByHand.Items(latest, settings.GamePath, settings.Voice).First(i => i.Is == item.Is).Missing;
                 note = Lang.T(there ? "Done: it's in its place. The file you downloaded can be deleted." : "It couldn't be put in its place: the launcher's log says why.");
             }
@@ -746,7 +748,7 @@ namespace CsnzLauncher
                 text += "    " + Lang.T("Latest on GitHub:") + " v" + latest.Version.ToString(3) + "  " + Lang.T(installed == null || latest.Version > installed ? "(update available)" : "(up to date)");
             versionLabel.Text = text + "    " + Lang.T("Launcher") + " v" + Paths.LauncherVersion.ToString(3);
             RefreshNewsBadge();
-            updateButton.Text = Lang.T(latest != null && (installed == null || latest.Version > installed || latest.Version > Paths.LauncherVersion) ?
+            updateButton.Text = Lang.T(latest != null && (installed == null || latest.Version > installed || latest.LauncherNewer) ?
                 (installed == null ? "Install" : "Update") : "Check updates");
             RefreshGameState();
         }
@@ -786,7 +788,7 @@ namespace CsnzLauncher
                     gameState.ForeColor = Theme.Warn;
                     break;
                 case Patcher.GameState.Partly:
-                    gameState.Text = Lang.T("Game: partly patched");
+                    gameState.Text = Lang.T("Game: partially patched (Patch or Play finishes it)");
                     gameState.ForeColor = Theme.Warn;
                     break;
                 case Patcher.GameState.Mismatch when Patcher.Gone(settings.GamePath).Count > 0:
@@ -798,7 +800,7 @@ namespace CsnzLauncher
                     gameState.ForeColor = Theme.Bad;
                     break;
             }
-            bool unpatch = st == Patcher.GameState.Patched || st == Patcher.GameState.Partly || st == Patcher.GameState.Mismatch;
+            bool unpatch = st == Patcher.GameState.Patched || st == Patcher.GameState.Mismatch;
             patchButton.Text = Lang.T(unpatch ? "Unpatch game" : "Patch game");
             patchButton.Enabled = !busy && st != Patcher.GameState.NoMod;
             return st;
@@ -852,6 +854,8 @@ namespace CsnzLauncher
             }
             else
                 Log("Updates aren't checked automatically (More turns it on; Check for updates asks GitHub now).");
+            if (!autoPlay)
+                await FinishPatching(); // (Play does it itself)
             if (!autoPlay && !settings.AntivirusInfoShown)
                 ShowAntivirusInfo();
             else if (!autoPlay)
@@ -1357,7 +1361,7 @@ namespace CsnzLauncher
         bool UpdateAvailable()
         {
             var installed = Paths.InstalledVersion();
-            return latest?.Version != null && installed != null && (latest.Version > installed || latest.Version > Paths.LauncherVersion);
+            return latest?.Version != null && installed != null && (latest.Version > installed || latest.LauncherNewer);
         }
 
         // every hour (and when More turns it on): asks GitHub, then installs a new release by itself when allowed
@@ -1375,7 +1379,7 @@ namespace CsnzLauncher
         async Task<bool> UpdateAsync(bool automatic)
         {
             var installed = Paths.InstalledVersion();
-            bool modOld = installed == null || latest.Version > installed, launcherOld = latest.Version > Paths.LauncherVersion;
+            bool modOld = installed == null || latest.Version > installed, launcherOld = latest.LauncherNewer;
             if (Paths.IsDevCheckout)
             {
                 if (automatic)
@@ -1409,13 +1413,24 @@ namespace CsnzLauncher
                         newLauncher = Application.ExecutablePath + ".new";
                         Log("Downloading the new launcher...");
                         GitHub.Download(exe, token, newLauncher, Log).GetAwaiter().GetResult();
+                        var says = ByHand.CheckLauncher(newLauncher);
+                        if (says <= new Version(Paths.LauncherVersion.ToString(3)))
+                        {
+                            Log($"{latest.Tag}'s launcher says it's v{says.ToString(3)}, no newer than this one: this one stays.");
+                            ReleaseInfo.NotNewer = latest.Tag;
+                            File.Delete(newLauncher);
+                            newLauncher = null;
+                        }
                     }
                 }
             }, true);
             if (ok && newLauncher != null && File.Exists(newLauncher))
                 return SwapLauncher(newLauncher);
             if (ok)
+            {
                 Log($"Updated to {latest.Tag}.");
+                await FinishPatching();
+            }
             // (automatic: Play asks about the pictures before the game starts, nothing pops up on its own)
             if (ok && !automatic && await CheckRemoved())
             {
@@ -1423,6 +1438,32 @@ namespace CsnzLauncher
                 await OfferPicturesRefresh(false);
             }
             return false;
+        }
+
+        // the game was patched by an older release: what the new one adds goes in now. (It waited for the next Play, "partly patched" in
+        // yellow meanwhile, and the button beside it took the whole patch out instead of finishing it, #368.) A game the player
+        // unpatched stays so.
+        async Task FinishPatching()
+        {
+            var version = Paths.InstalledVersion()?.ToString(3);
+            if (busy || version == null || string.IsNullOrEmpty(settings.PatchedWith) || settings.PatchedWith == version || Paths.IsDevCheckout ||
+                !GameLocator.IsGame(settings.GamePath) || Runner.OursRunning().Length > 0)
+                return;
+            Patcher.GameState st;
+            try { st = Patcher.Check(settings.GamePath); }
+            catch { return; }
+            if (st == Patcher.GameState.Outdated || st == Patcher.GameState.Partly)
+                await Run("Patching", PatchGame);
+        }
+
+        void PatchGame()
+        {
+            Patcher.Apply(Game(), Log);
+            var version = Paths.InstalledVersion()?.ToString(3) ?? "";
+            if (settings.PatchedWith == version)
+                return;
+            settings.PatchedWith = version;
+            settings.Save();
         }
 
         // the latest release's mod package, downloaded and installed over the mod (the player's own files are kept)
@@ -1435,7 +1476,7 @@ namespace CsnzLauncher
             if (zip == null)
                 throw new Exception("The release has no mod package (.zip).");
             var tmp = Path.Combine(Path.GetTempPath(), zip.Name);
-            Log($"Downloading {zip.Name} ({zip.Size / 1048576} MB)...");
+            Log($"Downloading {zip.Name}" + (zip.Size > 0 ? $" ({zip.Size / 1048576} MB)..." : "..."));
             GitHub.Download(zip, token, tmp, Log).GetAwaiter().GetResult();
             Log("Installing...");
             Installer.InstallZip(tmp, Log);
@@ -1706,7 +1747,7 @@ namespace CsnzLauncher
             bool played = await Run("Play", () =>
             {
                 Certificates.Ensure(Log);
-                Patcher.Apply(game, Log);
+                PatchGame();
                 SteamApi.UseEmulatorIfNotSteam(game, Log); // the archive.org copy: starts without the game on the Steam account
                 // online play off, or Steam closed: the game plays without Steam (the bridge then uses LAN and/or the online lobby)
                 bool steamOpen = Runner.SteamOpen();
@@ -1883,9 +1924,9 @@ namespace CsnzLauncher
             if (!CloseRunning("Patching"))
                 return;
             var st = RefreshGameState();
-            if (st == Patcher.GameState.Original || st == Patcher.GameState.Outdated)
+            if (st == Patcher.GameState.Original || st == Patcher.GameState.Outdated || st == Patcher.GameState.Partly)
             {
-                await Run("Patching", () => Patcher.Apply(Game(), Log));
+                await Run("Patching", PatchGame);
                 return;
             }
             if (DarkBox.Show(this, "Unpatch the game: put back Steam's original files and take the mod's files out of Bin?\n\n" +
@@ -1893,6 +1934,8 @@ namespace CsnzLauncher
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
                 return;
             bool complete = true;
+            settings.PatchedWith = "";
+            settings.Save();
             if (await Run("Unpatch", () => complete = Patcher.Restore(Game(), Log)) && !complete &&
                 DarkBox.Show(this, "Some patched files had no backup. Let Steam verify the game's files to download them again?",
                     Text, MessageBoxButtons.YesNo, MessageBoxIcon.Question) == DialogResult.Yes)

@@ -158,7 +158,7 @@
  "Game: original (Steam's files, not patched)": "ゲーム：オリジナル（Steam のファイル、パッチなし）",
  "Game: patched for offline play": "ゲーム：オフラインプレイ用にパッチ済み",
  "Game: patched by an older release (Patch or Play updates it)": "ゲーム：古いバージョンでパッチ済み（「パッチ」か「プレイ」で更新）",
- "Game: partly patched": "ゲーム：パッチが一部だけ",
+ "Game: partially patched (Patch or Play finishes it)": "ゲーム：パッチが一部だけ（パッチまたはプレイで完了）",
  "Game: doesn't match this mod (Steam updated it?)": "ゲーム：この MOD と一致しません（Steam が更新した？）",
  "Unpatch game": "パッチを外す",
  "The game wasn't found in Steam's libraries.": "Steam ライブラリにゲームが見つかりません。",
@@ -1040,5 +1040,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "コンクリート、金属、木、タイル、土、プラスチック、ガラス、雪で異なり、大きさは口径で変わります。黒い点の代わりです。",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "どれも自分の画面だけに表示され、誰の試合でも使えます。ゲームのコンソールでも設定できます：cl_tracers、cl_feet、cl_combos、cl_holes。体がばらばらになる設定は、部屋のホストの Extra Settings > Blood にあります。",
  "Off": "オフ",
- "Barrel it comes from (1 to 4)": "出てくる銃口（1～4）"
+ "Barrel it comes from (1 to 4)": "出てくる銃口（1～4）",
+ "GitHub takes no more questions from this connection until {0}.": "この回線からの GitHub への問い合わせは {0} まで受け付けられません。",
+ "{0} didn't arrive whole. Try again.": "{0} は最後まで届きませんでした。もう一度お試しください。"
 }

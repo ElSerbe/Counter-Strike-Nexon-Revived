@@ -158,7 +158,7 @@
  "Game: original (Steam's files, not patched)": "Игра: оригинал (файлы Steam, без патча)",
  "Game: patched for offline play": "Игра: пропатчена для офлайн-игры",
  "Game: patched by an older release (Patch or Play updates it)": "Игра: пропатчена старой версией («Пропатчить» или «Играть» обновит её)",
- "Game: partly patched": "Игра: пропатчена частично",
+ "Game: partially patched (Patch or Play finishes it)": "Игра: пропатчена частично («Пропатчить игру» или «Играть» завершит)",
  "Game: doesn't match this mod (Steam updated it?)": "Игра: не подходит к этому моду (её обновил Steam?)",
  "Unpatch game": "Убрать патч",
  "The game wasn't found in Steam's libraries.": "Игра не найдена в библиотеках Steam.",
@@ -1043,5 +1043,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Бетон, металл, дерево, плитка, земля, пластик, стекло и снег; крупнее или мельче в зависимости от калибра, вместо чёрных точек.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "Всё это видно только на вашем экране, в матче любого игрока. Есть и в консоли игры: cl_tracers, cl_feet, cl_combos и cl_holes. Чтобы тела разрывало на части, у хозяина комнаты есть Extra Settings > Blood.",
  "Off": "Выкл.",
- "Barrel it comes from (1 to 4)": "Из какого ствола выходит (1–4)"
+ "Barrel it comes from (1 to 4)": "Из какого ствола выходит (1–4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub не принимает запросы с этого подключения до {0}.",
+ "{0} didn't arrive whole. Try again.": "Файл {0} загрузился не полностью. Попробуйте ещё раз."
 }

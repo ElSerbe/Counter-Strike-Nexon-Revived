@@ -41,7 +41,7 @@ namespace CsnzLauncher
             {
                 new Item { Is = What.Mod, Name = "The mod", Here = Now(mod), Missing = mod == null || last == null || last > mod, Filter = "CSNZ-Revived-*.zip|*.zip",
                            Url = Asset(latest, "CSNZ-Revived-" + last?.ToString(3) + ".zip") },
-                new Item { Is = What.Launcher, Name = "The launcher", Here = Now(launcher), Missing = last == null || last > launcher, Filter = "CSNZ-Revived-Launcher.exe|*.exe",
+                new Item { Is = What.Launcher, Name = "The launcher", Here = Now(launcher), Missing = last == null || latest.LauncherNewer, Filter = "CSNZ-Revived-Launcher.exe|*.exe",
                            Url = Asset(latest, "CSNZ-Revived-Launcher.exe") },
             };
             if (GameLocator.IsGame(game) && LostContent.Url != null)

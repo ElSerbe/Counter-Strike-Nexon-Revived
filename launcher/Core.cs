@@ -54,6 +54,7 @@ namespace CsnzLauncher
     {
         public string GamePath = "";
         public string TokenProtected = ""; // a GitHub token, encrypted for this Windows user (DPAPI)
+        public string PatchedWith = "";     // the mod's version that last patched the game ("": not patched by this launcher)
         public bool OnlinePlay = true;      // Steam / online lobby in the bridge (offline play works without it)
         public bool LanPlay;                // local network discovery & direct LAN links (works offline and alongside Steam); off
                                             // by default: it listens on the network, so Windows asks about its firewall
@@ -136,6 +137,22 @@ namespace CsnzLauncher
         public Version Version;
         public List<ReleaseAsset> Assets = new List<ReleaseAsset>();
         public ReleaseAsset Find(Func<string, bool> match) => Assets.FirstOrDefault(a => match(a.Name));
+
+        public static string NotNewer; // the release whose launcher, once downloaded, turned out no newer than this one
+
+        // it brings a launcher newer than this one. Never when that's this very file or was no newer once here, whatever its release
+        // says: 2.3.0 went out for two hours with a launcher that called itself 1.0.0, so it updated to itself, started again and did
+        // the same, until GitHub stopped answering (#367)
+        public bool LauncherNewer
+        {
+            get
+            {
+                if (Version == null || Version <= Paths.LauncherVersion || (Tag != null && Tag == NotNewer))
+                    return false;
+                var exe = Find(n => n.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+                return exe == null || string.IsNullOrEmpty(exe.Sha256) || !exe.Sha256.Equals(Antivirus.LauncherSha256(), StringComparison.OrdinalIgnoreCase);
+            }
+        }
     }
 
     public static class GitHub
@@ -200,6 +217,18 @@ namespace CsnzLauncher
                     RefusedToken = token;
                     return await Latest("");
                 }
+                // too many questions from this connection (60 an hour, for everybody behind the same address), or its API is down:
+                // the project's page says which release is the last one, and its files have known names
+                if (res.StatusCode == HttpStatusCode.Forbidden || (int)res.StatusCode == 429 || (int)res.StatusCode >= 500)
+                {
+                    var page = await LatestFromPage();
+                    if (page != null)
+                        return page;
+                    if (res.Headers.TryGetValues("X-RateLimit-Remaining", out var left) && left.FirstOrDefault() == "0" &&
+                        res.Headers.TryGetValues("X-RateLimit-Reset", out var reset) && long.TryParse(reset.FirstOrDefault(), out var at))
+                        throw new Exception(Lang.F("GitHub takes no more questions from this connection until {0}.",
+                            DateTimeOffset.FromUnixTimeSeconds(at).ToLocalTime().ToString("HH:mm")));
+                }
                 res.EnsureSuccessStatusCode();
                 var json = MiniJson.Deserialize<Dictionary<string, object>>(await res.Content.ReadAsStringAsync());
                 var info = new ReleaseInfo { Tag = json["tag_name"] as string, Notes = json.ContainsKey("body") ? json["body"] as string : "" };
@@ -209,6 +238,27 @@ namespace CsnzLauncher
                         Sha256 = a.TryGetValue("digest", out var d) && d is string s && s.StartsWith("sha256:") ? s.Substring(7) : "" });
                 return info;
             }
+        }
+
+        static async Task<ReleaseInfo> LatestFromPage()
+        {
+            try
+            {
+                using (var c = Client(null, false))
+                using (var req = new HttpRequestMessage(HttpMethod.Head, PageUrl + "/releases/latest"))
+                using (var res = await c.SendAsync(req))
+                {
+                    var to = System.Text.RegularExpressions.Regex.Match(res.Headers.Location?.ToString() ?? "", @"/releases/tag/(v?[0-9]+(?:\.[0-9]+){1,3})\z");
+                    var info = new ReleaseInfo { Tag = to.Groups[1].Value, Notes = "" };
+                    info.Version = to.Success ? Paths.ParseVersion(info.Tag) : null;
+                    if (info.Version == null)
+                        return null;
+                    foreach (var name in new[] { "CSNZ-Revived-" + info.Tag.TrimStart('v') + ".zip", "CSNZ-Revived-Launcher.exe" })
+                        info.Assets.Add(new ReleaseAsset { Name = name, ApiUrl = $"{PageUrl}/releases/download/{info.Tag}/{name}" });
+                    return info;
+                }
+            }
+            catch { return null; }
         }
 
         // a release asset: the API answers with a redirect to a signed download link, which must be fetched without the token
@@ -245,6 +295,7 @@ namespace CsnzLauncher
             using (var res = await c.GetAsync(url, HttpCompletionOption.ResponseHeadersRead))
             {
                 res.EnsureSuccessStatusCode();
+                long size = asset.Size > 0 ? asset.Size : res.Content.Headers.ContentLength ?? 0;
                 using (var input = await res.Content.ReadAsStreamAsync())
                 using (var f = File.Create(path))
                 {
@@ -257,10 +308,23 @@ namespace CsnzLauncher
                         done += n;
                         if (done >= next)
                         {
-                            log($"  {asset.Name}: {done / 1048576} of {Math.Max(1, asset.Size / 1048576)} MB");
+                            log($"  {asset.Name}: {done / 1048576} of {Math.Max(1, size / 1048576)} MB");
                             next = done + 16 * 1048576;
                         }
                     }
+                }
+            }
+            // (whole, and the file that was published)
+            if (!string.IsNullOrEmpty(asset.Sha256))
+            {
+                string sum;
+                using (var sha = SHA256.Create())
+                using (var f = File.OpenRead(path))
+                    sum = string.Concat(sha.ComputeHash(f).Select(b => b.ToString("x2")));
+                if (!sum.Equals(asset.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    File.Delete(path);
+                    throw new Exception(Lang.F("{0} didn't arrive whole. Try again.", asset.Name));
                 }
             }
         }

@@ -158,7 +158,7 @@
  "Game: original (Steam's files, not patched)": "게임: 원본(Steam 파일, 패치 안 됨)",
  "Game: patched for offline play": "게임: 오프라인 플레이용으로 패치됨",
  "Game: patched by an older release (Patch or Play updates it)": "게임: 이전 버전으로 패치됨(게임 패치나 플레이로 업데이트)",
- "Game: partly patched": "게임: 일부만 패치됨",
+ "Game: partially patched (Patch or Play finishes it)": "게임: 일부만 패치됨 (패치 또는 플레이하면 완료됩니다)",
  "Game: doesn't match this mod (Steam updated it?)": "게임: 이 모드와 맞지 않음(Steam이 업데이트했나요?)",
  "Unpatch game": "패치 제거",
  "The game wasn't found in Steam's libraries.": "Steam 라이브러리에서 게임을 찾지 못했습니다.",
@@ -1041,5 +1041,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "콘크리트, 금속, 나무, 타일, 흙, 플라스틱, 유리, 눈마다 다르고 크기는 구경에 따라 달라집니다. 검은 점 대신 표시됩니다.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "모두 내 화면에만 보이며 누구의 경기에서든 됩니다. 게임 콘솔에서도 됩니다: cl_tracers, cl_feet, cl_combos, cl_holes. 몸이 터지는 효과는 방장의 Extra Settings > Blood에 있습니다.",
  "Off": "끔",
- "Barrel it comes from (1 to 4)": "나오는 총구 (1~4)"
+ "Barrel it comes from (1 to 4)": "나오는 총구 (1~4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub이 {0}까지 이 연결의 요청을 받지 않습니다.",
+ "{0} didn't arrive whole. Try again.": "{0} 파일이 온전히 내려받아지지 않았습니다. 다시 시도하세요."
 }

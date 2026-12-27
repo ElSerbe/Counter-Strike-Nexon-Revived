@@ -11,7 +11,8 @@
     <RootNamespace>CsnzLauncher</RootNamespace>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
-    <Version>1.0.0</Version>
+    <!-- the mod's own version, in every build: a test build that said 1.0.0 went out with 2.3.0 and updated itself over and over (#367) -->
+    <Version>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)..\mod\VERSION').Trim())</Version>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>

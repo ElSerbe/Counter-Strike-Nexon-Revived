@@ -155,7 +155,7 @@
  "Game: original (Steam's files, not patched)": "Game: bản gốc (tệp của Steam, chưa vá)",
  "Game: patched for offline play": "Game: đã vá để chơi offline",
  "Game: patched by an older release (Patch or Play updates it)": "Game: được vá bởi bản cũ hơn (Vá game hoặc Chơi sẽ cập nhật)",
- "Game: partly patched": "Game: vá chưa đủ",
+ "Game: partially patched (Patch or Play finishes it)": "Game: vá chưa đủ (Vá hoặc Chơi sẽ hoàn tất)",
  "Game: doesn't match this mod (Steam updated it?)": "Game: không khớp với mod này (Steam đã cập nhật nó?)",
  "Unpatch game": "Gỡ bản vá",
  "The game wasn't found in Steam's libraries.": "Không tìm thấy game trong các thư viện Steam.",
@@ -1041,5 +1041,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Bê tông, kim loại, gỗ, gạch men, đất, nhựa, kính và tuyết, to nhỏ tùy cỡ đạn, thay cho các chấm đen.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "Tất cả chỉ hiện trên màn hình của bạn, trong trận của bất kỳ ai. Cũng có trong console của trò chơi: cl_tracers, cl_feet, cl_combos và cl_holes. Để cơ thể nổ tung, chủ phòng có Extra Settings > Blood.",
  "Off": "Tắt",
- "Barrel it comes from (1 to 4)": "Nòng phun ra (1 đến 4)"
+ "Barrel it comes from (1 to 4)": "Nòng phun ra (1 đến 4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub không nhận thêm yêu cầu từ kết nối này cho đến {0}.",
+ "{0} didn't arrive whole. Try again.": "{0} tải về chưa đủ. Hãy thử lại."
 }

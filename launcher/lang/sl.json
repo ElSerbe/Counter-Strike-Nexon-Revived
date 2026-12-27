@@ -154,7 +154,7 @@
  "Game: original (Steam's files, not patched)": "Igra: izvirna različica (datoteke Steama, brez moda)",
  "Game: patched for offline play": "Igra: prilagojena za igranje brez povezave",
  "Game: patched by an older release (Patch or Play updates it)": "Igra: prilagojena s starejšo izdajo (možnost \"Namesti mod v igro\" ali \"Igraj\" jo posodobi)",
- "Game: partly patched": "Igra: delno prilagojena",
+ "Game: partially patched (Patch or Play finishes it)": "Igra: delno prilagojena (dokonča jo Namesti mod v igro ali Igraj)",
  "Game: doesn't match this mod (Steam updated it?)": "Igra: ne ustreza temu modu (jo je posodobil Steam?)",
  "Unpatch game": "Odstrani mod iz igre",
  "The game wasn't found in Steam's libraries.": "Igre ni bilo mogoče najti v knjižnicah Steama.",
@@ -1044,5 +1044,7 @@
  "Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.": "Beton, kovina, les, ploščice, zemlja, plastika, steklo in sneg, večje ali manjše glede na kaliber, namesto črnih pik.",
  "All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.": "Vse to je vidno samo na tvojem zaslonu, v igri kogarkoli. Tudi v konzoli igre: cl_tracers, cl_feet, cl_combos in cl_holes. Da telesa razpadejo, ima gostitelj sobe Extra Settings > Blood.",
  "Off": "Izklopljeno",
- "Barrel it comes from (1 to 4)": "Cev, iz katere pride (1 do 4)"
+ "Barrel it comes from (1 to 4)": "Cev, iz katere pride (1 do 4)",
+ "GitHub takes no more questions from this connection until {0}.": "GitHub do {0} ne sprejema več poizvedb s te povezave.",
+ "{0} didn't arrive whole. Try again.": "{0} ni prispela cela. Poskusi znova."
 }
