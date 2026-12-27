@@ -10334,22 +10334,43 @@ static bool IsPlayerBotCall()
     return cmd && !_stricmp(cmd, "dsbot");
 }
 
+#include "command_mark.inl" // the engine's mark on a player's command: taken down for the ones botassist keeps too
 static void HookedClientCommand(void* player)
 {
     bool botCall = false;
     __try
     {
-        if (player && g_CmdArgv && GnoBlocksCommand(player, g_CmdArgv(0))) return;
+        // (a command the game says for a player, "respawn" at the end of the wait, isn't in the engine's words, which still
+        // hold what the player typed last: nothing for botassist's menus)
+        const bool own = *(unsigned char*)(MP_FAKECMD_FLAG + g_mpDelta);
+        if (own)
+            TakeCommandMark(); // (whatever a player said before)
+        if (player && g_CmdArgv && !own && GnoBlocksCommand(player, g_CmdArgv(0)))
+        {
+            TakeCommandMark();
+            return;
+        }
         if (cfg.enabled && player && g_edictToVars >= 0 && IsHuman(player))
         {
+            if (own)
+            {
+                g_ClientCommandTrampoline(player);
+                return;
+            }
             if (OnPlayerCommand(player))
+            {
+                TakeCommandMark();
                 return; // botassist's own menu took it
+            }
             botCall = IsPlayerBotCall();
         }
         else if (cfg.enabled && player && g_edictToVars >= 0 && (F<int>(Vars(player), EV_FLAGS) & FL_FAKECLIENT))
         {
             if (OnBotCommand(player))
+            {
+                TakeCommandMark();
                 return; // dropped
+            }
         }
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
