@@ -44,6 +44,8 @@ EXTRA_FILES = [
     (MOD / "tools" / "botassist" / "botassist_disk_map.txt", "botassist_disk_map.txt", True),
     # the marks of bullets by what they hit (gen_bullet_holes.py, bullet_holes.inl); the launcher packs them for the game
     (MOD / "tools" / "botassist" / "effects" / "csnzr_holes.wad", "botassist_effects/csnzr_holes.wad", True),
+    # the lobby banner's Patreon page (gen_patreon_banner.py, patreon_banner.inl); packed by the launcher too
+    *((MOD / "tools" / "botassist" / "banner" / n, "botassist_effects/" + n, True) for n in ("csnzr_patreon.tga", "csnzr_page1.tga", "csnzr_page2.tga")),
     # weapons this client has no model for, and the base weapon shown instead (gen_model_aliases.py)
     (MOD / "tools" / "botassist" / "botassist_model_aliases.txt", "botassist_model_aliases.txt", True),
     # data tables botassist loads instead of the game's (gen_zsrift_waves.py: Zombie Disaster Zone's zombie mix)

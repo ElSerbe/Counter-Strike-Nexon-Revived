@@ -38,6 +38,10 @@
 #include <winhttp.h>
 #include <intrin.h>
 #pragma comment(lib, "winhttp.lib")
+#include <shellapi.h>
+#include <objbase.h>
+#pragma comment(lib, "shell32.lib")
+#pragma comment(lib, "ole32.lib")
 
 // ---------------------------------------------------------------- mp.dll (CSO build of 2026) facts, see README.md
 static const DWORD MP_PREFERRED_BASE = 0x10000000;
@@ -11000,6 +11004,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
 #include "room_owner.inl"           // the room given to another player; what leaving means for whoever runs the match
 #include "room_numbers.inl"         // how many players the room's window offers
+#include "patreon_banner.inl"       // the lobby's banner: Patreon, and the Season Pass on the next page
 #include "room_arms.inl"            // Zombie Hero Classic's arms restriction can be off
 #include "room_mods.inl"            // the page about the mods of a room's host
 #include "several_games.inl"        // -nomutex: more than one game at once
@@ -11792,6 +11797,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookRoomOwner();
             HookRoomNumbers();
             HookRoomArms();
+            HookPatreonBanner();
             HookMakePage();
             HookFarmTabs();
             GuardGameUiImages(ui);

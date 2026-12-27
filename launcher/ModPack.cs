@@ -64,7 +64,10 @@ namespace CsnzLauncher
         {
             var from = Path.Combine(game, "Bin", "botassist_mods", "_Kill Combos", "sprites", "mods", "killcombos");
             return new Dictionary<string, string> { { "sprites/csnzr_combo.spr", Path.Combine(from, "combo.spr") }, { "sprites/csnzr_kill.spr", Path.Combine(from, "kind.spr") },
-                    { "spray/csnzr_holes.wad", Path.Combine(game, "Bin", "botassist_effects", "csnzr_holes.wad") } } // (the marks of bullets: bullet_holes.inl)
+                    { "spray/csnzr_holes.wad", Path.Combine(game, "Bin", "botassist_effects", "csnzr_holes.wad") }, // (the marks of bullets: bullet_holes.inl)
+                    { "resource/lobby/csnzr_patreon.tga", Path.Combine(game, "Bin", "botassist_effects", "csnzr_patreon.tga") }, // (the lobby's banner: patreon_banner.inl)
+                    { "resource/lobby/csnzr_page1.tga", Path.Combine(game, "Bin", "botassist_effects", "csnzr_page1.tga") },
+                    { "resource/lobby/csnzr_page2.tga", Path.Combine(game, "Bin", "botassist_effects", "csnzr_page2.tga") } }
                 .Where(f => File.Exists(f.Value)).ToDictionary(f => f.Key, f => f.Value);
         }
 
