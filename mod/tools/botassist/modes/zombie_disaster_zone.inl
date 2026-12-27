@@ -1052,8 +1052,8 @@ static void ZSRiftWatch()
         }
         clears += ok;
         int total = *(int*)(zsm + 0x290);
-        Log("ZSRift: round %d cleared (%d of %d kills; %d rounds played of %d; %d cleared)%s", *(short*)(zsm + 0x288),
-            *(int*)(r + 0x284), target, *(int*)(cso + 0x4cc), total, clears, ok ? "" : " - FAILED");
+        Log("ZSRift: round %d of %d cleared (area %d of the map's; %d of %d kills; %d rounds before it)%s", clears, total,
+            *(short*)(zsm + 0x288), *(int*)(r + 0x284), target, *(int*)(cso + 0x4cc), ok ? "" : " - FAILED"); // (areas are drawn: 6, 8, 4...)
         // the next round: the players choose the route (the boss's before the last one)
         if (ok && total > 0 && clears < total)
             ZsrStartRouteVote(r, cso, clears == total - 1);
