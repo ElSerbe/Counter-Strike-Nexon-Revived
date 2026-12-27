@@ -83,7 +83,8 @@ static void CrashWatchArm()
 //    first one also gets a minidump. The game may catch some of them: the last ones before a crash are the cause.
 //  - an unhandled-exception filter (put back every few seconds: the game sets its own) notes the fatal one, with a dump.
 //  - a hang watch: when the game's window doesn't answer for 6 s (Windows' "not responding"), where its thread is, three
-//    times in a stall. A map load (LoadingStall) gets one "loading" line when it ends, unless it lasts 40 s.
+//    times in a stall, and once where all its threads are (hang_threads.inl). A map load (LoadingStall) gets one "loading"
+//    line when it ends, unless it lasts 40 s.
 // All of it goes to Bin\botassist_crash.log with plain Win32 calls (no CRT, no locks: the crash may have happened in
 // them), the dumps to Bin\crash-<time>.dmp (the last 3 kept). The launcher adds both to problem reports.
 typedef BOOL(WINAPI* MiniDumpWriteDumpFn)(HANDLE, DWORD, HANDLE, int, void*, void*, void*);
@@ -461,6 +462,8 @@ static bool CaptureThread(DWORD tid, CONTEXT& c, DWORD* stackCopy, DWORD capWord
     return got;
 }
 
+#include "hang_threads.inl" // where every thread is, without a dump
+
 static bool CaptureWindowThread(HWND window, CONTEXT& c, DWORD* stackCopy, DWORD capWords, DWORD& words)
 {
     words = 0;
@@ -524,15 +527,15 @@ static DWORD FindProcessPid(const char* exeName)
     return pid;
 }
 
-static void RecordWatchdogStack(HWND window, const char* what, const char* dumpWhy)
+static void RecordWatchdogStack(HWND window, const char* what, bool threads)
 {
     static DWORD stackCopy[2048];
     CONTEXT c = {};
     DWORD words = 0;
     if (CaptureWindowThread(window, c, stackCopy, 2048, words) && words)
         CrashDescribe(what, 0, c.Eip, 0, &c, stackCopy);
-    if (dumpWhy)
-        CrashDump(nullptr, dumpWhy);
+    if (threads)
+        HangThreads();
 }
 
 static void CheckSteamAndBridgeWatchdog(HWND window)
@@ -562,8 +565,7 @@ static void CheckSteamAndBridgeWatchdog(HWND window)
                        t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond);
             CrashWrite(line);
             Log("STEAM LOST: Steam exited or restarted while the game was running");
-            g_crashDumps = 0; // fatal disconnect always gets its dump
-            RecordWatchdogStack(window, "STEAM LOST: Steam exited or restarted; game thread at", "steam-lost");
+            RecordWatchdogStack(window, "STEAM LOST: Steam exited or restarted; game thread at", true);
             ShowWatchdogNotice("Counter-Strike Nexon: Revived - Steam Disconnected",
                                "Steam was closed or restarted while the game was running.\n\n"
                                "The game cannot continue without Steam and will close now instead of freezing.\n\n"
@@ -597,8 +599,7 @@ static void CheckSteamAndBridgeWatchdog(HWND window)
                    t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, bridgePid);
         CrashWrite(line);
         Log("STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe (PID %lu) stopped while the game was running", bridgePid);
-        RecordWatchdogStack(window, "STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe stopped; game thread at",
-                            "steambridge-down");
+        RecordWatchdogStack(window, "STEAMBRIDGE DOWN: CSNZ-SteamBridge.exe stopped; game thread at", true);
         ShowWatchdogNotice("Counter-Strike Nexon: Revived - SteamBridge Stopped",
                            "CSNZ-SteamBridge.exe stopped while the game was running.\n\n"
                            "Online Steam/lobby rooms may freeze or stop updating.\n"
@@ -619,7 +620,7 @@ static void CheckSteamAndBridgeWatchdog(HWND window)
                    t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond, oldPid, curPid);
         CrashWrite(line);
         Log("STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted during play (PID %lu -> %lu)", oldPid, curPid);
-        RecordWatchdogStack(window, "STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted; game thread at", nullptr);
+        RecordWatchdogStack(window, "STEAMBRIDGE RESTARTED: CSNZ-SteamBridge.exe restarted; game thread at", false);
         ShowWatchdogNotice("Counter-Strike Nexon: Revived - SteamBridge Restarted",
                            "CSNZ-SteamBridge.exe was restarted while the game was running.\n\n"
                            "Online Steam/lobby rooms may be disrupted.\n"
@@ -730,12 +731,12 @@ static void CrashWatchTick()
     if (words)
         CrashDescribe(what, 0, c.Eip, 0, &c, stackCopy); // the copied stack: same values, read after the thread runs again
     stallReported = true;
-    // one dump per stall: at the 15 s sample, or at the first one written after it
+    // every thread once per stall: at the 15 s sample, or at the first one written after it
     static DWORD dumpedFor = 0;
     if (stallSamples >= 2 && dumpedFor != stallSince)
     {
         dumpedFor = stallSince;
-        CrashDump(nullptr, "hang");
+        HangThreads();
     }
 }
 
