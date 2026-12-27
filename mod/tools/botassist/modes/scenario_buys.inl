@@ -15,6 +15,8 @@ struct ScPurse
     int level = -1, before = 0; // the money before the first try of this life
     float look = 0;             // when to look again whether it can pay what it saves for
     bool saving = false;
+    float round = -1, roundLook = 0, gunLook = 0; // ScNewRound
+    std::string gun;
 };
 static std::unordered_map<void*, ScPurse> g_scPurses;
 
@@ -105,6 +107,8 @@ static bool ScFit(void* bot, MatchBot* rb, bool first, int& primary, int& second
     {
         primary = ScWithin(bot, primary, !ownP ? cfg.primaries : rb->primary > 0 ? none : rb->allowPrimary, left, gunOk);
         s.saving = !primary && ownP;
+        if (s.saving && SlotClass(bot, 1).empty()) // (with no gun at all it doesn't only save)
+            primary = ScWithin(bot, drawn[0], cfg.primaries, left / 3, gunOk);
         pay(primary);
     }
     if (melee > 0)
@@ -151,6 +155,57 @@ static bool ScCanPayNow(void* bot, MatchBot* rb)
             pays = price >= 0 && price <= *purse;
         }
     return pays && InBuyZone(bot);
+}
+
+// As the first round starts the game takes everybody's weapons and gives those of the mode. An AI player only bought again if it saw a
+// new life, and what told it was a jump of 300 units: who stood near its starting place didn't notice, and played the whole life with
+// what the mode gives (12 of 32 in Disaster Zone; #200). Now: the round's start time (rules +0x248) is another one, and so is its gun.
+static bool ScNewRound(void* bot)
+{
+    if (!ScMoney(bot))
+        return false;
+    unsigned char* rules = *(unsigned char**)(0x121d3ec4 + g_mpDelta);
+    if (!rules || !Readable(rules + 0x248, 4))
+        return false;
+    ScPurse& s = ScPurseOf(bot);
+    float now = Now(), start = *(float*)(rules + 0x248);
+    if (start != s.round)
+    {
+        if (s.round >= 0)
+            s.roundLook = now + 0.3f;
+        s.round = start;
+    }
+    if (s.roundLook > 0 && now >= s.roundLook)
+    {
+        s.roundLook = 0;
+        std::string gun = SlotClass(bot, 1);
+        bool other = gun != s.gun;
+        static int reports = 0;
+        if (other && reports++ < 40)
+            Log("scenario buys: a round starts and '%s' has '%s' instead of '%s': it buys again", String(F<int>(Vars(bot), EV_NETNAME)), gun.c_str(), s.gun.c_str());
+        s.gun = gun;
+        return other;
+    }
+    if (s.roundLook <= 0 && (now >= s.gunLook || s.gunLook - now > 5.0f))
+        s.gunLook = now + 0.5f, s.gun = SlotClass(bot, 1);
+    return false;
+}
+
+// "In Disaster Zone they use the knife and die for nothing when the first round has started, then after they come back they use weapons as usual"
+// (#200): the four tries of a life were over in two seconds, before the round let anybody buy, and there wasn't another until the
+// next life. One who lives where one can buy, without a gun, tries again every few seconds.
+static bool ScUnarmed(void* bot, BotState& st, MatchBot* rb)
+{
+    float now = Now();
+    if (now < st.unarmedLook && st.unarmedLook - now < 10.0f)
+        return false;
+    st.unarmedLook = now + 4.0f;
+    if (!ScMoney(bot) || st.buyTries < 1 || st.nonePrimary || (rb && rb->primary < 0) || F<float>(Vars(bot), EV_HEALTH) <= 0 || !SlotClass(bot, 1).empty() || !InBuyZone(bot))
+        return false;
+    static int reports = 0;
+    if (reports++ < 20)
+        Log("scenario buys: '%s' is without a gun after %d tries ($%d): once more", String(F<int>(Vars(bot), EV_NETNAME)), st.buyTries, *ScMoney(bot));
+    return true;
 }
 
 // what the game's own bot buys by itself besides weapons, dropped while its weapon isn't bought yet ($600 of ammunition for the gun it

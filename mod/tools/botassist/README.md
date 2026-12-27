@@ -1040,6 +1040,10 @@ of its list that the money pays, then its melee weapon, then a pistol with what'
 `ScWaits` drops the vest and the grenade the game's own bot buys before that. botassist.log: "scenario buys: ...".
 `ScNoSafeTime` (15, 17, 33, 59): Counter-Strike's good bots run with the knife for the first 15 to 20 s of a round (CCSBot +0x37dc, IsSafe
 0x112fc8a0); in a round that begins among monsters they hit the air, or the monsters, with it.
+`ScNewRound`: as the first round starts the game takes everybody's weapons and gives those of the mode. What told an AI player it had a new
+life was a jump of 300 units, so the ones that stood near their starting place kept the mode's gun, or none, for that whole life (12 of 32 in
+Disaster Zone, #200). Now it's the round's own start time (rules +0x248) with another gun in its hands. `ScUnarmed`: one with no gun at all
+where one can buy tries again every 4 s.
 
 ## Gun Deathmatch (mode 22) with room bots
 
@@ -1893,7 +1897,8 @@ soldiers of Human Scenario are monsters and take no places.
 - The AI players take posts among the places the soldiers go for. The players' base is a buy zone, with or without one in the map.
 - Doors and what breaks with a shot are away. The mode takes the map's path_tracks for its helicopters and removes them: a func_tracktrain on them
   (de_survivor's) hung the game, so trains take no step in this mode and aren't seen.
-- Soldiers take turns at shooting and going on, or they all stay where they first saw somebody.
+- Soldiers take turns at shooting (3 to 6 s) and going on (350 units, or 5 s, blind to whoever is farther than 400), or they all stay where they
+  first saw somebody. One that didn't get anywhere has arrived: 10 s of shooting.
 
 ## Human Scenario: the soldiers shoot the bots; "Hunt freely" goes looking
 

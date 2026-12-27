@@ -2230,6 +2230,7 @@ struct BotState
     bool newLife = false;
     float buyAt = 0, checkBuyAt = 0, buyEdgeCheck = 0;
     int boughtPrimary = 0, buyTries = 0;
+    float unarmedLook = 0;       // when to look again whether a scenario bot is left without a gun (ScUnarmed)
     std::string modelBeforeBuy;
     void* lastTarget = nullptr;
     float targetSince = 0;       // when the current target was first seen (reaction time)
@@ -3222,7 +3223,8 @@ static void WbSetMatch(int on, int applies); // weapon_balance.inl: the room's w
 // for bots keep to it. They ignored it (a Pistol Match with rifles, reports 2026-11-23): the game's buy menu keeps
 // players to it, botassist's buy commands didn't. 0 none, 1 no AWP, 2 Classic, 3 Sniper Match, 4 Pistol Match, 5 Knife
 // Match, 6 no flash bang, 7 AWP Match, 8 Grenade Match, 9 New Classic, 10 no AWP + no flash, 11 Classic (no flash),
-// 12 New Classic (no flash), 13 Shotgun Battle. New Classic isn't known (left open); pistols and melee stay in the
+// 12 New Classic (no flash), 13 Shotgun Battle, 16 New Classic (Zombie Hero): Zombie Hero Classic's, only its [ZHC] weapons
+// and Counter-Strike's own, for the bots too (#356). New Classic isn't known (left open); pistols and melee stay in the
 // Sniper, AWP and Shotgun matches.
 static volatile LONG g_roomWeaponLimit = 0;
 // The room's AI difficulty (/api/matchbots "botDifficulty", 0..7), -1 where the mode's room has none. Bots on "the
@@ -3274,6 +3276,7 @@ static bool TypeAllowsWeapon(int id, int limit)
     case 8: return cat == 11;
     case 7: return cat == 1 || cat == 11 || awp;
     case 13: return cat == 1 || cat == 2 || cat == 11;
+    case 16: return res.find("zhc") != std::string::npos || id <= 24;
     }
     return true;
 }
@@ -4433,6 +4436,8 @@ static void UpdateBuying(void* bot, BotState& st)
     st.buyingHealth = hp;
     st.buyingOrigin = at;
     st.newLife = alive && (!st.wasAlive || respawned);
+    if (alive && ScNewRound(bot))
+        st.newLife = true; // modes/scenario_buys.inl
     if (st.newLife)
     {
         // stagger buys across a random window per bot (bots about to leave a buy zone buy immediately)
@@ -4621,6 +4626,11 @@ static void UpdateBuying(void* bot, BotState& st)
     if (scenario && !st.buyAt && ScCanPayNow(bot, rb))
     {
         st.buyTries = 0;
+        st.buyAt = now;
+    }
+    if (scenario && !st.buyAt && !st.checkBuyAt && ScUnarmed(bot, st, rb))
+    {
+        st.buyTries = 1; // (as one try more of this life)
         st.buyAt = now;
     }
     // One bot at a time (#220, #244: the game freezes at the start of each round). With random weapons, 26 bots bought some 78
