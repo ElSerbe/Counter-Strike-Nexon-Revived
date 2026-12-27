@@ -105,10 +105,10 @@ static bool ScFit(void* bot, MatchBot* rb, bool first, int& primary, int& second
     }
     if (primary > 0)
     {
-        primary = ScWithin(bot, primary, !ownP ? cfg.primaries : rb->primary > 0 ? none : rb->allowPrimary, left, gunOk);
+        primary = ScWithin(bot, primary, !ownP ? AnyPrimary() : rb->primary > 0 ? none : rb->allowPrimary, left, gunOk);
         s.saving = !primary && ownP;
         if (s.saving && SlotClass(bot, 1).empty()) // (with no gun at all it doesn't only save)
-            primary = ScWithin(bot, drawn[0], cfg.primaries, left / 3, gunOk);
+            primary = ScWithin(bot, drawn[0], AnyPrimary(), left / 3, gunOk);
         pay(primary);
     }
     if (melee > 0)
@@ -226,7 +226,9 @@ static bool ScWaits(void* bot, BotState& st, MatchBot* rb, const char* cmd)
 
 // "At the start of every round the bots take their melee weapon out and hit with it for a while" (#326): Counter-Strike's good bots
 // run with the knife while the round is young, 15 to 20 s in which nobody can have reached them (CCSBot +0x37dc, IsSafe 0x112fc8a0,
-// used at 0x112f8cf0). The monsters are there from the first second, so where there are monsters there's no such time.
+// used at 0x112f8cf0). The monsters are there from the first second, so where there are monsters there's no such time. Below zero, not
+// zero: Disaster Zone lets the monsters in with the clock of the round still 13 s from its start, and "it began less than 0 s ago" was
+// true until then (its first round: the weapon just bought on the back and the knife in hand, #200).
 static void ScNoSafeTime(void* bot)
 {
     int m = GameMode();

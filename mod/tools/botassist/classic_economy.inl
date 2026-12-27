@@ -210,7 +210,7 @@ static void EcoPlanLoadout(void* bot, int& primary, int& secondary, int& melee, 
         if (p > m - ECO_VEST)
         {
             // another weapon of the same list the money pays (the dearest of a few drawn at random), or none
-            const std::vector<int>& pool = !allow.empty() ? allow : cfg.primaries;
+            const std::vector<int>& pool = !allow.empty() ? allow : AnyPrimary();
             int best = 0, bestPrice = -1;
             for (int tries = 0; tries < 40 && !pool.empty(); tries++)
             {

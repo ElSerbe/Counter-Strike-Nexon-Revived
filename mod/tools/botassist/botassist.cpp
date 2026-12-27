@@ -241,6 +241,7 @@ static float IniFloat(const char* ini, const char* key, const char* def)
 // weapons the game crashes on when they're fired (gen_weapons.py CRASHING): Dual Uzi W in a zombie mode (README "Weapons
 // without models of their own"). Left out whatever botassist_weapons.txt and botassist_gdm_weapons.txt say: the
 // launcher keeps the player's copies of those lists, so installs made before still list it.
+#include "equipment_guns.inl" // Arbalest, Ripper, Heaven Splitter... for the bots
 static bool CrashingWeapon(const char* res)
 {
     static const char* const kCrashing[] = { "dualuziw" };
@@ -344,6 +345,7 @@ static void LoadSettings()
     {
         int id, cat, ingame, crashing = 0;
         char line[256], res[128];
+        std::set<int> mains;
         cfg.weaponCategory.clear();
         cfg.weaponOfClass.clear();
         while (fgets(line, sizeof(line), f))
@@ -357,6 +359,8 @@ static void LoadSettings()
                 crashing++;
                 continue;
             }
+            if (cat == 6)
+                continue; // (below)
             (cat == 1 ? cfg.pistols : cat == 11 ? cfg.melees : cfg.primaries).push_back(id);
             if (named)
             {
@@ -370,13 +374,45 @@ static void LoadSettings()
             }
         }
         fclose(f);
+        // The Equipment's main weapons (only when chosen, equipment_guns.inl), and the numbers the lists made before 1.1.87 don't have:
+        // from the copy each update renews. An installed game keeps the player's own list (they may have taken lines out)
+        snprintf(list, sizeof(list), "%sbotassist_weapon_database.txt", g_dir);
+        if (FILE* all = fopen(list, "r"))
+        {
+            while (fgets(line, sizeof(line), all))
+            {
+                const char* semi = strchr(line, ';');
+                if (line[0] == ';' || !semi || sscanf(line, "%d %d %d", &id, &cat, &ingame) != 3 || sscanf(semi + 1, " %127s", res) != 1)
+                    continue;
+                if (cat == 6)
+                {
+                    std::string model = std::string("models/p_") + res + ".mdl";
+                    for (auto& ch : model)
+                        ch = (char)tolower(ch);
+                    cfg.weaponCategory[model] = cat;
+                    cfg.weaponModel[id] = model;
+                    mains.insert(id);
+                }
+                if (ingame > 0 && cfg.weaponModel.count(id))
+                    cfg.weaponOfClass.emplace(ingame, id);
+            }
+            fclose(all);
+        }
+        Log("bots' weapons: %d primaries, %d pistols, %d melee, and %d of the Equipment when chosen", (int)cfg.primaries.size(),
+            (int)cfg.pistols.size(), (int)cfg.melees.size(), (int)mains.size());
+        if (g_eqMains.empty())
+            g_eqMains.swap(mains);
         if (crashing)
             Log("botassist_weapons.txt: %d weapon(s) left out: the game crashes when they're fired (Dual Uzi W)", crashing);
         // Counter-Strike's own weapons whose model isn't named after the item (usp45 -> p_usp.mdl...): the pistols
         // everyone spawns with must be known to drop them ("None" secondary)
         static const struct { const char* model; int cat; } aliases[] = {
             { "models/p_usp.mdl", 1 }, { "models/p_deagle.mdl", 1 }, { "models/p_elite.mdl", 1 },
-            { "models/p_glock18.mdl", 1 }, { "models/p_p228.mdl", 1 }, { "models/p_fiveseven.mdl", 1 } };
+            { "models/p_glock18.mdl", 1 }, { "models/p_p228.mdl", 1 }, { "models/p_fiveseven.mdl", 1 },
+            // (and the Equipment's, asked of the game 2026-12-27)
+            { "models/p_pesticidesprayer_w.mdl", 6 }, { "models/p_sgmissile_a.mdl", 6 }, { "models/p_sgmissileex_a.mdl", 6 },
+            { "models/p_gungnira.mdl", 6 }, { "models/p_gungnirexa.mdl", 6 }, { "models/p_y21s3cannonexmb_b.mdl", 6 },
+            { "models/p_y21s3cannonexmc_b.mdl", 6 }, { "models/p_y21s3cannonexmd_b.mdl", 6 } };
         for (auto& a : aliases)
             cfg.weaponCategory.emplace(a.model, a.cat);
     }
@@ -3373,6 +3409,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
         m.character = JsonInt(obj, "character", 0);
         m.skill = JsonInt(obj, "skill", -1);
         m.allowPrimary = JsonInts(obj, "allowPrimary");
+        EqMerge(m.allowPrimary, JsonInts(obj, "allowEquipment"));
         m.allowSecondary = JsonInts(obj, "allowSecondary");
         m.allowMelee = JsonInts(obj, "allowMelee");
         m.allowCharacter = JsonInts(obj, "allowCharacter");
@@ -3534,6 +3571,8 @@ static Skill CurrentSkill(int botSkill = -1)
              1.5f - d * 0.17f, 0.55f + d * 0.06f, 0.35f + d * 0.1f };
 }
 #include "personality.inl" // the bots' personalities: six traits from each bot's name (Zombie Shelter reads them)
+#include "close_guns.inl"  // a saw, a flamethrower...: getting close enough
+#include "bot_best_weapon.inl" // a Ripper or an Arbalest is their best weapon, not the pistol
 
 // automatic weapons (SMGs, rifles, machine guns: miniguns need to spin up) keep the trigger held;
 // pistols and shotguns are tapped. A held weapon that never kicks is semi-automatic: tapped from then on.
@@ -3737,6 +3776,9 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         }
         break;
     }
+    const float reach = EqReach(bot); // (a saw, a flamethrower...: equipment_guns.inl)
+    if (!blast && !escaping && EqCharge(bot, st, leader, reach, goal, arrive))
+        wantMove = true;
     if (!blast && wantMove && BlastAt(goal))
         goal = pos, wantMove = false; // (it waits outside)
 
@@ -3759,6 +3801,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         danger = nullptr; // too far behind: catch up first, shoot while walking
     // (its personality, every mode: a careful bot backs off sooner, a hothead lets them come closer, personality.inl)
     float flee = cfg.fleeDistance * (1.0f - 0.35f * PsBold(PersonalityOf(bot)));
+    if (reach > 0)
+        flee = reach < 150.0f ? 0.0f : (std::min)(flee, reach * 0.35f);
     if (danger)
     {
         float d = Len2D(Center(danger) - pos);
@@ -3937,7 +3981,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
     }
     bool firing = false;
     bool hold = HoldsTrigger(bot, st, now);
-    bool meleeTooFar = ShelterHoldFire(bot, st); // Zombie Shelter: the axe doesn't reach from afar
+    bool meleeTooFar = ShelterHoldFire(bot, st) || (reach > 0 && st.target && EqDistance(bot, st.target) > reach); // Zombie Shelter: the axe doesn't reach from afar
     if (meleeTooFar)
         onTarget = false;
     if (onTarget)
@@ -3975,7 +4019,7 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
             for (auto& ch : model)
                 ch = (char)tolower(ch);
             auto it = cfg.weaponCategory.find(model);
-            bool machineGun = it != cfg.weaponCategory.end() && it->second == 5; // spins up first
+            bool machineGun = it != cfg.weaponCategory.end() && (it->second == 5 || EqReach(bot) > 0); // spins up first (or never kicks: a saw, a flame)
             if (!machineGun && now - st.holdingSince > 0.8f && st.punchAtHold < 0.05f && !model.empty())
             {
                 st.tapModel = model;
@@ -4107,7 +4151,7 @@ static bool GiveRoomPrimary(void* bot, int item)
     for (auto& ch : held)
         ch = (char)tolower(ch);
     auto cat = cfg.weaponCategory.find(held);
-    if (cat != cfg.weaponCategory.end() && cat->second >= 2 && cat->second <= 5 && held != it->second)
+    if (cat != cfg.weaponCategory.end() && MainGun(cat->second) && held != it->second)
         FakeCommand(bot, "cl_drop");
     ((GiveNamedItemFn)(MP_GIVENAMEDITEM + g_mpDelta))(pl, nullptr, cls.c_str(), 1);
     FakeCommand(bot, cls.c_str()); // "weapon_<res>" selects it, even when the old one couldn't be dropped
@@ -4572,7 +4616,7 @@ static void UpdateBuying(void* bot, BotState& st)
         if (c == 0 && st.probedSlot && !held.empty() && held != st.probedFrom && held.find("knife") == std::string::npos)
             c = st.probedSlot == 2 ? 1 : 4;
         st.probedSlot = 0;
-        if ((noPrimary && c >= 2 && c <= 5) || (noSecondary && c == 1))
+        if ((noPrimary && MainGun(c)) || (noSecondary && c == 1))
         {
             DropBehind(bot);
             st.strips++;
@@ -4625,7 +4669,7 @@ static void UpdateBuying(void* bot, BotState& st)
             ch = (char)tolower(ch);
         auto want = cfg.weaponModel.find(st.loadoutPrimary);
         auto cat = cfg.weaponCategory.find(held);
-        bool primaryInHand = cat != cfg.weaponCategory.end() && cat->second >= 2 && cat->second <= 5;
+        bool primaryInHand = cat != cfg.weaponCategory.end() && MainGun(cat->second);
         bool ok = want == cfg.weaponModel.end() || HoldsRoomPrimary(bot, held, want->second);
         if (!ok && primaryInHand && st.loadoutBuys < 6 && g_dropFailLevel != g_nav.level)
         {
@@ -4674,7 +4718,7 @@ static void UpdateBuying(void* bot, BotState& st)
             // a new life: new random weapons from the filter; buying again (the game's AI changed it): the same
             if (st.loadoutBuys == 0)
             {
-                st.loadoutPrimary = pickAny(rb->primary, rb->allowPrimary, cfg.primaries, true);
+                st.loadoutPrimary = pickAny(rb->primary, rb->allowPrimary, AnyPrimary(), true);
                 st.loadoutSecondary = pickAny(rb->secondary, rb->allowSecondary, cfg.pistols, true);
                 st.loadoutMelee = pickAny(rb->melee, rb->allowMelee, anyMelee, false);
                 st.nonePrimary = st.loadoutPrimary < 0;
@@ -4783,7 +4827,7 @@ static void UpdateBuying(void* bot, BotState& st)
         }
         if (rb && st.buyTries == 0)
             st.nonePrimary = roomPrimary < 0;
-        st.boughtPrimary = roomPrimary > 0 ? roomPrimary : roomPrimary < 0 ? 0 : AllowedFrom(cfg.primaries);
+        st.boughtPrimary = roomPrimary > 0 ? roomPrimary : roomPrimary < 0 ? 0 : AllowedFrom(AnyPrimary());
         const char* model = String(F<int>(Vars(bot), EV_WEAPONMODEL));
         st.modelBeforeBuy = model ? model : "";
         st.buyTries++;
@@ -5383,7 +5427,7 @@ static int StockBuySlot(const char* cmd)
     for (auto& ch : model)
         ch = (char)tolower(ch);
     auto cat = cfg.weaponCategory.find(model);
-    return cat == cfg.weaponCategory.end() ? 0 : cat->second == 1 ? 2 : cat->second >= 2 && cat->second <= 5 ? 1 : 0;
+    return cat == cfg.weaponCategory.end() ? 0 : cat->second == 1 ? 2 : MainGun(cat->second) ? 1 : 0;
 }
 
 // zombie modes where every player starts human (CT) and the game turns some into zombies: the room's T / CT of an AI
@@ -6880,6 +6924,7 @@ static void HookBotManager(DWORD delta)
     FixDesertHammer(delta);
     FixM3DragonEx(delta);
     FixIgniteBomb(delta);
+    FixBestWeapon(delta);
     FixDrakars(delta);
     FixM249Ra(delta);
     FixDualKatana(delta);
@@ -7262,6 +7307,7 @@ static bool IsEmptyHandler(void (*fn)())
     return Readable(p, 3) && (p[0] == 0xc3 || (p[0] == 0xc2 && p[1] == 0 && p[2] == 0));
 }
 
+#include "bot_give.inl"
 #include "nav_tools.inl"
 #include "no_mesh_spawns.inl" // maps without a mesh: the zombie modes start players by the map's own starting points (#258)
 #include "nav_live.inl"
@@ -7453,7 +7499,7 @@ static void InstallConsoleCommands()
         // (ai_debug.inl; each mp.dll load is a new server: its command list starts empty)
         static const struct { const char* name; void (*fn)(); } ai[] = {
             { "ai_debug", CmdAiDebug }, { "ai_personalities", CmdAiPersonalities }, { "ai_personality", CmdAiPersonality }, { "ai_why", CmdAiWhy }, { "ai_summary", CmdAiSummary }, { "ai_show", CmdAiShow }, { "ai_look", CmdAiLook }, { "ai_record", CmdAiRecord }, { "ai_debug_report", CmdAiDebugReport }, { "ai_debug_dump", CmdAiDebugDump }, { "exec_cfg", CmdExecCfg },
-            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, // (cw_*: custom_weapons.inl)
+            { "cw_list", CmdCwList }, { "cw_give", CmdCwGive }, { "bot_give", CmdBotGive }, // (cw_*: custom_weapons.inl)
             { "dice_give", CmdDiceGive }, { "event_start", CmdEventStart }, // (dice.inl)
             { "sh_day", CmdShDay }, { "hitch_ms", CmdHitchMs } };
         // (every entry: a fixed 5 left sh_day, exec_cfg and the ai_debug report/dump out once the list grew, 2026-11-29)

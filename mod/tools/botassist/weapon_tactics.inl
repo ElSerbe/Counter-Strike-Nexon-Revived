@@ -104,7 +104,8 @@ static int WtItemKind(void* player, unsigned char* item)
     auto c = m != cfg.weaponModel.end() ? cfg.weaponCategory.find(m->second) : cfg.weaponCategory.end();
     int cat = c != cfg.weaponCategory.end() ? c->second : 0;
     sniper = sniper || (cat == 4 && m->second.size() > 9 && SniperRes(m->second.substr(9))); // ("models/p_")
-    int kind = sniper ? WT_SNIPER : cat == 1 ? WT_PISTOL : cat == 2 ? WT_SHOTGUN : cat == 3 ? WT_SMG : cat == 5 ? WT_MG : WT_RIFLE;
+    int kind = sniper ? WT_SNIPER : cat == 6 && EqReachOf(m->second.c_str()) > 0 ? WT_SHOTGUN : // (a saw, a flamethrower: close in)
+                cat == 1 ? WT_PISTOL : cat == 2 ? WT_SHOTGUN : cat == 3 ? WT_SMG : cat == 5 ? WT_MG : WT_RIFLE;
     known[{ weapon, id }] = kind;
     if (cfg.debug)
         Log("fight by weapon: weapon %d, item %d (%s): kind %d", weapon, id, m != cfg.weaponModel.end() ? m->second.c_str() : "?", kind);

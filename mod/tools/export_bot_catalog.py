@@ -4,7 +4,7 @@ AI player can use, with English names and icons.
 Writes web/bots/catalog.json and the icons it lacks into web/shop/icons/<itemID>.png (shared with the shop).
   primary / secondary: botassist_weapons.txt (what bots can buy; category 1 = pistol)
   melee: Item.csv category 11 (knives, axes...)
-  equipment: Item.csv category 6 (grenades, launchers, Chainsaw...): for the room's weapon filters, AI players don't buy it
+  equipment: Item.csv category 6 (grenades, launchers, Chainsaw...): for the room's weapon filters; its main weapons ("main": botassist_weapons.txt's category 6) are for the AI players too
   characters: botassist_characters.txt (class items with their team)
   wear: the accessories of the Rift Exchange (head, face, back, arm, pelvis), for AI players with a look of their own
 
@@ -62,7 +62,10 @@ def main():
     melee = [i for i, it in items.items() if it["category"] == "11" and it["class"] in ("Equipment", "PeriodicItem")]
 
     entries = {}
+    mains = {item_id for item_id, cat in weapons if cat == 6}
     for item_id, cat in weapons:
+        if cat == 6:
+            continue  # (with the equipment, below)
         entries[item_id] = {"slot": "secondary" if cat == 1 else "primary", "category": cat}
     for item_id in melee:
         entries[item_id] = {"slot": "melee", "category": 11}
@@ -71,7 +74,7 @@ def main():
 
     for item_id, it in items.items():
         if it["category"] == "6" and it["class"] in ("Equipment", "PeriodicItem") and it["resource"].lower() not in NOT_WEAPONS:
-            entries[item_id] = {"slot": "equipment", "category": 6}
+            entries[item_id] = {"slot": "equipment", "category": 6, "main": item_id in mains}
         elif it["resource"].lower() in PEOPLE_GUNS:
             slot, cat = PEOPLE_GUNS[it["resource"].lower()]
             entries[item_id] = {"slot": slot, "category": cat, "people": True}
@@ -143,6 +146,8 @@ def main():
             row["team"] = e["team"]
         if e.get("people"):
             row["people"] = True
+        if e.get("main"):
+            row["main"] = True
         first[e["slot"], res, name] = row
         catalog[e["slot"]].append(row)
     for item_id, e in twins:

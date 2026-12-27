@@ -75,7 +75,7 @@ static int GradeRefuses(void* player, const char* cmd, int* slot)
             int weapon = 0;
             if (!cat) // (a mod's)
                 MiGameItem(item, weapon, cat);
-            *slot = cat == 1 ? 2 : cat >= 2 && cat <= 5 ? 1 : cat == 11 ? 3 : 0;
+            *slot = cat == 1 ? 2 : MainGun(cat) ? 1 : cat == 11 ? 3 : 0;
         }
         if (edict && IsHuman(edict) && !filter)
             ShPrint(edict, g_roomOpts.noTopWeapons == 3 ? "This room doesn't allow Epic weapons" :

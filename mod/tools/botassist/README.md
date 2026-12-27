@@ -1039,7 +1039,21 @@ melee weapon, was within reach. `ScFit` prices the draw (`EcoPrice`, what the bu
 of its list that the money pays, then its melee weapon, then a pistol with what's left; nothing random while it saves for one of its own.
 `ScWaits` drops the vest and the grenade the game's own bot buys before that. botassist.log: "scenario buys: ...".
 `ScNoSafeTime` (15, 17, 33, 59): Counter-Strike's good bots run with the knife for the first 15 to 20 s of a round (CCSBot +0x37dc, IsSafe
-0x112fc8a0); in a round that begins among monsters they hit the air, or the monsters, with it.
+0x112fc8a0); in a round that begins among monsters they hit the air, or the monsters, with it. It's put far below zero: Disaster Zone's
+first round lets the monsters in 13 s before the round's own start, and with zero that still counted as safe.
+
+## The Equipment's main weapons for the bots (#373, 2026-12-27)
+
+Item.csv's category 6 has grenades and mines, and weapons that take the primary's place (Ripper, Arbalest, Salamander, RPG-7...).
+`gen_weapons.py` lists the second ones as category 6; botassist reads them from `botassist_weapon_database.txt`, the copy every update
+renews (the player's own botassist_weapons.txt is kept). A bot buys one only when its preset, its filter or the room's "only these" has it.
+
+- `equipment_guns.inl`: which they are, and how a filter's go with its primaries.
+- `bot_best_weapon.inl`: the game's bot takes "its best weapon" by the weapon's class, and theirs (9) didn't count: it fought with the
+  pistol. What is in the main weapon's slot counts now, whatever its class.
+- `close_guns.inl`: how far the short ones reach, measured in the game (`EQ_REACH`), and going up to the target in the co-op modes.
+- `bot_give.inl`: console, with cheats: `bot_give chainsaw [name]`.
+- botassist.log: "bots' weapons: ... of the Equipment when chosen", "best weapon: ...".
 `ScNewRound`: as the first round starts the game takes everybody's weapons and gives those of the mode. What told an AI player it had a new
 life was a jump of 300 units, so the ones that stood near their starting place kept the mode's gun, or none, for that whole life (12 of 32 in
 Disaster Zone, #200). Now it's the round's own start time (rules +0x248) with another gun in its hands. `ScUnarmed`: one with no gun at all

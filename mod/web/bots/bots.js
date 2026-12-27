@@ -167,7 +167,7 @@
       const row = document.createElement("div");
       row.className = "slot" + (b.id === selected ? " selected" : "");
       const team = b.team === 1 ? "T" : "CT";
-      const wpn = b.primary < 0 || (!b.primary && filterNone(presets.find(p => p.id === b.preset), "primary")) ? `<span class="noimg">No primary</span>` : b.primary ? itemImg(b.primary, "wpn") || `<span class="noimg">${esc(byId[b.primary] ? byId[b.primary].name : "#" + b.primary)}</span>`
+      const wpn = b.primary < 0 || (!b.primary && filterNoGun(presets.find(p => p.id === b.preset), "primary")) ? `<span class="noimg">No primary</span>` : b.primary ? itemImg(b.primary, "wpn") || `<span class="noimg">${esc(byId[b.primary] ? byId[b.primary].name : "#" + b.primary)}</span>`
                             : `<span class="noimg">${b.preset && presetName(b.preset) ? esc(presetName(b.preset)) : "Random"}</span>`;
       row.innerHTML = `
         <div class="level">${b.level}</div>
@@ -275,7 +275,7 @@
       t.classList.toggle("active", t.dataset.slot === pickSlot);
       t.querySelector(".pt").innerHTML = slotHtml(b, t.dataset.slot, true);
     });
-    let items = (catalog[pickSlot] || []).filter(i => !i.people); // (what only people get is for the room's weapon filters)
+    let items = (catalog[pickSlot] || []).concat(pickSlot === "primary" ? catalog.equipment.filter(i => i.main) : []).filter(i => !i.people); // (what only people get is for the room's weapon filters)
     if (pickSlot === "character" && !isCoop())
       items = items.filter(c => !c.team || c.team === b.team);
     const cats = ["All", ...new Set(items.map(i => i.category))];
@@ -287,7 +287,7 @@
     const shown = items.filter(i => (pickCat === "All" || i.category === pickCat) && (!q || i.name.toLowerCase().includes(q)));
     const cur = b[pickSlot], wears = pickSlot === "wear" ? b.wear || [] : null;
     const filter = presets.find(p => p.id === b.preset);
-    const randomText = filterNone(filter, pickSlot) ? `Filter &ldquo;${esc(filter.name)}&rdquo;: none`
+    const randomText = filterNoGun(filter, pickSlot) ? `Filter &ldquo;${esc(filter.name)}&rdquo;: none`
       : filterApplies(filter, pickSlot, b) ? `Random from &ldquo;${esc(filter.name)}&rdquo;` : "Random";
     let head = `<button type="button" class="cell${(wears ? !wears.length : !cur) ? " on" : ""}" data-id="0"><span class="rnd">?</span><span class="cn">${wears ? "Random" : randomText}</span></button>`;
     if (pickSlot !== "character" && !wears)
@@ -346,17 +346,21 @@
   let fmOnly = false;      // show only the allowed weapons
   // a filter's weapon slots can hold "None" (-1): alone, its bots carry no weapon there (they drop the one they get; melee:
   // only the default knife); with weapons, None is one more draw (4 weapons and None: about 1 bot in 5 gets none)
-  // equipment (grenades, launchers...): only the room's "Only these" and "Banned weapons" read it, AI players don't buy any
+  // equipment: grenades and mines, for the room's "Only these" and "Banned weapons" (AI players don't buy any), and main weapons (Arbalest,
+  // Ripper...), which AI players with this filter carry as their primary (#373)
   const NONE_SLOTS = ["primary", "secondary", "melee", "equipment"];
   const filterHasNone = (p, slot) => !!p && NONE_SLOTS.includes(slot) && (p[slot] || []).includes(-1);
   const filterNone = (p, slot) => filterHasNone(p, slot) && (p[slot] || []).every(x => x === -1);
+  // its main weapons of the Equipment are primaries too, so "None" among the primaries leaves its AI players those
+  const filterMains = p => (p && p.equipment ? p.equipment : []).filter(id => byId[id] && byId[id].main);
+  const filterNoGun = (p, slot) => filterNone(p, slot) && !(slot === "primary" && filterMains(p).length);
   const filterCount = (p, slot) => (p[slot] || []).filter(x => x !== -1).length;
   const noneWord = slot => (slot === "melee" ? "default knife" : "none");
   // characters are filtered per team (CT and T tabs): a team without any keeps every character of its team
   const teamCat = i => (i.team === 1 ? "T" : "CT");
   const filterChars = (p, team) => (p && p.character ? p.character : []).filter(id => !byId[id] || !byId[id].team || byId[id].team === team);
   const filterApplies = (p, slot, b) => !!p && (slot !== "character" || filterChars(p, b.team).length > 0);
-  const catOf = i => (fmSlot === "character" ? teamCat(i) : i.category);
+  const catOf = i => (fmSlot === "character" ? teamCat(i) : fmSlot === "equipment" ? (i.main ? "Main weapons" : "Grenades and mines") : i.category);
 
   function openFilters() {
     $("fm").classList.remove("hidden");
@@ -414,8 +418,9 @@
       return;
     }
     if (fmSlot === "equipment") {
+      const mains = filterMains(fmSel).length;
       $("fmcount").textContent = (none ? "No equipment" : n ? `${n} equipment item${n > 1 ? "s" : ""} chosen` : "No equipment chosen: not limited") +
-        ". For the room's Only these weapons and Banned weapons (Extra Settings): AI players don't buy equipment";
+        (mains ? `. AI players with this filter carry its ${mains} main weapon${mains > 1 ? "s" : ""} as their primary too` : "") + ". Grenades and mines: for the room's Only these weapons and Banned weapons (Extra Settings)";
       return;
     }
     $("fmcount").textContent = none ? (fmSlot === "melee" ? "Default knife only: bots don't buy a melee weapon" : `No ${fmSlot} weapon: bots don't buy one and drop the one they get`)
