@@ -262,8 +262,10 @@ static void VcTurnCamera(float* ref)
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 
 #include "host_idle.inl" // whoever hosts isn't thrown out for standing still
+static unsigned g_vcViews = 0; // pictures of a match so far (menu_left_open.inl)
 static void HookedVcCalcView(float* ref)
 {
+    g_vcViews++;
     FrameRateTick();
     HostIdleView();
     SafeMpHudFrame(); // mod_pictures.inl

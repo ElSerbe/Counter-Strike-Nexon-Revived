@@ -7683,6 +7683,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_model_names.inl" // their model's name, whole, to every player
 #include "resource_list.inl"  // the list of a map's files, with room for all of them
 #include "connection_lost.inl" // why a match was left, in the log; time for slow loads
+#include "menu_left_open.inl" // a menu left open as the match ends
 #include "missing_letters.inl" // letters the game's fonts don't have, from Windows' own
 #include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
@@ -7990,6 +7991,7 @@ static void HookedStartFrame()
         SafeGibsFrame(); // gibs.inl: the rooms whose bodies burst
         BotSeatsFrame(); // bot_seats.inl
         SafeSpawnHome(); // spawn_room.inl
+        SafeSpawnNowhere();
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
@@ -11368,6 +11370,7 @@ static DWORD WINAPI QuestTexts(LPVOID)
         Log("medal texts: vgui2 ILocalize not found");
         return 0;
     }
+    InstallMenuLeftOpen(); // (vgui2.dll stays from here on)
     void** vt = *(void***)loc;
     if (vt[3] == (void*)LocFind3)
         return 0;

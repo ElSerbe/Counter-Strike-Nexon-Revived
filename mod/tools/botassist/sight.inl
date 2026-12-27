@@ -61,6 +61,10 @@ static bool SightBoxOnLine(void* e, V3 from, V3 to, float pad)
 // TraceModel, was half the price and gave another answer one time in three where they stand close together: not used.)
 static const size_t SIGHT_CROWD = 16;
 static const float SIGHT_KEEP = 0.12f, SIGHT_KEEP_MOVED = 24.0f;
+// when they all ask at once (a round begins with 32 face to face: 350 ms of a second, in pictures of 100 ms) a frame works out what
+// SIGHT_FRAME takes, and for the rest the last answer is good a bit longer
+static const double SIGHT_FRAME = 0.005;
+static const float SIGHT_KEEP_LATE = 0.6f;
 struct SightKept
 {
     void *skip, *target;
@@ -69,7 +73,7 @@ struct SightKept
     bool open;
     TraceResult tr;
 };
-static SightKept g_sightKept[4096]; // 32 players by 31 others by the parts of a body
+static SightKept g_sightKept[32768]; // 32 players by 256 others by 4 parts of a body: each has its own place
 
 // a line to `target`: true, nothing on the way. False, and tr.pHit what is (it may be the target itself)
 static bool SightLineNow(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
@@ -101,14 +105,22 @@ static bool SightLine(V3 from, V3 to, void* skip, void* target, TraceResult& tr)
     float now = Now();
     // (the same body is looked at by its head and by its middle: each has its place)
     unsigned part = (unsigned)(int)floorf((to.z - Origin(target).z) / 16.0f);
-    SightKept& k = g_sightKept[(((unsigned)skip >> 2) * 31u + ((unsigned)target >> 2) * 7u + part * 127u) % (sizeof(g_sightKept) / sizeof(g_sightKept[0]))];
-    if (k.skip == skip && k.target == target && now >= k.at && now - k.at < SIGHT_KEEP && Len(from - k.from) < SIGHT_KEEP_MOVED &&
-        Len(to - k.to) < SIGHT_KEEP_MOVED)
+    static const unsigned EDICT = 0x374; // one after another: divided by their size, their numbers but for a constant
+    SightKept& k = g_sightKept[((unsigned)skip / EDICT & 31) << 10 | ((unsigned)target / EDICT & 255) << 2 | (part & 3)];
+    static float frame = 0;
+    static double spent = 0;
+    if (frame != now)
+        frame = now, spent = 0;
+    if (k.skip == skip && k.target == target && now >= k.at &&
+        ((now - k.at < SIGHT_KEEP && Len(from - k.from) < SIGHT_KEEP_MOVED && Len(to - k.to) < SIGHT_KEEP_MOVED) ||
+         (spent > SIGHT_FRAME && now - k.at < SIGHT_KEEP_LATE)))
     {
         tr = k.tr;
         return k.open;
     }
+    double began = PerfNow();
     bool open = SightLineNow(from, to, skip, target, tr);
+    spent += PerfNow() - began;
     k = { skip, target, from, to, now, open, tr };
     return open;
 }

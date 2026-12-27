@@ -110,6 +110,59 @@ static void SafeSpawnHome() // every frame too
 }
 static void SafeSpawnRoom(void* player, void* spot) { __try { SpawnRoomFor(player, spot); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
 
+// As a round begins the game puts everybody nowhere (-2147483648 on each axis, mp 0x1141de60) and then on a place of their side's. Zombie
+// Conquest's first base has six on the human side of bzm_farero: from the seventh on they stayed nowhere for the whole round, alive and
+// out of the game (14 of 32, and 3 of a normal 10 against 10; 2026-12-27). Whoever is still there goes beside one of their team.
+static const float SPAWN_NOWHERE = -1e6f;
+static void SpawnNowhere()
+{
+    static double next = 0;
+    static int waits[33], level = -1, brought = 0;
+    double now = PerfNow();
+    if (now < next && next - now < 1)
+        return;
+    next = now + 0.2;
+    if (level != g_nav.level)
+        level = g_nav.level, brought = 0;
+    int most = (std::min)(*(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), 32);
+    for (int i = 1; i <= most; i++)
+    {
+        void* e = SfEdictOf(i);
+        if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || !(Origin(e).x < SPAWN_NOWHERE))
+        {
+            waits[i] = 0;
+            continue;
+        }
+        if (++waits[i] < 3) // (on their way: the round's beginning moves them all at once)
+            continue;
+        waits[i] = 0;
+        V3 at, by;
+        bool found = false, any = false;
+        for (int pass = 0; pass < 2 && !found; pass++) // their team's first, then anybody
+            for (int k = 1; k <= most && !found; k++)
+            {
+                void* m = SfEdictOf(k);
+                if (k == i || !m || !(F<int>(Vars(m), EV_FLAGS) & FL_CLIENT) || !Alive(m) || Origin(m).x < SPAWN_NOWHERE || (TeamOf(m) == TeamOf(e)) == (pass == 1))
+                    continue;
+                if (!any)
+                    by = Origin(m), any = true;
+                found = SpawnBeside(Origin(m), e, at);
+            }
+        if (!found && !any)
+            continue;
+        if (!found)
+            at = by; // no room anywhere: with them, and wall_free.inl takes the bodies out of each other
+        float to[3] = { at.x, at.y, at.z + 1.0f };
+        ((SfUtilSetOriginFn)(MP_UTIL_SET_ORIGIN + g_mpDelta))(Vars(e), to);
+        float* v = (float*)(Vars(e) + EV_VELOCITY);
+        v[0] = v[1] = v[2] = 0;
+        if (++brought <= 3 || brought % 50 == 0)
+            Log("player %d was left nowhere as the round began (no place for them at their base): put at (%.0f %.0f %.0f)%s (%d so far on this map)", i, at.x, at.y, at.z,
+                found ? "" : ", on somebody: there was no room", brought);
+    }
+}
+static void SafeSpawnNowhere() { __try { SpawnNowhere(); } __except (EXCEPTION_EXECUTE_HANDLER) {} }
+
 static void* __cdecl HookedSpawnSpot(void* player)
 {
     SafeSpawnHome();
