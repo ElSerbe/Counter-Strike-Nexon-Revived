@@ -10865,6 +10865,8 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "info_button.inl"          // the taskbar's Info (#153)
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
+#include "room_owner.inl"           // the room given to another player; what leaving means for whoever runs the match
+#include "room_numbers.inl"         // how many players the room's window offers
 #include "room_mods.inl"            // the page about the mods of a room's host
 #include "several_games.inl"        // -nomutex: more than one game at once
 #include "craft_page.inl"
@@ -11162,6 +11164,8 @@ typedef const wchar_t*(__fastcall* LocFindFn)(void* self, void* edx, const char*
 
 static const wchar_t* QuestText(const char* token)
 {
+    if (const wchar_t* leave = LeaveText(token)) // room_owner.inl
+        return leave;
     std::map<std::string, std::wstring>* texts = g_questTexts;
     if (!texts || !token)
         return nullptr;
@@ -11649,6 +11653,8 @@ static DWORD WINAPI Watcher(LPVOID)
             HookViewBenefitsButton();
             HookMissionChainButton();
             HookFriendButtons();
+            HookRoomOwner();
+            HookRoomNumbers();
             HookMakePage();
             HookFarmTabs();
             GuardGameUiImages(ui);

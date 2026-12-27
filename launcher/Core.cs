@@ -1226,6 +1226,35 @@ namespace CsnzLauncher
             }
         }
 
+        // The game is closed and players from other PCs were in its room: the server sends them their results and takes them back to
+        // their own servers (GuestProfiles::SendGuestsHome); closing the bridge right away left them with nothing. Alone: no wait
+        public static void WaitForGuests(Logger log)
+        {
+            bool said = false;
+            for (int i = 0; i < 40; i++)
+            {
+                try
+                {
+                    var req = (System.Net.HttpWebRequest)System.Net.WebRequest.Create("http://127.0.0.1:30080/api/guest/pending");
+                    req.Timeout = req.ReadWriteTimeout = 3000;
+                    req.Proxy = null;
+                    using (var r = new StreamReader(req.GetResponse().GetResponseStream()))
+                    {
+                        var m = System.Text.RegularExpressions.Regex.Matches(r.ReadToEnd(), "\"(guests|mail)\":\\s*(\\d+)").Cast<System.Text.RegularExpressions.Match>();
+                        if (m.All(x => x.Groups[2].Value == "0"))
+                            break;
+                    }
+                }
+                catch (Exception) { return; }
+                if (!said)
+                    log("Players from other PCs were in your room: sending them their results and taking them back (up to 40 s)...");
+                said = true;
+                Thread.Sleep(1000);
+            }
+            if (said)
+                log("They're back.");
+        }
+
         // asks the bridge to close its Steam lobby, then makes sure it's gone
         public static void StopBridge(Process p, Logger log)
         {

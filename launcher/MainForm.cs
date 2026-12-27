@@ -1765,6 +1765,8 @@ namespace CsnzLauncher
                 }
                 finally
                 {
+                    if (bridge != null && !bridge.HasExited)
+                        Runner.WaitForGuests(Log);
                     Runner.StopBridge(bridge, Log);
                     if (server != null && !server.HasExited)
                     {

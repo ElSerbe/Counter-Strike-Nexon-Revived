@@ -189,6 +189,19 @@ you played with, see which friends are online, join the room they have open, and
 chat and your friend requests). Requests arrive when the other player has the game open too. Both have to play online the
 same way: through Steam, or through the online lobby.
 
+**The room's owner** can hand it over while it waits: right button on a player > **Make room owner**, or `/host <name>` in the
+room's chat (the beginning of the name is enough). The match still runs in the game of the player whose room it was, so they have
+to stay. Whoever comes in joins the side with fewer players.
+
+**If the player whose game runs the match leaves**, it ends for everybody: the others get its results and rewards, and whoever
+left gets none (the game asks first). If their game closes, everybody else goes back to their own server with what they earned.
+
+**Big parties: up to 32 players in almost every mode**, which is as many as the game's engine holds. A room starts with its mode's
+normal number; the owner raises it in the room's settings, or with `/changemaxplayers 28`. Past the normal number (10 in Zombie
+Scenario, 4 in Zombie Disaster Zone...) nobody gets EXP, medals or any other reward, and the room says so to everybody who comes in:
+the mode wasn't made for it. Monsters take no places, so the scenario modes are the ones for many people together against the game.
+The host needs a good upload for that many. Fewer than 32: Human Scenario 31, Zombie Hide and Seek 22, Partner 16, Zombie Shelter 15, Scenario TX 4.
+
 To play another of your characters, or make a new one, without closing the game: VIP button > Characters, or
 `/character <name>` in the lobby chat (not while you are in a room).
 
