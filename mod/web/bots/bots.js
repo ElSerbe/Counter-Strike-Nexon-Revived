@@ -393,7 +393,7 @@
     document.querySelectorAll("#fmslots button").forEach(x => x.classList.toggle("active", x.dataset.slot === fmSlot));
     const items = catalog[fmSlot] || [];
     const chars = fmSlot === "character";
-    const cats = chars ? ["CT", "T"] : ["All", ...new Set(items.map(i => i.category))];
+    const cats = chars ? ["CT", "T"] : ["All", ...(fmSlot === "equipment" ? ["Main weapons", "Grenades and mines"] : new Set(items.map(i => i.category)))];
     if (!cats.includes(fmCat)) fmCat = cats[0];
     $("fmcats").innerHTML = chars || cats.length > 2 ? cats.map(c => `<button type="button" class="${c === fmCat ? "active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("") : "";
     const q = $("fmsearch").value.trim().toLowerCase();
@@ -420,7 +420,7 @@
     if (fmSlot === "equipment") {
       const mains = filterMains(fmSel).length;
       $("fmcount").textContent = (none ? "No equipment" : n ? `${n} equipment item${n > 1 ? "s" : ""} chosen` : "No equipment chosen: not limited") +
-        (mains ? `. AI players with this filter carry its ${mains} main weapon${mains > 1 ? "s" : ""} as their primary too` : "") + ". Grenades and mines: for the room's Only these weapons and Banned weapons (Extra Settings)";
+        (mains ? `. AI players with this filter carry the main weapon${mains > 1 ? "s" : ""} as their primary too` : ". Grenades and mines: for the room's Only these weapons and Banned weapons (Extra Settings)");
       return;
     }
     $("fmcount").textContent = none ? (fmSlot === "melee" ? "Default knife only: bots don't buy a melee weapon" : `No ${fmSlot} weapon: bots don't buy one and drop the one they get`)
