@@ -9,14 +9,27 @@ typedef void*(__cdecl* ShopPoseFn)(int character, int item);
 static ShopPoseFn g_shopPose;
 static DWORD g_shopPoseDelta;
 
-static bool ShopItem(int item, int& weapon, int& category)
+static void* ShopItemOf(int item)
 {
     typedef void*(__cdecl * GetFn)();
     typedef void*(__fastcall * ItemFn)(void*, void*, int);
-    typedef int(__fastcall * NumFn)(void*, void*);
     char* game = *(char**)(GAMEUI_GAME + g_shopPoseDelta);
     void* items = game ? (*(GetFn*)(game + 600))() : nullptr;
-    void* it = items ? (*(ItemFn*)(*(char**)items + 0xc))(items, nullptr, item) : nullptr;
+    return items ? (*(ItemFn*)(*(char**)items + 0xc))(items, nullptr, item) : nullptr;
+}
+
+static std::string ShopItemName(int item)
+{
+    typedef const char*(__fastcall * NameFn)(void*, void*);
+    void* it = ShopItemOf(item);
+    const char* name = it ? (*(NameFn*)(*(char**)it + 0x18))(it, nullptr) : nullptr;
+    return name ? name : "";
+}
+
+static bool ShopItem(int item, int& weapon, int& category)
+{
+    typedef int(__fastcall * NumFn)(void*, void*);
+    void* it = ShopItemOf(item);
     if (!it)
         return false;
     weapon = (*(NumFn*)(*(char**)it + 0x30))(it, nullptr);
@@ -73,10 +86,13 @@ static void HookShopModel()
     FlushInstructionCache(GetCurrentProcess(), at, 5);
 }
 
+#include "shop_models.inl" // guns with no model of their own for it, and the Season Pass's view
+
 static void HookShopPoses(HMODULE gameUi)
 {
     g_shopPoseDelta = (DWORD)gameUi - 0x10000000;
     HookShopModel();
+    HookShopModels();
     unsigned char* fn = (unsigned char*)(GAMEUI_POSE + g_shopPoseDelta);
     static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x0c, 0x8d, 0x45, 0x08, 0xb9 };
     if (Readable(fn, sizeof(code)) && !memcmp(fn, code, sizeof(code)))
