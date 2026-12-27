@@ -1026,6 +1026,17 @@ static V3 LearnedSpotAt(int i);
 static V3 PoiSpotAt(int i);
 // extra cost per nav area of the path being found, null for none (Zombie Conquest: each bot's own way, see ZConNewRoute)
 static const std::vector<float>* g_navRouteCost = nullptr;
+// the shut doors of the path being found (a mode's own, ZeMove): which one each area has across it (0 none), and what going into it costs.
+// Once per door, however many areas it lies over
+static const std::vector<int>* g_navShutOf = nullptr;
+static float g_navShutCost = 0;
+static float NavShutStep(int from, int to)
+{
+    if (!g_navShutOf || from >= (int)g_navShutOf->size() || to >= (int)g_navShutOf->size())
+        return 0;
+    int d = (*g_navShutOf)[to];
+    return d && d != (*g_navShutOf)[from] ? g_navShutCost : 0.0f;
+}
 // and for each step up that takes the whole of a crouched jump (a mode's own, ZeMove): it fails as often as not from a narrow foothold
 static float g_navHardJump = 0;
 // the area the way begins at, when the bot swims far above the floor (a mode's own, ZeMove); -1: the one it's at
@@ -1974,7 +1985,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 if (drop > HURT_DROP_MAX)
                     continue;
                 float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
-                          (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) +
+                          (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) + NavShutStep(cur, nb) +
                           (drop < -NAV_HARD_RISE ? g_navHardJump : 0.0f) +
                           (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX || NavWallUp(g_nav.areas[nb], edge.z) ? NAV_BLOCK_COST : 0.0f) +
                           NavAvoidCost(nb, pathNow) + PoiAreaCost(nb) +

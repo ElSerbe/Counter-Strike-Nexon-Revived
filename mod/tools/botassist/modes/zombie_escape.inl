@@ -85,6 +85,7 @@ struct ZeButton
     int box = 0;          // the route's box its players stood in (0: none near; ZeOrderPresses)
     int ent = -1;         // its place in the map's list of entities (ZeLoad)
     std::vector<ZeBlock> shuts; // walls it turns on: it shuts the way behind (ze_shut_behind.inl)
+    bool optional = false;      // and it does nothing else: nobody needs it to go on
     float waitFrom = 0;   // somebody waits at it for those still to pass, since when
     V3 beyond{};          // and where those have to get to
     bool waitTold = false;
@@ -190,8 +191,8 @@ static struct
 } g_zeDef;
 static const float ZE_DEF_JOIN = 900.0f, ZE_DEF_RING = 380.0f, ZE_DEF_GAP = 80.0f, ZE_DEF_MAX = 100.0f;
 static const float ZE_DANGER = 450.0f;
-static std::vector<float> g_zeCostHuman; // ZeRouteCost plus the shut doors and the zombies' pressure, every half second (ZeUpdate)
-static std::vector<float> g_zeCostZombie; // ZeRouteCost plus the shut doors
+static std::vector<float> g_zeCostHuman; // ZeRouteCost plus the zombies' pressure, every half second (ZeUpdate)
+static std::vector<float> g_zeCostZombie; // ZeRouteCost
 #include "ze_shut_doors.inl" // the doors that are shut now cost more
 static void ZeDefEnd(const char* why)
 {
@@ -620,6 +621,26 @@ static void ZeLoad()
                 hi.x - lo.x > ZE_BEHIND_THICK && hi.y - lo.y > ZE_BEHIND_THICK)
                 b.shuts.push_back({ lo, hi, cls });
         });
+    for (auto& b : g_ze.buttons)
+    {
+        b.optional = !b.shuts.empty();
+        if (b.optional)
+            chain(ents[b.ent], [&](const Keys& n, const std::string& cls) { // (a rock that comes down where it shuts opens nothing)
+                V3 lo, hi;
+                auto sf = n.find("spawnflags");
+                if (cls == "ze_counter" || cls == "func_train" || cls == "func_tracktrain" ||
+                    (cls == "func_wall_toggle" && (sf == n.end() || !(atoi(sf->second.c_str()) & 1))))
+                    b.optional = false;
+                else if (cls == "func_door" || cls == "func_door_rotating")
+                {
+                    bool there = false;
+                    if (box(n, lo, hi))
+                        for (auto& s : b.shuts)
+                            there = there || (lo.x > s.lo.x - 24.0f && hi.x < s.hi.x + 24.0f && lo.y > s.lo.y - 24.0f && hi.y < s.hi.y + 24.0f);
+                    b.optional = b.optional && there;
+                }
+            });
+    }
     g_FreeFile(d);
     for (auto& kv : byId)
         g_ze.zones.push_back(kv.second);
@@ -767,8 +788,6 @@ static void ZeUpdate()
     g_zeCostHuman = *ZeRouteCost();
     ZeShutDoors();
     g_zeCostZombie = g_zeCostHuman;
-    for (size_t i = 0; i < g_zeCostHuman.size() && i < g_zeShut.size(); i++)
-        g_zeCostHuman[i] += g_zeShut[i], g_zeCostZombie[i] += g_zeShut[i];
     for (size_t i = 0; i < g_zeCostHuman.size(); i++)
         for (auto& zp : zombieAt)
         {
@@ -1458,15 +1477,19 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
         ZeButton* button = nullptr;
         float bestButton = ZE_BUTTON_NEAR;
         // the players' next button: the first in their order after the last one pressed (ZeLearnPresses)
-        int pressedOrder = -1, nextOrder = -1;
+        int pressedOrder = -1, nextOrder = -1, pressedMain = -1; // (main: not one that only shuts the way behind)
         bool nextLeft = false; // nobody got to it a moment ago
         if (g_ze.learnedButtons)
         {
             for (auto& b : g_ze.buttons)
                 if (b.learned && b.pressed)
+                {
                     pressedOrder = (std::max)(pressedOrder, b.order);
+                    if (!b.optional)
+                        pressedMain = (std::max)(pressedMain, b.order);
+                }
             for (auto& b : g_ze.buttons)
-                if (b.learned && !b.pressed && b.order > pressedOrder && (nextOrder < 0 || b.order < nextOrder))
+                if (b.learned && !b.pressed && !b.optional && b.order > pressedOrder && (nextOrder < 0 || b.order < nextOrder))
                     nextOrder = b.order, nextLeft = now < b.skipUntil;
         }
         V3 past;
@@ -1479,6 +1502,8 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
                 continue;
             if (g_ze.learnedButtons && !b.learned)
                 continue; // no player pressed it
+            if (b.optional && ((b.learned && b.order < pressedMain) || Len((b.lo + b.hi) * 0.5f - me) > ZE_OPTIONAL_WAY))
+                continue; // they're past it, or it's not in passing
             auto shutOut = z.noWay.find(&b);
             if (shutOut != z.noWay.end() && now < shutOut->second.first && shutOut->second.first < now + ZE_NOWAY_AGAIN + 1.0f)
                 continue; // something shut before it, seen a moment ago: for the others
@@ -1531,7 +1556,14 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
             {
                 z.wayAt = now + 1.0f;
                 auto& shut = z.noWay[button];
-                if (!ZeWayShut(st, me, *button))
+                if (ZeFarOptional(st, me, *button))
+                {
+                    shut.first = now + 3.0f;
+                    button->claimedBy = nullptr;
+                    z.buttonFor = nullptr;
+                    button = nullptr;
+                }
+                else if (!ZeWayShut(st, me, *button))
                     shut.second = 0;
                 else if (++shut.second % ZE_NOWAY_TIMES)
                 {
@@ -1657,6 +1689,7 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     V3 wp;
     const std::vector<float>& mine = zombie ? g_zeCostZombie : g_zeCostHuman;
     g_navRouteCost = mine.size() == g_nav.areas.size() ? &mine : ZeRouteCost();
+    g_navShutOf = &g_zeShut, g_navShutCost = ZE_SHUT_COST;
     g_navHardJump = ZE_HARD_JUMP; // (Hitchhiking's truck: up its front in three steps, as people do, and not from the side in one)
     g_navSwimStart = ZePoolFloor(bot, me, now);
     bool there = !NextWaypoint(bot, st, me, goal, arrive, wp, true);
@@ -1671,6 +1704,7 @@ static bool ZeMove(void* bot, BotState& st, float& viewYaw, float& viewPitch, bo
     float swimYaw = 0, swimGo = 0;
     bool swimsOut = !there && ZePoolMove(bot, st, me, goal, z.stuck, now, swimYaw, swimGo, buttons);
     g_navRouteCost = nullptr;
+    g_navShutOf = nullptr;
     g_navHardJump = 0;
     if (swimsOut)
     {

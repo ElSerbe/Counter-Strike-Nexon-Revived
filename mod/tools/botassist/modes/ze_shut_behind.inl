@@ -8,6 +8,9 @@
 //   - whoever comes to such a button waits for those whose way on still goes through it, ZE_BEHIND_WAIT at most and not with a
 //     zombie near, and the others go through at once: they stood about in the room before it, and it was shut on them;
 //   - whoever would have to go through something shut to reach a button leaves it to the others at once;
+//   - one that does nothing but shut the way is pressed in passing (`optional`): nobody goes round for it, and the next one doesn't wait
+//     for it. Seven were already at the valve when one went back for the second passage's button and the rest with it: both rocks fell with
+//     all seven outside;
 //   - and once it's pressed, whoever pressed it and those near go through before it falls. With 29 AI players the first two came long before the
 //     rest, waited for nobody, pressed both from the near side and stayed there: all 29 were shut out, with the valve on the other side.
 static const float ZE_BEHIND_WAIT = 20.0f, ZE_BEHIND_NEAR = 1500.0f, ZE_BEHIND_ZOMBIE = 450.0f;
@@ -179,6 +182,19 @@ static bool ZeWaitBehind(void* bot, V3 me, ZeButton& button, V3 next, bool hasNe
         button.waitTold = true;
     }
     return left > 0;
+}
+
+// a button nobody needs, and its way there isn't on the way: left alone
+static const float ZE_OPTIONAL_WAY = 450.0f;
+static bool ZeFarOptional(const BotState& st, V3 me, const ZeButton& button)
+{
+    if (!button.optional || button.usedSince > 0 || button.waitFrom > 0)
+        return false;
+    V3 end = button.learned ? button.from : (button.lo + button.hi) * 0.5f, at = me;
+    float left = 0;
+    for (size_t i = st.pathIndex; i < st.path.size(); i++)
+        left += Len(st.path[i] - at), at = st.path[i];
+    return Len2D(at - end) < 100.0f && left > ZE_OPTIONAL_WAY;
 }
 
 // its way to the button goes through something shut (not the last steps: a door with its button beside it)

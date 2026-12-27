@@ -204,7 +204,7 @@ static void LadderExitEdges(int cur, const std::vector<float>& cost, Relax relax
             continue;
         V3 on = fromTop ? l.topPoint : l.bottomPoint;
         float c = cost[cur] + fabsf(x.at.z - on.z) * 1.5f + 64.0f + x.flight + (x.jump ? 48.0f : 16.0f) +
-                  (g_navRouteCost && x.area < (int)g_navRouteCost->size() ? (*g_navRouteCost)[x.area] : 0.0f);
+                  (g_navRouteCost && x.area < (int)g_navRouteCost->size() ? (*g_navRouteCost)[x.area] : 0.0f) + NavShutStep(cur, x.area);
         relax(x.area, c, 3000 + (int)ei * 2 + fromTop);
     }
 }
