@@ -7685,6 +7685,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "gibs.inl" // the room option of the bodies that burst
 #include "bot_seats.inl" // the AI players of a full room all stay
 #include "spawn_room.inl" // a player who comes in where somebody stands is put beside, and nobody is killed for it
+#include "click_log.inl" // how many of a pistol's clicks become shots (#345)
 static std::map<std::string, std::wstring>* ParseTexts(const std::string& json);
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 static DWORD VcDelta(HMODULE m);
@@ -8074,6 +8075,7 @@ static void HookedStartFrame()
         ConnectionFrame(); // connection_lost.inl
         SafeCsFrame();  // custom_shots.inl: what they fired
         SafeRcFrame();  // recoil.inl: how much the weapons kick
+        SafeClickFrame(); // click_log.inl
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         NchModels();    // new_characters.inl: the models of Nexon's last characters
         SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
