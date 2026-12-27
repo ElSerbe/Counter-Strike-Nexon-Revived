@@ -7,8 +7,12 @@
 // fro before the shut door while the two inside had nothing to do (#361).
 //   - whoever comes to such a button waits for those whose way on still goes through it, ZE_BEHIND_WAIT at most and not with a
 //     zombie near, and the others go through at once: they stood about in the room before it, and it was shut on them;
-//   - whoever would have to go through something shut to reach a button leaves it to the others at once.
+//   - whoever would have to go through something shut to reach a button leaves it to the others at once;
+//   - and once it's pressed, whoever pressed it and those near go through before it falls. With 29 AI players the first two came long before the
+//     rest, waited for nobody, pressed both from the near side and stayed there: all 29 were shut out, with the valve on the other side.
 static const float ZE_BEHIND_WAIT = 20.0f, ZE_BEHIND_NEAR = 1500.0f, ZE_BEHIND_ZOMBIE = 450.0f;
+static const float ZE_BEHIND_FALLS = 9.0f, ZE_BEHIND_PACE = 190.0f; // s from the press to the fall, a little less; and how fast they walk
+static const float ZE_TAKE_NEAR = 300.0f, ZE_TAKE_FURTHER = 500.0f; // units: whoever is this near takes it from one who's that much further
 static const float ZE_NOWAY_AGAIN = 6.0f; // s till it looks again whether it's still shut
 static const int ZE_NOWAY_TIMES = 4;      // after so many looks it goes all the same (something that isn't shut after all)
 
@@ -95,6 +99,59 @@ static bool ZeGoThrough(void* bot, V3 me, float now, V3& goal)
             return true;
         }
     return false;
+}
+
+// pressed a moment ago, and the way on goes through what's about to fall: through it now, if there's time
+static bool ZeRunThrough(void* bot, ZeBot& z, V3 me, float now, V3& goal)
+{
+    for (auto& b : g_ze.buttons)
+    {
+        if (b.shuts.empty() || b.usedSince <= 0 || b.waitFrom <= 0 || now < b.usedSince || now - b.usedSince > ZE_BEHIND_FALLS ||
+            (!b.pressed && b.claimedBy == bot))
+            continue;
+        if (z.runFor != &b || now >= z.runLook || z.runLook > now + 1.0f)
+        {
+            z.runFor = &b;
+            z.runLook = now + 0.5f;
+            z.runs = false;
+            std::vector<V3> path;
+            if (Len(b.beyond - me) < ZE_BEHIND_NEAR && FindPath(me, b.beyond, path) && ZeWayMeets(me - V3{ 0, 0, 36.0f }, path, 0, b.shuts))
+            {
+                // to the last step that goes through it
+                float walk = 0;
+                V3 at = me - V3{ 0, 0, 36.0f };
+                size_t k = 0;
+                for (; k < path.size() && ZeWayMeets(at, path, k, b.shuts); k++)
+                    walk += Len(path[k] - at), at = path[k];
+                z.runs = walk < (ZE_BEHIND_FALLS - (now - b.usedSince)) * ZE_BEHIND_PACE;
+                static int reports = 0;
+                if (z.runs && z.runTold != &b && reports++ < 60)
+                    Log("ZE: '%s' goes through at (%.0f %.0f %.0f) before it's shut: %.0f to walk, %.1f s left", String(F<int>(Vars(bot), EV_NETNAME)), me.x,
+                        me.y, me.z, walk, ZE_BEHIND_FALLS + 1.0f - (now - b.usedSince));
+                if (z.runs)
+                    z.runTold = &b;
+            }
+        }
+        if (z.runs)
+        {
+            goal = b.beyond;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Somebody else's button, or one given up for a moment: this one takes it all the same when it's right there and the other isn't. (The one
+// who had claimed the button behind the last sewer was still in the water 2100 units away, 20 s of each 35, with 22 standing at it.)
+static bool ZeMuchNearer(void* bot, const ZeButton& b, V3 me)
+{
+    V3 mid = (b.lo + b.hi) * 0.5f;
+    float mine = Len(mid - me);
+    if (mine > ZE_TAKE_NEAR)
+        return false;
+    if (b.claimedBy && b.claimedBy != bot)
+        return !Alive(b.claimedBy) || Len(mid - Origin(b.claimedBy)) > mine + ZE_TAKE_FURTHER;
+    return b.leftFrom > mine + ZE_TAKE_FURTHER; // (given up by one who got no closer than that)
 }
 
 // it's at the button: wait before pressing it?

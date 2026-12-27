@@ -1404,10 +1404,11 @@ static bool DropAhead(void* bot, V3 pos, float yaw, float ahead, float maxDrop)
         V3 down = at - V3{ 0, 0, 36 + maxDrop };
         bool none = Trace(at, down, bot, 1, tr);
         V3 floor{ tr.vecEndPos[0], tr.vecEndPos[1], tr.vecEndPos[2] };
-        if (none && !ClipFloor(bot, at + dir * 16.0f, maxDrop, floor))
-            return true; // no floor within maxDrop
-        if (InHurtZone(floor + V3{ 0, 0, 8 }, 0.0f) || floor.z < feet.z - maxDrop)
-            return true;
+        auto bad = [&] { return InHurtZone(floor + V3{ 0, 0, 8 }, 0.0f) || floor.z < feet.z - maxDrop; };
+        // (or a clip brush over what the line found: the ledge along Hitchhiking's train, which only bodies stand on, with the
+        // rails below; nobody dared to go out of its door)
+        if ((none || bad()) && (!ClipFloor(bot, at + dir * 16.0f, maxDrop, floor) || bad()))
+            return true; // no floor within maxDrop, or a deadly one
     }
     return false;
 }
@@ -9114,6 +9115,11 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
             // a long jump needs a run-up: the player's speed when he took off (a learned one), else most of a run's
             float speed = Len2D(Vec((float*)(v + EV_VELOCITY))), maxSpeed = F<float>(v, EV_MAXSPEED);
             float need = k.speed > 0.0f ? (k.speed < 250.0f ? k.speed : 250.0f) * 0.85f : abl > 96.0f ? 190.0f : 0.0f;
+            // (what the player had, not what it takes: 253 for the 87 u between Hitchhiking's trains, which 130 go over. There
+            // was no room for such a run in a doorway full of people)
+            const float rise = wp.z - from.z;
+            if (k.speed > 0.0f && rise < 40.0f)
+                need = (std::min)(need, (abl - 16.0f) / ((268.0f + sqrtf(268.0f * 268.0f - 1600.0f * rise)) / 800.0f) * 1.25f);
             if (maxSpeed > 1.0f && need > maxSpeed * 0.9f)
                 need = maxSpeed * 0.9f; // (a heavy gun: as fast as it goes)
             if (!upJump && need > 0.0f && speed < need && Len2D(ap) < 56.0f && now >= st.runupUntil + 0.6f)

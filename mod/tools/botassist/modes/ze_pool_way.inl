@@ -143,7 +143,8 @@ static bool ZpBegin(void* bot, V3 me, V3 goal, float surface, float limit)
         {
             V3 p = me + YawDir(k * 22.5f) * r, side{ p.x, p.y, me.z };
             start = V3{ p.x, p.y, z };
-            ok = ZeSwimClear(bot, start, start, HULL_DUCK) && (me.z < surface + 8.0f || ZeSwimClear(bot, side, start, HULL_DUCK));
+            // (from where it is, not through a wall: three stood in a niche by Hitchhiking's sewer and "swam" at the ladder behind its side)
+            ok = ZeSwimClear(bot, start, start, HULL_DUCK) && ZeSwimClear(bot, me, side, HULL_DUCK) && ZeSwimClear(bot, side, start, HULL_DUCK);
         }
     if (!ok)
         return false;
