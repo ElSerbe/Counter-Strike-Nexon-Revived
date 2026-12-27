@@ -19,12 +19,14 @@ static std::vector<LadderRule> g_ladderRules;
 
 static V3 LadderMiddle(const NavLadder& l) { return (l.lo + l.hi) * 0.5f; }
 // the ladder is still in the map. Some go: the one up Hitchhiking's gate when the gate opens, and whoever hadn't climbed it by
-// then pushed at the bare wall till the end of the round. (Another entity in the same place: the map was put back)
+// then pushed at the bare wall till the end of the round. (Another entity in the same place: the map was put back.) Others stay and
+// stop being a ladder: the one beside it, once its bars are shot away (their contents go from ladder to empty)
 static bool LadderStands(const NavLadder& l)
 {
     auto is = [&](void* e) {
         const char* cls = ClassName(e);
-        return cls && !strcmp(cls, "func_ladder") && Len(Vec((float*)(Vars(e) + EV_ABSMIN)) - l.lo) < 2.0f;
+        return cls && !strcmp(cls, "func_ladder") && F<int>(Vars(e), 0x120 /* skin */) != -1 /* CONTENTS_EMPTY */ &&
+               Len(Vec((float*)(Vars(e) + EV_ABSMIN)) - l.lo) < 2.0f;
     };
     if (!l.ent || is(l.ent))
         return true;
@@ -42,7 +44,7 @@ static bool LadderStands(const NavLadder& l)
         else if (!l.told)
         {
             l.told = true;
-            Log("ladder at (%.0f %.0f %.0f) isn't in the map any more", l.lo.x, l.lo.y, l.lo.z);
+            Log("ladder at (%.0f %.0f %.0f) isn't one any more: gone or broken", l.lo.x, l.lo.y, l.lo.z);
         }
         return found != nullptr;
     }
@@ -96,12 +98,18 @@ static void LadderRulesApply()
     };
     for (NavLink& k : g_links)
     {
-        k.over = -1;
+        k.over = k.climbs = -1;
         if (k.kind != LINK_LADDER || k.made || g_linkPoints[k.a].area < 0 || g_linkPoints[k.b].area < 0)
             continue;
         bool aLow = g_linkPoints[k.a].pos.z <= g_linkPoints[k.b].pos.z;
         const NavLinkPoint& low = g_linkPoints[aLow ? k.a : k.b];
         const NavLinkPoint& high = g_linkPoints[aLow ? k.b : k.a];
+        for (size_t i = 0; i < g_ladders.size() && k.climbs < 0; i++) // the map's ladder it goes up by, for when that one is gone
+        {
+            const NavLadder& l = g_ladders[i];
+            if (gap(l, low.pos) <= 48.0f && gap(l, high.pos) <= 48.0f && low.pos.z < l.hi.z && high.pos.z > l.lo.z)
+                k.climbs = (int)i;
+        }
         // a climb from the players' recordings can begin or end halfway up, in the air: it's the ladder all the same. Left as a way
         // of its own it was the cheap one, with no turns and aimed past the ladder's side: ze_bloodcastle's first ladder
         // (#361), eight bots at its foot at once pushing each other off

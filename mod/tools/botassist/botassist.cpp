@@ -1633,6 +1633,7 @@ struct NavLink
     bool off = false;    // not taken now (a way over a floor that came back)
     bool made = false;   // botassist's own (gone_floors.inl): never saved
     int over = -1;       // a ladder drawn over one of the map's: that one is taken instead (ladder_rules.inl)
+    int climbs = -1;     // the map's ladder it goes up by (LadderStands), when it's a way of its own
     bool learned = false; // from players' recordings (gen_trails.py), not drawn
     bool joint = false;   // from a link's end off the mesh to the floor beside it (link_joints.inl)
 };
@@ -2013,7 +2014,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 const NavLinkPoint& p = g_linkPoints[back ? k.b : k.a];
                 const NavLinkPoint& q = g_linkPoints[back ? k.a : k.b];
                 int nb = q.area;
-                if (k.off || k.over >= 0 || p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
+                if (k.off || k.over >= 0 || (k.climbs >= 0 && p.area == cur && !LadderStands(g_ladders[k.climbs])) || p.area != cur || nb < 0 || nb == cur || closed[nb] || (NavAreaHurts(nb) && nb != goal) || GoneArea(nb))
                     continue;
                 float c = cost[cur] + Len(q.pos - p.pos) + (k.cost > 0 ? k.cost : 16.0f) + NavAvoidCost(nb, pathNow) +
                           PoiAreaCost(nb) + PvpDeathAreaCost(nb) + NavBlockCost(cur, nb, pathNow) +

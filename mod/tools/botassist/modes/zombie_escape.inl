@@ -95,6 +95,12 @@ struct ZeButton
     float fromYaw = 0, fromPitch = 0;
     int rounds = 0, order = -1;
 };
+// a breakable that takes a ladder with it (Hitchhiking's gate): shot "because it was in the way" of the one who was about to climb it,
+// and with a strong weapon it was gone at once: nobody else could go up, and its button is the only way on
+struct ZeLadderBars
+{
+    V3 lo, hi, ladder; // ladder: its lowest corner
+};
 struct ZeTrigger
 {
     V3 lo, hi;
@@ -154,6 +160,7 @@ static struct
     std::vector<ZeButton> buttons;
     int learnedButtons = 0;  // of them pressed by recorded players (on a map with some, only those are pressed)
     std::vector<ZeTrigger> triggers;
+    std::vector<ZeLadderBars> ladderBars;
     int leadZone = 0;
     int furthest = 0; // the furthest box a human reached this round
     V3 leadPos{};
@@ -450,6 +457,7 @@ static void ZeLoad()
     g_ze.counters.clear();
     g_ze.buttons.clear();
     g_ze.triggers.clear();
+    g_ze.ladderBars.clear();
     g_zeZone.clear();
     g_ze.furthest = 0;
     g_zeBots.clear();
@@ -597,6 +605,8 @@ static void ZeLoad()
             if ((cls == "func_wall_toggle" || cls == "func_door" || cls == "func_door_rotating" || cls == "func_wall") &&
                 box(n, lo, hi))
                 trig.blocks.push_back({ lo, hi, cls });
+            if (cls == "func_ladder" && box(n, lo, hi))
+                g_ze.ladderBars.push_back({ trig.lo, trig.hi, lo });
         });
         if (!trig.blocks.empty())
             g_ze.triggers.push_back(trig);
@@ -842,6 +852,15 @@ static void ZeUpdate()
 
 // a barrier in the way: a breakable that can be damaged, where the body goes next (along the line to `toward`, the
 // body's width either side, from a step above the feet to the head). One under the feet is floor: the planks of a bridge.
+static bool ZeHoldsLadder(V3 lo, V3 hi)
+{
+    for (const ZeLadderBars& b : g_ze.ladderBars)
+        if (Len(b.lo - lo) < 4.0f && Len(b.hi - hi) < 4.0f)
+            for (const NavLadder& l : g_ladders)
+                if (Len(l.lo - b.ladder) < 4.0f && LadderStands(l))
+                    return true;
+    return false;
+}
 static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
 {
     V3 dir = toward - me;
@@ -864,6 +883,8 @@ static void* ZeBarrierAhead(void* bot, V3 me, V3 toward)
         V3 lo = Vec((float*)(v + EV_ABSMIN)), hi = Vec((float*)(v + EV_ABSMAX));
         if (hi.z <= feet + 18.0f || lo.z >= feet + 72.0f)
             return; // under the feet (walked over) or above the head
+        if (ZeHoldsLadder(lo, hi))
+            return;
         for (float s = 0; s <= reach; s += 8.0f)
         {
             V3 p = me + dir * s;
