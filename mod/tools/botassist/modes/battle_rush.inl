@@ -93,6 +93,15 @@ static void __fastcall BrSelectItem(void* player, void*, const char* name)
 // (the room's AI players are asked for first, the fillers after them in the same call: RoomBotOf binds by order)
 typedef void(__cdecl* BrFillFn)();
 static BrFillFn g_brFill;
+// how many of them on each side: the match has 32 places, and those of the room's players come first
+static int BrFillers()
+{
+    int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), room = g_roomPlaces;
+    if (most < 1 || most > 32 || room < 1)
+        return BR_FILLERS;
+    return (std::max)(0, (std::min)(BR_FILLERS, (most - room) / 2));
+}
+
 static void BrCountBots(int t, int& room, int& fillers)
 {
     room = fillers = 0;
@@ -129,17 +138,20 @@ static void __cdecl BrFill()
     {
         int room, fillers;
         BrCountBots(t, room, fillers);
-        if (g_matchAdded[t] < room + BR_FILLERS && reports++ < 30)
+        int extra = BrFillers();
+        if (g_matchAdded[t] < room + extra && reports++ < 30)
             Log("Battle Rush: side %s has %d of %d room AI players and %d of %d fillers: asking for the rest", t == 1 ? "T" : "CT",
-                g_matchAdded[t] - fillers, room, fillers, BR_FILLERS);
+                g_matchAdded[t] - fillers, room, fillers, extra);
         for (int n = g_matchAdded[t] - fillers; n < room; n++)
             add(t == 1 ? 0 : 1, 0);
         BrCountBots(t, room, fillers);
         if (g_matchAdded[t] - fillers >= room)
-            for (int n = fillers; n < BR_FILLERS; n++)
+            for (int n = fillers; n < extra; n++)
                 add(t == 1 ? 0 : 1, 0);
     }
 }
+
+#include "battle_rush_places.inl" // where a player comes in when the map's points are taken
 
 static void BrInstall(DWORD delta)
 {
@@ -195,7 +207,8 @@ static void BrInstall(DWORD delta)
         g_brFill = (BrFillFn)DetourCdecl(fill, 5, (void*)&BrFill);
         done += g_brFill != nullptr;
     }
-    Log("Battle Rush: %d of 7 patches in (everyone counts in the team check; the room's AI players escort, plant and "
+    done += BrInstallPlaces(delta);
+    Log("Battle Rush: %d of 8 patches in (everyone counts in the team check; the room's AI players escort, plant and "
         "dismantle like people, the fillers stay the game's bots)",
         done);
 }
@@ -222,7 +235,8 @@ static bool BrAddFiller(int t)
     for (auto& m : g_matchBots)
         if (m.filler && m.team == t)
             have++;
-    bool add = have < BR_FILLERS;
+    int most = BrFillers();
+    bool add = have < most;
     if (add)
     {
         MatchBot m;
@@ -238,7 +252,7 @@ static bool BrAddFiller(int t)
     LeaveCriticalSection(&g_matchLock);
     if (add)
         Log("Battle Rush: filler bot '%s' for %s (%d of %d): skill %d, the free battle pass's weapons", BR_FILLER_NAMES[t][have],
-            t == 1 ? "T" : "CT", have + 1, BR_FILLERS, BR_FILLER_SKILL);
+            t == 1 ? "T" : "CT", have + 1, most, BR_FILLER_SKILL);
     return add;
 }
 

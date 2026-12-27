@@ -31,7 +31,8 @@ static int __cdecl HookedKickOne(int team)
 // A side has as many places as its spawn points in some modes (mp 0x1149d050), for people and AI players alike. Zombie Files' maps have
 // none, so none of the room's AI players ever came in there ("Could not add bot to the game: Team is full", seen in the hidden game
 // 2026-12-27), and a co-op map with ten points would leave out the eleventh of a big party. Where everybody plays on one side it has room
-// for all of the match's players.
+// for all of the match's players. The same where each side has its own points and they are fewer than half of the match's players (12 in
+// dm_warehouse): spawn_room.inl finds a place for the rest.
 static const DWORD MP_TEAM_RULES = 0x121d343c;
 static const int TEAM_PLACES[3] = { 0, 0x264, 0x268 }; // T, CT
 
@@ -42,15 +43,26 @@ static void OpenTeamPlaces()
     if (now < next && next - now < 2.0f)
         return;
     next = now + 0.5f;
-    if (!cfg.enabled || !g_mpDelta || !CoopOneTeam())
+    if (!cfg.enabled || !g_mpDelta)
         return;
     unsigned char** rules = (unsigned char**)(MP_TEAM_RULES + g_mpDelta);
     if (!Readable(rules, 4) || !*rules || !Readable(*rules + TEAM_PLACES[1], 8))
         return;
-    int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), *ct = (int*)(*rules + TEAM_PLACES[2]);
-    if (most < 1 || most > 32 || *ct < 0 || *ct >= most)
+    int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), *t = (int*)(*rules + TEAM_PLACES[1]), *ct = (int*)(*rules + TEAM_PLACES[2]);
+    if (most < 1 || most > 32 || *ct < 0 || *t < 0)
         return;
     static int reports = 0;
+    if (!CoopOneTeam())
+    {
+        if (!*t || !*ct || (*t * 2 >= most && *ct * 2 >= most)) // (none: that side isn't anybody's to join)
+            return;
+        if (reports++ < 20)
+            Log("the sides had places for %d T and %d CT, as many as spawn points: now for the match's %d", *t, *ct, most);
+        *t = *ct = most;
+        return;
+    }
+    if (*ct >= most)
+        return;
     if (reports++ < 20)
         Log("the CTs' side had places for %d, as many as spawn points: now for the match's %d", *ct, most);
     *ct = most;

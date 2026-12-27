@@ -24986,11 +24986,12 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..0fdd2ed
+index 0000000..ff86ee6
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2130 @@
+@@ -0,0 +1,2131 @@
 +#include "manager/roommods.h"
++#include "room/roomsize.h"
 +#include "supplyboxes.h"
 +#include "stockperiod.h"
 +#include "familynet.h"
@@ -25269,7 +25270,7 @@ index 0000000..0fdd2ed
 +		}
 +		result = { { "mode", g_LastMatchMode }, { "hostTeam", g_LastMatchHostTeam }, { "bots", bots },
 +			{ "weaponBalance", g_LastMatchWeaponBalance ? 1 : 0 }, { "weaponBalanceMode", WeaponBalanceMode(g_LastMatchMode) ? 1 : 0 }, { "weaponLimit", g_LastMatchWeaponLimit }, { "weaponRestrict", g_LastMatchWeaponRestrict },
-+			{ "people", g_LastMatchPeople }, { "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
++			{ "people", g_LastMatchPeople }, { "places", RoomSize::LastMatchPlaces }, { "botDifficulty", g_LastMatchBotDifficulty }, { "studio", g_LastMatchStudio },
 +			{ "studioBase", g_LastMatchStudio.empty() ? std::string() : g_VoxelManager.StudioBase(g_LastMatchStudio) } };
 +		// the room's options for its bots (Extra Settings page), as numbers: botassist reads them with JsonInt
 +		json opts = RoomOptionsPage::MatchJson();
@@ -29704,7 +29705,7 @@ index 68a4dc7..5b7bf38 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..670db5a 100644
+index 616959e..06f3440 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,10 @@
@@ -29765,7 +29766,7 @@ index 616959e..670db5a 100644
  }
  
  RoomTeamNum CRoom::GetUserTeam(IUser* user)
-@@ -239,6 +258,482 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +258,483 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -30094,6 +30095,7 @@ index 616959e..670db5a 100644
 +	// the room's AI difficulty (every mode has it here: GetDefaultBotAdd is 1 for all); botassist had the engine's
 +	// bot_difficulty, always 0 here: bots on "the room's difficulty" played Very easy whatever the room said (issue #217)
 +	g_LastMatchPeople = (int)m_Users.size();
++	RoomSize::LastMatchPlaces = m_pSettings->maxPlayers;
 +	g_LastMatchBotDifficulty = m_pSettings->GetDefaultBotAdd(m_pSettings->gameModeId) != 0 ? m_pSettings->botDifficulty : -1;
 +	g_LastMatchWeaponRestrict = m_pSettings->weaponRestrict;
 +	g_LastMatchStudio = m_pSettings->mapId == 254 ? m_pSettings->voxel_id : ""; // (a room that left a Studio map keeps its id)
@@ -30248,7 +30250,7 @@ index 616959e..670db5a 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +1059,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +1060,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -30262,7 +30264,7 @@ index 616959e..670db5a 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +1077,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1078,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -30272,7 +30274,7 @@ index 616959e..670db5a 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -681,12 +1186,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -681,12 +1187,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  			{
  				if (isNumber(results[1]))
  				{
@@ -30291,7 +30293,7 @@ index 616959e..670db5a 100644
  				}
  				else
  				{
-@@ -702,12 +1212,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -702,12 +1213,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		}
  		else if (!message.find("/help"))
  		{
@@ -30311,7 +30313,7 @@ index 616959e..670db5a 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -741,17 +1257,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
+@@ -741,17 +1258,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
  void CRoom::OnGameStart()
  {
  	SetStatus(RoomStatus::STATUS_INGAME);
@@ -30332,7 +30334,7 @@ index 616959e..670db5a 100644
  				UserGameJoin(u);
  		}
  	}
-@@ -909,23 +1425,43 @@ void CRoom::CheckForHostItems()
+@@ -909,23 +1426,43 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -30385,7 +30387,7 @@ index 616959e..670db5a 100644
  	}
  
  	if (m_Users.size() > 0)
-@@ -935,6 +1471,18 @@ void CRoom::OnUserRemoved(IUser* user)
+@@ -935,6 +1472,18 @@ void CRoom::OnUserRemoved(IUser* user)
  		{
  			FindAndUpdateNewHost();
  		}
@@ -30404,7 +30406,7 @@ index 616959e..670db5a 100644
  	}
  	else
  	{
-@@ -970,22 +1518,12 @@ void CRoom::UpdateHost(IUser* newHost)
+@@ -970,22 +1519,12 @@ void CRoom::UpdateHost(IUser* newHost)
  	CheckForHostItems();
  	ClearKickedUsers();
  
@@ -30429,7 +30431,7 @@ index 616959e..670db5a 100644
  		{
  			m_pSettings->familyBattleClanID2 = m_pSettings->familyBattleClanID1;
  			m_pSettings->familyBattleClanID1 = character.clanID;
-@@ -1000,25 +1538,93 @@ bool CRoom::FindAndUpdateNewHost()
+@@ -1000,25 +1539,93 @@ bool CRoom::FindAndUpdateNewHost()
  		return false;
  	}
  
@@ -30535,7 +30537,7 @@ index 616959e..670db5a 100644
  	// set random map for zb competitive
  	if (m_pSettings->isZbCompetitive)
  	{
-@@ -1042,17 +1648,11 @@ void CRoom::HostStartGame()
+@@ -1042,17 +1649,11 @@ void CRoom::HostStartGame()
  		}
  	}
  
@@ -30557,7 +30559,7 @@ index 616959e..670db5a 100644
  
  	OnGameStart();
  
-@@ -1078,12 +1678,19 @@ void CRoom::HostStartGame()
+@@ -1078,12 +1679,19 @@ void CRoom::HostStartGame()
  		for (auto u : GetUsers())
  			m_FamilyBattleUsers.push_back(u->GetID());
  	}
@@ -30578,7 +30580,7 @@ index 616959e..670db5a 100644
  	SendReadyStatusToAll(user);
  
  	Logger().Info("User '%s' joining room match (RID: %d)\n", user->GetLogName(), m_nID);
-@@ -1092,10 +1699,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1700,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -30595,7 +30597,7 @@ index 616959e..670db5a 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1150,6 +1763,7 @@ void CRoom::EndGame(bool forcedEnd)
+@@ -1150,6 +1764,7 @@ void CRoom::EndGame(bool forcedEnd)
  
  	delete m_pGameMatch;
  	m_pGameMatch = NULL;
@@ -30603,7 +30605,7 @@ index 616959e..670db5a 100644
  
  	// If HostConnectingMethod is set to dedicated server only and the map playlist is still on-going, don't release the dedicated server yet
  	if (g_pServerConfig->room.connectingMethod == 1 && m_pSettings->mapPlaylistSize && m_pSettings->mapPlaylistIndex != 1)
-@@ -1223,8 +1837,8 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,8 +1838,8 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -31601,10 +31603,10 @@ index 69a1cd9..48b67e7 100644
  	int unk64;
 diff --git a/src/room/roomsize.cpp b/src/room/roomsize.cpp
 new file mode 100644
-index 0000000..bcc6793
+index 0000000..9de5371
 --- /dev/null
 +++ b/src/room/roomsize.cpp
-@@ -0,0 +1,169 @@
+@@ -0,0 +1,171 @@
 +#include "roomsize.h"
 +#include "room.h"
 +#include "roomsettings.h"
@@ -31756,13 +31758,15 @@ index 0000000..bcc6793
 +	return string(n == NAMES.end() ? "This mode" : n->second) + (byMap ? " on this map" : "") + " is made for " + to_string(Normal(mode, mapID)) + " players";
 +}
 +
++int RoomSize::LastMatchPlaces = 0;
++
 +void RoomSize::Warn(IRoom* room, IUser* only, bool window)
 +{
 +	CRoomSettings* s = room->GetSettings();
 +	int normal = Normal(s->gameModeId, s->mapId);
 +	string text = What(s->gameModeId, s->mapId) + ", and this room takes " + to_string(s->maxPlayers) + ".";
 +	string pay = "With more than " + to_string(normal) + " in the match, AI players included, nobody gets EXP, medals, tickets or any other reward.";
-+	string fun = "It won't be the experience it was made to be: the balance is lost, everybody starts on top of each other and it can lag. For parties, not for playing seriously.";
++	string fun = "It won't be the experience it was made to be: the balance is lost, everybody starts in a crowd and it can lag. For parties, not for playing seriously.";
 +	for (IUser* u : room->GetUsers())
 +	{
 +		if (only && u != only)
@@ -31776,10 +31780,10 @@ index 0000000..bcc6793
 +}
 diff --git a/src/room/roomsize.h b/src/room/roomsize.h
 new file mode 100644
-index 0000000..bedcfc4
+index 0000000..0665b9d
 --- /dev/null
 +++ b/src/room/roomsize.h
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,28 @@
 +#pragma once
 +// offline build: rooms of up to 32 players in (nearly) every mode. 32 is the most the game's engine holds (hw.dll: 32 places,
 +// and it stops with an error at a higher number). Data/GameModeList.csv and MapList.csv keep the numbers each mode and map were
@@ -31806,6 +31810,7 @@ index 0000000..bedcfc4
 +	void Warn(IRoom* room, IUser* only = nullptr, bool window = false);
 +	bool Over(IRoom* room); // the room's limit is over the normal one
 +	std::string What(int mode, int mapID); // "Zombie Disaster Zone is made for 4 players"
++	extern int LastMatchPlaces; // the limit of the room whose match began last (GET /api/matchbots: Battle Rush's extra AI players)
 +}
 diff --git a/src/serverconfig.cpp b/src/serverconfig.cpp
 index d2a28c1..6d0131c 100644

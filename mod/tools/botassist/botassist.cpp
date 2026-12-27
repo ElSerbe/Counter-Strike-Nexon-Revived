@@ -3230,6 +3230,7 @@ static volatile LONG g_roomWeaponLimit = 0;
 // room said (issue #217). Every mode's room has one (the server's GetDefaultBotAdd is 1 for all); without the server's
 // answer they play Hard (ROOM_DIFFICULTY_NONE).
 static volatile LONG g_roomDifficulty = -1;
+static volatile LONG g_roomPlaces = 0; // the most players its room takes ("places"), 0 unknown
 static volatile LONG g_roomPeople = 0; // people in the room as the match began ("people"), 0 unknown
 static const int ROOM_DIFFICULTY_NONE = 4;
 static volatile LONG g_roomWeaponType = 0; // "weaponRestrict", the map's own or the host's (modes/fight_yard.inl keeps its guns to it)
@@ -3379,6 +3380,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
     InterlockedExchange(&g_roomWeaponType, JsonInt(json, "weaponRestrict", 0));
     InterlockedExchange(&g_roomDifficulty, JsonInt(json, "botDifficulty", -1));
     InterlockedExchange(&g_roomPeople, JsonInt(json, "people", 0));
+    InterlockedExchange(&g_roomPlaces, JsonInt(json, "places", 0));
     if (g_roomWeaponLimit)
         Log("room arms restriction %d: bots buy only weapons it allows", (int)g_roomWeaponLimit);
     if (g_roomWeaponType)
@@ -4326,6 +4328,7 @@ static const int MODE_ALLSTAR = 40; // All Star: see modes/all_star.inl
 static void InstallAllStarTables(DWORD delta);
 static const int MODE_BR = 25; // Battle Rush: see modes/battle_rush.inl
 static void BrInstall(DWORD delta);
+static void InstallSpawnRoom(DWORD delta); // spawn_room.inl
 static bool BrAddFiller(int team);
 static bool BrOwnWeapons(void* bot);
 static void MaBotThink(void* bot); // Metal Arena: see modes/metal_arena.inl
@@ -6912,6 +6915,7 @@ static void HookBotManager(DWORD delta)
     SeasonRoomTeams(delta); // the ranked modes: players join the room's team
     InstallAllStarTables(delta);
     BrInstall(delta);
+    InstallSpawnRoom(delta); // spawn_room.inl
     AotPatchAppearances(delta);
     InstallCustomEnemies(delta); // (after it: the table is copied)
     InstallNewCharactersServer(); // new_characters.inl
@@ -7661,6 +7665,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "gore.inl" // the room option of more blood
 #include "gibs.inl" // the room option of the bodies that burst
 #include "bot_seats.inl" // the AI players of a full room all stay
+#include "spawn_room.inl" // a player who comes in where somebody stands is put beside, and nobody is killed for it
 static std::map<std::string, std::wstring>* ParseTexts(const std::string& json);
 static bool VcHook(DWORD at, const unsigned char* code, int size, int len, void* hook, void** original);
 static DWORD VcDelta(HMODULE m);
@@ -7984,6 +7989,7 @@ static void HookedStartFrame()
         SafeGoreFrame(); // gore.inl: the rooms with more blood
         SafeGibsFrame(); // gibs.inl: the rooms whose bodies burst
         BotSeatsFrame(); // bot_seats.inl
+        SafeSpawnHome(); // spawn_room.inl
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
