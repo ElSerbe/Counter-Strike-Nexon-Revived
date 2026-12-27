@@ -33,7 +33,10 @@ Movement tech (--tech): what the recordings show of how people move, for the bot
 ladders and with which keys (NavTraverse's fast climb comes from it), how often a jump gains speed in the air, how
 often they land and jump again at once, and on Zombie Escape how much they run with the knife out.
 
-Usage: python gen_trails.py <folder with play_*.jsonl, searched in depth> [--maps ze_] [--nav nav] [--dry]
+Usage: python gen_trails.py <folder with play_*.jsonl, searched in depth> [--maps ze_] [--nav nav] [--dry] [--bsp <maps>]
+
+With --bsp (a folder with the maps' .bsp) a jump with a wall of the map between its two ends is left out: the recordings
+say where a player left the floor and where he stood next, not that he swam round the end of a wall in between.
 
 A link is only made when: the player was alive 3 s later, walked it himself (not carried by a train or a boat: his own
 speed explains the move), didn't teleport, and the mesh has no way from one end to the other about as short.
@@ -43,6 +46,7 @@ import argparse, glob, heapq, json, math, os, sys
 TRAIL_STEP = 64.0      # between two trail points
 REACH_FACTOR = 3.0     # the mesh's way may be this much longer than the player's before a link is made
 REACH_EXTRA = 300.0
+WALL = 12.0            # a jump with more than this of the map's own between its ends, at every height, goes through a wall
 SAME = 110.0           # two links of a kind whose ends are both this close are one
 JUMP_MAX = 190.0       # the longest jump kept, edge to edge
 TELEPORT = 420.0       # further than this between two samples: a teleport (or a new life)
@@ -392,6 +396,32 @@ def add(links, stats, p, q, kind, speed=0.0):
     links.append((p, q, kind, speed))
 
 
+def walled(world, p, q):
+    """no way through for a crouched body, at any height a jump gets to (link_walls.inl does the same in the game)"""
+    top, least = max(p[2], q[2]), math.inf
+    for up in range(0, 80, 8):
+        for za, zb in ((p[2], q[2]), (top, top)):
+            a, b = (p[0], p[1], za + 19 + up), (q[0], q[1], zb + 19 + up)
+            t, r = world.trace(3, a, b), world.trace(3, b, a)
+            if t.startsolid or r.startsolid:
+                continue
+            least = min(least, math.dist(a, b) * max(0.0, 1.0 - t.fraction - r.fraction))
+    return WALL < least < math.inf
+
+
+def unwalled(bsp, links, stats):
+    """the learned links without the jumps that go through a wall"""
+    if not bsp or not os.path.exists(bsp):
+        print(f"   {bsp or 'no --bsp'}: walls between the jumps' ends not looked for")
+        return links
+    import gen_nav
+    world = gen_nav.Collision(gen_nav.Bsp(bsp))
+    kept = [l for l in links if l[2] != "jump" or not walled(world, l[0], l[1])]
+    if len(kept) < len(links):
+        stats["through a wall"] = len(links) - len(kept)
+    return kept
+
+
 def learn(mesh, life, links, stats):
     """the links one life teaches, added to links: (from, to, kind)"""
     n = len(life)
@@ -657,6 +687,7 @@ def main():
     ap.add_argument("data")
     ap.add_argument("--maps", default="ze_", help="only maps whose name starts with this")
     ap.add_argument("--nav", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "nav"))
+    ap.add_argument("--bsp", default="", help="folder with the maps' .bsp: jumps through a wall are left out")
     ap.add_argument("--dry", action="store_true", help="tell what would be written, write nothing")
     ap.add_argument("--tech", action="store_true", help="only tell the movement tech the recordings show")
     a = ap.parse_args()
@@ -688,6 +719,7 @@ def main():
         for life in ls:
             learn(mesh, life, links, stats)
         shortcuts(mesh, jumped.get(mp, []), links, stats)
+        links = unwalled(a.bsp and os.path.join(a.bsp, mp + ".bsp"), links, stats)
         learned[mp] = links
         pts = trail(ls)
         kinds = {}

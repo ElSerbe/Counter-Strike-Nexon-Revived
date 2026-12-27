@@ -2163,6 +2163,9 @@ struct BotState
     float exitAt = 0, exitHoldUntil = 0;
     int jumpLink = -1;           // NavTraverse: the link it jumped along (g_links), to the far point's height: fell short?
     float jumpLinkZ = 0;
+    V3 hangAt{}; // ladder_hang.inl
+    float hangSince = 0;
+    V3 jumpLinkFrom{};  // where it took off
     float linkHoldUntil = 0;     // in the air (or falling) along a link: the path stays till it lands
     float runupUntil = 0;        // backing off for a run-up before a long jump
     float leapAt = 0;            // the last time it did that because the leap would have missed (leap_aim.inl), and how often
@@ -9008,6 +9011,8 @@ static void LadderClimbEnd(BotState& st, V3 feet, bool onLadder, bool grounded, 
 
 #include "leap_aim.inl" // over something that kills: only when the run leads where the link does
 
+#include "ladder_hang.inl" // on a ladder it didn't mean to climb
+#include "link_walls.inl" // links with a wall between their ends
 static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons)
 {
     unsigned char* v = Vars(bot);
@@ -9033,6 +9038,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                     st.slot, g_linkPoints[k.b].pos.x, g_linkPoints[k.b].pos.y, g_linkPoints[k.b].pos.z, st.jumpLinkZ - feetZ,
                     k.fails, LINK_JUMP_FAILS);
         }
+        else
+            LinkJumpEnded(bot, st, Origin(bot));
         st.jumpLink = -1;
     }
     if (!g_nav.ok || st.path.empty() || st.pathIndex >= st.path.size() || now - st.navLastCall > 0.3f || now < st.navLastCall)
@@ -9162,6 +9169,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
                         "along a drawn link", pos);
                 st.jumpLink = (flag - NAV_LINK_FLAG) / 2;
                 st.jumpLinkZ = wp.z;
+                st.jumpLinkFrom = pos;
                 st.linkHoldUntil = now + 1.5f;
             }
         }
@@ -9190,6 +9198,8 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
     bool grounded = (flags & FL_ONGROUND) != 0;
     if (grounded)
         st.climbDismountUntil = 0;
+    if (onLadder && !st.climbing && !(flag > 0 && flag <= (int)g_ladders.size()))
+        LadderHang(bot, st, pos, feet, wp, now, buttons); // ladder_hang.inl
     if (onLadder && st.climbing && st.climbLadder >= 0 && st.climbLadder < (int)g_ladders.size() &&
         !(flag > 0 && flag <= (int)g_ladders.size()) && g_ladders[st.climbLadder].bottom >= 0)
     {
