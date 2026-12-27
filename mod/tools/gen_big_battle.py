@@ -145,16 +145,29 @@ def tables(name, folder):
         i = mesh.near(e["at"])
         if i in dist and standing(i) and dist[i] > whole * 0.3 and all(math.dist(mesh.at[i], mesh.at[g]) > 350 for _, g in goals):
             goals.append((e["classname"], i))
-    # half of them go for the people, the rest between the other places
+    # A route's three columns are its steps, one after another, each with up to three places to choose from: a soldier who has shot somebody on
+    # its way only walks again if there's another step (with one step they stood where the first player had come into sight). So: its place, one
+    # nearer to the people, their base. After that, "propensity" 1 sends it after a player.
+    left = mesh.ways(base)[0]
+    left = [left.get(i, 1e9) for _, i in goals]
+    routes = []
+    for k, (_, i) in enumerate(goals):
+        if not k:  # straight to the people, by the places nearest to them
+            routes.append([sorted(range(1, len(goals)), key=lambda g: left[g])[:2], [0]])
+            continue
+        far = mesh.ways(i)[0]
+        nearer = sorted((g for g in range(1, len(goals)) if left[g] < left[k] * 0.75), key=lambda g: far.get(goals[g][1], 1e9))[:2]
+        routes.append([[k]] + ([nearer] if nearer else []) + [[0]])
+    # a third of them go straight for the people, the rest by the other places
     order = []
     for k in range(1, max(2, len(goals))):
-        order += [0, k if k < len(goals) else 0]
+        order += ([0] if k % 2 else []) + [k if k < len(goals) else 0]
     num = lambda v: "%g" % round(v, 1)
     yaw = lambda e: num(float((e.get("angles") or "0 0 0").split()[1]) if "angles" in e else float(e.get("angle", 0)))
     sp = ["P,1,%s,0,%s,0,2" % (",".join(map(num, e["at"])), yaw(e)) for e in people]
     sp += ["Z,%d,%s,0,%s,0,1" % (k + 1, ",".join(map(num, e["at"])), yaw(e)) for k, e in enumerate(enemies)]
-    ap = ["id,x,y,z,standAttack"] + ["%d,%s,1" % (k + 1, ",".join(map(num, p))) for k, (_, i) in enumerate(goals) for p in group(mesh, dist, i)]
-    move = ["id,path0,path1,path2"] + ["%d,%d,," % (k + 1, k + 1) for k in range(len(goals))]
+    ap = ["id,x,y,z,standAttack"] + ["%d,%s,1" % (k + 1, ",".join(map(num, p))) for k, (_, i) in enumerate(goals) for p in group(mesh, dist, i, 8 if k else 12)]
+    move = ["id,path0,path1,path2"] + ["%d,%s" % (k + 1, ",".join([" ".join(str(g + 1) for g in s) for s in r if s] + [""] * (3 - len([s for s in r if s])))) for k, r in enumerate(routes)]
     zt = ["id,appearance,attackDamage,attackRange,attackInterval,health,armor,speed,bonusMoney,priority,skill,color,Killtype,EventClass,propensity,clearpoint,"
           "dropItem,specialty,searchInterval,attackSpread,bombDamage,bombCoolTime,flinchAvoidRatio"]
     wave = ["waveID,spawnPoint,startTime,endTime,intervalTime,zombi,zombiRatio,eventmessage,MovePath"]
@@ -162,7 +175,7 @@ def tables(name, folder):
               "round,waveTypes,limit time,damageAdd,attackRangeAdd,healthAdd,armorAdd,speedAdd,IntervalAdd,moneyAdd,BGM,PlayerSpawn"]
     for r, (kills, who, heavies, boss, tough, hard) in enumerate(ROUNDS):
         for k, (look, dmg, rng, every, hp, armor, speed, money, first, kind, worth, letter, spread, bomb, wait, flinch) in KINDS.items():
-            zt.append(",".join(map(str, [r * 10 + k, look, round(dmg * hard), rng, every, round(hp * tough) if k < 4 else hp, armor, speed, money, first, 0, "255 255 255", 0, kind, 0, "%.4g" % (100 * worth / kills),
+            zt.append(",".join(map(str, [r * 10 + k, look, round(dmg * hard), rng, every, round(hp * tough) if k < 4 else hp, armor, speed, money, first, 0, "255 255 255", 0, kind, 0 if letter == "S" else 1, "%.4g" % (100 * worth / kills),
                                          11 if k == 5 else 10, letter, 0.05, spread, bomb, wait, flinch])))
         ids, often = " ".join(str(r * 10 + k) for k in who), " ".join(map(str, who.values()))
         # (a row has one soldier alive at a time: as many rows as soldiers)

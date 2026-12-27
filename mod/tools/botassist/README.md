@@ -1897,8 +1897,12 @@ soldiers of Human Scenario are monsters and take no places.
 - The AI players take posts among the places the soldiers go for. The players' base is a buy zone, with or without one in the map.
 - Doors and what breaks with a shot are away. The mode takes the map's path_tracks for its helicopters and removes them: a func_tracktrain on them
   (de_survivor's) hung the game, so trains take no step in this mode and aren't seen.
-- Soldiers take turns at shooting (3 to 6 s) and going on (350 units, or 5 s, blind to whoever is farther than 400), or they all stay where they
-  first saw somebody. One that didn't get anywhere has arrived: 10 s of shooting.
+- Soldiers take turns at shooting (5 to 8 s from where they stop) and going on (300 units, or 4 s, blind to whoever is farther than 400), or
+  they all stay where they first saw somebody. One that didn't get anywhere has arrived: 10 s of shooting.
+- What a soldier does is a state (mind +0x1d5c, 0x1134f480 changes it): 2 walks to its goal, 3 chases a player, 4 idle, 6 decides, 7 shoots...
+  Whoever saw somebody on its way shoots and then decides, and only walks again if its route has another step: path0, path1 and path2 of zbs_move are
+  steps, one after the other (each may name several attack points to choose from). With routes of one step they stood for ever where they had
+  first fired. Ours have three (a way in, somewhere nearer, the base), and BbGoOn takes up the way again as a soldier's turn to go on comes.
 
 ## Human Scenario: the soldiers shoot the bots; "Hunt freely" goes looking
 

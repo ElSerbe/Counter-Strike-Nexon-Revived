@@ -249,7 +249,7 @@ The game has a limit of enemies at once: more lines don't always mean more enemi
 | bombDamage, bombCoolTime | Grenades: damage (0: none) and seconds between them |
 | flinchAvoidRatio | What the game's maps use: 25 riflemen, 10 snipers and rockets, 5 heavies |
 
-`skill`, `Killtype` and `propensity` are 0 for soldiers.
+`skill` and `Killtype` are 0 for soldiers. `propensity` is 0 in the game's maps; with 1, a soldier whose route is over goes after a player.
 
 **appearance** can also be an enemy of your own, by its id: write it under `enemies` in the mod's `mod.json`, with its model, what it fires and how it ends ([how](https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#enemies)). The numbers of this table are the ones it has. A name that's neither the game's nor yours would close the game while the map loads, so the launcher warns about it.
 
@@ -259,7 +259,7 @@ The game has a limit of enemies at once: more lines don't always mean more enemi
 
 `zbs_ap_<map>.csv` has the attack points: `id,x,y,z,standAttack`. Several lines with the same id are one group.
 
-`zbs_move_<map>.csv` has the routes: `id,path0,path1,path2`. Each path is an attack point id. With more than one filled in, the game's maps give the enemy alternatives.
+`zbs_move_<map>.csv` has the routes: `id,path0,path1,path2`. They're steps, one after another: the enemy walks to `path0`, and from there to `path1` and `path2` if they're filled in. Each one is an attack point id, or several separated by spaces: then it picks one that nobody is using. A soldier who stops to shoot on the way only walks again if its route has another step, so give soldiers two or three if you want them to keep coming.
 
 It's easier to place `csnz_attackpoint` in the editor and leave these two to the launcher. To do that after writing the tables out, delete both files.
 

@@ -24,8 +24,11 @@
 //     going round and round points that were gone, without end: the game hung as the first round began. Trains take no step in this mode and
 //     aren't seen (HookedTrainNext); none of the mode's own maps has one.
 //   - One who sees somebody stands and shoots until it falls: ten on the same step, where the first player came into sight (Airstrip,
-//     Vertigo's ramp). They take turns at going on: some seconds shooting, some seconds blind to whoever is farther than BB_CLOSE, so they
-//     follow their way (BbAdvance, HookedHsSees). Whoever gets nowhere like that, because it has arrived, goes back to shooting.
+//     Vertigo's ramp). They take turns at going on: some seconds shooting, then BB_STEP units blind to whoever is farther than BB_CLOSE, so they
+//     follow their way (BbWatch, HookedHsSees). Whoever gets nowhere like that, because it has arrived, goes back to shooting.
+//   - And after shooting the game's soldier only walks again if its route has another step (up to three, zbs_move's columns): with one, 29 of 29
+//     stood still on Vertigo, a third of them half way. Our routes have the three, the last one the people's base, and after that they go for a
+//     player ("propensity" 1); whoever was stopped half way takes up its way again as its turn to go on comes (BbGoOn).
 //   - Human Scenario with 32, on its own maps too: the air strikes' table (0x121843f0) has 32 rows counted from 0 and uses the player's number,
 //     from 1, so the 32nd wrote over what comes after it. It's a table of ours now, with one row more. And as a round begins the game puts
 //     each row's next missile out of reach (99999 s, 0x11372830), but not the 32nd's: "now", with a count and places that were anything, and
@@ -183,11 +186,11 @@ static void BbOpenWays()
 }
 
 // the soldiers alive, and how long the last ones held from the first hit on: 20 looks a second, enough for "at the first hit" or not
-struct BbSoldier { void* monster; unsigned char* v; float health, hit, tough, hard; bool common; V3 at; float since; V3 from; float turn; bool goes; };
+struct BbSoldier { void* monster; unsigned char* v; float health, hit, tough, hard; bool common; V3 at; float since; V3 from; float turn; bool goes; int nowhere; };
 // those who go through their own side now, by the entity's number
 static unsigned char g_bbThrough[4096], g_bbGoes[4096]; // (g_bbGoes: those who go on, blind to who is far)
 static unsigned char* g_bbEdicts = nullptr; // nullptr = nobody does
-static const float BB_STUCK = 0.8f, BB_THROUGH = 1.5f, BB_CLOSE = 400.0f, BB_GOES = 2.5f, BB_SHOOTS = 3.0f, BB_ARRIVED = 15.0f;
+static const float BB_STUCK = 0.8f, BB_THROUGH = 1.5f, BB_CLOSE = 400.0f, BB_GOES = 4.0f, BB_STEP = 300.0f, BB_SHOOTS = 5.0f, BB_ARRIVED = 10.0f;
 static int BbNumber(void* e) { return (int)(((unsigned char*)e - g_bbEdicts) / 0x374); }
 static std::vector<BbSoldier> g_bbAlive;
 static float g_bbHeld = 0, g_bbTheirTough = 0, g_bbTheirHard = 0; // sums, of those who fell
@@ -198,7 +201,28 @@ static void BbCameOut(int monster) // (custom_enemies.inl, HookedMonsterBorn)
         return;
     unsigned char* v = *(unsigned char**)(monster + 8);
     if (Readable(v, 0x240))
-        g_bbAlive.push_back({ (void*)monster, v, F<float>(v, EV_HEALTH), 0, g_bbTough, g_bbHard, g_bbCommon, F<V3>(v, EV_ORIGIN), Now(), F<V3>(v, EV_ORIGIN), Now() + BB_SHOOTS + rand() % 30 * 0.1f, false });
+        g_bbAlive.push_back({ (void*)monster, v, F<float>(v, EV_HEALTH), 0, g_bbTough, g_bbHard, g_bbCommon, F<V3>(v, EV_ORIGIN), Now(), F<V3>(v, EV_ORIGIN), Now() + BB_SHOOTS + rand() % 30 * 0.1f, false, 0 });
+}
+
+// its turn to go on: the way it was on when it saw somebody, or the next step of its route when it's there (or can't get there)
+static const DWORD MP_HS_STATE = 0x1134f480, MP_HS_NEXT_STEP = 0x11352d70;
+static const int HS_MIND = 0x1294, HS_MACHINE = 0x1d5c, HS_GOAL = 0x132c, HS_WALKS = 2, HS_IDLE = 4, HS_DECIDES = 6, HS_SHOOTS = 7;
+static void BbGoOn(void* monster, bool nowhere)
+{
+    unsigned char* m = (unsigned char*)monster;
+    unsigned char* mind = Readable(m + HS_MIND, 0xb0) ? *(unsigned char**)(m + HS_MIND) : nullptr;
+    void** machine = mind && Readable(mind + HS_MACHINE, 4) && *(void**)(mind + 0x1d60) == monster ? *(void***)(mind + HS_MACHINE) : nullptr;
+    void* state = machine && Readable(machine, 0x44) ? machine[1] : nullptr;
+    if (!state || !Readable(state, 4) || !Readable(*(void**)state, 0x20))
+        return;
+    int is = ((int(__fastcall*)(void*))(*(void***)state)[3])(state);
+    if (is != HS_IDLE && is != HS_DECIDES && is != HS_SHOOTS) // (throwing a grenade, falling back, on its way already)
+        return;
+    V3 goal = *(V3*)(m + HS_GOAL), at = F<V3>(*(unsigned char**)(m + 8), EV_ORIGIN);
+    bool way = !nowhere && (goal.x || goal.y) && Len(goal - at) > 60;
+    if (!way && !(((int(__fastcall*)(void*))(MP_HS_NEXT_STEP + g_mpDelta))(mind) & 255))
+        return; // (its route is over: from idle it goes for a player)
+    ((void(__fastcall*)(void*, void*, int))(MP_HS_STATE + g_mpDelta))(machine, nullptr, HS_WALKS);
 }
 
 static void BbWatch()
@@ -222,16 +246,25 @@ static void BbWatch()
         if (health > 0 && !F<int>(s.v, EV_DEADFLAG) && now >= s.hit)
         {
             if (Len2D(F<V3>(s.v, EV_ORIGIN) - s.at) > 30 || now < s.since)
+            {
                 s.at = F<V3>(s.v, EV_ORIGIN), s.since = now;
+                if (!s.goes) // (its seconds of shooting are counted from where it stops: it went on as soon as it saw somebody)
+                    s.turn = (std::max)(s.turn, now + BB_SHOOTS + rand() % 30 * 0.1f);
+            }
             int n = now - s.since > BB_STUCK && now - s.since < BB_STUCK + BB_THROUGH ? BbNumber(e) : 0;
             if (n > 0 && n < (int)sizeof(g_bbThrough))
                 g_bbThrough[n] = 1;
             else if (now - s.since > 2 * BB_THROUGH + BB_STUCK) // (another try)
                 s.since = now;
-            if (now >= s.turn)
+            float gone = s.goes ? Len2D(F<V3>(s.v, EV_ORIGIN) - s.from) : 0;
+            if (now >= s.turn || gone > BB_STEP) // (it takes up to a second to give up whom it was shooting at)
             {
-                bool far_ = !s.goes || Len2D(F<V3>(s.v, EV_ORIGIN) - s.from) > 80;
+                bool far_ = !s.goes || gone > 60;
+                if (s.goes)
+                    s.nowhere = far_ ? 0 : s.nowhere + 1;
                 s.goes = !s.goes, s.from = F<V3>(s.v, EV_ORIGIN);
+                if (s.goes)
+                    BbGoOn(s.monster, s.nowhere % 3 == 2);
                 s.turn = now + (s.goes ? BB_GOES : far_ ? BB_SHOOTS + rand() % 30 * 0.1f : BB_ARRIVED);
             }
             n = BbNumber(e);
@@ -300,7 +333,8 @@ static void BbPace(int down)
     const bool few = g_bbHeldOf < 0.45f * g_bbPeople * (now - from) / BB_KILL_EVERY; // (a round would never end)
     // from what those who fell had, not from what the next ones would get: a change is seen some 20 s later, and by then it had been made
     // five times (50 times the table's health, with 2.5 times enough)
-    g_bbTough = g_bbTheirTough / g_bbHeldOf * (held < 0.3f ? 2.5f : held < 0.8f ? 1.7f : held < BB_HELD * 0.6f ? 1.3f : few || held > BB_HELD * 1.8f ? 0.75f : 1.0f);
+    const bool weak = falls < 0.5f && !few && held < BB_HELD * 1.8f; // (they fall as they should and hurt nobody: they need longer to)
+    g_bbTough = g_bbTheirTough / g_bbHeldOf * (held < 0.3f ? 2.5f : held < 0.8f ? 1.7f : held < BB_HELD * 0.6f || weak ? 1.3f : few || held > BB_HELD * 1.8f ? 0.75f : 1.0f);
     float hard = g_bbTheirHard / g_bbHeldOf;
     if (falls > 1.4f || held > 0.8f) // (one who falls at the first hit doesn't shoot, whatever its shots are worth)
         g_bbHard = hard * (falls > 2.5f ? 0.6f : falls > 1.4f ? 0.8f : falls < 0.3f ? 1.4f : falls < 0.7f ? 1.2f : 1.0f);
@@ -381,7 +415,7 @@ static void BigBattleFrame()
         return;
     g_bbPeople = people;
     if (!g_bbOut) // where the tests ended after two minutes, to begin near it: 32 people shoot at the same one
-        g_bbTough = 1 + people / 6.0f, g_bbHard = 1 + people / 32.0f;
+        g_bbTough = 1 + people * 0.35f, g_bbHard = 1 + people / 16.0f; // (where most battles end up is some 8 to 30 and 3 to 4)
     limits[0] = (std::max)(BB_FEWEST, (std::min)(people, BB_SOLDIERS)), limits[1] = (std::max)(1, (std::min)(people / 4, BB_HEAVIES)), limits[2] = BB_BOSSES;
     Log("big battle: %d play: up to %d soldiers and %d heavies at once", people, limits[0], limits[1]);
 }
