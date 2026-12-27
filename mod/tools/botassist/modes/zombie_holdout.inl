@@ -53,6 +53,39 @@ static bool HoldoutMode()
     return m == 8 || m == 9 || m == 14 || m == 44 || m == 45 || m == 58 || m == 54 /* Zombie Evolution (#299) */;
 }
 
+// Somebody standing still there shuts a passage: between walls with no room for a second body beside, and a way on at both ends; or
+// right in front of the mouth of one. On de_rats two bots held their places inside a corridor one body wide and everybody else stood
+// behind them, 960 bot-seconds of the match and one of them 223 s (#200, FMPPR's recording of 2026-12-26). The end of a dead one is fine.
+static const float HOLD_BODY = 33.0f, HOLD_WAY_ON = 60.0f;
+static float HoldRoom(V3 floor, float dx, float dy, float upTo)
+{
+    TraceResult tr;
+    V3 a = floor + V3{ 0, 0, 38 }; // (a crouched body 20 over the floor: over a step, not over a box)
+    HullLine(a, a + V3{ dx, dy, 0 } * upTo, 1, nullptr, tr);
+    return tr.fStartSolid || tr.fAllSolid ? 0.0f : tr.flFraction * upTo;
+}
+static bool HoldShutsWay(V3 q)
+{
+    static const float way[4][2] = { { 1, 0 }, { 0, 1 }, { 0.7071f, 0.7071f }, { 0.7071f, -0.7071f } };
+    auto narrow = [](V3 at, float x, float y, bool slanted) { // (bodies are boxes along the axes: aslant they need more)
+        float beside = slanted ? HOLD_BODY * 1.4142f : HOLD_BODY;
+        return HoldRoom(at, -y, x, beside + 4) < beside && HoldRoom(at, y, -x, beside + 4) < beside;
+    };
+    for (int i = 0; i < 4; i++)
+    {
+        float x = way[i][0], y = way[i][1];
+        float on = HoldRoom(q, x, y, HOLD_WAY_ON + 40), back = HoldRoom(q, -x, -y, HOLD_WAY_ON + 40);
+        if (on >= HOLD_WAY_ON && back >= HOLD_WAY_ON && narrow(q, x, y, i > 1))
+            return true;
+        if (i > 1)
+            continue;
+        for (int s = -1; s <= 1; s += 2) // the mouth of one, on either side
+            if ((s > 0 ? on : back) >= HOLD_WAY_ON + 36 && narrow(q + V3{ x, y, 0 } * (36.0f * s), x, y, false))
+                return true;
+    }
+    return false;
+}
+
 static void HoldPickSpots()
 {
     g_holdLevel = g_nav.level;
@@ -200,6 +233,7 @@ static void HoldPickSpots()
         s.want = p.bots;
         g_holdSpots.push_back(s);
     }
+    int shut = 0; // places left out for the passage they'd shut
     for (const Cand& c : cands)
     {
         V3 at = g_nav.areas[c.area].center;
@@ -229,12 +263,22 @@ static void HoldPickSpots()
             }
         }
         std::sort(inSpot.begin(), inSpot.end(), [&](const V3& x, const V3& y) { return Len2D(x - at) < Len2D(y - at); });
-        std::vector<std::pair<float, float>> pts;
-        for (const V3& q : inSpot)
-            pts.push_back({ q.x, q.y });
-        for (int k : SpreadPoints(pts, HOLD_PLACE_GAP))
-            if ((int)s.stand.size() < HOLD_PLACES_MAX)
-                s.stand.push_back(inSpot[k]);
+        for (const V3& q : inSpot) // (SpreadPoints' way, looking only at the ones that would be taken)
+        {
+            if ((int)s.stand.size() >= HOLD_PLACES_MAX)
+                break;
+            bool clear = true;
+            for (const V3& k : s.stand)
+                clear = clear && Len2D(k - q) >= HOLD_PLACE_GAP;
+            if (!clear)
+                continue;
+            if (HoldShutsWay(q))
+                shut++;
+            else
+                s.stand.push_back(q);
+        }
+        if (s.stand.empty() && !inSpot.empty())
+            continue; // all of it is a passage: no place to hold
         if (s.stand.empty())
             s.stand.push_back(g_nav.areas[c.area].center);
         s.bad.assign(s.stand.size(), 0);
@@ -250,7 +294,8 @@ static void HoldPickSpots()
                  (int)s.stand.size());
         list += b;
     }
-    Log("holdout: %d spots on %s for the human bots' groups: %s", (int)g_holdSpots.size(), g_nav.map.c_str(), list.c_str());
+    Log("holdout: %d spots on %s for the human bots' groups: %s; %d places left out, they'd shut a passage", (int)g_holdSpots.size(),
+        g_nav.map.c_str(), list.c_str(), shut);
 }
 
 static int HoldSpotsInUse()
