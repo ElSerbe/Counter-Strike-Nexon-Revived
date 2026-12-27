@@ -38,6 +38,7 @@ struct VcSettings
     bool gunSide = false;
     float tracers = 0, feet = 0, combos = 0; // own_effects.inl
     float holes = 1;                         // bullet_holes.inl
+    float fovAngle = 0, fovHorPlus = -1, fovLerp = 0; // view_fov.inl: degrees (0 the game's), 0/1 (-1 the game's), seconds (0 at once)
 };
 static VcSettings g_vcSets[2];
 static volatile LONG g_vcNow = 0; // the one in use: the other is filled and then they change places
@@ -132,6 +133,12 @@ static void VcReadFile()
             s.combos = (float)(std::max)(0, (std::min)(2, atoi(v)));
         else if (!strcmp(line, "holes"))
             s.holes = (float)(std::max)(0, (std::min)(1, atoi(v)));
+        else if (!strcmp(line, "fov_angle"))
+            s.fovAngle = atof(v) <= 0 ? 0.0f : (std::max)(90.0f, (std::min)(110.0f, (float)atof(v)));
+        else if (!strcmp(line, "fov_horplus"))
+            s.fovHorPlus = atoi(v) ? 1.0f : 0.0f;
+        else if (!strcmp(line, "fov_lerp"))
+            s.fovLerp = atof(v) <= 0 ? 0.0f : (std::max)(0.1f, (std::min)(1.0f, (float)atof(v)));
     }
     fclose(f);
     bool good = !s.code.empty() && VcReadCode(s.code, s.cross);
@@ -145,6 +152,8 @@ static void VcReadFile()
             s.gunWalk * 100, s.gunSide ? "from side to side" : "as the game", s.cameraWalk * 100, s.gunLag * 100, s.gunCamera * 100);
     if (s.tracers || s.feet || s.combos)
         Log("view: tracers %.0f, own feet %.0f, combos %.0f", s.tracers, s.feet, s.combos);
+    if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
+        Log("view: fov_angle %g, fov_horplus %g, fov_lerp %g", s.fovAngle, s.fovHorPlus, s.fovLerp);
 }
 
 static bool VcWriteFile(const VcSettings& s, bool on)
@@ -159,6 +168,10 @@ static bool VcWriteFile(const VcSettings& s, bool on)
     fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
             n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
     fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\nholes=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1), n(s.holes, 1));
+    if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
+        fprintf(f, "fov_angle=%g\r\nfov_lerp=%g\r\n", s.fovAngle, s.fovLerp);
+    if (s.fovHorPlus >= 0)
+        fprintf(f, "fov_horplus=%d\r\n", n(s.fovHorPlus, 1));
     bool ok = !ferror(f);
     fclose(f);
     return ok && MoveFileExA(fresh.c_str(), to.c_str(), MOVEFILE_REPLACE_EXISTING);
@@ -245,6 +258,7 @@ static void VcTurnCamera(float* ref)
 
 #include "bullet_holes.inl" // the marks of bullets
 #include "own_effects.inl" // tracers, own feet, combos
+#include "view_fov.inl"    // how wide the view is: fov_angle, fov_horplus, fov_lerp
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
 
 #include "host_idle.inl" // whoever hosts isn't thrown out for standing still
@@ -402,6 +416,7 @@ static void InstallViewOptions(HMODULE client)
     bool kick = drawing && VcHook(VC_CALC_VIEW + g_vcClient, view, sizeof(view), 6, (void*)HookedVcCalcView, (void**)&g_vcCalcView);
     if (kick)
         InstallViewWeapon();
+    InstallViewFov(client);
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)
     {

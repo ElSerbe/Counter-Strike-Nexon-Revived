@@ -161,6 +161,9 @@ namespace CsnzLauncher
         public int Holes = 1; // bullet_holes.inl: the marks of bullets by what they hit
         public int Tracers, Feet, Combos; // own_effects.inl: a tracer every how many bullets, one's own legs, the signs of the combos (1: one's own, 2: everybody's)
 
+        // the view's width, typed in the game's console (view_fov.inl: fov_angle, fov_horplus, fov_lerp): kept as it is
+        public readonly List<string> Fov = new List<string>();
+
         static string Name(string game) => Path.Combine(game, "Bin", "botassist_view.txt");
 
         public static ViewFile Read(string game)
@@ -196,6 +199,7 @@ namespace CsnzLauncher
                     case "feet": v.Feet = Math.Max(0, Math.Min(1, n)); break;
                     case "combos": v.Combos = Math.Max(0, Math.Min(2, n)); break;
                     case "holes": v.Holes = Math.Max(0, Math.Min(1, n)); break;
+                    case "fov_angle": case "fov_horplus": case "fov_lerp": v.Fov.Add(l[0].Trim() + "=" + l[1].Trim() + "\r\n"); break;
                 }
             }
             v.On &= v.Code.Length > 0;
@@ -209,7 +213,7 @@ namespace CsnzLauncher
                 "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
                 "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
                 "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera +
-                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\n", new UTF8Encoding(false));
+                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else

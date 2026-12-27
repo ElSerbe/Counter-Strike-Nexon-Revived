@@ -214,6 +214,11 @@ In the game's console: `viewmodel_fov` (54 to 150, the game's is 90), `viewmodel
 `viewmodel_offset_z` (-10 to 10), `viewmodel_presetpos` (0 to 4), `viewmodel_bob`, `viewmodel_bob_style`, `viewmodel_lag`,
 `viewmodel_camera` and `camera_bob`.
 
+**A wider view**, also in the console and remembered: `fov_angle` (90 to 110; 0 is the game's own), `fov_horplus` (1 shows more
+at the sides on a wide screen, 0 the same as on a 4:3 one; the game already does it when its screen setting is 16:9) and
+`fov_lerp` (0.1 to 1: the seconds the view takes to go from one width to another, a scope's too; 0 is at once). Scopes keep their
+own zoom.
+
 ### Tracers, your own legs, kill combos and bullet holes
 
 The **Effects** page of the same window. All of it is only on your screen, and works in anybody's match:

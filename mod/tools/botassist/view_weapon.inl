@@ -270,7 +270,13 @@ static void VwCommand()
     int count = ((int (*)())VcC<void*>(VW_ARGC))();
     const char *name = argv(0), *value = count > 1 ? argv(1) : "";
     VcSettings s = Vc();
-    if (!_stricmp(name, "viewmodel_bob_style"))
+    if (!_strnicmp(name, "fov_", 4)) // view_fov.inl
+    {
+        VfCommand(name, value, s, print);
+        if (count < 2)
+            return;
+    }
+    else if (!_stricmp(name, "viewmodel_bob_style"))
     {
         if (count < 2)
             return print("\"%s\" is \"%s\" (0: the game's, 1: from side to side)\n", name, s.gunSide ? "1" : "0");
@@ -306,4 +312,6 @@ static void InstallViewWeaponCommands()
         add(v.name, VwCommand);
     add("viewmodel_bob_style", VwCommand);
     add("viewmodel_presetpos", VwCommand);
+    for (const char* n : { "fov_angle", "fov_horplus", "fov_lerp" })
+        add(n, VwCommand);
 }
