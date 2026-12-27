@@ -314,7 +314,7 @@ static void SyFrame() {
         if (!FvValid(g_syMonsterLifts[i].target) || now >= g_syMonsterLifts[i].next)
             g_syMonsterLifts.erase(g_syMonsterLifts.begin() + i); else ++i;
     for (int i = 1; i <= 32; ++i) {
-        void* o = SfEdictOf(i); void* w = nullptr;
+        void* o = SfPlayerAt(i); void* w = nullptr;
         if (o && Alive(o)) SfActiveClass(o, &w);
         if (SyWeapon(w)) SyState(w);
         SyPlayer& s = g_sy[i];

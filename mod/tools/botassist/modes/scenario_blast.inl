@@ -225,7 +225,7 @@ static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, 
         bool person = false;
         for (int i = 1; i <= *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS); i++)
         {
-            void* e = SfEdictOf(i);
+            void* e = SfPlayerAt(i);
             person |= e && !*(int*)e && PrivateOf(e) && IsHuman(e) && Alive(e) && Len(Origin(e) - in->at) < in->radius;
         }
         if (person && g_RadioTramp)

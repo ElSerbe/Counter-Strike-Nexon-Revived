@@ -759,7 +759,7 @@ static void WbTellPeople()
     next = now + 0.5f;
     for (int i = 1; i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         void* p = e ? PrivateOf(e) : nullptr;
         if (!p || !IsHuman(e) || !Alive(e))
         {
@@ -798,7 +798,7 @@ static void WbFrame()
     WbInstallDamageNumberObserver();
     FixRepairedMeleeResetSpeed();
     if (GameMode()==45 || SfScenarioCombat())
-        for(int i=1;i<=32;++i) if(void* e=SfEdictOf(i)) SafeRepairMeleeMovement(e);
+        for(int i=1;i<=32;++i) if(void* e=SfPlayerAt(i)) SafeRepairMeleeMovement(e);
     if (!g_wbLoaded)
         WbLoad();
     float now = Now();

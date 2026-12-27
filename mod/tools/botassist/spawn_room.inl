@@ -36,7 +36,7 @@ static bool SpawnFree(V3 at, void* me)
     int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
     for (int i = 1; i <= most && i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || e == me || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || !F<int>(Vars(e), EV_SOLID))
             continue;
         V3 d = Origin(e) - at;
@@ -127,7 +127,7 @@ static void SpawnNowhere()
     int most = (std::min)(*(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS), 32);
     for (int i = 1; i <= most; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || !(Origin(e).x < SPAWN_NOWHERE))
         {
             waits[i] = 0;

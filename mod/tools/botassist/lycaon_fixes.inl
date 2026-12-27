@@ -320,7 +320,7 @@ static void WpPrecache(PrecacheFn model,PrecacheFn sound)
 static void WpFrame()
 {
     if(!g_wpPrimary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* owner=SfEdictOf(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(WpWeapon(w))WpState(w);}
+    for(int i=1;i<=32;++i){void* owner=SfPlayerAt(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(WpWeapon(w))WpState(w);}
     for(size_t i=0;i<g_wpPlayers.size();){auto& s=g_wpPlayers[i];
         if(!WpOwns(s)){WpEndDrone(s);if(FvValid(s.weapon)&&WpWeapon(s.weapon.priv))WpAtRest(s.weapon.priv,0);if(FvValid(s.owner)){s.mode=0;WpMessage(s,2,0);WpMessage(s,3,0);WpMessage(s,4,0);}g_wpPlayers.erase(g_wpPlayers.begin()+i);continue;}
         // Native routine controls both regeneration clocks. Its boolean says

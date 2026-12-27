@@ -308,7 +308,7 @@ static void ImFrame()
 {
     if(!g_imPrimary)return;
     for(int i=1;i<=32;++i){
-        void* owner=SfEdictOf(i);void* weapon=nullptr;
+        void* owner=SfPlayerAt(i);void* weapon=nullptr;
         bool live=owner && !*(int*)owner && PrivateOf(owner) && Alive(owner);
         if(live)weapon=SfOwnedWeapon(owner,ImWeapon);
         if(!ImWeapon(weapon)){ImStop(g_im[i]);g_im[i]=ImPlayer();continue;}

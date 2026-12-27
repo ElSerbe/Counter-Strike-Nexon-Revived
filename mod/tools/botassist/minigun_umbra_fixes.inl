@@ -189,7 +189,7 @@ static void UmExplosion(const UmRocket& r,void* direct)
 static void UmFrame()
 {
     if(!g_umSecondary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* owner=SfEdictOf(i);void* w=nullptr;if(!owner || !Alive(owner)){g_um[i]=UmUser();continue;}
+    for(int i=1;i<=32;++i){void* owner=SfPlayerAt(i);void* w=nullptr;if(!owner || !Alive(owner)){g_um[i]=UmUser();continue;}
         w=SfOwnedWeapon(owner,UmWeapon);if(!UmWeapon(w)){g_um[i]=UmUser();continue;}UmUser& u=g_um[i];
         if(!FvValid(u.owner) || !FvValid(u.weapon) || u.owner.edict!=owner || u.weapon.priv!=w){u=UmUser();u.owner=FvId(owner);u.weapon=TmWeaponId(w);u.last=now;}
         float interval=(std::max)(.01f,ElMode(w,1120,.28f,.28f,.28f));u.remainder+=(std::max)(0.0f,now-u.last);u.last=now;

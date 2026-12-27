@@ -101,6 +101,15 @@ static void* SfEdictOf(int i)
     return fn ? fn(i) : nullptr;
 }
 
+// Who plays in that place, for the loops over 1..32; nullptr past the match's last place. In a room of 10 the engine gives the
+// numbers from 11 on to whatever comes: a grenade in flight was read as a player, and what a player has at +0x1018 is past the
+// grenade's end: a fault in every frame while it flew (#363, 2026-12-27)
+static void* SfPlayerAt(int i)
+{
+    int most = g_pGlobals && *g_pGlobals ? *(int*)((DWORD)*g_pGlobals + SF_GV_MAXCLIENTS) : 0;
+    return i >= 1 && i <= most ? SfEdictOf(i) : nullptr;
+}
+
 // one of the engine's own table, and not just memory that can be read: what an item being freed leaves in its place can be
 // anything ("0000" once, and it could be read a moment before; seen in a Team Deathmatch, 2026-12-24)
 static bool SfIsEdict(void* e)
@@ -115,7 +124,7 @@ static bool SfIsEdict(void* e)
 static int SfIndex(void* edict)
 {
     int i = g_IndexOfEdict ? g_IndexOfEdict(edict) : 0;
-    return i >= 1 && i <= 32 ? i : 0;
+    return i >= 1 && i <= 32 && SfPlayerAt(i) ? i : 0; // (not a thing of the map with a low number)
 }
 
 static bool SfLive(void* e)
@@ -179,7 +188,7 @@ static const char* SfActiveClass(void* player, void** weaponOut)
     // real active item is the 8-byte handle at +0x1018 (botassist.cpp's PLAYER_ACTIVE_ITEM), unwrapped
     // with ItemHandle like the game itself does ([+0x1018] then cmp [eax+4], 0 to validate).
     unsigned char* p = (unsigned char*)PrivateOf(player);
-    unsigned char* w = p ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
+    unsigned char* w = p && Readable(p + PLAYER_ACTIVE_ITEM, 8) ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
     if (w && !Readable(w, 0x1c4))
         w = nullptr;
     if (weaponOut)
@@ -1895,7 +1904,7 @@ static void GbSelectSkin(unsigned char* header, unsigned char* entity)
 
     auto client = local ? local() : nullptr;
     const int index = client && Readable(client, 4) ? F<int>(client, 0) : 0;
-    void* owner = index > 0 && index < 33 ? SfEdictOf(index) : nullptr;
+    void* owner = index > 0 && index < 33 ? SfPlayerAt(index) : nullptr;
     if (!owner || *(int*)owner || !PrivateOf(owner) || !Alive(owner))
         return;
 
@@ -2112,7 +2121,7 @@ static void WeaponNetFrame()
         oldBuster=worldBuster;worldAt=now;worldLevel=g_nav.level;
     }
     for(int index=1;index<=maximum;++index){
-        void* owner=SfEdictOf(index);
+        void* owner=SfPlayerAt(index);
         if(!owner||*(int*)owner||!PrivateOf(owner)||!(F<int>(Vars(owner),EV_FLAGS)&FL_CLIENT)||
            (F<int>(Vars(owner),EV_FLAGS)&FL_FAKECLIENT)){sent[index]={};continue;}
         WeaponNetState packet={0xe7,0xa9,1,NetNone,0,{}};
@@ -2185,7 +2194,7 @@ static void SfFrame()
             s = SfPlayer();
             s.level = g_nav.level;
         }
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || *(int*)e != 0 || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
         {
             if (s.droneEdict)

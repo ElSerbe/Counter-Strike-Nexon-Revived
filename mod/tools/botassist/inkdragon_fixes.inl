@@ -163,7 +163,7 @@ static void __fastcall InkIdle(void* w,void*)
 static void InkFrame()
 {
     if(!g_inkPrimary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);if(InkWeapon(w))InkState(w);}
+    for(int i=1;i<=32;++i){void* e=SfPlayerAt(i),*w=nullptr;if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);if(InkWeapon(w))InkState(w);}
     for(size_t i=0;i<g_inkUsers.size();){auto& s=g_inkUsers[i];if(!InkOwns(s)){InkFireSound(s,true);g_inkUsers.erase(g_inkUsers.begin()+i);continue;}
         auto w=(unsigned char*)s.weapon.priv;float interval=(std::max)(.01f,SfProp(w,1792,.7f));int cap=(std::max)(0,(int)SfProp(w,1848,30));
         int& gauge=F<int>(w,0x168);gauge=(std::max)(0,(std::min)(cap,gauge));
@@ -215,7 +215,7 @@ static float g_inkcDrawUntil=0;static unsigned g_inkcEquip=0;
 static InkUser* InkLocal()
 {
     auto get=*(CqcEntityFn*)(0x3a83a68+g_inkcDelta);auto local=get?get():nullptr;int index=local&&Readable(local,4)?F<int>(local,0):0;
-    if(index<1||index>32)return nullptr;void* owner=SfEdictOf(index),*server=nullptr;
+    if(index<1||index>32)return nullptr;void* owner=SfPlayerAt(index),*server=nullptr;
     if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
     SfActiveClass(owner,&server);if(!InkWeapon(server))return nullptr;return InkState(server);
 }
@@ -298,7 +298,7 @@ using InkBranchFn=void(__fastcall*)(void*,void*,int,int*,float*);
 static InkBranchFn g_inkBranch=nullptr;
 static bool InkMissEndpoint(int attacker,V3& end)
 {
-    if(attacker<1||attacker>32)return false;void* owner=SfEdictOf(attacker),*w=nullptr;
+    if(attacker<1||attacker>32)return false;void* owner=SfPlayerAt(attacker),*w=nullptr;
     if(!owner||!Alive(owner))return false;SfActiveClass(owner,&w);if(!InkWeapon(w))return false;
     TraceResult tr={};V3 eye=Eye(owner);
     Trace(eye,eye+J1Aim(owner)*(SfProp(w,728,20)*SF_METER),owner,0,tr);

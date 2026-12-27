@@ -32,7 +32,7 @@ static float BrNearest(V3 at)
     int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
     for (int i = 1; i <= most && i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             continue;
         best = (std::min)(best, Len(Origin(e) - at));

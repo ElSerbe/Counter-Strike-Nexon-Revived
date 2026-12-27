@@ -185,7 +185,7 @@ static void __fastcall MraSpecial(void* h,void* edx,void* w)
 static void MraFrame()
 {
  if(!g_mraInstalled)return;
- for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;if(!e||!Alive(e))continue;SfActiveClass(e,&w);if(!w||F<int>((unsigned char*)w,0xe4)!=29)continue;int index=DhIndex(w);if(index>=106&&index<=111)MraState((void*)(MRA_OBJECTS[index-106]+g_mpDelta),w);}
+ for(int i=1;i<=32;++i){void* e=SfPlayerAt(i),*w=nullptr;if(!e||!Alive(e))continue;SfActiveClass(e,&w);if(!w||F<int>((unsigned char*)w,0xe4)!=29)continue;int index=DhIndex(w);if(index>=106&&index<=111)MraState((void*)(MRA_OBJECTS[index-106]+g_mpDelta),w);}
  float now=Now();
  for(size_t i=0;i<g_mraUsers.size();){auto& s=g_mraUsers[i];if(!FvValid(s.owner)||!FvValid(s.weapon)||!Alive(s.owner.edict)||TmOwner(s.weapon.priv)!=s.owner.edict){g_mraUsers.erase(g_mraUsers.begin()+i);continue;}
   if(s.tier>=3){int& clip=F<int>((unsigned char*)s.weapon.priv,0x160);int cap=(int)MraMode(s.helper,s.weapon.priv,7280,1);float interval=(std::max)(.01f,MraMode(s.helper,s.weapon.priv,7616,40));if(clip>=cap)s.charge=now+interval;else if(now>=s.charge){clip=(std::min)(cap,clip+(int)MraMode(s.helper,s.weapon.priv,7448,1));s.charge=now+interval;}}else s.charge=now+MraMode(s.helper,s.weapon.priv,7616,40);

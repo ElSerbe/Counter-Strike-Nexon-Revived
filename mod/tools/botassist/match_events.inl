@@ -354,7 +354,7 @@ static void HeadshotFrame()
     bool changed = false;
     for (int i = 1; i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         unsigned char* p = e ? (unsigned char*)PrivateOf(e) : nullptr;
         if (!p || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
         {

@@ -961,7 +961,7 @@ static void FvFrame()
     float now = Now();
     for (int i = 1; i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || *(int*)e || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
         {
             if(g_fv[i].armorGlow)FvArmorGlow(g_fv[i],false);

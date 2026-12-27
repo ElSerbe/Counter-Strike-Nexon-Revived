@@ -174,7 +174,7 @@ static void DkFrame()
 {
     if(!g_dkSecondary)return;
     for(int i=1;i<=32;++i){
-        void* owner=SfEdictOf(i);void* weapon=nullptr;
+        void* owner=SfPlayerAt(i);void* weapon=nullptr;
         if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))SfActiveClass(owner,&weapon);
         if(!DkKind(weapon)){DkStop(g_dk[i]);g_dk[i]=DkPlayer();continue;}
         DkPlayer* state=DkState(weapon);if(!state)continue;DkPlayer& s=*state;

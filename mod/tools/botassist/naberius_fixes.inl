@@ -184,7 +184,7 @@ static void NbFrame(){
     std::vector<NbReward> rewards;rewards.swap(g_nbRewards);for(const auto& r:rewards)if(NbOwns(r.owner,r.weapon)){NbPlayer* s=NbState(r.weapon.priv);if(s){int gain=(int)ElMode(r.weapon.priv,r.kill?2632:2800,r.kill?4:2,r.kill?4:2,1);NbCharge(*s,gain);NbEnergy(*s,s->energy+gain,true);}}
     for(size_t i=0;i<g_nbMarks.size();){auto& m=g_nbMarks[i];for(size_t j=0;j<m.hits.size();)if(now-m.hits[j].time>10||!NbOwns(m.hits[j].owner,m.hits[j].weapon))m.hits.erase(m.hits.begin()+j);else ++j;
         if(!FvValid(m.victim)||m.hits.empty())g_nbMarks.erase(g_nbMarks.begin()+i);else ++i;}
-    for(int i=1;i<=32;++i){void* o=SfEdictOf(i);void* w=nullptr;if(o&&Alive(o))SfActiveClass(o,&w);if(NbWeapon(w))NbState(w);
+    for(int i=1;i<=32;++i){void* o=SfPlayerAt(i);void* w=nullptr;if(o&&Alive(o))SfActiveClass(o,&w);if(NbWeapon(w))NbState(w);
         NbPlayer& s=g_nb[i];if(!NbOwns(s.owner,s.weapon)){NbForget(s);continue;}bool active=w==s.weapon.priv;s.active=active;float dt=(std::max)(0.0f,now-s.last);s.last=now;w=s.weapon.priv;
         if(active)s.held+=dt;else NbEndHelix(s);
         s.recharge+=dt;float cycle=(std::max)(.01f,ElMode(w,2968,.67f,.67f,.67f));int n=(int)(s.recharge/cycle);if(n>0){s.recharge-=n*cycle;if(!s.helix)NbCharge(s,n*(int)ElMode(w,2464,2,2,2));}

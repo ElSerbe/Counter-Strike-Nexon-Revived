@@ -156,7 +156,7 @@ static void FfBombStep(FfBomb& b,float dt)
 static void FfFrame()
 {
     if(!g_ffPrimary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* owner=SfEdictOf(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(FfWeapon(w))FfState(w);}
+    for(int i=1;i<=32;++i){void* owner=SfPlayerAt(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(FfWeapon(w))FfState(w);}
     for(size_t i=0;i<g_ffUsers.size();)
     {
         auto& u=g_ffUsers[i];if(!FfOwns(u.owner,u.weapon)){g_ffUsers.erase(g_ffUsers.begin()+i);continue;}void* w=u.weapon.priv;
@@ -202,7 +202,7 @@ static void* FfcAuthority()
     auto local=g_ffcLocalPlayer?g_ffcLocalPlayer():nullptr;
     int index=local&&Readable(local,4)?F<int>(local,0):0;
     if(index<1||index>32)return nullptr;
-    void* owner=SfEdictOf(index),*weapon=nullptr;
+    void* owner=SfPlayerAt(index),*weapon=nullptr;
     if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
     SfActiveClass(owner,&weapon);return FfWeapon(weapon)?weapon:nullptr;
 }

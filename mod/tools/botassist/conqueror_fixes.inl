@@ -179,7 +179,7 @@ static void CqFrame()
 {
     if(!g_cqSecondary)return;float now=Now();
     for(int i=1;i<=32;++i){
-        void* owner=SfEdictOf(i),*active=nullptr;
+        void* owner=SfPlayerAt(i),*active=nullptr;
         bool here=owner&&!*(int*)owner&&PrivateOf(owner); // (somebody who is coming in or has just left has nothing to look at)
         if(here&&Alive(owner))SfActiveClass(owner,&active);
         void* owned=!here?nullptr:CqWeapon(active)?active:SfOwnedWeapon(owner,CqWeapon);

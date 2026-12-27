@@ -94,7 +94,7 @@ static void KraEndField(KraField& f){KraSound(f.fx,"weapons/y25s4uts15_water_loo
 static void KraFrame(){
  if(!g_kraInstalled)return;float now=Now();
  if(now>=g_kraScanAt){g_kraScanAt=now+.5f;ForEntitiesNear({0,0,0},1e6f,[&](void* e){auto w=PrivateOf(e);if(KraWeapon(w))KraState(w);});}
- for(int i=1;i<=32;++i){auto e=SfEdictOf(i);if(!e||!Alive(e))continue;void* w=nullptr;SfActiveClass(e,&w);if(KraWeapon(w))KraState(w);}
+ for(int i=1;i<=32;++i){auto e=SfPlayerAt(i);if(!e||!Alive(e))continue;void* w=nullptr;SfActiveClass(e,&w);if(KraWeapon(w))KraState(w);}
  for(size_t i=0;i<g_kraUsers.size();){auto& s=g_kraUsers[i];if(!KraOwns(s)){g_kraUsers.erase(g_kraUsers.begin()+i);continue;}
   auto w=(unsigned char*)s.weapon.priv;int cap=(std::max)(0,(int)KraProp(w,1508,3)),&sp=F<int>(w,0x168);sp=(std::max)(0,(std::min)(sp,cap));
   if(sp>=cap)s.charge=now+KraProp(w,1452,15);else if(now>=s.charge){++sp;s.charge=now+KraProp(w,1452,15);}

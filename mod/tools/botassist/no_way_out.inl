@@ -158,7 +158,7 @@ template <class Fn> static void NwPlayers(NwBoss& b, Fn fn)
     int most = (std::min)(32, *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS));
     for (int i = 1; i <= most; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (e && !*(int*)e && PrivateOf(e) && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && !(F<int>(Vars(e), EV_FLAGS) & FL_NOTARGET) && SfEnemy(e, b.edict))
             fn(e, i);
     }
@@ -677,7 +677,7 @@ static void NwHoldsFrame(float dt)
         std::vector<void*> in;
         for (int i = 1; i <= most; i++)
         {
-            void* e = SfEdictOf(i);
+            void* e = SfPlayerAt(i);
             if (!e || *(int*)e || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
                 continue;
             V3 lo = Vec((float*)(Vars(e) + EV_ABSMIN)), hi = Vec((float*)(Vars(e) + EV_ABSMAX));

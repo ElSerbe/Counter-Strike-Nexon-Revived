@@ -127,7 +127,7 @@ static int RoOthersHere() // people in the match this PC runs, without its own p
         int most = *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS);
         for (int i = 1; i <= most && i <= 32; i++)
         {
-            void* e = SfEdictOf(i);
+            void* e = SfPlayerAt(i);
             if (e && !*(int*)e && PrivateOf(e) && IsHuman(e))
                 people++;
         }

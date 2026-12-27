@@ -150,7 +150,7 @@ static void PhotonLauncherFrame()
 {
     if(!g_phPrimary)return;float now=Now();
     for(int i=1;i<=32;++i){
-        void* owner=SfEdictOf(i),*weapon=nullptr;
+        void* owner=SfPlayerAt(i),*weapon=nullptr;
         if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))weapon=SfOwnedWeapon(owner,PhWeapon);
         if(!PhWeapon(weapon)){g_ph[i]=PhPlayer();continue;}
         PhPlayer* state=PhState(weapon);if(!state)continue;PhPlayer& s=*state;

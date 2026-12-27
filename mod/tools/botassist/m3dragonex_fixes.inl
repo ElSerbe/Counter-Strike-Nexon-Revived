@@ -227,7 +227,7 @@ static void MdFrame()
 {
     if(!g_mdPrimary)return;
     for(int i=1;i<=32;++i){
-        void* owner=SfEdictOf(i);void* weapon=nullptr;
+        void* owner=SfPlayerAt(i);void* weapon=nullptr;
         if(owner && !*(int*)owner && PrivateOf(owner) && Alive(owner))SfActiveClass(owner,&weapon);
         if(!MdWeapon(weapon)){MdClear(g_md[i]);g_md[i]=MdPlayer();continue;}
         MdPlayer* state=MdState(weapon);if(!state)continue;MdPlayer& s=*state;

@@ -190,7 +190,7 @@ static float SafeGncBeforeDamage(void* victim,float damage)
 static void GncFrame()
 {
     if(!g_gncPrimary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* owner=SfEdictOf(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(GncTier(w)>=0)GncState(w);}
+    for(int i=1;i<=32;++i){void* owner=SfPlayerAt(i),*w=nullptr;if(owner&&!*(int*)owner&&PrivateOf(owner)&&Alive(owner))SfActiveClass(owner,&w);if(GncTier(w)>=0)GncState(w);}
     for(size_t i=0;i<g_gncUsers.size();){auto& s=g_gncUsers[i];
         if(!GncOwns(s.owner,s.weapon)){FvKillFx(s.marker);g_gncUsers.erase(g_gncUsers.begin()+i);continue;}
         bool active=GncActive(s);void* w=s.weapon.priv;float dt=(std::max)(0.f,now-s.last);s.last=now;
@@ -235,7 +235,7 @@ static void* GncAuthority()
     if(g_gnccPost.empty())return nullptr;
     auto local=*(CqcEntityFn*)(0x3a83a68+g_gnccDelta);auto p=local?local():nullptr;
     int index=p&&Readable(p,4)?F<int>(p,0):0;if(index<1||index>32)return nullptr;
-    void* owner=SfEdictOf(index),*w=nullptr;if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
+    void* owner=SfPlayerAt(index),*w=nullptr;if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
     SfActiveClass(owner,&w);return GncTier(w)>=0?w:nullptr;
 }
 static float GncMagazineFill(void* weapon);

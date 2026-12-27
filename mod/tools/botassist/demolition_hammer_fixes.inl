@@ -228,7 +228,7 @@ static void DhFrame()
 {
     if(!g_dhInstalled)return;
     for(int i=1;i<=32;++i){
-        void* e=SfEdictOf(i);if(!e || *(int*)e || !PrivateOf(e) || !Alive(e))continue;
+        void* e=SfPlayerAt(i);if(!e || *(int*)e || !PrivateOf(e) || !Alive(e))continue;
         void* weapon=SfOwnedWeapon(e,[](void* w){if(F<int>((unsigned char*)w,0xe4)!=29)return false;int i=DhIndex(w);return i==83||i==121;});
         if(!weapon)continue;
         bool active=CustomActiveItem((unsigned char*)PrivateOf(e))==weapon;

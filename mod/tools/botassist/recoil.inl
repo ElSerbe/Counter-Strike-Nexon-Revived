@@ -66,7 +66,7 @@ static void RcFrame()
     for (int i = 1; i < 65; i++)
     {
         RcPlayer& s = g_rcPlayers[i];
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         unsigned char* p = e && Alive(e) ? (unsigned char*)PrivateOf(e) : nullptr;
         unsigned char* w = p && Readable(p, 0x2170) ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
         if (!w || !Readable(w, 0x180))

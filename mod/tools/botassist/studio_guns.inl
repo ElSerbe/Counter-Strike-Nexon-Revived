@@ -868,7 +868,7 @@ static void SgRoundsFrame()
     int maxClients = *(int*)((DWORD)*g_pGlobals + SF_GV_MAXCLIENTS);
     for (int i = 1; i <= maxClients && i <= 32; i++)
     {
-        void* e = SfEdictOf(i);
+        void* e = SfPlayerAt(i);
         if (!e || *(int*)e != 0 || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
             continue;
         void* weapon = nullptr;

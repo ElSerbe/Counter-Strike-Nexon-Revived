@@ -168,6 +168,37 @@ static bool GameModule(DWORD addr)
     return !strstr(path, "\\windows\\") && !strstr(path, "libcef") && !strstr(path, "chrome_elf");
 }
 
+static bool OwnCode(DWORD addr)
+{
+    HMODULE m = nullptr, self = nullptr;
+    const DWORD how = GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT;
+    return GetModuleHandleExA(how, (LPCSTR)addr, &m) && GetModuleHandleExA(how, (LPCSTR)&OwnCode, &self) && m == self;
+}
+
+// What the registers point to: 4 words each, those of a module's data with its name (an object's first word tells its class).
+// It's what a dump was opened for, without the seconds that writing one takes
+static void CrashPointed(const CONTEXT* c)
+{
+    static char buf[2048];
+    const char* names[] = { "eax", "ebx", "ecx", "edx", "esi", "edi" };
+    const DWORD at[] = { c->Eax, c->Ebx, c->Ecx, c->Edx, c->Esi, c->Edi };
+    int n = 0;
+    for (int i = 0; i < 6 && n < (int)sizeof(buf) - 400; i++)
+    {
+        bool same = false; // (two registers with the same address: once)
+        for (int k = 0; k < i; k++)
+            same |= at[k] == at[i];
+        if (same || at[i] < 0x10000 || !Readable((void*)at[i], 16))
+            continue;
+        const DWORD* v = (const DWORD*)at[i];
+        char first[160];
+        CrashWhere(v[0], first, sizeof(first));
+        n += wnsprintfA(buf + n, sizeof(buf) - n, "  at %s: %s %08lX %08lX %08lX\r\n", names[i], first, v[1], v[2], v[3]);
+    }
+    if (n)
+        CrashWrite(buf);
+}
+
 // the registers and up to 16 return addresses (stack words that point into a module's code)
 static void CrashDescribe(const char* what, DWORD code, DWORD at, DWORD info, const CONTEXT* c, const DWORD* stackCopy = nullptr)
 {
@@ -276,8 +307,15 @@ static LONG CALLBACK GameExceptionWatch(EXCEPTION_POINTERS* ep)
     seen[slot] = at;
     DWORD info = ep->ExceptionRecord->NumberParameters >= 2 ? (DWORD)ep->ExceptionRecord->ExceptionInformation[1] : 0;
     CrashDescribe("exception (the game may still catch it)", code, at, info, ep->ContextRecord);
-    if (slot == 0)
+    CrashPointed(ep->ContextRecord);
+    // Not for botassist's own, which it catches: writing the dump stopped the game for 5 s on a slow PC, and that was the only
+    // thing its player could notice of a fault that had done nothing (#363). If one isn't caught, the crash writes its own.
+    static bool dumped = false;
+    if (!dumped && !OwnCode(at))
+    {
+        dumped = true;
         CrashDump(ep, "first");
+    }
     return EXCEPTION_CONTINUE_SEARCH;
 }
 

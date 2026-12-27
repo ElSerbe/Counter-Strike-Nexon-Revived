@@ -162,7 +162,7 @@ static void AsuPrecache(PrecacheFn model,PrecacheFn sound)
 static void AsuFrame()
 {
     if(!g_asuSecondary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);if(AsuWeapon(w))AsuState(w);}
+    for(int i=1;i<=32;++i){void* e=SfPlayerAt(i),*w=nullptr;if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);if(AsuWeapon(w))AsuState(w);}
     for(size_t i=0;i<g_asuUsers.size();){auto& s=g_asuUsers[i];if(!AsuOwns(s.owner,s.weapon)){g_asuUsers.erase(g_asuUsers.begin()+i);continue;}
         ((void(__fastcall*)(void*,void*,int))(0x10b96e80+g_mpDelta))(s.weapon.priv,nullptr,0);++i;
     }
@@ -186,7 +186,7 @@ static DWORD g_asucDelta=0;static WeaponFn g_asucPost=nullptr;
 static void* AsuAuthority()
 {
     auto get=*(CqcEntityFn*)(0x3a83a68+g_asucDelta);auto player=get?get():nullptr;int i=player&&Readable(player,4)?F<int>(player,0):0;
-    if(i<1||i>32)return nullptr;void* owner=SfEdictOf(i),*w=nullptr;if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
+    if(i<1||i>32)return nullptr;void* owner=SfPlayerAt(i),*w=nullptr;if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
     SfActiveClass(owner,&w);return AsuWeapon(w)?w:nullptr;
 }
 static void AsuSync(void* w)

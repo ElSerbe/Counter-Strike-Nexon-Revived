@@ -175,7 +175,7 @@ static void __fastcall PmSecondary(void* w,void* edx)
 static void PmFrame()
 {
     if(!g_pmSecondary)return;float now=Now();
-    for(int i=1;i<=32;++i){void* e=SfEdictOf(i),*w=nullptr;
+    for(int i=1;i<=32;++i){void* e=SfPlayerAt(i),*w=nullptr;
         if(e&&!*(int*)e&&PrivateOf(e)&&Alive(e))SfActiveClass(e,&w);
         if(PmWeapon(w))PmState(w);
     }
@@ -227,7 +227,7 @@ static void* PmAuthority()
 {
     auto local=*(CqcEntityFn*)(0x3a83a68+g_pmcDelta);
     auto player=local?local():nullptr;int index=player&&Readable(player,4)?F<int>(player,0):0;
-    if(index<1||index>32)return nullptr;void* owner=SfEdictOf(index),*server=nullptr;
+    if(index<1||index>32)return nullptr;void* owner=SfPlayerAt(index),*server=nullptr;
     if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return nullptr;
     SfActiveClass(owner,&server);return PmWeapon(server)?server:nullptr;
 }
@@ -252,7 +252,7 @@ static void __fastcall PmClientPost(void* weapon,void* edx)
     auto local=*(CqcEntityFn*)(0x3a83a68+g_pmcDelta);
     auto view=*(CqcEntityFn*)(0x3a83a6c+g_pmcDelta);
     auto player=local?local():nullptr;int index=player&&Readable(player,4)?F<int>(player,0):0;
-    if(index<1||index>32)return;void* owner=SfEdictOf(index),*server=nullptr;
+    if(index<1||index>32)return;void* owner=SfPlayerAt(index),*server=nullptr;
     if(!owner||*(int*)owner||!PrivateOf(owner)||!Alive(owner))return;
     SfActiveClass(owner,&server);if(!PmWeapon(server))return;
     int ammo=F<int>((unsigned char*)server,0x168);
