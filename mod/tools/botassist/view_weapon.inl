@@ -210,6 +210,20 @@ static void VwReadCamera(unsigned char* self)
     g_vwCameraAt = GetTickCount() | 1;
 }
 
+static void CfLightView(unsigned char* e, const unsigned char* h); // custom_effects.inl
+static void SafeVwLight(unsigned char* self)
+{
+    __try
+    {
+        unsigned char* e = *(unsigned char**)(self + 0x30);
+        if (e && e == ((unsigned char* (*)())VcC<void*>(VC_GET_VIEW_MODEL))())
+            CfLightView(e, *(const unsigned char**)(self + 0x44));
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+}
+
 static void SafeVw(unsigned char* self, bool bones)
 {
     __try
@@ -234,6 +248,7 @@ static void __fastcall HookedVwBones(unsigned char* self)
         SafeOeBones(self); // own_effects.inl
     if (Vc().gunCamera > 0)
         SafeVw(self, true);
+    SafeVwLight(self);
 }
 
 static void InstallViewWeaponCommands();

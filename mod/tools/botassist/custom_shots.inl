@@ -19,6 +19,7 @@ static bool g_cgOwnDamage = false; // a script's or a pet's own damage: it doesn
 struct CsShot
 {
     int type = CS_NONE;
+    std::string of; // the weapon it's of (its "id")
     float damage = 0, radius = 0, rate = 0.5f, spread = 0, kick = 0, range = 8192; // (as far as the game's own bullets)
     int ammo = 1, count = 1, pierce = 0;
     bool automatic = true;
@@ -183,6 +184,7 @@ static CsShotPtr CsRead(const Jv* j, const std::string& id, int depth)
     if (!j || j->t != Jv::OBJ)
         return nullptr;
     auto s = std::make_shared<CsShot>();
+    s->of = id;
     std::string type = j->str("type", "projectile");
     s->type = !_stricmp(type.c_str(), "projectile") ? CS_PROJECTILE : !_stricmp(type.c_str(), "beam") ? CS_BEAM
               : !_stricmp(type.c_str(), "flame") ? CS_FLAME : !_stricmp(type.c_str(), "burst") ? CS_PULSE : CS_NONE;

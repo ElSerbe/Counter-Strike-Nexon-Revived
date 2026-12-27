@@ -232,6 +232,40 @@ struct CfDrawn
     float part = 0;
 };
 static std::vector<CfDrawn> g_cfGauges; // of this PC's player, now
+struct CfLight { char part[64] = {}; bool on = false; };
+static CfLight g_cfLight; // the part of the model in hand that a gauge lights
+
+static void CfLit(const CfGauge& x, float part)
+{
+    if (x.lights.empty() || g_cfLight.on)
+        return;
+    strncpy_s(g_cfLight.part, x.lights.c_str(), _TRUNCATE);
+    g_cfLight.on = part >= x.from - 0.001f;
+}
+
+// a model in hand is about to be drawn (view_weapon.inl): its part, lit or not. The "body" of an entity holds which shape of each part
+// is seen, one digit a part (mstudiobodyparts_t: name 64, how many, what one of its is worth)
+static void CfLightView(unsigned char* e, const unsigned char* h)
+{
+    static const unsigned char* of = nullptr;
+    static int worth = 0, count = 0;
+    static char part[64] = {};
+    if (!g_cfLight.part[0] || !h)
+        return;
+    if (h != of || strcmp(part, g_cfLight.part))
+    {
+        of = h;
+        strcpy_s(part, g_cfLight.part);
+        worth = count = 0;
+        const unsigned char* p = h + *(const int*)(h + 0xd0);
+        for (int i = 0; i < *(const int*)(h + 0xcc) && i < 32; i++, p += 76)
+            if (!_stricmp((const char*)p, part))
+                count = *(const int*)(p + 64), worth = *(const int*)(p + 68);
+    }
+    int& body = *(int*)(e + 0x344); // curstate.body
+    if (count > 1 && worth > 0 && body >= 0)
+        body += ((g_cfLight.on ? 1 : 0) - body / worth % count) * worth;
+}
 
 static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out)
 {
@@ -252,6 +286,8 @@ static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out)
         if (const Jv* c = j.get("color"))
             for (size_t k = 0; c->t == Jv::ARR && k < 3 && k < c->a.size(); k++)
                 g.color[k] = (std::max)(0, (std::min)(255, (int)c->a[k].n));
+        g.lights = j.str("lights");
+        g.from = CsNum(j, "from", 1, 0, 1);
         if (g.of >= 0 && g.style >= 0 && out.size() < 6)
             out.push_back(g);
         else
@@ -262,6 +298,7 @@ static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out)
 static void CfOwnGauges(void* you)
 {
     g_cfGauges.clear();
+    g_cfLight = CfLight();
     int i = you && Alive(you) ? CwIndex(you) : 0, d = i ? g_cgPlayers[i].def : -1;
     if (i && g_cw[i].weapon && g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() && !g_cwDefs[g_cw[i].def].gauges.empty())
     {
@@ -277,6 +314,7 @@ static void CfOwnGauges(void* you)
                 o.part = (float)(g_cw[i].rounds < 0 ? k.special->rounds : g_cw[i].rounds) / k.special->maxRounds;
             else
                 continue;
+            CfLit(x, o.part);
             g_cfGauges.push_back(o);
         }
         return;
@@ -316,6 +354,7 @@ static void CfOwnGauges(void* you)
                     o.part = n == s.count.end() ? 0.0f : (float)(n->second % r.every) / (r.every - 1);
                     break;
                 }
+        CfLit(x, o.part);
         g_cfGauges.push_back(o);
     }
 }

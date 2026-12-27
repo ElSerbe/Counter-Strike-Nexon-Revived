@@ -182,7 +182,8 @@ static const DWORD VC_CALC_VIEW = 0x02afb1d0, VC_DRAW = 0x02a1d3a0, VC_DRAW_CROS
                    VC_PUNCH = 0x03e39558 /* what was added to the camera */, VC_V_ANGLES = 0x03e38cd8, VC_HUD_FOV = 0x03a83df0, VC_WIDTH = 0x03b60b54,
                    VC_HEIGHT = 0x03b60b58, VC_FILL_BLEND = 0x03a83ba4, VC_GET_VIEW_MODEL = 0x03a83a6c, VC_TRIAPI = 0x03a83ae4;
 static const DWORD VC_HW_SHAKE = 0x024b8b70, VC_HW_SPRITE = 0x02425cd0, VC_HW_CROSS_ANGLE = 0x05943874;
-static DWORD g_vcClient = 0, g_vcHw = 0; // loaded at - its base in the file
+static DWORD g_vcClient = 0, g_vcHw = 0; // loaded at - its base in the file (0 where Windows gives it the place it asks for)
+static bool g_vcHwKnown = false;
 template <typename T> static T& VcC(DWORD at) { return *(T*)(at + g_vcClient); }
 
 typedef void (*VcCalcViewFn)(float* ref);
@@ -292,8 +293,10 @@ static void VcAim(int& x, int& y)
     y = (int)floorf(-at[1] * VcC<int>(VC_HEIGHT) / 2 + 0.5f);
 }
 
+static void SxNewMenus(); // screen_texts.inl
 static int __fastcall HookedVcDraw(void* hud, void* edx, float time, int weapon)
 {
+    SxNewMenus();
     g_vcDrawn = false;
     void* held = *(void**)((char*)hud + 0x1c);
     VsPicture(held ? *(int*)((char*)held + 0x9c) : 0, Vc().close);
@@ -423,6 +426,7 @@ static void InstallViewOptions(HMODULE client)
     if (hw && !g_vcShake)
     {
         g_vcHw = VcDelta(hw);
+        g_vcHwKnown = true;
         InstallWheelKeys(g_vcHw);
         VcHook(VC_HW_SHAKE + g_vcHw, shake, sizeof(shake), 6, (void*)HookedVcShake, (void**)&g_vcShake);
         VcHook(VC_HW_SPRITE + g_vcHw, sprite, sizeof(sprite), 6, (void*)HookedVcSprite, (void**)&g_vcSprite);

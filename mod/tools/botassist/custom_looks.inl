@@ -67,6 +67,15 @@ struct ClPlayer
     int menu = 0, page = 0; // 1 /mods, 2 /looks, 3 the knives
 };
 static ClPlayer g_clPlayers[65];
+static void ClNewMatch() // (CgNewMatch, custom_guns.inl): only the times
+{
+    for (auto& p : g_clPlayers)
+    {
+        p.checkAt = p.knifeAt = 0;
+        for (auto& t : p.things)
+            t.shotAt = t.stuckAt = 0;
+    }
+}
 static std::map<std::string, ClPlayer> g_clSaved; // by name: choices of other sessions
 static bool g_clSavedRead = false;
 static std::vector<std::pair<void*, void*>> g_clHidden; // accessory, whoever wears it and doesn't see it

@@ -81,7 +81,7 @@ static void SafeVfData(void* data)
         float& fov = *(float*)((char*)data + VF_DATA_FOV);
         if (fov > 1 && fov < 179)
             fov = VfShown(VfWanted(fov, s), s);
-        if (g_vcHw)
+        if (g_vcHwKnown)
             VfWide(s);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)

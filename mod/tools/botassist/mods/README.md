@@ -256,7 +256,7 @@ In `"gun"`, `refill` gives a bullet back each so many seconds, with no reload (f
 - If both the `altShot` and the `special` have `rounds`, each spends its own.
 - `"aura"` in the weapon: a shot of type `burst` that hurts everyone within its `radius` every `rate` seconds while the weapon is in hand, with its `model` on the ground around the player.
 - `"gun"`: `speed` (the player's with it in hand; pistols and the M249), `drawTime` (seconds until its first shot), and for a grenade `killRecharge` (seconds less until the next with each kill).
-- `"gauges"`: up to six by the crosshair, seen by whoever hosts the match. `of`: `rounds`, `special`, `time` (what's left of `again`), `left` or `right` (how near a script's shot with `every` is), `bullets`, `next` (a grenade with `recharge`: how near the next one is, which is a number beside your grenades too) or, for a melee weapon, `power` and `special`. `style`: `bar`, `bar2` (a thin one under it), `arc`, `strokeLeft` or `strokeRight`.
+- `"gauges"`: up to six by the crosshair, seen by whoever hosts the match. `of`: `rounds`, `special`, `time` (what's left of `again`), `left` or `right` (how near a script's shot with `every` is), `bullets`, `next` (a grenade with `recharge`: how near the next one is, which is a number beside your grenades too) or, for a melee weapon, `power` and `special`. `style`: `bar`, `bar2` (a thin one under it), `arc`, `strokeLeft` or `strokeRight`. `lights`: a body part of the `viewModel` with two shapes, the second shown once the bar is at `from` (0 to 1) or more, for a weapon that looks charged.
 
 ```json
 "aura": { "type": "burst", "model": "models/ring.mdl", "radius": 200, "rate": 0.5, "damage": 5, "zombieDamage": 200 },
@@ -372,7 +372,7 @@ A gun's `"script"` is a list of rules: **when** something happens, if the condit
 | `push` | the victim goes back (a negative `amount` brings them closer) |
 | `heal`, `armor` | `amount`, up to `max`. `heal` also takes a `percent` of all your health, and `allies`: your side within so many units heals too |
 | `fire` | another `shot`, written as any other, for free |
-| `ammo` | `amount` bullets into the magazine |
+| `ammo` | `amount` bullets into the magazine, as many as fit |
 | `rounds` | `amount` more rounds of the `altShot`'s own, up to its `maxRounds` |
 | `speed` | your speed is `amount` for `seconds` |
 | `sound` | `file`: one or more sounds |

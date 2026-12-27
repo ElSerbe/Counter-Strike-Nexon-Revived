@@ -565,6 +565,14 @@ static void CpKnifeSpent(void* e, const CwDef& d, const CwAttack& a)
 // life in the zombie modes, again after "every" seconds in the scenarios. One for each player, whatever weapon gives it.
 struct CpShield { void* who = nullptr; float life = -1, at = 0, left = 0; };
 static CpShield g_cpShields[65];
+static void CpNewMatch() // (CgNewMatch)
+{
+    g_cpRains.clear();
+    for (auto& c : g_cp)
+        c = CpPlayer();
+    for (auto& s : g_cpShields)
+        s = CpShield();
+}
 
 // what of a hit gets through (weapon_balance.inl)
 static float CpShieldDamage(void* self, float damage)

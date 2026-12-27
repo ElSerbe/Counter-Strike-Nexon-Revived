@@ -163,6 +163,29 @@ static int __fastcall HookedSxDraw(unsigned char* hud, void* edx, float now)
     return r;
 }
 
+// The menus of the new characters' emotes are in the newer titles.txt (new_content.inl, NC_TABLES), and the engine reads that file as it starts,
+// before our archives are there: "#CSO_EmotionBF" was all one saw of the menu (#364). Read again, once, from the first picture of a match.
+// 0x024a1df0 reads it (cdecl), 0x03ec3c4c its texts: the old ones aren't freed, somebody may still be showing one.
+static const DWORD SX_HW_TITLES = 0x024a1df0, SX_HW_TEXTS = 0x03ec3c4c;
+static void SxNewMenus()
+{
+    static bool done = false;
+    if (done || !g_ncTables || !g_vcHwKnown)
+        return;
+    done = true;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x51, 0xa1 };
+    auto get = VcC<SxText*(__cdecl*)(const char*)>(SX_GET);
+    if (!get || get("CSO_EmotionBF") || !Readable((void*)(SX_HW_TITLES + g_vcHw), sizeof(code)) || memcmp((void*)(SX_HW_TITLES + g_vcHw), code, sizeof(code)))
+        return;
+    void*& texts = *(void**)(SX_HW_TEXTS + g_vcHw);
+    void* old = texts;
+    texts = nullptr;
+    ((void(__cdecl*)())(SX_HW_TITLES + g_vcHw))();
+    if (!texts)
+        texts = old;
+    Log("new content: the menus of the new characters' emotes: %s", get("CSO_EmotionBF") ? "read" : "not in the archive");
+}
+
 static void InstallScreenTexts() // (g_vcClient is set)
 {
     static const unsigned char message[] = { 0x55, 0x8b, 0xec, 0x56, 0xff, 0x75, 0x0c, 0xff, 0x75, 0x10, 0xe8 }, draw[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x14, 0x0f, 0x57 },

@@ -824,7 +824,8 @@ static float CgHeadTimes(int i, void* victim, float head)
     return CgAimed(e, &group) == victim && group == 1 ? head : 1;
 }
 
-static float CgRun(int i, int d, int event, void* victim, int clip, int button = -1)
+// away: the gun isn't in their hands any more (what it fired before is still hitting): nothing happens to the one that is
+static float CgRun(int i, int d, int event, void* victim, int clip, int button = -1, bool away = false)
 {
     float factor = 1, now = Now();
     if (event == CG_HIT)
@@ -855,6 +856,8 @@ static float CgRun(int i, int d, int event, void* victim, int clip, int button =
                 factor = a.to >= 0 && g_cgHitDamage > 0 ? a.to * CgHeadTimes(i, victim, a.head) / g_cgHitDamage : factor * (std::max)(0.0f, a.amount);
                 continue;
             }
+            if (away && (a.what == CGD_AMMO || a.what == CGD_ROUNDS || a.what == CGD_KICK || a.what == CGD_LINE || a.what == CGD_FIRE))
+                continue;
             if (g_cgLater.size() >= 256)
                 break;
             CgLater l;
@@ -885,6 +888,7 @@ static V3 CgAim(void* e)
     return Vec(tr.vecEndPos) - dir * 12.0f;
 }
 
+static int CgMagazineSize(const CgDef& g, unsigned char* w);
 static void CgBurn(const CgLater& l);
 static void CgBurnFor(void* owner, void* victim, float damage, float every, float seconds, bool bleed) // custom_shots.inl
 {
@@ -1080,7 +1084,8 @@ static void CgAct(void* e, const CgLater& l)
         if (w && CgDefOf(l.by, w) >= 0)
         {
             int& clip = *(int*)(w + WPN_CLIP);
-            clip = (std::max)(0, (std::min)(250, clip + (int)a.amount));
+            // (never past a full magazine: the K1A Deimos went over its 45, #364)
+            clip = (std::max)(0, (std::min)((std::max)(clip, CgMagazineSize(g_cgDefs[CgDefOf(l.by, w)], w)), clip + (int)a.amount));
             g_cgPlayers[l.by].clip = clip; // (not a shot)
         }
         break;
@@ -1113,7 +1118,7 @@ static void CgAct(void* e, const CgLater& l)
 }
 
 // each hit on a player or monster (weapon_balance.inl): whose custom gun fired it (its player's index, 0: nobody's)
-static int CgShooter(void* inflictor, void* attacker, void** edict, int* def)
+static int CgShooter(void* inflictor, void* attacker, void** edict, int* def, bool* away = nullptr)
 {
     if (!CgOn() || g_cgOwnDamage || g_sfSkillDamage || !attacker || (inflictor && inflictor != attacker) ||
         !Readable((unsigned char*)attacker + EV_CONTAINING_ENTITY, 4))
@@ -1126,6 +1131,19 @@ static int CgShooter(void* inflictor, void* attacker, void** edict, int* def)
         return 0;
     int i = CwIndex(e);
     *def = CgDefOf(i, ItemHandle(p + PLAYER_ACTIVE_ITEM));
+    if (away)
+        *away = false;
+    // What a gun has fired is that gun's until it's gone, whatever its owner takes meanwhile: the ship of a Blackwater did 11 times its damage
+    // with a Barrett M95 High Elf in hand, and 8 with a K1A Deimos (#364)
+    if (g_csNow && !g_csNow->of.empty() && (*def < 0 || g_csNow->of != g_cgDefs[*def].base.id))
+    {
+        *def = -1; // (a melee weapon's, a pet's: as its shot says)
+        for (size_t k = 0; k < g_cgDefs.size(); k++)
+            if (g_cgDefs[k].base.id == g_csNow->of)
+                *def = (int)k;
+        if (away)
+            *away = true;
+    }
     *edict = e;
     return *def >= 0 ? i : 0;
 }
@@ -1139,7 +1157,8 @@ static void* CgVictim(void* self)
 static float CgOnDamage(void* self, void* inflictor, void* attacker, float damage)
 {
     void* e = nullptr;
-    int d = -1, i = CgShooter(inflictor, attacker, &e, &d);
+    bool away = false;
+    int d = -1, i = CgShooter(inflictor, attacker, &e, &d, &away);
     void* victim = i ? CgVictim(self) : nullptr;
     if (!victim || victim == e || damage <= 0)
         return damage;
@@ -1151,7 +1170,7 @@ static float CgOnDamage(void* self, void* inflictor, void* attacker, float damag
     if (g_csNow && g_csNow->exact)
         own = zombie = 1;
     g_cgHitDamage = damage * own * zombie;
-    float times = CgRun(i, d, CG_HIT, victim, w ? *(int*)(w + WPN_CLIP) : 0);
+    float times = CgRun(i, d, CG_HIT, victim, w && !away ? *(int*)(w + WPN_CLIP) : 0, -1, away);
     g_cgHitDamage = 0;
     WtHit(i, d, victim, damage * own * zombie * times);
     return damage * own * zombie * times;
@@ -1268,12 +1287,14 @@ static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float d
 static void CgAfterDamage(void* self, void* inflictor, void* attacker, float before)
 {
     void* e = nullptr;
-    int d = -1, i = before > 0 ? CgShooter(inflictor, attacker, &e, &d) : 0;
+    bool away = false;
+    int d = -1, i = before > 0 ? CgShooter(inflictor, attacker, &e, &d, &away) : 0;
     void* victim = i ? CgVictim(self) : nullptr;
     if (victim && victim != e && F<float>(Vars(victim), EV_HEALTH) <= 0)
     {
-        CgRun(i, d, CG_KILL, victim, 0);
-        CpGrenadeKill(i, d); // (until 2026-12-23 with every hit: the braces were missing)
+        CgRun(i, d, CG_KILL, victim, 0, -1, away);
+        if (!away)
+            CpGrenadeKill(i, d); // (until 2026-12-23 with every hit: the braces were missing)
         g_wt[i].kills++;
     }
 }
@@ -1768,6 +1789,11 @@ static void CgPlayerFrame(void* e, int i)
     unsigned char* v = Vars(e);
     unsigned char* p = (unsigned char*)PrivateOf(e);
     unsigned char* w = Alive(e) && p && Readable(p, 0x2170) && !p[0x2166] ? ItemHandle(p + PLAYER_ACTIVE_ITEM) : nullptr;
+    if (w && CwEmoting(p))
+    {
+        s.def = -1, s.weapon = nullptr, s.flaming = -1;
+        return;
+    }
     int d = w && Readable(w, 0x180) ? CgDefOf(i, w) : -1;
     if (s.def >= 0 && s.def != d && w && w == s.weapon) // the choice changed with the gun in hand: the game's models back
     {
@@ -1899,6 +1925,21 @@ static void CgScriptsFrame()
 
 #include "custom_guns_client.inl" // what this PC's client shows of them by itself
 
+static void CpNewMatch(); // custom_powers.inl
+static void ClNewMatch(); // custom_looks.inl
+// Another match: the clock is at 0 again. On the same map nothing else says so (the mods aren't read again), and what waited for a time of the
+// last match, "its next shot at 640 s", went on waiting: the weapons used in it didn't fire in the next one, or only their left button (#364)
+static void CgNewMatch()
+{
+    g_cgTags.clear();
+    g_cgLater.clear();
+    g_cgFires.clear();
+    for (auto& p : g_cgPlayers)
+        p = CgPlayer();
+    CpNewMatch();
+    ClNewMatch();
+}
+
 static void CgFrame()
 {
     g_cgHold = 0;
@@ -1907,6 +1948,10 @@ static void CgFrame()
     g_cgHudNames.clear();
     if (!CwMapIsCurrent())
         return;
+    static float last = 0;
+    if (Now() < last)
+        CgNewMatch();
+    last = Now();
     CgHookSound();
     CgHookButtons();
     CgHookScope();

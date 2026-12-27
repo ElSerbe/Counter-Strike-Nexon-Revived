@@ -231,6 +231,8 @@ struct CfGauge // by the crosshair (custom_effects.inl)
     // the magazine, a knife's power, the next grenade
     int of = 0, style = 0;
     int color[3] = { 255, 214, 60 };
+    std::string lights; // from `from` (0 to 1) on, the second shape of this part of the model in hand: how Nexon's look when they're charged
+    float from = 1;
 };
 // The soldiers' poses are named after the way of holding a weapon ("ref_aim_mp5"). Each of the game's weapons writes its own
 // here when it's drawn (0x11524130): one that only looks like another gun keeps the carrier's
@@ -934,6 +936,14 @@ struct CwPlayer
 };
 static CwPlayer g_cw[65];
 
+// An emote is playing (bot_emotes.inl): the hands on the screen are the emote's, and it's drawn again when it ends. Ours was put there at once,
+// moved as the emote's hands should have, and nobody could make one with an Eclipse Shifter, a Death Cue or a Viper Fang in hand (#364)
+static const int CW_PL_EMOTING = 0x2f74;
+static bool CwEmoting(unsigned char* p)
+{
+    return Readable(p + CW_PL_EMOTING, 1) && p[CW_PL_EMOTING];
+}
+
 static int CwIndex(void* e)
 {
     int i = g_IndexOfEdict ? g_IndexOfEdict(e) : 0;
@@ -1121,7 +1131,7 @@ static void CwCut(void* e, const CwDef& d, const CwAttack& a, float damage)
                 SfKnock(hit, eye, a.push, 0);
             DWORD code = CwTakeDamage(PrivateOf(hit), v, damage);
             g_cwHitgroup = -1;
-            if (SfActor(hit))
+            if (SfActor(hit) && SfEnemy(hit, e)) // (a cut at a friend made it stronger too)
                 CpKnifeHit(e, d, a);
             CwSound(e, a.hit);
             static int reports = 0;
@@ -1184,6 +1194,11 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         !g_cwDefs[s.def].ready)
     {
         s = CwPlayer(); // dead, a zombie, or the weapon is gone: the mode gives it again
+        return;
+    }
+    if (CwEmoting(p))
+    {
+        s.weapon = nullptr, s.pending = nullptr, s.hits = 0;
         return;
     }
     CwDef& d = g_cwDefs[s.def];
@@ -1332,8 +1347,10 @@ static void CwFrame()
     if (!g_pGlobals || !*g_pGlobals)
         return;
     static std::string lastMap;
-    bool current = CwMapIsCurrent();
-    if (!current || lastMap != g_cwMap)
+    static float last = 0;
+    bool current = CwMapIsCurrent(), again = Now() < last; // again: another match on the same map (CgNewMatch, custom_guns.inl)
+    last = Now();
+    if (!current || lastMap != g_cwMap || again)
     {
         lastMap = current ? g_cwMap : "";
         for (auto& s : g_cw)
