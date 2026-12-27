@@ -2,7 +2,7 @@
 // GameUI's item "go to the make page" handler (0x104546d0, ret 8, in a vtable at 0x109222b0) takes the item's ClassName
 // and runs "move_to_make_page_WeaponAssem" (FabPlanItem, FabEnduranceItem) or "..._FabExtra<n>" (FabExtraItem). This client's
 // ItemFarm has no Crafting / Material Assembly tab any more, so for those three classes it now opens CSNZ_Server's Craft
-// page (web/craft, manager/crafting.cpp) instead. Holding Shift, or the server not answering, does what the game did.
+// page (web/craft, manager/crafting.cpp) instead (the points vouchers are of the first class: they're used, #372). Holding Shift, or the server not answering, does what the game did.
 static const DWORD GAMEUI_MAKEPAGE = 0x104546d0;              // 55 8b ec 6a ff  push ebp / mov ebp,esp / push -1
 static const DWORD GAMEUI_MAKEPAGE_NEXT = 0x104546d5;         // after those three instructions
 static DWORD g_makePageNext, g_makePageOpened;
@@ -18,8 +18,25 @@ static bool OpenCraftPage(const char* from)
     return panel != nullptr;
 }
 
-static int __stdcall OnMakePage(const char* className)
+// a click takes no more than one: the answer (and the item's new count) needs a moment
+static bool UsePointsVoucher(int item)
 {
+    static DWORD last = 0;
+    if ((int)(GetTickCount() - last) < 500 && last)
+        return true;
+    char body[40];
+    sprintf_s(body, "{\"item\":%d}", item);
+    std::string reply;
+    bool used = HttpPost(L"/api/usevoucher", body, &reply) && reply.find("true") != std::string::npos;
+    last = GetTickCount() | 1;
+    Log("inventory: points voucher %d %s", item, used ? "used" : "not used");
+    return used;
+}
+
+static int __stdcall OnMakePage(int item, const char* className)
+{
+    if (item >= 5224 && item <= 5227 && UsePointsVoucher(item)) // SKULL, BALROG, JANUS and Maverick points (#372)
+        return 1;
     if (!className || !Readable(className, 4))
         return 0;
     if (strcmp(className, "FabPlanItem") && strcmp(className, "FabEnduranceItem") && strcmp(className, "FabExtraItem"))
@@ -34,6 +51,7 @@ static __declspec(naked) void MakePageStub()
     __asm {
         pushad
         push dword ptr [esp + 32 + 8] // the class name (2nd argument, above pushad's 32 bytes and the return address)
+        push dword ptr [esp + 36 + 4] // the item's number (1st)
         call OnMakePage
         mov g_makePageOpened, eax
         popad

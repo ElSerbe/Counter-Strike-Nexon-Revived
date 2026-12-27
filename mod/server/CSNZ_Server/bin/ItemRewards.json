@@ -989,6 +989,40 @@
 			8000
 		]
 	},
+	// SKULL, BALROG, JANUS and Maverick Points Vouchers: "Exchange to 1000 points if you click [Use]". The item table gives them no
+	// reward number (they're of the crafting's class): UseItem takes the item's own (#372)
+	"5224": {
+		"Title": "FabPartSkull_Reward_TITLE",
+		"Description": "FabPartSkull_Reward_MSG",
+		"Localized": true,
+		"Points": [
+			1000
+		]
+	},
+	"5225": {
+		"Title": "FabPartBarlog_Reward_TITLE",
+		"Description": "FabPartBarlog_Reward_MSG",
+		"Localized": true,
+		"Points": [
+			1000
+		]
+	},
+	"5226": {
+		"Title": "FabPartJanus_Reward_TITLE",
+		"Description": "FabPartJanus_Reward_MSG",
+		"Localized": true,
+		"Points": [
+			1000
+		]
+	},
+	"5227": {
+		"Title": "FabPartCraft_Reward_TITLE",
+		"Description": "FabPartCraft_Reward_MSG",
+		"Localized": true,
+		"Points": [
+			1000
+		]
+	},
 	"1030": {
 		"Title": "PntCoupon_TITLE",
 		"Description": "PntCoupon_MSG",
