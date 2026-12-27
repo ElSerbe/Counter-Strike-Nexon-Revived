@@ -1610,6 +1610,17 @@
 "Get ready:"	""
 
 // ---- names and descriptions
+"Big Battle: Dust II"	""
+"Everybody in the room against as many soldiers: up to 32 against 32. Whoever falls is back in a few seconds. Three rounds: bring their bar down before the time is over."	""
+"Big Battle: Dust"	""
+"Big Battle: Aztec"	""
+"Big Battle: Inferno"	""
+"Big Battle: Cobble"	""
+"Big Battle: Piranesi"	""
+"Big Battle: Survivor"	""
+"Big Battle: Vertigo"	""
+"Big Battle: Airstrip"	""
+"Big Battle: Estate"	""
 "PassItem"	""
 "Item"	""
 "Asian Bowmans"	""
