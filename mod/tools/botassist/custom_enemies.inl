@@ -613,6 +613,8 @@ static void CeAfter(void* monster, int def)
         Log("custom enemies: a '%s' is born, health %.0f", d.id.c_str(), F<float>(v, EV_HEALTH));
 }
 
+static void BbBorn(unsigned char* row); // modes/big_battle.inl
+static void BbCameOut(int monster);
 static int __fastcall HookedMonsterBorn(void* mgr, void*, int side, int id, unsigned char* row, int spawn, float* origin, float* angles, int c, int more)
 {
     int def = -1;
@@ -626,7 +628,9 @@ static int __fastcall HookedMonsterBorn(void* mgr, void*, int side, int id, unsi
         def = -1;
         used = row;
     }
+    BbBorn(used);
     int monster = g_ceBorn(mgr, nullptr, side, id, used, spawn, origin, angles, c, more);
+    BbCameOut(monster);
     __try
     {
         if (monster && (def >= 0 || !g_ceTouched.empty() || !g_ceLive.empty()))

@@ -200,7 +200,15 @@ left gets none (the game asks first). If their game closes, everybody else goes 
 normal number; the owner raises it in the room's settings, or with `/changemaxplayers 28`. Past the normal number (10 in Zombie
 Scenario, 4 in Zombie Disaster Zone...) nobody gets EXP, medals or any other reward, and the room says so to everybody who comes in:
 the mode wasn't made for it. Monsters take no places, so the scenario modes are the ones for many people together against the game.
-The host needs a good upload for that many. Fewer than 32: Human Scenario 31, Zombie Hide and Seek 22, Partner 16, Zombie Shelter 15, Scenario TX 4.
+
+**Big Battle: 32 against 32.** The engine can't hold more than 32 players, but the soldiers of Human Scenario aren't players. In
+that mode's map list, the maps called "Big Battle" (Dust II, Dust, Aztec, Inferno, Cobble, Piranesi, Survivor, Vertigo, Airstrip
+and Estate) put the whole room on one side against as many soldiers as people play, from 8 to 40 at once. They come by every way
+of the map in three rounds, each harder, the last one with a boss, and get stronger or weaker as the battle goes. Whoever falls is
+back in a few seconds. AI players fill the places you want, and these maps are made for 32: they give Human Scenario's rewards.
+(The tables: `mod/tools/gen_big_battle.py`.)
+
+The host needs a good upload for that many. Fewer than 32: Zombie Hide and Seek 22, Partner 16, Zombie Shelter 15, Scenario TX 4.
 
 To play another of your characters, or make a new one, without closing the game: VIP button > Characters, or
 `/character <name>` in the lobby chat (not while you are in a room).

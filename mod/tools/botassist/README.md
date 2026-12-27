@@ -1877,6 +1877,24 @@ GameUI reads resource/clan/ClanAchieve.csv with its own CSV reader. Files of bot
 instead of the game's through the same file system hook as the model aliases (by their full path): the window shows
 the offline targets of CSNZ_Server's Family achievements (tools/gen_family_achievements.py).
 
+## Big Battle: up to 32 people against as many soldiers
+
+modes/big_battle.inl, tables botassist/battles/zbs_*.csv (made by mod/tools/gen_big_battle.py from the maps and their meshes, packed by the
+launcher as maps/zbs_<kind>_<map>.cso), rooms in Data/BattleMaps.json (map ids 450-499, Human Scenario only). The engine holds 32 players; the
+soldiers of Human Scenario are monsters and take no places.
+
+- How strong they are goes by itself: every 10 s, how long the soldiers who fell had held from the first hit on (2.5 s wanted) sets the health
+  of the next ones, and how many players fell (one per player every 75 s wanted) their damage. "big battle: in 10 s ..." in botassist.log.
+- A soldier looks for targets one player number per turn, 20 turns a second and half of them for other things: with 32, up to 3 s to see who is
+  in front, and it fell without a shot. It looks at max players / 8 of them a turn now, in the mode's own maps too.
+- One who hasn't moved for 0.8 s goes through its own side for a moment (the engine asks the game whether two things collide), or whoever
+  stands and shoots in a corridor stops all those behind.
+- Soldiers don't crouch: only maps that can be walked standing up.
+- The AI players take posts among the places the soldiers go for. The players' base is a buy zone, with or without one in the map.
+- Doors and what breaks with a shot are away. The mode takes the map's path_tracks for its helicopters and removes them: a func_tracktrain on them
+  (de_survivor's) hung the game, so trains take no step in this mode and aren't seen.
+- Soldiers take turns at shooting and going on, or they all stay where they first saw somebody.
+
 ## Human Scenario: the soldiers shoot the bots; "Hunt freely" goes looking
 
 The soldiers' AI (CHumanImprov) takes a player as its target only if vtable slot 0x11c (0x11351010) says yes: the

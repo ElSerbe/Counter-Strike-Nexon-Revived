@@ -1576,7 +1576,7 @@ namespace CsnzLauncher
     {
         static readonly HashSet<string> ProtectedBinDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "BlackCipher", "botassist_mods", "botassist_nav", "botassist_tables",
+            "BlackCipher", "botassist_battles", "botassist_mods", "botassist_nav", "botassist_tables",
             "DawnCache", "GPUCache", "Resources", "SAVE", "cstrike", "valve"
         };
 

@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 26; // raised when what Pack writes changes
+        const int PackVersion = 27; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -68,6 +68,16 @@ namespace CsnzLauncher
                 .Where(f => File.Exists(f.Value)).ToDictionary(f => f.Key, f => f.Value);
         }
 
+        // Big Battle's tables (mod\tools\gen_big_battle.py), as the game wants them: maps/zbs_<kind>_<map>.cso
+        static List<Item> Battles(string game)
+        {
+            var from = Path.Combine(game, "Bin", "botassist_battles");
+            if (!Directory.Exists(from))
+                return new List<Item>();
+            return Directory.GetFiles(from, "zbs_*.csv").OrderBy(f => f, StringComparer.OrdinalIgnoreCase)
+                .Select(f => new Item { Name = "maps/" + Path.GetFileNameWithoutExtension(f).ToLowerInvariant() + ".cso", Bytes = Scenario.Pack(Scenario.Read(f)) }).ToList();
+        }
+
         static void PackAll(string game, Logger log)
         {
             try
@@ -87,6 +97,10 @@ namespace CsnzLauncher
                 stamp.Append(last.Exists ? last.Length : 0).Append('\n');
                 foreach (var f in OwnFiles(game))
                     stamp.Append(f.Key).Append('|').Append(new FileInfo(f.Value).Length).Append('\n');
+                var battles = Battles(game);
+                using (var sum = System.Security.Cryptography.SHA256.Create())
+                    foreach (var f in battles)
+                        stamp.Append(f.Name).Append('|').Append(BitConverter.ToString(sum.ComputeHash(f.Bytes), 0, 8)).Append('\n');
                 foreach (var c in Choices(game).OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)) // (how the player gets the paints)
                     stamp.Append(c.Key).Append('=').Append(c.Value).Append('\n');
                 foreach (var m in mods)
@@ -118,6 +132,9 @@ namespace CsnzLauncher
                 foreach (var f in OwnFiles(game))
                     if (!items.ContainsKey(f.Key))
                         items[f.Key] = new Item { Name = f.Key, Source = f.Value };
+                foreach (var f in battles)
+                    if (!items.ContainsKey(f.Name)) // (a mod's map of that name has its own)
+                        items[f.Name] = f;
                 if (items.Count > 0)
                     Write(NarFile(game), items.Values.OrderBy(i => i.Name, StringComparer.Ordinal).ToList());
                 else

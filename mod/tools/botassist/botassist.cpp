@@ -3447,6 +3447,8 @@ static void OrderTeamCheck(void* bot, BotState& st)
     if (reports++ < 40)
         Log("order: '%s' changed team: its order ends", String(F<int>(Vars(bot), EV_NETNAME)));
 }
+static bool BbHunts();         // modes/big_battle.inl
+static bool BbGoal(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, bool& wantMove);
 static bool HdJoker(void* e);  // modes/hidden.inl
 static bool HdOwns(void* bot); // modes/hidden.inl
 static void HiddenWatch();     // modes/hidden.inl
@@ -3620,6 +3622,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         if (g_hazards.size() > 64)
             g_hazards.erase(g_hazards.begin());
     }
+    if (!st.ordered && st.order != ORDER_INDEPENDENT && BbHunts())
+        st.order = ORDER_INDEPENDENT;
     bool escaping = now < st.escapeUntil;
     bool blast = BlastAway(bot, st, pos, goal, arrive, wantMove); // a charge about to go off here
     if (blast)
@@ -3641,6 +3645,8 @@ static void Drive(void* bot, BotState& st, Command& cmd, float dt)
         ; // Zombie Shelter: the mode's own tasks (gathering, warehouse, repairs...)
     else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && ZfGoal(bot, st, pos, goal, arrive, wantMove))
         ; // Zombie Files: a weapon box to fetch (modes/zombie_files.inl)
+    else if ((!st.ordered || st.order == ORDER_INDEPENDENT) && BbGoal(bot, st, pos, goal, arrive, wantMove))
+        ; // Big Battle: its post in the front line (modes/big_battle.inl)
     else
     switch (st.order)
     {
@@ -4336,6 +4342,7 @@ static void MaFriendlyFire(void* bot, unsigned short& buttons); // Metal Arena: 
 static bool MaAim(void* bot, float& yaw, float& pitch);
 static void AotPatchAppearances(DWORD delta); // modes/attack_on_titan.inl
 static void InstallCustomEnemies(DWORD delta); // custom_enemies.inl
+static void InstallBigBattle(); // modes/big_battle.inl
 static void InstallNewCharactersServer(); // new_characters.inl
 static void InstallModCharactersServer(); // mod_characters.inl
 static void InstallFemaleZombieServer();  // female_zombie.inl
@@ -6918,6 +6925,7 @@ static void HookBotManager(DWORD delta)
     InstallSpawnRoom(delta); // spawn_room.inl
     AotPatchAppearances(delta);
     InstallCustomEnemies(delta); // (after it: the table is copied)
+    InstallBigBattle(); // modes/big_battle.inl
     InstallNewCharactersServer(); // new_characters.inl
     InstallModCharactersServer(); // mod_characters.inl
     InstallFemaleZombieServer();  // female_zombie.inl
@@ -7658,6 +7666,7 @@ static V3 ApMoved(const std::string& model, bool back); // accessory_places.inl
 static int CeSequence(void* studio, const char* label, int seq);
 #include "modes/attack_on_titan.inl"
 #include "custom_enemies.inl" // the enemies of the mods, for the scenario modes
+#include "modes/big_battle.inl" // Human Scenario (17) on a classic map: 32 people against as many soldiers
 #include "no_way_out.inl"     // Adamant, of Nexon's last scenario maps
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "dice.inl" // the room options for the dice and the events of the room
@@ -8058,6 +8067,7 @@ static void HookedStartFrame()
         SafeMiFrame();  // mod_items.inl: what the players have on in their inventory
         NchModels();    // new_characters.inl: the models of Nexon's last characters
         SafeCeFrame();  // custom_enemies.inl: what the enemies of the mods fire, and how they end
+        SafeBigBattleFrame(); // modes/big_battle.inl: as many soldiers as people
         SafeNwFrame();  // no_way_out.inl: Adamant's attacks, the silos
         SafeClFrame();  // custom_looks.inl: the characters, accessories and pets of the mods
         SafeMpFrame();  // mod_paints.inl: the mods' paints that change the model

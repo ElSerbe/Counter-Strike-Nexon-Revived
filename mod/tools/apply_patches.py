@@ -53,6 +53,11 @@ EXTRA_FILES = [
     (MOD / "tools" / "botassist" / "tables" / "maps" / "ZBS_ENC_zsrift_splinter_dedi.json",
      "botassist_tables/maps/ZBS_ENC_zsrift_splinter_dedi.json", True),
 ]
+# Big Battle's tables (gen_big_battle.py); the launcher packs them for the game
+EXTRA_FILES += [
+    (f, "botassist_battles/" + f.name, True)
+    for f in sorted((MOD / "tools" / "botassist" / "battles").glob("zbs_*.csv"))
+]
 # Item Battle's item boxes on the maps the game has no table for (gen_item_battle.py)
 EXTRA_FILES += [
     (f, "botassist_tables/maps/" + f.name, True)
