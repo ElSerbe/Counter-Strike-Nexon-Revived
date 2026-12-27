@@ -9679,6 +9679,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "crawl_ways.inl" // narrow holes and ducts: each by their right, or in turns
 #include "modes/scenario_blast.inl" // the co-op bots get away from a charge about to go off (#355)
 
+#include "heavy_crouch.inl" // the knife out where a heavy gun doesn't let a crouched body walk
 static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd, float side, float up,
                                 unsigned short buttons, unsigned char impulse, unsigned char msec)
 {
@@ -10182,6 +10183,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { StillHelp(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
         __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { HeavyCrouch(fakeclient, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)
         __try { AiRecordBot(fakeclient, *dbg, buttons); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     g_perfMoveSec += PerfNow() - perfStart;
