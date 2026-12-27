@@ -274,7 +274,7 @@ struct CwDef
     std::vector<std::string> extraModels; // "models": what the code asks for by name (pulse_looks.inl)
     float barrier = 0, barrierBelow = 50, barrierEvery = 0; // custom_powers.inl
     int powerHits = 0, powerStages = 1;
-    float powerSeconds = 4, powerDamage = 1;
+    float powerSeconds = 4, powerDamage = 1, powerAir = 0;
     std::vector<CfGauge> gauges;
     std::vector<float> seqTime; // seconds of each view model sequence
     std::vector<bool> seqLoop;
@@ -391,7 +391,7 @@ static void CfReadGauges(const Jv* list, std::vector<CfGauge>& out); // custom_e
 static void CpKnifeRead(const Jv& w, CwDef& d);
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check);
 static float CpKnifePower(void* e, const CwDef& d);
-static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a);
+static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a, float counts = 1);
 static void CpKnifeSpent(void* e, const CwDef& d, const CwAttack& a);
 static void CpKnifeEffect(void* e, const CwDef& d, const CwAttack& a);
 static float CpKnifeAngle(void* e, const CwDef& d, const CwAttack& a);
@@ -931,7 +931,8 @@ struct CwPlayer
     float hitAt[4] = {};         // when they come
     int hits = 0;
     float hitDamage = 0;
-    int buttons = -1, rounds = -1, power = 0; // custom_powers.inl
+    int buttons = -1, rounds = -1; // custom_powers.inl
+    float power = 0;
     float roundAt = 0, nextSpecial = 0, powerAt = 0;
 };
 static CwPlayer g_cw[65];
@@ -1131,8 +1132,7 @@ static void CwCut(void* e, const CwDef& d, const CwAttack& a, float damage)
                 SfKnock(hit, eye, a.push, 0);
             DWORD code = CwTakeDamage(PrivateOf(hit), v, damage);
             g_cwHitgroup = -1;
-            if (SfActor(hit) && SfEnemy(hit, e)) // (a cut at a friend made it stronger too)
-                CpKnifeHit(e, d, a);
+            CpKnifeHit(e, d, a, SfActor(hit) && SfEnemy(hit, e) ? 1 : d.powerAir); // (a cut at a friend counted as a hit)
             CwSound(e, a.hit);
             static int reports = 0;
             if (reports++ < 40 || code)
@@ -1144,6 +1144,7 @@ static void CwCut(void* e, const CwDef& d, const CwAttack& a, float damage)
         if (!hit || F<float>(Vars(hit), EV_TAKEDAMAGE) == 0.0f)
             hitWall = true;
     }
+    CpKnifeHit(e, d, a, d.powerAir);
     CwSound(e, hitWall && !a.hitWall.empty() ? a.hitWall : a.miss);
 }
 

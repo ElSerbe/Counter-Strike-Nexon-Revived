@@ -295,7 +295,7 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 
 `"speed"`, `"drawTime"` and `"reloadTime"` in `"gun"` also work on the game's special weapons.
 
-**Knives** can have a `"special"` too, with the reload key and its own `rounds`, and a `"power"` that grows with the hits of the left button and is spent by the right one: `{ "hits": 5, "stages": 2, "seconds": 4, "damage": 1.25 }` is 25 % more damage each five hits, twice, and a stage less after 4 seconds without hitting.
+**Knives** can have a `"special"` too, with the reload key and its own `rounds`, and a `"power"` that grows with the hits of the left button and is spent by the right one: `{ "hits": 5, "stages": 2, "seconds": 4, "damage": 1.25 }` is 25 % more damage each five hits, twice, and a stage less after 4 seconds without hitting. `"air": 0.5` makes a cut that reaches nobody count too, as half a hit. Held down, the reload key fires the `"special"` again as soon as its `rate` and its `rounds` allow; `"automatic": false` makes it one a press.
 
 **Grenades**: with `"carrier": "hegrenade"`, the throw is the game's and `"shot"` (a `projectile`) is what flies. Its `speed` and `lift` aren't used, since the arm throws it. A cluster grenade:
 

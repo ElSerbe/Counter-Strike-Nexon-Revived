@@ -485,6 +485,7 @@ static void CpKnifeRead(const Jv& w, CwDef& d)
     d.powerStages = (int)CsNum(*j, "stages", 2, 1, 10);
     d.powerSeconds = CsNum(*j, "seconds", 4, 0.5f, 60);
     d.powerDamage = CsNum(*j, "damage", 1.25f, 1, 5);
+    d.powerAir = CsNum(*j, "air", 0, 0, 1);
 }
 
 static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool check)
@@ -512,7 +513,7 @@ static void CpKnifePrecache(CwDef& d, PrecacheFn model, PrecacheFn sound, bool c
 
 static int CpKnifeStage(const CwDef& d, const CwPlayer& s)
 {
-    return d.powerHits > 0 && s.power > 0 ? (std::min)(d.powerStages, s.power / d.powerHits) : 0;
+    return d.powerHits > 0 && s.power > 0 ? (std::min)(d.powerStages, (int)(s.power / d.powerHits + 0.001f)) : 0;
 }
 
 // each cut: its light, as wide as its power ("effects": one for each stage), and how wide it reaches
@@ -538,15 +539,16 @@ static float CpKnifePower(void* e, const CwDef& d)
     return i ? 1 + CpKnifeStage(d, g_cw[i]) * (d.powerDamage - 1) : 1.0f;
 }
 
-// a cut of the left button reached somebody: stronger
-static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a)
+// a cut of the left button reached somebody: stronger. One at the air counts as "air" of a hit (#364: on the Korean server the
+// Viper Fang gets to its first stage with 8 cuts at nothing, and to the second with 7 more)
+static void CpKnifeHit(void* e, const CwDef& d, const CwAttack& a, float counts)
 {
     int i = CwIndex(e);
-    if (!i || d.powerHits <= 0 || &a == &d.secondary)
+    if (!i || d.powerHits <= 0 || counts <= 0 || &a == &d.secondary)
         return;
     CwPlayer& s = g_cw[i];
     int before = CpKnifeStage(d, s);
-    s.power = (std::min)(s.power + 1, d.powerHits * d.powerStages);
+    s.power = (std::min)(s.power + counts, (float)(d.powerHits * d.powerStages));
     s.powerAt = Now() + d.powerSeconds;
     if (CpKnifeStage(d, s) > before)
         ShPrint(e, (d.name + ": power " + std::to_string(before + 1)).c_str());
@@ -618,7 +620,7 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
     CpBarrier(e, d, now);
     if (s.power > 0 && (now >= s.powerAt || s.powerAt > now + 120)) // a while without hitting: a stage less
     {
-        s.power = (std::max)(0, s.power - d.powerHits);
+        s.power = (std::max)(0.0f, s.power - d.powerHits);
         s.powerAt = now + d.powerSeconds;
     }
     CsShotPtr shot = d.special;
@@ -636,7 +638,8 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
                 s.rounds++, s.roundAt = 0;
         }
     }
-    if (!(pressed & CG_IN_RELOAD) || now < s.nextAttack || now < s.nextSpecial || F<float>(Vars(e), EV_MAXSPEED) <= 1.0f)
+    // (held, one after another, unless the mod says "automatic": false; that it has no ammunition is said once a press)
+    if (!((shot->automatic && !(shot->rounds && s.rounds < shot->cost) ? buttons : pressed) & CG_IN_RELOAD) || now < s.nextAttack || now < s.nextSpecial || F<float>(Vars(e), EV_MAXSPEED) <= 1.0f)
         return false;
     if (shot->rounds && s.rounds < shot->cost)
     {

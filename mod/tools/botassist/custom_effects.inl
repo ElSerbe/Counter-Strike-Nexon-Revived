@@ -309,7 +309,7 @@ static void CfOwnGauges(void* you)
             o.style = x.style;
             memcpy(o.color, x.color, sizeof(o.color));
             if (x.of == 6 && k.powerHits > 0)
-                o.part = (float)g_cw[i].power / (std::max)(1, k.powerHits * k.powerStages);
+                o.part = g_cw[i].power / (std::max)(1, k.powerHits * k.powerStages);
             else if (x.of <= 1 && k.special && k.special->maxRounds > 0)
                 o.part = (float)(g_cw[i].rounds < 0 ? k.special->rounds : g_cw[i].rounds) / k.special->maxRounds;
             else
