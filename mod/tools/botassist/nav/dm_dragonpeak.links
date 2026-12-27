@@ -1,0 +1,5 @@
+; dm_dragonpeak: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+; added: ways up the mesh lacked, found on the map's floor
+point 1856.0 -224.0 192.0
+point 1888.0 -240.0 192.0
+link 0 1 walk

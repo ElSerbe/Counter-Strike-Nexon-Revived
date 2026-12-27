@@ -1,0 +1,31 @@
+; dm_outletstore: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point -695.3 304.9 1144.0
+point -768.8 214.6 1160.0
+point 306.9 -388.4 1120.0
+point 242.2 -488.2 1104.0
+link 0 1 jump
+link 2 3 jump
+; added: ways up the mesh lacked, found on the map's floor
+point 1424.0 -848.0 1088.0
+point 1424.0 -864.0 1088.0
+point 1408.0 -864.0 1088.0
+point 1392.0 -880.0 1088.0
+point 464.0 -864.0 992.0
+point 480.0 -880.0 992.0
+point 496.0 -896.0 992.0
+point 512.0 -912.0 992.0
+point 512.0 -912.0 992.0
+point 528.0 -928.0 992.0
+point 464.0 -560.0 1088.0
+point 480.0 -560.0 1132.0
+point 512.0 -560.0 1132.0
+point 848.0 960.0 986.0
+point 864.0 912.0 996.0
+link 4 5 walk
+link 6 7 walk
+link 8 9 walk
+link 10 11 walk
+link 12 13 walk
+link 14 15 jump oneway
+link 15 16 walk
+link 17 18 walk

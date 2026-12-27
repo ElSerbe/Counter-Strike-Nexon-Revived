@@ -1,0 +1,13 @@
+; ZM_abyss2: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point -99.7 255.3 -688.0
+point -83.8 372.2 -636.0
+point -191.8 369.0 -592.0
+point -272.1 323.2 -560.0
+point -232.3 -1329.3 -616.0
+point -99.2 -1329.8 -577.0
+point -11.1 -1208.9 -544.0
+link 0 1 jump
+link 1 2 jump
+link 2 3 jump
+link 4 5 jump
+link 5 6 jump

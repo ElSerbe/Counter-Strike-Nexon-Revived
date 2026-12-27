@@ -1,0 +1,14 @@
+; de_akshalic: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+; added: ways up the mesh lacked, found on the map's floor
+point -496.0 -1136.0 0.0
+point -480.0 -1136.0 0.0
+point -464.0 -1136.0 -128.0
+point -448.0 -1888.0 64.0
+point -464.0 -1888.0 108.9
+point -464.0 -1872.0 128.0
+point -400.0 -1840.0 128.0
+link 0 1 walk
+link 1 2 drop oneway
+link 3 4 jump oneway
+link 4 5 jump oneway
+link 5 6 walk

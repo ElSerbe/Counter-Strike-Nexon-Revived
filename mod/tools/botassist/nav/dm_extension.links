@@ -1,0 +1,36 @@
+; dm_extension: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point -355.3 -302.9 128.0
+point -407.5 -433.4 0.0
+point 226.7 -602.9 -128.0
+point 227.6 -489.1 -128.0
+point -127.8 -484.5 -128.0
+link 0 1 jump
+link 2 3 crouch
+link 3 4 crouch
+; added: ways up the mesh lacked, found on the map's floor
+point 912.0 -464.0 -128.0
+point 912.0 -480.0 -88.0
+point 912.0 -496.0 -88.0
+point 448.0 -656.0 -128.0
+point 448.0 -640.0 -96.5
+point 448.0 -624.0 -90.2
+point 176.0 -448.0 152.0
+point 144.0 -448.0 152.0
+point 128.0 -448.0 32.0
+point 128.0 -432.0 -136.0
+point -160.0 -448.0 124.0
+point -128.0 -448.0 124.0
+point -112.0 -448.0 32.0
+point -176.0 -448.0 32.0
+point -192.0 -448.0 0.0
+link 5 6 jump oneway
+link 6 7 walk
+link 8 9 jump oneway
+link 9 10 walk
+link 11 12 walk
+link 12 13 drop oneway
+link 13 14 drop oneway
+link 15 16 walk
+link 16 17 drop oneway
+link 17 18 walk
+link 18 19 walk oneway

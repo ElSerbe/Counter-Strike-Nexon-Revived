@@ -1,0 +1,21 @@
+; dm_oilrig: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point -369.6 490.2 419.0
+point -436.9 343.2 416.0
+link 0 1 jump
+; added: ways up the mesh lacked, found on the map's floor
+point 400.0 -144.0 296.0
+point 432.0 -144.0 288.0
+point -384.0 80.0 56.0
+point -288.0 112.0 48.0
+point -416.0 -160.0 56.0
+point -368.0 -160.0 72.2
+point -352.0 -160.0 48.0
+point -288.0 -176.0 48.0
+point -176.0 -176.0 48.0
+point -80.0 -128.0 48.0
+link 2 3 walk
+link 4 5 walk
+link 6 7 walk
+link 7 8 walk oneway
+link 8 9 walk
+link 10 11 walk

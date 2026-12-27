@@ -1,0 +1,26 @@
+; de_stage: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point 1704.3 1027.4 -96.0
+point 1751.4 772.1 -96.0
+point 1472.1 822.4 -96.0
+point 321.2 458.4 0.0
+point 92.1 568.0 0.0
+point -418.9 559.2 0.0
+point -104.0 569.3 16.5
+link 0 1 crouch
+link 2 0 crouch
+link 3 4 crouch
+link 5 6 crouch
+; added: ways up the mesh lacked, found on the map's floor
+point -576.0 2128.0 0.0
+point -560.0 2128.0 56.0
+point -544.0 2128.0 56.0
+point -528.0 2112.0 56.0
+point -512.0 2112.0 112.0
+point -496.0 2112.0 112.0
+point -576.0 -2192.0 -143.5
+point -544.0 -2176.0 -136.0
+link 7 8 jump oneway
+link 8 9 walk
+link 10 11 jump oneway
+link 11 12 walk
+link 13 14 walk

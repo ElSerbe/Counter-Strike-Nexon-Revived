@@ -1,0 +1,10 @@
+; dm_castleland: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point 464.0 981.6 188.8
+point 526.7 1039.5 224.0
+link 0 1 jump
+; added: ways up the mesh lacked, found on the map's floor
+point -848.0 -592.0 0.0
+point -864.0 -592.0 48.0
+point -864.0 -624.0 64.0
+link 2 3 jump oneway
+link 3 4 walk

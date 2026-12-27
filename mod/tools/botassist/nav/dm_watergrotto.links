@@ -1,0 +1,12 @@
+; dm_watergrotto: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+point -983.6 1440.7 320.0
+point -1250.1 1458.7 361.6
+link 0 1 jump
+; added: ways up the mesh lacked, found on the map's floor
+point -1472.0 -672.0 213.4
+point -1488.0 -672.0 260.0
+point -1488.0 -688.0 280.0
+point -1504.0 -688.0 280.0
+link 2 3 jump oneway
+link 3 4 jump oneway
+link 4 5 walk

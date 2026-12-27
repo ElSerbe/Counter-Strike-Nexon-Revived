@@ -1,0 +1,5 @@
+; dm_freeze: made with the navigation mesh editor by SerpentTHEgreat (import_navpack.js)
+; added: ways up the mesh lacked, found on the map's floor
+point -656.0 -128.0 264.9
+point -656.0 -96.0 277.4
+link 0 1 walk
