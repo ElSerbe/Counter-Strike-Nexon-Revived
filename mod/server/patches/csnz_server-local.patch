@@ -3025,10 +3025,10 @@ index 530382d..7319d87 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..bea6e9d
+index 0000000..3bcb9f7
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1397 @@
+@@ -0,0 +1,1412 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -3792,6 +3792,12 @@ index 0000000..bea6e9d
 +	int count = msg->ReadUInt16();
 +	map<int, int> rewards;
 +	int done = 0;
++	string kept; // what stayed, and why: nothing at all happened when the button was pressed (#367)
++	int keptCount = 0;
++	auto keep = [&](int itemID, const char* why) {
++		if (keptCount++ < 5)
++			kept += "\n" + g_WarbondManager.ItemName(itemID) + ": " + why;
++	};
 +	for (int i = 0; i < count && i < 200; i++)
 +	{
 +		int inventoryType = msg->ReadUInt8();
@@ -3808,7 +3814,9 @@ index 0000000..bea6e9d
 +		int minimum = max(1, ItemCell(item.m_nItemID, "DisReward1"));
 +		// "in use": the copy the game takes of an item there are several of. A weapon for some days is always in use (its days
 +		// run), so the only copy of one can be taken apart too: that's where most Extension Coupons come from
-+		bool inUse = item.m_nInUse;
++		// (a stack always says it's in use, and never is: that kept every weapon paint from being taken apart, #367)
++		const bool worn = ItemCell(item.m_nItemID, "Category") == 12;
++		bool inUse = item.m_nInUse && !CItemManager::IsCountableItem(item.m_nItemID);
 +		// (characters for some days too, but for the one the player has on: #267)
 +		if (inUse && item.m_nExpiryDate > 0 && (ItemClassName(item.m_nItemID) == "Equipment" ||
 +			(ItemClassName(item.m_nItemID) == "Class" && user->GetCharacterExtended(EXT_UFLAG_CHARACTERID).characterID != item.m_nItemID)))
@@ -3821,6 +3829,8 @@ index 0000000..bea6e9d
 +		{
 +			Logger().Warn("Disassembly: user %d, item %d in slot %d can't be disassembled (DisReward1 %d, locked %d, in use %d)\n", user->GetID(),
 +				item.m_nItemID, slot, ItemCell(item.m_nItemID, "DisReward1"), item.m_nLockStatus, item.m_nInUse);
++			keep(item.m_nItemID, !ItemCell(item.m_nItemID, "DisReward1") ? "it can't be taken apart." : item.m_nLockStatus ? "it's locked." :
++				worn ? "you have it on. Take it off first." : "it's the one you use.");
 +			continue;
 +		}
 +
@@ -3836,6 +3846,7 @@ index 0000000..bea6e9d
 +			if (batches <= 0)
 +			{
 +				Logger().Warn("Disassembly: user %d, item %d: %d of them, at least %d needed\n", user->GetID(), item.m_nItemID, quantity, minimum);
++				keep(item.m_nItemID, va("at least %d of them are needed.", minimum));
 +				continue;
 +			}
 +			quantity = batches * minimum;
@@ -3856,6 +3867,10 @@ index 0000000..bea6e9d
 +		done++;
 +		Logger().Info("Disassembly: user %d took apart item %d (slot %d, %d batch%s)\n", user->GetID(), taken.m_nItemID, slot, batches, batches == 1 ? "" : "es");
 +	}
++
++	if (keptCount)
++		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), (done ? "Not taken apart:" : "Nothing was taken apart.") + kept +
++			(keptCount > 5 ? va("\n... and %d more.", keptCount - 5) : ""));
 +
 +	RewardNotice notice = {};
 +	notice.status = true;
@@ -11278,7 +11293,7 @@ index 0000000..b5024a4
 +	g_PacketManager.SendUserUpdateInfo(user->GetExtendedSocket(), user, character);
 +}
 diff --git a/src/manager/luckyitemmanager.cpp b/src/manager/luckyitemmanager.cpp
-index 793b939..2945d89 100644
+index 793b939..1f2e9ac 100644
 --- a/src/manager/luckyitemmanager.cpp
 +++ b/src/manager/luckyitemmanager.cpp
 @@ -1,5 +1,6 @@
@@ -11288,7 +11303,42 @@ index 793b939..2945d89 100644
  #include "csvtable.h"
  #include "packetmanager.h"
  #include "userdatabase.h"
-@@ -128,6 +129,8 @@ void CLuckyItemManager::LoadLuckyItems()
+@@ -64,6 +65,7 @@ void CLuckyItemManager::LoadLuckyItems()
+ 			return;
+ 		}
+ 
++		int skipped = 0;
+ 		for (auto& iItem : jItemBox.items())
+ 		{
+ 			ordered_json jItem = iItem.value();
+@@ -88,6 +90,17 @@ void CLuckyItemManager::LoadLuckyItems()
+ 				rate.duration = jRate.value("Duration", rate.duration);
+ 				rate.items = jRate.value("Items", rate.items);
+ 
++				// not what every account has from the start: an M4A1, a flashbang or the Arctic Avengers came out of the Decoder, for nothing (#367)
++				vector<int> worth;
++				for (int i : rate.items)
++					if (!CUserInventoryItem().IsItemDefaultOrPseudo(i))
++						worth.push_back(i);
++				if (!worth.empty())
++				{
++					skipped += (int)(rate.items.size() - worth.size());
++					rate.items = worth;
++				}
++
+ 				for (auto i : rate.items)
+ 				{
+ 					ItemBoxItem item;
+@@ -113,6 +126,8 @@ void CLuckyItemManager::LoadLuckyItems()
+ 
+ 			m_ItemBoxes.push_back(itemBox);
+ 		}
++		if (skipped)
++			Logger().Info("Decoders: %d, without %d prizes that every account has from the start\n", (int)m_ItemBoxes.size(), skipped);
+ 	}
+ 	catch (exception& ex)
+ 	{
+@@ -128,6 +143,8 @@ void CLuckyItemManager::LoadLuckyItems()
  		}
  	}
  
@@ -11297,7 +11347,7 @@ index 793b939..2945d89 100644
  	// verify probabilities
  	//std::random_device rd;
  	//std::mt19937 gen(rd());
-@@ -286,6 +289,31 @@ ItemBox* CLuckyItemManager::GetItemBoxByItemId(int itemId)
+@@ -286,6 +303,31 @@ ItemBox* CLuckyItemManager::GetItemBoxByItemId(int itemId)
  	return NULL;
  }
  
@@ -11329,7 +11379,7 @@ index 793b939..2945d89 100644
  int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCount)
  {
  	ItemBox* itemBox = GetItemBoxByItemId(itemBoxID);
-@@ -308,11 +336,6 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -308,11 +350,6 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
  	ItemBoxOpenResult result;
  	result.itemBoxItemId = itemBoxID;
  
@@ -11341,7 +11391,7 @@ index 793b939..2945d89 100644
  	for (openedDecoders = 0; openedDecoders < itemBoxOpenCount; openedDecoders++)
  	{
  		if (g_UserDatabase.IsInventoryFull(user->GetID()))
-@@ -321,40 +344,13 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -321,40 +358,13 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
  			break;
  		}
  
@@ -11385,7 +11435,7 @@ index 793b939..2945d89 100644
  
  		int status = g_ItemManager.AddItem(user->GetID(), user, itemID, 1, duration);
  		if (status < 0)
-@@ -363,9 +359,11 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
+@@ -363,9 +373,11 @@ int CLuckyItemManager::OpenItemBox(IUser* user, int itemBoxID, int itemBoxOpenCo
  			break;
  		}
  
