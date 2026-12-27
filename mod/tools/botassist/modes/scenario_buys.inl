@@ -236,11 +236,11 @@ static void ScNoSafeTime(void* bot)
     if (!pl || !Readable(pl + 0x37dc, 4))
         return;
     float& safe = *(float*)(pl + 0x37dc);
-    if (safe > 0 && safe < 60.0f)
+    if (safe > -500.0f && safe < 60.0f)
     {
         static int reports = 0;
-        if (reports++ < 3)
+        if (safe > 0 && reports++ < 3)
             Log("scenario: '%s' had %.0f s of running with the knife at the start of a round: none here", String(F<int>(Vars(bot), EV_NETNAME)), safe);
-        safe = 0;
+        safe = -1000.0f;
     }
 }
