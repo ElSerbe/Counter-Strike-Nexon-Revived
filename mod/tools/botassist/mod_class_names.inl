@@ -174,6 +174,10 @@ static void MlApply(int* list, const MnMine& mine)
             continue;
         // (the game put their classes in as well, once for each: they stay once, for who has the class itself)
         std::set<int> had;
+        for (int i = 0; i < ML_ON_PAGE; i++) // (one of the favourites is on the first page already)
+            if (int row = cell(0, i))
+                if (under.count(table[row * ML_ROW]))
+                    had.insert(table[row * ML_ROW]);
         for (int page = 1; page < ML_PAGES; page++)
             for (int i = 0; i < ML_ON_PAGE; i++)
             {
