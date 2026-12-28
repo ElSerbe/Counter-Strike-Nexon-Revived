@@ -23,6 +23,68 @@ static const int EV_EFFECTS = 0x128, EF_NODRAW = 0x80, EV_TARGETNAME = 0x1fc, ZH
 static const int ZHE_DOWN = 3, ZHE_ESCAPED = 5, ZHE_ZOMBIE = 100;
 typedef void*(__thiscall* PlayerModuleFn)(void* player, int id);
 
+// The enemy is chosen once everybody of the room is in: 0x107a65a0, asked each time somebody comes in, wants as many players on the
+// two sides (match object +0x262, +0x263) as the room has. With one who never finishes loading, or who closed their game, that never
+// came and nobody was the enemy: "Waiting for the opposing player to enter..." until everybody left (the event of 2026-12-27: five
+// people, three AI players, and one more who came in late). So it's given time while people keep coming in, and then the match starts
+// with those who are there: who comes later plays from then on.
+// (0x11411850, thiscall on the rules: counts the players, asks that and, on a yes, begins the match in three seconds)
+static const DWORD MP_ZHE_ALL_HERE = 0x107a65a0, MP_CSO_CHECK_START = 0x11411850, MP_ZHE_RULES = 0x121cac30;
+static const float ZHE_WAIT_NEXT = 40.0f, ZHE_WAIT_MOST = 100.0f; // seconds after the last one came in, and after the first
+typedef int(__cdecl* ZheAllHereFn)();
+static ZheAllHereFn g_zheAllHere;
+static bool g_zheLate; // now: whoever is in is enough
+static int __cdecl HookedZheAllHere()
+{
+    unsigned char* match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!g_zheLate || !match)
+        return g_zheAllHere();
+    unsigned char was = match[0x263];
+    match[0x263] = 100; // (only read here: enough people)
+    int here = g_zheAllHere();
+    match[0x263] = was;
+    return here;
+}
+static void ZheWatch()
+{
+    static int level = -1, most;
+    static float first, last;
+    static DWORD asked;
+    static bool looked;
+    if (GameMode() != MODE_ZHE || GetTickCount() - asked < 1000)
+        return;
+    asked = GetTickCount();
+    if (!looked)
+    {
+        looked = true;
+        unsigned char *fn = (unsigned char*)(MP_ZHE_ALL_HERE + g_mpDelta), *start = (unsigned char*)(MP_CSO_CHECK_START + g_mpDelta);
+        if (Readable(fn, 16) && fn[0] == 0xa1 && !memcmp(fn + 5, "\x80\xb8\x34\x05", 4) && Readable(start, 16) && start[0] == 0xa1 && !memcmp(start + 5, "\x80\xb8\x34\x05", 4))
+            g_zheAllHere = (ZheAllHereFn)DetourCdecl(fn, 5, (void*)HookedZheAllHere);
+        else
+            Log("Manhunt: the wait for everybody isn't where it was: it stays as it is");
+    }
+    unsigned char *match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta), *rules = *(unsigned char**)(MP_ZHE_RULES + g_mpDelta);
+    if (!g_zheAllHere || !rules || !match || !Readable(match, 0x538) || match[0x534])
+        return;
+    int now = (signed char)match[0x262] + (signed char)match[0x263];
+    if (level != g_nav.level)
+        level = g_nav.level, most = 0;
+    if (now > most)
+    {
+        first = most ? first : Now();
+        most = now;
+        last = Now();
+    }
+    if (now < 2 || (Now() - last < ZHE_WAIT_NEXT && Now() - first < ZHE_WAIT_MOST))
+        return;
+    g_zheLate = true;
+    ((void(__thiscall*)(void*))(MP_CSO_CHECK_START + g_mpDelta))(rules);
+    g_zheLate = false;
+    Log("Manhunt: somebody of the room isn't in after %.0f s: %s with the %d who are", Now() - first, match[0x534] ? "it starts" : "it doesn't start", now);
+    if (!match[0x534])
+        most = 0; // (again later)
+}
+
 struct ZheGen
 {
     void* e;

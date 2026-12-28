@@ -8175,6 +8175,7 @@ static void HookedStartFrame()
             HsWatch();
             ZtFrame();
             ScFrame();
+            ZheWatch(); // modes/manhunt.inl: it starts without those who never get in
             ZgFrame();
             SafeAotFrame(); // modes/attack_on_titan.inl: the 3D Maneuver Gear
             BzFrame(); // modes/bazooka.inl: everyone gets the bazooka
