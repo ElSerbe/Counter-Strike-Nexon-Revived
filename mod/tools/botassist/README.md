@@ -748,7 +748,12 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   [0x03a83cd8]: +0x40 add, +0x44 list, +0x48 empty, +0x50/+0x54 the one chosen) gets the filter's weapons the player has after the
   menus fill it (client.dll vfunc +0x320: CBuySubMenu 0x0293f4f0, CBuySubMenu_DM 0x0294f520), "allowMelee" too. A purchase the
   filter refuses gives one of "Only these weapons" for that slot instead (FilterSwap), unless the player has an allowed one there.
-  Only where this PC's game runs the match (a server frame in the last 4 s): guests and the lobby keep the game's menus.
+  "Ban high-grade weapons" (`noTopWeapons`) goes the same way since 2.4.2 (#394): it only refused the purchase before. Guests: the host's
+  game sends each of them `csnz_arms <piece> <pieces> <banned grades> <banned ids as bits, six a letter>` once a map (FmTellGuests), and
+  theirs keeps to it until the next match they join. The lobby keeps the game's menus.
+- "New Classic" and its zombie kinds for the AI players (arms_list.inl): hw.dll's own list, SharedDataMgr +0x1d5c, item id -> bits
+  (0 New Classic, 1 Zombie, 2 [ZHC]), the one its buy menu asks. 353 items have the first.
+- Zombie Union's weapon sets (modes/zombie_union.inl): client.dll has the table of the modes that use them six times; all six are changed.
 - Page layout: the title bar is fixed and everything below it is one scrolling page of cards; nothing is sticky.
 
 ## Zombie modes: the room's T only picks the look (HumansStartMode)

@@ -137,22 +137,29 @@ static void FixUnionPanel(HMODULE client)
 // The buy window (#329: "I can only get one weapon with a buy menu and not for my other weapon slots"). The client opens the window
 // of weapon sets in the modes where people come back over and over (Deathmatch, the zombie ones...) and the shop's list in the
 // others, by a table of the 58 modes (0x0291e714, read at 0x0291e63b: 0 = the sets); Zombie Union wasn't in it.
-static const DWORD CL_BUY_WINDOW_MODES = 0x101e714;
+// client.dll has that table six times, one for each place that asks: opening it, the sets that come back while waiting to respawn (0x0291e920),
+// and four of the window where a set is changed (E), which without them is the shop's, for one weapon (#394).
+static const DWORD CL_BUY_WINDOW_MODES[] = { 0x101e714, 0x101ec60, 0x103a468, 0x103a4ac, 0x103b3b0, 0x103b61c };
 
 static void FixUnionBuyWindow(HMODULE client)
 {
-    unsigned char* modes = (unsigned char*)client + CL_BUY_WINDOW_MODES;
+    int done = 0;
     static const unsigned char expect[] = { 0, 0, 1, 0, 0, 1, 1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 1, 1, 0, 0 };
-    if (!Readable(modes, 58) || memcmp(modes, expect, sizeof(expect)))
+    for (DWORD at : CL_BUY_WINDOW_MODES)
     {
-        Log("Zombie Union: the buy window's table of modes isn't the expected one: it stays the shop's list");
-        return;
+        unsigned char* modes = (unsigned char*)client + at;
+        if (!Readable(modes, 58) || memcmp(modes, expect, sizeof(expect)))
+        {
+            Log("Zombie Union: a table of the weapon windows' modes isn't the expected one (0x%08lX): it stays the shop's list", at);
+            continue;
+        }
+        DWORD old;
+        VirtualProtect(modes, 58, PAGE_EXECUTE_READWRITE, &old);
+        modes[11 - 1] = modes[13 - 1] = 0;
+        VirtualProtect(modes, 58, old, &old);
+        done++;
     }
-    DWORD old;
-    VirtualProtect(modes, 58, PAGE_EXECUTE_READWRITE, &old);
-    modes[11 - 1] = modes[13 - 1] = 0;
-    VirtualProtect(modes, 58, old, &old);
-    Log("Zombie Union: people choose among their weapon sets, as in Deathmatch");
+    Log("Zombie Union: people choose and change their weapon sets as in Deathmatch (%d of 6 places)", done);
 }
 
 // The game crashed as the first bot joined a mode 11 match (2026-12-07, mp+0x14d2d0d, null +8): a bot spawning in

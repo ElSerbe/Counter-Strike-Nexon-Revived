@@ -125,6 +125,7 @@ static void* MissingModel(void* self, void* edx, const char* name, const char* o
     return nullptr;
 }
 
+static void FmGuestForget(); // weapon_filter_menu.inl
 static void MmReadList()
 {
     std::unordered_set<std::string> asked;
@@ -145,6 +146,8 @@ static void MmReadList()
     g_mmAsked.swap(asked);
     InterlockedExchange(&g_mmTold, 0);
     InterlockedExchange(&g_mmGuest, guest);
+    if (guest)
+        FmGuestForget(); // (what the last host said its room doesn't sell)
     if (guest)
         Log("missing files: somebody else's match, %d models and sprites of the host's", (int)g_mmAsked.size());
 }

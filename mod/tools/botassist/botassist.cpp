@@ -3343,7 +3343,7 @@ static void WbSetMatch(int on, int applies); // weapon_balance.inl: the room's w
 // players to it, botassist's buy commands didn't. 0 none, 1 no AWP, 2 Classic, 3 Sniper Match, 4 Pistol Match, 5 Knife
 // Match, 6 no flash bang, 7 AWP Match, 8 Grenade Match, 9 New Classic, 10 no AWP + no flash, 11 Classic (no flash),
 // 12 New Classic (no flash), 13 Shotgun Battle, 16 New Classic (Zombie Hero): Zombie Hero Classic's, only its [ZHC] weapons
-// and Counter-Strike's own, for the bots too (#356). New Classic isn't known (left open); pistols and melee stay in the
+// and Counter-Strike's own, for the bots too (#356). New Classic: the game's own list (arms_list.inl, #394); pistols and melee stay in the
 // Sniper, AWP and Shotgun matches.
 static volatile LONG g_roomWeaponLimit = 0;
 // The room's AI difficulty (/api/matchbots "botDifficulty", 0..7), -1 where the mode's room has none. Bots on "the
@@ -3372,9 +3372,15 @@ static bool RoomAllowsWeapon(int id)
 {
     return RoomGradeOk(id) && TypeAllowsWeapon(id, (int)g_roomWeaponLimit) && TypeAllowsWeapon(id, (int)g_roomWeaponType);
 }
+#include "arms_list.inl" // what New Classic sells: the game's own list
 static bool TypeAllowsWeapon(int id, int limit)
 {
-    if (id <= 0 || limit <= 0 || limit == 6 || limit == 9 || limit == 12)
+    if (id <= 0 || limit <= 0 || limit == 6)
+        return true;
+    int listed = ArmsListHas(id, limit);
+    if (listed >= 0)
+        return listed != 0;
+    if (limit == 9 || limit == 12 || limit == 14 || limit == 15)
         return true;
     auto m = cfg.weaponModel.find(id);
     if (m == cfg.weaponModel.end() || m->second.size() <= 13)
@@ -4646,9 +4652,10 @@ static void UpdateBuying(void* bot, BotState& st)
     auto gunListed = [&](int id) {
         return id <= 0 || ((cfg.weaponModel.empty() || cfg.weaponModel.count(id) != 0) && RoomAllowsWeapon(id));
     };
+    auto meleeAllowed = [](int id) { return RoomGradeOk(id) && (id <= 0 || ArmsListHas(id, (int)g_roomWeaponLimit) != 0); };
     // a slot: the room's weapon, -1 for "None", else a random one from the bot's filter, else 0
     auto pick = [&](int fixed, const std::vector<int>& allow, bool gun) {
-        if (fixed != 0 && (gun ? gunListed(fixed) : RoomGradeOk(fixed)))
+        if (fixed != 0 && (gun ? gunListed(fixed) : meleeAllowed(fixed)))
             return fixed;
         if (fixed != 0)
         {
@@ -4658,7 +4665,7 @@ static void UpdateBuying(void* bot, BotState& st)
         }
         std::vector<int> ok;
         for (int x : allow)
-            if (gun ? gunListed(x) : RoomGradeOk(x))
+            if (gun ? gunListed(x) : meleeAllowed(x))
                 ok.push_back(x);
         return ok.empty() ? 0 : SeenPick(ok);
     };
@@ -4915,7 +4922,7 @@ static void UpdateBuying(void* bot, BotState& st)
         if (roomSecondary == 0)
             roomSecondary = AllowedFrom(cfg.pistols);
         int roomMelee = rb ? pickAny(rb->melee, rb->allowMelee, anyMelee, false) : 0;
-        std::function<bool(int)> gunOk = gunListed, meleeOk = [](int id) { return RoomGradeOk(id); };
+        std::function<bool(int)> gunOk = gunListed, meleeOk = meleeAllowed;
         const bool buysPrimary = ScFit(bot, rb, st.buyTries == 1, st.boughtPrimary, roomSecondary, roomMelee, gunOk, meleeOk);
         g_scBuying = true;
         EcoBegin(bot);

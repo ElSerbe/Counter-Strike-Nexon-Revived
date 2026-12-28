@@ -17,7 +17,10 @@
 // The menus fill them in their vfunc +0x320 (CBuySubMenu 0x0293f4f0, CBuySubMenu_DM 0x0294f520, each time they open) with
 // the mode's popular weapons the player has and may buy. After it, botassist adds the weapons of the room's "Only these
 // weapons" the player has (a different order each map), and leaves out a chosen one the filter bans.
-// Only on the PC whose game runs the match (a server frame in the last 4 s): a guest's PC and the lobby are left alone.
+// "Ban high-grade weapons" (weapon_grades.inl) goes the same way since 2026-12-28: before, those weapons were in the menus and in the
+// sets as if they could be bought, and only the purchase said no (user, #394).
+// On the PC whose game runs the match (a server frame in the last 4 s), and on the guests': their own server knows nothing of the
+// room's options, so the host's game tells each of them once a map (FmTellGuests, the console command csnz_arms). The lobby is left alone.
 // mp.dll's own questions go to the game (the purchases are kept to the filter by weapon_grades.inl, and the modes' gifts
 // must go on).
 static const DWORD HW_BM_STATE = 0x02542fd0, HW_BM_LISTED = 0x02543440, HW_BM_MADE_FOR = 0x1a63c, HW_ITEMS_GET = 0x02565900,
@@ -34,9 +37,15 @@ static int g_fmRemade = -1;      // g_filterVersion the menus' lists were made a
 static std::set<int> g_fmAllowedWeapons; // in-game ids of the items "Only these" allows (some items share one)
 static std::vector<int> g_fmOrder[3];    // the allowed items per slot, this map's order
 
+static bool g_fmGuest = false; // what the room doesn't sell came from the host, in somebody else's match
+
+static bool FmLimited()
+{
+    return !g_filterBanned.empty() || g_roomOpts.noTopWeapons;
+}
 static bool FmActive()
 {
-    return !g_filterBanned.empty() && GetTickCount() - g_fmServerTick < 4000;
+    return FmLimited() && (g_fmGuest || GetTickCount() - g_fmServerTick < 4000);
 }
 
 static bool FmFromMp(void* ret)
@@ -115,10 +124,11 @@ static void FmRemakeLists()
 
 static bool FmBannedWeapon(int weapon)
 {
-    if (weapon <= 0 || g_fmAllowedWeapons.count(weapon))
+    int item = weapon > 0 ? FmItemOfWeapon(weapon) : 0;
+    if (item <= 0 || RoomGradeOk(item))
         return false;
-    int item = FmItemOfWeapon(weapon);
-    return item > 0 && g_filterBanned.count(item) != 0;
+    // (some items are one weapon: one of the filter's goes on, unless its grade is banned)
+    return !g_filterBanned.count(item) || !g_fmAllowedWeapons.count(weapon);
 }
 
 static int __fastcall HookedBmState(void* mgr, void* edx, int weapon, int team)
@@ -179,7 +189,7 @@ static void FmFixPopular()
                 continue;
             // the game's own picks the filter bans (the menus asked with the filter on: this is in case)
             for (int* x = list[1]; x-- > list[0];)
-                if (g_filterBanned.count(*x))
+                if (!RoomGradeOk(*x))
                     memmove(x, x + 1, (list[1] - x - 1) * sizeof(int)), list[1]--;
             auto has = [&](int item) { return std::find(list[0], list[1], item) != list[1]; };
             for (int item : g_fmOrder[s])
@@ -232,7 +242,122 @@ static void FmRefreshSafe()
 }
 static void FmNewMap()
 {
-    SetRoomFilter(HttpGet(L"/api/matchbots"));
+    std::string json = HttpGet(L"/api/matchbots");
+    g_fmGuest = false;
+    g_roomOpts.noTopWeapons = JsonInt(json, "noTopWeapons", 0); // (the other options come with the bots' list)
+    SetRoomFilter(json);
+}
+
+// ---- the guests. "csnz_arms <piece> <pieces> <banned grades> <data>": the banned items' ids as bits, six in each letter
+static const char FM_LETTERS[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+static const int FM_PIECE = 180, FM_PIECES = 40;
+static const DWORD MP_CLIENT_COMMAND = 0x121d3b08; // the engine's, in mp.dll's table: edict, text, ...
+
+static void FmTellGuests()
+{
+    static int version = -1, told[33], next[33];
+    static float seenAt[33], nextAt = 0;
+    static std::vector<std::string> pieces;
+    float now = Now();
+    if (now < nextAt && nextAt - now < 1.0f)
+        return;
+    nextAt = now + 0.25f;
+    if (version != g_filterVersion)
+    {
+        version = g_filterVersion;
+        int top = g_filterBanned.empty() ? -1 : (std::min)(*g_filterBanned.rbegin(), FM_PIECE * FM_PIECES * 6 - 1);
+        std::string bits((top + 6) / 6, 'A');
+        std::vector<unsigned char> six(bits.size());
+        for (int id : g_filterBanned)
+            if (id >= 0 && id <= top)
+                six[id / 6] |= 1 << id % 6;
+        for (size_t x = 0; x < bits.size(); x++)
+            bits[x] = FM_LETTERS[six[x]];
+        pieces.clear();
+        for (size_t x = 0; x == 0 || x < bits.size(); x += FM_PIECE)
+            pieces.push_back(bits.empty() ? "A" : bits.substr(x, FM_PIECE));
+        for (int p = 1; p <= 32; p++)
+            next[p] = 0;
+    }
+    auto run = *(void(__cdecl**)(void*, const char*, ...))(MP_CLIENT_COMMAND + g_mpDelta);
+    if (!run)
+        return;
+    void* own = YourEdict();
+    for (int p = 1; p <= 32; p++)
+    {
+        void* e = SfPlayerAt(p);
+        if (!e || e == own || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !IsHuman(e))
+        {
+            told[p] = next[p] = 0;
+            seenAt[p] = 0;
+            continue;
+        }
+        if (!seenAt[p] || now < seenAt[p])
+            seenAt[p] = now, next[p] = told[p] = 0; // (a new map: their game forgot it)
+        if (now - seenAt[p] < 1.0f || (!FmLimited() && !told[p]))
+            continue;
+        for (int k = 0; k < 2 && next[p] < (int)pieces.size(); k++, next[p]++)
+        {
+            run(e, "csnz_arms %d %d %d %s\n", next[p], (int)pieces.size(), g_roomOpts.noTopWeapons, pieces[next[p]].c_str());
+            if (next[p] + 1 == (int)pieces.size())
+            {
+                told[p] = 1;
+                Log("room weapon filter: '%s' was told what the room doesn't sell (%d pieces)", String(F<int>(Vars(e), EV_NETNAME)), (int)pieces.size());
+            }
+        }
+    }
+}
+
+static void FmInstall();
+static void FmGuestForget()
+{
+    if (!g_fmGuest)
+        return;
+    g_fmGuest = false;
+    g_roomOpts.noTopWeapons = 0;
+    SetRoomFilter("");
+}
+
+// what the host says, on a guest's PC
+static void FmCommand()
+{
+    static std::vector<std::string> pieces;
+    HMODULE hw = GetModuleHandleA("hw.dll"), client = GetModuleHandleA("client.dll");
+    if (!hw || !client)
+        return;
+    char* at = (char*)client - 0x01900000;
+    auto argv = *(const char* (**)(int))(at + 0x03a83a38); // (view_weapon.inl's VW_ARGV, VW_ARGC)
+    int count = (*(int (**)())(at + 0x03a83a34))();
+    if (count < 5 || *(int*)((char*)hw + 0x22b5ee0)) // (0x03fb5ee0: this PC runs the match)
+        return;
+    int piece = atoi(argv(1)), all = atoi(argv(2)), grades = atoi(argv(3));
+    if (all < 1 || all > FM_PIECES || piece < 0 || piece >= all)
+        return;
+    if (piece == 0)
+        pieces.clear();
+    if (piece != (int)pieces.size())
+        return;
+    pieces.push_back(argv(4));
+    if ((int)pieces.size() < all)
+        return;
+    SetRoomFilter("");
+    int id = 0;
+    for (auto& text : pieces)
+        for (char c : text)
+        {
+            const char* letter = c ? strchr(FM_LETTERS, c) : nullptr;
+            for (int bit = 0; letter && bit < 6; bit++)
+                if ((letter - FM_LETTERS) >> bit & 1)
+                    g_filterBanned.insert(id + bit);
+            id += 6;
+        }
+    pieces.clear();
+    g_roomOpts.noTopWeapons = (std::max)(0, (std::min)(3, grades));
+    g_fmGuest = true;
+    Log("room weapon filter: the host says %d weapons aren't sold here, high grades: %s", (int)g_filterBanned.size(), TopWeaponsText(g_roomOpts.noTopWeapons));
+    FmInstall();
+    if (g_bmState)
+        FmRefreshSafe();
 }
 
 // every server frame (the game's thread, the one the menus run in): the hooks go in with the first room that has a filter
@@ -245,14 +370,20 @@ static void FilterMenuFrame()
     if (lastNow < 0 || now < lastNow - 1.0f)
         FmNewMap();
     lastNow = now;
+    static int grades = 0;
+    if (grades != g_roomOpts.noTopWeapons)
+        grades = g_roomOpts.noTopWeapons, g_filterVersion++;
+    FmTellGuests();
+    if (g_bmState && g_fmRemade != g_filterVersion)
+        FmRefreshSafe(); // (the menus' lists made again, with the filter or without it)
+    if (FmLimited())
+        FmInstall();
+}
+
+static void FmInstall()
+{
     static bool done = false;
     if (done)
-    {
-        if (g_bmState && g_fmRemade != g_filterVersion)
-            FmRefreshSafe(); // (the menus' lists made again, with the filter or without it)
-        return;
-    }
-    if (g_filterBanned.empty())
         return;
     done = true;
     HMODULE hw = GetModuleHandleA("hw.dll"), client = GetModuleHandleA("client.dll");

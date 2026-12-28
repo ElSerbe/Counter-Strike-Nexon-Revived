@@ -32593,7 +32593,7 @@ index 13a4ee8..34ebaaf 100644
  	std::vector<int> m_KickedUsers;
  	std::vector<int> m_FamilyBattleUsers;
 diff --git a/src/room/roomsettings.cpp b/src/room/roomsettings.cpp
-index 0ba9234..30e6899 100644
+index 0ba9234..0083982 100644
 --- a/src/room/roomsettings.cpp
 +++ b/src/room/roomsettings.cpp
 @@ -1,4 +1,5 @@
@@ -32710,7 +32710,7 @@ index 0ba9234..30e6899 100644
  }
  
  int CRoomSettings::GetDefaultBuyTime(int gameModeId)
-@@ -792,9 +841,13 @@ int CRoomSettings::GetDefaultBuyTime(int gameModeId)
+@@ -792,24 +841,21 @@ int CRoomSettings::GetDefaultBuyTime(int gameModeId)
  	switch (gameModeId)
  	{
  		case 32:
@@ -32719,12 +32719,28 @@ index 0ba9234..30e6899 100644
 +		case 43:
  			buyTime = 17;
  			break;
- 		case 0:
+-		case 0:
+-			buyTime = 20;
 +		case 42:
- 			buyTime = 20;
++			buyTime = 20; // (0 Original, 50 Partner, 1/4 Deathmatch, 57 Basic had 20 to 60 s: too few with so many weapons, user 2026-12-28)
  			break;
  		case 45:
-@@ -835,6 +888,13 @@ int CRoomSettings::GetDefaultTeamBalance(int gameModeId)
+ 			buyTime = 30;
+ 			break;
+-		case 50:
+-			buyTime = 40;
+-			break;
+-		case 1:
+-		case 4:
+ 		case 19:
+ 		case 22:
+ 		case 27:
+ 		case 40:
+-		case 57:
+ 			buyTime = 60;
+ 			break;
+ 	}
+@@ -835,6 +881,13 @@ int CRoomSettings::GetDefaultTeamBalance(int gameModeId)
  	return teamBalance;
  }
  
@@ -32738,7 +32754,7 @@ index 0ba9234..30e6899 100644
  int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
  {
  	int friendlyFire = 0;
-@@ -843,6 +903,7 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
+@@ -843,6 +896,7 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
  	{
  		case 1:
  		case 4:
@@ -32746,7 +32762,7 @@ index 0ba9234..30e6899 100644
  		case 38:
  		case 39:
  			friendlyFire = 1;
-@@ -852,6 +913,45 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
+@@ -852,6 +906,45 @@ int CRoomSettings::GetDefaultFriendlyFire(int gameModeId)
  	return friendlyFire;
  }
  
@@ -32792,7 +32808,7 @@ index 0ba9234..30e6899 100644
  int CRoomSettings::GetDefaultViewFlag(int gameModeId)
  {
  	int viewFlag = 0;
-@@ -865,7 +965,11 @@ int CRoomSettings::GetDefaultViewFlag(int gameModeId)
+@@ -865,7 +958,11 @@ int CRoomSettings::GetDefaultViewFlag(int gameModeId)
  			viewFlag = (1<<5);
  			break;
  		case 0:
@@ -32804,7 +32820,7 @@ index 0ba9234..30e6899 100644
  		case 37:
  		case 50:
  			viewFlag = ((1<<0) | (1<<7) | (1<<5));
-@@ -882,6 +986,10 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
+@@ -882,6 +979,10 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
  	switch (gameModeId)
  	{
  		case 3:
@@ -32815,7 +32831,7 @@ index 0ba9234..30e6899 100644
  		case 4:
  		case 5:
  			friendlyBots = 4;
-@@ -894,11 +1002,21 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
+@@ -894,11 +995,21 @@ int CRoomSettings::GetDefaultFriendlyBots(int gameModeId)
  			friendlyBots = 7;
  			break;
  		case 14:
@@ -32837,7 +32853,7 @@ index 0ba9234..30e6899 100644
  	}
  
  	return friendlyBots;
-@@ -911,6 +1029,10 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -911,6 +1022,10 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  	switch (gameModeId)
  	{
  		case 3:
@@ -32848,7 +32864,7 @@ index 0ba9234..30e6899 100644
  		case 4:
  		case 5:
  			enemyBots = 5;
-@@ -920,6 +1042,7 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -920,6 +1035,7 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  			enemyBots = 6;
  			break;
  		case 14:
@@ -32856,7 +32872,7 @@ index 0ba9234..30e6899 100644
  		case 22:
  		case 45:
  		case 54:
-@@ -931,16 +1054,25 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
+@@ -931,16 +1047,25 @@ int CRoomSettings::GetDefaultEnemyBots(int gameModeId)
  	return enemyBots;
  }
  
@@ -32882,7 +32898,7 @@ index 0ba9234..30e6899 100644
  		case 22:
  		case 24:
  		case 45:
-@@ -961,6 +1093,7 @@ int CRoomSettings::GetDefaultStartingCash(int gameModeId)
+@@ -961,6 +1086,7 @@ int CRoomSettings::GetDefaultStartingCash(int gameModeId)
  	switch (gameModeId)
  	{
  		case 0:
@@ -32890,7 +32906,7 @@ index 0ba9234..30e6899 100644
  		case 3:
  		case 28:
  		case 52:
-@@ -990,10 +1123,14 @@ int CRoomSettings::GetDefaultZbRespawn(int gameModeId)
+@@ -990,10 +1116,14 @@ int CRoomSettings::GetDefaultZbRespawn(int gameModeId)
  		case 8:
  		case 9:
  		case 14:
@@ -32905,7 +32921,7 @@ index 0ba9234..30e6899 100644
  		case 45:
  		case 51:
  		case 56:
-@@ -1013,10 +1150,14 @@ int CRoomSettings::GetDefaultZbBalance(int gameModeId)
+@@ -1013,10 +1143,14 @@ int CRoomSettings::GetDefaultZbBalance(int gameModeId)
  		case 8:
  		case 9:
  		case 14:
@@ -32920,7 +32936,7 @@ index 0ba9234..30e6899 100644
  		case 45:
  		case 51:
  			zbBalance = 1;
-@@ -1117,7 +1258,9 @@ string CRoomSettings::GetGameModeNameByID(int gameModeId)
+@@ -1117,7 +1251,9 @@ string CRoomSettings::GetGameModeNameByID(int gameModeId)
  		case 43: return "season zombie ex";
  		case 44: return "season zombie hero";
  		case 45: return "map_zombi_3z";
@@ -32931,7 +32947,7 @@ index 0ba9234..30e6899 100644
  		case 47: return "season touchdown";
  		case 49: return "prop_hunt";
  		case 50: return "map_partner";
-@@ -1138,6 +1281,24 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
+@@ -1138,6 +1274,24 @@ bool CRoomSettings::IsMapValid(int gameModeId, int mapId)
  	if (gameModeId == 38 || gameModeId == 39)
  		return mapId == 254;
  
@@ -32956,7 +32972,7 @@ index 0ba9234..30e6899 100644
  	string gameModeName = GetGameModeNameByID(gameModeId);
  
  	if (gameModeName.empty())
-@@ -1416,7 +1577,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1416,7 +1570,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -32965,7 +32981,7 @@ index 0ba9234..30e6899 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  	kdRule = 0;
  	startingCash = GetDefaultStartingCash(gameModeId);
-@@ -1424,8 +1585,12 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1424,8 +1578,12 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	ballNumber = GetMapSetting(mapId, "ball_default");
  	statusSymbol = 0;
  	mapPlaylistIndex = mapPlaylistSize ? 1 : 0;
@@ -32980,7 +32996,7 @@ index 0ba9234..30e6899 100644
  	{
  		zsDifficulty = 0;
  		unk56 = 0;
-@@ -1438,14 +1603,16 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1438,14 +1596,16 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	zbLimit.clear();
  	unk63 = 0;
  	unk63_vec.clear();
@@ -32999,7 +33015,7 @@ index 0ba9234..30e6899 100644
  	unk73 = 0;
  	fireBomb = 1;
  	mutationRestrict = 0;
-@@ -1454,7 +1621,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
+@@ -1454,7 +1614,7 @@ void CRoomSettings::LoadDefaultSettings(int gameModeId, int mapId)
  	unk77 = 0;
  	floatingDamageSkin = gameModeId == 0 ? 0 : 1;
  	playerOneTeam = (gameModeId == 3 || gameModeId == 5) ? 1 : 0;
@@ -33008,7 +33024,7 @@ index 0ba9234..30e6899 100644
  
  	if (!winLimit)
  		winLimit = GetGameModeDefaultSetting(gameModeId, "mode_win_limit_id");
-@@ -1530,7 +1697,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1530,7 +1690,7 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  	botDifficulty = 0;
  	friendlyBots = GetDefaultFriendlyBots(gameModeId);
  	enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -33017,7 +33033,7 @@ index 0ba9234..30e6899 100644
  	botAdd = GetDefaultBotAdd(gameModeId);
  
  	lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1568,6 +1735,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
+@@ -1568,6 +1728,8 @@ void CRoomSettings::LoadZbCompetitiveSettings(int gameModeId)
  
  bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  {
@@ -33026,7 +33042,7 @@ index 0ba9234..30e6899 100644
  	std::string response = g_VoxelManager.GetSlotDetails(voxel_id, server_id);
  	if (!response.empty())
  	{
-@@ -1596,7 +1765,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1596,7 +1758,10 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  
  				voxelFlag |= VOXELFLAG_RESOURCEMODE;
  				lowFlag |= ROOM_LOW_GAMEMODEID;
@@ -33038,7 +33054,7 @@ index 0ba9234..30e6899 100644
  
  				voxelFlag |= VOXELFLAG_PERMISSION;
  				voxel_permission = jSlotDetails.value("permission", 0);
-@@ -1611,7 +1783,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
+@@ -1611,7 +1776,8 @@ bool CRoomSettings::ParseSlotDetails(std::string voxel_id, int server_id)
  				voxel_creator_nickname = jSlotDetails.value("creator_nickname", "");
  
  				voxelFlag |= VOXELFLAG_CREATORUSERNAME;
@@ -33048,7 +33064,7 @@ index 0ba9234..30e6899 100644
  
  				voxelFlag |= VOXELFLAG_LIKECOUNT;
  				voxel_like_count = jSlotDetails.value("like_count", 0);
-@@ -1750,6 +1923,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1750,6 +1916,8 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	{
  		if (mapId != 254) // Not studio mode
  		{
@@ -33057,7 +33073,7 @@ index 0ba9234..30e6899 100644
  			lowFlag |= ROOM_LOW_MAXPLAYERS;
  			maxPlayers = g_pGameModeListTable->GetCell<int>("mode_maxplayer", to_string(gameModeId));
  		}
-@@ -1766,12 +1941,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1766,12 +1934,10 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		lowFlag |= ROOM_LOW_ROUNDTIME;
  		roundTime = GetGameModeDefaultSetting(gameModeId, "mode_roundtime_id");
  
@@ -33074,7 +33090,7 @@ index 0ba9234..30e6899 100644
  
  		lowFlag |= ROOM_LOW_HOSTAGEKILLLIMIT;
  		hostageKillLimit = 0;
-@@ -1807,7 +1980,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1807,7 +1973,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		botDifficulty = 0;
  		friendlyBots = GetDefaultFriendlyBots(gameModeId);
  		enemyBots = GetDefaultEnemyBots(gameModeId);
@@ -33083,7 +33099,7 @@ index 0ba9234..30e6899 100644
  		botAdd = GetDefaultBotAdd(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_KDRULE;
-@@ -1817,7 +1990,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1817,7 +1983,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		startingCash = GetDefaultStartingCash(gameModeId);
  
  		lowMidFlag |= ROOM_LOWMID_ENHANCERESTRICT;
@@ -33092,7 +33108,7 @@ index 0ba9234..30e6899 100644
  
  		lowMidFlag |= ROOM_LOWMID_SD;
  		if (gameModeId == 3 || gameModeId == 4 || gameModeId == 5 || gameModeId == 15 || gameModeId == 24)
-@@ -1829,7 +2002,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1829,7 +1995,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  			sd = 0;
  
  		lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
@@ -33101,7 +33117,7 @@ index 0ba9234..30e6899 100644
  		{
  			zsDifficulty = 0;
  			unk56 = 0;
-@@ -1864,7 +2037,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1864,7 +2030,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  		zbAutoHunting = 0;
  
  		lowMidFlag |= ROOM_LOWMID_INTEGRATEDTEAM;
@@ -33110,7 +33126,7 @@ index 0ba9234..30e6899 100644
  
  		highMidFlag |= ROOM_HIGHMID_FIREBOMB;
  		fireBomb = 1;
-@@ -1913,7 +2086,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -1913,7 +2079,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  				}
  				else
  				{
@@ -33119,7 +33135,7 @@ index 0ba9234..30e6899 100644
  					if (maxPlayers > gameModeMaxPlayers)
  					{
  						Logger().Warn("User '%s' tried to update a room\'s settings with maxPlayers > gameModeMaxPlayers: %d, maxPlayers: %d\n", user->GetLogName(), gameModeMaxPlayers, maxPlayers);
-@@ -2026,7 +2199,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2026,7 +2192,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow bots, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_BOT;
  				}
@@ -33128,7 +33144,7 @@ index 0ba9234..30e6899 100644
  				{
  					if (botDifficulty > 7)
  						botDifficulty = 7;
-@@ -2034,37 +2207,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2034,37 +2200,28 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					if (friendlyBots > 15)
  						friendlyBots = 15;
  
@@ -33180,7 +33196,7 @@ index 0ba9234..30e6899 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use startingCash, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_STARTINGCASH;
-@@ -2078,12 +2242,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2078,12 +2235,12 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ENHANCERESTRICT)
  			{
@@ -33195,7 +33211,7 @@ index 0ba9234..30e6899 100644
  				{
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't allow enhanceRestrict to be changed, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					lowMidFlag &= ~ROOM_LOWMID_ENHANCERESTRICT;
-@@ -2094,11 +2258,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2094,11 +2251,13 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
  			{
@@ -33210,7 +33226,7 @@ index 0ba9234..30e6899 100644
  				else if (gameModeId == 15)
  				{
  					int mapMaxZsDifficulty = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(mapId));
-@@ -2330,8 +2496,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2330,8 +2489,11 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  					Logger().Warn("User '%s' tried to update a room\'s settings with gameModeId that doesn't use zombieReviveZHC, gameModeId: %d\n", user->GetLogName(), gameModeId);
  					highMidFlag &= ~ROOM_HIGHMID_ZOMBIEREVIVEZHC;
  				}
@@ -33224,7 +33240,7 @@ index 0ba9234..30e6899 100644
  			}
  		}
  
-@@ -2360,16 +2529,14 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2360,16 +2522,14 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	{
  		if (mapId != 254) // Not studio mode
  		{
@@ -33246,7 +33262,7 @@ index 0ba9234..30e6899 100644
  
  		lowMidFlag |= ROOM_LOWMID_BALLNUMBER;
  		ballNumber = GetMapSetting(mapId, "ball_default");
-@@ -2384,7 +2551,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2384,7 +2544,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	{
  		if (lowFlag & ROOM_LOW_MAXPLAYERS)
  		{
@@ -33255,7 +33271,7 @@ index 0ba9234..30e6899 100644
  			if (maxPlayers > mapMaxPlayers)
  				maxPlayers = mapMaxPlayers;
  		}
-@@ -2411,7 +2578,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2411,7 +2571,7 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  
  		if (highMidFlag & ROOM_HIGHMID_WEAPONRESTRICT)
  		{
@@ -33264,7 +33280,7 @@ index 0ba9234..30e6899 100644
  			if (mapWeaponRestrict && weaponRestrict != mapWeaponRestrict)
  			{
  				Logger().Warn("User '%s' tried to update a room\'s settings with weaponRestrict != mapWeaponRestrict: %d, weaponRestrict: %d\n", user->GetLogName(), mapWeaponRestrict, weaponRestrict);
-@@ -2510,9 +2677,50 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
+@@ -2510,9 +2670,50 @@ void CRoomSettings::LoadNewSettings(int gameModeId, int mapId, IUser* user)
  	}
  }
  
@@ -33316,7 +33332,7 @@ index 0ba9234..30e6899 100644
  	{
  		if (!ParseSlotDetails(voxel_id, voxel_server_id))
  			return false;
-@@ -2531,6 +2739,18 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2531,6 +2732,18 @@ bool CRoomSettings::CheckSettings(IUser* user)
  		killLimit = 0;
  	}
  
@@ -33335,7 +33351,7 @@ index 0ba9234..30e6899 100644
  	if (g_pServerConfig->room.validateSettings)
  	{
  		if (!(lowFlag & ROOM_LOW_ROOMNAME && lowFlag & ROOM_LOW_PASSWORD && lowFlag & ROOM_LOW_GAMEMODEID && lowFlag & ROOM_LOW_MAPID && lowFlag & ROOM_LOW_MAXPLAYERS && lowFlag & ROOM_LOW_WINLIMIT && lowFlag & ROOM_LOW_KILLLIMIT))
-@@ -2563,7 +2783,7 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2563,7 +2776,7 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			return false;
  		}
  
@@ -33344,7 +33360,7 @@ index 0ba9234..30e6899 100644
  		if (maxPlayers > mapMaxPlayers)
  		{
  			Logger().Warn("User '%s' tried to create a new room with maxPlayers > mapMaxPlayers: %d, maxPlayers: %d, mapId: %d\n", user->GetLogName(), mapMaxPlayers, maxPlayers, mapId);
-@@ -2668,6 +2888,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2668,6 +2881,10 @@ bool CRoomSettings::CheckSettings(IUser* user)
  			}
  		}
  
@@ -33355,7 +33371,7 @@ index 0ba9234..30e6899 100644
  		if (gameModeId == 15)
  		{
  			if (lowMidFlag & ROOM_LOWMID_ZSDIFFICULTY)
-@@ -2703,7 +2927,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
+@@ -2703,7 +2920,19 @@ bool CRoomSettings::CheckSettings(IUser* user)
  
  bool CRoomSettings::CheckNewSettings(IUser* user, CRoomSettings* roomSettings)
  {

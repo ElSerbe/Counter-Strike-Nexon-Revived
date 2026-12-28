@@ -280,6 +280,7 @@ static const VwNumber VW_NUMBERS[] = {
     { "cl_shoulder", &VcSettings::shoulder, 1, 0, 2 },           { "cl_thirdperson", &VcSettings::third, 1, 0, 1 },             { "cl_thirdperson_distance", &VcSettings::thirdBack, 1, 50, 250 },
 };
 static void HmCommand(); // hud_marks.inl
+static void FmCommand(); // weapon_filter_menu.inl
 static void VwCommand()
 {
     auto argv = (const char* (*)(int))VcC<void*>(VW_ARGV);
@@ -331,6 +332,7 @@ static void InstallViewWeaponCommands()
     add("viewmodel_bob_style", VwCommand);
     add("viewmodel_presetpos", VwCommand);
     add("csnz_mark", HmCommand); // hud_marks.inl
+    add("csnz_arms", FmCommand); // weapon_filter_menu.inl
     for (const char* n : { "fov_angle", "fov_horplus", "fov_lerp" })
         add(n, VwCommand);
 }
