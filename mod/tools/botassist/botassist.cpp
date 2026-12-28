@@ -7852,6 +7852,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
+#include "unscoped_crosshair.inl" // a crosshair on a mod's sniper rifle
 #include "missing_models.inl" // a match whose host has files this PC doesn't
 
 // ---------------------------------------------------------------- the frame hook (every mode)
@@ -11809,6 +11810,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl
+            InstallUnscopedCrosshair(client); // unscoped_crosshair.inl (after it)
             InstallMissingModels(); // missing_models.inl
             InstallSpriteBlend();    // sprite_blend.inl
             InstallItemExtend();     // item_extend.inl

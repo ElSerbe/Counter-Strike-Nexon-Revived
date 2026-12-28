@@ -164,7 +164,7 @@
       "playerModel": "models/p_m95highelf.mdl",
       "worldModel": "models/w_m95highelf.mdl",
       "fireSounds": ["weapons/m95highelf-1.wav"],
-      "gun": {"price": 12000, "rate": 0.6667, "recoil": 0, "magazine": 15, "speed": 200, "drawTime": 0.8, "reloadTime": 2.2},
+      "gun": {"price": 12000, "crosshair": true, "rate": 0.6667, "recoil": 0, "magazine": 15, "speed": 200, "drawTime": 0.8, "reloadTime": 2.2},
       "script": [
         {"on": "hit", "stage": 0, "mode": "zombie", "do": [{"action": "damage", "amount": 11.5}, {"action": "push", "amount": 2000.0, "up": 360}]},
         {

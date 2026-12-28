@@ -510,6 +510,7 @@ namespace CsnzLauncher
                     {
                         Field(Kind.Number, "Speed of fire, times", P("gun", "rate"));
                         Field(Kind.Number, "Recoil, times", P("gun", "recoil"));
+                        Field(Kind.Yes, "A sniper rifle: crosshair without the scope", P("gun", "crosshair"));
                     }
                 }
                 if (carrier.StartsWith("weapon_"))

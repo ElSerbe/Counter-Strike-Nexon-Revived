@@ -110,6 +110,7 @@ struct CgDef
     int carry = 1, reserve = 0; // reserve: the most ammunition it takes apart from its magazine (guns on the M249, which has 200)
     int grenadesAtStart = 1;
     std::vector<std::pair<int, float>> settings; // numbers of the carrier's own table (custom_guns_game.inl), by their offset
+    bool crosshair = false; // a sniper rifle with one, without its scope (unscoped_crosshair.inl)
     float killRecharge = 0, speed = 0, drawTime = 0; // speed: the player's with it in hand; drawTime: until its first shot
     CsShotPtr aura;                // custom_effects.inl
     CsShotPtr scope;               // custom_guns_scope.inl: instead of what its carrier fires through the scope, with more than this part of the health
@@ -357,6 +358,7 @@ static bool CgRead(const Jv& w, const CwDef& d)
     g.killRecharge = CgNum(s, "killRecharge", 0, 0, 600);
     g.speed = CgNum(s, "speed", 0, 0, 500);
     g.drawTime = CgNum(s, "drawTime", 0, 0, 5);
+    g.crosshair = s && CsFlag(*s, "crosshair", false);
     g.aura = CsRead(w.get("aura"), d.id, 0);
     CfReadGauges(w.get("gauges"), g.gauges);
     if (g_cgCarriers[carrier].weapon && g.shot[0])
