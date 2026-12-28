@@ -78,6 +78,21 @@ static void FixWarFan(DWORD delta)
         g_warFanFix = -1;
         return;
     }
+    // The War Fan's slots read its own fields: damage and reach of the first blow (+0x4, +0xc), its width (+0x7c), the knockbacks
+    // (+0x84 to +0x90) and the second blow (+0x94, +0x98, +0x9c). Index 105's have other values there (3.5, 11.2, 1.0 where the War
+    // Fan has 10, 3, 18; what the rest held is in the log line below), so it takes the War Fan's (#376). Untested in game (2026-12-28).
+    static const int fields[] = { 0x4, 0xc, 0x7c, 0x84, 0x88, 0x8c, 0x90, 0x94, 0x98, 0x9c };
+    float was[10] = {}, is[10] = {};
+    if (baseData && Readable(baseData, 0xa4))
+        for (int k = 0; k < 10; k++)
+        {
+            was[k] = *(float*)(data + fields[k]), is[k] = *(float*)(baseData + fields[k]);
+            DWORD o;
+            if (VirtualProtect(data + fields[k], 4, PAGE_READWRITE, &o))
+                *(float*)(data + fields[k]) = is[k];
+        }
+    Log("War Fan Mountainscape: its data at 4, c, 7c, 84-9c was %g %g %g %g %g %g %g %g %g %g, now the War Fan's %g %g %g %g %g %g %g %g %g %g", was[0], was[1],
+        was[2], was[3], was[4], was[5], was[6], was[7], was[8], was[9], is[0], is[1], is[2], is[3], is[4], is[5], is[6], is[7], is[8], is[9]);
     for (int s : WF_SLOTS)
         vt[s] = base[s];
     VirtualProtect(vt, 0x50, old, &old);

@@ -5376,6 +5376,15 @@ static bool CharacterFits(int id, int team)
     return it == cfg.characterTeam.end() || it->second == team;
 }
 
+// a character somebody chose for an AI player (or put in its filter): where everybody is on one side (Zombie and Human Scenario, the
+// zombie modes...) a terrorist's is worn too, as a person's is (#381). A random one is still of the side they are on.
+static bool CoopMode();
+static bool ZombieMode(int mode);
+static bool CharacterGoes(int id, int team)
+{
+    return CharacterFits(id, team) || CoopMode() || ZombieMode(GameMode());
+}
+
 // a character's sex, as the game knows it (female voices and sounds): ChooseAppearance asks the class table
 // ([0x121d3ec4] + 0x1f8, vfunc 0x50(class number), thiscall) whether the class is male. 1 male, 0 female, -1 unknown.
 static const DWORD MP_CLASS_OWNER = 0x121d3ec4;
@@ -5495,7 +5504,7 @@ static int BotCharacter(void* bot, int team)
     if (rb && HumansStartMode() && (rb->team == 1 || rb->team == 2))
         team = rb->team; // on the humans' side, with the look of the room's team
     int id = 0;
-    if (rb && rb->character > 0 && CharacterFits(rb->character, team))
+    if (rb && rb->character > 0 && CharacterGoes(rb->character, team))
         id = rb->character;
     else
     {
@@ -5507,7 +5516,7 @@ static int BotCharacter(void* bot, int team)
         std::vector<int> pool;
         if (rb)
             for (int c : rb->allowCharacter)
-                if (CharacterFits(c, team) && CharacterClassNumber(c))
+                if (CharacterGoes(c, team) && CharacterClassNumber(c))
                     pool.push_back(c);
         if (pool.empty() && cfg.randomCharacters && (rb || CoopMode()))
             pool = cfg.characters[team];
@@ -8403,7 +8412,7 @@ static void ApplyRoomCharacter(void* bot, BotState& bs)
     if (!rb || rb->character <= 0 || bs.appliedClass == rb->character || !g_ClientCommandTrampoline ||
         g_ChooseAppearanceTrampoline)
         return;
-    if (!CharacterFits(rb->character, TeamOf(bot)))
+    if (!CharacterGoes(rb->character, TeamOf(bot)))
     {
         bs.appliedClass = rb->character; // don't try again
         Log("bot '%s': character %d is of the other team: not used", rb->name.c_str(), rb->character);
@@ -8652,18 +8661,18 @@ static void ApplyTeamCharacter(void* bot, BotState& bs)
     {
         // same team, back on the team's default character (a new round of Team Deathmatch did it): its own again
         int want = bs.appliedClass;
-        if (!CharacterFits(want, team) || !CharacterClassNumber(want) || CharacterClassNumber(want) == def)
+        if (!CharacterGoes(want, team) || !CharacterClassNumber(want) || CharacterClassNumber(want) == def)
             return;
         id = want;
     }
-    else if (rb && rb->character > 0 && CharacterFits(rb->character, team) && CharacterClassNumber(rb->character))
+    else if (rb && rb->character > 0 && CharacterGoes(rb->character, team) && CharacterClassNumber(rb->character))
         id = rb->character;
     else
     {
         std::vector<int> pool;
         if (rb)
             for (int c : rb->allowCharacter)
-                if (CharacterFits(c, team) && CharacterClassNumber(c))
+                if (CharacterGoes(c, team) && CharacterClassNumber(c))
                     pool.push_back(c);
         if (pool.empty() && cfg.randomCharacters)
             pool = cfg.characters[team];

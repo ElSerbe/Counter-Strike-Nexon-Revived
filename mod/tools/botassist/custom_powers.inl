@@ -404,6 +404,32 @@ static void CpDrawAgain(unsigned char* weapon)
     }
 }
 
+// The HE grenade's pin comes out once and the hand waits on the last picture of it; a model with a "hold" plays it over and over while the
+// button is down (the Cluster Bomb goes round the finger, #381)
+static void CpHoldFrame(CgPlayer& s, const CgDef& g, unsigned char* w)
+{
+    if (F<float>(w, WPN_START_THROW) == 0 || F<float>(w, WPN_RELEASE_THROW) > 0)
+    {
+        s.holdAt = 0;
+        return;
+    }
+    float now = Now();
+    if (s.holdAt > now + 10)
+        s.holdAt = 0; // (another map)
+    if (s.holdAt <= 0)
+        s.holdAt = now + (g.base.seqTime.size() > 1 ? g.base.seqTime[1] : 1.0f); // (its second animation is the pin's, as the HE's)
+    if (now < s.holdAt || !g_sendWeaponAnim)
+        return;
+    for (size_t k = 2; k < g.base.seqName.size() && k < g.base.seqTime.size(); k++)
+        if (!_stricmp(g.base.seqName[k].c_str(), "hold"))
+        {
+            g_sendWeaponAnim(w, nullptr, (int)k, 0);
+            s.holdAt = now + (std::max)(0.2f, g.base.seqTime[k]);
+            return;
+        }
+    s.holdAt = now + 5;
+}
+
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];

@@ -166,6 +166,7 @@ struct CgPlayer
     int looped = -1;                 // the button whose flame's animation was started
     float again = 0, againFor = 1, rightAt = 0, auraAt = 0; // custom_effects.inl: until when the next special costs less, of how long...
     std::vector<std::pair<float, int>> after; // animations still to come
+    float holdAt = 0;                // a grenade with its pin out: when its "hold" is played (again)
     int grenade = -1;                // the one that comes back (custom_powers.inl), and when
     float grenadeAt = 0;
     bool menu = false;
@@ -931,6 +932,7 @@ static void CpHeal(void* e, float amount, float percent, float most); // custom_
 static void CpSelf(void* e, const CsShot& s);
 static float CpRageRate(int i);
 static void CpGrenadeKill(int i, int d);
+static void CpHoldFrame(CgPlayer& s, const CgDef& g, unsigned char* w);
 static void CfFire(void* e, const CsShotPtr& s); // custom_effects.inl
 static void CfAura(void* e, const CsShotPtr& s, float& next);
 static float CpRageRecoil(int i);
@@ -1849,6 +1851,8 @@ static void CgPlayerFrame(void* e, int i)
         CpBarrier(e, g.base, Now());
     if (reload && !s.reload && !g.shot[0] && g.reloadTime > 0) // (the magazine is full when this gets to 0)
         F<float>(p, CG_PL_NEXT_ATTACK) = g.reloadTime;
+    if (CgIsThrown(g))
+        CpHoldFrame(s, g, w);
     if ((g.shot[0] || g.shot[1] || g.shot[2]) && !CgIsThrown(g))
     {
         CgShotFrame(e, i, d, w);

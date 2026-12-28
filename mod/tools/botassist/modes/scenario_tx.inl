@@ -376,7 +376,7 @@ static void TxCreate(ZgPlayer& z, float now)
     *(int*)(pl + 0xe10) = 1; // see CreateZgPlayer: the menu's state, or the choice is refused
     *(int*)(pl + 0xcc0) = 4;
     int joined = ((ChooseTeamFn)(MP_CHOOSETEAM + g_mpDelta))(pl, 2);
-    int id = z.character > 0 && CharacterFits(z.character, 2) ? z.character
+    int id = z.character > 0 && CharacterGoes(z.character, 2) ? z.character
              : !cfg.characters[2].empty()                     ? cfg.characters[2][rand() % cfg.characters[2].size()]
                                                               : 0;
     int number = id ? CharacterClassNumber(id) : 0;
