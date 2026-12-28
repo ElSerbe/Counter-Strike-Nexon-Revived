@@ -4,6 +4,7 @@
 // the same Counter-Strike 1.6 one as another). So before a model's textures go in (0x02429820: model, header, path, 0), one whose name
 // and size have been seen with other pixels gets a name of its own, the same each time that model is loaded.
 static const DWORD TN_MODEL_TEXTURES = 0x02429820;
+static const DWORD TN_PAINT_FOLDER = 0x020e9860, TN_PAINT_EXISTS = 0x020e9980; // of a paint by its number (model +0x1f4); a picture of one
 typedef void(__cdecl* TnModelFn)(void* model, unsigned char* header, const char* path, int free);
 static TnModelFn g_tnModel = nullptr;
 static std::unordered_map<std::string, unsigned> g_tnSeen; // name and size -> what it looks like
@@ -22,7 +23,18 @@ static unsigned TnLook(const unsigned char* pixels, int size)
     return h;
 }
 
-static void TnNames(unsigned char* header, const char* path)
+// a painted weapon's picture is looked for by the texture's name: that one stays
+static bool TnPainted(void* model, const char* name)
+{
+    int paint = Readable((char*)model + 0x1f4, 4) ? *(int*)((char*)model + 0x1f4) : 0;
+    const char* folder = nullptr;
+    DWORD hw = VcDelta(GetModuleHandleA("hw.dll"));
+    if (paint <= 0 || !((int(__cdecl*)(int, const char**))(TN_PAINT_FOLDER + hw))(paint, &folder) || !folder)
+        return false;
+    return ((unsigned char(__cdecl*)(const char*))(TN_PAINT_EXISTS + hw))((std::string(folder) + name).c_str()) == 1;
+}
+
+static void TnNames(void* model, unsigned char* header, const char* path)
 {
     if (!Readable(header, 0xc0) || *(int*)header != 0x54534449) // "IDST"
         return;
@@ -35,7 +47,7 @@ static void TnNames(unsigned char* header, const char* path)
         int w = *(int*)(name + 68), h = *(int*)(name + 72), at = *(int*)(name + 76);
         // (with # or $ its picture is another file's, and the engine colours DM_Base and Remap by their name)
         if (!*name || strnlen(name, 64) > 63 || strchr(name, '#') || *name == '$' || !_strnicmp(name, "DM_Base", 7) || !_strnicmp(name, "Remap", 5) || MhLayout(name) ||
-            w < 1 || h < 1 || w > 4096 || h > 4096 || at < 0xf4 || at > length - w * h - 768)
+            w < 1 || h < 1 || w > 4096 || h > 4096 || at < 0xf4 || at > length - w * h - 768 || TnPainted(model, name))
             continue;
         std::string key = std::string(name) + "|" + std::to_string(w) + "x" + std::to_string(h);
         for (char& c : key)
@@ -54,7 +66,7 @@ static void TnNames(unsigned char* header, const char* path)
 
 static void __cdecl HookedTnModel(void* model, unsigned char* header, const char* path, int free)
 {
-    TnNames(header, path);
+    TnNames(model, header, path);
     g_tnModel(model, header, path, free);
 }
 
