@@ -431,6 +431,45 @@ static void __fastcall HookedAirStrikesReset(void* strikes, void*)
         ((float*)((unsigned char*)strikes + AIR_STRIKES_NEXT))[i] = 99999.0f;
 }
 
+// How high a strike's missiles come from: 1000 units over whoever calls it (0x11371670), which on nine of our ten maps is beyond the sky, in
+// the solid outside the map, and nothing fell. From there down to the first place that is inside: under the sky, or under the roof.
+typedef void(__fastcall* AirStrikeFn)(void* strikes, void* edx, unsigned char* player);
+static AirStrikeFn g_airStrike;
+static const int AIR_STRIKES_PLACE = 0x100; // x, y, z of each player's
+static void BbLowerStrike(unsigned char* strikes, unsigned char* player)
+{
+    typedef int(__cdecl * PointContentsFn)(const float* at);
+    auto inside = (PointContentsFn)((void**)(MP_ENGFUNCS + g_mpDelta))[48];
+    unsigned char* vars = *(unsigned char**)(player + 8);
+    int i = g_IndexOfEdict && vars ? g_IndexOfEdict(*(void**)(vars + 0x238)) : 0;
+    if (!inside || i < 1 || i > 32)
+        return;
+    float* at = (float*)(strikes + AIR_STRIKES_PLACE) + 3 * i;
+    float p[3] = { at[0], at[1], at[2] }, floor = at[2] - 1000.0f;
+    while (p[2] > floor && inside(p) != -1)
+        p[2] -= 16.0f;
+    if (p[2] <= floor || p[2] == at[2]) // (nowhere, or it was right)
+        return;
+    p[2] -= 32.0f;
+    if (inside(p) != -1)
+        p[2] += 32.0f;
+    static bool told = false;
+    if (!told)
+        Log("big battle: an air strike from %.0f, not %.0f: the sky is lower here", p[2], at[2]);
+    told = true;
+    at[2] = p[2];
+}
+static void __fastcall HookedAirStrike(void* strikes, void* edx, unsigned char* player)
+{
+    g_airStrike(strikes, edx, player);
+    __try
+    {
+        if (BigBattle())
+            BbLowerStrike((unsigned char*)strikes, player);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER) {}
+}
+
 static bool MoveAirStrikes()
 {
     // movaps xmm0, [99999.0 x 4]
@@ -522,6 +561,8 @@ static void InstallBigBattle()
         VirtualProtect(vt + 2, 8, old, &old);
     }
     bool strikes = MoveAirStrikes();
+    static const unsigned char strike[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff };
+    g_airStrike = (AirStrikeFn)DetourChecked(0x11371670, strike, sizeof(strike), (void*)HookedAirStrike, "big battle, how high air strikes come from");
     Log("Human Scenario: the 32nd player's air strikes %s", strikes ? "ok" : "NOT given a place");
     Log("big battle: places %s, how many soldiers %s", g_bbPlaces ? "ok" : "NOT hooked", g_bbPlaces && most ? "ok" : "as they were");
 }
