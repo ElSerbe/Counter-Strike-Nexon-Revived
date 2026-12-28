@@ -68,7 +68,7 @@ static bool BkMode()
 
 static void BotSkills(void* bot, const float* aim, unsigned short& buttons)
 {
-    if (!BkMode() || !aim || !g_IndexOfEdict || !Alive(bot))
+    if (!BkMode() || !aim || !g_IndexOfEdict || !Alive(bot) || !AfThinks(bot))
         return;
     int i = g_IndexOfEdict(bot);
     unsigned char* p = (unsigned char*)PrivateOf(bot);

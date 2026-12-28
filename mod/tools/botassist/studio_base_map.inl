@@ -80,11 +80,36 @@ static int __cdecl HookedReadEntity2(void* data, void* entity)
     return SbAtOwnSize(g_readEntity[1], (const char*)(HW_WORLD_NAME + g_sbHw), data, entity);
 }
 
+// Each frame the engine marks what it draws in a table of its voxel world (0x021ec120), which exists only once that world is ready. Its
+// neighbour 0x021ec190 checks that there is one; this one doesn't: going from a match on an ordinary map straight into one on a Studio
+// map closed the game now and then, in the frame that began the load (seen on 2026-12-28, hw.dll+0x4ec156). The question both
+// begin with ("is it a voxel world?") says no there while there is no table.
+static const DWORD HW_MARK_DRAWN = 0x021ec120, HW_IS_VOXEL = 0x02132c70, HW_VOXEL_TABLE = 0x02f217b0;
+static int __cdecl VoxelWorldReady()
+{
+    return *(void**)(HW_VOXEL_TABLE + g_sbHw) ? ((int(__cdecl*)())(HW_IS_VOXEL + g_sbHw))() : 0;
+}
+static void InstallVoxelGuard()
+{
+    unsigned char* call = (unsigned char*)(HW_MARK_DRAWN + g_sbHw);
+    DWORD old, to = HW_IS_VOXEL + g_sbHw;
+    bool ok = Readable(call, 9) && call[0] == 0xe8 && (DWORD)(call + 5) + *(int*)(call + 1) == to && call[5] == 0x85 && call[6] == 0xc0 &&
+              VirtualProtect(call, 5, PAGE_EXECUTE_READWRITE, &old);
+    if (ok)
+    {
+        *(int*)(call + 1) = (int)((unsigned char*)VoxelWorldReady - (call + 5));
+        VirtualProtect(call, 5, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), call, 5);
+    }
+    Log("from an ordinary map to a Studio one: %s", ok ? "nothing is marked before its world is ready" : "NOT patched (unexpected code)");
+}
+
 static void InstallMapSize(HMODULE hw)
 {
     static const unsigned char load[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x38 };
     static const unsigned char read[2][9] = { { 0x55, 0x8b, 0xec, 0x81, 0xec, 0x34, 0x03, 0, 0 }, { 0x55, 0x8b, 0xec, 0x81, 0xec, 0x30, 0x01, 0, 0 } };
     g_sbHw = (DWORD)hw - HW_BASE;
+    InstallVoxelGuard();
     unsigned char *a = (unsigned char*)(HW_LOAD_BRUSHES + g_sbHw), *b[2] = { (unsigned char*)(HW_READ_ENTITY[0] + g_sbHw), (unsigned char*)(HW_READ_ENTITY[1] + g_sbHw) };
     bool ok = Readable(a, sizeof(load)) && !memcmp(a, load, sizeof(load)) && Readable(b[0], 9) && !memcmp(b[0], read[0], 9) && Readable(b[1], 9) &&
               !memcmp(b[1], read[1], 9);

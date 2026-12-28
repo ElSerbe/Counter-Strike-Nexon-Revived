@@ -327,10 +327,18 @@ the game's own bots' included, instead of first names. Save it with the rest as 
 
 **Accessories** next to it, turned off, leaves the AI players without hats, wings and pets.
 
-**My AI players**: AI players of your own, with a fixed name, look and weapons, instead of random ones. In a room, open
-**AI settings**, choose an AI player (or add one), give it a name, character, weapons, skill and up to eight accessories, and
-press **Keep as mine**. **My AI players** lists the ones you've kept: put one in the room, change it, or let it come by
-itself to every room you create. They gain a level every second match they play with you.
+**My AI players**: AI players of your own that stay. Open **My AI players** from a room's **AI settings** or from your Service
+Record and make one with a name, or press **Keep as mine** on one of a room's. Each has:
+- a character for each side, and weapons that can be different as a Counter-Terrorist and as a Terrorist (when the teams swap, it
+  changes to the other side's), and up to eight accessories;
+- other guns it likes: it changes to one of them now and then, when it goes badly, in every life, or never;
+- a way of playing (rusher, anchor, lurker, support, balanced, or its own), and whose side it wants to be on;
+- six abilities: reflexes, aim, recoil control, thinking, communication and toughness. They get better with the matches it plays, by
+  what it did in them, each up to where its talent goes, so none is the best at everything. It gains levels too.
+
+The ones marked **Always comes** join every room you create. **Fill room** brings those first, then the rest of yours in any order,
+then ordinary bots; **Extra Settings**, Bots, says how many of yours at most and how likely each free place is to be for one.
+(The idea of AI friends comes from Loner-Strike, by James Tucker, and from Kannibal on our Discord.)
 
 **Room templates**: the top of **Extra Settings** saves the room under a name, its options and its AI players with their
 weapons and skills, and puts it all back in another room. The map and the mode stay as they are; up to 20 templates.

@@ -20,7 +20,6 @@
   let room = null;          // {host, mode, maxPlayers, players, bots: [...]}
   let presets = [];         // [{id, name, primary: [...], secondary: [...], melee: [...]}]
   let catalog = { primary: [], secondary: [], melee: [], character: [], equipment: [], wear: [] };
-  let mine = { bots: [], most: 31 }; // the player's own AI players
   let byId = {};
   let selected = null;      // bot id
   let pickSlot = null;      // which loadout slot the picker edits
@@ -92,22 +91,13 @@
     return JSON.parse(JSON.stringify(mock));
   }
 
-  const mockMine = [];
-  function previewMine(body) {
-    const m = mockMine.find(x => body && x.id === body.id), i = mockMine.indexOf(m);
-    if (body && body.action === "save") {
-      const b = mock.bots.find(x => x.id === body.bot);
-      b.saved = 1 + Math.max(0, ...mockMine.map(x => x.id));
-      mockMine.push(Object.assign({}, b, { id: b.saved, auto: false, matches: 0 }));
-    }
-    if (m && body.action === "auto") m.auto = body.on;
-    if (m && body.action === "delete") { mockMine.splice(i, 1); mock.bots.forEach(b => { if (b.saved === m.id) b.saved = 0; }); }
-    if (m && body.action === "join") mock.bots.push(Object.assign({}, m, { id: Date.now(), saved: m.id }));
-    return JSON.parse(JSON.stringify({ bots: mockMine, most: 31 }));
-  }
+  const previewMine = body => { // (the page without its server)
+    const b = body && mock.bots.find(x => x.id === body.bot);
+    if (b) { b.saved = b.id; b.ownSkill = true; }
+    return { bots: [], most: 31 };
+  };
 
   const api = body => call("/api/roombots", body);
-  const mineCall = async body => { mine = await call("/api/savedbots", body); };
 
   function close() {
     location.href = "http://127.0.0.1:1/"; // the game closes its browser window on a failed load
@@ -172,7 +162,7 @@
       row.innerHTML = `
         <div class="level">${b.level}</div>
         <div class="who"><div class="nm">${b.saved ? `<span class="star" title="One of yours">&#9733;</span>` : ""}<span class="tag">[BOT]</span>${esc(b.name)}</div>
-          <div class="sub"><span class="team-${team.toLowerCase()}">${isCoop() ? "Ally" : team}</span> &middot; ${b.skill >= 0 ? SKILLS[b.skill] : MODE_SKILL_MODES.includes(room.mode) ? "High (this mode)" : "Room skill"}</div></div>
+          <div class="sub"><span class="team-${team.toLowerCase()}">${isCoop() ? "Ally" : team}</span> &middot; ${b.ownSkill ? "Its own: " : ""}${b.skill >= 0 ? SKILLS[b.skill] : MODE_SKILL_MODES.includes(room.mode) ? "High (this mode)" : "Room skill"}</div></div>
         ${wpn}
         <div class="acts">
           <button class="icon-btn" data-act="up" title="Move up" ${i === 0 ? "disabled" : ""}>&#9650;</button>
@@ -213,7 +203,7 @@
     $("preset").innerHTML = `<option value="0">Any weapon</option>` + presets.map(p => `<option value="${p.id}">${esc(p.name)}</option>`).join("");
     $("preset").value = String(presets.some(p => p.id === b.preset) ? b.preset : 0);
     $("skill").value = b.skill;
-    $("skilltext").textContent = b.skill >= 0 ? SKILLS[b.skill] : MODE_SKILL_MODES.includes(room.mode) ? "high in this mode" : "room's AI difficulty";
+    $("skilltext").textContent = b.ownSkill ? `as good as it is: ${SKILLS[b.skill] || ""} (move it to fix it)` : b.skill >= 0 ? SKILLS[b.skill] : MODE_SKILL_MODES.includes(room.mode) ? "high in this mode" : "room's AI difficulty";
     document.querySelectorAll(".slot-pick").forEach(btn => {
       btn.querySelector(".pick").innerHTML = slotHtml(b, btn.dataset.slot, false);
     });
@@ -221,8 +211,8 @@
     document.querySelector(".wear-pick .pick").innerHTML = wear.length
       ? wear.map(i => `<span>${i.icon ? `<img src="${i.icon}" alt="">` : ""}${esc(i.name)}</span>`).join("") : "Random";
     $("keep").innerHTML = b.saved ? "&#9733; One of yours" : "&#9734; Keep as mine";
-    $("keep").disabled = !!b.saved || !room.host;
-    $("keep").title = b.saved ? "What you change here stays for the next rooms" : "Keeps this AI player: its name, look, weapons and skill, for your other rooms";
+    $("keep").disabled = !room.host;
+    $("keep").title = b.saved ? "What you change here stays for the next rooms. Press to see all of it: abilities, its other side, how it plays" : "Keeps this AI player for your other rooms: its name, look and weapons. It gets better with the matches it plays";
     $("details").classList.toggle("hidden", !!pickSlot);
     renderPicker();
   }
@@ -302,41 +292,16 @@
     return `<button type="button" class="cell${cls}" data-id="${i.id}" title="${esc(i.name)}">${i.icon ? `<img src="${i.icon}" alt="" loading="lazy">` : ""}<span class="cn">${esc(i.name)}</span></button>`;
   }
 
-  // ---------------------------------------------------------------- the player's own AI players
-  function renderMine() {
-    const here = new Set(room.bots.map(b => b.saved).filter(x => x));
-    const full = room.players >= room.maxPlayers;
-    $("mylist").innerHTML = mine.bots.length ? mine.bots.map(b => `
-      <div class="my-row" data-id="${b.id}">
-        <div class="level">${b.level}</div>
-        <div class="who"><div class="nm"><span class="star">&#9733;</span>${esc(b.name)}</div>
-          <div class="sub">${esc(b.character && byId[b.character] ? byId[b.character].name : "Random character")} &middot; ${b.matches || 0} ${b.matches === 1 ? "match" : "matches"}</div></div>
-        ${b.primary > 0 ? itemImg(b.primary, "wpn") || `<span class="noimg">${esc(byId[b.primary] ? byId[b.primary].name : "#" + b.primary)}</span>` : `<span class="noimg">${b.primary < 0 ? "No primary" : "Random"}</span>`}
-        <div class="my-acts">
-          <label title="In every room you make"><input type="checkbox" data-act="auto" ${b.auto ? "checked" : ""}>Always comes</label>
-          <button class="small" type="button" data-act="join" ${here.has(b.id) || full || !room.host ? "disabled" : ""}>${here.has(b.id) ? "In the room" : "+ Add"}</button>
-          <button class="icon-btn del" type="button" data-act="delete" title="Delete">&times;</button>
-        </div>
-      </div>`).join("")
-      : `<p>None yet. Choose an AI player of the room, give it a name, a character, accessories and weapons, and press &ldquo;Keep as mine&rdquo;. From then on you can bring it to any room, or let it come to every one you make.</p>`;
-  }
-
-  async function openMine() {
-    try { await mineCall(); } catch (e) { toast(e.message, true); }
-    $("my").classList.remove("hidden");
-    renderMine();
-  }
-
+  // ---------------------------------------------------------------- the player's own AI players (mine.html has them all)
   async function mineAct(body, text) {
     try {
-      await mineCall(body);
+      await call("/api/savedbots", body);
       room = await api();
       lastJson = JSON.stringify(room);
       renderList();
       renderEditor();
       if (text) toast(text);
     } catch (e) { toast(e.message, true); }
-    renderMine();
   }
 
   // ---------------------------------------------------------------- weapon filters
@@ -577,7 +542,6 @@
     if (e.key !== "Escape") return;
     if (!$("codebox").classList.contains("hidden")) $("codebox").classList.add("hidden");
     else if (!$("fm").classList.contains("hidden")) $("fm").classList.add("hidden");
-    else if (!$("my").classList.contains("hidden")) $("my").classList.add("hidden");
     else if (pickSlot) { pickSlot = null; renderEditor(); }
     else close();
   });
@@ -629,7 +593,7 @@
     change(ch && ch.team && ch.team !== team ? { team, character: 0 } : { team }, true);
   });
   $("preset").addEventListener("change", () => change({ preset: +$("preset").value }, true));
-  $("skill").addEventListener("input", () => change({ skill: +$("skill").value }));
+  $("skill").addEventListener("input", () => change({ skill: +$("skill").value, ownSkill: false }));
   const openSlot = slot => {
     pickSlot = slot;
     pickCat = "All";
@@ -654,24 +618,17 @@
   });
 
   // the player's own AI players
-  $("mine").addEventListener("click", openMine);
-  $("myclose").addEventListener("click", () => $("my").classList.add("hidden"));
+  $("mine").addEventListener("click", async () => {
+    if (saveTimer) { const b = bot(selected); clearTimeout(saveTimer); saveTimer = null; if (b) await send({ action: "update", id: b.id, name: b.name, skill: b.skill }); }
+    location.href = "mine.html";
+  });
   $("keep").addEventListener("click", async () => {
     const b = bot(selected);
-    if (!b || b.saved) return;
+    if (!b) return;
+    if (b.saved) { location.href = "mine.html"; return; }
     if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; await send({ action: "update", id: b.id, name: b.name, skill: b.skill }); }
     await mineAct({ action: "save", bot: b.id }, `${b.name} is one of yours now: "My AI players" brings it to other rooms.`);
   });
-  $("mylist").addEventListener("click", e => {
-    const act = e.target.closest("[data-act]"), row = e.target.closest("[data-id]");
-    if (!act || !row) return;
-    const id = +row.dataset.id, b = mine.bots.find(x => x.id === id);
-    if (act.dataset.act === "auto") mineAct({ action: "auto", id, on: act.checked });
-    else if (act.dataset.act === "join") mineAct({ action: "join", id });
-    else if (act.dataset.sure) mineAct({ action: "delete", id }, `${b.name} is gone.`);
-    else { act.dataset.sure = "1"; act.title = "Press again to delete it"; act.style.color = "var(--danger)"; act.style.borderColor = "var(--danger)"; toast(`Press × again to delete ${b.name} for good.`, true); }
-  });
-
   // weapon filters
   $("filters").addEventListener("click", openFilters);
   $("balance").addEventListener("click", async () => {

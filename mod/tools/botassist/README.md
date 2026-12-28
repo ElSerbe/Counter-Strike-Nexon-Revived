@@ -227,8 +227,12 @@ automatic ones join CT. No more kicks in co-op modes.
 - Adding: team (CT/T, hidden in co-op modes), how many, the weapon filter of new bots, "Add" and "Fill room"
   (POST /api/roombots {action: add, count, team, preset} | {action: fill, ...}).
 - **My AI players** (persistent ones, idea by Kannibal, after Loner-Strike's "friends"; 2026-12-26): `/api/savedbots` GET, POST
-  {action: save (bot) | join (id) | auto (id, on) | delete (id)}, per account in CSNZ_Server's Data/SavedBots.json
-  (savedbots.cpp; at most 31, 8 accessories each; a level every second match, up to 250). Those with `auto` join the rooms
+  {action: save (bot) | create (name) | update (id, what changes) | join (id) | auto (id, on) | delete (id)}, per account in
+  CSNZ_Server's Data/SavedBots.json (savedbots.cpp; at most 31, 8 accessories each), page `/bots/mine.html`. Since 2026-12-28 each has
+  `t` and `ct` {primary, secondary, melee, character, more}, `style`, `changes`, `side` and `stats` {ability: [now, most]}; a file of
+  before is brought up to that when it's read. In the match (ai_friends.inl) `/api/matchbots` gives both sides' things of every bot
+  (`primaryT`, `primaryCT`...) and the abilities of these; `POST /api/matchstats` {seconds, bots: [{name, kills, deaths}]} every
+  10 s tells what they did, and the match's end makes them better: a part of the way left to their most, and EXP. Those with `auto` join the rooms
   their owner makes, Quick Start's too, in the places of the random ones. Their accessories travel in /api/matchbots
   (`wear`), and bot_costumes.inl puts them on when the game sends what a player wears, instead of the random ones. The
   room's skill for all doesn't touch theirs. The accessories to choose from are in `catalog.json` (`wear`).

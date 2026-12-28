@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>My AI Players</title>
+<link rel="stylesheet" href="bots.css">
+<link rel="stylesheet" href="mine.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>My AI Players</h1>
+  <div id="info" class="roominfo"></div>
+  <div class="adder">
+    <input id="newname" class="search newname" maxlength="24" placeholder="Name of a new one" spellcheck="false" autocomplete="off">
+    <button id="create" class="cta" type="button">+ New</button>
+  </div>
+  <button id="toroom" class="small" type="button" title="The AI players of the room you are in">&#8249; Room's AI players</button>
+  <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
+</header>
+
+<main>
+  <section class="slots">
+    <div class="slots-head mine-head"><span>Level</span><span>Player</span><span>Overall</span><span>Always<br>comes</span></div>
+    <div id="list" class="slot-list"></div>
+    <p class="hint">They gain levels and get better with the matches they play. &ldquo;Fill room&rdquo; brings the ones that always come first, then the rest in any order; the room's Extra Settings say how many.</p>
+  </section>
+
+  <section id="sheet" class="editor hidden">
+    <div id="details" class="details">
+      <div class="ed-row">
+        <label class="field grow"><span class="label">Name</span>
+          <span class="name-box"><input id="name" maxlength="24" spellcheck="false" autocomplete="off"></span>
+        </label>
+        <div class="field grow">
+          <span class="label">Level <em id="level"></em></span>
+          <div class="exp"><i id="expbar"></i><span id="exptext"></span></div>
+        </div>
+        <button id="join" class="cta ghost" type="button">+ Add to the room</button>
+        <button id="delete" class="small danger del-btn" type="button">Delete</button>
+      </div>
+
+      <div class="cols">
+        <div class="field">
+          <span class="label">Abilities <em id="overall"></em></span>
+          <div id="stats" class="stats"></div>
+          <div id="record" class="record"></div>
+        </div>
+        <div class="field">
+          <span class="label">How it plays</span>
+          <label class="wish"><span>Way of playing</span><select id="style" class="select">
+            <option value="0">Its own</option><option value="1">Rusher: always forward</option><option value="2">Anchor: holds its place</option>
+            <option value="3">Lurker: alone, by the side</option><option value="4">Support: with the team</option><option value="5">Balanced</option></select></label>
+          <label class="wish"><span>Changes its gun</span><select id="changes" class="select">
+            <option value="0">Never</option><option value="1">Now and then</option><option value="2">When it goes badly</option><option value="3">Every life</option></select></label>
+          <label class="wish"><span>Side</span><select id="side" class="select">
+            <option value="any">Any</option><option value="with">With me</option><option value="against">Against me</option>
+            <option value="ct">Counter-Terrorists</option><option value="t">Terrorists</option></select></label>
+          <label class="wish"><span>Plays at</span><select id="skill" class="select"></select></label>
+          <p class="note" id="stylenote"></p>
+        </div>
+      </div>
+
+      <div class="field">
+        <div class="load-head">
+          <span class="label">Loadout</span>
+          <span class="toggle" id="which"><button type="button" data-team="2">CT</button><button type="button" data-team="1">T</button></span>
+          <label class="check"><input id="split" type="checkbox"> Different weapons on each side</label>
+        </div>
+        <div class="loadout five">
+          <button class="slot-pick" type="button" data-slot="character"><span class="label">Character</span><span class="pick"></span></button>
+          <button class="slot-pick" type="button" data-slot="primary"><span class="label">Primary</span><span class="pick"></span></button>
+          <button class="slot-pick" type="button" data-slot="secondary"><span class="label">Secondary</span><span class="pick"></span></button>
+          <button class="slot-pick" type="button" data-slot="melee"><span class="label">Melee</span><span class="pick"></span></button>
+          <button class="slot-pick" type="button" data-slot="more" title="When it changes its gun it takes one of these (up to 6); without any, one of the same kind"><span class="label">Other guns it likes</span><span class="pick"></span></button>
+        </div>
+      </div>
+
+      <div class="field">
+        <span class="label">Accessories <em>one of each place, on both sides</em></span>
+        <button class="wear-pick" type="button" data-slot="wear"><span class="pick"></span></button>
+      </div>
+    </div>
+
+    <div id="picker" class="picker hidden">
+      <div class="picker-top"><button id="pickback" class="small" type="button">&#8249; Back</button><span id="pickwho" class="pick-who"></span></div>
+      <div class="picker-head"><nav id="cats" class="cats"></nav><input id="search" class="search" placeholder="Search" spellcheck="false" autocomplete="off"></div>
+      <div id="grid" class="grid"></div>
+    </div>
+  </section>
+
+  <section id="none" class="empty hidden">
+    <h2>AI players that are yours</h2>
+    <p>Give one a name and it stays: its look for each side, its weapons, its way of playing. It starts as a beginner and gets better at what it does, each up to where its talent goes: nobody is the best at everything.</p>
+    <p>You can also keep one of a room's AI players: choose it there and press &ldquo;Keep as mine&rdquo;.</p>
+  </section>
+</main>
+
+<div id="toast" class="toast hidden"></div>
+<script src="mine.js"></script>
+</body>
+</html>

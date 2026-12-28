@@ -200,8 +200,10 @@ static std::vector<void*> OrderReach(void* by, int team, const std::vector<void*
 }
 
 // whether one bot does what it's told: the room's chances (obey for the bots the order reaches, farChance for the others)
-static bool OrderObeyed(bool reached)
+// hears: 0..1, the communication of one of the host's own (ai_friends.inl): it misses fewer
+static bool OrderObeyed(bool reached, float hears = 0)
 {
     int chance = reached ? g_roomOpts.obey : (g_roomOpts.orderCount ? g_roomOpts.farChance : 0);
+    chance += (int)((100 - chance) * hears * 0.6f);
     return chance >= 100 || (chance > 0 && rand() % 100 < chance);
 }

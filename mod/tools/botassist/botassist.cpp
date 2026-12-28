@@ -3232,8 +3232,22 @@ struct MatchBot
     bool fakePlayer = false; // Zombie Giant: played by a fake player who can be the giant (no bot), see ZgPlayer
     bool gone = false;       // a person took its place in this match: kicked, and not added again (KickForJoiners)
     bool filler = false;     // Battle Rush: one of the game's filler bots (not the room's), see BrAddFiller
+    // ai_friends.inl: its things of each side (0 T, 1 CT), and, for one of the host's own, its abilities and wishes
+    struct Side
+    {
+        int primary = 0, secondary = 0, melee = 0, character = 0;
+    } side[2];
+    bool sides = false, own = false, thinks = true, wasAlive = false;
+    int loadedSide = 0, style = 0, changes = 0, overall = 50, stat[6] = {}, lives = 0, badLives = 0, kills = 0, deaths = 0;
+    std::vector<int> more[2];
+    float fragsAtSpawn = 0, lastFrags = 0, toughAt = 0;
 };
 static std::vector<MatchBot> g_matchBots;
+static void AfRead(MatchBot& m, const std::string& obj); // ai_friends.inl
+static void AfTakeSide(MatchBot& m, int team);
+static void AfNewLife(void* bot, MatchBot* m);
+static bool AfThinks(void* bot);
+static float AfHears(void* bot);
 static CRITICAL_SECTION g_matchLock;
 static volatile LONG g_matchFetch = 0; // 0 idle, 1 fetching, 2 done
 static volatile bool g_matchWear = false; // one of them has accessories of its own (bot_costumes.inl)
@@ -3455,6 +3469,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
         m.allowMelee = JsonInts(obj, "allowMelee");
         m.allowCharacter = JsonInts(obj, "allowCharacter");
         m.wear = JsonInts(obj, "wear");
+        AfRead(m, obj); // its other side's things, and the abilities of the host's own (ai_friends.inl)
         // a filter whose slot is only "None" ([-1]): a bot with a random weapon there gets none. With weapons too, None
         // stays in the list as one more draw: with 4 weapons and None, about 1 bot in 5 gets none (a new draw each life)
         auto none = [](int& slot, std::vector<int>& allow) {
@@ -3589,6 +3604,8 @@ static MatchBot* RoomBotOf(void* bot, BotState& st)
                 break;
             }
     }
+    if (m)
+        AfTakeSide(*m, HoZombie(bot) ? 0 : TeamOf(bot)); // (the teams swapped: that side's weapons and character)
     LeaveCriticalSection(&g_matchLock);
     return m;
 }
@@ -3611,7 +3628,12 @@ static Skill CurrentSkill(int botSkill = -1)
     return { 360.0f + d * 90.0f, 0.5f - d * 0.05f, 1.6f - d * 0.18f, 6.0f - d * 0.7f, 0.45f - d * 0.04f,
              1.5f - d * 0.17f, 0.55f + d * 0.06f, 0.35f + d * 0.1f };
 }
+struct Personality;
+static float PsClamp(float v);
+static MatchBot* AfOf(void* bot);
+static void AfTraits(const MatchBot& m, Personality& p);
 #include "personality.inl" // the bots' personalities: six traits from each bot's name (Zombie Shelter reads them)
+#include "ai_friends.inl"  // the host's own AI players: abilities, sides, changes of gun
 #include "close_guns.inl"  // a saw, a flamethrower...: getting close enough
 #include "bot_best_weapon.inl" // a Ripper or an Arbalest is their best weapon, not the pistol
 
@@ -4694,6 +4716,7 @@ static void UpdateBuying(void* bot, BotState& st)
     }
     if (st.newLife)
     {
+        AfNewLife(bot, rb); // one of the host's own: another gun, perhaps (ai_friends.inl)
         st.loadoutBuys = 0;
         st.strips = 0;
         st.stripProbe = 0;
@@ -8184,6 +8207,7 @@ static void HookedStartFrame()
             SdbFrame(); // modes/scenario_drop_boxes.inl: supply boxes out of reach (#159)
         }
         HwPart("personalities");
+        AfFrame(); // the host's own AI players: what they did, for the server (ai_friends.inl)
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         HwPart("navigation tools");
         NavToolsFrame();
@@ -8535,7 +8559,7 @@ static void ApplyRoomSkill(void* bot, BotState& bs)
     const char* nn = String(F<int>(Vars(bot), EV_NETNAME));
     bool named = nn && !_stricmp(nn, rb->name.c_str());
     const Personality& ps = PersonalityOf(bot);
-    bool usePs = named && g_roomOpts.advancedPvp; // (the room's advanced AI off: the profile as before, no traits)
+    bool usePs = named && (g_roomOpts.advancedPvp || rb->own); // (the room's advanced AI off: the profile as before, no traits)
     unsigned traits = usePs ? PsStamp(ps) : 0; // (0: the room skill alone for now)
     unsigned char* player = (unsigned char*)PrivateOf(bot);
     if (!player || IsBadReadPtr(player + PLAYER_BOT_PROFILE, 4))
@@ -10361,7 +10385,7 @@ static void GiveOrder(Order order, void* by, const std::vector<void*>* only)
     for (void* e : mates)
     {
         bool reached = std::find(reach.begin(), reach.end(), e) != reach.end();
-        if (OrderObeyed(reached))
+        if (OrderObeyed(reached, AfHears(e)))
         {
             obey.push_back(e);
             farOk += !reached;

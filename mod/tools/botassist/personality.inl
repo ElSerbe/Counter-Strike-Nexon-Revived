@@ -28,7 +28,9 @@ enum PsArchetype
 struct Personality
 {
     float aggression = 0.5f, caution = 0.5f, patience = 0.5f, teamwork = 0.5f, aim = 0.5f, reaction = 0.5f;
+    float recoil = -1; // how much of the kick it holds: as its aim, but for the host's own AI players (ai_friends.inl)
     int archetype = PS_BALANCED;
+    bool own = false; // one of them
     std::string name;     // the name it was made from
     bool logged = false;  // written to botassist_ai.log
     float seen = -100;    // last asked for (ai_personalities lists the bots of now)
@@ -143,7 +145,8 @@ static Personality& PersonalityOf(void* bot)
     static Personality none;
     if (!bot)
         return none;
-    if (!g_roomOpts.advancedPvp)
+    const MatchBot* mine = AfOf(bot); // one of the host's own: its way of playing and abilities, in any room
+    if (!g_roomOpts.advancedPvp && !mine)
     {
         none = Personality();
         return none;
@@ -151,10 +154,11 @@ static Personality& PersonalityOf(void* bot)
     const char* n = String(F<int>(Vars(bot), EV_NETNAME));
     std::string name = n ? n : "";
     Personality& p = g_personality[bot];
-    if (p.name != name)
+    if (p.name != name || p.own != (mine != nullptr))
     {
         p = Personality();
         p.name = name;
+        p.own = mine != nullptr;
         unsigned h = 2166136261u; // FNV-1a of the name (case-blind), never 0 for the xorshift
         for (char c : name)
             h = (h ^ (unsigned char)tolower((unsigned char)c)) * 16777619u;
@@ -163,7 +167,7 @@ static Personality& PersonalityOf(void* bot)
         for (int i = 0; i < 3; i++)
             PsDraw(h);
         // 5 distinct archetypes (~20% each) chosen deterministically from the name hash
-        int archetype = (int)((h >> 8) % 5u);
+        int archetype = mine && mine->style > 0 ? (mine->style - 1) % 5 : (int)((h >> 8) % 5u);
         p.archetype = archetype;
         switch (archetype)
         {
@@ -200,6 +204,8 @@ static Personality& PersonalityOf(void* bot)
         }
         p.aim = PsRange(h, 0.15f, 0.90f);
         p.reaction = PsRange(h, 0.15f, 0.90f);
+        if (mine)
+            AfTraits(*mine, p);
         auto o = g_psOverride.find(PsLower(name));
         if (o != g_psOverride.end())
         {
@@ -250,7 +256,7 @@ static void PsAim(void* bot, Skill& s)
     s.spread *= err;
     s.settle *= 1.3f - 0.6f * p.aim;
     s.reaction *= 1.45f - 0.9f * p.reaction;
-    s.recoil = PsClamp(s.recoil * (0.8f + 0.4f * p.aim));
+    s.recoil = PsClamp(s.recoil * (0.8f + 0.4f * (p.recoil >= 0 ? p.recoil : p.aim)));
     // patient: shorter bursts at long range (the recoil settles), restless: longer
     s.burst *= 1.3f - 0.6f * p.patience;
 }

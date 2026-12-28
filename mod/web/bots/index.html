@@ -19,10 +19,10 @@
     <select id="newpreset" class="select" title="Weapon filter of the bots you add"></select>
     <select id="newskill" class="select" title="Skill of the bots: every AI player in the room takes it, and the ones you add"></select>
     <button id="add" class="cta" type="button">+ Add</button>
-    <button id="fill" class="cta ghost" type="button" title="Add bots until the room is full">Fill room</button>
+    <button id="fill" class="cta ghost" type="button" title="Fills the room: first your own AI players that always come, then the rest of yours in any order, then others (Extra Settings: how many)">Fill room</button>
     <button id="scramble" class="small" type="button" title="Shuffle the AI players between CT and T so both teams have as many players, you and the other people counted">&#8644; Scramble teams</button>
   </div>
-  <button id="mine" class="small" type="button" title="AI players of your own: a name, a look and weapons for good, to bring to any room">&#9733; My AI players</button>
+  <button id="mine" class="small" type="button" title="AI players of your own: a look and weapons for each side, a way of playing, and abilities that get better">&#9733; My AI players</button>
   <button id="filters" class="small" type="button">Weapon filters</button>
   <button id="balance" class="small hidden" type="button"></button>
   <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
@@ -105,18 +105,6 @@
     </div>
   </section>
 </main>
-
-<!-- the player's own AI players (/api/savedbots) -->
-<div id="my" class="overlay hidden">
-  <div class="fm my">
-    <header class="fm-head">
-      <h2>My AI players</h2>
-      <span class="fm-help">They keep their name, look and weapons, and gain levels with the matches they play. Change one in a room and it stays changed.</span>
-      <button id="myclose" class="close" type="button">Done</button>
-    </header>
-    <div id="mylist" class="my-list"></div>
-  </div>
-</div>
 
 <!-- weapon filters: sets of allowed weapons, saved on the account -->
 <div id="fm" class="overlay hidden">

@@ -254,6 +254,13 @@
     $("econrewardsrow").classList.toggle("hidden", !room.options.economy);
     $("bosscard").classList.toggle("hidden", !room.bossHealthMode);
     onOff($("playernames"), !!room.options.playerNames, edit);
+    for (const [id, key, def, text] of [["minemost", "mineMost", 31, n => "Up to " + n], ["minechance", "mineChance", 100, n => n + " %"]]) {
+      const v = String(room.options[key] === undefined ? def : room.options[key]);
+      if (![...$(id).options].some(o => o.value === v)) $(id).insertAdjacentHTML("beforeend", `<option value="${v}">${text(v)}</option>`);
+      $(id).value = v;
+      $(id).disabled = !edit;
+    }
+    $("minechancerow").classList.toggle("hidden", room.options.mineMost === 0);
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
     onOff($("weaponskills"), room.options.weaponSkills !== false, edit);
@@ -392,6 +399,8 @@
   flag("dicebots", on => ({ options: { diceBots: on } }));
   window.RoomDice.wire(send, () => room.options);
   flag("botcostumes", on => ({ options: { botCostumes: on } }));
+  $("minemost").addEventListener("change", () => send({ options: { mineMost: +$("minemost").value } }));
+  $("minechance").addEventListener("change", () => send({ options: { mineChance: +$("minechance").value } }));
   flag("playernames", on => ({ options: { playerNames: on } }));
   flag("advancedpvp", on => ({ options: { advancedPvp: on } }));
 
