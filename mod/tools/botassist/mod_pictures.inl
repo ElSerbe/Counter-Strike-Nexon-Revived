@@ -5,7 +5,7 @@
 //    from sprites/weapon_<name>.txt at each map; a melee weapon's again with each knife (0x02a590f0). While this PC's player carries a
 //    mod's weapon its carrier's entry has the mod's, and the game's own are back when it's gone.
 //  - The sign. The death message (0x02a2f900: killer, victim, assist, headshot, type, weapon) makes a notice (0x03b63978, 0xf8 bytes each)
-//    with the place of the sign (+0xcc) in the HUD's list of sprites (gHUD +0x20). Ours are added to that list (0x02a51040), which the
+//    with the place of the sign (+0xcc; +0xd0 a knife's or a grenade's own, which goes over it) in the HUD's list of sprites (gHUD +0x20). Ours are added to that list (0x02a51040), which the
 //    game loads again at each map, and the newest notice gets ours when whoever killed holds a mod's weapon.
 // The pictures: sprites/csnzmods/h_<id>.spr, made by the launcher (ModPictures.cs, MatchSprite): in hand 170x45 at (0, 45), not in hand at
 // (0, 0), the sign 48x16 at (0, 96). Nexon's last weapons have the game's own kind of file, sprites/weapon_<name>.txt. A weapon with none
@@ -355,7 +355,10 @@ static void MpKilled(int killer, int victim, int weapon)
         if (!*(int*)(n + 0xcc)) // (free)
             continue;
         if (*(int*)(n + 0xc4) == victim)
+        {
             *(int*)(n + 0xcc) = sign;
+            *(int*)(n + 0xd0) = -1; // the one of that knife or grenade, which the game draws instead when there is one (0x02a2dcd0)
+        }
         return; // the newest only
     }
 }
