@@ -32,7 +32,7 @@ new Float:g_walk[33], Float:g_walkPace[33], Float:g_walkRest[33], Float:g_walkAt
 new bool:g_trailOn[33], bool:g_foot[33], Float:g_footAt[33], Float:g_footJump[33], g_footTries[33]
 new Float:g_footLand[33][2], Float:g_footFrom[33], bool:g_footOver[33] // where that jump is to come down, from what height
 new g_footHole[33], Float:g_footLook[33], Float:g_footWait[33] // what the floor ahead asks for: 0 nothing, 1 a jump now, 2 to wait
-const Float:TRAIL_REACH = 155.0 // how wide a hole somebody running jumps over
+const Float:TRAIL_REACH = 168.0 // how wide a hole somebody running jumps over
 new g_footGate[33], bool:g_footNear[33] // the shut door they wait for, and whether they are too close to it
 const Float:TRAIL_WAITS = 9.0   // seconds they wait for a floor that has gone
 #endif
