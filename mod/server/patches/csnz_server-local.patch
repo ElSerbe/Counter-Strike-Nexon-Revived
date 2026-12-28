@@ -17932,10 +17932,10 @@ index 0000000..fb95ed2
 +}
 diff --git a/src/manager/savedbots.cpp b/src/manager/savedbots.cpp
 new file mode 100644
-index 0000000..e23e8a4
+index 0000000..84072a5
 --- /dev/null
 +++ b/src/manager/savedbots.cpp
-@@ -0,0 +1,598 @@
+@@ -0,0 +1,621 @@
 +// Offline build: the player's own AI players (savedbots.h).
 +#include "savedbots.h"
 +#include "room/room.h"
@@ -18282,6 +18282,29 @@ index 0000000..e23e8a4
 +	}
 +}
 +
++void SavedBots::Refresh(CRoom* room, bool tell)
++{
++	vector<RoomBot> all = room->GetBots();
++	for (auto& x : all)
++	{
++		json* b = x.saved ? Find(x.savedOf, x.saved) : NULL;
++		if (!b)
++			continue;
++		json here = *b;
++		Write(here, x);
++		if (x.ownSkill)
++			here["skill"] = (*b)["skill"];
++		if (here == *b)
++			continue;
++		RoomBot now = Read(*b, x.savedOf, x.team);
++		now.id = x.id;
++		if (tell)
++			room->UpdateBot(now);
++		else if (RoomBot* cur = room->FindBot(x.id))
++			*cur = now;
++	}
++}
++
 +void SavedBots::ForMatch(const RoomBot& bot, json& out)
 +{
 +	RoomBot now = bot;
@@ -18536,10 +18559,10 @@ index 0000000..e23e8a4
 +}
 diff --git a/src/manager/savedbots.h b/src/manager/savedbots.h
 new file mode 100644
-index 0000000..3fb4b25
+index 0000000..7c76819
 --- /dev/null
 +++ b/src/manager/savedbots.h
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,37 @@
 +#pragma once
 +
 +#include <nlohmann/json.hpp>
@@ -18567,6 +18590,8 @@ index 0000000..3fb4b25
 +	int Fill(CRoom* room, IUser* host, int team, int most, int chance);
 +	// the host changed an AI player of the room: if it's one of theirs, it stays so
 +	void OnBotChanged(IUser* host, CRoom* room, const RoomBot& bot);
++	// what the player changed on their page while a match was being played, for the room's copies too. tell: the clients see it now
++	void Refresh(CRoom* room, bool tell);
 +	// what the game needs of one of them, for GET /api/matchbots
 +	void ForMatch(const RoomBot& bot, nlohmann::json& out);
 +	// POST /api/matchstats, from the game: {seconds, bots: [{name, kills, deaths}]} so far
@@ -26212,10 +26237,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..13d22f0
+index 0000000..2027467
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2164 @@
+@@ -0,0 +1,2166 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -26963,6 +26988,8 @@ index 0000000..13d22f0
 +		return { { "error", "You are not in a room." } };
 +	}
 +	bool host = room->CanManage(user);
++	if (room->GetStatus() == RoomStatus::STATUS_WAITING)
++		SavedBots::Refresh(room, true);
 +	if (req.method == "POST")
 +	{
 +		json body = json::parse(req.body, nullptr, false);
@@ -30972,7 +30999,7 @@ index 68a4dc7..5b7bf38 100644
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..15690ce 100644
+index 616959e..598f419 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
 @@ -1,5 +1,11 @@
@@ -31076,7 +31103,7 @@ index 616959e..15690ce 100644
  }
  
  RoomTeamNum CRoom::GetUserTeam(IUser* user)
-@@ -239,6 +301,492 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +301,493 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -31404,6 +31431,7 @@ index 616959e..15690ce 100644
 +	int hostTeam = runner ? GetUserTeam(runner) : RoomTeamNum::CounterTerrorist;
 +	if (hostTeam != RoomTeamNum::Terrorist && hostTeam != RoomTeamNum::CounterTerrorist)
 +		hostTeam = RoomTeamNum::CounterTerrorist;
++	SavedBots::Refresh(this, false);
 +	g_LastMatchBots = m_Bots;
 +	SavedBots::MatchBegins();
 +	g_LastMatchMode = m_pSettings->gameModeId;
@@ -31569,7 +31597,7 @@ index 616959e..15690ce 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +1112,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +1113,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -31583,7 +31611,7 @@ index 616959e..15690ce 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +1130,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1131,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -31593,7 +31621,7 @@ index 616959e..15690ce 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -681,12 +1239,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -681,12 +1240,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  			{
  				if (isNumber(results[1]))
  				{
@@ -31612,7 +31640,7 @@ index 616959e..15690ce 100644
  				}
  				else
  				{
-@@ -702,12 +1265,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -702,12 +1266,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		}
  		else if (!message.find("/help"))
  		{
@@ -31632,7 +31660,7 @@ index 616959e..15690ce 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -741,17 +1310,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
+@@ -741,17 +1311,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
  void CRoom::OnGameStart()
  {
  	SetStatus(RoomStatus::STATUS_INGAME);
@@ -31653,7 +31681,7 @@ index 616959e..15690ce 100644
  				UserGameJoin(u);
  		}
  	}
-@@ -909,23 +1478,43 @@ void CRoom::CheckForHostItems()
+@@ -909,23 +1479,43 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -31706,7 +31734,7 @@ index 616959e..15690ce 100644
  	}
  
  	if (m_Users.size() > 0)
-@@ -935,6 +1524,18 @@ void CRoom::OnUserRemoved(IUser* user)
+@@ -935,6 +1525,18 @@ void CRoom::OnUserRemoved(IUser* user)
  		{
  			FindAndUpdateNewHost();
  		}
@@ -31725,7 +31753,7 @@ index 616959e..15690ce 100644
  	}
  	else
  	{
-@@ -970,22 +1571,12 @@ void CRoom::UpdateHost(IUser* newHost)
+@@ -970,22 +1572,12 @@ void CRoom::UpdateHost(IUser* newHost)
  	CheckForHostItems();
  	ClearKickedUsers();
  
@@ -31750,7 +31778,7 @@ index 616959e..15690ce 100644
  		{
  			m_pSettings->familyBattleClanID2 = m_pSettings->familyBattleClanID1;
  			m_pSettings->familyBattleClanID1 = character.clanID;
-@@ -1000,25 +1591,93 @@ bool CRoom::FindAndUpdateNewHost()
+@@ -1000,25 +1592,93 @@ bool CRoom::FindAndUpdateNewHost()
  		return false;
  	}
  
@@ -31856,7 +31884,7 @@ index 616959e..15690ce 100644
  	// set random map for zb competitive
  	if (m_pSettings->isZbCompetitive)
  	{
-@@ -1042,17 +1701,11 @@ void CRoom::HostStartGame()
+@@ -1042,17 +1702,11 @@ void CRoom::HostStartGame()
  		}
  	}
  
@@ -31878,7 +31906,7 @@ index 616959e..15690ce 100644
  
  	OnGameStart();
  
-@@ -1078,12 +1731,19 @@ void CRoom::HostStartGame()
+@@ -1078,12 +1732,19 @@ void CRoom::HostStartGame()
  		for (auto u : GetUsers())
  			m_FamilyBattleUsers.push_back(u->GetID());
  	}
@@ -31899,7 +31927,7 @@ index 616959e..15690ce 100644
  	SendReadyStatusToAll(user);
  
  	Logger().Info("User '%s' joining room match (RID: %d)\n", user->GetLogName(), m_nID);
-@@ -1092,10 +1752,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1753,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -31916,7 +31944,7 @@ index 616959e..15690ce 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1150,6 +1816,7 @@ void CRoom::EndGame(bool forcedEnd)
+@@ -1150,6 +1817,7 @@ void CRoom::EndGame(bool forcedEnd)
  
  	delete m_pGameMatch;
  	m_pGameMatch = NULL;
@@ -31924,7 +31952,7 @@ index 616959e..15690ce 100644
  
  	// If HostConnectingMethod is set to dedicated server only and the map playlist is still on-going, don't release the dedicated server yet
  	if (g_pServerConfig->room.connectingMethod == 1 && m_pSettings->mapPlaylistSize && m_pSettings->mapPlaylistIndex != 1)
-@@ -1223,8 +1890,8 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,8 +1891,8 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
