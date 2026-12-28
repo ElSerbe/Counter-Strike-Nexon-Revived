@@ -225,7 +225,8 @@ public rounds_watch()
 	{
 		case R_GATHER:
 		{
-			if (++g_roundLeft > 4 && count_side(0, false) > 1)
+			g_roundLeft = count_side(0, true) ? g_roundLeft + 1 : 0
+			if (g_roundLeft > 5 && count_side(0, false) > 1) // (the game's own start puts everybody back after three: other_modes.inl)
 				rounds_new()
 		}
 		case R_READY:

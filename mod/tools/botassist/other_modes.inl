@@ -268,19 +268,20 @@ static void OmForgetGoals();
 // the other side: before that, the game's own start is what brings everybody in (set too early, nobody appeared).
 //
 // With it set, the game gives the match to the side that is left as soon as the other has nobody (0x114117a0; in a deathmatch, to
-// the last player: 0x11426de0): those two do nothing in such a mode.
+// the last player: 0x11426de0): those two do nothing in such a mode, nor where the plugin says who is on which side (nobody is on
+// one of them until its first round).
 typedef void(__fastcall* OmLeftAloneFn)(void* rules, void*);
 static OmLeftAloneFn g_omLeftAlone, g_omLastPlayer;
 static bool g_omOneSided;
 static std::string g_omSides; // who says the sides of this match (modes.txt); empty: the room does
 static void __fastcall HookedOmLeftAlone(void* rules, void*)
 {
-    if (!g_omPlaying || !g_omOneSided)
+    if (!g_omPlaying || (!g_omOneSided && g_omSides.empty()))
         g_omLeftAlone(rules, nullptr);
 }
 static void __fastcall HookedOmLastPlayer(void* rules, void*)
 {
-    if (!g_omPlaying || !g_omOneSided)
+    if (!g_omPlaying || (!g_omOneSided && g_omSides.empty()))
         g_omLastPlayer(rules, nullptr);
 }
 
@@ -333,7 +334,8 @@ static void OmOneSide()
 // The game begins a match, putting everybody back at their start, the first time it looks and finds people on both sides. Where the
 // plugin says who is on which side, the room's people are on one of them until its first round, and the game looks when somebody
 // dies: three seconds after the first death of the match everybody was back at the start, in the middle of the round (Deathrun, the
-// AI players on their way through deathrun_crash_egypt). So while they wait for that first round, the match is marked as begun.
+// AI players on their way through deathrun_crash_egypt). So it's begun as soon as somebody plays, while they wait for that first
+// round (csnz_rounds.inc waits for longer than those three seconds). Only marked as begun, its time limit never came.
 static void OmBegun()
 {
     if (g_omSides.empty())
@@ -348,8 +350,10 @@ static void OmBegun()
     });
     if (!alive)
         return;
-    match[0x534] = 1;
-    Log("Other modes: the match counts as begun, the mode says who is on which side (%d playing)", alive);
+    bool begun = OmHookOneSide() && ZSRiftStart(match);
+    Log("Other modes: the match %s, the mode says who is on which side (%d playing)", begun ? "begins in three seconds" : "couldn't be begun", alive);
+    if (!begun)
+        match[0x534] = 1;
 }
 
 static void OmFrame()
