@@ -7853,6 +7853,7 @@ static DWORD VcDelta(HMODULE m);
 #include "accessory_places.inl" // where they wear the game's accessories
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
+#include "kill_panel.inl"     // ...and their names in a kill's panel
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
 #include "unscoped_crosshair.inl" // a crosshair on a mod's sniper rifle
 #include "missing_models.inl" // a match whose host has files this PC doesn't

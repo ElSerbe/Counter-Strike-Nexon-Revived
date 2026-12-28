@@ -256,6 +256,9 @@ static void MpShow(int weapon, const MiItem& m)
     }
 }
 
+static std::map<int, const MiItem*> g_mpMine; // what this PC's player carries of the mods (kill_panel.inl), or carried when they died
+static void InstallKillPanel(DWORD delta);
+
 // each frame of the client
 static void MpHudFrame()
 {
@@ -292,6 +295,8 @@ static void MpHudFrame()
             if (const MiItem* item = MiFind(c.second))
                 carried[c.first] = item;
     }
+    if (!carried.empty() || !MpHosted() || Alive(YourEdict()))
+        g_mpMine = carried;
     for (auto it = g_mpEntries.begin(); it != g_mpEntries.end();)
         if (carried.count(it->first))
             ++it;
@@ -401,6 +406,9 @@ static void InstallModPictures(HMODULE client)
     bool ok = ammo && same(MP_ADD_SPRITE, add, sizeof(add)) && same(MP_FIND_SPRITE, find, sizeof(find)) && same(CL_HUD_REFRESH, refresh, sizeof(refresh)) &&
               VcHook(MP_DEATH + delta, death, sizeof(death), 6, (void*)HookedMpDeath, (void**)&g_mpDeath);
     if (ok)
+    {
         g_mpClient = delta;
+        InstallKillPanel(delta);
+    }
     Log("mod pictures: %s", ok ? "silhouettes and kill signs of the mods' weapons" : "client.dll isn't the expected one: they have their carrier's");
 }
