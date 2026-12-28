@@ -2439,6 +2439,11 @@ namespace CsnzLauncher
                 GameModels.Test(args.Skip(1).ToArray());
                 return;
             }
+            if (args.Length > 4 && args[0] == "--official-places")
+            {
+                OfficialPlaces.Test(args[1], args[2], int.Parse(args[3]), int.Parse(args[4]), args.Length > 5 ? int.Parse(args[5]) : 0);
+                return;
+            }
             if (args.Length > 0 && args[0] == "--preview-3d")
             {
                 ModView.Preview(args.Skip(1).ToArray()); // the mod editor's 3D view into a picture

@@ -818,6 +818,14 @@ namespace CsnzLauncher
             return r;
         }
 
+        internal Bitmap Seen(int w, int h, double far)
+        {
+            if (far > 0)
+                distance = far;
+            Tick();
+            return view.Scene == null ? null : GlView.Picture(view.Scene, w, h);
+        } // (for the tests: a window's picture hasn't got it)
+
         // for the tests: what each view shows, into a picture, with no window. The arguments: game folder, mod folder ("-": none), out.png,
         // group, view, carrier, place, offset "x,y,z" ("-": none), animation, yaw, models...
         public static void Preview(string[] a)

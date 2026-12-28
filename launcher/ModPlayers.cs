@@ -21,6 +21,21 @@ namespace CsnzLauncher
     //     character's, turned to the mod's bones.
     static partial class Mods
     {
+        // only those, for the window that puts their accessories right (OfficialPlaces.cs)
+        internal static void MakeBodies(string game, Mod m, Logger log)
+        {
+            var items = new List<ItemInfo>();
+            var rows = new Dictionary<int, string[]>();
+            foreach (var d in Entries(m, "characters"))
+            {
+                rows[items.Count] = new[] { "", "", Str(d, "class", 40) };
+                items.Add(new ItemInfo { Kind = "character", Mod = m, Id = Str(d, "id", 60), Base = items.Count, Player = Slash(Str(d, "model", 120)), From = Slash(Str(d, "from", 120)).ToLowerInvariant(),
+                    FromHide = d.TryGetValue("fromHide", out var hide) && hide is System.Collections.IList some ? some.OfType<string>().ToList() : new List<string>(),
+                    FromScale = d.TryGetValue("fromScale", out var times) ? Convert.ToDouble(times, CultureInfo.InvariantCulture) : 1 });
+            }
+            Bodies(game, items, rows, new Dictionary<string, Item>(StringComparer.OrdinalIgnoreCase), log);
+        }
+
         // The characters whose model isn't a player's: one made of a model of the game's ("from": its enemies have some twenty poses of their
         // own), or a mod's own without Counter-Strike 1.6's 111. They get the poses of the character they're on, turned to their bones
         static void Bodies(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)

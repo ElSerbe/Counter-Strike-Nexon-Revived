@@ -36,7 +36,7 @@ struct VcSettings
     VcCross cross;
     float gunRight = 0, gunForward = 0, gunUp = 0, gunFov = 90, gunWalk = 1, cameraWalk = 1, gunLag = 0, gunCamera = 1; // view_weapon.inl
     bool gunSide = false;
-    float tracers = 0, feet = 0, combos = 0; // own_effects.inl
+    float tracers = 0, feet = 1, combos = 0; // own_effects.inl
     float holes = 1;                         // bullet_holes.inl
     float fovAngle = 0, fovHorPlus = -1, fovLerp = 0; // view_fov.inl: degrees (0 the game's), 0/1 (-1 the game's), seconds (0 at once)
 };
@@ -150,7 +150,7 @@ static void VcReadFile()
     if (s.gunRight || s.gunForward || s.gunUp || s.gunFov != 90 || s.gunWalk != 1 || s.gunSide || s.cameraWalk != 1 || s.gunLag || s.gunCamera != 1)
         Log("view: weapon in hand %.1f %.1f %.1f, field of view %.0f, walking %.0f%% %s (camera %.0f%%), lag %.0f%%, its camera %.0f%%", s.gunRight, s.gunForward, s.gunUp, s.gunFov,
             s.gunWalk * 100, s.gunSide ? "from side to side" : "as the game", s.cameraWalk * 100, s.gunLag * 100, s.gunCamera * 100);
-    if (s.tracers || s.feet || s.combos)
+    if (s.tracers || !s.feet || s.combos)
         Log("view: tracers %.0f, own feet %.0f, combos %.0f", s.tracers, s.feet, s.combos);
     if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
         Log("view: fov_angle %g, fov_horplus %g, fov_lerp %g", s.fovAngle, s.fovHorPlus, s.fovLerp);

@@ -584,7 +584,10 @@ namespace CsnzLauncher
                 Field(Kind.Number, "Turned (degrees)", P("yaw"));
                 Field(Kind.Number, "Size", P("scale"));
             }
-            Field(Kind.Number, "Bots that wear it, of each 100", P("bots"));
+            if (e.Group == "characters")
+                Field(Kind.Yes, "Bots can choose it too", P("bots"), yes: true);
+            else
+                Field(Kind.Number, "Bots that wear it, of each 100", P("bots"));
             if (e.Group == "characters")
                 Character(P);
             if (e.Group == "pets")

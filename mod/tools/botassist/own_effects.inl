@@ -4,7 +4,7 @@
 // turns it on, and the host does nothing. The ideas are theirs: Advanced Tracers by Ivan, from OLO's; Showing feet by Fai; ComboSprites
 // by Chrescoe1. In the launcher (More > Crosshair and camera > Effects: Bin\botassist_view.txt), or in the console:
 //   cl_tracers 0    0: the game's own (few weapons have them); 1: a tracer for every bullet; 3: one of every three...
-//   cl_feet 0       1: one's own legs when looking down
+//   cl_feet 1       0: without one's own legs when looking down
 //   cl_combos 0     1: "3 COMBO!" over whoever one kills, for kills with less than five seconds between them; 2: everybody's
 //
 // Tracers. Nearly every weapon's shot is the client's EV_HLDM_FireBullets (0x02569990, called from 303 places), which still draws

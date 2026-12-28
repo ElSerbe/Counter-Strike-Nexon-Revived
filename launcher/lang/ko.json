@@ -493,6 +493,7 @@
  "Turned (degrees)": "회전(도)",
  "Size": "크기",
  "Bots that wear it, of each 100": "착용할 봇(100명 중)",
+ "Bots can choose it too": "봇도 선택할 수 있음",
  "Speed": "속도",
  "Distance to its owner": "주인과의 거리",
  "It flies": "날기",
@@ -1067,5 +1068,12 @@
  "Or made of the game's": "또는 게임의 모델로",
  "Without its parts": "뺄 부분",
  "Times as big": "크기 배율",
- "What its buttons do": "버튼의 기능"
+ "What its buttons do": "버튼의 기능",
+ "Adjust its accessories...": "액세서리 조정...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "캐릭터를 고른 뒤 3D 보기에서 위치와 액세서리를 고르고 맞을 때까지 옮기세요. 그 위치의 모든 액세서리가 똑같이 움직입니다.",
+ "Copy this one's to all the others": "나머지 모두에게 복사",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "모든 캐릭터가 선택한 캐릭터의 위치로 바뀝니다. 계속할까요?",
+ "Start this one again": "이 캐릭터 다시 시작",
+ "Save as a file...": "파일로 저장...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "저장하면 다음에 플레이를 누를 때부터 게임에 적용됩니다. 파일은 프로젝트에 보내 모두가 쓰게 하기 위한 것입니다."
 }

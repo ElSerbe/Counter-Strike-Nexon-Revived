@@ -1,7 +1,8 @@
 // ---------------------------------------------------------------- custom characters, accessories and pets (mods)
 // From a mod's mod.json, next to its weapons: "characters", "accessories" and "pets". Each player chooses theirs in the chat:
 // /looks (the menu), /look <id>, and /mods (one menu to the guns, the knives and these). Kept for the next matches in
-// Bin\botassist_looks.txt, by the player's name. "bots": the part of the bots (%) that wear it.
+// Bin\botassist_looks.txt, by the player's name. "bots": the part of the bots (%) that wear it; a character is one more of
+// those the bots draw theirs from, and false keeps them off it.
 //   - A character is a player model, models/player/<name>/<name>.mdl. The client draws each player with the model named by
 //     the "model" key of their info (hw.dll 0x2456270, 0x245a0a0: it loads the file by that name), the same key the game
 //     sets when someone picks a character (0x114d01d0), so only that key is set: health, team, class and hit boxes stay the
@@ -109,7 +110,7 @@ static void ClReadList(const Jv* list, int kind, const std::string& mod)
         d.maps = CwStrings(j.get("maps"));
         d.scale = CsNum(j, "scale", 1, 0.05f, 10);
         d.yaw = CsNum(j, "yaw", 0, -360, 360);
-        d.bots = (int)CsNum(j, "bots", 0, 0, 100);
+        d.bots = kind == CL_CHARACTER ? (CsFlag(j, "bots", true) ? 1 : 0) : (int)CsNum(j, "bots", 0, 0, 100);
         if (kind != CL_CHARACTER && kind != CL_PET)
         {
             std::string at = j.str("place", "head");
@@ -625,17 +626,34 @@ static void ClCharacterFrame(void* e, int i, bool human)
         Log("custom looks: '%s' is the character %s (the game's: %s)", p.name.c_str(), p.shownKey.c_str(), p.ownKey.c_str());
 }
 
-static void ClBotChoices(ClPlayer& p, int team)
+// a bot's character is drawn among all there are for its side, the game's and the mods' ones, each with the same chance (the user, 2026-12-28:
+// it was a percentage of the bots for each of the mods', and nine characters with 3 % took a quarter of them)
+static void ClBotCharacter(ClPlayer& p, void* bot, int team)
+{
+    MatchBot* rb = RoomBotOf(bot, StateFor(bot));
+    if (rb && (rb->character > 0 || !rb->allowCharacter.empty()))
+        return; // (chosen for it in the AI settings)
+    std::vector<const ClDef*> ours;
+    for (auto& d : g_clDefs)
+        if (d.kind == CL_CHARACTER && d.ready && d.bots && ClBotFits(d, team))
+            ours.push_back(&d);
+    size_t all = ours.size() + cfg.characters[team].size(), which = all ? (size_t)rand() % all : 0;
+    if (which < ours.size())
+        p.choice[CL_CHARACTER] = ours[which]->id;
+}
+
+static void ClBotChoices(ClPlayer& p, void* bot, int team)
 {
     p.botLevel = g_nav.level;
     for (auto& c : p.choice)
         c.clear();
+    ClBotCharacter(p, bot, team);
     if (!g_roomOpts.botCostumes)
         return;
     for (size_t k = 0, first = g_clDefs.empty() ? 0 : rand() % g_clDefs.size(); k < g_clDefs.size(); k++)
     {
         const ClDef& d = g_clDefs[(first + k) % g_clDefs.size()];
-        if (d.ready && p.choice[d.kind].empty() && ClBotFits(d, team) && rand() % 100 < d.bots)
+        if (d.kind != CL_CHARACTER && d.ready && p.choice[d.kind].empty() && rand() % 100 < d.bots)
             p.choice[d.kind] = d.id;
     }
 }
@@ -694,7 +712,7 @@ static void ClFrame()
         ClSeat(p, name, bot);
         int team = *(int*)(pl + 0x6c);
         if (bot && p.botLevel != g_nav.level && (team == 1 || team == 2))
-            ClBotChoices(p, team);
+            ClBotChoices(p, e, team);
         bool human = Alive(e) && !pl[0x2166];
         if (Alive(e)) // (the dead keep theirs: the body is drawn with it)
             ClCharacterFrame(e, i, human);

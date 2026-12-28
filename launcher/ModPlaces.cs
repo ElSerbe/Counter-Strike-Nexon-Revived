@@ -54,7 +54,7 @@ namespace CsnzLauncher
             UsualBone = who[2 + 6 * place];
             spotMove = new[] { V(1), V(2), V(3) };
             spotTurn = V(4);
-            spotScale = V(5) > 0 ? V(5) : 1;
+            spotScale = V(5) > 0 && V(5) <= 2 ? V(5) : 1; // (the giant ones of six characters aren't for the mods': accessory_places.inl)
             Worn = one == null ? null : ModModelFiles.Load(game, null, TryFile);
         }
 
@@ -235,10 +235,11 @@ namespace CsnzLauncher
         }
 
         // from the editor's button
-        public void ShowPlaces()
+        public void ShowPlaces(int place = 1, bool other = false)
         {
-            if (group == "characters" && chosenView == 0)
-                where.SelectedIndex = 1;
+            if (group == "characters" && (other || chosenView == 0))
+                where.SelectedIndex = Math.Max(1, place);
         }
+        public int Place => chosenView;
     }
 }

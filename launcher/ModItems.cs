@@ -111,8 +111,8 @@ namespace CsnzLauncher
         static Dictionary<string, object> WornPlaces(List<ItemInfo> items)
         {
             var r = new Dictionary<string, object>();
-            foreach (var i in items.Where(i => i.Kind == "character" && i.Places != null))
-                r[Path.GetFileNameWithoutExtension(i.Player).ToLowerInvariant()] = i.Places;
+            foreach (var i in items.Where(i => i.Kind == "character" && i.Player.Length > 0))
+                r[Path.GetFileNameWithoutExtension(i.Player).ToLowerInvariant()] = i.Places ?? new Dictionary<string, object>();
             return r;
         }
 

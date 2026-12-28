@@ -496,6 +496,7 @@
  "Turned (degrees)": "Turned (degrees)",
  "Size": "Size",
  "Bots that wear it, of each 100": "Bots that wear it, of each 100",
+ "Bots can choose it too": "Bots can choose it too",
  "Speed": "Speed",
  "Distance to its owner": "Distance to its owner",
  "It flies": "It flies",
@@ -1070,5 +1071,12 @@
  "Or made of the game's": "Or made of the game's",
  "Without its parts": "Without its parts",
  "Times as big": "Times as big",
- "What its buttons do": "What its buttons do"
+ "What its buttons do": "What its buttons do",
+ "Adjust its accessories...": "Adjust its accessories...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.",
+ "Copy this one's to all the others": "Copy this one's to all the others",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "Every character gets the places of the one that's chosen, over its own. Go on?",
+ "Start this one again": "Start this one again",
+ "Save as a file...": "Save as a file...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it."
 }

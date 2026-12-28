@@ -11207,6 +11207,7 @@ static void ModeScrollApply(int top)
 #include "other_modes.inl"
 #include "other_maps.inl"
 #include "other_rounds.inl"
+#include "other_names.inl" // their names in the list of rooms and in the room
 
 static void ModeTurnPage(int view)
 {
@@ -11879,6 +11880,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookRoomOwner();
             HookRoomNumbers();
             HookOtherRounds(); // other_rounds.inl
+            HookOtherNames(); // other_names.inl
             HookRoomArms();
             HookPatreonBanner();
             HookMakePage();

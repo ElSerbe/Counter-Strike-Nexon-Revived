@@ -159,7 +159,7 @@ namespace CsnzLauncher
         public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
         public bool GunSide;
         public int Holes = 1; // bullet_holes.inl: the marks of bullets by what they hit
-        public int Tracers, Feet, Combos; // own_effects.inl: a tracer every how many bullets, one's own legs, the signs of the combos (1: one's own, 2: everybody's)
+        public int Feet = 1, Tracers, Combos; // own_effects.inl: a tracer every how many bullets, one's own legs, the signs of the combos (1: one's own, 2: everybody's)
 
         // the view's width, typed in the game's console (view_fov.inl: fov_angle, fov_horplus, fov_lerp): kept as it is
         public readonly List<string> Fov = new List<string>();

@@ -495,6 +495,7 @@
  "Turned (degrees)": "Поворот (градусы)",
  "Size": "Размер",
  "Bots that wear it, of each 100": "Ботов с этим, из 100",
+ "Bots can choose it too": "Боты тоже могут его выбрать",
  "Speed": "Скорость",
  "Distance to its owner": "Расстояние до хозяина",
  "It flies": "Летает",
@@ -1069,5 +1070,12 @@
  "Or made of the game's": "Или из модели игры",
  "Without its parts": "Без частей",
  "Times as big": "Во сколько раз больше",
- "What its buttons do": "Что делают его кнопки"
+ "What its buttons do": "Что делают его кнопки",
+ "Adjust its accessories...": "Настроить аксессуары...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "Выберите персонажа, затем место и аксессуар в 3D-виде и двигайте его, пока не подойдёт. Все аксессуары этого места сдвигаются одинаково.",
+ "Copy this one's to all the others": "Скопировать на всех остальных",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "Все персонажи получат места выбранного вместо своих. Продолжить?",
+ "Start this one again": "Начать этого заново",
+ "Save as a file...": "Сохранить в файл...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "После сохранения это появится в игре при следующем нажатии «Играть». Файл — чтобы отправить его проекту и получили все."
 }

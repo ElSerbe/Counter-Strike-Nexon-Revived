@@ -217,7 +217,7 @@ namespace CsnzLauncher
             if (!File.Exists(Path.Combine(dir, "mod.json")))
                 return null;
             var m = new Mod { Folder = dir, Name = OurFolder, Ours = true, On = true };
-            try { m.Json = ReadInfo(Path.Combine(dir, "mod.json")); }
+            try { m.Json = ReadInfo(Path.Combine(dir, "mod.json")); OfficialPlaces.Over(m.Json, log); }
             catch (Exception ex) { log?.Invoke("The soldiers of Human Scenario and Battle Rush can't be played with (" + ex.Message + ")."); return null; }
             Read(m);
             m.Tags.Insert(0, Official);

@@ -123,16 +123,21 @@ def item_info(item, loc):
     return info
 
 
+def read_json(text):
+    """The server's JSON files have // comments, on lines of their own and after a value; what's inside a text stays."""
+    return json.loads(re.sub(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*', lambda m: m[1] or "", text), strict=False)
+
+
 def warbond_item_ids():
     text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
+    cfg = read_json(text)
     return {i["ItemID"] for w in cfg["Warbonds"] for p in w["Pages"] for i in p["Items"]} | \
         {b["ItemID"] for w in cfg["Warbonds"] for b in w.get("Rotation", {}).get("Boxes", [])}  # (the Box Vault)
 
 
 def market_item_ids():
     text = open(os.path.join(SERVER_DATA, "Missions.json"), encoding="utf-8").read()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
+    cfg = read_json(text)
     return {i["ItemID"] for i in cfg.get("BlackMarket", {}).get("Items", [])}
 
 
@@ -150,12 +155,12 @@ def decoder_item_ids():
     ids = set()
     for path, key in ((os.path.join(SERVER_DATA, "DailyDecoders.json"), "Decoders"),):
         if os.path.exists(path):
-            cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
+            cfg = read_json(open(path, encoding="utf-8").read())
             ids |= {d["Item"] for d in cfg.get(key, []) if d.get("Item")}
     box = os.path.join(SERVER_DATA, "..", "ItemBox.json")
     if os.path.exists(box):
         # (comments after values too: the server reads it with comments allowed)
-        cfg = json.loads(re.sub(r"//[^\n]*", "", open(box, encoding="utf-8").read()))
+        cfg = read_json(open(box, encoding="utf-8").read())
         ids |= {int(k) for k in cfg if k.isdigit()}
     return ids
 
@@ -172,7 +177,7 @@ def addon_item_ids():
     path = os.path.join(SERVER_DATA, "MissionAddons.json")
     if not os.path.exists(path):
         return set()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
+    cfg = read_json(open(path, encoding="utf-8").read())
     return {d["Item"] for d in cfg.get("Items", []) if d.get("Item")}
 
 
@@ -181,7 +186,7 @@ def reward_box_item_ids():
     path = os.path.join(SERVER_DATA, "RewardBoxes.json")
     if not os.path.exists(path):
         return set()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", open(path, encoding="utf-8").read()))
+    cfg = read_json(open(path, encoding="utf-8").read())
     # (the event boxes orders and challenges give, and the ones won in matches, are of the game: Data/BoxContents.json)
     return {int(i) for i in cfg.get("Boxes", {})} | {e["Item"] for e in cfg.get("EventBoxes", {}).get("List", [])} | \
         {d["Item"] for d in cfg.get("Drops", [])}
@@ -190,7 +195,7 @@ def reward_box_item_ids():
 def warbond_art():
     """{warbond ID: "[archive:]game path"} of the passes' promotional art (Warbonds.json "Art")."""
     text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
+    cfg = read_json(text)
     return {w["ID"]: w["Art"] for w in cfg["Warbonds"] if w.get("Art")}
 
 
@@ -214,7 +219,7 @@ def export_promo_art(tmp):
 def warbond_backgrounds():
     """{warbond ID: "[archive:]game path"} of the pictures behind the item icons of the passes without promotional art."""
     text = open(os.path.join(SERVER_DATA, "Warbonds.json"), encoding="utf-8").read()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text))
+    cfg = read_json(text)
     return {w["ID"]: w["Background"] for w in cfg["Warbonds"] if w.get("Background")}
 
 
@@ -261,7 +266,7 @@ def export_sounds(tmp):
 
 def default_characters():
     text = open(os.path.join(SERVER_DATA, "..", "ServerConfig.json"), encoding="utf-8").read()
-    cfg = json.loads(re.sub(r"(?m)^\s*//.*$", "", text), strict=False)
+    cfg = read_json(text)
     return cfg.get("DefaultUser", {}).get("DefaultItems", [])
 
 

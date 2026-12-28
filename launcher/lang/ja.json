@@ -492,6 +492,7 @@
  "Turned (degrees)": "回転（度）",
  "Size": "大きさ",
  "Bots that wear it, of each 100": "着けるボット（100 体中）",
+ "Bots can choose it too": "ボットも選べる",
  "Speed": "速度",
  "Distance to its owner": "飼い主との距離",
  "It flies": "飛ぶ",
@@ -1066,5 +1067,12 @@
  "Or made of the game's": "またはゲームのモデルから",
  "Without its parts": "取り除く部品",
  "Times as big": "大きさの倍率",
- "What its buttons do": "ボタンの働き"
+ "What its buttons do": "ボタンの働き",
+ "Adjust its accessories...": "アクセサリーを調整...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "キャラクターを選び、3D ビューで場所とアクセサリーを選んで、合うまで動かします。その場所のアクセサリーはすべて同じように動きます。",
+ "Copy this one's to all the others": "ほかの全員にコピー",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "全キャラクターが、選んだキャラクターの位置に置き換わります。続けますか？",
+ "Start this one again": "このキャラクターをやり直す",
+ "Save as a file...": "ファイルに保存...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "保存すると、次に「プレイ」を押したときから反映されます。ファイルはプロジェクトに送って全員に届けるためのものです。"
 }

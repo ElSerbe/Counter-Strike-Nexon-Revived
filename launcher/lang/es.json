@@ -491,6 +491,7 @@
  "Turned (degrees)": "Giro (grados)",
  "Size": "Tamaño",
  "Bots that wear it, of each 100": "Bots que lo llevan, de 100",
+ "Bots can choose it too": "Los bots también lo pueden elegir",
  "Speed": "Velocidad",
  "Distance to its owner": "Distancia a su dueño",
  "It flies": "Vuela",
@@ -1065,5 +1066,12 @@
  "Or made of the game's": "O hecho de uno del juego",
  "Without its parts": "Sin sus partes",
  "Times as big": "Veces su tamaño",
- "What its buttons do": "Qué hacen sus botones"
+ "What its buttons do": "Qué hacen sus botones",
+ "Adjust its accessories...": "Ajustar sus accesorios...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "Elige un personaje, luego un sitio y un accesorio en la vista 3D, y muévelo hasta que encaje. Todos los accesorios de ese sitio se mueven igual.",
+ "Copy this one's to all the others": "Copiar los de este a todos los demás",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "Todos los personajes reciben los sitios del elegido, en lugar de los suyos. ¿Seguir?",
+ "Start this one again": "Empezar este de nuevo",
+ "Save as a file...": "Guardar como archivo...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Al guardarlo, lo tienes en el juego desde la próxima vez que pulses Jugar. El archivo es para enviarlo al proyecto y que lo tenga todo el mundo."
 }

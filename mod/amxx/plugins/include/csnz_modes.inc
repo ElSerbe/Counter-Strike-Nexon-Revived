@@ -362,8 +362,19 @@ stock match_rounds(usual, most, bool:played)
 		g_matchPlayed = played
 		g_matchRounds = 1 <= now <= most ? now : usual // (a room made before these lists, or by Quick Start, has the points of the game's mode)
 		log_amx("a match of %d rounds %s (the room's limit: %d)", g_matchRounds, played ? "in all" : "won", now)
+		set_task(0.5, "limit_away", 0, "", 0, "b")
 	}
-	set_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags", LIMIT_AWAY)
+	limit_away()
+}
+
+// The game reads its variable again each time it puts everybody back at the start (0x1149b920): when the first person has chosen
+// their class, if they took longer than the mode to begin. Then a match of five rounds was over at somebody's fifth kill
+public limit_away()
+{
+	if (get_cvar_num("mp_endfrags") != LIMIT_AWAY)
+		set_cvar_num("mp_endfrags", LIMIT_AWAY)
+	if (score_limit() != LIMIT_AWAY)
+		set_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags", LIMIT_AWAY)
 }
 
 stock bool:match_decided(count)

@@ -493,6 +493,7 @@
  "Turned (degrees)": "Xoay (độ)",
  "Size": "Kích thước",
  "Bots that wear it, of each 100": "Bot mang nó, trong 100",
+ "Bots can choose it too": "Bot cũng có thể chọn nó",
  "Speed": "Tốc độ",
  "Distance to its owner": "Khoảng cách tới chủ",
  "It flies": "Biết bay",
@@ -1067,5 +1068,12 @@
  "Or made of the game's": "Hoặc làm từ mẫu của game",
  "Without its parts": "Bỏ các phần",
  "Times as big": "Gấp mấy lần kích thước",
- "What its buttons do": "Các nút của nó làm gì"
+ "What its buttons do": "Các nút của nó làm gì",
+ "Adjust its accessories...": "Chỉnh phụ kiện...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "Chọn một nhân vật, rồi một vị trí và một phụ kiện trong khung 3D, và di chuyển cho đến khi vừa. Mọi phụ kiện ở vị trí đó di chuyển như nhau.",
+ "Copy this one's to all the others": "Chép của nhân vật này cho tất cả",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "Mọi nhân vật sẽ nhận vị trí của nhân vật đang chọn, thay cho của mình. Tiếp tục?",
+ "Start this one again": "Làm lại nhân vật này",
+ "Save as a file...": "Lưu thành tệp...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Sau khi lưu, bạn sẽ thấy trong game từ lần bấm Chơi tiếp theo. Tệp dùng để gửi cho dự án để mọi người đều có."
 }

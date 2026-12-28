@@ -496,6 +496,7 @@
  "Turned (degrees)": "Zasuk (stopinje)",
  "Size": "Velikost",
  "Bots that wear it, of each 100": "Botov, ki to nosijo, od 100",
+ "Bots can choose it too": "Izberejo ga lahko tudi boti",
  "Speed": "Hitrost",
  "Distance to its owner": "Razdalja do lastnika",
  "It flies": "Leti",
@@ -1070,5 +1071,12 @@
  "Or made of the game's": "Ali iz modela igre",
  "Without its parts": "Brez delov",
  "Times as big": "Kolikokrat večji",
- "What its buttons do": "Kaj delajo njegovi gumbi"
+ "What its buttons do": "Kaj delajo njegovi gumbi",
+ "Adjust its accessories...": "Prilagodi dodatke...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "Izberi lik, nato mesto in dodatek v 3D-pogledu ter ga premikaj, dokler se ne prilega. Vsi dodatki tega mesta se premaknejo enako.",
+ "Copy this one's to all the others": "Kopiraj na vse druge",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "Vsi liki dobijo mesta izbranega namesto svojih. Nadaljujem?",
+ "Start this one again": "Začni tega znova",
+ "Save as a file...": "Shrani kot datoteko...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Ko shraniš, velja v igri od naslednjič, ko pritisneš Igraj. Datoteka je za pošiljanje projektu, da jo dobijo vsi."
 }

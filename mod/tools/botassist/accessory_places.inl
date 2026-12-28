@@ -94,8 +94,7 @@ static void ApRead(const Jv* all)
             list.push_back(p);
             places++;
         }
-        if (!list.empty())
-            g_apOf[model] = list;
+        g_apOf[model] = list; // (without any too: ApDraw's sizes)
     }
     if (places)
         Log("accessory places: %d places of %d characters", places, (int)g_apOf.size());
@@ -204,7 +203,16 @@ static void ApDraw(unsigned char* self, bool before)
     if (!p && group == AP_FACE)
         p = ApFind(*list, AP_HEAD);
     float (*m)[4] = *(float(**)[4])(self + 0x40a0); // its axes: forward, left, up; where it is
-    if (!p || !m)
+    if (!m)
+        return;
+    // Six of the game's characters (the mercenaries, dominique, leet, sas) wear four of the places five times as big, a pumpkin of
+    // three metres: a joke of the game's that a mod's character over one of them doesn't want
+    float size = sqrtf(m[0][0] * m[0][0] + m[1][0] * m[1][0] + m[2][0] * m[2][0]);
+    if (size > 2)
+        for (int i = 0; i < 3; i++)
+            for (int k = 0; k < 3; k++)
+                m[i][k] /= size;
+    if (!p)
         return;
     for (int i = 0; i < 3; i++)
     {

@@ -496,6 +496,7 @@
  "Turned (degrees)": "旋转（度）",
  "Size": "大小",
  "Bots that wear it, of each 100": "每 100 个机器人佩戴数",
+ "Bots can choose it too": "机器人也可以选择它",
  "Speed": "速度",
  "Distance to its owner": "与主人的距离",
  "It flies": "会飞",
@@ -1070,5 +1071,12 @@
  "Or made of the game's": "或用游戏自带的模型",
  "Without its parts": "去掉的部件",
  "Times as big": "大小倍数",
- "What its buttons do": "各按键的作用"
+ "What its buttons do": "各按键的作用",
+ "Adjust its accessories...": "调整配饰...",
+ "Choose a character, then a place and an accessory in the 3D view, and move it until it fits. All the accessories of that place move the same.": "选择一个角色，再在 3D 视图中选择部位和配饰，移动到合适为止。该部位的所有配饰会一起移动。",
+ "Copy this one's to all the others": "复制到其他所有角色",
+ "Every character gets the places of the one that's chosen, over its own. Go on?": "所有角色都将使用所选角色的位置，替换自己的。继续吗？",
+ "Start this one again": "重置此角色",
+ "Save as a file...": "另存为文件...",
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "保存后，下次点击“开始游戏”时生效。文件用于发送给项目，让所有人都能使用。"
 }

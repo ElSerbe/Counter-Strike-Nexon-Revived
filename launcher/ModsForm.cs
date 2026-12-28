@@ -531,6 +531,8 @@ namespace CsnzLauncher
                 buttons.Add(("Page", () => Browse(i.Entry.Page), i.Entry.Cant != null));
                 buttons.Add(("Report", () => Browse(Catalog.ReportUrl(i.Entry)), false));
             }
+            if (i.Mod?.Ours == true && !getTab.Selected && i.Mod.CharacterNames.Count > 0)
+                buttons.Add(("Adjust its accessories...", () => OfficialPlaces.Edit(this, game, i.Mod, log), false));
             if (i.Mod != null && !getTab.Selected && !i.Mod.Ours)
             {
                 buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));

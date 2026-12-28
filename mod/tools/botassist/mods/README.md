@@ -387,7 +387,7 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 
 ```json
 "characters": [
-  { "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl", "bots": 20 }
+  { "id": "myhero_m", "name": "My Hero", "model": "models/player/myhero/myhero.mdl" }
 ]
 ```
 
@@ -417,7 +417,7 @@ The launcher makes the rest from that file: the model the inventory and the shop
 
 It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted over the game's own hands. To start from something, open the mod with **Edit details**, choose the character and press **Save the ones of its model, to retouch...** or **Save the game's, to paint over...** `"handTexture": "none"` leaves the game's gloves. The game's weapons have the pieces of the glove laid out in several ways: the launcher makes the others from yours. It's a man's or a woman's picture, by `hands`. They go over the tattoo you wear, which is painted on the same hands. Weapons of mods have them too, except those with `"hands": "own"`. Whoever watches through your eyes sees them too, if they have the mod.
 
-`"bots"` is how many bots of each hundred of its team wear it. Accessories and pets have it too, for both teams. The room's option for the bots' accessories turns it off.
+Bots choose it as they choose the game's characters: it's one more of the list of its team, with the same chance as the others. `"bots": false` keeps them off it. Accessories and pets have `"bots"` as a number: how many bots of each hundred wear it, of both teams. The room's option for the bots' accessories turns those off.
 
 ### Its team
 
