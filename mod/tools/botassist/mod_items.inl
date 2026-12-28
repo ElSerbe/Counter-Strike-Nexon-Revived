@@ -725,7 +725,8 @@ static void MiHookSets(HMODULE client) // Watcher thread, as the crosshair's
 }
 
 // ---- what the players have on in their inventory
-static std::map<std::string, std::vector<int>> g_miWorn, g_miOrder; // by name
+static std::map<std::string, std::vector<int>> g_miWorn, g_miOrder, g_miHave; // by name (the last: the mods' characters they own)
+static const int MI_JOIN = 100000; // "joinclass <this + item>": a mod's character chosen in the match's list (mod_class_names.inl)
 static std::string g_miReply;
 static volatile LONG g_miAsk = 0; // 0 idle, 1 asking, 2 answered
 
@@ -779,9 +780,14 @@ static void MiDress(ClPlayer& p, int i, const std::vector<int>& items, const std
             else if (k >= 0)
                 on[k] = n;
         }
+    if (p.pick >= 0) // (chosen in this match's list, which has each of them on its own)
+    {
+        const std::vector<int>& have = g_miHave[p.name];
+        on[CL_CHARACTER] = p.pick > 0 && std::find(have.begin(), have.end(), p.pick) != have.end() ? p.pick : 0;
+    }
     const MiItem* main = on[CL_CHARACTER] ? MiFind(on[CL_CHARACTER]) : nullptr;
     int cls = pl ? *(int*)(pl + 0xcd4) : 0; // (a class is of one team; the zombie modes put everybody on the same)
-    if (pl && !(main && main->cls == cls))
+    if (pl && p.pick < 0 && !(main && main->cls == cls))
         for (int n : order)
             if (const MiItem* m = MiFind(n))
                 if (m->kind == "character" && m->cls == cls)
@@ -835,6 +841,32 @@ static void MiMelee(ClPlayer& p, int i, unsigned char* pl)
         HookedBuyItem(pl, cmd);
 }
 
+// "joinclass" of a person. A mod's character is an item over one of the game's classes: the game is told the class, and who it is stays here.
+// true: done here
+static bool MiJoin(void* player, int i, const char* number)
+{
+    int n = number ? atoi(number) : 0;
+    ClPlayer& p = g_clPlayers[i];
+    p.picked = true;
+    if (n < MI_JOIN)
+    {
+        p.pick = 0;
+        return false;
+    }
+    const MiItem* m = MiFind(n - MI_JOIN);
+    if (!m || m->kind != "character" || m->cls <= 0)
+    {
+        Log("player joinclass %d: no character of a mod here has that number", n);
+        return true;
+    }
+    p.pick = m->item;
+    char cls[16];
+    snprintf(cls, sizeof(cls), "%d", m->cls);
+    Log("player joinclass: '%s', of a mod, on class %s", m->id.c_str(), cls);
+    FakeCommand(player, "joinclass", cls);
+    return true;
+}
+
 static void MiFrame()
 {
     if (!g_pGlobals || !*g_pGlobals || !MiAny() || !CwMapIsCurrent())
@@ -851,6 +883,7 @@ static void MiFrame()
             {
                 g_miWorn.clear();
                 g_miOrder.clear();
+                g_miHave.clear();
                 for (auto& j : list->a)
                 {
                     std::vector<int>& items = g_miWorn[j.str("name")];
@@ -860,6 +893,9 @@ static void MiFrame()
                     if (const Jv* a = j.get("classes"))
                         for (auto& n : a->a)
                             g_miOrder[j.str("name")].push_back((int)n.n);
+                    if (const Jv* a = j.get("characters"))
+                        for (auto& n : a->a)
+                            g_miHave[j.str("name")].push_back((int)n.n);
                 }
             }
         InterlockedExchange(&g_miAsk, 0);

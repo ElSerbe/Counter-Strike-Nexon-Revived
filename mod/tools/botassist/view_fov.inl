@@ -95,6 +95,7 @@ static void SafeVfData(void* data)
 static int HookedVfData(void* data, float time)
 {
     int changed = g_vfData(data, time);
+    SafeJumpRules(g_jrClient); // jump_rules.inl: this match's rules for jumping, on this screen
     if (changed && data)
         SafeVfData(data);
     return changed;

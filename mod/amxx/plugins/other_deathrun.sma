@@ -1,5 +1,6 @@
 // Deathrun: one Terrorist has the buttons of the map's traps, and everybody else has to run through them, reach the end and get even.
-// One life a round, and another one with the buttons each round.
+// One life a round, and another one with the buttons each round. Everybody jumps again and again while the key is held, with no top
+// speed, and whoever has the traps runs at double speed (both asked for after the event of 2026-12-27).
 // It's the classic of the deathrun_ maps, written from scratch.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #include <csnz_modes>
@@ -8,6 +9,7 @@
 new const RUNNER[][] = { "weapon_knife", "weapon_usp" }
 new const MASTER[][] = { "weapon_knife" }
 const MAX_TRAPS = 40
+const Float:MASTER_SPEED = 500.0 // (with a knife the rest run at 250)
 
 new g_trap[MAX_TRAPS], Float:g_button[MAX_TRAPS][3], Float:g_place[MAX_TRAPS][3], Float:g_ready[MAX_TRAPS], g_traps
 new bool:g_master[33], g_one, Float:g_noticed, g_next = -1
@@ -21,7 +23,11 @@ public plugin_init()
 		create_cvar(GOALS[i], "")
 	bots_ready()
 	rounds_begin("Deathrun", 5, 240)
+	set_pcvar_num(create_cvar("csnz_hop", "0"), 2) // (botassist does it, in every player's game too: jump_rules.inl)
+	set_pcvar_num(create_cvar("csnz_pass_mates", "0"), 1) // (nobody shuts a way for the rest)
+	set_cvar_num("sv_maxspeed", floatround(MASTER_SPEED) + 20) // (the game writes its own, 390, at each match)
 	register_forward(FM_PlayerPreThink, "hop")
+	RegisterHam(Ham_CS_Player_ResetMaxSpeed, "player", "run_fast", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	set_task(1.0, "find_traps")
 	set_task(0.25, "press", 0, "", 0, "b")
@@ -96,7 +102,7 @@ public round_arm(id)
 	if (g_master[id])
 	{
 		keep_weapons(id, MASTER, sizeof MASTER)
-		tell(id, 255, 120, 80, 0.24, 6.0, "You have the traps!^nPress the buttons when they go by.")
+		tell(id, 255, 120, 80, 0.24, 6.0, "You have the traps, and double speed!^nPress the buttons when they go by.")
 	}
 	else
 	{
@@ -123,6 +129,15 @@ public round_go()
 		}
 	}
 }
+
+// (each change of weapon gives them their speed again). A game asks for no more than its cl_*speed, 400 at first
+public run_fast(id)
+	if (g_roundState == R_PLAY && is_user_alive(id) && g_master[id])
+	{
+		set_user_maxspeed(id, MASTER_SPEED)
+		if (!is_user_bot(id))
+			client_cmd(id, "cl_forwardspeed %d;cl_backspeed %d;cl_sidespeed %d", floatround(MASTER_SPEED), floatround(MASTER_SPEED), floatround(MASTER_SPEED))
+	}
 
 public hurt(id, by, who)
 	return g_roundState != R_PLAY || (1 <= who <= MaxClients && who != id && get_user_team(who) == get_user_team(id)) ? HAM_SUPERCEDE : HAM_IGNORED

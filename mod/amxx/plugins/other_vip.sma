@@ -20,7 +20,7 @@ public plugin_init()
 	register_plugin("Other: VIP", "1.0", "Counter-Strike Nexon: Revived")
 	ask_corners()
 	bots_ready()
-	rounds_begin("VIP", READY_TIME, ROUND_TIME)
+	rounds_begin("VIP", READY_TIME, ROUND_TIME, 7)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
 }
 

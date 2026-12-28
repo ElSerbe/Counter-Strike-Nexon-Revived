@@ -22,7 +22,7 @@ public plugin_init()
 	own_weapons()
 	ask_corners()
 	bots_ready()
-	rounds_begin("Hot Potato", READY_TIME, 900)
+	rounds_begin("Hot Potato", READY_TIME, 900, 5, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	set_task(0.1, "look", 0, "", 0, "b")
 }

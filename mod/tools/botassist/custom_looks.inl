@@ -61,6 +61,7 @@ struct ClPlayer
     int botLevel = -1;                  // a bot's, drawn once a map
     std::string ownKey, shownKey;       // the character the game gave them; ours on them now ("": none)
     bool picked = false;                // they've chosen a character in this match (the class menu, "joinclass")
+    int pick = -1;                      // which: a mod's (its item), 0 one of the game's, -1 not chosen (the one of the inventory)
     float checkAt = 0, knifeAt = 0;
     bool seeOwn = false;
     ClThing things[CL_KINDS];
@@ -175,6 +176,7 @@ static void ClClear()
     for (auto& p : g_clPlayers)
     {
         p.picked = false;
+        p.pick = -1;
         for (auto& t : p.things)
             t = ClThing();
     }

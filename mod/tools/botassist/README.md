@@ -1468,6 +1468,9 @@ each frame, while pev movetype (0x118) is MOVETYPE_WALK:
 ### Studio maps (2026-12-18, the editor part tested in the browser; in game untested)
 
 Every Studio map loads as `vxl_empty` (a 5120-byte empty box), and its blocks come from the map's `.vxl` (hw.dll `CVoxelWorld`).
+The engine reads every .bsp at 2.004 times its size in a Studio room (float 0x2e107fc, set by 0x2133e80 when the room's map is 254: `vxl_empty`
+is half as big). A real map loaded under one (Prop Hunt's 12) came out twice as big, so people and props started under its floor or in its
+walls: `InstallMapSize` (studio_base_map.inl) puts the scale at 1 while a map of the game is read. Host and guests both need it.
 From hw.dll: the world is 384 x 384 x 192 blocks (ints at 0x2df915c) of 40 units (float 0x2b53e70) in 24 x 24 x 12 chunks of 16^3
 (0x2ba9de8), and its corner is minus half its size (static initialiser 0x1dc5a80 -> 0x2f20dbc): block (0, 0, 0) starts at
 -7680 -7680 -3840. `CVoxelChunk` bounds = chunk index x 640 + that corner (0x213c490).
@@ -1561,6 +1564,28 @@ mode (Zombie Mutant from Item Battle). `HookedSelectedMode` takes it from the li
 The room's panels show the room's difficulty (`#CSO_Bot_Difficulty_<n>`), not what the AI players page set. `RoomBotLevelText`
 (on botassist's ILocalize hook, only for calls from GameUI 0x10442bd0 and 0x10446080) answers with the bots' common skill or
 "Random" if they differ. Bots that keep the room's skill keep the room's text. It reads `GET /api/roombots`.
+
+## Round a corner the path cuts (every mode; corner_step.inl, 2026-12-28)
+
+From the event's recordings (20 matches, 2026-12-27): 22 AI players spent 3000 bot-seconds at the top of ZM_abyss2's ladder and 7 spent
+1000 at the foot of cs_backalley's. A path's points lie on the edges between the mesh's areas, and the straight way to the next one ran
+into a doorway's frame or a pane. An AI player that gets no nearer to its waypoint for 0.6 s while its body doesn't fit the straight way
+looks for the way on a grid of 23 x 23 cells of 12 u around itself (one search each 0.05 s for everybody) and goes by its corners, off the
+walls where there's room. A ladder's foot is now in front of the side it's climbed on (`LadderFace`). Simulator (otro/modtest/navsim),
+259 maps, 30 routes each: 5190 -> 5198 reached with one seed and 5193 -> 5208 with another; both ladders are climbed. Untested in game.
+
+## One's own side is walked through (pass_mates.inl), jump rules (jump_rules.inl)
+
+Extra Settings' "Walk through your team" (`passMates`), or a plugin's cvar `csnz_pass_mates`: people and AI players of one side don't
+block each other, on the server and in the prediction of every player's game. `csnz_hop` (or the room's automatic jump) takes away the
+speed the game cuts at each landing; the rule reaches the players' games in the hundredths of sv_airaccelerate. Untested in game.
+
+## Rounds in the "Other" modes (other_rounds.inl; modes.txt)
+
+A mode's seventh field in modes.txt, "least most usual step", makes it a mode of rounds: the lobby's lists, the room's window and Extra
+Settings show rounds, the server keeps the room's limit in that list (manager/othermodes.cpp `Limit`) and the plugin counts them
+(csnz_modes.inc `match_rounds`). Before, Deathrun or VIP over Team Deathmatch asked for 80 rounds at least. Server part tested with a
+fake client (otro/modtest/rounds.py); untested in game.
 
 ## Bots that stay in one place (every mode; wall_free.inl, still_help.inl)
 

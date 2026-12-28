@@ -196,7 +196,10 @@ public killed(victim, killer)
 }
 
 public scores()
-	set_team_scores(0, max(0, g_wave - 1))
+	scores_now(g_wave - (g_state == BREAK ? 0 : 1))
+
+scores_now(held)
+	set_team_scores(0, max(0, held))
 
 // ---- the waves
 
@@ -265,7 +268,13 @@ end_wave()
 			set_user_health(id, max(get_user_health(id), 100 + floatround(g_extra))), cs_set_user_armor(id, 100, CS_ARMOR_VESTHELM)
 		add_frags(id, 2)
 	}
-	tell(0, 120, 255, 120, 0.24, 5.0, "Wave %d held! The next one in %d seconds.", g_wave, PAUSE)
+	if (match_decided(g_wave))
+	{
+		scores_now(g_wave)
+		tell(0, 120, 255, 120, 0.24, 6.0, "All %d waves held! You win.", g_wave)
+	}
+	else
+		tell(0, 120, 255, 120, 0.24, 5.0, "Wave %d held! The next one in %d seconds.", g_wave, PAUSE)
 }
 
 lose()
@@ -304,6 +313,7 @@ public watch()
 		}
 		case BREAK:
 		{
+			match_rounds(15, 50, false) // (waves: the room's number)
 			if (--g_time <= 0)
 				begin_wave()
 		}
@@ -389,7 +399,7 @@ show()
 	switch (g_state)
 	{
 		case GATHER: copy(text, charsmax(text), "Waiting for the attackers...")
-		case BREAK: formatex(text, charsmax(text), "Wave %d in %d seconds", g_wave + 1, g_time)
+		case BREAK: formatex(text, charsmax(text), "Wave %d of %d in %d seconds", g_wave + 1, max(g_wave + 1, g_matchRounds), g_time)
 		case WAVE:
 		{
 			if (g_bossId && is_user_alive(g_bossId))

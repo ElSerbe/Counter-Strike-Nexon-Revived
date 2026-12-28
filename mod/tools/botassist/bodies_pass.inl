@@ -10,6 +10,8 @@ static bool g_bodiesPass = false;
 
 static bool BodiesPass()
 {
+    if (g_passMates) // (the room says so: pass_mates.inl)
+        return true;
     static int level = -1, seen = 0;
     static std::string map;
     static float next = 0;

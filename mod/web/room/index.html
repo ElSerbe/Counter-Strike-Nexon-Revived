@@ -246,7 +246,7 @@
 
   <section class="card" id="movecard">
     <h2>Moving</h2>
-    <p class="card-help">Any mode. The AI players move as always.</p>
+    <p class="card-help">Any mode.</p>
     <div class="rows">
       <div class="row">
         <div class="row-text"><span class="row-name">Parachute</span><span class="row-help">Hold USE while you fall to come down slowly and land unhurt.</span></div>
@@ -255,6 +255,10 @@
       <div class="row">
         <div class="row-text"><span class="row-name">Jumps in a row</span><span class="row-help">Hold JUMP to jump again each time you touch the ground, without getting tired.</span></div>
         <span class="onoff" id="autojump"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
+      </div>
+      <div class="row">
+        <div class="row-text"><span class="row-name">Walk through your team</span><span class="row-help">Players of the same side don't block each other, AI players included. Enemies still do, and shots work as always. Not in Deathmatch, where there are no sides.</span></div>
+        <span class="onoff" id="passmates"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
       <div class="row">
         <div class="row-text"><span class="row-name">No fall damage</span><span class="row-help">Nobody is hurt by a fall, humans and zombies alike.</span></div>

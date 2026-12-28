@@ -207,6 +207,7 @@ public watch()
 			g_wins[3 - side]++
 			g_over = 20 // (five seconds)
 			set_team_scores(g_wins[1], g_wins[2])
+			match_decided(g_wins[3 - side])
 			tell(0, 120, 210, 255, 0.24, 4.5, "The %s are all frozen!^nThe round is for the %s.", side == 1 ? "Terrorists" : "Counter-Terrorists", side == 1 ? "Counter-Terrorists" : "Terrorists")
 			client_cmd(0, "spk ambience/thunder_clap")
 			break
@@ -264,6 +265,8 @@ public show()
 				ice[get_user_team(id)]++
 			else
 				free[get_user_team(id)]++
+	if (free[1] + ice[1] && free[2] + ice[2])
+		match_rounds(7, 21, false)
 	set_team_scores(g_wins[1], g_wins[2])
 	for (new id = 1; id <= MaxClients; id++)
 		if (is_user_connected(id) && !is_user_bot(id))

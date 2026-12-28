@@ -1,5 +1,5 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..80ab3e7 100644
+index b5e72be..879a6b6 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -38,6 +38,37 @@ endif()
@@ -48,16 +48,17 @@ index b5e72be..80ab3e7 100644
  target_sources(PROJECTNAME PRIVATE "room/gamematch.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channel.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channelserver.cpp")
-@@ -56,6 +88,8 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +88,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/transfer.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/guestprofile.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/remotepages.cpp")
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +108,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +109,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -66,7 +67,7 @@ index b5e72be..80ab3e7 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +184,8 @@ if (MSVC)
+@@ -148,6 +185,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -1832,7 +1833,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..e09b00d 100644
+index 35561e8..cdb0aab 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,15 @@
@@ -2307,13 +2308,14 @@ index 35561e8..e09b00d 100644
  
  				return true;
  			}
-@@ -1246,6 +1639,17 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1246,6 +1639,18 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  	// hide user from channel users list
  	channel->UserLeft(user, true);
  
 +	// offline build: the host's saved defaults (Extra Settings page)
++	int askedLimit = newRoom->GetSettings()->killLimit;
 +	RoomOptionsPage::ApplyDefaults(static_cast<CRoom*>(newRoom), user, true);
-+	OtherModes::OnRoom(static_cast<CRoom*>(newRoom), user, true); // a mode of the "Other" section chosen for it
++	OtherModes::OnRoom(static_cast<CRoom*>(newRoom), user, true, askedLimit); // a mode of the "Other" section chosen for it
 +	SavedBots::OnRoomCreated(static_cast<CRoom*>(newRoom), user); // the host's own AI players that always come
 +	RoomSize::Made(newRoom);
 +	if (RoomSize::Over(newRoom))
@@ -2325,7 +2327,7 @@ index 35561e8..e09b00d 100644
  	Logger().Info("User '%s' created a new room (RID: %d, name: '%s')\n", user->GetLogName(), newRoom->GetID(), roomSettings->roomName.c_str());
  
  	if (roomSettings->familyBattle)
-@@ -1270,9 +1674,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1270,9 +1675,118 @@ bool CChannelManager::OnNewRoomRequest(CReceivePacket* msg, IUser* user)
  
  bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  {
@@ -2446,7 +2448,7 @@ index 35561e8..e09b00d 100644
  
  	CChannel* channel = user->GetCurrentChannel();
  	if (channel == NULL)
-@@ -1294,6 +1807,61 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1294,6 +1808,61 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2508,7 +2510,7 @@ index 35561e8..e09b00d 100644
  	if (room->HasFreeSlots() == false)
  	{
  		g_PacketManager.SendUMsgNoticeMsgBoxToUuid(user->GetExtendedSocket(), OBFUSCATE("ROOM_JOIN_FAILED_FULL"));
-@@ -1323,10 +1891,11 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1323,10 +1892,11 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2521,7 +2523,7 @@ index 35561e8..e09b00d 100644
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
  		if (!character.clanID)
  		{
-@@ -1396,7 +1965,12 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
+@@ -1396,7 +1966,12 @@ bool CChannelManager::OnJoinRoomRequest(CReceivePacket* msg, IUser* user)
  
  	channel->SendUpdateRoomList(room);
  
@@ -2535,7 +2537,7 @@ index 35561e8..e09b00d 100644
  
  	return true;
  }
-@@ -1450,6 +2024,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
+@@ -1450,6 +2025,22 @@ bool CChannelManager::OnSetTeamRequest(CReceivePacket* msg, IUser* user)
  	return true;
  }
  
@@ -2558,7 +2560,7 @@ index 35561e8..e09b00d 100644
  bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  {
  	IRoom* currentRoom = user->GetCurrentRoom();
-@@ -1461,9 +2051,12 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1461,9 +2052,12 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		return false;
  	}
  
@@ -2571,7 +2573,7 @@ index 35561e8..e09b00d 100644
  
  		if (user->IsPlaying())
  		{
-@@ -1501,6 +2094,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1501,6 +2095,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  		}
  
  		currentRoom->RemoveUser(user);
@@ -2582,7 +2584,7 @@ index 35561e8..e09b00d 100644
  	}
  
  	currentChannel->SendFullUpdateRoomList(user);
-@@ -1508,6 +2105,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
+@@ -1508,6 +2106,10 @@ bool CChannelManager::OnLeaveRoomRequest(IUser* user)
  	// add user to channel user list back
  	currentChannel->UserJoin(user, true);
  	g_PacketManager.SendLobbyJoin(user->GetExtendedSocket(), currentChannel);
@@ -2593,7 +2595,7 @@ index 35561e8..e09b00d 100644
  
  	return true;
  }
-@@ -1560,7 +2161,7 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
+@@ -1560,7 +2162,7 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
  		return false;
  	}
  
@@ -2602,7 +2604,7 @@ index 35561e8..e09b00d 100644
  	if (hostUser == NULL)
  	{
  		return false;
-@@ -1568,6 +2169,16 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
+@@ -1568,6 +2170,16 @@ bool CChannelManager::OnConnectionFailure(IUser* user)
  
  	CDedicatedServer* server = room->GetServer();
  
@@ -2619,7 +2621,7 @@ index 35561e8..e09b00d 100644
  	if (server)
  	{
  		string ip = ip_to_string(server->GetIP());
-@@ -1705,13 +2316,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1705,13 +2317,44 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2664,7 +2666,7 @@ index 35561e8..e09b00d 100644
  	if (newSettings.familyBattle)
  	{
  		CUserCharacter character = user->GetCharacter(UFLAG_LOW_CLAN);
-@@ -1787,6 +2429,8 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1787,6 +2430,8 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		}
  	}
  
@@ -2673,7 +2675,7 @@ index 35561e8..e09b00d 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1795,6 +2439,17 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1795,6 +2440,17 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
  
@@ -2691,7 +2693,7 @@ index 35561e8..e09b00d 100644
  	currentChannel->SendUpdateRoomList(currentRoom);
  
  	Logger().Info("Host '%s' updated room settings (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -1921,7 +2576,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2577,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2705,7 +2707,7 @@ index 35561e8..e09b00d 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2749,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2750,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -3025,10 +3027,10 @@ index 530382d..7319d87 100644
  	SaveClassModInfo(user, itemslot, info);
 diff --git a/src/manager/crafting.cpp b/src/manager/crafting.cpp
 new file mode 100644
-index 0000000..3bcb9f7
+index 0000000..0c67cd4
 --- /dev/null
 +++ b/src/manager/crafting.cpp
-@@ -0,0 +1,1412 @@
+@@ -0,0 +1,1439 @@
 +// Offline build: the classic Craft (crafting.h). Rules in Data/Crafting.json.
 +#include "crafting.h"
 +#include "itemmanager.h"
@@ -4162,6 +4164,33 @@ index 0000000..3bcb9f7
 +	GetAscend(userID, item, exp, polish);
 +}
 +
++json Crafting::ExportAscend(int userID)
++{
++	json& st = AscendState();
++	string u = to_string(userID);
++	return st.contains(u) && st[u].is_object() ? st[u] : json::object();
++}
++
++void Crafting::ImportAscend(int userID, const json& weapons)
++{
++	// {"<slot>": [item, exp, polish]}: it may come from another PC
++	json mine = json::object();
++	if (weapons.is_object())
++		for (auto& [slot, e] : weapons.items())
++			if (e.is_array() && e.size() == 3 && e[0].is_number_integer() && e[1].is_number_integer() && e[2].is_number_integer() &&
++				!slot.empty() && slot.size() < 7 && slot.find_first_not_of("0123456789") == string::npos)
++				mine[slot] = e;
++	json& st = AscendState();
++	string u = to_string(userID);
++	if ((st.contains(u) ? st[u] : json::object()) == mine)
++		return;
++	if (mine.empty())
++		st.erase(u);
++	else
++		st[u] = mine;
++	SaveAscendState();
++}
++
 +void Crafting::OnAscendRequest(IUser* user, CReceivePacket* msg)
 +{
 +	int type = msg->ReadUInt8();
@@ -4443,10 +4472,10 @@ index 0000000..3bcb9f7
 +}
 diff --git a/src/manager/crafting.h b/src/manager/crafting.h
 new file mode 100644
-index 0000000..f3092a8
+index 0000000..641e543
 --- /dev/null
 +++ b/src/manager/crafting.h
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,67 @@
 +#pragma once
 +
 +#include "nlohmann/json.hpp"
@@ -4492,6 +4521,10 @@ index 0000000..f3092a8
 +	// 3 history), then for 0-2 u8 inventory type + u16 weapon game slot, and for 0 u8 + u16 material slot + u16 count.
 +	void OnAscendRequest(IUser* user, CReceivePacket* msg);
 +
++	// ascend EXP and polishing of a player's weapons, as they travel to another PC and back (guestprofile.cpp)
++	nlohmann::json ExportAscend(int userID);
++	void ImportAscend(int userID, const nlohmann::json& weapons);
++
 +	// the inventory's Use on an event weapon blueprint or crafting component (Data/Crafting.json "weaponBlueprints",
 +	// "weaponComponents"); true = handled (whether it gave something or told why not)
 +	bool OnUseItem(IUser* user, CUserInventoryItem& item);
@@ -4512,10 +4545,10 @@ index 0000000..f3092a8
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..9c5f884
+index 0000000..d903be6
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,473 @@
+@@ -0,0 +1,483 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4977,15 +5010,25 @@ index 0000000..9c5f884
 +					items.push_back(set[2]);
 +			}
 +			// the mods' characters in the class order (the buy menu's pages 6 and 13): the game sends only the class's number
-+			json classes = json::array();
++			json classes = json::array(), favourites = json::array({ json::array(), json::array() });
 +			vector<CUserBuyMenu> menu;
 +			if (g_UserDatabase.GetBuyMenu(user->GetID(), menu) > 0)
 +				for (int page : { 6, 13 })
 +					if (page < (int)menu.size())
 +						for (int id : menu[page].items)
++						{
++							favourites[page == 6 ? 0 : 1].push_back(id);
 +							if (Data().ids.count(id))
 +								classes.push_back(id);
-+			players.push_back({ { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes }, { "skins", skins } });
++						}
++			// and all of the mods' they have: the match's list shows them all
++			json characters = json::array();
++			vector<CUserInventoryItem> have;
++			if (g_UserDatabase.GetInventoryItems(user->GetID(), have) > 0)
++				for (auto& item : have)
++					if (Data().ids.count(item.m_nItemID) && g_pItemTable->GetCell<int>("Category", to_string(item.m_nItemID)) == 7)
++						characters.push_back(item.m_nItemID);
++			players.push_back({ { "characters", characters }, { "favourites", favourites }, { "name", user->GetCharacter(UFLAG_LOW_GAMENAME).gameName }, { "items", items }, { "classes", classes }, { "skins", skins } });
 +		}
 +	return { { "players", players } };
 +}
@@ -8259,12 +8302,14 @@ index 0000000..895aaaf
 +}
 diff --git a/src/manager/guestprofile.cpp b/src/manager/guestprofile.cpp
 new file mode 100644
-index 0000000..c4d8d7a
+index 0000000..0f58ed2
 --- /dev/null
 +++ b/src/manager/guestprofile.cpp
-@@ -0,0 +1,742 @@
+@@ -0,0 +1,802 @@
 +// offline build: a player's profile on another PC's server and back (see guestprofile.h)
 +#include "guestprofile.h"
++#include "remotepages.h"
++#include "crafting.h"
 +#include "familynet.h"
 +#include "friendnet.h"
 +#include "transfer.h"
@@ -8276,6 +8321,7 @@ index 0000000..c4d8d7a
 +#include "familymanager.h"
 +#include "channelmanager.h"
 +#include "interface/iroom.h"
++#include "room/room.h"
 +#include "interface/iuser.h"
 +#include "command.h"
 +
@@ -8332,12 +8378,17 @@ index 0000000..c4d8d7a
 +		string steamID;
 +		bool finalSent = false;
 +		vector<json> family; // their matches for their family at home, until their PC took them
++		time_t changedAt = 0, copyAt = 0; // something was bought or claimed (0: nothing since the last copy), the last look for changes
++		size_t copy = 0; // the last profile sent home, as a number
 +	};
 +	int g_NextFamilyMatch = 1;
 +
 +	// host: guests on their way home (GoHome), waiting for their PC to take their profile
 +	const int kGuestsAlone = 10; // seconds without anybody of this PC before its guests are taken home
 +	const int kGoHomeWait = 15;
++	const int kCopyAfter = 6;   // s after a guest's last purchase or claim: their PC gets a copy of the profile
++	const int kCopyEvery = 120; // s between looks for changes made in the game's own windows (decoders, shop, missions)
++	const int kBackupEvery = 30 * 60; // s between two of the copies in Data/GuestBackups of an account whose profile comes back
 +	struct GoingHome_s
 +	{
 +		IExtendedSocket* socket;
@@ -8396,6 +8447,7 @@ index 0000000..c4d8d7a
 +			return false;
 +		out["bingo"] = g_BingoManager.ExportUser(userID);
 +		out["zsrift"] = g_ZSRiftManager.ExportUser(userID);
++		out["ascend"] = Crafting::ExportAscend(userID);
 +		out["version"] = 1;
 +		return true;
 +	}
@@ -8426,12 +8478,15 @@ index 0000000..c4d8d7a
 +		}
 +		if (!asGuest)
 +		{
-+			// this PC's own account: what it was before goes to Data/GuestBackups first (the last 10 are kept)
++			// this PC's own account: what it was before goes to Data/GuestBackups first (the last 10 are kept). A visit brings
++			// a copy every couple of minutes: one backup for each half an hour
++			static map<int, time_t> backupAt;
 +			json before;
-+			if (Export(userID, before))
++			if (time(NULL) - backupAt[userID] >= kBackupEvery && Export(userID, before))
 +			{
 +				namespace fs = std::filesystem;
 +				std::error_code ec;
++				backupAt[userID] = time(NULL);
 +				fs::create_directories("Data/GuestBackups", ec);
 +				ofstream("Data/GuestBackups/" + to_string(userID) + "-" + to_string((long long)time(NULL)) + ".json") << before.dump();
 +				vector<string> old;
@@ -8474,6 +8529,8 @@ index 0000000..c4d8d7a
 +			return false;
 +		g_BingoManager.ImportUser(userID, profile.value("bingo", json()));
 +		g_ZSRiftManager.ImportUser(userID, profile.value("zsrift", json()));
++		if (profile.contains("ascend")) // (an older version's profile comes without it: what's here stays)
++			Crafting::ImportAscend(userID, profile["ascend"]);
 +		return true;
 +	}
 +
@@ -8512,8 +8569,8 @@ index 0000000..c4d8d7a
 +		});
 +	}
 +
-+	// the host's server sends a guest's profile back home
-+	void SendResult(int userID, bool final, function<void(bool)> then = nullptr)
++	// the host's server sends a guest's profile back home. onlyNew: not when it's what their PC has already
++	void SendResult(int userID, bool final, function<void(bool)> then = nullptr, bool onlyNew = false)
 +	{
 +		auto g = g_Guests.find(userID);
 +		json profile;
@@ -8526,6 +8583,12 @@ index 0000000..c4d8d7a
 +			return;
 +		}
 +		json family = g->second.family;
++		size_t number = hash<string>()(profile.dump(-1, ' ', false, json::error_handler_t::replace));
++		g->second.changedAt = 0;
++		g->second.copyAt = time(NULL);
++		if (onlyNew && number == g->second.copy && family.empty())
++			return;
++		g->second.copy = number;
 +		Logger().Info("GuestProfiles: sending guest %d's profile back to their PC (Steam %s)%s%s\n", userID, g->second.steamID.c_str(),
 +			family.empty() ? "" : (" with " + to_string(family.size()) + " match(es) for their family").c_str(), final ? ", their last copy" : "");
 +		// the family's matches stay until their PC took them (home counts each one once)
@@ -8538,6 +8601,8 @@ index 0000000..c4d8d7a
 +				for (auto& sent : family)
 +					list.erase(remove(list.begin(), list.end(), sent), list.end());
 +			}
++			if (!ok && g != g_Guests.end())
++				g->second.copy = 0; // (the next look sends it again)
 +			if (then)
 +				then(ok);
 +		};
@@ -8607,7 +8672,27 @@ index 0000000..c4d8d7a
 +	return true;
 +}
 +
++string GuestProfiles::AwayHostID(string& hostName)
++{
++	return AwayOnHost(hostName) ? g_Checkouts.begin()->second.hostID : string();
++}
++
 +// ------------------------------------------------------------ host side
++int GuestProfiles::GuestOf(const string& steamID)
++{
++	for (auto& [userID, g] : g_Guests)
++		if (g.steamID == steamID && !g.finalSent)
++			return userID;
++	return 0;
++}
++
++void GuestProfiles::Changed(int userID)
++{
++	auto g = g_Guests.find(userID);
++	if (g != g_Guests.end())
++		g->second.changedAt = time(NULL);
++}
++
 +bool GuestProfiles::LoadIncoming(const string& steamID, int userID)
 +{
 +	auto it = g_Incoming.find(steamID);
@@ -8647,7 +8732,9 @@ index 0000000..c4d8d7a
 +
 +void GuestProfiles::OnGuestLogin(int userID, const string& steamID)
 +{
-+	g_Guests[userID] = { steamID, false, {} };
++	g_Guests[userID] = Guest_s();
++	g_Guests[userID].steamID = steamID;
++	g_Guests[userID].copyAt = time(NULL);
 +	CUserCharacter character = {};
 +	character.lowFlag = UFLAG_LOW_GAMENAME;
 +	if (g_UserDatabase.GetCharacter(userID, character) > 0)
@@ -8835,7 +8922,7 @@ index 0000000..c4d8d7a
 +		peers.push_back(m.to);
 +	for (auto& pc : FamilyNet::Peers())
 +		peers.push_back(pc);
-+	return { { "mail", mail }, { "peers", peers } };
++	return { { "mail", mail }, { "peers", peers }, { "soon", RemotePages::Busy() } }; // (soon: a page waits, look again at once)
 +}
 +
 +json GuestProfiles::Sent(const json& body)
@@ -8919,6 +9006,8 @@ index 0000000..c4d8d7a
 +		Logger().Info("GuestProfiles: ignored a profile from Steam %s: no player of this PC is away on their server\n", from.c_str());
 +		return { { "ok", true }, { "ignored", true } };
 +	}
++	if (kind == "page" || kind == "page_answer")
++		return RemotePages::OnMail(from, mail);
 +	if (kind.rfind("fam_", 0) == 0)
 +		return FamilyNet::OnMail(from, mail); // families shared between PCs (familynet.h)
 +	if (kind.rfind("friend_", 0) == 0)
@@ -8967,6 +9056,20 @@ index 0000000..c4d8d7a
 +void GuestProfiles::Tick(time_t now)
 +{
 +	SendGuestsHome(now);
++	// what a guest bought, claimed or opened here: their PC has it soon, whatever happens to this one
++	for (auto& [userID, g] : g_Guests)
++	{
++		if (g.finalSent || now - g.copyAt < (g.changedAt ? kCopyAfter : kCopyEvery) || (g.changedAt && now - g.changedAt < kCopyAfter))
++			continue;
++		IUser* u = g_UserManager.GetUserById(userID);
++		if (!u)
++			continue;
++		CRoom* room = static_cast<CRoom*>(u->GetCurrentRoom());
++		if (room && room->GetStatus() == RoomStatus::STATUS_INGAME && !g.changedAt)
++			continue; // (the match's end sends one)
++		SendResult(userID, false, nullptr, true);
++		break; // one at a time
++	}
 +	// guests who asked to go home: the transfer doesn't wait for their profile any longer
 +	for (auto it = g_GoingHome.begin(); it != g_GoingHome.end();)
 +	{
@@ -9007,10 +9110,10 @@ index 0000000..c4d8d7a
 +}
 diff --git a/src/manager/guestprofile.h b/src/manager/guestprofile.h
 new file mode 100644
-index 0000000..17f750b
+index 0000000..4b67b93
 --- /dev/null
 +++ b/src/manager/guestprofile.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,60 @@
 +#pragma once
 +#include <functional>
 +
@@ -9041,11 +9144,15 @@ index 0000000..17f750b
 +	void OnLocalLogin(int userID);
 +	// home: a player of this PC is away on another PC's server (for the web pages' message); hostName gets its name
 +	bool AwayOnHost(std::string& hostName);
++	std::string AwayHostID(std::string& hostName); // the same, and that PC's ID ("": nobody is away)
 +
 +	// host: loads the profile a player's server sent into their guest account; false when none came
 +	bool LoadIncoming(const std::string& steamID, int userID);
 +	void OnGuestLogin(int userID, const std::string& steamID);
 +	bool IsGuest(int userID);
++	int GuestOf(const std::string& steamID); // the guest account that PC's player is playing with here, 0: none
++	// host: a guest bought, claimed or accepted something: their PC gets a copy in some seconds, not only after the match
++	void Changed(int userID);
 +	// host: the profiles go back after every match and when the guest leaves
 +	void OnMatchEnd(IRoom* room);
 +	// host: a guest's part of a match for their family at home (Family::MatchRecord): it goes with the next profile
@@ -13487,15 +13594,16 @@ index 0000000..01eaae6
 +}
 diff --git a/src/manager/othermodes.cpp b/src/manager/othermodes.cpp
 new file mode 100644
-index 0000000..55d8905
+index 0000000..1d24cbe
 --- /dev/null
 +++ b/src/manager/othermodes.cpp
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,200 @@
 +#include "othermodes.h"
 +#include "packetmanager.h"
 +#include "room/room.h"
 +#include "interface/iuser.h"
 +#include "common/logger.h"
++#include "serverinstance.h"
 +
 +#include <iterator>
 +#include <map>
@@ -13540,6 +13648,15 @@ index 0000000..55d8905
 +				return true;
 +			else if (!*name)
 +				return false;
++	}
++
++	// "least most usual step": the rounds a mode is won with (none: it's won by the points of the game's mode under it)
++	vector<int> RoundsOf(const string& text)
++	{
++		istringstream in(text);
++		vector<int> r((istream_iterator<int>(in)), istream_iterator<int>());
++		bool fine = r.size() == 4 && r[0] > 0 && r[1] > r[0] && r[1] <= 99 && r[2] >= r[0] && r[2] <= r[1] && r[3] > 0;
++		return fine ? r : vector<int>();
 +	}
 +
 +	// the maps in this server's list with the names a mode asks for, by their numbers
@@ -13604,7 +13721,7 @@ index 0000000..55d8905
 +				if (id.empty() || Find(id) || g_Modes.size() >= kModes || !m.contains("mode") || !m["mode"].is_number_integer())
 +					continue;
 +				string name = Text(m, "name", 40);
-+				g_Modes.push_back({ { "id", id }, { "name", name.empty() ? id : name }, { "help", Text(m, "help", 200) }, { "mode", m["mode"] }, { "maps", Text(m, "maps", 200) } });
++				g_Modes.push_back({ { "id", id }, { "name", name.empty() ? id : name }, { "help", Text(m, "help", 200) }, { "mode", m["mode"] }, { "maps", Text(m, "maps", 200) }, { "rounds", Text(m, "rounds", 40) } });
 +			}
 +			Logger().Info("Other modes: %d in this game's list\n", (int)g_Modes.size());
 +		}
@@ -13622,10 +13739,46 @@ index 0000000..55d8905
 +	return { { "modes", g_Modes }, { "maps", maps }, { "now", now } };
 +}
 +
-+void OtherModes::OnRoom(CRoom* room, IUser* host, bool created)
++vector<int> OtherModes::Rounds(CRoom* room)
++{
++	const json* m = room && !room->GetOptions().plugin.empty() ? Find(room->GetOptions().plugin) : NULL;
++	return m && (*m)["mode"] == room->GetSettings()->gameModeId ? RoundsOf((*m)["rounds"]) : vector<int>();
++}
++
++// The limit of a deathmatch is in points (80 at least in Team Deathmatch), and a mode of rounds over it was left with them: forty rounds or
++// more to win (seen in the event of 2026-12-27). The room gets one of its list, and the points again when it changes to another mode.
++void OtherModes::Limit(CRoom* room, int asked)
++{
++	if (!room)
++		return;
++	CRoomSettings* s = room->GetSettings();
++	if (g_pGameModeListTable->GetCell<string>("mode_kill_limit_id", to_string(s->gameModeId)).empty())
++		return;
++	vector<int> r = Rounds(room);
++	auto fits = [&](int n) { return n >= r[0] && n <= r[1] && (n - r[0]) % r[3] == 0; };
++	int usual = s->GetGameModeDefaultSetting(s->gameModeId, "mode_kill_limit_id"), least = atoi(g_pGameModeListTable->GetCell<string>("mode_kill_limit_id", to_string(s->gameModeId)).c_str());
++	int to = s->killLimit;
++	if (!r.empty())
++		to = fits(asked) ? asked : fits(to) ? to : r[2];
++	else if (to < least)
++		to = usual;
++	if (to == s->killLimit)
++		return;
++	CRoomSettings change = *s;
++	change.lowFlag = change.lowMidFlag = change.highMidFlag = change.highFlag = 0;
++	change.killLimit = to;
++	change.lowFlag = ROOM_LOW_KILLLIMIT;
++	room->UpdateSettings(change);
++	for (auto u : room->GetUsers())
++		room->SendUpdateRoomSettings(u, s, ROOM_LOW_KILLLIMIT, 0, 0, 0);
++	Logger().Info("Other modes: room %d is won with %d %s\n", room->GetID(), to, r.empty() ? "points" : "rounds");
++}
++
++void OtherModes::OnRoom(CRoom* room, IUser* host, bool created, int asked)
 +{
 +	if (!room || !host)
 +		return;
++	struct AtTheEnd { CRoom* room; int asked; ~AtTheEnd() { Limit(room, asked); } } limit = { room, asked };
 +	string& now = room->GetOptions().plugin;
 +	string before = now;
 +	auto it = g_Picked.find(host->GetID());
@@ -13647,10 +13800,10 @@ index 0000000..55d8905
 +}
 diff --git a/src/manager/othermodes.h b/src/manager/othermodes.h
 new file mode 100644
-index 0000000..2689a78
+index 0000000..094432d
 --- /dev/null
 +++ b/src/manager/othermodes.h
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,30 @@
 +#pragma once
 +
 +// offline build: the "Other" section of the mode list: modes made by a server plugin (AMX Mod X, mod/amxx) over one of the game's
@@ -13658,6 +13811,7 @@ index 0000000..2689a78
 +// it when the game starts. A tile of it chosen in the create-room window comes here, and waits for the room that is made next.
 +
 +#include <string>
++#include <vector>
 +#include "nlohmann/json.hpp"
 +
 +class IUser;
@@ -13669,7 +13823,12 @@ index 0000000..2689a78
 +	// clicked ("" for one of the game's own modes)
 +	nlohmann::json Api(IUser* user, const std::string& method, const std::string& body, int& status);
 +	// a room was made, or its settings changed: the mode that was picked for it, and none when the game's mode isn't that one's
-+	void OnRoom(CRoom* room, IUser* host, bool created);
++	// (asked: the limit of points or rounds the window that made the room had)
++	void OnRoom(CRoom* room, IUser* host, bool created, int asked = 0);
++	// the rounds the room's mode is won with: least, most, usual, step. Empty: it isn't won by rounds, or it's one of the game's own modes
++	std::vector<int> Rounds(CRoom* room);
++	// the room's limit made one of those, or of the game's mode again
++	void Limit(CRoom* room, int asked = 0);
 +	// the ones played over this mode of the game, for the room's Extra Settings page
 +	nlohmann::json ForMode(int mode);
 +	// a plugin's name as it may be: letters, digits and "_"
@@ -15104,6 +15263,254 @@ index 0000000..c3b488b
 +// Offline build: gift codes from Data/RedeemCodes.json, one use per account (manager/redeemcodes.cpp).
 +// Returns {"message": ...} or {"error": ...}; status gets an HTTP status for the web page.
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
+diff --git a/src/manager/remotepages.cpp b/src/manager/remotepages.cpp
+new file mode 100644
+index 0000000..25dd6a2
+--- /dev/null
++++ b/src/manager/remotepages.cpp
+@@ -0,0 +1,210 @@
++// offline build: the web pages of a player who is in a room of another PC (see remotepages.h)
++#include "remotepages.h"
++#include "guestprofile.h"
++#include "warbondmanager.h"
++#include "usermanager.h"
++#include "interface/iuser.h"
++#include "net/webserver.h"
++#include "serverinstance.h"
++#include "common/logger.h"
++
++#include <chrono>
++#include <ctime>
++#include <map>
++#include <memory>
++#include <mutex>
++#include <set>
++#include <thread>
++
++using namespace std;
++using json = nlohmann::json;
++
++namespace
++{
++	const int kAnswerWait = 25;            // s: a page's request to the host's server
++	const size_t kBodyMax = 64 * 1024;     // what a page may send
++	const int kAtOnce = 12;                // requests of one guest being answered
++	const int kBusyFor = 3;                // s after a request
++
++	struct Question_s
++	{
++		string hostID;
++		bool answered = false;
++		int status = 0;
++		string body;
++	};
++	// the web server's threads wait on these, the bridge's threads fill them in
++	mutex g_Lock;
++	map<string, shared_ptr<Question_s>> g_Questions; // home
++	map<int, int> g_Running;                         // host: requests being answered, by guest
++	int g_Next = 1;
++	time_t g_LastAt = 0;
++
++	// What a player's pages do with their own profile. Not here: what belongs to their own PC (friends, family, characters, Studio
++	// maps, mods, saved AI players, presets) and gift codes, which nobody should have to show to another player's PC.
++	bool Allowed(const string& method, const string& path, const string& body)
++	{
++		static const set<string> both = { "/api/missions", "/api/riftexchange", "/api/craft", "/api/roombots", "/api/roomsettings" };
++		static const set<string> get = { "/api/state", "/api/profile" };
++		static const set<string> post = { "/api/unlock", "/api/unlockpass", "/api/unlockpage", "/api/orderbonus", "/api/usevoucher", "/api/openview",
++			"/api/chatcommand" };
++		if (method != "GET" && method != "POST")
++			return false;
++		if (path == "/api/roomsettings" && method == "POST")
++		{
++			// their defaults and templates for new rooms are kept on their own PC
++			json j = json::parse(body, nullptr, false);
++			return j.is_object() && (!j.contains("action") || j["action"] == "set");
++		}
++		return both.count(path) || (method == "GET" ? get : post).count(path);
++	}
++
++	WebResponse Fail(int status, const string& error)
++	{
++		WebResponse resp;
++		resp.status = status;
++		resp.body = json({ { "error", error } }).dump(-1, ' ', false, json::error_handler_t::replace);
++		return resp;
++	}
++}
++
++bool RemotePages::Wanted(const WebRequest& req)
++{
++	if (req.asUser || (req.clientIP != "127.0.0.1" && req.clientIP != "::1") || !Allowed(req.method, req.path, req.body))
++		return false;
++	g_ServerCriticalSection.Enter();
++	string name;
++	bool away = !g_WarbondManager.FindWebUser(req.clientIP) && GuestProfiles::AwayOnHost(name);
++	g_ServerCriticalSection.Leave();
++	return away;
++}
++
++WebResponse RemotePages::Ask(const WebRequest& req)
++{
++	if (req.body.size() > kBodyMax)
++		return Fail(413, "That's too much to send.");
++	auto question = make_shared<Question_s>();
++	string id, hostName;
++	json mail = { { "kind", "page" }, { "method", req.method }, { "path", req.path }, { "query", req.query }, { "body", req.body } };
++	try
++	{
++		if (mail.dump().empty())
++			return Fail(400, "Invalid request.");
++	}
++	catch (exception&)
++	{
++		return Fail(400, "Invalid request."); // (not UTF-8)
++	}
++
++	g_ServerCriticalSection.Enter();
++	question->hostID = GuestProfiles::AwayHostID(hostName);
++	if (!question->hostID.empty())
++	{
++		{
++			lock_guard<mutex> lock(g_Lock);
++			id = to_string((long long)time(NULL)) + "-" + to_string(g_Next++);
++			g_Questions[id] = question;
++			g_LastAt = time(NULL);
++		}
++		mail["id"] = id;
++		GuestProfiles::SendMail(question->hostID, mail, [id](bool ok, const string& error)
++		{
++			if (ok)
++				return; // it's there; the answer comes as mail
++			lock_guard<mutex> lock(g_Lock);
++			auto q = g_Questions.find(id);
++			if (q != g_Questions.end() && !q->second->answered)
++			{
++				q->second->status = 502;
++				q->second->body = json({ { "error", "The host's PC didn't take it (" + error + "). Try again in a moment." } }).dump(-1, ' ', false, json::error_handler_t::replace);
++				q->second->answered = true;
++			}
++		});
++	}
++	g_ServerCriticalSection.Leave();
++	if (question->hostID.empty())
++		return Fail(409, "You're back on your own server: open the page again.");
++
++	auto until = chrono::steady_clock::now() + chrono::seconds(kAnswerWait);
++	while (chrono::steady_clock::now() < until)
++	{
++		{
++			lock_guard<mutex> lock(g_Lock);
++			if (question->answered)
++			{
++				g_Questions.erase(id);
++				WebResponse resp;
++				resp.status = question->status;
++				resp.body = question->body;
++				return resp;
++			}
++		}
++		this_thread::sleep_for(chrono::milliseconds(15));
++	}
++	{
++		lock_guard<mutex> lock(g_Lock);
++		g_Questions.erase(id);
++	}
++	Logger().Warn("RemotePages: %s's server didn't answer %s %s in %d s\n", hostName.c_str(), req.method.c_str(), req.path.c_str(), kAnswerWait);
++	return Fail(504, hostName + "'s PC didn't answer in time. Look whether it was done before you try again.");
++}
++
++json RemotePages::OnMail(const string& from, const json& mail)
++{
++	auto text = [&mail](const char* key) { return mail.contains(key) && mail[key].is_string() ? mail[key].get<string>() : string(); };
++	string id = text("id");
++	if (id.empty() || id.size() > 40)
++		return { { "ok", false }, { "error", "bad request" } };
++
++	if (mail.value("kind", string()) == "page_answer")
++	{
++		lock_guard<mutex> lock(g_Lock);
++		auto q = g_Questions.find(id);
++		if (q != g_Questions.end() && q->second->hostID == from && !q->second->answered)
++		{
++			q->second->status = mail.contains("status") && mail["status"].is_number_integer() ? mail["status"].get<int>() : 200;
++			q->second->body = text("body");
++			q->second->answered = true;
++		}
++		return { { "ok", true } }; // (late ones too: nobody waits any more)
++	}
++
++	WebRequest req;
++	req.clientIP = "guest";
++	req.method = text("method");
++	req.path = text("path");
++	req.query = text("query");
++	req.body = text("body");
++	req.asUser = GuestProfiles::GuestOf(from);
++	if (!req.asUser || !g_UserManager.GetUserById(req.asUser))
++		return { { "ok", false }, { "error", "you aren't on that server any more" } };
++	if (req.body.size() > kBodyMax || !Allowed(req.method, req.path, req.body))
++		return { { "ok", false }, { "error", "that page only works on your own server" } };
++	{
++		lock_guard<mutex> lock(g_Lock);
++		if (g_Running[req.asUser] >= kAtOnce)
++			return { { "ok", false }, { "error", "too many at once" } };
++		g_Running[req.asUser]++;
++		g_LastAt = time(NULL);
++	}
++	// on its own thread: this runs inside the bridge's own request, with the server's lock
++	thread([req, from, id]()
++	{
++		WebResponse resp = g_WarbondManager.OnApiRequest(req);
++		g_ServerCriticalSection.Enter();
++		if (req.method == "POST" && resp.status == 200)
++			GuestProfiles::Changed(req.asUser);
++		GuestProfiles::SendMail(from, { { "kind", "page_answer" }, { "id", id }, { "status", resp.status }, { "body", resp.body } }, nullptr);
++		g_ServerCriticalSection.Leave();
++		lock_guard<mutex> lock(g_Lock);
++		if (--g_Running[req.asUser] <= 0)
++			g_Running.erase(req.asUser);
++	}).detach();
++	return { { "ok", true } };
++}
++
++bool RemotePages::Busy()
++{
++	lock_guard<mutex> lock(g_Lock);
++	return !g_Questions.empty() || !g_Running.empty() || time(NULL) - g_LastAt < kBusyFor;
++}
+diff --git a/src/manager/remotepages.h b/src/manager/remotepages.h
+new file mode 100644
+index 0000000..827080d
+--- /dev/null
++++ b/src/manager/remotepages.h
+@@ -0,0 +1,26 @@
++#pragma once
++// offline build: the web pages (shop, missions, Craft, profile...) of a player who is in a room of another PC.
++//
++// Their profile is on the host's server for as long as they're there (guestprofile.h), but their game's browser opens the pages of
++// their own PC's server. That one passes what a page asks on to the host's server, as server mail, and gives the page its answer: so
++// what they buy, claim or accept happens on the profile they play with, without leaving the room, and their own PC gets it with the
++// next copy of the profile. The host only takes what's in Allowed(), and only for the player the sender's Steam ID belongs to.
++#include <string>
++#include <functional>
++#include "nlohmann/json.hpp"
++
++struct WebRequest;
++struct WebResponse;
++
++namespace RemotePages
++{
++	// home: whether this request is one of a page of a player who is away
++	bool Wanted(const WebRequest& req);
++	// home: asks the host's server and waits for the answer (on the connection's own thread, without the server's lock)
++	WebResponse Ask(const WebRequest& req);
++
++	// both: mail "page" (host) and "page_answer" (home) from another PC (GuestProfiles::Inbox, with the server's lock)
++	nlohmann::json OnMail(const std::string& from, const nlohmann::json& mail);
++	// some page waits for its answer, or one asked just now: the bridge looks for mail more often
++	bool Busy();
++}
 diff --git a/src/manager/rewardboxes.cpp b/src/manager/rewardboxes.cpp
 new file mode 100644
 index 0000000..aa543d8
@@ -16254,10 +16661,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..dcce785
+index 0000000..63e6881
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1140 @@
+@@ -0,0 +1,1153 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -16535,7 +16942,7 @@ index 0000000..dcce785
 +	}
 +
 +	// the values one option takes in a mode (empty: not in this mode); `why` says why it can't change
-+	vector<pair<int, string>> Choices(const NativeOption& o, CRoomSettings* s, int mode, string& why, IUser* host)
++	vector<pair<int, string>> Choices(const NativeOption& o, CRoomSettings* s, int mode, string& why, IUser* host, CRoom* room)
 +	{
 +		vector<pair<int, string>> out;
 +		string key = o.key;
@@ -16581,6 +16988,13 @@ index 0000000..dcce785
 +			{
 +				for (int i = 6; i <= 16; i += 2)
 +					out.push_back({ i, to_string(i) });
++				return out;
++			}
++			vector<int> rounds = key == "killLimit" ? OtherModes::Rounds(room) : vector<int>();
++			if (!rounds.empty()) // (a mode of the "Other" section that is won by rounds)
++			{
++				for (int i = rounds[0]; i <= rounds[1]; i += rounds[3])
++					out.push_back({ i, to_string(i) + " rounds" });
 +				return out;
 +			}
 +			vector<int> r = ModeRange(mode, key == "winLimit" ? "mode_win_limit_id" : key == "killLimit" ? "mode_kill_limit_id" :
@@ -16740,7 +17154,7 @@ index 0000000..dcce785
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
-+			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "passMates", o.passMates }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
@@ -16807,6 +17221,7 @@ index 0000000..dcce785
 +		o.noFallDamage = j.value("noFallDamage", o.noFallDamage);
 +		o.parachute = j.value("parachute", o.parachute);
 +		o.autoJump = j.value("autoJump", o.autoJump);
++		o.passMates = j.value("passMates", o.passMates);
 +		o.moreBlood = j.value("moreBlood", o.moreBlood);
 +		o.gibs = max(0, min(2, j.value("gibs", o.gibs)));
 +		o.markerSize = j.value("markerSize", o.markerSize);
@@ -16833,7 +17248,7 @@ index 0000000..dcce785
 +				continue;
 +			int v = values[o.key].get<int>();
 +			string why;
-+			auto choices = Choices(o, &change, mode, why, room->GetHostUser());
++			auto choices = Choices(o, &change, mode, why, room->GetHostUser(), room);
 +			if (choices.empty() || !why.empty() || !Allowed(choices, v) || !SetValue(o, &change, v))
 +			{
 +				if (refused && !choices.empty())
@@ -16877,7 +17292,9 @@ index 0000000..dcce785
 +				continue; // (they go with the map and what the host has unlocked)
 +			if (name == "weaponRestrict" && s->gameModeId == 31)
 +				continue; // (Fight Yard: the map's own, see GetRoomDefaultWeaponRestrict)
-+			if (!Choices(o, s, s->gameModeId, why, user).empty() && why.empty())
++			if (name == "killLimit" && !OtherModes::Rounds(room).empty())
++				continue; // (rounds: not the points of the mode it's played over)
++			if (!Choices(o, s, s->gameModeId, why, user, room).empty() && why.empty())
 +				(o.perMode ? modeValues : native)[o.key] = GetValue(o, s); // (options this mode doesn't have keep their saved value)
 +		}
 +		mine["native"] = native;
@@ -16997,6 +17414,7 @@ index 0000000..dcce785
 +	{
 +		int mode = room->GetSettings()->gameModeId;
 +		ReadOptions(room->GetOptions(), p.value("options", json::object()), user->GetID());
++		OtherModes::Limit(room);
 +		json native = p.value("native", json::object()); // (the options of its own mode only go to a room of that mode)
 +		string m = to_string(mode);
 +		if (p.contains("modes") && p["modes"].is_object() && p["modes"].contains(m) && p["modes"][m].is_object())
@@ -17053,13 +17471,14 @@ index 0000000..dcce785
 +		for (auto& o : NATIVE)
 +		{
 +			string why;
-+			auto choices = Choices(o, s, mode, why, room->GetHostUser());
++			auto choices = Choices(o, s, mode, why, room->GetHostUser(), room);
 +			if (choices.empty())
 +				continue;
++			bool rounds = string(o.key) == "killLimit" && !OtherModes::Rounds(room).empty();
 +			json opts = json::array();
 +			for (auto& c : choices)
 +				opts.push_back({ { "value", c.first }, { "label", c.second } });
-+			native.push_back({ { "key", o.key }, { "label", o.label }, { "help", o.help }, { "toggle", o.toggle },
++			native.push_back({ { "key", o.key }, { "label", rounds ? "Rounds to win" : o.label }, { "help", rounds ? "Rounds that win the match. Where no side wins them, the rounds it lasts." : o.help }, { "toggle", o.toggle },
 +				{ "section", o.section }, { "value", GetValue(o, s) }, { "choices", opts }, { "locked", why } });
 +		}
 +		bool host = room->CanManage(user);
@@ -17358,6 +17777,7 @@ index 0000000..dcce785
 +		if (room->GetOptions().playerNames != names)
 +			room->RenameBots();
 +		room->ApplyBigHeads();
++		OtherModes::Limit(room); // (another mode of the "Other" section: rounds or points)
 +	}
 +	if (body.contains("newBotSkill") && body["newBotSkill"].is_number_integer() && body["newBotSkill"].get<int>() != room->GetNewBotSkill())
 +		room->ApplySkillToBots(body["newBotSkill"].get<int>());
@@ -25334,10 +25754,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..71111a7
+index 0000000..1b1a54b
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2148 @@
+@@ -0,0 +1,2153 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -25345,6 +25765,7 @@ index 0000000..71111a7
 +#include "familynet.h"
 +#include "channelmanager.h"
 +#include "guestprofile.h"
++#include "remotepages.h"
 +#include "transfer.h"
 +#include "redeemcodes.h"
 +#include "warbondmanager.h"
@@ -25547,6 +25968,10 @@ index 0000000..71111a7
 + */
 +WebResponse CWarbondManager::OnApiRequest(const WebRequest& req)
 +{
++	// a page of a player who is in another PC's room: their profile is there
++	if (RemotePages::Wanted(req))
++		return RemotePages::Ask(req);
++
 +	// a bad request must never take the server down: errors become an error answer (and a log line)
 +	g_ServerCriticalSection.Enter();
 +	g_UserDatabase.BeginTogether(); // what it writes, in one go
@@ -25591,7 +26016,7 @@ index 0000000..71111a7
 +	WebResponse resp;
 +	json result;
 +
-+	IUser* user = FindWebUser(req.clientIP);
++	IUser* user = req.asUser ? g_UserManager.GetUserById(req.asUser) : FindWebUser(req.clientIP);
 +	if (req.method == "GET" && req.path == "/api/matchkicks")
 +	{
 +		// for botassist.asi in the host's game: the AI players people took the place of during the match (room.h)
@@ -25732,8 +26157,8 @@ index 0000000..71111a7
 +		resp.status = 403;
 +		string host;
 +		if (GuestProfiles::AwayOnHost(host))
-+			result = { { "error", "You're playing on " + host + "'s server right now. Your shop, missions and profile pages open "
-+				"on your own server: what you earn over there is added to your account after every match. Type /home in the lobby chat to come back." } };
++			result = { { "error", "You're playing on " + host + "'s server right now. The shop, missions, Craft and profile work from "
++				"there; this one (gift codes, friends, your family, your characters, your maps) opens on your own server. Type /home in the lobby chat to come back." } };
 +		else
 +			result = { { "error", "No logged in character for this computer." } };
 +	}
@@ -27488,10 +27913,10 @@ index 0000000..71111a7
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..2ca9e14
+index 0000000..85a1bb3
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,163 @@
+@@ -0,0 +1,164 @@
 +#pragma once
 +
 +#include <string>
@@ -27611,11 +28036,12 @@ index 0000000..2ca9e14
 +	// what two of them (0: none) leave unsold in a match: {banned: [item ids], allowPrimary, allowSecondary, allowMelee, none: bits}
 +	nlohmann::json WeaponFilterMatch(int userID, int allowID, int banID);
 +
++	WebResponse OnApiRequest(const WebRequest& req); // (also for a guest's pages: remotepages.cpp)
++	IUser* FindWebUser(const std::string& ip);
++
 +private:
 +	bool LoadConfig();
-+	WebResponse OnApiRequest(const WebRequest& req);
 +	WebResponse HandleApiRequest(const WebRequest& req);
-+	IUser* FindWebUser(const std::string& ip);
 +	static int RebuyCost(int cost);
 +	nlohmann::json BuildState(IUser* user);
 +	nlohmann::json Unlock(IUser* user, int warbondID, int itemID, int quantity, int& status, int again = 0);
@@ -28950,10 +29376,10 @@ index 0000000..10c95ad
 +}
 diff --git a/src/net/webserver.h b/src/net/webserver.h
 new file mode 100644
-index 0000000..3f1933a
+index 0000000..2bb5681
 --- /dev/null
 +++ b/src/net/webserver.h
-@@ -0,0 +1,56 @@
+@@ -0,0 +1,57 @@
 +#pragma once
 +
 +#include <string>
@@ -28970,6 +29396,7 @@ index 0000000..3f1933a
 +	std::string contentType;
 +	std::string headers; // raw header lines, for logging
 +	std::string body;
++	int asUser = 0; // offline build: a page of this guest, whose PC passed it on (manager/remotepages.h); 0: the player of this PC
 +};
 +
 +struct WebResponse
@@ -31024,10 +31451,10 @@ index 616959e..e1d0a06 100644
  }
  
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..e6ec5f5 100644
+index 13a4ee8..54513e0 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,112 @@ public:
+@@ -25,6 +25,113 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -31072,6 +31499,7 @@ index 13a4ee8..e6ec5f5 100644
 +	bool noFallDamage = false;   // nobody is hurt by a fall
 +	bool parachute = false;      // people: USE held while they fall opens a parachute (botassist's movement.inl)
 +	bool autoJump = false;       // people: JUMP held is a jump after another
++	bool passMates = false;      // players of one side walk through each other (botassist's pass_mates.inl)
 +	bool moreBlood = false;      // wounds and deaths leave more blood (botassist's gore.inl)
 +	int gibs = 0;                // bodies burst into pieces: 1 by explosions and very strong hits, 2 always (botassist's gibs.inl)
 +	int markerSize = 0;          // Studio editor: the Build Marker's area, 10-40 blocks a side (0: the game's own, 10)
@@ -31140,7 +31568,7 @@ index 13a4ee8..e6ec5f5 100644
  class CRoom : public IRoom
  {
  public:
-@@ -40,6 +146,7 @@ public:
+@@ -40,6 +147,7 @@ public:
  	bool HasUser(IUser* user);
  	void AddUser(IUser* user);
  	enum RoomTeamNum FindDesirableTeamNum();
@@ -31148,7 +31576,7 @@ index 13a4ee8..e6ec5f5 100644
  	enum RoomTeamNum GetUserTeam(IUser* user);
  	int GetNumOfReadyRealPlayers();
  	int GetNumOfRealCts();
-@@ -59,7 +166,7 @@ public:
+@@ -59,7 +167,7 @@ public:
  	void OnUserRemoved(IUser* user);
  	void SendRemovedUser(IUser* deletedUser);
  	void UpdateHost(IUser* newHost);
@@ -31157,7 +31585,7 @@ index 13a4ee8..e6ec5f5 100644
  	void UserGameJoin(IUser* user);
  	void EndGame(bool forcedEnd);
  	bool FindAndUpdateNewHost();
-@@ -91,6 +198,13 @@ public:
+@@ -91,6 +199,13 @@ public:
  
  	int GetID();
  	IUser* GetHostUser();
@@ -31171,7 +31599,7 @@ index 13a4ee8..e6ec5f5 100644
  	std::vector<IUser*> GetUsers();
  	CRoomSettings* GetSettings();
  	CGameMatch* GetGameMatch();
-@@ -103,11 +217,48 @@ public:
+@@ -103,11 +218,48 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

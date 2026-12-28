@@ -94,6 +94,7 @@ put_back(id)
 
 start()
 {
+	match_rounds(5, 21, true)
 	g_race++
 	g_state = COUNTING
 	g_time = max(8, g_course_wait)
@@ -154,7 +155,10 @@ public watch()
 			{
 				g_state = DONE
 				g_time = 8
-				tell(0, 255, 220, 80, 0.24, 6.0, "The race is over. Next one in a moment!")
+				if (match_decided(g_race))
+					tell(0, 255, 220, 80, 0.24, 6.0, "That was the last race!")
+				else
+					tell(0, 255, 220, 80, 0.24, 6.0, "The race is over. Next one in a moment!")
 			}
 		}
 		case DONE:
@@ -205,7 +209,7 @@ show()
 			beam(id, g_way[g_at[id]], top, { 255, 220, 60 }, 11, 30)
 		}
 		else if (g_state == COUNTING)
-			formatex(line, charsmax(line), "Race %d starts in %d. Get in a kart!", g_race, g_time)
+			formatex(line, charsmax(line), "Race %d of %d starts in %d. Get in a kart!", g_race, max(g_race, g_matchRounds), g_time)
 		else
 			copy(line, charsmax(line), g_state == RACING ? "You're there!" : "")
 		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.2, 0.1, 0.3, TEXT_TOP)

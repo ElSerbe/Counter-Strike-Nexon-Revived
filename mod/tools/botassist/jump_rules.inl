@@ -1,0 +1,125 @@
+// ---------------------------------------------------------------- jumping again and again, on the server and on each player's screen
+// How a player moves is worked out twice with the same code: by the server (mp.dll) and by each one's own game (client.dll), which shows
+// it without waiting for the server. A rule that only the server knows makes the screen jump back at each landing. Three of the game's
+// rules are in the way of a run of jumps (PM_Jump, mp 0x114f1a.. and client 0x2ab05..; PM_WalkMove, mp 0x114f5150 and client 0x2ab41..):
+//  - the button has to be new (pmove +0xd8, the buttons of before);
+//  - who is faster than 1.2 times their top speed is left at 0.8 of that (seen in the recordings: 345 in the air, 251 after the jump);
+//  - a jump tires for 1.3 seconds (+0x224): the next one is lower, and landing slows down.
+// Which of them count is said by the hundredths of sv_airaccelerate, that the engine already sends to everybody in the match: .01 the
+// button held is enough and nobody tires, .02 there's no top either, .03 both. (10.01 is 10 for everything else.)
+//
+// Who asks for it: the room's "Jumps in a row" (movement.inl) and a plugin with csnz_hop: 1 the same, 2 without a top and with the air
+// control of the servers of jumps, 100 (Deathrun).
+static const DWORD JR_MP_PMOVE = 0x121d5f70, JR_CL_PMOVE = 0x03df5850;
+static const int JR_MOVEVARS = 0x4f508, JR_AIR = 0x14; // pmove->movevars, and airaccelerate in it
+static const int JR_HELD = 1, JR_FAST = 2;
+
+struct JumpRules
+{
+    float top = 1.2f;    // mulss xmm0, [this]
+    double tires = 19.0; // mulsd xmm2, [this], twice: jumping and walking
+    unsigned char* button = nullptr; // test byte ptr [pmove + 0xd8], 2: the 2
+    DWORD pmove = 0;
+};
+static JumpRules g_jrServer, g_jrClient;
+
+static int JrFlags(float air)
+{
+    int hundredths = (int)floorf(air * 100.0f + 0.5f), flags = hundredths % 100;
+    return air > 0 && air < 1000.0f && fabsf(air * 100.0f - hundredths) < 0.05f && flags >= 1 && flags <= 3 ? flags : 0;
+}
+
+// the code has to be the one it was read from, all four places, or nothing is touched
+static bool JrInstall(JumpRules& r, DWORD delta, DWORD top, DWORD topConst, DWORD tiresJump, DWORD tiresWalk, DWORD tiresConst, DWORD button, DWORD pmove)
+{
+    unsigned char *t = (unsigned char*)(top + delta), *j = (unsigned char*)(tiresJump + delta), *w = (unsigned char*)(tiresWalk + delta), *b = (unsigned char*)(button + delta);
+    static const unsigned char mulss[] = { 0xf3, 0x0f, 0x59, 0x05 }, mulsd[] = { 0xf2, 0x0f, 0x59, 0x15 }, test[] = { 0xf6, 0x81, 0xd8, 0, 0, 0, 2 };
+    if (!Readable(t, 8) || !Readable(j, 8) || !Readable(w, 8) || !Readable(b, 7) || memcmp(t, mulss, 4) || memcmp(j, mulsd, 4) || memcmp(w, mulsd, 4) || memcmp(b, test, 7) ||
+        *(DWORD*)(t + 4) != topConst + delta || *(DWORD*)(j + 4) != tiresConst + delta || *(DWORD*)(w + 4) != tiresConst + delta)
+        return false;
+    DWORD old;
+    struct { unsigned char* at; void* to; } point[] = { { t + 4, &r.top }, { j + 4, &r.tires }, { w + 4, &r.tires } };
+    for (auto& p : point)
+    {
+        if (!VirtualProtect(p.at, 4, PAGE_EXECUTE_READWRITE, &old))
+            return false;
+        *(void**)p.at = p.to;
+        VirtualProtect(p.at, 4, old, &old);
+        FlushInstructionCache(GetCurrentProcess(), p.at, 4);
+    }
+    if (VirtualProtect(b + 6, 1, PAGE_EXECUTE_READWRITE, &old)) // (it changes between matches: left writable)
+        r.button = b + 6;
+    r.pmove = pmove + delta;
+    return r.button != nullptr;
+}
+
+static void FixJumpRules(DWORD delta)
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    Log("jumps in a row, the server's side: %s", JrInstall(g_jrServer, delta, 0x114f1c4b, 0x1176e310, 0x114f1e5b, 0x114f530b, 0x1197cf08, 0x114f1c27, JR_MP_PMOVE) ? "ok" : "NOT done");
+}
+
+static void InstallJumpRules(DWORD delta)
+{
+    Log("jumps in a row, the screen's side: %s", JrInstall(g_jrClient, delta, 0x02ab06db, 0x02fe2238, 0x02ab08eb, 0x02ab41db, 0x0314f030, 0x02ab06b7, JR_CL_PMOVE) ? "ok" : "NOT done");
+}
+
+static void JrApply(JumpRules& r)
+{
+    if (!r.pmove)
+        return;
+    unsigned char* pmove = *(unsigned char**)r.pmove;
+    if (!pmove)
+        return;
+    unsigned char* vars = *(unsigned char**)(pmove + JR_MOVEVARS);
+    int flags = vars ? JrFlags(*(float*)(vars + JR_AIR)) : 0;
+    r.top = flags & JR_FAST ? 1.0e6f : 1.2f;
+    r.tires = flags ? 0.0 : 19.0;
+    unsigned char button = flags & JR_HELD ? 0 : 2;
+    if (*r.button != button)
+    {
+        *r.button = button;
+        FlushInstructionCache(GetCurrentProcess(), r.button, 1);
+    }
+}
+
+// each frame: the server's (the host of a match) and the player's own
+static void SafeJumpRules(JumpRules& r)
+{
+    __try
+    {
+        JrApply(r);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        r.pmove = 0;
+        Log("jumps in a row: an error, off");
+    }
+}
+
+// the host: what the room or its plugin asks for goes in the number everybody gets. (The room's settings write it again at each map)
+static void JrAsk()
+{
+    static float own = 10.0f;
+    if (!g_CVarGetFloat)
+        return;
+    int plugin = g_omPlaying ? (int)g_CVarGetFloat("csnz_hop") : 0;
+    int want = plugin >= 2 ? JR_HELD | JR_FAST : plugin == 1 || g_roomOpts.autoJump ? JR_HELD : 0;
+    float air = g_CVarGetFloat("sv_airaccelerate");
+    int flags = JrFlags(air);
+    if (!flags)
+        own = air;
+    float asked = !want ? own : (want & JR_FAST ? (std::max)(own, 100.0f) : own) + want / 100.0f;
+    if (!want ? flags != 0 : fabsf(air - asked) > 0.004f)
+    {
+        char v[24];
+        snprintf(v, sizeof(v), "%.2f", asked);
+        SetCvar("sv_airaccelerate", v);
+        static int reports = 0;
+        if (reports++ < 40)
+            Log("jumps in a row: %s (sv_airaccelerate %s)", !want ? "off" : want & JR_FAST ? "on, with no top speed" : "on", v);
+    }
+}

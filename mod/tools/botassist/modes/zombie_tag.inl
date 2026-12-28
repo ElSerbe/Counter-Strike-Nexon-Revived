@@ -489,15 +489,16 @@ static void ZtHookedPreThink(void* e)
     __try
     {
         ZtRestoreSolids();
-        if (!g_ztActive || !e || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
+        if ((!g_ztActive && !g_passMates) || !e || !PrivateOf(e) || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT))
             return;
         // the engine gathers what this move collides with after PlayerPreThink: a zombie player blocks nobody and nobody blocks it
-        bool zombie = ZtIsZombie(e);
+        // (and in a room where one's own side is walked through, those of it: pass_mates.inl)
+        bool zombie = g_ztActive && ZtIsZombie(e);
         int n = ZtMaxClients();
         for (int i = 1; i <= n && i <= 64 && g_ztUnsolidCount < 64; i++)
         {
             void* o = ZtClient(i);
-            if (!o || o == e || !Alive(o) || F<int>(Vars(o), EV_SOLID) != ZT_SOLID_SLIDEBOX || !(zombie || ZtIsZombie(o)))
+            if (!o || o == e || !Alive(o) || F<int>(Vars(o), EV_SOLID) != ZT_SOLID_SLIDEBOX || !(zombie || (g_ztActive && ZtIsZombie(o)) || PmThrough(e, o)))
                 continue;
             F<int>(Vars(o), EV_SOLID) = ZT_SOLID_NOT;
             g_ztUnsolid[g_ztUnsolidCount++] = o;
@@ -530,12 +531,12 @@ static int ZtHookedAddToFullPack(void* state, int e, void* ent, void* host, int 
     if (!player && ClHides(ent, host))
         return 0;
     int sent = g_ztAddToFullPack(state, e, ent, host, hostFlags, player, set);
-    if (sent && player && g_ztActive && ent != host)
+    if (sent && player && (g_ztActive || g_passMates) && ent != host)
     {
         __try
         {
             // the client predicts its own move against the other players: it has to agree with the server
-            if (ZtIsZombie(ent) || ZtIsZombie(host))
+            if ((g_ztActive && (ZtIsZombie(ent) || ZtIsZombie(host))) || PmThrough(ent, host))
                 *(short*)((unsigned char*)state + ZT_ES_SOLID) = ZT_SOLID_NOT;
         }
         __except (EXCEPTION_EXECUTE_HANDLER)

@@ -422,6 +422,7 @@ static void InstallViewOptions(HMODULE client)
     if (kick)
         InstallViewWeapon();
     InstallViewFov(client);
+    InstallJumpRules(g_vcClient); // jump_rules.inl
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)
     {

@@ -342,6 +342,52 @@ stock set_rounds_won(t, ct)
 stock score_limit()
 	return get_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags")
 
+// ---- a match of rounds, over a mode of the game that counts points: how many is in that same limit of the room, whose list for these
+// modes is another one (the last field of their line in modes.txt). It's taken away from the game: it would end the match by its own
+// count, and half way there it changes everybody's side in the middle of a round.
+// match_rounds(<how many without a number of the room>, <the most its list has>, <true: rounds played; false: rounds won by a side>)
+// every second or so, and match_decided(<how many there are>) after each round: true if that was the last one.
+const LIMIT_AWAY = 1000000
+new g_matchRounds, bool:g_matchPlayed, bool:g_matchOver
+
+stock match_rounds(usual, most, bool:played)
+{
+	new now = score_limit()
+	if (now == LIMIT_AWAY && g_matchRounds)
+		return
+	if (!g_matchRounds)
+	{
+		g_matchPlayed = played
+		g_matchRounds = 1 <= now <= most ? now : usual // (a room made before these lists, or by Quick Start, has the points of the game's mode)
+		log_amx("a match of %d rounds %s (the room's limit: %d)", g_matchRounds, played ? "in all" : "won", now)
+	}
+	set_gamerules_int("CHalfLifeMultiplay", "csnz_end_frags", LIMIT_AWAY)
+}
+
+stock bool:match_decided(count)
+{
+	if (g_matchOver || g_matchRounds <= 0 || count < g_matchRounds)
+		return false
+	g_matchOver = true
+	set_task(4.0, "match_ends") // (what happened in the round is read first)
+	return true
+}
+
+// the time of the match is over: the game ends it as always, and the side with more rounds wins. (With the room's endless rounds it
+// goes on)
+public match_ends()
+	set_cvar_num("mp_timelimit", 1)
+
+stock round_number(round, line[], len)
+{
+	if (g_matchOver || g_matchRounds <= 0)
+		formatex(line, len, "Round %d", round)
+	else if (g_matchPlayed)
+		formatex(line, len, "Round %d of %d", round, g_matchRounds)
+	else
+		formatex(line, len, "Round %d, first to %d", round, g_matchRounds)
+}
+
 stock set_team_scores(t, ct)
 {
 	if (team_score(1) == t && team_score(2) == ct)

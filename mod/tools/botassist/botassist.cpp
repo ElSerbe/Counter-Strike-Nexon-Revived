@@ -1866,6 +1866,17 @@ static void BuildLadders()
             return;
         }
         l.face = LadderFace(l);
+        // its foot is where it's climbed from: the floor's nearest point can be behind it (cs_backalley: under the pane in front
+        // of the other side)
+        if (l.face)
+        {
+            bool thinX = l.hi.x - l.lo.x < l.hi.y - l.lo.y;
+            V3 front{ mid.x, mid.y, 0 };
+            (thinX ? front.x : front.y) += l.face * ((thinX ? l.hi.x - l.lo.x : l.hi.y - l.lo.y) * 0.5f + 20.0f);
+            V3 foot = AreaPointNear(g_nav.areas[l.bottom], front, 0.0f);
+            if (Len2D(foot - front) < 6.0f && Len2D(front - l.bottomPoint) > 6.0f && fabsf(foot.z - l.bottomPoint.z) < 24.0f)
+                l.bottomPoint = foot;
+        }
     });
     BuildLinkAreas();
     JoinLinkPoints();
@@ -2206,6 +2217,9 @@ struct BotState
     V3 navBackTo{};
     float navBackUntil = 0;
     float navNextCheck = 0;      // shortcuts and crouching are looked at a few times a second
+    V3 cornerFor{};              // corner_step.inl: the waypoint that isn't getting nearer, and the places to go by
+    std::vector<V3> cornerWay;
+    float cornerBest = 0, cornerSince = 0, cornerUntil = 0, cornerDone = -9;
     float duckUntil = 0;         // crouching: a low area of the mesh
     std::vector<int> pathFlags;  // per waypoint of path: 1 + ladder index when reached by climbing it (FindPath)
     float gapJumpAt = -100;      // NavTraverse: the last jump over a gap or onto a ledge
@@ -2583,6 +2597,8 @@ static bool FloorAlong(void* bot, V3 from, V3 to)
     }
     return true;
 }
+
+#include "corner_step.inl" // round a corner the path cuts
 
 static bool CoopUnstick(void* bot, BotState& st, V3 pos); // scenario_orders.inl
 static bool HuntGoal(void* bot, BotState& st, V3 pos, V3& goal); // scenario_orders.inl
@@ -2985,6 +3001,8 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
         for (size_t i = last; i > st.pathIndex; i--)
         {
             V3 body = PathBody(st, i);
+            if (!st.cornerWay.empty() || (now < st.cornerDone + 2.0f && !CsFits(bot, pos, body)))
+                break; // round a corner: its places first
             if (fabsf(body.z - pos.z) < 40 && BodyClear(bot, pos, body) && LegsClear(bot, st, pos, i) && FloorAlong(bot, pos, body))
             {
                 st.pathIndex = i;
@@ -3009,6 +3027,13 @@ static bool NextWaypoint(void* bot, BotState& st, V3 pos, V3 goal, float arrive,
             st.duckUntil = now + 0.3f;
     }
     out = st.path[st.pathIndex];
+    V3 by;
+    if (!onLadderNow && !(st.pathIndex < st.pathFlags.size() && st.pathFlags[st.pathIndex]) &&
+        CornerStep(bot, st, pos, PathBody(st, st.pathIndex), (F<int>(Vars(bot), EV_FLAGS) & 0x200 /* FL_ONGROUND */) != 0, now, by))
+    {
+        out.x = by.x;
+        out.y = by.y;
+    }
     return true;
 }
 
@@ -6899,6 +6924,7 @@ static void __fastcall HookedZbUpdate1(void* self, void* edx) { ZbAreaCacheCheck
 
 static void HookRandomArea(); // no_mesh_spawns.inl
 static void FixStockBots(); // stock_bot_fixes.inl
+static void FixJumpRules(DWORD delta); // jump_rules.inl
 static void InstallTrainingMenuSpawns(DWORD delta)
 {
     if (g_trainingAddTrampoline)
@@ -6941,6 +6967,7 @@ static void HookBotManager(DWORD delta)
     FixM3DragonEx(delta);
     FixIgniteBomb(delta);
     FixBestWeapon(delta);
+    FixJumpRules(delta);
     FixDrakars(delta);
     FixM249Ra(delta);
     FixDualKatana(delta);
@@ -7728,6 +7755,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 
 #include "modes/human_scenario.inl"
 
+#include "pass_mates.inl" // the room option to walk through one's own side
 #include "modes/zombie_tag.inl"
 
 #include "modes/soccer.inl"
@@ -7762,6 +7790,7 @@ static int CeSequence(void* studio, const char* label, int seq);
 #include "chat_commands.inl" // the server's chat commands (/addpoints...) typed in a match
 #include "dice.inl" // the room options for the dice and the events of the room
 #include "movement.inl" // the room options for a parachute and jumps in a row
+#include "jump_rules.inl" // jumps in a row on the server and on each player's screen
 #include "gore.inl" // the room option of more blood
 #include "gibs.inl" // the room option of the bodies that burst
 #include "bot_seats.inl" // the AI players of a full room all stay
@@ -8088,6 +8117,9 @@ static void HookedStartFrame()
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor
         SafeDcFrame(); // dice.inl: the rooms with dice or events
         SafeMovementFrame(); // movement.inl: the rooms with parachutes or jumps in a row
+        JrAsk(); // jump_rules.inl
+        SafeJumpRules(g_jrServer);
+        PassMatesFrame(); // pass_mates.inl
         SafeGoreFrame(); // gore.inl: the rooms with more blood
         SafeGibsFrame(); // gibs.inl: the rooms whose bodies burst
         BotSeatsFrame(); // bot_seats.inl
@@ -10412,11 +10444,11 @@ static bool OnPlayerCommand(void* player)
         const char* a1 = g_CmdArgv(1);
         void* pl = PrivateOf(player);
         unsigned char* p = (unsigned char*)pl;
-        if (int i = CwIndex(player))
-            if (i > 0 && i < 65)
-                g_clPlayers[i].picked = true; // custom_looks.inl
         Log("player joinclass %s (now: +0xcd4 %d, class index +0x2156 %d, default flag +0x2155 %d)", a1 ? a1 : "",
             p ? *(int*)(p + 0xcd4) : -1, p ? *(unsigned short*)(p + 0x2156) : -1, p ? p[0x2155] : -1);
+        if (int i = CwIndex(player))
+            if (i > 0 && i < 65 && MiJoin(player, i, a1)) // mod_items.inl: the mods' characters
+                return true;
     }
     else if (cfg.logCommands && (c == "menuselect" || c.compare(0, 5, "radio") == 0))
     {
@@ -11129,6 +11161,7 @@ static void ModeScrollApply(int top)
 
 #include "other_modes.inl"
 #include "other_maps.inl"
+#include "other_rounds.inl"
 
 static void ModeTurnPage(int view)
 {
@@ -11796,6 +11829,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookFriendButtons();
             HookRoomOwner();
             HookRoomNumbers();
+            HookOtherRounds(); // other_rounds.inl
             HookRoomArms();
             HookPatreonBanner();
             HookMakePage();

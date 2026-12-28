@@ -1,8 +1,8 @@
 // The "Other" section of the mode list: modes made by a server plugin (AMX Mod X, mod/amxx) over one of the game's own modes.
 // Which there are is in Bin\cstrike\addons\amxmodx\configs\modes.txt, a line each, so anybody can add theirs:
-//     <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps>
+//     <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps> | <rounds>
 // (the picture is that of another of the game's modes, by its number; the maps, how the names of those it's for are: "surf_*",
-// "jail_* jb_*". Both can be left out)
+// "jail_* jb_*"; the rounds, for a mode won by them: other_rounds.inl. All three can be left out)
 //
 // The create-room window's grid gets one more tile, "Other", at the end. It turns the page: the plugins' modes, and the way
 // back. Choosing one sets the game's mode under it and tells the server (POST /api/othermodes), which keeps it as an option of the
@@ -13,9 +13,12 @@ struct OtherMode
 {
     std::string id, name, help;
     int mode, picture;
-    std::string maps;
+    std::string maps, roundText;
+    int rounds[4]; // least, most, usual, step (zeros: won by the points of the game's mode)
 };
 static std::vector<OtherMode> g_otherModes; // read once, before the threads that use it start
+static void OrRead(const std::string& text, int* rounds); // other_rounds.inl
+static void OrChosen(int which);
 static const int OTHER_TILE = 900, OTHER_BACK = 901, OTHER_FIRST = 902; // the tiles' numbers in the window (the game's modes are below)
 
 static const DWORD GAMEUI_TILE_INIT = 0x102e33a0;    // an empty tile (thiscall entry)
@@ -56,11 +59,11 @@ static void OmReadFile(const std::string& file)
     {
         if (!line.compare(0, 3, "\xef\xbb\xbf"))
             line.erase(0, 3);
-        std::string part[6];
+        std::string part[7];
         size_t from = 0;
-        for (int i = 0; i < 6 && from != std::string::npos; i++)
+        for (int i = 0; i < 7 && from != std::string::npos; i++)
         {
-            size_t bar = i < 5 ? line.find('|', from) : std::string::npos;
+            size_t bar = i < 6 ? line.find('|', from) : std::string::npos;
             part[i] = OmTrim(line.substr(from, bar == std::string::npos ? std::string::npos : bar - from));
             from = bar == std::string::npos ? bar : bar + 1;
         }
@@ -74,7 +77,8 @@ static void OmReadFile(const std::string& file)
             Log("Other modes: \"%s\" left out (%s)", part[2].c_str(), plain ? "its plugin isn't in the plugins folder" : "its plugin's name can only have letters, digits and _");
             continue;
         }
-        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()), part[5] });
+        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()), part[5], part[6], {} });
+        OrRead(part[6], g_otherModes.back().rounds);
     }
 }
 
@@ -117,7 +121,7 @@ static bool OmTell(const std::string* pick)
     std::string body = "{\"modes\":[", reply;
     for (size_t i = 0; i < g_otherModes.size(); i++)
         body += (i ? ",{\"id\":" : "{\"id\":") + OmJson(g_otherModes[i].id) + ",\"name\":" + OmJson(g_otherModes[i].name) + ",\"help\":" +
-                OmJson(g_otherModes[i].help) + ",\"maps\":" + OmJson(g_otherModes[i].maps) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
+                OmJson(g_otherModes[i].help) + ",\"maps\":" + OmJson(g_otherModes[i].maps) + ",\"rounds\":" + OmJson(g_otherModes[i].roundText) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
     body += "]" + (pick ? ",\"pick\":" + OmJson(*pick) : std::string()) + "}";
     if (!HttpPost(L"/api/othermodes", body.c_str(), &reply) || reply.find("\"modes\"") == std::string::npos)
         return false;
@@ -221,12 +225,14 @@ static void __fastcall OmClick(unsigned char* dlg, void*, void* panel)
         if (entry && *(unsigned char*)(entry + 1) && !g_otherModes.empty())
         {
             OmPick(""); // one of the game's: no plugin
+            OrChosen(-1);
             OmShowMaps(number, -1);
         }
         g_tileClick(dlg, nullptr, panel);
         return;
     }
     OmPick(g_otherModes[which].id);
+    OrChosen((int)which);
     Log("Other modes: \"%s\" chosen (over mode %d)", g_otherModes[which].name.c_str(), g_otherModes[which].mode);
     OmShowMaps(g_otherModes[which].mode, (int)which);
     *entry = g_otherModes[which].mode; // the window takes the game's mode of this tile, and closes

@@ -18,6 +18,7 @@
 //  - noTopWeapons: the weapons people and bots can't buy: 1 Unique, Transcendence and Epic, 2 Transcendence and Epic, 3 Epic (weapon_grades.inl)
 //  - playerHealth, playerArmor: Studio maps only (studio_player.inl)
 //  - parachute, autoJump, noFallDamage: how people move, in every mode (movement.inl, studio_player.inl)
+//  - passMates: one's own side is walked through, in every mode with sides (pass_mates.inl)
 //  - moreBlood: wounds and deaths leave more blood, in every mode (gore.inl)
 //  - gibs: bodies burst into pieces: 1 by explosions and very strong hits, 2 always (gibs.inl)
 //  - zombieHealth: zombie modes, the zombies' health in percent of their class's (zombie_health.inl); 0: the mode's own
@@ -67,6 +68,7 @@ struct RoomOptions
     bool diceBots = true;
     int events = 0, eventLasts = 30, eventBan = 0;
     bool parachute = false, autoJump = false; // movement.inl
+    bool passMates = false; // pass_mates.inl
     bool moreBlood = false; // gore.inl
     int gibs = 0; // gibs.inl
     int shelterCraft = 1; // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
@@ -143,6 +145,7 @@ static void SetRoomOptions(const std::string& json)
         o.eventBan = (std::max)(0, JsonInt(obj, "eventBan", 0));
         o.parachute = JsonInt(obj, "parachute", 0) != 0;
         o.autoJump = JsonInt(obj, "autoJump", 0) != 0;
+        o.passMates = JsonInt(obj, "passMates", 0) != 0;
         o.moreBlood = JsonInt(obj, "moreBlood", 0) != 0;
         o.gibs = (std::max)(0, (std::min)(2, JsonInt(obj, "gibs", 0)));
         if (o.voices != "radio" && o.voices != "normal" && o.voices != "off")

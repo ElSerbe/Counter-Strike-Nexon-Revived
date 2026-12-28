@@ -1,8 +1,9 @@
 // Rounds of one life for the modes of the "Other" section (Counter-Strike Nexon: Revived, GPL 3 or later). They are played over
 // Team Deathmatch, that has none: who dies waits, watching, and at the end everybody comes back.
 //
-// The mode calls rounds_begin("Its name", <seconds to get ready>, <seconds of a round>) in plugin_init, has csnz_modes included
-// first, and these functions:
+// The mode calls rounds_begin("Its name", <seconds to get ready>, <seconds of a round>, <rounds to win>) in plugin_init, has csnz_modes
+// included first, and the functions below. The rounds are those of the room (its line in modes.txt has the list), and the number here is
+// for a room without one. One more argument, true: they are the rounds of the whole match, for the modes where a side wins nothing.
 //   round_roles()             before everybody spawns: sides (put_in_side)
 //   round_arm(id)             somebody spawned: their weapons
 //   round_go()                the time to get ready is over
@@ -20,9 +21,12 @@
 enum { R_GATHER, R_READY, R_PLAY, R_OVER }
 new g_round, g_roundState, g_roundLeft, g_roundReady, g_roundTime, g_roundName[32], g_roundWins[3], g_roundDead[33]
 new bool:g_roundHidden // the clock isn't shown
+new g_roundUsual, bool:g_roundPlayed
 
-stock rounds_begin(const name[], ready, time)
+stock rounds_begin(const name[], ready, time, usual = 7, bool:played = false)
 {
+	g_roundUsual = usual
+	g_roundPlayed = played
 	copy(g_roundName, charsmax(g_roundName), name)
 	g_roundReady = ready
 	g_roundTime = time
@@ -114,6 +118,13 @@ stock round_over(winner, const text[], any:...)
 	tell(0, 120, 255, 120, 0.24, 5.0, "%s", line)
 	replace_all(line, charsmax(line), "^n", " ") // (the chat has one line)
 	client_print_color(0, print_team_default, "^4[%s]^1 %s", g_roundName, line)
+	if (match_decided(g_matchPlayed ? g_round : max(g_roundWins[1], g_roundWins[2])))
+	{
+		if (g_matchPlayed)
+			client_print_color(0, print_team_default, "^4[%s]^1 That was the last round.", g_roundName)
+		else
+			client_print_color(0, print_team_default, "^4[%s]^1 The match is for the %s: %d - %d.", g_roundName, winner == 1 ? "Terrorists" : "Counter-Terrorists", g_roundWins[winner], g_roundWins[3 - winner])
+	}
 }
 
 rounds_new()
@@ -150,6 +161,8 @@ stock rounds_things()
 
 public rounds_watch()
 {
+	if (g_roundState != R_GATHER) // (by then the room's limit is in its place)
+		match_rounds(g_roundUsual, 21, g_roundPlayed)
 	switch (g_roundState)
 	{
 		case R_GATHER:
@@ -194,8 +207,14 @@ public rounds_watch()
 		set_hudmessage(255, 200, 60, -1.0, 0.08, 0, 0.0, 1.3, 0.0, 0.2, TEXT_TOP)
 		if (g_roundState == R_GATHER)
 			show_hudmessage(id, "Waiting for the players...")
+		else if (g_roundState == R_READY)
+		{
+			new number[40]
+			round_number(g_round, number, charsmax(number))
+			show_hudmessage(id, "%s^nGet ready: %d:%02d^n%s", number, g_roundLeft / 60, g_roundLeft % 60, line)
+		}
 		else
-			show_hudmessage(id, "%s%d:%02d^n%s", g_roundState == R_READY ? "Get ready: " : "", g_roundLeft / 60, g_roundLeft % 60, line)
+			show_hudmessage(id, "%d:%02d^n%s", g_roundLeft / 60, g_roundLeft % 60, line)
 	}
 }
 

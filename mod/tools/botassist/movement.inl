@@ -3,7 +3,8 @@
 // only. They work by themselves in every mode, zombies too; where a mode moves its players some other way (movetype) nothing is done.
 //  - parachute: whoever falls with USE held comes down slowly, and lands unhurt.
 //  - autoJump: with JUMP held, another jump each time they touch the ground, and without getting tired. The engine jumps when the
-//    button is new (pev oldbuttons), and jumps lower while pev fuser2 lasts. (The same as the "Other" modes' maps of jumps, hop().)
+//    button is new (pev oldbuttons), and jumps lower while pev fuser2 lasts. Done here for whoever's game doesn't have
+//    jump_rules.inl, which does it on the screen too.
 //  - noFallDamage (studio_player.inl) is in the same card.
 static const int MV_OLDBUTTONS = 0x26c, MV_FUSER2 = 0x288, MV_IN_JUMP = 2, MV_IN_USE = 32, MV_WALK = 3, MV_ONGROUND = 0x200;
 static const float MV_PARACHUTE = -110.0f; // how fast they come down (without it, up to -2000)

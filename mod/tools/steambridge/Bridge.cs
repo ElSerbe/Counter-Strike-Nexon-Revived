@@ -741,7 +741,8 @@ namespace SteamBridge
                         var outbox = ApiGet("/api/guest/outbox", out _);
                         lock (Steam.Lock)
                             PollMail(outbox);
-                        nextMail = DateTime.UtcNow.AddMilliseconds(300);
+                        // ("soon": a page of a player in another PC's room waits for its answer: remotepages.cpp)
+                        nextMail = DateTime.UtcNow.AddMilliseconds(outbox != null && outbox.Contains("\"soon\":true") ? 40 : 300);
                     }
                     if ((myLobby != 0 || cloud != null || lan != null) && now >= nextStudioPublish)
                     {
@@ -1629,8 +1630,18 @@ namespace SteamBridge
                 m.Sent = true;
                 m.SentAt = DateTime.UtcNow;
                 m.Deadline = m.SentAt.AddSeconds(MailSeconds);
-                log("Profile mail " + m.Id + " sent to " + (h?.Name ?? m.To.ToString()) + " (" + payload.Length / 1024 + " KB)");
+                MailLog(m.Text, "Profile mail " + m.Id + " sent to " + (h?.Name ?? m.To.ToString()) + " (" + payload.Length / 1024 + " KB)");
             }
+        }
+
+        // a page's requests and answers are many and small: only in the detailed log
+        void MailLog(string body, string line)
+        {
+            int at = body == null ? -1 : body.IndexOf("\"kind\":\"page", StringComparison.Ordinal);
+            if (at >= 0 && body.Length < 400000)
+                Detail(line);
+            else
+                log(line);
         }
 
         // (on its own thread: callers hold Steam.Lock)
@@ -1672,7 +1683,7 @@ namespace SteamBridge
                 bool ok = ack.TryGetValue("ok", out var o) && o is bool b && b;
                 string error = ack.TryGetValue("error", out var e) ? e?.ToString() : null;
                 double took = (DateTime.UtcNow - m.SentAt).TotalSeconds;
-                log("Profile mail " + id + " " + (ok ? "taken by" : "refused by (" + error + ")") + " " + peer + (took >= 5 ? " after " + took.ToString("0") + " s" : ""));
+                MailLog(m.Text, "Profile mail " + id + " " + (ok ? "taken by" : "refused by (" + error + ")") + " " + peer + (took >= 5 ? " after " + took.ToString("0") + " s" : ""));
                 MailSent(id, ok, error);
                 return;
             }
@@ -1694,7 +1705,7 @@ namespace SteamBridge
                     why = answer.TryGetValue("error", out var e) ? e?.ToString() : null;
                 }
                 catch (Exception ex) { why = "this PC's server: " + ex.Message; }
-                log("Profile mail from " + peer + (taken ? " handed to this PC's server" : " not taken: " + why));
+                MailLog(taken ? bodyText : null, "Profile mail from " + peer + (taken ? " handed to this PC's server" : " not taken: " + why));
                 var reply = Encoding.UTF8.GetBytes(json.Serialize(new Dictionary<string, object> { { "t", "ack" }, { "id", id }, { "ok", taken }, { "error", why ?? "" } }));
                 var r = new byte[5 + reply.Length];
                 r[0] = Mail;

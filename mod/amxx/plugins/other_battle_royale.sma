@@ -222,7 +222,9 @@ begin()
 	g_time = 0
 	arrayset(g_held, false, sizeof g_held)
 #if !defined SQUADS
-	tell(0, 255, 220, 80, 0.24, 3.0, "Round %d. The last one alive wins!", g_round)
+	new number[40]
+	round_number(g_round, number, charsmax(number))
+	tell(0, 255, 220, 80, 0.24, 3.0, "%s. The last one alive wins!", number)
 #endif
 	client_cmd(0, "spk radio/moveout")
 }
@@ -256,6 +258,7 @@ public count()
 	}
 	else
 		tell(0, 220, 220, 220, 0.24, 5.0, "Nobody is left in round %d.", g_round)
+	match_decided(g_round)
 }
 
 public watch()
@@ -264,7 +267,10 @@ public watch()
 	if (g_state == WAITING)
 	{
 		if (g_time++ > 4)
+		{
+			match_rounds(5, 15, true)
 			begin()
+		}
 		return
 	}
 	if (g_state == OVER)
@@ -496,7 +502,9 @@ squads_make()
 	}
 	squads_tell()
 	arrayset(g_following, false, sizeof g_following)
-	tell(0, 255, 220, 80, 0.24, 3.0, "Round %d. %d squads of up to %d: the last one wins!", g_round, g_squads, size)
+	new number[40]
+	round_number(g_round, number, charsmax(number))
+	tell(0, 255, 220, 80, 0.24, 3.0, "%s. %d squads of up to %d: the last one wins!", number, g_squads, size)
 	squads_apart(order, num)
 	// each squad begins together: next to the first of it
 	for (new i = 0; i < num; i++)
