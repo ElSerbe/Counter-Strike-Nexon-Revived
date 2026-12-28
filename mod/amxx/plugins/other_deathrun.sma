@@ -2,9 +2,15 @@
 // One life a round, and another one with the buttons each round. Everybody jumps again and again while the key is held, with no top
 // speed, and whoever has the traps runs at double speed (both asked for after the event of 2026-12-27).
 // It's the classic of the deathrun_ maps, written from scratch.
+// The AI players run the way people have found (csnz_trail.inc): the ones of deathrun_temple and deathrun_crash_egypt come from that event.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
+#define OWN_END
+#define TRAIL_ON_FOOT
 #include <csnz_modes>
 #include <csnz_rounds>
+
+new g_mapname[64]
+#include <csnz_trail>
 
 new const RUNNER[][] = { "weapon_knife", "weapon_usp" }
 new const MASTER[][] = { "weapon_knife" }
@@ -13,6 +19,7 @@ const Float:MASTER_SPEED = 500.0 // (with a knife the rest run at 250)
 
 new g_trap[MAX_TRAPS], Float:g_button[MAX_TRAPS][3], Float:g_place[MAX_TRAPS][3], Float:g_ready[MAX_TRAPS], g_traps
 new bool:g_master[33], g_one, Float:g_noticed, g_next = -1
+new bool:g_there[33] // an AI player that is as far as anybody has got
 new Float:g_end[3], Float:g_start[33] // when each AI player sets off: one after another, not all under the first trap
 
 public plugin_init()
@@ -31,7 +38,30 @@ public plugin_init()
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	set_task(1.0, "find_traps")
 	set_task(0.25, "press", 0, "", 0, "b")
+	get_mapname(g_mapname, charsmax(g_mapname))
+	trail_begin()
+	RegisterHam(Ham_Killed, "player", "got_even", 1, true)
 }
+
+public plugin_end()
+{
+	trail_end()
+	forget_all()
+}
+
+// a runner who gets the one with the traps by hand has been through the whole map
+public got_even(id, who)
+	if (g_roundState == R_PLAY && g_master[id] && 1 <= who <= MaxClients && g_trailOn[who])
+	{
+		new Float:a[3], Float:b[3]
+		pev(id, pev_origin, a)
+		pev(who, pev_origin, b)
+		if (get_distance_f(a, b) < 120.0)
+			trail_done(who)
+	}
+
+public foot_lost(id, bool:end)
+	g_there[id] = end && !g_way_whole
 
 // ---- the traps: a button each, and what it moves
 
@@ -99,6 +129,11 @@ public round_roles()
 
 public round_arm(id)
 {
+	g_foot[id] = g_there[id] = false
+	g_trailOn[id] = !g_master[id] && !is_user_bot(id)
+	if (g_roundState == R_PLAY && !g_master[id] && is_user_bot(id)) // (put back at the start in the middle of a round)
+		g_start[id] = get_gametime() + random_float(0.5, 6.0)
+	trail_new(id)
 	if (g_master[id])
 	{
 		keep_weapons(id, MASTER, sizeof MASTER)
@@ -220,6 +255,16 @@ send_bots()
 			{
 				pev(id, pev_origin, at)
 				bot_goal(id, at, 60.0, 3)
+			}
+			else if (g_start[id] > 0.0 && trail_known())
+			{
+				g_start[id] = 0.0
+				foot_start(id)
+			}
+			else if (g_foot[id] || g_there[id])
+			{
+				pev(id, pev_origin, at)
+				bot_goal(id, at, 120.0, g_foot[id] ? 3 : 1)
 			}
 			else
 				bot_goal(id, g_end, 200.0, 0)

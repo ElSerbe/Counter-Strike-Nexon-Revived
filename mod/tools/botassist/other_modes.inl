@@ -13,7 +13,7 @@ struct OtherMode
 {
     std::string id, name, help;
     int mode, picture;
-    std::string maps, roundText;
+    std::string maps, roundText, sides;
     int rounds[4]; // least, most, usual, step (zeros: won by the points of the game's mode)
 };
 static std::vector<OtherMode> g_otherModes; // read once, before the threads that use it start
@@ -59,11 +59,11 @@ static void OmReadFile(const std::string& file)
     {
         if (!line.compare(0, 3, "\xef\xbb\xbf"))
             line.erase(0, 3);
-        std::string part[7];
+        std::string part[8];
         size_t from = 0;
-        for (int i = 0; i < 7 && from != std::string::npos; i++)
+        for (int i = 0; i < 8 && from != std::string::npos; i++)
         {
-            size_t bar = i < 6 ? line.find('|', from) : std::string::npos;
+            size_t bar = i < 7 ? line.find('|', from) : std::string::npos;
             part[i] = OmTrim(line.substr(from, bar == std::string::npos ? std::string::npos : bar - from));
             from = bar == std::string::npos ? bar : bar + 1;
         }
@@ -77,7 +77,7 @@ static void OmReadFile(const std::string& file)
             Log("Other modes: \"%s\" left out (%s)", part[2].c_str(), plain ? "its plugin isn't in the plugins folder" : "its plugin's name can only have letters, digits and _");
             continue;
         }
-        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()), part[5], part[6], {} });
+        g_otherModes.push_back({ part[0], part[2], part[3], atoi(part[1].c_str()), atoi((part[4].empty() ? part[1] : part[4]).c_str()), part[5], part[6], part[7], {} });
         OrRead(part[6], g_otherModes.back().rounds);
     }
 }
@@ -121,7 +121,7 @@ static bool OmTell(const std::string* pick)
     std::string body = "{\"modes\":[", reply;
     for (size_t i = 0; i < g_otherModes.size(); i++)
         body += (i ? ",{\"id\":" : "{\"id\":") + OmJson(g_otherModes[i].id) + ",\"name\":" + OmJson(g_otherModes[i].name) + ",\"help\":" +
-                OmJson(g_otherModes[i].help) + ",\"maps\":" + OmJson(g_otherModes[i].maps) + ",\"rounds\":" + OmJson(g_otherModes[i].roundText) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
+                OmJson(g_otherModes[i].help) + ",\"maps\":" + OmJson(g_otherModes[i].maps) + ",\"rounds\":" + OmJson(g_otherModes[i].roundText) + ",\"sides\":" + OmJson(g_otherModes[i].sides) + ",\"mode\":" + std::to_string(g_otherModes[i].mode) + "}";
     body += "]" + (pick ? ",\"pick\":" + OmJson(*pick) : std::string()) + "}";
     if (!HttpPost(L"/api/othermodes", body.c_str(), &reply) || reply.find("\"modes\"") == std::string::npos)
         return false;
@@ -272,6 +272,7 @@ static void OmForgetGoals();
 typedef void(__fastcall* OmLeftAloneFn)(void* rules, void*);
 static OmLeftAloneFn g_omLeftAlone, g_omLastPlayer;
 static bool g_omOneSided;
+static std::string g_omSides; // who says the sides of this match (modes.txt); empty: the room does
 static void __fastcall HookedOmLeftAlone(void* rules, void*)
 {
     if (!g_omPlaying || !g_omOneSided)
@@ -329,6 +330,28 @@ static void OmOneSide()
     match[0x27c] = 1;
 }
 
+// The game begins a match, putting everybody back at their start, the first time it looks and finds people on both sides. Where the
+// plugin says who is on which side, the room's people are on one of them until its first round, and the game looks when somebody
+// dies: three seconds after the first death of the match everybody was back at the start, in the middle of the round (Deathrun, the
+// AI players on their way through deathrun_crash_egypt). So while they wait for that first round, the match is marked as begun.
+static void OmBegun()
+{
+    if (g_omSides.empty())
+        return;
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!Readable(match, 0x538) || match[0x534])
+        return;
+    int alive = 0;
+    ForEntitiesNear(V3{ 0, 0, 0 }, 1e6f, [&](void* e) {
+        if ((F<int>(Vars(e), EV_FLAGS) & (FL_CLIENT | FL_FAKECLIENT)) && PrivateOf(e) && (TeamOf(e) == 1 || TeamOf(e) == 2))
+            alive += Alive(e);
+    });
+    if (!alive)
+        return;
+    match[0x534] = 1;
+    Log("Other modes: the match counts as begun, the mode says who is on which side (%d playing)", alive);
+}
+
 static void OmFrame()
 {
     static DWORD next;
@@ -341,6 +364,7 @@ static void OmFrame()
         Log("Other modes: the plugin gives the weapons, the AI players don't buy");
     g_omWeapons = own;
     OmOneSide();
+    OmBegun();
 }
 
 static void OmBeforeMap()
@@ -357,6 +381,7 @@ static void OmBeforeMap()
     static bool written = false;
     g_omPlaying = m != nullptr;
     g_omId = m ? m->id : "";
+    g_omSides = m ? m->sides : "";
     g_omWeapons = false;
     OmForgetGoals();
     if (!m && !written && !g_amxOn)

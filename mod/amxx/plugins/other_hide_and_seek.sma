@@ -17,6 +17,7 @@ public plugin_init()
 	ask_corners()
 	bots_ready()
 	rounds_begin("Hide'n'Seek", HIDE_TIME, 150, 7)
+	roles_wished("Hider", "Seeker")
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	RegisterHam(Ham_Weapon_PrimaryAttack, "weapon_knife", "no_stab", 0)
 	RegisterHam(Ham_Weapon_SecondaryAttack, "weapon_knife", "no_stab", 0)
@@ -33,14 +34,14 @@ public round_roles()
 	{
 		arrayset(g_seeker, false, sizeof g_seeker)
 		for (new i = 0; i < seekers; i++)
-			if ((id = next_of(taken)))
+			if ((id = next_of(taken, 2)))
 				g_seeker[id] = true
 	}
 	g_swap = false
 	new have
 	for (id = 1; id <= MaxClients; id++)
 		have += playing(id) && g_seeker[id]
-	if (!have && (id = next_of(taken)))
+	if (!have && (id = next_of(taken, 2)))
 		g_seeker[id] = true
 	for (id = 1; id <= MaxClients; id++)
 		if (playing(id))

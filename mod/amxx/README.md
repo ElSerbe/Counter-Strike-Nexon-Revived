@@ -86,6 +86,8 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 
 The last seven need maps made for them. The launcher downloads sixteen by the community of Counter-Strike 1.6, each one from its author's page, as a mod called *Community maps* (its `credits.txt` says who made them). Any other map whose name starts like that can be added in a mod, and appears with them.
 
+**Sides.** In the modes with two sides you play on the one you choose in the room. In Jailbreak, Base Builder and Hide'n'Seek the mode decides how many there are of each, and the side of the room is the role you'd like: the team key, or `/role` in the chat, changes it from the next round (when more people want a role than there are places, they take turns). In Deathrun and Predator it goes by turns, and in races, climbing, Surf, Practice, Last Stand, Hot Potato and Fun Maps there are no sides: the room shows one list of players. In Battle Royale: Squads the team key or `/squad` chooses with whom you play. In a list of modes of your own (`modes-<name>.txt`) it's the last field of the line; `configs/modes.txt` explains it.
+
 What each person has in Extraction and Warcraft's levels are kept in `data/vault`, and `csnz_warcraft_level 6` in the host's console is the least level everybody has.
 
 What they share is in `plugins/include/csnz_modes.inc`:
@@ -101,12 +103,12 @@ What they share is in `plugins/include/csnz_modes.inc`:
 - `stay_dead(id)`, `bots_unarmed()`: somebody who doesn't come back by himself, and AI players who don't buy.
 - **Places near a point.** `csnz_places "?near x y z from to"` answers with up to sixteen places to stand at, apart from each other, that far from the point walking.
 - **How they shoot.** `bots_aim(how)` (`csnz_bots.inc`) is for modes where shooting as always is no use: `"head 0.75"` (how many of their shots go to the head), `"lead 2200 0.35"` (bullets that fly at that speed and fall that much: they aim ahead and above), `"sure 1100"` (they fire only when on target and not further), with `hunt` behind it to use the knife when there are no rounds left. How well they do it is their skill (`other_aim.inl`).
-- **A way learnt from people.** `csnz_trail.inc` writes down how a person gets to the end of a climbing map, and the AI players follow it. It's kept in `data/csnz_ways/<map>.txt`.
+- **A way learnt from people.** `csnz_trail.inc` writes down how a person gets to the end of a climbing map, and the AI players follow it. It's kept in `data/csnz_ways/<map>.txt`; the ones that come with the mod are in `configs/ways`. In a climb they are moved along it; with `#define TRAIL_ON_FOOT` (Deathrun) they run and jump along it themselves, so traps and falls are for them too.
 - **Squads.** `csnz_squads`, a character for each player (the first is player 1): the AI players don't take those with the same one for enemies, even in Deathmatch. `0` is nobody's.
 - `nobody_fights()` in `plugin_init`: the AI players don't look for enemies, not even with a knife. For races.
 - `one_side()` in `plugin_init`: a mode in which everybody may be on the same side (races, climbing). Without it the game waits for ever for the other team, and the time of the match never runs out.
 
-Two more files are for the modes with rounds of one life (`csnz_rounds.inc`: sides, turns, the clock, doors and boxes back in their place) and for the ones with a course (`csnz_course.inc`: points from `configs/courses/<map>.txt`, best times; `wait 22` in that file is how long the map takes to put everybody on the line).
+Two more files are for the modes with rounds of one life (`csnz_rounds.inc`: sides, turns, roles people ask for with `roles_wished`, the clock, doors and boxes back in their place) and for the ones with a course (`csnz_course.inc`: points from `configs/courses/<map>.txt`, best times; `wait 22` in that file is how long the map takes to put everybody on the line).
 
 A plugin that doesn't use the include file can do the same with cvars: `csnz_own_weapons 1`; `csnz_places "?"`, answered in less than a second with `x y z;x y z;...` (or `none`); and `csnz_goal`, `csnz_goal_t`, `csnz_goal_ct` with `"x y z radius kind"`; for each player, `csnz_goals` with `"number x y z radius kind;..."`; `csnz_peace` with the two masks; `csnz_aim` as `bots_aim`; and `csnz_one_side 1`. They are read three times a second, in Deathmatch and Team Deathmatch.
 

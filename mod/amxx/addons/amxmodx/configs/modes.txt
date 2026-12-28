@@ -1,11 +1,14 @@
 ; The modes of the "Other" section of the game's mode list, a line each. An update of the mod writes this file again: put
 ; yours in one of your own next to it, modes-<any name>.txt, with the same kind of lines.
-;   <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps> | <rounds>
+;   <plugin, without .amxx> | <number of the game's mode it's played over> | <name> | <what it is, in a sentence> | <picture> | <maps> | <rounds> | <sides>
 ; The plugin goes in the plugins folder. It's loaded only for the matches of its mode: don't write it in plugins.ini too.
 ; Numbers: 0 Original, 1 Deathmatch, 2 Team Deathmatch (Data\GameModeList.csv of the server has them all). The picture is
 ; that of another of the game's modes, by its number. The maps are for a mode that isn't for all of them: how the names of its own are,
 ; with spaces between (surf_* surfmap_*). Both can be left out. The rounds are for a mode that's won by rounds and not by points: the list the
 ; room offers, as "least most usual step" (3 21 7 2 is 3, 5, 7... 21, and 7 at first); the plugin counts them (match_rounds, csnz_modes.inc).
+; The sides, over Team Deathmatch: nothing, and everybody plays on the side they chose in the room. "wish": the plugin decides how many there are
+; of each, and the side of the room is what one would like to be (roles_wished, csnz_rounds.inc). "drawn": the plugin says who is what. "none":
+; there are no sides, or everybody is on the same one. With these two the room shows one list of players.
 other_one_in_the_chamber | 1 | One in the Chamber | A pistol with one round, and a hit kills. Each kill gives you another round. | 22
 other_juggernaut | 1 | Juggernaut | One player has far more health. Kill the Juggernaut and you become the next one. | 57
 other_weapon_roulette | 1 | Weapon Roulette | Everyone has the same gun, and it changes every 30 seconds. | 40
@@ -25,21 +28,21 @@ other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after e
 other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22
 other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
 other_kill_confirmed | 2 | Kill Confirmed | A kill counts when somebody of your side takes the coin it leaves. | 25
-other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28 | | 5 50 15 5
-other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58 | | 3 21 5 2
+other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28 | | 5 50 15 5 | none
+other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58 | | 3 21 5 2 | drawn
 other_traitor | 1 | Traitor | Some players are traitors, and only they know it. Watch who shoots at whom, and find the bodies. | 41 | | 3 15 7 2
-other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37 | | 3 21 7 2
+other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37 | | 3 21 7 2 | wish
 other_freeze_tag | 2 | Freeze Tag | Nobody dies: they freeze, until a friend frees them. Freeze the whole other side. | 14 | | 3 21 7 2
 other_vip | 2 | VIP | Take the VIP to the way out, or stop them. One life a round. | 50 | | 3 21 7 2
-other_hot_potato | 2 | Hot Potato | Somebody has a bomb. Touch another one and it is theirs. The last one alive wins. | 21 | | 3 21 5 2
-other_base_builder | 2 | Base Builder | A minute to build a base with boxes, and then the zombies come. | 28 | | 3 21 5 2
+other_hot_potato | 2 | Hot Potato | Somebody has a bomb. Touch another one and it is theirs. The last one alive wins. | 21 | | 3 21 5 2 | none
+other_base_builder | 2 | Base Builder | A minute to build a base with boxes, and then the zombies come. | 28 | | 3 21 5 2 | wish
 other_match | 0 | Match | A knife round for the side, a change of sides half way, and the first to the room's win limit. | 42 | de_*
 other_retakes | 0 | Retakes | The bomb is already planted: hold the site, or take it back. | 0 | de_*
-other_practice | 2 | Practice | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. | 2
-other_surf | 2 | Surf | Down the ramps, holding the key of their side. Don't fall! | 16 | surf_*
-other_climb | 2 | Climb | Up to the end against the clock, with checkpoints of your own. | 20 | kz_* bkz_* bhop_* hns_climb* cg_* dyd_*
-other_deathrun | 2 | Deathrun | One player has the traps. Everybody else has to run through them. | 20 | deathrun_* dr_* | 3 21 7 2
-other_jailbreak | 2 | Jailbreak | Guards, prisoners, a warden who gives orders, and rebels. | 37 | jail_* jb_* ba_jail* | 3 21 5 2
-other_race | 2 | Race | From one end of the map to the other, on foot or in karts. | 40 | ka_* kart_* race_* | 3 21 5 2
-other_death_race | 2 | Death Race | Break the boxes in your lane, for better or worse, and get to the end first. | 34 | deathrace_* | 3 21 7 2
-other_fun_maps | 2 | Fun Maps | Maps with games, guns and secrets of their own. | 40 | fun_*
+other_practice | 2 | Practice | Nobody dies: grenades that draw their way, AI players where you put them, and what each shot does. | 2 | | | none
+other_surf | 2 | Surf | Down the ramps, holding the key of their side. Don't fall! | 16 | surf_* | | none
+other_climb | 2 | Climb | Up to the end against the clock, with checkpoints of your own. | 20 | kz_* bkz_* bhop_* hns_climb* cg_* dyd_* | | none
+other_deathrun | 2 | Deathrun | One player has the traps. Everybody else has to run through them. | 20 | deathrun_* dr_* | 3 21 7 2 | drawn
+other_jailbreak | 2 | Jailbreak | Guards, prisoners, a warden who gives orders, and rebels. | 37 | jail_* jb_* ba_jail* | 3 21 5 2 | wish
+other_race | 2 | Race | From one end of the map to the other, on foot or in karts. | 40 | ka_* kart_* race_* | 3 21 5 2 | none
+other_death_race | 2 | Death Race | Break the boxes in your lane, for better or worse, and get to the end first. | 34 | deathrace_* | 3 21 7 2 | none
+other_fun_maps | 2 | Fun Maps | Maps with games, guns and secrets of their own. | 40 | fun_* | | none

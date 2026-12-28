@@ -4,6 +4,11 @@
 // or, while nobody has got there, as far as somebody has.
 // (Counter-Strike Nexon: Revived, GPL 3 or later)
 //
+// Climb's AI players are carried along the way. With TRAIL_ON_FOOT defined before the include (Deathrun) they run and jump along it by
+// themselves, as a person does, so traps, falls and teleports are for them too: g_foot[id] says who does, and the mode is told
+// with foot_lost(id, bool:end) when one is at the end of what is known, or can't go on. Only those with g_trailOn[id] teach.
+// A way that comes with the mod is in configs/ways/<map>.txt, until somebody of this PC goes further.
+//
 // The mode calls trail_begin() in plugin_init (after read_course) and trail_end() in plugin_end, and tells it:
 //   trail_new(id)        that person starts again from the beginning
 //   trail_back(id)       that person has just been put somewhere they had been before
@@ -23,6 +28,10 @@ new Array:g_trail[33], g_steps[33], Float:g_stepAt[33], g_loopAt[33]
 new Array:g_way_known = Invalid_Array, g_way_len, bool:g_way_whole, bool:g_way_new, g_way_path[160]
 new Float:g_walk[33], Float:g_walkPace[33], Float:g_walkRest[33], Float:g_walkAt[33], g_walkEnd[33], g_walkRests[33]
 
+#if defined TRAIL_ON_FOOT
+new bool:g_trailOn[33], bool:g_foot[33], Float:g_footAt[33], Float:g_footJump[33], g_footTries[33]
+#endif
+
 stock trail_begin()
 {
 	for (new i = 0; i < sizeof g_trail; i++)
@@ -34,6 +43,13 @@ stock trail_begin()
 		mkdir(g_way_path)
 	format(g_way_path, charsmax(g_way_path), "%s/%s.txt", g_way_path, g_mapname)
 	new f = fopen(g_way_path, "rt")
+	if (!f)
+	{
+		new ours[160]
+		get_localinfo("amxx_configsdir", ours, charsmax(ours))
+		format(ours, charsmax(ours), "%s/ways/%s.txt", ours, g_mapname)
+		f = fopen(ours, "rt")
+	}
 	if (f)
 	{
 		new line[80], x[12], y[12], z[12], yaw[8], how[8], s[STEP]
@@ -66,7 +82,7 @@ stock trail_end()
 	new f = fopen(g_way_path, "wt"), s[STEP]
 	if (!f)
 		return
-	fprintf(f, "; the way through %s that the AI players of Climb follow, learnt from a player: x y z yaw how, ten a second^n%s", g_mapname, g_way_whole ? "whole^n" : "")
+	fprintf(f, "; the way through %s that the AI players follow, learnt from a player: x y z yaw how, ten a second^n%s", g_mapname, g_way_whole ? "whole^n" : "")
 	for (new i = 0; i < g_way_len; i++)
 	{
 		ArrayGetArray(g_way_known, i, s)
@@ -107,7 +123,9 @@ stock trail_back(id)
 			return
 		}
 	}
+#if !defined TRAIL_ON_FOOT // (on foot, a teleport to somewhere new is part of the way)
 	trail_new(id)
+#endif
 }
 
 stock trail_done(id)
@@ -134,12 +152,17 @@ stock trail_learn(id, bool:whole)
 		{
 			new Float:at[3], i = floatround(g_walk[o], floatround_floor)
 			pev(o, pev_origin, at)
+#if defined TRAIL_ON_FOOT
+			i = max(0, foot_nearest(at, 0))
+			g_walk[o] = float(i)
+#else
 			if (i < n)
 				ArrayGetArray(g_way_known, i, s)
 			if (i >= n || step_from(s, at) > 120.0 * 120.0)
 				trail_start(o)
 			else
 				trail_stop_at(o)
+#endif
 		}
 	if (whole)
 		trail_end()
@@ -178,8 +201,13 @@ public trail_step(id)
 {
 	if (!is_user_alive(id))
 		return FMRES_IGNORED
+#if defined TRAIL_ON_FOOT
+	if (is_user_bot(id) || !g_trailOn[id])
+		return FMRES_IGNORED
+#else
 	if (is_user_bot(id))
 		return trail_walk(id)
+#endif
 	new Float:now = get_gametime()
 	if (now < g_stepAt[id] && g_stepAt[id] < now + 1.0)
 		return FMRES_IGNORED
@@ -259,6 +287,142 @@ stock trail_stop_at(id)
 	g_walkEnd[id] = i
 }
 
+#if defined TRAIL_ON_FOOT
+stock foot_start(id)
+{
+	g_foot[id] = trail_known()
+	g_walk[id] = 0.0
+	g_footAt[id] = get_gametime()
+	g_footTries[id] = 0
+}
+
+stock Float:flat_from(const s[STEP], const Float:at[3])
+	return floatsqroot((Float:s[S_X] - at[0]) * (Float:s[S_X] - at[0]) + (Float:s[S_Y] - at[1]) * (Float:s[S_Y] - at[1]))
+
+// the map took them from one step to the next (a teleport)
+stock bool:foot_taken(i)
+{
+	new a[STEP], b[STEP], Float:at[3]
+	if (i < 0 || i + 1 >= g_way_len)
+		return false
+	ArrayGetArray(g_way_known, i, a)
+	ArrayGetArray(g_way_known, i + 1, b)
+	at[0] = Float:b[S_X], at[1] = Float:b[S_Y], at[2] = Float:b[S_Z]
+	return flat_from(a, at) > 200.0
+}
+
+// the step of the way nearest to somebody who isn't on it any more, from one on
+stock foot_nearest(const Float:at[3], from)
+{
+	new s[STEP], best = -1, Float:value = 160.0 * 160.0, Float:v
+	for (new i = max(0, from); i < g_way_len; i++)
+	{
+		ArrayGetArray(g_way_known, i, s)
+		v = step_from(s, at)
+		if (v < value)
+			value = v, best = i
+	}
+	return best
+}
+
+public trail_command(id, uc)
+{
+	{ static bool:was[33]; if (was[id] != g_foot[id]) { was[id] = g_foot[id]; server_print("DBG %d foot %d walk %.0f tries %d", id, g_foot[id], g_walk[id], g_footTries[id]); } }
+	if (!g_foot[id] || !is_user_alive(id) || !is_user_bot(id))
+		return FMRES_IGNORED
+	new Float:now = get_gametime(), Float:at[3], s[STEP], b[STEP], i = floatround(g_walk[id]), best = i, bool:ground = (pev(id, pev_flags) & FL_ONGROUND) != 0
+	pev(id, pev_origin, at)
+	for (new j = i; j < min(g_way_len, i + 14); j++)
+	{
+		ArrayGetArray(g_way_known, j, s)
+		if (foot_taken(j - 1) && j > i)
+		{
+			if (flat_from(s, at) > 150.0)
+				break
+			best = j
+		}
+		else if (flat_from(s, at) < 44.0 && (floatabs(Float:s[S_Z] - at[2]) < 50.0 || (!(s[S_HOW] & 2) && at[2] < Float:s[S_Z])))
+			best = j
+	}
+	if (best > i)
+	{
+		g_walk[id] = float(best)
+		g_footAt[id] = now
+		g_footTries[id] = 0
+	}
+	else if (now > g_footAt[id] + 2.5) // (off the way, or against something)
+	{
+		g_footAt[id] = now
+		best = foot_nearest(at, g_footTries[id] < 2 ? i - 40 : 0)
+		if (++g_footTries[id] > 4 || best < 0)
+		{
+			g_foot[id] = false
+			foot_lost(id, false)
+			return FMRES_IGNORED
+		}
+		g_walk[id] = float(best)
+		g_footJump[id] = now
+	}
+	if (best >= g_way_len - 2)
+	{
+		g_foot[id] = false
+		foot_lost(id, true)
+		return FMRES_IGNORED
+	}
+	// where to: some way ahead, and through what takes them somewhere else
+	new next = best, Float:to[3], Float:view[3], bool:up, bool:leap
+	do
+		ArrayGetArray(g_way_known, ++next, s)
+	while (next + 1 < g_way_len && !foot_taken(next) && flat_from(s, at) < 64.0)
+	if (foot_taken(best))
+		next = best, ArrayGetArray(g_way_known, best, s)
+	to[0] = Float:s[S_X], to[1] = Float:s[S_Y], to[2] = Float:s[S_Z]
+	if (foot_taken(next) && next > 0 && flat_from(s, at) < 48.0)
+	{
+		ArrayGetArray(g_way_known, next - 1, b)
+		to[0] += (Float:s[S_X] - Float:b[S_X]) * 6.0
+		to[1] += (Float:s[S_Y] - Float:b[S_Y]) * 6.0
+	}
+	for (new j = best; j < best + 3 && j + 1 < g_way_len; j++) // (the person went up through the air from here)
+	{
+		ArrayGetArray(g_way_known, j, s)
+		ArrayGetArray(g_way_known, j + 1, b)
+		up = up || (!(b[S_HOW] & 6) && Float:b[S_Z] > Float:s[S_Z] + 4.0 && !foot_taken(j))
+	}
+	// they jump from where the person did: a step earlier and the far side is out of reach
+	for (new j = max(1, best - 4); j < best + 4 && j + 1 < g_way_len && ground && !leap; j++)
+	{
+		ArrayGetArray(g_way_known, j, s)
+		ArrayGetArray(g_way_known, j + 1, b)
+		if (!(s[S_HOW] & 2) || (b[S_HOW] & 6) || Float:b[S_Z] < Float:s[S_Z] + 4.0 || foot_taken(j) || floatabs(Float:s[S_Z] - at[2]) > 40.0)
+			continue
+		new Float:x = Float:b[S_X] - Float:s[S_X], Float:y = Float:b[S_Y] - Float:s[S_Y], Float:long = floatsqroot(x * x + y * y), Float:past
+		past = long > 4.0 ? ((at[0] - Float:s[S_X]) * x + (at[1] - Float:s[S_Y]) * y) / long : -flat_from(s, at) + 24.0
+		leap = past > -12.0 && past < 60.0 && flat_from(s, at) < 70.0
+	}
+	ArrayGetArray(g_way_known, best, s)
+	new buttons = IN_FORWARD
+	if ((s[S_HOW] & 1) || (!ground && up))
+		buttons |= IN_DUCK
+	if (ground && now >= g_footJump[id] && (leap || g_footTries[id]))
+	{
+		buttons |= IN_JUMP
+		g_footJump[id] = now + 0.25
+	}
+	view[1] = floatatan2(to[1] - at[1], to[0] - at[0], degrees)
+	view[0] = (s[S_HOW] & 4) ? (to[2] >= at[2] ? -60.0 : 60.0) : 0.0
+	set_uc(uc, UC_ViewAngles, view)
+	set_uc(uc, UC_Buttons, buttons)
+	set_uc(uc, UC_ForwardMove, flat_from(s, at) < 1.0 && s[S_HOW] & 4 ? 200.0 : 400.0)
+	set_uc(uc, UC_SideMove, 0.0)
+	set_uc(uc, UC_UpMove, 0.0)
+	set_uc(uc, UC_Impulse, 0)
+	set_pev(id, pev_v_angle, view)
+	view[0] = 0.0
+	set_pev(id, pev_angles, view)
+	return FMRES_HANDLED
+}
+#else
 public trail_command(id, uc)
 {
 	if (!is_user_alive(id) || !is_user_bot(id))
@@ -333,3 +497,4 @@ stock trail_walk(id)
 	set_pev(id, pev_v_angle, view)
 	return FMRES_HANDLED
 }
+#endif
