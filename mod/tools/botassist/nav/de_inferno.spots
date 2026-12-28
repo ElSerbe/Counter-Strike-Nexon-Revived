@@ -4,7 +4,11 @@
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
 vantage -288 837 29 24 67
 vantage 94 1301 96 13 65
-vantage 1491 364 160 11 23
+vantage 1491 364 160 12 28
+vantage -71 834 288 4 14
+vantage 1885 1742 160 3 11
 vantage 360 512 96 2 4
 vantage 1034 -129 224 2 2
 vantage 340 1747 126 2 13
+vantage 2334 1037 160 2 5
+vantage -1380 -641 0 2 2
