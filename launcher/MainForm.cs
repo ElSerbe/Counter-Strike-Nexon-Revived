@@ -1442,11 +1442,12 @@ namespace CsnzLauncher
 
         // the game was patched by an older release: what the new one adds goes in now. (It waited for the next Play, "partly patched" in
         // yellow meanwhile, and the button beside it took the whole patch out instead of finishing it, #368.) A game the player
-        // unpatched stays so.
+        // unpatched stays so: that one is found as the original, not as partly patched. No version noted (""): a launcher from
+        // before 2.3.1 patched it.
         async Task FinishPatching()
         {
             var version = Paths.InstalledVersion()?.ToString(3);
-            if (busy || version == null || string.IsNullOrEmpty(settings.PatchedWith) || settings.PatchedWith == version || Paths.IsDevCheckout ||
+            if (busy || version == null || settings.PatchedWith == version || Paths.IsDevCheckout ||
                 !GameLocator.IsGame(settings.GamePath) || Runner.OursRunning().Length > 0)
                 return;
             Patcher.GameState st;
