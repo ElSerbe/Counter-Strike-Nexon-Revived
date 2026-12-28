@@ -73,6 +73,7 @@ static void HmDraw()
     if (w < 320 || h < 240 || !tri)
         return;
     auto fill = (void (*)(int, int, int, int, int, int, int, int))VcC<void*>(VC_FILL_BLEND);
+    int wrote = 0;
     for (auto& m : g_hmMarks)
     {
         if (!m.until || (int)(now - m.until) > 0)
@@ -115,9 +116,13 @@ static void HmDraw()
         {
             tw = HmText(0, 0, text, m.color, a, false);
             int x0 = (std::max)(4, (std::min)(w - tw - 4, cx - tw / 2));
-            static const int dark[3] = { 0, 0, 0 };
-            HmText(x0 + 1, cy + size + 3, text, dark, a, true);
-            HmText(x0, cy + size + 2, text, m.color, a, true);
+            int light[3];
+            for (int k = 0; k < 3; k++)
+                light[k] = m.color[k] + (255 - m.color[k]) / 3;
+            if (!wrote++) // (the first text after another font comes out some lines lower: that one isn't seen)
+                HmText(-900, 0, ".", light, 0, true);
+            fill(x0 - 4, cy + size + 3, tw + 8, th ? th : h / 50, 0, 0, 0, a / 2);
+            HmText(x0, cy + size + 3, text, light, (std::min)(255, a + 60), true);
             continue;
         }
         ((void (*)(const char*, int*, int*))VcC<void*>(HM_TEXT_SIZE))(text, &tw, &th);

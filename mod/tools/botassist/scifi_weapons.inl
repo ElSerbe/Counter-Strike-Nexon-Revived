@@ -356,6 +356,7 @@ static bool SfSlowPlayer(void* e, float seconds, float speed)
 static bool SfObstacle(void* e, void* owner);
 static void WbHookVtable(void* entityPrivate);
 
+static bool g_blastThrough = false; // whoever stands before another doesn't shield them from the blast (the mods' shots: #392)
 static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, float slowTime = 0.0f,
                    float slowSpeed = 0.0f, int* slowedOut = nullptr)
 {
@@ -379,7 +380,7 @@ static int SfBlast(V3 at, void* attacker, float damage, float radius, int bits, 
         if (Len(c - at) > 1.0f)
         {
             TraceResult tr;
-            if (!Trace(at, c, attacker, 0, tr) && tr.pHit != e)
+            if (!Trace(at, c, attacker, g_blastThrough ? 1 : 0, tr) && tr.pHit != e)
                 return; // something solid in between (its own trace check)
         }
         if (SfObstacle(e, attacker)) WbHookVtable(PrivateOf(e));

@@ -23,7 +23,7 @@ enum { NO_DAY, ZOMBIES, HIDING, WARS }
 
 new g_warden, g_order, Float:g_orderAt[3], bool:g_rebel[33], bool:g_guard[33], bool:g_open, g_wrong[33]
 new g_duel, g_duelists[2], g_last, bool:g_asked, Float:g_plot[33], g_beamTime
-new g_day, g_dayRound, g_dayLeft, bool:g_seeking, bool:g_loose[33], g_late[33], Float:g_orderTime, Float:g_stood[33][3], bool:g_turn[2]
+new g_day, g_dayRound = 2, g_dayLeft, bool:g_seeking, bool:g_loose[33], g_late[33], Float:g_orderTime, Float:g_stood[33][3], bool:g_turn[2]
 new Float:g_corners[24][3], g_ncorners
 
 public plugin_precache()
@@ -391,6 +391,8 @@ watch_orders()
 			g_stood[id] = at
 			continue
 		}
+		if (g_order == COME && since < 25.0 && get_distance_f(at, g_orderAt) > 260.0)
+			let_through(id, at)
 		new bool:fine = g_order == STAY ? get_distance_f(at, g_stood[id]) < 160.0 : (since < 25.0 && !g_loose[id]) || get_distance_f(at, g_orderAt) < 260.0
 		if (fine)
 		{
@@ -399,6 +401,8 @@ watch_orders()
 				obeys(id)
 			continue
 		}
+		if (g_order == COME && since >= 25.0 && let_through(id, at))
+			g_late[id] = 0
 		if (is_user_bot(id)) // (theirs is the way that's long)
 			continue
 		if (++g_late[id] == 1)
@@ -413,6 +417,35 @@ watch_orders()
 			client_print_color(0, print_team_default, "^4[Jailbreak]^1 ^4%s^1 doesn't obey: the guards can shoot.", name)
 		}
 	}
+}
+
+// a shut door between a prisoner and where the warden called: the guards' own have a button on their side only, and whoever obeyed
+// stood in front of it for the rest of the day. It's opened for who has waited there two seconds
+bool:let_through(id, const Float:at[3])
+{
+	static Float:last[33][3], waited[33], Float:used
+	new bool:still = get_distance_f(at, last[id]) < 40.0
+	last[id] = at
+	waited[id] = still ? waited[id] + 1 : 0
+	if (waited[id] < 2)
+		return false
+	new Float:there[3], name[32], door = -1
+	while ((door = engfunc(EngFunc_FindEntityByString, door, "classname", "func_door")) > 0)
+	{
+		pev(door, pev_targetname, name, charsmax(name))
+		middle_of(door, there)
+		if (!name[0] || get_distance_f(at, there) > 120.0)
+			continue
+		if (get_gametime() - used > 5.0 || get_gametime() < used)
+		{
+			used = get_gametime()
+			set_pev(door, pev_dmg, 0.0)
+			ExecuteHamB(Ham_Use, door, g_warden, g_warden, 3, 0.0)
+			server_print("[Jailbreak] the door '%s' lets a prisoner through", name)
+		}
+		return true
+	}
+	return false
 }
 
 obeys(id)
@@ -574,6 +607,8 @@ open_cells()
 			}
 		}
 	}
+	for (new i = 0; i < count; i++)
+		set_pev(opened[i], pev_dmg, 0.0) // (who stood in the doorway was crushed by it)
 	for (new i = 0; i < count; i++)
 	{
 		pev(opened[i], pev_targetname, name, charsmax(name))

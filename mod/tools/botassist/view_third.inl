@@ -11,7 +11,7 @@
 // The shots leave the eyes along the angles of the usercmd. With the camera to one side they'd go beside the crosshair, so CL_CreateMove
 // is hooked: what's in the middle of the screen is looked for from the camera, and the usercmd looks at it from the eyes. The way one
 // walks is turned back as much. Nothing else of the game knows: the mouse turns the same angles as ever.
-static const DWORD VT_SWITCH = 0x02a58f10, VT_CREATE_MOVE = 0x02a9d2e0, VT_CVAR_FLOAT = 0x03a839d8, VT_TRACE_LINE = 0x03a83a88;
+static const DWORD VT_SWITCH = 0x02a58f10, VT_CREATE_MOVE = 0x02a9d2e0, VT_CVAR_FLOAT = 0x03a839d8, VT_EVENTS = 0x03a83aec;
 static const float VT_WALL = 6, VT_NEAREST = 120; // kept off the walls; nothing nearer than this is aimed at from the side
 typedef void(__stdcall* VtSwitchFn)(unsigned type, int least, int most, int yaw, int pitch);
 typedef void (*VtMoveFn)(float time, void* cmd, int active);
@@ -24,34 +24,45 @@ static DWORD g_vtAt = 0;               // when (0: not from a shoulder)
 
 static float VtCvar(const char* name) { return ((float (*)(const char*))VcC<void*>(VT_CVAR_FLOAT))(name); }
 
-// how much of the way is free, 0-1; to: where it stops
-static float VtTrace(const float* from, const float* to, int flags, float* end)
+// how much of the way is free, 0-1; to: where it stops. With the engine's trace for the weapons' effects (event_api_t: +0x20 the entity
+// of a trace, +0x28 prediction, +0x2c/+0x30 keep and give back, +0x34 the players, +0x38 hull, +0x3c trace), which knows the flags of
+// pm_defs.h. PM_TraceLine doesn't: with "world only" it gives back the trace before, and it takes models for boxes, so in Manhunt,
+// among trees, the camera never left the head
+struct VtHit
+{
+    int t[32]; // pmtrace_t: allsolid, startsolid, inopen, inwater, fraction, end, plane (4), ent...
+    float free() const
+    {
+        float f = t[1] ? 0 : *(const float*)(t + 4);
+        return f >= 0 && f <= 1 ? f : 0;
+    }
+};
+static unsigned char* VtApi() { return VcC<unsigned char*>(VT_EVENTS); }
+
+static VtHit VtRay(const float* from, const float* to, int flags)
 {
     float a[3] = { from[0], from[1], from[2] }, b[3] = { to[0], to[1], to[2] };
-    const int* t = ((const int* (*)(float*, float*, int, int, int))VcC<void*>(VT_TRACE_LINE))(a, b, flags, 2, -1);
-    float f = t && !t[1] ? *(const float*)(t + 4) : 0;
-    if (!(f >= 0 && f <= 1))
-        f = 0;
+    VtHit h;
+    memset(&h, 0, sizeof(h));
+    (*(void (**)(int))(VtApi() + 0x38))(2); // a point
+    (*(void (**)(float*, float*, int, int, void*))(VtApi() + 0x3c))(a, b, flags, -1, h.t);
+    return h;
+}
+
+// for the camera: the walls and the map's own blocks, not the people (one standing on the shoulder's side put it behind the head) nor
+// other models, nor the blocks nobody sees and the ones one is inside of
+static float VtRoom(const float* from, const float* to, float* end)
+{
+    VtHit h = VtRay(from, to, 1 | 4 /* PM_STUDIO_IGNORE, PM_GLASS_IGNORE */);
+    int who = h.free() < 1 ? (*(int (**)(void*))(VtApi() + 0x20))(h.t) : 0;
+    unsigned char* e = who > 0 ? ((unsigned char* (*)(int))VcC<void*>(OE_ENTITY))(who) : nullptr;
+    int mode = e ? *(int*)(e + OE_ENT_MODE) : 0, amount = e ? *(int*)(e + OE_ENT_AMOUNT) : 0;
+    if ((who >= 1 && who <= 64) || (who > 0 && h.t[1]) || (mode && amount < 20))
+        h = VtRay(from, to, 8 /* PM_WORLD_ONLY */);
+    float f = h.free();
     for (int k = 0; k < 3; k++)
         end[k] = from[k] + (to[k] - from[k]) * f;
     return f;
-}
-
-// the same for the camera: the walls and what's fixed to them, not the people (one standing on the shoulder's side put it behind the head)
-static float VtRoom(const float* from, const float* to, float* end)
-{
-    float a[3] = { from[0], from[1], from[2] }, b[3] = { to[0], to[1], to[2] };
-    const int* t = ((const int* (*)(float*, float*, int, int, int))VcC<void*>(VT_TRACE_LINE))(a, b, 1, 2, -1);
-    int who = t && *(const float*)(t + 4) < 1 ? t[12] : 0; // (here it's the entity's number)
-    // (nor what can't be seen, and what one is inside of: maps have blocks nobody sees, and walk-through ones)
-    unsigned char* e = who > 0 ? ((unsigned char* (*)(int))VcC<void*>(OE_ENTITY))(who) : nullptr;
-    int mode = e ? *(int*)(e + OE_ENT_MODE) : 0, amount = e ? *(int*)(e + OE_ENT_AMOUNT) : 0;
-    bool through = (who >= 1 && who <= 64) || (who > 0 && t[1]) || (mode && amount < 20);
-    static DWORD told = 0;
-    static int tells = 0;
-    if (who > 64 && tells < 40 && GetTickCount() - told > 500)
-        told = GetTickCount(), tells++, Log("camera: entity %d in the way (%s, mode %d, amount %d, inside %d)", who, through ? "ignored" : "stops", mode, amount, t[1]);
-    return VtTrace(from, to, through ? 8 : 1, end);
 }
 
 static void VtAxes(const float* angles, float* f, float* r, float* u)
@@ -106,10 +117,16 @@ static void VtView(float* ref)
         *(int*)(me + OE_ENT_MODE) = 0, faded = false;
 }
 
+static int VtOwn()
+{
+    unsigned char* me = ((unsigned char* (*)())VcC<void*>(OE_LOCAL))();
+    return me ? *(int*)me : 0;
+}
+
 // the angles from the eyes to what's in the middle of the screen
 static bool VtAim(const float* view, float* out)
 {
-    float f[3], r[3], u[3], from[3], to[3], end[3], d[3];
+    float f[3], r[3], u[3], from[3], to[3], d[3];
     VtAxes(view, f, r, u);
     float ahead = 0;
     for (int k = 0; k < 3; k++)
@@ -120,7 +137,12 @@ static bool VtAim(const float* view, float* out)
         from[k] = g_vtCamera[k] + f[k] * ahead;
         to[k] = from[k] + f[k] * 8000;
     }
-    float far0 = VtTrace(from, to, 0, end) * 8000;
+    int own = VtOwn();
+    (*(void (**)())(VtApi() + 0x2c))();
+    (*(void (**)(int, int))(VtApi() + 0x28))(0, 1);
+    (*(void (**)(int))(VtApi() + 0x34))(own - 1); // everybody but oneself
+    float far0 = VtRay(from, to, 2 /* PM_STUDIO_BOX: people by their bodies, as a bullet */).free() * 8000;
+    (*(void (**)())(VtApi() + 0x30))();
     if (far0 < VT_NEAREST)
         far0 = VT_NEAREST;
     float flat = 0;

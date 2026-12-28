@@ -253,8 +253,22 @@ static void BcPlans(float now)
     next = now + 0.5f;
     static int said[3];
     static float saidFor = -1;
+    static int rounds = 0;
+    static int lastRound = -1;
     if (saidFor != start)
-        saidFor = start, said[1] = said[2] = 0;
+        saidFor = start, said[1] = said[2] = 0, rounds++;
+    if (lastRound != rounds && now - start > 7)
+    {
+        lastRound = rounds;
+        if (rounds <= 6) // where they were going, for a look at why nobody said it
+        {
+            std::string all;
+            for (int i = 1; i <= 32; i++)
+                if (BcBot(i) && Readable((unsigned char*)SfPlayerAt(i) + BC_GOAL, 12))
+                    all += (all.empty() ? "" : ", ") + std::to_string(BcTeam(i)) + ":" + BcPlace(Vec((float*)((unsigned char*)SfPlayerAt(i) + BC_GOAL)));
+            Log("bots' chat: round %d, people on the sides %d %d, said %d %d; going to %s", rounds, BcPersonOn(1), BcPersonOn(2), said[1], said[2], all.c_str());
+        }
+    }
     for (int i = 1; i <= 32; i++)
     {
         BcPlayer& p = g_bcPlayers[i];
@@ -393,6 +407,9 @@ static void BcFrame()
     if (here > 1 && alive == here && (aliveBefore < hereBefore || g_bcRound < 0))
     {
         g_bcRound = now;
+        static int told = 0;
+        if (told++ < 6)
+            Log("bots' chat: a round starts, %d players, %d bomb sites%s", here, (int)PvpSitesNow().sites.size(), g_omPlaying ? ", a mode of the plugins" : "");
         for (auto& p : g_bcPlayers)
             p.planned = false;
     }

@@ -677,7 +677,9 @@ static void CsBurst(void* owner, const CsShotPtr& s, V3 at, V3 dir, void* hit, b
     {
         // those around first: the dead of the blast aren't pushed any more
         ForEntitiesNear(at, s->radius, [&](void* e) { CsTouch(owner, e, *s, at); });
+        g_blastThrough = true;
         SfBlast(at, owner, s->damage, s->radius, 2);
+        g_blastThrough = false;
         SfDamageObjectAt(at, dir, owner, s->damage);
     }
     else if (hit)
@@ -775,6 +777,16 @@ static void CsFire(void* owner, const CsShotPtr& s, V3 from, V3 dir, bool own, c
                 Trace(at, from + d * s->range, skip, 0, tr);
                 end = Vec(tr.vecEndPos);
                 void* hit = tr.flFraction < 1.0f ? tr.pHit : nullptr;
+                if (s->radius > 0 && g_TraceHull && (!hit || !(F<int>(Vars(hit), EV_FLAGS) & (FL_CLIENT | FL_MONSTER))))
+                { // a line that just misses somebody went off far behind them, and they took nothing (#392): a thick one stops at them
+                    float a[3] = { from.x, from.y, from.z }, b[3] = { end.x, end.y, end.z };
+                    TraceResult wide;
+                    memset(&wide, 0, sizeof(wide));
+                    g_TraceHull(a, b, 0, 3 /* head_hull */, owner, &wide);
+                    void* o = wide.pHit;
+                    if (wide.flFraction < 1 && o && *(int*)o == 0 && PrivateOf(o) && (F<int>(Vars(o), EV_FLAGS) & (FL_CLIENT | FL_MONSTER)) && Alive(o) && SfEnemy(o, owner))
+                        end = Vec(wide.vecEndPos);
+                }
                 if (s->radius > 0 || !hit)
                     break;
                 g_cgOwnDamage = own || was;

@@ -9852,6 +9852,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "modes/challenge.inl" // Challenge (12): the bots follow the fastest run of the course (after play_record: PrIsMe)
 #include "ai_record.inl" // ai_record: the bots' doings to a file (and a demo), drawn afterwards by gen_ai_record.py
 
+#include "trap_step.inl" // around the zombies' traps on the floor (#393)
 #include "narrow_footing.inl" // no sidestep off a beam (after Loner-Strike)
 #include "crawl_ways.inl" // narrow holes and ducts: each by their right, or in turns
 #include "modes/scenario_blast.inl" // the co-op bots get away from a charge about to go off (#355)
@@ -10362,6 +10363,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice && g_roomOpts.botHops && !g_omPlaying && BhMode(GameMode()))
         __try { BunnyHop(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0)
+        __try { TrapStep(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { HeavyCrouch(fakeclient, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)
