@@ -13600,10 +13600,10 @@ index 0000000..01eaae6
 +}
 diff --git a/src/manager/othermodes.cpp b/src/manager/othermodes.cpp
 new file mode 100644
-index 0000000..efba603
+index 0000000..55df7c9
 --- /dev/null
 +++ b/src/manager/othermodes.cpp
-@@ -0,0 +1,245 @@
+@@ -0,0 +1,247 @@
 +#include "othermodes.h"
 +#include "packetmanager.h"
 +#include "room/room.h"
@@ -13802,6 +13802,8 @@ index 0000000..efba603
 +		for (auto u : room->GetUsers())
 +			room->SendUpdateRoomSettings(u, s, 0, ROOM_LOWMID_INTEGRATEDTEAM, 0, 0);
 +		Logger().Info("Other modes: room %d, %s\n", room->GetID(), to ? "the sides of the room are the match's" : "one list of players");
++		if (to) // (in one list everybody may be on the same side: the match never began, nor ended)
++			room->EvenSides();
 +	}
 +	if (!say || !m)
 +		return;

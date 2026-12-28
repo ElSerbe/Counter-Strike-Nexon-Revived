@@ -393,6 +393,26 @@ static void OmBegun()
         match[0x534] = 1;
 }
 
+// The last round has been played and the plugin asks for the end (match_ends of csnz_modes.inc): the time is over. But the game looks at
+// the time only in a match that has begun, with people on both sides at least once: with everybody on one, it went on for ever.
+static void OmEnds()
+{
+    static DWORD since;
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (!Readable(match, 0x500) || match[0x27c] || *(int*)(match + 0x4fc) < 1000000 || g_CVarGetFloat("mp_timelimit") != 1.0f)
+    {
+        since = 0;
+        return;
+    }
+    if (!since)
+        since = GetTickCount() | 1;
+    if ((int)(GetTickCount() - since) < 6000 || !OmHookOneSide())
+        return;
+    since = 0;
+    match[0x27c] = 1;
+    Log("Other modes: the last round of a match with one side only: it ends");
+}
+
 static void OmFrame()
 {
     static DWORD next;
@@ -407,6 +427,7 @@ static void OmFrame()
     OmHookHalfWay();
     OmOneSide();
     OmBegun();
+    OmEnds();
 }
 
 static void OmBeforeMap()
