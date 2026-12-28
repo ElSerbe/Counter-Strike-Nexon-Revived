@@ -70,10 +70,11 @@ struct RemappedRead
     void* h;
     unsigned int at;
     const std::vector<unsigned char>* data; // a whole file served instead of the pack's (same size), or null
+    bool asks;                              // it's read here and there, not front to back: where is asked of the file system
 };
 static RemappedRead g_remapped[16];
 
-static void RemapRemember(void* h, const std::vector<unsigned char>* data = nullptr)
+static void RemapRemember(void* h, const std::vector<unsigned char>* data = nullptr, bool asks = false)
 {
     for (RemappedRead& r : g_remapped)
         if (!r.h)
@@ -81,6 +82,7 @@ static void RemapRemember(void* h, const std::vector<unsigned char>* data = null
             r.h = h;
             r.at = 0;
             r.data = data;
+            r.asks = asks;
             return;
         }
 }
@@ -98,6 +100,8 @@ static int __fastcall HookedFsRead(void* self, void* edx, void* buf, int size, v
         }
     bool mine = HwGameThread(); // hitch_watch.inl: the time a long frame spent in files
     double since = mine ? PerfNow() : 0;
+    if (r && r->asks)
+        r->at = ((unsigned int(__fastcall*)(void*, void*, void*))(*(void***)self)[0x3c / 4])(self, nullptr, h); // Tell (hw.dll 0x023ef950)
     int got = g_fsRead(self, edx, buf, size, h);
     if (mine)
         HwFileTime(PerfNow() - since, nullptr, got);
@@ -210,6 +214,8 @@ static std::string SgHudFile(void* self, const char* name, const char* pathID); 
 static const std::vector<unsigned char>* UnionTextData(void* self, const char* name, const char* pathID); // modes/zombie_union_texts.inl
 
 static bool NspIsOurs(const char* name); // new_sprays.inl: one of their archives
+static const std::vector<unsigned char>* NspDrawn(const char* name); // new_sprays.inl: one made from the spray's drawing
+static const char* const NSP_CARRIER = "spray/domshispray.wad";      // (a real one of the same size, opened in its place)
 static std::vector<std::string> MiFile(const char* name); // mod_items.inl: the mods' items
 static void BhListAsked(const char* name); // bullet_holes.inl: the engine is about to load its marks
 static void* MissingModel(void* self, void* edx, const char* name, const char* options, const char* pathID); // missing_models.inl: the host's, in somebody else's match
@@ -313,6 +319,13 @@ static void* FsOpenRemapped(void* self, void* edx, const char* name, const char*
                     Log("new content: %s: %s", name, other.c_str());
                 return o;
             }
+    }
+    if (const auto* made = NspDrawn(name))
+    {
+        void* o = g_fsOpen(self, edx, NSP_CARRIER, options, nullptr);
+        if (o)
+            RemapRemember(o, made, true);
+        return o;
     }
     // (the game asks for them where it keeps its own)
     if (NspIsOurs(name))

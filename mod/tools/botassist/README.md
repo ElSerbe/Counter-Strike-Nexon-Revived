@@ -1587,6 +1587,13 @@ Settings show rounds, the server keeps the room's limit in that list (manager/ot
 (csnz_modes.inc `match_rounds`). Before, Deathrun or VIP over Team Deathmatch asked for 80 rounds at least. Server part tested with a
 fake client (otro/modtest/rounds.py); untested in game.
 
+## Sprays with a sound and no picture (new_sprays.inl, drawn_sprays.inl; #377, 2026-12-28)
+
+The game reads DecalFileList.txt's four archives and then every `spray/*.wad`, but that search doesn't look inside its packs: 34 sprays of
+2025 and 2026 (Idol Miho, Valley of Paradise, SD Gracia...) had no picture. Their 20 archives are read by name now (`NSP_GAME_WADS`, found
+by trying the sprays' own names with nartool). Muine's 16 and Rock, Paper and Scissors 2 have no archive under any name tried: theirs is
+made in memory from the inventory's drawing (`WadFromDrawing`, tried outside the game with otro/modtest/spraywad.cpp). Untested in game.
+
 ## Bots that stay in one place (every mode; wall_free.inl, still_help.inl)
 
 Each came from a place in the play data where somebody's bots stayed for minutes (#200). All of them write a line in `botassist.log`.
