@@ -9720,6 +9720,7 @@ static void NavTraverse(void* bot, BotState& st, float* aim, float& fwd, float& 
 #include "bot_skills.inl" // the room option: what their guns do with the right button
 #include "break_way.inl" // glass, grilles, crates in the way of a bot botassist walks
 #include "wall_free.inl" // a bot whose body is inside a wall
+#include "bunny_hop.inl" // the room option for AI players that jump as they run
 #include "still_help.inl" // one crouched before what it has to jump on, and one on a ladder with its head against the ceiling
 
 // ---- holding the trigger (every mode)
@@ -10343,6 +10344,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
         __try { StillHelp(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice)
         __try { NarrowFooting(fakeclient, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
+    if (dbg && cfg.enabled && g_edictToVars >= 0 && !practice && g_roomOpts.botHops && !g_omPlaying && BhMode(GameMode()))
+        __try { BunnyHop(fakeclient, *dbg, aim, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && cfg.enabled && g_edictToVars >= 0)
         __try { HeavyCrouch(fakeclient, fwd, side, buttons, Now()); } __except (EXCEPTION_EXECUTE_HANDLER) {}
     if (dbg && g_aiRecFile)

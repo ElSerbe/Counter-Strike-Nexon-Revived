@@ -1429,6 +1429,15 @@ the game's own 0x02a0bc60. The director's texts (AMX Mod X's `set_dhudmessage`) 
 eight more places. The game's own texts (HudText, HudTextPro, HudTextArgs, GameTitle) go on in their single place.
 Two texts in the same spot: the new one stays, as in Counter-Strike 1.6.
 
+### The AI players jump as they run
+
+`bunny_hop.inl`, room option `botHops` (Extra Settings > Moving; 0 off, the default, 1 some of them now and then, 2 all of them often).
+Two to five jumps in a row where a jump can't take a bot anywhere it wasn't going: at full speed and straight for 0.6 s, a body's
+room and level floor ahead for the jump and 80 u more (looked at again at each landing), no target and no shot for 3 s, not in
+water, crouched or on a ladder. Its own way has to be straight on too when it follows one of ours. Not in Challenge, Soccer, Beast,
+Zombie Tag, All Star, Prop Hunt, Hide-Out, Touchdown nor the "Other" modes. In the simulator (86 maps, 1526 routes, 2837 jumps): as many
+arrive as without it, and no time is lost.
+
 ### How people move in the room: parachute, jumps in a row (2026-12-25, seen in game)
 
 `movement.inl`, from the room options `parachute` and `autoJump` (Extra Settings > Moving, any mode, off by default). People only,

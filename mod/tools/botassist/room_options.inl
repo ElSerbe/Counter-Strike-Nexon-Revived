@@ -17,6 +17,7 @@
 //    unless the room turns it on
 //  - noTopWeapons: the weapons people and bots can't buy: 1 Unique, Transcendence and Epic, 2 Transcendence and Epic, 3 Epic (weapon_grades.inl)
 //  - playerHealth, playerArmor: Studio maps only (studio_player.inl)
+//  - botHops: the AI players jump as they run, 1 some, 2 many (bunny_hop.inl)
 //  - parachute, autoJump, noFallDamage: how people move, in every mode (movement.inl, studio_player.inl)
 //  - passMates: one's own side is walked through, in every mode with sides (pass_mates.inl)
 //  - moreBlood: wounds and deaths leave more blood, in every mode (gore.inl)
@@ -68,6 +69,7 @@ struct RoomOptions
     bool diceBots = true;
     int events = 0, eventLasts = 30, eventBan = 0;
     bool parachute = false, autoJump = false; // movement.inl
+    int botHops = 0; // bunny_hop.inl
     bool passMates = false; // pass_mates.inl
     bool moreBlood = false; // gore.inl
     int gibs = 0; // gibs.inl
@@ -130,6 +132,7 @@ static void SetRoomOptions(const std::string& json)
             o.playerHealth = (std::max)(100, (std::min)(1000, o.playerHealth));
         o.playerArmor = (std::max)(0, (std::min)(1000, JsonInt(obj, "playerArmor", 0)));
         o.noFallDamage = JsonInt(obj, "noFallDamage", 0) != 0;
+        o.botHops = (std::max)(0, (std::min)(2, JsonInt(obj, "botHops", 0)));
         o.markerSize = JsonInt(obj, "markerSize", 0);
         if (o.markerSize)
             o.markerSize = (std::max)(10, (std::min)(40, o.markerSize));
@@ -174,6 +177,8 @@ static void SetRoomOptions(const std::string& json)
         Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own)", o.playerHealth, o.playerArmor);
     if (o.noFallDamage)
         Log("room options: falls hurt nobody");
+    if (o.botHops)
+        Log("room options: the AI players jump as they run (%s)", o.botHops >= 2 ? "many" : "some");
 }
 
 // the bots' voices for this match: the room's, else botassist.ini's
