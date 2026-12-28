@@ -38,7 +38,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 Any of them can have these too, none needed:
 
 - `"description"`: the text under its name.
-- `"help"` (weapons): what its buttons do, in one line. The chat says it the first time somebody draws it.
+- `"help"` (weapons): what its buttons do, in one line. The chat says it the first time somebody draws it. (The game's chat turns some words into asterisks, "button" and "spike" among them: write "left click", "right click".)
 - `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` and a paint get a picture made from their model, and the rest have the game's picture of the same thing, or of its carrier, with its name.
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
 

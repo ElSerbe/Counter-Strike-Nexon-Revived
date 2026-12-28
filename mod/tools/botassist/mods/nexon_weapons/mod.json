@@ -29,7 +29,7 @@
     {
       "id": "bak47buff",
       "name": "AK47 Blood Lord",
-      "help": "its hits heal you and fill the red bar: the Blood Pact. Full, press R: Crimson Fury for 10 seconds. Right button: scope, with a red beam that costs health.",
+      "help": "every hit heals you and fills the red bar: the Blood Pact. Full, press R: Crimson Fury for 10 seconds. Right click: scope, with a red beam that costs health.",
       "item": 9973,
       "base": 810, "weapon": 307,
       "carrier": "buffak",
@@ -158,7 +158,7 @@
     {
       "id": "m95highelf",
       "name": "Barrett M95 High Elf",
-      "help": "right button: scope. The longer you wait with it, the stronger the shot, up to three stages, and the wind throws back whoever is near where it hits.",
+      "help": "right click: scope. The longer you wait with it, the stronger the shot, up to three stages, and the wind throws back whoever is near where it hits.",
       "item": 9971,
       "base": 825, "weapon": 311,
       "carrier": "buffawp",
@@ -461,7 +461,7 @@
     {
       "id": "k1ascorpion",
       "name": "K1A Deimos",
-      "help": "against zombies, right button: Deimos Claw. It hurts, slows, and stops attacks for 3 seconds. 6 charges, one more every 7 seconds.",
+      "help": "against zombies, right click: Deimos Claw. It hurts, slows, and stops attacks for 3 seconds. 6 charges, one more every 7 seconds.",
       "item": 9970,
       "base": 36, "weapon": 38,
       "carrier": "k1a",
@@ -511,7 +511,7 @@
     {
       "id": "radiant",
       "name": "Eclipse Shifter",
-      "help": "its light comes back by itself. Right button: leap unseen and unhurt, and leave a Luminari behind. R: call three that follow you. Each takes half of the light.",
+      "help": "its light comes back by itself. Right click: leap unseen and unhurt, and leave a Luminari behind. R: call three that follow you. Each takes half of the light.",
       "item": 9902,
       "base": 4, "weapon": 26,
       "carrier": "deagle",
@@ -601,7 +601,7 @@
     {
       "id": "radiantle",
       "name": "Eclipse Shifter LE",
-      "help": "its light comes back by itself. Right button: leap unseen and unhurt, and leave a Luminari behind. R: call three that follow you. Each takes half of the light.",
+      "help": "its light comes back by itself. Right click: leap unseen and unhurt, and leave a Luminari behind. R: call three that follow you. Each takes half of the light.",
       "item": 9928,
       "base": 4, "weapon": 26,
       "carrier": "deagle",
@@ -694,7 +694,7 @@
     {
       "id": "deathcue",
       "name": "Death Cue",
-      "help": "right button: a green grenade that hurts and heals your team. Both buttons together: a barrage of blue ones, while its gauge lasts.",
+      "help": "right click: a green grenade that hurts and heals your team. Both clicks together: a barrage of blue ones, while its gauge lasts.",
       "item": 9924,
       "base": 24, "weapon": 20,
       "carrier": "m249",
@@ -845,7 +845,7 @@
     {
       "id": "roboarm1",
       "name": "Freezeburn Twin Arms T1",
-      "help": "left button: a spike of ice that breaks into three. Right button: fire.",
+      "help": "left click: a shard of ice that breaks into three. Right click: fire.",
       "item": 9899,
       "base": 24, "weapon": 20,
       "carrier": "m249",
@@ -912,7 +912,7 @@
     {
       "id": "roboarm2",
       "name": "Freezeburn Twin Arms T2",
-      "help": "left button: spikes of ice. Right button: fire. Each fills the other's. Both buttons together: a blast around you with the special ammunition.",
+      "help": "left click: shards of ice. Right click: fire. Each fills the other's. Both clicks together: a blast around you with the special ammunition.",
       "item": 9900,
       "base": 24, "weapon": 20,
       "carrier": "m249",
@@ -1087,7 +1087,7 @@
     {
       "id": "roboarm3",
       "name": "Freezeburn Twin Arms T3",
-      "help": "left button: spikes of ice. Right button: fire. Each fills the other's. Both buttons together: a blast around you with the special ammunition.",
+      "help": "left click: shards of ice. Right click: fire. Each fills the other's. Both clicks together: a blast around you with the special ammunition.",
       "item": 9901,
       "base": 24, "weapon": 20,
       "carrier": "m249",
@@ -1268,7 +1268,7 @@
     {
       "id": "blackwater1",
       "name": "Blackwater T1",
-      "help": "left button: an anchor, and a giant one falls where it hits. Right button: the ship's cannons bombard that place.",
+      "help": "left click: an anchor, and a giant one falls where it hits. Right click: the ship's cannons bombard that place.",
       "item": 9986,
       "base": 31, "weapon": 2003,
       "carrier": "hegrenade",
@@ -1351,7 +1351,7 @@
     {
       "id": "blackwater2",
       "name": "Blackwater T2",
-      "help": "left button: an anchor, and a giant one falls where it hits. Right button: the ship's cannons bombard that place. R: the ship charges ahead.",
+      "help": "left click: an anchor, and a giant one falls where it hits. Right click: the ship's cannons bombard that place. R: the ship charges ahead.",
       "item": 9987,
       "base": 31, "weapon": 2003,
       "carrier": "hegrenade",
@@ -1456,7 +1456,7 @@
     {
       "id": "blackwater3",
       "name": "Blackwater T3",
-      "help": "left button: an anchor, and a giant one falls where it hits. Right button: the ship's cannons bombard that place. R: the ship charges ahead.",
+      "help": "left click: an anchor, and a giant one falls where it hits. Right click: the ship's cannons bombard that place. R: the ship charges ahead.",
       "item": 9988,
       "base": 31, "weapon": 2003,
       "carrier": "hegrenade",
@@ -1566,7 +1566,7 @@
     {
       "id": "viperfang1",
       "name": "Viper Fang T1",
-      "help": "left button: quick cuts. Right button: a heavy one at everyone in front.",
+      "help": "left click: quick cuts. Right click: a heavy one at everyone in front.",
       "item": 31040,
       "base": 161, "weapon": 4000,
       "carrier": "knife",
@@ -1614,7 +1614,7 @@
     {
       "id": "viperfang2",
       "name": "Viper Fang T2",
-      "help": "hits fill the green bar, which makes the cuts stronger and wider. Right button: spend it on everyone in front. R: a burst where you aim, when the white bar is lit.",
+      "help": "hits fill the green bar, which makes the cuts stronger and wider. Right click: spend it on everyone in front. R: a burst where you aim, when the white bar is lit.",
       "item": 31041,
       "base": 161, "weapon": 4000,
       "carrier": "knife",
@@ -1689,7 +1689,7 @@
     {
       "id": "viperfang3",
       "name": "Viper Fang T3",
-      "help": "hits fill the green bar, which makes the cuts stronger and wider. Right button: spend it on everyone in front. R: a burst where you aim, when the white bar is lit.",
+      "help": "hits fill the green bar, which makes the cuts stronger and wider. Right click: spend it on everyone in front. R: a burst where you aim, when the white bar is lit.",
       "item": 31042,
       "base": 161, "weapon": 4000,
       "carrier": "knife",
