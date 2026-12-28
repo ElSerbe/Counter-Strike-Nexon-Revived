@@ -1042,5 +1042,15 @@
  "Off": "オフ",
  "Barrel it comes from (1 to 4)": "出てくる銃口（1～4）",
  "GitHub takes no more questions from this connection until {0}.": "この回線からの GitHub への問い合わせは {0} まで受け付けられません。",
- "{0} didn't arrive whole. Try again.": "{0} は最後まで届きませんでした。もう一度お試しください。"
+ "{0} didn't arrive whole. Try again.": "{0} は最後まで届きませんでした。もう一度お試しください。",
+ "Lobby music...": "ロビーの音楽...",
+ "Lobby music": "ロビーの音楽",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "ゲームのロビーで流す自分の曲（MP3）。複数あるときは毎回ランダムに1曲選ばれます。",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "ゲームのロビーのテーマの代わりに流す自分の曲です。複数あるときは毎回ランダムに1曲選ばれます。ボタンでMP3ファイルを追加するか、ここにドロップしてください。",
+ "Add songs...": "曲を追加...",
+ "Remove": "削除",
+ "No songs yet: the lobby has its own theme.": "まだ曲がありません。ロビーでは元のテーマが流れます。",
+ "They're turned off in the Mods window.": "MODウィンドウでオフになっています。",
+ "Another mod has the lobby's theme, and it goes first: {0}": "別のMODにロビーのテーマがあり、そちらが優先されます: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "次にロビーの音楽が始まるときに流れます。曲をダブルクリックすると試聴できます。"
 }

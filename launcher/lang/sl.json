@@ -1046,5 +1046,15 @@
  "Off": "Izklopljeno",
  "Barrel it comes from (1 to 4)": "Cev, iz katere pride (1 do 4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub do {0} ne sprejema več poizvedb s te povezave.",
- "{0} didn't arrive whole. Try again.": "{0} ni prispela cela. Poskusi znova."
+ "{0} didn't arrive whole. Try again.": "{0} ni prispela cela. Poskusi znova.",
+ "Lobby music...": "Glasba v lobiju ...",
+ "Lobby music": "Glasba v lobiju",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "Tvoje skladbe (MP3) za lobi igre. Če jih je več, se vsakič naključno izbere ena.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "Tvoje skladbe za lobi igre namesto njene teme. Če jih je več, se vsakič naključno izbere ena. Datoteke MP3 dodaj z gumbom ali jih spusti sem.",
+ "Add songs...": "Dodaj skladbe ...",
+ "Remove": "Odstrani",
+ "No songs yet: the lobby has its own theme.": "Skladb še ni: v lobiju se predvaja izvirna tema.",
+ "They're turned off in the Mods window.": "V oknu Modi so izklopljene.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "Temo lobija ima drug mod, ki ima prednost: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Slišal jih boš, ko se glasba v lobiju naslednjič začne. Dvoklikni skladbo, da jo poslušaš."
 }

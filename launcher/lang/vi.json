@@ -1043,5 +1043,15 @@
  "Off": "Tắt",
  "Barrel it comes from (1 to 4)": "Nòng phun ra (1 đến 4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub không nhận thêm yêu cầu từ kết nối này cho đến {0}.",
- "{0} didn't arrive whole. Try again.": "{0} tải về chưa đủ. Hãy thử lại."
+ "{0} didn't arrive whole. Try again.": "{0} tải về chưa đủ. Hãy thử lại.",
+ "Lobby music...": "Nhạc sảnh chờ...",
+ "Lobby music": "Nhạc sảnh chờ",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "Các bài hát của bạn (MP3) cho sảnh chờ của game. Nếu có nhiều bài, mỗi lần một bài được chọn ngẫu nhiên.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "Các bài hát của bạn cho sảnh chờ của game, thay cho nhạc nền gốc. Nếu có nhiều bài, mỗi lần một bài được chọn ngẫu nhiên. Thêm tệp MP3 bằng nút hoặc thả vào đây.",
+ "Add songs...": "Thêm bài hát...",
+ "Remove": "Gỡ bỏ",
+ "No songs yet: the lobby has its own theme.": "Chưa có bài hát nào: sảnh chờ dùng nhạc nền gốc.",
+ "They're turned off in the Mods window.": "Chúng đang bị tắt trong cửa sổ Mod.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "Một mod khác có nhạc nền của sảnh chờ và được ưu tiên: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Chúng sẽ phát vào lần tới khi nhạc sảnh chờ bắt đầu. Nhấp đúp vào một bài để nghe."
 }

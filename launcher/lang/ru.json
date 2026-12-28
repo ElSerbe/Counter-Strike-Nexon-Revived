@@ -1045,5 +1045,15 @@
  "Off": "Выкл.",
  "Barrel it comes from (1 to 4)": "Из какого ствола выходит (1–4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub не принимает запросы с этого подключения до {0}.",
- "{0} didn't arrive whole. Try again.": "Файл {0} загрузился не полностью. Попробуйте ещё раз."
+ "{0} didn't arrive whole. Try again.": "Файл {0} загрузился не полностью. Попробуйте ещё раз.",
+ "Lobby music...": "Музыка в лобби...",
+ "Lobby music": "Музыка в лобби",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "Ваши песни (MP3) для лобби игры. Если их несколько, каждый раз выбирается случайная.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "Ваши песни для лобби игры вместо её темы. Если их несколько, каждый раз выбирается случайная. Добавьте файлы MP3 кнопкой или перетащите их сюда.",
+ "Add songs...": "Добавить песни...",
+ "Remove": "Убрать",
+ "No songs yet: the lobby has its own theme.": "Песен пока нет: в лобби звучит его собственная тема.",
+ "They're turned off in the Mods window.": "Они выключены в окне модов.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "Тема лобби есть в другом моде, и он идёт первым: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Они зазвучат, когда музыка лобби начнётся в следующий раз. Дважды щёлкните песню, чтобы послушать её."
 }

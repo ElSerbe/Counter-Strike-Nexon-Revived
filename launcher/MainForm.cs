@@ -337,6 +337,13 @@ namespace CsnzLauncher
 
             more.Heading("Mods");
             more.Add("Mods...", "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.", OpenMods);
+            more.Add("Lobby music...", "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.", () =>
+            {
+                if (!GameLocator.IsGame(settings.GamePath))
+                    return;
+                using (var f = new LobbyMusicForm(settings.GamePath, Log))
+                    f.ShowDialog(this);
+            });
             more.Add(() => "Server plugins (AMX Mod X): " + (settings.PluginsOn ? "on" : "off"),
                      "Plugins like the ones of Counter-Strike 1.6 servers, in the rooms you create. From the next Play.", TogglePlugins);
             more.Add("Open the plugins folder", "Where the plugins (.amxx) go. The list of the ones that run is configs\\plugins.ini, next to it.", () =>

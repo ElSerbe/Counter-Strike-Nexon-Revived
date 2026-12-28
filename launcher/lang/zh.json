@@ -1046,5 +1046,15 @@
  "Off": "关",
  "Barrel it comes from (1 to 4)": "从哪个枪口喷出（1 到 4）",
  "GitHub takes no more questions from this connection until {0}.": "GitHub 在 {0} 之前不再接受来自此网络连接的请求。",
- "{0} didn't arrive whole. Try again.": "{0} 没有完整下载。请重试。"
+ "{0} didn't arrive whole. Try again.": "{0} 没有完整下载。请重试。",
+ "Lobby music...": "大厅音乐...",
+ "Lobby music": "大厅音乐",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "用你自己的歌曲（MP3）作为游戏大厅的音乐。有多首时，每次随机播放一首。",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "用你自己的歌曲代替游戏大厅的主题曲。有多首时，每次随机播放一首。用按钮添加 MP3 文件，或把文件拖到这里。",
+ "Add songs...": "添加歌曲...",
+ "Remove": "移除",
+ "No songs yet: the lobby has its own theme.": "还没有歌曲：大厅播放原来的主题曲。",
+ "They're turned off in the Mods window.": "它们在模组窗口中已关闭。",
+ "Another mod has the lobby's theme, and it goes first: {0}": "另一个模组带有大厅主题曲，会优先播放：{0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "下次大厅音乐开始时就会播放。双击歌曲可以试听。"
 }

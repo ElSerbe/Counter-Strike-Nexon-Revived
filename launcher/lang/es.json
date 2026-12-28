@@ -1041,5 +1041,15 @@
  "Off": "No",
  "Barrel it comes from (1 to 4)": "Cañón por el que sale (1 a 4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub no acepta más consultas desde esta conexión hasta las {0}.",
- "{0} didn't arrive whole. Try again.": "{0} no ha llegado entero. Inténtalo de nuevo."
+ "{0} didn't arrive whole. Try again.": "{0} no ha llegado entero. Inténtalo de nuevo.",
+ "Lobby music...": "Música del lobby...",
+ "Lobby music": "Música del lobby",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "Tus propias canciones (MP3) para el lobby del juego. Si hay varias, suena una al azar cada vez.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "Tus propias canciones para el lobby del juego, en lugar de su tema. Si hay varias, suena una al azar cada vez. Añade archivos MP3 con el botón o suéltalos aquí.",
+ "Add songs...": "Añadir canciones...",
+ "Remove": "Quitar",
+ "No songs yet: the lobby has its own theme.": "Aún no hay canciones: el lobby tiene su propio tema.",
+ "They're turned off in the Mods window.": "Están desactivadas en la ventana de Mods.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "Otro mod tiene el tema del lobby y va primero: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Sonarán la próxima vez que empiece la música del lobby. Haz doble clic en una canción para escucharla."
 }

@@ -1043,5 +1043,15 @@
  "Off": "끔",
  "Barrel it comes from (1 to 4)": "나오는 총구 (1~4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub이 {0}까지 이 연결의 요청을 받지 않습니다.",
- "{0} didn't arrive whole. Try again.": "{0} 파일이 온전히 내려받아지지 않았습니다. 다시 시도하세요."
+ "{0} didn't arrive whole. Try again.": "{0} 파일이 온전히 내려받아지지 않았습니다. 다시 시도하세요.",
+ "Lobby music...": "로비 음악...",
+ "Lobby music": "로비 음악",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "게임 로비에서 재생할 나만의 노래(MP3). 여러 곡이면 매번 무작위로 한 곡이 선택됩니다.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "게임 로비의 테마 대신 재생할 나만의 노래입니다. 여러 곡이면 매번 무작위로 한 곡이 선택됩니다. 버튼으로 MP3 파일을 추가하거나 여기에 끌어다 놓으세요.",
+ "Add songs...": "노래 추가...",
+ "Remove": "제거",
+ "No songs yet: the lobby has its own theme.": "아직 노래가 없습니다. 로비에서는 원래 테마가 재생됩니다.",
+ "They're turned off in the Mods window.": "모드 창에서 꺼져 있습니다.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "다른 모드에 로비 테마가 있어 먼저 재생됩니다: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "다음에 로비 음악이 시작될 때 재생됩니다. 노래를 두 번 클릭하면 들어 볼 수 있습니다."
 }

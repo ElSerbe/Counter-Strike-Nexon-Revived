@@ -353,7 +353,7 @@ namespace CsnzLauncher
             return f;
         }
 
-        static void WriteInfo(string file, string name) =>
+        internal static void WriteInfo(string file, string name) =>
             File.WriteAllText(file, "{\r\n  \"name\": " + MiniJson.Serialize(name) + ",\r\n  \"author\": \"\",\r\n  \"version\": \"1.0\",\r\n  \"description\": \"\",\r\n  \"created\": \"" +
                 DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "\",\r\n  \"tags\": []\r\n}\r\n", new UTF8Encoding(false));
 

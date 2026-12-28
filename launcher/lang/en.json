@@ -1046,5 +1046,15 @@
  "Off": "Off",
  "Barrel it comes from (1 to 4)": "Barrel it comes from (1 to 4)",
  "GitHub takes no more questions from this connection until {0}.": "GitHub takes no more questions from this connection until {0}.",
- "{0} didn't arrive whole. Try again.": "{0} didn't arrive whole. Try again."
+ "{0} didn't arrive whole. Try again.": "{0} didn't arrive whole. Try again.",
+ "Lobby music...": "Lobby music...",
+ "Lobby music": "Lobby music",
+ "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.": "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.",
+ "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.": "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.",
+ "Add songs...": "Add songs...",
+ "Remove": "Remove",
+ "No songs yet: the lobby has its own theme.": "No songs yet: the lobby has its own theme.",
+ "They're turned off in the Mods window.": "They're turned off in the Mods window.",
+ "Another mod has the lobby's theme, and it goes first: {0}": "Another mod has the lobby's theme, and it goes first: {0}",
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "They're heard the next time the lobby's music starts. Double click a song to listen to it."
 }
