@@ -168,6 +168,15 @@ public round_look(id, line[], len)
 {
 	if (g_roundState != R_PLAY && g_roundState != R_READY)
 		return
+	new slot
+	FOR_ALIVE(o) // (all know the detective, and the traitors know each other)
+		if (o != id && slot < 8)
+		{
+			if (g_role[o] == DETECTIVE)
+				mark_player(id, slot++, o, { 90, 160, 255 }, 2, "Detective")
+			else if (g_role[o] == TRAITOR && g_role[id] == TRAITOR && is_user_alive(id))
+				mark_player(id, slot++, o, { 255, 70, 50 }, 2, "Traitor")
+		}
 	new name[32]
 	switch (g_role[id])
 	{

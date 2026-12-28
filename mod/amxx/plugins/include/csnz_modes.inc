@@ -54,6 +54,8 @@ stock stay_dead(id)
 public shop_asked(id)
 {
 	shut_shop(SHUT + id)
+	if (!is_user_bot(id) && !task_exists(SHUT + id)) // (the dead's opens a little later)
+		set_task(0.3, "shut_shop", SHUT + id, "", 0, "a", 5)
 	return PLUGIN_HANDLED
 }
 

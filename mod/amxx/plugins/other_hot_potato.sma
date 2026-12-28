@@ -212,6 +212,7 @@ public round_look(id, line[], len)
 	{
 		new name[32], way[8], Float:at[3], Float:me[3]
 		get_user_name(g_has, name, charsmax(name))
+		mark_player(id, 0, g_has, { 255, 90, 40 }, 2, "The bomb")
 		pev(g_has, pev_origin, at)
 		pev(id, pev_origin, me)
 		way_to(id, at, way, charsmax(way))

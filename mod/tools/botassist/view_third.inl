@@ -11,7 +11,7 @@
 // The shots leave the eyes along the angles of the usercmd. With the camera to one side they'd go beside the crosshair, so CL_CreateMove
 // is hooked: what's in the middle of the screen is looked for from the camera, and the usercmd looks at it from the eyes. The way one
 // walks is turned back as much. Nothing else of the game knows: the mouse turns the same angles as ever.
-static const DWORD VT_SWITCH = 0x02a58f10, VT_CREATE_MOVE = 0x02a9d2e0, VT_CVAR_FLOAT = 0x03a839d8, VT_TRACE_LINE = 0x03a83a88, VT_HIT_ENTITY = 0x02aaff50 /* a pmtrace_t's ent -> the entity's number */;
+static const DWORD VT_SWITCH = 0x02a58f10, VT_CREATE_MOVE = 0x02a9d2e0, VT_CVAR_FLOAT = 0x03a839d8, VT_TRACE_LINE = 0x03a83a88;
 static const float VT_WALL = 6, VT_NEAREST = 120; // kept off the walls; nothing nearer than this is aimed at from the side
 typedef void(__stdcall* VtSwitchFn)(unsigned type, int least, int most, int yaw, int pitch);
 typedef void (*VtMoveFn)(float time, void* cmd, int active);
@@ -42,17 +42,16 @@ static float VtRoom(const float* from, const float* to, float* end)
 {
     float a[3] = { from[0], from[1], from[2] }, b[3] = { to[0], to[1], to[2] };
     const int* t = ((const int* (*)(float*, float*, int, int, int))VcC<void*>(VT_TRACE_LINE))(a, b, 1, 2, -1);
-    int who = t && t[12] > 0 ? ((int (*)(int))(VT_HIT_ENTITY + g_vcClient))(t[12]) : 0;
-    // (nor what can't be seen: maps have blocks nobody sees)
-    unsigned char* e = who > 64 ? ((unsigned char* (*)(int))VcC<void*>(OE_ENTITY))(who) : nullptr;
-    bool unseen = e && *(int*)(e + OE_ENT_MODE) && *(int*)(e + OE_ENT_AMOUNT) < 20;
-    float f = VtTrace(from, to, (who >= 1 && who <= 64) || unseen ? 8 : 1, end);
+    int who = t && *(const float*)(t + 4) < 1 ? t[12] : 0; // (here it's the entity's number)
+    // (nor what can't be seen, and what one is inside of: maps have blocks nobody sees, and walk-through ones)
+    unsigned char* e = who > 0 ? ((unsigned char* (*)(int))VcC<void*>(OE_ENTITY))(who) : nullptr;
+    int mode = e ? *(int*)(e + OE_ENT_MODE) : 0, amount = e ? *(int*)(e + OE_ENT_AMOUNT) : 0;
+    bool through = (who >= 1 && who <= 64) || (who > 0 && t[1]) || (mode && amount < 20);
     static DWORD told = 0;
     static int tells = 0;
-    if (f < 0.3f && tells < 60 && GetTickCount() - told > 300)
-        told = GetTickCount(), tells++, Log("camera: %.2f of the way, hit %d number %d, solid %d %d, first %.2f; %.0f %.0f %.0f -> %.0f %.0f %.0f", f, t ? t[12] : -9, who, t ? t[0] : -9, t ? t[1] : -9,
-                                            t ? *(const float*)(t + 4) : -9, from[0], from[1], from[2], to[0], to[1], to[2]);
-    return f;
+    if (who > 64 && tells < 40 && GetTickCount() - told > 500)
+        told = GetTickCount(), tells++, Log("camera: entity %d in the way (%s, mode %d, amount %d, inside %d)", who, through ? "ignored" : "stops", mode, amount, t[1]);
+    return VtTrace(from, to, through ? 8 : 1, end);
 }
 
 static void VtAxes(const float* angles, float* f, float* r, float* u)
@@ -98,6 +97,13 @@ static void VtView(float* ref)
         g_vtEye[k] = eye[k];
     }
     g_vtAt = GetTickCount() | 1;
+    // so near that one would see the inside of the head: one's own body fades out (the next packet brings it back)
+    float d[3] = { ref[0] - eye[0], ref[1] - eye[1], ref[2] - eye[2] }, away = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+    static bool faded = false;
+    if (away < 44)
+        *(int*)(me + OE_ENT_MODE) = 2, *(int*)(me + OE_ENT_AMOUNT) = (std::max)(0, (std::min)(255, (int)((away - 26) * 14))), faded = true;
+    else if (faded)
+        *(int*)(me + OE_ENT_MODE) = 0, faded = false;
 }
 
 // the angles from the eyes to what's in the middle of the screen

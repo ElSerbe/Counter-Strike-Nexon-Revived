@@ -135,6 +135,18 @@ public round_second(left)
 		round_over(2, "The seekers found everybody!")
 		return
 	}
+	if (left <= 40 && left % 10 == 0) // (the last ones, for a moment: a round isn't left to one good corner)
+	{
+		new slot
+		FOR_ALIVE(o)
+			if (!g_seeker[o] && slot < 8)
+			{
+				for (new id = 1; id <= MaxClients; id++)
+					if (is_user_connected(id) && g_seeker[id])
+						mark_player(id, slot, o, { 255, 200, 60 }, 3, "Heard here")
+				slot++
+			}
+	}
 	if (!count_side(2, true))
 	{
 		round_over(1, "There are no seekers left: those who hid win.")

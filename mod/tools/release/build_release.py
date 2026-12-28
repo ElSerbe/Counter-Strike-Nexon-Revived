@@ -99,6 +99,26 @@ def sign(files):
     print(f"signed {len(files)} files")
 
 
+def data_reads():
+    """Every table that goes in the package can be read as the launcher and the server read it: one comment in the wrong place
+    in 2.4.1 stopped the extraction of the game's pictures on the players' PCs."""
+    sys.path.insert(0, str(ROOT / "mod/tools"))
+    from export_shop_assets import read_json
+    files = subprocess.run(["git", "ls-files", "mod/server/CSNZ_Server/bin/Data/*.json", "mod/tools/botassist/mods/*.json", "launcher/lang/*.json"],
+                           cwd=ROOT, capture_output=True, text=True, check=True).stdout.splitlines()
+    bad = []
+    for name in files:
+        if "/scenariotx_" in name: # (Nexon's own, which only the game reads)
+            continue
+        try:
+            read_json((ROOT / name).read_text(encoding="utf-8-sig"))
+        except ValueError as e:
+            bad.append(f"{name}: {e}")
+    if bad:
+        sys.exit("These tables can't be read:\n  " + "\n  ".join(bad))
+    print(f"{len(files)} tables read")
+
+
 def up_to_date():
     """the lists made from everything else: made again, and committed if they changed (the zip takes them from HEAD)"""
     texts = ROOT / "otro" / "gaz-gold" / "repo" / "Resource" / "cso_na_en.txt" # (the game's own, Nexon's: only where a release is made)
@@ -113,6 +133,7 @@ def up_to_date():
 
 
 def main():
+    data_reads()
     up_to_date()
     version = (MOD / "VERSION").read_text().strip()
     DIST.mkdir(exist_ok=True)
