@@ -81,7 +81,7 @@ public spawned(id)
 		set_task(0.3, "arm_bot", id)
 		return
 	}
-	rules(id, "Climb", g_buttons ? "Press the button of the clock at the start, and the one at the end." : "The clock starts when you move. Get to the end!")
+	rules(id, "Climb", g_buttons ? "Press the switch of the clock at the start, and the one at the end." : "The clock starts when you move. Get to the end!")
 	set_task(0.3, "arm", id)
 }
 

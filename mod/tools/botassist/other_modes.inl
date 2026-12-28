@@ -114,6 +114,7 @@ static std::string OmJson(const std::string& s)
 
 static void OmTakeMaps(const std::string& reply); // other_maps.inl
 static void OmShowMaps(int mode, int which);
+static bool OmNoMaps(const std::string& id);
 
 // the list, and what was clicked if anything was
 static bool OmTell(const std::string* pick)
@@ -201,8 +202,15 @@ static void OmAddTiles(unsigned char* dlg, int x, int y)
     if (!OmAddTile(dlg, x, y, OTHER_TILE, 102, look, "Other", "More modes, made with plugins"))
         return;
     OmAddTile(dlg, x, y, OTHER_BACK, look, look, "< Back", "The game's modes");
+    std::string without;
     for (size_t i = 0; i < g_otherModes.size(); i++)
-        OmAddTile(dlg, x, y, OTHER_FIRST + (int)i, g_otherModes[i].picture, g_otherModes[i].mode, g_otherModes[i].name, g_otherModes[i].help);
+        if (OmNoMaps(g_otherModes[i].id))
+            without += (without.empty() ? "" : ", ") + g_otherModes[i].name;
+        else
+            OmAddTile(dlg, x, y, OTHER_FIRST + (int)i, g_otherModes[i].picture, g_otherModes[i].mode, g_otherModes[i].name, g_otherModes[i].help);
+    static std::string told;
+    if (without != told)
+        Log("Other modes: no maps here for %s: not in the window (the launcher downloads the community's maps)", (told = without).empty() ? "none" : without.c_str());
 }
 
 static void ModeTurnPage(int view);
@@ -283,6 +291,35 @@ static void __fastcall HookedOmLastPlayer(void* rules, void*)
 {
     if (!g_omPlaying || (!g_omOneSided && g_omSides.empty()))
         g_omLastPlayer(rules, nullptr);
+}
+
+// Half way to the limit of points Team Deathmatch changes everybody's side and swaps the two scores (0x1081b170, a state each frame: -1
+// waiting for it). It asks the room for the limit, not the field that a mode of rounds takes away (match_rounds of csnz_modes.inc:
+// a million), so after the third of seven rounds of Deathrun seven people had the traps and one had to run. The modes with points
+// count on it (other_domination.sma).
+typedef void(__fastcall* OmHalfWayFn)(void* half, void*);
+static OmHalfWayFn g_omHalfWay;
+static void __fastcall HookedOmHalfWay(void* half, void*)
+{
+    auto match = *(unsigned char**)(MP_CSO_RULES + g_mpDelta);
+    if (*(int*)((unsigned char*)half + 4) == -1 && g_omPlaying && match && *(int*)(match + 0x4fc) >= 1000000)
+        return;
+    g_omHalfWay(half, nullptr);
+}
+
+static void OmHookHalfWay()
+{
+    unsigned char* half = (unsigned char*)(0x1081b170 + g_mpDelta);
+    if (g_omHalfWay)
+        return;
+    if (Readable(half, 16) && !memcmp(half, "\x55\x8b\xec\x51\x53\x8b\xd9\x56\x57", 9))
+        g_omHalfWay = (OmHalfWayFn)DetourCdecl(half, 9, (void*)HookedOmHalfWay);
+    static bool told;
+    if (!g_omHalfWay && !told)
+    {
+        told = true;
+        Log("Other modes: the change of sides half way isn't where it was: the modes of rounds have it too");
+    }
 }
 
 static bool OmHookOneSide()
@@ -367,6 +404,7 @@ static void OmFrame()
     if (own && !g_omWeapons)
         Log("Other modes: the plugin gives the weapons, the AI players don't buy");
     g_omWeapons = own;
+    OmHookHalfWay();
     OmOneSide();
     OmBegun();
 }

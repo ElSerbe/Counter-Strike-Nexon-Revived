@@ -3417,7 +3417,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
             {
                 int t = ShResourceType(object);
                 ShSay(bot, b, SAY_GATHER, 60.0f, t == 0 ? "Going to get wood (%d carried)." : t == 1 ? "Going to get iron (%d carried)." :
-                      "Breaking scrap for money (%d$).", t == 0 ? carried[0] : t == 1 ? carried[1] : money);
+                      "Turning metal into money (%d$).", t == 0 ? carried[0] : t == 1 ? carried[1] : money);
             }
             break;
         case SH_REPAIR:
@@ -3453,7 +3453,7 @@ static void ShDecide(unsigned char* rules, void* bot, BotState& st, ShBot& b, V3
                 ShSay(bot, b, SAY_DEFEND, 120.0f, "Holding the shelter tonight.");
             break;
         case SH_REST:
-            ShSay(bot, b, SAY_REST, 90.0f, "Resting in the shelter for a moment.");
+            ShSay(bot, b, SAY_REST, 90.0f, "Resting in the shelter for a bit.");
             break;
         case SH_HEAL:
             if (object == ShShelterEntity(rules, ShShelterOf(bot)))

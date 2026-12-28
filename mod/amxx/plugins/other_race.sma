@@ -158,7 +158,7 @@ public watch()
 				if (match_decided(g_race))
 					tell(0, 255, 220, 80, 0.24, 6.0, "That was the last race!")
 				else
-					tell(0, 255, 220, 80, 0.24, 6.0, "The race is over. Next one in a moment!")
+					tell(0, 255, 220, 80, 0.24, 6.0, "The race is over. The next one starts soon!")
 			}
 		}
 		case DONE:

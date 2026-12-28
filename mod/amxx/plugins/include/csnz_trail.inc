@@ -30,6 +30,11 @@ new Float:g_walk[33], Float:g_walkPace[33], Float:g_walkRest[33], Float:g_walkAt
 
 #if defined TRAIL_ON_FOOT
 new bool:g_trailOn[33], bool:g_foot[33], Float:g_footAt[33], Float:g_footJump[33], g_footTries[33]
+new Float:g_footLand[33][2], Float:g_footFrom[33], bool:g_footOver[33] // where that jump is to come down, from what height
+new g_footHole[33], Float:g_footLook[33], Float:g_footWait[33] // what the floor ahead asks for: 0 nothing, 1 a jump now, 2 to wait
+const Float:TRAIL_REACH = 155.0 // how wide a hole somebody running jumps over
+new g_footGate[33], bool:g_footNear[33] // the shut door they wait for, and whether they are too close to it
+const Float:TRAIL_WAITS = 9.0   // seconds they wait for a floor that has gone
 #endif
 
 stock trail_begin()
@@ -294,6 +299,8 @@ stock foot_start(id)
 	g_walk[id] = 0.0
 	g_footAt[id] = get_gametime()
 	g_footTries[id] = 0
+	g_footHole[id] = 0
+	g_footWait[id] = 0.0
 }
 
 stock Float:flat_from(const s[STEP], const Float:at[3])
@@ -325,9 +332,114 @@ stock foot_nearest(const Float:at[3], from)
 	return best
 }
 
+// Is the floor still there? A trap opens it under whoever is first, and for the ones behind there's a hole now where the person who
+// taught the way had walked: a narrow one is jumped from its edge, and before a wide one they wait until it's back.
+foot_look(id, const Float:at[3], from)
+{
+	if (from + 1 >= g_way_len)
+		return 0
+	new s[STEP], Float:a[3], Float:last[2], Float:gone, Float:first = -1.0
+	last[0] = at[0], last[1] = at[1]
+	ArrayGetArray(g_way_known, from + 1, s)
+	new Float:x = Float:s[S_X] - at[0], Float:y = Float:s[S_Y] - at[1]
+	if (foot_gate(id, at, x, y))
+		return 3
+	for (new j = max(1, from - 2); j < g_way_len; j++)
+	{
+		ArrayGetArray(g_way_known, j, s)
+		if (j <= from && (Float:s[S_X] - at[0]) * x + (Float:s[S_Y] - at[1]) * y <= 0.0)
+			continue // (behind already)
+		if ((s[S_HOW] & 4) || foot_taken(j - 1))
+			break
+		new Float:dx = Float:s[S_X] - last[0], Float:dy = Float:s[S_Y] - last[1], Float:long = floatsqroot(dx * dx + dy * dy)
+		if (long < 1.0)
+			continue
+		new parts = max(1, floatround(long / 10.0, floatround_ceil))
+		for (new k = 1; k <= parts; k++)
+		{
+			a[0] = last[0] + dx * k / parts
+			a[1] = last[1] + dy * k / parts
+			a[2] = Float:s[S_Z]
+			gone += long / parts
+			if (gone > (first < 0.0 ? 90.0 : first + TRAIL_REACH + 12.0))
+				return first >= 0.0 ? 2 : 0
+			new bool:floor = foot_floor(id, a, (s[S_HOW] & 1) != 0)
+			if (!floor && first < 0.0)
+			{
+				first = gone
+				a[0] -= dx / parts * 0.5
+				a[1] -= dy / parts * 0.5
+				if (!foot_floor(id, a, (s[S_HOW] & 1) != 0))
+					first -= long / parts * 0.5
+			}
+			else if (floor && first >= 0.0)
+			{
+				g_footLand[id][0] = a[0] + dx / long * 18.0
+				g_footLand[id][1] = a[1] + dy / long * 18.0
+				return first < 12.0 ? 1 : 0
+			}
+		}
+		last[0] = Float:s[S_X], last[1] = Float:s[S_Y]
+	}
+	return 0
+}
+
+// A door shut across the way: they stop a step before it. (Pushed against it they'd touch it as it moves, and it goes back each time)
+bool:foot_gate(id, const Float:at[3], Float:x, Float:y)
+{
+	new Float:long = floatsqroot(x * x + y * y), Float:a[3], Float:b[3], Float:part, kind[24], tr
+	if (long < 1.0)
+		return false
+	a[0] = at[0], a[1] = at[1], a[2] = at[2] + 2.0
+	b[0] = at[0] + x / long * 64.0, b[1] = at[1] + y / long * 64.0, b[2] = a[2]
+	tr = create_tr2()
+	engfunc(EngFunc_TraceHull, a, b, IGNORE_MONSTERS, HULL_HUMAN, id, tr)
+	new what = get_tr2(tr, TR_pHit)
+	get_tr2(tr, TR_flFraction, part)
+	free_tr2(tr)
+	if (part >= 1.0 || what <= MaxClients || !pev_valid(what))
+		return false
+	pev(what, pev_classname, kind, charsmax(kind))
+	if (!equal(kind, "func_door", 9))
+		return false
+	g_footGate[id] = what
+	g_footNear[id] = part * 64.0 < 24.0
+	return true
+}
+
+stock bool:foot_floor(id, const Float:at[3], bool:low = false)
+{
+	new Float:a[3], Float:b[3], Float:part, tr = create_tr2()
+	a[0] = b[0] = at[0]
+	a[1] = b[1] = at[1]
+	a[2] = at[2] + 1.0
+	b[2] = at[2] - 79.0 // (a jump is 45 over its floor)
+	engfunc(EngFunc_TraceHull, a, b, IGNORE_MONSTERS, low ? HULL_HEAD : HULL_HUMAN, id, tr)
+	get_tr2(tr, TR_flFraction, part)
+	new bool:floor = part < 1.0 || get_tr2(tr, TR_StartSolid)
+	free_tr2(tr)
+	return floor
+}
+
+// Over a hole, on the way to a landing: would they fly past it, to where there's no floor either?
+bool:foot_long(id, const Float:at[3], const Float:fly[3])
+{
+	new Float:x = g_footLand[id][0] - at[0], Float:y = g_footLand[id][1] - at[1], Float:fast = floatsqroot(fly[0] * fly[0] + fly[1] * fly[1])
+	if (fast < 60.0)
+		return false
+	new Float:high = floatmax(0.0, at[2] - g_footFrom[id]), Float:left = (fly[2] + floatsqroot(floatmax(0.0, fly[2] * fly[2] + 1600.0 * high))) / 800.0
+	new Float:ahead = (x * fly[0] + y * fly[1]) / fast
+	if (fast * left < ahead + 18.0)
+		return false
+	new Float:there[3]
+	there[0] = at[0] + fly[0] * left
+	there[1] = at[1] + fly[1] * left
+	there[2] = g_footFrom[id]
+	return !foot_floor(id, there)
+}
+
 public trail_command(id, uc)
 {
-	{ static bool:was[33]; if (was[id] != g_foot[id]) { was[id] = g_foot[id]; server_print("DBG %d foot %d walk %.0f tries %d", id, g_foot[id], g_walk[id], g_footTries[id]); } }
 	if (!g_foot[id] || !is_user_alive(id) || !is_user_bot(id))
 		return FMRES_IGNORED
 	new Float:now = get_gametime(), Float:at[3], s[STEP], b[STEP], i = floatround(g_walk[id]), best = i, bool:ground = (pev(id, pev_flags) & FL_ONGROUND) != 0
@@ -400,21 +512,70 @@ public trail_command(id, uc)
 		past = long > 4.0 ? ((at[0] - Float:s[S_X]) * x + (at[1] - Float:s[S_Y]) * y) / long : -flat_from(s, at) + 24.0
 		leap = past > -12.0 && past < 60.0 && flat_from(s, at) < 70.0
 	}
+	if (!ground)
+		g_footHole[id] = 0
+	else if (now >= g_footLook[id] || g_footLook[id] > now + 1.0)
+	{
+		if (now >= g_footJump[id])
+			g_footOver[id] = false
+		g_footLook[id] = now + 0.03
+		g_footHole[id] = foot_look(id, at, best)
+		if (g_footHole[id] < 2)
+			g_footWait[id] = 0.0
+		else if (!g_footWait[id])
+			g_footWait[id] = now
+	}
+	new bool:gate = g_footHole[id] == 3, bool:waits = gate || (g_footHole[id] == 2 && now < g_footWait[id] + TRAIL_WAITS)
+#if defined TRAIL_GATES
+	if (gate && now > g_footWait[id] + 15.0)
+	{
+		g_footWait[id] = now
+		foot_shut(g_footGate[id])
+	}
+#endif
+	if (waits)
+		g_footAt[id] = now
+	leap = leap || g_footHole[id] == 1
 	ArrayGetArray(g_way_known, best, s)
-	new buttons = IN_FORWARD
+	new buttons = waits ? (gate && g_footNear[id] ? IN_BACK : 0) : IN_FORWARD
 	if ((s[S_HOW] & 1) || (!ground && up))
 		buttons |= IN_DUCK
-	if (ground && now >= g_footJump[id] && (leap || g_footTries[id]))
+	if (ground && !waits && now >= g_footJump[id] && (leap || g_footTries[id]))
 	{
 		buttons |= IN_JUMP
 		g_footJump[id] = now + 0.25
+		g_footOver[id] = g_footHole[id] == 1
+		g_footFrom[id] = at[2]
 	}
 	view[1] = floatatan2(to[1] - at[1], to[0] - at[0], degrees)
+	// In the air running ahead does nothing for somebody at full speed: they'd go on the way they jumped, past a landing that is to
+	// a side. The person turned there, by moving to that side and looking along the flight, and so do they.
+	new Float:fly[3], Float:side = 0.0, bool:brake
+	pev(id, pev_velocity, fly)
+	if (!ground && !(s[S_HOW] & 4) && fly[0] * fly[0] + fly[1] * fly[1] > 120.0 * 120.0)
+	{
+		new Float:along = floatatan2(fly[1], fly[0], degrees), Float:off = view[1] - along
+		while (off > 180.0) off -= 360.0
+		while (off < -180.0) off += 360.0
+		if (floatabs(off) > 3.0)
+		{
+			view[1] = along
+			side = off > 0.0 ? -400.0 : 400.0
+			buttons = (buttons & ~IN_FORWARD) | (off > 0.0 ? IN_MOVELEFT : IN_MOVERIGHT)
+		}
+		if (g_footOver[id] && foot_long(id, at, fly))
+		{
+			brake = true
+			view[1] = along
+			side = 0.0
+			buttons = (buttons & ~(IN_FORWARD | IN_MOVELEFT | IN_MOVERIGHT)) | IN_BACK
+		}
+	}
 	view[0] = (s[S_HOW] & 4) ? (to[2] >= at[2] ? -60.0 : 60.0) : 0.0
 	set_uc(uc, UC_ViewAngles, view)
 	set_uc(uc, UC_Buttons, buttons)
-	set_uc(uc, UC_ForwardMove, flat_from(s, at) < 1.0 && s[S_HOW] & 4 ? 200.0 : 400.0)
-	set_uc(uc, UC_SideMove, 0.0)
+	set_uc(uc, UC_ForwardMove, brake ? -70.0 : gate && g_footNear[id] ? -150.0 : side != 0.0 || waits ? 0.0 : flat_from(s, at) < 1.0 && s[S_HOW] & 4 ? 200.0 : 400.0)
+	set_uc(uc, UC_SideMove, side)
 	set_uc(uc, UC_UpMove, 0.0)
 	set_uc(uc, UC_Impulse, 0)
 	set_pev(id, pev_v_angle, view)

@@ -6,6 +6,7 @@
 // Counter-Strike Nexon: Revived, GPL 3 or later.
 #define OWN_END
 #define TRAIL_ON_FOOT
+#define TRAIL_GATES
 #include <csnz_modes>
 #include <csnz_rounds>
 
@@ -62,6 +63,26 @@ public got_even(id, who)
 
 public foot_lost(id, bool:end)
 	g_there[id] = end && !g_way_whole
+
+// A door has been shut for long with runners before it, and only whoever has the traps could open it: it opens, or nobody would get any farther
+public foot_shut(door)
+{
+	static Float:last
+	new name[64], what = -1, Float:now = get_gametime()
+	pev(door, pev_targetname, name, charsmax(name))
+	if (!name[0] || (last <= now && now < last + 10.0))
+		return
+	last = now
+	while ((what = engfunc(EngFunc_FindEntityByString, what, "targetname", name)) > 0)
+		ExecuteHamB(Ham_Use, what, door, door, 3, 0.0)
+	for (new i = 0; i < g_traps; i++) // (and an AI player with the traps doesn't shut it at once)
+	{
+		new target[64]
+		pev(g_trap[i], pev_target, target, charsmax(target))
+		if (equal(target, name))
+			g_ready[i] = now + 15.0
+	}
+}
 
 // ---- the traps: a button each, and what it moves
 
@@ -144,7 +165,7 @@ public round_arm(id)
 		keep_weapons(id, RUNNER, sizeof RUNNER)
 		cs_set_user_bpammo(id, CSW_USP, 24)
 		engclient_cmd(id, "weapon_knife")
-		rules(id, "Deathrun", "Run to the end through the traps. One Terrorist has the buttons. Hold jump to keep jumping.")
+		rules(id, "Deathrun", "Run to the end through the traps. One Terrorist sets them off. Hold jump to keep jumping.")
 	}
 	cs_set_user_armor(id, 0, CS_ARMOR_NONE)
 	if (g_roundState == R_READY)
@@ -177,6 +198,21 @@ public run_fast(id)
 public hurt(id, by, who)
 	return g_roundState != R_PLAY || (1 <= who <= MaxClients && who != id && get_user_team(who) == get_user_team(id)) ? HAM_SUPERCEDE : HAM_IGNORED
 
+// Only AI players are left, at the end of all they know of the map, for a while: there's nothing else to see until the time is over
+bool:all_through()
+{
+	static since
+	new bool:all = true
+	FOR_ALIVE(id)
+		if (get_user_team(id) == 2 && !g_there[id])
+			all = false
+	since = all ? since + 1 : 0
+	if (since < 6)
+		return false
+	since = 0
+	return true
+}
+
 public round_second(left)
 {
 	new runners = count_side(2, true), masters = count_side(1, true)
@@ -184,6 +220,8 @@ public round_second(left)
 		round_over(2, "The runners win: the traps have nobody left!")
 	else if (!runners)
 		round_over(1, "The traps win: nobody got through.")
+	else if (all_through())
+		round_over(2, "The runners win: they got through!")
 	send_bots()
 }
 
@@ -284,7 +322,7 @@ public press()
 	}
 	if (!g_noticed)
 	{
-		g_noticed = get_gametime() + random_float(0.15, 0.7)
+		g_noticed = get_gametime() + (random(5) < 3 ? random_float(0.15, 0.7) : random_float(1.2, 2.6)) // (now and then they're looking somewhere else)
 		return
 	}
 	new Float:me[3], Float:away

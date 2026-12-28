@@ -52,7 +52,7 @@ public round_roles()
 
 public round_arm(id)
 {
-	rules(id, "Death Race", "Break the boxes in your way and be the first to press the button at the end.")
+	rules(id, "Death Race", "Break the boxes in your way and be the first to press the switch at the end.")
 	keep_weapons(id, ONES, sizeof ONES)
 	cs_set_user_armor(id, 0, CS_ARMOR_NONE)
 	set_user_gravity(id, 1.0)

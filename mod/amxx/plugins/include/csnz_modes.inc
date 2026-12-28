@@ -344,7 +344,8 @@ stock score_limit()
 
 // ---- a match of rounds, over a mode of the game that counts points: how many is in that same limit of the room, whose list for these
 // modes is another one (the last field of their line in modes.txt). It's taken away from the game: it would end the match by its own
-// count, and half way there it changes everybody's side in the middle of a round.
+// count, and half way there it changes everybody's side in the middle of a round (botassist
+// keeps that from happening while this limit is away: other_modes.inl, HookedOmHalfWay).
 // match_rounds(<how many without a number of the room>, <the most its list has>, <true: rounds played; false: rounds won by a side>)
 // every second or so, and match_decided(<how many there are>) after each round: true if that was the last one.
 const LIMIT_AWAY = 1000000
@@ -353,6 +354,7 @@ new g_matchRounds, bool:g_matchPlayed, bool:g_matchOver
 stock match_rounds(usual, most, bool:played)
 {
 	new now = score_limit()
+	show_team_scores() // (everybody coming back for a round leaves 00 - 00 on the screens)
 	if (now == LIMIT_AWAY && g_matchRounds)
 		return
 	if (!g_matchRounds)
@@ -395,6 +397,19 @@ stock set_team_scores(t, ct)
 	set_gamerules_int("CHalfLifeMultiplay", "m_iNumTerroristWins", t)
 	set_gamerules_int("CHalfLifeMultiplay", "m_iNumCTWins", ct)
 	for (new id = 1; id <= MaxClients; id++) // (the message is about a player, and carries the sides' scores)
+		if (is_user_connected(id) && 1 <= get_user_team(id) <= 2)
+		{
+			send_score(id)
+			return
+		}
+}
+
+// the same numbers once more
+stock show_team_scores()
+{
+	if (!team_score(1) && !team_score(2))
+		return
+	for (new id = 1; id <= MaxClients; id++)
 		if (is_user_connected(id) && 1 <= get_user_team(id) <= 2)
 		{
 			send_score(id)

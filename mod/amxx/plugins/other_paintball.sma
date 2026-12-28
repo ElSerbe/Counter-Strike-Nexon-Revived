@@ -38,7 +38,7 @@ public spawned(id)
 {
 	g_clip[id] = 0
 	if (is_user_alive(id))
-		rules(id, "Paintball", "The balls of paint take a moment to arrive: aim ahead of them, and move. Two hits and out.")
+		rules(id, "Paintball", "The paint takes a while to arrive: aim ahead of them, and move. Two hits and out.")
 }
 
 public watch()

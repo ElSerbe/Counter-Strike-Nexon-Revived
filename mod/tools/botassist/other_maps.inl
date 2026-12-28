@@ -42,6 +42,14 @@ static void OmTakeMaps(const std::string& reply)
     }
 }
 
+// The mode's maps aren't here (the community's haven't been downloaded): over the game's own maps there'd be nothing to play
+static bool OmNoMaps(const std::string& id)
+{
+    std::lock_guard<std::mutex> lock(g_omMapsLock);
+    auto it = g_omMaps.find(id);
+    return it != g_omMaps.end() && it->second.empty();
+}
+
 // 1: a map of the mode, 0: not, -1: whatever the game says
 static int OmMapFits(int column, void* table, int row)
 {
