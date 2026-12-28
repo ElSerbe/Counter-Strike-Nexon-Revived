@@ -291,7 +291,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "LANプレイで自動的に見つからないPCのアドレス（別のサブネットやVPN）。",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "ネットワーク上の他のPCがLANプレイでこのPCに接続できるようにします。管理者権限を求められます。",
  "Takes those firewall rules out again.": "そのファイアウォールのルールを取り除きます。",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "あなたのプレイ（あなただけで、他のプレイヤーは記録しません）を記録してボットの学習に使います。共有する前に確認されます。",
  "The folder with your recordings.": "録画データのフォルダー。",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "ランチャーがゲームのファイルから流す音楽。上のスピーカーは一時的に止めるだけです。",
  "Asks GitHub for a new version when the launcher starts and every hour.": "ランチャーの起動時と1時間ごとにGitHubで新しいバージョンを確認します。",
@@ -1052,5 +1051,11 @@
  "No songs yet: the lobby has its own theme.": "まだ曲がありません。ロビーでは元のテーマが流れます。",
  "They're turned off in the Mods window.": "MODウィンドウでオフになっています。",
  "Another mod has the lobby's theme, and it goes first: {0}": "別のMODにロビーのテーマがあり、そちらが優先されます: {0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "次にロビーの音楽が始まるときに流れます。曲をダブルクリックすると試聴できます。"
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "次にロビーの音楽が始まるときに流れます。曲をダブルクリックすると試聴できます。",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "ボットが学べるように、あなたのプレイを記録します。共有する前に必ず確認します。",
+ "Record the people in my rooms too:": "自分の部屋の参加者も記録する:",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "あなたがホストする試合では、ほかの人のプレイも名前なしで記録します。共有するのはあなただけで済みます。試合中に知らされ、断ることもできます。",
+ "Record them too": "記録する",
+ "Only me": "自分だけ",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "自分の部屋の参加者も記録する\n\nあなたが試合をホストするとき、ほかの人のプレイ（どこへ行き、どこを狙い、いつ撃つか）も、あなたと同じ内容で記録できます。1人の記録から部屋全体の動きをボットが学べて、共有するのはホストだけで済みます。\n\n名前、チャット、アカウント、IPは記録しません。「player2」「player3」…と表されます。記録が始まる20秒前に試合のチャットで全員に知らされ、/norecord と入力すれば対象から外れ、それまでのその人のプレイの記録は削除されます。\n\n「その他」メニューでいつでも変更できます。\n\nほかの人も記録しますか？"
 }

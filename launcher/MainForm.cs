@@ -311,8 +311,11 @@ namespace CsnzLauncher
             more.Heading("Bots and play data");
             // play data: the player's play recorded to improve the bots, with consent asked once (PlayData.cs)
             more.Add(() => "Share my play data to improve the bots: " + (settings.PlayDataOn ? "on" : "off"),
-                     "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.",
+                     "Records how you play so the bots can learn from it. You're asked before anything is shared.",
                      () => SetPlayData(!settings.PlayDataOn));
+            more.Add(() => "Record the people in my rooms too: " + (settings.PlayDataOthers ? "on" : "off"),
+                     "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.",
+                     () => SetPlayDataOthers(!settings.PlayDataOthers));
             more.Add("Open the play data folder", "The folder with your recordings.", () =>
             {
                 var dir = PlayData.Folder(Game());
@@ -1339,10 +1342,37 @@ namespace CsnzLauncher
                 }
                 settings.PlayDataConsent = true;
             }
+            if (on)
+                AskPlayDataOthers();
             settings.PlayDataOn = on;
             settings.Save();
             Log(on ? "Play data: on from the next Play. After each session you're asked whether to share it." :
                      "Play data: off from the next Play. Recordings already made stay in the play data folder (More).");
+        }
+
+        // whether the other people of the rooms hosted here are recorded too: asked once, before the next Play to who agreed long ago
+        void AskPlayDataOthers()
+        {
+            if (settings.PlayDataOthersAsked)
+                return;
+            settings.PlayDataOthers = DarkBox.Show(this, PlayData.OthersText, "Share my play data", MessageBoxButtons.YesNo, MessageBoxIcon.Question,
+                new[] { "Record them too", "Only me" }) == DialogResult.Yes;
+            settings.PlayDataOthersAsked = true;
+            settings.Save();
+        }
+
+        void SetPlayDataOthers(bool on)
+        {
+            if (on)
+            {
+                settings.PlayDataOthersAsked = false;
+                AskPlayDataOthers();
+            }
+            else
+                settings.PlayDataOthers = false;
+            settings.Save();
+            Log(settings.PlayDataOthers ? "Play data: the people in the rooms you host are recorded too, from the next Play. They're told in the match." :
+                                          "Play data: only your own play is recorded, from the next Play.");
         }
 
         void SetAutoUpdates(bool on)
@@ -1765,6 +1795,8 @@ namespace CsnzLauncher
                 bool ownGame = !(online && steamOpen) || SteamApi.AccountHasGame(game, Log);
                 SteamApi.ForPlayMode(game, online && steamOpen && ownGame, Log, ownGame);
                 Display.Write(game, settings, Log);        // field of view and frame rate for botassist
+                if (settings.PlayDataOn && settings.PlayDataConsent)
+                    AskPlayDataOthers();                   // (once)
                 PlayData.Write(game, settings, Log);       // the player's play recorded only when he agreed
                 Display.DpiAware(game, Log);               // Windows display scaling over 100% doesn't zoom the game in
                 if (verbose)

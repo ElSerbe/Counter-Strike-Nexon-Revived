@@ -1,7 +1,7 @@
 // play_weapons: the weapons part of the play data (play_record.inl's file, only while it records: the player agreed)
 // The user, 2026-12-18: "save the weapon they have, the damage it does per shot and to the enemies, and the enemies' too, to
 // balance the weapons of the zombie modes and the rest well". The player on this PC, the bots and the modes' monsters; the
-// other people in an online room never agreed: neither what they do nor what is done to them is written.
+// other people in an online room only when they're recorded too (PrShown): neither what they do nor what is done to them is written.
 // Rows, in the same .jsonl (file version 3):
 //   {"k":"l",...}  who carries what, on every change: slots, each [slot, class, item id] (1 primary, 2 pistol, 3 melee, 4 grenade)
 //   {"k":"w",...}  a weapon's use in the last PW_FLUSH seconds: held and fire (seconds in hand, seconds with the trigger held),
@@ -99,8 +99,8 @@ static void PwOnDamage(void* victimPev, void* inflictor, void* attacker, float r
     int vf = F<int>(Vars(ved), EV_FLAGS), af = F<int>(Vars(aed), EV_FLAGS);
     if (!(vf & (FL_CLIENT | FL_MONSTER)) || !(af & (FL_CLIENT | FL_MONSTER)))
         return;
-    if ((PrPerson(ved) && !PrIsMe(ved)) || (PrPerson(aed) && !PrIsMe(aed)))
-        return; // (another person: never recorded)
+    if (!PrShown(ved) || !PrShown(aed))
+        return; // (another person who isn't recorded)
     float after = (std::max)(0.0f, F<float>(Vars(ved), EV_HEALTH)), lost = (std::max)(0.0f, before - after);
     bool vclient = (vf & FL_CLIENT) != 0, aclient = (af & FL_CLIENT) != 0;
     if (lost <= 0 && vclient && aclient && TeamOf(ved) == TeamOf(aed))
@@ -167,7 +167,7 @@ static void PwFrame(float now, const std::vector<void*>& players)
         for (void* e : players)
         {
             int idx = g_IndexOfEdict ? g_IndexOfEdict(e) : 0;
-            if (idx < 1 || idx > 64 || !Alive(e) || (PrPerson(e) && !PrIsMe(e)))
+            if (idx < 1 || idx > 64 || !Alive(e) || !PrShown(e))
                 continue;
             unsigned char* p = (unsigned char*)PrivateOf(e);
             if (!p || !Readable(p + PLAYER_ITEMS, PLAYER_ACTIVE_ITEM + 16 - PLAYER_ITEMS))

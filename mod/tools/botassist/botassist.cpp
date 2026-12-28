@@ -3569,6 +3569,7 @@ static bool HdOwns(void* bot); // modes/hidden.inl
 static void HiddenWatch();     // modes/hidden.inl
 static void PhFrame();         // modes/prop_hunt.inl
 static void PlayRecFrame();    // play_record.inl
+static bool PrSaid(void* player, const char* line, const std::string& word); // ..."/norecord"
 static bool CoopMode();
 
 // the room AI player this bot plays (assigned when its team is known), or null
@@ -10524,7 +10525,7 @@ static bool OnPlayerCommand(void* player)
             t.erase(0, 1);
         while (!t.empty() && (t.back() == ' ' || t.back() == '"'))
             t.pop_back();
-        if (DcSaid(player, t)) // dice.inl: "!rtd"
+        if (DcSaid(player, t) || PrSaid(player, a, t)) // dice.inl: "!rtd"; play_record.inl: "/norecord"
             return true;
         if (t == "follow" || t == "followme" || t == "regroup")
             GiveOrder(ORDER_FOLLOW, player);

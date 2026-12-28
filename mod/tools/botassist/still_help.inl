@@ -1,4 +1,4 @@
-// Three places where a bot stayed for good, found in the play data of issue 200 (2026-12-26). All are the game's own AI's, which
+// Places where a bot stayed for good, found in the play data of issue 200 (2026-12-26 and 28). All are the game's own AI's, which
 // walks by itself in most modes, so it's done here, after everything that moves a bot.
 //
 // - Crouched before something it has to jump on: cs_office's inner window (1511 352), 76 s; cs_italy, dm_suzhou. The next area of
@@ -9,6 +9,14 @@
 //   above and below. It's taken to where there's room above its head, and through.
 // - Fallen between rocks too steep to stand on: dm_dragonpeak's top (117 147 262), 75 and 160 s, neither falling nor standing, with
 //   nothing to jump from. It goes back to where it last stood, a little before the fall.
+// - At the foot of a ladder, on it and on the floor at once (cs_siege, under the vent: 2640 -145; 4 bots, up to 36 s each, again
+//   and again in a match): the floor ends just before the ladder, so the engine doesn't find it under the middle of the body and
+//   doesn't push it off, and the keys that go away from the ladder only take it down. It jumps, which does push it off.
+// - The mouth of that vent (2636 -16) is 48 u up: a crouched jump rises 45, so bots hopped under it for 89 s. When a crouched jump
+//   isn't enough it stands up first and crouches in the air, which takes its feet 18 higher.
+static const float STILL_FOOT_AFTER = 1.2f;   // s on a ladder and on the floor with its keys pressed
+static const float STILL_FOOT_NEAR = 60.0f;   // u it may slide along it meanwhile
+static const float STILL_STAND_RISE = 18.0f;  // u higher from standing
 static const float STILL_DUCK_AFTER = 1.0f;   // s crouched with its keys pressed and without leaving its place
 static const float STILL_DUCK_NEAR = 8.0f;    // u it may slide along the wall meanwhile
 static const float STILL_DUCK_RISE = 44.0f;   // u a crouched jump goes up
@@ -38,6 +46,8 @@ struct StillBot
     float airSince; // 0: it's on something
     int falls;      // times it has been taken back lately
     float fallAt;
+    V3 footAt;
+    float footSince; // 0: not at a ladder's foot
 };
 static std::vector<StillBot> g_stillBots;
 static int g_stillLevel = -1, g_stillTold = 0;
@@ -52,10 +62,12 @@ static float StillRoom(void* bot, V3 from, V3 to, int hull)
 }
 
 // crouched at `at` and going to `yaw`: the place to jump from (it, or a little to one side), if a jump gets its body through
-static bool StillLowJump(void* bot, V3 at, float yaw, V3& from, bool& jump)
+static bool StillLowJump(void* bot, V3 at, float yaw, V3& from, bool& jump, bool& stand)
 {
     static const float sides[] = { 0, 4, -4, 8, -8, 12, -12, 16, -16, 24, -24, 32, -32 };
     V3 dir = YawDir(yaw), lat{ -dir.y, dir.x, 0 }, lift{ 0, 0, 1 };
+    stand = false;
+    for (int high2 = 0; high2 < 2; high2++) // (every side with a crouched jump first)
     for (float s : sides)
     {
         V3 b = at + lat * s + lift;
@@ -70,7 +82,11 @@ static bool StillLowJump(void* bot, V3 at, float yaw, V3& from, bool& jump)
             jump = false;
             return true;
         }
-        float up = StillRoom(bot, b, b + V3{ 0, 0, STILL_DUCK_RISE }, HULL_DUCK) * STILL_DUCK_RISE;
+        float rise = STILL_DUCK_RISE + (high2 ? STILL_STAND_RISE : 0.0f);
+        V3 tall = b + V3{ 0, 0, STILL_STAND_RISE };
+        if (high2 && StillRoom(bot, tall, tall + V3{ 0, 0, 4 }, 1 /* standing */) < 0.99f)
+            continue;
+        float up = StillRoom(bot, b, b + V3{ 0, 0, rise }, HULL_DUCK) * rise;
         if (up < 16.0f)
             continue;
         V3 high = b + V3{ 0, 0, up - 2.0f };
@@ -78,6 +94,7 @@ static bool StillLowJump(void* bot, V3 at, float yaw, V3& from, bool& jump)
             continue;
         from = at + lat * s;
         jump = true;
+        stand = high2 != 0;
         return true;
     }
     return false;
@@ -196,6 +213,8 @@ static void StillHelp(void* bot, const BotState& st, float* aim, float& fwd, flo
             way = lat * (off > 0 ? -1.0f : 1.0f);
             speed = min(250.0f, 60.0f + fabsf(off) * 20.0f);
         }
+        else if (s.jumpAt == 0.0f && s.to.z > 1.5f && ducked)
+            speed = 0; // (it stands up first)
         else if (s.jumpAt == 0.0f)
         {
             s.jumpAt = now;
@@ -204,7 +223,10 @@ static void StillHelp(void* bot, const BotState& st, float* aim, float& fwd, flo
         }
         else if (now - s.jumpAt > 0.05f)
             buttons &= ~IN_JUMP;
-        buttons |= IN_DUCK;
+        if (s.to.z > 1.5f && (s.jumpAt == 0.0f || now - s.jumpAt < 0.12f))
+            buttons &= ~IN_DUCK;
+        else
+            buttons |= IN_DUCK;
         float rel = AngleDiff(YawOf(way), aim[1]) / RAD;
         fwd = cosf(rel) * speed;
         side = -sinf(rel) * speed;
@@ -250,6 +272,20 @@ static void StillHelp(void* bot, const BotState& st, float* aim, float& fwd, flo
     {
         s.since = now;
         s.at = at;
+        if (!ground || (fabsf(fwd) < 50.0f && fabsf(side) < 50.0f) || s.footSince == 0.0f || Len(at - s.footAt) > STILL_FOOT_NEAR ||
+            fabsf(at.z - s.footAt.z) > 4.0f)
+        {
+            s.footSince = now;
+            s.footAt = at;
+        }
+        else if (now - s.footSince > STILL_FOOT_AFTER)
+        {
+            if (g_stillTold++ < 60)
+                Log("bot %d at a ladder's foot (%.0f %.0f %.0f) for %.1f s, on it and on the floor: it jumps off", st.slot, at.x, at.y, at.z, now - s.footSince);
+            buttons |= IN_JUMP;
+            s.footSince = now;
+            return;
+        }
         int hull = ducked ? HULL_DUCK : 1;
         // (looked at five times a second)
         if (s.until > now && s.until - now < 0.3f)
@@ -282,7 +318,7 @@ static void StillHelp(void* bot, const BotState& st, float* aim, float& fwd, flo
         s.until = now + STILL_ROOF_TIME;
         return;
     }
-    s.roofSince = 0;
+    s.roofSince = s.footSince = 0;
     if (!ducked || !ground || (fabsf(fwd) < 50.0f && fabsf(side) < 50.0f) || Len(at - s.at) > STILL_DUCK_NEAR)
     {
         s.at = at;
@@ -293,19 +329,19 @@ static void StillHelp(void* bot, const BotState& st, float* aim, float& fwd, flo
         return;
     float yaw = AngleDiff(aim[1] + atan2f(-side, fwd) * RAD, 0.0f);
     V3 from;
-    bool jump = false;
-    if (!StillLowJump(bot, at, yaw, from, jump))
+    bool jump = false, stand = false;
+    if (!StillLowJump(bot, at, yaw, from, jump, stand))
     {
         s.since = now - STILL_DUCK_AFTER * 0.5f; // looked at again in a moment
         return;
     }
     if (g_stillTold++ < 60)
         Log("bot %d crouched at (%.0f %.0f %.0f) for %.1f s against something it has to %s, going to %.0f: from (%.0f %.0f)", st.slot, at.x, at.y, at.z,
-            now - s.since, jump ? "jump on" : "go round", yaw, from.x, from.y);
+            now - s.since, stand ? "stand up and jump on" : jump ? "jump on" : "go round", yaw, from.x, from.y);
     s.doing = 1;
     s.from = from;
-    s.to = V3{ 0, 0, jump ? 1.0f : 0.0f };
+    s.to = V3{ 0, 0, stand ? 2.0f : jump ? 1.0f : 0.0f };
     s.yaw = yaw;
     s.jumpAt = 0;
-    s.until = now + STILL_DUCK_TIME;
+    s.until = now + STILL_DUCK_TIME + (stand ? 0.6f : 0.0f);
 }

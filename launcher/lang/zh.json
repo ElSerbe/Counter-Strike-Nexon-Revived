@@ -295,7 +295,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "局域网联机无法自动找到时要连接的电脑地址（其他子网或 VPN）。",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "允许网络中的其他电脑连接本机进行局域网联机。Windows 会请求管理员权限。",
  "Takes those firewall rules out again.": "移除这些防火墙规则。",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "记录你的游玩方式（仅限你本人，绝不记录其他玩家），让机器人从中学习。分享前会先询问你。",
  "The folder with your recordings.": "存放你的录制数据的文件夹。",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "启动器用游戏文件播放的音乐。顶部的喇叭按钮只是暂时停止。",
  "Asks GitHub for a new version when the launcher starts and every hour.": "启动器启动时及每小时向 GitHub 检查新版本。",
@@ -1056,5 +1055,11 @@
  "No songs yet: the lobby has its own theme.": "还没有歌曲：大厅播放原来的主题曲。",
  "They're turned off in the Mods window.": "它们在模组窗口中已关闭。",
  "Another mod has the lobby's theme, and it goes first: {0}": "另一个模组带有大厅主题曲，会优先播放：{0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "下次大厅音乐开始时就会播放。双击歌曲可以试听。"
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "下次大厅音乐开始时就会播放。双击歌曲可以试听。",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "记录你的游戏方式，让机器人从中学习。分享之前都会先询问你。",
+ "Record the people in my rooms too:": "也记录我房间里的其他玩家：",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "在你主持的对局中，也会记录其他人的游戏方式（不含名字）：只需由你分享。对局中会告知他们，他们可以拒绝。",
+ "Record them too": "也记录他们",
+ "Only me": "只记录我",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "也记录我房间里的其他玩家\n\n当你主持对局时，游戏也可以记录其他人的玩法：他们去哪里、怎样瞄准和射击，内容与你的记录相同。这样，一个人的记录就能让机器人学到整个房间的打法，而且只需要房主来分享。\n\n不会记录他们的名字、聊天、账号和 IP：他们只是“player2”“player3”…… 开始记录前 20 秒，对局聊天中会通知每个人；输入 /norecord 即可不被记录，已记录的玩法也会被删除。\n\n你可以随时在“更多”菜单中更改。\n\n要同时记录他们吗？"
 }

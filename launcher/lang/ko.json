@@ -292,7 +292,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "LAN 플레이가 스스로 찾지 못하는 PC의 주소 (다른 서브넷이나 VPN).",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "네트워크의 다른 PC가 LAN 플레이로 이 PC에 접속할 수 있게 합니다. 관리자 권한을 요청합니다.",
  "Takes those firewall rules out again.": "그 방화벽 규칙을 다시 뺍니다.",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "봇이 배울 수 있도록 당신의 플레이를 기록합니다 (당신만, 다른 플레이어는 절대 아님). 공유하기 전에 물어봅니다.",
  "The folder with your recordings.": "녹화 데이터 폴더.",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "런처가 게임 파일로 틀어 주는 음악. 위의 스피커는 잠시 멈출 뿐입니다.",
  "Asks GitHub for a new version when the launcher starts and every hour.": "런처를 켤 때와 매시간 GitHub에서 새 버전을 확인합니다.",
@@ -1053,5 +1052,11 @@
  "No songs yet: the lobby has its own theme.": "아직 노래가 없습니다. 로비에서는 원래 테마가 재생됩니다.",
  "They're turned off in the Mods window.": "모드 창에서 꺼져 있습니다.",
  "Another mod has the lobby's theme, and it goes first: {0}": "다른 모드에 로비 테마가 있어 먼저 재생됩니다: {0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "다음에 로비 음악이 시작될 때 재생됩니다. 노래를 두 번 클릭하면 들어 볼 수 있습니다."
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "다음에 로비 음악이 시작될 때 재생됩니다. 노래를 두 번 클릭하면 들어 볼 수 있습니다.",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "봇이 배울 수 있도록 플레이를 기록합니다. 공유하기 전에 항상 물어봅니다.",
+ "Record the people in my rooms too:": "내 방의 다른 사람도 기록:",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "내가 호스트인 경기에서는 다른 사람의 플레이도 이름 없이 기록됩니다. 공유는 나만 하면 됩니다. 경기 중에 안내되며 거절할 수 있습니다.",
+ "Record them too": "함께 기록",
+ "Only me": "나만",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "내 방의 다른 사람도 기록\n\n내가 경기를 호스트할 때 다른 사람의 플레이(어디로 가고, 어디를 조준하고, 언제 쏘는지)도 내 기록과 같은 내용으로 기록할 수 있습니다. 한 사람의 기록으로 봇이 방 전체의 플레이를 배우고, 공유는 호스트만 하면 됩니다.\n\n이름, 채팅, 계정, IP는 기록하지 않습니다. \"player2\", \"player3\"...로 표시됩니다. 시작 20초 전에 경기 채팅으로 모두에게 알리며, /norecord 를 입력하면 제외되고 그때까지 기록된 플레이는 삭제됩니다.\n\n더 보기 메뉴에서 언제든지 바꿀 수 있습니다.\n\n다른 사람도 기록할까요?"
 }

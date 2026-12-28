@@ -290,7 +290,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "Naslovi IP računalnikov, s katerimi se poveži, kadar jih igranje LAN ne najde samodejno (drugo podomrežje ali VPN).",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "Drugim računalnikom v tvojem omrežju omogoči povezavo s tem računalnikom za igranje LAN. Windows bo zahteval skrbniške pravice.",
  "Takes those firewall rules out again.": "Odstrani ta pravila požarnega zidu.",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "Beleži, kako igraš (samo tvoje igranje, nikoli igranje drugih), da se lahko boti iz tega učijo. Pred deljenjem podatkov boš vedno vprašan za dovoljenje.",
  "The folder with your recordings.": "Mapa s tvojimi posnetki.",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "Glasba, ki jo zaganjalnik predvaja iz datotek igre. Zvočnik na vrhu jo za zdaj samo začasno ustavi.",
  "Asks GitHub for a new version when the launcher starts and every hour.": "Ob zagonu zaganjalnika in nato vsako uro preveri, ali je na GitHubu na voljo nova različica.",
@@ -1056,5 +1055,11 @@
  "No songs yet: the lobby has its own theme.": "Skladb še ni: v lobiju se predvaja izvirna tema.",
  "They're turned off in the Mods window.": "V oknu Modi so izklopljene.",
  "Another mod has the lobby's theme, and it goes first: {0}": "Temo lobija ima drug mod, ki ima prednost: {0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Slišal jih boš, ko se glasba v lobiju naslednjič začne. Dvoklikni skladbo, da jo poslušaš."
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Slišal jih boš, ko se glasba v lobiju naslednjič začne. Dvoklikni skladbo, da jo poslušaš.",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "Snema, kako igraš, da se boti iz tega učijo. Pred deljenjem te vedno vpraša.",
+ "Record the people in my rooms too:": "Snemaj tudi ljudi v mojih sobah:",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "V tekmah, ki jih gostiš, se brez imen snema tudi igra drugih: deliti moraš samo ti. V tekmi so o tem obveščeni in lahko odklonijo.",
+ "Record them too": "Snemaj tudi njih",
+ "Only me": "Samo mene",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "Snemaj tudi ljudi v mojih sobah\n\nKo gostiš tekmo, lahko igra posname tudi, kako igrajo drugi: kam gredo, kam merijo in kdaj streljajo, z enakimi podatki kot zate. Tako posnetki ene osebe botom pokažejo, kaj je počela vsa soba, deliti pa jih mora samo gostitelj.\n\nNjihova imena, klepet, računi in naslovi IP se NE snemajo: so \"player2\", \"player3\"... Vsakogar 20 sekund pred začetkom obvesti klepet tekme in lahko napiše /norecord, da ga ne snema; takrat se izbriše, kar je bilo o njegovi igri že posneto.\n\nTo lahko kadar koli spremeniš v meniju Več.\n\nŽeliš snemati tudi njih?"
 }

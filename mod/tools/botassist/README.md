@@ -658,6 +658,11 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   FiringSpeed bar), scaled to the measured numbers and corrected by what's measured in every zombie match, balance on
   or off (runs of hits, gaps under 2.5 s, the first moment left out; `botassist_weapon_dps.txt`, at most 600 s per
   weapon). Until a weapon has 30 s measured its scale stays within 0.75-2.
+- The play data records the other people of the rooms hosted here too (play_record.inl, `[PlayData] Others=1`, a question of its own in the
+  launcher): a file each (`play_<date>_<time>_<map>_p<N>.jsonl`), in which "me" is that person, so gen_trails.py and the rest read them as they
+  are. No names. They're told in the match's chat 20 seconds before it starts; `/norecord` leaves them out and deletes their file, `/record`
+  takes it back. With many people their rows come further apart: together they never take more than about 20 ms of a second. `TestBots=1`
+  records the bots as if they were people, to try it alone.
 - The play data (play_weapons.inl, only with the player's consent) has what every weapon of the player, the bots and the
   monsters does: shots, seconds firing, hits, damage before and after the balance, health taken. `weapon_report.py <recordings>`
   makes a table per weapon of them.
@@ -1600,7 +1605,8 @@ made in memory from the inventory's drawing (`WadFromDrawing`, tried outside the
 
 ## Bots that stay in one place (every mode; wall_free.inl, still_help.inl)
 
-Each came from a place in the play data where somebody's bots stayed for minutes (#200). All of them write a line in `botassist.log`.
+Each came from a place in the play data where somebody's bots stayed for minutes (#200). At a ladder's foot, on it and on the floor at once
+(cs_siege's vent), a bot jumps off after 1.2 s; and where a crouched jump is too low (45 u) it stands up first (63 u). All of them write a line in `botassist.log`.
 
 - `wall_free.inl`: a bot that presses its keys and doesn't move for 0.7 s, with its body inside a wall **or inside another player**, goes to
   the closest free place within 32 u (`bot N at (...) is inside ...: moved to ...`). The engine's own way out isn't applied to bots.

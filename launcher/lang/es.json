@@ -290,7 +290,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "Direcciones de PCs a los que conectarse cuando el juego en LAN no los encuentra solo (otra subred o una VPN).",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "Permite que los otros PCs de tu red lleguen a este para jugar en LAN. Windows pide permisos de administrador.",
  "Takes those firewall rules out again.": "Quita esas reglas del firewall.",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "Graba cómo juegas (solo tú, nunca otros jugadores) para que los bots aprendan de ello. Se te pregunta antes de compartir nada.",
  "The folder with your recordings.": "La carpeta con tus grabaciones.",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "La música que pone el launcher con los archivos del juego. El altavoz de arriba solo la para por ahora.",
  "Asks GitHub for a new version when the launcher starts and every hour.": "Pregunta a GitHub si hay una versión nueva al abrir el launcher y cada hora.",
@@ -1051,5 +1050,11 @@
  "No songs yet: the lobby has its own theme.": "Aún no hay canciones: el lobby tiene su propio tema.",
  "They're turned off in the Mods window.": "Están desactivadas en la ventana de Mods.",
  "Another mod has the lobby's theme, and it goes first: {0}": "Otro mod tiene el tema del lobby y va primero: {0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Sonarán la próxima vez que empiece la música del lobby. Haz doble clic en una canción para escucharla."
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Sonarán la próxima vez que empiece la música del lobby. Haz doble clic en una canción para escucharla.",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "Graba cómo juegas para que los bots aprendan de ello. Se te pregunta antes de compartir nada.",
+ "Record the people in my rooms too:": "Grabar también a la gente de mis salas:",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "En las partidas que creas tú, también se graba cómo juegan los demás, sin nombres: solo tú tienes que compartirlo. Se les avisa en la partida y pueden negarse.",
+ "Record them too": "Grabarlos también",
+ "Only me": "Solo yo",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "Grabar también a la gente de mis salas\n\nCuando creas una partida, el juego también puede grabar cómo juegan los demás: por dónde van, adónde apuntan y cuándo disparan, con los mismos datos que los tuyos. Así, las grabaciones de una sola persona enseñan a los bots lo que hizo toda la sala, y solo tiene que compartirlas quien la creó.\n\nNO se graban sus nombres, el chat, las cuentas ni las IP: son \"player2\", \"player3\"... A cada uno se le avisa en el chat de la partida 20 segundos antes de empezar, y puede escribir /norecord para quedarse fuera; entonces se borra lo que se había grabado de cómo juega.\n\nPuedes cambiarlo cuando quieras en el menú Más.\n\n¿Quieres grabarlos también?"
 }

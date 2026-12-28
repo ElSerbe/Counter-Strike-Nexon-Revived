@@ -71,6 +71,8 @@ namespace CsnzLauncher
         public bool AutoUpdate = true;       // ...and a new release is installed by itself when nothing of ours runs (More)
         public bool PlayDataOn;              // More > Share my play data: botassist records the player's play (PlayData.cs); off by default
         public bool PlayDataConsent;         // ...the player agreed to it once (asked the first time it's turned on)
+        public bool PlayDataOthers;          // ...and the other people of the rooms hosted here are recorded too (they're told in the match)
+        public bool PlayDataOthersAsked;     // asked once, also to who agreed before there was such a thing
         public string LauncherLanguage = ""; // More > Launcher language (Lang.cs): en, es, vi; empty: Windows' own when there's one
         public string Translation = "";      // the language button > Translation of the new content (Translations.cs): a file of Translations\, empty: English
         public bool TranslationRecord;       // what had no translation is written down while playing

@@ -294,7 +294,6 @@
  "Addresses of PCs to connect to when LAN play doesn't find them by itself (another subnet or a VPN).": "Адреса ПК для подключения, если игра по LAN не находит их сама (другая подсеть или VPN).",
  "Lets the other PCs on your network reach this one for LAN play. Windows asks for administrator rights.": "Позволяет другим ПК в вашей сети подключаться к этому для игры по LAN. Windows запросит права администратора.",
  "Takes those firewall rules out again.": "Снова убирает эти правила брандмауэра.",
- "Records how you play (only you, never other players) so the bots can learn from it. You're asked before anything is shared.": "Записывает, как вы играете (только вы, никогда другие игроки), чтобы боты учились на этом. Перед отправкой вас спросят.",
  "The folder with your recordings.": "Папка с вашими записями.",
  "The music the launcher plays from the game's files. The speaker at the top only stops it for now.": "Музыка лаунчера из файлов игры. Динамик вверху лишь останавливает её на время.",
  "Asks GitHub for a new version when the launcher starts and every hour.": "Проверяет новую версию на GitHub при запуске лаунчера и каждый час.",
@@ -1055,5 +1054,11 @@
  "No songs yet: the lobby has its own theme.": "Песен пока нет: в лобби звучит его собственная тема.",
  "They're turned off in the Mods window.": "Они выключены в окне модов.",
  "Another mod has the lobby's theme, and it goes first: {0}": "Тема лобби есть в другом моде, и он идёт первым: {0}",
- "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Они зазвучат, когда музыка лобби начнётся в следующий раз. Дважды щёлкните песню, чтобы послушать её."
+ "They're heard the next time the lobby's music starts. Double click a song to listen to it.": "Они зазвучат, когда музыка лобби начнётся в следующий раз. Дважды щёлкните песню, чтобы послушать её.",
+ "Records how you play so the bots can learn from it. You're asked before anything is shared.": "Записывает, как вы играете, чтобы боты учились на этом. Перед отправкой вас всегда спрашивают.",
+ "Record the people in my rooms too:": "Записывать и людей в моих комнатах:",
+ "In the matches you host, how the others play is recorded as well, without names: only you have to share it. They're told in the match and can say no.": "В матчах, которые создаёте вы, записывается и игра остальных, без имён: отправлять нужно только вам. Им сообщают об этом в матче, и они могут отказаться.",
+ "Record them too": "Записывать и их",
+ "Only me": "Только меня",
+ "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "Записывать и людей в моих комнатах\n\nКогда вы создаёте матч, игра может записывать и то, как играют остальные: куда они идут, целятся и стреляют — те же данные, что и о вас. Так записи одного человека учат ботов тому, что делала вся комната, и отправлять их нужно только хосту.\n\nИмена, чат, аккаунты и IP-адреса НЕ записываются: это «player2», «player3»... Каждому сообщают об этом в чате матча за 20 секунд до начала записи, и он может написать /norecord, чтобы его не записывали; тогда уже записанное о его игре удаляется.\n\nЭто можно изменить в любой момент в меню «Ещё».\n\nЗаписывать и их?"
 }
