@@ -2606,6 +2606,7 @@ static bool BlastAway(void* bot, BotState& st, V3 pos, V3& goal, float& arrive, 
 static bool BlastAt(V3 goal);
 static void HsTargetBots(DWORD delta);                          // modes/human_scenario.inl
 static bool CoopMode();
+#include "key_binds.inl" // the console's bind, with any command
 #include "ai_debug.inl" // the console's ai_debug: what each bot tries (ladders, jumps, stuck, idle) in botassist_ai.log; cfg files
 
 // Every mode that walks a path goes through here, so this is where a bot that isn't getting anywhere is noticed. Moving doesn't count

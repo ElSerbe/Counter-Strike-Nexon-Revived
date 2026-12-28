@@ -1197,7 +1197,8 @@ static void CmdNavBinds()
     for (auto& b : binds)
     {
         snprintf(cmd, sizeof(cmd), "bind \"%s\" \"%s\"\n", b[0], b[1]);
-        g_ServerCommand(cmd);
+        if (!KbLine(cmd, false, false)) // (the game's own bind doesn't take them: key_binds.inl)
+            g_ServerCommand(cmd);
         Con("  %s = %s\n", b[0], b[1]);
     }
 }

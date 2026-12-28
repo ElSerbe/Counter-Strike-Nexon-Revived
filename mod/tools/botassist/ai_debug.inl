@@ -486,6 +486,11 @@ static bool CfgRun(const char* name, bool quiet = false)
             s[--l] = 0;
         if (!l || (s[0] == '/' && s[1] == '/'))
             continue;
+        if (KbLine(s, false, !quiet)) // (key_binds.inl)
+        {
+            n++;
+            continue;
+        }
         text += s;
         text += "\n";
         n++;

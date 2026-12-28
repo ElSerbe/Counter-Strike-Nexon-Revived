@@ -29,6 +29,7 @@ static void WkNote(int key, const char* bound, float thirdPerson, float wheelZoo
 
 static void HookedWkKeyEvent(int key, int down)
 {
+    KbKey own(key); // (the player's own bind: key_binds.inl)
     const char* bound = down && (key == WK_WHEEL_DOWN || key == WK_WHEEL_UP) ? ((const char**)(WK_BINDINGS + g_wkHw))[key] : nullptr;
     if (!bound || *bound != '+')
         return g_wkKeyEvent(key, down);
@@ -51,6 +52,7 @@ static void HookedWkKeyEvent(int key, int down)
 static void InstallWheelKeys(DWORD hw)
 {
     g_wkHw = hw;
+    InstallKeyBinds(hw);
     static const unsigned char start[] = { 0x55, 0x8b, 0xec, 0x81, 0xec, 0x08, 0x04, 0x00, 0x00 }, find[] = { 0x55, 0x8b, 0xec };
     bool ok = Readable((void*)(WK_FIND_CVAR + hw), 3) && !memcmp((void*)(WK_FIND_CVAR + hw), find, sizeof(find)) &&
               VcHook(WK_KEY_EVENT + hw, start, sizeof(start), 9, (void*)HookedWkKeyEvent, (void**)&g_wkKeyEvent);
