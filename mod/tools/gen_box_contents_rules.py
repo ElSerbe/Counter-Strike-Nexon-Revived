@@ -16,7 +16,7 @@ def rules(i):
     n, d, r = name(i), desc(i), res(i)
     m = re.match(r"([\d,]+) Mileage Coupon", n)
     if m:
-        k = mileage(int(m[1].replace(",", "")))
+        k = 20 if i == 2545 else mileage(int(m[1].replace(",", "")))  # (nine of them in each Season Pass: the user, 2026-12-28)
         put(i, ALL, [medals(k)], "Press [Use] to exchange it for %d medals.\n(Mileage isn't used here.)" % k, "mileage"); return True
     m = re.match(r"Mileage Coupon Lv\.(\d)", n)
     if m:
@@ -154,7 +154,7 @@ FAMILY = {
     "mboxbrand": brand(r"Maverick|MAVERICK", "MAVERICK"), "MBox": brand(r"^M14 EBR|^M1 Garand|^M14|^M16|^M24|^M60|^M95", "M series"),
     "Blue B-BOX": choose(lambda: series(r"Blue BALROG|BALROG.*Blue")), "Summer Games Box": one(lambda: [P(series(r"VICTORY|Victory"), label="VICTORY weapon (permanent)")], False),
     "Life weapon box": one(lambda: [P(pool("weapon", 4), days=15, label="Unique weapon (15 days)")]), "Transcendent Living Weapon Box": one(lambda: [P(pool("weapon", 5), days=7, label="Transcendence weapon (7 days)")]),
-    "Mileage Box": one(lambda: [medals(10, 40, 70), medals(50, 100, 25), medals(200, 200, 5)]), "seasonmileagebox1": one(lambda: [medals(10, 40, 70), medals(50, 100, 25), medals(200, 200, 5)]),
+    "Mileage Box": one(lambda: [medals(10, 40, 70), medals(50, 100, 25), medals(200, 200, 5)]), "seasonmileagebox1": one(lambda: [medals(2, 8, 75), medals(10, 20, 20), medals(75, 75, 5)]),
     "CSOGS Reward Box": one(lambda: festive(3)), "10th Anniversary Weapon Box": one(lambda: [P(pool("weapon", 4), 80, 30, label="Unique weapon (30 days)"), P(pool("weapon", 4), 20, label="Unique weapon (permanent)")]),
     "Epic Fragment Box": one(lambda: [P(DEC["epic"], 85), P(DEC["epic"], 15, count=2, top=3)]), "Giga Core Box": one(lambda: [P(DEC["epic"], 70, count=2), P(DEC["epic"], 30, count=3, top=5)]),
     "Epic Box": every(lambda: each("Void Avenger"), False), "CSO Reward Package": every(lambda: [P(DEC["trans"], count=2), P(DEC["cls"], count=3), P(EXT, count=20), P(8482, count=5), medals(100)]),

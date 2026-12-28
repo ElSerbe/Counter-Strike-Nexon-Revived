@@ -786,8 +786,8 @@
 		"2544": {"Name": "2,020 Mileage Coupon", "Open": "All", "Text": "Press [Use] to exchange it for 40 medals.\n(Mileage isn't used here.)", "Prizes": [
 			{"Weight": 1, "Kind": "Medals", "Min": 40, "Max": 40, "Label": "40 medals"}
 		]},
-		"2545": {"Name": "3,000 Mileage Coupon", "Open": "All", "Text": "Press [Use] to exchange it for 60 medals.\n(Mileage isn't used here.)", "Prizes": [
-			{"Weight": 1, "Kind": "Medals", "Min": 60, "Max": 60, "Label": "60 medals"}
+		"2545": {"Name": "3,000 Mileage Coupon", "Open": "All", "Text": "Press [Use] to exchange it for 20 medals.\n(Mileage isn't used here.)", "Prizes": [
+			{"Weight": 1, "Kind": "Medals", "Min": 20, "Max": 20, "Label": "20 medals"}
 		]},
 		"2546": {"Name": "4,000 Mileage Coupon", "Open": "All", "Text": "Press [Use] to exchange it for 80 medals.\n(Mileage isn't used here.)", "Prizes": [
 			{"Weight": 1, "Kind": "Medals", "Min": 80, "Max": 80, "Label": "80 medals"}
@@ -3681,9 +3681,9 @@
 			{"Weight": 5, "Kind": "Medals", "Min": 200, "Max": 200, "Label": "200 medals"}
 		]},
 		"6127": {"Name": "Season Medal Box", "Open": "Spin", "Unnamed": true, "Text": "", "Prizes": [
-			{"Weight": 70, "Kind": "Medals", "Min": 10, "Max": 40, "Label": "10-40 medals"},
-			{"Weight": 25, "Kind": "Medals", "Min": 50, "Max": 100, "Label": "50-100 medals"},
-			{"Weight": 5, "Kind": "Medals", "Min": 200, "Max": 200, "Label": "200 medals"}
+			{"Weight": 75, "Kind": "Medals", "Min": 2, "Max": 8, "Label": "2-8 medals"},
+			{"Weight": 20, "Kind": "Medals", "Min": 10, "Max": 20, "Label": "10-20 medals"},
+			{"Weight": 5, "Kind": "Medals", "Min": 75, "Max": 75, "Label": "75 medals"}
 		]},
 		"7200": {"Name": "Season Badge 1000", "Open": "All", "Text": "Season Badges aren't used here: press [Use] to exchange it for 100 medals.", "Prizes": [
 			{"Weight": 1, "Kind": "Medals", "Min": 100, "Max": 100, "Label": "100 medals"}

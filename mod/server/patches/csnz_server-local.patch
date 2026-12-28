@@ -19487,10 +19487,10 @@ index 0000000..ab346a0
 +}
 diff --git a/src/manager/seasonpass.cpp b/src/manager/seasonpass.cpp
 new file mode 100644
-index 0000000..1e6c69a
+index 0000000..9b8816f
 --- /dev/null
 +++ b/src/manager/seasonpass.cpp
-@@ -0,0 +1,522 @@
+@@ -0,0 +1,528 @@
 +// Offline build: the game's own Season Pass. What the client knows of it (GameUI CSeasonSystem_MainDlg, hw.dll Packet_SeasonSystem):
 +// - the running season comes in Metadata 20: u16 season, u16 ranks, two dates ("YYYY-MM-DD h:mm"), u32 a rank's price, the pass's, the
 +//   bundle's, what the bundle's things would cost apart, u16 discount (%), u32 the pass's price with a coupon, u32 the bundle's, and
@@ -19543,6 +19543,7 @@ index 0000000..1e6c69a
 +	struct State { int rank = 1, badges = 0; bool pass = false; int gaveFree = 0, gavePass = 0; };
 +
 +	bool g_Enabled = false;
++	bool g_PassForAll = false;              // everybody has every season's pass (the user, 2026-12-28)
 +	map<int, vector<SeasonRank>> g_Seasons;
 +	int g_First = 1, g_StartMonth = 0;      // year * 12 + month (0-11)
 +	int g_PerRank = 50;
@@ -19603,6 +19604,7 @@ index 0000000..1e6c69a
 +				s.gaveFree = max(0, (int)m.value);
 +				s.gavePass = max(0, m.period);
 +			}
++		s.pass = s.pass || g_PassForAll;
 +		return s;
 +	}
 +
@@ -19803,7 +19805,8 @@ index 0000000..1e6c69a
 +		int year = atoi(start.substr(0, 4).c_str()), month = start.size() >= 7 ? atoi(start.substr(5, 2).c_str()) : 1;
 +		g_StartMonth = year * 12 + min(max(month, 1), 12) - 1;
 +		g_First = cfg.value("First", 1);
-+		g_PerRank = max(1, cfg.value("BadgesPerRank", 50));
++		g_PerRank = max(1, cfg.value("BadgesPerRank", 160));
++		g_PassForAll = cfg.value("PassForAll", false);
 +		g_Badges = cfg.value("Badges", map<string, int>());
 +		json prices = cfg.value("Prices", json::object());
 +		g_PriceRank = max(1, prices.value("Rank", 40));
@@ -19906,14 +19909,14 @@ index 0000000..1e6c69a
 +	if (!g_Enabled)
 +		return;
 +	State s = Read(user->GetID(), g_Current);
-+	GiveRanks(user, g_Current, s); // (left from when the inventory was full)
++	GiveRanks(user, g_Current, s); // (left from when the inventory was full; the pass's, of the ranks from before everybody had it)
 +}
 +
 +map<string, string> SeasonPass::Texts()
 +{
 +	if (!g_Enabled)
 +		return {};
-+	return {
++	map<string, string> texts = {
 +		{ "CSO_SeasonSystem_SeasonPassLeft_Desc", va("%d medals", g_PricePass) },
 +		{ "CSO_SeasonSystem_SeasonPassRight_Desc", va("The pass and %d ranks: %d medals", g_BundleRanks, g_PriceBundle) },
 +		{ "CSO_SeasonSystem_SeasonPass_Discount_Text", va("%d%% less with your coupon", g_CouponDiscount) },
@@ -19923,6 +19926,9 @@ index 0000000..1e6c69a
 +			"challenge (%d).\nThey're in Missions, under Orders. A rank is %d badges.\nSeason Ranks can also be purchased directly, "
 +			"with medals.", BadgesOf("Daily"), BadgesOf("Weekly"), BadgesOf("Challenge"), g_PerRank) },
 +	};
++	if (g_PassForAll)
++		texts["CSO_SeasonSystem_MasterNotice"] = "The past seasons are\nopen: their ranks\ncan be bought.";
++	return texts;
 +}
 +
 +bool SeasonPass::OnPurchase(IUser* user, int kind, int count)

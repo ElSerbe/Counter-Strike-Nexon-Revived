@@ -165,6 +165,9 @@ def build(season, ranks, by_name):
 def main():
     ranks, (by_name, names) = template(), items()
     seasons = {n: build(n, ranks, by_name) for n in range(1, 26)}
+    # the last rank's coupon was for the next pass, which everybody has now: five decoders instead
+    coupon = by_name['seasonpasscoupon'][0]
+    seasons = {n: [[[[165, 5, 0] if r[0] == coupon else r for r in side] for side in row] for row in rows] for n, rows in seasons.items()}
     for n, rows in seasons.items():
         for item in (r[0] for row in rows for side in row for r in side):
             assert item in names, (n, item)
@@ -181,10 +184,13 @@ def main():
              '\t// Made by mod/tools/gen_season_pass.py: season 25 is the one Nexon\'s server sent, the others are its table with what each',
              '\t// season had of its own. A season each month, from "First" in the month "Start"; after the last one, the first again.',
              '\t// Badges: for each order done (Warbonds.json Orders). Prices in medals; the bundle is the pass and "BundleRanks" ranks.',
+             '\t// BadgesPerRank: 99 ranks are some 27 days with all the daily and weekly orders done (it can be done in February too).',
+             '\t// PassForAll: everybody has the season pass of every season; false: it\'s bought.',
              '\t// Ranks: what each rank gives, [the free pass\'s], [the season pass\'s], and each thing [item, how many, days (0: for good)].',
-             '\t"Version": 1,', '\t"Enabled": true,', '\t"Start": "2027-01",', '\t"First": 1,', '\t"BadgesPerRank": 50,',
+             '\t"Version": 1,', '\t"Enabled": true,', '\t"Start": "2027-01",', '\t"First": 1,', '\t"BadgesPerRank": 160,',
+             '\t"PassForAll": true,',
              '\t"Badges": { "Daily": 20, "Weekly": 40, "Challenge": 25 },',
-             '\t"Prices": { "Rank": 40, "Pass": 150, "Bundle": 500, "BundleRanks": 15, "CouponDiscount": 20 },',
+             '\t"Prices": { "Rank": 130, "Pass": 150, "Bundle": 1400, "BundleRanks": 15, "CouponDiscount": 20 },',
              '\t"Seasons": {']
     for n, rows in seasons.items():
         lines.append('\t\t"%d": [' % n)

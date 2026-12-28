@@ -350,9 +350,9 @@ boss) sets the health of the big bosses from 10% to 300%, for the ones that neve
 infected, until you give another order.
 
 **Season Pass**: the game's own, in the bottom right corner of the lobby. All 25 seasons are back, one a month, each with its
-weapons, characters, costumes, sprays, paints and titles along 100 ranks: one row for everybody and another with the pass.
-Finishing orders and challenges gives Season Badges (20 a daily order, 40 a weekly one, 25 a challenge) and 50 of them are a
-rank; the pass and the ranks can also be bought with medals. A season that ends stays there: its ranks can still be bought.
+weapons, characters, costumes, sprays, paints and titles along 100 ranks, in two rows. Everybody has the pass, so both rows are for everybody.
+Finishing orders and challenges gives Season Badges (20 a daily order, 40 a weekly one, 25 a challenge) and 160 of them are a
+rank: the whole season takes about a month of doing every order. Ranks can also be bought with medals. A season that ends stays there: its ranks can still be bought.
 Prices, badges, the calendar and every reward are in `mod/server/CSNZ_Server/bin/Data/SeasonPass.json`.
 
 **Extending what has days**: the inventory's own **Extend** button, on any weapon, character or accessory with days left,
