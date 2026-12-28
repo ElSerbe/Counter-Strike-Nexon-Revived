@@ -285,6 +285,7 @@
     onOff($("moreblood"), !!room.options.moreBlood, edit);
     pick("gibs", room.options.gibs || 0, 0);
     pick("bothops", room.options.botHops || 0, 0);
+    pick("botchat", room.options.botChat || 0, 1);
     $("studiocard").classList.toggle("hidden", !room.studioMode);
     onOff($("solo"), !!room.solo, edit);
     $("solorow").classList.toggle("hidden", !room.editorMode);
@@ -362,6 +363,7 @@
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
   $("gibs").addEventListener("change", () => send({ options: { gibs: +$("gibs").value } }));
+  $("botchat").addEventListener("change", () => send({ options: { botChat: +$("botchat").value } }));
   $("bothops").addEventListener("change", () => send({ options: { botHops: +$("bothops").value } }));
   $("markersize").addEventListener("change", () => send({ options: { markerSize: +$("markersize").value } }));
   $("allowfilter").addEventListener("change", () => send({ options: { allowFilter: +$("allowfilter").value } }));

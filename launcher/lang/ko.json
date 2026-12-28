@@ -1075,5 +1075,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "모든 캐릭터가 선택한 캐릭터의 위치로 바뀝니다. 계속할까요?",
  "Start this one again": "이 캐릭터 다시 시작",
  "Save as a file...": "파일로 저장...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "저장하면 다음에 플레이를 누를 때부터 게임에 적용됩니다. 파일은 프로젝트에 보내 모두가 쓰게 하기 위한 것입니다."
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "저장하면 다음에 플레이를 누를 때부터 게임에 적용됩니다. 파일은 프로젝트에 보내 모두가 쓰게 하기 위한 것입니다.",
+ "Third person": "3인칭",
+ "The camera": "카메라",
+ "Behind the head, as the game": "머리 뒤, 게임과 같게",
+ "Over the right shoulder": "오른쪽 어깨 너머",
+ "Over the left shoulder": "왼쪽 어깨 너머",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "뒤에서 보는 모드(Manhunt, Beast 등)와 그 시점으로 바뀌는 무기에서 쓰입니다. 총알은 조준점으로 갑니다.",
+ "Third person in every mode": "모든 모드에서 3인칭",
+ "How far behind": "뒤쪽 거리",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "조준경을 보는 동안에는 1인칭이 됩니다. 게임 콘솔에서도: cl_shoulder 0, 1, 2, cl_thirdperson 0, 1, cl_thirdperson_distance. 키 지정: bind v \"cl_thirdperson toggle\"."
 }

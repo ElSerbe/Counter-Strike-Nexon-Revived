@@ -247,6 +247,18 @@ public watch()
 		top[2] += 240.0
 		beam(0, g_at[team], top, COLORS[team], 11, 25, 140)
 		circle(0, g_home[team], TOUCH, COLORS[team], 8)
+		for (new id = 1; id <= MaxClients; id++)
+		{
+			if (!is_user_connected(id) || is_user_bot(id))
+				continue
+			new bool:mine = get_user_team(id) == team, who = g_carrier[team]
+			if (who == id)
+				unmark(id, team - 1)
+			else if (who)
+				mark_player(id, team - 1, who, COLORS[team], 3, mine ? "Your flag: stop them" : "Your carrier")
+			else
+				mark(id, team - 1, top, COLORS[team], 3, mine ? "Your flag" : "Take it")
+		}
 	}
 	show()
 }

@@ -20,8 +20,18 @@ public plugin_init()
 	register_plugin("Other: VIP", "1.0", "Counter-Strike Nexon: Revived")
 	ask_corners()
 	bots_ready()
+	register_clcmd("client_buy_open", "vip_asked")
 	rounds_begin("VIP", READY_TIME, ROUND_TIME, 7)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
+}
+
+// (the VIP has a pistol and nothing else: no window of weapon sets)
+public vip_asked(id)
+{
+	if (id != g_vip)
+		return PLUGIN_CONTINUE
+	shut_shop(SHUT + id)
+	return PLUGIN_HANDLED
 }
 
 public plugin_end()
@@ -72,7 +82,7 @@ public round_roles()
 
 public round_arm(id)
 {
-	rules(id, "VIP", "The Counter-Terrorists have to take their VIP to the way out, and the Terrorists have to stop them. One life a round.")
+	rules(id, "VIP", "The Counter-Terrorists have to take their VIP to the green way out marked on the screen. It's also won by getting rid of the whole other side. One life a round.")
 	if (id != g_vip)
 	{
 		set_user_rendering(id)
@@ -82,7 +92,9 @@ public round_arm(id)
 	cs_set_user_bpammo(id, CSW_USP, 60)
 	cs_set_user_armor(id, 200, CS_ARMOR_VESTHELM)
 	set_user_rendering(id, kRenderFxGlowShell, 60, 255, 120, kRenderNormal, 14)
-	tell(id, 60, 255, 120, 0.24, 6.0, "You are the VIP!^nGet to the way out, behind your friends.")
+	if (!is_user_bot(id) && !task_exists(SHUT + id))
+		set_task(0.4, "shut_shop", SHUT + id, "", 0, "a", 4)
+	tell(id, 60, 255, 120, 0.24, 6.0, "You are the VIP!^nGet to the green WAY OUT, behind your friends.")
 }
 
 public round_go()
@@ -113,7 +125,7 @@ public round_late()
 public round_second(left)
 {
 	g_ticks++
-	if (!is_user_connected(g_vip) || !is_user_alive(g_vip))
+	if (!g_there || !is_user_connected(g_vip) || !is_user_alive(g_vip))
 	{
 		round_over(1, "The VIP is gone. The Terrorists win!")
 		return
@@ -128,7 +140,8 @@ public round_second(left)
 	pev(g_vip, pev_origin, at)
 	low = g_exit
 	low[2] -= 24.0
-	circle(0, low, REACH, { 60, 255, 120 }, 12)
+	circle(0, low, REACH, { 60, 255, 120 }, 14)
+	circle(0, low, REACH * 0.6, { 60, 255, 120 }, 10)
 	top = low
 	top[2] += 220.0
 	beam(0, low, top, { 60, 255, 120 }, 11, 26, 110)
@@ -141,7 +154,24 @@ public round_second(left)
 		round_over(2, "The VIP is out! The Counter-Terrorists win!")
 		return
 	}
+	show_way()
 	bots(at, left)
+}
+
+// the way out on everybody's screen, over what's in between; and for their side, the VIP
+show_way()
+{
+	new Float:over[3]
+	over = g_exit
+	over[2] += 30.0
+	for (new id = 1; id <= MaxClients; id++)
+	{
+		if (!is_user_connected(id) || is_user_bot(id))
+			continue
+		mark(id, 0, over, { 60, 255, 120 }, 3, id == g_vip ? "GET OUT HERE" : get_user_team(id) == 2 ? "Way out" : "Way out: guard it")
+		if (get_user_team(id) == 2)
+			mark_player(id, 1, g_vip, { 255, 220, 80 }, 3, "VIP")
+	}
 }
 
 // the VIP lets the others go first; they go around them or ahead, to the way out. Of the Terrorists, some wait there and the rest look
@@ -173,6 +203,8 @@ public round_look(id, line[], len)
 {
 	if (!g_there)
 		return
+	if (g_roundState == R_READY && is_user_alive(g_vip))
+		show_way()
 	new way[8], Float:me[3]
 	way_to(id, g_exit, way, charsmax(way))
 	pev(id, pev_origin, me)

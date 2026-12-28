@@ -108,6 +108,10 @@ stock forget_all()
 		set_cvar_string("csnz_goals", "")
 	if (cvar_exists("csnz_peace"))
 		set_cvar_string("csnz_peace", "")
+	if (cvar_exists("csnz_zombies")) // (csnz_zombie.inc)
+		set_cvar_num("csnz_zombies", 0)
+	if (cvar_exists("csnz_walls"))
+		set_cvar_num("csnz_walls", 0)
 	if (cvar_exists("csnz_squads"))
 		set_cvar_string("csnz_squads", "")
 	if (cvar_exists("csnz_aim"))
@@ -492,6 +496,26 @@ stock circle(id, const Float:at[3], Float:radius, const color[3], sides = 14, ti
 		a = b
 	}
 }
+
+// a place on the players' screens: a diamond with some words and how far it is, over whatever is in between. slot 0-7: a new one takes
+// the place of the one before; for how long, in seconds (tell it again before that). id 0: everybody
+stock mark(id, slot, const Float:at[3], const color[3], seconds, const text[])
+{
+	for (new o = id ? id : 1; o <= (id ? id : MaxClients); o++)
+		if (is_user_connected(o) && !is_user_bot(o))
+			client_cmd(o, "csnz_mark %d %d %d %d %d %d %d %d %s", slot, floatround(at[0]), floatround(at[1]), floatround(at[2]), color[0], color[1], color[2], seconds, text)
+}
+
+// over a player, wherever they go
+stock mark_player(id, slot, who, const color[3], seconds, const text[])
+	for (new o = id ? id : 1; o <= (id ? id : MaxClients); o++)
+		if (o != who && is_user_connected(o) && !is_user_bot(o))
+			client_cmd(o, "csnz_mark %d @%d 0 0 %d %d %d %d %s", slot, who, color[0], color[1], color[2], seconds, text)
+
+stock unmark(id, slot)
+	for (new o = id ? id : 1; o <= (id ? id : MaxClients); o++)
+		if (is_user_connected(o) && !is_user_bot(o))
+			client_cmd(o, "csnz_mark %d", slot)
 
 // how an entity is drawn (set_user_rendering is for players)
 stock look_of(e, fx, const color[3], mode, amount)

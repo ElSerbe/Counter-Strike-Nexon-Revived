@@ -13,6 +13,7 @@
 //   crosshair_close=200     what it takes to close, thousandths of a second
 //   gun_..., camera_walk    the weapon in hand (view_weapon.inl)
 //   tracers, feet, combos   what else is seen (own_effects.inl)
+//   shoulder, third, third_distance   third person (view_third.inl)
 //   holes           1: the marks of bullets by what they hit (bullet_holes.inl); 0: the game's
 //
 // The kick. A shot leaves along the view + punchangle, and client.dll's V_CalcNormalRefdef (0x02afb1d0) adds that punch to
@@ -38,6 +39,7 @@ struct VcSettings
     bool gunSide = false;
     float tracers = 0, feet = 1, combos = 0; // own_effects.inl
     float holes = 1;                         // bullet_holes.inl
+    float shoulder = 1, third = 0, thirdBack = 110;    // view_third.inl
     float fovAngle = 0, fovHorPlus = -1, fovLerp = 0; // view_fov.inl: degrees (0 the game's), 0/1 (-1 the game's), seconds (0 at once)
 };
 static VcSettings g_vcSets[2];
@@ -133,6 +135,12 @@ static void VcReadFile()
             s.combos = (float)(std::max)(0, (std::min)(2, atoi(v)));
         else if (!strcmp(line, "holes"))
             s.holes = (float)(std::max)(0, (std::min)(1, atoi(v)));
+        else if (!strcmp(line, "shoulder"))
+            s.shoulder = (float)(std::max)(0, (std::min)(2, atoi(v)));
+        else if (!strcmp(line, "third"))
+            s.third = (float)(std::max)(0, (std::min)(1, atoi(v)));
+        else if (!strcmp(line, "third_distance"))
+            s.thirdBack = (float)(std::max)(50, (std::min)(250, atoi(v)));
         else if (!strcmp(line, "fov_angle"))
             s.fovAngle = atof(v) <= 0 ? 0.0f : (std::max)(90.0f, (std::min)(110.0f, (float)atof(v)));
         else if (!strcmp(line, "fov_horplus"))
@@ -152,6 +160,8 @@ static void VcReadFile()
             s.gunWalk * 100, s.gunSide ? "from side to side" : "as the game", s.cameraWalk * 100, s.gunLag * 100, s.gunCamera * 100);
     if (s.tracers || !s.feet || s.combos)
         Log("view: tracers %.0f, own feet %.0f, combos %.0f", s.tracers, s.feet, s.combos);
+    if (s.shoulder != 1 || s.third)
+        Log("view: third person %s, the camera %s, %.0f behind", s.third ? "in every mode" : "when the mode has it", s.shoulder == 2 ? "over the left shoulder" : s.shoulder ? "over the right shoulder" : "as the game", s.thirdBack);
     if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
         Log("view: fov_angle %g, fov_horplus %g, fov_lerp %g", s.fovAngle, s.fovHorPlus, s.fovLerp);
 }
@@ -168,6 +178,7 @@ static bool VcWriteFile(const VcSettings& s, bool on)
     fprintf(f, "gun_right=%d\r\ngun_forward=%d\r\ngun_up=%d\r\ngun_fov=%d\r\ngun_walk=%d\r\ngun_walk_style=%s\r\ncamera_walk=%d\r\ngun_lag=%d\r\ngun_camera=%d\r\n", n(s.gunRight, 10),
             n(s.gunForward, 10), n(s.gunUp, 10), n(s.gunFov, 1), n(s.gunWalk, 100), s.gunSide ? "side" : "game", n(s.cameraWalk, 100), n(s.gunLag, 100), n(s.gunCamera, 100));
     fprintf(f, "tracers=%d\r\nfeet=%d\r\ncombos=%d\r\nholes=%d\r\n", n(s.tracers, 1), n(s.feet, 1), n(s.combos, 1), n(s.holes, 1));
+    fprintf(f, "shoulder=%d\r\nthird=%d\r\nthird_distance=%d\r\n", n(s.shoulder, 1), n(s.third, 1), n(s.thirdBack, 1));
     if (s.fovAngle || s.fovHorPlus >= 0 || s.fovLerp)
         fprintf(f, "fov_angle=%g\r\nfov_lerp=%g\r\n", s.fovAngle, s.fovLerp);
     if (s.fovHorPlus >= 0)
@@ -261,9 +272,11 @@ static void VcTurnCamera(float* ref)
 #include "own_effects.inl" // tracers, own feet, combos
 #include "view_fov.inl"    // how wide the view is: fov_angle, fov_horplus, fov_lerp
 #include "view_weapon.inl" // where the weapon in hand is and how it moves
+static unsigned g_vcViews = 0; // pictures of a match so far (menu_left_open.inl)
+#include "view_third.inl"  // third person: over the shoulder, and in any mode
+#include "hud_marks.inl"   // places marked on the screen, for the plugins' modes
 
 #include "host_idle.inl" // whoever hosts isn't thrown out for standing still
-static unsigned g_vcViews = 0; // pictures of a match so far (menu_left_open.inl)
 static void HookedVcCalcView(float* ref)
 {
     g_vcViews++;
@@ -274,9 +287,11 @@ static void HookedVcCalcView(float* ref)
     SafeMcMineFrame(); // mod_characters.inl
     g_vcCalcView(ref);
     VcTurnCamera(ref);
+    SafeVt(2, ref); // view_third.inl
     VwView(ref);
     VsView(ref);
     SafeOwnEffects(ref); // own_effects.inl
+    HmView(ref);         // hud_marks.inl
 }
 
 // where the shots go on the screen, from its middle
@@ -422,6 +437,7 @@ static void InstallViewOptions(HMODULE client)
     if (kick)
         InstallViewWeapon();
     InstallViewFov(client);
+    InstallViewThird();
     InstallJumpRules(g_vcClient); // jump_rules.inl
     HMODULE hw = GetModuleHandleA("hw.dll");
     if (hw && !g_vcShake)

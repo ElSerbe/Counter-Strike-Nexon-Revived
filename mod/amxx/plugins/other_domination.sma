@@ -164,6 +164,7 @@ draw(i)
 	at = g_flag[i]
 	at[2] -= 24.0
 	circle(0, at, RADIUS, COLORS[g_owner[i]], 10)
+	mark(0, i, at, COLORS[g_owner[i]], 4, LETTER[i])
 	top = g_flag[i]
 	top[2] += 200.0
 	beam(0, at, top, COLORS[g_owner[i]], 11, 26, 120)

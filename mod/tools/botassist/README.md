@@ -1429,6 +1429,29 @@ the game's own 0x02a0bc60. The director's texts (AMX Mod X's `set_dhudmessage`) 
 eight more places. The game's own texts (HudText, HudTextPro, HudTextArgs, GameTitle) go on in their single place.
 Two texts in the same spot: the new one stays, as in Counter-Strike 1.6.
 
+### The AI players write in the chat
+
+`bot_chat.inl`, room option `botChat` (Extra Settings; 0 never, 1 now and then, the server's default, 2 often). Host only, and not in the zombie modes nor those
+against monsters. The lines go through the game's own `say` and `say_team`, so the dead are read by whom the game says.
+- To the team, when a person is on it: where they go at the start of a round, from their own AI's task (CCSBot +0x3964, 1 plants the bomb)
+  and destination (+0x3894), with the name the navigation mesh gives the place (`BombsiteA` is "A"); and where one has just died.
+- To everybody: kills, four or more of the same player without an answer (domination) and the revenge, runs of 5, 8 and 12, and several rounds in
+  a row won or lost. Another AI player may answer. Deaths come from the host's own DeathMsg (`own_effects.inl`), rounds from `round_end.inl`.
+- They answer a person's "hi", "gg" and "nice".
+At most a line every 2.5 s, and each AI player one every 20 s (8 with "often"). The game's chat has a word filter: look at a new line in the game.
+
+### Third person and the shoulder camera
+
+`view_third.inl`, settings of each player (launcher > Crosshair and camera > Camera; `shoulder=`, `third=` and `third_distance=` in `botassist_view.txt`;
+console `cl_shoulder 0|1|2`, `cl_thirdperson 0|1|toggle`, `cl_thirdperson_distance`). The camera of the modes seen from behind goes over a shoulder,
+and any mode can be played so. It stops at walls, not at people nor at blocks nobody sees. What's sent to the server is turned so that shots go to what is in the middle
+of the screen. Looking through a scope is always in first person.
+
+### Marks on the screen
+
+`hud_marks.inl`: a diamond with words and a distance over a place or a player, seen through the walls, for the plugins' modes. The console command
+`csnz_mark <0-7> <x y z | @player 0 0> <r g b> <seconds> <words>` puts one and `csnz_mark <0-7>` takes it away; plugins use `mark()` of `csnz_modes.inc`.
+
 ### The AI players jump as they run
 
 `bunny_hop.inl`, room option `botHops` (Extra Settings > Moving; 0 off, the default, 1 some of them now and then, 2 all of them often).

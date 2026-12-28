@@ -1078,5 +1078,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "Vsi liki dobijo mesta izbranega namesto svojih. Nadaljujem?",
  "Start this one again": "Začni tega znova",
  "Save as a file...": "Shrani kot datoteko...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Ko shraniš, velja v igri od naslednjič, ko pritisneš Igraj. Datoteka je za pošiljanje projektu, da jo dobijo vsi."
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Ko shraniš, velja v igri od naslednjič, ko pritisneš Igraj. Datoteka je za pošiljanje projektu, da jo dobijo vsi.",
+ "Third person": "Tretja oseba",
+ "The camera": "Kamera",
+ "Behind the head, as the game": "Za glavo, kot v igri",
+ "Over the right shoulder": "Čez desno ramo",
+ "Over the left shoulder": "Čez levo ramo",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "V načinih, gledanih od zadaj (Manhunt, Beast ...), in z orožji, ki preklopijo vanj. Streli gredo tja, kjer je merek.",
+ "Third person in every mode": "Tretja oseba v vseh načinih",
+ "How far behind": "Kako daleč zadaj",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Med gledanjem skozi daljnogled preklopi v prvo osebo. Tudi v konzoli igre: cl_shoulder 0, 1 ali 2, cl_thirdperson 0 ali 1 in cl_thirdperson_distance. Za tipko: bind v \"cl_thirdperson toggle\"."
 }

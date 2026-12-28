@@ -33,7 +33,7 @@ other_predator | 2 | Predator | One player hunts the others, almost invisible. K
 other_traitor | 1 | Traitor | Some players are traitors, and only they know it. Watch who shoots at whom, and find the bodies. | 41 | | 3 15 7 2
 other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37 | | 3 21 7 2 | wish
 other_freeze_tag | 2 | Freeze Tag | Nobody dies: they freeze, until a friend frees them. Freeze the whole other side. | 14 | | 3 21 7 2
-other_vip | 2 | VIP | Take the VIP to the way out, or stop them. One life a round. | 50 | | 3 21 7 2
+other_vip | 2 | VIP | Take the VIP to the green way out, or stop them. One life a round. | 50 | | 3 21 7 2
 other_hot_potato | 2 | Hot Potato | Somebody has a bomb. Touch another one and it is theirs. The last one alive wins. | 40 | | 3 21 5 2 | none
 other_base_builder | 2 | Base Builder | A minute to build a base with boxes, and then the zombies come. | 28 | | 3 21 5 2 | wish
 other_match | 0 | Match | A knife round for the side, a change of sides half way, and the first to the room's win limit. | 42 | de_*
@@ -42,7 +42,7 @@ other_practice | 2 | Practice | Nobody dies: grenades that draw their way, AI pl
 other_surf | 2 | Surf | Down the ramps, holding the key of their side. Don't fall! | 16 | surf_* | | none
 other_climb | 2 | Climb | Up to the end against the clock, with checkpoints of your own. | 20 | kz_* bkz_* bhop_* hns_climb* cg_* dyd_* | | none
 other_deathrun | 2 | Deathrun | One player has the traps. Everybody else has to run through them. | 20 | deathrun_* dr_* | 3 21 7 2 | drawn
-other_jailbreak | 2 | Jailbreak | Guards, prisoners, a warden who gives orders, and rebels. | 37 | jail_* jb_* ba_jail* | 3 21 5 2 | wish
+other_jailbreak | 2 | Jailbreak | Guards, prisoners, a warden who gives orders, rebels, and special days. | 37 | jail_* jb_* ba_jail* | 3 21 5 2 | wish
 other_race | 2 | Race | From one end of the map to the other, on foot or in karts. | 40 | ka_* kart_* race_* | 3 21 5 2 | none
 other_death_race | 2 | Death Race | Break the boxes in your lane, for better or worse, and get to the end first. | 34 | deathrace_* | 3 21 7 2 | none
 other_fun_maps | 2 | Fun Maps | Maps with games, guns and secrets of their own. | 40 | fun_* | | none

@@ -107,11 +107,55 @@ static void AotHudDraw()
     h.drawnAt = GetTickCount();
 }
 
+// ---- the same letters for the marks (hud_marks.inl)
+static void HudMarksDraw();
+static unsigned HmFont()
+{
+    static unsigned font = 0;
+    static bool asked = false;
+    AotHud& h = g_aotHud;
+    if (!asked && h.ok)
+    {
+        asked = true;
+        void* schemes = *(void**)(CL_SCHEMES + h.delta);
+        void* is = schemes ? Vcall<void*>(schemes, 0x30, Vcall<unsigned>(schemes, 0x10, "ClientScheme")) : nullptr;
+        for (const char* name : { "DefaultLarge", "CreditsFont", "Default" })
+            if (is && !font)
+                font = Vcall<unsigned>(is, 0xc, name, 0);
+    }
+    return font;
+}
+
+// how wide it is
+static int HmText(int x, int y, const char* text, const int* color, int alpha, bool draw)
+{
+    void* surf = ((ClGetSurfaceFn)(CL_SURFACE + g_aotHud.delta))();
+    unsigned font = HmFont();
+    if (!surf || !font)
+        return 0;
+    wchar_t wide[72];
+    int n = 0, w = 0;
+    for (; text[n] && n < 71; n++)
+        wide[n] = (unsigned char)text[n];
+    wide[n] = 0;
+    for (int i = 0; i < n; i++)
+        w += Vcall<int>(surf, 0x218, font, (int)wide[i]);
+    if (draw)
+    {
+        Vcall(surf, 0xf8, font);
+        Vcall(surf, 0xfc, (unsigned)color[0] | (unsigned)color[1] << 8 | (unsigned)color[2] << 16 | (unsigned)alpha << 24);
+        Vcall(surf, 0x104, x, y);
+        Vcall(surf, 0x10c, (const wchar_t*)wide, n);
+    }
+    return w;
+}
+
 static int HookedClHudRedraw(float time, int intermission)
 {
     int r = g_clHudRedraw(time, intermission);
     if (intermission)
         return r;
+    HudMarksDraw();
     __try
     {
         AotHudDraw();
@@ -126,7 +170,7 @@ static int HookedClHudRedraw(float time, int intermission)
     return r;
 }
 
-// from AotFrame: the HUD hook, once client.dll is there and as expected
+// from AotFrame and the first picture of a match (HmView): the HUD hook, once client.dll is there and as expected
 static void AotHudInstall()
 {
     AotHud& h = g_aotHud;
@@ -147,8 +191,8 @@ static void AotHudInstall()
     if (h.ok)
         g_clHudRedraw = (ClHudRedrawFn)DetourCdecl(redraw, 6, (void*)HookedClHudRedraw);
     h.ok = h.ok && g_clHudRedraw;
-    Log("Attack on Titan: %s", h.ok ? "the gear's gas gauge is drawn on this PC's HUD (the lost content's pictures)"
-                                    : "client.dll isn't the expected one: the gas stays a centre text");
+    Log("HUD: %s", h.ok ? "the marks of the plugins' modes and Attack on Titan's gas gauge are drawn on it"
+                        : "client.dll isn't the expected one: no marks, and Attack on Titan's gas stays a centre text");
 }
 
 // the centre text is for players whose screen doesn't show the gauge

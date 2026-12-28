@@ -615,8 +615,10 @@ struct NavArea
     float lo[3], hi[3];
     float neZ, swZ;
     V3 center;
+    unsigned short place = 0; // g_navPlaces[place - 1]; 0: none
     std::vector<int> adj[4]; // N (-y), E (+x), S (+y), W (-x): indices into g_nav.areas
 };
+static std::vector<std::string> g_navPlaces; // the mesh's names for its areas ("BombsiteA", "Middle"...)
 static unsigned g_navGen = 0; // counts changes of g_nav.areas (AreaAt's grid)
 static size_t g_navBaseAreas = 0; // the mesh's own areas; after them, botassist's (the tops of ladders, BuildLadders)
 static struct
@@ -715,6 +717,7 @@ static void LoadNav()
     g_nav.map = map;
     g_nav.areas.clear();
     g_navSpots.clear();
+    g_navPlaces.clear();
     g_nav.ok = false;
     PoiLoad(map);
     std::string path = "maps/" + map + ".nav";
@@ -741,7 +744,12 @@ static void LoadNav()
     {
         unsigned short places = r.get<unsigned short>();
         for (unsigned i = 0; i < places && !r.bad; i++)
-            r.skip(r.get<unsigned short>());
+        {
+            unsigned short size = r.get<unsigned short>();
+            std::string name = !r.bad && size && size < 200 && r.p + size <= r.end ? std::string((const char*)r.p, strnlen((const char*)r.p, size)) : "";
+            r.skip(size);
+            g_navPlaces.push_back(name);
+        }
     }
     unsigned count = r.get<unsigned>();
     std::vector<std::vector<unsigned>> adjIds;
@@ -783,7 +791,7 @@ static void LoadNav()
             r.skip(r.get<unsigned char>() * 5u);  // spots along the path
         }
         if (version >= 5)
-            r.get<unsigned short>();              // place
+            a.place = r.get<unsigned short>();
         a.center = { (a.lo[0] + a.hi[0]) * 0.5f, (a.lo[1] + a.hi[1]) * 0.5f, 0 };
         a.center.z = AreaZ(a, a.center.x, a.center.y);
         g_nav.areas.push_back(a);
@@ -7721,6 +7729,8 @@ static void CommandFile()
 #include "bot_costumes.inl" // the room option for the bots' accessories
 static void OmBeforeMap(); // other_modes.inl
 static void OmFrame();
+static void SafeBcFrame();
+static void BcHeard(void* player, const std::string& t);
 #include "studio_base_map.inl" // Studio maps over one of the game's maps (Prop Hunt on de_dust2...)
 #include "studio_player.inl" // Studio maps: the room options for the players' health, armor and falls
 
@@ -8174,6 +8184,7 @@ static void HookedStartFrame()
         bool runNonPvp = !(fm >= 0 && fm <= 7) || lastFrameMode != fm;
         lastFrameMode = fm;
         OmFrame(); // other_modes.inl: modes made with plugins
+        SafeBcFrame(); // bot_chat.inl
         RoomTypeFrame(); // room_weapon_type.inl: the game's own bots in knife, AWP... matches
         if (runNonPvp)
         {
@@ -10533,6 +10544,7 @@ static bool OnPlayerCommand(void* player)
             t.erase(0, 1);
         while (!t.empty() && (t.back() == ' ' || t.back() == '"'))
             t.pop_back();
+        BcHeard(player, t); // bot_chat.inl
         if (DcSaid(player, t) || PrSaid(player, a, t)) // dice.inl: "!rtd"; play_record.inl: "/norecord"
             return true;
         if (t == "follow" || t == "followme" || t == "regroup")
@@ -11205,6 +11217,7 @@ static void ModeScrollApply(int top)
 }
 
 #include "other_modes.inl"
+#include "bot_chat.inl" // the AI players write in the chat
 #include "other_maps.inl"
 #include "other_rounds.inl"
 #include "other_names.inl" // their names in the list of rooms and in the room

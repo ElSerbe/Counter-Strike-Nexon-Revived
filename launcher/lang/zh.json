@@ -1078,5 +1078,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "所有角色都将使用所选角色的位置，替换自己的。继续吗？",
  "Start this one again": "重置此角色",
  "Save as a file...": "另存为文件...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "保存后，下次点击“开始游戏”时生效。文件用于发送给项目，让所有人都能使用。"
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "保存后，下次点击“开始游戏”时生效。文件用于发送给项目，让所有人都能使用。",
+ "Third person": "第三人称",
+ "The camera": "摄像机",
+ "Behind the head, as the game": "在头后方（游戏默认）",
+ "Over the right shoulder": "右肩上方",
+ "Over the left shoulder": "左肩上方",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "用于从背后观看的模式（Manhunt、Beast……）以及会切换到该视角的武器。子弹射向准星所指处。",
+ "Third person in every mode": "所有模式都用第三人称",
+ "How far behind": "距离",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "开镜时会切换为第一人称。也可在游戏控制台使用：cl_shoulder 0、1 或 2，cl_thirdperson 0 或 1，以及 cl_thirdperson_distance。绑定按键：bind v \"cl_thirdperson toggle\"。"
 }

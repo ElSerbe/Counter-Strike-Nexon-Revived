@@ -18,6 +18,7 @@ static TerminateRoundFn g_TerminateRoundTramp;
 static void BombRoundEnd(int status, bool ending); // match_events.inl: a bomb defused
 static void BotEmoteRoundEnd(int status);           // bot_emotes.inl: some winners celebrate
 
+static void BcRoundEnd(int status);                 // bot_chat.inl
 static bool RoundZombieModeBa(int mode)
 {
     static const int modes[] = { 8, 9, 14, 20, 24, 29, 30, 32, 35, 36, 37, 43, 44, 45, 46, 47, 51, 54, 56, 57, 58 }; // (= server)
@@ -119,7 +120,7 @@ static void __cdecl HookedTerminateRound(float delay, int status)
             StudioHotspotRoundEnd(); // studio_hotspots.inl: another four Hotspot Blocks for the next round
         OnRoundTerminated(status, ending, rules);
         if (!ending)
-            BotEmoteRoundEnd(status);
+            BotEmoteRoundEnd(status), BcRoundEnd(status);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {

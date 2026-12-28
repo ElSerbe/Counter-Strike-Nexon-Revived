@@ -446,6 +446,7 @@ public watch()
 			continue
 		pev(id, pev_origin, at)
 		way_to(id, g_bomb, way, charsmax(way))
+		mark(id, 0, g_bomb, { 255, 120, 40 }, 2, "Bomb")
 		set_hudmessage(left > 10 ? 255 : 255, left > 10 ? 200 : 60, 60, -1.0, 0.1, 0, 0.0, 1.2, 0.1, 0.3, TEXT_TOP)
 		show_hudmessage(id, "Bomb: %d s   %s, %d m", left, way, floatround(get_distance_f(at, g_bomb) / 40.0))
 	}

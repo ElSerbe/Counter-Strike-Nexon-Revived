@@ -133,6 +133,7 @@ draw()
 	at = g_hill
 	at[2] -= 24.0
 	circle(0, at, RADIUS, COLORS[g_owner])
+	mark(0, 0, at, COLORS[g_owner], 3, "Hill")
 	top = g_hill
 	top[2] += 220.0
 	beam(0, at, top, COLORS[g_owner], 11, 30, 120) // a post, to see it from further away

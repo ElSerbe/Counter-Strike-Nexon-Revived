@@ -1075,5 +1075,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "Mọi nhân vật sẽ nhận vị trí của nhân vật đang chọn, thay cho của mình. Tiếp tục?",
  "Start this one again": "Làm lại nhân vật này",
  "Save as a file...": "Lưu thành tệp...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Sau khi lưu, bạn sẽ thấy trong game từ lần bấm Chơi tiếp theo. Tệp dùng để gửi cho dự án để mọi người đều có."
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Sau khi lưu, bạn sẽ thấy trong game từ lần bấm Chơi tiếp theo. Tệp dùng để gửi cho dự án để mọi người đều có.",
+ "Third person": "Góc nhìn thứ ba",
+ "The camera": "Camera",
+ "Behind the head, as the game": "Sau đầu, như trong game",
+ "Over the right shoulder": "Trên vai phải",
+ "Over the left shoulder": "Trên vai trái",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "Trong các chế độ nhìn từ phía sau (Manhunt, Beast...) và với vũ khí chuyển sang góc đó. Đạn đi đúng chỗ tâm ngắm.",
+ "Third person in every mode": "Góc nhìn thứ ba trong mọi chế độ",
+ "How far behind": "Khoảng cách phía sau",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Chuyển về góc nhìn thứ nhất khi nhìn qua ống ngắm. Trong console của game: cl_shoulder 0, 1 hoặc 2, cl_thirdperson 0 hoặc 1 và cl_thirdperson_distance. Cho một phím: bind v \"cl_thirdperson toggle\"."
 }

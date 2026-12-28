@@ -28,6 +28,7 @@ struct OmGoal
 };
 static OmGoal g_omGoals[3]; // everybody's, the Terrorists', the Counter-Terrorists'
 static OmGoal g_omOwn[33];  // one player's
+static unsigned g_omZombies = 0; // who a plugin has made a zombie (csnz_zombie.inc)
 static unsigned g_omPeace[2]; // nobody attacks them, they attack nobody
 struct OmBot
 {
@@ -231,6 +232,7 @@ static const DWORD MP_BOT_SEES = 0x11311ff0;
 typedef bool(__fastcall* OmSeesFn)(unsigned char* me, void*, unsigned char* other, int ahead, int, unsigned char* parts);
 static OmSeesFn g_omSees;
 
+static bool OmIsZombie(int i) { return g_omPlaying && (g_omZombies >> (i & 31) & 1); }
 static bool OmTruces() { return g_omPlaying && (g_omPeace[0] | g_omPeace[1] | (unsigned char)g_omSquad[0]); }
 
 static int OmNumber(unsigned char* player)
@@ -256,6 +258,29 @@ static bool OmSpares(void* bot, void* other)
     return OmPeaceBetween(me >= 1 && me <= 32 ? me : 0, it >= 1 && it <= 32 ? it : 0);
 }
 
+// The things a plugin makes that can't be seen through (Base Builder's boxes): the game's AI only looks for the map's own walls, and
+// they saw and shot at whoever was behind. The plugin sets csnz_walls to 1, and pev_iuser4 of each to this
+static const int OM_WALL = 5540;
+static bool g_omWalls = false;
+static bool OmBehindWall(int me, int other)
+{
+    void *a = me >= 1 && me <= 32 ? SfEdictOf(me) : nullptr, *b = other >= 1 && other <= 32 ? SfEdictOf(other) : nullptr;
+    if (!a || !b || !g_TraceLine)
+        return false;
+    V3 from = F<V3>(Vars(a), EV_ORIGIN), to = F<V3>(Vars(b), EV_ORIGIN);
+    from.z += 17;
+    for (float up : { 0.0f, 20.0f }) // the body and the head
+    {
+        TraceResult tr;
+        V3 end = to;
+        end.z += up;
+        g_TraceLine((float*)&from, (float*)&end, 0, a, &tr);
+        if (!tr.pHit || F<int>(Vars(tr.pHit), 0x280) != OM_WALL)
+            return false;
+    }
+    return true;
+}
+
 static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* other, int ahead, int x, unsigned char* parts)
 {
     if (OmTruces() && me && other && OmPeaceBetween(OmNumber(me), OmNumber(other)))
@@ -264,7 +289,14 @@ static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* oth
             *parts = 0;
         return false;
     }
-    return g_omSees(me, nullptr, other, ahead, x, parts);
+    bool sees = g_omSees(me, nullptr, other, ahead, x, parts);
+    if (sees && g_omWalls && OmBehindWall(OmNumber(me), OmNumber(other)))
+    {
+        if (parts)
+            *parts = 0;
+        return false;
+    }
+    return sees;
 }
 
 static void OmHookSight()
@@ -347,6 +379,8 @@ static void OmReadGoals()
             if (!has[i])
                 g_omOwn[i].radius = 0;
     }
+    g_omWalls = g_CVarGetFloat("csnz_walls") != 0;
+    g_omZombies = (unsigned)atoi(g_CVarGetString("csnz_zombies") ? g_CVarGetString("csnz_zombies") : "");
     v = g_CVarGetString("csnz_peace");
     unsigned a = 0, b = 0;
     if (v && *v)

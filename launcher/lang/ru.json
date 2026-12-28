@@ -1077,5 +1077,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "Все персонажи получат места выбранного вместо своих. Продолжить?",
  "Start this one again": "Начать этого заново",
  "Save as a file...": "Сохранить в файл...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "После сохранения это появится в игре при следующем нажатии «Играть». Файл — чтобы отправить его проекту и получили все."
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "После сохранения это появится в игре при следующем нажатии «Играть». Файл — чтобы отправить его проекту и получили все.",
+ "Third person": "Вид от третьего лица",
+ "The camera": "Камера",
+ "Behind the head, as the game": "За головой, как в игре",
+ "Over the right shoulder": "Над правым плечом",
+ "Over the left shoulder": "Над левым плечом",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "В режимах с видом сзади (Manhunt, Beast...) и с оружием, которое на него переключается. Выстрелы идут туда, где прицел.",
+ "Third person in every mode": "Вид от третьего лица во всех режимах",
+ "How far behind": "Насколько далеко",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "При взгляде в оптику включается вид от первого лица. В консоли игры: cl_shoulder 0, 1 или 2, cl_thirdperson 0 или 1 и cl_thirdperson_distance. Для клавиши: bind v \"cl_thirdperson toggle\"."
 }

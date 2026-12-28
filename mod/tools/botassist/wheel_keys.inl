@@ -31,7 +31,7 @@ static void HookedWkKeyEvent(int key, int down)
 {
     KbKey own(key); // (the player's own bind: key_binds.inl)
     const char* bound = down && (key == WK_WHEEL_DOWN || key == WK_WHEEL_UP) ? ((const char**)(WK_BINDINGS + g_wkHw))[key] : nullptr;
-    if (!bound || *bound != '+')
+    if (!bound || (*bound != '+' && !g_vtMine)) // (one's own third person, view_third.inl: the wheel is for the weapons)
         return g_wkKeyEvent(key, down);
     float *value[2] = {}, was[2] = {};
     static const char* const names[2] = { "cam_thirdperson_active2", "cam_thirdperson_wheelzoom" };

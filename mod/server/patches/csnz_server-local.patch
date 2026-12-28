@@ -17060,10 +17060,10 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..cdc7dbd
+index 0000000..25d030f
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1173 @@
+@@ -0,0 +1,1174 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
@@ -17553,7 +17553,7 @@ index 0000000..cdc7dbd
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
 +			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
-+			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "botHops", o.botHops }, { "passMates", o.passMates }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
++			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "botHops", o.botHops }, { "botChat", o.botChat }, { "passMates", o.passMates }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "mineMost", o.mineMost }, { "mineChance", o.mineChance }, { "bossHealth", o.bossHealth }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
 +			{ "dice", o.dice }, { "diceEvery", o.diceEvery }, { "diceLasts", o.diceLasts }, { "diceLuck", o.diceLuck }, { "diceBots", o.diceBots }, { "diceBan", o.diceBan },
@@ -17622,6 +17622,7 @@ index 0000000..cdc7dbd
 +		o.noFallDamage = j.value("noFallDamage", o.noFallDamage);
 +		o.parachute = j.value("parachute", o.parachute);
 +		o.autoJump = j.value("autoJump", o.autoJump);
++		o.botChat = max(0, min(2, j.value("botChat", o.botChat)));
 +		o.botHops = max(0, min(2, j.value("botHops", o.botHops)));
 +		o.passMates = j.value("passMates", o.passMates);
 +		o.moreBlood = j.value("moreBlood", o.moreBlood);
@@ -32366,10 +32367,10 @@ index 616959e..598f419 100644
  }
  
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..4906415 100644
+index 13a4ee8..34ebaaf 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,140 @@ public:
+@@ -25,6 +25,141 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -32414,6 +32415,7 @@ index 13a4ee8..4906415 100644
 +	bool noFallDamage = false;   // nobody is hurt by a fall
 +	bool parachute = false;      // people: USE held while they fall opens a parachute (botassist's movement.inl)
 +	bool autoJump = false;       // people: JUMP held is a jump after another
++	int botChat = 1;             // the AI players write in the chat: 0 never, 1 now and then, 2 often (botassist's bot_chat.inl)
 +	int botHops = 0;             // the AI players jump as they run: 1 some, 2 many (botassist's bunny_hop.inl)
 +	bool passMates = false;      // players of one side walk through each other (botassist's pass_mates.inl)
 +	bool moreBlood = false;      // wounds and deaths leave more blood (botassist's gore.inl)
@@ -32510,7 +32512,7 @@ index 13a4ee8..4906415 100644
  class CRoom : public IRoom
  {
  public:
-@@ -40,6 +174,7 @@ public:
+@@ -40,6 +175,7 @@ public:
  	bool HasUser(IUser* user);
  	void AddUser(IUser* user);
  	enum RoomTeamNum FindDesirableTeamNum();
@@ -32518,7 +32520,7 @@ index 13a4ee8..4906415 100644
  	enum RoomTeamNum GetUserTeam(IUser* user);
  	int GetNumOfReadyRealPlayers();
  	int GetNumOfRealCts();
-@@ -59,7 +194,7 @@ public:
+@@ -59,7 +195,7 @@ public:
  	void OnUserRemoved(IUser* user);
  	void SendRemovedUser(IUser* deletedUser);
  	void UpdateHost(IUser* newHost);
@@ -32527,7 +32529,7 @@ index 13a4ee8..4906415 100644
  	void UserGameJoin(IUser* user);
  	void EndGame(bool forcedEnd);
  	bool FindAndUpdateNewHost();
-@@ -91,6 +226,13 @@ public:
+@@ -91,6 +227,13 @@ public:
  
  	int GetID();
  	IUser* GetHostUser();
@@ -32541,7 +32543,7 @@ index 13a4ee8..4906415 100644
  	std::vector<IUser*> GetUsers();
  	CRoomSettings* GetSettings();
  	CGameMatch* GetGameMatch();
-@@ -103,11 +245,48 @@ public:
+@@ -103,11 +246,48 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

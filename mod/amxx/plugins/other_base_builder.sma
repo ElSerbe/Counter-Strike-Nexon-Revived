@@ -1,5 +1,5 @@
 // Base Builder: the Counter-Terrorists have a minute to build something to hide behind, with boxes; then the zombies come. A box can
-// be broken with claws, the builders shoot over and through their own, and who dies becomes a zombie. The builders win if one of them
+// be broken with claws, nobody sees nor shoots through one, and who dies becomes a zombie, like those of the game's zombie modes. The builders win if one of them
 // is still alive at the end.
 // The idea is Tirant's Base Builder, which Loner-Strike has too (https://github.com/jamesontucker/Loner-Strike): there it moves the
 // blocks of maps made for it. This one is written from scratch, with boxes of its own, and works in any map.
@@ -7,6 +7,7 @@
 #define OWN_END
 #include <csnz_modes>
 #include <csnz_rounds>
+#include <csnz_zombie>
 
 const BUILD_TIME = 60
 const ROUND_TIME = 210
@@ -20,7 +21,7 @@ new const CLAWS[][] = { "weapon_knife" }
 new const GUNS[][] = { "weapon_m4a1", "weapon_ak47", "weapon_mp5", "weapon_m3", "weapon_xm1014", "weapon_galil", "weapon_famas" }
 new const g_model[] = "models/ptn_villa/villa_woodbox01.mdl" // (64 units each side; its middle is 48 under its origin)
 new bool:g_hasModel, g_class, g_box[MAX_BOXES], Float:g_at[MAX_BOXES][3], g_num
-new bool:g_zombie[33], g_left[33], g_old[33], Float:g_blow[33], Float:g_base[33][3], g_step[33], g_gun[33], Float:g_still[33], bool:g_open
+new bool:g_zombie[33], g_left[33], g_old[33], Float:g_blow[33], Float:g_base[33][3], g_step[33], g_gun[33], Float:g_still[33], bool:g_open, g_gap[33]
 new Float:g_places[24][3], g_placesNum
 
 public plugin_precache()
@@ -29,6 +30,7 @@ public plugin_precache()
 	if (g_hasModel)
 		precache_model(g_model)
 	precache_beam()
+	zombies_precache()
 }
 
 public plugin_init()
@@ -37,14 +39,14 @@ public plugin_init()
 	own_weapons()
 	ask_corners()
 	bots_ready()
+	zombies_ready()
+	set_pcvar_num(create_cvar("csnz_walls", "0"), 1) // (botassist: the AI players don't see through the boxes)
 	g_class = engfunc(EngFunc_AllocString, "info_target")
 	rounds_begin("Base Builder", BUILD_TIME, ROUND_TIME, 5)
 	roles_wished("Zombie", "Builder")
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
 	register_forward(FM_CmdStart, "command")
-	register_forward(FM_PlayerPostThink, "fires", 0)
-	register_forward(FM_PlayerPostThink, "fired", 1)
 	set_task(0.5, "watch", 0, "", 0, "b")
 }
 
@@ -81,6 +83,7 @@ public round_roles()
 					i = (i + 1) % g_placesNum
 				used[i] = true
 				g_base[id] = g_places[i]
+				g_gap[id] = gap_of(i)
 			}
 		}
 	g_open = false
@@ -88,21 +91,19 @@ public round_roles()
 
 public round_arm(id)
 {
-	rules(id, "Base Builder", "Build with boxes in the first minute, and hold out until the end. The zombies break them with their claws. E: put a box. R: take it back.")
+	rules(id, "Base Builder", "Build with boxes in the first minute, and hold out until the end. The zombies break them with their claws, and nobody shoots through one: leave a gap. E: put a box. R: take it back.")
 	if (g_zombie[id])
 	{
 		keep_weapons(id, CLAWS, sizeof CLAWS)
-		set_user_health(id, 1200 + 150 * count_side(2, true))
-		cs_set_user_armor(id, 0, CS_ARMOR_NONE)
-		set_user_gravity(id, 0.85)
-		set_user_rendering(id, kRenderFxGlowShell, 60, 220, 60, kRenderNormal, 25)
+		make_zombie(id, 1200 + 150 * count_side(2, true))
 		if (g_open)
-			set_user_maxspeed(id, 270.0)
+			set_user_maxspeed(id, zombie_speed(id))
 		calm(id, !g_open)
 		if (!g_open)
-			tell(id, 90, 255, 90, 0.24, 6.0, "You are a ZOMBIE.^nThey are building: wait.")
+			tell(id, 90, 255, 90, 0.24, 6.0, "You are a ZOMBIE (%s).^nThey are building: wait.", Z_NAMES[g_zKind[id]])
 		return
 	}
+	not_zombie(id)
 	new names[3][24]
 	copy(names[0], charsmax(names[]), "weapon_knife")
 	copy(names[1], charsmax(names[]), "weapon_deagle")
@@ -123,7 +124,7 @@ public round_go()
 		{
 			calm(id, false)
 			ExecuteHamB(Ham_CS_Player_ResetMaxSpeed, id)
-			set_user_maxspeed(id, 270.0)
+			set_user_maxspeed(id, zombie_speed(id))
 		}
 	tell(0, 90, 255, 90, 0.24, 3.0, "The zombies are coming!")
 	client_cmd(0, "spk ambience/wolfhowl01")
@@ -390,19 +391,26 @@ claws(id, uc, buttons)
 	return what
 }
 
-// the builders' shots go through the boxes: while one of them fires they aren't there
-bool:shoots(id)
-	return g_open && g_num && is_user_alive(id) && !g_zombie[id] && (pev(id, pev_button) & IN_ATTACK) && get_user_weapon(id) != CSW_KNIFE
-
-public fires(id)
-	if (shoots(id))
-		for (new i = 0; i < g_num; i++)
-			set_pev(g_box[i], pev_solid, SOLID_NOT)
-
-public fired(id)
-	if (shoots(id))
-		for (new i = 0; i < g_num; i++)
-			set_pev(g_box[i], pev_solid, SOLID_BBOX)
+// which of the twelve boxes around a corner is left out: the side with the longest view
+gap_of(i)
+{
+	static const MIDDLES[4] = { 1, 4, 7, 10 }
+	static const Float:WAYS[4][2] = { { 0.0, -1.0 }, { 1.0, 0.0 }, { 0.0, 1.0 }, { -1.0, 0.0 } }
+	new Float:from[3], Float:to[3], Float:most = -1.0, best, Float:part
+	from = g_places[i]
+	from[2] += 10.0
+	for (new n = 0; n < 4; n++)
+	{
+		to = from
+		to[0] += WAYS[n][0] * 1500.0
+		to[1] += WAYS[n][1] * 1500.0
+		engfunc(EngFunc_TraceLine, from, to, IGNORE_MONSTERS, 0, 0)
+		get_tr2(0, TR_flFraction, part)
+		if (part > most)
+			most = part, best = n
+	}
+	return MIDDLES[best]
+}
 
 // ---- the AI players: a builder goes to its corner and puts boxes all around; a zombie goes where the builders are
 
@@ -414,8 +422,8 @@ public watch()
 		{
 			if (!g_open)
 				set_user_maxspeed(id, 1.0)
-			else if (get_user_maxspeed(id) != 270.0)
-				set_user_maxspeed(id, 270.0)
+			else if (get_user_maxspeed(id) != zombie_speed(id))
+				set_user_maxspeed(id, zombie_speed(id))
 		}
 		if (!is_user_bot(id))
 			continue
@@ -458,6 +466,8 @@ build(id)
 	mid[2] = g_base[id][2]
 	bot_goal(id, mid, 34.0, 3)
 	pev(id, pev_origin, me)
+	if (g_step[id] == g_gap[id])
+		g_step[id]++ // (a gap to shoot through, towards where most of the map is)
 	if (g_step[id] >= 12 || !g_left[id] || floatabs(me[0] - mid[0]) > 44.0 || floatabs(me[1] - mid[1]) > 44.0 || floatabs(me[2] - mid[2]) > 60.0)
 	{
 		if (g_step[id] >= 12 && g_open)

@@ -580,6 +580,7 @@ static const char* ClClassModel(unsigned char* pl)
     return name && Readable((void*)name, 1) && *name ? name : nullptr;
 }
 
+static bool OmIsZombie(int i); // other_goals.inl
 static void ClCharacterFrame(void* e, int i, bool human)
 {
     ClPlayer& p = g_clPlayers[i];
@@ -713,7 +714,7 @@ static void ClFrame()
         int team = *(int*)(pl + 0x6c);
         if (bot && p.botLevel != g_nav.level && (team == 1 || team == 2))
             ClBotChoices(p, e, team);
-        bool human = Alive(e) && !pl[0x2166];
+        bool human = Alive(e) && !pl[0x2166] && !OmIsZombie(i);
         if (Alive(e)) // (the dead keep theirs: the body is drawn with it)
             ClCharacterFrame(e, i, human);
         if (!g_clDefs.empty())

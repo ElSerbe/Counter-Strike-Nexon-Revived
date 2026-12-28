@@ -38,7 +38,11 @@ bots()
 		if (away < best)
 			best = away, foe = id
 		if (!is_user_bot(id))
+		{
+			if (id != g_who)
+				mark_player(id, 0, g_who, { 255, 90, 40 }, 2, "Juggernaut")
 			continue
+		}
 		if ((id + g_ticks / 25) % 4) // (three of four, by turns)
 			bot_goal(id, at, 350.0, 0)
 		else

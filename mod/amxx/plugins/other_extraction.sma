@@ -462,6 +462,7 @@ show(id, Float:now)
 		tell(id, left < 12 ? 255 : 120, left < 12 ? 120 : 255, 120, 0.08, 1.2, "You carry $%d and have $%d^nWay out: %s, %d m, %d seconds more", g_carry[id], g_stash[id], way, floatround(far_ / 40.0), left)
 	else
 		tell(id, 200, 220, 255, 0.08, 1.2, "You carry $%d and have $%d^nNext way out: %s, %d m, opens in %d", g_carry[id], g_stash[id], way, floatround(far_ / 40.0), left)
+	mark(id, 0, g_exits[g_exit], g_open ? GREEN : RED, 2, g_open ? "Way out" : "Next way out")
 	if (far_ > 3000.0)
 		return
 	new Float:a[3], Float:b[3]

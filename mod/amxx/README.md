@@ -64,9 +64,9 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Domination | Team Deathmatch | Three circles. Each one your side holds gives it points. |
 | Kill Confirmed | Team Deathmatch | A kill only counts when somebody of your side takes the coin it leaves. The other side can take it too, and then it's worth nothing. |
 | Freeze Tag | Team Deathmatch | Nobody dies: they freeze. Stay next to a frozen friend and they're back. The side that freezes the whole other one wins. |
-| VIP | Team Deathmatch | One life a round. The Counter-Terrorists take their VIP to the way out, and the Terrorists stop them. |
+| VIP | Team Deathmatch | One life a round. The Counter-Terrorists take their VIP to the green way out, marked on everybody's screen, and the Terrorists stop them. They also win if none of the other side is left. |
 | Hot Potato | Team Deathmatch | One life, no weapons, and somebody has a bomb. Touch another one and it's theirs. The last one alive wins. |
-| Base Builder | Team Deathmatch | A minute to build something to hide behind, with boxes. Then the zombies come, and they can break them. The builders win if one of them is alive at the end. |
+| Base Builder | Team Deathmatch | A minute to build something to hide behind, with boxes. Then the zombies come (three kinds, with the claws, voices and healing of the game's own), and they can break them. Nobody sees or shoots through a box, so leave a gap. The builders win if one of them is alive at the end. |
 | Battle Royale | Deathmatch | One life, crates with weapons, and a zone that closes. Be the last one alive. |
 | Battle Royale: Squads | Deathmatch | The same in squads of two, three or four, by the number of players. The last squad wins. |
 | Extraction | Deathmatch | Boxes with things of value, and a way out that opens somewhere else each time. Stay in it four seconds with what you carry and it's yours, for the next matches too: it buys the weapons you go in with (`/kit`). If you die, you drop it all. A point of the scoreboard is $500 taken out. |
@@ -86,7 +86,7 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | Surf | Team Deathmatch, `surf_*` | Down the ramps, holding the key of their side. |
 | Climb | Team Deathmatch, `kz_*` `bhop_*`... | Up to the end against the clock, with checkpoints of your own (also `/cp` and `/tp` in the chat, or `bind mouse4 climb_cp` and `bind mouse5 climb_tp`). |
 | Deathrun | Team Deathmatch, `deathrun_*` | One player has the traps, and everybody else has to run through them. |
-| Jailbreak | Team Deathmatch, `jail_*` `jb_*` | Guards, prisoners, a warden who gives orders, and rebels. |
+| Jailbreak | Team Deathmatch, `jail_*` `jb_*` | Guards, prisoners, and a warden who gives orders from a menu (`say menu`). Who attacks a guard or has a gun is a rebel (red). Who doesn't obey is orange, and can be shot until they do. Once every three rounds the warden can make it Zombie Day, Hide and Seek or War Day. The last prisoner chooses a duel: knives, Deagles, or one round each. |
 | Race | Team Deathmatch, `ka_*` `race_*` | From one end of the map to the other, on foot or in karts. |
 | Death Race | Team Deathmatch, `deathrace_*` | Break the boxes in your lane, for better or worse, and get to the end first. |
 | Fun Maps | Team Deathmatch, `fun_*` | Maps with games, guns and secrets of their own. |
@@ -106,6 +106,9 @@ What they share is in `plugins/include/csnz_modes.inc`:
 - `watch_another(id)`, once a second: somebody dead who has to wait sees through the eyes of those who are left.
 - **Where the AI players go.** They don't know the rules of a plugin, but they can be sent somewhere. `ask_places()` in `plugin_init` and `get_places(places)` later give up to eight open places about as far from one side's spawns as from the other's. `set_goal(place, radius, kind, team)` sends them: kind 0, go there and then do as they like; 1, stay and watch; 2, as 0, but going in even while they fight. `clear_goal(team)` ends it.
 
+- **Places on the screen.** `mark(id, slot, place, color, seconds, words)` puts a diamond with some words and the distance over a place, seen through the walls (eight slots a player; id 0 is everybody). `mark_player(id, slot, who, ...)` follows a player, and `unmark(id, slot)` takes it away. Tell it again before its seconds are over.
+- **Zombies.** `csnz_zombie.inc`: `zombies_precache()`, `zombies_ready()`, and then `make_zombie(id, health)` and `not_zombie(id)`. They have the body, claws, voice and healing of the game's zombies.
+- **Things nobody sees through.** With the variable `csnz_walls` at 1, the AI players don't see through the entities whose `pev_iuser4` is 5540.
 - **One player or one side.** `bot_goal(id, place, radius, kind)` (`csnz_bots.inc`) sends one AI player. Kind 3 is to go there and stay without fighting, and kind 4 to get out of there. `leave_alone(id, on)` and `calm(id, on)` are for truces: a player nobody attacks, and one who attacks nobody. `ask_corners()` and `corners(places)` give up to 24 places to hide.
 - `stay_dead(id)`, `bots_unarmed()`: somebody who doesn't come back by himself, and AI players who don't buy.
 - **Places near a point.** `csnz_places "?near x y z from to"` answers with up to sixteen places to stand at, apart from each other, that far from the point walking.

@@ -126,12 +126,16 @@ static void OeKilled(const unsigned char* d, int size)
         OeSay(killer, at, 50, 1, how, 0);
 }
 
+static bool MpHosted();                                  // mod_pictures.inl
+static void BcKilled(int killer, int victim, bool head); // bot_chat.inl
 static void __cdecl HookedOeDeath(const char* name, int size, const unsigned char* data)
 {
     g_oeDeath(name, size, data);
     __try
     {
         OeKilled(data, size);
+        if (data && size >= 4 && MpHosted()) // (the host's own game hears of every death)
+            BcKilled(data[0], data[1], data[3] != 0);
     }
     __except (EXCEPTION_EXECUTE_HANDLER)
     {

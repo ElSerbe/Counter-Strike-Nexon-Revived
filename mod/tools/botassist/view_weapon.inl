@@ -277,7 +277,9 @@ static const VwNumber VW_NUMBERS[] = {
     { "viewmodel_camera", &VcSettings::gunCamera, 100, 0, 200 }, { "camera_bob", &VcSettings::cameraWalk, 100, 0, 100 },
     { "cl_tracers", &VcSettings::tracers, 1, 0, 10 },            { "cl_feet", &VcSettings::feet, 1, 0, 1 },                     { "cl_combos", &VcSettings::combos, 1, 0, 2 },
     { "cl_holes", &VcSettings::holes, 1, 0, 1 },
+    { "cl_shoulder", &VcSettings::shoulder, 1, 0, 2 },           { "cl_thirdperson", &VcSettings::third, 1, 0, 1 },             { "cl_thirdperson_distance", &VcSettings::thirdBack, 1, 50, 250 },
 };
+static void HmCommand(); // hud_marks.inl
 static void VwCommand()
 {
     auto argv = (const char* (*)(int))VcC<void*>(VW_ARGV);
@@ -310,7 +312,8 @@ static void VwCommand()
             {
                 if (count < 2)
                     return print("\"%s\" is \"%g\" (from %g to %g)\n", name, s.*v.at * v.by, v.least, v.most);
-                s.*v.at = (std::max)(v.least, (std::min)(v.most, (float)atof(value))) / v.by;
+                float to = !_stricmp(value, "toggle") ? s.*v.at * v.by >= v.most ? v.least : v.most : (float)atof(value); // (for a key)
+                s.*v.at = (std::max)(v.least, (std::min)(v.most, to)) / v.by;
             }
     if (VcWriteFile(s, s.on))
         VcTake(s);
@@ -327,6 +330,7 @@ static void InstallViewWeaponCommands()
         add(v.name, VwCommand);
     add("viewmodel_bob_style", VwCommand);
     add("viewmodel_presetpos", VwCommand);
+    add("csnz_mark", HmCommand); // hud_marks.inl
     for (const char* n : { "fov_angle", "fov_horplus", "fov_lerp" })
         add(n, VwCommand);
 }

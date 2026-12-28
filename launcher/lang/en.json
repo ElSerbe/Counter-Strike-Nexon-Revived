@@ -1078,5 +1078,14 @@
  "Every character gets the places of the one that's chosen, over its own. Go on?": "Every character gets the places of the one that's chosen, over its own. Go on?",
  "Start this one again": "Start this one again",
  "Save as a file...": "Save as a file...",
- "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it."
+ "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.": "Saved, it's yours in the game from the next time you press Play. The file is for sending it to the project, so everybody gets it.",
+ "Third person": "Third person",
+ "The camera": "The camera",
+ "Behind the head, as the game": "Behind the head, as the game",
+ "Over the right shoulder": "Over the right shoulder",
+ "Over the left shoulder": "Over the left shoulder",
+ "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.",
+ "Third person in every mode": "Third person in every mode",
+ "How far behind": "How far behind",
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\"."
 }

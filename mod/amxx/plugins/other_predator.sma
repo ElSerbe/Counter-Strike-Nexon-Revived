@@ -201,6 +201,7 @@ public round_second(left)
 		new inside = waiting()
 		static const GREEN[3] = { 60, 255, 120 }
 		circle(0, g_rescue, RESCUE_REACH, GREEN)
+		mark(0, 0, g_rescue, GREEN, 3, "Rescue")
 		g_done += float(min(inside, 3))
 		if (inside && g_done >= g_need)
 		{
