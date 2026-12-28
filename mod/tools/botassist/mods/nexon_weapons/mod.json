@@ -820,6 +820,7 @@
         "explosion": 0,
         "explosionSprite": "sprites/ef_splitbomb_hit1.spr",
         "explodeSounds": ["weapons/splitbomb_exp1.wav"],
+        "start": {"sounds": ["weapons/splitbomb_hold.wav"], "seconds": 2.26},
         "split": {
           "count": 7,
           "mode": ["zombie", "scenario"],

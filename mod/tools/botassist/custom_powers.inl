@@ -411,7 +411,13 @@ static void CpHoldFrame(CgPlayer& s, const CgDef& g, unsigned char* w)
     if (F<float>(w, WPN_START_THROW) == 0 || F<float>(w, WPN_RELEASE_THROW) > 0)
     {
         s.holdAt = 0;
+        s.holding = false;
         return;
+    }
+    if (s.holding && g.shot[0] && !g.shot[0]->startSounds.empty())
+    {
+        s.holdWant = CwIntern(g.shot[0]->startSounds[0]);
+        s.holdSeconds = g.shot[0]->startTime;
     }
     float now = Now();
     if (s.holdAt > now + 10)
@@ -424,15 +430,41 @@ static void CpHoldFrame(CgPlayer& s, const CgDef& g, unsigned char* w)
         if (!_stricmp(g.base.seqName[k].c_str(), "hold"))
         {
             g_sendWeaponAnim(w, nullptr, (int)k, 0);
+            s.holding = true;
             s.holdAt = now + (std::max)(0.2f, g.base.seqTime[k]);
             return;
         }
     s.holdAt = now + 5;
 }
 
+// The sound of a grenade held with its pin out (the "start" of its shot): again every "seconds", and it stops as it's thrown, put away or
+// its owner dies (then nobody asked for it this frame)
+static void CpHoldSound(void* e, CgPlayer& s)
+{
+    const char* want = s.holdWant;
+    s.holdWant = nullptr;
+    float now = Now();
+    if (want == s.holdLoop && (!want || now < s.holdLoopAt && s.holdLoopAt < now + 10))
+        return;
+    __try
+    {
+        EmitSoundFn emit = (EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta);
+        if (s.holdLoop && s.holdLoop != want)
+            emit(e, 6 /* CHAN_STATIC */, s.holdLoop, 0.0f, 0.0f, 1 << 5 /* SND_STOP */, 100);
+        if (want)
+            emit(e, 6, want, 0.8f, 0.8f, 0, 100);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    s.holdLoop = want;
+    s.holdLoopAt = now + (std::max)(0.3f, s.holdSeconds);
+}
+
 static void CpGrenadeFrame(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
+    CpHoldSound(e, s);
     if (!Alive(e) || p[0x2166]) // (a zombie has none: whoever had thrown it before the infection went on getting them, #318)
     {
         s.grenade = -1;

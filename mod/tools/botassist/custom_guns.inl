@@ -167,6 +167,9 @@ struct CgPlayer
     int looped = -1;                 // the button whose flame's animation was started
     float again = 0, againFor = 1, rightAt = 0, auraAt = 0; // custom_effects.inl: until when the next special costs less, of how long...
     std::vector<std::pair<float, int>> after; // animations still to come
+    const char *holdWant = nullptr, *holdLoop = nullptr; // its sound meanwhile: the one it should have, the one that plays
+    float holdSeconds = 0, holdLoopAt = 0;
+    bool holding = false;            // the "hold" has begun
     float holdAt = 0;                // a grenade with its pin out: when its "hold" is played (again)
     int grenade = -1;                // the one that comes back (custom_powers.inl), and when
     float grenadeAt = 0;
