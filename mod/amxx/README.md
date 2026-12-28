@@ -38,7 +38,14 @@ my_mode | 2 | My Mode | What it is, in a sentence. | 57
 
 That is: the plugin without `.amxx`, the number of the game's mode it's played over (0 Original, 1 Deathmatch, 2 Team Deathmatch), its name, a sentence about it, and the mode whose picture it shows (this one can be left out).
 
-A mode that needs maps made for it has one more field, with the start of their names: `| 16 | surf_* my_surf_*`. The map window then shows only those, once the mode is chosen (with none of them in the game, it shows them all).
+A mode that needs maps made for it has one more field, with the start of their names: `| 16 | surf_* my_surf_*`. The map window then shows only those, once the mode is chosen (with none of them in the game, the mode isn't in the list).
+
+Two more fields, for a mode of rounds or with roles (leave the ones before empty if you don't need them, `| 57 | | 3 21 7 2 | drawn`):
+
+- **Rounds**: the mode is won by rounds and not by points. The numbers are the least, the most, the usual one and the step of the list the room offers. Your plugin counts them with `match_rounds` (`csnz_modes.inc`).
+- **Sides**, over Team Deathmatch. Nothing: everybody plays on the side they chose in the room. `wish`: the plugin decides how many there are of each, and the side in the room is what one would like to be (`roles_wished`, `csnz_rounds.inc`). `drawn`: the plugin says who is what. `none`: there are no sides. With these last two the room shows one list of players.
+
+What your plugin says in the chat goes through the game's word filter, which also looks inside words: "button" and "moment" come out with asterisks.
 
 The host's plugin does everything, so the players who join don't need it. The room says which mode it plays, and in *Extra Settings* you can choose another one of the same base mode, or none.
 

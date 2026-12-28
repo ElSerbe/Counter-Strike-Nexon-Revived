@@ -163,7 +163,7 @@ A mode is a plugin with rules, and with a line that puts it in the *Other* secti
    | `Low gravity...` | What it is, in a sentence |
    | `23` | The picture: the one of the game's mode with that number. It can be left out |
 
-   A mode that needs maps of its own has one more part, with how their names start: `| 16 | surf_* my_surf_*`.
+   A mode that needs maps of its own has one more part, with how their names start: `| 16 | surf_* my_surf_*`. For modes of rounds, or where the mode decides who is what, there are [two more](../mod/amxx/README.md#add-a-mode-to-the-other-section).
 3. Start the game. *Create Room*, the last tile (**Other**), and there it is.
 
 What a mode does that a small plugin doesn't, all of it in `my_first_mode.sma`:
