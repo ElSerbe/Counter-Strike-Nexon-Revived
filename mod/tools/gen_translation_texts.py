@@ -8,6 +8,7 @@ their scripts, the names and descriptions in the server's Data files, and the la
 the logs, the console or the programs themselves stays out. A line too many does no harm: it's never seen in the game.
 """
 import html
+import itertools
 import json
 import re
 import sys
@@ -267,6 +268,19 @@ def data(items=False):
             yield re.sub(r"\b\d[\d,]*\b", "%s", text) if name in GOALS and re.match(r"[A-Z][a-z]+ (?:\w+ ){0,3}\d", text) else text, sure
 
 
+# the weapons and characters that come with the mod (botassist/mods): what a weapon's buttons do goes after its name in the chat
+def shipped():
+    for name in ("nexon_weapons", "revived_characters"):
+        raw = (MOD / "tools" / "botassist" / "mods" / name / "mod.json").read_text("utf-8-sig")
+        d = json.loads(re.sub(r'("(?:[^"\\\n]|\\.)*")|//[^\n]*', lambda m: m[1] or "", raw))
+        for w in d.get("weapons", []):
+            if w.get("help"):
+                yield "%s: " + w["help"], True
+        for c in d.get("characters", []):
+            yield c["name"], True
+            yield c["description"], True
+
+
 def launcher():
     for t in json.loads((ROOT / "launcher" / "lang" / "en.json").read_text("utf-8")):
         yield t, True
@@ -276,7 +290,7 @@ SECTIONS = [
     ("the server's notices and answers", lambda: code(p for d in sorted(SERVER.iterdir()) if d.is_dir() and d.name not in ("build", "gui", "test", "common", "public", "thirdparty") for p in sorted(d.glob("*.cpp")))),
     ("in a match: orders, notices and the modes' own texts", lambda: code(sorted(p for p in (MOD / "tools" / "botassist").rglob("*.inl") if p.name not in ("ai_debug.inl", "crash_watch.inl", "weapon_test.inl", "missing_letters.inl")) + [MOD / "tools" / "botassist" / "botassist.cpp"])),
     ('the modes of the "Other" section', lambda: code(sorted((MOD / "amxx" / "plugins").glob("*.sma")) + sorted((MOD / "amxx" / "plugins").rglob("*.inc")), True)),
-    ("names and descriptions", data),
+    ("names and descriptions", lambda: itertools.chain(data(), shipped())),
     ("the shop, the room's settings and the other pages", web),
     ("the launcher", launcher),
     ("names of the game's own items, as the shop's pages and the boxes show them", lambda: data(True)),

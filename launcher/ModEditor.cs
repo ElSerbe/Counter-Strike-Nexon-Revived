@@ -446,6 +446,8 @@ namespace CsnzLauncher
             }
             Field(Kind.Text, "Id (don't change it later)", P("id"));
             Field(Kind.Lines, "Description", P("description"));
+            if (e.Group == "weapons")
+                Field(Kind.Text, "What its buttons do", P("help"));
             if (e.Group == "enemies")
             {
                 Enemy(P);

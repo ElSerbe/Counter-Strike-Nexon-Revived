@@ -207,6 +207,8 @@ struct CwMove
     float duration = 0.5f, damage = -1;
     std::vector<float> hits;
     std::vector<std::string> sound; // played as the move starts (its whoosh peaks at the cut), when given
+    std::string endName;  // back to the pose it stands in, when no other move comes after
+    int end = -1;
 };
 
 // An attack: its moves taken in turns ("moves"; or "animations" with one "rate" and "hitDelay" for all), and other
@@ -259,6 +261,7 @@ struct CwDef
     int item = 0; // Nexon's last weapons (mods/nexon_weapons): a weapon of the shop, not one for the taking (/guns, /mods)
     std::vector<std::string> carrierViews; // the carrier's own view models ("models/v_knife.mdl"); empty: any
     std::vector<std::string> maps;         // empty: every map
+    std::string help; // what its buttons do, told the first time it's drawn
     std::string viewModel, playerModel;
     std::string hold; // how a soldier holds it ("mp5"); empty: like the carrier
     std::string idleName, drawName;
@@ -324,6 +327,7 @@ static void CwReadMoves(const Jv* list, std::vector<CwMove>& out)
         m.duration = (std::max)(0.05f, (float)j.num("duration", 0.5));
         m.damage = (float)j.num("damage", -1);
         m.sound = CwStrings(j.get("sound"));
+        m.endName = j.str("endAnimation");
         const Jv* hits = j.get("hits");
         if (hits && hits->t == Jv::ARR)
             for (auto& h : hits->a)
@@ -510,6 +514,7 @@ static void CwLoadFile(const std::string& path, const std::string& modName)
         d.playerModel = w.str("playerModel");
         d.hold = CwHoldName(w.str("hold"));
         std::vector<std::string> idle = CwStrings(w.get("idle")), draw = CwStrings(w.get("draw"));
+        d.help = w.str("help");
         d.idleName = idle.empty() ? "" : idle[0];
         d.drawName = draw.empty() ? "" : draw[0];
         d.drawTime = (float)w.num("drawTime", 0.75);
@@ -890,7 +895,10 @@ static void CwPrecache(PrecacheFn model, PrecacheFn sound)
         for (CwAttack* a : { &d.primary, &d.secondary })
             for (auto* list : { &a->moves, &a->fastMoves })
                 for (auto& m : *list)
+                {
                     m.anim = CwSequence(d, m.animName);
+                    m.end = m.endName.empty() ? -1 : CwSequence(d, m.endName);
+                }
         CpKnifePrecache(d, model, sound, true);
         d.ready = true;
         ready++;
@@ -926,6 +934,7 @@ struct CwPlayer
     void* weapon = nullptr; // the carrier in hand, dressed
     std::string ownView;    // the carrier's own view model, as the game last set it
     float nextAttack = 0, idleAt = 0;
+    int end = -1; // the last move's way back
     int combo = 0, fastCombo = 0;
     CwAttack* pending = nullptr; // the attack whose cuts are still to come
     float hitAt[4] = {};         // when they come
@@ -990,6 +999,18 @@ static const char* CwModeSound(const char* weaponId, const char* sample)
                 if (!_stricmp(snd.c_str(), sample))
                     return CwIntern(snd);
     return nullptr;
+}
+
+static void ChatTell(void* player, const std::string& line); // chat_commands.inl
+
+// how it works, in the chat: once for each weapon and person while the game is open (#389: nobody knew what the reload key did)
+static void CwHelp(void* e, const CwDef& d)
+{
+    if (d.help.empty() || !IsHuman(e))
+        return;
+    static std::set<std::string> told;
+    if (told.insert(d.id + "|" + String(F<int>(Vars(e), EV_NETNAME))).second)
+        ChatTell(e, d.name + ": " + d.help);
 }
 
 static void CwSound(void* e, const std::vector<std::string>& list)
@@ -1268,6 +1289,8 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         s.pending = nullptr;
         s.hits = 0;
         s.combo = 0;
+        s.end = -1;
+        CwHelp(e, d);
         CwSendAnim(w, d.draw);
         CwSound(e, d.drawSounds);
         s.nextAttack = now + d.drawTime;
@@ -1317,6 +1340,7 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
         CwSound(e, m.sound.empty() ? a->swing : m.sound);
         s.nextAttack = now + m.duration;
         s.idleAt = now + (std::max)(m.duration, CwSeqTime(d, m.anim, m.duration));
+        s.end = m.end;
         s.hitDamage = m.damage >= 0 ? m.damage : a->damage;
         s.pending = nullptr;
         s.hits = 0;
@@ -1337,6 +1361,14 @@ static void CwPlayerFrame(void* e, CwPlayer& s, float now)
     }
     if (d.idle >= 0 && !s.pending && !CwPluginPlays(w, now, s.idleAt) && now >= s.idleAt)
     {
+        if (s.end >= 0) // (and the next one starts by the first)
+        {
+            CwSendAnim(w, s.end);
+            s.idleAt = now + CwSeqTime(d, s.end, 0.5f);
+            s.end = -1;
+            s.combo = 0;
+            return;
+        }
         CwSendAnim(w, d.idle);
         bool loop = d.idle < (int)d.seqLoop.size() && d.seqLoop[d.idle];
         s.idleAt = now + (loop ? 1e5f : (std::max)(2.0f, CwSeqTime(d, d.idle, 5.0f)));

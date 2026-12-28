@@ -686,6 +686,7 @@ static bool CpKnifeSpecial(void* e, CwPlayer& s, CwDef& d, unsigned char* w, uns
     s.nextSpecial = now + shot->rate;
     s.nextAttack = now + time;
     s.idleAt = now + time;
+    s.end = -1;
     CpSelf(e, *shot);
     CfFire(e, shot);
     return true;

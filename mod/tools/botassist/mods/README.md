@@ -38,6 +38,7 @@ Everything here is an item of the game, from the next time you press Play: in th
 Any of them can have these too, none needed:
 
 - `"description"`: the text under its name.
+- `"help"` (weapons): what its buttons do, in one line. The chat says it the first time somebody draws it.
 - `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` and a paint get a picture made from their model, and the rest have the game's picture of the same thing, or of its carrier, with its name.
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
 
@@ -612,7 +613,8 @@ Two whole examples, with nothing but a `mod.json`, because their models and soun
     "moves": [                           // taken in turns
       { "animation": "slash1", "duration": 0.45, "hits": [0.2] },        // seconds: until the next attack, the cuts
       { "animation": "slash2", "duration": 0.5, "hits": [0.35], "damage": 100, "sound": "weapons/myblade_slash2.wav" }
-    ],                                   // "sound": played as that move starts (instead of "swing")
+    ],                                   // "sound": played as that move starts (instead of "swing"); "endAnimation": the way back to
+                                         // its idle pose, played when no other move comes after (and the next one is the first again)
     "fast": {                            // optional: other moves while you go at least this fast (units/s)
       "speed": 350,
       "moves": [ { "animation": "spin", "duration": 0.85, "hits": [0.5, 0.7] } ]

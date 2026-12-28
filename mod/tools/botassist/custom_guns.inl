@@ -1723,6 +1723,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
         if (next[0] > g.drawTime && next[0] < 5)
             next[1] += g.drawTime - next[0], next[0] = g.drawTime;
     }
+    CwHelp(e, g.base);
     CgRun(i, d, CG_DRAW, nullptr, clip);
     static int reports = 0;
     if (reports++ < 40)
