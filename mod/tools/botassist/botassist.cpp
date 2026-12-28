@@ -11037,6 +11037,7 @@ static void FixScoreboard(HMODULE client)
 #include "sprite_blend.inl" // the new effects' black squares
 #include "item_extend.inl" // the inventory's [Extend] button for anything with days (#355)
 #include "texture_memory.inl" // smaller textures when the game is running out of memory
+#include "texture_names.inl" // two models with a texture of the same name
 #include "missing_sprites.inl" // a model's sprite that isn't there
 
 static void HookAiSettingsButton(HMODULE gameUi)
@@ -11807,6 +11808,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallSpriteBlend();    // sprite_blend.inl
             InstallItemExtend();     // item_extend.inl
             InstallTextureMemory();  // texture_memory.inl (after mod_hands.inl, which checks the same function)
+            InstallTextureNames();   // texture_names.inl
             InstallMissingSprites(); // missing_sprites.inl
             InstallNewCharacterVoices(client); // new_characters.inl
             InstallModCharacters(client); // mod_characters.inl
