@@ -645,13 +645,15 @@ namespace CsnzLauncher
                     ways.Add(Ways(mine, its, from, longer, taller, null, s, count, rows, at - I(s, rows + 124), most));
                 }
 
-                // a bone that has to go farther than its scale reaches: a bigger one, and its own poses told in it
+                // a bone that has to go farther than its scale reaches: a bigger one, and its own poses told in it. And the places in steps of
+                // 1/256, as all the game's characters: in the emotions (an ability plays one too) the game takes them as that, whatever the
+                // model says, and with finer ones (Human Scenario's soldiers, 1/14000) the body flew to pieces
                 var bigger = new Dictionary<int, double>();
                 for (int i = 0; i < mine.Count; i++)
                     for (int k = 0; k < 6; k++)
-                        if (most[i][k] > mine[i].Scale[k] * 32000)
+                        if (most[i][k] > mine[i].Scale[k] * 32000 || k < 3 && Math.Abs(mine[i].Scale[k] - 1 / 256.0) > 1e-7)
                         {
-                            double scale = most[i][k] / 32000;
+                            double scale = k < 3 ? Math.Max(1 / 256.0, most[i][k] / 32000) : most[i][k] / 32000;
                             bigger[i * 6 + k] = mine[i].Scale[k] / scale;
                             mine[i].Scale[k] = (float)scale;
                             BitConverter.GetBytes((float)scale).CopyTo(model, I(model, 144) + 112 * i + 88 + 4 * k);

@@ -190,6 +190,13 @@ static int ClFind(const std::string& id)
     return -1;
 }
 
+// an id as somebody types it: the project's own (mods/revived_characters) don't end in _m
+static int ClFindTyped(const std::string& id)
+{
+    int d = ClFind(id);
+    return d >= 0 ? d : ClFind(ModId(id));
+}
+
 // the sequences of a model and whether it's on the player's bones
 static bool ClReadModel(ClDef& d)
 {
@@ -900,7 +907,7 @@ static bool ClPlayerCommand(void* player, const std::string& c)
     }
     if (t.compare(0, 6, "/look "))
         return false;
-    int d = ClFind(ModId(t.substr(6)));
+    int d = ClFindTyped(t.substr(6));
     if (d >= 0 && g_clDefs[d].ready)
         ClChoose(player, i, d);
     else
@@ -919,7 +926,7 @@ static bool ClConsoleList()
 
 static bool ClConsoleGive(void* you, const char* id)
 {
-    int d = ClFind(ModId(id)), i = CwIndex(you);
+    int d = ClFindTyped(id), i = CwIndex(you);
     if (d < 0 || !i)
         return false;
     if (!g_clDefs[d].ready)

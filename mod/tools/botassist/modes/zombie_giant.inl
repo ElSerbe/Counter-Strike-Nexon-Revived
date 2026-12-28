@@ -1652,6 +1652,8 @@ static bool IsZgFakeEdict(void* e)
     return false;
 }
 
+static void SlBeforeMessage(int dest, void* ed); // slow_links.inl
+
 static void HookedMessageBegin(int dest, int type, const float* origin, void* ed)
 {
     if (dest == MSG_ONE && ed && !g_zgPlayers.empty() && IsZgFakeEdict(ed))
@@ -1661,6 +1663,7 @@ static void HookedMessageBegin(int dest, int type, const float* origin, void* ed
         if (reports++ < 3)
             Log("Zombie Giant: reliable messages to fake players go unreliable (message %d)", type);
     }
+    SlBeforeMessage(dest, ed);
     g_MessageBeginOrig(dest, type, origin, ed);
 }
 

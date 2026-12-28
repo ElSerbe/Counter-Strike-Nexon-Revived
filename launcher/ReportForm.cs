@@ -196,11 +196,32 @@ namespace CsnzLauncher
                 var log = Path.Combine(game ?? "", "Bin", "FatalError.log");
                 if (!File.Exists(log) || File.GetLastWriteTime(log) < since)
                     return null;
-                var text = File.ReadAllText(log).Trim();
-                text = text.Substring(text.IndexOf('\t') + 1).Trim(); // (after the date)
-                return text.Length == 0 ? null : text.Length > 500 ? text.Substring(0, 500) : text;
+                return FatalText(File.ReadAllText(log), since);
             }
             catch { return null; }
+        }
+
+        // The same file also gets notes that don't close anything, after what it had ("map:… bufferName:…": what waits for a player whose
+        // link has stalled is full, and only that player leaves, #390). They made an error of days before look like today's
+        internal static string FatalText(string text, DateTime since)
+        {
+            int note = text.IndexOf("map:", StringComparison.Ordinal);
+            while (note >= 0 && text.IndexOf("bufferName:", note, Math.Min(400, text.Length - note), StringComparison.Ordinal) < 0)
+                note = text.IndexOf("map:", note + 4, StringComparison.Ordinal);
+            if (note >= 0)
+                text = text.Substring(0, note);
+            text = text.Trim();
+            int tab = text.IndexOf('\t');
+            if (tab > 0 && DateTime.TryParseExact(text.Substring(0, tab).Trim(), "MM/dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out var at))
+            {
+                if (at > DateTime.Now.AddDays(1))
+                    at = at.AddYears(-1); // (it has no year)
+                if (at < since.AddSeconds(-1))
+                    return null;
+            }
+            text = text.Substring(tab + 1).Trim(); // (after the date)
+            return text.Length == 0 ? null : text.Length > 500 ? text.Substring(0, 500) : text;
         }
 
         // the game's own log says when it closes normally ("Log File Closed" after its last "Log File Opened")
