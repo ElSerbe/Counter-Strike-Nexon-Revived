@@ -97,6 +97,8 @@ static void __cdecl NspEach(const char* file, const char* pathID)
     g_nspEach(file, pathID);
 }
 
+static bool g_nspAsked = false; // the game has read its sprays with us here
+
 static void __cdecl HookedNspFind(const char* folder, const char* pattern, int deep, NspEachFn each, const char* pathID)
 {
     if (!folder || !pattern || !each || strcmp(folder, "spray") || strcmp(pattern, "*.wad"))
@@ -104,6 +106,7 @@ static void __cdecl HookedNspFind(const char* folder, const char* pattern, int d
         g_nspFind(folder, pattern, deep, each, pathID);
         return;
     }
+    g_nspAsked = true;
     g_nspEach = each;
     g_nspFound.clear();
     g_nspFind(folder, pattern, deep, NspEach, pathID);
@@ -137,4 +140,23 @@ static void InstallNewSprays()
         g_nspFind = (NspFindFn)DetourCdecl(fn, 6, (void*)HookedNspFind);
     if (!g_nspFind)
         Log("new sprays: hw.dll isn't the expected one, their pictures are left out");
+}
+
+// The game reads its marks and sprays once, as it starts, and sometimes before we see the files it opens: then neither its own 2025
+// and 2026 sprays nor our bullet holes were there for the whole session. So with the first picture that is loaded after that (the main
+// thread, no map yet), it's told to read them again, which it does as the first time: it lets go of the old list first.
+static void NspReadAgain()
+{
+    static const DWORD READ_ALL = 0x023e3970, LIST = 0x031bf3dc;
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0x83, 0xec };
+    static bool done = false;
+    HMODULE hw = done ? nullptr : GetModuleHandleA("hw.dll");
+    if (!hw || !*(void**)(LIST + NchDelta(hw)))
+        return; // (not read yet)
+    done = true;
+    unsigned char* fn = (unsigned char*)(READ_ALL + NchDelta(hw));
+    if (g_nspAsked || !g_nspFind || !Readable(fn, sizeof(code)) || memcmp(fn, code, sizeof(code)))
+        return;
+    ((void(__cdecl*)())fn)();
+    Log("new sprays: the game had read its sprays before we were there: read again");
 }

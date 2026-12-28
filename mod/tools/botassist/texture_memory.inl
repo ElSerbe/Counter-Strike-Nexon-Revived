@@ -78,6 +78,7 @@ static unsigned TmLoadPacked(int limit, const char* name, int kind, int& w, int&
 
 static unsigned __cdecl HookedTmLoad(const char* name, int kind, int w, int h, void* data, int mips, int format, void* palette, int filter)
 {
+    NspReadAgain(); // new_sprays.inl
     // models (3), the map's (4) and sprites (5); the menus' and the HUD's pictures stay
     bool packed = format >= 5, can = kind >= 3 && kind <= 5 && (packed ? w > 64 || h > 64 : w > 128 || h > 128) && name && _strnicmp(name, "resource", 8) != 0;
     int limit = can ? TmLimit() : 0, w1 = w, h1 = h;
