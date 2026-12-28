@@ -530,8 +530,12 @@ day_second()
 {
 	if (g_day == ZOMBIES)
 		FOR_ALIVE(id)
-			if (is_zombie(id) && get_user_maxspeed(id) != zombie_speed(id))
+		{
+			if (g_guard[id])
+				cs_set_user_bpammo(id, CSW_M4A1, 180) // (few against many: they don't run out)
+			else if (is_zombie(id) && get_user_maxspeed(id) != zombie_speed(id))
 				set_user_maxspeed(id, zombie_speed(id))
+		}
 	if (g_day != HIDING)
 		return
 	g_dayLeft--

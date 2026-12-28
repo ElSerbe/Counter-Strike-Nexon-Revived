@@ -37,6 +37,12 @@ static bool BcOn()
     return g_roomOpts.botChat > 0 && g_edictToVars >= 0 && !ZombieMode(m) && !CoopMode();
 }
 
+static unsigned char* BcPriv(int i) // (SfPlayerAt gives the edict)
+{
+    void* e = i >= 1 && i <= 32 ? SfPlayerAt(i) : nullptr;
+    return e ? (unsigned char*)PrivateOf(e) : nullptr;
+}
+
 static bool BcBot(int i)
 {
     void* e = i >= 1 && i <= 32 ? SfEdictOf(i) : nullptr;
@@ -45,7 +51,7 @@ static bool BcBot(int i)
 
 static int BcTeam(int i)
 {
-    unsigned char* p = (unsigned char*)SfPlayerAt(i);
+    unsigned char* p = BcPriv(i);
     return p && Readable(p + 0x6c, 4) ? *(int*)(p + 0x6c) : 0;
 }
 
@@ -264,8 +270,8 @@ static void BcPlans(float now)
         {
             std::string all;
             for (int i = 1; i <= 32; i++)
-                if (BcBot(i) && Readable((unsigned char*)SfPlayerAt(i) + BC_GOAL, 12))
-                    all += (all.empty() ? "" : ", ") + std::to_string(BcTeam(i)) + ":" + BcPlace(Vec((float*)((unsigned char*)SfPlayerAt(i) + BC_GOAL)));
+                if (BcBot(i) && Readable(BcPriv(i) + BC_GOAL, 12))
+                    all += (all.empty() ? "" : ", ") + std::to_string(BcTeam(i)) + ":" + BcPlace(Vec((float*)(BcPriv(i) + BC_GOAL)));
             Log("bots' chat: round %d, people on the sides %d %d, said %d %d; going to %s", rounds, BcPersonOn(1), BcPersonOn(2), said[1], said[2], all.c_str());
         }
     }
@@ -276,7 +282,7 @@ static void BcPlans(float now)
         void* e = BcBot(i) ? SfEdictOf(i) : nullptr;
         if (!e || p.planned || (team != 1 && team != 2) || said[team] >= (g_roomOpts.botChat > 1 ? 3 : 2) || !Alive(e) || !BcPersonOn(team))
             continue;
-        unsigned char* bot = (unsigned char*)SfPlayerAt(i);
+        unsigned char* bot = BcPriv(i);
         if (!Readable(bot + BC_GOAL, 12) || !Readable(bot + BC_TASK, 4))
             continue;
         V3 goal = Vec((float*)(bot + BC_GOAL));
