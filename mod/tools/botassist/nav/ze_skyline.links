@@ -263,3 +263,78 @@ link 168 169 ladder oneway
 link 170 171 jump oneway speed 240
 link 172 173 jump oneway speed 251
 link 174 175 jump oneway speed 250
+point -2203.0 2379.0 554.0
+point -2223.0 2405.0 528.0
+point 637.0 -55.8 256.0
+point 623.0 -48.0 294.0
+point 623.0 -48.0 294.0
+point 657.0 -34.0 384.0
+point 657.0 -34.0 384.0
+point 646.0 -25.0 384.0
+point 1664.0 175.8 256.0
+point 1680.0 175.0 284.0
+point 1680.0 175.0 284.0
+point 1724.0 132.0 416.0
+point 2131.0 80.0 -32.0
+point 2382.0 105.0 -128.0
+point -700.0 2692.0 512.0
+point -678.0 2714.0 512.0
+point 1437.0 -399.0 640.0
+point 1449.0 -265.0 544.0
+point 1443.4 948.9 512.0
+point 1603.0 1017.0 512.0
+point 1603.0 1017.0 512.0
+point 1682.0 994.0 511.0
+point 3190.9 690.4 384.0
+point 3392.0 -1564.0 -28.0
+point -290.4 -223.6 384.0
+point 464.0 -401.0 -128.0
+point 464.0 -401.0 -128.0
+point 489.0 -408.0 -128.0
+point 1983.0 -29.3 384.0
+point 2603.0 -197.0 -128.0
+point 1269.0 -594.0 416.0
+point 1378.0 -586.0 384.0
+point 3181.7 687.2 384.0
+point 3383.0 -820.0 208.0
+point 3383.0 -820.0 208.0
+point 3362.0 -1059.0 -28.0
+point 372.9 -436.2 -128.0
+point 388.0 -431.0 -80.0
+point 388.0 -431.0 -80.0
+point 405.0 -378.0 256.0
+point 2144.0 63.0 -32.0
+point 2162.0 62.7 -80.0
+point 1667.0 994.0 512.0
+point 1762.0 908.0 550.0
+point 3330.3 495.9 416.0
+point 3505.0 152.0 -128.0
+point 3550.0 -600.0 -72.0
+point 3545.0 -600.0 -28.0
+point 3687.4 -1083.0 -88.0
+point 3687.0 -1099.0 -46.0
+link 176 177 walk oneway
+link 178 179 jump oneway
+link 180 181 ladder oneway
+link 182 183 walk oneway
+link 184 185 jump oneway
+link 186 187 ladder oneway
+link 188 189 drop oneway
+link 190 191 walk oneway
+link 192 193 drop oneway
+link 194 195 jump oneway
+link 196 197 walk oneway
+link 198 199 drop oneway
+link 200 201 drop oneway
+link 202 203 walk oneway
+link 204 205 drop oneway
+link 206 207 walk oneway
+link 208 209 drop oneway
+link 210 211 drop oneway
+link 212 213 jump oneway
+link 214 215 ladder oneway
+link 216 217 jump oneway
+link 218 219 jump oneway
+link 220 221 drop oneway
+link 222 223 jump oneway
+link 224 225 jump oneway

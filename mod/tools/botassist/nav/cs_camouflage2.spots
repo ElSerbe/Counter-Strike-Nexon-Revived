@@ -2,3 +2,10 @@
 ; B1tzin's, from the navigation mesh editor (#250)
 hold -146.2 87.0 -421.0 60
 hold 87.6 -135.8 -257.0 60
+vantage -1057 -37 -421 4 5
+vantage 170 -163 -428 3 9
+vantage -1091 -856 -522 2 6
+vantage -1452 426 -432 2 5
+vantage -1602 116 -491 2 4
+vantage -40 -444 -522 2 4
+vantage -428 352 -421 2 2

@@ -1,0 +1,14 @@
+; what recorded players teach about awp_greesia (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 632 1334 -579 3 8
+vantage 656 1625 -572 3 6
+vantage -92 -910 -579 3 4
+vantage -336 1188 -579 2 10
+vantage 1050 197 -572 2 6
+vantage -665 684 -572 2 5
+vantage 334 -96 -579 2 4
+vantage 950 1478 -572 2 4
+vantage 1001 -369 -572 1 5
+vantage -12 1585 -572 1 5

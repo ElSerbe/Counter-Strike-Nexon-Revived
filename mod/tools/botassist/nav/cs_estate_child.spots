@@ -1,0 +1,10 @@
+; what recorded players teach about cs_estate_child (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage -243 -790 -376 6 21
+vantage -661 -561 -512 5 15
+vantage 523 -581 -512 3 3
+vantage 707 -1476 -576 1 6
+vantage -11 -808 -376 1 6
+vantage -941 -508 -576 1 6

@@ -1,0 +1,10 @@
+; what recorded players teach about dm_tunnel (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+vantage 386 -158 33 8 14
+vantage -171 -355 -37 7 15
+vantage 77 123 -1 5 12
+vantage 131 -275 -1 3 11
+vantage -69 317 -37 2 6
+vantage -273 217 33 2 4
