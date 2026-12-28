@@ -140,8 +140,12 @@ namespace CsnzLauncher
             {
                 var mine = jobs.Where(j => places[j.V[0]].Arm == arm).ToList();
                 var done = (bool[])known.Clone();
-                Parallel.ForEach(mine, j =>
+                // (several fingers share pieces of the picture: put in order at the end, or each time another one's colours would stay)
+                var found = new List<(int At, bool Inside, float[] Colour)>[mine.Count];
+                Parallel.For(0, mine.Count, n =>
                 {
+                    var j = mine[n];
+                    var its = found[n] = new List<(int, bool, float[])>();
                     double x0 = j.S[0], y0 = j.T[0], x1 = j.S[1] - x0, y1 = j.T[1] - y0, x2 = j.S[2] - x0, y2 = j.T[2] - y0, area = x1 * y2 - x2 * y1;
                     if (Math.Abs(area) < 1e-6)
                         return;
@@ -155,18 +159,22 @@ namespace CsnzLauncher
                             if (u < -slack || v < -slack || u + v > 1 + slack || known[at])
                                 continue;
                             bool inside = u >= 0 && v >= 0 && u + v <= 1;
-                            if (done[at] && !inside)
-                                continue;
                             double w = 1 - u - v;
                             double[] Mix(double[] a, double[] b, double[] c) => new[] { a[0] * w + b[0] * u + c[0] * v, a[1] * w + b[1] * u + c[1] * v, a[2] * w + b[2] * u + c[2] * v };
                             var c3 = Near(on, Mix(places[j.V[0]].At, places[j.V[1]].At, places[j.V[2]].At), HandRig.Unit(Mix(looks[j.V[0]], looks[j.V[1]], looks[j.V[2]])));
                             if (c3[3] == 0)
                                 continue; // (the colour next to it goes there)
-                            for (int k = 0; k < 3; k++)
-                                raw[3 * at + k] = c3[k];
-                            done[at] = true;
+                            its.Add((at, inside, c3));
                         }
                 });
+                foreach (var c in found.SelectMany(l => l))
+                {
+                    if (done[c.At] && !c.Inside)
+                        continue;
+                    for (int k = 0; k < 3; k++)
+                        raw[3 * c.At + k] = c.Colour[k];
+                    done[c.At] = true;
+                }
                 Array.Copy(done, known, done.Length);
             }
         }

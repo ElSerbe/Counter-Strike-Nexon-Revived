@@ -105,7 +105,7 @@ namespace CsnzLauncher
 
         readonly Mods.Mod mod;
         readonly Logger log;
-        readonly string file;
+        string file => Mods.InfoFile(mod); // (turned on or off meanwhile, its folder has another name)
         readonly JsonText doc;
         string saved;
         readonly ListBox list = new ListBox { Bounds = new Rectangle(16, 16, 250, 520), BorderStyle = BorderStyle.None, IntegralHeight = false, DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = 26 };
@@ -132,7 +132,6 @@ namespace CsnzLauncher
             this.game = game;
             this.mod = mod;
             this.log = log;
-            file = Mods.InfoFile(mod);
             saved = File.ReadAllText(file, Encoding.UTF8);
             doc = new JsonText(saved);
             if (doc.Root.Kind != '{')
@@ -143,7 +142,7 @@ namespace CsnzLauncher
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
             FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
+            MaximizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(960, 674);
             Theme.Dark(list);
@@ -184,18 +183,29 @@ namespace CsnzLauncher
         }
 
         // false: its mod.json can't be read, and it was opened as text
-        public static void Edit(IWin32Window owner, string game, Mods.Mod mod, Logger log)
+        // done: when it's closed. The list of mods and the rest can be used meanwhile
+        public static void Edit(Form owner, string game, Mods.Mod mod, Logger log, Action done)
         {
+            bool fresh = Windows.Find(Key(mod)) == null;
             ModEditor f;
-            try { f = new ModEditor(game, mod, log); }
+            try { f = Windows.Open(Key(mod), owner, () => new ModEditor(game, mod, log)); }
             catch (FormatException ex)
             {
                 DarkBox.Show(owner, "mod.json: " + ex.Message + "\n\n" + Lang.T("It opens as text to put it right."), mod.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
                 Process.Start("notepad.exe", "\"" + Mods.InfoFile(mod) + "\"");
                 return;
             }
-            using (f)
-                f.ShowDialog(owner);
+            if (fresh)
+                f.FormClosed += (s, e) => done();
+        }
+
+        public static string Key(Mods.Mod m) => "edit:" + Path.GetFileName(m.Folder).TrimStart('_') + "|";
+        string Mine(string what) => what + ":" + Key(mod);
+
+        public static void Moved(Mods.Mod m)
+        {
+            if (Windows.Find(Key(m)) is ModEditor f)
+                f.mod.Folder = m.Folder;
         }
 
         // how it looks (ModView.cs), beside this window and following what's chosen and written here
@@ -362,6 +372,8 @@ namespace CsnzLauncher
                 return;
             Try(() =>
             {
+                Windows.Close(Mine("pictures")); // (they're of one by its place in the list)
+                Windows.Close(Mine("models"));
                 doc.Remove(e.Path);
                 wrong.Clear();
                 FillList(null);
@@ -543,6 +555,9 @@ namespace CsnzLauncher
             Field(e.Group == "characters" ? Kind.Player : Kind.Model, "Model", P("model"));
             if (e.Group == "characters")
             {
+                Field(Kind.Model, "Or made of the game's", P("from"));
+                Field(Kind.List, "Without its parts", P("fromHide"));
+                Field(Kind.Number, "Times as big", P("fromScale"));
                 Field(Kind.Choice, "Team", P("team"), new[] { ("ct", "Counter-Terrorists"), ("t", "Terrorists") });
                 Field(Kind.Choice, "Plays as", P("class"), Classes(), none: "An ordinary soldier");
                 Field(Kind.Choice, "Hands", P("hands"), new[] { ("male", "A man's"), ("female", "A woman's") });
@@ -604,9 +619,7 @@ namespace CsnzLauncher
                 var c = Scene().Carrier;
                 bool small = e.Group == "weapons" ? c == "hegrenade" || c == "grenade" : e.Group == "pets" && (S("item").Equals("equipment", StringComparison.OrdinalIgnoreCase) || S("item") == "" && doc.Find(P(new object[] { "shot" })) != null);
                 bool terrorist = S("team") != "" ? S("team").StartsWith("t", StringComparison.OrdinalIgnoreCase) : e.Group == "characters" && Classes().Any(k => k.Item1.Equals(S("class"), StringComparison.OrdinalIgnoreCase) && k.Item2.EndsWith("(T)"));
-                using (var f = new ModPhotoForm(game, mod, e.Group, Scene, small, terrorist, key => doc.Value(P(new object[] { key })), (key, now) => { if (now == null) doc.Remove(P(new object[] { key })); else doc.Set(MiniJson.Serialize(now), P(new object[] { key })); }))
-                    f.ShowDialog(this);
-                Again();
+                Windows.Open(Mine("pictures"), this, () => new ModPhotoForm(game, mod, e.Group, Scene, small, terrorist, key => doc.Value(P(new object[] { key })), (key, now) => { if (now == null) doc.Remove(P(new object[] { key })); else doc.Set(MiniJson.Serialize(now), P(new object[] { key })); Again(); }), this, true);
             };
             body.Controls.Add(b);
             top += 42;
@@ -643,6 +656,7 @@ namespace CsnzLauncher
             Field(Kind.Choice, "Its ability", P(new object[] { "ability" }), Abilities.Concat(game).ToArray(), none: "The one of who it plays as");
             Field(Kind.Number, "Seconds until the next", P(new object[] { "abilityCooldown" }));
             Field(Kind.Number, "Seconds it lasts", P(new object[] { "abilitySeconds" }));
+            Shot("What its ability does besides", P(new object[] { "abilityShot" }), false, false);
             Head("Levels in the scenario modes (first, most)");
             foreach (var (key, text) in new[] { ("health", "Health"), ("damage", "Damage"), ("speed", "Speed"), ("armor", "Armor"), ("ammo", "Ammunition") })
                 Field(Kind.Range, text, P(new object[] { "scenario", key }));
@@ -762,12 +776,12 @@ namespace CsnzLauncher
                 if (doc.Find(P("type")) == null) // nothing of its own any more
                     doc.Remove(path);
                 Again();
-            }, fallback: type, none: path[0] as string == "pets" || path[0] as string == "enemies" ? "Nothing" : "The weapon's own");
+            }, fallback: type, none: path[0] as string == "pets" || path[0] as string == "enemies" || path[0] as string == "characters" ? "Nothing" : "The weapon's own");
             if (type == "")
                 return;
             Field(Kind.Number, "Damage", P("damage"));
             var who = path[0] as string;
-            bool held = who != "pets" && who != "enemies"; // nobody's hands: no kick, bullets nor button
+            bool held = who != "pets" && who != "enemies" && who != "characters"; // nobody's hands: no kick, bullets nor button
             if (who != "enemies")
             {
                 Field(Kind.Number, "Damage to zombies", P("zombieDamage"));
@@ -775,7 +789,7 @@ namespace CsnzLauncher
             }
             if (!grenade)
             {
-                if (who != "enemies") // (theirs is "shotEvery")
+                if (who != "enemies" && who != "characters") // (theirs are "shotEvery" and "abilityCooldown")
                     Field(Kind.Number, "Seconds between shots", P("rate"));
                 Field(Kind.Number, "How many at once", P("count"));
                 Field(Kind.Number, "Spread (degrees)", P("spread"));
@@ -1102,9 +1116,17 @@ namespace CsnzLauncher
         {
             var last = path.Last() as string ?? "";
             int which = kind == Kind.Player ? 3 : last == "viewModel" ? 0 : last == "playerModel" ? 1 : last == "worldModel" ? 2 : path[0] as string == "accessories" ? 4 : -1;
-            using (var f = new GameModelsForm(game, which < 0 ? null : GameModels.Kinds[which], true))
-                if (f.ShowDialog(this) == DialogResult.OK)
+            var f = Windows.Open(Mine("models"), this, () => new GameModelsForm(game, which < 0 ? null : GameModels.Kinds[which], true), this, true);
+            f.FormClosed += (s, e) =>
+            {
+                if (f.Chosen == null || IsDisposed)
+                    return;
+                if (!box.IsDisposed)
                     box.Text = f.Chosen;
+                else // (another thing of the mod is on the page now)
+                    Try(() => { doc.Set(MiniJson.Serialize(f.Chosen), path); Again(); });
+                Activate();
+            };
         }
 
         void Pick(Kind kind, TextBox box)

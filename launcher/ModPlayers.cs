@@ -21,6 +21,61 @@ namespace CsnzLauncher
     //     character's, turned to the mod's bones.
     static partial class Mods
     {
+        // The characters whose model isn't a player's: one made of a model of the game's ("from": its enemies have some twenty poses of their
+        // own), or a mod's own without Counter-Strike 1.6's 111. They get the poses of the character they're on, turned to their bones
+        static void Bodies(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
+        {
+            byte[] Mods(string name)
+            {
+                Item f;
+                lock (files)
+                    if (!files.TryGetValue(name, out f))
+                        return null;
+                return (byte[])(f.Bytes ?? File.ReadAllBytes(f.Source)).Clone();
+            }
+            bool Short(ItemInfo i)
+            {
+                try { var b = Mods(i.Player); if (b == null) return false; CsoModel.Plain(b); return !PlayerBody.IsPlayer(b); }
+                catch (Exception) { return false; } // (Players says what's wrong with it)
+            }
+            var all = items.Where(i => i.Kind == "character" && i.Player.Length > 0 && (i.From.Length > 0 || Short(i))).ToList();
+            if (all.Count == 0)
+                return;
+            string Like(ItemInfo i) { var n = rows[i.Base][2].ToLowerInvariant(); return "models/player/" + n + "/" + n + ".mdl"; }
+            var temp = Path.Combine(Path.GetTempPath(), "csnz_bodies_" + Guid.NewGuid().ToString("N").Substring(0, 8));
+            try
+            {
+                StudioSamples.Extract(game, temp, all.Select(Like).Concat(all.Select(i => i.From).Where(f => f.Length > 0)).Distinct(StringComparer.OrdinalIgnoreCase).ToList());
+                byte[] Games(string name)
+                {
+                    var path = Path.Combine(temp, name);
+                    if (!File.Exists(path))
+                        throw new Exception("the game's " + name + " isn't there");
+                    var b = File.ReadAllBytes(path);
+                    CsoModel.Plain(b);
+                    return b;
+                }
+                System.Threading.Tasks.Parallel.ForEach(all, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
+                {
+                    try
+                    {
+                        var body = i.From.Length > 0 ? Games(i.From) : Mods(i.Player);
+                        CsoModel.Plain(body);
+                        PlayerBody.Trim(body, i.FromHide, i.FromScale);
+                        var name = i.Player.ToLowerInvariant();
+                        body = PlayerBody.IsPlayer(body) ? body : PlayerBody.Player(body, Games(Like(i)));
+                        lock (all)
+                        {
+                            files[name] = new Item { Name = name, Bytes = body };
+                            i.Mod.Bodies[name] = body; // (its pictures are of this one)
+                        }
+                    }
+                    catch (Exception ex) { lock (all) log("Mod " + i.Mod.Name + ": the model of " + i.Id + " can't be a player's (" + ex.Message + ")."); }
+                });
+            }
+            finally { try { Directory.Delete(temp, true); } catch { } }
+        }
+
         const string PosesTable = "shop_class_animation.csv";
 
         static void Players(string game, List<ItemInfo> items, Dictionary<int, string[]> rows, Dictionary<string, Item> files, Logger log)
@@ -39,7 +94,10 @@ namespace CsnzLauncher
             string InMatch(string name) => "models/player/" + name + "/" + name;
             byte[] Read(string name)
             {
-                if (files.TryGetValue(name, out var f))
+                Item f;
+                lock (files) // (the characters are made at the same time)
+                    files.TryGetValue(name, out f);
+                if (f != null)
                     return f.Bytes ?? File.ReadAllBytes(f.Source);
                 var path = Path.Combine(temp, name);
                 return File.Exists(path) ? File.ReadAllBytes(path) : null;
@@ -66,7 +124,7 @@ namespace CsnzLauncher
                     l.Add(seq);
                 return l;
             }
-            void Put(string name, byte[] bytes) => files[name.ToLowerInvariant()] = new Item { Name = name.ToLowerInvariant(), Bytes = bytes };
+            void Put(string name, byte[] bytes) { lock (files) files[name.ToLowerInvariant()] = new Item { Name = name.ToLowerInvariant(), Bytes = bytes }; }
             try
             {
                 var ask = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "resource/" + PosesTable };
@@ -90,14 +148,15 @@ namespace CsnzLauncher
                 if (table == null && Read("resource/" + PosesTable) is byte[] own)
                     table = Latin.GetString(own);
                 var poses = (table ?? "").Split('\n').Select(l => l.Trim().Split(',')).Where(l => l.Length >= 2 && int.TryParse(l[0], out _)).GroupBy(l => int.Parse(l[0])).ToDictionary(g => g.Key, g => g.First()[1]);
-                var more = new StringBuilder();
-                foreach (var i in all)
+                var more = new Dictionary<ItemInfo, string>();
+                bool Brings(string file) { lock (files) return files.ContainsKey(file); }
+                System.Threading.Tasks.Parallel.ForEach(all, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Environment.ProcessorCount / 2) }, i =>
                 {
-                    bool ours = files.ContainsKey(i.Player);
+                    bool ours = Brings(i.Player);
                     string name = NameOf(i.Player), from = InShop(Base(i)), to = InShop(i.Res);
                     var body = Model(i.Player);
                     if (body == null)
-                        continue;
+                        return;
                     try
                     {
                         if (!ours && Read(InShop(name) + ".mdl") is byte[] games) // one of the game's characters: it has its own
@@ -112,28 +171,29 @@ namespace CsnzLauncher
                         for (int k = 1; Read(from + k + ".seq") is byte[] seq; k++)
                             Put(to + k + ".seq", seq);
                         if (poses.TryGetValue(i.Base, out var with))
-                            more.Append(i.Number.ToString(CultureInfo.InvariantCulture)).Append(',').Append(with).Append("\r\n");
+                            lock (more)
+                                more[i] = i.Number.ToString(CultureInfo.InvariantCulture) + "," + with + "\r\n";
                     }
                     catch (Exception ex)
                     {
-                        log("Mod " + i.Mod.Name + ": the inventory can't show " + i.Id + " (" + ex.Message + ").");
+                        lock (more) log("Mod " + i.Mod.Name + ": the inventory can't show " + i.Id + " (" + ex.Message + ").");
                     }
                     var stem = i.Player.Substring(0, i.Player.Length - 4);
                     if (!ours)
-                        continue;
+                        return;
                     try
                     {
                         var like = Games(InMatch(Base(i)) + ".mdl"); // (not another mod's in its place)
                         var seqs = Seqs(InMatch(Base(i)), Games);
                         if (like == null || seqs.Count == 0)
-                            continue;
-                        if (files.ContainsKey(stem + "1.seq"))
+                            return;
+                        if (Brings(stem + "1.seq"))
                         {
                             // its own: good if they are this game's poses in its order, as the server asks for them by number. Those of
                             // another version of the game have more or fewer, and all the ones after stand for something else (#330)
                             if (PlayerBody.PoseNames(Seqs(stem, Read)).SequenceEqual(PlayerBody.PoseNames(seqs)))
-                                continue;
-                            log("Mod " + i.Mod.Name + ": the .seq files of " + i.Id + " are from another version of the game, with other poses; made again from this one's.");
+                                return;
+                            lock (more) log("Mod " + i.Mod.Name + ": the .seq files of " + i.Id + " are from another version of the game, with other poses; made again from this one's.");
                         }
                         var made = PlayerBody.Poses(body, like, seqs); // (it changes the model too: how far its bones can turn)
                         Put(i.Player, body);
@@ -142,9 +202,9 @@ namespace CsnzLauncher
                     }
                     catch (Exception ex)
                     {
-                        log("Mod " + i.Mod.Name + ": " + i.Id + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
+                        lock (more) log("Mod " + i.Mod.Name + ": " + i.Id + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
                     }
-                }
+                });
                 // a mod that only changes how one of the game's characters looks in the match: the same in the inventory
                 foreach (var n in others.Where(n => files.ContainsKey(InMatch(n) + ".mdl") && !files.ContainsKey(InShop(n) + ".mdl")))
                     try
@@ -183,8 +243,8 @@ namespace CsnzLauncher
                         log("Mods: " + who + " stands in one pose with some of the game's weapons (" + ex.Message + ").");
                     }
                 }
-                if (more.Length > 0 && table != null)
-                    Put("csnzmods/" + PosesTable, Latin.GetBytes(table.TrimEnd('\r', '\n') + "\r\n" + more));
+                if (more.Count > 0 && table != null)
+                    Put("csnzmods/" + PosesTable, Latin.GetBytes(table.TrimEnd('\r', '\n') + "\r\n" + string.Concat(all.Where(more.ContainsKey).Select(i => more[i]))));
             }
             finally { try { Directory.Delete(temp, true); } catch { } }
         }
@@ -470,6 +530,89 @@ namespace CsnzLauncher
                         && (k < 3 ? x.Parent >= 0 || Math.Abs(x.Value[k] - y.Value[k]) < 0.5 : Math.Abs(x.Value[k] - y.Value[k]) < 0.01))).All(x => x);
             }
 
+            // every bone's way in every frame of some poses of "its" bones, as the difference with how "mine" stand. "still": what a bone
+            // the other body doesn't have keeps to (null: as it stands)
+            static Dictionary<long, double[]> Ways(List<Bone> mine, List<Bone> its, int[] from, double[][] longer, double taller, double[][] still, byte[] s, int count, int rows, int zero, double[][] most)
+            {
+                var all = new Dictionary<long, double[]>();
+                for (int q = 0; q < count; q++)
+                {
+                    int d = rows + 176 * q, frames = I(s, d + 56), blends = I(s, d + 120), anim = I(s, d + 124) + zero;
+                    for (int blend = 0; blend < blends; blend++)
+                        for (int i = 0; i < mine.Count; i++)
+                        {
+                            int k0 = from[i];
+                            if (k0 < 0 && (still == null || still[i] == null))
+                                continue;
+                            int part = anim + 12 * (blend * its.Count + Math.Max(k0, 0));
+                            bool trunk = mine[i].Parent < 0 || mine[mine[i].Parent].Parent < 0;
+                            for (int k = 0; k < 6; k++)
+                            {
+                                int off = k0 < 0 ? 0 : BitConverter.ToUInt16(s, part + 2 * k);
+                                var way = new double[frames];
+                                for (int f = 0; f < frames; f++)
+                                {
+                                    // (a limb moves out of its place too: some weapons' poses do that with the shoulders and hands, up
+                                    // to 4 units, #330; but it keeps its own length)
+                                    double v = k0 < 0 ? still[i][k] : its[k0].Value[k] + (off == 0 ? 0 : Kept(s, part + off, f) * its[k0].Scale[k]) - mine[i].Value[k];
+                                    if (k0 >= 0 && k < 3 && !trunk)
+                                        v += longer[i][k];
+                                    if (k0 >= 0 && k == 2 && mine[i].Parent < 0)
+                                        v += taller;
+                                    way[f] = k < 3 ? v : Round(v);
+                                    most[i][k] = Math.Max(most[i][k], Math.Abs(way[f]));
+                                }
+                                all[((long)q << 32) | (long)(blend << 16) | (long)(i * 6 + k)] = way;
+                            }
+                        }
+                }
+                return all;
+            }
+
+            // those ways as the game keeps them, after what "o" has; their place goes in "descs"
+            static void Told(Stream o, byte[] descs, int count, List<Bone> mine, Dictionary<long, double[]> ways)
+            {
+                for (int q = 0; q < count; q++)
+                {
+                    int frames = I(descs, 176 * q + 56), blends = I(descs, 176 * q + 120);
+                    BitConverter.GetBytes((int)o.Length).CopyTo(descs, 176 * q + 124); // (hw.dll keeps the distances between them)
+                    var heads = new byte[12 * mine.Count * blends];
+                    long start = o.Length;
+                    o.Write(heads, 0, heads.Length);
+                    for (int blend = 0; blend < blends; blend++)
+                        for (int i = 0; i < mine.Count; i++)
+                            for (int k = 0; k < 6; k++)
+                            {
+                                if (!ways.TryGetValue(((long)q << 32) | (long)(blend << 16) | (long)(i * 6 + k), out var way) || mine[i].Scale[k] <= 0)
+                                    continue;
+                                var v = way.Select(x => (short)Math.Max(-32767, Math.Min(32767, Math.Round(x / mine[i].Scale[k])))).ToArray();
+                                if (v.All(x => x == 0))
+                                    continue;
+                                int head = 12 * (blend * mine.Count + i);
+                                long off = o.Length - start - head;
+                                if (off > 65535)
+                                    throw new Exception("one of the game's poses doesn't fit its bones");
+                                BitConverter.GetBytes((ushort)off).CopyTo(heads, head + 2 * k);
+                                for (int f = 0; f < frames;)
+                                {
+                                    int total = Math.Min(255, frames - f), valid = total;
+                                    while (valid > 1 && v[f + valid - 1] == v[f + valid - 2])
+                                        valid--;
+                                    o.WriteByte((byte)valid);
+                                    o.WriteByte((byte)total);
+                                    for (int j = 0; j < valid; j++)
+                                        o.Write(BitConverter.GetBytes(v[f + j]), 0, 2);
+                                    f += total;
+                                }
+                            }
+                    while (o.Length % 4 != 0)
+                        o.WriteByte(0);
+                    o.Position = start;
+                    o.Write(heads, 0, heads.Length);
+                    o.Position = o.Length;
+                }
+            }
+
             // the poses of "seqs" (made for "like") for the bones of "model", whose reach grows when one needs it
             public static List<byte[]> Poses(byte[] model, byte[] like, List<byte[]> seqs)
             {
@@ -494,45 +637,12 @@ namespace CsnzLauncher
                 var most = mine.Select(x => new double[6]).ToArray();
                 foreach (var s in seqs)
                 {
-                    var all = new Dictionary<long, double[]>();
                     int count = I(s, 0), rows = I(s, 4), at = 8;
                     if (count < 0 || count > 1000 || rows + 176 * count > s.Length)
                         throw new Exception("the game's poses aren't as expected");
                     for (int q = 0; q < count; q++)
                         at += I(s, rows + 176 * q + 48) * 76 + I(s, rows + 176 * q + 60) * 20;
-                    int zero = at - I(s, rows + 124);
-                    for (int q = 0; q < count; q++)
-                    {
-                        int d = rows + 176 * q, frames = I(s, d + 56), blends = I(s, d + 120), anim = I(s, d + 124) + zero;
-                        for (int blend = 0; blend < blends; blend++)
-                            for (int i = 0; i < mine.Count; i++)
-                            {
-                                int k0 = from[i];
-                                if (k0 < 0)
-                                    continue;
-                                int part = anim + 12 * (blend * its.Count + k0);
-                                bool trunk = mine[i].Parent < 0 || mine[mine[i].Parent].Parent < 0;
-                                for (int k = 0; k < 6; k++)
-                                {
-                                    int off = BitConverter.ToUInt16(s, part + 2 * k);
-                                    var way = new double[frames];
-                                    for (int f = 0; f < frames; f++)
-                                    {
-                                        // (a limb moves out of its place too: some weapons' poses do that with the shoulders and hands, up
-                                        // to 4 units, #330; but it keeps its own length)
-                                        double v = its[k0].Value[k] + (off == 0 ? 0 : Kept(s, part + off, f) * its[k0].Scale[k]) - mine[i].Value[k];
-                                        if (k < 3 && !trunk)
-                                            v += longer[i][k];
-                                        if (k == 2 && mine[i].Parent < 0)
-                                            v += taller;
-                                        way[f] = k < 3 ? v : Round(v);
-                                        most[i][k] = Math.Max(most[i][k], Math.Abs(way[f]));
-                                    }
-                                    all[((long)q << 32) | (long)(blend << 16) | (long)(i * 6 + k)] = way;
-                                }
-                            }
-                    }
-                    ways.Add(all);
+                    ways.Add(Ways(mine, its, from, longer, taller, null, s, count, rows, at - I(s, rows + 124), most));
                 }
 
                 // a bone that has to go farther than its scale reaches: a bigger one, and its own poses told in it
@@ -576,45 +686,7 @@ namespace CsnzLauncher
                         at += I(s, rows + 176 * q + 48) * 76 + I(s, rows + 176 * q + 60) * 20;
                     var o = new MemoryStream();
                     o.Write(s, 0, at);
-                    for (int q = 0; q < count; q++)
-                    {
-                        int frames = I(descs, 176 * q + 56), blends = I(descs, 176 * q + 120);
-                        BitConverter.GetBytes((int)o.Length).CopyTo(descs, 176 * q + 124); // (hw.dll keeps the distances between them)
-                        var heads = new byte[12 * mine.Count * blends];
-                        long start = o.Length;
-                        o.Write(heads, 0, heads.Length);
-                        for (int blend = 0; blend < blends; blend++)
-                            for (int i = 0; i < mine.Count; i++)
-                                for (int k = 0; k < 6; k++)
-                                {
-                                    if (!ways[n].TryGetValue(((long)q << 32) | (long)(blend << 16) | (long)(i * 6 + k), out var way) || mine[i].Scale[k] <= 0)
-                                        continue;
-                                    var v = way.Select(x => (short)Math.Max(-32767, Math.Min(32767, Math.Round(x / mine[i].Scale[k])))).ToArray();
-                                    if (v.All(x => x == 0))
-                                        continue;
-                                    int head = 12 * (blend * mine.Count + i);
-                                    long off = o.Length - start - head;
-                                    if (off > 65535)
-                                        throw new Exception("one of the game's poses doesn't fit its bones");
-                                    BitConverter.GetBytes((ushort)off).CopyTo(heads, head + 2 * k);
-                                    for (int f = 0; f < frames;)
-                                    {
-                                        int total = Math.Min(255, frames - f), valid = total;
-                                        while (valid > 1 && v[f + valid - 1] == v[f + valid - 2])
-                                            valid--;
-                                        o.WriteByte((byte)valid);
-                                        o.WriteByte((byte)total);
-                                        for (int j = 0; j < valid; j++)
-                                            o.Write(BitConverter.GetBytes(v[f + j]), 0, 2);
-                                        f += total;
-                                    }
-                                }
-                        while (o.Length % 4 != 0)
-                            o.WriteByte(0);
-                        o.Position = start;
-                        o.Write(heads, 0, heads.Length);
-                        o.Position = o.Length;
-                    }
+                    Told(o, descs, count, mine, ways[n]);
                     int table = (int)o.Length;
                     o.Write(descs, 0, descs.Length);
                     var r = o.ToArray();
@@ -622,6 +694,162 @@ namespace CsnzLauncher
                     made.Add(r);
                 }
                 return made;
+            }
+
+            // ---- a player of something that isn't one: a monster of the game's (Human Scenario's soldiers), with the poses of "like"
+            // its pieces of these textures (the weapon in its hands) left out, and all of it "times" as big
+            public static void Trim(byte[] d, ICollection<string> hide, double times)
+            {
+                Check(d);
+                void Times(int at, int count) { for (int k = 0; k < count; k++) BitConverter.GetBytes((float)(F(d, at + 4 * k) * times)).CopyTo(d, at + 4 * k); }
+                for (int i = 0; times != 1 && i < I(d, 140); i++) { Times(I(d, 144) + 112 * i + 64, 3); Times(I(d, 144) + 112 * i + 88, 3); }
+                for (int i = 0; times != 1 && i < I(d, 156); i++) Times(I(d, 160) + 32 * i + 8, 6);
+                for (int p = 0; p < I(d, 204); p++)
+                    for (int n = 0; n < I(d, I(d, 208) + 76 * p + 64); n++)
+                    {
+                        int m = I(d, I(d, 208) + 76 * p + 72) + 112 * n, kept = 0;
+                        if (times != 1)
+                            Times(I(d, m + 88), 3 * I(d, m + 80));
+                        for (int k = 0; k < I(d, m + 72); k++)
+                        {
+                            int mesh = I(d, m + 76) + 20 * k, skin = BitConverter.ToInt16(d, I(d, 200) + 2 * I(d, mesh + 8));
+                            var name = Regex.Replace(Text(d, I(d, 184) + 80 * skin, 64), @"\s*\.bmp$", "", RegexOptions.IgnoreCase).Trim();
+                            if (hide.Contains(name, StringComparer.OrdinalIgnoreCase))
+                                continue;
+                            Buffer.BlockCopy(d, mesh, d, I(d, m + 76) + 20 * kept++, 20);
+                        }
+                        BitConverter.GetBytes(kept).CopyTo(d, m + 72);
+                    }
+            }
+
+            // each bone's usual place and turn, in the middle of all its poses: how it stands at rest isn't told the same way in all models
+            static double[][] Usual(byte[] d, List<Bone> bones)
+            {
+                var seqs = Enumerable.Range(0, I(d, 164)).Where(q => I(d, I(d, 168) + 176 * q + 156) == 0).ToList();
+                return bones.Select((x, i) => Enumerable.Range(0, 6).Select(k =>
+                {
+                    var all = seqs.Select(q =>
+                    {
+                        int part = I(d, I(d, 168) + 176 * q + 124) + 12 * i, off = BitConverter.ToUInt16(d, part + 2 * k);
+                        return x.Value[k] + (off == 0 ? 0 : Kept(d, part + off, 0) * x.Scale[k]);
+                    }).OrderBy(v => v).ToList();
+                    return all.Count == 0 ? x.Value[k] : all[all.Count / 2];
+                }).ToArray()).ToArray();
+            }
+
+            public static bool IsPlayer(byte[] d) { Check(d); return I(d, 164) == 111; }
+
+            public static byte[] Player(byte[] body, byte[] like)
+            {
+                Check(body);
+                Check(like);
+                if (I(body, 180) == 0)
+                    throw new Exception("its textures are in another file");
+                if (I(like, 164) != 111)
+                    throw new Exception("the game's character isn't as expected");
+                List<Bone> mine = Bones(body), its = Bones(like);
+                int[] Same(List<Bone> a, List<Bone> of) => a.Select(x => of.FindIndex(q => q.Name.Equals(x.Name, StringComparison.OrdinalIgnoreCase))).ToArray();
+                int[] from = Same(mine, its), to = Same(its, mine);
+                if (from.Count(k => k >= 0) < 15)
+                    throw new Exception("its skeleton isn't the game's characters'");
+                int On(int bone) { while (bone >= 0 && to[bone] < 0) bone = its[bone].Parent; return bone < 0 ? 0 : to[bone]; }
+                double taller = Legs(mine) - Legs(its);
+                if (double.IsNaN(taller) || Math.Abs(taller) > 40)
+                    taller = 0;
+                double[][] here = Usual(body, mine), there = Usual(like, its);
+                var longer = mine.Select((x, i) => Enumerable.Range(0, 3).Select(k => from[i] < 0 ? 0 : here[i][k] - there[from[i]][k]).ToArray()).ToArray();
+                var still = mine.Select((x, i) => from[i] >= 0 ? null : Enumerable.Range(0, 6).Select(k => here[i][k] - x.Value[k]).ToArray()).ToArray();
+                var most = mine.Select(x => new double[6]).ToArray();
+                int count = I(like, 164);
+                for (int q = 0; q < count; q++)
+                    if (I(like, I(like, 168) + 176 * q + 156) != 0)
+                        throw new Exception("the game's character has its poses in other files");
+                var ways = Ways(mine, its, from, longer, taller, still, like, count, I(like, 168), 0, most);
+
+                var o = new MemoryStream();
+                int Here(int by = 4) { while (o.Length % by != 0) o.WriteByte(0); return (int)o.Length; }
+                int Put(byte[] d, int at, int size) { int p = Here(); o.Write(d, at, size); return p; }
+                o.Write(like, 0, 244); // (its eyes, its box and its flags too)
+
+                int bonesAt = Put(body, I(body, 144), 112 * mine.Count), controlsAt = Put(like, I(like, 152), 24 * I(like, 148)), boxesAt = Put(body, I(body, 160), 32 * I(body, 156));
+                var descs = new byte[176 * count];
+                Buffer.BlockCopy(like, I(like, 168), descs, 0, descs.Length);
+                int descsAt = Put(descs, 0, descs.Length), groupsAt = Put(like, I(like, 176), 104 * I(like, 172)), attachAt = Put(like, I(like, 216), 88 * I(like, 212));
+                for (int q = 0; q < count; q++)
+                {
+                    int d = 176 * q;
+                    foreach (var (many, where, size) in new[] { (48, 52, 76), (60, 64, 20) }) // what happens in it, its pivots
+                        BitConverter.GetBytes(I(descs, d + many) > 0 ? Put(like, I(descs, d + where), size * I(descs, d + many)) : 0).CopyTo(descs, d + where);
+                    BitConverter.GetBytes(On(I(descs, d + 72))).CopyTo(descs, d + 72);
+                }
+                Here();
+                for (int i = 0; i < mine.Count; i++)
+                    for (int k = 0; k < 6; k++)
+                        if (most[i][k] > 0)
+                            mine[i].Scale[k] = (float)(most[i][k] / 32000);
+                Told(o, descs, count, mine, ways);
+
+                int parts = I(body, 204), partsAt = Put(body, I(body, 208), 76 * parts);
+                var models = new List<(int At, int From)>();
+                var firsts = new List<int>();
+                for (int p = 0; p < parts; p++)
+                {
+                    int n = I(body, I(body, 208) + 76 * p + 64), m = I(body, I(body, 208) + 76 * p + 72), at = Put(body, m, 112 * n);
+                    firsts.Add(at);
+                    for (int k = 0; k < n; k++)
+                        models.Add((at + 112 * k, m + 112 * k));
+                }
+                var set = new List<(int At, int Value)>();
+                foreach (var (at, m) in models)
+                {
+                    int meshes = I(body, m + 72), verts = I(body, m + 80), norms = I(body, m + 92);
+                    set.Add((at + 84, Put(body, I(body, m + 84), verts)));
+                    set.Add((at + 88, Put(body, I(body, m + 88), 12 * verts)));
+                    set.Add((at + 96, Put(body, I(body, m + 96), norms)));
+                    set.Add((at + 100, Put(body, I(body, m + 100), 12 * norms)));
+                    set.Add((at + 104, 0));
+                    set.Add((at + 108, 0));
+                    int list = Put(body, I(body, m + 76), 20 * meshes);
+                    set.Add((at + 76, list));
+                    for (int k = 0; k < meshes; k++)
+                    {
+                        int first = I(body, I(body, m + 76) + 20 * k + 4), end = first;
+                        for (int n; (n = Math.Abs((int)BitConverter.ToInt16(body, end))) != 0; end += 2 + 8 * n) { }
+                        set.Add((list + 20 * k + 4, Put(body, first, end + 2 - first)));
+                    }
+                }
+                int textures = I(body, 180), refs = I(body, 192), families = I(body, 196), skinAt = Put(body, I(body, 200), 2 * refs * families);
+                Here(16);
+                int texAt = Put(body, I(body, 184), 80 * textures), dataAt = Here(16);
+                for (int i = 0; i < textures; i++) // (last: the .seq files are read on top of them)
+                {
+                    int t = I(body, 184) + 80 * i;
+                    set.Add((texAt + 80 * i + 76, Put(body, I(body, t + 76), I(body, t + 68) * I(body, t + 72) + 768)));
+                }
+                Here();
+
+                var r = o.ToArray();
+                void Set(int at, int value) => BitConverter.GetBytes(value).CopyTo(r, at);
+                foreach (var (at, value) in set)
+                    Set(at, value);
+                for (int p = 0; p < parts; p++)
+                    Set(partsAt + 76 * p + 72, firsts[p]);
+                descs.CopyTo(r, descsAt);
+                for (int i = 0; i < mine.Count; i++)
+                    for (int k = 0; k < 6; k++)
+                    {
+                        int at = bonesAt + 112 * i;
+                        Set(at + 40 + 4 * k, from[i] < 0 ? -1 : I(like, I(like, 144) + 112 * from[i] + 40 + 4 * k)); // (what turns it: the look up and to the sides)
+                        BitConverter.GetBytes((float)mine[i].Scale[k]).CopyTo(r, at + 88 + 4 * k);
+                    }
+                for (int i = 0; i < I(like, 148); i++)
+                    Set(controlsAt + 24 * i, On(I(r, controlsAt + 24 * i)));
+                for (int i = 0; i < I(like, 212); i++)
+                    Set(attachAt + 88 * i + 36, On(I(r, attachAt + 88 * i + 36)));
+                foreach (var (at, value) in new[] { (72, r.Length), (140, mine.Count), (144, bonesAt), (152, controlsAt), (156, I(body, 156)), (160, boxesAt), (168, descsAt), (176, groupsAt), (180, textures), (184, texAt),
+                    (188, dataAt), (192, refs), (196, families), (200, skinAt), (204, parts), (208, partsAt), (216, attachAt), (220, 0), (224, 0), (228, 0), (232, 0), (236, 0), (240, 0) })
+                    Set(at, value);
+                return r;
             }
         }
     }

@@ -1057,5 +1057,12 @@
  "Record them too": "Grabarlos también",
  "Only me": "Solo yo",
  "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "Grabar también a la gente de mis salas\n\nCuando creas una partida, el juego también puede grabar cómo juegan los demás: por dónde van, adónde apuntan y cuándo disparan, con los mismos datos que los tuyos. Así, las grabaciones de una sola persona enseñan a los bots lo que hizo toda la sala, y solo tiene que compartirlas quien la creó.\n\nNO se graban sus nombres, el chat, las cuentas ni las IP: son \"player2\", \"player3\"... A cada uno se le avisa en el chat de la partida 20 segundos antes de empezar, y puede escribir /norecord para quedarse fuera; entonces se borra lo que se había grabado de cómo juega.\n\nPuedes cambiarlo cuando quieras en el menú Más.\n\n¿Quieres grabarlos también?",
- "A sniper rifle: crosshair without the scope": "Rifle de francotirador: mira en pantalla sin el visor"
+ "A sniper rifle: crosshair without the scope": "Rifle de francotirador: mira en pantalla sin el visor",
+ "Official Expansion": "Expansión oficial",
+ "Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on.": "Forma parte de Counter-Strike Nexon: Revived: lo tiene todo el mundo y siempre está activado.",
+ "The map is still being compiled. This window can be closed when it ends.": "El mapa todavía se está compilando. Esta ventana se puede cerrar cuando termine.",
+ "What its ability does besides": "Qué más hace su habilidad",
+ "Or made of the game's": "O hecho de uno del juego",
+ "Without its parts": "Sin sus partes",
+ "Times as big": "Veces su tamaño"
 }

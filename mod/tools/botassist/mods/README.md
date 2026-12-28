@@ -392,6 +392,16 @@ Up to 32 rules, with 8 actions each. They're settings and not code: a mod can't 
 
 A player model with Counter-Strike 1.6's 111 animations. It has to be at `models/player/<name>/<name>.mdl`, the only place where the game looks. Only the looks change: health and speed stay the same, and zombies look like zombies.
 
+**Without those 111 animations** the launcher makes them too: it takes the ones of the game's character it plays as and turns them to your model's bones, as long as they have the usual names (`Bip01 Head`, `Bip01 L Hand`...). So the model of a monster or of another game's soldier will do.
+
+**One of the game's own models** needs no file at all. `"from"` says which one, `"fromHide"` the textures of the parts to leave out (the weapon an enemy has stuck to its hands), and `"fromScale"` how many times as big it is. `"model"` is then only the name it gets:
+
+```json
+{ "id": "rifleman", "name": "Rifleman", "model": "models/player/myrifleman/myrifleman.mdl", "from": "models/monster/bot_light.mdl", "fromHide": ["m-14 [p_model]"] }
+```
+
+The soldiers of Human Scenario and Battle Rush that everybody has (**Official Expansion** in the **Mods** window) are made like that: `mods/revived_characters/mod.json` has the nine.
+
 The launcher makes the rest from that file: the model the inventory and the shop show, and the poses for this game's own weapons (katanas, the AT4, the slingshot, the ball...) and the emotions, taken from the game's character it plays as. For that its bones need the usual names (`Bip01 Head`, `Bip01 L Hand`...), as Counter-Strike 1.6's skins have. If you made those poses yourself, put your `myhero1.seq`, `myhero2.seq`... beside the model and yours are used. They have to hold this game's poses in this game's order (the server asks for them by number): a set from another version of the game has more or fewer, so the launcher sees it, says so in its log and makes them again from this game's.
 
 **An ability:** `"class"` says which of the game's characters it plays as, and it has that one's ability where the game gives it. `"class": "buffclass19s4ct"` is Cyborg with your looks. In **Edit details** it's **Plays as**, a list with their names, the ones with an ability first. The class sets the team too. Without it, the character is an ordinary soldier.
@@ -433,6 +443,15 @@ It's one picture (`.png`, `.jpg`, `.bmp` or `.tga`, 512 x 512 is best) painted o
 | `none` | none at all |
 
 `"abilityCooldown"` is the seconds until it can be used again and `"abilitySeconds"` those it lasts; without them, the game's (40 to 80, and 5 to 15).
+
+`"abilityShot"` is what it does besides, when it's used: a `"shot"` as the ones of the mods' weapons (see **Shots**), from the character. This one throws four rockets that look for the enemy, and gives more damage for 8 seconds:
+
+```json
+"ability": "damage", "abilityCooldown": 55, "abilitySeconds": 8,
+"abilityShot": { "type": "projectile", "model": "models/rpgrocket.mdl", "count": 4, "spread": 9, "speed": 1100, "homing": 5, "damage": 65, "radius": 150 }
+```
+
+With `"type": "burst"` it happens around the character: `"push"`, `"slow"`, `"healAllies"`, or only its `"self"` (`"hide"`, `"dash"`, `"speed"`, `"invincible"`) with `"damage": 0`. Without `"ability"`, it goes with `damage`.
 
 It's what the character starts with: whoever has it can choose another active skill for it in the inventory's **Class Awakening**, like for any
 character of the game's.

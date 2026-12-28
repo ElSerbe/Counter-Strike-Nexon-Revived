@@ -404,7 +404,12 @@ compile   what each tool said about your last compile (the .log files)
                 if (all.Count > 0)
                     mods.SelectedIndex = Math.Max(0, all.FindIndex(m => Directory.Exists(Path.Combine(m.Folder, "maps")) && Directory.GetFiles(Path.Combine(m.Folder, "maps"), "*.bsp").Length > 0)); // (the one that has maps already)
             };
-            FormClosing += (s, e) => e.Cancel = busy; // (the compile tools still running)
+            FormClosing += (s, e) =>
+            {
+                e.Cancel = busy; // (the compile tools still running)
+                if (busy)
+                    DarkBox.Show(this, "The map is still being compiled. This window can be closed when it ends.", Text);
+            };
         }
     }
 

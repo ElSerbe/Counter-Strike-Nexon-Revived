@@ -1062,5 +1062,12 @@
  "Record them too": "Record them too",
  "Only me": "Only me",
  "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?",
- "A sniper rifle: crosshair without the scope": "A sniper rifle: crosshair without the scope"
+ "A sniper rifle: crosshair without the scope": "A sniper rifle: crosshair without the scope",
+ "Official Expansion": "Official Expansion",
+ "Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on.": "Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on.",
+ "The map is still being compiled. This window can be closed when it ends.": "The map is still being compiled. This window can be closed when it ends.",
+ "What its ability does besides": "What its ability does besides",
+ "Or made of the game's": "Or made of the game's",
+ "Without its parts": "Without its parts",
+ "Times as big": "Times as big"
 }

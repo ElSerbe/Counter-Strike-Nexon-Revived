@@ -20,7 +20,7 @@ namespace CsnzLauncher
     // (manager/custommaps.cpp).
     public static partial class Mods
     {
-        const int PackVersion = 27; // raised when what Pack writes changes
+        const int PackVersion = 28; // raised when what Pack writes changes
         const int MaxMaps = 200, FirstMapID = 500;
         const string Prefix = "/custommods/";
         static readonly Encoding Latin = Encoding.GetEncoding("latin1");
@@ -89,11 +89,13 @@ namespace CsnzLauncher
                 var mods = All(game).Where(m => m.Active).ToList();
                 WriteActive(game, mods, log);
                 PackStudio(mods, log);
+                if (OurCharacters(game, log) is Mod ours) // (not one of the player's: no room has to tell of it)
+                    mods.Insert(0, ours);
                 foreach (var m in mods.Where(m => m.Problem != null))
                     log("Mod " + m.Name + ": " + m.Problem);
                 // nothing changed since the last time?
                 var stamp = new StringBuilder("v" + PackVersion + "\n");
-                foreach (var f in new[] { Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Path.Combine(game, "Data", "cstrike.nar") }.Where(File.Exists))
+                foreach (var f in new[] { Path.Combine(Paths.ServerBin, "Data", "MapList.csv"), Path.Combine(Paths.ServerBin, "Data", "Item.csv"), Path.Combine(game, "Data", "cstrike.nar"), Path.Combine(game, "Data", "dstrike.nar") }.Where(File.Exists))
                     stamp.Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');
                 stamp.Append(string.Join("|", NewContent.MapRows())).Append('\n'); // (Nexon's last maps, once they are here)
                 var last = new FileInfo(Path.Combine(game, "Data", "newcso.nar")); // (and their accessories' table)

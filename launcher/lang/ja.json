@@ -1058,5 +1058,12 @@
  "Record them too": "記録する",
  "Only me": "自分だけ",
  "Record the people in my rooms too\n\nWhen you host a match, the game can also record how the other people in it play: where they go, aim and shoot, with the same rows as yours. That way one person's recordings teach the bots what the whole room did, and only the host has to share them.\n\nTheir names, chat, accounts and IPs are NOT recorded: they're \"player2\", \"player3\"... Each of them is told in the match's chat 20 seconds before it starts, and can type /norecord to be left out; what was recorded of how they play is deleted then.\n\nYou can change it at any time in the More menu.\n\nDo you want to record them too?": "自分の部屋の参加者も記録する\n\nあなたが試合をホストするとき、ほかの人のプレイ（どこへ行き、どこを狙い、いつ撃つか）も、あなたと同じ内容で記録できます。1人の記録から部屋全体の動きをボットが学べて、共有するのはホストだけで済みます。\n\n名前、チャット、アカウント、IPは記録しません。「player2」「player3」…と表されます。記録が始まる20秒前に試合のチャットで全員に知らされ、/norecord と入力すれば対象から外れ、それまでのその人のプレイの記録は削除されます。\n\n「その他」メニューでいつでも変更できます。\n\nほかの人も記録しますか？",
- "A sniper rifle: crosshair without the scope": "スナイパーライフル：スコープなしでも照準を表示"
+ "A sniper rifle: crosshair without the scope": "スナイパーライフル：スコープなしでも照準を表示",
+ "Official Expansion": "公式拡張",
+ "Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on.": "Counter-Strike Nexon: Revived の一部です。全員が持っていて、常に有効です。",
+ "The map is still being compiled. This window can be closed when it ends.": "マップはまだコンパイル中です。終わったらこのウィンドウを閉じられます。",
+ "What its ability does besides": "アビリティの追加効果",
+ "Or made of the game's": "またはゲームのモデルから",
+ "Without its parts": "取り除く部品",
+ "Times as big": "大きさの倍率"
 }

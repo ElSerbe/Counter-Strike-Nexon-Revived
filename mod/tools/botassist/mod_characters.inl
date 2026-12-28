@@ -9,6 +9,8 @@
 //     when their class changes: 0x10938b50 asks hw.dll's ClassModManager which one the class has (0x01fd7a80: record of a type,
 //     10 the ability), 0x107266e0 its two times (0x01fd7b50). While one of those two works for a player with an ability of
 //     their own, the record is ours: +0xa the ability's number, +0xc and +0x10 the seconds to use it again and those it lasts.
+//     When it starts (0x10727e90), the second it ends goes to +0x24 of the ability (+0xcc of the player's object): that's when an
+//     "abilityShot" of its own goes, a mod gun's "shot" (custom_shots.inl) from whoever used it.
 //   - Scenario: 0x10935a30 fills the five levels of a class (+0x64: start, most and gained of each) when somebody appears; ours
 //     go over them, and 0x10937750 tells the player's screen.
 // On the host: the bots with a mod's character too. Untested in game (2026-12-23).
@@ -157,8 +159,10 @@ static void McSay(void* e, const std::vector<std::string>& list) // out loud
         ((EmitSoundFn)(MP_EMIT_SOUND + g_mpDelta))(e, 2 /* CHAN_VOICE */, McPick(list), 1.0f, 0.8f, 0, 100);
 }
 
-static void McPrecache(McCharacter& c, PrecacheFn sound, bool check)
+static void McPrecache(McCharacter& c, const std::string& id, PrecacheFn model, PrecacheFn sound, bool check)
 {
+    if (c.shot && !CsPrecache(c.shot.get(), id, model, sound, check) && check)
+        c.shot = nullptr;
     for (auto* list : { &c.kill, &c.spawn, &c.multikill, &c.killzombie })
     {
         if (check)
@@ -182,6 +186,7 @@ static McHolderFn g_mcLevels;
 static const int* g_mcAsked; // the record for the player being seen to; null: the game's
 static int g_mcClassSkill;   // and the ability of the game's character they play as
 static int g_mcPicked;       // the one its player chose, when the last question was answered with it
+static bool g_mcOther[65];   // each one's ability is the one picked in Class Awakening, not their character's
 static int g_mcMade[65];     // the character each one's ability was made for, + 1
 
 // the ability its player chose for the character in Class Awakening goes over the one of its mod.json (#349)
@@ -378,6 +383,8 @@ static void* __fastcall HookedMcMake(int* holder, void* edx, int cls)
     g_mcPicked = 0;
     void* made = g_mcMake(holder, edx, cls);
     g_mcAsked = nullptr;
+    if (pl)
+        g_mcOther[i] = ours && g_mcPicked;
     static int reports = 0;
     if (ours && g_mcPicked && reports++ < 20)
         Log("mod characters: '%s' has the ability %d, the one picked in Class Awakening", g_clPlayers[i].name.c_str(), g_mcPicked);
@@ -447,6 +454,42 @@ static void __fastcall HookedMcLevels(int* holder, void* edx)
     }
 }
 
+// ---- what a character's ability does of its own
+static int* McHolder(int i)
+{
+    if (!Readable((void*)(0x11e65ed4 + g_mpDelta), 8))
+        return nullptr;
+    int** list = *(int***)(0x11e65ed4 + g_mpDelta);
+    int** end = *(int***)(0x11e65ed8 + g_mpDelta);
+    if (!list || end - list < i || !Readable(list + i - 1, 4))
+        return nullptr;
+    int* holder = list[i - 1];
+    return holder && Readable(holder, 0xd0) && *holder == i ? holder : nullptr;
+}
+
+static void McAbilityFrame(void* e, int i, const McCharacter* c)
+{
+    static float ends[65]; // when the one that's on ends; 0: none is
+    unsigned char* a = nullptr;
+    if (c && c->shot && !g_mcOther[i])
+        if (int* holder = McHolder(i))
+            a = holder[0x32] ? *(unsigned char**)(holder + 0x33) : nullptr;
+    float end = a && Readable(a, 0x28) ? *(float*)(a + 0x24) : 0;
+    if (end <= Now())
+        end = 0;
+    if (end > 0 && ends[i] == 0)
+    {
+        CwSound(e, c->shot->sounds);
+        CpSelf(e, *c->shot);
+        if (c->shot->damage > 0 || c->shot->allies > 0 || c->shot->push != 0 || c->shot->slowSeconds > 0)
+            CfFire(e, c->shot);
+        static int reports = 0;
+        if (reports++ < 30)
+            Log("mod characters: '%s' uses the ability of '%s'", g_clPlayers[i].name.c_str(), c->shot->of.c_str());
+    }
+    ends[i] = end;
+}
+
 // ---- each frame, from custom_looks.inl
 struct McSeen { bool alive = false; float frags = 0, killedAt = 0, saidAt = 0; };
 static const float MC_MULTIKILL = 6; // seconds from one to the next
@@ -480,15 +523,12 @@ static void McFrame(void* e, int i, unsigned char* pl)
     }
     s.alive = alive;
     s.frags = frags;
+    McAbilityFrame(e, i, McDef(def));
     // the character changed after the ability was made (or the server only told who wears which now): made again
-    if (!alive || pl[0x2166] || !g_mcMake || g_mcMade[i] == def + 1 || !Readable((void*)(0x11e65ed4 + g_mpDelta), 8))
+    if (!alive || pl[0x2166] || !g_mcMake || g_mcMade[i] == def + 1)
         return;
-    int** list = *(int***)(0x11e65ed4 + g_mpDelta);
-    int** end = *(int***)(0x11e65ed8 + g_mpDelta);
-    if (!list || end - list < i || !Readable(list + i - 1, 4))
-        return;
-    int* holder = list[i - 1];
-    if (!holder || !Readable(holder, 0xd0) || *holder != i || !holder[0x32]) // (not made yet: this one will be)
+    int* holder = McHolder(i);
+    if (!holder || !holder[0x32]) // (not made yet: this one will be)
         return;
     g_mcMade[i] = def + 1;
     holder[0x32] = 0;

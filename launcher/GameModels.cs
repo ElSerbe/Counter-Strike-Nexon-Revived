@@ -292,8 +292,6 @@ namespace CsnzLauncher
             ClientSize = new Size(1060, 690);
             MinimumSize = new Size(900, 520);
             StartPosition = FormStartPosition.CenterParent;
-            MinimizeBox = false;
-            ShowInTaskbar = false;
             KeyPreview = true;
 
             find.HandleCreated += (s, e) => ModsForm.Hint(find, Lang.T("Search"));
@@ -468,7 +466,7 @@ namespace CsnzLauncher
             if (!choose || list.SelectedIndices.Count == 0 || list.SelectedIndices[0] >= shown.Count)
                 return;
             Chosen = shown[list.SelectedIndices[0]].File;
-            DialogResult = DialogResult.OK;
+            Close();
         }
 
         async void Save()

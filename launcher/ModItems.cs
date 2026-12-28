@@ -93,6 +93,9 @@ namespace CsnzLauncher
             public object Places;      // and where it wears the game's accessories
             public string Ability = ""; // and what it can do: "heal", a number, or a character of the game's
             public bool Woman;
+            public string From = ""; // a model of the game's its body is taken of, without what's in "hide", so many times as big
+            public List<string> FromHide = new List<string>();
+            public double FromScale = 1;
             public readonly int[] Levels = new int[5]; // a character's most of health, damage, speed, armor and ammunition in the scenarios, 0: its class's
             public readonly Dictionary<string, string> Textures = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             public bool Pictured => ViewPicture != null || PlayerPicture != null || Textures.Count > 0;
@@ -160,10 +163,12 @@ namespace CsnzLauncher
             void Add(Mod m, Dictionary<string, object> d, ItemInfo i)
             {
                 i.Mod = m;
-                i.Id = ModId(Str(d, "id", 60));
-                i.Title = ModTitle(Clean(Str(d, "name", 60).Length > 0 ? Str(d, "name", 60) : BareId(i.Id)));
-                var about = Clean(Str(d, "description", 300));
-                i.About = (about.Length > 0 ? about + " " : "") + "(From the mod " + Clean(m.Name) + ")";
+                i.Id = m.Ours ? BareId(Str(d, "id", 60)) : ModId(Str(d, "id", 60));
+                i.Title = Clean(Str(d, "name", 60).Length > 0 ? Str(d, "name", 60) : BareId(i.Id));
+                if (!m.Ours)
+                    i.Title = ModTitle(i.Title);
+                var about = Clean(Str(d, "description", 500));
+                i.About = m.Ours ? about : (about.Length > 0 ? about + " " : "") + "(From the mod " + Clean(m.Name) + ")";
                 if (i.Id.Length == 0 || Is(d, "item", false) || !rows.ContainsKey(i.Base))
                     return;
                 var icon = Str(d, "icon", 120).Replace('\\', '/');
@@ -231,6 +236,17 @@ namespace CsnzLauncher
                         OwnHands = GameHands(Str(d, "handTexture", 160)), HandPicture = GameHands(Str(d, "handTexture", 160)) ? null : PictureFile(m, Str(d, "id", 60), Str(d, "handTexture", 160), log),
                         ClassPicture = PictureFile(m, Str(d, "id", 60), Str(d, "classPicture", 160), log), Portrait = PictureFile(m, Str(d, "id", 60), Str(d, "portrait", 160), log)
                     };
+                    who.From = Slash(Str(d, "from", 120)).ToLowerInvariant();
+                    if (who.From.Length > 0 && !Regex.IsMatch(who.From, @"^models/[ -~]+\.mdl$"))
+                    {
+                        log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"from\" has to be a model of the game's (models/monster/bot_light.mdl).");
+                        who.From = "";
+                    }
+                    if (d.TryGetValue("fromHide", out var hide))
+                        who.FromHide = (hide is System.Collections.IList some ? some.OfType<string>() : new[] { hide as string ?? "" }).Where(h => h.Length > 0).ToList();
+                    if (d.TryGetValue("fromScale", out var times))
+                        try { who.FromScale = Math.Max(0.25, Math.Min(4, Convert.ToDouble(times, CultureInfo.InvariantCulture))); }
+                        catch (Exception) { log("Mod " + m.Name + ": " + Str(d, "id", 60) + ": \"fromScale\" isn't a number."); }
                     if (d.TryGetValue("places", out var places) && places is Dictionary<string, object>)
                         who.Places = places;
                     if (d.TryGetValue("scenario", out var levels) && levels is Dictionary<string, object> of)
@@ -391,6 +407,7 @@ namespace CsnzLauncher
 
             if (items.Count > 0)
             {
+                Bodies(game, items, rows, files, log);
                 Models(game, items, rows, files, log);
                 AmmoIcons(items, files, log);
                 try { Paints(game, items, rows, files, swaps, log); }
@@ -429,7 +446,7 @@ namespace CsnzLauncher
             var guns = rows.Values.Where(r => GameGun(r)).GroupBy(r => r[2], StringComparer.OrdinalIgnoreCase).ToDictionary(g => g.Key, g => int.Parse(g.First()[5]), StringComparer.OrdinalIgnoreCase);
             var list = items.Select(i => (object)new Dictionary<string, object>
             {
-                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "res", rows[i.Base][2] }, { "native", i.Native },
+                { "item", i.Number }, { "kind", i.Kind }, { "id", i.Id }, { "title", i.Title }, { "base", i.Base }, { "res", rows[i.Base][2] }, { "native", i.Native }, { "ours", i.Mod.Ours },
                 { "class", i.Kind == "character" ? int.Parse(rows[i.Base][5]) : 0 }, { "team", i.Kind == "character" ? int.Parse(rows[i.Base][ClassCell]) : 0 },
                 { "weapon", i.Kind == "gun" || i.Kind == "knife" ? int.Parse(rows[i.Base][5]) : 0 }, { "like", i.Like }, { "likeWeapon", i.Kind == "gun" && i.Like != rows[i.Base][2] && guns.TryGetValue(i.Like, out int n) ? n : 0 },
                 { "view", i.View }, { "player", i.Player.Length > 0 ? i.Player : i.Hands ?? "" }, { "world", i.World }, { "about", i.About },
@@ -556,15 +573,31 @@ namespace CsnzLauncher
 
                 var more = new StringBuilder();
                 foreach (var i in items)
+                    i.Like = icons[i].FirstOrDefault(n => File.Exists(Path.Combine(temp, Basket(n)))) ?? "";
+                // (the game's models among them all at once, with the rifle the characters hold)
+                ModModelFiles.Fetch(game, null, items.Where(i => i.Player.Length > 0 && i.Kind != "gun" && i.Kind != "knife" && i.Kind != "paint" && !files.ContainsKey(i.Player.ToLowerInvariant())).Select(i => i.Player)
+                    .Concat(items.Any(i => i.Kind == "character") ? new[] { "models/p_ak47.mdl" } : new string[0]));
+                // (several at once: each is a few pictures of a model, from close)
+                System.Threading.Tasks.Parallel.ForEach(items.Where(i => i.Kind == "character" || i.Kind == "accessory" || i.Kind.StartsWith("pet")).ToList(),
+                    new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount / 2)) }, i =>
+                {
+                    var mine = new Dictionary<string, Item>();
+                    var said = new List<string>();
+                    Portraits(game, i, i.Like.Length > 0, File.Exists(Path.Combine(temp, Face(NameOf(i.Player)))), rows[i.Base][ClassCell] == "1", mine, said.Add);
+                    lock (files)
+                    {
+                        foreach (var f in mine)
+                            files[f.Key] = f.Value;
+                        said.ForEach(s => log(s));
+                    }
+                });
+                foreach (var i in items)
                 {
                     var carrier = rows[i.Base][2];
                     // a weapon or a character has its carrier's picture when there's none of its own; the rest, a plain card
-                    i.Like = icons[i].FirstOrDefault(n => File.Exists(Path.Combine(temp, Basket(n)))) ?? "";
                     var file = i.Like.Length > 0 ? Path.Combine(temp, Basket(i.Like)) : null;
                     if (file == null && (i.Kind == "gun" || i.Kind == "knife" || i.Kind == "character" || i.Kind == "paint"))
                         file = Path.Combine(temp, Basket(carrier));
-                    if (i.Kind == "character" || i.Kind == "accessory" || i.Kind.StartsWith("pet"))
-                        Portraits(game, i, i.Like.Length > 0, File.Exists(Path.Combine(temp, Face(NameOf(i.Player)))), rows[i.Base][ClassCell] == "1", files, log);
                     if (i.Like.Length == 0)
                         i.Like = carrier;
                     var name = Basket(i.Res);

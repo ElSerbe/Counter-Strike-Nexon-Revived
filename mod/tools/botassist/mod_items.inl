@@ -87,7 +87,8 @@ static bool MiAny()
                     const Jv* native = j.get("native");
                     m.native = native && native->b;
                     m.kind = j.str("kind");
-                    m.id = ModId(j.str("id"));
+                    const Jv* ours = j.get("ours"); // (the project's own, botassist_mods: no mark on its id)
+                    m.id = ours && ours->b ? j.str("id") : ModId(j.str("id"));
                     m.title = j.str("title");
                     m.like = j.str("like");
                     m.res = j.str("res");

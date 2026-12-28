@@ -46,6 +46,8 @@ namespace CsnzLauncher
             public bool Active => On || Session.Contains(Path.GetFileName(Folder).TrimStart('_')); // on, at least for this session
             public int Maps, Songs, Weapons, Files;
             public string Problem; // mod.json that can't be read
+            public readonly Dictionary<string, byte[]> Bodies = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase); // models made for it (ModPlayers.cs)
+            public bool Ours;      // part of the project itself (OurCharacters): everybody has it, always on
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
             public List<string> MapNames = new List<string>(), StudioNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
@@ -206,6 +208,26 @@ namespace CsnzLauncher
         static string[] Files(string dir) => Directory.GetFiles(dir, "*", SearchOption.AllDirectories);
         static string Rel(string dir, string file) => file.Substring(dir.Length).TrimStart('\\', '/').Replace('\\', '/');
 
+        // the characters the project adds to the game's own (Bin\botassist_mods\revived_characters): the soldiers of Human Scenario and
+        // Battle Rush, which were never for playing. Made of the game's own files on each PC, as if they were a mod's
+        const string OurFolder = "revived_characters";
+        static Mod OurCharacters(string game, Logger log)
+        {
+            var dir = Path.Combine(game, "Bin", "botassist_mods", OurFolder);
+            if (!File.Exists(Path.Combine(dir, "mod.json")))
+                return null;
+            var m = new Mod { Folder = dir, Name = OurFolder, Ours = true, On = true };
+            try { m.Json = ReadInfo(Path.Combine(dir, "mod.json")); }
+            catch (Exception ex) { log?.Invoke("The soldiers of Human Scenario and Battle Rush can't be played with (" + ex.Message + ")."); return null; }
+            Read(m);
+            m.Tags.Insert(0, Official);
+            return m;
+        }
+        public const string Official = "Official Expansion"; // (in green in the window: ModTags)
+
+        // the project's own, for the window: first of all
+        public static List<Mod> Officials(string game) => OurCharacters(game, null) is Mod m ? new List<Mod> { m } : new List<Mod>();
+
         public static List<Mod> All(string game)
         {
             var mods = new List<Mod>();
@@ -224,24 +246,30 @@ namespace CsnzLauncher
                         m.Json = ReadInfo(json);
                 }
                 catch (Exception ex) { m.Problem = "mod.json: " + ex.Message; }
-                if (Str(m.Json, "name", 60).Length > 0)
-                    m.Name = Str(m.Json, "name", 60);
-                m.Author = Str(m.Json, "author", 60);
-                m.ModVersion = Str(m.Json, "version", 20);
-                m.Description = Str(m.Json, "description");
-                if (m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string))
-                    m.WeaponNames = l.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)).ToList();
-                m.Weapons = m.WeaponNames.Count;
-                foreach (var (key, names) in new[] { ("characters", m.CharacterNames), ("accessories", m.AccessoryNames), ("pets", m.PetNames), ("enemies", m.EnemyNames), ("paints", m.PaintNames) })
-                    if (m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable some && !(all is string))
-                        names.AddRange(some.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)));
-                Look(m);
-                m.PluginNames.AddRange(ModPlugins.Of(m).Select(p => p.Name));
-                if (m.PluginNames.Count > 0)
-                    m.Tags.Insert(0, "Plugins");
+                Read(m);
                 mods.Add(m);
             }
             return mods;
+        }
+
+        // what its mod.json and its files say of it
+        static void Read(Mod m)
+        {
+            if (Str(m.Json, "name", 60).Length > 0)
+                m.Name = Str(m.Json, "name", 60);
+            m.Author = Str(m.Json, "author", 60);
+            m.ModVersion = Str(m.Json, "version", 20);
+            m.Description = Str(m.Json, "description");
+            if (m.Json.TryGetValue("weapons", out var w) && w is System.Collections.IEnumerable l && !(w is string))
+                m.WeaponNames = l.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)).ToList();
+            m.Weapons = m.WeaponNames.Count;
+            foreach (var (key, names) in new[] { ("characters", m.CharacterNames), ("accessories", m.AccessoryNames), ("pets", m.PetNames), ("enemies", m.EnemyNames), ("paints", m.PaintNames) })
+                if (m.Json.TryGetValue(key, out var all) && all is System.Collections.IEnumerable some && !(all is string))
+                    names.AddRange(some.OfType<Dictionary<string, object>>().Select(x => Str(x, "name", 60).Length > 0 ? Str(x, "name", 60) : Str(x, "id", 60)));
+            Look(m);
+            m.PluginNames.AddRange(ModPlugins.Of(m).Select(p => p.Name));
+            if (m.PluginNames.Count > 0)
+                m.Tags.Insert(0, "Plugins");
         }
 
         // what its files say of it

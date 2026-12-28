@@ -451,7 +451,7 @@ namespace CsnzLauncher
             if (preview)
                 header.SetOnline(Lang.F("Players online: {0}", 17), false);
             Shown += async (s, e) => { if (!preview) { OnlineCount.Start(this, header); await Startup(); } };
-            FormClosing += (s, e) => { if (busy && e.CloseReason == CloseReason.UserClosing && DarkBox.Show(this, "Something is still running. Close anyway?", Text, MessageBoxButtons.YesNo) == DialogResult.No) e.Cancel = true; };
+            FormClosing += (s, e) => { if (!Windows.Close()) { e.Cancel = true; Activate(); return; } if ((busy || Windows.Getting) && e.CloseReason == CloseReason.UserClosing && DarkBox.Show(this, "Something is still running. Close anyway?", Text, MessageBoxButtons.YesNo) == DialogResult.No) e.Cancel = true; };
         }
 
         // a new launcher language: saved, and the launcher starts again in it (its windows are built in the old one)
@@ -462,6 +462,11 @@ namespace CsnzLauncher
             settings.LauncherLanguage = code;
             settings.Save();
             if (busy || Runner.GameRunning())
+            {
+                Log("Launcher language saved: it shows the next time the launcher starts.");
+                return;
+            }
+            if (!Windows.Close())
             {
                 Log("Launcher language saved: it shows the next time the launcher starts.");
                 return;
@@ -610,8 +615,7 @@ namespace CsnzLauncher
                 DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Mods");
                 return;
             }
-            using (var f = new ModsForm(g, settings, Log))
-                f.ShowDialog(this);
+            Windows.Open("mods:" + g, this, () => new ModsForm(g, settings, Log));
         }
 
         void OpenMapEditor()
@@ -622,8 +626,7 @@ namespace CsnzLauncher
                 DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "Map Editor");
                 return;
             }
-            using (var f = new MapToolsForm(g, Log))
-                f.ShowDialog(this);
+            Windows.Open("maps:" + g, this, () => new MapToolsForm(g, Log));
         }
 
         void SetBusy(bool on)
@@ -1667,6 +1670,12 @@ namespace CsnzLauncher
                 DarkBox.Show(this, "The mod is updated, but the new launcher couldn't replace this one (" + ex.Message + ").\n\n" +
                                    "It was downloaded to:\n" + newExe + "\n\nClose this launcher and rename it to " + Path.GetFileName(exe) + ".", Text);
                 return false;
+            }
+            if (!Windows.Close()) // (a mod being edited)
+            {
+                Log("The new version is ready: it starts the next time the launcher is opened.");
+                busy = false;
+                return true;
             }
             Log("Restarting the launcher with its new version...");
             // the desktop shortcut's --play carries over, so the new launcher goes on into the game

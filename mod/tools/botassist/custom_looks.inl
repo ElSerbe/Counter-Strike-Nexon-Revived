@@ -19,7 +19,7 @@ static const int CL_EV_OWNER = 0x1bc;
 
 #include "mod_characters_data.inl" // what a character has of its own: voices, ability, scenario levels
 static void McForget(); // mod_characters.inl
-static void McPrecache(McCharacter& c, PrecacheFn sound, bool check);
+static void McPrecache(McCharacter& c, const std::string& id, PrecacheFn model, PrecacheFn sound, bool check);
 static void McFrame(void* e, int i, unsigned char* pl);
 static bool ZombieMode(int mode); // botassist.cpp
 
@@ -251,14 +251,14 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
             if (d.shot && !CsPrecache(d.shot.get(), d.id, model, sound, true))
                 d.shot = nullptr;
             if (d.kind == CL_CHARACTER)
-                McPrecache(d.own, sound, true);
+                McPrecache(d.own, d.id, model, sound, true);
             d.ready = true;
             ready++;
         }
         else if (d.ready && d.shot)
             CsPrecache(d.shot.get(), d.id, model, sound, false);
         else if (d.ready && d.kind == CL_CHARACTER)
-            McPrecache(d.own, sound, false);
+            McPrecache(d.own, d.id, model, sound, false);
         if (d.ready && d.kind != CL_CHARACTER) // (a character's is loaded by the client by its name)
             model(CwIntern(d.model));
     }

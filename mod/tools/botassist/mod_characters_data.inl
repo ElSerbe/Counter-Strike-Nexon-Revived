@@ -1,5 +1,5 @@
 // ---------------------------------------------------------------- what a mod's character has of its own: how it's written in mod.json
-// "voices", "voicesOf", "ability", "abilityCooldown", "abilitySeconds", "scenario" of a character (custom_looks.inl reads the rest,
+// "voices", "voicesOf", "ability", "abilityShot", "abilityCooldown", "abilitySeconds", "scenario" of a character (custom_looks.inl reads the rest,
 // mod_characters.inl does it in the match).
 struct McClass { const char* res; int cls, skill; }; // the game's characters with an ability: their class number and which one
 static const McClass g_mcClasses[] = {
@@ -59,6 +59,7 @@ struct McCharacter
     bool woman = false;
     int skill = -1;                  // -1: the one of its class, 0: none
     float cooldown = -1, seconds = -1;
+    CsShotPtr shot;                  // what the ability does besides (custom_shots.inl), when it starts
     int start[MC_STATS] = {}, most[MC_STATS] = {}; // 0: the class's
     int bank = 0;                    // mod_characters.inl
 
@@ -105,6 +106,11 @@ static void McRead(const Jv& j, McCharacter& c, const std::string& id)
     if (const Jv* t = j.get("abilitySeconds"))
         if (t->t == Jv::NUM)
             c.seconds = number(*t, 0, 1000);
+    c.shot = CsRead(j.get("abilityShot"), id, 0);
+    if (c.shot && c.skill <= 0) // (it starts with one of the game's: there has to be one)
+        c.skill = 2;
+    if (c.shot && c.seconds >= 0)
+        c.seconds = (std::max)(1.0f, c.seconds);
     const Jv* v = j.get("voices");
     if (v && v->t == Jv::OBJ)
         for (auto& k : v->o)

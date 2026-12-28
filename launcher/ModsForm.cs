@@ -56,6 +56,7 @@ namespace CsnzLauncher
         List<Catalog.Entry> shared = new List<Catalog.Entry>();
         string state = "Loading...", shown, chosen;
         bool busy;
+        public bool Getting => busy;
 
         public ModsForm(string game, Settings settings, Logger log, bool get = false)
         {
@@ -67,7 +68,7 @@ namespace CsnzLauncher
             ForeColor = Theme.Text;
             Font = Theme.UiFont(14);
             FormBorderStyle = FormBorderStyle.FixedDialog;
-            MaximizeBox = MinimizeBox = false;
+            MaximizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(960, 674);
             Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details, share });
@@ -84,7 +85,7 @@ namespace CsnzLauncher
             AddButton(mineButtons, "Open the folder", () => Explore(Mods.Folder(game)));
             AddButton(mineButtons, "Mods folder...", ChangeFolder);
             var models = new FlatButton { Text = Lang.T("The game's models"), Font = Theme.Display(15), Bounds = new Rectangle(find.Left - 16 - 226, 14, 226, 30) };
-            models.Click += (s, e) => { using (var f = new GameModelsForm(game)) f.ShowDialog(this); };
+            models.Click += (s, e) => Windows.Open("models", this, () => new GameModelsForm(game));
             Controls.Add(models);
             AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
             AddButton(getButtons, "Open GameBanana", () => Browse(GameBanana.Page));
@@ -97,7 +98,13 @@ namespace CsnzLauncher
             DragEnter += (s, e) => e.Effect = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
             DragDrop += (s, e) => { var files = Dropped(e); BeginInvoke(new Action(() => InstallAll(files))); };
             Activated += (s, e) => Fill(); // (files put in by hand meanwhile)
-            FormClosing += (s, e) => e.Cancel = busy; // (a mod is on its way)
+            FormClosing += (s, e) =>
+            {
+                if (!busy)
+                    return;
+                e.Cancel = true; // (a mod is on its way: the window goes, and it ends by itself. Asked for again meanwhile, it's this one)
+                Hide();
+            };
             FormClosed += (s, e) => { foreach (var i in icons.Values) i.Dispose(); };
             Load += async (s, e) =>
             {
@@ -189,7 +196,7 @@ namespace CsnzLauncher
 
         void ChangeFolder()
         {
-            if (busy)
+            if (busy || !Windows.Close("edit:")) // (the mods may move)
                 return;
             using (var f = new ModsFolderForm(game, settings, log))
                 f.ShowDialog(this);
@@ -301,11 +308,11 @@ namespace CsnzLauncher
                     var g = got.TryGetValue(e.Id, out var x) ? x : null;
                     return new Item { Entry = e, Got = g, Mod = g == null ? null : mods.FirstOrDefault(m => Path.GetFileName(m.Folder).TrimStart('_') == g.Folder) };
                 }).ToList();
-            return mods.Select(m =>
+            return Mods.Officials(game).Select(m => new Item { Mod = m }).Concat(mods.Select(m =>
             {
                 var from = got.FirstOrDefault(kv => kv.Value.Folder == Path.GetFileName(m.Folder).TrimStart('_'));
                 return new Item { Mod = m, Got = from.Value, Entry = from.Key == null ? null : shared.FirstOrDefault(e => e.Id == from.Key) };
-            }).ToList();
+            })).ToList();
         }
 
         // (nothing is drawn again when nothing changed: the window asks each time it comes to the front)
@@ -321,6 +328,7 @@ namespace CsnzLauncher
             var (kind, by) = picked[getTab.Selected];
             var found = InOrder(items.Where(i => kind.Length == 0 || i.Tags.Any(t => t.ToLowerInvariant() == kind)).Where(i => words.All(w => (i.Name + " " + i.Author + " " + i.Description + " " + string.Join(" ", i.Tags.Select(Lang.T)))
                 .IndexOf(w, StringComparison.CurrentCultureIgnoreCase) >= 0)), by).ToList();
+            found = found.OrderByDescending(i => i.Mod?.Ours == true).ToList(); // (the project's own first, in any order)
             var show = found.Take(200).ToList();
             count.Text = found.Count == 0 ? "" : Lang.F("mods: {0}", found.Count);
             var now = getTab.Selected + state + string.Join("\n", show.Select(i => string.Join("|", i.Key, i.Name, i.Author, i.ModVersion, i.Description, i.Mod?.On, i.Mod?.Problem,
@@ -362,7 +370,7 @@ namespace CsnzLauncher
                 Mark = i.Newer ? Lang.T("Update available") : getTab.Selected && i.Mod != null ? Lang.T("You have it") : "", MarkNew = i.Newer, Off = i.Mod != null && !i.Mod.On && !getTab.Selected,
             };
             card.Click += (s, e) => Choose(i);
-            if (i.Mod != null && !getTab.Selected)
+            if (i.Mod != null && !getTab.Selected && !i.Mod.Ours)
             {
                 var on = new Toggle { Checked = i.Mod.On, Bounds = new Rectangle(490, 8, 44, 26), AccessibleName = i.Name };
                 on.CheckedChanged += (s, e) =>
@@ -370,6 +378,7 @@ namespace CsnzLauncher
                     if (i.Mod.On == on.Checked)
                         return;
                     Try(() => Mods.Turn(game, i.Mod, on.Checked));
+                    ModEditor.Moved(i.Mod); // (its folder has another name now)
                     if (i.Mod.On)
                         ModPlugins.Ask(this, game, i.Mod, settings, log);
                     if (i.Mod.On != on.Checked)
@@ -485,8 +494,15 @@ namespace CsnzLauncher
             Add("Version: {0}", i.ModVersion);
             Add("Made: {0}", i.Mod == null ? "" : Date(i.Mod.Made));
             Add("Last update: {0}", Date(i.Updated));
-            Add("Installed: {0}", i.Mod == null ? "" : Date(i.Mod.Installed));
-            Add("Size: {0}", (i.Bytes / 1048576.0).ToString("0.0") + " MB" + (i.Mod == null ? "" : " · " + Lang.F("files: {0}", i.Mod.Files)));
+            if (i.Mod?.Ours == true)
+            {
+                lines.Clear();
+                lines.Add(Lang.T("Part of Counter-Strike Nexon: Revived: everybody has it, and it's always on."));
+            }
+            else
+                Add("Installed: {0}", i.Mod == null ? "" : Date(i.Mod.Installed));
+            if (i.Mod?.Ours != true)
+                Add("Size: {0}", (i.Bytes / 1048576.0).ToString("0.0") + " MB" + (i.Mod == null ? "" : " · " + Lang.F("files: {0}", i.Mod.Files)));
             if (i.Entry != null && i.Entry.Id.StartsWith("gb-"))
             {
                 Add("Downloads: {0}", i.Entry.Downloads.ToString("N0"));
@@ -515,7 +531,7 @@ namespace CsnzLauncher
                 buttons.Add(("Page", () => Browse(i.Entry.Page), i.Entry.Cant != null));
                 buttons.Add(("Report", () => Browse(Catalog.ReportUrl(i.Entry)), false));
             }
-            if (i.Mod != null && !getTab.Selected)
+            if (i.Mod != null && !getTab.Selected && !i.Mod.Ours)
             {
                 buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));
                 if (i.Mod.PluginNames.Count > 0)
@@ -569,7 +585,7 @@ namespace CsnzLauncher
                     await Catalog.Follow(game, i.Entry.Id, !i.Got.Follow);
                 else
                     await Catalog.Get(game, i.Entry, log, p => { if (!button.IsDisposed) button.Text = p + "%"; });
-                if (getTab.Selected && Catalog.Load(game).TryGetValue(i.Entry.Id, out var got))
+                if (Visible && getTab.Selected && Catalog.Load(game).TryGetValue(i.Entry.Id, out var got))
                 {
                     chosen = "m:" + got.Folder;
                     if (Mods.All(game).FirstOrDefault(m => m.On && Path.GetFileName(m.Folder) == got.Folder) is Mods.Mod now)
@@ -579,9 +595,15 @@ namespace CsnzLauncher
             catch (Exception ex)
             {
                 log(i.Name + ": " + ex.Message);
-                DarkBox.Show(this, ex.Message, i.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                if (Visible)
+                    DarkBox.Show(this, ex.Message, i.Name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             busy = false;
+            if (!Visible) // (closed meanwhile)
+            {
+                Close();
+                return;
+            }
             shown = null;
             Fill();
         }
@@ -589,6 +611,8 @@ namespace CsnzLauncher
         void Delete(Item i)
         {
             if (DarkBox.Show(this, Lang.F("Delete {0}? Its folder goes to the Recycle Bin.", i.Name), Lang.T("Mods"), MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                return;
+            if (!Windows.Close(ModEditor.Key(i.Mod)))
                 return;
             Try(() => Mods.Delete(i.Mod));
             Fill();
@@ -615,9 +639,13 @@ namespace CsnzLauncher
 
         void Edit(Mods.Mod m)
         {
-            Try(() => ModEditor.Edit(this, game, m, log));
-            shown = null;
-            Fill();
+            Try(() => ModEditor.Edit(this, game, m, log, () =>
+            {
+                if (IsDisposed)
+                    return;
+                shown = null;
+                Fill();
+            }));
         }
 
         void PickIcon(Mods.Mod m)
@@ -653,8 +681,11 @@ namespace CsnzLauncher
             using (var f = Theme.UiFont(11))
             using (var back = new SolidBrush(Color.FromArgb(24, 62, 54)))
             using (var text = new SolidBrush(Color.FromArgb(120, 226, 190)))
+            using (var green = new SolidBrush(Theme.Accent))
+            using (var dark = new SolidBrush(Theme.AccentText))
                 foreach (var t in tags)
                 {
+                    bool ours = t == Lang.T(Mods.Official);
                     int w = (int)Math.Ceiling(g.MeasureString(t, f).Width) + 8;
                     if (x > left && x + w > left + width)
                     {
@@ -665,8 +696,8 @@ namespace CsnzLauncher
                     }
                     if (draw)
                     {
-                        g.FillRectangle(back, x, y, w, 18);
-                        g.DrawString(t, f, text, x + 4, y + 2);
+                        g.FillRectangle(ours ? green : back, x, y, w, 18);
+                        g.DrawString(t, f, ours ? dark : text, x + 4, y + 2);
                     }
                     x += w + 5;
                 }

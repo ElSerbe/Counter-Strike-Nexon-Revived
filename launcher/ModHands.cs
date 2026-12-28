@@ -186,7 +186,7 @@ namespace CsnzLauncher
             if (hold != null)
                 ModModelFiles.Fetch(game, null, who.Where(i => i.HandPicture == null && !files.ContainsKey(i.Player.ToLowerInvariant())).Select(i => i.Player));
             var all = new List<Item>();
-            System.Threading.Tasks.Parallel.ForEach(who, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = 3 }, i =>
+            System.Threading.Tasks.Parallel.ForEach(who, new System.Threading.Tasks.ParallelOptions { MaxDegreeOfParallelism = Math.Max(1, Math.Min(6, Environment.ProcessorCount / 2)) }, i =>
             {
                 var made = new Dictionary<string, byte[]>();
                 string wrong = null;

@@ -37,7 +37,7 @@ namespace CsnzLauncher
         {
             lock (one)
             {
-                var ask = names.Where(n => Regex.IsMatch(n, @"\A[\w \-./()+&'#]{1,150}\.(mdl|csv|bmp)\z", RegexOptions.IgnoreCase) && !n.Contains("..") && Own(mod, n) == null)
+                var ask = names.Where(n => Regex.IsMatch(n, @"\A[\w \-./()+&'#]{1,150}\.(mdl|csv|bmp)\z", RegexOptions.IgnoreCase) && !n.Contains("..") && Own(mod, n) == null && mod?.Bodies.ContainsKey(n) != true)
                     .SelectMany(n => n.EndsWith(".mdl", StringComparison.OrdinalIgnoreCase) ? Parts.Select(p => With(n, p)) : new[] { n }).Distinct(StringComparer.OrdinalIgnoreCase).Where(n => !game.ContainsKey(n)).ToList();
                 if (ask.Count == 0)
                     return;
@@ -57,6 +57,8 @@ namespace CsnzLauncher
 
         public static byte[] Bytes(Mods.Mod mod, string name)
         {
+            if (mod != null && mod.Bodies.TryGetValue(name, out var made))
+                return (byte[])made.Clone();
             var own = Own(mod, name);
             return own != null ? File.ReadAllBytes(own) : game.TryGetValue(name, out var b) ? b : null;
         }
