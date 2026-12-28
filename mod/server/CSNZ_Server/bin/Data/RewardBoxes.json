@@ -31,6 +31,7 @@
 			{"Item": 2959, "Weight": 8},
 			{"Item": 2069, "Weight": 6},
 			{"Item": 2068, "Weight": 2},
+			{"Item": 2925, "Weight": 14}, // Modification Material Box: 3 normal, 2 advanced, 1 special (#386)
 			{"Item": 1025, "Weight": 16, "Months": [3, 4]},
 			{"Item": 2624, "Weight": 8, "Months": [3, 4, 5]},
 			{"Item": 2667, "Weight": 16, "Months": [3, 4, 5]},
@@ -73,7 +74,9 @@
 		{"Item": 1040, "Modes": [17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 10, "PerDay": 2, "Counter": "DrA"},
 		{"Item": 1039, "Modes": [17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 4, "PerDay": 1, "Counter": "DrA"},
 		{"Item": 2630, "Modes": [15, 17, 28, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 10, "PerDay": 2},
-		{"Item": 2923, "Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 99, "Chance": 4, "PerDay": 1}
+		{"Item": 2923, "Modes": [15], "MinDifficulty": 3, "MaxDifficulty": 99, "Chance": 4, "PerDay": 1},
+		// the materials of Crafting > Modification: a weapon needs some 250 of them for its five steps
+		{"Item": 2925, "Modes": [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 14, 15, 16, 17, 19, 20, 22, 24, 27, 28, 29, 30, 32, 33, 37, 40, 45, 50, 51, 54, 56, 58, 59], "MinDifficulty": 0, "MaxDifficulty": 99, "Chance": 15, "PerDay": 3}
 	],
 	"Boxes": {
 		"2633": {

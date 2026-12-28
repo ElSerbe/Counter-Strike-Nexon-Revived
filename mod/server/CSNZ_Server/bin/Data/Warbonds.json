@@ -303,6 +303,12 @@
 					{ "ItemID": 9913, "Cost": 250, "Repeatable": true, "Days": 0 },
 					{ "ItemID": 9914, "Cost": 250, "Repeatable": true, "Days": 0 }
 				] },
+				// Crafting > Modification: some 120 normal and 130 advanced for a weapon's five steps, special ones to polish it after
+				{ "Unlock": 0, "Title": "Modification materials", "Items": [
+					{ "ItemID": 5900, "Cost": 5, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 5901, "Cost": 10, "Repeatable": true, "Days": 0 },
+					{ "ItemID": 5902, "Cost": 20, "Repeatable": true, "Days": 0 }
+				] },
 				// every decoder, extremely expensive on purpose: a match gives some 10-40 medals, and 10,000 is the most anyone can hold
 				{ "Unlock": 0, "Title": "Decoders", "Items": [
 					// the paints of the player's mods (custompaints.cpp): on sale only while a mod has some that come out of it
