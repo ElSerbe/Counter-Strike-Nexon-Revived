@@ -1738,6 +1738,7 @@ static void CgDrawn(void* e, int i, int d, unsigned char* w)
 // (player +0x1c1c): a mode that gives it back by its class.
 static std::string MiGunOf(int item);
 static std::string MiKeptGun(int i, int slot);
+static bool MiArriving(int i);
 static void CgLookAt(void* e, int i, unsigned char* p)
 {
     CgPlayer& s = g_cgPlayers[i];
@@ -1750,7 +1751,7 @@ static void CgLookAt(void* e, int i, unsigned char* p)
     if (!it || CgTagOf(it))
         return;
     std::string id;
-    if (Now() - s.aliveAt < 2)
+    if (Now() - s.aliveAt < 2 || MiArriving(i))
     {
         id = MiGunOf(*(int*)(p + 0x1c1c));
         if (id.empty())

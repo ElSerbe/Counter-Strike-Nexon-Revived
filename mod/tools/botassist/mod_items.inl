@@ -223,9 +223,41 @@ static void MiHeldBack(void* e, unsigned char* w) // not sold: it stays
 struct MiKept
 {
     std::string name, gun[5]; // the player's, and the mods' guns in slots 1 to 4
+    std::string knife;        // and the melee weapon, which goes another way (g_cw)
     int level = -1;
+    float until = 0;          // carried from another map: how long what the game hands out is still that
 };
 static MiKept g_miKept[65];
+
+// ---- and in the next map of a scenario
+// A few scenarios go on in another map (zs_nextmap 0x1086a900, the Disaster Zone's zsrift_nextmap 0x10769080): the game loads it with
+// "map <name> 1" through the engine's server command (its table's 0x121d3b00) and hands everybody's weapons out again by their in-game
+// number, so the mods' became the ones they ride on, a Frost Viper for a Demonic Viper (#381). What each person carried goes with them
+// then, by their name; a new match, which doesn't come that way, starts with nothing. The scenario hands them out twice: as each one
+// comes in and some seconds later, to people who are alive already.
+static const float MI_ARRIVES = 45.0f;
+static std::unordered_map<std::string, MiKept> g_miCarried;
+static bool g_miGoesOn = false;
+typedef void(__cdecl* MiServerCommandFn)(char*);
+static MiServerCommandFn g_miServerCommand;
+static void __cdecl HookedMiServerCommand(char* s)
+{
+    size_t n = s ? strlen(s) : 0;
+    if (n > 7 && !strncmp(s, "map ", 4) && !strcmp(s + n - 3, " 1\n"))
+    {
+        g_miGoesOn = true;
+        Log("mod items: the match goes on in another map (%.*s)", (int)n - 1, s);
+    }
+    g_miServerCommand(s);
+}
+static void MiHookNextMap()
+{
+    void** at = (void**)(0x121d3b00 + g_mpDelta);
+    if (g_miServerCommand || !Readable(at, 4) || !*at)
+        return;
+    g_miServerCommand = (MiServerCommandFn)*at;
+    *at = (void*)HookedMiServerCommand;
+}
 
 static void MiForget(int i, int carrier) // the game's own was bought instead
 {
@@ -236,9 +268,19 @@ static void MiForget(int i, int carrier) // the game's own was bought instead
 // the mods' gun they had in that slot before they died; "": none
 static std::string MiKeptGun(int i, int slot)
 {
-    if (i < 1 || i > 64 || !CoopMode() || g_miKept[i].level != g_nav.level || g_miKept[i].name != g_cgPlayers[i].name)
+    if (i < 1 || i > 64 || !CoopMode())
         return "";
+    if (g_miKept[i].level != g_nav.level || g_miKept[i].name != g_cgPlayers[i].name)
+    {
+        auto it = g_miCarried.find(g_cgPlayers[i].name);
+        return it == g_miCarried.end() ? "" : it->second.gun[slot];
+    }
     return g_miKept[i].gun[slot];
+}
+
+static bool MiArriving(int i) // just come from the scenario's last map
+{
+    return i > 0 && i < 65 && CoopMode() && g_miKept[i].level == g_nav.level && g_miKept[i].name == g_cgPlayers[i].name && Now() < g_miKept[i].until;
 }
 
 static void MiKeepFrame()
@@ -250,6 +292,15 @@ static void MiKeepFrame()
     float now = Now();
     if (level == g_nav.level && now < next)
         return;
+    MiHookNextMap();
+    if (level != g_nav.level)
+    {
+        g_miCarried.clear();
+        for (auto& k : g_miKept)
+            if (g_miGoesOn && k.level == level && !k.name.empty())
+                g_miCarried[k.name] = k;
+        g_miGoesOn = false;
+    }
     level = g_nav.level;
     next = now + 0.1f;
     if (!CoopMode())
@@ -265,10 +316,20 @@ static void MiKeepFrame()
         MiKept& k = g_miKept[i];
         if (k.level != level || k.name != name)
         {
-            k = MiKept();
+            auto it = g_miCarried.find(name);
+            k = it == g_miCarried.end() ? MiKept() : it->second;
             k.level = level, k.name = name;
+            k.until = it == g_miCarried.end() ? 0 : now + MI_ARRIVES;
+            ClPlayer& p = g_clPlayers[i];
+            if (it != g_miCarried.end() && !k.knife.empty() && p.name == k.name && p.knife.empty())
+            {
+                p.knife = k.knife; // (custom_looks.inl puts it in their hand)
+                p.knifeItem = true;
+                Log("mod items: '%s' has their %s back in the next map", name, k.knife.c_str());
+            }
         }
-        bool fresh = now < s.aliveAt + 2.0f;
+        k.knife = g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() ? g_cwDefs[g_cw[i].def].id : now < k.until ? k.knife : "";
+        bool fresh = now < s.aliveAt + 2.0f || now < k.until;
         for (int slot = 1; slot < 5; slot++)
         {
             std::string has;
