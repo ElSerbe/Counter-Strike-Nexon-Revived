@@ -277,6 +277,8 @@ static unsigned g_vcViews = 0; // pictures of a match so far (menu_left_open.inl
 #include "hud_marks.inl"   // places marked on the screen, for the plugins' modes
 
 #include "host_idle.inl" // whoever hosts isn't thrown out for standing still
+#include "scoreboard_ready.inl" // the scoreboard of a match whose mode came late
+
 static void HookedVcCalcView(float* ref)
 {
     g_vcViews++;
@@ -285,6 +287,7 @@ static void HookedVcCalcView(float* ref)
     SafeMpHudFrame(); // mod_pictures.inl
     SafeCgGuestFrame(); // custom_guns_guest.inl
     SafeMcMineFrame(); // mod_characters.inl
+    SrFrame(); // scoreboard_ready.inl
     g_vcCalcView(ref);
     VcTurnCamera(ref);
     SafeVt(2, ref); // view_third.inl
@@ -430,6 +433,7 @@ static void InstallViewOptions(HMODULE client)
     if (drawing)
         InstallCrosshairSpread();
     InstallScreenTexts();
+    InstallScoreboardReady();
     InstallGiantTurn();
     InstallOwnEffects();
     InstallBulletHoles();

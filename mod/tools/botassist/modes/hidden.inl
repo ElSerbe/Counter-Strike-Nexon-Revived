@@ -111,6 +111,17 @@ static bool HdBetrayer(void* e)
     unsigned char* p = HdPl(e);
     return p && !p[HD_JOKER] && p[HD_BETRAYER];
 }
+static bool HdKnifeInHand(void* bot);
+static int HdOfOneTeam(void* e, void* attacker, bool touched) // for our own weapons (scifi_weapons.inl)
+{
+    if (!attacker || !(F<int>(Vars(attacker), EV_FLAGS) & FL_CLIENT))
+        return -1;
+    if (HdBetrayer(attacker)) // the humans, with what he has in the knife's place (his guns do them nothing, by the rules)
+        return !HdJoker(e) && !HdBetrayer(e) && HdKnifeInHand(attacker);
+    if (HdBetrayer(e) && !HdJoker(attacker)) // a human's blow hurts him, but nothing looks for him: it would give him away
+        return touched ? 1 : 0;
+    return -1;
+}
 static bool HdLivePlayer(void* e)
 {
     return e && (F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) && Alive(e);
@@ -809,7 +820,8 @@ static void HiddenWatch()
 // (thiscall: victim, inflictor's and attacker's pev, float* damage, int* kind; not 0: no damage) lets a Betrayer's hit through only when
 // the weapon in his hand has the knife's class (+0xe4, 0x1d) and he himself is the inflictor. Most melee weapons of the game, the ones
 // botassist makes and the mods' have another class. For whatever he carries in the knife's place, the question is asked as with a knife.
-typedef int(__fastcall* HdCanHurtFn)(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind);
+// Theirs was another: a Murasame, moved by our own code (murasame_fixes.inl), whose blows left out everybody of one's team: HdOfOneTeam.
+typedef int(__fastcall* HdCanHurtFn)(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind, void* more); // (ret 18h: six of them)
 static HdCanHurtFn g_HdCanHurt;
 static const int HD_ITEM_CLASS = 0xe4, HD_CLASS_KNIFE = 0x1d;
 static unsigned char* HdBetrayerMelee(unsigned char* attacker, unsigned char* inflictor)
@@ -832,18 +844,18 @@ static unsigned char* HdBetrayerMelee(unsigned char* attacker, unsigned char* in
         return nullptr;
     }
 }
-static int __fastcall HookedHdCanHurt(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind)
+static int __fastcall HookedHdCanHurt(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind, void* more)
 {
     unsigned char* item = HdBetrayerMelee(attacker, inflictor);
     if (!item)
-        return g_HdCanHurt(rules, edx, victim, inflictor, attacker, damage, kind);
+        return g_HdCanHurt(rules, edx, victim, inflictor, attacker, damage, kind, more);
     int was = *(int*)(item + HD_ITEM_CLASS);
     *(int*)(item + HD_ITEM_CLASS) = HD_CLASS_KNIFE;
-    int no = g_HdCanHurt(rules, edx, victim, attacker, attacker, damage, kind);
+    int no = g_HdCanHurt(rules, edx, victim, attacker, attacker, damage, kind, more);
     *(int*)(item + HD_ITEM_CLASS) = was;
     static int reports = 0;
     if (reports++ < 12)
-        Log("Hidden: the Betrayer's blow with a melee weapon of class %d: %s, %.0f", was, no ? "refused" : "hurts", damage ? *damage : 0.0f);
+        Log("Hidden: the Betrayer's blow with a melee weapon of class %d: %s, %.0f", was, (no & 0xff) ? "refused" : "hurts", damage ? *damage : 0.0f);
     return no;
 }
 static void InstallHiddenBlow()

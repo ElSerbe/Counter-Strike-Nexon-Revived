@@ -68,7 +68,7 @@ struct TpBot
     float yaw = 0, pitch = 0, vy = 0, vp = 0, viewAt = -100, aheadAt = 0, glanceAt = 0, glanceUntil = 0, glance = 0;
     V3 ahead{};
     bool hasAhead = false;
-    float drawAt = 0, useAt = -1, plantAt = -1, reactAt = 0;
+    float drawAt = 0, useAt = -1, plantAt = -1, reactAt = 0, handsAt = -1, wish = 0, wishAt = -1, aside = 0, asideUntil = 0; // handsAt: planting or defusing at this moment
     float left = 0, leftAt = 0;
     GdmBot walk;
 };
@@ -338,10 +338,23 @@ static void TpRead() // once a map: what it's about
             Log("team play: the place at (%.0f %.0f %.0f) can't be walked to by both sides: left out", g_tp.places[i].at.x, g_tp.places[i].at.y, g_tp.places[i].at.z);
             g_tp.places.erase(g_tp.places.begin() + i);
         }
-    if (g_tp.places.empty())
-        g_tp.kind = TP_NONE;
+    // one site can be several brushes (Prodigy's A is three of them): one place for the players
     for (TpPlace& p : g_tp.places)
         p.name = BcPlace(p.at);
+    for (size_t i = 0; i < g_tp.places.size(); i++)
+        for (size_t j = g_tp.places.size(); j-- > i + 1;)
+        {
+            TpPlace &a = g_tp.places[i], &b = g_tp.places[j];
+            float apart = Len(a.at - b.at);
+            if (apart > 1100.0f || (apart > 350.0f && (a.name.empty() || a.name != b.name)))
+                continue;
+            if (b.inside.size() > a.inside.size()) // (the widest part is where most of them plant)
+                a.at = b.at;
+            a.inside.insert(a.inside.end(), b.inside.begin(), b.inside.end());
+            g_tp.places.erase(g_tp.places.begin() + j);
+        }
+    if (g_tp.places.empty())
+        g_tp.kind = TP_NONE;
     static const char* const NAMES[] = { "nothing to do", "bomb", "hostages", "VIP" };
     std::string all;
     for (TpPlace& p : g_tp.places)
@@ -1039,7 +1052,7 @@ static bool TpBombMan(void* bot, TpBot& b, float now, TpAim& a) // it has the bo
         wait.stage = min(g.stage, 1);
         return TpAttack(bot, b, wait, now, a);
     }
-    if (b.plantAt < 0 || now - b.plantAt > 25.0f) // where, for a while
+    if (b.plantAt < 0 || now - b.plantAt > 14.0f) // where, for a while
     {
         TpFree(b);
         b.plantAt = now;
@@ -1050,6 +1063,8 @@ static bool TpBombMan(void* bot, TpBot& b, float now, TpAim& a) // it has the bo
                 score = Len(q - b.at) + Rnd() * 200.0f, best = q;
         b.stand = best;
     }
+    else if (Len2D(b.stand - b.at) < 110.0f && now - b.movedAt > 1.2f) // somebody stands on it: here, then
+        b.stand = b.at;
     a.goal = b.stand;
     a.arrive = 22.0f;
     a.walk = Len2D(b.stand - b.at) > 22.0f || fabsf(b.stand.z - b.at.z) > 44.0f;
@@ -1295,6 +1310,40 @@ static void TpAhead(void* bot, BotState& st, TpBot& b, V3 eye, float now)
     }
 }
 
+// In a narrow place one who stands, or comes the other way, shuts it for those behind him. Whoever is in the way of a teammate who walks
+// goes aside for a moment, or along with him where there's no room at the sides
+static bool TpGiveWay(void* bot, TpBot& b, V3 me, float now, bool walks, float myWay, float& way)
+{
+    if (now < b.asideUntil && b.asideUntil - now < 2.0f)
+    {
+        way = b.aside;
+        return true;
+    }
+    for (auto& kv : g_tpBots)
+    {
+        TpBot& o = kv.second;
+        if (kv.first == bot || o.team != b.team || now < o.wishAt || now - o.wishAt > 0.25f || Len2D(o.at - me) > 50.0f || fabsf(o.at.z - me.z) > 60.0f)
+            continue;
+        if (fabsf(AngleDiff(YawOf(me - o.at), o.wish)) > 55.0f) // (not towards me)
+            continue;
+        if (walks && (fabsf(AngleDiff(myWay, o.wish)) < 100.0f || (uintptr_t)kv.first < (uintptr_t)bot)) // the same way; or he's the one who goes aside
+            continue;
+        float best = 0;
+        for (float turn : { 90.0f, -90.0f, 50.0f, -50.0f, 0.0f })
+        {
+            float room = BodyRoom(bot, me, o.wish + turn, 70.0f) - (turn ? 0.0f : 25.0f);
+            if (room > best + 4.0f)
+                best = room, b.aside = o.wish + turn;
+        }
+        if (best < 20.0f)
+            return false;
+        b.asideUntil = now + 0.45f + Rnd() * 0.3f;
+        way = b.aside;
+        return true;
+    }
+    return false;
+}
+
 // Over the game's AI, before weapon_tactics.inl. true: the move and the view are this file's
 static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side, unsigned short& buttons, unsigned char msec)
 {
@@ -1327,7 +1376,9 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         b.place = team == (g_tp.kind == TP_BOMB ? 1 : 2) ? g_tp.groups[team][0].place : rand() % (int)g_tp.places.size();
         b.front = b.idx % 2 == 0;
     }
-    if (!p || !Readable(p, 0x5aa0) || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN) || F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f || (st.ordered && st.order != ORDER_INDEPENDENT) ||
+    // (planting and defusing take its speed to 1 too: letting go of the key then cancels them)
+    bool busy = now >= b.handsAt && now - b.handsAt < 0.6f;
+    if (!p || !Readable(p, 0x5aa0) || (F<int>(Vars(bot), EV_FLAGS) & FL_FROZEN) || (F<float>(Vars(bot), EV_MAXSPEED) <= 1.0f && !busy) || (st.ordered && st.order != ORDER_INDEPENDENT) ||
         p[WT_ESCORTS])
         return release();
     if (g_tp.start < 0)
@@ -1384,8 +1435,8 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         if (b.holdUntil <= 0)
             b.holdUntil = now + 9.0f + Rnd() * 15.0f;
     }
-    // it doesn't get there
-    if (!a.walk || Len2D(me - b.movedFrom) > 48.0f)
+    // it doesn't get there (the round over, they stand around)
+    if (!a.walk || g_tp.endedAt > 0 || Len2D(me - b.movedFrom) > 48.0f)
         b.movedFrom = me, b.movedAt = now;
     else if (now - b.movedAt > 3.0f)
     {
@@ -1439,7 +1490,7 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
                     b.drawAt = now + 0.7f, FakeCommand(bot, "weapon_c4");
             }
             else
-                buttons |= IN_ATTACK;
+                buttons |= IN_ATTACK, b.handsAt = now;
             pitch = 55.0f;
             yaw = b.yaw;
         }
@@ -1456,6 +1507,7 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
                     Log("team play: '%s' starts to defuse, %.0f s to go", String(F<int>(Vars(bot), EV_NETNAME)), g_tp.blowAt - now);
                 }
                 buttons |= 32;
+                b.handsAt = now;
             }
         }
     }
@@ -1526,6 +1578,18 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             pitch = PitchOf(to);
             if (!a.run && hp > 0)
                 m.still = true, m.duck = b.duck;
+        }
+    }
+    if (!a.plant && !a.use)
+    {
+        float way;
+        if (!m.still)
+            b.wish = m.way, b.wishAt = now;
+        if (TpGiveWay(bot, b, me, now, !m.still, m.way, way))
+        {
+            m.still = m.duck = false;
+            m.way = m.yaw = way;
+            m.drop = 18.0f;
         }
     }
     TpLook(b, aim, yaw, pitch, dt, now, quick);

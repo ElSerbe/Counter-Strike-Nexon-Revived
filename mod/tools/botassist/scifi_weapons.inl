@@ -142,11 +142,20 @@ static bool SfByMonster(void* attacker) // (an enemy of a mod: against people, n
     int flags = attacker ? F<int>(Vars(attacker), EV_FLAGS) : 0;
     return (flags & FL_MONSTER) != 0 && !(flags & FL_CLIENT);
 }
+// Hidden (10): the humans and their Betrayer are of one team, so our weapons found nobody to hurt (user, 2026-12-29: the Betrayer's
+// Murasame). Who hits whom there: modes/hidden.inl. touched: a blow that reached him, not somebody to look for or fly to
+static int HdOfOneTeam(void* e, void* attacker, bool touched); // 1 an enemy, 0 not, -1 as in any mode
 static bool SfEnemy(void* e, void* attacker)
 {
     if (!e || e == attacker || !SfLive(e))
         return false;
     int flags = F<int>(Vars(e), EV_FLAGS);
+    if ((flags & FL_CLIENT) && GameMode() == 10)
+    {
+        int foe = HdOfOneTeam(e, attacker, false);
+        if (foe >= 0)
+            return foe == 1;
+    }
     if (flags & FL_CLIENT)
         return SfByMonster(attacker) || GameMode()==1 || GameMode()==4 || TeamOf(e) != TeamOf(attacker); // (1 and 4: Deathmatch and Bot Deathmatch, everyone alone)
     return (flags & FL_MONSTER) != 0 && !SfByMonster(attacker);
@@ -498,6 +507,7 @@ static bool SfObstacle(void* e,void* owner)
 }
 static bool SfDamageTarget(void* e,void* owner)
 {
+    if(GameMode()==10&&e&&e!=owner&&SfLive(e)&&(F<int>(Vars(e),EV_FLAGS)&FL_CLIENT)&&HdOfOneTeam(e,owner,true)==1)return true;
     return SfEnemy(e,owner)||SfObstacle(e,owner);
 }
 static bool SfPreferDamageTarget(void* candidate,void* current,float distance,float best)
