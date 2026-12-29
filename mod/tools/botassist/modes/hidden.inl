@@ -803,3 +803,52 @@ static void HiddenWatch()
              g_roomOpts.flashlights == 0 ? "off" : g_roomOpts.flashlights == 2 ? "always on" : "when alert");
     }
 }
+
+// ---- the Betrayer's blow, with any melee weapon
+// User, 2026-12-29: "I was the traitor, hit somebody with my melee weapon and did no damage". The rules' CanTakeDamage 0x1142abc0
+// (thiscall: victim, inflictor's and attacker's pev, float* damage, int* kind; not 0: no damage) lets a Betrayer's hit through only when
+// the weapon in his hand has the knife's class (+0xe4, 0x1d) and he himself is the inflictor. Most melee weapons of the game, the ones
+// botassist makes and the mods' have another class. For whatever he carries in the knife's place, the question is asked as with a knife.
+typedef int(__fastcall* HdCanHurtFn)(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind);
+static HdCanHurtFn g_HdCanHurt;
+static const int HD_ITEM_CLASS = 0xe4, HD_CLASS_KNIFE = 0x1d;
+static unsigned char* HdBetrayerMelee(unsigned char* attacker, unsigned char* inflictor)
+{
+    __try
+    {
+        if (!attacker || !Readable(attacker + 0x238, 4))
+            return nullptr;
+        void* e = *(void**)(attacker + 0x238);
+        if (!e || !HdBetrayer(e) || !HdKnifeInHand(e))
+            return nullptr;
+        unsigned char* item = *(unsigned char**)((unsigned char*)PrivateOf(e) + HD_ACTIVE_ITEM);
+        if (!item || !Readable(item, HD_ITEM_CLASS + 4))
+            return nullptr;
+        unsigned char* own = *(unsigned char**)(item + 8); // (its pev)
+        return inflictor == attacker || inflictor == own ? item : nullptr;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return nullptr;
+    }
+}
+static int __fastcall HookedHdCanHurt(void* rules, void* edx, unsigned char* victim, unsigned char* inflictor, unsigned char* attacker, float* damage, unsigned* kind)
+{
+    unsigned char* item = HdBetrayerMelee(attacker, inflictor);
+    if (!item)
+        return g_HdCanHurt(rules, edx, victim, inflictor, attacker, damage, kind);
+    int was = *(int*)(item + HD_ITEM_CLASS);
+    *(int*)(item + HD_ITEM_CLASS) = HD_CLASS_KNIFE;
+    int no = g_HdCanHurt(rules, edx, victim, attacker, attacker, damage, kind);
+    *(int*)(item + HD_ITEM_CLASS) = was;
+    static int reports = 0;
+    if (reports++ < 12)
+        Log("Hidden: the Betrayer's blow with a melee weapon of class %d: %s, %.0f", was, no ? "refused" : "hurts", damage ? *damage : 0.0f);
+    return no;
+}
+static void InstallHiddenBlow()
+{
+    static const unsigned char code[] = { 0x55, 0x8b, 0xec, 0xf3, 0x0f, 0x10, 0x81, 0xac, 0x02, 0x00, 0x00 }; // ...; movss xmm0, [ecx+2ac]
+    if (!g_HdCanHurt)
+        g_HdCanHurt = (HdCanHurtFn)DetourChecked(0x1142abc0, code, sizeof(code), (void*)HookedHdCanHurt, "Hidden's blows");
+}

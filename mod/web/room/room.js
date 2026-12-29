@@ -20,7 +20,7 @@
   const PREVIEW = location.port !== "30080";
   const mock = {
     otherModes: [{ id: "other_vampire", name: "Vampire", help: "Half of the damage you do heals you.", mode: 2 }, { id: "other_scoutzknivez", name: "Scouts & Knives", help: "Only Scouts and knives, with low gravity.", mode: 2 }],
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, flashlightsMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, teamPlayMode: true, flashlightsMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
     gdmLists: [{ id: 1, name: "Golden guns", levels: [{ kills: 3, weapons: [148] }, { kills: 2, weapons: [197, 304] }, { kills: 1, weapons: [385] }] }],
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
@@ -263,6 +263,8 @@
     $("minechancerow").classList.toggle("hidden", room.options.mineMost === 0);
     onOff($("advancedpvp"), room.options.advancedPvp, edit);
     onOff($("weapontactics"), room.options.weaponTactics !== false, edit);
+    onOff($("teamplay"), room.options.teamPlay !== false, edit);
+    $("teamrow").classList.toggle("hidden", !room.teamPlayMode);
     onOff($("weaponskills"), room.options.weaponSkills !== false, edit);
     $("tacticsrow").classList.toggle("hidden", !room.weaponTacticsMode);
     onOff($("endless"), !!room.options.endless, edit);
@@ -390,6 +392,7 @@
   flag("watchback", on => ({ options: { watchBack: on } }));
   flag("buyzones", on => ({ options: { buyZones: on } }));
   flag("weapontactics", on => ({ options: { weaponTactics: on } }));
+  flag("teamplay", on => ({ options: { teamPlay: on } }));
   flag("weaponskills", on => ({ options: { weaponSkills: on } }));
   flag("endless", on => ({ options: { endless: on } }));
   flag("nofall", on => ({ options: { noFallDamage: on } }));

@@ -6,6 +6,7 @@
   "description": "The soldiers of Human Scenario and Battle Rush as playable characters, each with an ability of their own. They're in everybody's inventory, for free.",
   "characters": [
     { "id": "csnzr_vanguard_rifleman", "name": "Vanguard Rifleman", "team": "t", "class": "mercenarytr",
+      "places": {"head": {"move": [-0.53, 0, -2.32]}, "face": {"move": [-0.59, 0, -1.71], "turn": [-16, 0, 0]}, "hips": {"move": [5.55, 0.91, 0.55], "scale": 0.45}, "arm": {"move": [-0.46, 0.89, -1.79], "scale": 0.85}},
       "description": "The backbone of the Vanguard Company, always the first through the door. Ability: Assault. The magazine doesn't run out and they run faster.",
       "model": "models/player/csnzr_vrifle/csnzr_vrifle.mdl", "from": "models/monster/bot_light.mdl", "fromHide": ["m-14 [p_model]"],
       "ability": "ammo", "abilityCooldown": 50, "abilitySeconds": 12,
@@ -13,6 +14,7 @@
       "scenario": { "health": [3, 20], "damage": [3, 22], "speed": [4, 24], "armor": [2, 18], "ammo": [5, 26] } },
 
     { "id": "csnzr_vanguard_rocketeer", "name": "Vanguard Rocketeer", "team": "ct", "class": "mercenaryct",
+      "places": {"head": {"move": [1.5, -0.15, -1.21]}, "face": {"move": [1.09, 0, -2.09], "turn": [-10, 0, 0]}},
       "description": "Carries the heavy ordnance of the Vanguard Company. Ability: Rocket Salvo. Four rockets that look for the enemy, and more damage for a while.",
       "model": "models/player/csnzr_vrocket/csnzr_vrocket.mdl", "from": "models/monster/bot_rocket.mdl", "fromHide": ["AT4"],
       "ability": "damage", "abilityCooldown": 55, "abilitySeconds": 8,
@@ -21,6 +23,7 @@
       "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [2, 18], "armor": [3, 20], "ammo": [4, 24] } },
 
     { "id": "csnzr_vanguard_sniper", "name": "Vanguard Sniper", "team": "ct", "class": "sdefence",
+      "places": {"face": {"move": [1, 0, -2]}},
       "description": "The desert scout of the Vanguard Company: nobody sees where the shot came from. Ability: Ghost. Almost invisible, and more damage for a while.",
       "model": "models/player/csnzr_vsniper/csnzr_vsniper.mdl", "from": "models/monster/bot_sniper.mdl", "fromHide": ["awp-bari"],
       "ability": "damage", "abilityCooldown": 55, "abilitySeconds": 8,
@@ -28,6 +31,7 @@
       "scenario": { "health": [2, 18], "damage": [6, 28], "speed": [4, 24], "armor": [2, 16], "ammo": [3, 20] } },
 
     { "id": "csnzr_vanguard_titan", "name": "Vanguard Titan", "team": "ct", "class": "707",
+      "places": {"head": {"move": [1.5, 0, -2.5]}, "arm": {"move": [-0.23, -0.29, -1.61]}},
       "description": "The armored giant of the Vanguard Company. Ability: Bulwark. A shield, and a shock wave that throws back and slows down whoever is near.",
       "model": "models/player/csnzr_vtitan/csnzr_vtitan.mdl", "from": "models/monster/bot_heavy.mdl", "fromHide": ["M134_P"], "fromScale": 0.79,
       "ability": "shield", "abilityCooldown": 55, "abilitySeconds": 12,
@@ -36,6 +40,7 @@
       "scenario": { "health": [6, 28], "damage": [3, 20], "speed": [1, 14], "armor": [6, 28], "ammo": [3, 20] } },
 
     { "id": "csnzr_vanguard_commander", "name": "Vanguard Commander", "team": "t", "class": "spade",
+      "places": {"head": {"move": [1.21, 0, -1.9]}},
       "description": "Leads the Vanguard Company from the front line, behind that mask. Ability: Mortar Strike. The company's mortars fall around, and the armor comes back.",
       "model": "models/player/csnzr_vboss/csnzr_vboss.mdl", "from": "models/monster/bot_heavy_boss.mdl", "fromHide": ["M134_P"], "fromScale": 0.79,
       "ability": "armor", "abilityCooldown": 65, "abilitySeconds": 6,
@@ -45,6 +50,7 @@
       "scenario": { "health": [5, 26], "damage": [4, 24], "speed": [2, 16], "armor": [5, 26], "ammo": [3, 20] } },
 
     { "id": "csnzr_rush_ct", "name": "Rush Trooper", "team": "ct", "class": "dominique",
+      "places": {"face": {"move": [2.55, 0, -2.75]}, "head": {"move": [-0.08, 0, -1.06]}},
       "description": "First wave of every Battle Rush, on the side of the law. Ability: Rush. Leaps forward and runs faster for a while.",
       "model": "models/player/csnzr_rushct/csnzr_rushct.mdl", "from": "models/player/br_bot_ct1/br_bot_ct1.mdl",
       "ability": "speed", "abilityCooldown": 40, "abilitySeconds": 9,
@@ -52,6 +58,7 @@
       "scenario": { "health": [3, 20], "damage": [3, 20], "speed": [6, 28], "armor": [3, 20], "ammo": [3, 22] } },
 
     { "id": "csnzr_rush_captain", "name": "Rush Captain", "team": "ct", "class": "henry",
+      "places": {"face": {"move": [2.5, 0, -6.06]}, "back": {"move": [2.09, 0, -4.78]}, "head": {"move": [2.06, 0, -4.78]}},
       "description": "Has led every Battle Rush, and has the scars to prove it. Ability: Rally. Heals the team around and makes it stronger; for a moment, nothing hurts them.",
       "model": "models/player/csnzr_captain/csnzr_captain.mdl", "from": "models/player/br_bot_ct2/br_bot_ct2.mdl",
       "ability": "anthem", "abilityCooldown": 60, "abilitySeconds": 10,
@@ -59,6 +66,7 @@
       "scenario": { "health": [5, 26], "damage": [3, 20], "speed": [2, 18], "armor": [4, 24], "ammo": [4, 24] } },
 
     { "id": "csnzr_rush_t", "name": "Rush Raider", "team": "t", "class": "leet",
+      "places": {"head": {"move": [-0.27, -0.25, -1.39]}, "face": {"move": [0.5, 0, -1.4]}},
       "description": "Lives for the noise of Battle Rush. Ability: Fire Bombs. Throws three of them, and the magazine doesn't run out for a while.",
       "model": "models/player/csnzr_rusht/csnzr_rusht.mdl", "from": "models/player/br_bot_tr1/br_bot_tr1.mdl",
       "ability": "ammo", "abilityCooldown": 50, "abilitySeconds": 8,
@@ -67,6 +75,7 @@
       "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [4, 24], "armor": [2, 16], "ammo": [4, 24] } },
 
     { "id": "csnzr_rush_warlord", "name": "Rush Warlord", "team": "t", "class": "rb",
+      "places": {"face": {"move": [1.48, 0, -3.61]}, "head": {"move": [1.18, 0, -5.11]}},
       "description": "Nobody knows the face under the mask, only what comes after. Ability: Inferno. Everything around burns, and for a moment nothing hurts them.",
       "model": "models/player/csnzr_warlord/csnzr_warlord.mdl", "from": "models/player/br_bot_tr2/br_bot_tr2.mdl",
       "ability": "invincible", "abilityCooldown": 80, "abilitySeconds": 4,

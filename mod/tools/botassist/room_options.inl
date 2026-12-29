@@ -28,6 +28,7 @@
 //  - botZombieDamage, zombieLast: zombie modes, limits to what the AI players do to zombies (bot_damage.inl)
 //  - buyZones: Fight Yard, weapons can be bought at the sides' buy zones (modes/fight_yard.inl); off unless the room turns it on
 //  - weaponTactics: the bots fight by the weapon they carry (weapon_tactics.inl); on unless the room turns it off
+//  - teamPlay: bomb, hostage and VIP rounds, each side's bots play them together (team_play.inl); on unless the room turns it off
 //  - weaponSkills: the bots use what their gun does with the right button (bot_skills.inl); on unless the room turns it off
 //  - endless: the match never ends by itself, round after round until the players leave (endless_rounds.inl); off
 //  - zombieWeapons: the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades can be bought in every mode
@@ -60,6 +61,7 @@ struct RoomOptions
     int economy = 0, economyLimit = 16000, economyRewards = 100; // zombie modes: the starting money (0: buying is free), the limit, the rewards (%)
     bool buyZones = false;
     bool weaponTactics = true;
+    bool teamPlay = true; // team_play.inl
     bool weaponSkills = true;
     bool endless = false;
     bool zombieWeapons = true;
@@ -106,6 +108,7 @@ static void SetRoomOptions(const std::string& json)
         o.noTopWeapons = JsonInt(obj, "noTopWeapons", 0);
         o.buyZones = JsonInt(obj, "buyZones", 0) != 0;
         o.weaponTactics = JsonInt(obj, "weaponTactics", 1) != 0;
+        o.teamPlay = JsonInt(obj, "teamPlay", 1) != 0;
         o.weaponSkills = JsonInt(obj, "weaponSkills", 1) != 0;
         o.endless = JsonInt(obj, "endless", 0) != 0;
         o.zombieWeapons = JsonInt(obj, "zombieWeapons", 1) != 0;
@@ -180,6 +183,8 @@ static void SetRoomOptions(const std::string& json)
         Log("room options, Studio maps only: players' health %d, armor %d (0: the mode's own)", o.playerHealth, o.playerArmor);
     if (o.noFallDamage)
         Log("room options: falls hurt nobody");
+    if (!o.teamPlay)
+        Log("room options: the AI players don't play the rounds as a team");
     if (o.botChat)
         Log("room options: the AI players write in the chat (%s)", o.botChat >= 2 ? "often" : "now and then");
     if (o.botHops)

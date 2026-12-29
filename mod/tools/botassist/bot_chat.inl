@@ -64,7 +64,7 @@ static std::string BcName(int i)
 
 static float BcRandom(float lo, float hi) { return lo + (hi - lo) * (rand() % 1000) / 999.0f; }
 
-// one of the lines, not one of the last eight used; %s is a name or a place
+// one of the lines, not one of the last eight used; %s (up to three) is a name or a place
 static std::string BcPick(std::initializer_list<const char*> lines, const std::string& what = "")
 {
     const char* best = nullptr;
@@ -78,7 +78,7 @@ static std::string BcPick(std::initializer_list<const char*> lines, const std::s
     if (g_bcUsed.size() > 8)
         g_bcUsed.erase(g_bcUsed.begin());
     char text[112];
-    snprintf(text, sizeof(text), best, what.c_str());
+    snprintf(text, sizeof(text), best, what.c_str(), what.c_str(), what.c_str());
     return text;
 }
 
@@ -156,78 +156,155 @@ static bool BcPersonOn(int team)
     return false;
 }
 
+// The way people of those servers wrote (user, 2026-12-29: "they should be much more like chats of the internet: insults, lol, xD, what the
+// f...; natural reactions, nothing extreme"): short, in small letters, hardly a full stop, and each writer the same way all match. The game's
+// own word filter turns the worst words into stars: what's here passes it ($TEMP/bwb.py checks), with the star people put themselves.
+static std::string BcStyle(int who, std::string t)
+{
+    unsigned h = (unsigned)who * 2654435761u;
+    for (char c : BcName(who))
+        h = h * 31 + (unsigned char)c;
+    std::string low = t;
+    if (h % 5 == 0) // no apostrophes
+        low.erase(std::remove(low.begin(), low.end(), '\''), low.end());
+    int r = rand() % 100;
+    bool short_ = low.size() < 26 && low.find("xD") == std::string::npos && low.find("lol") == std::string::npos && low.find('?') == std::string::npos && low.back() != ')';
+    static const char* const TAILS[] = { " xD", " lol", " lmao", "...", " :D", "!!" };
+    if (short_ && r < 18)
+        low += TAILS[(h >> 4) % 6];
+    else if (r < 24 && h % 7 == 0)
+        for (char& c : low)
+            c = (char)toupper((unsigned char)c);
+    return low;
+}
+
+static const char* BcModel(int i) // what he holds: "awp", "knife"...
+{
+    void* e = SfEdictOf(i);
+    const char* m = e ? String(F<int>(Vars(e), EV_WEAPONMODEL)) : nullptr;
+    return m && strlen(m) > 9 ? m + 9 : "";
+}
+
 // from the host's own notice of a death (own_effects.inl)
 static void BcKilled(int killer, int victim, bool head)
 {
+    TpDied(victim); // team_play.inl
     if (victim < 1 || victim > 32 || !BcOn())
         return;
     BcPlayer& dead = g_bcPlayers[victim];
     int run = dead.run;
     dead.run = 0;
-    if (killer < 1 || killer > 32 || killer == victim)
+    if (killer < 1 || killer > 32)
         return;
+    if (killer == victim)
+    {
+        int other = BcOther(victim, 0, 0);
+        if (BcFeels(victim, 0.7f))
+            BcWrite(victim, false, 0.8f, BcStyle(victim, BcPick({ "oops", "that was on purpose", "wrong key", "what the f*ck was that", "ffs", "nobody saw that" })));
+        else if (other && BcFeels(other, 0.8f))
+            BcWrite(other, false, 1.2f, BcStyle(other, BcPick({ "LOL %s", "%s killed himself lmao", "rofl", "gj %s xD", "nice one %s", "darwin award for %s" }, BcName(victim))));
+        return;
+    }
     BcPlayer& him = g_bcPlayers[killer];
     him.run++;
     him.killedAt = Now();
     int before = dead.over[killer], now = ++him.over[victim];
     dead.over[killer] = 0;
-    std::string kn = BcName(killer), vn = BcName(victim);
+    std::string kn = BcName(killer), vn = BcName(victim), gun = BcModel(killer);
     int kt = BcTeam(killer), vt = BcTeam(victim);
+    auto say = [&](int who, float wait, const std::string& t) { BcWrite(who, false, wait, BcStyle(who, t)); };
 
+    if (kt == vt) // one of his own
+    {
+        if (BcFeels(victim, 2.5f))
+            say(victim, 0.6f, BcPick({ "%s wth man", "dude im on YOUR team", "%s are you blind??", "tk noob", "what the f*ck %s", "votekick %s pls", "omg %s" }, kn));
+        if (BcFeels(killer, 1.5f))
+            say(killer, 3.0f, BcPick({ "sry", "sry %s", "my bad", "you walked into it", "oops xD", "lag sry" }, vn));
+        return;
+    }
     if (before >= 4) // revenge
     {
         if (BcFeels(killer, 1.6f))
-            BcWrite(killer, false, 0.8f, BcPick({ "finally, %s!", "that one was for all the others, %s", "got you at last, %s", "my turn, %s" }, vn));
+            say(killer, 0.8f, BcPick({ "FINALLY", "YES get rekt %s", "sit down %s", "not so good now huh %s", "that felt good", "cry about it %s" }, vn));
         else if (BcFeels(victim, 0.6f))
-            BcWrite(victim, false, 1.2f, BcPick({ "ok %s, you earned that one", "it had to happen some day, %s", "enjoy it %s, it won't happen again" }, kn));
+            say(victim, 1.2f, BcPick({ "ok you got ONE, gz", "wow 1 kill, want a medal %s?", "still up like 4 to 1 lol", "lucky shot %s" }, kn));
         return;
     }
     if (now == 4 || (now > 4 && now % 4 == 0)) // a domination
     {
         if (BcFeels(killer, 1.6f))
-            BcWrite(killer, false, 0.8f, BcWarm(killer) ? BcPick({ "%s, you're mine today", "again, %s?", "I'm in your head, %s", "%s, try the other side of the map" }, vn)
-                                                       : BcPick({ "sorry %s, bad luck today", "we keep meeting, %s", "nothing personal, %s" }, vn));
+            say(killer, 0.8f, BcWarm(killer) ? BcPick({ "%s uninstall pls", "owned %s", "free kill", "thx for the frags %s", "%s = my dog", "%s again lmaooo", "im in your head %s", "ez" }, vn)
+                                             : BcPick({ "sry %s xD", "%s its nothing personal", "you again? lol", "%s stop peeking me" }, vn));
         if (BcFeels(victim, 1.2f))
-            BcWrite(victim, false, 3.0f, BcPick({ "%s again... somebody stop them", "ok %s, I get it", "I can't win against %s", "%s, leave me alone for a round" }, kn));
+            say(victim, 3.0f, BcPick({ "%s get a life", "omg %s again", "ok %s has aimbot 100%%", "can someone kill %s FFS", "im done with this %s guy", "%s touch grass", "what the f*ck is this %s dude" }, kn));
         int mate = BcOther(victim, 0, vt);
-        if (mate && BcFeels(mate, 0.4f))
-            BcWrite(mate, false, 5.5f, BcPick({ "leave %s to me", "%s is next on my list", "I'll take care of %s" }, kn));
+        if (mate && BcFeels(mate, 0.5f))
+            say(mate, 5.5f, BcPick({ "%s stop feeding", "omg %s how do you die to him every round", "lol %s", "%s mad?", "someone hug %s" }, vn));
         return;
     }
     if (him.run == 5 || him.run == 8 || him.run == 12) // a run
     {
         if (BcFeels(killer, 1.2f))
-            BcWrite(killer, false, 0.8f, him.run == 5 ? BcPick({ "five in a row!", "that's five", "I'm on a roll" }) : BcPick({ "can anybody stop me?", "I can't miss today", "still standing!" }));
+            say(killer, 0.8f, him.run == 5 ? BcPick({ "5 in a row, ez", "someone stop me xD", "aimbot on", "too good", "1 v all, come" }) : BcPick({ "GODLIKE", "is this team even real", "im not even trying lol", "bots play better than you guys", "next pls" }));
         int other = BcOther(killer, victim, vt);
-        if (other && BcFeels(other, 0.7f))
-            BcWrite(other, false, 3.0f, BcPick({ "how is %s still alive", "somebody get %s", "%s is on fire", "watch out for %s" }, kn));
+        if (other && BcFeels(other, 0.9f))
+            say(other, 3.0f, BcPick({ "%s hax", "%s is so lucky its not even funny", "admin?? %s", "reported %s", "%s tryhard", "nobody can kill %s? seriously?", "%s has no life" }, kn));
         return;
     }
-    if (run >= 5 && BcFeels(killer, 1.2f)) // ended somebody's run
+    if (run >= 5 && BcFeels(killer, 1.4f)) // ended somebody's run
     {
-        BcWrite(killer, false, 0.8f, BcPick({ "the run is over, %s", "that's enough, %s", "%s is down!" }, vn));
+        say(killer, 0.8f, BcPick({ "shut down %s", "and %s is DOWN", "ur welcome team", "not today %s", "gg %s" }, vn));
+        if (BcFeels(victim, 0.9f))
+            say(victim, 3.4f, BcPick({ "took you long enough", "was afk", "i had 10 hp", "whatever, still top frag", "nooooo my streak" }));
         return;
     }
-    if (BcFeels(killer, head ? 0.3f : 0.16f))
+    if (gun.find("knife") == 0 && BcFeels(killer, 2.5f)) // with the knife
     {
-        BcWrite(killer, false, 0.8f, head ? BcPick({ "right between the eyes, %s", "nice helmet, %s", "didn't see me, %s?" }, vn)
-                                          : BcWarm(killer) ? BcPick({ "too slow, %s", "bye %s", "next!", "sit down, %s" }, vn) : BcPick({ "got you, %s", "close one, %s", "good fight, %s" }, vn));
-        if (BcFeels(victim, 0.8f)) // and the answer
-            BcWrite(victim, false, 3.5f, BcPick({ "lucky", "I was reloading", "wait for the next one, %s", "ok, that was good", "won't happen again, %s", "nice one" }, kn));
+        say(killer, 0.7f, BcPick({ "KNIFED", "%s got knifed LOL", "humiliation xD", "check your back %s", "stab stab" }, vn));
+        if (BcFeels(victim, 1.5f))
+            say(victim, 3.2f, BcPick({ "omg", "are you kidding me", "nooo", "i was typing!!", "ok im going to bed" }));
         return;
     }
-    if (BcFeels(victim, 0.16f))
+    bool awp = gun.find("awp") == 0 || gun.find("g3sg1") == 0 || gun.find("sg550") == 0;
+    if (awp && BcFeels(victim, 0.55f))
     {
-        BcWrite(victim, false, 1.4f, BcPick({ "nice shot, %s", "where did you come from, %s", "not again", "I almost had you, %s", "good one, %s" }, kn));
+        say(victim, 1.0f, BcPick({ "awp noob", "omg awp again", "%s only plays with awp", "buy a real gun %s", "camping with awp, so pro", "ban awp pls" }, kn));
+        if (BcFeels(killer, 0.8f))
+            say(killer, 3.8f, BcPick({ "cry more", "buy one too then", "dont peek then?", "?", "u mad", "xD" }));
+        return;
+    }
+    void* ke = SfEdictOf(killer);
+    float hp = ke ? F<float>(Vars(ke), EV_HEALTH) : 100;
+    if (hp > 0 && hp <= 15 && BcFeels(killer, 0.9f)) // by a hair
+    {
+        char t[48];
+        snprintf(t, sizeof(t), "%d hp lol", (int)hp);
+        say(killer, 0.7f, rand() % 2 ? std::string(t) : BcPick({ "omg that was close", "HOW am i alive", "my heart", "phew" }));
+        if (BcFeels(victim, 0.9f))
+            say(victim, 3.0f, BcPick({ "hit him like 5 times", "of course he had 5 hp left", "bs", "this game man", "one more bullet!!!" }));
+        return;
+    }
+    if (BcFeels(killer, head ? 0.32f : 0.17f))
+    {
+        say(killer, 0.8f, head ? BcPick({ "HS", "boom headshot", "nice helmet xD", "aim > you", "1 tap", "%s lost his head lol", "sit" }, vn)
+                               : BcWarm(killer) ? BcPick({ "ez", "noob", "next", "sit down", "bb %s", "too slow", "get rekt", "trash", "lol %s", "?" }, vn)
+                                                : BcPick({ "gotcha", "hi %s", "nt", "nt %s", "that was close", "sry %s" }, vn));
+        if (BcFeels(victim, 0.9f)) // and the answer
+            say(victim, 3.5f, BcPick({ "lucky", "so lucky", "lag", "f*cking lag", "my mouse...", "i was reloading ffs", "1v1 me", "say that again next round", "didnt even see you", "camper", "ok pro", "ur so good omg", "bla bla" }));
+        return;
+    }
+    if (BcFeels(victim, 0.2f))
+    {
+        say(victim, 1.4f, BcPick({ "what the f*ck", "wth", "omg", "ffs", "how??", "bullsh*t", "no way", "behind me AGAIN", "ns", "ns %s", "camper", "%s nice wallhax", "are you kidding", "lag lag lag", "i shot first!!", "dammit", "are you serious", "hax" }, kn));
         if (BcFeels(killer, 0.7f))
-            BcWrite(killer, false, 4.0f, BcPick({ "thanks", "you were close", "I heard you coming", "haha", "you'll get the next one" }));
+            say(killer, 4.0f, BcPick({ "xD", "lol", "?", "thx", "skill", "cry", "learn to play", "u mad bro?", "jajaja", "ty", "sure, lag" }));
         return;
     }
     // to the team: where they were killed (it says so at once)
     void* e = SfEdictOf(victim);
     std::string place = e && BcPersonOn(vt) ? BcPlace(Origin(e)) : "";
-    if (!place.empty() && kt != vt && BcFeels(victim, 0.35f))
-        BcWrite(victim, true, 0.4f, BcSite(place) ? BcPick({ "they're at %s", "one at %s", "I'm down at %s" }, place) : BcPick({ "one at the %s", "they're coming by the %s", "watch the %s" }, place));
+    if (!place.empty() && BcFeels(victim, 0.45f))
+        BcWrite(victim, true, 0.4f, BcSite(place) ? BcPick({ "%s!!", "one %s", "they are %s", "died %s, go", "%s %s %s" }, place) : BcPick({ "1 %s", "%s!!", "careful %s", "hes %s, low hp" }, place));
 }
 
 static void BcRoundEnd(int status)
@@ -237,16 +314,56 @@ static void BcRoundEnd(int status)
         return;
     int loser = 3 - winner, row = ++g_bcWins[winner], lost = g_bcWins[loser];
     g_bcWins[loser] = 0;
-    int a = BcOther(0, 0, winner), b = BcOther(0, 0, loser);
+    int a = BcOther(0, 0, winner), b = BcOther(0, 0, loser), c = BcOther(b, 0, loser);
+    auto say = [&](int who, float wait, const std::string& t) { BcWrite(who, false, wait, BcStyle(who, t)); };
     if (lost >= 3 && a && BcFeels(a, 1.2f))
-        BcWrite(a, false, 1.0f, BcPick({ "we're back!", "the comeback starts now", "finally a round for us" }));
+        say(a, 1.0f, BcPick({ "comeback time", "ok NOW we play", "finallyyy", "we were just warming up", "gg go next, ez comeback" }));
     else if (row >= 3)
     {
-        if (a && BcFeels(a, 0.9f))
-            BcWrite(a, false, 1.0f, BcPick({ "that's how it's done", "another one for us", "too easy", "keep it up, team" }));
-        if (b && BcFeels(b, 0.9f))
-            BcWrite(b, false, 3.5f, BcPick({ "we need another plan", "come on, stay together", "ok, next one is ours", "somebody change something" }));
+        if (a && BcFeels(a, 1.1f))
+            say(a, 1.0f, BcPick({ "ez", "ez game", "too easy", "are you guys even playing", "gg ez", "someone switch, this is boring", "lol this team" }));
+        if (b && BcFeels(b, 1.1f))
+            say(b, 3.5f, BcPick({ "omg my team", "noob team", "can we go TOGETHER for once", "stop going alone ffs", "stacked teams", "im carrying and we still lose", "autobalance pls", "this team is garbage" }));
+        if (c && BcFeels(c, 0.8f))
+            say(c, 6.2f, BcPick({ "says the guy with 2 kills", "shut up and play", "you died first lol", "its your fault", "true", "+1" }));
     }
+    else if (a && BcFeels(a, 0.35f))
+        say(a, 1.0f, BcPick({ "gj", "nice", "gj team", "n1", "wp", "xD", "pwned" }));
+    else if (b && BcFeels(b, 0.35f))
+        say(b, 1.4f, BcPick({ "nt", "ns", "so close", "ffs", "we had that", "why is nobody covering", "omg" }));
+}
+
+// what a side's AI players tell their own (team_play.inl)
+static void TpSay(int who, int what, const std::string& place)
+{
+    static float last[3][TP_SAYINGS] = {};
+    int team = BcTeam(who);
+    float now = Now();
+    if (!BcOn() || team < 1 || team > 2 || !BcBot(who) || !BcPersonOn(team) || (now - last[team][what] < (what == TP_SAY_ROTATE ? 6.0f : 9.0f) && now >= last[team][what]))
+        return;
+    if (g_roomOpts.botChat < 2 && rand() % 100 < 35 && what != TP_SAY_PLANTED && what != TP_SAY_DEFUSE)
+        return;
+    last[team][what] = now;
+    std::string p = place.empty() ? "here" : place, t;
+    float wait = 0.3f;
+    switch (what)
+    {
+    case TP_SAY_ATTACK: t = BcPick({ "all %s", "rush %s", "go %s, all together", "%s, dont go alone pls", "lets go %s", "%s no stop" }, p), wait = 1.5f; break;
+    case TP_SAY_SPLIT: t = BcPick({ "split, bomb goes %s", "most go %s, couple of guys the other one", "%s, and 2 or 3 the other way" }, p), wait = 1.5f; break;
+    case TP_SAY_DEFEND: t = BcPick({ "im %s", "ill take %s, someone with me", "%s", "i got %s, dont stack", "2 or 3 at %s pls" }, p), wait = 1.5f; break;
+    case TP_SAY_HELP: t = BcPick({ "%s %s %s", "help %s", "they are all %s", "%s!!! need help", "rush %s" }, p); break;
+    case TP_SAY_ROTATE: t = BcPick({ "omw", "rotating %s", "going %s", "coming" }, p); break;
+    case TP_SAY_PLANTED: t = BcPick({ "planted, stay here", "planted, dont go hunting pls", "hold %s, dont push", "its down, just wait" }, p); break;
+    case TP_SAY_DEFUSE: t = BcPick({ "defusing cover me", "im on it, watch my back", "cover me", "i defuse, shoot everything" }); break;
+    case TP_SAY_VIP: t = BcPick({ "protect the vip", "go first, vip stays behind", "vip wait for us", "we clear, then vip goes" }), wait = 1.5f; break;
+    case TP_SAY_VIP_SEEN: t = place.empty() ? BcPick({ "i see the vip!!", "VIP HERE", "kill the vip" }) : BcPick({ "vip %s!!", "VIP %s", "he is %s, go go" }, place); break;
+    case TP_SAY_BOMB_DOWN: t = place.empty() ? BcPick({ "getting the bomb", "bomb down, i take it" }) : BcPick({ "bomb down %s", "i get the bomb, %s" }, place); break;
+    default: return;
+    }
+    BcWrite(who, true, wait, t);
+    if ((what == TP_SAY_ATTACK || what == TP_SAY_SPLIT || what == TP_SAY_VIP) && rand() % 100 < 55)
+        if (int other = BcOther(who, 0, team))
+            BcWrite(other, true, wait + 2.4f, BcPick({ "ok", "k", "ok lets go", "again?", "finally a plan", "kk", "no rush this time pls", "whatever" }));
 }
 
 // where they're going: some seconds after a round starts, for the teams with a person on them, three a team at most
@@ -323,18 +440,18 @@ static void BcHeard(void* player, const std::string& t)
     std::string name = BcName(me);
     if (among(HI, _countof(HI)))
     {
-        BcWrite(a, false, 1.2f, BcPick({ "hi %s", "hey %s", "hello %s, ready?" }, name));
+        BcWrite(a, false, 1.2f, BcPick({ "hi %s", "hey", "sup %s", "yo", "hi noob xD", "hey %s" }, name));
         if (b && rand() % 2)
-            BcWrite(b, false, 3.8f, BcPick({ "hi", "hello", "good luck, %s" }, name));
+            BcWrite(b, false, 3.8f, BcPick({ "hi", "hey", "gl hf", "sup" }));
     }
     else if (among(GG, _countof(GG)))
     {
-        BcWrite(a, false, 1.0f, BcPick({ "gg", "good game", "gg %s" }, name));
+        BcWrite(a, false, 1.0f, BcPick({ "gg", "ggwp", "gg %s", "gg ez" }, name));
         if (b)
-            BcWrite(b, false, 3.0f, BcPick({ "gg", "well played", "gg everybody" }));
+            BcWrite(b, false, 3.0f, BcPick({ "gg", "wp", "ez", "bg" }));
     }
     else if (among(GOOD, _countof(GOOD)) && (a = BcOther(me, 0, BcTeam(me))) != 0)
-        BcWrite(a, false, 1.2f, BcPick({ "thanks %s", "you too, %s", "team work" }, name));
+        BcWrite(a, false, 1.2f, BcPick({ "thx", "ty", "ty %s", "ez", "np" }, name));
     else
         return;
     last = now;
@@ -420,7 +537,7 @@ static void BcFrame()
             p.planned = false;
     }
     aliveBefore = alive, hereBefore = here;
-    if (!PvpSitesNow().sites.empty() && !g_omPlaying)
+    if (!PvpSitesNow().sites.empty() && !g_omPlaying && !TpMode()) // (playing as a team, they say the team's plan: TpSay)
         BcPlans(now);
     if (now - g_bcLast < 2.5f && now >= g_bcLast)
         return;

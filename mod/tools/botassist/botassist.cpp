@@ -7796,6 +7796,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 #include "modes/bazooka.inl"
 #include "modes/zombie_union.inl" // Zombie Union (11/13): the top scoreboard's crash
 #include "modes/hidden.inl" // Hidden (10): the Joker and the Betrayer played by bots
+#include "team_play.inl" // bomb, hostage and VIP rounds: each side plays them together
 #include "modes/prop_hunt.inl" // Prop Hunt (49): hiders and seekers played by bots
 #include "respawn_buys.inl" // Hidden (10), Battle Rush (25), Zombie Union: the loadout sent while dead bought at the respawn (#218)
 #include "fun_modes.inl" // Hidden, Fight Yard, Sudden Death: their own map lists in the create-room window
@@ -8304,6 +8305,8 @@ static void InstallFrameHook(DWORD delta)
     Log("frame hook: %s", g_StartFrameTramp ? "on" : "NOT hooked (unexpected code)");
     InstallRadioFilter(delta);
     InstallRoundEndHook(delta);
+    InstallTeamPlay(); // team_play.inl: the VIP
+    InstallHiddenBlow(); // modes/hidden.inl: the Betrayer's melee weapons
 }
 
 // ---------------------------------------------------------------- bots' radio: no "Get in position and wait for my go"
@@ -10177,7 +10180,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 else
                 {
                     st.pvpControl = false;
-                    if (!scenario && WtStep(fakeclient, st, aim, fwd, side, buttons, msec)) // weapon_tactics.inl
+                    if (!scenario && (TpStep(fakeclient, st, aim, fwd, side, buttons, msec) || // team_play.inl
+                                      WtStep(fakeclient, st, aim, fwd, side, buttons, msec))) // weapon_tactics.inl
                     {
                         st.driven = true;
                         PvpApplyView(v, aim);

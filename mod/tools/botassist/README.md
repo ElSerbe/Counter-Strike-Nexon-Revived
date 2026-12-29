@@ -729,6 +729,14 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   carrier's way and bring a dropped flag home. First match 2026-12-18 (dm_chapel): flag, goal, rounds and side swaps work; the
   zombies' 10000 health was far too much for ordinary guns, so the weapon balance is on there unless the host turns it off and they have
   40% of that health (`ZTD_ZOMBIE_HEALTH`) unless the room's Zombie health says otherwise.
+- "Play as a team" (`teamPlay`, default on; team_play.inl): bomb, hostage and VIP rounds of Original (modes 0, 3, 6, 7, 42), only while
+  a bot has nobody to shoot. Bomb: the Ts pick a site each round (at times with a second group at the other one), often a way around,
+  gather before it and go in together; after the plant they hold places around it. The CTs share the sites, each at a place that sees
+  one of the ways in (`TpMakeSpots`: from the mesh, its hiding places and the recorded people's), some move to the other site when it's
+  attacked, and all go for a planted bomb: they gather near it, one defuses, the others are around him. VIP (as_ maps): the VIP is an
+  AI player unless a person asked for it in the team menu (PickNextVIP, 0x1149b080, takes the first CT of the list), half of the CTs go
+  ahead of him, the Ts hold the way out. About one in eight plays alone. A person's radio orders come first. "team play:" lines in
+  botassist.log: each round's plan and result, and once a minute how much of the time the bots are alone.
 - "Fight by weapon" (`weaponTactics`, default on; weapon_tactics.inl): modes 0-7, Gun Deathmatch, Super Soldier and Fight Yard. The
   game's AttackState (0x112f34a0) has one combat range for every gun (CCSBot +0x37c0), unused from skill 0.66 up while the enemy is
   in sight, and only knows the M3 and XM1014 as shotguns (0x11314cd0); snipers are asked to the weapon (item vfunc 0x20c). WtKindOf
