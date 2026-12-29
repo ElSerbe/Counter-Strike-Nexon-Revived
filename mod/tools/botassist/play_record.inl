@@ -309,7 +309,7 @@ static void* PrInflictor(void* e, const std::vector<void*>& players)
 
 // entvars the recorder reads that nothing else does (GoldSrc's order, with this build's shifts: beside owner 0x1bc,
 // armorvalue 0x1e8, maxspeed 0x240, velocity 0x20)
-static const int PR_EV_BASEVELOCITY = 0x2c, PR_EV_GROUNDENTITY = 0x1c0, PR_EV_WATERLEVEL = 0x1ec, PR_EV_FOV = 0x244;
+static const int PR_EV_BASEVELOCITY = 0x2c, PR_EV_GROUNDENTITY = 0x1c0, PR_EV_WATERLEVEL = 0x1f0, PR_EV_FOV = 0x244;
 static const int PR_EV_MOVETYPE = 0x118, PR_WEAPON_CLIP = 0x160;
 
 // what the player stands on, when it isn't the world: its class ("" on the world or in the air)

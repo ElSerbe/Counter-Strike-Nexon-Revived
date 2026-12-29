@@ -90,6 +90,69 @@ static void ZB2Watch()
         it = seen.count(it->first) ? std::next(it) : g_zb2Dead.erase(it);
 }
 
+// Zombie Classic (mode 8), people and bots: a zombie that comes back keeps its health but has the 100 of armor of any player who
+// spawns (issue #381: "supposedly 4500 but it gives 100"). It gets the share of its first armor that it has of its first health.
+struct ZbArmor
+{
+    float health = 0, armor = 0, upAt = 0;
+    bool down = false;
+};
+static std::map<void*, ZbArmor> g_zbArmor;
+
+static void ZbClassicArmor()
+{
+    static float next = 0;
+    if (GameMode() != 8 || !g_pGlobals || !*g_pGlobals || g_edictToVars < 0)
+    {
+        g_zbArmor.clear();
+        return;
+    }
+    float now = Now();
+    if (now >= next - 5.0f && now < next)
+        return;
+    next = now + 0.1f;
+    for (int i = 1; i <= 32; i++)
+    {
+        void* e = SfPlayerAt(i);
+        unsigned char* p = e ? (unsigned char*)PrivateOf(e) : nullptr;
+        if (!p || !Readable(p, 0x2170))
+            continue;
+        unsigned char* v = Vars(e);
+        ZbArmor& a = g_zbArmor[e];
+        if (!p[0x2166])
+        {
+            if (Alive(e)) // (a new round, or it isn't one yet)
+                a = ZbArmor();
+            continue;
+        }
+        if (!Alive(e))
+        {
+            a.down = true;
+            a.upAt = 0;
+            continue;
+        }
+        float health = F<float>(v, EV_HEALTH), armor = F<float>(v, EV_ARMORVALUE);
+        if (!a.down)
+        {
+            a.health = (std::max)(a.health, health);
+            a.armor = (std::max)(a.armor, armor);
+            continue;
+        }
+        if (a.upAt == 0)
+            a.upAt = now;
+        if (now - a.upAt < 0.3f) // (the game sets its health just after the spawn)
+            continue;
+        a.down = false;
+        if (a.armor <= 100.0f || a.health <= 0 || armor > 100.0f)
+            continue;
+        float full = floorf(a.armor * (std::min)(1.0f, health / a.health));
+        *(float*)(v + EV_ARMORVALUE) = full;
+        static int told = 0;
+        if (told++ < 20)
+            Log("zombie classic: '%s' is back with %.0f of health (first %.0f) and %.0f of armor: %.0f", String(F<int>(v, EV_NETNAME)), health, a.health, armor, full);
+    }
+}
+
 struct ZB2Bot
 {
     bool wasZombie = false;

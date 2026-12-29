@@ -40,7 +40,7 @@ struct WtBot
     bool empty = false; // the clip of the gun in hand
     // the fight
     int fightKind = WT_NONE;
-    float foughtAt = -100, phaseUntil = 0, startDist = 0, bestDist = 0, scale = 1;
+    float fightAt = -100, foughtAt = -100, phaseUntil = 0, startDist = 0, bestDist = 0, scale = 1;
     bool closing = false, backing = false, moving = false, duck = false;
     int side = 1;
     V3 enemyAt = { 0, 0, 0 };
@@ -76,6 +76,7 @@ static void WtCount(WtBot& b)
     b.startDist = 0;
 }
 
+static bool MdOn(); // bot_mind.inl
 static bool WtOn()
 {
     return g_roomOpts.weaponTactics;
@@ -225,6 +226,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
     {
         WtCount(b);
         b.fightKind = kind;
+        b.fightAt = now;
         b.startDist = b.bestDist = d;
         b.closing = b.backing = false;
         b.phaseUntil = 0;
@@ -243,8 +245,13 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
         b.phaseUntil = 0;
     b.closing = closing;
     b.backing = backing;
+    // Play data, 2026-12-29: people stand to shoot (their speed while they do: 0.1 of their top, the bots' 0.44) and step in between;
+    // who has just seen somebody from afar stops and shoots
+    bool stands = MdOn() && !brave && !b.empty;
     if (now >= b.phaseUntil || b.phaseUntil - now > 10.0f)
     {
+        if (stands && b.phaseUntil <= 0 && d > 350.0f && !backing)
+            b.moving = rand() % 100 < 85;
         b.moving = !b.moving;
         if (closing && w.shoot[1] <= 0)
             b.moving = true;
@@ -255,8 +262,10 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
         float len = closing ? (b.moving ? (w.shoot[1] <= 0 ? 0.5f + Rnd() * 0.5f : WtBetween(w.walk)) : WtBetween(w.shoot))
                   : backing ? (b.moving ? 0.7f + Rnd() * 0.5f : kind == WT_SNIPER ? 0.5f + Rnd() * 0.4f : 0.25f + Rnd() * 0.3f)
                             : (b.moving ? WtBetween(w.strafe) : WtBetween(w.stand));
+        if (stands && !backing)
+            len *= b.moving ? 0.65f : 1.35f;
         b.phaseUntil = now + len;
-        b.duck = !b.moving && !backing && d > 500.0f && rand() % 100 < w.duck && WtDuckSees(bot, me, at + V3{ 0, 0, 17 });
+        b.duck = !b.moving && !backing && d > (stands ? 350.0f : 500.0f) && rand() % 100 < w.duck + (stands ? 14 : 0) && WtDuckSees(bot, me, at + V3{ 0, 0, 17 });
     }
     m.still = m.duck = false;
     float to = YawOf(at - me);
@@ -618,7 +627,17 @@ static bool WtStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         if (!gun || !WtFootwork(bot, st, enemy, me, Origin(enemy), now, m))
             return release();
         b.owned = true;
+        if (MdOn() && !m.still && kind != WT_SHOTGUN && kind != WT_SMG && !b.closing && now - b.fightAt > 1.0f && Len(Origin(enemy) - me) > 300.0f)
+            buttons &= ~IN_ATTACK; // its shots, when it stops
         WtWalk(bot, st, b, me, now, m, aim[1], fwd, side, buttons);
+        V3 goes = { F<float>(Vars(bot), 0x20), F<float>(Vars(bot), 0x24), 0 };
+        if (MdOn() && m.still && Len2D(goes) > 70.0f && (flags & 0x200 /* FL_ONGROUND */))
+        { // the other key for a moment, as people do: it stands at once
+            float turn = AngleDiff(YawOf(goes) + 180.0f, aim[1]) / RAD, top = F<float>(Vars(bot), EV_MAXSPEED);
+            fwd = cosf(turn) * top;
+            side = -sinf(turn) * top;
+            buttons |= (fwd > 0 ? 8 : 16) | (side > 0 ? 1024 : 512);
+        }
         return false;
     }
     V3 look;

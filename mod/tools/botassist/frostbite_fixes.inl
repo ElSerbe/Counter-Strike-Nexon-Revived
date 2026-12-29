@@ -73,6 +73,13 @@ static void FvTrialTexts(std::map<std::string, std::wstring>& texts)
         L"Spikes last 7 s; applying or consuming one recovers energy.\n"
         L"Shield: 4 s; attacks nearby enemies periodically.\n"
         L"Armor: 20 hits plus 80 s Zombie / 60 s Scenario with the weapon held.";
+    // the Demonic Viper's (item 9950) and its LE's: the panel of the weapon in hand asks for those of the one it's made on (#395, FvGuideToken)
+    texts["cso_combo_9950_name"] = L"Demon Orb";
+    texts["cso_combo_9950_name2"] = L"Demon Beam";
+    texts["cso_combo_9950_name3"] = L"Demon Spike / Demon Shield / Demon Armor";
+    texts["cso_combo_9950_desc"] = L"Launch a stunning orb of fire (10 energy).";
+    texts["cso_combo_9950_desc2"] = L"Fire a burning beam (30 energy). Each hit applies Demon Spike.";
+    texts["cso_combo_9950_desc3"] = texts["cso_combo_9214_desc3"];
     texts["cso_item_desc2_frostbite"] = texts["cso_combo_9214_desc"] + std::wstring(L"\n\n") +
         texts["cso_combo_9214_desc2"] + std::wstring(L"\n\n") + texts["cso_combo_9214_desc3"];
 }

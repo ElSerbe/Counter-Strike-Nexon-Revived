@@ -13,7 +13,7 @@ static const float BH_AIR = 0.67f;       // s a jump on the flat lasts
 static const float BH_AFTER = 80.0f;     // u of way it has to have after the landing
 static const float BH_QUIET = 3.0f;      // s since its last shot
 static const float BH_STEP = 40.0f;      // u between the floor's samples
-static const int BH_EV_WATERLEVEL = 0x1ec;
+static const int BH_EV_WATERLEVEL = 0x1f0; // (0x1ec is the most armor it can have: until 2026-12-29 whoever had some was "in the water")
 
 struct BhBot
 {

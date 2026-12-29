@@ -145,6 +145,17 @@ static int VlMe()
     return e ? *(int*)e : 0;
 }
 
+// The help at the side of the screen is of the weapon the Viper is made on: with a Demonic Viper in the hands of who plays here, the
+// Frost Viper's texts are asked for by its own number
+static bool FvGuideToken(std::string& key) // lower case, without "#"
+{
+    static const char FROST[] = "cso_combo_9214_";
+    if (key.compare(0, sizeof(FROST) - 1, FROST) || !g_vlDelta || VlLookOf(VlMe()) <= 0)
+        return false;
+    key.replace(10, 4, "9950");
+    return true;
+}
+
 static void VlUse(int look)
 {
     if (look == g_vlNow)

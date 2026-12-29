@@ -7872,6 +7872,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "kill_panel.inl"     // ...and their names in a kill's panel
+#include "bot_mind.inl" // what the bots of modes 0-7 do when nobody is in their sights
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
 #include "unscoped_crosshair.inl" // a crosshair on a mod's sniper rifle
 #include "missing_models.inl" // a match whose host has files this PC doesn't
@@ -8199,7 +8200,7 @@ static void HookedStartFrame()
             ZSRiftWatch();
             Z4Watch();
             ZombieAiWatch(); // Zombie (24): the room's AI players all in (modes/zombie_ai.inl)
-            ZB2Watch();
+            ZB2Watch(); ZbClassicArmor();
             ZConWatch();
             ZWarWatch();
             ZtdWatch(); // modes/zombie_touchdown.inl: the flag's home and the goal placed, T bots made zombies
@@ -10180,7 +10181,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 else
                 {
                     st.pvpControl = false;
-                    if (!scenario && (TpStep(fakeclient, st, aim, fwd, side, buttons, msec) || // team_play.inl
+                    if (!scenario && (MdStep(fakeclient, st, aim, fwd, side, buttons, msec) || // bot_mind.inl
+                                      TpStep(fakeclient, st, aim, fwd, side, buttons, msec) || // team_play.inl
                                       WtStep(fakeclient, st, aim, fwd, side, buttons, msec))) // weapon_tactics.inl
                     {
                         st.driven = true;
@@ -11423,6 +11425,8 @@ static const wchar_t* QuestText(const char* token)
     std::string key(token);
     for (char& c : key)
         c = (char)tolower((unsigned char)c);
+    if (FvGuideToken(key)) // viper_looks.inl
+        token = key.c_str();
     auto it = texts->find(key);
     const std::wstring* english = it == texts->end() ? nullptr : &it->second;
     const wchar_t* own = TrToken(token, english);

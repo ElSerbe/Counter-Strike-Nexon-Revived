@@ -65,6 +65,7 @@ struct TpBot
     float movedAt = 0, awayUntil = 0;
     int fails = 0;
     // the eye
+    float restYaw = 0, restPitch = 0, restTurn = 10, restUntil = 0, drift = 0, driftAt = 0;
     float yaw = 0, pitch = 0, vy = 0, vp = 0, viewAt = -100, aheadAt = 0, glanceAt = 0, glanceUntil = 0, glance = 0;
     V3 ahead{};
     bool hasAhead = false;
@@ -427,7 +428,7 @@ static bool TpClaim(void* bot, TpBot& b, std::vector<TpSpot>& list, float scatte
     b.stand = best->at;
     b.watch = best->watch;
     b.hasStand = true;
-    b.duck = rand() % 100 < 35;
+    b.duck = rand() % 100 < 14; // (people: crouched 3-6 % of the time)
     b.holdUntil = 0;
     b.fails = 0;
     return true;
@@ -446,7 +447,7 @@ static bool TpAround(TpBot& b, V3 at, float lo, float hi, V3 watch)
         b.stand = a.center + V3{ 0, 0, 36 };
         b.watch = watch;
         b.hasStand = true;
-        b.duck = rand() % 100 < 30;
+        b.duck = rand() % 100 < 12;
         b.holdUntil = 0;
         return true;
     }
@@ -1263,7 +1264,18 @@ static void TpLook(TpBot& b, float* aim, float yaw, float pitch, float dt, float
     if (now - b.viewAt > 0.3f || now < b.viewAt)
         b.yaw = aim[1], b.pitch = aim[0], b.vy = b.vp = 0;
     b.viewAt = now;
-    float w = quick ? 13.0f : 7.5f, top = quick ? 620.0f : 340.0f;
+    // The eye rests on a place and jumps to the next one (play data: half of the time people turn less than 3 degrees a second, a
+    // quarter of it more than 40): it goes on to a new one when that's far enough from this one, or after a moment
+    if (quick || fabsf(AngleDiff(yaw, b.restYaw)) > b.restTurn || fabsf(pitch - b.restPitch) > 9.0f || now >= b.restUntil || b.restUntil - now > 3.0f)
+    {
+        b.restYaw = yaw;
+        b.restPitch = pitch;
+        b.restTurn = 14.0f + Rnd() * 20.0f;
+        b.restUntil = now + 0.9f + Rnd() * 1.6f;
+    }
+    yaw = b.restYaw;
+    pitch = b.restPitch;
+    float w = quick ? 13.0f : 10.5f, top = quick ? 620.0f : 460.0f;
     dt = min(dt, 0.05f);
     b.vy += (w * w * AngleDiff(yaw, b.yaw) - 2.0f * w * b.vy) * dt;
     b.vp += (w * w * (pitch - b.pitch) - 2.0f * w * b.vp) * dt;
@@ -1342,6 +1354,31 @@ static bool TpGiveWay(void* bot, TpBot& b, V3 me, float now, bool walks, float m
         return true;
     }
     return false;
+}
+
+// where it looks while it walks: the furthest of its way it can see, with looks to the sides
+static void TpWalkView(void* bot, BotState& st, TpBot& b, V3 me, V3 eye, V3 wp, float now, bool run, float& yaw, float& pitch)
+{
+    TpAhead(bot, st, b, eye, now);
+    V3 to = b.hasAhead ? b.ahead : wp + V3{ 0, 0, 40 };
+    yaw = b.hasAhead ? YawOf(to - eye) : YawOf(wp - me);
+    pitch = b.hasAhead && Len2D(to - eye) > 120.0f ? PitchOf(to - eye) * 0.8f : 0.0f;
+    // to the sides, where it's open; the last ones behind them too (people walk with the view 21-25 degrees off their way, half of the
+    // time; a quarter of it, more than 48)
+    if (now >= b.glanceAt || b.glanceAt - now > 12.0f)
+    {
+        TraceResult tr;
+        b.glanceAt = now + 1.6f + Rnd() * 2.6f;
+        b.glance = (rand() % 2 ? 1 : -1) * (25.0f + Rnd() * 50.0f) + (rand() % 9 ? 0.0f : 95.0f);
+        Trace(eye, eye + YawDir(yaw + b.glance) * 420.0f, bot, 1, tr);
+        b.glanceUntil = tr.flFraction > 0.4f ? now + 0.5f + Rnd() * 0.8f : 0;
+    }
+    if (now >= b.driftAt || b.driftAt - now > 6.0f) // hardly anybody walks exactly the way he looks
+        b.driftAt = now + 2.5f + Rnd() * 3.4f, b.drift = (Rnd() - 0.5f) * 56.0f;
+    if (!run)
+        yaw += b.drift;
+    if (now < b.glanceUntil && !run)
+        yaw += b.glance, pitch = 0;
 }
 
 // Over the game's AI, before weapon_tactics.inl. true: the move and the view are this file's
@@ -1433,7 +1470,7 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         a.walk = false;
         a.hold = true;
         if (b.holdUntil <= 0)
-            b.holdUntil = now + 9.0f + Rnd() * 15.0f;
+            b.holdUntil = now + 7.0f + Rnd() * 10.0f;
     }
     // it doesn't get there (the round over, they stand around)
     if (!a.walk || g_tp.endedAt > 0 || Len2D(me - b.movedFrom) > 48.0f)
@@ -1522,21 +1559,7 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             m.way = m.yaw = YawOf(wp - me);
             if (me.z - 4.0f - wp.z > m.drop)
                 m.drop = min(me.z - 4.0f - wp.z, HURT_DROP_MAX);
-            TpAhead(bot, st, b, eye, now);
-            V3 to = b.hasAhead ? b.ahead : wp + V3{ 0, 0, 40 };
-            yaw = b.hasAhead ? YawOf(to - eye) : m.way;
-            pitch = b.hasAhead && Len2D(to - eye) > 120.0f ? PitchOf(to - eye) * 0.8f : 0.0f;
-            // to the sides, where it's open; the last ones behind them too
-            if (now >= b.glanceAt || b.glanceAt - now > 12.0f)
-            {
-                TraceResult tr;
-                b.glanceAt = now + 1.8f + Rnd() * 3.2f;
-                b.glance = (rand() % 2 ? 1 : -1) * (30.0f + Rnd() * 45.0f) + (rand() % 9 ? 0.0f : 95.0f);
-                Trace(eye, eye + YawDir(yaw + b.glance) * 420.0f, bot, 1, tr);
-                b.glanceUntil = tr.flFraction > 0.75f ? now + 0.35f + Rnd() * 0.4f : 0;
-            }
-            if (now < b.glanceUntil && !a.run)
-                yaw += b.glance, pitch = 0;
+            TpWalkView(bot, st, b, me, eye, wp, now, a.run, yaw, pitch);
         }
         else
         {
@@ -1553,9 +1576,9 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             // it doesn't stand like a post: a step to one side and back
             if (now >= b.jigAt || b.jigAt - now > 12.0f)
             {
-                b.jigAt = now + 1.6f + Rnd() * 3.4f;
+                b.jigAt = now + 0.8f + Rnd() * 1.9f;
                 b.jig = Len2D(b.stand - me) > 16.0f ? 0 : rand() % 2 ? 1 : -1;
-                b.jigUntil = now + 0.22f + Rnd() * 0.2f;
+                b.jigUntil = now + 0.25f + Rnd() * 0.35f;
             }
             if (now < b.jigUntil && !b.duck && bot != g_tp.vip)
             {

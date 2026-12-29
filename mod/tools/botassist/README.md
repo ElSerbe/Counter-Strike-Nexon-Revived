@@ -744,6 +744,13 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   the steps with an enemy in sight; WtPost a sniper's waits (a long view of the nearest enemy's way to it, aimed at the first corner
   of that way it sees; not with the C4, a planted bomb, hostages, alone, or over 40 s a round in round modes). The game's AI state:
   enemy +0x5728, in sight +0x5734, attacking +0x3960. One "fight by weapon:" line a minute in botassist.log with the average distances.
+- What a bot does when nobody is in its sights (bot_mind.inl; part of "Fight by weapon", modes 0-7; `Mind=0` in botassist.ini turns it off).
+  From people's recordings (otro's beh.py measures both alike). MdDecide gives points to each thing it could do after losing sight of an
+  enemy, after a kill or when it's hit from somewhere it doesn't see: go after him, wait with small steps, another angle, back to
+  where he can't see it (the way it came by, else a corner near) to reload. Health, magazine, mates near, how many of the enemy were seen there
+  (`g_mdSeen`: a team knows for some seconds what each of its people saw), the kind of gun and how bold it is this life count. In
+  the deathmatches it chooses where to go (MdRoam). In fights bots stop to shoot (WtFootwork asks MdOn). "mind:" lines in
+  botassist.log: each decision with its reason (the first 120 of a map) and their number once a minute.
 - "Only these weapons" / "Banned weapons" (`allowFilter`, `banFilter`: ids of the host's weapon filters, /api/botpresets; with another
   host they count as none, `filterOwner`). CWarbondManager::WeaponFilterMatch turns them into a list of item ids that aren't sold
   (/api/matchbots "weaponFilter"); a slot with nothing chosen isn't limited, None leaves it empty, the modes' tools and the default
