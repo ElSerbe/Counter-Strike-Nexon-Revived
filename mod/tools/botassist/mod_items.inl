@@ -437,7 +437,9 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
     int k = g_cgDefs[d].carrier, weapon = 0, category = 0;
     t.cmd[0] = 0; // (sold under its own number, so "buy again" has it)
     unsigned char* had = CgHeld(e, k);
-    if (had && CgDefOf(i, had) == d)
+    // The last one thrown is still in the list for a moment when the next is bought: the new one came as the game's (a Cluster Bomb, #381)
+    bool another = had && CgDefOf(i, had) == d && g_cgCarriers[k].slot == 4 && CgIsThrown(g_cgDefs[d]);
+    if (had && CgDefOf(i, had) == d && !another)
         return; // the same again: the game says so
     if (g_cgCarriers[k].weapon && g_cgCarriers[k].slot >= 3) // a melee weapon or a grenade of the game's, sold as the game's own
         snprintf(t.cmd, sizeof(t.cmd), "item_%d", g_cgCarriers[k].item);
@@ -458,7 +460,9 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
         }
         return;
     }
-    if (unsigned char* held = MiEmptyHeld(e, i, k))
+    if (another)
+        ;
+    else if (unsigned char* held = MiEmptyHeld(e, i, k))
         t.plain = held;
     else if (had && (g_cgCarriers[k].slot == 4 || !MiGameItem(g_cgCarriers[k].item, weapon, category) || !CgSwap(e, k, weapon)))
     {
@@ -488,8 +492,13 @@ static void MiAfter(MiDeal& t)
     const CgDef& g = g_cgDefs[t.def];
     CgGameBought(t.edict, g.carrier, t.before);
     unsigned char* w = CgHeld(t.edict, g.carrier);
-    if (w)
+    int buyer = CwIndex(t.edict);
+    if (w && CgDefOf(buyer, w) != t.def)
         CgMark(w, g.base.id);
+    for (int n = 0; w && g_cgCarriers[g.carrier].slot == 4 && n < 16; n++) // (the new one behind the one just thrown)
+        if ((w = ItemHandle(w + ITEM_NEXT)) != nullptr && CgIsCarrier(w, g.carrier) && !CgTagOf(CgEdict(w)))
+            CgMark(w, g.base.id);
+    w = CgHeld(t.edict, g.carrier);
     static int reports = 0;
     if (reports++ < 60)
         Log("mod items: '%s' buys item %d, %s (on %s): %s, money left %d", String(F<int>(Vars(t.edict), EV_NETNAME)), t.item, g.base.id.c_str(), g_cgCarriers[g.carrier].cls,
