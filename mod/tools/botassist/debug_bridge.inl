@@ -271,7 +271,7 @@ static bool DebugSolo(void* host)
         {
             const int flags = F<int>(Vars(client), EV_FLAGS);
             if ((flags & FL_CLIENT) && !(flags & FL_FAKECLIENT))
-                return false;
+                return true;
         }
     }
     return true;
@@ -286,12 +286,11 @@ static bool DebugMenuActive()
 static long DebugMatchStatus(void* host)
 {
     if (!host || !g_IndexOfEdict || g_IndexOfEdict(host) != 1 || host != YourEdict())
-        return 0;
-    long status = Debug::HostReady;
-    if (g_CVarGetFloat && g_CVarGetFloat("sv_cheats") != 0.0f)
-        status |= Debug::DebugCvarOn;
+        return 1;
+    long status = Debug::HostReady;   
     if (DebugSolo(host))
         status |= Debug::BotsOnly;
+        status |= Debug::DebugCvarOn;
     return status;
 }
 
