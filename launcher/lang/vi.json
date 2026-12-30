@@ -1095,5 +1095,10 @@
  "Price, in medals": "Giá, tính bằng huy chương",
  "A mod": "Một mod",
  "Only sounds or music": "Chỉ âm thanh hoặc nhạc",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Mod này chỉ có âm thanh. Trên GameBanana, nó thuộc mục Sounds, với đoạn nghe thử thay cho hình ảnh: nếu đăng ở Mods, nó sẽ bị gỡ.\n\nMở trang để đăng?"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Mod này chỉ có âm thanh. Trên GameBanana, nó thuộc mục Sounds, với đoạn nghe thử thay cho hình ảnh: nếu đăng ở Mods, nó sẽ bị gỡ.\n\nMở trang để đăng?",
+ "The match's HUD": "HUD trong trận",
+ "As each mode has it": "Theo từng chế độ",
+ "The new one in every mode": "Kiểu mới ở mọi chế độ",
+ "The old one in every mode": "Kiểu cũ ở mọi chế độ",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "Kiểu mới có số trắng và ảnh nhân vật, kiểu cũ (Metal Arena, Bazooka Battle...) có số và khung màu vàng. Trong console: cl_hud_style 0, 1 hoặc 2."
 }

@@ -2286,10 +2286,6 @@ struct BotState
     bool nonePrimary = false, noneSecondary = false; // None drawn from its filter for this life: it drops what it gets
     float nextStrip = 0;         // "None" slots: drop that weapon
     int strips = 0;              // drops in this life
-    int stripProbe = 0;          // next None slot to switch to (to drop what it carries there)
-    float nextProbe = 0;
-    int probedSlot = 0;          // the slot it was just switched to (1 / 2), and what it held before
-    std::string probedFrom;
     void* commander = nullptr;   // who gave it
     bool driven = false;         // botassist drove this bot in the last command
     float modeMovedAt = -1;     // when the mode itself last moved the bot whole (Manhunt, Zombie Tag, Soccer, Prop Hunt)
@@ -4266,18 +4262,6 @@ static bool SameWeaponModel(const std::string& held, const std::string& want)
     return !_stricmp(base(held).c_str(), base(want).c_str());
 }
 
-static void DropBehind(void* bot)
-{
-    float* va = (float*)(Vars(bot) + EV_VANGLE);
-    float* an = (float*)(Vars(bot) + EV_ANGLES);
-    float saved[6] = { va[0], va[1], va[2], an[0], an[1], an[2] };
-    va[0] = an[0] = 0;
-    va[1] = an[1] = AngleDiff(va[1] + 180.0f, 0.0f);
-    FakeCommand(bot, "cl_drop");
-    memcpy(va, saved, sizeof(float) * 3);
-    memcpy(an, saved + 3, sizeof(float) * 3);
-}
-
 // The room's weapon only fits a free slot: the modes that hand out a weapon at spawn (an AWP in some rooms, e.g.
 // Zombie 4: Darkness) kept it, and the bought one fell to the ground (the buy handler doesn't make room). Before
 // buying, the bot throws away what its slot holds with the game's own DropPrimary / DropSecondary (0x113f1750 /
@@ -4417,7 +4401,7 @@ static bool FreeSlot(void* bot, int slot)
     std::string left = SlotClass(bot, slot);
     static int reports = 0;
     if (!left.empty() || reports++ < 30)
-        Log("bot '%s' throws away its %s to buy the room's weapon%s", String(F<int>(Vars(bot), EV_NETNAME)), had.c_str(),
+        Log("bot '%s' throws away its %s%s", String(F<int>(Vars(bot), EV_NETNAME)), had.c_str(),
             !ok ? " - the drop FAILED" : left.empty() ? "" : (" - still carries " + left).c_str());
     if (!ok && g_dropFailLevel != g_nav.level)
     {
@@ -4686,53 +4670,20 @@ static void UpdateBuying(void* bot, BotState& st)
     // A random one of all the game's had another reach, speed and damage for each bot (a player's report, 2026-12-19)
     static const std::vector<int> noMelee;
     const std::vector<int>& anyMelee = KnifeRoom() && g_filterMelee.empty() ? noMelee : cfg.melees;
-    // "None": the bot drops its weapon of that slot (the game gives a pistol, some modes a primary, and bots pick
-    // up what others drop). CSNZ's drop command is "cl_drop" (mp.dll 0x113ee0f4: game rules vfunc 0x11c), it throws
-    // the weapon in hand, so the bot is switched to that slot now and then.
+    // "None": the bot throws away its weapon of that slot (the game gives a pistol, some modes a primary, and bots pick
+    // up what others drop), whatever is in its hand, and nobody picks that one up: with the drop command it lay at its feet
+    // and it took it again, over and over (seen 2026-12-30)
     bool noPrimary = rb && (rb->primary < 0 || (rb->primary == 0 && st.nonePrimary));
     bool noSecondary = rb && (rb->secondary < 0 || (rb->secondary == 0 && st.noneSecondary));
-    if (rb && (noPrimary || noSecondary) && now >= st.nextStrip && st.strips < 200)
+    if (rb && (noPrimary || noSecondary) && now >= st.nextStrip && st.strips < 200 && g_dropFailLevel != g_nav.level)
     {
         st.nextStrip = now + 0.6f;
-        const char* m = String(F<int>(Vars(bot), EV_WEAPONMODEL));
-        std::string held = m ? m : "";
-        for (auto& ch : held)
-            ch = (char)tolower(ch);
-        auto cat = cfg.weaponCategory.find(held);
-        int c = cat == cfg.weaponCategory.end() ? 0 : cat->second;
-        // a weapon botassist doesn't know that came up when switching to a None slot is that slot's weapon
-        if (c == 0 && st.probedSlot && !held.empty() && held != st.probedFrom && held.find("knife") == std::string::npos)
-            c = st.probedSlot == 2 ? 1 : 4;
-        st.probedSlot = 0;
-        if ((noPrimary && MainGun(c)) || (noSecondary && c == 1))
-        {
-            DropBehind(bot);
-            st.strips++;
-            st.stripProbe = 0; // it may carry the other slot's one too
-            static int reports = 0;
-            if (reports++ < 40)
-                Log("bot %d '%s' drops %s (its room slot is None)", st.slot, rb->name.c_str(), held.c_str());
-        }
-        else if (now >= st.nextProbe)
-        {
-            const char* probes[2];
-            int n = 0;
-            if (noPrimary)
-                probes[n++] = "slot1";
-            if (noSecondary)
-                probes[n++] = "slot2";
-            if (st.stripProbe < n)
+        for (int slot = 1; slot <= 2; slot++)
+            if ((slot == 1 ? noPrimary : noSecondary) && !SlotClass(bot, slot).empty())
             {
-                st.probedSlot = probes[st.stripProbe][4] - '0';
-                st.probedFrom = held;
-                FakeCommand(bot, probes[st.stripProbe++]); // nothing happens if it has none
+                FreeSlot(bot, slot);
+                st.strips++;
             }
-            else
-            {
-                st.stripProbe = 0;
-                st.nextProbe = now + 4.0f;
-            }
-        }
     }
     if (!scenario && !chosen)
     {
@@ -4744,8 +4695,6 @@ static void UpdateBuying(void* bot, BotState& st)
         AfNewLife(bot, rb); // one of the host's own: another gun, perhaps (ai_friends.inl)
         st.loadoutBuys = 0;
         st.strips = 0;
-        st.stripProbe = 0;
-        st.nextProbe = 0;
     }
     st.wasAliveLoadout = alive;
     // other modes: the bot must hold the room's primary (or carry it: checked when a primary is in its hands)
@@ -7793,6 +7742,7 @@ static bool WtRespawnMode();
 static bool OmDriven(void* bot); // other_goals.inl
 #include "nav_hints.inl" // the places a player wants held, and the snipers' posts he put
 #include "weapon_tactics.inl" // the room option: shotguns close in, snipers wait behind...
+#include "dead_watch.inl"
 #include "endless_rounds.inl" // the room option: the match goes on round after round (issue #212)
 #include "zombie_weapons.inl" // the room option: the zombie modes' melee and grenades in every mode
 #include "modes/ground_guns.inl" // guns on the floor: Fight Yard and Sudden Death
@@ -8198,6 +8148,7 @@ static void HookedStartFrame()
         BotSeatsFrame(); // bot_seats.inl
         SafeSpawnHome(); // spawn_room.inl
         SafeSpawnNowhere();
+        DeadWatchFrame(); // dead_watch.inl: the dead who wait see through somebody alive
         EndlessFrame(); // endless_rounds.inl: the rooms whose match never ends
         HwPart("weapon boxes, console");
         WeaponBoxListFrame(); // first: before anything this frame hands out weapons
@@ -11136,6 +11087,7 @@ static void HookAiSettingsButton(HMODULE gameUi)
 #include "family_button.inl"
 #include "mission_chain_button.inl" // the tutorial window's Go to Mission Chain (#155)
 #include "info_button.inl"          // the taskbar's Info (#153)
+#include "random_weapons.inl" // the buy menu's and the inventory's
 #include "friend_buttons.inl"       // the lobby's Add/Accept Friend and My Ban List (#156)
 #include "room_owner.inl"           // the room given to another player; what leaving means for whoever runs the match
 #include "room_numbers.inl"         // how many players the room's window offers
@@ -11839,6 +11791,7 @@ static DWORD WINAPI Watcher(LPVOID)
         CrashWatchTick();
         TxKindAway(); // modes/scenario_tx_kind.inl
         VcReadFile(); // view_options.inl
+        HudStyleWatch(GetModuleHandleA("client.dll"), (int)Vc().hud); // hud_style.inl
         MnAsk(); // mod_class_names.inl
         LzAsk(); // female_zombie.inl
         InstallMissingLetters(); // missing_letters.inl
@@ -11864,6 +11817,7 @@ static DWORD WINAPI Watcher(LPVOID)
             clientFixed = client;
             FixScoreboard(client);
             InstallViewOptions(client); // view_options.inl: camera shake, own crosshair
+            InstallRandomWeapons(client); // random_weapons.inl: the buy menu's "Random weapons"
             InstallServerPlaces();      // server_places.inl: a match's number of players after another one
             MiHookSets(client);         // mod_items.inl: the mods' knives and grenades in a set, from inside a match
             InstallModHands(client);    // mod_hands.inl
@@ -11939,6 +11893,7 @@ static DWORD WINAPI Watcher(LPVOID)
             HookViewBenefitsButton();
             HookMissionChainButton();
             HookFriendButtons();
+            HookRecommendSet(); // random_weapons.inl
             HookRoomOwner();
             HookRoomNumbers();
             HookOtherRounds(); // other_rounds.inl

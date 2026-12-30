@@ -1093,5 +1093,10 @@
  "Price, in medals": "Precio, en medallas",
  "A mod": "Un mod",
  "Only sounds or music": "Solo sonidos o música",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Este mod solo tiene sonidos. En GameBanana va en la sección Sounds, con una muestra para escuchar en lugar de imágenes: en Mods lo retiran.\n\n¿Abrir la página para publicarlo?"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Este mod solo tiene sonidos. En GameBanana va en la sección Sounds, con una muestra para escuchar en lugar de imágenes: en Mods lo retiran.\n\n¿Abrir la página para publicarlo?",
+ "The match's HUD": "El HUD de la partida",
+ "As each mode has it": "Como lo tenga cada modo",
+ "The new one in every mode": "El nuevo en todos los modos",
+ "The old one in every mode": "El antiguo en todos los modos",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "El nuevo tiene números blancos y la imagen de tu personaje; el antiguo (Metal Arena, Bazooka Battle...), números y recuadros amarillos. En la consola: cl_hud_style 0, 1 o 2."
 }

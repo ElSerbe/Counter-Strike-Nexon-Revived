@@ -1094,5 +1094,10 @@
  "Price, in medals": "価格（勲章）",
  "A mod": "MOD",
  "Only sounds or music": "サウンドや音楽のみ",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "このMODはサウンドのみです。GameBananaでは画像の代わりに試聴を付けてSoundsに投稿します。Modsに投稿すると削除されます。\n\n投稿ページを開きますか？"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "このMODはサウンドのみです。GameBananaでは画像の代わりに試聴を付けてSoundsに投稿します。Modsに投稿すると削除されます。\n\n投稿ページを開きますか？",
+ "The match's HUD": "マッチのHUD",
+ "As each mode has it": "各モードのまま",
+ "The new one in every mode": "全モードで新しいもの",
+ "The old one in every mode": "全モードで古いもの",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "新しい方は白い数字とキャラクターの絵、古い方（Metal Arena、Bazooka Battleなど）は黄色い数字と枠です。コンソールでは cl_hud_style 0、1、2。"
 }

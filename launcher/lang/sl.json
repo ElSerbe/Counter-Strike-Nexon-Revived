@@ -1098,5 +1098,10 @@
  "Price, in medals": "Cena v medaljah",
  "A mod": "Mod",
  "Only sounds or music": "Samo zvoki ali glasba",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Ta mod ima samo zvoke. Na GameBanani sodi v razdelek Sounds, s posnetkom za poslušanje namesto slik: iz razdelka Mods ga odstranijo.\n\nOdprem stran za objavo?"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Ta mod ima samo zvoke. Na GameBanani sodi v razdelek Sounds, s posnetkom za poslušanje namesto slik: iz razdelka Mods ga odstranijo.\n\nOdprem stran za objavo?",
+ "The match's HUD": "HUD tekme",
+ "As each mode has it": "Kot ga ima vsak način",
+ "The new one in every mode": "Novi v vseh načinih",
+ "The old one in every mode": "Stari v vseh načinih",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "Novi ima bele številke in sliko tvojega lika, stari (Metal Arena, Bazooka Battle...) rumene številke in okvirje. V konzoli: cl_hud_style 0, 1 ali 2."
 }

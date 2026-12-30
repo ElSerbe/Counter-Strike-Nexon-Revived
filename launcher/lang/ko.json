@@ -1095,5 +1095,10 @@
  "Price, in medals": "가격(훈장)",
  "A mod": "모드",
  "Only sounds or music": "소리나 음악만",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "이 모드에는 소리만 있습니다. GameBanana에서는 그림 대신 미리 듣기를 넣어 Sounds 항목에 올려야 하며, Mods에 올리면 내려갑니다.\n\n올리는 페이지를 열까요?"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "이 모드에는 소리만 있습니다. GameBanana에서는 그림 대신 미리 듣기를 넣어 Sounds 항목에 올려야 하며, Mods에 올리면 내려갑니다.\n\n올리는 페이지를 열까요?",
+ "The match's HUD": "경기 HUD",
+ "As each mode has it": "모드 기본값",
+ "The new one in every mode": "모든 모드에서 새 HUD",
+ "The old one in every mode": "모든 모드에서 옛 HUD",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "새 HUD는 흰 숫자와 캐릭터 그림, 옛 HUD(Metal Arena, Bazooka Battle 등)는 노란 숫자와 상자입니다. 콘솔: cl_hud_style 0, 1, 2."
 }

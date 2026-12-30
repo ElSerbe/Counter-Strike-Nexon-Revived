@@ -1097,5 +1097,10 @@
  "Price, in medals": "Цена в медалях",
  "A mod": "Мод",
  "Only sounds or music": "Только звуки или музыка",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "В этом моде только звуки. На GameBanana его место в разделе Sounds, с фрагментом для прослушивания вместо картинок: из раздела Mods его удалят.\n\nОткрыть страницу для публикации?"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "В этом моде только звуки. На GameBanana его место в разделе Sounds, с фрагментом для прослушивания вместо картинок: из раздела Mods его удалят.\n\nОткрыть страницу для публикации?",
+ "The match's HUD": "HUD матча",
+ "As each mode has it": "Как в каждом режиме",
+ "The new one in every mode": "Новый во всех режимах",
+ "The old one in every mode": "Старый во всех режимах",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "У нового белые цифры и портрет персонажа, у старого (Metal Arena, Bazooka Battle...) жёлтые цифры и рамки. В консоли: cl_hud_style 0, 1 или 2."
 }

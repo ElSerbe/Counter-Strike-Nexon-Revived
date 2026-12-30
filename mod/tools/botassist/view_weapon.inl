@@ -277,6 +277,7 @@ static const VwNumber VW_NUMBERS[] = {
     { "viewmodel_camera", &VcSettings::gunCamera, 100, 0, 200 }, { "camera_bob", &VcSettings::cameraWalk, 100, 0, 100 },
     { "cl_tracers", &VcSettings::tracers, 1, 0, 10 },            { "cl_feet", &VcSettings::feet, 1, 0, 1 },                     { "cl_combos", &VcSettings::combos, 1, 0, 2 },
     { "cl_holes", &VcSettings::holes, 1, 0, 1 },
+    { "cl_hud_style", &VcSettings::hud, 1, 0, 2 },
     { "cl_shoulder", &VcSettings::shoulder, 1, 0, 2 },           { "cl_thirdperson", &VcSettings::third, 1, 0, 1 },             { "cl_thirdperson_distance", &VcSettings::thirdBack, 1, 50, 250 },
 };
 static void HmCommand(); // hud_marks.inl

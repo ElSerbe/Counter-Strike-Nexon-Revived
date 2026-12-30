@@ -160,6 +160,7 @@ static int __fastcall HookedBmListed(void* mgr, void* edx, int weapon, int team)
     return g_bmListed(mgr, edx, weapon, team);
 }
 
+static void RwFillPopular(); // random_weapons.inl: nothing recommended, some of the player's own
 // after a menu filled the recommended set's lists: the filter's weapons added, a banned choice dropped
 static void FmFixPopular()
 {
@@ -221,11 +222,13 @@ static void __fastcall HookedMenuPopular(void* menu, void* edx)
 {
     g_menuPopular(menu, edx);
     FmFixPopular();
+    RwFillPopular();
 }
 static void __fastcall HookedMenuPopularDm(void* menu, void* edx)
 {
     g_menuPopularDm(menu, edx);
     FmFixPopular();
+    RwFillPopular();
 }
 
 static void FmRefreshSafe()

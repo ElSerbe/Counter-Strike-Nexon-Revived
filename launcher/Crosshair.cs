@@ -159,6 +159,7 @@ namespace CsnzLauncher
         public int GunRight, GunForward, GunUp, GunFov = 90, GunWalk = 100, CameraWalk = 100, GunLag, GunCamera = 100;
         public bool GunSide;
         public int Holes = 1; // bullet_holes.inl: the marks of bullets by what they hit
+        public int Hud; // hud_style.inl: 0 as the mode has it, 1 the new HUD, 2 the old one
         public int Shoulder = 1, Third, ThirdBack = 110; // view_third.inl: the camera of third person (0 as the game, 1 right, 2 left); in every mode; how far behind
         public int Feet = 1, Tracers, Combos; // own_effects.inl: a tracer every how many bullets, one's own legs, the signs of the combos (1: one's own, 2: everybody's)
 
@@ -202,6 +203,7 @@ namespace CsnzLauncher
                     case "third": v.Third = Math.Max(0, Math.Min(1, n)); break;
                     case "third_distance": v.ThirdBack = Math.Max(50, Math.Min(250, n)); break;
                     case "combos": v.Combos = Math.Max(0, Math.Min(2, n)); break;
+                    case "hud": v.Hud = Math.Max(0, Math.Min(2, n)); break;
                     case "holes": v.Holes = Math.Max(0, Math.Min(1, n)); break;
                     case "fov_angle": case "fov_horplus": case "fov_lerp": v.Fov.Add(l[0].Trim() + "=" + l[1].Trim() + "\r\n"); break;
                 }
@@ -217,7 +219,7 @@ namespace CsnzLauncher
                 "\r\ncrosshair_amount=" + Amount + "\r\ncrosshair_stretch=" + Stretch + "\r\ncrosshair_jump=" + Jump + "\r\ncrosshair_close=" + Close +
                 "\r\ngun_right=" + GunRight + "\r\ngun_forward=" + GunForward + "\r\ngun_up=" + GunUp + "\r\ngun_fov=" + GunFov + "\r\ngun_walk=" + GunWalk + "\r\ngun_walk_style=" + (GunSide ? "side" : "game") +
                 "\r\ncamera_walk=" + CameraWalk + "\r\ngun_lag=" + GunLag + "\r\ngun_camera=" + GunCamera +
-                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
+                "\r\ntracers=" + Tracers + "\r\nfeet=" + Feet + "\r\ncombos=" + Combos + "\r\nholes=" + Holes + "\r\nhud=" + Hud + "\r\nshoulder=" + Shoulder + "\r\nthird=" + Third + "\r\nthird_distance=" + ThirdBack + "\r\n" + string.Concat(Fov), new UTF8Encoding(false));
             if (File.Exists(file))
                 File.Replace(fresh, file, null);
             else
@@ -348,7 +350,8 @@ namespace CsnzLauncher
         static readonly (string Name, int Value)[] TracerKinds = { ("As in the game", 0), ("Every bullet", 1), ("One of every two", 2), ("One of every three", 3), ("One of every five", 5) };
         static readonly (string Name, int Value)[] ComboKinds = { ("Off", 0), ("My kills", 1), ("Everybody's kills", 2) };
         static readonly (string Name, int Value)[] Shoulders = { ("Behind the head, as the game", 0), ("Over the right shoulder", 1), ("Over the left shoulder", 2) };
-        readonly ComboBox tracers, combos, shoulder;
+        static readonly (string Name, int Value)[] Huds = { ("As each mode has it", 0), ("The new one in every mode", 1), ("The old one in every mode", 2) };
+        readonly ComboBox tracers, combos, shoulder, hud;
         readonly Slider thirdBack;
         readonly GunPreview gun;
         readonly ComboBox kind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text, Bounds = new Rectangle(190, 8, 344, 28) };
@@ -502,7 +505,9 @@ namespace CsnzLauncher
             Note("\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.", 226, 66);
             holes = Switch("Bullet holes that depend on what they hit", new Rectangle(0, 298, 534, 28), v => file.Holes = v ? 1 : 0);
             Note("Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.", 330, 46);
-            Note("All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.", 390, 66);
+            Note("All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.", 384, 62);
+            hud = Choice("The match's HUD", 452, Huds, v => file.Hud = v);
+            Note("The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.", 486, 48);
             page = this;
             gun = new GunPreview(game, file) { Location = new Point(16, 54), Visible = false };
             Controls.Add(gun);
@@ -615,6 +620,7 @@ namespace CsnzLauncher
             thirdBack.Value = file.ThirdBack;
             shoulder.SelectedIndex = file.Shoulder;
             holes.Checked = file.Holes > 0;
+            hud.SelectedIndex = file.Hud;
             tracers.SelectedIndex = Math.Max(0, Array.FindLastIndex(TracerKinds, k => k.Value <= file.Tracers));
             combos.SelectedIndex = file.Combos;
             kind.SelectedIndex = file.Spread ? 3 : cross.Style == 5 ? 1 : cross.Style == 4 || cross.Style == 1 ? 0 : 2;

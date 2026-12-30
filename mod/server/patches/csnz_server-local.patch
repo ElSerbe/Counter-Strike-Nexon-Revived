@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..879a6b6 100644
+index b5e72be..cb1e591 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,37 @@ endif()
+@@ -38,6 +38,38 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -10,6 +10,7 @@ index b5e72be..879a6b6 100644
 +target_sources(PROJECTNAME PRIVATE "manager/bingomanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/roomoptions.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/savedbots.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/weaponsets.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/zsriftmanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/medalmanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/missionmanager.cpp")
@@ -40,7 +41,7 @@ index b5e72be..879a6b6 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -46,6 +77,7 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
+@@ -46,6 +78,7 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
  target_sources(PROJECTNAME PRIVATE "user/userloadout.cpp")
  target_sources(PROJECTNAME PRIVATE "room/room.cpp")
  target_sources(PROJECTNAME PRIVATE "room/roomsettings.cpp")
@@ -48,7 +49,7 @@ index b5e72be..879a6b6 100644
  target_sources(PROJECTNAME PRIVATE "room/gamematch.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channel.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channelserver.cpp")
-@@ -56,6 +88,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +89,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -58,7 +59,7 @@ index b5e72be..879a6b6 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +109,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +110,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -67,7 +68,7 @@ index b5e72be..879a6b6 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +185,8 @@ if (MSVC)
+@@ -148,6 +186,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -15805,7 +15806,7 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/remotepages.cpp b/src/manager/remotepages.cpp
 new file mode 100644
-index 0000000..25dd6a2
+index 0000000..aea0aaf
 --- /dev/null
 +++ b/src/manager/remotepages.cpp
 @@ -0,0 +1,210 @@
@@ -15855,7 +15856,7 @@ index 0000000..25dd6a2
 +	// maps, mods, saved AI players, presets) and gift codes, which nobody should have to show to another player's PC.
 +	bool Allowed(const string& method, const string& path, const string& body)
 +	{
-+		static const set<string> both = { "/api/missions", "/api/riftexchange", "/api/craft", "/api/roombots", "/api/roomsettings" };
++		static const set<string> both = { "/api/missions", "/api/riftexchange", "/api/craft", "/api/roombots", "/api/roomsettings", "/api/weaponsets" };
 +		static const set<string> get = { "/api/state", "/api/profile" };
 +		static const set<string> post = { "/api/unlock", "/api/unlockpass", "/api/unlockpage", "/api/orderbonus", "/api/usevoucher", "/api/openview",
 +			"/api/chatcommand" };
@@ -26603,7 +26604,7 @@ index b426874..d53daae 100644
  }
 \ No newline at end of file
 diff --git a/src/manager/usermanager.h b/src/manager/usermanager.h
-index 3054001..b13d5cb 100644
+index 3054001..bd0cf62 100644
 --- a/src/manager/usermanager.h
 +++ b/src/manager/usermanager.h
 @@ -1,6 +1,7 @@
@@ -26614,7 +26615,7 @@ index 3054001..b13d5cb 100644
  
  #include "user/user.h"
  #include "manager/manager.h"
-@@ -18,6 +19,11 @@ public:
+@@ -18,10 +19,16 @@ public:
  	bool LoadZombieWarWeaponList();
  	bool LoadRandomWeaponList();
  	bool OnLoginPacket(CReceivePacket* msg, IExtendedSocket* socket);
@@ -26626,7 +26627,12 @@ index 3054001..b13d5cb 100644
  	bool OnUdpPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnOptionPacket(CReceivePacket* msg, IExtendedSocket* socket);
  	bool OnVersionPacket(CReceivePacket* msg, IExtendedSocket* socket);
-@@ -41,6 +47,10 @@ public:
+ 	bool OnFavoritePacket(CReceivePacket* msg, IExtendedSocket* socket);
++	void SendUserLoadout(IUser* user); // (weaponsets.cpp too)
+ 	bool OnCharacterPacket(CReceivePacket* msg, IExtendedSocket* socket);
+ 	bool OnUserMessage(CReceivePacket* msg, IExtendedSocket* socket);
+ 	bool OnUpdateInfoPacket(CReceivePacket* msg, IExtendedSocket* socket);
+@@ -41,6 +48,10 @@ public:
  
  	int LoginUser(IExtendedSocket* socket, const std::string& userName, const std::string& password);
  	int RegisterUser(IExtendedSocket* socket, const std::string& userName, const std::string& password);
@@ -26637,7 +26643,7 @@ index 3054001..b13d5cb 100644
  	void DisconnectUser(IUser* user);
  	void DisconnectAllFromServer();
  	IUser* AddUser(IExtendedSocket* socket, int userID, const std::string& userName);
-@@ -57,6 +67,7 @@ public:
+@@ -57,6 +68,7 @@ public:
  
  	std::vector<IUser*> GetUsers();
  
@@ -26645,7 +26651,7 @@ index 3054001..b13d5cb 100644
  	int ChangeUserNickname(IUser* user, const std::string& newNickname, bool createCharacter = false);
  
  	std::vector<CUserInventoryItem>& GetDefaultInventoryItems();
-@@ -65,7 +76,14 @@ public:
+@@ -65,10 +77,16 @@ public:
  	void SendCrypt(IExtendedSocket* socket);
  
  private:
@@ -26659,7 +26665,10 @@ index 3054001..b13d5cb 100644
 +	bool OnCharacterDeleteAnswer(IExtendedSocket* socket, int choice, std::string confirmation);
  	void SendLoginPacket(IUser* user, const CUserCharacter& character);
  	void SendUserInventory(IUser* user);
- 	void SendUserLoadout(IUser* user);
+-	void SendUserLoadout(IUser* user);
+ 	void SendUserNotices(IUser* user);
+ 	bool OnFavoriteSetLoadout(CReceivePacket* msg, IUser* user);
+ 	bool OnFavoriteSetBuyMenu(CReceivePacket* msg, IUser* user);
 diff --git a/src/manager/voxelmanager.cpp b/src/manager/voxelmanager.cpp
 index 01aa7a6..88ad8fe 100644
 --- a/src/manager/voxelmanager.cpp
@@ -26825,10 +26834,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..6b4c348
+index 0000000..8a2927e
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2263 @@
+@@ -0,0 +1,2270 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -26864,6 +26873,7 @@ index 0000000..6b4c348
 +#include "missionmanager.h"
 +#include "roomoptions.h"
 +#include "savedbots.h"
++#include "weaponsets.h"
 +#include "othermodes.h"
 +#include "familymanager.h"
 +#include "seasonpass.h"
@@ -27538,6 +27548,12 @@ index 0000000..6b4c348
 +		bool used = item >= 5224 && item <= 5227 && g_UserDatabase.GetInventoryItemsByID(user->GetID(), item, items) && !items.empty() &&
 +			g_ItemManager.UseItem(user, items[0].GetGameSlot(), 1) == ITEM_USE_SUCCESS;
 +		result = { { "ok", used } };
++	}
++	else if (req.path == "/api/weaponsets")
++	{
++		// web/sets, and botassist's random_weapons.inl (GET: what the player owns)
++		json body = req.method == "POST" ? json::parse(req.body, nullptr, false) : json();
++		result = req.method == "POST" ? WeaponSets::Set(user, body.is_object() ? body : json::object(), resp.status) : WeaponSets::Get(user);
 +	}
 +	else if (req.path == "/api/botpresets")
 +	{
@@ -29264,6 +29280,141 @@ index 0000000..c874d1e
 +};
 +
 +extern CWarbondManager g_WarbondManager;
+diff --git a/src/manager/weaponsets.cpp b/src/manager/weaponsets.cpp
+new file mode 100644
+index 0000000..3194b13
+--- /dev/null
++++ b/src/manager/weaponsets.cpp
+@@ -0,0 +1,111 @@
++#include "weaponsets.h"
++#include "interface/iuser.h"
++#include "interface/iroom.h"
++#include "userdatabase.h"
++#include "usermanager.h"
++#include "packetmanager.h"
++#include "itemmanager.h"
++#include "warbondmanager.h"
++#include "serverconfig.h"
++#include "csvtable.h"
++#include "main.h"
++#include "room/roomsettings.h"
++#include "common/logger.h"
++#include "common/utils.h"
++#include <algorithm>
++#include <set>
++#include <string>
++#include <vector>
++
++using namespace std;
++using json = nlohmann::json;
++
++// the slot of a weapon set an item goes to: 0 primary, 1 secondary, 2 melee, 3 grenade; -1 none
++static int SlotOf(int item)
++{
++	string id = to_string(item);
++	if (g_pItemTable->GetRowIdx(id) < 0)
++		return -1;
++	string resource = g_WarbondManager.ItemField(item, "recourcename");
++	transform(resource.begin(), resource.end(), resource.begin(), [](unsigned char c) { return (char)tolower(c); });
++	if (resource.compare(0, 3, "vxl") == 0)
++		return -1; // (the Studio's tools and guns, which everybody has)
++	int category = g_pItemTable->GetCell<int>("Category", id);
++	if (category == 6)
++	{
++		static const set<string> gear = { "nightvision", "kevlar", "kevlar_helmet", "defuser" };
++		if (gear.count(resource))
++			return -1;
++		// the Equipment's own guns (Ripper, Gungnir...) have a gun's ratings, a thrown thing has none; they go where a primary does
++		return resource == "poisongun" || !g_WarbondManager.ItemField(item, "Damage").empty() ? 0 : 3;
++	}
++	return category == 1 ? 1 : category >= 2 && category <= 5 ? 0 : category == 11 ? 2 : -1;
++}
++
++static set<int> Owned(IUser* user)
++{
++	set<int> own(g_pServerConfig->defUser.defaultItems.begin(), g_pServerConfig->defUser.defaultItems.end());
++	vector<CUserInventoryItem> items;
++	g_UserDatabase.GetInventoryItems(user->GetID(), items);
++	for (auto& i : items)
++		own.insert(i.m_nItemID);
++	return own;
++}
++
++json WeaponSets::Get(IUser* user)
++{
++	json slots[4] = { json::array(), json::array(), json::array(), json::array() }, grades = json::object(), names = json::object();
++	for (int item : Owned(user))
++	{
++		int slot = SlotOf(item);
++		if (slot < 0)
++			continue;
++		slots[slot].push_back(item);
++		names[to_string(item)] = g_WarbondManager.ItemName(item);
++		int grade = g_pItemTable->GetCell<int>("ItemGrade", to_string(item));
++		if (grade)
++			grades[to_string(item)] = grade;
++	}
++
++	vector<vector<CUserLoadout>> loadouts;
++	g_UserDatabase.GetLoadouts(user->GetID(), loadouts);
++	CUserCharacterExtended now(EXT_UFLAG_CURLOADOUT | EXT_UFLAG_CURGROUP);
++	g_UserDatabase.GetCharacterExtended(user->GetID(), now);
++	json groups = json::array();
++	for (int g = 0; g < GROUP_COUNT; g++)
++	{
++		json titles = json::array();
++		for (int s = 0; s < LOADOUT_COUNT; s++)
++			titles.push_back(g < (int)loadouts.size() && s < (int)loadouts[g].size() ? loadouts[g][s].name : "Set #" + to_string(s + 1));
++		groups.push_back(titles);
++	}
++	IRoom* room = user->GetCurrentRoom();
++	return { { "primary", slots[0] }, { "secondary", slots[1] }, { "melee", slots[2] }, { "grenade", slots[3] }, { "grades", grades }, { "names", names },
++		{ "groups", groups }, { "group", (int)now.curGroup }, { "set", (int)now.curLoadout }, { "mode", room ? room->GetSettings()->gameModeId : -1 } };
++}
++
++json WeaponSets::Set(IUser* user, const json& body, int& status)
++{
++	int group = body.value("group", -1), index = body.value("set", -1);
++	json items = body.value("items", json::array());
++	if (group < 0 || group >= GROUP_COUNT || index < 0 || index >= LOADOUT_COUNT || !items.is_array() || items.size() != LOADOUT_SLOT_COUNT)
++	{
++		status = 400;
++		return { { "error", "No such weapon set." } };
++	}
++	set<int> own = Owned(user);
++	for (int s = 0; s < LOADOUT_SLOT_COUNT; s++)
++	{
++		int item = items[s].is_number_integer() ? items[s].get<int>() : 0, slot = SlotOf(item);
++		if (!own.count(item) || slot != s)
++		{
++			status = 409;
++			return { { "error", "You don't have one of those weapons any more." } };
++		}
++	}
++	for (int s = 0; s < LOADOUT_SLOT_COUNT; s++)
++		g_UserDatabase.UpdateLoadout(user->GetID(), group, index, s, items[s].get<int>());
++	g_UserManager.SendUserLoadout(user);
++	Logger().Info("Weapon set %d of group %d of user %d: %s\n", index + 1, group + 1, user->GetID(), items.dump().c_str());
++	return { { "ok", true } };
++}
+diff --git a/src/manager/weaponsets.h b/src/manager/weaponsets.h
+new file mode 100644
+index 0000000..c435b6d
+--- /dev/null
++++ b/src/manager/weaponsets.h
+@@ -0,0 +1,12 @@
++#pragma once
++#include <nlohmann/json.hpp>
++
++class IUser;
++
++// offline build: the inventory's "Recommend Weapon Set" (web/sets) and the buy menu's "Random weapons" (botassist's
++// random_weapons.inl): what the player owns for each slot of a weapon set, and a chosen set put in its place
++namespace WeaponSets
++{
++	nlohmann::json Get(IUser* user);
++	nlohmann::json Set(IUser* user, const nlohmann::json& body, int& status);
++}
 diff --git a/src/manager/zsriftmanager.cpp b/src/manager/zsriftmanager.cpp
 new file mode 100644
 index 0000000..6f037f7

@@ -1098,5 +1098,10 @@
  "Price, in medals": "价格（奖章）",
  "A mod": "模组",
  "Only sounds or music": "仅声音或音乐",
- "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "此模组只有声音。在 GameBanana 上它属于 Sounds 分区，使用试听片段而不是图片：发布在 Mods 中会被下架。\n\n打开发布页面吗？"
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "此模组只有声音。在 GameBanana 上它属于 Sounds 分区，使用试听片段而不是图片：发布在 Mods 中会被下架。\n\n打开发布页面吗？",
+ "The match's HUD": "对局 HUD",
+ "As each mode has it": "按各模式默认",
+ "The new one in every mode": "所有模式都用新版",
+ "The old one in every mode": "所有模式都用旧版",
+ "The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.": "新版是白色数字和角色头像，旧版（Metal Arena、Bazooka Battle 等）是黄色数字和方框。控制台：cl_hud_style 0、1 或 2。"
 }

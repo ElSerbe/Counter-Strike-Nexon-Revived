@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recommended weapon sets</title>
+<link rel="stylesheet" href="../bots/bots.css">
+<link rel="stylesheet" href="sets.css">
+</head>
+<body>
+<header class="topbar">
+  <h1>Recommended sets</h1>
+  <div class="kinds" id="kinds">
+    <button type="button" data-kind="people">Against people</button>
+    <button type="button" data-kind="zombies">Against zombies</button>
+    <button type="button" data-kind="scenario">Scenarios</button>
+  </div>
+  <button id="again" class="again" type="button">&#8635; Six others</button>
+  <button id="close" class="close" type="button" title="Close (Esc)">Close &times;</button>
+</header>
+<p class="set-help">Made at random from the weapons you have. Click one of a set's weapons to change only that one. Put a set in your loadout with &ldquo;Use it&rdquo;: it takes the place of the set chosen on the right.</p>
+<main class="set-main">
+  <div id="cards" class="cards"></div>
+  <aside class="set-side">
+    <h2>Goes to</h2>
+    <div id="groups" class="kinds"></div>
+    <div id="sets" class="setlist"></div>
+  </aside>
+</main>
+<div id="toast" class="toast hidden"></div>
+<script src="sets.js"></script>
+</body>
+</html>
