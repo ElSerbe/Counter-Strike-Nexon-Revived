@@ -7,12 +7,14 @@
 //     from here once the server answered
 // mp.dll keeps what each player did to the bosses: a list at 0x11e65ed4 of records of 0xd0 bytes, +0 the player's number, +0x10
 // the damage (the bosses' total is the sum of all, as 0x109373f0 does it). That function is called once, as the match ends, and
-// tells each player their own damage and the total (ZBSVer2 0x18), which the window needs: ours goes after it.
-static const DWORD MP_ZBS_TOTALS = 0x109373f0, MP_ZBS_PLAYERS = 0x11e65ed4, MP_MSG_ZBSVER2 = 0x121d2a08, SRW_CLIENT_SCORES = 0x03de9230;
-static const int SRW_SCORE_SIZE = 0x298, SRW_SHOW = 0x16;
+// tells each player their own damage and the total (ZBSVer2 0x18), which the window needs: ours goes after it. The game sends that
+// damage as it is and its window reads a percentage ("30000 %"), so each person gets it again as one before the window opens.
+static const DWORD MP_ZBS_TOTALS = 0x109373f0, MP_ZBS_PLAYERS = 0x11e65ed4, MP_MSG_ZBSVER2 = 0x121d2a08, SRW_CLIENT_SCORES = 0x03de9230, MP_WRITE_LONG = 0x121d3b30;
+static const int SRW_SCORE_SIZE = 0x298, SRW_SHOW = 0x16, SRW_TOTALS = 0x18;
 static void(__cdecl* g_srwTotals)();
 static DWORD VcDelta(HMODULE m); // view_options.inl
 static volatile DWORD g_srwShowAt;
+static int g_srwPart[65], g_srwTotal; // by player number, % of the bosses; the bosses' total
 
 static DWORD WINAPI SrwPost(LPVOID arg)
 {
@@ -66,6 +68,8 @@ static void __cdecl SrwTotals()
     std::string list;
     for (int k = 0; k < n; k++)
         total += damage[k];
+    memset(g_srwPart, 0, sizeof(g_srwPart));
+    g_srwTotal = (int)total;
     for (int k = 0; k < n; k++)
     {
         void* e = SfEdictOf(who[k]);
@@ -75,6 +79,7 @@ static void __cdecl SrwTotals()
         if (!name || !*name)
             continue;
         int part = total > 0 ? (int)(damage[k] * 100.0f / total + 0.5f) : 0;
+        g_srwPart[who[k]] = part;
         list += (list.empty() ? "" : ",") + std::string("{\"name\":") + MeJsonString(name) + ",\"kills\":" +
                 std::to_string((int)F<float>(Vars(e), AF_EV_FRAGS)) + ",\"deaths\":" + std::to_string((std::max)(0, deaths[k])) +
                 ",\"boss\":" + std::to_string(part) + "}";
@@ -107,6 +112,21 @@ static void SrwFrame()
     int message = *(int*)(MP_MSG_ZBSVER2 + g_mpDelta);
     if (message <= 0 || !g_MessageBegin || !g_WriteByte || !g_MessageEnd)
         return;
+    void(__cdecl* writeLong)(int) = *(void(__cdecl**)(int))(MP_WRITE_LONG + g_mpDelta);
+    for (int i = 1; i <= 64 && writeLong && g_WriteString; i++)
+    {
+        void* e = SfEdictOf(i);
+        if (!e || !PrivateOf(e) || !Vars(e) || !(F<int>(Vars(e), EV_FLAGS) & 8) || (F<int>(Vars(e), EV_FLAGS) & 0x2000)) // people only
+            continue;
+        g_MessageBegin(1 /* MSG_ONE */, message, nullptr, e);
+        g_WriteByte(SRW_TOTALS);
+        g_WriteString("");
+        writeLong(g_srwPart[i]);
+        writeLong(g_srwTotal);
+        for (int k = 0; k < 3; k++)
+            writeLong(0);
+        g_MessageEnd();
+    }
     g_MessageBegin(2 /* MSG_ALL */, message, nullptr, nullptr);
     g_WriteByte(SRW_SHOW);
     g_MessageEnd();
