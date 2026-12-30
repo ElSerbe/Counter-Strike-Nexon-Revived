@@ -7819,6 +7819,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 
 static void GiveOrder(Order order, void* by, const std::vector<void*>* only); // (below)
 #include "modes/scenario_orders.inl"
+#include "modes/scenario_result.inl" // the scenarios' own result window
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
 #include "custom_weapons.inl" // weapons of our own from mods (mod.json), played on the server on a carrier knife
@@ -8232,6 +8233,7 @@ static void HookedStartFrame()
             SdbFrame(); // modes/scenario_drop_boxes.inl: supply boxes out of reach (#159)
         }
         HwPart("personalities");
+        SrwFrame(); // the scenarios' result window (modes/scenario_result.inl)
         AfFrame(); // the host's own AI players: what they did, for the server (ai_friends.inl)
         PsFrame(ShelterActive(), CsoMatchOver()); // the personalities' match summary at its end (personality.inl)
         HwPart("navigation tools");

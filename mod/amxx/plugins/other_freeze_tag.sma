@@ -17,6 +17,7 @@ public plugin_init()
 {
 	register_plugin("Other: Freeze Tag", "1.0", "Counter-Strike Nexon: Revived")
 	bots_ready()
+	create_cvar("csnz_freeze_respawn", "1") // who is freed starts again at a beginning of their side, as in Quake; 0: right where they were
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt", 0, true)
 	RegisterHam(Ham_TakeDamage, "player", "hurt_after", 1, true)
@@ -131,7 +132,11 @@ melt(id, bool:say)
 	write_byte(70)
 	message_end()
 	if (say)
+	{
+		if (get_cvar_num("csnz_freeze_respawn"))
+			ExecuteHamB(Ham_CS_RoundRespawn, id)
 		tell(id, 120, 255, 160, 0.3, 1.6, "You are free!")
+	}
 }
 
 public command(id, uc)
