@@ -7838,6 +7838,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_class_names.inl" // and their names and pictures in the match's class menu
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "kill_panel.inl"     // ...and their names in a kill's panel
+#include "hud_custom.inl"     // a HUD of the player's own
 #include "bot_mind.inl" // what the bots of modes 0-7 do when nobody is in their sights
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
 #include "unscoped_crosshair.inl" // a crosshair on a mod's sniper rifle

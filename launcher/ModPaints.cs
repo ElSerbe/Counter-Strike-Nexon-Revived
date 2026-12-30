@@ -244,7 +244,7 @@ namespace CsnzLauncher
         }
 
         // a picture as a .tga of 32 bits, not compressed
-        static byte[] TgaBytes(Bitmap bmp)
+        public static byte[] TgaBytes(Bitmap bmp)
         {
             int w = bmp.Width, h = bmp.Height;
             var tga = new byte[18 + w * h * 4];

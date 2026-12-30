@@ -1,0 +1,14 @@
+{
+  "name": "Minimal",
+  "about": "Two thin bars close to the crosshair and small numbers",
+  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight"],
+  "elements": [
+    {"type": "bar", "value": "health", "at": "bottom", "x": -130, "y": 60, "w": 240, "h": 6, "color": "#ffffffd0", "back": "#00000080", "fill": "left", "low": "health < 26", "lowColor": "#ff4038", "blink": true},
+    {"type": "bar", "value": "clip", "at": "bottom", "x": 130, "y": 60, "w": 240, "h": 6, "color": "#ffc24ad0", "back": "#00000080", "low": "clip < 6", "lowColor": "#ff4038"},
+    {"type": "text", "text": "{health}", "at": "bottom", "x": -230, "y": 72, "size": 30, "color": "#ffffff", "w": 40, "align": "left", "low": "health < 26", "lowColor": "#ff4038", "blink": true},
+    {"type": "text", "text": "{armor}", "at": "bottom", "x": -34, "y": 72, "size": 22, "color": "#8ecbff", "w": 48, "align": "right", "when": "armor > 0"},
+    {"type": "text", "text": "{clip}", "at": "bottom", "x": 34, "y": 72, "size": 30, "color": "#ffffff", "w": 48, "align": "left", "low": "clip < 6", "lowColor": "#ff4038"},
+    {"type": "text", "text": "{ammo}", "at": "bottom", "x": 226, "y": 72, "size": 22, "color": "#c9c9c9", "w": 48, "align": "right"},
+    {"type": "text", "text": "${money}", "at": "bottom left", "x": 24, "y": 24, "size": 24, "color": "#8fe388"}
+  ]
+}

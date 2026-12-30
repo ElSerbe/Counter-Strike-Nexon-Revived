@@ -150,12 +150,14 @@ static int HmText(int x, int y, const char* text, const int* color, int alpha, b
     return w;
 }
 
+static void HcDraw(); // hud_custom.inl: the player's own HUD
 static int HookedClHudRedraw(float time, int intermission)
 {
     int r = g_clHudRedraw(time, intermission);
     if (intermission)
         return r;
     HudMarksDraw();
+    HcDraw();
     __try
     {
         AotHudDraw();

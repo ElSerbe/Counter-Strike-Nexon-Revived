@@ -503,11 +503,11 @@ namespace CsnzLauncher
             Note("They stand, walk, run, crouch and jump as you do. Only you see them.", 132, 46);
             combos = Choice("Kill combos", 192, ComboKinds, v => file.Combos = v);
             Note("\"3 COMBO!\" over whoever you kill, for kills with less than five seconds between them, and a sign for head shots, knife and grenades.", 226, 66);
-            holes = Switch("Bullet holes that depend on what they hit", new Rectangle(0, 298, 534, 28), v => file.Holes = v ? 1 : 0);
-            Note("Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.", 330, 46);
-            Note("All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.", 384, 62);
-            hud = Choice("The match's HUD", 452, Huds, v => file.Hud = v);
-            Note("The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.", 486, 48);
+            holes = Switch("Bullet holes that depend on what they hit", new Rectangle(0, 276, 534, 28), v => file.Holes = v ? 1 : 0);
+            Note("Concrete, metal, wood, tiles, earth, plastic, glass and snow, bigger or smaller by the calibre, instead of black dots.", 306, 46);
+            Note("All of this is only on your screen, in anybody's match. In the game's console too: cl_tracers, cl_feet, cl_combos and cl_holes. For bodies that burst, the room's host has Extra Settings > Blood.", 354, 62);
+            hud = Choice("The match's HUD", 430, Huds, v => file.Hud = v);
+            Note("The new one has white numbers and your character's picture, the old one (Metal Arena, Bazooka Battle...) yellow numbers and boxes. In the console: cl_hud_style 0, 1 or 2.", 464, 68);
             page = this;
             gun = new GunPreview(game, file) { Location = new Point(16, 54), Visible = false };
             Controls.Add(gun);

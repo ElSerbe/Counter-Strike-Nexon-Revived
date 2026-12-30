@@ -51,7 +51,7 @@ namespace CsnzLauncher
             public Dictionary<string, object> Json = new Dictionary<string, object>();
             // for the mods window
             public List<string> MapNames = new List<string>(), StudioNames = new List<string>(), SongNames = new List<string>(), WeaponNames = new List<string>(), CharacterNames = new List<string>(),
-                AccessoryNames = new List<string>(), PetNames = new List<string>(), EnemyNames = new List<string>(), PaintNames = new List<string>(), PluginNames = new List<string>(), Tags = new List<string>();
+                AccessoryNames = new List<string>(), PetNames = new List<string>(), EnemyNames = new List<string>(), PaintNames = new List<string>(), HudNames = new List<string>(), PluginNames = new List<string>(), Tags = new List<string>();
             public long Bytes;
             public string Icon;            // a picture's file, or null
             public DateTime IconTime, Made, Installed, Updated; // Made: what mod.json says; Updated: its newest file
@@ -180,6 +180,15 @@ namespace CsnzLauncher
             return dir;
         }
 
+        // only its mod.json: somebody else puts in what it has
+        public static string CreateFor(string game, string name)
+        {
+            var dir = FreeFolder(game, name);
+            Directory.CreateDirectory(dir);
+            WriteInfo(Path.Combine(dir, "mod.json"), name);
+            return dir;
+        }
+
         static string FreeFolder(string game, string name)
         {
             var clean = Regex.Replace(Regex.Replace(name ?? "", @"[^A-Za-z0-9 _\-]", "").Trim(), " +", " ").TrimStart('_', ' ');
@@ -290,6 +299,8 @@ namespace CsnzLauncher
                     m.MapNames.Add(Path.GetFileNameWithoutExtension(f.Name));
                 else if (ext == StudioExt)
                     m.StudioNames.Add(StudioInfo(f.FullName).Title);
+                else if (ext == ".json" && rel.StartsWith("huds/", StringComparison.OrdinalIgnoreCase) && rel.Count(c => c == '/') == 1)
+                    m.HudNames.Add(Path.GetFileNameWithoutExtension(f.Name));
                 else if (ext == ".mdl") kinds.Add("Models");
                 else if (ext == ".spr") kinds.Add("Sprites");
                 else if (ext == ".wad") kinds.Add("Textures");
@@ -311,6 +322,7 @@ namespace CsnzLauncher
             if (m.PetNames.Count > 0) m.Tags.Add("Pets");
             if (m.EnemyNames.Count > 0) m.Tags.Add("Enemies");
             if (m.PaintNames.Count > 0) m.Tags.Add("Paints");
+            if (m.HudNames.Count > 0) m.Tags.Add("HUDs");
             if (m.Json.TryGetValue("replace", out var r) && r is Dictionary<string, object> swaps && swaps.Count > 0) m.Tags.Add("Replacements");
             if (m.Songs > 0) m.Tags.Add("Music");
             m.Tags.AddRange(new[] { "Models", "Sounds", "Sprites", "Textures" }.Where(kinds.Contains));

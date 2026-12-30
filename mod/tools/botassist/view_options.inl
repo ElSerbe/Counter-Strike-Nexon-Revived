@@ -317,14 +317,17 @@ static void VcAim(int& x, int& y)
 }
 
 static void SxNewMenus(); // screen_texts.inl
+static void HcLetThrough(bool on); // hud_custom.inl
 static int __fastcall HookedVcDraw(void* hud, void* edx, float time, int weapon)
 {
+    HcLetThrough(true); // (the game's ammunition may be hidden, and the crosshair is drawn with it)
     SxNewMenus();
     g_vcDrawn = false;
     void* held = *(void**)((char*)hud + 0x1c);
     VsPicture(held ? *(int*)((char*)held + 0x9c) : 0, Vc().close);
     int got = g_vcDraw(hud, edx, time, weapon);
     CfGauges(VcC<int>(VC_WIDTH), VcC<int>(VC_HEIGHT), (void (*)(int, int, int, int, int, int, int, int))VcC<void*>(VC_FILL_BLEND));
+    HcLetThrough(false);
     return got;
 }
 

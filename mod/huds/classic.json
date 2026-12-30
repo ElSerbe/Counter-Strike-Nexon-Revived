@@ -1,0 +1,12 @@
+{
+  "name": "Classic green",
+  "about": "Numbers alone, like the first Half-Life mods",
+  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight", "clock"],
+  "elements": [
+    {"type": "text", "text": "+ {health}", "at": "bottom left", "x": 32, "y": 20, "size": 46, "color": "#62d862e0", "bold": true, "font": "Verdana", "low": "health < 26", "lowColor": "#ff4038", "blink": true},
+    {"type": "text", "text": "# {armor}", "at": "bottom left", "x": 230, "y": 20, "size": 46, "color": "#62d862e0", "bold": true, "font": "Verdana"},
+    {"type": "text", "text": "{clip} | {ammo}", "at": "bottom right", "x": 32, "y": 20, "size": 46, "color": "#62d862e0", "bold": true, "font": "Verdana", "low": "clip < 6", "lowColor": "#ff4038"},
+    {"type": "text", "text": "$ {money}", "at": "bottom right", "x": 32, "y": 84, "size": 36, "color": "#62d862e0", "bold": true, "font": "Verdana"},
+    {"type": "text", "text": "{time}", "at": "bottom", "x": 0, "y": 20, "size": 46, "color": "#62d862e0", "bold": true, "font": "Verdana"}
+  ]
+}

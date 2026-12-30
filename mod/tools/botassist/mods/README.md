@@ -1,4 +1,4 @@
-# Weapons, paints, characters, accessories, pets, enemies and plugins (mods)
+# Weapons, paints, characters, accessories, pets, enemies, HUDs and plugins (mods)
 
 A mod can add all of these with one text file, `mod.json`, plus its models and sounds. No programming is needed. What you add is new, next to the game's own: nothing of the game is replaced, unless you ask for it (see [Replacing](#replacing-something-of-the-games)).
 
@@ -717,6 +717,43 @@ A view model needs its animations in the same order as the weapon's, as Counter-
 A whole example with the four of them: [Camo Paints](_Camo%20Paints/mod.json). It comes with the launcher, turned off.
 
 The player has the last word: **Its paints...** in the **Mods** window changes it for all the paints of a mod (and **How I get their things...**, for everything of every mod but the ones that replace the game's look). In a room, everybody uses their own choice. `replace` with pictures brings them down to 256 colours and to the size of the game's own texture, as the game's models have them; as an item, a paint keeps your picture as it is.
+
+## HUDs
+
+A HUD is a file in the mod's `huds` folder (`huds/<name>.json`): the health, the ammunition, the money and the rest, drawn as you say, with the game's own hidden or not. Whoever has the mod chooses it in the launcher, **More > HUD...**, which also makes them: drag the parts to their place, and **Make a mod of it...** puts yours in a mod. What is changed there is seen at once in a match that's on. Nobody else in the match needs it.
+
+```json
+{
+  "name": "My HUD",
+  "hide": ["health", "armor", "ammo", "plates"],
+  "elements": [
+    { "type": "box", "at": "bottom left", "x": 28, "y": 24, "w": 430, "h": 84, "color": "#0b0f14a8", "slant": 18 },
+    { "type": "text", "text": "{health}", "at": "bottom left", "x": 58, "y": 40, "size": 54, "bold": true, "low": "health < 26", "lowColor": "#ff4038", "blink": true },
+    { "type": "bar", "value": "health", "at": "bottom left", "x": 172, "y": 70, "w": 260, "h": 14, "color": "#e8eef4", "back": "#00000080" },
+    { "type": "picture", "file": "gfx/hud/my_mod/skull", "at": "top", "x": 0, "y": 90, "w": 64, "h": 64, "when": "kills > 0" }
+  ]
+}
+```
+
+`hide`, of the game's: `health`, `armor`, `ammo` (with the weapons at the side; the crosshair stays), `money`, `clock`, `score`, `plates` (the character's face and what's under the numbers), `radar`, `kills` (the list of who kills whom), `icons` (the shopping cart and the like), `flashlight`.
+
+Measures are for a screen 1080 high, and grow or shrink with the player's. The later elements go over the earlier ones.
+
+| | |
+| --- | --- |
+| `at` | The corner, the edge or the middle it's counted from: `top left`, `top`, `top right`, `left`, `center`, `right`, `bottom left`, `bottom`, `bottom right` |
+| `x`, `y` | How far from there, inwards. From the middle: to the right and down |
+| `w`, `h` | Its size. A text needs none; with `w`, it's written at one side of it (`align`: `left`, `center`, `right`) |
+| `color` | `#rrggbb`, or `#rrggbbaa` to see through it |
+| `low`, `lowColor`, `blink` | Another color when something is so: `"health < 26"`, `"clip = 0"` |
+| `when` | It's only seen when something is so: `"armor > 0"` |
+| `text`, `size`, `font`, `bold`, `shadow` | Of a text. The font has to be in the player's Windows; if it isn't, it's Tahoma |
+| `value`, `most`, `fill`, `parts`, `back`, `slant` | Of a bar: what it shows, what fills it (by itself, for health, armor and the magazine), to which side (`right`, `left`, `up`, `down`), in how many pieces, the color behind and how much it leans |
+| `file` | Of a picture: a `.tga` of the mod's `gfx` folder, without its ending. The launcher makes it from a `.png` |
+
+What can be shown, in a text between `{ }` or as a `value`: `health`, `armor`, `clip` (the rounds in the magazine), `ammo` (the rest), `money`, `time`, `kills`, `deaths`, `score_t`, `score_ct`, `fps`, and `weapon` in texts. With a knife in hand there's no `clip` nor `ammo`, and what shows them isn't drawn.
+
+In the game's console, `cl_hud_custom 0` and `1` take the HUD away and bring it back (`bind h "cl_hud_custom toggle"`).
 
 ## Plugins and modes
 

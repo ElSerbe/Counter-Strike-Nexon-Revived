@@ -286,6 +286,17 @@ namespace CsnzLauncher
                 using (var f = new CrosshairForm(g, Log))
                     f.ShowDialog(this);
             });
+            more.Add("HUD...", "Make your own HUD, or choose one of a mod's: the health, the ammunition, the money... where and as you like them.", () =>
+            {
+                var g = Game();
+                if (!GameLocator.IsGame(g))
+                {
+                    DarkBox.Show(this, Lang.T("Choose the game's folder first (the one with Bin\\cstrike-online.exe)."), "HUD");
+                    return;
+                }
+                using (var f = new HudForm(g, Log))
+                    f.ShowDialog(this);
+            });
 
             more.Heading("Network");
             more.Add("Add the hosts block", "Points the game's Nexon addresses at this PC in Windows' hosts file, so it uses the local server. Windows asks for administrator rights.",
@@ -2417,6 +2428,25 @@ namespace CsnzLauncher
                     {
                         f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
                         bmp.Save(png);
+                    }
+                }
+                return;
+            }
+            if (args.Length > 2 && args[0] == "--preview-hud")
+            {
+                // the HUD window of that game folder into a picture, off screen: which HUD, and which of its parts is chosen
+                using (var f = new HudForm(args[1], m => { }) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
+                {
+                    f.Show();
+                    if (args.Length > 3)
+                        f.Open(int.Parse(args[3]));
+                    if (args.Length > 4)
+                        f.See(int.Parse(args[4]));
+                    Application.DoEvents();
+                    using (var bmp = new Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        bmp.Save(args[2]);
                     }
                 }
                 return;

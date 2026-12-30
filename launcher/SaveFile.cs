@@ -21,7 +21,7 @@ namespace CsnzLauncher
     {
         public const string Extension = ".csnzsave";
         static readonly string[] DataFiles = { "BotPresets.json", "RoomDefaults.json", "SavedBots.json", "botnames.txt" };
-        static readonly string[] GameFiles = { "botassist.ini", "autoexec.cfg", "mapstart.cfg" };
+        static readonly string[] GameFiles = { "botassist.ini", "autoexec.cfg", "mapstart.cfg", "botassist_view.txt", "botassist_hud.json" };
 
         static bool IsDatabase(string name) =>
             name.StartsWith("UserDatabase.db3", StringComparison.OrdinalIgnoreCase) && name.IndexOfAny(new[] { '/', '\\' }) < 0;
