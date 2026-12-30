@@ -7734,6 +7734,7 @@ static void CommandFile()
 #include "modes/zombie_hero.inl"
 #include "weapon_balance.inl"
 #include "zombie_health.inl" // the room option for the zombies' health
+static void SafeLeftBehindFrame();
 #include "boss_health.inl" // the room option for the bosses' health
 #include "bot_costumes.inl" // the room option for the bots' accessories
 static void OmBeforeMap(); // other_modes.inl
@@ -7821,6 +7822,7 @@ static bool OmDriven(void* bot); // other_goals.inl
 
 static void GiveOrder(Order order, void* by, const std::vector<void*>* only); // (below)
 #include "modes/scenario_orders.inl"
+#include "modes/scenario_left_behind.inl" // the co-op modes: bots far behind come along
 #include "modes/scenario_result.inl" // the scenarios' own result window
 #include "modes/scenario_stuck_monsters.inl" // Zombie Scenario: monsters frozen where they spawned (#160)
 #include "modes/scenario_drop_boxes.inl" // Zombie Scenario: supply boxes out of reach moved to the players (#159)
@@ -8171,6 +8173,7 @@ static void HookedStartFrame()
         FilterMenuFrame(); // weapon_filter_menu.inl: the buy menu keeps to the room's filter
         ZombieHealthFrame(); // zombie_health.inl: the rooms that set the zombies' health
         SafeZeFrame(); // zombie_economy.inl: the rooms whose zombie mode has an economy
+        SafeLeftBehindFrame(); // modes/scenario_left_behind.inl
         SafeBossHealthFrame(); // boss_health.inl: the rooms that set the bosses' health
         BotCostumesFrame(); // bot_costumes.inl: the rooms whose bots wear no accessories
         StudioPlayerFrame(); // studio_player.inl: Studio rooms that set the players' health and armor

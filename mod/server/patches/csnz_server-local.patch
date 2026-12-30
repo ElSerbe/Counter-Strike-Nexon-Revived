@@ -1871,7 +1871,7 @@ index 0000000..64f8543
 +
 +extern CBingoManager g_BingoManager;
 diff --git a/src/manager/channelmanager.cpp b/src/manager/channelmanager.cpp
-index 35561e8..7216540 100644
+index 35561e8..e98254e 100644
 --- a/src/manager/channelmanager.cpp
 +++ b/src/manager/channelmanager.cpp
 @@ -1,4 +1,15 @@
@@ -2718,7 +2718,7 @@ index 35561e8..7216540 100644
  	currentRoom->UpdateSettings(newSettings);
  
  	// inform every user in the room of the changes
-@@ -1794,6 +2444,19 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
+@@ -1794,6 +2444,20 @@ bool CChannelManager::OnRoomUpdateSettings(CReceivePacket* msg, IUser* user)
  	{
  		currentRoom->SendUpdateRoomSettings(u, roomSettings, newSettings.lowFlag, newSettings.lowMidFlag, newSettings.highMidFlag, newSettings.highFlag);
  	}
@@ -2729,6 +2729,7 @@ index 35561e8..7216540 100644
 +	if (roomSettings->gameModeId != modeBefore)
 +		RoomOptionsPage::ApplyDefaults(static_cast<CRoom*>(currentRoom), user, false);
 +	OtherModes::OnRoom(static_cast<CRoom*>(currentRoom), user, false);
++	RoomSize::Leave(currentRoom); // the AI players the new mode or map has no place for
 +	if (CRoomSettings::OneTeamCoop(modeBefore, mapBefore) && !CRoomSettings::OneTeamCoop(roomSettings->gameModeId, roomSettings->mapId) && !roomSettings->familyBattle &&
 +		!((roomSettings->gameModeId == 3 || roomSettings->gameModeId == 5) && roomSettings->playerOneTeam))
 +		static_cast<CRoom*>(currentRoom)->EvenSides();
@@ -2738,7 +2739,7 @@ index 35561e8..7216540 100644
  
  	currentChannel->SendUpdateRoomList(currentRoom);
  
-@@ -1921,7 +2584,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
+@@ -1921,7 +2585,12 @@ bool CChannelManager::OnRoomKickRequest(CReceivePacket* msg, IUser* user)
  		return false;
  	}
  
@@ -2752,7 +2753,7 @@ index 35561e8..7216540 100644
  	if (destUser == NULL)
  	{
  		Logger().Warn("User '%s' tried to kick a user from a room, although destUser == NULL (RID: %d)\n", user->GetLogName(), currentRoom->GetID());
-@@ -2089,7 +2757,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
+@@ -2089,7 +2758,7 @@ bool CChannelManager::OnVoxelRoomListRequest(CReceivePacket* msg, IUser* user)
  {
  	string voxel_id = msg->ReadString();
  
@@ -33696,7 +33697,7 @@ index 69a1cd9..beff693 100644
  	int unk64;
 diff --git a/src/room/roomsize.cpp b/src/room/roomsize.cpp
 new file mode 100644
-index 0000000..c96d525
+index 0000000..ca6a0ce
 --- /dev/null
 +++ b/src/room/roomsize.cpp
 @@ -0,0 +1,222 @@
@@ -33877,8 +33878,8 @@ index 0000000..c96d525
 +		to = change.askedPlayers; // (the most there can be is what the window shows by itself with a new mode, not a choice: Zombie Scenario got 32, #412)
 +	else if (toMode == s->gameModeId && now > Normal(s->gameModeId, s->mapId)) // they had raised it: it stays with the next map, not with another mode
 +		to = max(now, normal);
-+	// the ones who are here go on; the AI players only with another map: a new mode made for fewer takes as many as it's made for (Leave)
-+	to = max(to, min(most, mode ? (int)room->GetUsers().size() : room->GetNumOfPlayers()));
++	// the people who are here go on; AI players over the number leave (Leave): a room only grows past what gives rewards when its owner says so
++	to = max(to, min(most, (int)room->GetUsers().size()));
 +	change.maxPlayers = min(to, most);
 +	if (!number)
 +		change.lowFlag |= ROOM_LOW_MAXPLAYERS;
