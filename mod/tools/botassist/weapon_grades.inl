@@ -146,6 +146,49 @@ static bool FilterSwap(void* player, int slot)
     return got;
 }
 
+// the weapon's number of what they carry in any slot is that one
+static bool ZhcCarries(void* player, int weapon)
+{
+    __try
+    {
+        for (int slot = 1; slot <= 5; slot++)
+            for (unsigned char* it = ItemHandle((unsigned char*)player + PLAYER_ITEMS + 16 * slot); it && Readable(it, 0xe8); it = nullptr)
+                if (*(int*)(it + 0xe4) == weapon)
+                    return true;
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    return false;
+}
+
+// Zombie Hero Classic's version of a weapon, for somebody who has the normal one. The game's answer says "sold" also when it gives
+// nothing (an item that isn't in their inventory), so what they carry is looked at; then once more as the game's own purchase,
+// which doesn't ask for that, at its price
+static bool ZhcBuy(void* player, int item)
+{
+    int weapon = 0, category = 0;
+    if (!MiGameItem(item, weapon, category) || weapon <= 0)
+        return false;
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "item_%d", item);
+    MiBuy(player, cmd);
+    if (category == 11 ? FilterSlotItem(player, 3) == item : ZhcCarries(player, weapon)) // (every melee has the same number)
+        return true;
+    unsigned char* pl = (unsigned char*)player;
+    unsigned char was = pl[0x18b4];
+    __try
+    {
+        pl[0x18b4] = 1;
+        g_buyItem(player, cmd);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+    }
+    pl[0x18b4] = was;
+    return category == 11 ? FilterSlotItem(player, 3) == item : ZhcCarries(player, weapon);
+}
+
 static int __cdecl HookedBuyItem(void* player, const char* cmd)
 {
     if (g_filterSwapping)
@@ -157,10 +200,8 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
         int item = ZhcMode() && cmd && player && !((unsigned char*)player)[0x18b4] ? GradeItemOf(cmd) : 0, own = ZhcOf(item);
         if (own != item)
         {
-            char other[32];
-            snprintf(other, sizeof(other), "item_%d", own);
-            if (int sold = MiBuy(player, other))
-                return sold;
+            if (ZhcBuy(player, own))
+                return 1;
             static int reports = 0;
             if (reports++ < 20)
                 Log("Zombie Hero Classic: %s isn't sold as item_%d here: the normal one", cmd, own);
