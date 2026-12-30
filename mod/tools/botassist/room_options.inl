@@ -53,6 +53,7 @@ struct RoomOptions
     int recoil = 100;          // how much the weapons kick, in percent (recoil.inl)
     int botZombieDamage = 100; // what the AI players do to zombies, in percent (bot_damage.inl)
     int zombieLast = 0;      // seconds a person who is a zombie lasts at least against them (0: no limit)
+    int enemyHealth = 0, enemyDamage = 0; // and the ordinary enemies', and what all of them do to people, in percent (the same)
     int bossHealth = 0;      // the bosses' health in percent (0: their own; boss_health.inl)
     bool botCostumes = true; // the bots wear accessories (bot_costumes.inl)
     int playerHealth = 0, playerArmor = 0; // Studio maps: a human's health and armor at the spawn (0: the mode's own)
@@ -128,6 +129,12 @@ static void SetRoomOptions(const std::string& json)
         o.bossHealth = JsonInt(obj, "bossHealth", 0);
         if (o.bossHealth)
             o.bossHealth = (std::max)(10, (std::min)(300, o.bossHealth));
+        o.enemyHealth = JsonInt(obj, "enemyHealth", 0);
+        if (o.enemyHealth)
+            o.enemyHealth = (std::max)(10, (std::min)(300, o.enemyHealth));
+        o.enemyDamage = JsonInt(obj, "enemyDamage", 0);
+        if (o.enemyDamage)
+            o.enemyDamage = (std::max)(10, (std::min)(300, o.enemyDamage));
         o.botCostumes = JsonInt(obj, "botCostumes", 1) != 0;
         o.economy = (std::max)(0, (std::min)(16000, JsonInt(obj, "economy", 0)));
         o.economyLimit = (std::max)(4000, (std::min)(32000, JsonInt(obj, "economyLimit", 16000)));
@@ -175,6 +182,8 @@ static void SetRoomOptions(const std::string& json)
         Log("room options: the weapons kick %d%% of their own", o.recoil);
     if (o.botZombieDamage != 100 || o.zombieLast)
         Log("room options: the AI players do %d%% of their damage to zombies, a person who is one lasts at least %d s (0: no limit)", o.botZombieDamage, o.zombieLast);
+    if (o.enemyHealth || o.enemyDamage)
+        Log("room options: the enemies' health %d%%, their damage %d%% (0: their own)", o.enemyHealth, o.enemyDamage);
     if (o.bossHealth || !o.botCostumes)
         Log("room options: boss health %d%% (0: their own), bots' accessories %s", o.bossHealth, o.botCostumes ? "on" : "off");
     if (o.economy)

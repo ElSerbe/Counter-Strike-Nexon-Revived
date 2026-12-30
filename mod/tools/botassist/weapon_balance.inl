@@ -589,10 +589,11 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
 // Some native attacks call CBasePlayer::TakeDamage directly instead of the
 // virtual slot. Apply the same Giga shield check to those calls as well.
 static TakeDamageFn g_gbNativePlayerDamage;
+static float EnemyDamage(void* attacker, float damage);
 static int __fastcall GbNativePlayerDamage(void* self, void* edx, void* inflictor, void* attacker,
                                            float damage, int bits, int extra)
 {
-    damage = CombatMoraleDamage((unsigned char*)attacker, damage, bits);
+    damage = EnemyDamage(attacker, CombatMoraleDamage((unsigned char*)attacker, damage, bits)); // (boss_health.inl)
     if (SafeFvArmorEarlyBlocks(self, attacker, damage)) return 0;
     if (SafeGbShieldBlocks(self, attacker, damage, false))
         return 0;

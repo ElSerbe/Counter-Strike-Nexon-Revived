@@ -89,6 +89,7 @@
 
   function canEdit() { return room && room.host && room.waiting !== false; }
 
+  const balancedEnemies = () => room.options.enemyHealth === 60 && room.options.enemyDamage === 60 && room.options.bossHealth === 50 && !!room.weaponBalance;
   function onOff(el, value, enabled) {
     el.querySelectorAll("button").forEach(b => {
       b.classList.toggle("on", +b.dataset.v === (value ? 1 : 0));
@@ -244,6 +245,9 @@
     $("craftrow").classList.toggle("hidden", !room.shelterMode);
     onOff($("botcostumes"), room.options.botCostumes !== false, edit);
     pick("bosshealth", room.options.bossHealth || 0, 0);
+    pick("enemyhealth", room.options.enemyHealth || 0, 0);
+    pick("enemydamage", room.options.enemyDamage || 0, 0);
+    onOff($("enemybalanced"), balancedEnemies(), edit);
     onOff($("bigheads"), !!room.options.bigHeads, edit);
     window.RoomDice.render(room, pick, onOff, edit);
     pick("economy", room.options.economy || 0, 0);
@@ -361,6 +365,8 @@
   $("notop").addEventListener("change", () => send({ options: { noTopWeapons: +$("notop").value } }));
   $("botdamage").addEventListener("change", () => send({ options: { botZombieDamage: +$("botdamage").value } }));
   $("zombielast").addEventListener("change", () => send({ options: { zombieLast: +$("zombielast").value } }));
+  $("enemyhealth").addEventListener("change", () => send({ options: { enemyHealth: +$("enemyhealth").value } }));
+  $("enemydamage").addEventListener("change", () => send({ options: { enemyDamage: +$("enemydamage").value } }));
   $("bosshealth").addEventListener("change", () => send({ options: { bossHealth: +$("bosshealth").value } }));
   $("playerhealth").addEventListener("change", () => send({ options: { playerHealth: +$("playerhealth").value } }));
   $("playerarmor").addEventListener("change", () => send({ options: { playerArmor: +$("playerarmor").value } }));
@@ -402,6 +408,8 @@
   flag("moreblood", on => ({ options: { moreBlood: on } }));
   flag("solo", on => ({ solo: on }));
   flag("zombieweapons", on => ({ options: { zombieWeapons: on } }));
+  // three options and the weapon balance at once
+  flag("enemybalanced", on => (on ? { weaponBalance: true, options: { enemyHealth: 60, enemyDamage: 60, bossHealth: 50 } } : { options: { enemyHealth: 0, enemyDamage: 0, bossHealth: 0 } }));
   flag("bigheads", on => ({ options: { bigHeads: on } }));
   flag("dicebots", on => ({ options: { diceBots: on } }));
   window.RoomDice.wire(send, () => room.options);

@@ -238,7 +238,7 @@ namespace CsnzLauncher
                 var name = Path.GetFileName(dir);
                 if (name.StartsWith(".") || name.StartsWith("_installing-"))
                     continue;
-                var m = new Mod { Folder = dir, Name = name.TrimStart('_'), On = !name.StartsWith("_") };
+                var m = new Mod { Folder = Path.GetFullPath(dir), Name = name.TrimStart('_'), On = !name.StartsWith("_") };
                 var json = Path.Combine(dir, "mod.json");
                 try
                 {
