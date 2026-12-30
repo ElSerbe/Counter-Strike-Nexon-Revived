@@ -124,9 +124,10 @@
     }).join("");
     $("record").textContent = !b.matches ? "It hasn't played yet." :
       `${b.matches} ${b.matches === 1 ? "match" : "matches"}, ${b.wins || 0} won; ${b.kills || 0} kills and ${b.deaths || 0} deaths.` +
-      (b.last ? ` The last one: ${b.last.kills} kills, ${b.last.deaths} deaths, ${b.last.won ? "won" : "lost"}.` : "");
+      (b.last ? ` The last one: ${b.last.kills} kills, ${b.last.deaths} deaths, ${b.last.won ? "won" : b.last.crushed ? "crushed" : "lost"}.` : "");
     $("style").value = String(b.style || 0);
     $("changes").value = String(b.changes || 0);
+    $("likes").value = String(b.likes || 0);
     $("side").value = b.side || "any";
     $("skill").innerHTML = `<option value="-2">As good as it is (${SKILLS[b.plays]})</option><option value="-1">The room's difficulty</option>` + SKILLS.map((s, i) => `<option value="${i}">${s}</option>`).join("");
     $("skill").value = String(b.ownSkill === false ? b.skill : -2);
@@ -138,6 +139,7 @@
       const slot = btn.dataset.slot;
       btn.querySelector(".pick").innerHTML = slot === "more"
         ? (more.length ? `${itemHtml(more[0], "").replace(/<span class="pn">.*/, "")}<span class="pn">${more.length === 1 ? esc(byId[more[0]] ? byId[more[0]].name : "1 gun") : more.length + " guns"}</span>` : `<span class="rnd">?</span><span class="pn">Of the same kind</span>`)
+        : slot === "equipment" && !s.equipment ? `<span class="rnd">?</span><span class="pn">The game's own</span>`
         : itemHtml(s[slot] || 0, slot === "melee" ? "Default knife" : "None");
     });
     const wear = worn(b);
@@ -147,7 +149,7 @@
   }
 
   // ---------------------------------------------------------------- choosing
-  const PICK_NAMES = { character: "character", primary: "primary weapon", secondary: "secondary weapon", melee: "melee weapon", more: "other guns it likes", wear: "accessories" };
+  const PICK_NAMES = { character: "character", primary: "primary weapon", secondary: "secondary weapon", melee: "melee weapon", equipment: "equipment", more: "other guns it likes", wear: "accessories" };
   function renderPicker() {
     const b = one();
     $("picker").classList.toggle("hidden", !pickSlot || !b);
@@ -156,13 +158,13 @@
     const has = pickSlot === "wear" ? b.wear || [] : pickSlot === "more" ? s.more || [] : null;
     $("pickwho").textContent = `${b.name}: ${PICK_NAMES[pickSlot]}${sideText}` + (pickSlot === "more" ? ` (${has.length} of ${MORE})` : "");
     const guns = pickSlot === "primary" || pickSlot === "more";
-    let items = (catalog[guns ? "primary" : pickSlot] || []).concat(guns ? catalog.equipment.filter(i => i.main) : []).filter(i => !i.people);
+    let items = (catalog[guns ? "primary" : pickSlot] || []).concat(guns ? catalog.equipment.filter(i => i.main) : []).filter(i => !i.people && (pickSlot !== "equipment" || i.thrown));
     if (pickSlot === "character") items = items.filter(c => !c.team || c.team === team);
     const cats = pickSlot === "character" ? ["All"] : ["All", ...new Set(items.map(i => i.category))];
     if (!cats.includes(pickCat)) pickCat = "All";
     $("cats").innerHTML = cats.length > 1 ? cats.map(c => `<button type="button" class="${c === pickCat ? "active" : ""}" data-cat="${esc(c)}">${esc(c)}</button>`).join("") : "";
     const q = $("search").value.trim().toLowerCase(), keep = $("grid").scrollTop, cur = has ? null : s[pickSlot] || 0;
-    let html = `<button type="button" class="cell${(has ? !has.length : !cur) ? " on" : ""}" data-id="0"><span class="rnd">?</span><span class="cn">${pickSlot === "more" ? "Any of the same kind" : "Random"}</span></button>`;
+    let html = `<button type="button" class="cell${(has ? !has.length : !cur) ? " on" : ""}" data-id="0"><span class="rnd">?</span><span class="cn">${pickSlot === "more" ? "Any of the same kind" : pickSlot === "equipment" ? "The game's own" : "Random"}</span></button>`;
     if (!has && pickSlot !== "character")
       html += `<button type="button" class="cell${cur < 0 ? " on" : ""}" data-id="-1"><span class="none">&#10005;</span><span class="cn">${pickSlot === "melee" ? "Default knife" : "None"}</span></button>`;
     $("grid").innerHTML = html + items.filter(i => (pickCat === "All" || i.category === pickCat) && (!q || i.name.toLowerCase().includes(q)))
@@ -238,6 +240,7 @@
   });
   $("style").addEventListener("change", () => change({ style: +$("style").value }, true));
   $("changes").addEventListener("change", () => change({ changes: +$("changes").value }, true));
+  $("likes").addEventListener("change", () => change({ likes: +$("likes").value }, true));
   $("side").addEventListener("change", () => change({ side: $("side").value }, true));
   $("skill").addEventListener("change", () => { const v = +$("skill").value; change({ skill: v, ownSkill: v === -2 }, true); });
   $("split").addEventListener("change", () => change({ split: $("split").checked }, true));

@@ -50,6 +50,8 @@
           <label class="wish"><span>Way of playing</span><select id="style" class="select">
             <option value="0">Its own</option><option value="1">Rusher: always forward</option><option value="2">Anchor: holds its place</option>
             <option value="3">Lurker: alone, by the side</option><option value="4">Support: with the team</option><option value="5">Balanced</option></select></label>
+          <label class="wish"><span>Fights with</span><select id="likes" class="select">
+            <option value="0">Its main gun</option><option value="1">Pistols: no primary</option><option value="2">Its melee weapon: no guns</option></select></label>
           <label class="wish"><span>Changes its gun</span><select id="changes" class="select">
             <option value="0">Never</option><option value="1">Now and then</option><option value="2">When it goes badly</option><option value="3">Every life</option></select></label>
           <label class="wish"><span>Side</span><select id="side" class="select">
@@ -66,11 +68,12 @@
           <span class="toggle" id="which"><button type="button" data-team="2">CT</button><button type="button" data-team="1">T</button></span>
           <label class="check"><input id="split" type="checkbox"> Different weapons on each side</label>
         </div>
-        <div class="loadout five">
+        <div class="loadout six">
           <button class="slot-pick" type="button" data-slot="character"><span class="label">Character</span><span class="pick"></span></button>
           <button class="slot-pick" type="button" data-slot="primary"><span class="label">Primary</span><span class="pick"></span></button>
           <button class="slot-pick" type="button" data-slot="secondary"><span class="label">Secondary</span><span class="pick"></span></button>
           <button class="slot-pick" type="button" data-slot="melee"><span class="label">Melee</span><span class="pick"></span></button>
+          <button class="slot-pick" type="button" data-slot="equipment" title="A grenade of its own, that it throws when it can"><span class="label">Equipment</span><span class="pick"></span></button>
           <button class="slot-pick" type="button" data-slot="more" title="When it changes its gun it takes one of these (up to 6); without any, one of the same kind"><span class="label">Other guns it likes</span><span class="pick"></span></button>
         </div>
       </div>
@@ -90,8 +93,8 @@
 
   <section id="none" class="empty hidden">
     <h2>AI players that are yours</h2>
-    <p>Give one a name and it stays: its look for each side, its weapons, its way of playing. It starts as a beginner and gets better at what it does, each up to where its talent goes: nobody is the best at everything.</p>
-    <p>You can also keep one of a room's AI players: choose it there and press &ldquo;Keep as mine&rdquo;.</p>
+    <p>Give one a name and it stays: its look for each side, its weapons, its way of playing. It starts as a beginner (each ability somewhere from 0 to 15) and gets better at what it does, each up to where its talent goes: nobody is the best at everything. It learns more from a defeat than from a victory, and most from a crushing one.</p>
+    <p>You can also keep one of a room's AI players: choose it there and press &ldquo;Keep as mine&rdquo;: it begins its career then, however good it played there.</p>
   </section>
 </main>
 

@@ -18,6 +18,8 @@ import export_shop_assets as shop
 
 BOTASSIST = os.path.join(shop.MOD, "tools", "botassist")
 OUT = os.path.join(shop.MOD, "web", "bots", "catalog.json")
+# the Equipment an AI player can carry as its own: what is thrown (mines, turrets and drones need a person)
+THROWN = {26, 30, 31, 174, 212, 214, 215, 247, 251, 313, 394, 720, 845, 8114, 8126, 8136, 8148, 8333, 8886, 9187, 9561, 9562, 9563, 9564, 9565}
 CATEGORY_NAMES = {1: "Pistol", 2: "Shotgun", 3: "SMG", 4: "Rifle", 5: "Machine gun", 11: "Melee", 7: "Character", 6: "Equipment"}
 # category 6 too, but gear everybody has and things only a mode gives
 NOT_WEAPONS = {"nightvision", "kevlar", "kevlar_helmet", "defuser", "vxlgrenade",
@@ -152,6 +154,8 @@ def main():
             row["people"] = True
         if e.get("main"):
             row["main"] = True
+        if item_id in THROWN:
+            row["thrown"] = True
         first[e["slot"], res, name] = row
         catalog[e["slot"]].append(row)
     for item_id, e in twins:

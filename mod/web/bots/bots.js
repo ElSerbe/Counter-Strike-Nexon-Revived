@@ -219,6 +219,7 @@
 
   // what a loadout slot holds: a chosen item, "Random" (from the bot's filter) or "None"
   function slotHtml(b, slot, small) {
+    if (slot === "equipment" && !b.equipment) return `${small ? "" : `<span class="rnd">?</span>`}<span class="pn">The game's own</span>`;
     if (slot === "wear") return `<span class="pn">${worn(b).length || "Random"}</span>`;
     const id = b[slot];
     const filter = presets.find(p => p.id === b.preset);
@@ -265,7 +266,7 @@
       t.classList.toggle("active", t.dataset.slot === pickSlot);
       t.querySelector(".pt").innerHTML = slotHtml(b, t.dataset.slot, true);
     });
-    let items = (catalog[pickSlot] || []).concat(pickSlot === "primary" ? catalog.equipment.filter(i => i.main) : []).filter(i => !i.people); // (what only people get is for the room's weapon filters)
+    let items = (catalog[pickSlot] || []).concat(pickSlot === "primary" ? catalog.equipment.filter(i => i.main) : []).filter(i => !i.people && (pickSlot !== "equipment" || i.thrown)); // (what only people get is for the room's weapon filters)
     if (pickSlot === "character" && !isCoop())
       items = items.filter(c => !c.team || c.team === b.team);
     const cats = ["All", ...new Set(items.map(i => i.category))];
@@ -279,7 +280,7 @@
     const filter = presets.find(p => p.id === b.preset);
     const randomText = filterNoGun(filter, pickSlot) ? `Filter &ldquo;${esc(filter.name)}&rdquo;: none`
       : filterApplies(filter, pickSlot, b) ? `Random from &ldquo;${esc(filter.name)}&rdquo;` : "Random";
-    let head = `<button type="button" class="cell${(wears ? !wears.length : !cur) ? " on" : ""}" data-id="0"><span class="rnd">?</span><span class="cn">${wears ? "Random" : randomText}</span></button>`;
+    let head = `<button type="button" class="cell${(wears ? !wears.length : !cur) ? " on" : ""}" data-id="0"><span class="rnd">?</span><span class="cn">${wears ? "Random" : pickSlot === "equipment" ? "The game's own" : randomText}</span></button>`;
     if (pickSlot !== "character" && !wears)
       head += `<button type="button" class="cell${cur < 0 ? " on" : ""}" data-id="-1" title="${pickSlot === "melee" ? "Only the default knife" : "No weapon in this slot"}"><span class="none">&#10005;</span><span class="cn">${pickSlot === "melee" ? "Default knife" : "None"}</span></button>`;
     $("grid").innerHTML = head + shown.map(i => cellHtml(i, (wears ? wears.includes(i.id) : i.id === cur) ? " on" : "")).join("");

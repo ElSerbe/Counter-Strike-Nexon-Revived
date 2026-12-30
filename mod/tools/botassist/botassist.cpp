@@ -3234,6 +3234,7 @@ struct MatchBot
 {
     std::string name;
     int team = 2, primary = 0, secondary = 0, melee = 0, character = 0, skill = -1;
+    int equipment = 0, likes = 0; // bot_equipment.inl
     std::vector<int> allowPrimary, allowSecondary, allowMelee; // weapon filter: random weapons come from these
     std::vector<int> allowCharacter; // the filter's characters (both teams): a random character comes from them
     std::vector<int> wear; // its accessories (items), none: the game's own at random (bot_costumes.inl)
@@ -3244,7 +3245,7 @@ struct MatchBot
     // ai_friends.inl: its things of each side (0 T, 1 CT), and, for one of the host's own, its abilities and wishes
     struct Side
     {
-        int primary = 0, secondary = 0, melee = 0, character = 0;
+        int primary = 0, secondary = 0, melee = 0, character = 0, equipment = 0;
     } side[2];
     bool sides = false, own = false, thinks = true, wasAlive = false;
     int loadedSide = 0, style = 0, changes = 0, overall = 50, stat[6] = {}, lives = 0, badLives = 0, kills = 0, deaths = 0;
@@ -3253,6 +3254,8 @@ struct MatchBot
 };
 static std::vector<MatchBot> g_matchBots;
 static void AfRead(MatchBot& m, const std::string& obj); // ai_friends.inl
+static void BeTastes(MatchBot& m, int share, int mode); // bot_equipment.inl
+static int BeGrenade(MatchBot* m);
 static void AfTakeSide(MatchBot& m, int team);
 static void AfNewLife(void* bot, MatchBot* m);
 static bool AfThinks(void* bot);
@@ -3479,6 +3482,8 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
         m.melee = JsonInt(obj, "melee", 0);
         m.character = JsonInt(obj, "character", 0);
         m.skill = JsonInt(obj, "skill", -1);
+        m.equipment = JsonInt(obj, "equipment", 0);
+        m.likes = JsonInt(obj, "likes", 0);
         m.allowPrimary = JsonInts(obj, "allowPrimary");
         EqMerge(m.allowPrimary, JsonInts(obj, "allowEquipment"));
         m.allowSecondary = JsonInts(obj, "allowSecondary");
@@ -3498,6 +3503,7 @@ static DWORD WINAPI FetchMatchBots(LPVOID)
         none(m.primary, m.allowPrimary);
         none(m.secondary, m.allowSecondary);
         none(m.melee, m.allowMelee); // (melee None: only the default knife)
+        BeTastes(m, JsonInt(json, "botTastes", 0), JsonInt(json, "mode", -1));
         bots.push_back(m);
         i = b + 1;
     }
@@ -4642,7 +4648,7 @@ static void UpdateBuying(void* bot, BotState& st)
     bool scenario = CoopMode();
     // room AI players buy their own loadout in every mode: chosen weapons, else random ones from their filter, else
     // (BuyAnyWeapon) any weapon of the game, not only Counter-Strike's
-    bool chosen = rb && (rb->primary != 0 || rb->secondary != 0 || rb->melee != 0 || !rb->allowPrimary.empty() ||
+    bool chosen = rb && (rb->primary != 0 || rb->secondary != 0 || rb->melee != 0 || rb->equipment > 0 || !rb->allowPrimary.empty() ||
                          !rb->allowSecondary.empty() || !rb->allowMelee.empty() ||
                          (cfg.buyAnyWeapon && !cfg.primaries.empty()));
     // A gun the room chose is bought only when botassist_weapons.txt lists it: the guns kept away from bots there
@@ -4856,7 +4862,7 @@ static void UpdateBuying(void* bot, BotState& st)
                 st.nextLoadoutCheck = 0;
             if (!buyPrimary)
                 st.checkBuyAt = 0;
-            if (refused && !buyPrimary && !buySecondary && st.loadoutMelee <= 0)
+            if (refused && !buyPrimary && !buySecondary && st.loadoutMelee <= 0 && !BeGrenade(rb))
             {
                 if (pl)
                     pl[0x18b4] = wasInternal;
@@ -4870,6 +4876,8 @@ static void UpdateBuying(void* bot, BotState& st)
                 BuyAs(bot, st.loadoutSecondary);
             if (st.loadoutMelee > 0)
                 BuyAs(bot, st.loadoutMelee);
+            if (int thrown = BeGrenade(rb))
+                BuyAs(bot, thrown);
             FakeCommand(bot, "primammo"); // full ammo for what it bought
             FakeCommand(bot, "primammo");
             FakeCommand(bot, "secammo");
@@ -4935,10 +4943,12 @@ static void UpdateBuying(void* bot, BotState& st)
             BuyAs(bot, roomSecondary);
         if (roomMelee > 0)
             BuyAs(bot, roomMelee);
+        if (int thrown = BeGrenade(rb))
+            BuyAs(bot, thrown);
         if (!EcoActive(bot) && !ScSaving(bot))
         {
             FakeCommand(bot, "item_28"); // kevlar + helmet (classic economy: EcoEnd, if the money pays it)
-            if (ScMoney(bot))
+            if (ScMoney(bot) && !(rb && rb->equipment))
                 FakeCommand(bot, "hegren");
         }
         FakeCommand(bot, "primammo");
@@ -6932,6 +6942,7 @@ static bool HwGameThread();
 #include "knife_fixes.inl"
 #include "war_fan.inl" // War Fan Mountainscape: the War Fan's attacks (#183)
 #include "gpu_memory.inl" // how much the game has on the graphics card
+#include "weapon_json_guard.inl" // a weapons/*.json with no "ingameID" closed the game at start (#416)
 #include "vfx_guard.inl"  // whether the map is drawn with the game's VFX, for the crashes inside a graphics driver
 #include "crash_watch.inl"
 #include "gun_fixes.inl"
@@ -9864,6 +9875,7 @@ static void HoldFire(void* bot, BotState& st, const float* aim, unsigned short& 
 #include "pvp_mixed.inl" // bomb defusal and hostage rescue: the game's AI moves, botassist aims and fires (perception, memory)
 #include "other_aim.inl" // the modes made with plugins: at the head, ahead of who runs, or only when it's sure
 #include "knife_fight.inl" // modes 0-7: at the enemy with the knife in a Knife match or with no gun left
+#include "bot_equipment.inl" // the AI players' own grenade, thrown; pistols or a knife for the ones who like them
 #include "bot_emotes.inl" // the bots do an emotion now and then (a round won, a quiet moment)
 #include "play_record.inl" // the player's play to a file when he agreed (launcher option), to teach the bots
 #include "play_weapons.inl" // ...the weapons of the player, the bots and the monsters and their damage, for the balance
@@ -10261,6 +10273,12 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                         st.driven = true;
                     }
                 }
+                if (!scenario && BeStep(fakeclient, st, aim, fwd, side, buttons, false)) // bot_equipment.inl: a grenade
+                {
+                    st.driven = true;
+                    st.pvpControl = true; // (HoldFire keeps off the trigger)
+                    PvpApplyView(v, aim);
+                }
                 // zombie bots throw their zombie bombs (modes/zombie_skills.inl), over the modes' driving
                 if (!scenario && !ZombieRouteStep(fakeclient, st, aim[1], fwd, side, buttons) && // modes/zombie_route.inl: up the ladder to a human
                     !ZombiePileStep(fakeclient, st, v, aim, fwd, side, buttons) && ZombieBombMode(GameMode()))
@@ -10310,6 +10328,11 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     ang[0] = aim[0] / -3.0f;
                     ang[1] = aim[1];
                     ang[2] = 0;
+                }
+                if (monsters && scenario && BeStep(fakeclient, st, aim, fwd, side, buttons, true)) // bot_equipment.inl: a grenade
+                {
+                    st.driven = true;
+                    PvpApplyView(v, aim);
                 }
                 if (monsters && AotDriveBot(fakeclient, st, aim, fwd, side, buttons))
                 {
@@ -11808,6 +11831,7 @@ static DWORD WINAPI Watcher(LPVOID)
     DWORD uiSince = 0;
     bool displayDone = false;
     InstallGameCrashWatch(); // crash_watch.inl: the game's crashes and hangs, for problem reports
+    InstallWeaponJsonGuard(); // weapon_json_guard.inl
     InstallVfxGuard();       // vfx_guard.inl
     InstallVfxErrors();
     for (;;)

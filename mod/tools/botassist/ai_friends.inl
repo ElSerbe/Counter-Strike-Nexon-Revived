@@ -29,7 +29,8 @@ static void AfRead(MatchBot& m, const std::string& obj)
     {
         std::string n = names[s];
         m.side[s] = { JsonInt(obj, ("primary" + n).c_str(), 0), JsonInt(obj, ("secondary" + n).c_str(), 0),
-                      JsonInt(obj, ("melee" + n).c_str(), 0), JsonInt(obj, ("character" + n).c_str(), 0) };
+                      JsonInt(obj, ("melee" + n).c_str(), 0), JsonInt(obj, ("character" + n).c_str(), 0),
+                      JsonInt(obj, ("equipment" + n).c_str(), 0) };
         m.more[s] = JsonInts(obj, ("more" + n).c_str());
     }
     m.own = JsonInt(obj, "own", 0) != 0;
@@ -68,6 +69,7 @@ static void AfTakeSide(MatchBot& m, int team)
     m.secondary = s.secondary || m.secondary >= 0 ? s.secondary : m.secondary;
     m.melee = s.melee || m.melee >= 0 ? s.melee : m.melee;
     m.character = s.character;
+    m.equipment = s.equipment;
     static int reports = 0;
     if (reports++ < 60)
         Log("'%s' is a %s now: its things of that side (%d, %d, %d, character %d)", m.name.c_str(), team == 1 ? "T" : "CT", m.primary,
