@@ -74,7 +74,7 @@ namespace CsnzLauncher
         public static readonly (string Key, string Name)[] Game =
         {
             ("health", "Health"), ("armor", "Armor"), ("ammo", "Ammo and weapons"), ("money", "Money"), ("clock", "Clock"), ("score", "Score"),
-            ("plates", "Face and plates"), ("radar", "Radar"), ("kills", "Kill list"), ("icons", "Buy icons"), ("flashlight", "Flashlight"),
+            ("plates", "Face and plates"), ("radar", "Radar"), ("kills", "Kill list"), ("icons", "Buy icons"), ("flashlight", "Flashlight"), ("speed", "Speed"),
         };
 
         public static string Folder(string game) => Path.Combine(game, "Bin", "botassist_huds");
@@ -191,6 +191,7 @@ namespace CsnzLauncher
                     case "deaths": v = 5; return true;
                     case "score_t": v = 3; return true;
                     case "score_ct": v = 5; return true;
+                    case "speed": v = 250; return true;
                     case "fps": v = 100; return true;
                 }
                 v = 0;
@@ -405,7 +406,7 @@ namespace CsnzLauncher
         static readonly (string Name, string Key)[] Values =
         {
             ("Health", "health"), ("Armor", "armor"), ("Rounds in the magazine", "clip"), ("Rounds left", "ammo"), ("Money", "money"), ("Time left", "time"), ("Weapon", "weapon"),
-            ("Kills", "kills"), ("Deaths", "deaths"), ("Terrorists' score", "score_t"), ("Counter-Terrorists' score", "score_ct"), ("Frames per second", "fps"),
+            ("Kills", "kills"), ("Deaths", "deaths"), ("Terrorists' score", "score_t"), ("Counter-Terrorists' score", "score_ct"), ("Speed", "speed"), ("Frames per second", "fps"),
         };
         static readonly (string Name, string At)[] Places =
         {
@@ -498,7 +499,7 @@ namespace CsnzLauncher
                 Controls.Add(t);
             }
             Controls.Add(side);
-            Button("New", new Rectangle(16, 656, 110, 34), () => Take(new HudFile { Name = Lang.T("My HUD"), Hide = { "health", "armor", "ammo", "plates" } }, true));
+            Button("New", new Rectangle(16, 656, 110, 34), () => Take(new HudFile { Name = Lang.T("My HUD"), Hide = { "health", "armor", "ammo", "plates", "speed" } }, true));
             Button("Save", new Rectangle(132, 656, 110, 34), () => Save(false), true);
             Button("Save as...", new Rectangle(248, 656, 112, 34), () => Save(true));
             Button("Make a mod of it...", new Rectangle(376, 656, 190, 34), MakeMod);

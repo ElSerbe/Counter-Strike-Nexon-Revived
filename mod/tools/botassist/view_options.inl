@@ -241,8 +241,10 @@ static void VcCameraTurned(const float* ref, const float* by)
     VcAhead(ref);
 }
 
+static float g_vcSpeed = 0; // over the ground, for the HUDs (hud_custom.inl)
 static void VcTurnCamera(float* ref)
 {
+    g_vcSpeed = sqrtf(ref[22] * ref[22] + ref[23] * ref[23]); // (simvel)
     g_vcAimAt = 0;
     float keep = 1 - Vc().kick;
     int* n = (int*)ref; // ref_params_t: vieworg 0, viewangles 3, health 35, maxclients 43, viewentity 44

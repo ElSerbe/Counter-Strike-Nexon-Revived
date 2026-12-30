@@ -725,7 +725,7 @@ A HUD is a file in the mod's `huds` folder (`huds/<name>.json`): the health, the
 ```json
 {
   "name": "My HUD",
-  "hide": ["health", "armor", "ammo", "plates"],
+  "hide": ["health", "armor", "ammo", "plates", "speed"],
   "elements": [
     { "type": "box", "at": "bottom left", "x": 28, "y": 24, "w": 430, "h": 84, "color": "#0b0f14a8", "slant": 18 },
     { "type": "text", "text": "{health}", "at": "bottom left", "x": 58, "y": 40, "size": 54, "bold": true, "low": "health < 26", "lowColor": "#ff4038", "blink": true },
@@ -735,7 +735,7 @@ A HUD is a file in the mod's `huds` folder (`huds/<name>.json`): the health, the
 }
 ```
 
-`hide`, of the game's: `health`, `armor`, `ammo` (with the weapons at the side; the crosshair stays), `money`, `clock`, `score`, `plates` (the character's face and what's under the numbers), `radar`, `kills` (the list of who kills whom), `icons` (the shopping cart and the like), `flashlight`.
+`hide`, of the game's: `health`, `armor`, `ammo` (with the weapons at the side; the crosshair stays), `money`, `clock`, `score`, `plates` (the character's face and what's under the numbers), `radar`, `kills` (the list of who kills whom), `icons` (the shopping cart and the like), `flashlight` (and the night vision's goggles), `speed` (how fast you run, next to the health).
 
 Measures are for a screen 1080 high, and grow or shrink with the player's. The later elements go over the earlier ones.
 
@@ -751,7 +751,7 @@ Measures are for a screen 1080 high, and grow or shrink with the player's. The l
 | `value`, `most`, `fill`, `parts`, `back`, `slant` | Of a bar: what it shows, what fills it (by itself, for health, armor and the magazine), to which side (`right`, `left`, `up`, `down`), in how many pieces, the color behind and how much it leans |
 | `file` | Of a picture: a `.tga` of the mod's `gfx` folder, without its ending. The launcher makes it from a `.png` |
 
-What can be shown, in a text between `{ }` or as a `value`: `health`, `armor`, `clip` (the rounds in the magazine), `ammo` (the rest), `money`, `time`, `kills`, `deaths`, `score_t`, `score_ct`, `fps`, and `weapon` in texts. With a knife in hand there's no `clip` nor `ammo`, and what shows them isn't drawn.
+What can be shown, in a text between `{ }` or as a `value`: `health`, `armor`, `clip` (the rounds in the magazine), `ammo` (the rest), `money`, `time`, `kills`, `deaths`, `score_t`, `score_ct`, `speed`, `fps`, and `weapon` in texts. With a knife in hand there's no `clip` nor `ammo`, and what shows them isn't drawn.
 
 In the game's console, `cl_hud_custom 0` and `1` take the HUD away and bring it back (`bind h "cl_hud_custom toggle"`).
 

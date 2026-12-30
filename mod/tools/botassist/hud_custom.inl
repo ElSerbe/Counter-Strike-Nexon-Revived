@@ -1,7 +1,7 @@
 // ---------------------------------------------------------------- a HUD of the player's own
 // Bin\botassist_hud.json, written by the launcher's HUD window (launcher/HudEditor.cs) from one of its own, the player's or a
 // mod's: which of the game's parts aren't drawn, and what is instead. Read again when it changes, also in the middle of a match.
-//     { "on": true, "name": "...", "hide": [ "health", "armor", "ammo", "money", "clock", "kills", "plates", "score", "flashlight", "icons", "radar" ],
+//     { "on": true, "name": "...", "hide": [ "health", "armor", "ammo", "money", "clock", "kills", "plates", "score", "flashlight", "icons", "radar", "speed" ],
 //       "elements": [
 //         { "type": "text", "text": "{health}", "at": "bottom left", "x": 40, "y": 30, "size": 48, "color": "#ffffff" },
 //         { "type": "bar", "value": "health", "most": "maxhealth", "at": "bottom left", "x": 40, "y": 20, "w": 240, "h": 8 },
@@ -12,7 +12,8 @@
 // The game's parts keep running (the clock counts, the messages arrive) but with the colours' writing turned off while they draw:
 // each part is an object in client.dll's gHUD whose fourth virtual function draws it. The crosshair is drawn by the ammunition's,
 // and is let through (HookedVcDraw, view_options.inl); so is the radar, which is drawn by the health's. "plates": what is under the
-// numbers, with the character's face.
+// numbers, with the character's face. "speed" is a panel of its own, painted apart from all of them, and isn't painted. The night
+// vision's goggles go with the flashlight, but not what's seen through them: it's asked to draw as with the HUD hidden.
 typedef int(__fastcall* HcDrawFn)(void* self, void* edx, float time);
 struct HcPart
 {
@@ -27,8 +28,9 @@ static HcPart g_hcParts[] = {
     { "clock", 0x03b48c6c, 0x030f7a38, 0x028205a0 },  { "kills", 0x03b48838, 0x03161af8, 0x02a2dcd0 },
     { "plates", 0x03b49294, 0x031631c0, 0x02a9fb40 }, { "score", 0x03b49c60, 0x031658a0, 0x02a75770 },
     { "flashlight", 0x03b484b8, 0x031632e0, 0x02a3ae60 }, { "icons", 0x03b489b0, 0x03163250, 0x02ac6fd0 },
+    { "flashlight", 0x03b48d1c, 0x03163280, 0x02aa7000 }, // HC_NIGHT
 };
-static const int HC_PARTS = sizeof(g_hcParts) / sizeof(g_hcParts[0]);
+static const int HC_PARTS = sizeof(g_hcParts) / sizeof(g_hcParts[0]), HC_NIGHT = HC_PARTS - 1;
 static const DWORD HC_HEALTH = 0x03b46648, HC_ARMOR = 0x03b4848c, HC_MONEY = 0x03b48c44, HC_WEAPON = 0x03b465a4, HC_AMMO = 0x03a7eb94, HC_CLOCK = 0x03b48c88,
                    HC_HIDE = 0x03a83dec, HC_SCORES = 0x03de9230, HC_TEAMS = 0x03e42954, HC_LOCAL = 0x03b45a88, HC_TIME = 0x03a83dbc;
 
@@ -65,7 +67,9 @@ typedef int(__fastcall* HcRadarFn)(void* self, void* edx, float time);
 typedef int(__fastcall* HcRadarTooFn)(void* self, void* edx);
 static HcRadarFn g_hcRadar;
 static HcRadarTooFn g_hcRadarToo; // the other radar
-static bool g_hcNoRadar = false;
+static bool g_hcNoRadar = false, g_hcNoSpeed = false;
+typedef void(__fastcall* HcPaintFn)(void* self, void* edx, int repaint, int allow);
+static HcPaintFn g_hcSpeed; // PlayerNumberInfoPanel's PaintTraverse
 
 // what the crosshair draws in the middle of the ammunition's part is seen
 static void HcLetThrough(bool on)
@@ -74,17 +78,42 @@ static void HcLetThrough(bool on)
         g_hcMask(on, on, on, on);
 }
 
+// the surface keeps the last text until something else is drawn, by then maybe with other measures: "$16000" came out 14 lines higher
+static void HcFlush()
+{
+    void* surf = ((ClGetSurfaceFn)(CL_SURFACE + g_aotHud.delta))();
+    if (surf)
+        Vcall(surf, 0x118);
+}
+
+static void __fastcall HookedHcSpeed(void* self, void* edx, int repaint, int allow)
+{
+    if (!(g_hcNoSpeed && g_hcHud.on))
+        g_hcSpeed(self, edx, repaint, allow);
+}
+
 template <int I> static int __fastcall HookedHcPart(void* self, void* edx, float time)
 {
     HcPart& p = g_hcParts[I];
     if (!p.hidden || !g_hcMask || !g_hcHud.on)
         return p.original(self, edx, time);
     int r = 0;
+    if (I == HC_NIGHT)
+    {
+        DWORD& hide = VcC<DWORD>(HC_HIDE);
+        DWORD was = hide;
+        hide |= 4;
+        __try { r = p.original(self, edx, time); }
+        __finally { hide = was; }
+        return r;
+    }
+    HcFlush(); // (what was written before is seen, and what this one writes isn't)
     g_hcMuted++;
     g_hcMask(0, 0, 0, 0);
     __try { r = p.original(self, edx, time); }
     __finally
     {
+        HcFlush();
         g_hcMuted--;
         g_hcMask(1, 1, 1, 1);
     }
@@ -120,7 +149,7 @@ static void HcInstall()
     HMODULE gl = GetModuleHandleA("opengl32.dll");
     g_hcMask = gl ? (HcMaskFn)GetProcAddress(gl, "glColorMask") : nullptr;
     void* hooks[HC_PARTS] = { (void*)HookedHcPart<0>, (void*)HookedHcPart<1>, (void*)HookedHcPart<2>, (void*)HookedHcPart<3>, (void*)HookedHcPart<4>, (void*)HookedHcPart<5>,
-                              (void*)HookedHcPart<6>, (void*)HookedHcPart<7>, (void*)HookedHcPart<8>, (void*)HookedHcPart<9> };
+                              (void*)HookedHcPart<6>, (void*)HookedHcPart<7>, (void*)HookedHcPart<8>, (void*)HookedHcPart<9>, (void*)HookedHcPart<10> };
     int found = 0;
     for (int i = 0; i < HC_PARTS; i++)
     {
@@ -135,6 +164,14 @@ static void HcInstall()
         *slot = hooks[i];
         VirtualProtect(slot, 4, was, &was);
         found++;
+    }
+    DWORD* paint = (DWORD*)(0x0316c814 + g_vcClient); // slot 3 of its table
+    DWORD was;
+    if (Readable(paint, 4) && *paint == 0x02c82f00 + g_vcClient && VirtualProtect(paint, 4, PAGE_READWRITE, &was))
+    {
+        g_hcSpeed = (HcPaintFn)*paint;
+        *paint = (DWORD)HookedHcSpeed;
+        VirtualProtect(paint, 4, was, &was);
     }
     static const unsigned char radar[] = { 0x55, 0x8b, 0xec, 0x6a, 0xff, 0x68 }, other[] = { 0x55, 0x8b, 0xec, 0x83, 0xec, 0x18 };
     bool seen = VcHook(0x02a443b0 + g_vcClient, radar, 6, 10, (void*)HookedHcRadar, (void**)&g_hcRadar) &&
@@ -185,10 +222,10 @@ static bool HcRead(const std::string& json, HcHud& hud)
         return false;
     hud.on = CsFlag(root, "on", true);
     hud.name = root.str("name");
-    g_hcNoRadar = false;
+    g_hcNoRadar = g_hcNoSpeed = false;
     if (const Jv* h = root.get("hide"))
         for (auto& s : CwStrings(h))
-            g_hcNoRadar |= !_stricmp(s.c_str(), "radar");
+            g_hcNoRadar |= !_stricmp(s.c_str(), "radar"), g_hcNoSpeed |= !_stricmp(s.c_str(), "speed");
     for (auto& part : g_hcParts)
     {
         part.hidden = false;
@@ -326,6 +363,7 @@ static bool HcValue(const std::string& name, float& v)
             return false;
         v = (float)*(int*)(panel + 0x38 + (name == "score_t" ? 1 : 2) * 0x2c);
     }
+    else if (name == "speed") v = g_vcSpeed;
     else if (name == "fps")
     {
         static double at = 0;
@@ -556,6 +594,7 @@ static void HcDrawAll()
     float pulse = 0.55f + 0.45f * sinf(GetTickCount() % 800 / 800.0f * 6.2832f);
     for (auto& q : g_hcHud.elements)
         HcElementDraw(surf, q, H / 1080.0f, W, H, pulse);
+    HcFlush();
 }
 
 static DWORD g_hcFault = 0;

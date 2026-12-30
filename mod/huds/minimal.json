@@ -1,7 +1,7 @@
 {
   "name": "Minimal",
   "about": "Two thin bars close to the crosshair and small numbers",
-  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight"],
+  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight", "speed"],
   "elements": [
     {"type": "bar", "value": "health", "at": "bottom", "x": -130, "y": 60, "w": 240, "h": 6, "color": "#ffffffd0", "back": "#00000080", "fill": "left", "low": "health < 26", "lowColor": "#ff4038", "blink": true},
     {"type": "bar", "value": "clip", "at": "bottom", "x": 130, "y": 60, "w": 240, "h": 6, "color": "#ffc24ad0", "back": "#00000080", "low": "clip < 6", "lowColor": "#ff4038"},

@@ -1,7 +1,7 @@
 {
   "name": "Modern",
   "about": "Dark plates, wide bars, everything at the bottom",
-  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight"],
+  "hide": ["health", "armor", "ammo", "money", "plates", "flashlight", "speed"],
   "elements": [
     {"type": "box", "at": "bottom left", "x": 28, "y": 24, "w": 430, "h": 84, "color": "#0b0f14a8", "slant": 18},
     {"type": "text", "text": "{health}", "at": "bottom left", "x": 58, "y": 40, "size": 54, "color": "#ffffff", "bold": true, "w": 96, "align": "right", "low": "health < 26", "lowColor": "#ff4038", "blink": true},
@@ -12,6 +12,6 @@
     {"type": "text", "text": "{clip}", "at": "bottom right", "x": 150, "y": 40, "size": 54, "color": "#ffffff", "bold": true, "w": 140, "align": "right", "low": "clip < 6", "lowColor": "#ff4038"},
     {"type": "text", "text": "/ {ammo}", "at": "bottom right", "x": 56, "y": 44, "size": 30, "color": "#a9b6c2", "w": 86, "align": "left"},
     {"type": "text", "text": "{weapon}", "at": "bottom right", "x": 290, "y": 48, "size": 24, "color": "#d7dee6", "w": 140, "align": "left"},
-    {"type": "text", "text": "${money}", "at": "bottom left", "x": 44, "y": 120, "size": 28, "color": "#8fe388", "bold": true}
+    {"type": "text", "text": "${money}", "at": "bottom left", "x": 230, "y": 118, "size": 28, "color": "#8fe388", "bold": true}
   ]
 }
