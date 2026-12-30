@@ -168,8 +168,31 @@ static void FixUnionBuyWindow(HMODULE client)
 // byte grid [mgr +0x10fc + mode * 27 + class], -1 = none; rows at mgr +0x176c, 0x3c bytes: mode, class, health,
 // armour...). Its 24 rows are built into hw.dll (0x025abda0) for modes 11 and 13, classes 0..11 only, so classes 14..17
 // had none and the spawn used a null row. Every class without a row now uses the normal zombie's (class 0: 2000 / 200).
+// And a bot draws one of the twelve its mode was made with, up to the Sting Finger: 14 to 17 came years later (#414). The draw is
+// rand() % 28, with 12, 13 and 18 to 27 as "stays human" (12 of 28); now it's rand() % 21, from 12 up human (9 of 21, the same share).
+static void UnionClassDraw()
+{
+    static bool done = false;
+    if (done)
+        return;
+    done = true;
+    unsigned char* at = (unsigned char*)(0x114d2c63 + g_mpDelta); // mov ecx, 1ch; idiv ecx; cmp edx, 1bh; je human
+    static const unsigned char was[12] = { 0xb9, 0x1c, 0, 0, 0, 0xf7, 0xf9, 0x83, 0xfa, 0x1b, 0x0f, 0x84 };
+    DWORD old;
+    if (!Readable(at, 12) || memcmp(at, was, 12) || !VirtualProtect(at, 12, PAGE_EXECUTE_READWRITE, &old))
+    {
+        Log("Zombie Union: the bots' draw of a class isn't the expected code: not changed");
+        return;
+    }
+    at[1] = 21, at[9] = 12, at[11] = 0x83; // (jae)
+    VirtualProtect(at, 12, old, &old);
+    FlushInstructionCache(GetCurrentProcess(), at, 12);
+    Log("Zombie Union: bots play the twelve zombies this mode was made with");
+}
+
 static void FixUnionZombieRows()
 {
+    UnionClassDraw();
     static bool done = false;
     if (done || !g_hwLo)
         return;
@@ -750,6 +773,8 @@ static void UnionWatch()
 //   supplybox model; two bots a box at most; one it can't reach in time is left for a minute);
 // - with an enemy in sight it presses the skill keys: a zombie's class skills are modes/zombie_skills.inl's (now on in
 //   Union), the other slots and a human's every few seconds (the game refuses what isn't there or still cooling down).
+// - what came out of a box and isn't used by itself waits in the player's hand (+0x2f26, -1 none) for the use key (0x114be9b0 looks
+//   for a new press of it, 0x114e4570 uses it): bots never pressed it (#414). They do with an enemy in sight, or after some seconds.
 // What the boxes are (class and model) and the keys people press are logged once per map, to check the guesses.
 static const float UNION_FIGHT_SEEN = 900.0f, UNION_BOX_RANGE = 1600.0f, UNION_BOX_SPEED = 180.0f;
 struct UnionBot
@@ -758,6 +783,7 @@ struct UnionBot
     float pickAt = 0, until = 0, lastAlive = 0, keyAt = 0, threatAt = 0;
     bool threat = false;
     float slotAt[4] = { 0, 0, 0, 0 };
+    float itemAt = 0, useAt = 0, letGoAt = 0; // the item in hand since then; the use key goes down, and up again
     float boxMoveAt = -1; // the frame the way to a box moved it
     float nearAt = 0;     // the next look for a zombie close by
     void* nearZombie = nullptr;
@@ -834,7 +860,38 @@ static void UnionCensus()
 }
 
 // the skill keys in a fight: a human's 4, a zombie's last 2 (its first 2 are ZombieBotSkills')
-static void UnionBotKeys(void* bot)
+static void UnionBotItem(void* bot, unsigned char* p, UnionBot& u, unsigned short& buttons)
+{
+    static const int UN_ITEM = 0x2f26;
+    static const unsigned short UN_USE = 32;
+    float now = Now();
+    int item = (signed char)p[UN_ITEM];
+    if (item < 0)
+    {
+        u.itemAt = 0;
+        return;
+    }
+    if (u.itemAt <= 0 || now < u.itemAt)
+        u.itemAt = now, u.useAt = now + 0.6f + Rnd(), u.letGoAt = 0;
+    if (u.letGoAt > 0 && now < u.letGoAt)
+    {
+        buttons |= UN_USE;
+        return;
+    }
+    buttons &= ~UN_USE; // (it has to be a new press)
+    if (now < u.useAt)
+        return;
+    u.useAt = now + 0.5f;
+    if (now - u.itemAt < 12.0f && !UnionThreat(bot, Origin(bot), Eye(bot), 1000.0f))
+        return;
+    u.letGoAt = now + 0.2f;
+    buttons |= UN_USE;
+    static int reports = 0;
+    if (reports++ < 30)
+        Log("Zombie Union: bot '%s' uses item %d, %.1f s after it took it", String(F<int>(Vars(bot), EV_NETNAME)), item, now - u.itemAt);
+}
+
+static void UnionBotKeys(void* bot, unsigned short& buttons)
 {
     if (!UnionMode(GameMode()) || !Alive(bot))
         return;
@@ -843,6 +900,7 @@ static void UnionBotKeys(void* bot)
         return;
     UnionBot& u = g_unionBots[bot];
     float now = Now();
+    UnionBotItem(bot, p, u, buttons);
     if (now < u.keyAt && now > u.keyAt - 30.0f)
         return;
     u.keyAt = now + 0.7f;

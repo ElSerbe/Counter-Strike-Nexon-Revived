@@ -1381,6 +1381,14 @@ static int CgMagazineSize(const CgDef& g, unsigned char* w)
 
 #include "custom_guns_ammo.inl" // the second ammunition on the HUD
 
+
+// Whether everybody still stands where they came in, the round not begun (the rules' +0x27c). A speed of 1 alone isn't it: a Heavy
+// Zombie's trap holds people like that too, and an Eclipse Shifter didn't fire in one, while the game's own guns do (#407)
+static bool CgRoundWaits()
+{
+    unsigned char* rules = *(unsigned char**)(0x121d3ec4 + g_mpDelta);
+    return !rules || !Readable(rules, 0x280) || rules[0x27c] != 0;
+}
 // The carrier's attacks are held back the way the knives' are (custom_weapons.inl: the timers kept at a second, which the
 // client's own prediction needs apart: custom_guns_client.inl), and the buttons are read here. With only an "altShot", the gun keeps the game's
 // shots, reload and idle, and loses its own right button.
@@ -1410,7 +1418,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
     int& clip = *(int*)(w + WPN_CLIP);
     int type = *(int*)(w + WPN_AMMO_TYPE), size = CgMagazineSize(g, w);
     int* reserve = type > 0 && type < 0x100 && g_cgCarriers[g.carrier].slot != 4 ? (int*)(p + PL_AMMO + type * 4) : nullptr; // (a grenade's is itself)
-    bool frozen = F<float>(v, EV_MAXSPEED) <= 1.0f; // the round hasn't started
+    bool frozen = F<float>(v, EV_MAXSPEED) <= 1.0f && CgRoundWaits(); // the round hasn't started
     // what the right button carries apart: full in a new weapon, a new life and a new round, and when ammunition is bought
     CgTag* tag = CgPool(g) ? CgTagOf(CgEdict(w)) : nullptr;
     if (tag)
@@ -1515,7 +1523,7 @@ static void CgShotFrame(void* e, int i, int d, unsigned char* w)
         if (apart ? CgRounds(g, *tag, k) < needs(k, cost) : !melee && clip < shot->ammo) // (a melee weapon's has no end without "rounds")
         {
             if (apart && ((pressed & key) || (pair && k == 1 && !shot->automatic)) && (k != 2 || shot->cost < 2)) // (a gauge that isn't full: the key only reloads)
-                CgTellRounds(e, *shot, 0);
+                CgTellRounds(e, k == 2 && shot->ammoName.empty() && !CgTwoPools(g) ? *CgPool(g) : *shot, 0); // (what both live on has the name)
             if (k == 1 && !shot->automatic)
                 s.rightAt = 0;
             continue;

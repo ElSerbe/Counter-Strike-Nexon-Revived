@@ -33462,10 +33462,10 @@ index 69a1cd9..beff693 100644
  	int unk64;
 diff --git a/src/room/roomsize.cpp b/src/room/roomsize.cpp
 new file mode 100644
-index 0000000..fdfcbc8
+index 0000000..1bef539
 --- /dev/null
 +++ b/src/room/roomsize.cpp
-@@ -0,0 +1,210 @@
+@@ -0,0 +1,222 @@
 +#include "roomsize.h"
 +#include "room.h"
 +#include "roomsettings.h"
@@ -33639,14 +33639,26 @@ index 0000000..fdfcbc8
 +		return; // (a Studio map brings its own; a number alone was checked already)
 +	int normal = Normal(toMode, toMap), most = Most(toMode, toMap), now = s->maxPlayers;
 +	int to = normal;
-+	if (change.askedPlayers && change.askedPlayers != now) // chosen in the same window
-+		to = change.askedPlayers;
++	if (change.askedPlayers && change.askedPlayers != now && (change.askedPlayers < most || change.askedPlayers == normal)) // chosen in the same window
++		to = change.askedPlayers; // (the most there can be is what the window shows by itself with a new mode, not a choice: Zombie Scenario got 32, #412)
 +	else if (now > Normal(s->gameModeId, s->mapId)) // they had raised it: it stays with the next map
 +		to = max(now, normal);
-+	to = max(to, min(most, room->GetNumOfPlayers())); // the ones who are here go on
++	// the ones who are here go on; the AI players only with another map: a new mode made for fewer takes as many as it's made for (Leave)
++	to = max(to, min(most, mode ? (int)room->GetUsers().size() : room->GetNumOfPlayers()));
 +	change.maxPlayers = min(to, most);
 +	if (!number)
 +		change.lowFlag |= ROOM_LOW_MAXPLAYERS;
++}
++
++void RoomSize::Leave(IRoom* room)
++{
++	CRoom* r = static_cast<CRoom*>(room);
++	int gone = 0;
++	for (; !r->GetBots().empty() && r->GetNumOfPlayers() > r->GetSettings()->maxPlayers; gone++)
++		r->RemoveBot(r->GetBots().back().id);
++	if (gone)
++		for (IUser* u : r->GetUsers())
++			g_PacketManager.SendUMsgNoticeMessageInChat(u->GetExtendedSocket(), What(r->GetSettings()->gameModeId, r->GetSettings()->mapId) + ": " + to_string(gone) + " AI players left the room.");
 +}
 +
 +string RoomSize::What(int mode, int mapID)
@@ -33678,10 +33690,10 @@ index 0000000..fdfcbc8
 +}
 diff --git a/src/room/roomsize.h b/src/room/roomsize.h
 new file mode 100644
-index 0000000..7d14f8a
+index 0000000..4a57e14
 --- /dev/null
 +++ b/src/room/roomsize.h
-@@ -0,0 +1,30 @@
+@@ -0,0 +1,32 @@
 +#pragma once
 +// offline build: rooms of up to 32 players in (nearly) every mode. 32 is the most the game's engine holds (hw.dll: 32 places,
 +// and it stops with an error at a higher number). Data/GameModeList.csv and MapList.csv keep the numbers each mode and map were
@@ -33704,6 +33716,8 @@ index 0000000..7d14f8a
 +	// the host changes the mode, the map or the number of players: what the limit becomes (`change` is what they sent; asked: the
 +	// number they chose in the same window, 0 none)
 +	void Settle(IRoom* room, CRoomSettings& change);
++	// the mode changed to one made for fewer: the AI players past the limit leave, the last ones first
++	void Leave(IRoom* room);
 +	// a room was just made: the number it was made with stays
 +	void Made(IRoom* room);
 +	// a limit over the normal one: said to everyone in the room, or to this one; in a window too, for those in the lobby

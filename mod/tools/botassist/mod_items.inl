@@ -283,6 +283,27 @@ static bool MiArriving(int i) // just come from the scenario's last map
     return i > 0 && i < 65 && CoopMode() && g_miKept[i].level == g_nav.level && g_miKept[i].name == g_cgPlayers[i].name && Now() < g_miKept[i].until;
 }
 
+static void MiKeepGrenade(int i, unsigned char* pl, MiKept& k, const char* name)
+{
+    unsigned char* w = ItemHandle(pl + PLAYER_ITEMS + 16 * 4);
+    for (int n = 0; w && n < 16; n++, w = ItemHandle(w + ITEM_NEXT))
+    {
+        int d = CgDefOf(i, w);
+        if (d >= 0)
+        {
+            k.gun[4] = g_cgDefs[d].base.id;
+            continue;
+        }
+        int was = k.gun[4].empty() || CgTagOf(CgEdict(w)) ? -1 : CgFind(k.gun[4]);
+        if (was < 0 || !g_cgDefs[was].base.ready || !CgIsCarrier(w, g_cgDefs[was].carrier))
+            continue;
+        CgMark(w, g_cgDefs[was].base.id);
+        static int logs = 0;
+        if (logs++ < 40)
+            Log("mod items: '%s' has another %s (the game gave a %s)", name, g_cgDefs[was].base.id.c_str(), g_cgCarriers[g_cgDefs[was].carrier].cls);
+    }
+}
+
 static void MiKeepFrame()
 {
     static float next = 0;
@@ -303,8 +324,7 @@ static void MiKeepFrame()
     }
     level = g_nav.level;
     next = now + 0.1f;
-    if (!CoopMode())
-        return;
+    bool coop = CoopMode();
     for (int i = 1; i < 65; i++)
     {
         void* e = CgPerson(i);
@@ -328,9 +348,14 @@ static void MiKeepFrame()
                 Log("mod items: '%s' has their %s back in the next map", name, k.knife.c_str());
             }
         }
+        // Everywhere: the grenade somebody chose. The zombie modes hand out others when the infection starts and in their supply boxes, by
+        // the class of the game's: a mod's was the plain HE from then on (#411). Until they buy another one of the game's (MiForget)
+        MiKeepGrenade(i, pl, k, name);
+        if (!coop)
+            continue;
         k.knife = g_cw[i].def >= 0 && g_cw[i].def < (int)g_cwDefs.size() ? g_cwDefs[g_cw[i].def].id : now < k.until ? k.knife : "";
         bool fresh = now < s.aliveAt + 2.0f || now < k.until;
-        for (int slot = 1; slot < 5; slot++)
+        for (int slot = 1; slot < 4; slot++)
         {
             std::string has;
             unsigned char* w = ItemHandle(pl + PLAYER_ITEMS + 16 * slot);
@@ -394,7 +419,8 @@ static void MiBefore(void* player, const char* cmd, MiDeal& t)
             unsigned char* had = g_cgCarriers[k].slot < 3 ? CgHeld(e, k) : nullptr;
             if (had && CgDefOf(i, had) >= 0 && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon && !CgSwap(e, k, weapon))
                 t.done = true; // (the mod's gun stays)
-            else if (g_cgCarriers[k].slot < 5 && !g_miKept[i].gun[g_cgCarriers[k].slot].empty() && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon)
+            else if (g_cgCarriers[k].slot < 5 && !g_miKept[i].gun[g_cgCarriers[k].slot].empty() && MiGameItem(g_cgCarriers[k].item, w, c) && w == weapon &&
+                     !(g_cgCarriers[k].slot == 4 && ((unsigned char*)player)[0x18b4])) // (a grenade the mode hands out, a supply box's: MiKeepGrenade)
                 MiForget(i, k);
         }
         if (category == 6 && weapon == 2003)

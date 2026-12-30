@@ -10125,7 +10125,7 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                 if (!scenario && ZombieSkillsMode(GameMode()))
                     ZombieBotSkills(fakeclient);
                 if (!scenario && UnionMode(GameMode()))
-                    UnionBotKeys(fakeclient); // modes/zombie_union.inl: items and the other skill keys
+                    UnionBotKeys(fakeclient, buttons); // modes/zombie_union.inl: items and the other skill keys
                 if (!scenario && GameMode() == MODE_HIDDEN)
                 {
                     float y = aim[1], p = aim[0];

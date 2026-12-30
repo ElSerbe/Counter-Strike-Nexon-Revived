@@ -614,7 +614,12 @@ static void ClCharacterFrame(void* e, int i, bool human)
         if (!p.ownKey.empty() && human) // another one, or none: the game's first (a zombie's is set by the game)
             g_SetClientKeyValue(i, info, "model", p.ownKey.c_str());
         if (!human)
+        {
+            const char* own = GameMode() == 30 && IsZgPlayerClass(pl) ? ClClassModel(pl) : nullptr;
+            if (own && _stricmp(own, now)) // (a giant's: the game asked for it once, while the character was still on)
+                g_SetClientKeyValue(i, info, "model", own);
             return;
+        }
     }
     else
         p.ownKey = shown;
@@ -714,7 +719,9 @@ static void ClFrame()
         int team = *(int*)(pl + 0x6c);
         if (bot && p.botLevel != g_nav.level && (team == 1 || team == 2))
             ClBotChoices(p, e, team);
-        bool human = Alive(e) && !pl[0x2166] && !OmIsZombie(i);
+        // (Zombie Giant's bosses, of either side, are nobody's soldier and no zombie to the game: they stayed the mod's character, #402)
+        bool boss = GameMode() == 30 && IsZgPlayerClass(pl) && *(int*)(pl + ZG_GIANT_TYPE) != 0;
+        bool human = Alive(e) && !pl[0x2166] && !OmIsZombie(i) && !boss;
         if (Alive(e)) // (the dead keep theirs: the body is drawn with it)
             ClCharacterFrame(e, i, human);
         if (!g_clDefs.empty())
