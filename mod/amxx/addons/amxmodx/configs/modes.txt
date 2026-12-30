@@ -27,12 +27,16 @@ other_paintball | 2 | Paintball | Balls of paint you can see coming. Two hits an
 other_grenade_war | 2 | Grenade War | Only grenades, and a new one right after each throw. | 34
 other_deagles | 2 | Deagles | Only the Desert Eagle, with all the ammunition you want. | 22
 other_capture_the_flag | 2 | Capture the Flag | Take the other side's flag home, while yours is there. | 56
+other_instagib | 2 | Instagib | One hit kills, wherever it hits. The ray never runs out. | 23
+other_red_rover | 2 | Red Rover | Whoever is killed changes sides, until one side has nobody left. | 57
+other_harvester | 2 | Harvester | Take the skulls of the enemies who die to their own base. The more together, the better. | 56
 other_kill_confirmed | 2 | Kill Confirmed | A kill counts when somebody of your side takes the coin it leaves. | 25
 other_last_stand | 2 | Last Stand | Hold out together against waves that never stop getting stronger. | 28 | | 5 50 15 5 | none
 other_predator | 2 | Predator | One player hunts the others, almost invisible. Kill it, or live until the rescue comes. | 58 | | 3 21 5 2 | drawn
 other_traitor | 1 | Traitor | Some players are traitors, and only they know it. Watch who shoots at whom, and find the bodies. | 41 | | 3 15 7 2
 other_hide_and_seek | 2 | Hide'n'Seek | The Terrorists hide, the Counter-Terrorists seek with knives. | 37 | | 3 21 7 2 | wish
 other_freeze_tag | 2 | Freeze Tag | Nobody dies: they freeze, until a friend frees them. Freeze the whole other side. | 14 | | 3 21 7 2
+other_clan_arena | 2 | Clan Arena | One life a round, the same weapons for everybody and 200 health. | 42 | | 3 21 7 2
 other_vip | 2 | VIP | Take the VIP to the green way out, or stop them. One life a round. | 50 | | 3 21 7 2
 other_hot_potato | 2 | Hot Potato | Somebody has a bomb. Touch another one and it is theirs. The last one alive wins. | 40 | | 3 21 5 2 | none
 other_base_builder | 2 | Base Builder | A minute to build a base with boxes, and then the zombies come. | 28 | | 3 21 5 2 | wish

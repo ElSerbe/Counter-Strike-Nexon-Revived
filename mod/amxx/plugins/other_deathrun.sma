@@ -117,7 +117,7 @@ public find_traps()
 			g_trap[g_traps++] = e
 		}
 	}
-	server_print("[Deathrun] %d buttons", g_traps)
+	server_print("[Deathrun] %d switches", g_traps)
 }
 
 bool:start_of(const kind[], Float:at[3])
@@ -158,7 +158,7 @@ public round_arm(id)
 	if (g_master[id])
 	{
 		keep_weapons(id, MASTER, sizeof MASTER)
-		tell(id, 255, 120, 80, 0.24, 6.0, "You have the traps, and double speed!^nPress the buttons when they go by.")
+		tell(id, 255, 120, 80, 0.24, 6.0, "You have the traps, and double speed!^nPress the switches when they go by.")
 	}
 	else
 	{

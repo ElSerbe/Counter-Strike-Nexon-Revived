@@ -391,7 +391,7 @@ ultimate(id)
 			hold(foe, 3.0)
 			circle(0, b, 30.0, color, 8, 30)
 			if (!is_user_bot(foe))
-				tell(foe, 90, 200, 60, 0.3, 2.5, "Roots hold you!")
+				tell(foe, 90, 200, 60, 0.3, 2.5, "Vines hold you!")
 		}
 	}
 }

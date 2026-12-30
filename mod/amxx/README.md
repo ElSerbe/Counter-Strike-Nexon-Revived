@@ -63,6 +63,10 @@ The ones that come with the mod are in `plugins`, and they are good examples:
 | King of the Hill | Team Deathmatch | Take the circle and hold it: a point a second for your side. |
 | Domination | Team Deathmatch | Three circles. Each one your side holds gives it points. |
 | Kill Confirmed | Team Deathmatch | A kill only counts when somebody of your side takes the coin it leaves. The other side can take it too, and then it's worth nothing. |
+| Instagib | Team Deathmatch | A ray gun for everybody: one hit kills, and the ammunition never ends. |
+| Harvester | Team Deathmatch | Each kill leaves a skull. Take the enemy's to their base: the more you bring at once, the more each is worth. |
+| Red Rover | Team Deathmatch | Whoever dies changes side. A side is left with nobody and the round ends; the one with the most kills wins. |
+| Clan Arena | Team Deathmatch | One life a round, and everybody has the same weapons and 200 health. The last side standing wins. |
 | Freeze Tag | Team Deathmatch | Nobody dies: they freeze. Stay next to a frozen friend and they're back. The side that freezes the whole other one wins. |
 | VIP | Team Deathmatch | One life a round. The Counter-Terrorists take their VIP to the green way out, marked on everybody's screen, and the Terrorists stop them. They also win if none of the other side is left. |
 | Hot Potato | Team Deathmatch | One life, no weapons, and somebody has a bomb. Touch another one and it's theirs. The last one alive wins. |
