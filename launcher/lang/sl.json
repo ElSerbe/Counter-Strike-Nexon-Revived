@@ -1087,5 +1087,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "V načinih, gledanih od zadaj (Manhunt, Beast ...), in z orožji, ki preklopijo vanj. Streli gredo tja, kjer je merek.",
  "Third person in every mode": "Tretja oseba v vseh načinih",
  "How far behind": "Kako daleč zadaj",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Med gledanjem skozi daljnogled preklopi v prvo osebo. Tudi v konzoli igre: cl_shoulder 0, 1 ali 2, cl_thirdperson 0 ali 1 in cl_thirdperson_distance. Za tipko: bind v \"cl_thirdperson toggle\"."
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Med gledanjem skozi daljnogled preklopi v prvo osebo. Tudi v konzoli igre: cl_shoulder 0, 1 ali 2, cl_thirdperson 0 ali 1 in cl_thirdperson_distance. Za tipko: bind v \"cl_thirdperson toggle\".",
+ "In the Mod Shop, for medals": "V trgovini modov, za medalje",
+ "In the decoder of the mods": "V dekoderju modov",
+ "How I get their things...": "Kako dobim njihove stvari...",
+ "How I get it...": "Kako to dobim...",
+ "As each mod says": "Kot pravi vsak mod",
+ "As for all the mods": "Enako kot za vse mode",
+ "All of them:": "Vsi:",
+ "Price, in medals": "Cena v medaljah",
+ "A mod": "Mod",
+ "Only sounds or music": "Samo zvoki ali glasba",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Ta mod ima samo zvoke. Na GameBanani sodi v razdelek Sounds, s posnetkom za poslušanje namesto slik: iz razdelka Mods ga odstranijo.\n\nOdprem stran za objavo?"
 }

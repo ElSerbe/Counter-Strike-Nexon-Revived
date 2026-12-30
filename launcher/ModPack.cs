@@ -108,6 +108,8 @@ namespace CsnzLauncher
                         stamp.Append(f.Name).Append('|').Append(BitConverter.ToString(sum.ComputeHash(f.Bytes), 0, 8)).Append('\n');
                 foreach (var c in Choices(game).OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)) // (how the player gets the paints)
                     stamp.Append(c.Key).Append('=').Append(c.Value).Append('\n');
+                foreach (var c in ItemChoices(game).OrderBy(c => c.Key, StringComparer.OrdinalIgnoreCase)) // (and everything else)
+                    stamp.Append("items ").Append(c.Key).Append('=').Append(c.Value).Append('\n');
                 foreach (var m in mods)
                     foreach (var f in Files(m.Folder).OrderBy(f => f, StringComparer.OrdinalIgnoreCase))
                         stamp.Append(f).Append('|').Append(new FileInfo(f).Length).Append('|').Append(File.GetLastWriteTimeUtc(f).Ticks).Append('\n');

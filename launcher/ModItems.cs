@@ -88,6 +88,7 @@ namespace CsnzLauncher
             public int Weapon;       // the game's weapon it's for
             public string Way = "";  // and how the player gets it (ModPaintWays.cs)
             public bool WayChosen;   // by the player
+            public int Price;        // in the Mod Shop, in medals (ModItemWays.cs)
             public string HandPicture; // a character's hands (ModHands.cs)
             public bool OwnHands;      // a weapon keeps the arms its model has (HandSwap.cs); a character, the game's gloves
             public object Places;      // and where it wears the game's accessories
@@ -155,7 +156,7 @@ namespace CsnzLauncher
         static string ModId(string id) => id.Length == 0 ? id : BareId(id) + "_m";
         static string ModTitle(string name) => name.EndsWith("(mod)", StringComparison.OrdinalIgnoreCase) ? name : name + " (Mod)";
 
-        static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Dictionary<string, object> ways, Logger log)
+        static List<ItemInfo> FindItems(List<Mod> mods, Dictionary<int, string[]> rows, Dictionary<string, object> ways, Dictionary<string, string> itemWays, Logger log)
         {
             var found = new Dictionary<string, ItemInfo>(); // (the same id in two mods: the last one, as botassist does)
             var guns = rows.Values.Where(r => GameGun(r) || GameBlade(r) || GameGrenade(r)).GroupBy(r => r[2].ToLowerInvariant()).ToDictionary(g => g.Key, g => int.Parse(g.First()[0]));
@@ -169,6 +170,7 @@ namespace CsnzLauncher
                     i.Title = ModTitle(i.Title);
                 var about = Clean(Str(d, "description", 500));
                 i.About = m.Ours ? about : (about.Length > 0 ? about + " " : "") + "(From the mod " + Clean(m.Name) + ")";
+                ReadItemWay(m, d, i, itemWays, log);
                 if (i.Id.Length == 0 || Is(d, "item", false) || !rows.ContainsKey(i.Base))
                     return;
                 var icon = Str(d, "icon", 120).Replace('\\', '/');
@@ -402,7 +404,7 @@ namespace CsnzLauncher
                 if (c.Length > 46 && int.TryParse(c[0], out int n) && !rows.ContainsKey(n))
                     rows[n] = c;
             }
-            var items = FindItems(mods, rows, Choices(game), log);
+            var items = FindItems(mods, rows, Choices(game), ItemChoices(game), log);
             Number(items, rows, out var ids, out var bases);
 
             if (items.Count > 0)
@@ -414,13 +416,14 @@ namespace CsnzLauncher
                 catch (Exception ex) { log("The mods' paints with pictures aren't shown (" + ex.Message + ")."); }
                 SwapModels(items, rows, files, swaps, log);
                 items.RemoveAll(i => i.Way == "replace"); // (no items: the game's models have them on)
-                DecoderPicture(game, items, files, log);
+                DecoderPictures(game, items, files, log);
                 Hands(game, items, files, log);
                 try { Players(game, items, rows, files, log); }
                 catch (Exception ex) { log("The mods' characters aren't seen in the inventory (" + ex.Message + ")."); }
                 try { MatchPictures(items, rows, files, log); }
                 catch (Exception ex) { log("The mods' weapons have the game's pictures in the match (" + ex.Message + ")."); }
                 Pictures(game, items, rows, files, log);
+                ShopPictures(items, files, log);
             }
 
             // the server's (customitems.cpp puts them in Item.csv, where no row of the game may change its place). The characters'

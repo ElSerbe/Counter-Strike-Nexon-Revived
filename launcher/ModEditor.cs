@@ -454,6 +454,12 @@ namespace CsnzLauncher
                 return;
             }
             Field(Kind.Icon, "Picture", P("icon"));
+            if (e.Group != "paints")
+            {
+                Field(Kind.Choice, "How the player gets it", P("get"), Mods.ItemWays.Select(w => (w.Way, w.Text)).ToArray(), then: Again, none: Mods.ItemWays[0].Text);
+                if (S("get") == "shop")
+                    Field(Kind.Number, "Price, in medals", P("price"));
+            }
             if (e.Group == "characters")
             {
                 Field(Kind.Icon, "Picture choosing a class", P("classPicture"));
@@ -543,7 +549,9 @@ namespace CsnzLauncher
             if (e.Group == "paints")
             {
                 Field(Kind.Choice, "The game's weapon", P("weapon"), Mods.GunCarriers.Select(c => (c, c)).Concat(Guns(false)).ToArray());
-                Field(Kind.Choice, "How the player gets it", P("get"), Mods.PaintWays.Select(w => (w.Way, w.Text)).ToArray(), none: Mods.PaintWays[0].Text);
+                Field(Kind.Choice, "How the player gets it", P("get"), Mods.PaintWays.Select(w => (w.Way, w.Text)).ToArray(), then: Again, none: Mods.PaintWays[0].Text);
+                if (S("get") == "shop")
+                    Field(Kind.Number, "Price, in medals", P("price"));
                 Head("Another picture on the game's models");
                 Field(Kind.Picture, "In first person", P("viewTexture"));
                 Field(Kind.Picture, "For everybody else", P("playerTexture"));

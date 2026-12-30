@@ -1083,5 +1083,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "後ろから見るモード（Manhunt、Beast など）と、その視点に切り替わる武器で使われます。弾は照準の位置に飛びます。",
  "Third person in every mode": "すべてのモードで三人称視点",
  "How far behind": "後ろの距離",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "スコープを覗いている間は一人称になります。ゲームのコンソールでも：cl_shoulder 0、1、2、cl_thirdperson 0、1、cl_thirdperson_distance。キーには：bind v \"cl_thirdperson toggle\"。"
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "スコープを覗いている間は一人称になります。ゲームのコンソールでも：cl_shoulder 0、1、2、cl_thirdperson 0、1、cl_thirdperson_distance。キーには：bind v \"cl_thirdperson toggle\"。",
+ "In the Mod Shop, for medals": "MODショップで勲章と交換",
+ "In the decoder of the mods": "MODのデコーダーから",
+ "How I get their things...": "アイテムの入手方法...",
+ "How I get it...": "入手方法...",
+ "As each mod says": "各MODの設定どおり",
+ "As for all the mods": "すべてのMODと同じ",
+ "All of them:": "すべて:",
+ "Price, in medals": "価格（勲章）",
+ "A mod": "MOD",
+ "Only sounds or music": "サウンドや音楽のみ",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "このMODはサウンドのみです。GameBananaでは画像の代わりに試聴を付けてSoundsに投稿します。Modsに投稿すると削除されます。\n\n投稿ページを開きますか？"
 }

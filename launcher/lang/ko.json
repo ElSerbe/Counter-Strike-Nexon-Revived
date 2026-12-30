@@ -1084,5 +1084,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "뒤에서 보는 모드(Manhunt, Beast 등)와 그 시점으로 바뀌는 무기에서 쓰입니다. 총알은 조준점으로 갑니다.",
  "Third person in every mode": "모든 모드에서 3인칭",
  "How far behind": "뒤쪽 거리",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "조준경을 보는 동안에는 1인칭이 됩니다. 게임 콘솔에서도: cl_shoulder 0, 1, 2, cl_thirdperson 0, 1, cl_thirdperson_distance. 키 지정: bind v \"cl_thirdperson toggle\"."
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "조준경을 보는 동안에는 1인칭이 됩니다. 게임 콘솔에서도: cl_shoulder 0, 1, 2, cl_thirdperson 0, 1, cl_thirdperson_distance. 키 지정: bind v \"cl_thirdperson toggle\".",
+ "In the Mod Shop, for medals": "모드 상점에서 훈장으로 구매",
+ "In the decoder of the mods": "모드 디코더에서",
+ "How I get their things...": "아이템을 얻는 방법...",
+ "How I get it...": "얻는 방법...",
+ "As each mod says": "각 모드의 설정대로",
+ "As for all the mods": "모든 모드와 동일",
+ "All of them:": "모두:",
+ "Price, in medals": "가격(훈장)",
+ "A mod": "모드",
+ "Only sounds or music": "소리나 음악만",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "이 모드에는 소리만 있습니다. GameBanana에서는 그림 대신 미리 듣기를 넣어 Sounds 항목에 올려야 하며, Mods에 올리면 내려갑니다.\n\n올리는 페이지를 열까요?"
 }

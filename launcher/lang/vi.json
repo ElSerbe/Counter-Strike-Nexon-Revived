@@ -1084,5 +1084,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "Trong các chế độ nhìn từ phía sau (Manhunt, Beast...) và với vũ khí chuyển sang góc đó. Đạn đi đúng chỗ tâm ngắm.",
  "Third person in every mode": "Góc nhìn thứ ba trong mọi chế độ",
  "How far behind": "Khoảng cách phía sau",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Chuyển về góc nhìn thứ nhất khi nhìn qua ống ngắm. Trong console của game: cl_shoulder 0, 1 hoặc 2, cl_thirdperson 0 hoặc 1 và cl_thirdperson_distance. Cho một phím: bind v \"cl_thirdperson toggle\"."
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Chuyển về góc nhìn thứ nhất khi nhìn qua ống ngắm. Trong console của game: cl_shoulder 0, 1 hoặc 2, cl_thirdperson 0 hoặc 1 và cl_thirdperson_distance. Cho một phím: bind v \"cl_thirdperson toggle\".",
+ "In the Mod Shop, for medals": "Trong cửa hàng mod, đổi bằng huy chương",
+ "In the decoder of the mods": "Trong bộ giải mã của mod",
+ "How I get their things...": "Cách tôi nhận đồ của mod...",
+ "How I get it...": "Cách tôi nhận nó...",
+ "As each mod says": "Theo từng mod",
+ "As for all the mods": "Giống như mọi mod",
+ "All of them:": "Tất cả:",
+ "Price, in medals": "Giá, tính bằng huy chương",
+ "A mod": "Một mod",
+ "Only sounds or music": "Chỉ âm thanh hoặc nhạc",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Mod này chỉ có âm thanh. Trên GameBanana, nó thuộc mục Sounds, với đoạn nghe thử thay cho hình ảnh: nếu đăng ở Mods, nó sẽ bị gỡ.\n\nMở trang để đăng?"
 }

@@ -2367,6 +2367,21 @@ namespace CsnzLauncher
                 }
                 return;
             }
+            if (args.Length > 2 && args[0] == "--preview-mods")
+            {
+                // the Mods window of that game folder drawn into a .png, off screen, with its first mod chosen
+                using (var f = new ModsForm(args[1], kept, s => { }) { StartPosition = FormStartPosition.Manual, Location = new Point(-5000, -5000) })
+                {
+                    f.Show();
+                    Application.DoEvents();
+                    using (var bmp = new Bitmap(f.Width, f.Height))
+                    {
+                        f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                        bmp.Save(args[2]);
+                    }
+                }
+                return;
+            }
             int pd = Array.IndexOf(args, "--preview-dialog");
             if (pd >= 0)
             {

@@ -14,6 +14,7 @@ namespace CsnzLauncher
     // ------------------------------------------------------------ how one gets a mod's weapon paints ("get" of each of "paints")
     //   - "inventory" (without it too): the paint is in the inventory from the first start
     //   - "decoder": it comes out of the Custom Paint Jobs decoder of the Supply Depot (the server's custompaints.cpp)
+    //   - "shop": for sale in the Mod Shop, for "price" medals (ModItemWays.cs)
     //   - "weapon": already on its weapon, which comes with the mod
     //   - "replace": the game's weapon looks like that, always. There's no item: the game's models are shown with it on, as "replace"
     //     does with whole files
@@ -23,7 +24,7 @@ namespace CsnzLauncher
     {
         public static readonly (string Way, string Text)[] PaintWays =
         {
-            ("inventory", "In my inventory"), ("decoder", "In the Custom Paint Jobs decoder"), ("weapon", "On the weapon, with the weapon"), ("replace", "In place of the game's look"),
+            ("inventory", "In my inventory"), ("shop", "In the Mod Shop, for medals"), ("decoder", "In the Custom Paint Jobs decoder"), ("weapon", "On the weapon, with the weapon"), ("replace", "In place of the game's look"),
         };
         const string PaintDecoder = "custompaintdecoder"; // its name in Item.csv
         const int PaintDecoderItem = 7199;
@@ -75,14 +76,10 @@ namespace CsnzLauncher
         {
             var said = Str(d, "get", 20).ToLowerInvariant();
             if (said.Length > 0 && !IsWay(said))
-                log("Mod " + m.Name + ": the paint " + Str(d, "id", 60) + ": \"get\" can be inventory, decoder, weapon or replace.");
+                log("Mod " + m.Name + ": the paint " + Str(d, "id", 60) + ": \"get\" can be inventory, shop, decoder, weapon or replace.");
             i.Way = choice.Length > 0 ? choice : OwnWay(d);
             i.WayChosen = choice.Length > 0;
         }
-
-        // for the server (CustomItems.json): only the ones that aren't just given
-        static Dictionary<string, object> Ways(List<ItemInfo> items) => items.Where(i => i.Kind == "paint" && (i.Way == "decoder" || i.Way == "weapon"))
-            .ToDictionary(i => i.Number.ToString(System.Globalization.CultureInfo.InvariantCulture), i => (object)new Dictionary<string, object> { { "how", i.Way }, { "key", BareId(i.Id) }, { "chosen", i.WayChosen } });
 
         static string Apart(string model) => Regex.Replace(model, @"\.mdl$", "T.mdl", RegexOptions.IgnoreCase);
 
@@ -220,12 +217,18 @@ namespace CsnzLauncher
                 to[at + i] = Hole(i) ? (byte)255 : number[Of(i)];
         }
 
-        // the decoder's picture: the game's paint decoder in other colours, in the game and in the web shop
-        static void DecoderPicture(string game, List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
+        // the decoders' pictures: the game's in other colours, in the game and in the web shop
+        static void DecoderPictures(string game, List<ItemInfo> items, Dictionary<string, Item> files, Logger log)
         {
-            const string from = "gfx/vgui/basket/paintdecoder.tga", to = "gfx/vgui/basket/" + PaintDecoder + ".tga";
-            if (!items.Any(i => i.Way == "decoder"))
-                return;
+            if (items.Any(i => i.Way == "decoder" && i.Kind == "paint"))
+                DecoderPicture(game, "paintdecoder", PaintDecoder, PaintDecoderItem, files, log);
+            if (items.Any(i => i.Way == "decoder" && i.Kind != "paint"))
+                DecoderPicture(game, "decoder", ModDecoder, ModDecoderItem, files, log);
+        }
+
+        static void DecoderPicture(string game, string like, string name, int item, Dictionary<string, Item> files, Logger log)
+        {
+            string from = "gfx/vgui/basket/" + like + ".tga", to = "gfx/vgui/basket/" + name + ".tga";
             var temp = Path.Combine(Path.GetTempPath(), "csnz_mods_" + Guid.NewGuid().ToString("N").Substring(0, 8));
             try
             {
@@ -237,8 +240,14 @@ namespace CsnzLauncher
                     for (int y = 0; y < b.Height; y++)
                         for (int x = 0; x < b.Width; x++)
                         {
-                            // its red light turns into violet and blue, from left to right
                             var c = b.GetPixel(x, y);
+                            if (item == ModDecoderItem) // (all of it greener)
+                            {
+                                int most = Math.Max(c.R, Math.Max(c.G, c.B)), least = Math.Min(c.R, Math.Min(c.G, c.B));
+                                b.SetPixel(x, y, Color.FromArgb(c.A, least + (most - least) / 5, most, least + (most - least) * 3 / 5));
+                                continue;
+                            }
+                            // its red light turns into violet and blue, from left to right
                             int red = c.R - Math.Max(c.G, c.B);
                             if (red <= 0)
                                 continue;
@@ -248,10 +257,10 @@ namespace CsnzLauncher
                     files[to] = new Item { Name = to, Bytes = TgaBytes(b) };
                     var web = Path.Combine(Paths.Mod, "web", "shop", "icons");
                     if (Directory.Exists(web))
-                        b.Save(Path.Combine(web, PaintDecoderItem + ".png"), ImageFormat.Png);
+                        b.Save(Path.Combine(web, item + ".png"), ImageFormat.Png);
                 }
             }
-            catch (Exception ex) { log("The Custom Paint Jobs decoder has the picture of the game's (" + ex.Message + ")."); }
+            catch (Exception ex) { log("The decoder of the mods (" + name + ") has the picture of the game's (" + ex.Message + ")."); }
             finally { try { Directory.Delete(temp, true); } catch { } }
         }
     }

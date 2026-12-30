@@ -108,7 +108,8 @@
       html += '<div class="stats-list">' + bar("HP", c.hp, 30) + bar("Attack", c.attack, 30) + bar("Speed", c.speed, 30) +
         bar("Protection", c.protection, 30) + bar("Ammo", c.ammo, 30) + "</div>";
     }
-    if (withDesc && info.desc) html += '<p class="desc-text">' + esc(info.desc).replace(/\n/g, "<br>") + "</p>";
+    const about = it.desc || info.desc;   // (the mods' things bring their own)
+    if (withDesc && about) html += '<p class="desc-text">' + esc(about).replace(/\n/g, "<br>") + "</p>";
     return html;
   }
   const teamBadge = it => { const t = (itemInfo[it.id] || {}).team; return t ? '<span class="team ' + t.toLowerCase() + '">' + t + "</span>" : ""; };

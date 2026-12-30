@@ -19,6 +19,9 @@ namespace CsnzLauncher
         const int PerPage = 50, Pages = 20;
         public static string Page => "https://gamebanana.com/games/" + Game;
         public static string PublishUrl => "https://gamebanana.com/mods/add?gameid=" + Game;
+        // what only has sounds or music goes in a section of its own, with a preview to listen to and no pictures: in Mods, the site
+        // takes it down
+        public static string PublishSoundsUrl => "https://gamebanana.com/sounds/add?gameid=" + Game;
 
         static string Number(string name)
         {
@@ -48,11 +51,23 @@ namespace CsnzLauncher
         // the mods of the space, the last changed first (GameBanana's "LatestUpdated" leaves out the ones that never had an update: a new mod)
         public static async Task<List<Catalog.Entry>> Fetch()
         {
+            var all = await Fetch("Mod");
+            try { all.AddRange(await Fetch("Sound")); }
+            catch (Exception) { } // (the mods are what matters)
+            return all;
+        }
+
+        // the sounds have no version: asked for, the site answers with an error
+        static string WantedOf(string kind) => kind == "Sound" ? Wanted.Replace("_sVersion,", "") : Wanted;
+
+        // "Mod" or "Sound", the site's sections
+        static async Task<List<Catalog.Entry>> Fetch(string kind)
+        {
             var all = new List<Catalog.Entry>();
             using (var c = Catalog.Client(TimeSpan.FromSeconds(20)))
                 for (int page = 1; page <= Pages; page++)
                 {
-                    var top = await Ask(c, "Mod/Index?_nPerpage=" + PerPage + "&_nPage=" + page + "&_sSort=Generic_NewAndUpdated&_aFilters%5BGeneric_Game%5D=" + Game) as Dictionary<string, object>;
+                    var top = await Ask(c, kind + "/Index?_nPerpage=" + PerPage + "&_nPage=" + page + "&_sSort=Generic_NewAndUpdated&_aFilters%5BGeneric_Game%5D=" + Game) as Dictionary<string, object>;
                     if (top == null || !top.ContainsKey("_aRecords"))
                         throw new Exception("GameBanana: _aRecords");
                     var rows = Rows(top["_aRecords"]).Where(r => Catalog.Num(r, "_idRow") > 0).ToList();
@@ -60,10 +75,10 @@ namespace CsnzLauncher
                         break;
                     // (the list has no files or texts: a second question has them, for all of the page)
                     var more = new Dictionary<long, Dictionary<string, object>>();
-                    foreach (var m in Rows(await Ask(c, "Mod/Multi?_csvRowIds=" + string.Join(",", rows.Select(r => Catalog.Num(r, "_idRow")).Distinct()) + "&_csvProperties=" + Wanted)))
+                    foreach (var m in Rows(await Ask(c, kind + "/Multi?_csvRowIds=" + string.Join(",", rows.Select(r => Catalog.Num(r, "_idRow")).Distinct()) + "&_csvProperties=" + WantedOf(kind))))
                         more[Catalog.Num(m, "_idRow")] = m;
                     foreach (var r in rows)
-                        if (more.TryGetValue(Catalog.Num(r, "_idRow"), out var m) && Read(m) is Catalog.Entry e && all.All(x => x.Id != e.Id))
+                        if (more.TryGetValue(Catalog.Num(r, "_idRow"), out var m) && Read(m, kind) is Catalog.Entry e && all.All(x => x.Id != e.Id))
                         {
                             Show(e, r);
                             all.Add(e);
@@ -77,21 +92,22 @@ namespace CsnzLauncher
         // one the player has, for its new version; null when it can't be had any more
         public static async Task<Catalog.Entry> One(string id)
         {
-            if (!Regex.IsMatch(id, @"\Agb-[1-9][0-9]{0,9}\z"))
+            if (!Regex.IsMatch(id, @"\Agb-s?[1-9][0-9]{0,9}\z"))
                 return null;
+            var kind = id[3] == 's' ? "Sound" : "Mod";
             using (var c = Catalog.Client(TimeSpan.FromSeconds(20)))
-                return await Ask(c, "Mod/" + id.Substring(3) + "?_csvProperties=" + Wanted) is Dictionary<string, object> d &&
-                    Catalog.Num(Part(d, "_aGame") ?? new Dictionary<string, object>(), "_idRow").ToString() == Game ? Read(d) : null; // (one of another game: no)
+                return await Ask(c, kind + "/" + id.Substring(kind == "Sound" ? 4 : 3) + "?_csvProperties=" + WantedOf(kind)) is Dictionary<string, object> d &&
+                    Catalog.Num(Part(d, "_aGame") ?? new Dictionary<string, object>(), "_idRow").ToString() == Game ? Read(d, kind) : null; // (one of another game: no)
         }
 
-        static Catalog.Entry Read(Dictionary<string, object> d)
+        static Catalog.Entry Read(Dictionary<string, object> d, string kind)
         {
             if (new[] { "_bIsTrashed", "_bIsWithheld", "_bIsPrivate" }.Any(k => Value(d, k) is bool b && b) || Catalog.Num(d, "_idRow") <= 0)
                 return null;
             var e = new Catalog.Entry
             {
-                Id = "gb-" + Catalog.Num(d, "_idRow"), Name = Text(d, "_sName", 60), Author = Text(Part(d, "_aSubmitter") ?? new Dictionary<string, object>(), "_sName", 40), ModVersion = Catalog.Str(d, "_sVersion", 20), Description = Text(d, "_sDescription", 400),
-                Page = "https://gamebanana.com/mods/" + Catalog.Num(d, "_idRow"), Updated = Time(d, "_tsDateUpdated"), Downloads = Catalog.Num(d, "_nDownloadCount"), Url = "",
+                Id = (kind == "Sound" ? "gb-s" : "gb-") + Catalog.Num(d, "_idRow"), Name = Text(d, "_sName", 60), Author = Text(Part(d, "_aSubmitter") ?? new Dictionary<string, object>(), "_sName", 40), ModVersion = Catalog.Str(d, "_sVersion", 20), Description = Text(d, "_sDescription", 400),
+                Page = "https://gamebanana.com/" + (kind == "Sound" ? "sounds/" : "mods/") + Catalog.Num(d, "_idRow"), Updated = Time(d, "_tsDateUpdated"), Downloads = Catalog.Num(d, "_nDownloadCount"), Url = "",
             };
             if (e.Name.Length == 0)
                 return null;
@@ -121,6 +137,8 @@ namespace CsnzLauncher
             e.Likes = Catalog.Num(r, "_nLikeCount");
             e.Added = Time(r, "_tsDateAdded");
             var tags = new[] { "_aRootCategory", "_aSubCategory" }.Select(k => Part(r, k)).Where(c => c != null).Select(c => Text(c, "_sName", 40)).ToList();
+            if (Catalog.Str(r, "_sModelName", 20) == "Sound")
+                tags.Insert(0, "Sounds");
             if (Value(r, "_aTags") is System.Collections.IEnumerable own && !(own is string))
                 tags.AddRange(own.OfType<string>().Select(Plain));
             e.Tags = tags.Where(t => t.Length > 0 && t.Length <= 24 && !t.Contains(":")).GroupBy(t => t.ToLowerInvariant()).Select(g => g.First()).Take(12).ToList();

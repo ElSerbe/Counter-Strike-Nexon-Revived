@@ -1082,5 +1082,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "En los modos que se ven desde detrás (Manhunt, Beast...) y con las armas que cambian a ella. Los disparos van donde está la mira.",
  "Third person in every mode": "Tercera persona en todos los modos",
  "How far behind": "A qué distancia",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Pasa a primera persona mientras miras por una mira telescópica. También en la consola del juego: cl_shoulder 0, 1 o 2, cl_thirdperson 0 o 1 y cl_thirdperson_distance. Para una tecla: bind v \"cl_thirdperson toggle\"."
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "Pasa a primera persona mientras miras por una mira telescópica. También en la consola del juego: cl_shoulder 0, 1 o 2, cl_thirdperson 0 o 1 y cl_thirdperson_distance. Para una tecla: bind v \"cl_thirdperson toggle\".",
+ "In the Mod Shop, for medals": "En la tienda de mods, por medallas",
+ "In the decoder of the mods": "En el decodificador de los mods",
+ "How I get their things...": "Cómo consigo sus cosas...",
+ "How I get it...": "Cómo lo consigo...",
+ "As each mod says": "Como diga cada mod",
+ "As for all the mods": "Igual que para todos los mods",
+ "All of them:": "Todos:",
+ "Price, in medals": "Precio, en medallas",
+ "A mod": "Un mod",
+ "Only sounds or music": "Solo sonidos o música",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "Este mod solo tiene sonidos. En GameBanana va en la sección Sounds, con una muestra para escuchar en lugar de imágenes: en Mods lo retiran.\n\n¿Abrir la página para publicarlo?"
 }

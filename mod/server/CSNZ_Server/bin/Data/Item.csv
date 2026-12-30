@@ -3749,3 +3749,4 @@
 9998,Letterk2 Tattoo,ttLetterk2,Tattoo,8,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,17,,,,,,,1,,,0,0,0,0,0,1,,,240,9124,0,0,0,0,0,0,1104,0,,,,,,1,0,,0
 9999,Letterk1 Tattoo,ttLetterk1,Tattoo,8,0,1,0,0,0,0,0,0,0,0,0,0,0,0,0,17,,,,,,,1,,,0,0,0,0,0,1,,,240,9124,0,0,0,0,0,0,1104,0,,,,,,1,0,,0
 7199,custompaintdecoder,custompaintdecoder,LotteryKeyItem,9,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,17,,,,,,,0,,custompaintdecoder,0,0,0,0,0,0,basicmatrix,,0,0,0,0,0,0,0,0,2000,0,,,,,,1,0,,0
+7198,moditemdecoder,moditemdecoder,LotteryKeyItem,9,0,2,0,0,0,0,0,0,0,0,0,0,0,0,0,17,,,,,,,0,,moditemdecoder,0,0,0,0,0,0,basicmatrix,,0,0,0,0,0,0,0,0,2000,0,,,,,,1,0,,0

@@ -4590,10 +4590,10 @@ index 0000000..641e543
 +}
 diff --git a/src/manager/customitems.cpp b/src/manager/customitems.cpp
 new file mode 100644
-index 0000000..d903be6
+index 0000000..6f5671a
 --- /dev/null
 +++ b/src/manager/customitems.cpp
-@@ -0,0 +1,483 @@
+@@ -0,0 +1,485 @@
 +#include "customitems.h"
 +#include "custompaints.h"
 +#include "itemmanager.h"
@@ -4700,7 +4700,8 @@ index 0000000..d903be6
 +
 +bool CustomItems::Missing(int itemID)
 +{
-+	return (!New().files && New().ids.count(itemID)) || (itemID == CustomPaints::DECODER && !CustomPaints::InDecoder());
++	return (!New().files && New().ids.count(itemID)) || 
++		((itemID == CustomPaints::DECODER || itemID == CustomPaints::ITEM_DECODER) && !CustomPaints::InDecoder(itemID));
 +}
 +
 +static bool InRange(int id)
@@ -4789,11 +4790,12 @@ index 0000000..d903be6
 +			way.how = w.value().value("how", "");
 +			way.key = w.value().value("key", "");
 +			way.chosen = w.value().value("chosen", false);
++			way.price = min(max(w.value().value("price", 0), 0), 10000);
 +			int id = atoi(w.key().c_str());
 +			for (auto& p : data.paints)
 +				if (find(p.second.begin(), p.second.end(), id) != p.second.end())
 +					way.weapon = p.first;
-+			if (way.weapon && !way.key.empty() && (way.how == "decoder" || way.how == "weapon"))
++			if (data.ids.count(id) && !way.key.empty() && (way.how == "decoder" || way.how == "shop" || (way.how == "weapon" && way.weapon)))
 +				data.ways[id] = way;
 +		}
 +		if (!data.ids.empty())
@@ -5079,10 +5081,10 @@ index 0000000..d903be6
 +}
 diff --git a/src/manager/customitems.h b/src/manager/customitems.h
 new file mode 100644
-index 0000000..57f1ab4
+index 0000000..537c0ac
 --- /dev/null
 +++ b/src/manager/customitems.h
-@@ -0,0 +1,43 @@
+@@ -0,0 +1,44 @@
 +#pragma once
 +// Offline build: the weapons, characters, accessories and pets of the player's mods as items of the game: in the inventory,
 +// the weapon sets and the buy menu like any other. The launcher (launcher/ModItems.cs) writes Data/CustomItems.json before
@@ -5104,12 +5106,13 @@ index 0000000..57f1ab4
 +	const nlohmann::json& Texts();
 +	// their paints, for the weapons of the game they're made for
 +	void AddPaints(std::vector<WeaponPaint>& paints);
-+	// how the player gets each of the mods' paints, for the ones that aren't given with the mod (custompaints.cpp)
++	// how the player gets each thing of the mods, for the ones that aren't given with the mod (custompaints.cpp)
 +	struct PaintWay
 +	{
-+		std::string how; // "decoder" or "weapon"
++		std::string how; // "shop", "decoder" or, a paint, "weapon"
 +		std::string key; // the same on every PC: the mod's folder and the paint's id
-+		int weapon = 0;  // the game's weapon it's for
++		int weapon = 0;  // a paint: the game's weapon it's for
++		int price = 0;   // in the Mod Shop, in medals
 +		bool chosen = false; // by the player, not by who made the mod
 +	};
 +	const std::map<int, PaintWay>& PaintWays();
@@ -5257,13 +5260,15 @@ index 0000000..35bbced
 +}
 diff --git a/src/manager/custompaints.cpp b/src/manager/custompaints.cpp
 new file mode 100644
-index 0000000..9a03a2b
+index 0000000..0a0deaa
 --- /dev/null
 +++ b/src/manager/custompaints.cpp
-@@ -0,0 +1,261 @@
+@@ -0,0 +1,294 @@
 +#include "custompaints.h"
 +#include "customitems.h"
++#include "guestprofile.h"
 +#include "itemmanager.h"
++#include "luckyitemmanager.h"
 +#include "userdatabase.h"
 +#include "common/logger.h"
 +#include "interface/iuser.h"
@@ -5280,6 +5285,7 @@ index 0000000..9a03a2b
 +namespace
 +{
 +	const int PAINT_DECODER = 9084;   // the game's, for the paints that aren't a mod's
++	const int PLAIN_DECODER = 165;    // and the plain Decoder, for the rest
 +	const double MOD_CHANCE = 0.5;    // of one of a mod, while the player lacks any
 +	// {"<user>": {"won": [key...], "weapons": {"<key>": {"item", "slot", "on"}}}}. The keys are the launcher's: the mod's folder and the
 +	// paint's id. "slot": the weapon we gave (0: none, -1: the player got rid of it or made it theirs, so there won't be another)
@@ -5345,40 +5351,60 @@ index 0000000..9a03a2b
 +		return find(won.begin(), won.end(), json(key)) != won.end();
 +	}
 +
-+	const CustomItems::PaintWay* DecoderWay(int itemID)
++	// of what has to be bought or won first
++	const CustomItems::PaintWay* EarnedWay(int itemID)
 +	{
 +		auto w = CustomItems::PaintWays().find(itemID);
-+		return w != CustomItems::PaintWays().end() && w->second.how == "decoder" ? &w->second : nullptr;
++		return w != CustomItems::PaintWays().end() && (w->second.how == "decoder" || w->second.how == "shop") ? &w->second : nullptr;
++	}
++
++	// the decoder something comes out of, 0: none
++	int DecoderOf(const CustomItems::PaintWay& way)
++	{
++		return way.how != "decoder" ? 0 : way.weapon ? CustomPaints::DECODER : CustomPaints::ITEM_DECODER;
++	}
++
++	bool OfDecoder(int itemID, int decoder)
++	{
++		auto w = CustomItems::PaintWays().find(itemID);
++		return w != CustomItems::PaintWays().end() && DecoderOf(w->second) == decoder;
 +	}
 +}
 +
-+bool CustomPaints::InDecoder()
++static void AddOne(int decoder, vector<ItemBox*>& boxes, vector<ItemBoxItem>& items);
++
++bool CustomPaints::InDecoder(int decoder)
 +{
 +	for (auto& w : CustomItems::PaintWays())
-+		if (w.second.how == "decoder")
++		if (DecoderOf(w.second) == decoder)
 +			return true;
 +	return false;
 +}
 +
 +void CustomPaints::AddBox(vector<ItemBox*>& boxes, vector<ItemBoxItem>& items)
 +{
-+	if (!InDecoder())
-+		return;
++	for (int decoder : { DECODER, ITEM_DECODER })
++		if (InDecoder(decoder))
++			AddOne(decoder, boxes, items);
++}
++
++static void AddOne(int decoder, vector<ItemBox*>& boxes, vector<ItemBoxItem>& items)
++{
 +	ItemBox* box = new ItemBox;
-+	box->itemId = DECODER;
++	box->itemId = decoder;
 +	box->totalRate = 1;
 +	ItemBoxRate mods = {}, game = {};
 +	mods.rate = MOD_CHANCE;
 +	mods.grade = ItemBoxGrades::PREMIUM;
 +	mods.duration = { 0 };
 +	for (auto& w : CustomItems::PaintWays())
-+		if (w.second.how == "decoder")
++		if (DecoderOf(w.second) == decoder)
 +			mods.items.push_back(w.first);
 +	game.rate = 1 - MOD_CHANCE;
 +	game.grade = ItemBoxGrades::DEFAULT;
 +	game.duration = { 0 };
 +	for (ItemBox* other : boxes)
-+		if (other->itemId == PAINT_DECODER)
++		if (other->itemId == (decoder == CustomPaints::DECODER ? PAINT_DECODER : PLAIN_DECODER))
 +			for (auto& rate : other->rates)
 +				game.items.insert(game.items.end(), rate.items.begin(), rate.items.end());
 +	box->rates = { mods, game };
@@ -5386,12 +5412,12 @@ index 0000000..9a03a2b
 +		for (int id : rate.items)
 +		{
 +			ItemBoxItem item = {};
-+			item.itemBoxItemID = DECODER;
++			item.itemBoxItemID = decoder;
 +			item.itemId = id;
 +			items.push_back(item);
 +		}
 +	boxes.push_back(box);
-+	Logger().Info("Custom paints: the decoder has %d of the player's mods and %d of the game's\n", (int)mods.items.size(), (int)game.items.size());
++	Logger().Info("Custom items: the decoder %d has %d of the player's mods and %d of the game's\n", decoder, (int)mods.items.size(), (int)game.items.size());
 +}
 +
 +bool CustomPaints::Draw(IUser* user, const ItemBox& box, ItemBoxItem& prize)
@@ -5401,13 +5427,14 @@ index 0000000..9a03a2b
 +	for (auto& rate : box.rates)
 +		for (int id : rate.items)
 +		{
-+			if (!DecoderWay(id))
++			if (!OfDecoder(id, box.itemId))
 +				game.push_back(id);
 +			else
 +			{
 +				// a mod's isn't used up: one is enough for every weapon, so a second one never comes out
 +				CUserInventoryItem has;
-+				if (user && g_UserDatabase.GetFirstItemByItemID(user->GetID(), id, has) == 0)
++				// (a guest's account goes home without the things of this PC's mods)
++				if (user && !GuestProfiles::IsGuest(user->GetID()) && g_UserDatabase.GetFirstItemByItemID(user->GetID(), id, has) == 0)
 +					mods.push_back(id);
 +			}
 +		}
@@ -5415,6 +5442,15 @@ index 0000000..9a03a2b
 +	const vector<int>& from = mod ? mods : game;
 +	if (from.empty())
 +		return false;
++	// (the game's half of the Mod Decoder is a turn of the plain Decoder, with its odds and days)
++	if (!mod && box.itemId == ITEM_DECODER)
++	{
++		ItemBox* plain = g_LuckyItemManager.GetItemBoxByItemId(PLAIN_DECODER);
++		if (!plain || !g_LuckyItemManager.Draw(*plain, prize, user))
++			return false;
++		prize.itemBoxItemID = box.itemId;
++		return true;
++	}
 +	prize.itemBoxItemID = box.itemId;
 +	prize.itemId = from[uniform_int_distribution<size_t>(0, from.size() - 1)(gen)];
 +	prize.duration = 0;
@@ -5424,7 +5460,7 @@ index 0000000..9a03a2b
 +
 +void CustomPaints::Won(int userID, int itemID)
 +{
-+	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	const CustomItems::PaintWay* way = EarnedWay(itemID);
 +	if (!way || HasWon(userID, way->key))
 +		return;
 +	Of(userID, "won", json::array()).push_back(way->key);
@@ -5433,13 +5469,13 @@ index 0000000..9a03a2b
 +
 +bool CustomPaints::NotYet(int userID, int itemID)
 +{
-+	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	const CustomItems::PaintWay* way = EarnedWay(itemID);
 +	return way && !HasWon(userID, way->key);
 +}
 +
 +bool CustomPaints::TakenBack(int userID, int itemID)
 +{
-+	const CustomItems::PaintWay* way = DecoderWay(itemID);
++	const CustomItems::PaintWay* way = EarnedWay(itemID);
 +	return way && way->chosen && !HasWon(userID, way->key);
 +}
 +
@@ -5524,16 +5560,18 @@ index 0000000..9a03a2b
 +}
 diff --git a/src/manager/custompaints.h b/src/manager/custompaints.h
 new file mode 100644
-index 0000000..1dc2320
+index 0000000..c8a5eaa
 --- /dev/null
 +++ b/src/manager/custompaints.h
-@@ -0,0 +1,36 @@
+@@ -0,0 +1,39 @@
 +#pragma once
-+// Offline build: how the player gets the weapon paints of a mod (mod.json "get", or what the player chose for that mod in the
-+// launcher's Mods window: CustomItems.json "ways"):
-+//   - in the inventory, as every other thing of a mod (customitems.cpp)
-+//   - "decoder": out of the Custom Paint Jobs decoder, a decoder of the game's own kind that's only there while a mod has some
-+//   - "weapon": already on its weapon, which comes with the mod and goes with it
++// Offline build: how the player gets the weapons, characters, accessories, pets and weapon paints of a mod (mod.json "get", or
++// what the player chose for that mod or for all in the launcher's Mods window: CustomItems.json "ways"):
++//   - in the inventory with the mod (customitems.cpp), without a "way"
++//   - "shop": for medals, in the Mod Shop of the game's shop (warbondmanager.cpp)
++//   - "decoder": out of the Mod Decoder, or a paint out of the Custom Paint Jobs one: decoders of the game's own kind that are
++//     only there while a mod has something for them
++//   - "weapon" (a paint): already on its weapon, which comes with the mod and goes with it
 +// (a paint shown in place of the game's look is the launcher's work alone: there's no item)
 +#include <set>
 +#include <vector>
@@ -5546,22 +5584,23 @@ index 0000000..1dc2320
 +namespace CustomPaints
 +{
 +	const int DECODER = 7199; // Item.csv: custompaintdecoder
++	const int ITEM_DECODER = 7198; // moditemdecoder: everything else of the mods
 +
-+	// any paint to come out of the decoder: else nothing sells it nor gives it
-+	bool InDecoder();
-+	// the decoder, with the others of ItemBox.json
++	// anything to come out of that decoder: else nothing sells it nor gives it
++	bool InDecoder(int decoder);
++	// the decoders, with the others of ItemBox.json
 +	void AddBox(std::vector<ItemBox*>& boxes, std::vector<ItemBoxItem>& items);
-+	// what one gives: a paint of a mod the player lacks, or one of the game's. False: nothing to give
++	// what one gives: something of a mod the player lacks, or of the game's. False: nothing to give
 +	bool Draw(IUser* user, const ItemBox& box, ItemBoxItem& prize);
-+	// it's in the inventory: the player's from now on, also after the mod has been off
++	// bought or out of a decoder: the player's from now on, also after the mod has been off
 +	void Won(int userID, int itemID);
 +
 +	// a login, before the mods' items are given. The weapons that came with a paint: the ones of mods that are off leave (their
 +	// numbers go to "left"), the new ones are given with the paint on. "items": the player's, as they are in the database
 +	void OnLogin(int userID, std::vector<CUserInventoryItem>& items, std::set<int>& left);
-+	// whether the player hasn't won a paint of the decoder yet, so it isn't given
++	// whether the player hasn't bought or won it yet, so it isn't given
 +	bool NotYet(int userID, int itemID);
-+	// the same, and the player was who sent it to the decoder: the one they were given goes back
++	// the same, and the player was who sent it to the shop or the decoder: the one they were given goes back
 +	bool TakenBack(int userID, int itemID);
 +}
 diff --git a/src/manager/familymanager.cpp b/src/manager/familymanager.cpp
@@ -11743,7 +11782,7 @@ index 0000000..b5024a4
 +	g_PacketManager.SendUserUpdateInfo(user->GetExtendedSocket(), user, character);
 +}
 diff --git a/src/manager/luckyitemmanager.cpp b/src/manager/luckyitemmanager.cpp
-index 793b939..1f2e9ac 100644
+index 793b939..d8f8d10 100644
 --- a/src/manager/luckyitemmanager.cpp
 +++ b/src/manager/luckyitemmanager.cpp
 @@ -1,5 +1,6 @@
@@ -11792,7 +11831,7 @@ index 793b939..1f2e9ac 100644
  		}
  	}
  
-+	CustomPaints::AddBox(m_ItemBoxes, m_Items); // the mods' paints that come out of a decoder
++	CustomPaints::AddBox(m_ItemBoxes, m_Items); // what of the mods comes out of a decoder
 +
  	// verify probabilities
  	//std::random_device rd;
@@ -11803,7 +11842,7 @@ index 793b939..1f2e9ac 100644
  
 +bool CLuckyItemManager::Draw(const ItemBox& box, ItemBoxItem& prize, IUser* user)
 +{
-+	if (box.itemId == CustomPaints::DECODER)
++	if (box.itemId == CustomPaints::DECODER || box.itemId == CustomPaints::ITEM_DECODER)
 +		return CustomPaints::Draw(user, box, prize);
 +	static std::mt19937 gen(std::random_device{}());
 +	double rateNum = std::uniform_real_distribution<>(0, 1)(gen), sum = 0;
@@ -26704,10 +26743,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..db63e07
+index 0000000..50d9ec1
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2199 @@
+@@ -0,0 +1,2259 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -26721,6 +26760,7 @@ index 0000000..db63e07
 +#include "warbondmanager.h"
 +#include "custommaps.h"
 +#include "customitems.h"
++#include "custompaints.h"
 +#include "accountswitch.h"
 +#include "friendnet.h"
 +#include "moderewards.h"
@@ -26892,6 +26932,7 @@ index 0000000..db63e07
 +				continue;
 +			m_Warbonds.push_back(warbond);
 +		}
++		AddModShop();
 +	}
 +	catch (exception& e)
 +	{
@@ -26911,6 +26952,44 @@ index 0000000..db63e07
 +
 +	Logger().Info("WarbondManager: %d battle passes, %d orders, %d item names\n", (int)m_Warbonds.size(), (int)m_Orders.size(), (int)m_ItemNames.size());
 +	return true;
++}
++
++static string ItemCell(int itemID, const char* column);
++static string CategoryName(int itemID);
++
++// The Mod Shop: the weapons, characters... of the player's mods that are for sale (mod.json "get": "shop", or the player's choice)
++void CWarbondManager::AddModShop()
++{
++	const int MOD_SHOP = 900;
++	Warbond shop;
++	shop.id = MOD_SHOP;
++	shop.name = "Mod Shop";
++	shop.type = "Mods";
++	shop.description = "What your mods sell for medals. It's yours for good, also when you turn the mod off and on again. Which mods sell their things, and which just give them to you, is chosen in the launcher: Mods.";
++	shop.cost = 0;
++	shop.mods = true;
++	shop.theme = { "#123028", "#4fd1a5" };
++	const json& texts = CustomItems::Texts();
++	map<string, WarbondPage> pages; // by category
++	for (auto& w : CustomItems::PaintWays())
++	{
++		if (w.second.how != "shop")
++			continue;
++		string token = "CSO_Item_Name_" + ItemCell(w.first, "recourcename");
++		string name = texts.contains(token) && texts[token].is_string() ? texts[token].get<string>() : ItemCell(w.first, "Name");
++		string category = w.second.weapon ? "Weapon paints" : CategoryName(w.first);
++		pages[category].items.push_back({ w.first, w.second.price, name, false, 0 });
++	}
++	if (pages.empty())
++		return;
++	for (auto& p : pages)
++	{
++		p.second.unlockSpent = 0;
++		p.second.title = p.first;
++		sort(p.second.items.begin(), p.second.items.end(), [](const WarbondItem& a, const WarbondItem& b) { return make_pair(a.cost, a.itemID) < make_pair(b.cost, b.itemID); });
++		shop.pages.push_back(p.second);
++	}
++	m_Warbonds.push_back(shop);
 +}
 +
 +/**
@@ -28142,7 +28221,7 @@ index 0000000..db63e07
 +int CWarbondManager::AgainCost(int cost, int itemID, const map<int, int>& copies)
 +{
 +	auto it = copies.find(itemID);
-+	if (it == copies.end() || it->second > 10 || cost <= 0 || ItemCell(itemID, "ClassName") != "Equipment")
++	if (it == copies.end() || CustomItems::Is(itemID) || it->second > 10 || cost <= 0 || ItemCell(itemID, "ClassName") != "Equipment")
 +		return 0;
 +	int category = atoi(ItemCell(itemID, "Category").c_str());
 +	if (!((category >= 1 && category <= 5) || category == 11))
@@ -28217,7 +28296,7 @@ index 0000000..db63e07
 +	set<int> seen;
 +	for (auto& other : m_Warbonds)
 +	{
-+		if (other.rotateCount > 0)
++		if (other.rotateCount > 0 || other.mods)
 +			continue;
 +		for (auto& page : other.pages)
 +			for (auto& item : page.items)
@@ -28316,8 +28395,11 @@ index 0000000..db63e07
 +	state["characterItem"] = user->GetCharacterExtended(EXT_UFLAG_CHARACTERID).characterID;
 +
 +	state["warbonds"] = json::array();
++	const bool guest = GuestProfiles::IsGuest(user->GetID());
 +	for (auto& passAsLoaded : m_Warbonds)
 +	{
++		if (passAsLoaded.mods && guest) // (what they bought here wouldn't go home with them)
++			continue;
 +		const Warbond& w = Today(passAsLoaded);
 +		json jw = { { "id", w.id }, { "name", w.name }, { "type", w.type }, { "description", w.description },
 +			{ "image", w.image }, { "background", w.background }, { "spent", spent[w.id] }, { "cost", w.cost }, { "purchased", w.cost <= 0 || passes.count(w.id) > 0 } };
@@ -28342,6 +28424,13 @@ index 0000000..db63e07
 +					{ "owned", isOwned }, { "copies", copies.count(item.itemID) ? copies[item.itemID] : 0 }, { "again", isOwned ? AgainCost(item.cost, item.itemID, copies) : 0 }, { "rebuy", rebuy }, { "repeatable", item.repeatable }, { "days", item.days },
 +					{ "name", !item.name.empty() ? item.name : m_ItemNames.count(item.itemID) ? m_ItemNames[item.itemID] : ItemCell(item.itemID, "Name") }, { "category", CategoryName(item.itemID) },
 +					{ "resource", ItemCell(item.itemID, "recourcename") }, { "stats", WeaponStats(item.itemID) } });
++				if (w.mods)
++				{
++					const json& texts = CustomItems::Texts();
++					string about = "CSO_Item_Desc_" + ItemCell(item.itemID, "recourcename");
++					if (texts.contains(about))
++						jp["items"].back()["desc"] = texts[about];
++				}
 +				if (!w.rotateBoxes.empty())
 +				{
 +					jp["items"].back()["stock"] = boxesTaken.count(item.itemID) ? 0 : 1;
@@ -28471,6 +28560,8 @@ index 0000000..db63e07
 +			}
 +	if (!item)
 +		return fail(400, "That item isn't in this battle pass.");
++	if (warbond->mods && GuestProfiles::IsGuest(user->GetID()))
++		return fail(409, "The Mod Shop of another PC is only for its owner.");
 +
 +	vector<WarbondUnlock_s> unlocks = PassUnlocks(user);
 +	int spent = 0;
@@ -28551,6 +28642,14 @@ index 0000000..db63e07
 +		return fail(500, "Couldn't add the item.");
 +
 +	user->UpdatePoints(-cost);
++	if (warbond->mods)
++	{
++		// (kept by the mod's name, not by the item's number, which another mod can have later. It doesn't count for orders nor
++		// challenges either: anyone can make a mod that sells things for nothing)
++		CustomPaints::Won(user->GetID(), itemID);
++		Logger().Info("WarbondManager: user %d bought item %d of a mod for %d medals\n", user->GetID(), itemID, cost);
++		return BuildState(user);
++	}
 +	g_UserDatabase.AddWarbondUnlock(user->GetID(), { warbondID, itemID, cost });
 +	Logger().Info("WarbondManager: user %d %s item %d from battle pass %d for %d medals\n", user->GetID(), rebuy ? "bought back" : "unlocked", itemID, warbondID, cost);
 +	AdvanceOrders(user, -1, { { "Unlocks", 1 }, { "TotalUnlocks", CountItemUnlocks(user) } });
@@ -28845,7 +28944,7 @@ index 0000000..db63e07
 +	int completed = 0;
 +	for (auto& wb : m_Warbonds)
 +	{
-+		if (wb.rotateCount > 0)
++		if (wb.rotateCount > 0 || wb.mods)
 +			continue; // its stock changes every day: never "completed"
 +		bool any = false, all = true;
 +		for (auto& page : wb.pages)
@@ -28901,7 +29000,7 @@ index 0000000..db63e07
 +	vector<pair<int, int>> items;
 +	set<int> seen;
 +	for (auto& w : m_Warbonds)
-+		for (auto& p : w.pages)
++		for (auto& p : w.mods ? vector<WarbondPage>() : w.pages)
 +			for (auto& i : p.items)
 +				if (i.itemID && !i.repeatable && seen.insert(i.itemID).second)
 +					items.push_back({ i.itemID, i.cost });
@@ -28909,10 +29008,10 @@ index 0000000..db63e07
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..85a1bb3
+index 0000000..c874d1e
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,164 @@
+@@ -0,0 +1,166 @@
 +#pragma once
 +
 +#include <string>
@@ -28962,6 +29061,7 @@ index 0000000..85a1bb3
 +	// "Rotation" with "Boxes": the page has rotateCount of these boxes, one of each per player and stock
 +	struct RotationBox { int item, cost; double weight; std::vector<int> months; };
 +	std::vector<RotationBox> rotateBoxes;
++	bool mods = false; // the Mod Shop: what the player's mods sell (customitems.h), made at each start
 +};
 +
 +struct WarbondOrder
@@ -29037,6 +29137,7 @@ index 0000000..85a1bb3
 +
 +private:
 +	bool LoadConfig();
++	void AddModShop();
 +	WebResponse HandleApiRequest(const WebRequest& req);
 +	static int RebuyCost(int cost);
 +	nlohmann::json BuildState(IUser* user);

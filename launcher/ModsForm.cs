@@ -50,7 +50,8 @@ namespace CsnzLauncher
         List<string> kindKeys = new List<string>();
         bool filling;
         readonly HashSet<string> asked = new HashSet<string>(); // pictures on their way, or that didn't come
-        readonly Toggle share = new Toggle { Text = "Players of my rooms can get the mods that are only on this PC", Bounds = new Rectangle(16, 593, 928, 26) };
+        readonly Toggle share = new Toggle { Text = "Players of my rooms can get the mods that are only on this PC", Bounds = new Rectangle(16, 593, 640, 26) };
+        readonly FlatButton ways = new FlatButton { Text = "How I get their things...", Font = Theme.Display(15), Bounds = new Rectangle(664, 589, 280, 30) };
         readonly List<FlatButton> mineButtons = new List<FlatButton>(), getButtons = new List<FlatButton>();
         readonly Dictionary<string, Bitmap> icons = new Dictionary<string, Bitmap>();
         List<Catalog.Entry> shared = new List<Catalog.Entry>();
@@ -71,7 +72,8 @@ namespace CsnzLauncher
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterParent;
             ClientSize = new Size(960, 674);
-            Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details, share });
+            Controls.AddRange(new Control[] { mineTab, getTab, find, about, kinds, order, count, list, details, share, ways });
+            ways.Click += (s, e) => WayMenu(null);
             share.Checked = settings.ShareOwnMods;
             share.CheckedChanged += (s, e) => { settings.ShareOwnMods = share.Checked; settings.Save(); };
             mineTab.Click += (s, e) => Show(false);
@@ -87,7 +89,7 @@ namespace CsnzLauncher
             var models = new FlatButton { Text = Lang.T("The game's models"), Font = Theme.Display(15), Bounds = new Rectangle(find.Left - 16 - 226, 14, 226, 30) };
             models.Click += (s, e) => Windows.Open("models", this, () => new GameModelsForm(game));
             Controls.Add(models);
-            AddButton(getButtons, "Publish a mod...", () => Browse(Catalog.PublishUrl));
+            AddButton(getButtons, "Publish a mod...", PublishMenu);
             AddButton(getButtons, "Open GameBanana", () => Browse(GameBanana.Page));
             kinds.SelectedIndexChanged += (s, e) => Picked((kindKeys.ElementAtOrDefault(kinds.SelectedIndex) ?? "", picked[getTab.Selected].Order));
             order.SelectedIndexChanged += (s, e) => Picked((picked[getTab.Selected].Kind, Orders.ElementAtOrDefault(order.SelectedIndex) ?? "Name"));
@@ -221,7 +223,7 @@ namespace CsnzLauncher
             getTab.Invalidate();
             mineButtons.ForEach(b => b.Visible = !get);
             getButtons.ForEach(b => b.Visible = get);
-            share.Visible = !get;
+            share.Visible = ways.Visible = !get;
             about.Text = Lang.T(get ?
                 "Mods shared by other players on GameBanana. The launcher keeps the ones you get up to date, which replaces any changes you made to them: unsubscribe first to keep yours." :
                 "Each mod is a folder with all it needs: maps, music, weapons, models, sounds. Drop a mod's file here to install it, or a weapon or player model made for Counter-Strike 1.6 (a .zip or its folder). Changes are taken the next time you press Play.");
@@ -538,6 +540,8 @@ namespace CsnzLauncher
                 buttons.Add(("Open folder", () => Explore(i.Mod.Folder), false));
                 if (i.Mod.PluginNames.Count > 0)
                     buttons.Add(("Its plugins...", () => { ModPlugins.Ask(this, game, i.Mod, settings, log, true); Choose(i); }, false));
+                if (Mods.HasItems(i.Mod))
+                    buttons.Add(("How I get it...", () => WayMenu(i.Mod), false));
                 if (i.Mod.PaintNames.Count > 0)
                     buttons.Add(("Its paints...", () => PaintMenu(i.Mod), false));
                 if (i.Got == null) // the player's own
@@ -620,6 +624,41 @@ namespace CsnzLauncher
             Fill();
         }
 
+        void PublishMenu()
+        {
+            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = Font };
+            void Line(string text, string url)
+            {
+                var line = new ToolStripMenuItem(Lang.T(text)) { ForeColor = Theme.Text };
+                line.Click += (s, e) => Browse(url);
+                menu.Items.Add(line);
+            }
+            Line("A mod", Catalog.PublishUrl);
+            Line("Only sounds or music", GameBanana.PublishSoundsUrl);
+            menu.Closed += (s, e) => BeginInvoke((Action)menu.Dispose);
+            menu.Show(Cursor.Position);
+        }
+
+        // how the player gets the things of a mod, or of all of them (null): ModItemWays.cs
+        void WayMenu(Mods.Mod m)
+        {
+            var menu = new ContextMenuStrip { Renderer = new DarkMenuRenderer(), BackColor = Theme.Panel, ForeColor = Theme.Text, Font = Font };
+            string now = Mods.ItemChoice(game, m), said = m == null ? null : Mods.ItemDefault(m);
+            void Line(string text, string way)
+            {
+                var line = new ToolStripMenuItem(text) { Checked = now == way, ForeColor = Theme.Text };
+                line.Click += (s, e) => Try(() => Mods.ChooseItems(game, m, way));
+                menu.Items.Add(line);
+            }
+            Line(m == null ? Lang.T("As each mod says") : Mods.ItemChoice(game, null).Length > 0 ? Lang.T("As for all the mods")
+                : Lang.T("As the mod says") + (said == null ? "" : ": " + Lang.T(Mods.ItemWays.First(w => w.Way == said).Text)), "");
+            menu.Items.Add(new ToolStripSeparator());
+            foreach (var (way, text) in Mods.ItemWays)
+                Line((m == null ? Lang.T("All of them:") + " " : "") + Lang.T(text), way);
+            menu.Closed += (s, e) => BeginInvoke((Action)menu.Dispose);
+            menu.Show(Cursor.Position);
+        }
+
         // how the player gets the mod's paints (ModPaintWays.cs)
         void PaintMenu(Mods.Mod m)
         {
@@ -669,6 +708,8 @@ namespace CsnzLauncher
                         finally { Cursor = Cursors.Default; }
                         log("Mod packed: " + d.FileName);
                         Process.Start("explorer.exe", "/select,\"" + d.FileName + "\"");
+                        if (Mods.OnlySounds(m) && DarkBox.Show(this, Lang.T("This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?"), m.Name, MessageBoxButtons.YesNo, MessageBoxIcon.Information) == DialogResult.Yes)
+                            Browse(GameBanana.PublishSoundsUrl);
                     });
         }
     }

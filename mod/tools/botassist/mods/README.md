@@ -40,9 +40,37 @@ Any of them can have these too, none needed:
 - `"description"`: the text under its name.
 - `"help"` (weapons): what its buttons do, in one line. The chat says it the first time somebody draws it. (The game's chat turns some words into asterisks, "button" and "spike" among them: write "left click", "right click".)
 - `"icon"`: its picture, a `.png` or `.jpg` in the mod's folder (`"icon": "icons/myak.png"`). 235 x 81 for a weapon, a character or an accessory, 62 x 81 for a grenade or a pet that shoots. Without it, a weapon with its own `viewModel` and a paint get a picture made from their model, and the rest have the game's picture of the same thing, or of its carrier, with its name.
+- `"get"`: how the player gets it, and `"price"`: see below.
 - `"item": false`: not an item, only in the menus below. For a pet, `"item": "equipment"` or `"item": "costume"` chooses which.
 
 A weapon only needs its first-person model (`viewModel`). From it, the launcher makes the ones that are missing: in the hands of whoever carries it (`playerModel`), on the ground (`worldModel`), and on the character of the lobby and the inventory. It also marks the muzzle where the model doesn't, so the flash of the shots shows. Your files aren't touched, and a `playerModel`, `worldModel` or `icon` of your own always goes first. (It needs a model of Counter-Strike 1.6, version 10.)
+
+### How the player gets it
+
+Without anything else, what your mod brings is in the inventory from the first start. You can have it earned instead:
+
+| `get` | What happens |
+| --- | --- |
+| `inventory` | it's in the inventory from the first start (the same as not writing it) |
+| `shop` | it's for sale in the **Mod Shop**, a page of the game's shop, for `price` medals: from 0 to 10,000, and without one some 150 for a gun, 175 for a character, 100 for a knife or a pet and 50 for anything else. A match gives some 10 to 40 medals |
+| `decoder` | it comes out of the **Mod Decoder**, sold in the Supply Depot. Half of its prizes are the things of the mods you have on, each one only once; the other half is a turn of the game's plain Decoder. Without mods that use it, the decoder isn't for sale |
+
+```json
+{
+  "name": "My guns",
+  "get": "shop",
+  "weapons": [
+    { "id": "myak", "name": "My AK", "carrier": "ak47", "viewModel": "models/v_myak.mdl", "price": 200 },
+    { "id": "mygold", "name": "My golden AK", "carrier": "ak47", "viewModel": "models/v_mygold.mdl", "get": "decoder" }
+  ]
+}
+```
+
+At the first level of the file, `get` and `price` are for everything in the mod; in one thing, for that one. They work for `weapons`, `characters`, `accessories` and `pets`; the `paints` have [ways of their own](#how-the-player-gets-a-paint).
+
+What somebody bought or won is theirs: with the mod off it goes, and turning it on again brings it back.
+
+The player has the last word: **How I get it...** in the **Mods** window changes it for a mod, and **How I get their things...** for all of them at once: everything in the inventory, everything in the shop, or everything in the decoder. In a room, everybody uses their own choice.
 
 **A camera that moves with the weapon.** If the first-person model has a bone called `camera`, what it turns in each animation turns the player's view, as in MMod or MetaHook: a push back when it fires, a look at the magazine in a reload. Make it with no parent, looking the same way as the model, and still in the idle animation. Only its rotation counts, up to 60 degrees. It changes what is seen, never where the shots go, and each player can lower it or turn it off (launcher > More > **Crosshair and camera** > **Weapon**).
 
@@ -663,7 +691,8 @@ A paint is a skin for one of the game's weapons, like the game's own Weapon Pain
 | `playerTexture` | the one for others' hands, the ground and the lobby. Those models have another layout, so they need another picture |
 | `textures` | for a model with several pictures, which one each of yours goes on, by the name it has inside the model: `{ "ak47_body": "paints/body.png" }` |
 | `viewModel`, `playerModel`, `worldModel` | models of its own: in first person, in others' hands and on the ground. The last two are made from the first when they're missing |
-| `get` | how the player gets it: `inventory` (without it too), `decoder`, `weapon` or `replace` |
+| `get` | how the player gets it: `inventory` (without it too), `shop`, `decoder`, `weapon` or `replace` |
+| `price` | in the shop, in medals |
 
 To paint over the game's texture, take the weapon's model out of your game first (Mods > Map editor > The game's files) and save its texture from it with a model viewer. Pictures are best at 512 x 512. The hands are left alone. With a `viewModel` of its own, a paint has the hands of whoever carries it (`"hands": "own"` keeps the model's).
 
@@ -674,6 +703,7 @@ A view model needs its animations in the same order as the weapon's, as Counter-
 | `get` | What happens |
 | --- | --- |
 | `inventory` | the paint is in the inventory from the first start, to put on whenever you like |
+| `shop` | it's for sale in the **Mod Shop** of the game's shop, for `price` medals (50 without one) |
 | `decoder` | it comes out of the **Custom Paint Jobs Decoder**, sold in the Supply Depot with the other decoders. Half of its prizes are the paints of the mods you have on, each one only once, and the other half are the game's own paints. Without mods that use it, the decoder isn't for sale. A paint you won is yours: turn the mod off and on again and it's back |
 | `weapon` | the weapon comes with the mod, for good, with the paint already on. It leaves with the mod, unless you have enhanced it or put parts on it |
 | `replace` | the game's weapon looks like that for as long as the mod is on. There's no item and nothing to put on, and every weapon of that kind has it |
@@ -686,7 +716,7 @@ A view model needs its animations in the same order as the weapon's, as Counter-
 
 A whole example with the four of them: [Camo Paints](_Camo%20Paints/mod.json). It comes with the launcher, turned off.
 
-The player has the last word: **Its paints...** in the **Mods** window changes it for all the paints of a mod. In a room, everybody uses their own choice. `replace` with pictures brings them down to 256 colours and to the size of the game's own texture, as the game's models have them; as an item, a paint keeps your picture as it is.
+The player has the last word: **Its paints...** in the **Mods** window changes it for all the paints of a mod (and **How I get their things...**, for everything of every mod but the ones that replace the game's look). In a room, everybody uses their own choice. `replace` with pictures brings them down to 256 colours and to the size of the game's own texture, as the game's models have them; as an item, a paint keeps your picture as it is.
 
 ## Plugins and modes
 

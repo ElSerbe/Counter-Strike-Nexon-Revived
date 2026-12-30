@@ -1087,5 +1087,16 @@
  "In the modes seen from behind (Manhunt, Beast...) and with the weapons that change to it. The shots go where the crosshair is.": "用于从背后观看的模式（Manhunt、Beast……）以及会切换到该视角的武器。子弹射向准星所指处。",
  "Third person in every mode": "所有模式都用第三人称",
  "How far behind": "距离",
- "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "开镜时会切换为第一人称。也可在游戏控制台使用：cl_shoulder 0、1 或 2，cl_thirdperson 0 或 1，以及 cl_thirdperson_distance。绑定按键：bind v \"cl_thirdperson toggle\"。"
+ "It goes to first person while you look through a scope. In the game's console too: cl_shoulder 0, 1 or 2, cl_thirdperson 0 or 1 and cl_thirdperson_distance. For a key: bind v \"cl_thirdperson toggle\".": "开镜时会切换为第一人称。也可在游戏控制台使用：cl_shoulder 0、1 或 2，cl_thirdperson 0 或 1，以及 cl_thirdperson_distance。绑定按键：bind v \"cl_thirdperson toggle\"。",
+ "In the Mod Shop, for medals": "在模组商店中，用奖章购买",
+ "In the decoder of the mods": "在模组解码器中",
+ "How I get their things...": "如何获得它们的物品...",
+ "How I get it...": "如何获得...",
+ "As each mod says": "按各模组的设定",
+ "As for all the mods": "与所有模组相同",
+ "All of them:": "全部：",
+ "Price, in medals": "价格（奖章）",
+ "A mod": "模组",
+ "Only sounds or music": "仅声音或音乐",
+ "This mod only has sounds. On GameBanana it goes in the Sounds section, with a preview to listen to instead of pictures: in Mods, they take it down.\n\nOpen the page to publish it?": "此模组只有声音。在 GameBanana 上它属于 Sounds 分区，使用试听片段而不是图片：发布在 Mods 中会被下架。\n\n打开发布页面吗？"
 }
