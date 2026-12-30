@@ -152,7 +152,21 @@ static int __cdecl HookedBuyItem(void* player, const char* cmd)
         return MiBuy(player, cmd);
     int slot = 0, why = GradeRefuses(player, cmd, &slot);
     if (!why)
+    {
+        // Zombie Hero Classic: its own version of that weapon; the normal one if the game doesn't sell it to them
+        int item = ZhcMode() && cmd && player && !((unsigned char*)player)[0x18b4] ? GradeItemOf(cmd) : 0, own = ZhcOf(item);
+        if (own != item)
+        {
+            char other[32];
+            snprintf(other, sizeof(other), "item_%d", own);
+            if (int sold = MiBuy(player, other))
+                return sold;
+            static int reports = 0;
+            if (reports++ < 20)
+                Log("Zombie Hero Classic: %s isn't sold as item_%d here: the normal one", cmd, own);
+        }
         return MiBuy(player, cmd);
+    }
     if (why == 2)
     {
         bool swapped = slot && FilterSwap(player, slot);
@@ -213,7 +227,7 @@ static bool GiveItemNumber(void* player, int item)
 static void GradeHookFrame()
 {
     static DWORD done = 0;
-    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty() && !MiAny() && !CgOn()))
+    if (done == g_mpDelta + 1 || (!g_roomOpts.noTopWeapons && g_filterBanned.empty() && !MiAny() && !CgOn() && !ZhcMode()))
         return;
     done = g_mpDelta + 1;
     unsigned char* fn = (unsigned char*)(MP_BUY_ITEM + g_mpDelta);

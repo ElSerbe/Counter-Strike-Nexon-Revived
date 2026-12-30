@@ -125,7 +125,7 @@ def main():
     # the items the game's text has no name for (the Umbra and Blank ones...): the names the shop uses
     known = json.load(open(os.path.join(shop.SERVER_DATA, "ItemNames.json"), encoding="utf-8"))
     catalog = {"primary": [], "secondary": [], "melee": [], "character": [], "equipment": []}
-    twins = []
+    twins, copies = [], []
     first = {}  # (slot, resource, name) -> its row: MG3 148, 6002 and 6006 are the same gun three times (#251)
     for item_id, e in sorted(entries.items()):
         it = items.get(item_id, {})
@@ -136,6 +136,10 @@ def main():
             twins.append((item_id, e))
             continue
         same = first.get((e["slot"], res, name)) if res and e["slot"] != "character" else None
+        if res.lower().endswith("zhc"):  # Zombie Hero Classic's version: who picks the gun gets it there (botassist zhc_guns.inl)
+            copies.append((item_id, e["slot"], {"buffm4a1zhc": "buffm4", "buffak47zhc": "buffak"}.get(res.lower(), res.lower()[:-3]), name))
+            if any(r.lower() == copies[-1][2] and s == e["slot"] for s, r, _ in first):
+                continue
         if same:
             same.setdefault("also", []).append(item_id)  # (what's saved with this id still finds it: bots.js byId)
             continue
@@ -154,6 +158,11 @@ def main():
         row = next((r for r in catalog[e["slot"]] if r["name"] == e["as"]), None)
         if row:
             row.setdefault("also", []).append(item_id)
+    for item_id, slot, res, name in copies:
+        row = next((x for (s, r, _), x in first.items() if s == slot and r.lower() == res), None)
+        if row and row["id"] != item_id and item_id not in row.get("also", []):
+            row.setdefault("also", []).append(item_id)
+            catalog[slot] = [x for x in catalog[slot] if x["id"] != item_id]
     for rows in catalog.values():
         rows.sort(key=lambda r: (r["category"], r["name"].lower()))
 

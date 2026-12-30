@@ -3408,10 +3408,11 @@ static bool TypeAllowsWeapon(int id, int limit)
 static bool KnifeRoom() { return g_roomWeaponType == 5 || g_roomWeaponLimit == 5; }
 // a random one of the list that the room allows, 0 none
 #include "seen_weapons.inl" // random weapons: mostly ones already loaded
+#include "zhc_guns.inl" // Zombie Hero Classic's own versions of the guns
 static int AllowedFrom(const std::vector<int>& list)
 {
     std::vector<int> ok;
-    for (int x : list)
+    for (int x : ZhcOnce(list))
         if (RoomAllowsWeapon(x))
             ok.push_back(x);
     return ok.empty() ? 0 : SeenPick(ok);
@@ -4655,6 +4656,7 @@ static void UpdateBuying(void* bot, BotState& st)
     auto meleeAllowed = [](int id) { return RoomGradeOk(id) && (id <= 0 || ArmsListHas(id, (int)g_roomWeaponLimit) != 0); };
     // a slot: the room's weapon, -1 for "None", else a random one from the bot's filter, else 0
     auto pick = [&](int fixed, const std::vector<int>& allow, bool gun) {
+        fixed = ZhcOf(fixed);
         if (fixed != 0 && (gun ? gunListed(fixed) : meleeAllowed(fixed)))
             return fixed;
         if (fixed != 0)
@@ -4664,7 +4666,7 @@ static void UpdateBuying(void* bot, BotState& st)
                 Log("room weapon item_%d isn't in botassist_weapons.txt (kept away from bots): another one instead", fixed);
         }
         std::vector<int> ok;
-        for (int x : allow)
+        for (int x : ZhcOnce(allow))
             if (gun ? gunListed(x) : meleeAllowed(x))
                 ok.push_back(x);
         return ok.empty() ? 0 : SeenPick(ok);
@@ -4900,7 +4902,7 @@ static void UpdateBuying(void* bot, BotState& st)
         else if (rb && !rb->allowPrimary.empty() && roomPrimary == 0)
         {
             std::vector<int> real; // retries stay within the filter's weapons
-            for (int x : rb->allowPrimary)
+            for (int x : ZhcOnce(rb->allowPrimary))
                 if (x > 0 && gunListed(x))
                     real.push_back(x);
             if (!real.empty())

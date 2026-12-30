@@ -26704,10 +26704,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..c1ddf30
+index 0000000..db63e07
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2196 @@
+@@ -0,0 +1,2199 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -27752,6 +27752,9 @@ index 0000000..c1ddf30
 +			string res = g_pItemTable->GetCell<string>("recourcename", id);
 +			for (char& c : res)
 +				c = (char)tolower((unsigned char)c);
++			// (Zombie Hero Classic's version of a gun goes with the gun: the lists show that one only)
++			if (res.size() > 3 && res.compare(res.size() - 3, 3, "zhc") == 0)
++				res = res == "buffm4a1zhc" ? "buffm4" : res == "buffak47zhc" ? "buffak" : res.substr(0, res.size() - 3);
 +			return res;
 +		};
 +		set<string> bannedRes, onlyRes[4];
