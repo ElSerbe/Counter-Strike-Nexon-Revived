@@ -501,6 +501,8 @@ static int WbObstacleDamage(TakeDamageFn original, void* self, void* edx, void* 
     return result;
 }
 
+static bool DebugStableBulletHit(void* host, int damageBits);
+
 static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void* attacker, float damage, int bits, int extra)
 {
     auto it = g_wbOrig.find(*(void**)self);
@@ -556,9 +558,13 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     void* victim = victimVars ? F<void*>(victimVars, EV_CONTAINING_ENTITY) : nullptr;
     bool preserveMotion = victim && SfBoss(victim) && attacker &&
         Readable((unsigned char*)attacker + EV_FLAGS, 4) && (F<int>((unsigned char*)attacker, EV_FLAGS) & FL_CLIENT);
-    FvIdentity boss = preserveMotion ? FvId(victim) : FvIdentity{};
-    V3 motion = preserveMotion ? F<V3>(victimVars, EV_VELOCITY) : V3{};
-    float bossSpeed = preserveMotion ? F<float>(victimVars,EV_MAXSPEED) : 0.f;
+    bool stableHit = victim && DebugStableBulletHit(victim, bits) &&
+        Readable(static_cast<unsigned char*>(self) + 0x2df8, 8);
+    float slowUntil = stableHit ? F<float>(static_cast<unsigned char*>(self), 0x2df8) : 0.0f;
+    short slowSpeed = stableHit ? F<short>(static_cast<unsigned char*>(self), 0x2dfc) : 0;
+    FvIdentity boss = preserveMotion || stableHit ? FvId(victim) : FvIdentity{};
+    V3 motion = preserveMotion || stableHit ? F<V3>(victimVars, EV_VELOCITY) : V3{};
+    float bossSpeed = preserveMotion || stableHit ? F<float>(victimVars,EV_MAXSPEED) : 0.f;
     float bossGravity = preserveMotion ? F<float>(victimVars,SF_EV_GRAVITY) : 0.f;
     if (victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT))
         finalDamage = CombatMoraleDamage((unsigned char*)attacker, finalDamage, bits);
@@ -583,6 +589,13 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
         SafeCgAfterDamage(self, inflictor, attacker, before);
     if (pev && GibOn())
         SafeGibOnDamage(self, inflictor, attacker, finalDamage, bits, before);
+    if (stableHit && FvValid(boss) && Alive(victim))
+    {
+        F<V3>(victimVars, EV_VELOCITY) = motion;
+        F<float>(victimVars, EV_MAXSPEED) = bossSpeed;
+        F<float>(static_cast<unsigned char*>(self), 0x2df8) = slowUntil;
+        F<short>(static_cast<unsigned char*>(self), 0x2dfc) = slowSpeed;
+    }
     return result;
 }
 
@@ -613,7 +626,7 @@ static void GbInstallNativeDamage()
 }
 
 // Native bullets may apply the impulse during TraceAttack, before
-// TakeDamage is invoked. Hook only boss vtables and preserve their motion
+// TakeDamage is invoked. Preserve boss and opted-in local debug motion
 // around the native trace while retaining its queued damage and hit effects.
 using WbTraceFn=void(__fastcall*)(void*,void*,void*,float,V3,TraceResult*,int,void*,int);
 static std::map<void*,WbTraceFn> g_wbBossTrace;
@@ -625,15 +638,17 @@ static void __fastcall WbBossTrace(void* self,void* edx,void* attacker,float dam
     void* victim=v?F<void*>(v,EV_CONTAINING_ENTITY):nullptr;
     bool protect=victim&&SfBoss(victim)&&attacker&&Readable((unsigned char*)attacker+EV_FLAGS,4)&&
         (F<int>((unsigned char*)attacker,EV_FLAGS)&FL_CLIENT);
-    FvIdentity id=protect?FvId(victim):FvIdentity{};
-    V3 motion=protect?F<V3>(v,EV_VELOCITY):V3{};
-    float speed=protect?F<float>(v,EV_MAXSPEED):0.f,gravity=protect?F<float>(v,SF_EV_GRAVITY):0.f;
+    const bool preserve = protect || (victim && DebugStableBulletHit(victim, bits));
+    FvIdentity id = preserve ? FvId(victim) : FvIdentity{};
+    V3 motion = preserve ? F<V3>(v, EV_VELOCITY) : V3{};
+    float speed = preserve ? F<float>(v, EV_MAXSPEED) : 0.f;
+    float gravity = preserve ? F<float>(v, SF_EV_GRAVITY) : 0.f;
     void* previous=g_partBossDamagePlayer;
     if(protect)g_partBossDamagePlayer=PrivateOf(F<void*>((unsigned char*)attacker,EV_CONTAINING_ENTITY));
     auto original=it->second;
     __try{original(self,edx,attacker,damage,direction,tr,bits,info,extra);}
     __finally{g_partBossDamagePlayer=previous;}
-    if(protect&&FvValid(id)&&Alive(victim)){
+    if(preserve&&FvValid(id)&&Alive(victim)){
         F<V3>(v,EV_VELOCITY)=motion;F<float>(v,EV_MAXSPEED)=speed;F<float>(v,SF_EV_GRAVITY)=gravity;
     }
 }

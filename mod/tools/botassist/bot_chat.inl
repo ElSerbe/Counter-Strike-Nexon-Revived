@@ -236,7 +236,7 @@ static void BcKilled(int killer, int victim, bool head)
             say(killer, 0.8f, BcWarm(killer) ? BcPick({ "%s uninstall pls", "owned %s", "free kill", "thx for the frags %s", "%s = my dog", "%s again lmaooo", "im in your head %s", "ez" }, vn)
                                              : BcPick({ "sry %s xD", "%s its nothing personal", "you again? lol", "%s stop peeking me" }, vn));
         if (BcFeels(victim, 1.2f))
-            say(victim, 3.0f, BcPick({ "%s get a life", "omg %s again", "ok %s has aimbot 100%%", "can someone kill %s FFS", "im done with this %s guy", "%s touch grass", "what the f*ck is this %s dude" }, kn));
+            say(victim, 3.0f, BcPick({ "%s get a life", "omg %s again", "ok %s hits every shot", "can someone kill %s FFS", "im done with this %s guy", "%s touch grass", "what the f*ck is this %s dude" }, kn));
         int mate = BcOther(victim, 0, vt);
         if (mate && BcFeels(mate, 0.5f))
             say(mate, 5.5f, BcPick({ "%s stop feeding", "omg %s how do you die to him every round", "lol %s", "%s mad?", "someone hug %s" }, vn));
@@ -245,7 +245,7 @@ static void BcKilled(int killer, int victim, bool head)
     if (him.run == 5 || him.run == 8 || him.run == 12) // a run
     {
         if (BcFeels(killer, 1.2f))
-            say(killer, 0.8f, him.run == 5 ? BcPick({ "5 in a row, ez", "someone stop me xD", "aimbot on", "too good", "1 v all, come" }) : BcPick({ "GODLIKE", "is this team even real", "im not even trying lol", "bots play better than you guys", "next pls" }));
+            say(killer, 0.8f, him.run == 5 ? BcPick({ "5 in a row, ez", "someone stop me xD", "shots are landing", "too good", "1 v all, come" }) : BcPick({ "GODLIKE", "is this team even real", "im not even trying lol", "bots play better than you guys", "next pls" }));
         int other = BcOther(killer, victim, vt);
         if (other && BcFeels(other, 0.9f))
             say(other, 3.0f, BcPick({ "%s hax", "%s is so lucky its not even funny", "admin?? %s", "reported %s", "%s tryhard", "nobody can kill %s? seriously?", "%s has no life" }, kn));

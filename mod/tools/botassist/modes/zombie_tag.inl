@@ -520,7 +520,31 @@ static void ZtHookedPostThink(void* e)
     {
         g_ztUnsolidCount = 0;
     }
-    g_ztPostThink(e);
+    const bool noRecoil = DebugRecoilOverride(e);
+    if (noRecoil)
+        F<V3>(Vars(e), EV_PUNCHANGLE) = {};
+    V3 aim;
+    bool visibleAim = false;
+    if (DebugShotAngles(e, aim, visibleAim))
+    {
+        auto v = Vars(e);
+        const V3 saved = F<V3>(v, EV_VANGLE);
+        F<V3>(v, EV_VANGLE) = aim;
+        __try
+        {
+            g_ztPostThink(e);
+        }
+        __finally
+        {
+            F<V3>(v, EV_VANGLE) = saved;
+        }
+        if (visibleAim)
+            DebugApplyView(e, aim);
+    }
+    else
+        g_ztPostThink(e);
+    if (noRecoil)
+        F<V3>(Vars(e), EV_PUNCHANGLE) = {};
     if (g_ztActive && e)
         ZtWholeBody((unsigned char*)PrivateOf(e));
 }
@@ -530,7 +554,19 @@ static int ZtHookedAddToFullPack(void* state, int e, void* ent, void* host, int 
 {
     if (!player && ClHides(ent, host))
         return 0;
-    int sent = g_ztAddToFullPack(state, e, ent, host, hostFlags, player, set);
+    const int sent = g_ztAddToFullPack(state, e, ent, host, hostFlags, player, set);
+    if (sent && player && DebugTint(ent, host))
+    {
+        // Native AddToFullPack writes mode, amount, RGB and effect at these offsets.
+        auto packet = static_cast<unsigned char*>(state);
+        const V3 color = DebugGlowColor();
+        F<int>(packet, 0x54) = 0;
+        F<int>(packet, 0x58) = (int)DebugGlowAmount();
+        packet[0x5c] = (unsigned char)color.x;
+        packet[0x5d] = (unsigned char)color.y;
+        packet[0x5e] = (unsigned char)color.z;
+        F<int>(packet, 0x60) = 19; // glow shell
+    }
     if (sent && player && (g_ztActive || g_passMates) && ent != host)
     {
         __try
