@@ -7189,7 +7189,7 @@ static void* DebugConsoleTarget(bool requireDebugCvar)
     void* e = YourEdict();
     if (!e)
         Con("Only in a match you host.\n");
-    else if (requireDebugCvar && g_CVarGetFloat && g_CVarGetFloat("sv_cheats") == 0.0f)
+    else if (requireDebugCvar && g_CVarGetFloat && g_CVarGetFloat("sv_cheats") == 1.0f)
     {
         Con("Cheats are off: type sv_cheats 1 first.\n");
         e = nullptr;
