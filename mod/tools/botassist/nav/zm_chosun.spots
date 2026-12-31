@@ -2,10 +2,10 @@
 ; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
 ; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
 ; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+; SerpentTHEgreat's, from the navigation mesh editor (#250)
 hold -570 -993 0 95
 hold 57 1227 240 93
 hold 688 -202 302 66
-; SerpentTHEgreat's, from the navigation mesh editor (#250)
 hold 153.6 1242.0 240.0 60
 hold -724.9 1955.9 182.0 60
 hold -538.9 -1092.5 0.0 60
@@ -14,3 +14,7 @@ hold 896.4 612.0 0.0 60
 hold 976.9 -1940.7 128.0 60
 hold 780.0 -132.9 268.0 60
 hold -3.6 -2030.1 8.0 60
+vantage 421 -543 0 6 16
+vantage 588 -237 0 4 13
+vantage 660 -769 0 3 12
+vantage 632 107 0 2 6

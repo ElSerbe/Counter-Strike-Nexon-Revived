@@ -1,0 +1,9 @@
+; what recorded players teach about dm_chapel (tools/botassist/gen_trails.py): where they held out against
+; the zombies (hold x y z seconds), where they shot from (vantage x y z kills hits) and where they
+; pressed the use key on Zombie Escape (press x y z yaw pitch rounds seconds-into-the-round), and where
+; the room's bots got stuck on something the players walk past (avoid x y feet radius bot-seconds bots)
+hold 62 -1513 114 61
+hold 910 1053 236 58
+vantage -456 956 0 3 10
+vantage -1124 1415 120 3 10
+vantage 436 -498 0 1 6
