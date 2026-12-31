@@ -72,14 +72,17 @@ static void DebugMarks(void* host)
     next = now + 30;
     int count = 0;
     const V3 eye = Eye(host);
+    const int hostTeam = TeamOf(host);
+    const bool includeFriendly = (g_debugOptions.bits & Debug::AnyTeam) != 0;
     auto entOf = (EntityOfIndexFn)((void**)(MP_ENGFUNCS + g_mpDelta))[ENG_PENTITYOFENTINDEX];
     const int maxClients = (std::min)(64, *(int*)((DWORD)*g_pGlobals + GV_MAXCLIENTS));
     for (int i = 1; i <= maxClients && count < _countof(g_debugVisuals); ++i)
     {
         void* bot = entOf(i);
-        if (!bot || bot == host || !PrivateOf(bot))
+        if (!bot || bot == host || !PrivateOf(bot) || !Alive(bot))
             continue;
-        if (!(F<int>(Vars(bot), EV_FLAGS) & FL_FAKECLIENT))
+        if (!(F<int>(Vars(bot), EV_FLAGS) & FL_FAKECLIENT) ||
+            (!includeFriendly && TeamOf(bot) == hostTeam))
             continue;
 
         const bool seen = CanSee(host, eye, bot);
@@ -271,7 +274,7 @@ static bool DebugSolo(void* host)
         {
             const int flags = F<int>(Vars(client), EV_FLAGS);
             if ((flags & FL_CLIENT) && !(flags & FL_FAKECLIENT))
-                return true;
+                return false;
         }
     }
     return true;
@@ -286,11 +289,12 @@ static bool DebugMenuActive()
 static long DebugMatchStatus(void* host)
 {
     if (!host || !g_IndexOfEdict || g_IndexOfEdict(host) != 1 || host != YourEdict())
-        return 1;
-    long status = Debug::HostReady;   
+        return 0;
+    long status = Debug::HostReady;
+    if (g_CVarGetFloat && g_CVarGetFloat("sv_cheats") != 0.0f)
+        status |= Debug::DebugCvarOn;
     if (DebugSolo(host))
         status |= Debug::BotsOnly;
-        status |= Debug::DebugCvarOn;
     return status;
 }
 
