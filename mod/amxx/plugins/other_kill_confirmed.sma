@@ -156,7 +156,7 @@ public watch()
 {
 	g_ticks++
 	put_scores()
-	new Float:at[3], Float:me[3]
+	new Float:at[3], Float:me[3], going[3][MAX_TAGS]
 	FOR_ALIVE(id)
 	{
 		pev(id, pev_origin, me)
@@ -168,6 +168,8 @@ public watch()
 				near++
 				// (the other side's first: those are points)
 				new Float:cost = get_distance_f(me, at) + floatabs(me[2] - at[2]) * 2.0 + (pev(g_tag[i], pev_iuser3) == team ? 250.0 : 0.0)
+				if (is_user_bot(id) && 1 <= team <= 2)
+					cost += going[team][i] * 600.0 // (a mate is on the way to that one)
 				if (cost < best)
 					best = cost, which = i
 			}
@@ -179,7 +181,9 @@ public watch()
 			{
 				pev(g_tag[which], pev_origin, at)
 				at[2] += 30.0
-				bot_goal(id, at, 50.0, 0)
+				bot_goal(id, at, 50.0, get_distance_f(me, at) < 300.0 ? 2 : 0) // (that near, they take it even under fire)
+				if (1 <= team <= 2)
+					going[team][which]++
 			}
 			continue
 		}

@@ -281,6 +281,19 @@ static bool OmBehindWall(int me, int other)
     return true;
 }
 
+// Who a power, a race or the Predator makes see-through: people only see them near by, and the AI players saw them from one end of the map to the other.
+// Whoever shoots gives themselves away
+static bool OmFaint(void* eye, void* e)
+{
+    unsigned char* v = Vars(e);
+    float amount = F<float>(v, 0x164 /* renderamt */);
+    if (!g_omPlaying || !F<int>(v, 0x160 /* rendermode */) || amount >= 150.0f)
+        return false;
+    float reach = 170.0f + amount * 5.0f;
+    if (F<int>(v, 0x1a4 /* button */) & (IN_ATTACK | 2048 /* IN_ATTACK2 */))
+        reach *= 2.5f;
+    return Len(Origin(e) - Origin(eye)) > reach;
+}
 static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* other, int ahead, int x, unsigned char* parts)
 {
     if (OmTruces() && me && other && OmPeaceBetween(OmNumber(me), OmNumber(other)))
@@ -290,6 +303,17 @@ static bool __fastcall HookedOmSees(unsigned char* me, void*, unsigned char* oth
         return false;
     }
     bool sees = g_omSees(me, nullptr, other, ahead, x, parts);
+    if (sees && g_omPlaying)
+    {
+        int a = OmNumber(me), b = OmNumber(other);
+        void *mine = a ? SfEdictOf(a) : nullptr, *his = b ? SfEdictOf(b) : nullptr;
+        if (mine && his && OmFaint(mine, his))
+        {
+            if (parts)
+                *parts = 0;
+            return false;
+        }
+    }
     if (sees && g_omWalls && OmBehindWall(OmNumber(me), OmNumber(other)))
     {
         if (parts)
@@ -392,8 +416,7 @@ static void OmReadGoals()
     g_omSquad[0] = most > 0;
     for (size_t i = 1; i <= 32; i++)
         g_omSquad[i] = i <= most ? v[i - 1] : '0';
-    if (a || b || most)
-        OmHookSight();
+    OmHookSight();
 }
 
 static void OmForgetGoals()
@@ -448,14 +471,45 @@ static V3 OmOutside(const OmGoal& g, V3 me)
     return best;
 }
 
+// a bot's goal now (radius 0: none)
+static const OmGoal& OmGoalOf(void* bot)
+{
+    int team = TeamOf(bot), id = g_IndexOfEdict(bot);
+    return id >= 1 && id <= 32 && g_omOwn[id].radius > 0 ? g_omOwn[id]
+           : (team == 1 || team == 2) && g_omGoals[team].radius > 0 ? g_omGoals[team]
+                                                                    : g_omGoals[0];
+}
+
+// For bot_mind.inl: whether a bot may go there on business of its own. Those of a zone don't leave it
+static bool OmMayGo(void* bot, V3 at, bool roams)
+{
+    if (!g_omPlaying)
+        return true;
+    const OmGoal& g = OmGoalOf(bot);
+    if (g.radius <= 0)
+        return true;
+    float away = Len2D(at - g.at);
+    if (roams)
+        return g.kind != 1 && g.kind < 3 && g.radius >= 400.0f && away < g.radius * 0.9f;
+    return g.kind == 1 ? away < g.radius : g.kind == 2 ? away < g.radius * 0.95f : g.kind == 0;
+}
+static bool OmHolds(void* bot)
+{
+    if (!g_omPlaying)
+        return false;
+    const OmGoal& g = OmGoalOf(bot);
+    return g.radius > 0 && g.kind == 1 && Len2D(Origin(bot) - g.at) < g.radius;
+}
+
 static bool OrderWalk(void* bot, BotState& st, V3 goal, float arrive, float viewYaw, float& fwd, float& side, unsigned short& buttons); // botassist.cpp
+// bot_mind.inl
+static bool MdBusy(void* bot, float now);
+static bool MdWatchful(void* bot, BotState& st, int team, float view, float now, bool holds, unsigned short& buttons);
+static bool MdGoalView(void* bot, BotState& st, float dt, float now, float& yaw, float& pitch);
 static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float& fwd, float& side, unsigned short& buttons)
 {
     int team = TeamOf(bot);
-    int id = g_IndexOfEdict(bot);
-    const OmGoal& g = id >= 1 && id <= 32 && g_omOwn[id].radius > 0 ? g_omOwn[id]
-                      : (team == 1 || team == 2) && g_omGoals[team].radius > 0 ? g_omGoals[team]
-                                                                              : g_omGoals[0];
+    const OmGoal& g = OmGoalOf(bot);
     if (g.radius <= 0 || !g_nav.ok || (st.ordered && st.order != ORDER_INDEPENDENT))
         return false;
     unsigned char* p = (unsigned char*)PrivateOf(bot);
@@ -492,6 +546,12 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
     else if (b.going && away < g.radius * 0.6f && !stays)
         b.going = false;
     bool fights = p[WT_ATTACKING] && p[WT_ENEMY_SEEN] && g.kind != 3;
+    // somebody shows up, or it has just lost sight of one: that first (bot_mind.inl)
+    if (g.kind < 2 && !ladder && !fights && (MdBusy(bot, now) || MdWatchful(bot, st, team, b.viewYaw, now, stays && inside, buttons)))
+    {
+        b.viewYaw = yaw;
+        return false;
+    }
     if (fights && !ladder && g.kind != 4 && (inside || g.kind != 2))
     {
         b.viewYaw = yaw;
@@ -508,7 +568,11 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
     b.drivenAt = now;
     buttons &= ~(IN_JUMP | IN_DUCK); // (the game's AI's, on its own way)
     float view = fights || ladder ? yaw : b.viewYaw, f = 0, s = 0;
+    // (each by the way it likes; near it, or in a hurry, the shortest)
+    if (g.kind != 3 && g.kind != 4 && Len(b.spot - me) > 700.0f)
+        g_navTaste = ((unsigned)g.number * 31u + (unsigned)g_IndexOfEdict(bot)) | 1u;
     bool moves = OrderWalk(bot, st, b.spot, 40.0f, view, f, s, buttons);
+    g_navTaste = 0;
     fwd = f, side = s;
     if (fights || ladder)
     {
@@ -516,6 +580,12 @@ static bool DriveOmGoal(void* bot, BotState& st, float& yaw, float& pitch, float
         return true; // (its own view)
     }
     float want, turn = 360.0f;
+    if (moves && g.kind != 4 && MdGoalView(bot, st, dt, now, b.viewYaw, pitch))
+    {
+        GgTurnMoves(view, b.viewYaw, fwd, side);
+        yaw = AngleDiff(b.viewYaw, 0.0f);
+        return true;
+    }
     if (moves)
         want = view + atan2f(-s, f) * RAD;
     else

@@ -35,6 +35,7 @@ public plugin_init()
 #else
 	register_plugin("Other: Battle Royale", "1.0", "Counter-Strike Nexon: Revived")
 #endif
+	create_cvar("csnz_goals", "")
 	own_weapons()
 	ask_places()
 	RegisterHam(Ham_Spawn, "player", "back", 0, true)
@@ -148,8 +149,9 @@ public killed(victim)
 drop_crate()
 {
 	new found, which = -1, num = min(g_nspots, sizeof g_spots)
+	find_crates()
 	for (new i = 0; i < num; i++)
-		if (flat(g_spots[i], g_center) < g_radius * 0.8 && !random(++found))
+		if (flat(g_spots[i], g_center) < g_radius * 0.8 && !crate_near(g_spots[i]) && !random(++found))
 			which = i
 	if (which < 0)
 		return
@@ -160,6 +162,42 @@ drop_crate()
 	top = g_spots[which]
 	top[2] += 400.0
 	beam(0, g_spots[which], top, GOLD, 60, 25, 150)
+}
+
+// where they are now
+const MAX_CRATES = 32
+new Float:g_crate[MAX_CRATES][3], g_crates
+
+find_crates()
+{
+	new e = -1
+	g_crates = 0
+	while (g_crates < MAX_CRATES && (e = engfunc(EngFunc_FindEntityByString, e, "classname", "info_target")) > 0)
+		if (pev(e, pev_iuser4) == CRATE && !(pev(e, pev_flags) & FL_KILLME))
+			pev(e, pev_origin, g_crate[g_crates++])
+}
+
+bool:crate_near(const Float:at[3])
+{
+	for (new i = 0; i < g_crates; i++)
+		if (get_distance_f(at, g_crate[i]) < 220.0)
+			return true
+	return false
+}
+
+// for an AI player with nothing better than the pistol: the nearest crate nobody else is on the way to, that the zone won't reach first
+crate_for(const Float:me[3], Float:reach, bool:taken[MAX_CRATES])
+{
+	new which = -1
+	for (new i = 0; i < g_crates; i++)
+	{
+		new Float:cost = get_distance_f(me, g_crate[i]) + floatabs(me[2] - g_crate[i][2]) * 2.0
+		if (!taken[i] && cost < reach && flat(g_crate[i], g_center) < (g_closing ? g_radius * 0.85 : g_radius * 0.95))
+			reach = cost, which = i
+	}
+	if (which >= 0)
+		taken[which] = true
+	return which
 }
 
 public touched(e, id)
@@ -230,6 +268,8 @@ begin()
 	round_number(g_round, number, charsmax(number))
 	tell(0, 255, 220, 80, 0.24, 3.0, "%s. The last one alive wins!", number)
 #endif
+	for (new i = 0; i < (alive() + 1) / 2; i++) // (some for the first ones who get there)
+		drop_crate()
 	client_cmd(0, "spk radio/moveout")
 }
 
@@ -248,6 +288,7 @@ public count()
 	g_state = OVER
 	g_time = 6
 	clear_goal()
+	set_cvar_string("csnz_goals", "")
 	clear_crates()
 	if (last)
 	{
@@ -295,8 +336,11 @@ public watch()
 	zone()
 	if (g_state != PLAYING)
 		return
-	if (!(g_ticks++ % 14))
+	if (!(g_ticks++ % max(7, 16 - alive() / 2)))
 		drop_crate()
+#if !defined SQUADS
+	loot_bots()
+#endif
 	for (new id = 1; id <= MaxClients; id++)
 		if (g_held[id] && is_user_connected(id) && !is_user_bot(id) && !is_user_alive(id) && ++g_dead[id] > 3)
 #if defined SQUADS
@@ -311,6 +355,28 @@ public watch()
 strip_if_alive(id)
 	if (is_user_alive(id))
 		strip_user_weapons(id)
+
+#if !defined SQUADS
+// who has only the pistol goes for a crate (the rest, wherever the zone lets them)
+loot_bots()
+{
+	static text[1400], one[64]
+	new Float:at[3], bool:taken[MAX_CRATES], which
+	text[0] = 0
+	find_crates()
+	FOR_ALIVE(id)
+	{
+		if (!is_user_bot(id) || carries_loot(id))
+			continue
+		pev(id, pev_origin, at)
+		if (flat(at, g_center) > g_radius * 0.95 || (which = crate_for(at, 2200.0, taken)) < 0)
+			continue
+		formatex(one, charsmax(one), "%d %.0f %.0f %.0f 30 %d;", id, g_crate[which][0], g_crate[which][1], g_crate[which][2] + 36.0, get_distance_f(at, g_crate[which]) < 300.0 ? 2 : 0)
+		add(text, charsmax(text), one)
+	}
+	set_cvar_string("csnz_goals", text)
+}
+#endif
 
 zone()
 {
@@ -687,7 +753,8 @@ squads_second()
 {
 	static text[1400], one[64]
 	text[0] = 0
-	new Float:at[3]
+	new Float:at[3], bool:taken[MAX_CRATES], which
+	find_crates()
 	FOR_ALIVE(id)
 	{
 		if (!g_squad[id] && g_state == PLAYING && g_squads) // (who came in after the beginning)
@@ -697,7 +764,16 @@ squads_second()
 		}
 		if (!is_user_bot(id))
 			continue
+		// (a weapon first, when there's one near; the first of the squad looks for it farther)
 		new boss = leader_of(id)
+		pev(id, pev_origin, at)
+		if (!carries_loot(id) && (which = crate_for(at, !boss || boss == id ? 2200.0 : 900.0, taken)) >= 0)
+		{
+			g_following[id] = false
+			formatex(one, charsmax(one), "%d %.0f %.0f %.0f 30 %d;", id, g_crate[which][0], g_crate[which][1], g_crate[which][2] + 36.0, get_distance_f(at, g_crate[which]) < 300.0 ? 2 : 0)
+			add(text, charsmax(text), one)
+			continue
+		}
 		if (!boss || boss == id)
 			continue
 		pev(boss, pev_origin, at)

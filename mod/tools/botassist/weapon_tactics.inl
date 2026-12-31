@@ -310,9 +310,10 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
 }
 
 // ---- a sniper's place
+static bool OmSpares(void* bot, void* other); // other_goals.inl
 static bool WtEnemies(void* bot, void* e, int team)
 {
-    if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e))
+    if (e == bot || !(F<int>(Vars(e), EV_FLAGS) & FL_CLIENT) || !Alive(e) || OmSpares(bot, e))
         return false;
     int mode = GameMode(), t = TeamOf(e);
     return mode == 1 || mode == 4 ? true : (t == 1 || t == 2) && t != team;

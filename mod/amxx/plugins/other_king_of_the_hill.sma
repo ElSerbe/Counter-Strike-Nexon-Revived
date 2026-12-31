@@ -2,7 +2,9 @@
 // every now and then. The points are the match's own score, so the room's kill limit is what it takes to win.
 // The idea and its numbers come from Loner-Strike (https://github.com/jamesontucker/Loner-Strike, GPL 3).
 // Counter-Strike Nexon: Revived, GPL 3 or later.
+#define OWN_END
 #include <csnz_modes>
+#include <csnz_bots>
 
 const Float:RADIUS = 220.0
 const TAKE = 6   // seconds one player needs to take it; two or more are faster
@@ -23,8 +25,27 @@ public plugin_init()
 	ask_places()
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
+	bots_ready()
 	set_task(1.0, "watch", 0, "", 0, "b")
 }
+
+public plugin_end()
+{
+	bots_forget()
+	forget_all()
+}
+
+// everybody to the circle (set_goal), but one of four, when their side has it or a mate is in it, keeps the ways to it
+outside(const in[3])
+	FOR_ALIVE(id)
+		if (is_user_bot(id))
+		{
+			new team = get_user_team(id)
+			if (1 <= team <= 2 && id % 4 == 0 && in[team])
+				bot_goal(id, g_hill, 750.0, 0)
+			else
+				bot_free(id)
+		}
 
 public spawned(id)
 	if (is_user_alive(id))
@@ -98,6 +119,7 @@ public watch()
 		if (1 <= team <= 2 && inside(id))
 			in[team]++, there[id] = true
 	}
+	outside(in)
 	new side = in[1] && in[2] ? 0 : in[1] ? 1 : in[2] ? 2 : 0
 	if (side && side != g_owner)
 	{

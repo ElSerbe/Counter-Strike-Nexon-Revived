@@ -60,7 +60,7 @@ static bool MdOn()
     if (on < 0)
         on = GetPrivateProfileIntA("BotAssist", "Mind", 1, (std::string(g_dir) + "botassist.ini").c_str());
     int mode = GameMode();
-    return on && WtOn() && mode >= 0 && mode <= 7 && !g_omPlaying;
+    return on && WtOn() && mode >= 0 && mode <= 7; // (and the modes made with plugins, played over 0-2: their goals first, other_goals.inl)
 }
 
 static MdBot& MdOf(void* bot, float now)
@@ -275,9 +275,9 @@ static void MdDecide(void* bot, BotState& st, MdBot& d, int team, V3 me, float n
     float watch = (far_ ? 45.0f : 22.0f) + (holds ? 25.0f : 0.0f) - (dry ? 25.0f : 0.0f) - (away < 250.0f ? 12.0f : 0.0f);
     float shift = 27.0f + (away > 450.0f ? 10.0f : 0.0f) - (holds ? 10.0f : 0.0f) - (dry ? 20.0f : 0.0f);
     back += Rnd() * 28.0f, push += Rnd() * 28.0f, watch += Rnd() * 28.0f, shift += Rnd() * 28.0f;
-    if (back >= push && back >= watch && back >= shift && MdFindCover(bot, d, me))
+    if (back >= push && back >= watch && back >= shift && MdFindCover(bot, d, me) && OmMayGo(bot, d.goal, false))
         return MdStart(bot, st, d, MD_BACK, now, 7.0f, why);
-    if (shift >= push && shift >= watch && MdFindAngle(bot, d, me))
+    if (shift >= push && shift >= watch && MdFindAngle(bot, d, me) && OmMayGo(bot, d.goal, false))
         return MdStart(bot, st, d, MD_SHIFT, now, 7.0f, why);
     if (push >= watch && !dry)
     {
@@ -287,7 +287,7 @@ static void MdDecide(void* bot, BotState& st, MdBot& d, int team, V3 me, float n
         if (Len2D(d.foeWay) > 80.0f && Trace(d.foeAt, on, bot, 1, tr))
             d.goal = on;
         float way = MdWay(me, d.goal);
-        if (way > 0 && way < away * 2.5f + 300.0f)
+        if (way > 0 && way < away * 2.5f + 300.0f && OmMayGo(bot, d.goal, false))
             return MdStart(bot, st, d, MD_PUSH, now, way / 150.0f + 2.0f, why);
     }
     MdStart(bot, st, d, MD_WATCH, now, (far_ ? 2.2f : 1.0f) + Rnd() * (holds ? 2.6f : 1.8f), why);
@@ -309,7 +309,7 @@ static bool MdRoam(void* bot, BotState& st, MdBot& d, int team, V3 me, float now
     std::vector<Pick> picks;
     auto add = [&](V3 at, float score, const char* why) {
         float far_ = Len(at - me);
-        if (far_ < 260.0f || InHurtZone(at))
+        if (far_ < 260.0f || InHurtZone(at) || !OmMayGo(bot, at, true))
             return;
         for (size_t i = 0; i < d.been.size(); i++)
             if (Len(d.been[i] - at) < 600.0f)
@@ -386,13 +386,89 @@ static void MdNotice(void* bot, BotState& st, MdBot& d, int team, V3 me, V3 eye,
     bool heard = false;
     ForEntitiesNear(me, best, [&](void* e) {
         float away = Len(Origin(e) - me);
-        if (away >= best || !WtEnemies(bot, e, team))
+        if (away >= best || !WtEnemies(bot, e, team) || OmFaint(bot, e))
             return;
         bool front = fabsf(AngleDiff(YawOf(Origin(e) - me), view)) < 62.0f, loud = away < 1100.0f && (F<int>(Vars(e), 0x1a4 /* button */) & IN_ATTACK);
         if ((front || loud) && CanSee(bot, eye, e))
             best = away, d.shows = e, heard = !front;
     });
     d.showsAt = now + (heard ? 0.35f + Rnd() * 0.4f : 0.16f + Rnd() * 0.24f + best * 0.0001f);
+}
+
+// hit by somebody it doesn't see
+static void MdHurt(void* bot, BotState& st, MdBot& d, int team, V3 me, V3 eye, float hp, float now, bool holds)
+{
+    if (hp < d.hp - 1.0f && now - d.hurtAt > 1.5f)
+    {
+        void* who = nullptr;
+        float best = 2600.0f;
+        ForEntitiesNear(me, best, [&](void* e) {
+            float away = Len(Origin(e) - me);
+            if (away < best && WtEnemies(bot, e, team) && Alive(e) && CanSee(bot, eye, e))
+                best = away, who = e;
+        });
+        d.hurtAt = now;
+        if (who)
+        {
+            d.foe = who;
+            d.foeAt = Origin(who);
+            d.foeWay = V3{ 0, 0, 0 };
+            d.foeHp = 100;
+            MdDecide(bot, st, d, team, me, now, holds);
+        }
+    }
+    d.hp = hp;
+}
+
+// ---- for the modes made with plugins, where other_goals.inl walks the bot to where the match is
+
+// it has something of its own to do before going on: a fight that has just ended, or what it decided then
+static bool MdBusy(void* bot, float now)
+{
+    if (!MdOn() || !AfThinks(bot) || g_mdLevel != g_nav.level || WtKindOf(bot) == WT_NONE)
+        return false;
+    auto it = g_mdBots.find(bot);
+    if (it == g_mdBots.end())
+        return false;
+    const MdBot& d = it->second;
+    if (now < d.lastAt || now - d.lastAt > 0.5f || (now < d.awayUntil && d.awayUntil - now < 20.0f))
+        return false;
+    return (d.fought && now - d.foughtAt < 1.5f) || (d.act != MD_NONE && d.act != MD_ROAM && now < d.until);
+}
+
+// on its way: it takes in who shows up and who hits it, and reloads. true: it has something to do now
+static bool MdWatchful(void* bot, BotState& st, int team, float view, float now, bool holds, unsigned short& buttons)
+{
+    if (!MdOn() || !AfThinks(bot) || (team != 1 && team != 2) || WtKindOf(bot) == WT_NONE)
+        return false;
+    MdBot& d = MdOf(bot, now);
+    V3 me = Origin(bot), eye = Eye(bot);
+    if (d.act != MD_NONE)
+        MdEnd(st, d);
+    MdHurt(bot, st, d, team, me, eye, F<float>(Vars(bot), EV_HEALTH), now, holds);
+    if (d.act == MD_NONE)
+        MdNotice(bot, st, d, team, me, eye, view, now);
+    bool reserve, reloading;
+    if (d.act == MD_NONE && MdMagazine(bot, reserve, reloading) < 0.6f && reserve && !reloading && now - d.foughtAt > 0.8f && (now >= d.reloadAt || d.reloadAt - now > 5.0f))
+    {
+        buttons |= CG_IN_RELOAD;
+        d.reloadAt = now + 2.6f;
+    }
+    return d.act != MD_NONE;
+}
+
+// where it looks as it walks: to where the way opens, now and then to the sides
+static bool MdGoalView(void* bot, BotState& st, float dt, float now, float& yaw, float& pitch)
+{
+    if (!MdOn() || !AfThinks(bot) || st.path.empty() || st.pathIndex >= st.path.size())
+        return false;
+    TpBot& tb = g_tpBots[bot];
+    float aim[2] = { pitch, yaw }, y = yaw, p = 0;
+    TpWalkView(bot, st, tb, Origin(bot), Eye(bot), st.path[st.pathIndex], now, false, y, p);
+    TpLook(tb, aim, y, p, dt, now, false);
+    yaw = aim[1];
+    pitch = aim[0];
+    return true;
 }
 
 // Before TpStep and WtStep. true: the move and the view are this file's
@@ -464,7 +540,7 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
     }
     if (now < d.awayUntil && d.awayUntil - now < 20.0f)
         return release();
-    bool holds = rounds && tb.hasStand && tb.spot && !tb.lone;
+    bool holds = (rounds && tb.hasStand && tb.spot && !tb.lone) || OmHolds(bot);
     if (d.fought)
     {
         if (d.foe && Alive(d.foe) && !sees && now - d.foughtAt < 0.3f) // (it blinks: behind a post, in a door)
@@ -473,26 +549,7 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         if (now - d.foughtAt < 1.5f)
             MdDecide(bot, st, d, team, me, now, holds), tb.keep = 0;
     }
-    if (hp < d.hp - 1.0f && now - d.hurtAt > 1.5f) // hit by somebody it doesn't see
-    {
-        void* who = nullptr;
-        float best = 2600.0f;
-        ForEntitiesNear(me, best, [&](void* e) {
-            float away = Len(Origin(e) - me);
-            if (away < best && WtEnemies(bot, e, team) && Alive(e) && CanSee(bot, eye, e))
-                best = away, who = e;
-        });
-        d.hurtAt = now;
-        if (who)
-        {
-            d.foe = who;
-            d.foeAt = Origin(who);
-            d.foeWay = V3{ 0, 0, 0 };
-            d.foeHp = 100;
-            MdDecide(bot, st, d, team, me, now, holds);
-        }
-    }
-    d.hp = hp;
+    MdHurt(bot, st, d, team, me, eye, hp, now, holds);
     MdNotice(bot, st, d, team, me, eye, aim[1], now);
     bool inSight = d.noticed && d.act == MD_WATCH && d.foe && Alive(d.foe) && CanSee(bot, eye, d.foe);
     if (inSight)

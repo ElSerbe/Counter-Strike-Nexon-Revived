@@ -139,3 +139,27 @@ static void SafeLeftBehindFrame()
             Log("left behind: exception 0x%08lX", GetExceptionCode());
     }
 }
+
+// Until the first monster comes the co-op bots walk with the game's own AI, which doesn't know that a red door is for shooting at: zs_crack1 begins
+// with one, and all of them stood pushing at it, one inside another, for as long as the person took (4 min in a recording). They
+// break it themselves: when somebody has begun, or FIRST_DOOR_WAIT seconds after it can be broken (the people may still be buying)
+static bool FirstDoor(BotState& st)
+{
+    static const float FIRST_DOOR_WAIT = 15.0f;
+    static int level = -1;
+    static float since = 0;
+    static void* door = nullptr;
+    void* e = st.target;
+    if (!e || IsLivingMonster(e) || !IsObjective(e))
+        return false;
+    float now = Now();
+    if (level != g_nav.level || door != e || now < since)
+    {
+        level = g_nav.level;
+        door = e;
+        since = now;
+        Log("scenario: '%s' is shut and no monster has come yet: the bots break it in %.0f s", ClassName(e), FIRST_DOOR_WAIT);
+    }
+    float whole = F<float>(Vars(e), 0x1dc /* max_health */);
+    return now - since > FIRST_DOOR_WAIT || (whole > 0 && F<float>(Vars(e), EV_HEALTH) < whole);
+}

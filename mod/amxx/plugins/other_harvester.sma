@@ -234,7 +234,7 @@ public watch()
 		g_on = true
 	}
 	put_scores()
-	new Float:at[3], Float:me[3], Float:top[3]
+	new Float:at[3], Float:me[3], Float:top[3], going[3][MAX_SKULLS]
 	for (new team = 1; team <= 2; team++)
 	{
 		top = g_home[team]
@@ -254,6 +254,8 @@ public watch()
 			{
 				pev(g_skull[i], pev_origin, at)
 				new Float:cost = get_distance_f(me, at) + floatabs(me[2] - at[2]) * 2.0 + (pev(g_skull[i], pev_iuser3) == team ? 500.0 : 0.0)
+				if (is_user_bot(id))
+					cost += going[team][i] * 600.0 // (a mate is on the way to that one)
 				if (cost < best)
 					best = cost, which = i
 			}
@@ -264,10 +266,13 @@ public watch()
 			{
 				pev(g_skull[which], pev_origin, at)
 				at[2] += 25.0
-				bot_goal(id, at, 50.0, 0)
+				bot_goal(id, at, 50.0, best < 300.0 ? 2 : 0)
+				going[team][which]++
 			}
-			else if (g_has[id])
-				bot_goal(id, g_home[3 - team], BASE - 40.0, 0)
+			else if (g_has[id]) // (the last steps, whatever happens)
+				bot_goal(id, g_home[3 - team], BASE - 40.0, g_has[id] > 2 || get_distance_f(me, g_home[3 - team]) < 700.0 ? 2 : 0)
+			else if (id % 5 == 0) // (one of five keeps the skulls out of their own base)
+				bot_goal(id, g_home[team], 650.0, 0)
 			else
 				bot_free(id)
 			continue

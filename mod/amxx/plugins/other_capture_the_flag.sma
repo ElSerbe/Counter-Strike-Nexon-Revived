@@ -2,7 +2,9 @@
 // there. A flag falls where its carrier dies: the other side can take it up again, and its own sends it back by touching it.
 // A capture is worth ten points and a kill one, on the match's own score.
 // Counter-Strike Nexon: Revived, GPL 3 or later.
+#define OWN_END
 #include <csnz_modes>
+#include <csnz_bots>
 
 const CAPTURE = 10
 const Float:TOUCH = 70.0
@@ -12,7 +14,7 @@ new const COLORS[3][3] = { { 220, 220, 220 }, { 255, 70, 40 }, { 60, 130, 255 } 
 new const SIDES[3][] = { "nobody", "Terrorist", "Counter-Terrorist" }
 
 new Float:g_home[3][3], Float:g_at[3][3], g_carrier[3], g_wait[3], bool:g_on
-new g_points[3], g_entity[3], g_goal
+new g_points[3], g_entity[3], g_goal, g_job[33]
 new const g_model[] = "models/voxel/common/common_a_flagani01.mdl" // (Studio's)
 new bool:g_hasModel
 
@@ -30,13 +32,20 @@ public plugin_init()
 	ask_places()
 	RegisterHam(Ham_Spawn, "player", "spawned", 1, true)
 	RegisterHam(Ham_Killed, "player", "killed", 1, true)
+	bots_ready()
 	set_task(0.2, "look", 0, "", 0, "b")
 	set_task(1.0, "watch", 0, "", 0, "b")
 }
 
+public plugin_end()
+{
+	bots_forget()
+	forget_all()
+}
+
 public spawned(id)
 	if (is_user_alive(id))
-		rules(id, "Capture the Flag", "Take the other side's flag and bring it to yours. A capture is 10 points, a kill is 1.")
+		g_job[id] = random(100), rules(id, "Capture the Flag", "Take the other side's flag and bring it to yours. A capture is 10 points, a kill is 1.")
 
 public client_disconnected(id)
 	drop(id)
@@ -201,18 +210,69 @@ public look()
 	}
 }
 
-// Each side goes to the other's flag. With it in hand, home; and when theirs is on the way, after it: whoever is nearer does it
+// What each AI player does, by its lot in this life (g_job): three of four go for the other side's flag, each by a way of their own, and the
+// rest guard theirs. With the flag in a mate's hands some go along; when somebody runs with theirs, some go after them and some to
+// where they have to bring it; and one that lies on the ground, the two who are nearest pick up
 send_bots()
 {
+	new near[3][2]
 	for (new team = 1; team <= 2; team++)
+		if (g_wait[team] && !g_carrier[team])
+			nearest_two(team, near[team])
+	new Float:me[3]
+	FOR_ALIVE(id)
 	{
-		new theirs = 3 - team
-		if (g_carrier[theirs])
-			set_goal(g_home[team], 60.0, 1, team)
-		else if (g_wait[team])
-			set_goal(g_at[team], 60.0, 1, team)
+		new team = get_user_team(id)
+		if (!is_user_bot(id) || !(1 <= team <= 2))
+			continue
+		new theirs = 3 - team, job = g_job[id]
+		pev(id, pev_origin, me)
+		if (g_carrier[theirs] == id)
+		{
+			if ((g_carrier[team] || g_wait[team]) && get_distance_f(me, g_home[team]) < 450.0)
+				bot_goal(id, g_home[team], 380.0, 1) // (theirs has to be home first: it waits near by, and not on the spot)
+			else
+				bot_goal(id, g_home[team], 40.0, 2)
+		}
+		else if (id == near[team][0] || id == near[team][1])
+			bot_goal(id, g_at[team], 40.0, 2)
+		else if (g_carrier[team] && (job < 65 || !g_carrier[theirs]))
+		{
+			if (job % 2)
+				bot_goal(id, g_home[theirs], 420.0, 1)
+			else
+				bot_goal(id, g_at[team], 160.0, 0)
+		}
+		else if (g_carrier[theirs])
+		{
+			if (job < 60)
+				bot_goal(id, g_at[theirs], 260.0, 0)
+			else
+				bot_goal(id, g_home[team], 480.0, 1)
+		}
+		else if (job < 25)
+			bot_goal(id, g_home[team], 480.0, 1)
 		else
-			set_goal(g_at[theirs], 60.0, 1, team)
+			bot_goal(id, g_at[theirs], 40.0, get_distance_f(me, g_at[theirs]) < 350.0 ? 2 : 0)
+	}
+}
+
+nearest_two(team, who[2])
+{
+	new Float:best[2] = { 1.0e9, 1.0e9 }, Float:me[3]
+	FOR_ALIVE(id)
+	{
+		if (!is_user_bot(id) || get_user_team(id) != team || g_carrier[3 - team] == id)
+			continue
+		pev(id, pev_origin, me)
+		new Float:away = get_distance_f(me, g_at[team])
+		if (away < best[0])
+		{
+			best[1] = best[0], who[1] = who[0]
+			best[0] = away, who[0] = id
+		}
+		else if (away < best[1])
+			best[1] = away, who[1] = id
 	}
 }
 
@@ -228,8 +288,8 @@ public watch()
 			make_flag(team)
 			send_home(team)
 		}
-		send_bots()
 	}
+	send_bots()
 	put_scores()
 	for (new team = 1; team <= 2; team++)
 		if (g_wait[team] && --g_wait[team] == 0)

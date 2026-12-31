@@ -968,6 +968,19 @@ static V3 Portal(int ai, int d, int bi)
 // door, and one grenade or one spray took them all. Each bot keeps to its own side of the way instead, where it's wide: -1 its
 // left, 1 its right, 0 the middle (what a path for anything else than walking it now is made with). The idea is Loner-Strike's
 static float g_navLane = 0;
+// A way of one's own: each bot likes some parts of the map less than others (a number of its life; 0: the shortest way), so those who go to the same place
+// don't all walk in a line down the same corridor. other_goals.inl sets it around its searches
+static unsigned g_navTaste = 0;
+static float NavTasteCost(const V3& c, float len)
+{
+    if (!g_navTaste)
+        return 0;
+    unsigned h = g_navTaste * 2654435761u ^ (unsigned)(int)floorf(c.x / 640.0f) * 73856093u ^ (unsigned)(int)floorf(c.y / 640.0f) * 19349663u;
+    h ^= h >> 13;
+    h *= 0x5bd1e995u;
+    h ^= h >> 15;
+    return len * 0.8f * (h % 1000) / 1000.0f;
+}
 static const float LANE_WALL = 32.0f, LANE_MAX = 96.0f; // from the end of an edge; from its middle, at most
 static V3 LanePoint(const NavArea& a, int d, const NavArea& b, V3 middle)
 {
@@ -2007,7 +2020,7 @@ static bool FindPathImpl(V3 from, V3 to, std::vector<V3>& out, bool partial)
                 float drop = AreaZ(g_nav.areas[cur], edge.x, edge.y) - edge.z;
                 if (drop > HURT_DROP_MAX)
                     continue;
-                float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) +
+                float c = cost[cur] + Len(g_nav.areas[nb].center - g_nav.areas[cur].center) + NavWetCost(nb) + NavTasteCost(g_nav.areas[nb].center, Len(g_nav.areas[nb].center - g_nav.areas[cur].center)) +
                           (g_navRouteCost && nb < (int)g_navRouteCost->size() ? (*g_navRouteCost)[nb] : 0.0f) + NavShutStep(cur, nb) +
                           (drop < -NAV_HARD_RISE ? g_navHardJump : 0.0f) +
                           (drop > SAFE_DROP ? (drop - SAFE_DROP) * DROP_COST : 0.0f) + (drop < -NAV_RISE_MAX || NavWallUp(g_nav.areas[nb], edge.z) ? NAV_BLOCK_COST : 0.0f) +
@@ -9908,6 +9921,8 @@ static void HookedRunPlayerMove(void* fakeclient, const float* angles, float fwd
                     st.nextScan = Now() + 1.0f;
                     monsters = st.threat != nullptr;
                 }
+                if (scenario && !monsters)
+                    monsters = FirstDoor(st); // modes/scenario_left_behind.inl: the one that starts the match
                 int gm = GameMode();
                 bool pvp = (gm >= 0 && gm <= 7) || gm == 42;
                 float stockYaw = aim[1];
