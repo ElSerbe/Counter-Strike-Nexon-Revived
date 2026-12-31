@@ -6554,6 +6554,9 @@
 "Modern"	""
 "Minimal"	""
 "Classic green"	""
+"Rainbow"	""
+"Turn, seconds"	""
+"Its width"	""
 
 // ---- names of the game's own items, as the shop's pages and the boxes show them
 "Dr. A's General Supplies"	""

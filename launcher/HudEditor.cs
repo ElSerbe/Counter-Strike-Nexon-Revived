@@ -171,6 +171,18 @@ namespace CsnzLauncher
             {
                 SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.Selectable, true);
                 TabStop = true;
+                // a rainbow goes round here too
+                turning.Tick += (s, e) => { if (Visible && Hud != null && Hud.Parts.Any(p => p.B("rainbow", false) && p.F("turn", 6) >= 0.1)) Invalidate(); };
+                turning.Start();
+            }
+
+            readonly Timer turning = new Timer { Interval = 66 };
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                    turning.Dispose();
+                base.Dispose(disposing);
             }
 
             float Scale => Height / 1080f;
@@ -238,6 +250,38 @@ namespace CsnzLauncher
                 return new RectangleF(p.AX == 0 ? x : p.AX == 2 ? Width - x - w : Width / 2f + x - w / 2, p.AY == 0 ? y : p.AY == 2 ? Height - y - h : Height / 2f + y - h / 2, w, h);
             }
 
+            // as the game draws it (hud_custom.inl, HcRainbow)
+            Color Rainbow(HudPart p, float at, int alpha)
+            {
+                double turn = p.F("turn", 6), hue = at / (Math.Max(20, p.F("spread", 430)) * Scale) - (turn >= 0.1 ? Environment.TickCount / 1000.0 / turn % 1 : 0);
+                hue = (hue - Math.Floor(hue)) * 6;
+                int One(double by) => (int)(255 * (0.2 + 0.8 * Math.Max(0, Math.Min(1, Math.Abs((hue + by) % 6 - 3) - 1))));
+                return Color.FromArgb(alpha, One(0), One(4), One(2));
+            }
+
+            void Fill(Graphics g, HudPart p, bool rainbow, bool rows, RectangleF r, float slant, Color c)
+            {
+                if (!rainbow || r.Width <= 0 || r.Height <= 0)
+                {
+                    Lean(g, r, slant, c);
+                    return;
+                }
+                float all = rows ? r.Height : r.Width;
+                int n = Math.Max(1, Math.Min(64, (int)(all / 3)));
+                var before = g.SmoothingMode;
+                g.SmoothingMode = SmoothingMode.None; // (no seams between the pieces)
+                for (int k = 0; k < n; k++)
+                {
+                    float from = all * k / n, size = all / n;
+                    var mine = Rainbow(p, (rows ? r.Y : r.X) + from + size / 2, c.A);
+                    if (rows)
+                        Lean(g, new RectangleF(r.X + slant * (r.Height - from) / r.Height, r.Y + from, r.Width, size), 0, mine);
+                    else
+                        Lean(g, new RectangleF(r.X + from, r.Y, size, r.Height), slant, mine);
+                }
+                g.SmoothingMode = before;
+            }
+
             static void Lean(Graphics g, RectangleF r, float slant, Color c)
             {
                 if (r.Width <= 0 || r.Height <= 0 || c.A == 0)
@@ -252,7 +296,8 @@ namespace CsnzLauncher
                     return;
                 float s = Scale, slant = p.F("slant") * s;
                 var r = Place(g, p);
-                var c = True(p.S("low"), false) ? p.Colour("lowColor", Color.FromArgb(255, 60, 50)) : p.Colour("color", Color.White);
+                bool low = True(p.S("low"), false), rainbow = p.B("rainbow", false) && !low;
+                var c = low ? p.Colour("lowColor", Color.FromArgb(255, 60, 50)) : p.Colour("color", Color.White);
                 if (p.Type == "text")
                     using (var f = Letters(p, s))
                     {
@@ -265,16 +310,31 @@ namespace CsnzLauncher
                         if (p.B("shadow", true))
                             using (var b = new SolidBrush(Color.FromArgb(c.A * 7 / 10, 0, 0, 0)))
                                 g.DrawString(text, f, b, x + by, r.Y + by, Tight);
-                        using (var b = new SolidBrush(c))
-                            g.DrawString(text, f, b, x, r.Y, Tight);
+                        if (rainbow)
+                            foreach (char letter in text)
+                            {
+                                float one = g.MeasureString(letter.ToString(), f, 9999, Tight).Width;
+                                using (var b = new SolidBrush(Rainbow(p, x + one / 2, c.A)))
+                                    g.DrawString(letter.ToString(), f, b, x, r.Y, Tight);
+                                x += one;
+                            }
+                        else
+                            using (var b = new SolidBrush(c))
+                                g.DrawString(text, f, b, x, r.Y, Tight);
                     }
                 else if (p.Type == "box")
-                    Lean(g, r, slant, c);
+                    Fill(g, p, rainbow, r.Height > r.Width * 3, r, slant, c);
                 else if (p.Type == "picture")
                 {
                     var picture = PictureOf?.Invoke(p.S("file"));
                     if (picture != null)
-                        g.DrawImage(picture, r);
+                        using (var tint = new System.Drawing.Imaging.ImageAttributes())
+                        {
+                            if (rainbow)
+                                c = Rainbow(p, r.X + r.Width / 2, c.A);
+                            tint.SetColorMatrix(new System.Drawing.Imaging.ColorMatrix { Matrix00 = c.R / 255f, Matrix11 = c.G / 255f, Matrix22 = c.B / 255f, Matrix33 = c.A / 255f });
+                            g.DrawImage(picture, Rectangle.Round(r), 0, 0, picture.Width, picture.Height, GraphicsUnit.Pixel, tint);
+                        }
                     else
                         using (var pen = new Pen(Color.FromArgb(160, 255, 255, 255)))
                             g.DrawRectangle(pen, r.X, r.Y, r.Width, r.Height);
@@ -292,7 +352,7 @@ namespace CsnzLauncher
                     {
                         float at = back ? all - k * (each + gap) - each : k * (each + gap), full = each * Math.Max(0, Math.Min(1, part * n - k)), from = at + (back ? each - full : 0);
                         Lean(g, up ? new RectangleF(r.X, r.Y + at, r.Width, each) : new RectangleF(r.X + at, r.Y, each, r.Height), up ? 0 : slant, p.Colour("back", Color.Transparent));
-                        Lean(g, up ? new RectangleF(r.X, r.Y + from, r.Width, full) : new RectangleF(r.X + from, r.Y, full, r.Height), up ? 0 : slant, c);
+                        Fill(g, p, rainbow, up, up ? new RectangleF(r.X, r.Y + from, r.Width, full) : new RectangleF(r.X + from, r.Y, full, r.Height), up ? 0 : slant, c);
                     }
                 }
             }
@@ -702,7 +762,7 @@ namespace CsnzLauncher
             void Yes(string name, string key, bool def)
             {
                 var t = new Toggle { Text = Lang.T(name), Checked = p.B(key, def), Bounds = new Rectangle(0, y, W, 26) };
-                t.CheckedChanged += (s, e) => { p.Json[key] = t.Checked; Changed(); };
+                t.CheckedChanged += (s, e) => { p.Json[key] = t.Checked; Changed(); if (key == "rainbow") BeginInvoke((Action)Fields); };
                 side.Controls.Add(t);
                 y += 30;
             }
@@ -781,6 +841,12 @@ namespace CsnzLauncher
             if (p.Type == "bar" || p.Type == "box")
                 Number("Leaning", "slant", -100, 100, 0);
             Colour("Color", "color", Color.White);
+            Yes("Rainbow", "rainbow", false);
+            if (p.B("rainbow", false))
+            {
+                Number("Turn, seconds", "turn", 0, 30, 6);
+                Number("Its width", "spread", 50, 1920, 430);
+            }
             if (p.Type == "bar")
                 Colour("Behind", "back", Color.Transparent);
             Pick("Only seen", Whens, "when", "");

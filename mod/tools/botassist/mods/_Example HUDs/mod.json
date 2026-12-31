@@ -1,0 +1,12 @@
+{
+  "name": "Example HUDs",
+  "author": "ItsYuri",
+  "version": "1.0",
+  "description": "Two HUDs to play with and to learn from: Rainbow, with every color going round, and Modern Gold. Turn the mod on and choose one in the launcher, More > HUD... There you can also change it and make a mod of yours.",
+  "tags": ["example", "HUDs"]
+
+  // Guide: https://github.com/ElSerbe/Counter-Strike-Nexon-Revived/blob/main/mod/tools/botassist/mods/README.md#huds
+  // A HUD is a file in "huds", and its pictures are in "gfx/hud/<your mod>". There is nothing to write here for them.
+  // Rainbow is made of many small pieces, each with a color of its own, so that it's a rainbow in version 2.4.3 as well.
+  // From the version after it, "rainbow": true is enough: one bar has them all, and they move.
+}

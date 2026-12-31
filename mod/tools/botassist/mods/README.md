@@ -745,6 +745,7 @@ Measures are for a screen 1080 high, and grow or shrink with the player's. The l
 | `x`, `y` | How far from there, inwards. From the middle: to the right and down |
 | `w`, `h` | Its size. A text needs none; with `w`, it's written at one side of it (`align`: `left`, `center`, `right`) |
 | `color` | `#rrggbb`, or `#rrggbbaa` to see through it |
+| `rainbow`, `turn`, `spread` | `true`: every color, along the bar, the box or the letters, instead of `color`. `turn`: the seconds they take to go round (6; with 0 they stay still); `spread`: how wide a whole rainbow is (430). After version 2.4.3; before, `color` is what's seen |
 | `low`, `lowColor`, `blink` | Another color when something is so: `"health < 26"`, `"clip = 0"` |
 | `when` | It's only seen when something is so: `"armor > 0"` |
 | `text`, `size`, `font`, `bold`, `shadow` | Of a text. The font has to be in the player's Windows; if it isn't, it's Tahoma |
@@ -752,6 +753,8 @@ Measures are for a screen 1080 high, and grow or shrink with the player's. The l
 | `file` | Of a picture: a `.tga` of the mod's `gfx` folder, without its ending. The launcher makes it from a `.png` |
 
 What can be shown, in a text between `{ }` or as a `value`: `health`, `armor`, `clip` (the rounds in the magazine), `ammo` (the rest), `money`, `time`, `kills`, `deaths`, `score_t`, `score_ct`, `speed`, `fps`, and `weapon` in texts. With a knife in hand there's no `clip` nor `ammo`, and what shows them isn't drawn.
+
+The mod `_Example HUDs` has two to start from: **Rainbow**, with a picture and every color going round, and **Modern Gold**.
 
 In the game's console, `cl_hud_custom 0` and `1` take the HUD away and bring it back (`bind h "cl_hud_custom toggle"`).
 

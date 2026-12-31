@@ -1193,5 +1193,8 @@
  "HUDs": "HUD",
  "Modern": "모던",
  "Minimal": "미니멀",
- "Classic green": "클래식 그린"
+ "Classic green": "클래식 그린",
+ "Rainbow": "무지개",
+ "Turn, seconds": "한 바퀴(초)",
+ "Its width": "무지개 너비"
 }

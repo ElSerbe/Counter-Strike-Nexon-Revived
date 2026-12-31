@@ -5,7 +5,7 @@
 //       "elements": [
 //         { "type": "text", "text": "{health}", "at": "bottom left", "x": 40, "y": 30, "size": 48, "color": "#ffffff" },
 //         { "type": "bar", "value": "health", "most": "maxhealth", "at": "bottom left", "x": 40, "y": 20, "w": 240, "h": 8 },
-//         { "type": "box", ... }, { "type": "picture", "file": "resource/hud/mine", ... } ] }
+//         { "type": "box", "rainbow": true, "turn": 6, "spread": 430, ... }, { "type": "picture", "file": "resource/hud/mine", ... } ] }
 // Measures: on a screen 1080 high, scaled with the player's. "at" is the corner, the edge or the middle they are counted from.
 // Everything comes from what the client knows (the HUD's own messages), so it's right for the guests of a room as well.
 //
@@ -47,6 +47,8 @@ struct HcElement
     float x = 0, y = 0, w = 0, h = 0, size = 24, slant = 0;
     int align = -1, parts = 0, fill = 0; // fill: 0 to the right, 1 to the left, 2 up, 3 down
     bool bold = false, shadow = true, blink = false;
+    bool rainbow = false; // every color of it, along the element: "turn" seconds to go round (0: still), "spread" how wide a whole one is
+    float turn = 6, spread = 430;
     unsigned char color[4] = { 255, 255, 255, 255 }, back[4] = { 0, 0, 0, 0 }, low[4] = { 255, 60, 50, 255 };
     std::string text, font, value, most, file;
     HcRule when, warn;
@@ -252,6 +254,7 @@ static bool HcRead(const std::string& json, HcHud& hud)
             q.slant = CsNum(j, "slant", 0, -400, 400);
             q.parts = (int)CsNum(j, "parts", 0, 0, 100);
             q.bold = CsFlag(j, "bold", false), q.shadow = CsFlag(j, "shadow", true), q.blink = CsFlag(j, "blink", false);
+            q.rainbow = CsFlag(j, "rainbow", false), q.turn = CsNum(j, "turn", 6, 0, 600), q.spread = CsNum(j, "spread", 430, 20, 8000);
             HcColor(j.get("color"), q.color), HcColor(j.get("back"), q.back), HcColor(j.get("lowColor"), q.low);
             q.text = j.str("text"), q.font = j.str("font", "Tahoma"), q.value = j.str("value", "health"), q.most = j.str("most"), q.file = j.str("file");
             q.when = HcReadRule(j.str("when")), q.warn = HcReadRule(j.str("low"));
@@ -352,7 +355,7 @@ static bool HcValue(const std::string& name, float& v)
     else if (name == "money") v = (float)VcC<int>(HC_MONEY);
     else if (name == "time") v = (std::max)(0.0f, VcC<float>(HC_CLOCK) - VcC<float>(HC_TIME));
     else if (name == "clip" || name == "maxclip") { v = (float)(name == "clip" ? clip : mostClip); return clip >= 0; }
-    else if (name == "ammo") { v = kind >= 0 && kind < 0x102 ? (float)VcC<int>(HC_AMMO + 4 * kind) : -1; return v >= 0; }
+    else if (name == "ammo") { v = kind >= 0 && kind < 0x102 ? (float)VcC<int>(HC_AMMO + 4 * kind) : -1; return v > 0 || (v == 0 && clip >= 0); } // (a knife's kind counts nothing)
     else if (name == "kills" && score) v = (float)*(const int*)score;
     else if (name == "deaths" && score) v = (float)*(const short*)(score + 4);
     else if (name == "score_t" || name == "score_ct")
@@ -484,6 +487,41 @@ static void HcFill(int x, int y, int w, int h, float slant, const unsigned char*
         fill(x + by * (h - k) / h, y + k, w, (std::min)(step, h - k), c[0], c[1], c[2], a);
 }
 
+// the rainbow's color at a place of the screen: neighbours go on where the other ends
+static void HcRainbow(const HcElement& q, float at, float s, unsigned char alpha, unsigned char* c)
+{
+    float hue = at / (q.spread * s);
+    if (q.turn >= 0.1f)
+    {
+        DWORD turn = (DWORD)(q.turn * 1000);
+        hue -= (float)(GetTickCount() % turn) / turn;
+    }
+    hue = (hue - floorf(hue)) * 6;
+    for (int k = 0; k < 3; k++)
+    {
+        float d = fabsf(fmodf(hue + (k == 0 ? 0 : k == 1 ? 4 : 2), 6) - 3) - 1;
+        c[k] = (unsigned char)(255 * (0.2f + 0.8f * (std::max)(0.0f, (std::min)(1.0f, d))));
+    }
+    c[3] = alpha;
+}
+
+static void HcPaint(const HcElement& q, bool rainbow, bool rows, int x, int y, int w, int h, float slant, const unsigned char* c, float alpha, float s)
+{
+    if (!rainbow || w <= 0 || h <= 0)
+        return HcFill(x, y, w, h, slant, c, alpha);
+    int all = rows ? h : w, n = (std::max)(1, (std::min)(all / 3, (int)slant && !rows ? 32 : 64));
+    unsigned char mine[4];
+    for (int k = 0; k < n; k++)
+    {
+        int from = all * k / n, to = all * (k + 1) / n;
+        HcRainbow(q, (rows ? y : x) + (from + to) * 0.5f, s, c[3], mine);
+        if (rows)
+            HcFill(x + (int)(slant * (h - from) / h), y + from, w, to - from, 0, mine, alpha);
+        else
+            HcFill(x + from, y, to - from, h, slant, mine, alpha);
+    }
+}
+
 static void HcElementDraw(void* surf, HcElement& q, float s, int W, int H, float pulse)
 {
     if (!HcTrue(q.when, true))
@@ -491,6 +529,7 @@ static void HcElementDraw(void* surf, HcElement& q, float s, int W, int H, float
     bool low = HcTrue(q.warn, false);
     const unsigned char* c = low ? q.low : q.color;
     float alpha = low && q.blink ? pulse : 1;
+    bool rainbow = q.rainbow && !low;
     int w = (int)(q.w * s + 0.5f), h = (int)(q.h * s + 0.5f);
     std::wstring text;
     unsigned font = 0;
@@ -517,6 +556,20 @@ static void HcElementDraw(void* surf, HcElement& q, float s, int W, int H, float
             int by = k ? 0 : (std::max)(1, (int)(q.size * s / 22));
             unsigned a = (unsigned)(c[3] * alpha * (k ? 1 : 0.7f));
             Vcall(surf, 0xf8, font);
+            if (k && rainbow)
+            {
+                unsigned char mine[4];
+                for (int i = 0, lx = tx; i < (int)text.size(); i++)
+                {
+                    int letter = Vcall<int>(surf, 0x218, font, (int)text[i]);
+                    HcRainbow(q, lx + letter * 0.5f, s, c[3], mine);
+                    Vcall(surf, 0xfc, (unsigned)mine[0] | (unsigned)mine[1] << 8 | (unsigned)mine[2] << 16 | a << 24);
+                    Vcall(surf, 0x104, lx, y);
+                    Vcall(surf, 0x10c, text.c_str() + i, 1);
+                    lx += letter;
+                }
+                continue;
+            }
             Vcall(surf, 0xfc, k ? (unsigned)c[0] | (unsigned)c[1] << 8 | (unsigned)c[2] << 16 | a << 24 : a << 24);
             Vcall(surf, 0x104, tx + by, y + by);
             Vcall(surf, 0x10c, text.c_str(), (int)text.size());
@@ -545,17 +598,17 @@ static void HcElementDraw(void* surf, HcElement& q, float s, int W, int H, float
             if (up)
             {
                 HcFill(x, y + from, w, size, 0, q.back, 1);
-                HcFill(x, y + from + (back ? size - full : 0), w, full, 0, c, alpha);
+                HcPaint(q, rainbow, true, x, y + from + (back ? size - full : 0), w, full, 0, c, alpha, s);
             }
             else
             {
                 HcFill(x + from, y, size, h, slant, q.back, 1);
-                HcFill(x + from + (back ? size - full : 0), y, full, h, slant, c, alpha);
+                HcPaint(q, rainbow, false, x + from + (back ? size - full : 0), y, full, h, slant, c, alpha, s);
             }
         }
     }
     else if (q.type == 2)
-        HcFill(x, y, w, h, q.slant * s, c, alpha);
+        HcPaint(q, rainbow, h > w * 3, x, y, w, h, q.slant * s, c, alpha, s);
     else
     {
         if (q.texture == -1)
@@ -574,6 +627,9 @@ static void HcElementDraw(void* surf, HcElement& q, float s, int W, int H, float
         }
         if (q.texture < 0)
             return;
+        unsigned char mine[4];
+        if (rainbow)
+            HcRainbow(q, x + w * 0.5f, s, c[3], mine), c = mine;
         Vcall(surf, 0xe0, (int)c[0], (int)c[1], (int)c[2], (int)(c[3] * alpha));
         Vcall(surf, 0x140, q.texture);
         Vcall(surf, 0x158, x, y, x + w, y + h);
