@@ -4053,6 +4053,14 @@
 "Lives for the noise of Battle Rush. Ability: Fire Bombs. Throws three of them, and the magazine doesn't run out for a while."	""
 "Rush Warlord"	""
 "Nobody knows the face under the mask, only what comes after. Ability: Inferno. Everything around burns, and for a moment nothing hurts them."	""
+"Arena Rifleman (Red)"	""
+"Fights in the Metal Arena for the Red team. Ability: Missile. What they call from the sky in the Arena, in one piece: it goes where they look."	""
+"Arena Rifleman (Blue)"	""
+"Fights in the Metal Arena for the Blue team. Ability: Steady Hand. The magazine doesn't run out, and they run a little faster."	""
+"Arena Tanker (Red)"	""
+"The wall of the Red team in the Metal Arena. Ability: Charge. Throws themselves forward and knocks down whoever is near."	""
+"Arena Tanker (Blue)"	""
+"The wall of the Blue team in the Metal Arena. Ability: Guard. A shield for them, and a moment of calm for the team around."	""
 
 // ---- the shop, the room's settings and the other pages
 "Mike"	""

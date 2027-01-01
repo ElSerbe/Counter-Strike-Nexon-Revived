@@ -227,7 +227,7 @@ namespace CsnzLauncher
                 return null;
             var m = new Mod { Folder = dir, Name = OurFolder, Ours = true, On = true };
             try { m.Json = ReadInfo(Path.Combine(dir, "mod.json")); OfficialPlaces.Over(m.Json, log); }
-            catch (Exception ex) { log?.Invoke("The soldiers of Human Scenario and Battle Rush can't be played with (" + ex.Message + ")."); return null; }
+            catch (Exception ex) { log?.Invoke("The soldiers of Human Scenario, Battle Rush and Metal Arena can't be played with (" + ex.Message + ")."); return null; }
             Read(m);
             m.Tags.Insert(0, Official);
             return m;

@@ -1,9 +1,9 @@
 // The soldiers of the game that were never for playing, as characters of their own: the Vanguard Company of Human Scenario and the
-// ones that fight in Battle Rush. Their models aren't here: each PC's launcher makes them of the game's own ("from",
+// ones that fight in Battle Rush; and the Rifleman and the Tanker of Metal Arena, who were only in that mode (Discord, 2027-01-01). Their models aren't here: each PC's launcher makes them of the game's own ("from",
 // launcher/ModPlayers.cs). What each setting is: mods/README.md. In the Mods window they're the "Official Expansion".
 {
-  "name": "Vanguard Company and Battle Rush soldiers",
-  "description": "The soldiers of Human Scenario and Battle Rush as playable characters, each with an ability of their own. They're in everybody's inventory, for free.",
+  "name": "Vanguard Company, Battle Rush and Metal Arena soldiers",
+  "description": "The soldiers of Human Scenario, Battle Rush and Metal Arena as playable characters, each with an ability of their own. They're in everybody's inventory, for free.",
   "characters": [
     { "id": "csnzr_vanguard_rifleman", "name": "Vanguard Rifleman", "team": "t", "class": "mercenarytr",
       "places": {"head": {"move": [-0.53, 0, -2.32]}, "face": {"move": [-0.59, 0, -1.71], "turn": [-16, 0, 0]}, "hips": {"move": [5.55, 0.91, 0.55], "scale": 0.45}, "arm": {"move": [-0.46, 0.89, -1.79], "scale": 0.85}},
@@ -80,6 +80,36 @@
       "model": "models/player/csnzr_warlord/csnzr_warlord.mdl", "from": "models/player/br_bot_tr2/br_bot_tr2.mdl",
       "ability": "invincible", "abilityCooldown": 80, "abilitySeconds": 4,
       "abilityShot": { "type": "burst", "damage": 45, "zombieDamage": 350, "radius": 230, "push": 250, "explosion": 30, "burn": { "damage": 8, "seconds": 4 } },
-      "scenario": { "health": [5, 26], "damage": [4, 24], "speed": [3, 20], "armor": [4, 22], "ammo": [3, 20] } }
+      "scenario": { "health": [5, 26], "damage": [4, 24], "speed": [3, 20], "armor": [4, 22], "ammo": [3, 20] } },
+
+    { "id": "csnzr_arena_rifleman_red", "name": "Arena Rifleman (Red)", "team": "t", "class": "davidblack",
+      "description": "Fights in the Metal Arena for the Red team. Ability: Missile. What they call from the sky in the Arena, in one piece: it goes where they look.",
+      "model": "models/player/csnzr_mariflered/csnzr_mariflered.mdl", "from": "models/player/ma_riflemanred/ma_riflemanred.mdl",
+      "ability": "damage", "abilityCooldown": 60, "abilitySeconds": 8,
+      "abilityShot": { "type": "projectile", "model": "models/rpgrocket.mdl", "speed": 1000, "fuse": 5, "damage": 110, "zombieDamage": 1100, "radius": 240, "push": 300,
+        "trail": true, "color": [255, 90, 60], "sounds": ["weapons/at4-1.wav"], "explodeSounds": ["monster/mortarhit.wav"] },
+      "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [3, 22], "armor": [2, 18], "ammo": [5, 26] } },
+
+    { "id": "csnzr_arena_rifleman_blue", "name": "Arena Rifleman (Blue)", "team": "ct", "class": "victor",
+      "description": "Fights in the Metal Arena for the Blue team. Ability: Steady Hand. The magazine doesn't run out, and they run a little faster.",
+      "model": "models/player/csnzr_marifleblue/csnzr_marifleblue.mdl", "from": "models/player/ma_riflemanblue/ma_riflemanblue.mdl",
+      "ability": "ammo", "abilityCooldown": 50, "abilitySeconds": 12,
+      "abilityShot": { "type": "burst", "damage": 0, "radius": 0, "self": { "free": true, "speed": 280, "seconds": 12 } },
+      "scenario": { "health": [3, 20], "damage": [5, 26], "speed": [3, 22], "armor": [2, 18], "ammo": [5, 26] } },
+
+    { "id": "csnzr_arena_tanker_red", "name": "Arena Tanker (Red)", "team": "t", "class": "pirateboy",
+      "description": "The wall of the Red team in the Metal Arena. Ability: Charge. Throws themselves forward and knocks down whoever is near.",
+      "model": "models/player/csnzr_matankred/csnzr_matankred.mdl", "from": "models/player/ma_tankerred/ma_tankerred.mdl",
+      "ability": "armor", "abilityCooldown": 45, "abilitySeconds": 6,
+      "abilityShot": { "type": "burst", "damage": 40, "zombieDamage": 350, "radius": 200, "push": 550, "up": 200, "explosion": 0,
+        "slow": { "speed": 120, "seconds": 2 }, "self": { "free": true, "dash": 650 }, "explodeSounds": ["monster/mortarhit.wav"] },
+      "scenario": { "health": [6, 28], "damage": [3, 20], "speed": [1, 14], "armor": [6, 28], "ammo": [3, 20] } },
+
+    { "id": "csnzr_arena_tanker_blue", "name": "Arena Tanker (Blue)", "team": "ct", "class": "saf",
+      "description": "The wall of the Blue team in the Metal Arena. Ability: Guard. A shield for them, and a moment of calm for the team around.",
+      "model": "models/player/csnzr_matankblue/csnzr_matankblue.mdl", "from": "models/player/ma_tankerblue/ma_tankerblue.mdl",
+      "ability": "shield", "abilityCooldown": 55, "abilitySeconds": 12,
+      "abilityShot": { "type": "burst", "damage": 0, "radius": 350, "explosion": 0, "healAllies": 30, "safeAllies": 1 },
+      "scenario": { "health": [6, 28], "damage": [3, 20], "speed": [1, 14], "armor": [6, 28], "ammo": [3, 20] } }
   ]
 }

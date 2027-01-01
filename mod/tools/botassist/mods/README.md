@@ -451,7 +451,7 @@ A player model with Counter-Strike 1.6's 111 animations. It has to be at `models
 { "id": "rifleman", "name": "Rifleman", "model": "models/player/myrifleman/myrifleman.mdl", "from": "models/monster/bot_light.mdl", "fromHide": ["m-14 [p_model]"] }
 ```
 
-The soldiers of Human Scenario and Battle Rush that everybody has (**Official Expansion** in the **Mods** window) are made like that: `mods/revived_characters/mod.json` has the nine.
+The soldiers of Human Scenario, Battle Rush and Metal Arena that everybody has (**Official Expansion** in the **Mods** window) are made like that: `mods/revived_characters/mod.json` has the thirteen.
 
 The launcher makes the rest from that file: the model the inventory and the shop show, and the poses for this game's own weapons (katanas, the AT4, the slingshot, the ball...) and the emotions, taken from the game's character it plays as. For that its bones need the usual names (`Bip01 Head`, `Bip01 L Hand`...), as Counter-Strike 1.6's skins have. If you made those poses yourself, put your `myhero1.seq`, `myhero2.seq`... beside the model and yours are used. They have to hold this game's poses in this game's order (the server asks for them by number): a set from another version of the game has more or fewer, so the launcher sees it, says so in its log and makes them again from this game's.
 
