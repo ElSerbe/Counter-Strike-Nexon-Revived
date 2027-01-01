@@ -1,5 +1,5 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..cd09043 100644
+index b5e72be..4240028 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
 @@ -38,6 +38,39 @@ endif()
@@ -42,15 +42,16 @@ index b5e72be..cd09043 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -46,6 +79,7 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
+@@ -46,6 +79,8 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
  target_sources(PROJECTNAME PRIVATE "user/userloadout.cpp")
  target_sources(PROJECTNAME PRIVATE "room/room.cpp")
  target_sources(PROJECTNAME PRIVATE "room/roomsettings.cpp")
 +target_sources(PROJECTNAME PRIVATE "room/roomsize.cpp")
++target_sources(PROJECTNAME PRIVATE "room/nextmap.cpp")
  target_sources(PROJECTNAME PRIVATE "room/gamematch.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channel.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channelserver.cpp")
-@@ -56,6 +90,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +91,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -60,7 +61,7 @@ index b5e72be..cd09043 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +111,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +112,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -69,7 +70,7 @@ index b5e72be..cd09043 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +187,8 @@ if (MSVC)
+@@ -148,6 +188,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -14176,10 +14177,10 @@ index 0000000..01eaae6
 +}
 diff --git a/src/manager/othermodes.cpp b/src/manager/othermodes.cpp
 new file mode 100644
-index 0000000..4825589
+index 0000000..e0d77e7
 --- /dev/null
 +++ b/src/manager/othermodes.cpp
-@@ -0,0 +1,276 @@
+@@ -0,0 +1,284 @@
 +#include "othermodes.h"
 +#include "packetmanager.h"
 +#include "guestprofile.h"
@@ -14282,6 +14283,14 @@ index 0000000..4825589
 +{
 +	const json* m = room && !room->GetOptions().plugin.empty() ? Find(room->GetOptions().plugin) : NULL;
 +	return m && (*m)["mode"] == room->GetSettings()->gameModeId ? CleanName((*m)["name"].get<string>()) : "";
++}
++
++vector<int> OtherModes::MapsOfRoom(CRoom* room)
++{
++	const json* m = room && !room->GetOptions().plugin.empty() ? Find(room->GetOptions().plugin) : NULL;
++	if (!m || (*m)["mode"] != room->GetSettings()->gameModeId || (*m)["maps"].get<string>().empty())
++		return {};
++	return MapsOf((*m)["maps"]).get<vector<int>>();
 +}
 +
 +bool OtherModes::Any()
@@ -14458,10 +14467,10 @@ index 0000000..4825589
 +}
 diff --git a/src/manager/othermodes.h b/src/manager/othermodes.h
 new file mode 100644
-index 0000000..d1b212e
+index 0000000..bc99125
 --- /dev/null
 +++ b/src/manager/othermodes.h
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,42 @@
 +#pragma once
 +
 +// offline build: the "Other" section of the mode list: modes made by a server plugin (AMX Mod X, mod/amxx) over one of the game's
@@ -14483,6 +14492,8 @@ index 0000000..d1b212e
 +	// a room was made, or its settings changed: the mode that was picked for it, and none when the game's mode isn't that one's
 +	// (asked: the limit of points or rounds the window that made the room had)
 +	void OnRoom(CRoom* room, IUser* host, bool created, int asked = 0);
++	// the maps the room's mode asks for, by their numbers; empty: any of the game's mode
++	std::vector<int> MapsOfRoom(CRoom* room);
 +	// the rounds the room's mode is won with: least, most, usual, step. Empty: it isn't won by rounds, or it's one of the game's own modes
 +	std::vector<int> Rounds(CRoom* room);
 +	// whether the sides are those of the room or the mode's own business (the "sides" of its line), when a room is made or gets another mode
@@ -17433,14 +17444,15 @@ index 0000000..2bb9836
 +}
 diff --git a/src/manager/roomoptions.cpp b/src/manager/roomoptions.cpp
 new file mode 100644
-index 0000000..b7c5868
+index 0000000..dbd6e40
 --- /dev/null
 +++ b/src/manager/roomoptions.cpp
-@@ -0,0 +1,1194 @@
+@@ -0,0 +1,1196 @@
 +#include "roomoptions.h"
 +#include "othermodes.h"
 +#include "room/room.h"
 +#include "room/roomsettings.h"
++#include "room/nextmap.h"
 +#include "channel/channel.h"
 +#include "interface/iuser.h"
 +#include "common/logger.h"
@@ -17934,7 +17946,7 @@ index 0000000..b7c5868
 +		return { { "orderCount", o.orderCount }, { "obey", o.obey }, { "farChance", o.farChance }, { "groups", o.groups }, { "walkers", o.walkers }, { "watchBack", o.watchBack },
 +			{ "voices", o.voices }, { "advancedPvp", o.advancedPvp }, { "noTopWeapons", o.noTopWeapons }, { "zombieHealth", o.zombieHealth },
 +			{ "allowFilter", o.allowFilter }, { "banFilter", o.banFilter }, { "buyZones", o.buyZones }, { "weaponTactics", o.weaponTactics }, { "teamPlay", o.teamPlay }, { "weaponSkills", o.weaponSkills }, { "endless", o.endless },
-+			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "darkness", o.darkness }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
++			{ "zombieWeapons", o.zombieWeapons }, { "flashlights", o.flashlights }, { "darkness", o.darkness }, { "nextMap", o.nextMap }, { "shelterCraft", o.shelterCraft }, { "gdmWeapons", o.gdmWeapons }, { "gdmList", o.gdmList }, { "gdmFilter", o.gdmFilter },
 +			{ "playerHealth", o.playerHealth }, { "playerArmor", o.playerArmor }, { "noFallDamage", o.noFallDamage }, { "parachute", o.parachute }, { "autoJump", o.autoJump }, { "botHops", o.botHops }, { "botChat", o.botChat }, { "botTastes", o.botTastes }, { "passMates", o.passMates }, { "moreBlood", o.moreBlood }, { "gibs", o.gibs }, { "markerSize", o.markerSize },
 +			{ "playerNames", o.playerNames }, { "mineMost", o.mineMost }, { "mineChance", o.mineChance }, { "bossHealth", o.bossHealth }, { "enemyHealth", o.enemyHealth }, { "enemyDamage", o.enemyDamage }, { "botCostumes", o.botCostumes },
 +			{ "plugin", o.plugin }, { "recoil", o.recoil }, { "botZombieDamage", o.botZombieDamage }, { "zombieLast", o.zombieLast },
@@ -17970,6 +17982,7 @@ index 0000000..b7c5868
 +		o.endless = j.value("endless", o.endless);
 +		o.zombieWeapons = j.value("zombieWeapons", o.zombieWeapons);
 +		o.flashlights = max(0, min(2, j.value("flashlights", o.flashlights)));
++		o.nextMap = max(0, min(2, j.value("nextMap", o.nextMap)));
 +		o.darkness = max(0, min(3, j.value("darkness", o.darkness)));
 +		o.gdmWeapons = max(1, min(8, j.value("gdmWeapons", o.gdmWeapons)));
 +		o.gdmList = max(0, j.value("gdmList", o.gdmList));
@@ -18313,7 +18326,7 @@ index 0000000..b7c5868
 +		return { { "otherModes", OtherModes::ForMode(mode) }, { "gdmLists", mode == 22 ? lists : json::array() }, { "filters", filters }, { "host", host }, { "waiting", room->GetStatus() == RoomStatus::STATUS_WAITING }, { "mode", mode },
 +			{ "coop", CRoomSettings::OneTeamCoop(mode, room->GetSettings()->mapId) }, { "holdoutMode", HoldoutMode(mode) }, { "watchBackMode", WatchBackMode(mode) },
 +			{ "zombieHealthMode", ZombieHealthMode(mode) }, { "bossHealthMode", BossHealthMode(mode) }, { "economyMode", EconomyMode(mode) }, { "presets", PresetList(user->GetID()) }, { "buyZonesMode", mode == 31 }, { "weaponTacticsMode", WeaponTacticsMode(mode) }, { "teamPlayMode", mode == 0 || mode == 3 || mode == 6 || mode == 7 || mode == 42 }, { "endlessMode", EndlessMode(mode) },
-+			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 }, { "darknessMode", DarknessMode(mode) }, { "shelterMode", mode == 28 || mode == 52 }, { "gunDeathMode", mode == 22 },
++			{ "zombieWeaponsMode", ZombieWeaponsMode(mode) }, { "flashlightsMode", mode == 10 }, { "darknessMode", DarknessMode(mode) }, { "nextMapMode", NextMap::Works(room) }, { "shelterMode", mode == 28 || mode == 52 }, { "gunDeathMode", mode == 22 },
 +			{ "studioMode", mode == 38 || mode == 39 || !room->GetSettings()->voxel_id.empty() },
 +			{ "editorMode", mode == 38 }, { "solo", room->GetSettings()->maxPlayers == 1 },
 +			{ "balanceMode", WeaponBalanceMode(mode) }, { "weaponBalance", room->GetWeaponBalance() },
@@ -32292,15 +32305,134 @@ index 68a4dc7..4e0c955 100644
  	int m_nCtWinCount;
  	int m_nTerWinCount;
  	int m_nFirstPlaceUserId;
+diff --git a/src/room/nextmap.cpp b/src/room/nextmap.cpp
+new file mode 100644
+index 0000000..7d7155a
+--- /dev/null
++++ b/src/room/nextmap.cpp
+@@ -0,0 +1,88 @@
++#include "nextmap.h"
++#include "room.h"
++#include "roomsize.h"
++#include "roomsettings.h"
++#include "interface/iuser.h"
++#include "manager/packetmanager.h"
++#include "manager/othermodes.h"
++#include "csvtable.h"
++#include "common/logger.h"
++
++#include <algorithm>
++#include <set>
++
++using namespace std;
++
++static string FileOf(int mapID)
++{
++	static size_t column = 0;
++	if (!column)
++	{
++		vector<string> names = g_pMapListTable->GetColumnNames();
++		for (size_t i = 0; i < names.size() && !column; i++)
++			if (names[i].find("map_filename") != string::npos)
++				column = i;
++	}
++	return column ? g_pMapListTable->GetCell<string>(column, to_string(mapID)) : to_string(mapID);
++}
++
++bool NextMap::Works(CRoom* room)
++{
++	CRoomSettings* s = room->GetSettings();
++	int mode = s->gameModeId;
++	// not the ones played on a Studio map, whatever its number is, nor the ones whose map is the mode
++	return s->voxel_id.empty() && s->mapId != 254 && mode != 38 && mode != 39 && mode != 49 && mode != 53 && mode != 19 && Maps(room).size() > 1;
++}
++
++vector<int> NextMap::Maps(CRoom* room)
++{
++	CRoomSettings* s = room->GetSettings();
++	vector<int> ids;
++	if (!room->GetOptions().plugin.empty())
++		ids = OtherModes::MapsOfRoom(room);
++	if (ids.empty())
++		for (auto& id : g_pMapListTable->GetRowNames())
++			ids.push_back(atoi(id.c_str()));
++	sort(ids.begin(), ids.end());
++	vector<int> maps;
++	set<string> files;
++	files.insert(FileOf(s->mapId)); // (several rows can be the same map: the one that is played stands for them)
++	for (int id : ids)
++		if (id == s->mapId || (id > 0 && id != 254 && s->IsMapValid(s->gameModeId, id) && files.insert(FileOf(id)).second))
++			maps.push_back(id);
++	return maps;
++}
++
++void NextMap::Advance(CRoom* room, bool won, bool left)
++{
++	CRoomSettings* s = room->GetSettings();
++	int how = room->GetOptions().nextMap;
++	if (!how || left || s->mapPlaylistSize || room->GetUsers().empty() || !Works(room))
++		return;
++	if (CRoomSettings::OneTeamCoop(s->gameModeId, s->mapId) && !won)
++		return;
++	vector<int> maps = Maps(room);
++	size_t now = find(maps.begin(), maps.end(), s->mapId) - maps.begin();
++	size_t to = how == 2 ? (now + 1 + rand() % (maps.size() - 1)) % maps.size() : (now + 1) % maps.size();
++
++	CRoomSettings change;
++	change.lowFlag = ROOM_LOW_MAPID;
++	change.lowMidFlag = ROOM_LOWMID_MAPID2;
++	change.highMidFlag = change.highFlag = 0;
++	change.mapId = change.mapId2 = maps[to];
++	if (s->gameModeId == 15)
++	{
++		int most = g_pMapListTable->GetCell<int>("ZSmaxDifficulty", to_string(maps[to]));
++		if (most > 0 && s->zsDifficulty > most)
++		{
++			change.zsDifficulty = most;
++			change.lowMidFlag |= ROOM_LOWMID_ZSDIFFICULTY;
++		}
++	}
++	RoomSize::Settle(room, change);
++	room->UpdateSettings(change);
++	for (IUser* u : room->GetUsers())
++		room->SendUpdateRoomSettings(u, s, change.lowFlag, change.lowMidFlag, 0, 0);
++	RoomSize::Leave(room);
++	Logger().Info("Next map: room %d goes on to map %d (%s), %d of %d\n", room->GetID(), maps[to], FileOf(maps[to]).c_str(), (int)to + 1, (int)maps.size());
++}
+diff --git a/src/room/nextmap.h b/src/room/nextmap.h
+new file mode 100644
+index 0000000..f4a1213
+--- /dev/null
++++ b/src/room/nextmap.h
+@@ -0,0 +1,18 @@
++#pragma once
++// offline build: after a match the room goes on to another map by itself (the room's Extra Settings page, "Next map"). The game's own
++// map list holds five at most: its window has five places (#398, who wanted whole seasons of Zombie Scenario one after another).
++#include <vector>
++
++class IRoom;
++class CRoom;
++
++namespace NextMap
++{
++	// whether the option means anything in this room
++	bool Works(CRoom* room);
++	// the maps the room can go to, in the order of their numbers, that of Zombie Scenario's seasons: each once
++	std::vector<int> Maps(CRoom* room);
++	// a match ended (won: by the Counter-Terrorists; left: somebody cut it short). In the co-op modes a lost map is played again.
++	// Zombie Scenario's maps in two or three parts are one here: the game plays the parts one after another in the same match
++	void Advance(CRoom* room, bool won, bool left);
++}
 diff --git a/src/room/room.cpp b/src/room/room.cpp
-index 616959e..5abeb84 100644
+index 616959e..78734b7 100644
 --- a/src/room/room.cpp
 +++ b/src/room/room.cpp
-@@ -1,5 +1,11 @@
+@@ -1,5 +1,12 @@
  #include "room.h"
 +#include "manager/savedbots.h"
 +#include "room/botnames.h"
 +#include "room/roomsize.h"
++#include "room/nextmap.h"
 +#include "manager/transfer.h"
 +#include "manager/guestprofile.h"
  #include "manager/channelmanager.h"
@@ -32308,7 +32440,7 @@ index 616959e..5abeb84 100644
  #include "manager/packetmanager.h"
  #include "manager/dedicatedservermanager.h"
  #include "manager/userdatabase.h"
-@@ -7,6 +13,8 @@
+@@ -7,6 +14,8 @@
  #include "common/utils.h"
  
  #include "user/userinventoryitem.h"
@@ -32317,7 +32449,7 @@ index 616959e..5abeb84 100644
  
  using namespace std;
  
-@@ -57,11 +65,20 @@ void CRoom::Shutdown()
+@@ -57,11 +66,20 @@ void CRoom::Shutdown()
  
  int CRoom::GetNumOfPlayers()
  {
@@ -32341,7 +32473,7 @@ index 616959e..5abeb84 100644
  }
  
  int CRoom::GetFreeSlots()
-@@ -115,9 +132,64 @@ void CRoom::RemoveUser(IUser* targetUser)
+@@ -115,9 +133,64 @@ void CRoom::RemoveUser(IUser* targetUser)
  	targetUser->SetCurrentRoom(NULL);
  }
  
@@ -32407,7 +32539,7 @@ index 616959e..5abeb84 100644
  }
  
  RoomTeamNum CRoom::GetUserTeam(IUser* user)
-@@ -239,6 +311,494 @@ void CRoom::SetStatus(RoomStatus newStatus)
+@@ -239,6 +312,494 @@ void CRoom::SetStatus(RoomStatus newStatus)
  void CRoom::SendJoinNewRoom(IUser* user)
  {
  	g_PacketManager.SendRoomCreateAndJoin(user->GetExtendedSocket(), this);
@@ -32902,7 +33034,7 @@ index 616959e..5abeb84 100644
  }
  
  void CRoom::UpdateSettings(CRoomSettings& newSettings)
-@@ -564,6 +1124,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
+@@ -564,6 +1125,13 @@ void CRoom::UpdateSettings(CRoomSettings& newSettings)
  	if (newSettings.highFlag & ROOM_HIGH_UNK77) {
  		m_pSettings->unk77 = newSettings.unk77;
  	}
@@ -32916,7 +33048,7 @@ index 616959e..5abeb84 100644
  }
  
  void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
-@@ -575,6 +1142,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -575,6 +1143,9 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  
  	Logger().Info("User '%s' write to room chat: '%s'\n", senderName.c_str(), message.c_str());
  
@@ -32926,7 +33058,7 @@ index 616959e..5abeb84 100644
  	CUserCharacterExtended characterExtended = user->GetCharacterExtended(EXT_UFLAG_GAMEMASTER);
  	if (characterExtended.gameMaster && m_pHostUser == user)
  	{
-@@ -681,12 +1251,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -681,12 +1252,17 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  			{
  				if (isNumber(results[1]))
  				{
@@ -32945,7 +33077,7 @@ index 616959e..5abeb84 100644
  				}
  				else
  				{
-@@ -702,12 +1277,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
+@@ -702,12 +1278,18 @@ void CRoom::OnUserMessage(CReceivePacket* msg, IUser* user)
  		}
  		else if (!message.find("/help"))
  		{
@@ -32965,7 +33097,7 @@ index 616959e..5abeb84 100644
  	for (auto userDest : m_Users)
  	{
  		CUserCharacterExtended characterExtendedDest = userDest->GetCharacterExtended(EXT_UFLAG_BANSETTINGS);
-@@ -741,17 +1322,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
+@@ -741,17 +1323,17 @@ void CRoom::OnUserTeamMessage(CReceivePacket* msg, IUser* user)
  void CRoom::OnGameStart()
  {
  	SetStatus(RoomStatus::STATUS_INGAME);
@@ -32986,7 +33118,7 @@ index 616959e..5abeb84 100644
  				UserGameJoin(u);
  		}
  	}
-@@ -909,23 +1490,43 @@ void CRoom::CheckForHostItems()
+@@ -909,23 +1491,43 @@ void CRoom::CheckForHostItems()
  		g_PacketManager.SendRoomUpdateSettings(u->GetExtendedSocket(), m_pSettings, 0, ROOM_LOWMID_C4TIMER);
  	}
  
@@ -33039,7 +33171,7 @@ index 616959e..5abeb84 100644
  	}
  
  	if (m_Users.size() > 0)
-@@ -935,6 +1536,18 @@ void CRoom::OnUserRemoved(IUser* user)
+@@ -935,6 +1537,18 @@ void CRoom::OnUserRemoved(IUser* user)
  		{
  			FindAndUpdateNewHost();
  		}
@@ -33058,7 +33190,7 @@ index 616959e..5abeb84 100644
  	}
  	else
  	{
-@@ -970,22 +1583,12 @@ void CRoom::UpdateHost(IUser* newHost)
+@@ -970,22 +1584,12 @@ void CRoom::UpdateHost(IUser* newHost)
  	CheckForHostItems();
  	ClearKickedUsers();
  
@@ -33083,7 +33215,7 @@ index 616959e..5abeb84 100644
  		{
  			m_pSettings->familyBattleClanID2 = m_pSettings->familyBattleClanID1;
  			m_pSettings->familyBattleClanID1 = character.clanID;
-@@ -1000,25 +1603,93 @@ bool CRoom::FindAndUpdateNewHost()
+@@ -1000,25 +1604,93 @@ bool CRoom::FindAndUpdateNewHost()
  		return false;
  	}
  
@@ -33189,7 +33321,7 @@ index 616959e..5abeb84 100644
  	// set random map for zb competitive
  	if (m_pSettings->isZbCompetitive)
  	{
-@@ -1042,17 +1713,11 @@ void CRoom::HostStartGame()
+@@ -1042,17 +1714,11 @@ void CRoom::HostStartGame()
  		}
  	}
  
@@ -33211,7 +33343,7 @@ index 616959e..5abeb84 100644
  
  	OnGameStart();
  
-@@ -1078,12 +1743,19 @@ void CRoom::HostStartGame()
+@@ -1078,12 +1744,19 @@ void CRoom::HostStartGame()
  		for (auto u : GetUsers())
  			m_FamilyBattleUsers.push_back(u->GetID());
  	}
@@ -33232,7 +33364,7 @@ index 616959e..5abeb84 100644
  	SendReadyStatusToAll(user);
  
  	Logger().Info("User '%s' joining room match (RID: %d)\n", user->GetLogName(), m_nID);
-@@ -1092,10 +1764,16 @@ void CRoom::UserGameJoin(IUser* user)
+@@ -1092,10 +1765,16 @@ void CRoom::UserGameJoin(IUser* user)
  void CRoom::EndGame(bool forcedEnd)
  {
  	m_pGameMatch->OnGameMatchEnd();
@@ -33249,15 +33381,19 @@ index 616959e..5abeb84 100644
  	if (m_pServer)
  		g_PacketManager.SendHostStop(m_pServer->GetSocket());
  
-@@ -1150,6 +1828,7 @@ void CRoom::EndGame(bool forcedEnd)
+@@ -1148,8 +1827,11 @@ void CRoom::EndGame(bool forcedEnd)
+ 		}
+ 	}
  
++	bool won = m_pGameMatch->m_nCtWinCount > m_pGameMatch->m_nTerWinCount; // (a cleared scenario ends 2-0, a lost one 1-1)
  	delete m_pGameMatch;
  	m_pGameMatch = NULL;
 +	m_pMatchHost = nullptr;
++	NextMap::Advance(this, won, forcedEnd);
  
  	// If HostConnectingMethod is set to dedicated server only and the map playlist is still on-going, don't release the dedicated server yet
  	if (g_pServerConfig->room.connectingMethod == 1 && m_pSettings->mapPlaylistSize && m_pSettings->mapPlaylistIndex != 1)
-@@ -1223,8 +1902,8 @@ void CRoom::ChangeMap(int mapId)
+@@ -1223,8 +1905,8 @@ void CRoom::ChangeMap(int mapId)
  
  		if (m_pServer)
  			g_PacketManager.SendHostServerJoin(u->GetExtendedSocket(), m_pServer->GetIP(), m_pServer->GetPort(), u->GetID());
@@ -33269,10 +33405,10 @@ index 616959e..5abeb84 100644
  }
  
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..e96f8af 100644
+index 13a4ee8..951ac8b 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,149 @@ public:
+@@ -25,6 +25,150 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -33339,6 +33475,7 @@ index 13a4ee8..e96f8af 100644
 +	int gdmList = 0;             // id of the list, 0: none chosen (roomoptions.cpp, "_gdmLists")
 +	int gdmFilter = 0;           // id of the filter, 0: none chosen (both belong to filterOwner)
 +	int shelterCraft = 1;        // Zombie Shelter, what the bots craft at the Worktable: 0 nothing, 1 their job's tool and one pistol, 2 everything
++	int nextMap = 0;             // after a match: 0 the same map, or the room's map list; 1 the mode's next one, 2 a random one (room/nextmap.h)
 +	int darkness = 0;            // the zombie modes: how dark the map is, 0 as it comes, 1 dusk, 2 night, 3 pitch dark (botassist's darkness.inl)
 +	int flashlights = 1;         // Hidden: the human bots' flashlights, 0 off, 1 when alert, 2 always on (botassist's modes/hidden.inl)
 +	bool zombieWeapons = true;   // the zombie modes' Nata Knife, Hammer, Flame and Holy Water Grenades in every mode (zombie_weapons.inl)
@@ -33422,7 +33559,7 @@ index 13a4ee8..e96f8af 100644
  class CRoom : public IRoom
  {
  public:
-@@ -40,6 +183,7 @@ public:
+@@ -40,6 +184,7 @@ public:
  	bool HasUser(IUser* user);
  	void AddUser(IUser* user);
  	enum RoomTeamNum FindDesirableTeamNum();
@@ -33430,7 +33567,7 @@ index 13a4ee8..e96f8af 100644
  	enum RoomTeamNum GetUserTeam(IUser* user);
  	int GetNumOfReadyRealPlayers();
  	int GetNumOfRealCts();
-@@ -59,7 +203,7 @@ public:
+@@ -59,7 +204,7 @@ public:
  	void OnUserRemoved(IUser* user);
  	void SendRemovedUser(IUser* deletedUser);
  	void UpdateHost(IUser* newHost);
@@ -33439,7 +33576,7 @@ index 13a4ee8..e96f8af 100644
  	void UserGameJoin(IUser* user);
  	void EndGame(bool forcedEnd);
  	bool FindAndUpdateNewHost();
-@@ -91,6 +235,13 @@ public:
+@@ -91,6 +236,13 @@ public:
  
  	int GetID();
  	IUser* GetHostUser();
@@ -33453,7 +33590,7 @@ index 13a4ee8..e96f8af 100644
  	std::vector<IUser*> GetUsers();
  	CRoomSettings* GetSettings();
  	CGameMatch* GetGameMatch();
-@@ -103,11 +254,49 @@ public:
+@@ -103,11 +255,49 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

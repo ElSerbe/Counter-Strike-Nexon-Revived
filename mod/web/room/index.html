@@ -402,6 +402,14 @@
         <div class="row-text"><span class="row-name">Endless rounds</span><span class="row-help">The match never ends by itself: no round, win, kill or time limit. It goes on round after round until you leave the match. Nobody can win it, so it gives no rewards: no EXP, medals, mission progress or items.</span></div>
         <span class="onoff" id="endless"><button type="button" data-v="0">Off</button><button type="button" data-v="1">On</button></span>
       </div>
+      <div class="row" id="nextmaprow">
+        <div class="row-text"><span class="row-name">Next map</span><span class="row-help">Which map the room has after a match. The room's own map list, with up to 5 maps, goes first when it has one. The next one: all the maps of this mode one after another, Zombie Scenario's seasons in their order. Against monsters, a map that was lost is played again.</span></div>
+        <select id="nextmap" class="select">
+          <option value="0">The same one</option>
+          <option value="1">The next one</option>
+          <option value="2">A random one</option>
+        </select>
+      </div>
     </div>
   </section>
 

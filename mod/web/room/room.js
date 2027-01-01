@@ -20,7 +20,7 @@
   const PREVIEW = location.port !== "30080";
   const mock = {
     otherModes: [{ id: "other_vampire", name: "Vampire", help: "Half of the damage you do heals you.", mode: 2 }, { id: "other_scoutzknivez", name: "Scouts & Knives", help: "Only Scouts and knives, with low gravity.", mode: 2 }],
-    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, teamPlayMode: true, flashlightsMode: true, darknessMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
+    host: true, waiting: true, mode: 14, coop: false, holdoutMode: true, watchBackMode: true, balanceMode: true, zombieHealthMode: true, buyZonesMode: true, weaponTacticsMode: true, teamPlayMode: true, flashlightsMode: true, darknessMode: true, nextMapMode: true, shelterMode: true, gunDeathMode: true, endlessMode: true, studioMode: true, editorMode: true, solo: false, zombieWeaponsMode: true, bossHealthMode: true, economyMode: true,
     gdmLists: [{ id: 1, name: "Golden guns", levels: [{ kills: 3, weapons: [148] }, { kills: 2, weapons: [197, 304] }, { kills: 1, weapons: [385] }] }],
     presets: [{ name: "Friday night", mode: 14, bots: 12 }, { name: "Classic weapons, hard bots and a long name", mode: 0, bots: 9 }],
     filters: [{ id: 1, name: "BALROG ONLY", primary: 9, secondary: 2, melee: 2 }, { id: 2, name: "Pistols and a very long filter name here", primary: -1, secondary: 12, melee: 0 }],
@@ -133,7 +133,7 @@
         box.dataset.html = html;
       }
       const card = $("card-" + s);
-      if (card && s !== "weapons") card.classList.toggle("hidden", !list.length && !(s === "match" && room.endlessMode));
+      if (card && s !== "weapons") card.classList.toggle("hidden", !list.length && !(s === "match" && (room.endlessMode || room.nextMapMode)));
     }
   }
 
@@ -232,6 +232,9 @@
     $("flashlights").value = String(room.options.flashlights ?? 1);
     $("flashlights").disabled = !edit;
     $("flashrow").classList.toggle("hidden", !room.flashlightsMode);
+    $("nextmap").value = String(room.options.nextMap || 0);
+    $("nextmap").disabled = !edit;
+    $("nextmaprow").classList.toggle("hidden", !room.nextMapMode);
     $("darkness").value = String(room.options.darkness || 0);
     $("darkness").disabled = !edit;
     $("darkrow").classList.toggle("hidden", !room.darknessMode);
@@ -383,6 +386,7 @@
   $("banfilter").addEventListener("change", () => send({ options: { banFilter: +$("banfilter").value } }));
   $("voices").addEventListener("change", () => send({ options: { voices: $("voices").value } }));
   $("flashlights").addEventListener("change", () => send({ options: { flashlights: Number($("flashlights").value) } }));
+  $("nextmap").addEventListener("change", () => send({ options: { nextMap: Number($("nextmap").value) } }));
   $("darkness").addEventListener("change", () => send({ options: { darkness: Number($("darkness").value) } }));
   $("othermode").addEventListener("change", () => send({ options: { plugin: $("othermode").value } }));
   $("gdmweapons").addEventListener("change", () => send({ options: { gdmWeapons: Number($("gdmweapons").value) } }));
