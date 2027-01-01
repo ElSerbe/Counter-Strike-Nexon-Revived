@@ -58,6 +58,28 @@ the hooks (`HookedRunPlayerMove` per bot, `HookedStartFrame` per frame) and a fe
   doors and breakables). Bots refill ammo (primammo/secammo, after RefillAfterFiring seconds of fire) and armor
   in a buy zone (func_buyzone, or within 250 units of a spawn point).
 
+## Modules without a section here
+
+Each one says at its top what it does, why, and the functions of the game it touches.
+
+| File | What it is |
+| --- | --- |
+| `key_binds.inl` | the console's `bind` with any command (#388) |
+| `slow_links.inl` | a person whose link stalls isn't thrown out (#390) |
+| `map_load.inl`, `first_sight.inl` | maps load faster, fewer stops the first time something is seen |
+| `kill_panel.inl`, `texture_names.inl` | the mods' weapons by their name in the kill panel; textures of models that share a name |
+| `weapon_json_guard.inl` | `weapons/*.json` without an `ingameID` don't close the game (#416) |
+| `lobby_window.inl`, `wide_screen.inl` | the lobby's window after alt-tab (#382); ultrawide screen sizes (#404) |
+| `room_password.inl`, `info_button.inl` | a room's password reaches the server (#381); the lobby's Info button opens the Encyclopedia (#415) |
+| `other_names.inl`, `other_way.inl` | the "Other" modes' names in the lobby; a way for something with wheels (Payload) |
+| `hud_style.inl`, `hud_custom.inl`, `mission_panel.inl` | the old or the new HUD in any mode; a HUD of the player's own; the missions in a match (F7) |
+| `random_weapons.inl`, `dead_watch.inl`, `taunt_menus.inl` | random weapons (F1); the dead who wait watch the living; taunt menus numbered right (#436) |
+| `music_kit.inl`, `texture_filter.inl`, `view_third.inl` | music for the moments of a match; `cl_anisotropic`; third person |
+| `mod_zombies.inl` | looks for the zombies people play, from the mods (#396) |
+| `bot_equipment.inl`, `bot_mind.inl`, `team_play.inl`, `trap_step.inl` | the AI players' equipment and tastes, how they think in PvP, rounds played as a team, traps and fire on the floor (#393) |
+| `modes/scenario_fight.inl`, `modes/scenario_left_behind.inl`, `modes/scenario_turrets.inl` | how they fight monsters, nobody stays behind, the turrets people place (#381) |
+| `wp_record.inl` | `wp_record`: a way walked in the game is kept for the AI players |
+
 ## GameUI.dll (room panel)
 
 - The "BotSetting" button (panel member +0x280, opens Popup_BotSetting.res / Popup_ZBBotSetting.res) is made
