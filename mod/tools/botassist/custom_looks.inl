@@ -271,19 +271,21 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
                 ready += d.ready;
                 if (!d.ready)
                     Log("custom looks: the zombie '%s' (%s): its models weren't made: launcher.log says why", d.id.c_str(), d.mod.c_str());
-                continue;
             }
-            if (!GameFileExists(d.model.c_str()) || !ClReadModel(d))
+            else if (!GameFileExists(d.model.c_str()) || !ClReadModel(d))
             {
                 Log("custom looks: '%s' (%s): %s isn't in the game's files: not on this map", d.id.c_str(), d.mod.c_str(), d.model.c_str());
                 continue;
             }
-            if (d.shot && !CsPrecache(d.shot.get(), d.id, model, sound, true))
-                d.shot = nullptr;
-            if (d.kind == CL_CHARACTER)
-                McPrecache(d.own, d.id, model, sound, true);
-            d.ready = true;
-            ready++;
+            else
+            {
+                if (d.shot && !CsPrecache(d.shot.get(), d.id, model, sound, true))
+                    d.shot = nullptr;
+                if (d.kind == CL_CHARACTER)
+                    McPrecache(d.own, d.id, model, sound, true);
+                d.ready = true;
+                ready++;
+            }
         }
         else if (d.ready && d.shot)
             CsPrecache(d.shot.get(), d.id, model, sound, false);
@@ -293,10 +295,22 @@ static void ClPrecache(PrecacheFn model, PrecacheFn sound, const char* map, bool
             model(CwIntern(d.model));
         if (d.ready && d.kind == CL_ZOMBIE)
         {
-            std::vector<std::string> claws; // (several classes may have the same)
-            for (auto& kv : g_mzFiles[d.id].claws)
-                if (std::find(claws.begin(), claws.end(), kv.second) == claws.end() && GameFileExists(kv.second.c_str()))
-                    claws.push_back(kv.second), model(CwIntern(kv.second));
+            std::vector<std::string> claws; // (several classes may have the same. Not loaded with the map, putting them on closes the match)
+            auto& all = g_mzFiles[d.id].claws;
+            for (auto kv = all.begin(); kv != all.end();)
+            {
+                if (std::find(claws.begin(), claws.end(), kv->second) == claws.end())
+                {
+                    if (!GameFileExists(kv->second.c_str())) // (the class's own stay)
+                    {
+                        kv = all.erase(kv);
+                        continue;
+                    }
+                    claws.push_back(kv->second);
+                    model(CwIntern(kv->second));
+                }
+                ++kv;
+            }
         }
     }
     if (!again && !g_clDefs.empty())

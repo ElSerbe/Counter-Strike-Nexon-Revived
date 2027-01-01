@@ -3,7 +3,7 @@
 // several; none: any), and its own claws in first person ("hands"). Only the looks: health, speed and skills stay the class's.
 // Chosen with /looks (one for each class), or drawn for an AI player ("bots", a percentage). The model goes on the same way as a
 // character's (ClCharacterFrame, mod_model_names.inl). The launcher makes the models, with the poses in the order of each class's own
-// (launcher/ModZombies.cs), and says in csnzmods/zombies.json which goes in the place of which. Included by custom_looks.inl. Not seen in the game yet (2027-01-01).
+// (launcher/ModZombies.cs), and says in csnzmods/zombies.json which goes in the place of which. Included by custom_looks.inl.
 static const int MZ_CLASS = 0x218e; // the class number of a zombie (ai_friends.inl)
 static const char* const MZ_NAMES[] = { "normal", "light", "heavy", "psycho", "voodoo", "deimos", "ganymede", "stamper", "banshee", "jiangshi", "venomguard", "venomsting", "metatron", "lilith" };
 static const int MZ_COUNT = sizeof(MZ_NAMES) / sizeof(*MZ_NAMES);
