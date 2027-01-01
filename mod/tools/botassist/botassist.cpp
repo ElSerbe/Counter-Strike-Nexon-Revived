@@ -12032,6 +12032,7 @@ static DWORD WINAPI Watcher(LPVOID)
             InstallConnectionLost(); // connection_lost.inl
             InstallSlowLinks(GetModuleHandleA("hw.dll")); // slow_links.inl
             InstallWideScreen(GetModuleHandleA("hw.dll")); // wide_screen.inl
+            InstallGravity(GetModuleHandleA("hw.dll")); // jump_rules.inl
             InstallAccessoryPlaces(client); // accessory_places.inl
             InstallModClassNames(client); // mod_class_names.inl
             InstallModPictures(client); // mod_pictures.inl

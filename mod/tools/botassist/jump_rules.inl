@@ -100,12 +100,46 @@ static void SafeJumpRules(JumpRules& r)
     }
 }
 
+// The gravity. hw.dll gathers what everybody's movement is worked out with each time one of its numbers changes (0x024874e0), and there it puts
+// the gravity back to 800, whatever it was set to: the "Moon Bounce" of the Random Rules maps (the rule writes sv_gravity 120 as its round
+// begins) was a round like any other, and so was any plugin's low gravity (#454). Now it takes the number that was asked for.
+static void InstallGravity(HMODULE hw)
+{
+    static const DWORD AT = 0x024875a2, CVAR = 0x02e18754, MOVE = 0x045683e0;
+    DWORD delta = (DWORD)hw - HW_IMAGE_BASE, cvar = CVAR + delta, move = MOVE + delta, old;
+    unsigned char* at = (unsigned char*)(AT + delta);
+    unsigned char was[20] = { 0xc7, 0x05, 0, 0, 0, 0, 0, 0, 0x48, 0x44, 0xc7, 0x05, 0, 0, 0, 0, 0, 0, 0x48, 0x44 };
+    unsigned char now[20] = { 0xd9, 0x05, 0, 0, 0, 0, 0xd9, 0x1d, 0, 0, 0, 0, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90, 0x90 }; // fld, fstp
+    memcpy(was + 2, &cvar, 4), memcpy(was + 12, &move, 4), memcpy(now + 2, &cvar, 4), memcpy(now + 8, &move, 4);
+    bool ok = hw && Readable(at, sizeof(was)) && !memcmp(at, was, sizeof(was)) && VirtualProtect(at, sizeof(now), PAGE_EXECUTE_READWRITE, &old);
+    if (ok)
+    {
+        memcpy(at, now, sizeof(now));
+        VirtualProtect(at, sizeof(now), old, &old);
+        FlushInstructionCache(GetCurrentProcess(), at, sizeof(now));
+    }
+    Log("low gravity: %s", ok ? "the movement follows sv_gravity" : "hw.dll isn't the one known, NOT done");
+}
+
+// a match that ended in a round of low gravity doesn't leave it to the next
+static void GravityAgain()
+{
+    static int level = -1;
+    if (level == g_nav.level || !g_CVarGetFloat)
+        return;
+    bool first = level < 0;
+    level = g_nav.level;
+    if (!first && g_CVarGetFloat("sv_gravity") != 800.0f && !g_omPlaying)
+        SetCvar("sv_gravity", "800");
+}
+
 // the host: what the room or its plugin asks for goes in the number everybody gets. (The room's settings write it again at each map)
 static void JrAsk()
 {
     static float own = 10.0f;
     if (!g_CVarGetFloat)
         return;
+    GravityAgain();
     int plugin = g_omPlaying ? (int)g_CVarGetFloat("csnz_hop") : 0;
     int want = plugin >= 2 ? JR_HELD | JR_FAST : plugin == 1 || g_roomOpts.autoJump ? JR_HELD : 0;
     float air = g_CVarGetFloat("sv_airaccelerate");

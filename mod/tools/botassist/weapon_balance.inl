@@ -455,6 +455,7 @@ static float SafeCgOnDamage(void* self, void* inflictor, void* attacker, float d
 static bool SafeDcBlocks(void* self, void* attacker, int bits); // dice.inl: the room's dice and events
 static float SafeDcDamage(void* self, void* attacker, float damage);
 static float SafeCgObjectDamage(void* inflictor, void* attacker, float damage);
+static void* SafeCsInflictor(void* inflictor, void* attacker); // custom_guns.inl: who hits, for the game
 static void SafeCgAfterDamage(void* self, void* inflictor, void* attacker, float before);
 
 static float SafeNbBeforeDamage(void* victim,void* attacker,float damage);
@@ -622,9 +623,10 @@ static int __fastcall WbTakeDamage(void* self, void* edx, void* inflictor, void*
     float bossGravity = preserveMotion ? F<float>(victimVars,SF_EV_GRAVITY) : 0.f;
     if (victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT))
         finalDamage = CombatMoraleDamage((unsigned char*)attacker, finalDamage, bits);
+    void* hitter = SafeCsInflictor(inflictor, attacker);
     int result = victimVars && !(F<int>(victimVars, EV_FLAGS) & FL_CLIENT) ?
-        PartRepairTakeDamage(it->second, self, edx, inflictor, attacker, finalDamage, bits, extra) :
-        it->second(self, edx, inflictor, attacker, finalDamage, bits, extra);
+        PartRepairTakeDamage(it->second, self, edx, hitter, attacker, finalDamage, bits, extra) :
+        it->second(self, edx, hitter, attacker, finalDamage, bits, extra);
     if (preserveMotion && FvValid(boss) && Alive(boss.edict))
     {
         auto v = Vars(boss.edict);

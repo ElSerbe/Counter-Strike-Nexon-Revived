@@ -1168,6 +1168,95 @@ static int CgShooter(void* inflictor, void* attacker, void** edict, int* def, bo
     return *def >= 0 ? i : 0;
 }
 
+// Who hits, for the game (#454). What a gun of a mod has fired, or a grenade once thrown, hit in the name of whoever fired it, and the game takes
+// a player's own hit for the weapon they have in the hands by then: a Cluster Bomb's missiles had the power that a Random Rules round gives to
+// snipers, none of the one it gives to what's thrown, and the kill was the rifle's. The game's own grenades hit by themselves: it asks the entity
+// that hits which weapon it is (vtable +0x138; 0x10798030 and 0x107b58f0, the rounds' rules; 0x11418a00, the death's notice). So there's an
+// entity of ours for it, where its owner is, that says the number of the weapon it comes from. Only for the game's own function: all of ours
+// before and after it still see the shooter.
+static const DWORD CS_VT_WEAPON = 0x138, CS_VT_SIZE = 0x180;
+static DWORD g_csHitterTable[1 + 0x200 / 4]; // the class's own before the functions
+static FvIdentity g_csHitter;
+static int g_csHitterWeapon = 0;
+
+static int __fastcall CsHitterWeapon(void*, void*)
+{
+    return g_csHitterWeapon;
+}
+
+static int CsNumberOf(const char* cls)
+{
+    static std::map<std::string, int> known;
+    auto it = known.find(cls);
+    if (it != known.end())
+        return it->second;
+    int found = 0;
+    for (int n = 1; n < 1200 && !found; n++)
+    {
+        const DWORD* record = ((const DWORD*(__cdecl*)(int))(0x10ab96d0 + g_mpDelta))(n);
+        const char* name = record && Readable(record, 0x1c) && Readable((void*)record[6], 8) ? (const char*)record[6] : nullptr;
+        if (name && !strcmp(name, cls))
+            found = n;
+    }
+    return known[cls] = found;
+}
+
+static void* CsHitter(void* attacker, int weapon)
+{
+    if (!FvValid(g_csHitter))
+    {
+        float o[3] = { 0, 0, 0 }, zero[3] = { 0, 0, 0 };
+        unsigned char* obj = (unsigned char*)((SfCreate5Fn)(MP_ENTITY_CREATE5 + g_mpDelta))("info_target", o, zero, nullptr, 0);
+        unsigned char* pev = obj && Readable(obj, 12) ? *(unsigned char**)(obj + 8) : nullptr;
+        void* edict = pev ? *(void**)(pev + EV_CONTAINING_ENTITY) : nullptr;
+        DWORD* table = edict && PrivateOf(edict) == obj ? *(DWORD**)obj : nullptr;
+        if (!table || !Readable(table - 1, CS_VT_SIZE + 4))
+            return nullptr;
+        memcpy(g_csHitterTable, table - 1, CS_VT_SIZE + 4);
+        g_csHitterTable[1 + CS_VT_WEAPON / 4] = (DWORD)(void*)CsHitterWeapon;
+        *(DWORD**)obj = g_csHitterTable + 1;
+        F<int>(pev, EV_SOLID_OFS) = SG_SOLID_NOT;
+        g_csHitter = FvId(edict);
+    }
+    unsigned char* v = Vars(g_csHitter.edict);
+    F<V3>(v, EV_ORIGIN) = F<V3>((unsigned char*)attacker, EV_ORIGIN); // (what's pushed is pushed away from who fired, as until now)
+    F<int>(v, EV_TEAM) = F<int>((unsigned char*)attacker, EV_TEAM);
+    g_csHitterWeapon = weapon;
+    return v;
+}
+
+static void* CsInflictor(void* inflictor, void* attacker)
+{
+    if (!g_csNow || g_csNow->of.empty() || !attacker || inflictor != attacker || !CgOn() || !Readable((unsigned char*)attacker + EV_CONTAINING_ENTITY, 4))
+        return inflictor;
+    void* e = *(void**)((unsigned char*)attacker + EV_CONTAINING_ENTITY);
+    unsigned char* p = e && (F<int>((unsigned char*)attacker, EV_FLAGS) & FL_CLIENT) ? (unsigned char*)PrivateOf(e) : nullptr;
+    int d = p && Readable(p, 0x2170) && !p[0x2166] ? CgFind(g_csNow->of) : -1;
+    if (d < 0)
+        return inflictor; // (a melee weapon's, a pet's)
+    const CgCarrier& c = g_cgCarriers[g_cgDefs[d].carrier];
+    if (c.slot != 4 && CgDefOf(CwIndex(e), ItemHandle(p + PLAYER_ACTIVE_ITEM)) == d)
+        return inflictor; // the gun in the hands: as the game has it
+    int weapon = CsNumberOf(c.cls);
+    void* hitter = weapon > 0 ? CsHitter(attacker, weapon) : nullptr;
+    static int told = 0;
+    if (hitter && told < 8)
+        told++, Log("custom guns: a hit of %s counts as weapon %d, not as what's in the hands", g_csNow->of.c_str(), weapon);
+    return hitter ? hitter : inflictor;
+}
+
+static void* SafeCsInflictor(void* inflictor, void* attacker)
+{
+    __try
+    {
+        return CsInflictor(inflictor, attacker);
+    }
+    __except (EXCEPTION_EXECUTE_HANDLER)
+    {
+        return inflictor;
+    }
+}
+
 static void* CgVictim(void* self)
 {
     unsigned char* pev = Readable((unsigned char*)self + 8, 4) ? *(unsigned char**)((unsigned char*)self + 8) : nullptr;
