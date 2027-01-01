@@ -30,7 +30,9 @@ namespace CsnzLauncher
         readonly ComboBox when = new ComboBox { Location = new Point(16, 78), Size = new Size(528, 28), DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text };
         string Moment => Moments[Math.Max(0, when.SelectedIndex)].folder;
         readonly Label note = new Label { Location = new Point(16, 328), Size = new Size(528, 40), ForeColor = Theme.Muted };
-        readonly FlatButton remove = new FlatButton { Text = "Remove", Bounds = new Rectangle(200, 376, 160, 34) };
+        readonly FlatButton remove = new FlatButton { Text = "Remove", Bounds = new Rectangle(292, 376, 122, 34) };
+        readonly FlatButton silence = new FlatButton { Text = "No music", Bounds = new Rectangle(162, 376, 122, 34) };
+        const string Silence = "No music.mp3"; // five minutes without a sound, and a song as any other for the game
 
         public LobbyMusicForm(string game, Logger log, Action quiet)
         {
@@ -50,16 +52,17 @@ namespace CsnzLauncher
                 Location = new Point(16, 14), Size = new Size(528, 62), ForeColor = Theme.Muted,
                 Text = "Your own songs for the game's lobby and for the moments of a round. With several, one is picked at random each time. Add MP3 files with the button or drop them here.",
             };
-            var add = new FlatButton { Text = "Add songs...", Primary = true, Bounds = new Rectangle(16, 376, 176, 34) };
-            var close = new FlatButton { Text = "Close", Bounds = new Rectangle(384, 376, 160, 34) };
+            var add = new FlatButton { Text = "Add songs...", Primary = true, Bounds = new Rectangle(16, 376, 138, 34) };
+            var close = new FlatButton { Text = "Close", Bounds = new Rectangle(422, 376, 122, 34) };
             add.Click += (s, e) => Pick();
             remove.Click += (s, e) => Remove();
+            silence.Click += (s, e) => AddSilence();
             close.Click += (s, e) => Close();
             foreach (var m in Moments)
                 when.Items.Add(Lang.T(m.text));
             when.SelectedIndex = 0;
             when.SelectedIndexChanged += (s, e) => { Listen(null); Fill(); };
-            Controls.AddRange(new Control[] { about, when, songs, note, add, remove, close });
+            Controls.AddRange(new Control[] { about, when, songs, note, add, silence, remove, close });
             ModsForm.Dark(songs);
             songs.SelectedIndexChanged += (s, e) => remove.Enabled = songs.SelectedItems.Count > 0;
             songs.DoubleClick += (s, e) => Listen(songs.SelectedItem?.ToString());
@@ -112,6 +115,7 @@ namespace CsnzLauncher
             if (Directory.Exists(Folder()))
                 songs.Items.AddRange(Directory.GetFiles(Folder(), "*.mp3").Select(Path.GetFileName).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray<object>());
             remove.Enabled = false;
+            silence.Visible = Moment == "Lobby";
             if (Moment != "Lobby")
             {
                 note.Text = songs.Items.Count == 0 ? Lang.T("No songs yet: the game's own sounds only.") :
@@ -136,15 +140,48 @@ namespace CsnzLauncher
                     Add(d.FileNames);
         }
 
+        void Prepare()
+        {
+            Mods.EnsureFolder(game);
+            Directory.CreateDirectory(Folder());
+            var info = Path.Combine(Mod(), "mod.json");
+            if (!File.Exists(info))
+                Mods.WriteInfo(info, Name_);
+        }
+
+        // the lobby without its theme (#450): MPEG-1 layer 3, 32 kbit/s at 44.1 kHz, its frames with nothing in them
+        void AddSilence()
+        {
+            Try(() =>
+            {
+                Prepare();
+                var mp3 = new byte[104 * 11485];
+                for (int i = 0; i < mp3.Length; i += 104)
+                {
+                    mp3[i] = 0xff;
+                    mp3[i + 1] = 0xfb;
+                    mp3[i + 2] = 0x10;
+                    mp3[i + 3] = 0xc4;
+                }
+                File.WriteAllBytes(Path.Combine(Folder(), Silence), mp3);
+            });
+            Fill();
+        }
+
+        // On the same drive the song isn't copied: the folder gets another name for the same file, which takes no more room (#450)
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
+        static extern bool CreateHardLink(string name, string file, IntPtr security);
+        static bool Link(string to, string file)
+        {
+            try { return CreateHardLink(to, file, IntPtr.Zero) && File.Exists(to); }
+            catch { return false; }
+        }
+
         void Add(string[] files)
         {
             Try(() =>
             {
-                Mods.EnsureFolder(game);
-                Directory.CreateDirectory(Folder());
-                var info = Path.Combine(Mod(), "mod.json");
-                if (!File.Exists(info))
-                    Mods.WriteInfo(info, Name_);
+                Prepare();
                 foreach (var f in files.Where(IsSong))
                 {
                     // (the game takes only plain letters in a file's name: the accents are left out)
@@ -159,8 +196,10 @@ namespace CsnzLauncher
                         continue;
                     for (int i = 2; File.Exists(to) && new FileInfo(to).Length != new FileInfo(f).Length; i++)
                         to = Path.Combine(Folder(), name + " " + i + ".mp3");
-                    File.Copy(f, to, true);
-                    log("Lobby music: " + Path.GetFileName(to));
+                    bool linked = !File.Exists(to) && Link(to, f);
+                    if (!linked && !File.Exists(to)) // (the same length: it's there already)
+                        File.Copy(f, to);
+                    log("Lobby music: " + Path.GetFileName(to) + (linked ? " (linked, not copied)" : ""));
                 }
             });
             Fill();

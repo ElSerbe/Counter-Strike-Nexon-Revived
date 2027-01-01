@@ -437,7 +437,8 @@ on and off, makes a new one with its folders ready, and packs yours into one fil
   `music\Lobby` take turns in the lobby.
 - **A music kit**: songs for the moments of a round, a file or a folder of them in `music` with these names: `match_start`, `match_win`, `match_mvp` (you
   win and killed the most), `match_lose`, `match_draw`, `match_bomb` (it's planted), `match_defused` and `match_death`. Only you hear them, in any
-  room. **More > Lobby music...** puts yours in place without touching a folder.
+  room. **More > Lobby music...** puts yours in place without touching a folder
+  (on the same drive they aren't copied, so they take no more room), and its **No music** leaves the lobby without its theme.
 - **Your own maps**: the launcher's **Map Editor** button (next to Mods) is for maps made with J.A.C.K., Hammer 3.5 or
   TrenchBroom. It takes the game's textures, models, sprites, skies, sounds and maps out of your own copy, with its own entities (`csnz.fgd`), for the editor, starts new maps from a
   template (team map, Human Scenario or Zombie Scenario), compiles a `.map` into one of your mods with the compile tools you
