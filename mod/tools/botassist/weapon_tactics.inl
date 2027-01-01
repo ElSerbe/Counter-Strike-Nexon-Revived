@@ -46,6 +46,7 @@ struct WtBot
     V3 enemyAt = { 0, 0, 0 };
     void* enemy = nullptr;
     float keep = 0; // how long it goes on aiming where it lost it
+    float hp = 0, hpAt = -100, hitAt = -100; // to know it's being hit
     // the sniper's place
     bool hasPost = false, arrived = false, postDuck = false, owned = false;
     bool hunter = false; // this life it goes after them instead (WtRespawnMode)
@@ -243,6 +244,13 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
     bool backing = !closing && (d < nearer * (b.backing ? 1.3f : 1.0f) || (b.empty && d < 700.0f));
     if (closing != b.closing || backing != b.backing)
         b.phaseUntil = 0;
+    // somebody who's hit stops going at him and sidesteps (people recorded: 2-5 u farther in the next 2 s; the AI players came 11-31 nearer)
+    if (now - b.hpAt < 1.0f && now >= b.hpAt && hp < b.hp - 1.0f)
+        b.hitAt = now;
+    b.hp = hp;
+    b.hpAt = now;
+    if (MdOn() && closing && !brave && d < 1400.0f && now - b.hitAt < 1.4f && now >= b.hitAt)
+        closing = false;
     b.closing = closing;
     b.backing = backing;
     // Play data, 2026-12-29: people stand to shoot (their speed while they do: 0.1 of their top, the bots' 0.44) and step in between;
@@ -265,7 +273,7 @@ static bool WtFootwork(void* bot, BotState& st, void* enemy, V3 me, V3 at, float
         if (stands && !backing)
             len *= b.moving ? 0.65f : 1.35f;
         b.phaseUntil = now + len;
-        b.duck = !b.moving && !backing && d > (stands ? 350.0f : 500.0f) && rand() % 100 < w.duck + (stands ? 14 : 0) && WtDuckSees(bot, me, at + V3{ 0, 0, 17 });
+        b.duck = !b.moving && !backing && d > (stands ? 350.0f : 500.0f) && rand() % 100 < w.duck + (stands ? 26 : 0) && WtDuckSees(bot, me, at + V3{ 0, 0, 17 });
     }
     m.still = m.duck = false;
     float to = YawOf(at - me);

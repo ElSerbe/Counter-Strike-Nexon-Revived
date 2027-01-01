@@ -33,6 +33,7 @@ struct MdBot
     bool arrived = false, duck = false, quiet = false, owned = false;
     // somebody it hasn't taken in yet
     void* shows = nullptr;
+    V3 showsPos{};
     float showsAt = 0, checkAt = 0, lineAt = 0;
     bool noticed = false; // it turned to somebody who showed up; the game's AI hasn't started the fight yet
     float pauseUntil = 0, pauseAt = 0, reloadAt = 0, stepAt = 0, stepUntil = 0;
@@ -262,6 +263,8 @@ static void MdDecide(void* bot, BotState& st, MdBot& d, int team, V3 me, float n
     {
         if (mag < 0.75f && reserve)
             MdStart(bot, st, d, MD_RELOAD, now, 1.2f + Rnd() * 0.9f, why);
+        else // the gun stays a moment where he fell: somebody may come after him (people look there 0.7 of the next 2 s, bots 0.4)
+            MdStart(bot, st, d, MD_WATCH, now, 0.5f + Rnd() * 0.9f, why);
         return;
     }
     if (killed)
@@ -359,15 +362,17 @@ static void MdNotice(void* bot, BotState& st, MdBot& d, int team, V3 me, V3 eye,
     {
         void* who = d.shows;
         d.shows = nullptr;
-        if (now - d.showsAt < 0.5f && CanSee(bot, eye, who))
+        // (gone again by then: a glimpse. People turn to where he was all the same, 0.7 of the next 2 s; the AI players did 0.1)
+        bool there = CanSee(bot, eye, who);
+        if (now - d.showsAt < 0.5f && (there || rand() % 100 < 85))
         {
             d.foe = who;
-            d.foeAt = Origin(who);
+            d.foeAt = there ? Origin(who) : d.showsPos;
             d.foeWay = V3{ 0, 0, 0 };
             d.foeHp = 100;
             int reports = g_mdReports;
             g_mdReports = 100000; // (not for the log)
-            MdStart(bot, st, d, MD_WATCH, now, 0.9f, "");
+            MdStart(bot, st, d, MD_WATCH, now, there ? 0.9f : 0.9f + Rnd() * 1.1f, "");
             g_mdReports = reports;
             g_mdCount[MD_WATCH]--;
             d.duck = false;
@@ -390,7 +395,7 @@ static void MdNotice(void* bot, BotState& st, MdBot& d, int team, V3 me, V3 eye,
             return;
         bool front = fabsf(AngleDiff(YawOf(Origin(e) - me), view)) < 62.0f, loud = away < 1100.0f && (F<int>(Vars(e), 0x1a4 /* button */) & IN_ATTACK);
         if ((front || loud) && CanSee(bot, eye, e))
-            best = away, d.shows = e, heard = !front;
+            best = away, d.shows = e, d.showsPos = Origin(e), heard = !front;
     });
     d.showsAt = now + (heard ? 0.35f + Rnd() * 0.4f : 0.16f + Rnd() * 0.24f + best * 0.0001f);
 }
@@ -553,7 +558,11 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
     MdNotice(bot, st, d, team, me, eye, aim[1], now);
     bool inSight = d.noticed && d.act == MD_WATCH && d.foe && Alive(d.foe) && CanSee(bot, eye, d.foe);
     if (inSight)
+    {
         d.foeAt = Origin(d.foe);
+        if (now - d.since < 3.0f) // (and a while longer there when he goes)
+            d.until = max(d.until, now + 1.2f);
+    }
     int kind = WtKindOf(bot);
     if (d.act == MD_NONE && !rounds && WtRespawnMode() && now - d.bornAt > 1.5f + d.bold * 1.5f && kind != WT_NONE && ((kind != WT_SNIPER && kind != WT_MG) || WtOf(bot).hunter))
         MdRoam(bot, st, d, team, me, now);
@@ -581,7 +590,7 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             d.until += 1.5f;
     }
     // reloading, as people do: with nobody there, and never with half of them around
-    float under = d.act == MD_BACK || d.act == MD_RELOAD ? 0.9f : d.act == MD_ROAM ? 0.6f : 0.35f;
+    float under = d.act == MD_BACK || d.act == MD_RELOAD ? 0.9f : d.act == MD_ROAM ? 0.6f : d.act == MD_WATCH && !inSight && now - d.foughtAt > 1.0f && Len(d.foeAt - me) > 350.0f ? 0.65f : 0.35f;
     if (mag < under && reserve && !reloading && now - d.foughtAt > 0.5f && (now >= d.reloadAt || d.reloadAt - now > 5.0f))
     {
         buttons |= CG_IN_RELOAD;
@@ -598,7 +607,7 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             m.drop = min(me.z - 4.0f - wp.z, HURT_DROP_MAX);
         TpWalkView(bot, st, tb, me, eye, wp, now, d.act != MD_ROAM, yaw, pitch);
         float away = Len2D(d.foeAt - me);
-        if (d.act != MD_ROAM && Trace(eye, his, bot, 1, tr) && (d.act != MD_BACK || now - d.since < 0.9f))
+        if (d.act != MD_ROAM && Trace(eye, his, bot, 1, tr) && (d.act != MD_BACK || now - d.since < 1.5f))
             yaw = YawOf(his - eye), pitch = PitchOf(his - eye), quick = true; // its gun stays on the corner he went behind
         if (d.act == MD_PUSH && away < 260.0f)
             d.quiet = away < 200.0f; // the last steps, slowly
@@ -606,7 +615,7 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         {
             // a stop on the way, to look around; people make one every second or two (0.4-2.1 s), of 0.15-0.9 s
             if (now >= d.pauseAt || d.pauseAt - now > 12.0f)
-                d.pauseUntil = now + 0.2f + Rnd() * Rnd() * 1.1f, d.pauseAt = d.pauseUntil + 0.6f + Rnd() * 2.2f, tb.glanceAt = rand() % 3 ? tb.glanceAt : now;
+                d.pauseUntil = now + 0.2f + Rnd() * Rnd() * 1.1f, d.pauseAt = d.pauseUntil + 0.6f + Rnd() * 2.2f, tb.glanceAt = rand() % 5 ? tb.glanceAt : now;
             if (now < d.pauseUntil)
                 m.still = true;
         }
@@ -628,10 +637,12 @@ static bool MdStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
         V3 look = d.act == MD_RELOAD || d.act == MD_ROAM ? eye + YawDir(tb.yaw) * 300.0f : his;
         yaw = YawOf(look - eye);
         pitch = d.act == MD_RELOAD || d.act == MD_ROAM ? 0.0f : PitchOf(look - eye);
-        if (d.act == MD_PUSH || d.act == MD_ROAM || d.act == MD_RELOAD) // around
+        if (d.act == MD_RELOAD && now - d.since < 0.9f && Trace(eye, his, bot, 1, tr)) // (not turning round at once)
+            yaw = YawOf(his - eye), pitch = PitchOf(his - eye);
+        else if (d.act == MD_PUSH || d.act == MD_ROAM || d.act == MD_RELOAD) // around
         {
             if (now >= tb.sweepAt || tb.sweepAt - now > 3.0f)
-                tb.sweepAt = now + 0.35f + Rnd() * 0.5f, tb.sweep = tb.yaw + (rand() % 2 ? 1 : -1) * (35.0f + Rnd() * 75.0f);
+                tb.sweepAt = now + 0.6f + Rnd() * 0.8f, tb.sweep = tb.yaw + (rand() % 2 ? 1 : -1) * (30.0f + Rnd() * 60.0f);
             yaw = tb.sweep;
             pitch = 0;
         }

@@ -66,6 +66,10 @@ struct TpBot
     int fails = 0;
     // the eye
     float restYaw = 0, restPitch = 0, restTurn = 10, restUntil = 0, drift = 0, driftAt = 0;
+    V3 likely{}; // a place people fight from, in sight (TpLikely)
+    bool hasLikely = false;
+    float likelyAt = 0, likelyKeep = 0;
+    bool heard = false; // (it's where it hears somebody, not one of those places)
     float yaw = 0, pitch = 0, vy = 0, vp = 0, viewAt = -100, aheadAt = 0, glanceAt = 0, glanceUntil = 0, glance = 0;
     V3 ahead{};
     bool hasAhead = false;
@@ -428,7 +432,7 @@ static bool TpClaim(void* bot, TpBot& b, std::vector<TpSpot>& list, float scatte
     b.stand = best->at;
     b.watch = best->watch;
     b.hasStand = true;
-    b.duck = rand() % 100 < 14; // (people: crouched 3-6 % of the time)
+    b.duck = rand() % 100 < 6; // (people: crouched 3-6 % of the time)
     b.holdUntil = 0;
     b.fails = 0;
     return true;
@@ -447,7 +451,7 @@ static bool TpAround(TpBot& b, V3 at, float lo, float hi, V3 watch)
         b.stand = a.center + V3{ 0, 0, 36 };
         b.watch = watch;
         b.hasStand = true;
-        b.duck = rand() % 100 < 12;
+        b.duck = rand() % 100 < 6;
         b.holdUntil = 0;
         return true;
     }
@@ -1356,6 +1360,61 @@ static bool TpGiveWay(void* bot, TpBot& b, V3 me, float now, bool walks, float m
     return false;
 }
 
+// The places people fight from (the recordings', learned for each map), ahead and in sight: the gun goes along them as it walks, as one
+// who knows the map does. Somebody who showed up was 13 degrees off a person's crosshair and 35 off a bot's, and it had to turn first
+static void TpLikely(void* bot, TpBot& b, V3 eye, float way, float now)
+{
+    if (now < b.likelyAt && b.likelyAt - now < 4.0f)
+        return;
+    b.likelyAt = now + 0.9f + Rnd() * 1.1f;
+    TraceResult tr;
+    // steps or shots behind a corner: the gun goes there, more or less (as one who hears them does)
+    void* noisy = nullptr;
+    float near_ = 1400.0f;
+    ForEntitiesNear(eye, near_, [&](void* e) {
+        float away = Len(Origin(e) - eye);
+        if (away >= near_ || away < 120.0f || !WtEnemies(bot, e, b.team))
+            return;
+        const float vx = F<float>(Vars(e), 0x20), vy = F<float>(Vars(e), 0x24);
+        if ((away < 650.0f && vx * vx + vy * vy > 150.0f * 150.0f) || (F<int>(Vars(e), 0x1a4 /* button */) & IN_ATTACK))
+            near_ = away, noisy = e;
+    });
+    if (noisy && rand() % 100 < 65)
+    {
+        const float to = YawOf(Origin(noisy) - eye);
+        if (fabsf(AngleDiff(to, way)) < 90.0f)
+        {
+            b.likely = eye + YawDir(to + (Rnd() - 0.5f) * 28.0f) * (std::max)(200.0f, near_);
+            b.hasLikely = b.heard = true;
+            return;
+        }
+    }
+    // the same one while it's still ahead: an eye that changes places all the time is caught looking elsewhere
+    if (b.hasLikely && !b.heard && now < b.likelyKeep && b.likelyKeep - now < 6.0f && Len2D(b.likely - eye) > 200.0f &&
+        fabsf(AngleDiff(YawOf(b.likely - eye), way)) < 55.0f && Trace(eye, b.likely, bot, 1, tr))
+        return;
+    b.hasLikely = b.heard = false;
+    b.likelyKeep = now + 2.5f + Rnd() * 2.5f;
+    int known = LearnedSpotCount();
+    if (!known || rand() % 100 < 15)
+        return;
+    float best = 1e9f;
+    int looked = 0;
+    for (int k = 0; k < 40 && looked < 6; k++)
+    {
+        V3 s = LearnedSpotAt(rand() % known) + V3{ 0, 0, 53 };
+        float away = Len2D(s - eye), off = fabsf(AngleDiff(YawOf(s - eye), way));
+        if (away < 220.0f || away > 1500.0f || fabsf(s.z - eye.z) > 300.0f || off > 50.0f)
+            continue;
+        float score = off * 6.0f + away * 0.3f;
+        if (score > best)
+            continue;
+        looked++;
+        if (Trace(eye, s, bot, 1, tr))
+            best = score, b.likely = s, b.hasLikely = true;
+    }
+}
+
 // where it looks while it walks: the furthest of its way it can see, with looks to the sides
 static void TpWalkView(void* bot, BotState& st, TpBot& b, V3 me, V3 eye, V3 wp, float now, bool run, float& yaw, float& pitch)
 {
@@ -1375,9 +1434,12 @@ static void TpWalkView(void* bot, BotState& st, TpBot& b, V3 me, V3 eye, V3 wp, 
     }
     if (now >= b.driftAt || b.driftAt - now > 6.0f) // hardly anybody walks exactly the way he looks
         b.driftAt = now + 2.5f + Rnd() * 3.4f, b.drift = (Rnd() - 0.5f) * 56.0f;
-    if (!run)
+    TpLikely(bot, b, eye, yaw, now);
+    if (b.hasLikely && Len2D(b.likely - eye) > 150.0f && fabsf(AngleDiff(YawOf(b.likely - eye), yaw)) < (b.heard ? 100.0f : 65.0f))
+        yaw = YawOf(b.likely - eye), pitch = PitchOf(b.likely - eye);
+    else if (!run)
         yaw += b.drift;
-    if (now < b.glanceUntil && !run)
+    if (now < b.glanceUntil && !run && !(b.hasLikely && b.heard))
         yaw += b.glance, pitch = 0;
 }
 
@@ -1576,7 +1638,7 @@ static bool TpStep(void* bot, BotState& st, float* aim, float& fwd, float& side,
             // it doesn't stand like a post: a step to one side and back
             if (now >= b.jigAt || b.jigAt - now > 12.0f)
             {
-                b.jigAt = now + 0.8f + Rnd() * 1.9f;
+                b.jigAt = now + 0.45f + Rnd() * 1.3f; // (people stop for 0.35 s at a time, 1 s the longest tenth)
                 b.jig = Len2D(b.stand - me) > 16.0f ? 0 : rand() % 2 ? 1 : -1;
                 b.jigUntil = now + 0.25f + Rnd() * 0.35f;
             }

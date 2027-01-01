@@ -759,7 +759,9 @@ Zombie Disaster Zone); `/api/matchbots` says `weaponBalance` 1 for a match with 
   enemy, after a kill or when it's hit from somewhere it doesn't see: go after him, wait with small steps, another angle, back to
   where he can't see it (the way it came by, else a corner near) to reload. Health, magazine, mates near, how many of the enemy were seen there
   (`g_mdSeen`: a team knows for some seconds what each of its people saw), the kind of gun and how bold it is this life count. In
-  the deathmatches it chooses where to go (MdRoam). In fights bots stop to shoot (WtFootwork asks MdOn). "mind:" lines in
+  the deathmatches it chooses where to go (MdRoam). The eye: on its way the gun points at a place people fight from that's in sight (TpLikely)
+  or to steps and shots it hears near; after a glimpse of somebody, or a kill, it stays a moment where he was; when hit it stops going at him.
+  In fights bots stop to shoot (WtFootwork asks MdOn). "mind:" lines in
   botassist.log: each decision with its reason (the first 120 of a map) and their number once a minute.
 - "Only these weapons" / "Banned weapons" (`allowFilter`, `banFilter`: ids of the host's weapon filters, /api/botpresets; with another
   host they count as none, `filterOwner`). CWarbondManager::WeaponFilterMatch turns them into a list of item ids that aren't sold
@@ -1084,6 +1086,11 @@ pays for the barrier at Double Gate's machine ($5000 a level, 28 the most; one a
 teammates walk through each other there, so they step aside when one stands inside somebody (the human ones of the zombie modes too, in the
 spot they hold); `sight.inl` sees out of the body it's inside
 of. `modes/scenario_deep_water.inl` (#442): what's in deep water is shot at from dry ground, and who falls in swims to a ladder.
+
+`modes/scenario_fight.inl` (modes 15 and 59; figures from people's recordings): with somebody too near for its kind of gun (`CF_BACK`), or
+three within 350 units, an AI player steps to where there's most room (CfStep: 16 ways, judged half a second ahead: the monsters there,
+walls, ledges, hazards, how far from its leader or place) and goes on shooting. CfHands: pistol when the magazine ends with one within 260
+units, back to the gun when it's clear, and a gun under 35 % is filled with nothing within 520. Saws and flames keep going in.
 
 `modes/scenario_retry.inl` (#433): a Round Retry asked for right after another item was used is never sent, but the game notes it as asked
 and took no other press for the rest of the match: the note goes after 1.5 s without an answer;
