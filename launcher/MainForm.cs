@@ -355,8 +355,11 @@ namespace CsnzLauncher
             {
                 if (!GameLocator.IsGame(settings.GamePath))
                     return;
-                using (var f = new LobbyMusicForm(settings.GamePath, Log))
+                bool was = music.Playing;
+                using (var f = new LobbyMusicForm(settings.GamePath, Log, music.Stop)) // (the theme stops for the song one tries)
                     f.ShowDialog(this);
+                if (was && !music.Playing)
+                    music.Play(settings.GamePath);
             });
             more.Add(() => "Server plugins (AMX Mod X): " + (settings.PluginsOn ? "on" : "off"),
                      "Plugins like the ones of Counter-Strike 1.6 servers, in the rooms you create. From the next Play.", TogglePlugins);

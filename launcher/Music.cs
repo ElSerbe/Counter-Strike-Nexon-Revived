@@ -24,6 +24,30 @@ namespace CsnzLauncher
             return e;
         }
 
+        // a song to try in the Lobby music window, played here: handing the file to whatever plays MP3s says "Invalid handle" where
+        // nothing does (Linux with Proton). Null stops it. False: it can't be played
+        const string Trying = "csnztry";
+        static string tried;
+        public static bool Listen(string file)
+        {
+            if (tried != null)
+            {
+                Mci($"stop {Trying}");
+                Mci($"close {Trying}");
+                tried = null;
+            }
+            if (file == null)
+                return true;
+            if (Mci($"open \"{file}\" type mpegvideo alias {Trying}") != 0)
+                return false;
+            tried = file;
+            Mci($"setaudio {Trying} volume to {Volume * 3}");
+            if (Mci($"play {Trying}") == 0)
+                return true;
+            Listen(null);
+            return false;
+        }
+
         readonly Timer fade = new Timer { Interval = 40 };
         bool open;
         int level;

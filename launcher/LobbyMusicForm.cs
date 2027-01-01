@@ -14,6 +14,7 @@ namespace CsnzLauncher
         const string Name_ = "Lobby music";
         readonly string game;
         readonly Logger log;
+        readonly Action quiet; // the launcher's own music off
         readonly ListBox songs = new ListBox
         {
             Location = new Point(16, 84), Size = new Size(528, 236), BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
@@ -22,8 +23,9 @@ namespace CsnzLauncher
         readonly Label note = new Label { Location = new Point(16, 328), Size = new Size(528, 40), ForeColor = Theme.Muted };
         readonly FlatButton remove = new FlatButton { Text = "Remove", Bounds = new Rectangle(200, 376, 160, 34) };
 
-        public LobbyMusicForm(string game, Logger log)
+        public LobbyMusicForm(string game, Logger log, Action quiet)
         {
+            this.quiet = quiet;
             this.game = game;
             this.log = log;
             Text = Lang.T("Lobby music");
@@ -47,7 +49,8 @@ namespace CsnzLauncher
             Controls.AddRange(new Control[] { about, songs, note, add, remove, close });
             ModsForm.Dark(songs);
             songs.SelectedIndexChanged += (s, e) => remove.Enabled = songs.SelectedItems.Count > 0;
-            songs.DoubleClick += (s, e) => { if (songs.SelectedItem != null) Try(() => System.Diagnostics.Process.Start(Path.Combine(Folder(), songs.SelectedItem.ToString()))); };
+            songs.DoubleClick += (s, e) => Listen(songs.SelectedItem?.ToString());
+            FormClosed += (s, e) => Music.Listen(null);
             songs.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) Remove(); };
             AllowDrop = true;
             DragEnter += (s, e) => e.Effect = Dropped(e).Length > 0 ? DragDropEffects.Copy : DragDropEffects.None;
@@ -66,6 +69,23 @@ namespace CsnzLauncher
 
         static string[] Dropped(DragEventArgs e) => (e.Data.GetData(DataFormats.FileDrop) as string[] ?? new string[0]).Where(IsSong).ToArray();
         static bool IsSong(string file) => file.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && File.Exists(file);
+
+        string heard; // the song that plays; a double click on it stops it
+        void Listen(string name)
+        {
+            bool stop = name == null || name == heard;
+            heard = stop ? null : name;
+            if (!stop)
+                quiet();
+            if (stop)
+                Music.Listen(null);
+            else if (!Music.Listen(Path.Combine(Folder(), name)))
+            {
+                heard = null;
+                log("Lobby music: " + name + " can't be played here: " + Music.LastError);
+                DarkBox.Show(this, Lang.T("This song can't be played here. The game may still play it."), Lang.T("Lobby music"), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+        }
 
         void Try(Action a)
         {
@@ -129,6 +149,7 @@ namespace CsnzLauncher
         void Remove()
         {
             var chosen = songs.SelectedItems.Cast<object>().Select(o => o.ToString()).ToArray();
+            Listen(null); // (the one that plays can't be removed)
             Try(() =>
             {
                 foreach (var n in chosen)
