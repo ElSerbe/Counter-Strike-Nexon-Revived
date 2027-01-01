@@ -35,6 +35,13 @@ static std::string HeroWeapon(void* bot)
     unsigned char* p = (unsigned char*)PrivateOf(bot);
     if (!p || !Readable(p, 0x2170) || p[0x2166])
         return ""; // a zombie
+    // Classic's hero gets ordinary guns (0x1078e2b0: an SVD Infrared or a Quad-Barrel with a Night Hawk), no "hero" one: known by
+    // the look the game gives it at the same time, 43 or 44. It went on with the room's gun instead (Discord)
+    if (GameMode() == MODE_ZB3_CLASSIC)
+    {
+        const int look = *(int*)(p + 0xcd4);
+        return look == 43 || look == 44 ? SlotClass(bot, 1) : "";
+    }
     for (int slot = 1; slot <= 4; slot++)
     {
         std::string c = SlotClass(bot, slot);
