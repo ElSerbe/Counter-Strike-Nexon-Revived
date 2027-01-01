@@ -351,7 +351,7 @@ namespace CsnzLauncher
 
             more.Heading("Mods");
             more.Add("Mods...", "Your own maps, music, weapons, models and sounds: install, turn on and off, make and share them.", OpenMods);
-            more.Add("Lobby music...", "Your own songs (MP3) for the game's lobby. With several, one is picked at random each time.", () =>
+            more.Add("Lobby music...", "Your own songs (MP3) for the game's lobby, and for winning a round, losing it, the bomb... With several, one is picked at random each time.", () =>
             {
                 if (!GameLocator.IsGame(settings.GamePath))
                     return;

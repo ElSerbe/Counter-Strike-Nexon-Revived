@@ -21,6 +21,21 @@ A mod can add all of these with one text file, `mod.json`, plus its models and s
 
 Player models become characters with the first two. In a pack with a folder for each weapon, each takes the name in brackets of its folder: `AK47 (Krebs KTR08)` is the Krebs KTR08. Ask their authors before you share that mod: the models and sounds are their work.
 
+## Music
+
+A mod with a `music` folder can be a **music kit**, and needs nothing else. An MP3, or a folder with several to take turns, for each moment you want:
+
+| In `music` | When |
+| --- | --- |
+| `match_start` | the round begins |
+| `match_win`, `match_lose`, `match_draw` | your side wins it, loses it, nobody does |
+| `match_mvp` | your side wins it and nobody in it killed more than you. Without it, `match_win` |
+| `match_bomb`, `match_defused` | the bomb is planted, or defused |
+| `match_death` | you die |
+| `Lobby` (a folder) | in the lobby, instead of its theme |
+
+Five to ten seconds are enough. Only whoever has the mod hears it. In the modes with zombies, your side is the one you end the round on.
+
 ## In the inventory
 
 Everything here is an item of the game, from the next time you press Play: in the inventory with its name and picture, in the weapon sets, and the weapons in the buy menu too, where each costs what its carrier does.

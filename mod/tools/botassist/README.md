@@ -1087,6 +1087,9 @@ teammates walk through each other there, so they step aside when one stands insi
 spot they hold); `sight.inl` sees out of the body it's inside
 of. `modes/scenario_deep_water.inl` (#442): what's in deep water is shot at from dry ground, and who falls in swims to a ladder.
 
+`music_kit.inl` (the user's idea, 2026-12-31): songs for the moments of a round, the tracks `match_*` of the mods' `music` (custom_files.inl). It
+listens to the client's SendAudio and TeamInfo, and plays them with the engine's MP3 player (hw 0x02e0e0f0); the game's own track goes on after.
+
 `mission_panel.inl` (Discord, 2026-12-31): the orders and missions not done yet, in the middle of a match, at the right of the screen. F7
 (only while nothing else is bound to it) or `bind <key> missions`. The server's `/api/missions/match` (matchmissions.cpp) makes the list with
 what the match has added so far, which is kept only when it ends; asked again every 4 seconds while it's shown.

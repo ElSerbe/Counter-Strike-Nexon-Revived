@@ -1,6 +1,7 @@
 // More > Lobby music (#383): the player's own songs for the game's lobby, picked with a button. They're an ordinary mod's, the folder
 // "Lobby music" of Mods with its songs in music\Lobby, and botassist plays one of them at random each time the lobby's theme
 // starts (custom_files.inl): turning it off or sharing it is done in the Mods window, as with any other.
+// And for the moments of a round, as CS:GO's music kits (music_kit.inl): each has a folder of its own in music, match_win and so on.
 using System;
 using System.Drawing;
 using System.IO;
@@ -17,9 +18,17 @@ namespace CsnzLauncher
         readonly Action quiet; // the launcher's own music off
         readonly ListBox songs = new ListBox
         {
-            Location = new Point(16, 84), Size = new Size(528, 236), BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
+            Location = new Point(16, 114), Size = new Size(528, 206), BackColor = Theme.Field, ForeColor = Theme.Text, BorderStyle = BorderStyle.None,
             SelectionMode = SelectionMode.MultiExtended, IntegralHeight = false, HorizontalScrollbar = true,
         };
+        static readonly (string folder, string text)[] Moments =
+        {
+            ("Lobby", "In the lobby"), ("match_start", "A round begins"), ("match_win", "Your side wins the round"), ("match_mvp", "...and you killed the most in it"),
+            ("match_lose", "Your side loses the round"), ("match_draw", "Nobody wins the round"), ("match_bomb", "The bomb is planted"), ("match_defused", "The bomb is defused"),
+            ("match_death", "You die"),
+        };
+        readonly ComboBox when = new ComboBox { Location = new Point(16, 78), Size = new Size(528, 28), DropDownStyle = ComboBoxStyle.DropDownList, FlatStyle = FlatStyle.Flat, BackColor = Theme.Field, ForeColor = Theme.Text };
+        string Moment => Moments[Math.Max(0, when.SelectedIndex)].folder;
         readonly Label note = new Label { Location = new Point(16, 328), Size = new Size(528, 40), ForeColor = Theme.Muted };
         readonly FlatButton remove = new FlatButton { Text = "Remove", Bounds = new Rectangle(200, 376, 160, 34) };
 
@@ -39,14 +48,18 @@ namespace CsnzLauncher
             var about = new Label
             {
                 Location = new Point(16, 14), Size = new Size(528, 62), ForeColor = Theme.Muted,
-                Text = "Your own songs for the game's lobby, instead of its theme. With several, one is picked at random each time. Add MP3 files with the button or drop them here.",
+                Text = "Your own songs for the game's lobby and for the moments of a round. With several, one is picked at random each time. Add MP3 files with the button or drop them here.",
             };
             var add = new FlatButton { Text = "Add songs...", Primary = true, Bounds = new Rectangle(16, 376, 176, 34) };
             var close = new FlatButton { Text = "Close", Bounds = new Rectangle(384, 376, 160, 34) };
             add.Click += (s, e) => Pick();
             remove.Click += (s, e) => Remove();
             close.Click += (s, e) => Close();
-            Controls.AddRange(new Control[] { about, songs, note, add, remove, close });
+            foreach (var m in Moments)
+                when.Items.Add(Lang.T(m.text));
+            when.SelectedIndex = 0;
+            when.SelectedIndexChanged += (s, e) => { Listen(null); Fill(); };
+            Controls.AddRange(new Control[] { about, when, songs, note, add, remove, close });
             ModsForm.Dark(songs);
             songs.SelectedIndexChanged += (s, e) => remove.Enabled = songs.SelectedItems.Count > 0;
             songs.DoubleClick += (s, e) => Listen(songs.SelectedItem?.ToString());
@@ -65,7 +78,7 @@ namespace CsnzLauncher
             var off = Path.Combine(Mods.Folder(game), "_" + Name_);
             return Directory.Exists(off) && !Directory.Exists(on) ? off : on;
         }
-        string Folder() => Path.Combine(Mod(), "music", "Lobby");
+        string Folder() => Path.Combine(Mod(), "music", Moment);
 
         static string[] Dropped(DragEventArgs e) => (e.Data.GetData(DataFormats.FileDrop) as string[] ?? new string[0]).Where(IsSong).ToArray();
         static bool IsSong(string file) => file.EndsWith(".mp3", StringComparison.OrdinalIgnoreCase) && File.Exists(file);
@@ -99,6 +112,13 @@ namespace CsnzLauncher
             if (Directory.Exists(Folder()))
                 songs.Items.AddRange(Directory.GetFiles(Folder(), "*.mp3").Select(Path.GetFileName).OrderBy(n => n, StringComparer.CurrentCultureIgnoreCase).ToArray<object>());
             remove.Enabled = false;
+            if (Moment != "Lobby")
+            {
+                note.Text = songs.Items.Count == 0 ? Lang.T("No songs yet: the game's own sounds only.") :
+                    Path.GetFileName(Mod())[0] == '_' ? Lang.T("They're turned off in the Mods window.") :
+                    Lang.T("Only you hear them, in any room. Short ones are best. Double click a song to listen to it.");
+                return;
+            }
             // (a mod with the theme's own name, music\CSOnline, goes first in the game)
             var playing = Mods.LobbySongs(game);
             var mine = Folder() + Path.DirectorySeparatorChar;
