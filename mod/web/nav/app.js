@@ -42,6 +42,7 @@
   const waiting = new Map(), keys = new Set();
   // Studio maps (the voxel worlds players build): "studio_<the map's id>", read by vxl.js instead of bsp.js
   const isStudio = (name) => /^studio_/i.test(name || "");
+  let studioData = null; // the open one's file, for "To .map" (tomap.js)
   let studioMaps = [], blocks; // this PC's Studio maps; the game's list of blocks (voxel_list.csv)
 
   // ---------------------------------------------------------------- talking to the launcher
@@ -196,6 +197,8 @@
     view.lookAt(start ? start.at : [0, 1, 2].map((k) => (w.mins[k] + w.maxs[k]) / 2), 700);
     $("welcome").classList.add("hidden");
     $("sample").classList.toggle("hidden", studio);
+    $("tomap").classList.toggle("hidden", !studio);
+    studioData = studio ? data : null;
   }
 
   // what the map wants bots to get to
@@ -1172,6 +1175,16 @@
     if (liveTimer) liveTimer = setTimeout(pollLive, 350);
   }
   // the game's map in blocks, as one more sample map when a Studio map is created
+  $("tomap").onclick = guard(async () => {
+    busy("Making the .map…");
+    await new Promise((r) => setTimeout(r, 30)); // (so that it's seen)
+    const mine = studioMaps.find((m) => m.name.toLowerCase() === doc.map.toLowerCase());
+    const r = NavToMap.make(new NavVxl.World(studioData, blocks, true), blocks, (mine && mine.title) || doc.map);
+    busy("");
+    download(r.file + ".map", r.map);
+    download(r.file + ".wad", r.wad);
+    toast(plural(r.brushes, "brush", "brushes") + ", in " + r.file + ".map and .wad. Keep both together." + (r.notes.length ? " Mind: " + r.notes.join("; ") + "." : ""), r.notes.some((n) => /8192|too many/.test(n)));
+  });
   $("sample").onclick = guard(async () => {
     const name = doc.map;
     busy("Making " + name + " in blocks…");

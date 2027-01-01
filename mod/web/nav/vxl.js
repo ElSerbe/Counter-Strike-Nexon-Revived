@@ -244,7 +244,8 @@
 
   class World {
     // buffer: the .vxl file; csv: the game's voxel_list.csv as text (without it every block is a cube)
-    constructor(buffer, csv) {
+    // turns: how each block is turned is kept too (tomap.js)
+    constructor(buffer, csv, turns) {
       const raw = new Uint8Array(buffer), dv = new DataView(buffer);
       if (raw.length < 21 || String.fromCharCode(raw[0], raw[1], raw[2], raw[3]) !== "csov") throw new Error("This isn't a Studio map (.vxl).");
       const body = lzma(raw.subarray(16, 21), raw, 21, dv.getUint32(12, true));
@@ -254,6 +255,8 @@
       this.fileSize = raw.length;
       this.kinds = kinds(csv);
       this.chunks = new Map();
+      this.turns = turns ? new Map() : null;
+      this.corner = [X0, Y0, Z0];
       this.blocks = 0;
       this.readChunks(body);
       this.bounds();
@@ -386,7 +389,9 @@
           }
         } else continue;
         let used = 0;
+        const turned = this.turns && new Uint8Array(4096);
         for (let i = 0; i < 4096; i++) {
+          if (turned) turned[i] = cells[i] >> 12;
           const id = (cells[i] &= 0xfff);
           if (!id) continue;
           used++;
@@ -396,6 +401,7 @@
         if (!used) continue;
         this.blocks += used;
         this.chunks.set((cz * 24 + cy) * 24 + cx, cells);
+        if (turned) this.turns.set((cz * 24 + cy) * 24 + cx, turned);
       }
     }
 

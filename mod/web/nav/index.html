@@ -17,6 +17,7 @@
   <button id="undo" type="button" class="btn" title="Ctrl+Z" disabled>Undo</button>
   <button id="redo" type="button" class="btn" title="Ctrl+Y" disabled>Redo</button>
   <button id="sample" type="button" class="btn hidden" title="Makes this map in blocks, as a sample map to start a Studio map from">To Studio</button>
+  <button id="tomap" type="button" class="btn hidden" title="This Studio map for a map editor: Hammer, TrenchBroom, J.A.C.K.">To .map</button>
   <button id="live" type="button" class="btn" title="Shows you and the bots while you play this map">Live: off</button>
   <button id="helpButton" type="button" class="btn">Help</button>
   <button id="save" type="button" class="btn main" title="Ctrl+S" disabled>Save</button>
@@ -82,6 +83,7 @@
         <h3>Studio maps</h3>
         <p><b>To Studio</b> turns the open map into blocks, at the game's size, and adds it to the sample maps you can start a new Studio map from. Walls, floors and stairs come through; doors, glass, ladders, water, lights and models don't.</p>
         <p>The maps you build in Studio have no mesh until you make one here: open the map from the first screen, press <b>Generate</b> and <b>Save</b>. Save the map in Studio first, and generate again after you change its blocks. Doors, pistons and portals show by name. The mesh goes through doors, as if open, and <b>Generate</b> adds a teleport from each portal to the one it's linked to. A piston counts as a solid block where the map has it: where one opens or closes the way, fix it with <b>Jumps</b> or by deleting areas.</p>
+        <p><b>To .map</b> saves an open Studio map for a map editor (Hammer, TrenchBroom, J.A.C.K.), with a <b>.wad</b> of plain textures, one for each kind of block. A block is 40 units. Slopes, stairs, water, breakable boxes, ladders, doors, portals and starts come through; signals, scripts and shops have nothing like them there. GoldSrc maps can be 8192 units across at most, and a Studio map can be wider.</p>
         <p>The mesh travels with the map: players who get your map by its share code get its mesh too, if you saved the mesh after you last saved the map in Studio. A mesh that came with a map says <i>mesh from its author</i> on the first screen; once you save your own, later copies of the author's don't replace it.</p>
       </div>
     </div>
@@ -92,6 +94,7 @@
 <input id="file" type="file" class="hidden" multiple accept=".nav,.navtxt,.navpack,.links,.poi,.bsp">
 <script src="bsp.js"></script>
 <script src="vxl.js"></script>
+<script src="tomap.js"></script>
 <script src="gen.js"></script>
 <script src="mesh.js"></script>
 <script src="view.js"></script>

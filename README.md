@@ -322,6 +322,9 @@ map; you get your own copy to change.
   archive.org (2 MB) in the background the first time you press Play.
 - Any other map of the game: open it in the navigation mesh editor and press **To Studio**.
 
+And the other way round: open a Studio map in that editor and press **To .map** for a map you can go on with in Hammer, TrenchBroom
+or J.A.C.K., with a `.wad` of plain textures, one for each kind of block.
+
 Maps made from the game's have walls, floors and stairs. Doors, glass, ladders, water, lights and models don't come through.
 
 **Player-like names** in a room's **Extra Settings** (Bots) gives the AI players nicknames like the ones people use online,
