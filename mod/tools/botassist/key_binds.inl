@@ -133,17 +133,30 @@ static void KbConsoleLine(const char* line)
 }
 
 // the key's command while the game deals with it
+// what a key does when nothing is bound to it: F7 (the engine's number) shows the missions (mission_panel.inl)
+static const char* KbOurs(int key)
+{
+    static const int KEY_F7 = 141;
+    if (key != KEY_F7)
+        return nullptr;
+    const char* game = ((const char**)(KB_TABLE + g_kbHw))[key];
+    return game && *game ? nullptr : "missions";
+}
+
 struct KbKey
 {
     const char** at = nullptr;
     const char* was = nullptr;
     explicit KbKey(int key)
     {
-        if (!g_kbOk || key < 0 || key > 255 || !g_kbText[key][0])
+        if (!g_kbOk || key < 0 || key > 255)
+            return;
+        const char* ours = g_kbText[key][0] ? g_kbText[key] : KbOurs(key);
+        if (!ours)
             return;
         at = (const char**)(KB_TABLE + g_kbHw) + key;
         was = *at;
-        *at = g_kbText[key];
+        *at = ours;
     }
     ~KbKey()
     {

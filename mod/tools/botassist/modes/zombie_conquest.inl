@@ -234,7 +234,8 @@ static void ZConBotThink(void* bot, BotState& st)
         {
             if (g_zbSkillRows)
                 memset(p + 0x2171, 1, 27); // the draw only takes owned classes, of those this base allows (see Mutation)
-            FakeCommand(bot, "selzmb", "random");
+            if (!AfPickZombie(bot, p))
+                FakeCommand(bot, "selzmb", "random");
             static int reports = 0;
             if (reports++ < 40)
                 Log("ZCon: zombie bot '%s' draws a class: now class %d", name, (signed char)p[0x218e]);

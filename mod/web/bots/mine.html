@@ -54,6 +54,7 @@
             <option value="0">Its main gun</option><option value="1">Pistols: no primary</option><option value="2">Its melee weapon: no guns</option></select></label>
           <label class="wish"><span>Changes its gun</span><select id="changes" class="select">
             <option value="0">Never</option><option value="1">Now and then</option><option value="2">When it goes badly</option><option value="3">Every life</option></select></label>
+          <label class="wish" title="The class it takes in the modes where zombies choose one (Mutation, Zombie Hero, Conquest...)"><span>As a zombie</span><select id="zombie" class="select"></select></label>
           <label class="wish"><span>Side</span><select id="side" class="select">
             <option value="any">Any</option><option value="with">With me</option><option value="against">Against me</option>
             <option value="ct">Counter-Terrorists</option><option value="t">Terrorists</option></select></label>
@@ -65,8 +66,9 @@
       <div class="field">
         <div class="load-head">
           <span class="label">Loadout</span>
-          <span class="toggle" id="which"><button type="button" data-team="2">CT</button><button type="button" data-team="1">T</button></span>
+          <span class="toggle" id="which"><button type="button" data-team="2">CT</button><button type="button" data-team="1">T</button><button type="button" data-team="3" title="What it carries in the modes with zombies">Zombies</button></span>
           <label class="check"><input id="split" type="checkbox"> Different weapons on each side</label>
+          <label class="check" title="In every mode with zombies, people or monsters: Zombie Mutation, Zombie Hero, Zombie Scenario, Zombie Shelter..."><input id="against" type="checkbox"> Other weapons against zombies</label>
         </div>
         <div class="loadout six">
           <button class="slot-pick" type="button" data-slot="character"><span class="label">Character</span><span class="pick"></span></button>

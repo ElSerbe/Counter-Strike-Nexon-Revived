@@ -191,7 +191,8 @@ static void ZB2BotThink(void* bot)
             // Lilith (class 13) and Metatron (12), issue #224: "random" never draws them, so a bot sometimes asks for
             // one by name (hw.dll's class list has them once apply_patches.py ran; without that the name isn't found,
             // the game keeps the class and marks the pick as made: the pick is undone and "random" sent instead)
-            int special = g_zbSkillRows && rand() % 19 < 2 ? 13 - rand() % 2 : 0;
+            const bool own = AfPickZombie(bot, p);
+            int special = !own && g_zbSkillRows && rand() % 19 < 2 ? 13 - rand() % 2 : 0;
             if (special)
             {
                 FakeCommand(bot, "selzmb", special == 13 ? "teleportzb" : "revivalzb");
@@ -201,7 +202,7 @@ static void ZB2BotThink(void* bot)
                     special = 0;
                 }
             }
-            if (!special)
+            if (!special && !own)
                 FakeCommand(bot, "selzmb", "random");
             static int reports = 0;
             if (reports++ < 40)

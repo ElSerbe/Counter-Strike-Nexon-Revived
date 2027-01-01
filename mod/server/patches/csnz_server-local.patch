@@ -1,8 +1,8 @@
 diff --git a/src/CMakeLists.txt b/src/CMakeLists.txt
-index b5e72be..cb1e591 100644
+index b5e72be..cd09043 100644
 --- a/src/CMakeLists.txt
 +++ b/src/CMakeLists.txt
-@@ -38,6 +38,38 @@ endif()
+@@ -38,6 +38,39 @@ endif()
  target_sources(PROJECTNAME PRIVATE "main.cpp")
  target_sources(PROJECTNAME PRIVATE "serverinstance.cpp")
  target_sources(PROJECTNAME PRIVATE "serverconfig.cpp")
@@ -13,6 +13,7 @@ index b5e72be..cb1e591 100644
 +target_sources(PROJECTNAME PRIVATE "manager/weaponsets.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/zsriftmanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/medalmanager.cpp")
++target_sources(PROJECTNAME PRIVATE "manager/matchmissions.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/missionmanager.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/hardmissions.cpp")
 +target_sources(PROJECTNAME PRIVATE "manager/rewardboxes.cpp")
@@ -41,7 +42,7 @@ index b5e72be..cb1e591 100644
  target_sources(PROJECTNAME PRIVATE "command.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buffer.cpp")
  target_sources(PROJECTNAME PRIVATE "common/buildnum.cpp")
-@@ -46,6 +78,7 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
+@@ -46,6 +79,7 @@ target_sources(PROJECTNAME PRIVATE "user/userinventoryitem.cpp")
  target_sources(PROJECTNAME PRIVATE "user/userloadout.cpp")
  target_sources(PROJECTNAME PRIVATE "room/room.cpp")
  target_sources(PROJECTNAME PRIVATE "room/roomsettings.cpp")
@@ -49,7 +50,7 @@ index b5e72be..cb1e591 100644
  target_sources(PROJECTNAME PRIVATE "room/gamematch.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channel.cpp")
  target_sources(PROJECTNAME PRIVATE "channel/channelserver.cpp")
-@@ -56,6 +89,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
+@@ -56,6 +90,9 @@ target_sources(PROJECTNAME PRIVATE "command.cpp")
  
  target_sources(PROJECTNAME PRIVATE "manager/manager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/usermanager.cpp")
@@ -59,7 +60,7 @@ index b5e72be..cb1e591 100644
  if (SERVER_DB_PROXY)
  	target_sources(PROJECTNAME PRIVATE "manager/userdatabase.cpp")
  endif()
-@@ -74,6 +110,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
+@@ -74,6 +111,8 @@ target_sources(PROJECTNAME PRIVATE "manager/minigamemanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/clanmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/rankmanager.cpp")
  target_sources(PROJECTNAME PRIVATE "manager/voxelmanager.cpp")
@@ -68,7 +69,7 @@ index b5e72be..cb1e591 100644
  target_sources(PROJECTNAME PRIVATE "manager/classmodmanager.cpp")
  
  target_sources(PROJECTNAME PRIVATE "packet/packethelper_fulluserinfo.cpp")
-@@ -148,6 +186,8 @@ if (MSVC)
+@@ -148,6 +187,8 @@ if (MSVC)
  else()
  	# don't treat some warnings as errors
  	target_compile_options(PROJECTNAME PRIVATE -Wno-error=sign-compare -Wno-error=unused-variable -Wno-error=delete-non-virtual-dtor -Wno-error=unused-parameter -Wno-error=conversion-null -Wno-error=register -Wno-error=unused-value -Wno-error=reorder -Wno-error=attributes)
@@ -11968,6 +11969,116 @@ index 3774259..53cd640 100644
  	std::vector<ItemBox*>& GetItemBoxes();
  	std::vector<ItemBoxItem>& GetItems();
  	ItemBox* GetItemBoxByItemId(int itemId);
+diff --git a/src/manager/matchmissions.cpp b/src/manager/matchmissions.cpp
+new file mode 100644
+index 0000000..5b9f83c
+--- /dev/null
++++ b/src/manager/matchmissions.cpp
+@@ -0,0 +1,104 @@
++#include "missionmanager.h"
++#include "warbondmanager.h"
++#include "userdatabase.h"
++#include "interface/iroom.h"
++#include "room/gamematch.h"
++#include "interface/iuser.h"
++
++#include <algorithm>
++#include <map>
++#include <set>
++
++// The orders and missions while a match is played (Discord, 2026-12-31: "see my missions without leaving the match"). They move when
++// the match ends, so the page opened in the middle of one said what it said before it; here each has the match's own counts on top.
++// botassist's mission_panel.inl draws it.
++
++using namespace std;
++using json = nlohmann::json;
++
++// the daily and weekly orders not done yet. events: as AdvanceOrders takes them at the match's end
++json CWarbondManager::OrdersInMatch(IUser* user, int gameMode, const map<string, int>& matchEvents)
++{
++	map<string, int> events = matchEvents;
++	if (IsScenarioMode(gameMode))
++	{
++		events["MonsterKills"] = events["Kills"];
++		for (const char* kills : { "Kills", "BestKills" })
++			events[kills] /= m_Medals.scenarioKillsPerOrderKill;
++	}
++	json list = json::array();
++	vector<OrderProgress_s> progress;
++	g_UserDatabase.GetOrderProgress(user->GetID(), progress);
++	for (const char* period : { "Daily", "Weekly" })
++		for (auto& o : m_Orders)
++		{
++			if (o.period != period)
++				continue;
++			int start = CurrentPeriodStart(o.period), have = 0;
++			bool done = false;
++			for (auto& p : progress)
++				if (p.orderID == o.id && p.periodStart == start)
++					have = p.progress, done = p.completed;
++			if (done)
++				continue;
++			bool here = gameMode >= 0 && (o.gameModes.empty() || find(o.gameModes.begin(), o.gameModes.end(), gameMode) != o.gameModes.end());
++			auto event = events.find(o.type);
++			int more = here && event != events.end() ? max(0, event->second) : 0;
++			int now = o.type == "BestKills" ? max(have, more) : have + more;
++			list.push_back({ { "group", period }, { "text", o.text }, { "have", { min(now, o.target) } }, { "need", { o.target } },
++				{ "moved", now > have }, { "here", here } });
++		}
++	return list;
++}
++
++json CMissionManager::MatchList(IUser* user)
++{
++	IRoom* room = user->GetCurrentRoom();
++	CGameMatch* match = room ? room->GetGameMatch() : NULL;
++	CGameMatchUserStat* stat = match ? match->GetGameUserStat(user) : NULL;
++	bool pays = match && !match->Unpaid();
++	json out = { { "match", match != NULL }, { "pays", pays } };
++
++	map<string, int> events;
++	vector<UserCounter_s> live;
++	if (stat && pays && !stat->m_bStatsSaved)
++	{
++		events = { { "Kills", stat->m_nKills }, { "BestKills", stat->m_nKills }, { "Headshots", stat->m_nHeadshots }, { "RoundWins", stat->m_nRoundWins } };
++		map<string, long long> counts = stat->m_Counters;
++		counts["Kills"] += stat->m_nKills;
++		counts["Deaths"] += stat->m_nDeaths;
++		for (auto& c : counts)
++			if (c.second > 0)
++			{
++				live.push_back({ match->m_nGameMode, c.first, c.second });
++				live.push_back({ -1, c.first, c.second });
++			}
++	}
++	json list = g_WarbondManager.OrdersInMatch(user, match ? match->m_nGameMode : -1, events);
++
++	// (without the match first: a mission that begins to count now begins from what is kept, not from this match's counts)
++	json before = Build(user), now = live.empty() ? before : Build(user, live);
++	auto add = [&](const char* group, const json& was, const json& is, const string& text) {
++		if (is.value("done", false))
++		{
++			if (!was.value("done", false))
++				list.push_back({ { "group", group }, { "text", text }, { "have", json::array() }, { "need", json::array() }, { "moved", true }, { "done", true }, { "here", true } });
++			return;
++		}
++		json have = json::array(), need = json::array();
++		for (auto& p : is["progress"])
++			have.push_back(p["have"]), need.push_back(p["need"]);
++		list.push_back({ { "group", group }, { "text", text }, { "have", have }, { "need", need }, { "moved", is["progress"] != was["progress"] }, { "here", true } });
++	};
++	auto each = [&](const char* group, const json& was, const json& is, const char* title) {
++		if (is.is_array() && was.is_array() && is.size() == was.size())
++			for (size_t i = 0; i < is.size(); i++)
++				add(group, was[i], is[i], is[i].value(title, string()));
++	};
++	each("Requests", before["requests"]["active"], now["requests"]["active"], "text");
++	each("Daily Challenges", before["hard"]["daily"], now["hard"]["daily"], "text");
++	if (now["event"].is_object() && before["event"].is_object())
++		each("Event", before["event"]["missions"], now["event"]["missions"], "text");
++	out["list"] = list;
++	return out;
++}
 diff --git a/src/manager/medalmanager.cpp b/src/manager/medalmanager.cpp
 new file mode 100644
 index 0000000..089e533
@@ -12805,10 +12916,10 @@ index 0000000..25a7ad4
 +bool IsZombieModeOffline(int mode);
 diff --git a/src/manager/missionmanager.cpp b/src/manager/missionmanager.cpp
 new file mode 100644
-index 0000000..17316d8
+index 0000000..3391ba0
 --- /dev/null
 +++ b/src/manager/missionmanager.cpp
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,617 @@
 +#include "missionmanager.h"
 +#include "customitems.h"
 +#include "rewardboxes.h"
@@ -13150,11 +13261,13 @@ index 0000000..17316d8
 +	g_PacketManager.SendUMsgNoticeMessageInChat(user->GetExtendedSocket(), text);
 +}
 +
-+json CMissionManager::Build(IUser* user)
++// live: counts of the match being played, not in the database yet (MatchList)
++json CMissionManager::Build(IUser* user, const vector<UserCounter_s>& live)
 +{
 +	int userID = user->GetID(), day = Today(), week = ThisWeek();
 +	vector<UserCounter_s> counters;
 +	g_UserDatabase.GetCounters(userID, counters);
++	counters.insert(counters.end(), live.begin(), live.end());
 +	vector<UserMission_s> rows;
 +	g_UserDatabase.GetMissions(userID, rows);
 +	map<string, UserMission_s> missions;
@@ -13426,10 +13539,10 @@ index 0000000..17316d8
 +}
 diff --git a/src/manager/missionmanager.h b/src/manager/missionmanager.h
 new file mode 100644
-index 0000000..c3272f7
+index 0000000..3d2e8b6
 --- /dev/null
 +++ b/src/manager/missionmanager.h
-@@ -0,0 +1,191 @@
+@@ -0,0 +1,194 @@
 +#pragma once
 +
 +#include <string>
@@ -13528,6 +13641,9 @@ index 0000000..c3272f7
 +	// GET / POST /api/missions {action: accept|abandon|claim (id) | claimEvent (index) | claimBonus | buy (itemID) |
 +	// claimDaily, claimExtra (index) | pick (box, card)}
 +	nlohmann::json Api(IUser* user, const std::string& method, const std::string& body, int& status);
++	// GET /api/missions/match: the orders and missions not done yet, with what the match being played has added so far
++	// (they only move when it ends), for the list the game shows with a key (matchmissions.cpp)
++	nlohmann::json MatchList(IUser* user);
 +
 +	// Login Supplies (the lobby's Login Supplies button, the game's roulette window, Item packet DailyRewards): a
 +	// calendar of PeriodDays days starting on Sundays, one reward a day collected with the window's button (missed days
@@ -13579,7 +13695,7 @@ index 0000000..c3272f7
 +	int PeriodStart(int day);
 +	struct LoginState { int period; long long collected; long long bonuses; };
 +	LoginState GetLoginState(int userID);
-+	nlohmann::json Build(IUser* user);
++	nlohmann::json Build(IUser* user, const std::vector<UserCounter_s>& live = {});
 +	static int Today();
 +	static int ThisWeek();
 +	static long long Total(const std::vector<UserCounter_s>& counters, const MissionRequirement& req);
@@ -15808,7 +15924,7 @@ index 0000000..c3b488b
 +nlohmann::json RedeemCode(IUser* user, const std::string& typed, int& status);
 diff --git a/src/manager/remotepages.cpp b/src/manager/remotepages.cpp
 new file mode 100644
-index 0000000..aea0aaf
+index 0000000..5284d36
 --- /dev/null
 +++ b/src/manager/remotepages.cpp
 @@ -0,0 +1,210 @@
@@ -15859,7 +15975,7 @@ index 0000000..aea0aaf
 +	bool Allowed(const string& method, const string& path, const string& body)
 +	{
 +		static const set<string> both = { "/api/missions", "/api/riftexchange", "/api/craft", "/api/roombots", "/api/roomsettings", "/api/weaponsets" };
-+		static const set<string> get = { "/api/state", "/api/profile" };
++		static const set<string> get = { "/api/state", "/api/profile", "/api/missions/match" };
 +		static const set<string> post = { "/api/unlock", "/api/unlockpass", "/api/unlockpage", "/api/orderbonus", "/api/usevoucher", "/api/openview",
 +			"/api/chatcommand" };
 +		if (method != "GET" && method != "POST")
@@ -18442,10 +18558,10 @@ index 0000000..fb95ed2
 +}
 diff --git a/src/manager/savedbots.cpp b/src/manager/savedbots.cpp
 new file mode 100644
-index 0000000..a1ddc66
+index 0000000..1b66bcf
 --- /dev/null
 +++ b/src/manager/savedbots.cpp
-@@ -0,0 +1,655 @@
+@@ -0,0 +1,688 @@
 +// Offline build: the player's own AI players (savedbots.h).
 +#include "savedbots.h"
 +#include "room/room.h"
@@ -18621,6 +18737,9 @@ index 0000000..a1ddc66
 +		return NULL;
 +	}
 +
++	// "Other weapons against zombies": whoever has that on brings those to the modes with zombies, people or monsters
++	bool Against(CRoom* room, const json& b) { return b.value("against", false) && b.contains("z") && b["z"].is_object() && WeaponBalanceMode(room->GetSettings()->gameModeId); }
++
 +	bool OneSide(CRoom* room) { return CRoomSettings::OneTeamCoop(room->GetSettings()->gameModeId, room->GetSettings()->mapId); }
 +
 +	// what's kept of an AI player of a room
@@ -18633,16 +18752,28 @@ index 0000000..a1ddc66
 +		{
 +			const BotSide& from = now.side[s];
 +			json more = to.contains(SIDES[s]) ? to[SIDES[s]].value("more", json::array()) : json::array();
++			if (b.against) // (its weapons in this room are the others: these stay as they are)
++			{
++				to[SIDES[s]]["character"] = from.character;
++				continue;
++			}
 +			to[SIDES[s]] = Side(from.primary, from.secondary, from.melee, from.character, from.equipment);
 +			to[SIDES[s]]["more"] = more;
 +		}
-+		to["split"] = b.split;
++		if (b.against)
++		{
++			json more = to.contains("z") ? to["z"].value("more", json::array()) : json::array();
++			to["z"] = Side(b.primary, b.secondary, b.melee, 0, b.equipment);
++			to["z"]["more"] = more;
++		}
++		else
++			to["split"] = b.split;
 +		to["likes"] = b.likes;
 +		to["ownSkill"] = b.ownSkill;
 +		to["skill"] = b.skill, to["preset"] = b.preset, to["wear"] = b.wear;
 +	}
 +
-+	RoomBot Read(const json& from, int userID, int team)
++	RoomBot Read(const json& from, int userID, int team, bool against)
 +	{
 +		RoomBot b;
 +		b.saved = Int(from, "id", 0);
@@ -18654,8 +18785,12 @@ index 0000000..a1ddc66
 +		for (int s = 0; s < 2; s++)
 +		{
 +			const json& side = from[SIDES[s]];
-+			b.side[s] = { Int(side, "primary", 0), Int(side, "secondary", 0), Int(side, "melee", 0), Int(side, "character", 0), Int(side, "equipment", 0) };
++			const json& arms = against ? from["z"] : side;
++			b.side[s] = { Int(arms, "primary", 0), Int(arms, "secondary", 0), Int(arms, "melee", 0), Int(side, "character", 0), Int(arms, "equipment", 0) };
 +		}
++		b.against = against;
++		if (against)
++			b.split = false;
 +		b.TakeSide(true);
 +		b.ownSkill = from.value("ownSkill", true);
 +		b.skill = b.ownSkill ? OwnSkill(from) : Int(from, "skill", -1);
@@ -18701,7 +18836,7 @@ index 0000000..a1ddc66
 +	// into the room, by its own name: an AI player the server named the same gives it up
 +	const RoomBot* PutIn(CRoom* room, IUser* host, const json& saved, int asked = 0)
 +	{
-+		RoomBot b = Read(saved, host->GetID(), TeamFor(room, host, saved, asked));
++		RoomBot b = Read(saved, host->GetID(), TeamFor(room, host, saved, asked), Against(room, saved));
 +		for (auto& other : room->GetBots())
 +			if (other.name == b.name)
 +			{
@@ -18815,9 +18950,10 @@ index 0000000..a1ddc66
 +		Write(here, x);
 +		if (x.ownSkill)
 +			here["skill"] = (*b)["skill"];
-+		if (here == *b)
++		const bool against = Against(room, *b);
++		if (here == *b && against == x.against) // (the room may have changed its mode)
 +			continue;
-+		RoomBot now = Read(*b, x.savedOf, x.team);
++		RoomBot now = Read(*b, x.savedOf, x.team, against);
 +		now.id = x.id;
 +		if (tell)
 +			room->UpdateBot(now);
@@ -18844,13 +18980,14 @@ index 0000000..a1ddc66
 +	out["own"] = 1;
 +	out["style"] = Int(*b, "style", 0);
 +	out["changes"] = Int(*b, "changes", 0);
++	out["zombie"] = Int(*b, "zombie", 0);
 +	double all = Overall(*b);
 +	out["ownSkill"] = bot.ownSkill ? 1 : 0;
 +	out["overall"] = (int)(all + 0.5);
 +	for (const char* s : STATS)
 +		out[s] = (int)(Stat(*b, s) + 0.5);
 +	for (int s = 0; s < 2; s++)
-+		out["more" + string(NAMES[s])] = Items((*b)[SIDES[bot.split ? s : 1]].value("more", json::array()), MORE);
++		out["more" + string(NAMES[s])] = Items((*b)[bot.against && b->contains("z") ? "z" : SIDES[bot.split ? s : 1]].value("more", json::array()), MORE);
 +}
 +
 +void SavedBots::MatchBegins()
@@ -19037,6 +19174,16 @@ index 0000000..a1ddc66
 +				for (const char* k : { "primary", "secondary", "melee", "equipment", "more" })
 +					(*b)["t"][k] = (*b)["ct"][k];
 +		}
++		if (in.contains("against") && in["against"].is_boolean())
++		{
++			(*b)["against"] = in["against"];
++			if (!b->contains("z") || !(*b)["z"].is_object()) // (it begins with what it carries now)
++				(*b)["z"] = (*b)["ct"], (*b)["z"]["character"] = 0;
++		}
++		if (in.contains("z") && in["z"].is_object() && b->contains("z"))
++			for (const char* k : { "primary", "secondary", "melee", "equipment", "more" })
++				if (in["z"].contains(k))
++					(*b)["z"][k] = string(k) == "more" ? Items(in["z"][k], MORE) : json(max(-1, Int(in["z"], k, 0)));
 +		for (const char* s : SIDES)
 +			if (in.contains(s) && in[s].is_object())
 +				for (auto k : { "primary", "secondary", "melee", "character", "equipment", "more" })
@@ -19053,6 +19200,8 @@ index 0000000..a1ddc66
 +			(*b)["style"] = max(0, min(5, Int(in, "style", 0)));
 +		if (in.contains("likes"))
 +			(*b)["likes"] = max(0, min(2, Int(in, "likes", 0)));
++		if (in.contains("zombie")) // the class it takes as a zombie, plus one (ai_friends.inl); 0: any
++			(*b)["zombie"] = max(0, min(14, Int(in, "zombie", 0)));
 +		if (in.contains("changes"))
 +			(*b)["changes"] = max(0, min(3, Int(in, "changes", 0)));
 +		if (in.contains("skill")) // (-2: as good as it is)
@@ -19066,7 +19215,7 @@ index 0000000..a1ddc66
 +			for (auto& x : room->GetBots())
 +				if (x.saved == id && x.savedOf == userID)
 +				{
-+					RoomBot now = Read(*b, userID, x.team);
++					RoomBot now = Read(*b, userID, x.team, Against(room, *b));
 +					now.id = x.id;
 +					room->UpdateBot(now);
 +					break;
@@ -26846,10 +26995,10 @@ index c7d2bdb..1dc6eeb 100644
 +extern CVoxelManager g_VoxelManager;
 diff --git a/src/manager/warbondmanager.cpp b/src/manager/warbondmanager.cpp
 new file mode 100644
-index 0000000..8a2927e
+index 0000000..6e34c18
 --- /dev/null
 +++ b/src/manager/warbondmanager.cpp
-@@ -0,0 +1,2270 @@
+@@ -0,0 +1,2274 @@
 +#include "manager/roommods.h"
 +#include "room/roomsize.h"
 +#include "supplyboxes.h"
@@ -27476,6 +27625,10 @@ index 0000000..8a2927e
 +			g_MedalManager.CheckMedals(user);
 +		}
 +		result = { { "ok", true } };
++	}
++	else if (req.path == "/api/missions/match")
++	{
++		result = g_MissionManager.MatchList(user);
 +	}
 +	else if (req.path == "/api/missions")
 +	{
@@ -29122,10 +29275,10 @@ index 0000000..8a2927e
 +}
 diff --git a/src/manager/warbondmanager.h b/src/manager/warbondmanager.h
 new file mode 100644
-index 0000000..c874d1e
+index 0000000..f5e021e
 --- /dev/null
 +++ b/src/manager/warbondmanager.h
-@@ -0,0 +1,166 @@
+@@ -0,0 +1,167 @@
 +#pragma once
 +
 +#include <string>
@@ -29230,6 +29383,7 @@ index 0000000..c874d1e
 +	// the item's English name (Data/ItemNames.json, else Item.csv's Name)
 +	std::string ItemName(int itemID);
 +	std::string ItemField(int itemID, const char* column); // Item.csv's
++	nlohmann::json OrdersInMatch(IUser* user, int gameMode, const std::map<std::string, int>& events); // matchmissions.cpp
 +	int OrdersLeft(IUser* user, const std::string& period); // the ones of today (Daily) or of this week not done yet
 +	// non-repeatable items of the battle passes with their medal cost (bingo prizes)
 +	std::vector<std::pair<int, int>> PassItems() const;
@@ -32945,10 +33099,10 @@ index 616959e..261d320 100644
  }
  
 diff --git a/src/room/room.h b/src/room/room.h
-index 13a4ee8..241111e 100644
+index 13a4ee8..a9ff813 100644
 --- a/src/room/room.h
 +++ b/src/room/room.h
-@@ -25,6 +25,148 @@ public:
+@@ -25,6 +25,149 @@ public:
  	bool m_bIsIngame;
  };
  
@@ -33054,6 +33208,7 @@ index 13a4ee8..241111e 100644
 +	// what goes with the team it's on; changing sides brings the other side's (a random character came before, Kannibal's report)
 +	BotSide side[2];
 +	bool split = false;
++	bool against = false;  // the weapons above are the ones it keeps for the modes with zombies (the host's own: savedbots.h)
 +	void KeepSide() // the fields above, into its side's
 +	{
 +		int s = team == 1 ? 0 : 1;
@@ -33097,7 +33252,7 @@ index 13a4ee8..241111e 100644
  class CRoom : public IRoom
  {
  public:
-@@ -40,6 +182,7 @@ public:
+@@ -40,6 +183,7 @@ public:
  	bool HasUser(IUser* user);
  	void AddUser(IUser* user);
  	enum RoomTeamNum FindDesirableTeamNum();
@@ -33105,7 +33260,7 @@ index 13a4ee8..241111e 100644
  	enum RoomTeamNum GetUserTeam(IUser* user);
  	int GetNumOfReadyRealPlayers();
  	int GetNumOfRealCts();
-@@ -59,7 +202,7 @@ public:
+@@ -59,7 +203,7 @@ public:
  	void OnUserRemoved(IUser* user);
  	void SendRemovedUser(IUser* deletedUser);
  	void UpdateHost(IUser* newHost);
@@ -33114,7 +33269,7 @@ index 13a4ee8..241111e 100644
  	void UserGameJoin(IUser* user);
  	void EndGame(bool forcedEnd);
  	bool FindAndUpdateNewHost();
-@@ -91,6 +234,13 @@ public:
+@@ -91,6 +235,13 @@ public:
  
  	int GetID();
  	IUser* GetHostUser();
@@ -33128,7 +33283,7 @@ index 13a4ee8..241111e 100644
  	std::vector<IUser*> GetUsers();
  	CRoomSettings* GetSettings();
  	CGameMatch* GetGameMatch();
-@@ -103,11 +253,48 @@ public:
+@@ -103,11 +254,48 @@ public:
  
  	bool IsUserInFamilyBattleUsers(int userId);
  

@@ -18,6 +18,7 @@ static const int AF_EV_FRAGS = 0x17c;
 static const float AF_REPORT = 10.0f; // seconds
 static void MePostAsync(const wchar_t* path, const std::string& body); // match_events.inl
 static std::string MeJsonString(const char* s);
+static void FakeCommand(void* bot, const char* cmd, const char* a1);
 
 // from the server's list (FetchMatchBots)
 static void AfRead(MatchBot& m, const std::string& obj)
@@ -38,6 +39,7 @@ static void AfRead(MatchBot& m, const std::string& obj)
         return;
     m.style = JsonInt(obj, "style", 0);
     m.changes = JsonInt(obj, "changes", 0);
+    m.zombie = JsonInt(obj, "zombie", 0);
     m.overall = JsonInt(obj, "overall", 50);
     for (int i = 0; i < AF_STATS; i++)
         m.stat[i] = JsonInt(obj, AF_NAMES[i], 50);
@@ -55,6 +57,26 @@ static MatchBot* AfOf(void* bot)
         if (m.own && m.edict == bot)
             return &m;
     return nullptr;
+}
+
+// One with a favourite zombie (Discord, 2026-12-31) asks for it by name when it turns, as people do in the class menu. false: it has none, or
+// the game didn't take it here (a class this base or mode doesn't allow): a random one then. p: its player, with the pick not made yet
+static bool AfPickZombie(void* bot, unsigned char* p)
+{
+    static const char* const CLASSES[] = { "defaultzb", "lightzb", "heavyzb", "pczb", "doctorzb", "deimoszb", "deimos2zb", "undertakerzb",
+                                           "witchzb", "chinazb", "boomerzb", "residentzb", "revivalzb", "teleportzb" }; // (by class number)
+    MatchBot* m = AfOf(bot);
+    const int cls = m ? m->zombie - 1 : -1;
+    if (cls < 0 || cls >= (int)(sizeof(CLASSES) / sizeof(CLASSES[0])))
+        return false;
+    FakeCommand(bot, "selzmb", CLASSES[cls]);
+    const bool taken = (signed char)p[0x218e] == cls;
+    if (!taken)
+        p[0x2e39] = 0;
+    static int reports = 0;
+    if (reports++ < 40)
+        Log("'%s' wants to be a %s: %s", m->name.c_str(), CLASSES[cls], taken ? "it is" : "not here");
+    return taken;
 }
 
 // the bot is on the other side now (the teams swapped, or the game put it there): what it carries and wears on that one

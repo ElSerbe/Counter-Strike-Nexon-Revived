@@ -139,7 +139,8 @@ A custom gun is a weapon of its own, with its name, models, sounds and numbers. 
         "balancedDamage": 1.2,// instead of zombieDamage, in rooms with the weapon balance on (see Damage to zombies)
         "rate": 1.1,          // shots a second, times the carrier's
         "recoil": 0.8,        // the kick, times the carrier's
-        "magazine": 40        // bullets (0: the carrier's)
+        "magazine": 40,       // bullets (0: the carrier's)
+        "magazines": 5        // how many more of them it's carried with (without it: the carrier's ammunition)
       },
       "script": []
     }
@@ -298,7 +299,7 @@ A knife's attacks take `"effects"`, the models of the light of each cut (one for
 
 **By mode.** `"scenarioDamage"`, in `"gun"` or in a shot, takes the place of `zombieDamage` in the scenarios. What isn't alive (barricades, crates) takes the damage of the mode, whoever is in it, as from the game's own weapons. `"mode": "zombie"` (or `"normal"`, `"scenario"`, or a list of them) in an `altShot`, a `special` or a rule of the script: only there. A shot's damage is multiplied by the `"gun"`'s `damage` and `zombieDamage`; with `"exact": true` it isn't.
 
-`"reserve": 400` in `"gun"` (guns on the M249): the ammunition it takes besides its magazine, more than the M249's 200. `"free": true` in `self`: what slowed them down is over. `"price": 5900` in `"gun"`: what it costs in a match (without it, as much as the weapon it's on); not for melee weapons. `"endlessInScenario": true` in `"gun"`: the ammunition carried doesn't run out in the scenario modes. `"chargesAway": true` beside `roundEvery`: it also charges with another weapon in hand. `"mode"` in a `split`: only there are its pieces launched.
+`"magazines": 5` in `"gun"`: how many magazines of it are carried besides the one in the gun, more or fewer than its carrier's. `"reserve": 400` says the same in bullets. For the guns on a classic weapon of the list above, the M249 (200 bullets by itself) and the AK-47 Paladin; the game's other special weapons keep theirs. `"free": true` in `self`: what slowed them down is over. `"price": 5900` in `"gun"`: what it costs in a match (without it, as much as the weapon it's on); not for melee weapons. `"endlessInScenario": true` in `"gun"`: the ammunition carried doesn't run out in the scenario modes. `"chargesAway": true` beside `roundEvery`: it also charges with another weapon in hand. `"mode"` in a `split`: only there are its pieces launched.
 
 **Sprites with their own transparency.** The game adds the light of explosions and flames to what is behind, and black is nothing. A sprite made with a real alpha channel, with its colour whole up to the edges, looks like a solid blob that way. List it in `"alphaSprites": ["sprites/mods/smoke.spr"]`, beside `"weapons"`, and it is blended by its alpha.
 

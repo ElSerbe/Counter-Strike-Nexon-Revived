@@ -520,6 +520,7 @@ namespace CsnzLauncher
                     bool own = doc.Find(P("shot")) != null;
                     Head("The gun");
                     Field(Kind.Number, "Magazine", P("gun", "magazine"));
+                    Field(Kind.Number, "Magazines carried besides", P("gun", "magazines"));
                     Field(Kind.Picture, "Icon of its bullets", P("gun", "ammoIcon"));
                     Field(Kind.Number, "Damage, times", P("gun", "damage"));
                     Field(Kind.Number, "Damage to zombies, times", P("gun", "zombieDamage"));

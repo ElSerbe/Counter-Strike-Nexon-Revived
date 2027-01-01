@@ -11,6 +11,8 @@
   const STYLES = ["What its name gives it: nobody else plays quite like it.", "Goes forward, falls back late, doesn't wait for anybody.",
     "Holds one place for long, falls back early.", "Goes on its own, by other ways, and waits for its moment.",
     "Stays with the others and covers them.", "A bit of everything."];
+  const ZOMBIE_CLASSES = ["Any", "Normal Zombie", "Light Zombie", "Heavy Zombie", "Psycho Zombie", "Voodoo Zombie", "Deimos", "Ganymede", "Stamper", "Banshee", "Jiang Shi", "Venom Guard", "Venom Sting",
+    "Metatron", "Lilith"]; // (in the game's order: ai_friends.inl)
   const MORE = 6;
   const $ = id => document.getElementById(id);
   const PREVIEW = location.port !== "30080";
@@ -44,12 +46,13 @@
     if (body && body.action === "create") mock.push(Object.assign(JSON.parse(JSON.stringify(mock[0])), { id: 100 + mock.length, name: body.name, level: 1 }));
     if (b && body.action === "auto") b.auto = body.on;
     if (b && body.action === "delete") mock.splice(mock.indexOf(b), 1);
-    if (b && body.action === "update") Object.keys(body).forEach(k => { if (k === "t" || k === "ct") Object.assign(b[k], body[k]); else if (k !== "id" && k !== "action") b[k] = body[k]; });
+    if (b && body.action === "update") Object.keys(body).forEach(k => { if (k === "t" || k === "ct" || k === "z") b[k] = Object.assign(b[k] || {}, body[k]); else if (k !== "id" && k !== "action") b[k] = body[k]; });
     return JSON.parse(JSON.stringify({ bots: mock, most: 31, one: body && body.action === "create" ? mock[mock.length - 1].id : 0 }));
   }
 
   const one = () => mine.bots.find(b => b.id === selected);
-  const sideOf = b => (team === 1 ? b.t : b.ct);
+  const ZOMBIES = 3; // (the third loadout: what it carries in the modes with zombies, on both sides)
+  const sideOf = b => (team === ZOMBIES && b.z ? b.z : team === 1 ? b.t : b.ct);
   async function loadRoom() {
     try { room = await call("/api/roombots"); } catch (e) { room = null; } // (not in a room)
   }
@@ -70,7 +73,7 @@
   function change(fields, now) {
     const b = one();
     if (!b) return;
-    Object.keys(fields).forEach(k => { if (k === "t" || k === "ct") Object.assign(b[k], fields[k]); else b[k] = fields[k]; });
+    Object.keys(fields).forEach(k => { if (k === "t" || k === "ct" || k === "z") Object.assign(b[k], fields[k]); else b[k] = fields[k]; });
     change.waiting = Object.assign(change.waiting && change.waiting.id === b.id ? change.waiting : { action: "update", id: b.id }, fields);
     clearTimeout(timer);
     timer = null;
@@ -129,14 +132,20 @@
     $("changes").value = String(b.changes || 0);
     $("likes").value = String(b.likes || 0);
     $("side").value = b.side || "any";
+    $("zombie").innerHTML = ZOMBIE_CLASSES.map((n, i) => `<option value="${i}">${n}</option>`).join("");
+    $("zombie").value = String(b.zombie || 0);
     $("skill").innerHTML = `<option value="-2">As good as it is (${SKILLS[b.plays]})</option><option value="-1">The room's difficulty</option>` + SKILLS.map((s, i) => `<option value="${i}">${s}</option>`).join("");
     $("skill").value = String(b.ownSkill === false ? b.skill : -2);
     $("stylenote").textContent = STYLES[b.style || 0];
     $("split").checked = !!b.split;
+    $("against").checked = !!b.against;
+    if (team === ZOMBIES && !b.against) team = 2;
+    document.querySelector('#which [data-team="3"]').classList.toggle("hidden", !b.against);
     document.querySelectorAll("#which button").forEach(x => x.classList.toggle("on", +x.dataset.team === team));
     const s = sideOf(b), more = s.more || [];
     document.querySelectorAll(".slot-pick").forEach(btn => {
       const slot = btn.dataset.slot;
+      btn.classList.toggle("hidden", team === ZOMBIES && slot === "character"); // (its look is its side's)
       btn.querySelector(".pick").innerHTML = slot === "more"
         ? (more.length ? `${itemHtml(more[0], "").replace(/<span class="pn">.*/, "")}<span class="pn">${more.length === 1 ? esc(byId[more[0]] ? byId[more[0]].name : "1 gun") : more.length + " guns"}</span>` : `<span class="rnd">?</span><span class="pn">Of the same kind</span>`)
         : slot === "equipment" && !s.equipment ? `<span class="rnd">?</span><span class="pn">The game's own</span>`
@@ -154,7 +163,7 @@
     const b = one();
     $("picker").classList.toggle("hidden", !pickSlot || !b);
     if (!pickSlot || !b) return;
-    const s = sideOf(b), sideText = pickSlot === "wear" || (pickSlot !== "character" && !b.split) ? "" : team === 1 ? " as a Terrorist" : " as a Counter-Terrorist";
+    const s = sideOf(b), sideText = team === ZOMBIES && pickSlot !== "wear" ? " against zombies" : pickSlot === "wear" || (pickSlot !== "character" && !b.split) ? "" : team === 1 ? " as a Terrorist" : " as a Counter-Terrorist";
     const has = pickSlot === "wear" ? b.wear || [] : pickSlot === "more" ? s.more || [] : null;
     $("pickwho").textContent = `${b.name}: ${PICK_NAMES[pickSlot]}${sideText}` + (pickSlot === "more" ? ` (${has.length} of ${MORE})` : "");
     const guns = pickSlot === "primary" || pickSlot === "more";
@@ -187,6 +196,7 @@
       if (it && !had.includes(id) && had.length >= MORE) return toast(`Up to ${MORE} guns: take one out first.`, true);
       v = !it ? [] : had.includes(id) ? had.filter(x => x !== id) : had.concat([id]);
     }
+    if (team === ZOMBIES) return change({ z: { [pickSlot]: v } }, true);
     const fields = { [key]: { [pickSlot]: v } };
     if (!b.split && pickSlot !== "character") fields[key === "t" ? "ct" : "t"] = { [pickSlot]: v }; // (the same on both sides)
     change(fields, true);
@@ -241,9 +251,17 @@
   $("style").addEventListener("change", () => change({ style: +$("style").value }, true));
   $("changes").addEventListener("change", () => change({ changes: +$("changes").value }, true));
   $("likes").addEventListener("change", () => change({ likes: +$("likes").value }, true));
+  $("zombie").addEventListener("change", () => change({ zombie: +$("zombie").value }, true));
   $("side").addEventListener("change", () => change({ side: $("side").value }, true));
   $("skill").addEventListener("change", () => { const v = +$("skill").value; change({ skill: v, ownSkill: v === -2 }, true); });
   $("split").addEventListener("change", () => change({ split: $("split").checked }, true));
+  $("against").addEventListener("change", () => {
+    const b = one(), on = $("against").checked;
+    if (!b) return;
+    if (on && !b.z) b.z = Object.assign(JSON.parse(JSON.stringify(b.ct)), { character: 0 }); // (it begins with what it carries now)
+    team = on ? ZOMBIES : 2;
+    change({ against: on }, true);
+  });
   $("which").addEventListener("click", e => { const t = e.target.closest("[data-team]"); if (t) { team = +t.dataset.team; render(); } });
   document.querySelectorAll(".slot-pick, .wear-pick").forEach(btn => btn.addEventListener("click", () => { pickSlot = btn.dataset.slot; pickCat = "All"; $("search").value = ""; render(); }));
   $("pickback").addEventListener("click", () => { pickSlot = null; render(); });

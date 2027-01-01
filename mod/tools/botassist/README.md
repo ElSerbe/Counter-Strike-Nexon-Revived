@@ -228,7 +228,7 @@ automatic ones join CT. No more kicks in co-op modes.
   (POST /api/roombots {action: add, count, team, preset} | {action: fill, ...}).
 - **My AI players** (persistent ones, idea by Kannibal, after Loner-Strike's "friends"; 2026-12-26): `/api/savedbots` GET, POST
   {action: save (bot) | create (name) | update (id, what changes) | join (id) | auto (id, on) | delete (id)}, per account in
-  CSNZ_Server's Data/SavedBots.json (savedbots.cpp; at most 31, 8 accessories each), page `/bots/mine.html`. Since 2026-12-28 each has
+  CSNZ_Server's Data/SavedBots.json (savedbots.cpp; `against` + `z`: other weapons for the modes with zombies, `zombie`: the class it takes there, plus one, AfPickZombie; at most 31, 8 accessories each), page `/bots/mine.html`. Since 2026-12-28 each has
   `t` and `ct` {primary, secondary, melee, character, more}, `style`, `changes`, `side` and `stats` {ability: [now, most]}; a file of
   before is brought up to that when it's read. In the match (ai_friends.inl) `/api/matchbots` gives both sides' things of every bot
   (`primaryT`, `primaryCT`...) and the abilities of these; `POST /api/matchstats` {seconds, bots: [{name, kills, deaths}]} every
@@ -1086,6 +1086,10 @@ pays for the barrier at Double Gate's machine ($5000 a level, 28 the most; one a
 teammates walk through each other there, so they step aside when one stands inside somebody (the human ones of the zombie modes too, in the
 spot they hold); `sight.inl` sees out of the body it's inside
 of. `modes/scenario_deep_water.inl` (#442): what's in deep water is shot at from dry ground, and who falls in swims to a ladder.
+
+`mission_panel.inl` (Discord, 2026-12-31): the orders and missions not done yet, in the middle of a match, at the right of the screen. F7
+(only while nothing else is bound to it) or `bind <key> missions`. The server's `/api/missions/match` (matchmissions.cpp) makes the list with
+what the match has added so far, which is kept only when it ends; asked again every 4 seconds while it's shown.
 
 `modes/scenario_fight.inl` (modes 15 and 59; figures from people's recordings): with somebody too near for its kind of gun (`CF_BACK`), or
 three within 350 units, an AI player steps to where there's most room (CfStep: 16 ways, judged half a second ahead: the monsters there,

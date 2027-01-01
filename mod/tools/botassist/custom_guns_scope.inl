@@ -97,6 +97,8 @@ static void CgScopeFrame(void* e, const CgDef& g, unsigned char* w)
             if (*have >= g.reserveOwn && *have < g.reserve)
                 *have = g.reserve;
         }
+        if (tag && g.reserve < g.reserveOwn && *have > g.reserve && !(CgModeNow() & 4)) // (fewer: not in the scenarios, where supplies are found)
+            *have = g.reserve;
     }
 }
 

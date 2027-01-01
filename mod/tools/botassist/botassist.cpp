@@ -3344,7 +3344,7 @@ struct MatchBot
         int primary = 0, secondary = 0, melee = 0, character = 0, equipment = 0;
     } side[2];
     bool sides = false, own = false, thinks = true, wasAlive = false;
-    int loadedSide = 0, style = 0, changes = 0, overall = 50, stat[6] = {}, lives = 0, badLives = 0, kills = 0, deaths = 0;
+    int loadedSide = 0, style = 0, changes = 0, zombie = 0, overall = 50, stat[6] = {}, lives = 0, badLives = 0, kills = 0, deaths = 0;
     std::vector<int> more[2];
     float fragsAtSpawn = 0, lastFrags = 0, toughAt = 0;
 };
@@ -5209,6 +5209,10 @@ static int GameMode()
         int mode = -1;
         if (SafeGameMode(&mode))
             mode = -1;
+        // "Basic" has a number of its own and the rules of the bomb, hostage and VIP rounds: the AI players, the economy and the rest
+        // that ask for modes 0 to 7 left it out
+        if (mode == 23)
+            mode = 3;
         if (mode != g_gameMode)
             Log("game mode %d%s", mode, mode >= 0 ? "" : " (unknown)");
         g_gameMode = mode;
@@ -7957,6 +7961,7 @@ static DWORD VcDelta(HMODULE m);
 #include "mod_pictures.inl"   // the mods' weapons on the HUD and in the kills
 #include "kill_panel.inl"     // ...and their names in a kill's panel
 #include "hud_custom.inl"     // a HUD of the player's own
+#include "mission_panel.inl"  // the orders and missions in the middle of a match, with F7
 #include "bot_mind.inl" // what the bots of modes 0-7 do when nobody is in their sights
 #include "custom_guns_guest.inl" // and their names and sounds in somebody else's match
 #include "unscoped_crosshair.inl" // a crosshair on a mod's sniper rifle
